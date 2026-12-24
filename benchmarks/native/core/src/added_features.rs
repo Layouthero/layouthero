@@ -1,9 +1,9 @@
 //! The required features added since V4.0, one entry each. Their detection looks at page layers,
-//! component layers and library release snapshots. The names of V4.0 are not here: release
+//! component layers, library release snapshots and, for what is kept beside them, the document. The names of V4.0 are not here: release
 //! snapshots were never looked at for them, and doing it now would change the bytes of old documents.
 //! Mirrors `addedFeatures.ts`.
 
-use crate::{Component, Document, Node};
+use crate::{Component, Document, Node, project_fonts};
 
 pub(crate) struct AddedFeature {
     pub(crate) name: &'static str,
@@ -11,6 +11,8 @@ pub(crate) struct AddedFeature {
     pub(crate) node: fn(&Node) -> bool,
     /// Whether a component needs the name, apart from its layers.
     pub(crate) component: fn(&Component) -> bool,
+    /// Whether the document needs the name by a list of its own.
+    pub(crate) document: fn(&Document) -> bool,
 }
 
 pub(crate) const ADDED_FEATURES: &[AddedFeature] = &[
@@ -18,11 +20,20 @@ pub(crate) const ADDED_FEATURES: &[AddedFeature] = &[
         name: crate::TEXT_SPACING_FEATURE,
         node: crate::text_paragraph::node_uses_text_spacing,
         component: crate::text_paragraph::component_uses_text_spacing,
+        document: |_| false,
     },
     AddedFeature {
         name: crate::PAINT_OPACITY_FEATURE,
         node: crate::opacity::node_uses_opacity,
         component: crate::opacity::component_uses_opacity,
+        document: |_| false,
+    },
+    AddedFeature {
+        name: "fonts.project.1",
+        node: project_fonts::node_names_project_face,
+        component: project_fonts::component_names_project_face,
+        // Text styles name a family of this list, so they need no look of their own.
+        document: project_fonts::document_has_fonts,
     },
 ];
 
@@ -48,7 +59,8 @@ pub(crate) fn features_of(document: &Document, added: &[AddedFeature]) -> Vec<&'
     added
         .iter()
         .filter(|feature| {
-            nodes().any(|node| (feature.node)(node))
+            (feature.document)(document)
+                || nodes().any(|node| (feature.node)(node))
                 || components().any(|component| (feature.component)(component))
         })
         .map(|feature| feature.name)
@@ -65,6 +77,7 @@ mod tests {
         name: "probe.1",
         node: |node| node.name == "probe",
         component: |component| component.name == "probe",
+        document: |document| document.manifest.title == "probe",
     }];
 
     fn minimal() -> Value {
@@ -100,6 +113,9 @@ mod tests {
         assert_eq!(found(&page), ["probe.1"]);
         assert_eq!(found(&with_release("card", "probe")), ["probe.1"]);
         assert_eq!(found(&with_release("probe", "card")), ["probe.1"]);
-        assert_eq!(found(&with_release("card", "card")), [""; 0]);
+        assert!(found(&with_release("card", "card")).is_empty());
+        let mut whole = minimal();
+        whole["manifest"]["title"] = json!("probe");
+        assert_eq!(found(&whole), ["probe.1"]);
     }
 }

@@ -262,6 +262,25 @@ describe("the editor on the canvas", () => {
       />,
     );
     expect(screen.getByLabelText("Edytuj tekst: A")).toHaveStyle({ fontSize: "40px", lineHeight: "60px", textAlign: "center" });
+    expect(screen.getByLabelText("Edytuj tekst: A").style.fontOpticalSizing).toBe("none");
+  });
+
+  it("sets the lines of a project font as the font itself does, unless a height was chosen", () => {
+    // The engine reads the line height from the font file; the height of the bundled Inter would move the baseline.
+    const sha256 = "a".repeat(64);
+    const fonts = [{ sha256, family: "Own (project)", name: "own.ttf", weight: 400, license: "not stated", source: { kind: "file" as const } }];
+    const document = { ...page(layer("a", { font_id: `font:${sha256}@400` }), layer("b", { font_id: `font:${sha256}@400`, line_height: 30 })), fonts };
+    const editor = (index: number) => (
+      <InlineTextEditor
+        nodeId={String(index)} nodeName={String(index)} pageId="page-1" initialText="Hello" {...drawnText(document, document.manifest.pages[0]!.nodes[index]!)}
+        rect={{ x: 0, y: 0, width: 200, height: 90 }} camera={{ x: 0, y: 0, zoom: 2 }} onCommit={vi.fn()} onCancel={vi.fn()}
+      />
+    );
+    const first = render(editor(0));
+    expect(screen.getByLabelText("Edytuj tekst: 0")).toHaveStyle({ lineHeight: "normal" });
+    first.unmount();
+    render(editor(1));
+    expect(screen.getByLabelText("Edytuj tekst: 1")).toHaveStyle({ lineHeight: "60px" });
   });
 
   it("writes with the letter spacing of the text style", () => {

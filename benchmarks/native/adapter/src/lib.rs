@@ -365,6 +365,7 @@ mod tests {
             components: vec![],
             library: None,
             quality_reviews: None,
+            fonts: Vec::new(),
         };
         let err = match render_document(&doc, 100.0, 100.0) {
             Err(e) => e,

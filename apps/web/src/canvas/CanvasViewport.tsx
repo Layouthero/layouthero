@@ -31,7 +31,7 @@ import { CORNERS, HANDLES, SIDES, handleAt, handlesFor } from "./resizeHandles.t
 import { createInstanceCommand } from "./componentCommand.ts";
 import { draggedComponent, type DraggedComponent } from "./libraryDrag.ts";
 import { colourAt, editorColours, freeSpot, newLayerPaint, placeAt, putInFrame, spotAt, type FreeSpot, type InsertOnCanvas, type NewLayerPlace } from "./newLayer.ts";
-import { engineFontFamily, loadEngineFaces } from "./engineFaces.ts";
+import { engineFontFamily, loadEngineFaces, loadProjectFaces } from "./engineFaces.ts";
 import { FONT_LINE_RATIO, drawnText } from "./textParagraphCommand.ts";
 import { newTextOperations, type TextDraft } from "./newText.ts";
 import { InlineTextEditor } from "./InlineTextEditor.tsx";
@@ -145,7 +145,7 @@ import {
 } from "./assetLayers.ts";
 import { collectImageFills, documentImageFillAssets } from "./imageFills.ts";
 import { cpuFallbackAvailable, isCanvasContextLost } from "./contextRecovery.ts";
-import { syncRendererAssets, type RendererAssetEntry } from "./rendererAssets.ts";
+import { documentFontAssets, syncRendererAssets, type RendererAssetEntry } from "./rendererAssets.ts";
 import type { Camera, CanvasBatch, CanvasTool, Rect, SceneBox } from "./types.ts";
 import { usePenTool } from "./penTool.tsx";
 import { usePathEdit } from "./pathEditTool.tsx";
@@ -783,7 +783,10 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   const [assetEntries, setAssetEntries] = React.useState<ReadonlyMap<string, RendererAssetEntry>>(
     () => new Map(),
   );
-  const neededAssets = React.useMemo(() => documentImageFillAssets(document), [document]);
+  const neededAssets = React.useMemo(
+    () => new Set([...documentImageFillAssets(document), ...documentFontAssets(document)]),
+    [document],
+  );
   const neededLayerAssets = React.useMemo(() => documentImageLayerAssets(renderDocument), [renderDocument]);
   // Counts what the engine was given for image layers; the next frame redraws only those layers.
   const [layerEpoch, setLayerEpoch] = React.useState(0);
@@ -1873,8 +1876,10 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   // The faces are ready before the first letter: a text is chosen before it is opened for writing.
   const mayWriteText = tool === "text" || (selection.length === 1 && page?.nodes.find((node) => node.id.value === selection[0])?.kind === "text");
   React.useEffect(() => {
-    if (mayWriteText) void loadEngineFaces();
-  }, [mayWriteText]);
+    if (!mayWriteText) return;
+    void loadEngineFaces();
+    loadProjectFaces(document.fonts);
+  }, [mayWriteText, selection, document.fonts]);
 
   const pointFromEvent = React.useCallback(
     (event: React.MouseEvent<HTMLDivElement>) => {

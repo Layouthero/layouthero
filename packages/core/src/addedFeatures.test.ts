@@ -8,6 +8,7 @@ const PROBE: AddedFeature = {
   name: "probe.1",
   node: (node) => node.probe === true,
   component: (component) => component.probe === true,
+  document: (document) => document.probe === true,
 };
 
 const layer = (extra: Record<string, unknown>) => ({ id: "n", kind: "text", ...extra });
@@ -22,6 +23,7 @@ describe("features added since V4.0", () => {
     expect(found(releases({ nodes: [node] }))).toEqual(["probe.1"]);
     expect(found({ components: [{ probe: true, nodes: [] }] })).toEqual(["probe.1"]);
     expect(found(releases({ probe: true, nodes: [] }))).toEqual(["probe.1"]);
+    expect(found({ probe: true })).toEqual(["probe.1"]);
     expect(found({ manifest: { pages: [{ nodes: [layer({})] }] }, ...releases({ nodes: [layer({})] }) })).toEqual([]);
     expect(found(null)).toEqual([]);
   });

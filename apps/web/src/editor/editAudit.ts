@@ -39,6 +39,7 @@ function contextKey(document: Document, assetHashes: readonly string[] | undefin
     // Root order stays in: it is paint order, which contrast depends on and no layer diff shows.
     pages: pages.map(({ nodes: _nodes, ...page }: Page) => page),
     reviews: document.quality_reviews ?? [],
+    fonts: document.fonts ?? [],
     assets: assetHashes ? [...assetHashes].sort() : null,
   });
 }

@@ -30,6 +30,8 @@ interface AssetPanelProps {
   assets: Asset[];
   onPlace: (asset: Asset) => void;
   onImport: () => void;
+  /** Opens the fonts of the project; absent when the project cannot be changed. */
+  onManageFonts?: (() => void) | undefined;
   onRemove: (sha256: string) => void;
   /** Layers that use each asset (by SHA-256). Removing a used one is warned about. */
   usages?: ReadonlyMap<string, readonly AssetUsage[]>;
@@ -48,6 +50,7 @@ export const AssetPanel: React.FC<AssetPanelProps> = ({
   assets,
   onPlace,
   onImport,
+  onManageFonts,
   onRemove,
   usages = NO_USAGES,
   currentPageId,
@@ -194,6 +197,11 @@ export const AssetPanel: React.FC<AssetPanelProps> = ({
             <Button variant="ghost" size="compact" onClick={onClose}>
               {t("assets.close")}
             </Button>
+            {onManageFonts ? (
+              <Button variant="ghost" size="compact" onClick={onManageFonts}>
+                {t("fonts.manage")}
+              </Button>
+            ) : null}
             <Button variant="primary" size="compact" onClick={onImport}>
               {t("assets.import")}
             </Button>

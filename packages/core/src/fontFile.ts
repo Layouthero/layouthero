@@ -1,0 +1,413 @@
+// V5-E02: what a font file is, read before the engine sees one byte of it. The file is data from a stranger:
+// every offset is checked, every loop is bounded by the size of the file, and nothing here throws to a caller.
+// Mirrors benchmarks/native/text/src/font_file.rs.
+
+export const FONT_LIMITS = {
+  /** One file; the same cap as every asset. */
+  maxFileBytes: 10 * 1024 * 1024,
+  /** All font files of one project. */
+  maxProjectBytes: 40 * 1024 * 1024,
+  maxFiles: 32,
+  maxGlyphs: 30_000,
+  maxTables: 80,
+  /** One TrueType glyph after its components are put together. */
+  maxGlyphPoints: 20_000,
+  maxGlyphParts: 256,
+  maxComponentDepth: 8,
+} as const;
+
+/** The letters Polish adds to the Latin alphabet. */
+export const POLISH_LETTERS = "ĄĆĘŁŃÓŚŹŻąćęłńóśźż";
+
+export type FontFileErrorCode =
+  | "FONT_TOO_LARGE"
+  /** A kind of file this program does not read. */
+  | "FONT_FORMAT"
+  | "FONT_DAMAGED"
+  /** The file itself says it must not be put into a document. */
+  | "FONT_NOT_EMBEDDABLE";
+
+export interface FontFileInfo {
+  /** The family the file names itself, "" when it names none. */
+  family: string;
+  italic: boolean;
+  /** The weight of a static file, the default weight of a variable one. */
+  weight: number;
+  /** Lowest and highest weight of a variable file with a weight axis. */
+  weightRange?: [number, number];
+  outlines: "truetype" | "cff";
+  glyphCount: number;
+  /** The embedding bits (OS/2 `fsType`). */
+  embedding: number;
+  /** The Polish letters the file does not have. */
+  missingPolish: string;
+}
+
+export type FontInspection = { ok: true; info: FontFileInfo } | { ok: false; code: FontFileErrorCode; detail: string };
+
+/** Whether a code point has a glyph. */
+export type FontLetters = (codePoint: number) => boolean;
+
+class Refusal extends Error {
+  readonly code: FontFileErrorCode;
+  constructor(code: FontFileErrorCode, detail: string) {
+    super(detail);
+    this.code = code;
+  }
+}
+
+const damaged = (detail: string): never => {
+  throw new Refusal("FONT_DAMAGED", detail);
+};
+const tooLarge = (detail: string): never => {
+  throw new Refusal("FONT_TOO_LARGE", detail);
+};
+
+/** A stretch of the file that reads only inside itself. */
+class Table {
+  private readonly bytes: Uint8Array;
+  readonly name: string;
+  constructor(bytes: Uint8Array, name: string) {
+    this.bytes = bytes;
+    this.name = name;
+  }
+  get length(): number {
+    return this.bytes.length;
+  }
+  private need(at: number, size: number): void {
+    if (!Number.isInteger(at) || at < 0 || at + size > this.bytes.length) damaged(`${this.name} ends too early`);
+  }
+  u8(at: number): number {
+    this.need(at, 1);
+    return this.bytes[at]!;
+  }
+  u16(at: number): number {
+    this.need(at, 2);
+    return (this.bytes[at]! << 8) | this.bytes[at + 1]!;
+  }
+  i16(at: number): number {
+    return (this.u16(at) << 16) >> 16;
+  }
+  u32(at: number): number {
+    return this.u16(at) * 0x10000 + this.u16(at + 2);
+  }
+  part(at: number, size: number): Table {
+    this.need(at, size);
+    return new Table(this.bytes.subarray(at, at + size), this.name);
+  }
+  tag(at: number): string {
+    this.need(at, 4);
+    return String.fromCharCode(...this.bytes.subarray(at, at + 4));
+  }
+}
+
+type Tables = Map<string, Table>;
+
+function directory(bytes: Uint8Array): { tables: Tables; outlines: FontFileInfo["outlines"] } {
+  if (bytes.length > FONT_LIMITS.maxFileBytes) tooLarge(`the file has ${bytes.length} bytes`);
+  const file = new Table(bytes, "the file");
+  const signature = bytes.length >= 4 ? file.tag(0) : "";
+  if (signature !== "\x00\x01\x00\x00" && signature !== "OTTO" && signature !== "true") {
+    throw new Refusal("FONT_FORMAT", "not a TTF or OTF file");
+  }
+  const count = file.u16(4);
+  if (count === 0) damaged("no tables");
+  if (count > FONT_LIMITS.maxTables) tooLarge(`${count} tables`);
+  const end = 12 + count * 16;
+  const tables: Tables = new Map();
+  for (let index = 0; index < count; index += 1) {
+    const record = 12 + index * 16;
+    const tag = file.tag(record);
+    const offset = file.u32(record + 8);
+    const length = file.u32(record + 12);
+    if (offset < end || offset + length > bytes.length) damaged(`table ${tag} lies outside the file`);
+    if (tables.has(tag)) damaged(`two ${tag} tables`);
+    tables.set(tag, new Table(bytes.subarray(offset, offset + length), tag));
+  }
+  if (tables.has("CFF2")) throw new Refusal("FONT_FORMAT", "variable OpenType with CFF2 outlines");
+  const outlines = tables.has("glyf") ? "truetype" : tables.has("CFF ") ? "cff" : null;
+  if (!outlines) throw new Refusal("FONT_FORMAT", "no TrueType or CFF outlines");
+  return { tables, outlines };
+}
+
+const required = (tables: Tables, tag: string): Table => tables.get(tag) ?? damaged(`no ${tag} table`);
+
+/** Glyph count and the metrics tables that must agree with it. */
+function glyphCount(tables: Tables): number {
+  const head = required(tables, "head");
+  if (head.length < 54) damaged("head is too short");
+  const units = head.u16(18);
+  if (units < 16 || units > 16384) damaged("units per em");
+  const count = required(tables, "maxp").u16(4);
+  if (count === 0) damaged("no glyphs");
+  if (count > FONT_LIMITS.maxGlyphs) tooLarge(`${count} glyphs`);
+  const hhea = required(tables, "hhea");
+  if (hhea.length < 36) damaged("hhea is too short");
+  const metrics = hhea.u16(34);
+  if (metrics === 0 || metrics > count) damaged("hhea counts more advances than glyphs");
+  if (required(tables, "hmtx").length < metrics * 4 + (count - metrics) * 2) damaged("hmtx is too short");
+  return count;
+}
+
+interface Outline {
+  points: number;
+  /** Components of this glyph, repeated ones each time. */
+  parts: number[];
+}
+
+function simpleGlyph(glyph: Table, contours: number): number {
+  let last = -1;
+  for (let index = 0; index < contours; index += 1) {
+    const end = glyph.u16(10 + index * 2);
+    if (end <= last) damaged("contour ends do not rise");
+    last = end;
+  }
+  const points = last + 1;
+  if (points > FONT_LIMITS.maxGlyphPoints) tooLarge(`a glyph of ${points} points`);
+  const instructions = glyph.u16(10 + contours * 2);
+  let at = 12 + contours * 2 + instructions;
+  let read = 0;
+  let coordinates = 0;
+  while (read < points) {
+    const flag = glyph.u8(at++);
+    const times = flag & 0x08 ? glyph.u8(at++) + 1 : 1;
+    const width = (short: number, same: number) => (flag & short ? 1 : flag & same ? 0 : 2);
+    coordinates += times * (width(0x02, 0x10) + width(0x04, 0x20));
+    read += times;
+  }
+  if (read > points) damaged("more flags than points");
+  if (at + coordinates > glyph.length) damaged("a glyph ends inside its coordinates");
+  return points;
+}
+
+function compositeGlyph(glyph: Table, count: number): number[] {
+  const parts: number[] = [];
+  let at = 10;
+  let more = true;
+  while (more) {
+    const flags = glyph.u16(at);
+    const component = glyph.u16(at + 2);
+    if (component >= count) damaged("a component that is not in the file");
+    parts.push(component);
+    if (parts.length > FONT_LIMITS.maxGlyphParts) tooLarge("a glyph of too many parts");
+    at += 4 + (flags & 0x0001 ? 4 : 2);
+    if (flags & 0x0008) at += 2;
+    else if (flags & 0x0040) at += 4;
+    else if (flags & 0x0080) at += 8;
+    if (at > glyph.length) damaged("a component ends too early");
+    more = (flags & 0x0020) !== 0;
+  }
+  return parts;
+}
+
+function checkGlyf(tables: Tables, count: number): void {
+  const glyf = required(tables, "glyf");
+  const loca = required(tables, "loca");
+  const long = required(tables, "head").u16(50);
+  if (long > 1) damaged("unknown glyph index format");
+  const offset = (index: number) => (long ? loca.u32(index * 4) : loca.u16(index * 2) * 2);
+  const glyphs: Outline[] = [];
+  let start = offset(0);
+  for (let index = 0; index < count; index += 1) {
+    const end = offset(index + 1);
+    if (end < start || end > glyf.length) damaged("glyph offsets run backwards or past the end");
+    if (end === start) glyphs.push({ points: 0, parts: [] });
+    else {
+      const glyph = glyf.part(start, end - start);
+      const contours = glyph.i16(0);
+      glyphs.push(contours >= 0 ? { points: simpleGlyph(glyph, contours), parts: [] } : { points: 0, parts: compositeGlyph(glyph, count) });
+    }
+    start = end;
+  }
+  // Components put together: how many points and parts a glyph really has, and no glyph inside itself.
+  const total = new Map<number, { points: number; parts: number }>();
+  const open = new Set<number>();
+  const expand = (index: number, depth: number): { points: number; parts: number } => {
+    const known = total.get(index);
+    if (known) return known;
+    if (open.has(index)) damaged("a glyph that contains itself");
+    if (depth > FONT_LIMITS.maxComponentDepth) tooLarge("components nested too deep");
+    open.add(index);
+    const glyph = glyphs[index]!;
+    const sum = { points: glyph.points, parts: glyph.parts.length };
+    for (const part of glyph.parts) {
+      const inner = expand(part, depth + 1);
+      sum.points += inner.points;
+      sum.parts += inner.parts;
+      if (sum.points > FONT_LIMITS.maxGlyphPoints || sum.parts > FONT_LIMITS.maxGlyphParts) tooLarge("a glyph of too many points");
+    }
+    open.delete(index);
+    total.set(index, sum);
+    return sum;
+  };
+  for (let index = 0; index < count; index += 1) expand(index, 0);
+}
+
+/** The character map, as ranges that answer whether a code point has a glyph. */
+function characterMap(tables: Tables, count: number): FontLetters {
+  const cmap = required(tables, "cmap");
+  const records = cmap.u16(2);
+  let best: { rank: number; offset: number } | null = null;
+  for (let index = 0; index < records; index += 1) {
+    const platform = cmap.u16(4 + index * 8);
+    const encoding = cmap.u16(6 + index * 8);
+    const offset = cmap.u32(8 + index * 8);
+    const unicode = platform === 0 || (platform === 3 && (encoding === 1 || encoding === 10));
+    if (!unicode) continue;
+    const format = cmap.u16(offset);
+    const rank = format === 12 ? 3 : format === 4 ? 2 : format === 6 || format === 0 ? 1 : 0;
+    if (rank > 0 && (!best || rank > best.rank)) best = { rank, offset };
+  }
+  if (!best) throw new Refusal("FONT_FORMAT", "no Unicode character map");
+  const at = best.offset;
+  const format = cmap.u16(at);
+  const has = (glyph: number) => glyph > 0 && glyph < count;
+  if (format === 12) {
+    const groups = cmap.u32(at + 12);
+    if (groups > (cmap.length - at - 16) / 12) damaged("character map is too short");
+    const list: [number, number, number][] = [];
+    for (let index = 0; index < groups; index += 1) {
+      const group = at + 16 + index * 12;
+      const [start, end, glyph] = [cmap.u32(group), cmap.u32(group + 4), cmap.u32(group + 8)];
+      if (end < start || end > 0x10ffff) damaged("a character range runs backwards");
+      list.push([start, end, glyph]);
+    }
+    return (code) => list.some(([start, end, glyph]) => code >= start && code <= end && has(glyph + code - start));
+  }
+  if (format === 4) {
+    const doubled = cmap.u16(at + 6);
+    if (doubled === 0 || doubled % 2 !== 0) damaged("character map segments");
+    const segments = doubled / 2;
+    const ends = at + 14;
+    const starts = ends + doubled + 2;
+    const deltas = starts + doubled;
+    const ranges = deltas + doubled;
+    cmap.u16(ranges + doubled - 2);
+    return (code) => {
+      if (code > 0xffff) return false;
+      for (let index = 0; index < segments; index += 1) {
+        const start = cmap.u16(starts + index * 2);
+        if (code < start || code > cmap.u16(ends + index * 2)) continue;
+        const delta = cmap.u16(deltas + index * 2);
+        const rangeAt = ranges + index * 2;
+        const range = cmap.u16(rangeAt);
+        if (range === 0) return has((code + delta) & 0xffff);
+        const glyphAt = rangeAt + range + (code - start) * 2;
+        if (glyphAt + 2 > cmap.length) return false;
+        const glyph = cmap.u16(glyphAt);
+        return glyph !== 0 && has((glyph + delta) & 0xffff);
+      }
+      return false;
+    };
+  }
+  if (format === 6) {
+    const first = cmap.u16(at + 6);
+    const entries = cmap.u16(at + 8);
+    if (entries > 0) cmap.u16(at + 10 + (entries - 1) * 2);
+    return (code) => code >= first && code < first + entries && has(cmap.u16(at + 10 + (code - first) * 2));
+  }
+  cmap.u8(at + 261);
+  return (code) => code < 256 && has(cmap.u8(at + 6 + code));
+}
+
+/** The family the file names itself (name table, ids 16 and 1). */
+function familyName(tables: Tables): string {
+  const name = tables.get("name");
+  if (!name) return "";
+  const count = name.u16(2);
+  const strings = name.u16(4);
+  let best: { rank: number; text: string } | null = null;
+  for (let index = 0; index < count; index += 1) {
+    const record = 6 + index * 12;
+    const platform = name.u16(record);
+    const language = name.u16(record + 4);
+    const id = name.u16(record + 6);
+    if (id !== 1 && id !== 16) continue;
+    if (platform !== 0 && platform !== 1 && platform !== 3) continue;
+    const length = name.u16(record + 8);
+    const data = name.part(strings + name.u16(record + 10), length);
+    let text = "";
+    if (platform === 1) for (let at = 0; at < length; at += 1) text += String.fromCharCode(data.u8(at) < 128 ? data.u8(at) : 63);
+    else for (let at = 0; at + 1 < length; at += 2) text += String.fromCharCode(data.u16(at));
+    const rank = (id === 16 ? 4 : 0) + (platform === 3 ? 2 : 0) + (language === 0x409 || language === 0 ? 1 : 0);
+    if (text && (!best || rank > best.rank)) best = { rank, text };
+  }
+  return best?.text ?? "";
+}
+
+/** The `wght` axis of a variable file. */
+function weightAxis(tables: Tables): [number, number, number] | null {
+  const fvar = tables.get("fvar");
+  if (!fvar) return null;
+  const axesAt = fvar.u16(4);
+  const axes = fvar.u16(8);
+  const size = fvar.u16(10);
+  if (axes > 16 || size < 20) damaged("variation axes");
+  for (let index = 0; index < axes; index += 1) {
+    const axis = axesAt + index * size;
+    if (fvar.tag(axis) !== "wght") continue;
+    const fixed = (at: number) => Math.round((fvar.u32(axis + at) | 0) / 65536);
+    const [low, normal, high] = [fixed(4), fixed(8), fixed(12)];
+    if (!(low >= 1 && low <= normal && normal <= high && high <= 1000)) damaged("weight axis");
+    return [low, normal, high];
+  }
+  return null;
+}
+
+function read(bytes: Uint8Array): { info: FontFileInfo; letters: FontLetters } {
+  const { tables, outlines } = directory(bytes);
+  const count = glyphCount(tables);
+  if (outlines === "truetype") checkGlyf(tables, count);
+  const os2 = tables.get("OS/2");
+  const embedding = os2 ? os2.u16(8) : 0;
+  // "Restricted" counts unless a bit that allows a use is set too; bitmap-only forbids the outlines.
+  if (((embedding & 0x0002) !== 0 && (embedding & 0x000c) === 0) || (embedding & 0x0200) !== 0) {
+    throw new Refusal("FONT_NOT_EMBEDDABLE", `embedding bits 0x${embedding.toString(16)}`);
+  }
+  const axis = weightAxis(tables);
+  const letters = characterMap(tables, count);
+  const weightClass = os2 ? os2.u16(4) : 400;
+  const italic = os2 ? (os2.u16(62) & 0x0001) !== 0 : (required(tables, "head").u16(44) & 0x0002) !== 0;
+  const info: FontFileInfo = {
+    family: familyName(tables),
+    italic,
+    weight: axis ? axis[1] : Math.min(1000, Math.max(1, weightClass || 400)),
+    ...(axis && axis[0] < axis[2] ? { weightRange: [axis[0], axis[2]] as [number, number] } : {}),
+    outlines,
+    glyphCount: count,
+    embedding,
+    missingPolish: [...POLISH_LETTERS].filter((letter) => !letters(letter.codePointAt(0)!)).join(""),
+  };
+  return { info, letters };
+}
+
+/** What the file is, or why it is not taken. Never throws. */
+export function inspectFontFile(bytes: Uint8Array): FontInspection {
+  try {
+    return { ok: true, info: read(bytes).info };
+  } catch (error) {
+    if (error instanceof Refusal) return { ok: false, code: error.code, detail: error.message };
+    return { ok: false, code: "FONT_DAMAGED", detail: "the file cannot be read" };
+  }
+}
+
+/** The letters of a file that was taken; a file that was not has none. */
+export function fontLetters(bytes: Uint8Array): FontLetters {
+  try {
+    const { letters } = read(bytes);
+    return (code) => {
+      try {
+        return letters(code);
+      } catch {
+        return false;
+      }
+    };
+  } catch {
+    return () => false;
+  }
+}
+
+/** The letters of `text` that have no glyph, each once, in the order they come. Spaces and line breaks need none. */
+export function lettersMissing(letters: FontLetters, text: string): string[] {
+  return [...new Set(text)].filter((letter) => !/[\s\p{Cc}\p{Cf}]/u.test(letter) && !letters(letter.codePointAt(0)!));
+}

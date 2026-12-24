@@ -14,6 +14,8 @@ export interface InlineTextEditorProps {
   /** The drawn size, line height and side of the text, in document px. */
   fontSize: number;
   lineHeight?: number;
+  /** The line height is the one of the font itself; `lineHeight` then only counts the rows. */
+  ownLine?: boolean;
   /** Of the text style, in px of the document. */
   letterSpacing?: number;
   align?: "left" | "center" | "right";
@@ -60,6 +62,7 @@ export const InlineTextEditor: React.FC<InlineTextEditorProps> = ({
   initialText,
   fontSize,
   lineHeight = fontSize * 1.25,
+  ownLine = false,
   letterSpacing = 0,
   align,
   fontFamily,
@@ -268,7 +271,9 @@ export const InlineTextEditor: React.FC<InlineTextEditorProps> = ({
     fontFamily,
     fontWeight,
     fontSize: `${scaledFont}px`,
-    lineHeight: `${scaledLine}px`,
+    lineHeight: ownLine ? "normal" : `${scaledLine}px`,
+    // As the engine draws a variable font: its default optical size, whatever the size of the text.
+    fontOpticalSizing: "none",
     ...(letterSpacing ? { letterSpacing: `${letterSpacing * camera.zoom}px` } : {}),
     textAlign: align,
     minHeight: scaledHeight,

@@ -121,7 +121,7 @@ function nodeStyle(
 
   const color = paintToCss(node.paint);
   if (node.kind === "text") {
-    Object.assign(style, textCss(node, resolveNodeTypography(document, authored, theme), color));
+    Object.assign(style, textCss(node, resolveNodeTypography(document, authored, theme), color, document.fonts));
   } else if (color && !isNetworkNode(node)) {
     style.backgroundColor = color;
   }
@@ -561,7 +561,7 @@ export function htmlParts(source: Document, options: ExportOptions, writeRule: N
     options,
     tokenMap: new Map(),
     componentMap: new Map(),
-    diagnostics: [...expanded.diagnostics, ...editorDifferences(expanded, options.fonts)],
+    diagnostics: [...expanded.diagnostics, ...editorDifferences(expanded, [...(options.fonts ?? []), ...(options.projectFonts ?? [])])],
   };
 
   collectTokens(document, context);
@@ -695,7 +695,7 @@ function exportReactNode(
 export function exportReact(source: Document, options: ExportOptions): ExportResult {
   const expanded = expandInstances(source);
   const { document } = expanded;
-  const instanceDiagnostics = [...expanded.diagnostics, ...editorDifferences(expanded, options.fonts)];
+  const instanceDiagnostics = [...expanded.diagnostics, ...editorDifferences(expanded, [...(options.fonts ?? []), ...(options.projectFonts ?? [])])];
   const context: ExportContext = {
     document,
     options,

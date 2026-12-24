@@ -1,7 +1,19 @@
 // Text layers as CSS, following the engine's text rules (benchmarks/native/text): the glyphs take the
 // layer's paint, lines are as high as the typography token, the layer or the font's own metrics say, and break at
 // spaces, words wider than the box break anywhere, and nothing is drawn outside the box.
-import { PINNED_FONT_ID, bundledFace, drawnFace, isInter, textAlignOf, textLetterSpacingOf, textLineHeightOf, type Node, type TypographyValue } from "@layouthero/core";
+import {
+  PINNED_FONT_ID,
+  bundledFace,
+  drawnFace,
+  isInter,
+  parseProjectFace,
+  textAlignOf,
+  textLetterSpacingOf,
+  textLineHeightOf,
+  type Node,
+  type ProjectFont,
+  type TypographyValue,
+} from "@layouthero/core";
 
 /** The families the engine ships, in its fallback order, with the line height of their own metrics. */
 const FAMILIES = [
@@ -19,10 +31,17 @@ function family(font: string) {
 }
 
 /** Font of a text layer: its typography token when it has one, otherwise the layer's own font. */
-export function textFont(node: Node, typography: TypographyValue | null): { family: string; size: number } | null {
+export function textFont(
+  node: Node,
+  typography: TypographyValue | null,
+  fonts?: readonly ProjectFont[],
+): { family: string; size: number } | null {
   if (!node.text) return null;
   const id = typography?.font_family.trim() ? typography.font_family : node.text.font_id || PINNED_FONT_ID;
-  return { family: family(id)?.family ?? id, size: typography?.font_size ?? node.text.font_size ?? 16 };
+  // A project font is named by its family: the drawn face says which one it is.
+  const drawn = drawnFace(node.text, typography, fonts);
+  const project = drawn && parseProjectFace(drawn.id) ? drawn.family : undefined;
+  return { family: project ?? family(id)?.family ?? id, size: typography?.font_size ?? node.text.font_size ?? 16 };
 }
 
 /**
@@ -35,8 +54,13 @@ export function textCharacters(text: NonNullable<Node["text"]>): string {
 }
 
 /** @param color the layer's paint; null draws nothing, as in the engine. */
-export function textCss(node: Node, typography: TypographyValue | null, color: string | null): Record<string, string> {
-  const font = textFont(node, typography);
+export function textCss(
+  node: Node,
+  typography: TypographyValue | null,
+  color: string | null,
+  fonts?: readonly ProjectFont[],
+): Record<string, string> {
+  const font = textFont(node, typography, fonts);
   const style: Record<string, string> = { color: color ?? "transparent", overflow: "hidden" };
   if (!font) return style;
   const composition = node.surface?.text_composition;
@@ -50,12 +74,15 @@ export function textCss(node: Node, typography: TypographyValue | null, color: s
     fontFamily: [...families.map((name) => JSON.stringify(name)), "sans-serif"].join(", "),
     fontSize: `${num(font.size)}px`,
     // The weight that is drawn: the engine has the nearest one, the browser would make up the rest.
-    fontWeight: String(drawnFace(node.text, typography)?.weight ?? 400),
+    fontWeight: String(drawnFace(node.text, typography, fonts)?.weight ?? 400),
     lineHeight,
     whiteSpace: "pre-wrap",
     overflowWrap: "anywhere",
     textAlign: textAlignOf(node.text) ?? "start",
   });
+  // Of a variable file the engine draws the default optical size; a browser would pick one by the size of the text.
+  // Every project font says it: the list does not tell which file has that axis, and a static file ignores it.
+  if (parseProjectFace(drawnFace(node.text, typography, fonts)?.id)) style.fontOpticalSizing = "none";
   const spacing = typography?.letter_spacing ?? textLetterSpacingOf(node.text);
   if (spacing) style.letterSpacing = `${num(spacing)}px`;
   if (composition?.direction === "ltr" || composition?.direction === "rtl") style.direction = composition.direction;

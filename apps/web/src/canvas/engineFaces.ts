@@ -1,16 +1,24 @@
 // The letters of the engine for the text editor on the canvas: without them the browser would write the
 // text in a font of the computer, and the text would jump when the editing starts and ends.
-import { BUNDLED_FACES, type BundledFace } from "@layouthero/core";
-import { instantiateRustWasmHost } from "@layouthero/renderer";
+import { BUNDLED_FACES, parseProjectFace, type BundledFace, type ProjectFont } from "@layouthero/core";
+import { instantiateRustWasmHost, keptFontFile } from "@layouthero/renderer";
 import { assertWasmBytes, loadCanvasWasmBytes } from "./wasmArtifact.ts";
 
 /** A name no computer has. */
 const pageFamily = (family: string): string => `LayoutHero ${family}`;
 const FAMILIES = [...new Set(BUNDLED_FACES.map((face) => face.family))];
+/**
+ * A project file is a family of its own on the page, so two files never stand in for each other. The hyphen matters:
+ * Firefox and Safari refuse a `FontFace` with a word of its name that starts with a digit, and most hashes do.
+ */
+const projectFamily = (sha256: string): string => `font-${sha256.slice(0, 16)}`;
 
 /** The `font-family` of a text: its own family, the fallback it asks for, then the rest of the chain. */
 export function engineFontFamily(fontId?: string | null, fallbackId?: string | null): string {
-  const first = [fontId, fallbackId].flatMap((id) => BUNDLED_FACES.filter((face) => face.id === id)).map((face) => face.family);
+  const first = [fontId, fallbackId].flatMap((id) => {
+    const project = parseProjectFace(id);
+    return project ? [projectFamily(project.sha256)] : BUNDLED_FACES.filter((face) => face.id === id).map((face) => face.family);
+  });
   const families = [...new Set([...first, ...FAMILIES])].map((family) => `"${pageFamily(family)}"`);
   return [...families, "Inter", "sans-serif"].join(", ");
 }
@@ -31,6 +39,20 @@ export async function engineFontFiles(faces: readonly BundledFace[] = BUNDLED_FA
     host.dispose();
   }
   return files;
+}
+
+const added = new Set<string>();
+
+/** Adds to the page the files of the project's fonts that are at hand, each once. */
+export function loadProjectFaces(fonts: readonly ProjectFont[] = []): void {
+  if (typeof FontFace !== "function" || !document.fonts?.add) return;
+  for (const font of fonts) {
+    const file = keptFontFile(font.sha256);
+    if (!file || added.has(font.sha256)) continue;
+    added.add(font.sha256);
+    const weight = font.weight_range ? font.weight_range.join(" ") : String(font.weight);
+    document.fonts.add(new FontFace(pageFamily(projectFamily(font.sha256)), file.slice(), { weight, style: "normal" }));
+  }
 }
 
 let loading: Promise<void> | null = null;

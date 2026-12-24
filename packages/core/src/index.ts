@@ -34,6 +34,7 @@ import {
   type VariantAxis,
 } from "./components";
 import type { CodeConsistencyMapping, ComponentDeprecation, DocumentLibrary } from "./library";
+import { projectFontsError, type ProjectFont } from "./projectFonts";
 import {
   isTokenTier,
   validateTokensAndBindings,
@@ -426,6 +427,8 @@ export interface Document {
   library?: DocumentLibrary | null;
   /** Manual-review marks (`document.quality-reviews`). Absent when there are none. */
   quality_reviews?: QualityReview[];
+  /** Font files kept in the project (`fonts.project.1`). Absent when there are none. */
+  fonts?: ProjectFont[];
 }
 
 export class ValidationError extends Error {
@@ -1294,6 +1297,8 @@ function validateDocumentStructure(raw: unknown): ValidationError | null {
   if (deprecationError) return deprecationError;
   const libraryError = validateLibraryField(raw.library);
   if (libraryError) return libraryError;
+  const fontsError = projectFontsError(raw.fonts);
+  if (fontsError) return fail("INVALID_FORMAT", fontsError, { context: "document.fonts" });
   return validateQualityReviewsField(raw.quality_reviews);
 }
 
@@ -2303,6 +2308,17 @@ function documentToRustWire(document: DocumentSnapshot): Record<string, unknown>
     }
     wire.library = libraryWire;
   }
+  if (document.fonts && document.fonts.length > 0) {
+    wire.fonts = document.fonts.map((font) => ({
+      sha256: font.sha256,
+      family: font.family,
+      name: font.name,
+      weight: font.weight,
+      ...(font.weight_range ? { weight_range: [...font.weight_range] } : {}),
+      license: font.license,
+      source: { ...font.source },
+    }));
+  }
   if (document.quality_reviews && document.quality_reviews.length > 0) {
     wire.quality_reviews = document.quality_reviews.map((review) => ({
       rule: review.rule,
@@ -3057,6 +3073,17 @@ function rustWireToDocument(raw: Record<string, unknown>): ValidationResult<Docu
     if (!readLibrary.ok) return readLibrary;
     library = readLibrary.value;
   }
+  const fontsError = projectFontsError(raw.fonts);
+  if (fontsError) return err(fail("INVALID_FORMAT", fontsError, { context: "document.fonts" }));
+  const fonts = (raw.fonts as ProjectFont[] | null | undefined)?.map((font) => ({
+    sha256: font.sha256,
+    family: font.family,
+    name: font.name,
+    weight: font.weight,
+    ...(font.weight_range ? { weight_range: [...font.weight_range] as [number, number] } : {}),
+    license: font.license,
+    source: { ...font.source },
+  }));
   let qualityReviews: QualityReview[] | undefined;
   if (raw.quality_reviews !== undefined && raw.quality_reviews !== null) {
     if (!Array.isArray(raw.quality_reviews)) {
@@ -3116,6 +3143,7 @@ function rustWireToDocument(raw: Record<string, unknown>): ValidationResult<Docu
     components,
     ...(library !== undefined ? { library } : {}),
     ...(qualityReviews !== undefined ? { quality_reviews: qualityReviews } : {}),
+    ...(fonts && fonts.length > 0 ? { fonts } : {}),
   });
 }
 
@@ -4098,3 +4126,6 @@ export {
   updateRequirementAcceptance,
   validateBriefGraph,
 } from "./brief";
+
+export * from "./fontFile";
+export * from "./projectFonts";

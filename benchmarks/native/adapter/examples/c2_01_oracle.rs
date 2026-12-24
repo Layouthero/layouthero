@@ -518,6 +518,7 @@ fn build_oracle_document() -> Document {
         components: vec![],
         library: None,
         quality_reviews: None,
+        fonts: Vec::new(),
     }
 }
 

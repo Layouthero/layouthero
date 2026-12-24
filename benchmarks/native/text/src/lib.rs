@@ -23,6 +23,10 @@ use thiserror::Error;
 
 mod cache;
 pub use cache::*;
+mod font_file;
+pub use font_file::*;
+mod project;
+pub use project::{has_project_font, letters_not_in_project_face, register_project_font};
 
 /// Licensed font face identity (digest + axes recorded at registration time; bytes passed per call).
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -394,7 +398,7 @@ pub fn pinned_arabic_font_face() -> FontFace {
     }
 }
 
-/// Look up a registered pinned OFL face and its fallback chain.
+/// Look up a registered pinned OFL face, or a face of a project font, and its fallback chain.
 #[must_use]
 pub fn pinned_font_chain(font_id: &str) -> Option<Vec<(FontFace, &'static [u8])>> {
     match font_id {
@@ -422,7 +426,8 @@ pub fn pinned_font_chain(font_id: &str) -> Option<Vec<(FontFace, &'static [u8])>
                     (pinned_hebrew_font_face(), PINNED_HEBREW_FONT_BYTES),
                     (pinned_arabic_font_face(), PINNED_ARABIC_FONT_BYTES),
                 ]
-            }),
+            })
+            .or_else(|| project::project_chain(font_id)),
     }
 }
 
@@ -633,8 +638,11 @@ impl<'a> FontEntry<'a> {
     ) -> Result<Self, TextError> {
         let parsed = Face::parse_bytes(bytes, 0)
             .map_err(|err| TextError::FontParse(face.id.clone(), err.to_string()))?;
-        let parsed_axes: Vec<([u8; 4], f32)> = axes
+        // The face's own axes (the weight of a variable project font), then what the style asks for.
+        let parsed_axes: Vec<([u8; 4], f32)> = face
+            .variation_axes
             .iter()
+            .chain(axes)
             .filter_map(|(tag, val)| {
                 let bytes = tag.as_bytes();
                 if bytes.len() == 4 && tag.is_ascii() {
@@ -739,7 +747,6 @@ struct ShapeOpts<'a> {
     language: Option<&'a str>,
     ligatures: bool,
     letter_spacing: f32,
-    keeps_joined: bool,
 }
 
 /// Whether the text at `range` is written joined (Arabic, Syriac, N'Ko). Spaces, digits and marks
@@ -758,7 +765,7 @@ impl<'a> ShapeOpts<'a> {
     /// The options for the characters at `range`: without spacing where joined letters keep
     /// their shapes.
     fn for_range(mut self, text: &str, range: &Range<usize>) -> Self {
-        if self.keeps_joined && self.letter_spacing != 0.0 && is_joined_script(text, range) {
+        if self.letter_spacing != 0.0 && is_joined_script(text, range) {
             self.letter_spacing = 0.0;
         }
         self
@@ -771,7 +778,6 @@ impl<'a> ShapeOpts<'a> {
             language: style.language.as_deref(),
             ligatures: style.ligatures,
             letter_spacing,
-            keeps_joined: style.spacing_keeps_joined,
         }
     }
 
@@ -1562,6 +1568,7 @@ pub fn shape_ink_with_chain_opts(
     let line_plans = plan_paragraph_lines(&bidi, &fonts, max_width, ShapeOpts::from_style(style))?;
 
     let mut contours = Vec::new();
+    let mut project_points = 0;
     let mut tracker = DiagnosticTracker::new();
     let mut baseline = origin_y + primary.ascent;
     let box_width = (max_width.is_finite() && max_width > 0.0).then_some(max_width);
@@ -1581,15 +1588,31 @@ pub fn shape_ink_with_chain_opts(
                 let entry = &fonts[pg.font_idx];
                 let origin_gx = pen_x + pg.x_offset;
                 let origin_gy = baseline - pg.y_offset;
+                // `glyph_outline` is always the default instance of a variable font.
                 let outline = entry
                     .font
                     .face()
-                    .glyph_outline(pg.glyph_id)
+                    .glyph_outline_at_coords(pg.glyph_id, entry.font.coords())
                     .map_err(|err| TextError::Shape(entry.face.id.clone(), err.to_string()))?;
                 if let Some(outline) = outline {
-                    contours.extend(contours_from_outline(&outline, |x, y| {
+                    let drawn = contours_from_outline(&outline, |x, y| {
                         (origin_gx + x * entry.scale, origin_gy - y * entry.scale)
-                    }));
+                    });
+                    if entry
+                        .face
+                        .id
+                        .as_str()
+                        .starts_with(lh_core::PROJECT_FACE_PREFIX)
+                    {
+                        project_points += drawn.iter().map(Vec::len).sum::<usize>();
+                        if project_points > project::MAX_TEXT_POINTS {
+                            return Err(TextError::Shape(
+                                entry.face.id.clone(),
+                                "the text is too much to draw with this font".to_string(),
+                            ));
+                        }
+                    }
+                    contours.extend(drawn);
                 }
                 pen_x += pg.x_advance;
             }
@@ -2227,7 +2250,6 @@ mod tests {
             align: None,
             line_height: None,
             letter_spacing: None,
-            spacing_keeps_joined: false,
         };
 
         let m_base = cache

@@ -1,9 +1,11 @@
 // The required features added since V4.0, one entry each. Their detection looks at page layers, component
-// layers and library release snapshots. The names of V4.0 are not here: release snapshots were never
+// layers, library release snapshots and, for what is kept beside them, the document itself. The names of V4.0 are not here: release snapshots were never
 // looked at for them, and doing it now would change the bytes of old documents.
 // Mirrors `added_features.rs`.
 import { componentUsesOpacity, nodeUsesOpacity } from "./opacity";
 import { componentUsesTextSpacing, nodeUsesTextSpacing } from "./textParagraph";
+
+import { PROJECT_FONTS_FEATURE, componentNamesProjectFace, nodeNamesProjectFace } from "./projectFonts";
 
 export interface AddedFeature {
   name: string;
@@ -11,12 +13,21 @@ export interface AddedFeature {
   node?: (node: Record<string, unknown>) => boolean;
   /** Whether a raw component needs the name, apart from its layers. */
   component?: (component: Record<string, unknown>) => boolean;
+  /** Whether the raw document needs the name by a list of its own. */
+  document?: (document: Record<string, unknown>) => boolean;
 }
 
 // Arrows and literal names: this module and the modules of the fields import each other through the index.
 export const ADDED_FEATURES: readonly AddedFeature[] = [
   { name: "text.spacing.1", node: (node) => nodeUsesTextSpacing(node), component: (component) => componentUsesTextSpacing(component) },
   { name: "paint.opacity.1", node: (node) => nodeUsesOpacity(node), component: (component) => componentUsesOpacity(component) },
+  {
+    name: PROJECT_FONTS_FEATURE,
+    node: nodeNamesProjectFace,
+    component: componentNamesProjectFace,
+    // Text styles name a family of this list, so they need no look of their own.
+    document: (document) => Array.isArray(document.fonts) && document.fonts.length > 0,
+  },
 ];
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -32,6 +43,6 @@ export function addedFeaturesOf(document: unknown, added: readonly AddedFeature[
   const components = [...list(doc.components), ...releases.flatMap((release) => list(release.components))];
   const nodes = [...list(manifest.pages), ...components].flatMap((owner) => list(owner.nodes));
   return added
-    .filter(({ node, component }) => (node && nodes.some(node)) || (component && components.some(component)))
+    .filter(({ node, component, document: whole }) => whole?.(doc) || (node && nodes.some(node)) || (component && components.some(component)))
     .map(({ name }) => name);
 }

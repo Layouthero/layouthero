@@ -88,6 +88,7 @@ fn main() {
         components: vec![],
         library: None,
         quality_reviews: None,
+        fonts: Vec::new(),
     };
 
     let root_children: Vec<Id> = (0..10)

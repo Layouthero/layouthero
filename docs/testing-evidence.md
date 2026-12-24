@@ -40,7 +40,7 @@ committed copy, whether or not the write variable is set.
 | `SE13_WRITE` | `scripts/se13/verify-supply-chain.test.ts` | `SE13`, and new baselines in `docs/security` (`artifact-checksums.json`, `approved-dependency-set.json`). `SE13_RELEASE=1` also requires the recorded list to belong to the sources that are checked |
 | `SE14_WRITE` | `scripts/se14/incident-drill.test.ts` | `SE14` |
 
-Gated earlier, unchanged: `GO12_WRITE`, `GO13_WRITE`, `GO14_WRITE`, `GO18_WRITE`, `GO19_WRITE`,
+Gated earlier, unchanged: `GO12_WRITE`, `GO14_WRITE`, `GO18_WRITE`, `GO19_WRITE`,
 `GO20_WRITE`, `LH_GO04_EVIDENCE`, `FORMA_S4_WRITE`, and the browser-test variables
 `B1_BROWSER_WRITE`, `B2_BROWSER_WRITE`, `BATCH_E_BROWSER_WRITE`, and `<CARD>_BROWSER_WRITE` for
 D05, D06, D21, GO14, SAVERACE, UX04, UX05, UX06, UX08, UX09, UX10, UX11, UX13.

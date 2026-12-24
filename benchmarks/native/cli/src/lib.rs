@@ -92,6 +92,7 @@ mod tests {
             components: vec![],
             library: None,
             quality_reviews: None,
+            fonts: Vec::new(),
         };
         DocumentStore::new(doc).unwrap()
     }

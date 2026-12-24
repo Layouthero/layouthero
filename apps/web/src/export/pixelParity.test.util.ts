@@ -9,7 +9,7 @@ import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { chromium, type Browser, type Page } from "playwright";
 import { BUNDLED_FACES, type Document } from "@layouthero/core";
-import { exportHtml, exportReactProject, exportTailwind, reactRootComponentNames, type ExportDiagnostic, type ExportOptions } from "@layouthero/export";
+import { exportHtml, exportReactProject, exportTailwind, reactRootComponentNames, type ExportDiagnostic, type ExportOptions, exportProjectFonts, fontFilePath } from "@layouthero/export";
 import { rasterizeAngularFills } from "./angularRaster.ts";
 import { compileTailwind } from "./tailwindCompile.test.util.ts";
 import { openCanvasRenderer } from "../canvas/wasmArtifact.ts";
@@ -122,6 +122,10 @@ export async function openParityBench(): Promise<ParityBench> {
           renderer.registerAsset(ref, bytes);
           files[`assets/${ref}`] = bytes;
         }
+        // Fonts of the project travel with the export as files of their own, as in the web bundle.
+        const own = exportProjectFonts(document).filter((face) => assets[face.sha256]);
+        for (const face of own) files[fontFilePath(face)] = assets[face.sha256]!;
+        if (own.length > 0) options.projectFonts = own;
         const frame = renderer.projectShapes(document, width, height);
         engine = overWhite(frame.rgba);
         engineCodes = frame.diagnostics.map((d) => d.code);

@@ -2431,7 +2431,8 @@ pub fn build_detached_subtree(
             text.font_id = if crate::is_inter(&typo.font_family) {
                 crate::inter_face(typo.font_weight).to_string()
             } else {
-                typo.font_family
+                crate::project_face(&document.fonts, &typo.font_family, typo.font_weight)
+                    .unwrap_or(typo.font_family)
             };
         }
         concrete.overrides.clear();
@@ -2666,6 +2667,7 @@ mod tests {
             components: vec![comp],
             library: None,
             quality_reviews: None,
+            fonts: Vec::new(),
         }
     }
 
@@ -3277,6 +3279,7 @@ mod tests {
             components: vec![icon, button, card],
             library: None,
             quality_reviews: None,
+            fonts: Vec::new(),
         };
         crate::validate_strict(&doc).unwrap();
         let report = component_impact_report(&doc, &Id::parse("comp-icon").unwrap());

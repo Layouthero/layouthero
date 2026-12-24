@@ -9,5 +9,7 @@ describe("the faces of the text editor", () => {
     expect(names(engineFontFamily("unknown", null))[0]).toBe("LayoutHero Inter");
     // A weight is a face of the same family; the page picks it by font-weight.
     expect(engineFontFamily("inter-bold-4.0")).toBe(engineFontFamily("inter-regular-4.0"));
+    // No word of the name starts with a digit: Firefox and Safari would refuse the face.
+    expect(names(engineFontFamily(`font:${"1b".repeat(32)}@700`)).slice(0, 2)).toEqual(["LayoutHero font-1b1b1b1b1b1b1b1b", "LayoutHero Inter"]);
   });
 });

@@ -13,6 +13,8 @@ import {
   isTokenTier,
   parseColorValue,
   styleFace,
+  familyFaces,
+  allFamilies,
   parseDimensionValue,
   resolveToken,
   TOKEN_TIERS,
@@ -771,7 +773,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
 
   /** What the engine draws the style of the form with; undefined: a family it does not have. */
   const askedWeight = numberDraft(typoWeight, locale) || 400;
-  const typoFace = styleFace({ font_family: typoFamily, font_weight: askedWeight });
+  const typoFace = styleFace({ font_family: typoFamily, font_weight: askedWeight }, document.fonts);
   const otherWeight = typoFace !== undefined && typoFace.weight !== askedWeight;
 
   /** "a → b → a": the chain choosing `candidate` as the alias of `selfId` would close. */
@@ -834,7 +836,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
     const typed = resolved.value.typed;
     if (typed.kind === "typography") {
       const { font_family, font_size, font_weight, line_height } = typed.value;
-      return { text: `${font_size}/${line_height}`, detail: `${font_family} ${font_weight}`, swatches: <TypeSample family={font_family} weight={styleFace(typed.value)?.weight ?? font_weight} /> };
+      return { text: `${font_size}/${line_height}`, detail: `${font_family} ${font_weight}`, swatches: <TypeSample family={font_family} weight={styleFace(typed.value, document.fonts)?.weight ?? font_weight} /> };
     }
     if (typed.kind !== "spacing" && typed.kind !== "radius") return { text: "?" };
     const authored = token.alias ? null : parseDimensionValue(token.value);
@@ -1478,8 +1480,14 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
                     id={`${idPrefix}-typo-family`}
                     className="lh-inspector-input"
                     value={typoFamily}
+                    list={`${idPrefix}-typo-families`}
                     onChange={(e) => setTypoFamily(e.currentTarget.value)}
                   />
+                  <datalist id={`${idPrefix}-typo-families`}>
+                    {allFamilies(document.fonts).map((name) => (
+                      <option key={name} value={name} />
+                    ))}
+                  </datalist>
                   {!typoFace && typoFamily.trim().length > 0 && (
                     <p className="lh-library-warning" role="status">
                       {t("library.typo.missingFont", { family: typoFamily })}
@@ -1526,7 +1534,10 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
                   </div>
                   {otherWeight ? (
                     <p id={`${idPrefix}-typo-weight-drawn`} className="lh-inspector-hint">
-                      {t("library.typo.nearestWeight", { font: `${typoFace.family} ${typoFace.style}`, weight: typoFace.weight })}
+                      {t("library.typo.nearestWeight", {
+                        font: `${typoFace.family} ${familyFaces(typoFace.family, document.fonts).find((face) => face.weight === typoFace.weight)?.style ?? typoFace.weight}`,
+                        weight: typoFace.weight,
+                      })}
                     </p>
                   ) : null}
                   <div

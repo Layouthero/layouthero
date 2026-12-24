@@ -110,6 +110,7 @@ import type { AssetPixelDecoder } from "./assetPixels.ts";
 import { VectorInspector } from "./VectorInspector.tsx";
 import type { RendererDiagnostic } from "@layouthero/renderer";
 import { TextParagraphFields } from "./TextParagraphFields.tsx";
+import { ProjectFontNotice } from "./ProjectFontNotice.tsx";
 import { OpacityField } from "./OpacityField.tsx";
 import { TextCompositionInspector } from "./TextCompositionInspector.tsx";
 import { selectionBlock } from "./selection.ts";
@@ -1220,6 +1221,7 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
       <ComponentSourceSection nodeId={nodeId} />
       {isText ? (
         <InspectorSection id="text" title={t("inspector.heading.text")} open>
+          <ProjectFontNotice node={node} diagnostics={rendererDiagnostics} />
           <TextParagraphFields
             key={`${nodeId}-paragraph`}
             document={document}
@@ -1343,7 +1345,7 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
               {t("inspector.noTextHint")}
             </p>
           ) : null}
-          {!drawnFace(node.text, resolvedTypo) ? (
+          {!drawnFace(node.text, resolvedTypo, document.fonts) ? (
             <div className="lh-inspector-text-actions">
               <p className="lh-inspector-status lh-inspector-status--error" role="alert">
                 {t("inspector.unsupportedFontAlert", { fontId: committedFontId })}

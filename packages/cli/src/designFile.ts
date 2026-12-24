@@ -17,7 +17,9 @@ export async function parseDesign(bytes: Uint8Array, path: string): Promise<Desi
   if (path.toLowerCase().endsWith(".lhproj") || looksPacked(bytes)) {
     const unpacked = await unpackArchiveBytes(bytes);
     if (!unpacked.ok || !unpacked.archive) throw new Error(unpacked.newerFormat?.message ?? `invalid .lhproj archive: ${unpacked.errors.join("; ")}`);
-    return { document: unpacked.archive.document, archive: unpacked.archive };
+    const design = { document: unpacked.archive.document, archive: unpacked.archive };
+    await keepFontFiles(design);
+    return design;
   }
   let document: unknown;
   try {
@@ -42,6 +44,17 @@ export function designPath(path: string): string {
 export async function readDesign(path: string): Promise<Design> {
   const bytes = new Uint8Array(await readFile(designPath(path)));
   return parseDesign(bytes, path);
+}
+
+/** The font files a .lhproj brings, for every renderer this command opens. */
+async function keepFontFiles({ document, archive }: Design): Promise<void> {
+  const fonts = (document as { fonts?: unknown }).fonts;
+  if (!archive || !Array.isArray(fonts) || fonts.length === 0) return;
+  const { keepFontFile } = await import("@layouthero/renderer");
+  for (const font of fonts as Array<{ sha256?: unknown }>) {
+    const bytes = typeof font?.sha256 === "string" ? archive.assets[font.sha256] : undefined;
+    if (bytes) keepFontFile(font.sha256 as string, bytes);
+  }
 }
 
 /** A design that passed the document rules. */

@@ -397,6 +397,14 @@ function splitChanges(operations: readonly Operation[], base: Document): BranchC
         // Ranges must not overlap, so the whole list is one value: two branches that add ranges clash.
         add(documentId, "breakpoints", op);
         break;
+      // One value per file, so two branches that touch the same font clash.
+      case "AddProjectFont":
+        add(op.font.sha256, "font", op);
+        break;
+      case "RemoveProjectFont":
+      case "SetProjectFontLicense":
+        add(op.sha256, "font", op);
+        break;
       default: {
         const loose = op as { id?: { value: string }; node_id?: { value: string }; instance_id?: { value: string } };
         add(loose.id?.value ?? loose.node_id?.value ?? loose.instance_id?.value ?? documentId, op.kind, op);
@@ -438,6 +446,10 @@ export function staleOverlaps(base: Document, current: Document, operations: rea
 function fieldValue(doc: Document, targetId: string, field: string): string | null {
   if (field === "artwork_theme") return canonicalJson(doc.manifest.artwork_theme ?? null);
   if (field === "breakpoints" && targetId === doc.manifest.document_id.value) return canonicalJson(doc.manifest.breakpoints ?? []);
+  if (field === "font") {
+    const font = doc.fonts?.find((entry) => entry.sha256 === targetId);
+    return font ? canonicalJson(font) : null;
+  }
   const target = collectNodes(doc).get(targetId) ?? collectTokens(doc).get(targetId) ?? collectComponents(doc).get(targetId);
   if (!target) return null;
   if (field === "*delete" || field === "*create") return canonicalJson(target);

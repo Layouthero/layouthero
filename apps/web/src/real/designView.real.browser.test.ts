@@ -522,6 +522,19 @@ describe("P1-B-17 on the built app", () => {
       await section("shadows").getByRole("button", { name: "Add shadow" }).or(section("shadows").getByRole("button").first()).first().click();
       await until(() => section("shadows").locator("li").count(), (count) => count === 1, "one shadow");
       const scroller = inspector(page).locator(".lh-design-panel-scroll");
+      // With the mouse: on a slow computer Playwright's click() first scrolls the panel to its tabs, which a person does not do.
+      const press = async (name: string) => {
+        const at = (await inspector(page).getByRole("tab", { name }).boundingBox())!;
+        await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
+      };
+      // A line about the change goes away again: the panel has its height when it stays the same for a while.
+      let height = 0;
+      await until(async () => {
+        const last = height;
+        await page.waitForTimeout(400);
+        height = await scroller.evaluate((element) => element.scrollHeight);
+        return height === last;
+      }, (same) => same, "the panel has its height");
       // The panel is short now: 200 px down, or its end.
       const place = await scroller.evaluate((element) => {
         element.scrollTo(0, 200);
@@ -534,7 +547,7 @@ describe("P1-B-17 on the built app", () => {
       expect(await scroller.evaluate((element) => element.scrollTop)).toBe(place);
 
       // Prototype: the link tools are here at once and the canvas shows links while they are.
-      await inspector(page).getByRole("tab", { name: "Prototype" }).click();
+      await press("Prototype");
       await page.getByTestId("prototype-start-toggle").or(page.getByTestId("prototype-section")).first().waitFor();
       await inspector(page).getByRole("tab", { name: "Prototype" }).press("ArrowRight");
       // Code: the rule is the one the export writes.
@@ -544,14 +557,14 @@ describe("P1-B-17 on the built app", () => {
       await page.getByRole("treeitem", { name: /^Description/ }).first().click();
       await until(() => inspector(page).getByTestId("inspect-css-code").innerText(), (text) => /width: 520px;/.test(text), "the code of the next layer");
       // Back in the first tab the place is the one that was left.
-      await inspector(page).getByRole("tab", { name: "Properties" }).click();
+      await press("Properties");
       const away = () => scroller.evaluate((element, kept) => Math.abs(element.scrollTop - Math.min(kept, element.scrollHeight - element.clientHeight)), place);
       await until(away, (distance) => distance < 1, "the place that was left");
 
       // Also when the parts of the panel come a moment after the tab.
-      await inspector(page).getByRole("tab", { name: "Code" }).click();
+      await press("Code");
       const late = await page.addStyleTag({ content: ".lh-design-panel-scroll details[data-section] { display: none; }" });
-      await inspector(page).getByRole("tab", { name: "Properties" }).click();
+      await press("Properties");
       await page.waitForTimeout(100);
       expect(await scroller.evaluate((element) => element.scrollTop)).toBeLessThan(place);
       await late.evaluate((element) => element.remove());

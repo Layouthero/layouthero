@@ -560,8 +560,9 @@ unsafe fn finish_asset(
     }
 }
 
-/// Register an encoded image (PNG, JPEG, GIF or WebP) for image fills, keyed by `asset_ref`
-/// (D06). The bytes are decoded once here. Status `0` is `{"ok":true,"width","height"}`;
+/// Register an asset of a project, keyed by its SHA-256: an encoded image (PNG, JPEG, GIF or WebP)
+/// for image fills (D06), or a TTF or OTF file of `document.fonts`, which answers with no size.
+/// An image is decoded once here. Status `0` is `{"ok":true,"width","height"}`;
 /// status `1` is `{"ok":false,"error"}` and the asset is remembered as undecodable, so the
 /// canvas paints the error placeholder. Registered assets survive `lh_open`/`lh_project`.
 ///
@@ -582,9 +583,19 @@ pub unsafe extern "C" fn lh_asset_put(
             return Err("asset bytes are empty".to_string());
         }
         let data = unsafe { std::slice::from_raw_parts(data_ptr, data_len as usize) };
-        lh_render::assets::register_encoded(&id, data)
+        register_asset(&id, data)
     });
     unsafe { finish_asset(result, out_ptr, out_len) }
+}
+
+/// An asset of a project: a font file goes to the engine's fonts (no size), everything else is an image.
+pub(crate) fn register_asset(id: &str, data: &[u8]) -> Result<(u32, u32), String> {
+    if lh_text::looks_like_font(data) {
+        return lh_text::register_project_font(id, data)
+            .map(|()| (0, 0))
+            .map_err(|err| err.to_string());
+    }
+    lh_render::assets::register_encoded(id, data)
 }
 
 /// Register host-decoded straight-alpha RGBA (for example a rasterised SVG), `width * height * 4`

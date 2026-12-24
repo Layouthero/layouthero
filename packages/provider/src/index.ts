@@ -205,33 +205,6 @@ export type {
 export { freezeComparisonPlan, compareModels } from "./modelComparison";
 
 export type {
-  ProductRole,
-  FeatureAccess,
-  ComparedProduct,
-  ComparisonBrief,
-  FeatureAccessEntry,
-  FreezePrelaunchInput,
-  MetricId,
-  FrozenPrelaunchProtocol,
-  FreezePrelaunchOutcome,
-  BlindScore,
-  RatioCount,
-  EvaluatePrelaunchInput,
-  Verdict,
-  MetricVerdict,
-  ProductRow,
-  PrelaunchReport,
-  EvaluatePrelaunchOutcome,
-} from "./prelaunchComparison";
-export {
-  CONTRACT_THRESHOLDS,
-  freezePrelaunchProtocol,
-  blindedView,
-  evaluatePrelaunchComparison,
-  renderComparisonTable,
-  renderProtocol,
-} from "./prelaunchComparison";
-export type {
   PilotDataOrigin,
   ConsentChecklistId,
   PartnerConsent,

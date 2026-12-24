@@ -222,7 +222,7 @@ function keptLook(document: Document, node: Node, property: TokenBindingProperty
       if (!style || !node.text) return null;
       const line = textLineHeightError(style.line_height) === null ? { line_height: style.line_height } : {};
       const spacing = style.letter_spacing !== undefined ? { letter_spacing: style.letter_spacing } : {};
-      return { text: { ...node.text, font_size: style.font_size, ...line, ...spacing, font_id: styleFace(style)?.id ?? node.text.font_id } };
+      return { text: { ...node.text, font_size: style.font_size, ...line, ...spacing, font_id: styleFace(style, document.fonts)?.id ?? node.text.font_id } };
     }
     default:
       return null;

@@ -26,7 +26,7 @@ export {
 export { exportFittedWebsite, fittedScreens, type FittedScreen, type FittedWebsite, type ScreenVariant } from "./byWidth";
 export { exportTailwind, TAILWIND_VERSION } from "./tailwind";
 export { ASSET_KEY, assetFileName, withAssetFileNames } from "./assetNames";
-export { exportFaces, fontFilePath, fontNotice, FONT_LICENSE } from "./fontFaces";
+export { exportFaces, exportProjectFonts, fontFilePath, fontNotice, FONT_LICENSE } from "./fontFaces";
 export type { NodeCssExport, NodeCssLine } from "./html";
 export {
   exportReactProject,

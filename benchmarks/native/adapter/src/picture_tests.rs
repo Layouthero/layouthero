@@ -433,19 +433,31 @@ fn a_layers_own_letter_spacing_is_drawn_and_a_text_style_that_states_one_wins() 
 }
 
 #[test]
-fn a_layers_own_letter_spacing_leaves_arabic_joined() {
+fn letter_spacing_leaves_arabic_joined() {
+    const ARABIC: &str = "\u{645}\u{631}\u{62d}\u{628}\u{627} \u{628}\u{643}";
     // As wide as without any, at both signs; the letters of the other scripts move.
-    let draw = |spacing: i32| {
+    let own = |spacing: i32| {
         open(&page(vec![text(
-            "\u{645}\u{631}\u{62d}\u{628}\u{627} \u{628}\u{643}",
+            ARABIC,
             &json!({"letter_spacing": spacing}),
         )]))
     };
+    let of_style = |spacing: i32| {
+        let mut layer = text(ARABIC, &json!({}));
+        layer["token_bindings"] = json!({"typography": "ty"});
+        let mut doc = page(vec![layer]);
+        doc["tokens"] = typography(16.0, 20.0);
+        doc["tokens"][0]["value"]["letter_spacing"] = json!(spacing);
+        open(&doc)
+    };
     for spacing in [-1, 4] {
+        let drawn = own(spacing);
+        assert_eq!(drawn.rgba().unwrap(), own(0).rgba().unwrap(), "{spacing}");
+        let drawn = of_style(spacing);
         assert_eq!(
-            draw(spacing).rgba().unwrap(),
-            draw(0).rgba().unwrap(),
-            "{spacing}"
+            drawn.rgba().unwrap(),
+            of_style(0).rgba().unwrap(),
+            "style {spacing}"
         );
     }
 }
@@ -1335,6 +1347,66 @@ fn a_region_has_a_usable_scale_and_size() {
     }
     assert!(scaled(1.0, 4097.0).is_err());
     assert!(scaled(1.0, 10.5).is_err());
+}
+
+const BOX_SANS: &[u8] =
+    include_bytes!("../../../../packages/core/src/__fixtures__/fonts/box-regular.ttf");
+
+/// A page with a project font and one text layer drawn with `font_id`.
+fn project_font_page(sha256: &str, characters: &str, font_id: &str) -> Value {
+    let mut doc = page(vec![text(characters, &json!({ "font_id": font_id }))]);
+    doc["fonts"] = json!([{
+        "sha256": sha256, "family": "Box Sans", "name": "box-regular.ttf", "weight": 400,
+        "license": "not stated", "source": {"kind": "file"}
+    }]);
+    doc
+}
+
+#[test]
+fn a_layer_and_a_text_style_draw_the_font_of_the_project() {
+    let sha = "11".repeat(32);
+    let face = format!("font:{sha}@400");
+    lh_text::register_project_font(&sha, BOX_SANS).unwrap();
+    let layer = open(&project_font_page(&sha, "AA", &face));
+    assert!(codes(&layer).is_empty(), "{:?}", codes(&layer));
+    let inter = open(&page(vec![text("AA", &json!({}))]));
+    assert_ne!(layer.rgba().unwrap(), inter.rgba().unwrap());
+
+    // A text style names the family and the weight; the nearest file of that family is drawn.
+    let mut styled = project_font_page(&sha, "AA", "inter-regular-4.0");
+    styled["manifest"]["pages"][0]["nodes"][1]["token_bindings"] = json!({"typography": "ty"});
+    styled["tokens"] = typography(16.0, 20.0);
+    styled["tokens"][0]["value"]["font_family"] = json!("Box Sans");
+    styled["tokens"][0]["value"]["font_weight"] = json!(700);
+    let mut same = project_font_page(&sha, "AA", &face);
+    same["manifest"]["pages"][0]["nodes"][1]["text"]["line_height"] = json!(20.0);
+    assert_eq!(open(&styled).rgba().unwrap(), open(&same).rgba().unwrap());
+}
+
+#[test]
+fn letters_the_font_of_the_project_lacks_are_named() {
+    let sha = "12".repeat(32);
+    lh_text::register_project_font(&sha, BOX_SANS).unwrap();
+    let session = open(&project_font_page(&sha, "Aż ł", &format!("font:{sha}@400")));
+    let scene = session.scene().unwrap();
+    let missing: Vec<_> = scene
+        .diagnostics
+        .iter()
+        .filter(|d| d.code == "FONT_LETTERS_MISSING")
+        .collect();
+    assert_eq!(missing.len(), 1, "{:?}", scene.diagnostics);
+    assert!(missing[0].message.contains("ż ł"), "{}", missing[0].message);
+    assert!(!codes(&session).contains(&"MISSING_GLYPH".to_string()));
+}
+
+#[test]
+fn a_project_face_whose_file_is_not_here_is_not_drawn_with_another_typeface() {
+    let sha = "13".repeat(32);
+    let session = open(&project_font_page(&sha, "AA", &format!("font:{sha}@400")));
+    println!("{:?}", session.scene().unwrap().diagnostics);
+    let empty = open(&page(vec![]));
+    assert_eq!(session.rgba().unwrap(), empty.rgba().unwrap());
+    assert_eq!(codes(&session), ["FONT_FILE_MISSING"]);
 }
 
 // Opacity of a layer (`paint.opacity.1`): the layer and what is in it fade as one picture.

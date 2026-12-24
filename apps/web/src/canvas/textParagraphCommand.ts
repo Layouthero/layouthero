@@ -5,7 +5,7 @@ import {
   PINNED_FONT_ID,
   drawnFace,
   effectiveArtworkTheme,
-  facesOf,
+  familyFaces,
   resolveNodeTypography,
   textAlignError,
   textAlignOf,
@@ -13,6 +13,7 @@ import {
   textLetterSpacingOf,
   textLineHeightError,
   textLineHeightOf,
+  parseProjectFace,
   type Component,
   type Document,
   type Node,
@@ -47,15 +48,18 @@ export type TextParagraphChange =
 export function drawnText(
   document: Document,
   node: Node,
-): { fontSize: number; lineHeight: number; letterSpacing: number; align?: TextAlign; fontId?: string; fontWeight?: number } {
+): { fontSize: number; lineHeight: number; letterSpacing: number; align?: TextAlign; fontId?: string; fontWeight?: number; ownLine?: boolean } {
   const style = resolveNodeTypography(document, node, effectiveArtworkTheme(document));
   const fontSize = style?.font_size ?? node.text?.font_size ?? DEFAULT_TEXT_FONT_SIZE;
-  const face = drawnFace(node.text, style);
+  const face = drawnFace(node.text, style, document.fonts);
+  const chosenLine = style?.line_height ?? textLineHeightOf(node.text);
   return {
     fontSize,
     fontId: face?.id,
     fontWeight: face?.weight,
-    lineHeight: style?.line_height ?? textLineHeightOf(node.text) ?? fontSize * FONT_LINE_RATIO,
+    lineHeight: chosenLine ?? fontSize * FONT_LINE_RATIO,
+    // With no chosen height the engine takes the one of the font file. Only the browser knows it here, not the ratio of Inter.
+    ...(chosenLine === undefined && parseProjectFace(face?.id) ? { ownLine: true } : {}),
     letterSpacing: style?.letter_spacing ?? textLetterSpacingOf(node.text) ?? 0,
     align: textAlignOf(node.text),
   };
@@ -71,7 +75,7 @@ export function styleLetterSpacing(document: Document, node: Node): number | nul
   return resolveNodeTypography(document, node, effectiveArtworkTheme(document))?.letter_spacing ?? null;
 }
 
-function changedText(node: Node, change: TextParagraphChange): TextBody {
+function changedText(node: Node, change: TextParagraphChange, fonts: Document["fonts"]): TextBody {
   const next: TextBody = node.text
     ? { ...node.text }
     : { characters: "", font_size: DEFAULT_TEXT_FONT_SIZE, font_id: PINNED_FONT_ID };
@@ -81,9 +85,10 @@ function changedText(node: Node, change: TextParagraphChange): TextBody {
     return next;
   }
   if ("family" in change || "weight" in change) {
-    const own = drawnFace(next, null);
-    const faces = facesOf(change.family ?? own?.family ?? "Inter");
+    const own = drawnFace(next, null, fonts);
+    const faces = familyFaces(change.family ?? own?.family ?? "Inter", fonts);
     const weight = change.weight ?? own?.weight ?? 400;
+    if (faces.length === 0) return next;
     next.font_id = faces.reduce((best, face) => (Math.abs(face.weight - weight) < Math.abs(best.weight - weight) ? face : best), faces[0]!).id;
     return next;
   }
@@ -141,7 +146,7 @@ export function updateNodesTextCommand(input: {
     }
     const block = selectionBlock(page, id);
     if (!block.ok) return { ok: false, message: describeSelectionBlock(page, id, block.reason) };
-    const text = changedText(node, change);
+    const text = changedText(node, change, document.fonts);
     if (text.align === node.text?.align && text.line_height === node.text?.line_height && text.letter_spacing === node.text?.letter_spacing && text.font_size === node.text?.font_size && text.font_id === node.text?.font_id) continue;
     operations.push({ kind: "UpdateNode", id: { value: id }, patch: { text } });
   }

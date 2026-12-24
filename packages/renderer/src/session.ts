@@ -1,3 +1,4 @@
+import { fontLoader } from "./projectFontFiles.ts";
 import { documentInUse, toJson, type Document } from "@layouthero/core";
 import {
   instantiateRustWasmHost,
@@ -221,6 +222,8 @@ export async function openRustRenderer(
     }
   }
 
+  const loadFonts = fontLoader((sha256, bytes) => void host.putAsset?.(sha256, bytes));
+
   function remember(payload: RustWasmPayload): RendererScene {
     return {
       revision: payload.revision,
@@ -262,6 +265,7 @@ export async function openRustRenderer(
     if (region) {
       payload.region = regionWire(region);
     }
+    loadFonts(wireJson);
     return remember(host.projectPayload(JSON.stringify(payload)));
   }
 
@@ -313,6 +317,7 @@ export async function openRustRenderer(
     if (options?.reuse) rest.reuse = true;
     if (options?.fullEffects) rest.fullEffects = true;
     if (options?.region) rest.region = regionWire(options.region);
+    loadFonts(wireJson);
     // The document is JSON already; a large page is not parsed and written again to wrap it.
     return rememberFrame(host.projectFrame(`{"document":${wireJson},${JSON.stringify(rest).slice(1)}`));
   }

@@ -642,3 +642,57 @@ fn render_names_the_image_layers_the_picture_lacks() {
     );
     fs::remove_dir_all(&root).unwrap();
 }
+
+/// A document JSON carries no font file either: the text is left out and the command says so (V5-E02).
+#[test]
+fn render_names_the_texts_whose_project_font_it_does_not_have() {
+    let root = temp_dir();
+    fs::create_dir(&root).unwrap();
+    let sha = "ab".repeat(32);
+    let mut doc: serde_json::Value = serde_json::from_str(TWO_PAGE_FIXTURE).unwrap();
+    doc["fonts"] = serde_json::json!([{
+        "sha256": sha, "family": "Box Sans", "name": "box.ttf", "weight": 400,
+        "license": "not stated", "source": { "kind": "file" }
+    }]);
+    let page = &mut doc["manifest"]["pages"][0];
+    let page_id = page["id"].as_str().unwrap().to_string();
+    let first = page["ordered_root_ids"][0].as_str().unwrap().to_string();
+    let node = page["nodes"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|node| node["id"] == first.as_str())
+        .unwrap();
+    node["kind"] = "text".into();
+    node["text"] = serde_json::json!({
+        "characters": "Title", "font_size": 16, "font_id": format!("font:{sha}@400")
+    });
+    let path = root.join("fonts.json");
+    fs::write(&path, doc.to_string()).unwrap();
+
+    let render = |json: bool| {
+        let png = root.join(format!("{json}.png"));
+        let mut args = vec!["--root", root.to_str().unwrap()];
+        if json {
+            args.push("--json");
+        }
+        args.extend(["render", path.to_str().unwrap(), "--page", &page_id]);
+        args.extend(["--width", "160", "--height", "120", "--profile", "shapes"]);
+        args.extend(["--png", png.to_str().unwrap()]);
+        let out = run(&args);
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        out
+    };
+    let report: serde_json::Value = serde_json::from_slice(&render(true).stdout).unwrap();
+    assert_eq!(
+        report["render"]["texts_not_drawn"][0]["node_id"],
+        first.as_str()
+    );
+    let said = String::from_utf8_lossy(&render(false).stderr).into_owned();
+    assert!(said.contains("text not in the picture"), "{said}");
+    fs::remove_dir_all(&root).unwrap();
+}

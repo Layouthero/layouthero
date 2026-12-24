@@ -28,6 +28,7 @@ import {
   explainTokenResolution,
   bundledFace,
   drawnFace,
+  projectFaceOfId,
   sampleGradient,
   styleFace,
   textAlignOf,
@@ -449,7 +450,7 @@ function hasTextDescendant(boxes: PaintedBox[], id: string): boolean {
 function isLargeText(document: Document, node: Node): boolean {
   const size = typeof node.text?.font_size === "number" ? node.text.font_size : null;
   if (size === null) return false;
-  const weight = drawnFace(node.text, resolveNodeTypography(document, node, "light"))?.weight ?? 400;
+  const weight = drawnFace(node.text, resolveNodeTypography(document, node, "light"), document.fonts)?.weight ?? 400;
   return size >= LARGE_TEXT_PX || (size >= LARGE_BOLD_TEXT_PX && weight >= BOLD_WEIGHT);
 }
 
@@ -788,9 +789,9 @@ export function checkFonts(
     for (const node of page.nodes) {
       if (!node.text || !inNodeScope(scope, node.id.value)) continue;
       for (const theme of THEMES) {
-        if (!bundledFace(node.text.font_id)) add(node.text.font_id, node, theme);
+        if (!bundledFace(node.text.font_id) && !projectFaceOfId(document.fonts, node.text.font_id)) add(node.text.font_id, node, theme);
         const style = resolveNodeTypography(document, node, theme);
-        if (style?.font_family.trim() && !styleFace(style)) add(style.font_family.trim(), node, theme);
+        if (style?.font_family.trim() && !styleFace(style, document.fonts)) add(style.font_family.trim(), node, theme);
       }
     }
   }

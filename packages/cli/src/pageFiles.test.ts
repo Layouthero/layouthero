@@ -4,6 +4,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { FORMAT_VERSION, packArchive, parseId, sha256HexSync, type AssetManifest } from "@layouthero/core";
+import { openRustRenderer } from "@layouthero/renderer";
+import { readValidDesign } from "./designFile";
 import { main } from "./index";
 import { encodePng } from "./png";
 
@@ -96,4 +98,40 @@ it("a bundle holds them too, listed with their hashes", async () => {
   expect(listed.map((entry) => entry.path)).toEqual(expect.arrayContaining(["source/fonts/Inter-Regular.ttf", "source/fonts/LICENSE.txt"]));
   const issues = JSON.parse(fs.readFileSync(path.join(folder, "issues.json"), "utf8")).issues as Array<{ ruleId: string }>;
   expect(issues.map((entry) => entry.ruleId)).not.toContain("ASSET_NOT_EMBEDDED");
+});
+
+it("export writes the file of a project font with what was stated about it, and the engine of the command line draws with it", async () => {
+  const bytes = new Uint8Array(fs.readFileSync(path.join(__dirname, "../../core/src/__fixtures__/fonts/box-polish.ttf")));
+  const sha = sha256HexSync(bytes);
+  const font = { sha256: sha, family: "Box Polish", name: "box-polish.ttf", weight: 400, license: "Bought from Box Type", source: { kind: "file" as const } };
+  const title = node("title", { kind: "text", text: { ...text("Zażółć"), font_id: `font:${sha}@400` } });
+  const source = { ...makeDoc([title]), fonts: [font], required_features: ["fonts.project.1"] };
+  const packed = await packArchive({
+    document: source as never,
+    assets: { [sha]: bytes },
+    manifest: { assets: { [sha]: { sha256: sha, mime_type: "font/ttf", byte_size: bytes.byteLength, dimensions: { width: 0, height: 0 } } } },
+  });
+  expect(packed.errors).toEqual([]);
+  const file = path.join(dir, "Fonts.lhproj");
+  fs.writeFileSync(file, packed.bytes!);
+
+  const folder = path.join(dir, "html");
+  const { code, report } = await run(["export", file, "--target", "html", "--out", folder]);
+  expect(code).toBe(0);
+  const written = `fonts/project-${sha.slice(0, 16)}.ttf`;
+  expect(asked(folder)).toContain(written);
+  expect(fs.readFileSync(path.join(folder, written)).equals(Buffer.from(bytes))).toBe(true);
+  expect(fs.readFileSync(path.join(folder, "fonts/LICENSE.txt"), "utf8")).toContain("license Bought from Box Type");
+  expect(read(folder).some((name) => name.startsWith("assets"))).toBe(false);
+  expect(report.diagnostics.map((entry) => entry.ruleId)).not.toContain("FONT_NOT_EMBEDDED");
+
+  const { document } = await readValidDesign(file);
+  const engine = await openRustRenderer(new Uint8Array(fs.readFileSync(path.join(__dirname, "../../../target/wasm32-unknown-unknown/release/lh_adapter.wasm"))));
+  try {
+    const codes = engine.projectShapes(document, 200, 100).diagnostics.map((item) => item.code);
+    expect(codes).not.toContain("FONT_FILE_MISSING");
+    expect(codes).not.toContain("FONT_LETTERS_MISSING");
+  } finally {
+    engine.dispose();
+  }
 });

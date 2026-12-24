@@ -23,7 +23,7 @@ import {
   documentImageLayerAssets,
 } from "../canvas/assetLayers.ts";
 import { collectImageFills, documentImageFillAssets } from "../canvas/imageFills.ts";
-import { syncDocumentAssets } from "../canvas/rendererAssets.ts";
+import { documentFontAssets, syncDocumentAssets } from "../canvas/rendererAssets.ts";
 import { centreOf, turnPoint, turnedBounds } from "../canvas/turnedBox.ts";
 import type { Rect, SceneBox } from "../canvas/types.ts";
 import { layoutOnly, MAX_PICTURE_PIXELS, MAX_PICTURE_SIDE, pictureFits, tiledPng, withoutViewportFill } from "./tiledPng.ts";
@@ -46,7 +46,7 @@ function sceneIntersecting(nodes: readonly SceneBox[], width: number, height: nu
 /** The stored assets this page's export actually draws (image fills and image layers). */
 export function exportReferencedAssets(document: Document, pageId: string, assets: readonly ExportAssetInput[]): ExportAssetInput[] {
   const single = { ...document, manifest: { ...document.manifest, pages: document.manifest.pages.filter((p) => p.id.value === pageId) } };
-  const wanted = new Set([...documentImageFillAssets(document), ...documentImageLayerAssets(single)]);
+  const wanted = new Set([...documentImageFillAssets(document), ...documentImageLayerAssets(single), ...documentFontAssets(document)]);
   return assets.filter((asset) => wanted.has(asset.sha256));
 }
 
@@ -401,6 +401,13 @@ export async function exportAreasToPng(input: {
       for (const item of [...fills, ...layers]) {
         if (!assetUrls[item.sha256]) missing.add(item.sha256);
         else if (assetStatus.get(item.sha256)?.status !== "ready") unreadable.add(item.sha256);
+      }
+      // A text whose font file is not here is not drawn at all; a picture without it would say nothing.
+      const fontless = scene.diagnostics.some(
+        (entry) => entry.code === "FONT_FILE_MISSING" && inArea.has(entry.nodeId?.split("/")[0] ?? ""),
+      );
+      if (fontless) {
+        return { ok: false, error: translateNow("exportAreas.err.fontMissing", { areaName: target.areaName }) };
       }
       if (missing.size > 0) {
         return {

@@ -264,6 +264,15 @@ function describeOperation(op: Operation, index: number): OperationDescriptor {
       addRef("component", op.target_component_id.value);
       label = `SwapInstance ${op.instance_id.value}`;
       break;
+    case "AddProjectFont":
+      targetId = op.font.sha256;
+      label = `AddProjectFont ${op.font.family}`;
+      break;
+    case "RemoveProjectFont":
+    case "SetProjectFontLicense":
+      targetId = op.sha256;
+      label = `${op.kind} ${op.sha256.slice(0, 8)}`;
+      break;
     case "PublishLibraryRelease":
       targetId = "library";
       label = `PublishLibraryRelease ${op.version}`;
