@@ -1,0 +1,668 @@
+{
+  "schema": "layouthero-c6-02-diff-report-v1",
+  "generatedAt": "2026-12-20T22:02:06.038Z",
+  "comparison": {
+    "schema": "layouthero-c6-02-comparison-v1",
+    "base_revision": 1,
+    "base_hash": "8710853a360ee51d1cf9734ea74678ec0ad7cdcb5db1eaacef9586d431c17c10",
+    "branches": [
+      {
+        "id": "dir-compact",
+        "name": "Compact conversion",
+        "status": "draft",
+        "base_revision": 1,
+        "base_hash": "8710853a360ee51d1cf9734ea74678ec0ad7cdcb5db1eaacef9586d431c17c10",
+        "content_hash": "d745aad52b5caa23bb27baf27a13a1f1949e7fe8466a8451f98e18d5be78770b",
+        "operations": 3,
+        "added_ids": [],
+        "removed_ids": [],
+        "modified_ids": [
+          "color-primary",
+          "cta-a",
+          "heading-a"
+        ],
+        "node_change_ids": [
+          "cta-a",
+          "heading-a"
+        ],
+        "token_change_ids": [
+          "color-primary"
+        ],
+        "component_change_ids": []
+      },
+      {
+        "id": "dir-media",
+        "name": "Media first",
+        "status": "draft",
+        "base_revision": 1,
+        "base_hash": "8710853a360ee51d1cf9734ea74678ec0ad7cdcb5db1eaacef9586d431c17c10",
+        "content_hash": "4f2dab040f7455de0f67d2b05357ce19d38a4521d2ebc49fae720026665df8f8",
+        "operations": 4,
+        "added_ids": [
+          "hero-image"
+        ],
+        "removed_ids": [],
+        "modified_ids": [
+          "color-surface",
+          "frame-a",
+          "heading-a"
+        ],
+        "node_change_ids": [
+          "frame-a",
+          "heading-a",
+          "hero-image"
+        ],
+        "token_change_ids": [
+          "color-surface"
+        ],
+        "component_change_ids": []
+      },
+      {
+        "id": "dir-trust",
+        "name": "Trust and proof",
+        "status": "draft",
+        "base_revision": 1,
+        "base_hash": "8710853a360ee51d1cf9734ea74678ec0ad7cdcb5db1eaacef9586d431c17c10",
+        "content_hash": "b98c74ed91dfbff1362048fee54b670a7fd17954be37643ac048c19f32b3918a",
+        "operations": 4,
+        "added_ids": [
+          "token-success"
+        ],
+        "removed_ids": [],
+        "modified_ids": [
+          "cta-a",
+          "frame-a",
+          "heading-b"
+        ],
+        "node_change_ids": [
+          "cta-a",
+          "frame-a",
+          "heading-b"
+        ],
+        "token_change_ids": [
+          "token-success"
+        ],
+        "component_change_ids": []
+      }
+    ],
+    "nodes": [
+      {
+        "id": "cta-a",
+        "kind": "node",
+        "base_value_hash": "3ad6853ea79d15fd4fa82b7ce3558f022434700d7b08b96651c9445afc9e906a",
+        "branches": {
+          "dir-compact": {
+            "status": "modified",
+            "changed": true,
+            "value_hash": "a3c8ceac9a0ccfab3f9c89d5f504628d9f49480d0be4f318c1a5c772f53f653d"
+          },
+          "dir-media": {
+            "status": "unchanged",
+            "changed": false,
+            "value_hash": "3ad6853ea79d15fd4fa82b7ce3558f022434700d7b08b96651c9445afc9e906a"
+          },
+          "dir-trust": {
+            "status": "modified",
+            "changed": true,
+            "value_hash": "a3c8ceac9a0ccfab3f9c89d5f504628d9f49480d0be4f318c1a5c772f53f653d"
+          }
+        },
+        "changed_by": [
+          "dir-compact",
+          "dir-trust"
+        ],
+        "same_result": true
+      },
+      {
+        "id": "frame-a",
+        "kind": "node",
+        "base_value_hash": "147c5a23399f35359bc259cb92d55147e35ea1a60c7fdab959d35cea57b13322",
+        "branches": {
+          "dir-compact": {
+            "status": "unchanged",
+            "changed": false,
+            "value_hash": "147c5a23399f35359bc259cb92d55147e35ea1a60c7fdab959d35cea57b13322"
+          },
+          "dir-media": {
+            "status": "modified",
+            "changed": true,
+            "value_hash": "e39ff69c8b867fdfc2d9159d4d0c7d46debb3363198c91853a3e6783465b5649"
+          },
+          "dir-trust": {
+            "status": "modified",
+            "changed": true,
+            "value_hash": "655ae5fbb77dfda25db478126bf4908eef5fad2839016c1f826c4e6c3820b741"
+          }
+        },
+        "changed_by": [
+          "dir-media",
+          "dir-trust"
+        ],
+        "same_result": false
+      },
+      {
+        "id": "heading-a",
+        "kind": "node",
+        "base_value_hash": "8d61f27e3fcceb1167d8e1aab636886e3cb3383c7773b55f231c14e3660e3b20",
+        "branches": {
+          "dir-compact": {
+            "status": "modified",
+            "changed": true,
+            "value_hash": "13623cdcd704e3a3ae5ff07ed0d3c278da2ccd863c9c10ff44faf56cfad03616"
+          },
+          "dir-media": {
+            "status": "modified",
+            "changed": true,
+            "value_hash": "7063c47b68d27ff941d828f891d16ff0cf0fe620441e360f564f9c3ad66d3a64"
+          },
+          "dir-trust": {
+            "status": "unchanged",
+            "changed": false,
+            "value_hash": "8d61f27e3fcceb1167d8e1aab636886e3cb3383c7773b55f231c14e3660e3b20"
+          }
+        },
+        "changed_by": [
+          "dir-compact",
+          "dir-media"
+        ],
+        "same_result": false
+      },
+      {
+        "id": "heading-b",
+        "kind": "node",
+        "base_value_hash": "52cc386064f6de7e8fc6e76c3a02543c70201cbcfae631d4838920c9045750f0",
+        "branches": {
+          "dir-compact": {
+            "status": "unchanged",
+            "changed": false,
+            "value_hash": "52cc386064f6de7e8fc6e76c3a02543c70201cbcfae631d4838920c9045750f0"
+          },
+          "dir-media": {
+            "status": "unchanged",
+            "changed": false,
+            "value_hash": "52cc386064f6de7e8fc6e76c3a02543c70201cbcfae631d4838920c9045750f0"
+          },
+          "dir-trust": {
+            "status": "modified",
+            "changed": true,
+            "value_hash": "b260a4f2f98279255ff5d33d39b3d4a21ab221e2a25504685cb84c497e4b9ee9"
+          }
+        },
+        "changed_by": [
+          "dir-trust"
+        ],
+        "same_result": true
+      },
+      {
+        "id": "hero-image",
+        "kind": "node",
+        "base_value_hash": "absent",
+        "branches": {
+          "dir-compact": {
+            "status": "unchanged",
+            "changed": false,
+            "value_hash": "absent"
+          },
+          "dir-media": {
+            "status": "added",
+            "changed": true,
+            "value_hash": "003b9716f505080d614477a16d4c4e5107e13dfd4e744c454669324f58621331"
+          },
+          "dir-trust": {
+            "status": "unchanged",
+            "changed": false,
+            "value_hash": "absent"
+          }
+        },
+        "changed_by": [
+          "dir-media"
+        ],
+        "same_result": true
+      }
+    ],
+    "tokens": [
+      {
+        "id": "color-primary",
+        "kind": "token",
+        "base_value_hash": "451f5f6e09f5f84b64426b03ee2bc6e6ad0ac97886ed465844c9d3635c5c6933",
+        "branches": {
+          "dir-compact": {
+            "status": "modified",
+            "changed": true,
+            "value_hash": "a173bb5324d398877cc7a07e208c9e6226498ee0f033304c5da297ab41d301a0"
+          },
+          "dir-media": {
+            "status": "unchanged",
+            "changed": false,
+            "value_hash": "451f5f6e09f5f84b64426b03ee2bc6e6ad0ac97886ed465844c9d3635c5c6933"
+          },
+          "dir-trust": {
+            "status": "unchanged",
+            "changed": false,
+            "value_hash": "451f5f6e09f5f84b64426b03ee2bc6e6ad0ac97886ed465844c9d3635c5c6933"
+          }
+        },
+        "changed_by": [
+          "dir-compact"
+        ],
+        "same_result": true
+      },
+      {
+        "id": "color-surface",
+        "kind": "token",
+        "base_value_hash": "78fa1c9fefdc46acd594f776d411cbdf3e7ad8451842f6249192be1e8824adf1",
+        "branches": {
+          "dir-compact": {
+            "status": "unchanged",
+            "changed": false,
+            "value_hash": "78fa1c9fefdc46acd594f776d411cbdf3e7ad8451842f6249192be1e8824adf1"
+          },
+          "dir-media": {
+            "status": "modified",
+            "changed": true,
+            "value_hash": "e343bc07c1f083cee28b6d448bc9a19747a322edee9f6e599544b9031db814b5"
+          },
+          "dir-trust": {
+            "status": "unchanged",
+            "changed": false,
+            "value_hash": "78fa1c9fefdc46acd594f776d411cbdf3e7ad8451842f6249192be1e8824adf1"
+          }
+        },
+        "changed_by": [
+          "dir-media"
+        ],
+        "same_result": true
+      },
+      {
+        "id": "token-success",
+        "kind": "token",
+        "base_value_hash": "absent",
+        "branches": {
+          "dir-compact": {
+            "status": "unchanged",
+            "changed": false,
+            "value_hash": "absent"
+          },
+          "dir-media": {
+            "status": "unchanged",
+            "changed": false,
+            "value_hash": "absent"
+          },
+          "dir-trust": {
+            "status": "added",
+            "changed": true,
+            "value_hash": "6e27aa4c0c1953805d41ab74325a00b7713e68cfdfc4ecf9f01ea6e17fa30d37"
+          }
+        },
+        "changed_by": [
+          "dir-trust"
+        ],
+        "same_result": true
+      }
+    ],
+    "requirements": [
+      {
+        "requirementId": "req-1",
+        "branches": {
+          "dir-compact": {
+            "linked": true,
+            "addressed": true,
+            "changedNodeIds": [
+              "heading-a"
+            ],
+            "changedTokenIds": []
+          },
+          "dir-media": {
+            "linked": true,
+            "addressed": true,
+            "changedNodeIds": [
+              "frame-a",
+              "heading-a"
+            ],
+            "changedTokenIds": [
+              "color-surface"
+            ]
+          },
+          "dir-trust": {
+            "linked": false,
+            "addressed": false,
+            "changedNodeIds": [],
+            "changedTokenIds": []
+          }
+        },
+        "addressed_by": [
+          "dir-compact",
+          "dir-media"
+        ],
+        "unequal_coverage": true
+      },
+      {
+        "requirementId": "req-2",
+        "branches": {
+          "dir-compact": {
+            "linked": true,
+            "addressed": true,
+            "changedNodeIds": [
+              "cta-a"
+            ],
+            "changedTokenIds": []
+          },
+          "dir-media": {
+            "linked": false,
+            "addressed": false,
+            "changedNodeIds": [],
+            "changedTokenIds": []
+          },
+          "dir-trust": {
+            "linked": true,
+            "addressed": true,
+            "changedNodeIds": [
+              "cta-a",
+              "heading-b"
+            ],
+            "changedTokenIds": []
+          }
+        },
+        "addressed_by": [
+          "dir-compact",
+          "dir-trust"
+        ],
+        "unequal_coverage": true
+      }
+    ],
+    "pairwise": [
+      {
+        "a": "dir-compact",
+        "b": "dir-media",
+        "common_changed_ids": [
+          "heading-a"
+        ],
+        "divergent_ids": [
+          "heading-a"
+        ],
+        "shared_same_ids": []
+      },
+      {
+        "a": "dir-compact",
+        "b": "dir-trust",
+        "common_changed_ids": [
+          "cta-a"
+        ],
+        "divergent_ids": [],
+        "shared_same_ids": [
+          "cta-a"
+        ]
+      },
+      {
+        "a": "dir-media",
+        "b": "dir-trust",
+        "common_changed_ids": [
+          "frame-a"
+        ],
+        "divergent_ids": [
+          "frame-a"
+        ],
+        "shared_same_ids": []
+      }
+    ],
+    "exceptions": [
+      {
+        "code": "UNEQUAL_REQUIREMENT_COVERAGE",
+        "message": "Requirement \"req-1\" is addressed by dir-compact, dir-media only.",
+        "requirementId": "req-1"
+      },
+      {
+        "code": "UNEQUAL_REQUIREMENT_COVERAGE",
+        "message": "Requirement \"req-2\" is addressed by dir-compact, dir-trust only.",
+        "requirementId": "req-2"
+      }
+    ],
+    "summary": {
+      "branch_count": 3,
+      "distinct_content_hashes": 3,
+      "materially_distinct": true,
+      "all_share_base": true,
+      "divergent_id_count": 2
+    }
+  },
+  "conflictPreview": {
+    "selections": [
+      {
+        "branch_id": "dir-compact"
+      },
+      {
+        "branch_id": "dir-media"
+      }
+    ],
+    "clean": false,
+    "conflicts": [
+      {
+        "kind": "node",
+        "id": "heading-a",
+        "branches": [
+          "dir-compact",
+          "dir-media"
+        ],
+        "message": "Overlapping node edit on \"heading-a\" differs between dir-compact, dir-media.",
+        "values": {
+          "dir-compact": {
+            "asset_ref": null,
+            "children": [],
+            "component_ref": null,
+            "geometry": {
+              "height": 48,
+              "rotation": 0,
+              "width": 300,
+              "x": 20,
+              "y": 20
+            },
+            "id": {
+              "value": "heading-a"
+            },
+            "kind": "text",
+            "layout": {
+              "kind": "none"
+            },
+            "locked": false,
+            "max": [
+              10000,
+              10000
+            ],
+            "min": [
+              0,
+              0
+            ],
+            "name": "heading-a",
+            "overrides": {},
+            "paint": {
+              "a": 255,
+              "b": 30,
+              "g": 30,
+              "kind": "solid",
+              "r": 220
+            },
+            "parent_id": {
+              "value": "frame-a"
+            },
+            "semantic_role": null,
+            "size_mode": [
+              "fixed",
+              "fixed"
+            ],
+            "text": {
+              "align": "start",
+              "characters": "Organize your week",
+              "font_id": "inter-regular-4.0",
+              "font_size": 24,
+              "line_height": 32
+            },
+            "visible": true
+          },
+          "dir-media": {
+            "asset_ref": null,
+            "children": [],
+            "component_ref": null,
+            "geometry": {
+              "height": 48,
+              "rotation": 0,
+              "width": 300,
+              "x": 20,
+              "y": 20
+            },
+            "id": {
+              "value": "heading-a"
+            },
+            "kind": "text",
+            "layout": {
+              "kind": "none"
+            },
+            "locked": false,
+            "max": [
+              10000,
+              10000
+            ],
+            "min": [
+              0,
+              0
+            ],
+            "name": "heading-a",
+            "overrides": {},
+            "paint": {
+              "a": 255,
+              "b": 220,
+              "g": 64,
+              "kind": "solid",
+              "r": 30
+            },
+            "parent_id": {
+              "value": "frame-a"
+            },
+            "semantic_role": null,
+            "size_mode": [
+              "fixed",
+              "fixed"
+            ],
+            "text": {
+              "align": "start",
+              "characters": "Organize your week",
+              "font_id": "inter-regular-4.0",
+              "font_size": 24,
+              "line_height": 32
+            },
+            "visible": true
+          }
+        },
+        "value_hashes": {
+          "dir-compact": "13623cdcd704e3a3ae5ff07ed0d3c278da2ccd863c9c10ff44faf56cfad03616",
+          "dir-media": "7063c47b68d27ff941d828f891d16ff0cf0fe620441e360f564f9c3ad66d3a64"
+        }
+      }
+    ],
+    "identical_overlaps": []
+  },
+  "selectedMergePreview": {
+    "selections": [
+      {
+        "branch_id": "dir-compact",
+        "change_ids": [
+          "cta-a"
+        ]
+      },
+      {
+        "branch_id": "dir-media",
+        "change_ids": [
+          "color-surface"
+        ]
+      }
+    ],
+    "selected_change_ids": {
+      "dir-compact": [
+        "cta-a"
+      ],
+      "dir-media": [
+        "color-surface"
+      ]
+    },
+    "clean": true,
+    "operation_count": 2,
+    "diff": {
+      "added_ids": [],
+      "removed_ids": [],
+      "modified_ids": [
+        {
+          "value": "cta-a"
+        },
+        {
+          "value": "color-surface"
+        }
+      ],
+      "affected_page_ids": [
+        {
+          "value": "page-1"
+        }
+      ],
+      "affected_frame_ids": [
+        {
+          "value": "frame-a"
+        }
+      ]
+    },
+    "document_hash": "5ce127b1048a202874fb1fca7760431ce99a2b385f4400417adf22f60f9c81c3",
+    "conflicts": []
+  },
+  "rejectionProof": {
+    "branch_rejected": "dir-trust",
+    "base_revision": 1,
+    "base_hash_before": "8710853a360ee51d1cf9734ea74678ec0ad7cdcb5db1eaacef9586d431c17c10",
+    "base_hash_after": "8710853a360ee51d1cf9734ea74678ec0ad7cdcb5db1eaacef9586d431c17c10",
+    "bytes_unchanged": true,
+    "board_base_hash": "8710853a360ee51d1cf9734ea74678ec0ad7cdcb5db1eaacef9586d431c17c10"
+  },
+  "merge": {
+    "expected_revision": 1,
+    "applied_revision": 2,
+    "proposal_id": "merge-c6-02-evidence",
+    "proposal_status": "applied",
+    "merged_change_ids": {
+      "dir-compact": [
+        "cta-a"
+      ],
+      "dir-media": [
+        "color-surface"
+      ]
+    },
+    "resulting_diff": {
+      "added_ids": [],
+      "removed_ids": [],
+      "modified_ids": [
+        {
+          "value": "cta-a"
+        },
+        {
+          "value": "color-surface"
+        }
+      ],
+      "affected_page_ids": [
+        {
+          "value": "page-1"
+        }
+      ],
+      "affected_frame_ids": [
+        {
+          "value": "frame-a"
+        }
+      ]
+    },
+    "resulting_document_hash": "b8fae9cb4aaf56c4d0a2f6b1c6748a96625876201a7681d018df14584a3bc8f5",
+    "stale_after_merge_code": "STALE_CONFLICT",
+    "approved_branches": [
+      "dir-compact",
+      "dir-media"
+    ]
+  },
+  "limits": [
+    "Document-operation level branches, not Git/VCS branches.",
+    "Isolated branch derivation uses ProposalEngine.previewOperations supported operation kinds.",
+    "No UI screen or browser flow is claimed by this evidence."
+  ]
+}

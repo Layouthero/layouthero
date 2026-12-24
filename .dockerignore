@@ -1,0 +1,15 @@
+# Keep the self-host build context small (docker/Dockerfile only needs
+# manifests, apps/web, packages, docker/ and the engine crates in benchmarks/native).
+node_modules
+**/node_modules
+target
+**/target
+**/dist
+.git
+docs
+benchmarks/*
+!benchmarks/native
+design
+tools
+LICENSES
+.qwen

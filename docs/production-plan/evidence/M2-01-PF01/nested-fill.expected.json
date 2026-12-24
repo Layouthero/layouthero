@@ -1,0 +1,98 @@
+{
+  "toleranceCssPx": 0.5,
+  "viewportHeight": 400,
+  "widths": {
+    "320": {
+      "nodes": {
+        "root": {
+          "x": 0,
+          "y": 0,
+          "width": 320,
+          "height": 76
+        },
+        "fill-child": {
+          "x": 16,
+          "y": 16,
+          "width": 288,
+          "height": 44
+        },
+        "grandchild": {
+          "x": 28,
+          "y": 28,
+          "width": 264,
+          "height": 20
+        }
+      },
+      "layoutContentHash": "6852628266013625975"
+    },
+    "390": {
+      "nodes": {
+        "root": {
+          "x": 0,
+          "y": 0,
+          "width": 390,
+          "height": 76
+        },
+        "fill-child": {
+          "x": 16,
+          "y": 16,
+          "width": 358,
+          "height": 44
+        },
+        "grandchild": {
+          "x": 28,
+          "y": 28,
+          "width": 334,
+          "height": 20
+        }
+      },
+      "layoutContentHash": "1232386861542018679"
+    },
+    "768": {
+      "nodes": {
+        "root": {
+          "x": 0,
+          "y": 0,
+          "width": 768,
+          "height": 76
+        },
+        "fill-child": {
+          "x": 16,
+          "y": 16,
+          "width": 736,
+          "height": 44
+        },
+        "grandchild": {
+          "x": 28,
+          "y": 28,
+          "width": 712,
+          "height": 20
+        }
+      },
+      "layoutContentHash": "7165901598159867511"
+    },
+    "1440": {
+      "nodes": {
+        "root": {
+          "x": 0,
+          "y": 0,
+          "width": 1440,
+          "height": 76
+        },
+        "fill-child": {
+          "x": 16,
+          "y": 16,
+          "width": 1408,
+          "height": 44
+        },
+        "grandchild": {
+          "x": 28,
+          "y": 28,
+          "width": 1384,
+          "height": 20
+        }
+      },
+      "layoutContentHash": "13785832550043255"
+    }
+  }
+}

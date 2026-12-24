@@ -1,0 +1,229 @@
+// text.paragraph.1 in the inspector: alignment and own line height of one layer, several layers and an instance.
+import { describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { PINNED_FONT_ID, parseId, resolveInstance, type Document, type Node, type TextBody, type Token } from "@layouthero/core";
+import { ComponentInstanceInspector } from "./ComponentInstanceInspector.tsx";
+import { InlineTextEditor } from "./InlineTextEditor.tsx";
+import { InspectorPanel } from "./InspectorPanel.tsx";
+import { LibraryPanel } from "./LibraryPanel.tsx";
+import { drawnText, updateNodesTextCommand } from "./textParagraphCommand.ts";
+import { StoreHarness, createApi, instanceOf, makeDsDoc, makeNode, textCard } from "./dsUi.fixture.tsx";
+
+const body = (over: Partial<TextBody> = {}): TextBody => ({ characters: "Hello", font_size: 20, font_id: PINNED_FONT_ID, ...over });
+const layer = (id: string, over: Partial<TextBody> = {}, node: Partial<Node> = {}) => ({ ...makeNode(id, "text", null, { text: body(over) }), ...node });
+const page = (...nodes: Node[]) => makeDsDoc({ components: [], nodes });
+
+function mount(document: Document, selection: string[]) {
+  const api = createApi(document);
+  render(
+    <StoreHarness api={api}>
+      {(p) => (
+        <InspectorPanel
+          document={p.document}
+          pageId="page-1"
+          selection={selection}
+          onCommand={p.onCommand}
+          onPreview={p.onPreview}
+          onSelectionChange={() => {}}
+          onStatus={p.onInfo}
+        />
+      )}
+    </StoreHarness>,
+  );
+  const node = (id: string) => api.store.getDocument().manifest.pages[0]!.nodes.find((n) => n.id.value === id)!;
+  return { api, node, text: (id: string) => node(id).text!, revision: () => api.store.getDocument().manifest.revision };
+}
+/** The chosen side, or null when the layers differ. */
+const align = () => screen.getAllByRole<HTMLInputElement>("radio").find((radio) => radio.checked)?.value ?? null;
+const choose = (user: ReturnType<typeof userEvent.setup>, name: string) => user.click(screen.getByRole("radio", { name }));
+const height = () => screen.getByLabelText("Wysokość wiersza");
+const reset = () => screen.queryByRole("button", { name: "Użyj wysokości wiersza z fontu" });
+
+describe("alignment and line height of one text layer", () => {
+  it("sets, clears and undoes both, one step each, from the keyboard", async () => {
+    const user = userEvent.setup();
+    const { api, text, revision } = mount(page(layer("a")), ["a"]);
+    const before = text("a");
+    expect(align()).toBe("auto");
+    expect(height()).toHaveValue("");
+    expect(height()).toHaveAttribute("placeholder", "Auto");
+
+    screen.getByRole("radio", { name: "Auto" }).focus();
+    await user.keyboard("{ArrowLeft}");
+    expect(text("a")).toEqual({ ...before, align: "right" });
+    height().focus();
+    await user.keyboard("32{Enter}");
+    expect(text("a")).toEqual({ ...before, align: "right", line_height: 32 });
+    await user.keyboard("{ArrowUp}");
+    expect(text("a").line_height).toBe(33);
+    expect(revision()).toBe(4);
+
+    await user.click(reset()!);
+    await choose(user, "Auto");
+    expect(text("a")).toEqual(before);
+    expect(reset()).toBeNull();
+    for (let i = 0; i < 5; i += 1) expect(api.store.undo().ok).toBe(true);
+    expect(text("a")).toEqual(before);
+  });
+
+  it("starts from the height of the font when an arrow key is used on Auto", () => {
+    const { text } = mount(page(layer("a")), ["a"]);
+    fireEvent.keyDown(height(), { key: "ArrowUp" });
+    fireEvent.keyUp(height(), { key: "ArrowUp" });
+    expect(text("a").line_height).toBe(25); // 20 px Inter is 24.2 px high
+  });
+
+  it("refuses a line height below the limit and changes nothing", async () => {
+    const user = userEvent.setup();
+    const { text, revision } = mount(page(layer("a")), ["a"]);
+    await user.type(height(), "3{Enter}");
+    expect(height()).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByRole("alert")).toHaveTextContent("4 px");
+    expect(text("a").line_height).toBeUndefined();
+    expect(revision()).toBe(1);
+  });
+
+  it("keeps both when the characters or the size change", async () => {
+    const user = userEvent.setup();
+    const { text } = mount(page(layer("a", { align: "right", line_height: 30 })), ["a"]);
+    const size = screen.getByLabelText("Rozmiar tekstu");
+    await user.clear(size);
+    await user.type(size, "28{Enter}");
+    expect(text("a")).toEqual(body({ font_size: 28, align: "right", line_height: 30 }));
+  });
+
+  it("shows the line height of the text style and does not edit it", () => {
+    const token = {
+      id: parseId("body"), name: "Body", kind: { kind: "typography" }, alias: null,
+      value: { font_family: "Inter", font_size: 18, line_height: 27, font_weight: 400 },
+    } as unknown as Token;
+    const document = { ...page(layer("a", { line_height: 50 }, { token_bindings: { typography: parseId("body") } })), tokens: [token] };
+    mount(document, ["a"]);
+    expect(height()).toHaveValue("27");
+    expect(height()).toHaveAttribute("aria-readonly", "true");
+    expect(height()).toHaveAccessibleDescription("Krój, grubość, rozmiar i wysokość wiersza ustawia styl tekstu.");
+    expect(reset()).toBeNull();
+    expect(drawnText(document, document.manifest.pages[0]!.nodes[0]!)).toMatchObject({ fontSize: 18, lineHeight: 27 });
+  });
+
+  it("says that an old value has no effect and replaces it with a new one", async () => {
+    const user = userEvent.setup();
+    const { text } = mount(page(layer("a", { align: "start" } as never)), ["a"]);
+    expect(align()).toBe("auto");
+    expect(screen.getByText(/których LayoutHero nie może użyć/)).toBeVisible();
+    await choose(user, "Do lewej");
+    expect(text("a").align).toBe("left");
+    expect(screen.queryByText(/których LayoutHero nie może użyć/)).toBeNull();
+  });
+});
+
+describe("several text layers", () => {
+  it("shows mixed values and sets one value on all of them in one step", async () => {
+    const user = userEvent.setup();
+    const { api, text, revision } = mount(page(layer("a", { align: "left", line_height: 20 }), layer("b", { align: "right" })), ["a", "b"]);
+    expect(align()).toBeNull();
+    expect(screen.getByRole("radiogroup", { name: "Wyrównanie: Różne" })).toBeVisible();
+    expect(height()).toHaveAttribute("placeholder", "Różne");
+    await choose(user, "Do środka");
+    expect([text("a").align, text("b").align]).toEqual(["center", "center"]);
+    expect(revision()).toBe(2);
+    expect(screen.getByRole("status")).toHaveTextContent("Zmieniono Wyrównanie. Warstwy: 2.");
+
+    // An arrow key moves every layer from its own height, one without a value from the font's.
+    fireEvent.keyDown(height(), { key: "ArrowUp", shiftKey: true });
+    fireEvent.keyUp(height(), { key: "ArrowUp" });
+    expect([text("a").line_height, text("b").line_height]).toEqual([30, 34]);
+    expect(revision()).toBe(3);
+    await user.type(height(), "26{Enter}");
+    expect([text("a").line_height, text("b").line_height]).toEqual([26, 26]);
+    expect(api.store.undo().ok).toBe(true);
+    expect([text("a").line_height, text("b").line_height]).toEqual([30, 34]);
+  });
+
+  it("stands for the texts alone when another kind of layer is selected too, and refuses a locked one", () => {
+    const nodes = [layer("a"), makeNode("r", "rect"), layer("l", {}, { locked: true })];
+    const { text, node } = mount(page(...nodes), ["a", "r"]);
+    const rect = node("r");
+    fireEvent.click(screen.getByRole("radio", { name: "Do środka" }));
+    expect(text("a").align).toBe("center");
+    expect(node("r")).toEqual(rect);
+    const document = page(...nodes);
+    for (const ids of [["a", "l"], ["a", "r"], []]) {
+      expect(updateNodesTextCommand({ document, pageId: "page-1", ids, change: { align: "left" } }).ok).toBe(false);
+    }
+    expect(updateNodesTextCommand({ document, pageId: "page-1", ids: ["a"], change: { line_height: 3 } }).ok).toBe(false);
+  });
+});
+
+describe("components", () => {
+  it("lets instances set both after the component allows it, with reset and undo", async () => {
+    const user = userEvent.setup();
+    const card = textCard("card", "Card", "Hi", { overrides_whitelist: ["card-text.text.characters"] });
+    const api = createApi(makeDsDoc({ components: [card], nodes: [instanceOf("i", "card")] }));
+    const drawn = () => {
+      const document = api.store.getDocument();
+      const node = document.manifest.pages[0]!.nodes[0]!;
+      return resolveInstance(document, node, "light").resolved_nodes.find((n) => n.node.kind === "text")!.node.text!;
+    };
+    const library = render(
+      <StoreHarness api={api}>
+        {(p) => <LibraryPanel document={p.document} pageId="page-1" selection={[]} onCommand={p.onCommand} onPreview={p.onPreview} onStatus={p.onInfo} />}
+      </StoreHarness>,
+    );
+    await user.selectOptions(screen.getByTestId("library-section"), "components");
+    if (!screen.queryByTestId("component-detail-panel")) await user.click(screen.getAllByText(/^Card/)[0]!);
+    await user.click(screen.getByRole("button", { name: "Pozwól instancjom ustawiać wyrównanie i wysokość wiersza" }));
+    expect(api.store.getDocument().components[0]!.overrides_whitelist).toEqual([
+      "card-text.text.characters", "card-text.text.align", "card-text.text.line_height",
+    ]);
+    expect(screen.queryByRole("button", { name: /Pozwól instancjom/ })).toBeNull();
+    library.unmount();
+
+    render(
+      <StoreHarness api={api}>
+        {(p) => (
+          <ComponentInstanceInspector
+            document={p.document} pageId="page-1" node={p.document.manifest.pages[0]!.nodes[0]!} disabled={false}
+            onCommand={p.onCommand} onPreview={p.onPreview} onError={p.onError} onInfo={p.onInfo}
+          />
+        )}
+      </StoreHarness>,
+    );
+    await user.selectOptions(screen.getByLabelText(/wyrównanie/), "right");
+    await user.type(screen.getByRole("spinbutton", { name: /wysokość wiersza/ }), "22{Enter}");
+    expect(drawn()).toMatchObject({ align: "right", line_height: 22, characters: "Hi" });
+    await user.selectOptions(screen.getByLabelText(/wyrównanie/), "");
+    expect(drawn().align).toBeUndefined();
+    expect(api.store.undo().ok).toBe(true);
+    expect(drawn()).toMatchObject({ align: "right", line_height: 22 });
+  });
+});
+
+describe("the editor on the canvas", () => {
+  it("writes with the drawn size, line height and side", () => {
+    const document = page(layer("a", { align: "center", line_height: 30 }));
+    render(
+      <InlineTextEditor
+        nodeId="a" nodeName="A" pageId="page-1" initialText="Hello" {...drawnText(document, document.manifest.pages[0]!.nodes[0]!)}
+        rect={{ x: 0, y: 0, width: 200, height: 90 }} camera={{ x: 0, y: 0, zoom: 2 }} onCommit={vi.fn()} onCancel={vi.fn()}
+      />,
+    );
+    expect(screen.getByLabelText("Edytuj tekst: A")).toHaveStyle({ fontSize: "40px", lineHeight: "60px", textAlign: "center" });
+  });
+
+  it("writes with the letter spacing of the text style", () => {
+    const token = {
+      id: parseId("wide"), name: "Wide", kind: { kind: "typography" }, alias: null,
+      value: { font_family: "Inter", font_size: 20, line_height: 30, font_weight: 400, letter_spacing: 1.5 },
+    } as unknown as Token;
+    const document = { ...page(layer("a", {}, { token_bindings: { typography: parseId("wide") } })), tokens: [token] };
+    render(
+      <InlineTextEditor
+        nodeId="a" nodeName="A" pageId="page-1" initialText="Hello" {...drawnText(document, document.manifest.pages[0]!.nodes[0]!)}
+        rect={{ x: 0, y: 0, width: 200, height: 90 }} camera={{ x: 0, y: 0, zoom: 2 }} onCommit={vi.fn()} onCancel={vi.fn()}
+      />,
+    );
+    expect(screen.getByLabelText("Edytuj tekst: A")).toHaveStyle({ letterSpacing: "3px" });
+  });
+});

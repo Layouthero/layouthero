@@ -1,0 +1,443 @@
+/**
+ * The layers a component is made from are its source. The link is not stored: it follows from the ids, so a file
+ * written before this module has it too and the format has no new field.
+ *
+ * - a component made from layers names its own `tpl-<component>-<layer>`;
+ * - an editable copy put on a page names its layers `src-<component layer>`.
+ *
+ * A layer whose id fits neither is new, and gets the first form. Nothing is guessed from names or places.
+ */
+import type { Component, Document, Id, Node, Page } from "./index";
+import {
+  detectComponentCycles,
+  parsePropertyPath,
+  validateOverrideEntry,
+  type ComponentCycle,
+  type ComponentVariant,
+} from "./components";
+import { withUsableText } from "./textParagraph";
+
+const MAX_ID = 128;
+/** More than one, because a layer of an earlier copy can still be in use somewhere else. */
+const COPY_PREFIXES = ["src-", "src2-", "src3-", "src4-", "src5-", "src6-", "src7-", "src8-", "src9-"];
+const COPY_ID = /^src[2-9]?-([^]+)$/;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function copyOf<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T;
+}
+
+/** An id that is too long keeps its beginning and gets a mark of the whole, so two of them do not become one. */
+function fit(id: string): string {
+  if (id.length <= MAX_ID) return id;
+  let a = 0x811c9dc5;
+  let b = 0x9dc5811c;
+  for (let i = 0; i < id.length; i += 1) {
+    a = Math.imul(a ^ id.charCodeAt(i), 0x01000193) >>> 0;
+    b = Math.imul(b ^ id.charCodeAt(id.length - 1 - i), 0x01000193) >>> 0;
+  }
+  const mark = `-${a.toString(16).padStart(8, "0")}${b.toString(16).padStart(8, "0")}`;
+  return `${id.slice(0, MAX_ID - mark.length)}${mark}`;
+}
+
+/** Ids made elsewhere can begin alike ("button-small", "button-large"), so only a UUID is shortened. */
+const templatePrefix = (componentId: string): string => `tpl-${UUID.test(componentId) ? componentId.slice(0, 8) : componentId}-`;
+
+/** The id a page layer gets inside the component. */
+export function componentLayerId(componentId: string, layerId: string): string {
+  return fit(`${templatePrefix(componentId)}${layerId}`);
+}
+
+/** The component layer that `layerId` is an editable copy of. */
+function copiedFrom(component: Component, templates: ReadonlySet<string>, layerId: string): string | null {
+  const plain = COPY_ID.exec(layerId)?.[1];
+  if (plain !== undefined && templates.has(plain)) return plain;
+  if (layerId.length !== MAX_ID || plain === undefined) return null;
+  return component.nodes.find(({ id }) => COPY_PREFIXES.some((prefix) => fit(`${prefix}${id.value}`) === layerId))?.id.value ?? null;
+}
+
+export interface ComponentSource {
+  page: Page;
+  root: Node;
+}
+
+function sourceIn(component: Component, layers: ReadonlyMap<string, ComponentSource>): ComponentSource | null {
+  const root = component.root_node_id.value;
+  for (const prefix of COPY_PREFIXES) {
+    const copy = layers.get(fit(`${prefix}${root}`));
+    if (copy) return copy;
+  }
+  const prefix = templatePrefix(component.id.value);
+  if (!root.startsWith(prefix)) return null;
+  const own = layers.get(root.slice(prefix.length));
+  if (own && componentLayerId(component.id.value, own.root.id.value) === root) return own;
+  if (root.length !== MAX_ID) return null;
+  for (const [id, layer] of layers) if (componentLayerId(component.id.value, id) === root) return layer;
+  return null;
+}
+
+function pageLayers(document: Document): Map<string, ComponentSource> {
+  const layers = new Map<string, ComponentSource>();
+  for (const page of document.manifest.pages) for (const root of page.nodes) layers.set(root.id.value, { page, root });
+  return layers;
+}
+
+/** The page layer that `component` is made from; null when the document does not have it. */
+export function componentSource(document: Document, component: Component): ComponentSource | null {
+  return sourceIn(component, pageLayers(document));
+}
+
+/** The components made from each layer that is a source, by the id of that layer. */
+export function componentsBySource(document: Document): Map<string, Component[]> {
+  const found = new Map<string, Component[]>();
+  if (document.components.length === 0) return found;
+  const layers = pageLayers(document);
+  for (const component of document.components) {
+    const source = sourceIn(component, layers);
+    if (source) found.set(source.root.id.value, [...(found.get(source.root.id.value) ?? []), component]);
+  }
+  return found;
+}
+
+/** `root` and all layers in it, each after its parent. */
+function layersIn(page: Pick<Page, "nodes">, root: Node): Node[] {
+  const byId = new Map(page.nodes.map((node) => [node.id.value, node]));
+  const layers = [root];
+  const seen = new Set([root.id.value]);
+  for (let i = 0; i < layers.length; i += 1) {
+    for (const { value } of layers[i]!.children) {
+      const child = byId.get(value);
+      if (child && !seen.has(value)) {
+        seen.add(value);
+        layers.push(child);
+      }
+    }
+  }
+  return layers;
+}
+
+/** Copies of `layers`, the root first, with other ids and links that follow them. */
+function renamed(layers: readonly Node[], ids: ReadonlyMap<string, string>): Node[] {
+  return layers.map((layer, index) => ({
+    ...copyOf(layer),
+    id: { value: ids.get(layer.id.value)! },
+    parent_id: index === 0 ? null : { value: ids.get(layer.parent_id!.value)! },
+    children: layer.children.flatMap(({ value }) => (ids.has(value) ? [{ value: ids.get(value)! }] : [])),
+  }));
+}
+
+/** Page layers as the layers of a component: a nested instance stays one, every other layer is plain. */
+function asComponentLayers(layers: readonly Node[], ids: ReadonlyMap<string, string>): Node[] {
+  return renamed(layers, ids).map((layer, index) => {
+    if (layer.kind !== "instance") {
+      layer.component_ref = null;
+      layer.overrides = {};
+      delete layer.variant;
+    }
+    if (index === 0) layer.geometry = { ...layer.geometry, x: 0, y: 0 };
+    return withUsableText(layer);
+  });
+}
+
+/** The layers of a new component made from `root` and what is in it. */
+export function componentLayersFrom(componentId: string, page: Pick<Page, "nodes">, root: Node): Node[] {
+  const layers = layersIn(page, root);
+  return asComponentLayers(layers, new Map(layers.map(({ id }) => [id.value, componentLayerId(componentId, id.value)])));
+}
+
+const layerOverrideKeys = ({ id, kind }: Node): string[] => [
+  ...(kind === "text" ? [`${id.value}.text.characters`] : []),
+  `${id.value}.paint`,
+  `${id.value}.token_bindings.fill`,
+];
+
+/** What an instance may change when nobody said otherwise: the colours, the texts and whether it is shown. */
+export function defaultOverrideKeys(nodes: readonly Node[], rootId: string): string[] {
+  return [
+    "paint",
+    "token_bindings.fill",
+    "visible",
+    ...nodes.flatMap((node) => {
+      if (node.id.value !== rootId) return layerOverrideKeys(node);
+      return node.kind === "text" ? ["text.characters", "token_bindings.typography"] : [];
+    }),
+  ];
+}
+
+/** The id each source layer has inside the component. */
+function layerIds(component: Component, layers: readonly Node[]): Map<string, string> {
+  const templates = new Set(component.nodes.map(({ id }) => id.value));
+  const ids = new Map<string, string>();
+  const taken = new Set<string>();
+  const give = (layer: Node, id: string) => {
+    ids.set(layer.id.value, id);
+    taken.add(id);
+  };
+  give(layers[0]!, component.root_node_id.value);
+  for (const layer of layers.slice(1)) {
+    const known = copiedFrom(component, templates, layer.id.value);
+    if (known && !taken.has(known)) give(layer, known);
+  }
+  for (const layer of layers) {
+    if (ids.has(layer.id.value)) continue;
+    const id = componentLayerId(component.id.value, layer.id.value);
+    // A copy of the same component layer has the id already.
+    give(layer, taken.has(id) ? fit(`${templatePrefix(component.id.value)}${layer.id.value}-own`) : id);
+  }
+  return ids;
+}
+
+/** The layer of the source that each layer of the component is made from, by the id inside the component. */
+export function sourceLayers(component: Component, source: ComponentSource): Map<string, Node> {
+  const layers = layersIn(source.page, source.root);
+  const ids = layerIds(component, layers);
+  return new Map(layers.map((layer) => [ids.get(layer.id.value)!, layer]));
+}
+
+/**
+ * The layers `component` has after an update from its source. Where the source lies, whether it is shown or locked
+ * and what it is called are its own matter on the page: the component keeps its values.
+ */
+export function componentLayersFromSource(component: Component, source: ComponentSource): Node[] {
+  const layers = layersIn(source.page, source.root);
+  const nodes = asComponentLayers(layers, layerIds(component, layers));
+  const before = component.nodes.find(({ id }) => id.value === component.root_node_id.value);
+  const root = nodes[0]!;
+  if (!before) return nodes;
+  root.name = before.name;
+  root.visible = before.visible;
+  root.locked = before.locked;
+  root.geometry = { ...root.geometry, x: before.geometry.x, y: before.geometry.y };
+  for (const key of ["placement", "grid_span"] as const) {
+    if (before[key] == null) delete root[key];
+    else Object.assign(root, { [key]: copyOf(before[key]) });
+  }
+  return nodes;
+}
+
+/** The same text for the same layer: the order of keys and an absent value written as null do not count. */
+function comparable(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(comparable);
+  if (typeof value !== "object" || value === null) return value;
+  return Object.fromEntries(
+    Object.entries(value)
+      .filter(([, item]) => item != null)
+      .sort(([a], [b]) => (a < b ? -1 : 1))
+      .map(([key, item]) => [key, comparable(item)]),
+  );
+}
+
+/** Whether two values of a layer mean the same. */
+export function sameLayerValue(a: unknown, b: unknown): boolean {
+  return JSON.stringify(comparable(a ?? null)) === JSON.stringify(comparable(b ?? null));
+}
+
+export interface ComponentSourceChanges {
+  /** Names of the layers that an update adds, changes and removes. */
+  added: string[];
+  changed: string[];
+  removed: string[];
+}
+
+export function componentLayerChanges(component: Component, nodes: readonly Node[]): ComponentSourceChanges {
+  const before = new Map(component.nodes.map((node) => [node.id.value, node]));
+  const after = new Set(nodes.map(({ id }) => id.value));
+  const same = (a: Node, b: Node) => sameLayerValue(withUsableText(a), withUsableText(b));
+  return {
+    added: nodes.filter(({ id }) => !before.has(id.value)).map(({ name }) => name),
+    changed: nodes.filter((node) => before.has(node.id.value) && !same(before.get(node.id.value)!, node)).map(({ name }) => name),
+    removed: component.nodes.filter(({ id }) => !after.has(id.value)).map(({ name }) => name),
+  };
+}
+
+/**
+ * An editable copy of the component's layers for a page: the root first, at 0, 0. An update from it gives the
+ * component layers their old ids back, so what instances changed stays. Null when every form of the ids is taken.
+ */
+export function editableComponentCopy(document: Document, component: Component): Node[] | null {
+  const root = component.nodes.find(({ id }) => id.value === component.root_node_id.value);
+  if (!root) return null;
+  const layers = layersIn(component, root);
+  const used = new Set([...document.manifest.pages, ...document.components].flatMap(({ nodes }) => nodes.map(({ id }) => id.value)));
+  for (const prefix of COPY_PREFIXES) {
+    const ids = new Map(layers.map(({ id }) => [id.value, fit(`${prefix}${id.value}`)]));
+    if ([...ids.values()].some((id) => used.has(id))) continue;
+    const nodes = renamed(layers, ids);
+    const copy = nodes[0]!;
+    copy.name = component.name;
+    copy.visible = true;
+    copy.locked = false;
+    copy.geometry = { ...copy.geometry, x: 0, y: 0 };
+    delete copy.placement;
+    delete copy.grid_span;
+    return nodes;
+  }
+  return null;
+}
+
+export interface ComponentLossPlace {
+  node_id: Id;
+  node_name: string;
+  page_id: Id | null;
+  /** The page, or the component whose own layers have the instance. */
+  container: string;
+}
+
+/** Something that pointed to a layer the component no longer has, and goes with it. */
+export interface ComponentLoss {
+  kind: "override" | "variant_rule" | "property" | "slot";
+  /** The override key, the key of the rule, or the name of the property or slot. */
+  key: string;
+  /** The name of the layer that is gone. */
+  layer: string;
+  /** Instances with a value or content of their own there. */
+  instances: ComponentLossPlace[];
+  /** For a rule: the variants that have it. */
+  variants?: Array<Record<string, string>>;
+}
+
+export interface ComponentInstanceChange {
+  node_id: Id;
+  removed_keys: string[];
+  /** Layers in a slot that is gone. */
+  removed_children: Id[];
+  /** Values of the instance that were those of the component's root, and follow it. */
+  follow: Partial<Pick<Node, "geometry" | "size_mode" | "min" | "max">>;
+}
+
+export interface ComponentLayersPlan {
+  component: Component;
+  instances: ComponentInstanceChange[];
+  losses: ComponentLoss[];
+}
+
+export type ComponentLayersPlanResult =
+  | { ok: true; plan: ComponentLayersPlan }
+  | { ok: false; message: string; cycle?: ComponentCycle };
+
+function pair<T>(own: readonly [T, T], before: readonly [T, T], after: readonly [T, T]): [T, T] | null {
+  const next: [T, T] = [own[0] === before[0] ? after[0] : own[0], own[1] === before[1] ? after[1] : own[1]];
+  return next[0] === own[0] && next[1] === own[1] ? null : next;
+}
+
+function followed(instance: Node, before: Node, after: Node): ComponentInstanceChange["follow"] {
+  const size = pair(
+    [instance.geometry.width, instance.geometry.height],
+    [before.geometry.width, before.geometry.height],
+    [after.geometry.width, after.geometry.height],
+  );
+  const mode = pair(instance.size_mode, before.size_mode, after.size_mode);
+  const min = pair(instance.min, before.min, after.min);
+  const max = pair(instance.max, before.max, after.max);
+  return {
+    ...(size ? { geometry: { ...instance.geometry, width: size[0], height: size[1] } } : {}),
+    ...(mode ? { size_mode: mode } : {}),
+    ...(min ? { min } : {}),
+    ...(max ? { max } : {}),
+  };
+}
+
+/**
+ * What follows when `nodes` take the place of the layers of a component. Nothing is changed here: the same plan is
+ * shown to a person and then done by `UpdateComponent`.
+ */
+export function planComponentLayers(document: Document, componentId: Id, nodes: readonly Node[]): ComponentLayersPlanResult {
+  const before = document.components.find(({ id }) => id.value === componentId.value);
+  if (!before) return { ok: false, message: `Component ${componentId.value} not found` };
+  const rootId = before.root_node_id.value;
+  const root = nodes.find(({ id }) => id.value === rootId);
+  if (!root || root.parent_id !== null) return { ok: false, message: `The layers of component ${componentId.value} must keep its root ${rootId}` };
+  const oldRoot = before.nodes.find(({ id }) => id.value === rootId)!;
+
+  const component: Component = { ...copyOf(before), nodes: copyOf([...nodes]) };
+  const known = new Set(before.nodes.map(({ id }) => id.value));
+  const found = (key: string) => parsePropertyPath(component, key).ok;
+  const kept = new Set(component.nodes.map(({ id }) => id.value));
+  /** The name of the layer that `key` was about: the one on its way that is gone. */
+  const layerOf = (key: string): string => {
+    const ids = key.split("/").map((part) => part.split(".")[0]!);
+    const layers = before.nodes.filter(({ id }) => ids.includes(id.value));
+    return (layers.find(({ id }) => !kept.has(id.value)) ?? layers[0])?.name ?? ids[0]!;
+  };
+
+  component.overrides_whitelist = [
+    ...new Set([
+      ...before.overrides_whitelist.filter(found),
+      ...component.nodes.filter(({ id }) => !known.has(id.value)).flatMap(layerOverrideKeys),
+    ]),
+  ];
+
+  const losses: ComponentLoss[] = [];
+  const rules = new Map<string, Array<Record<string, string>>>();
+  if (before.variants) {
+    component.variants = before.variants.map((variant): ComponentVariant => ({
+      combination: { ...variant.combination },
+      properties: Object.fromEntries(
+        Object.entries(variant.properties).filter(([key]) => {
+          if (found(key)) return true;
+          rules.set(key, [...(rules.get(key) ?? []), variant.combination]);
+          return false;
+        }),
+      ),
+    }));
+  }
+  for (const [key, variants] of rules) losses.push({ kind: "variant_rule", key, layer: layerOf(key), instances: [], variants });
+
+  const goneProperties = (before.properties ?? []).filter(({ target }) => target !== undefined && !found(target));
+  // An empty list would be written to the file, so the field goes with its last entry.
+  if (goneProperties.length > 0) component.properties = before.properties!.filter((property) => !goneProperties.includes(property));
+  const goneSlots = (before.slots ?? []).filter(({ node_id }) => !kept.has(node_id.value));
+  if (goneSlots.length > 0) component.slots = before.slots!.filter((slot) => !goneSlots.includes(slot));
+
+  if (component.properties?.length === 0) delete component.properties;
+  if (component.slots?.length === 0) delete component.slots;
+
+  const components = document.components.map((item) => (item === before ? component : item));
+  const cycle = detectComponentCycles(components)[0];
+  if (cycle) return { ok: false, message: cycle.message, cycle };
+
+  const overrides = new Map<string, ComponentLoss>();
+  const properties = goneProperties.map(({ name, target }): ComponentLoss => ({ kind: "property", key: name, layer: layerOf(target!), instances: [] }));
+  const slots = goneSlots.map(({ name, node_id }): ComponentLoss => ({
+    kind: "slot",
+    key: name,
+    layer: before.nodes.find(({ id }) => id.value === node_id.value)?.name ?? node_id.value,
+    instances: [],
+  }));
+  const instances: ComponentInstanceChange[] = [];
+  const holders = [
+    ...document.manifest.pages.map((page) => ({ page_id: page.id as Id | null, container: page.name, nodes: page.nodes })),
+    ...components.map((item) => ({ page_id: null as Id | null, container: item.name, nodes: item.nodes })),
+  ];
+  for (const holder of holders) {
+    for (const node of holder.nodes) {
+      if (node.kind !== "instance" || !node.component_ref) continue;
+      const own = node.component_ref.value === before.id.value;
+      const place: ComponentLossPlace = { node_id: node.id, node_name: node.name, page_id: holder.page_id, container: holder.container };
+      const change: ComponentInstanceChange = { node_id: node.id, removed_keys: [], removed_children: [], follow: own ? followed(node, oldRoot, root) : {} };
+      const was = own ? before : document.components.find(({ id }) => id.value === node.component_ref!.value);
+      const is = components.find(({ id }) => id.value === node.component_ref!.value);
+      for (const [key, value] of Object.entries(node.overrides)) {
+        if (!was || !is || (!own && !key.includes("/"))) continue;
+        // A value that had no layer before this change is not a loss of this change.
+        if (!validateOverrideEntry(was, key, value, document.tokens, document.components).ok) continue;
+        if (validateOverrideEntry(is, key, value, document.tokens, components).ok) continue;
+        change.removed_keys.push(key);
+        const property = own ? properties.find((loss) => loss.key === key) : undefined;
+        if (property) {
+          property.instances.push(place);
+          continue;
+        }
+        const loss = overrides.get(key) ?? { kind: "override", key, layer: layerOf(key), instances: [] };
+        loss.instances.push(place);
+        overrides.set(key, loss);
+      }
+      if (own && slots.length > 0 && node.children.length > 0) {
+        change.removed_children = node.children.map(({ value }) => ({ value }));
+        slots[0]!.instances.push(place);
+      }
+      if (change.removed_keys.length > 0 || change.removed_children.length > 0 || Object.keys(change.follow).length > 0) instances.push(change);
+    }
+  }
+  return { ok: true, plan: { component, instances, losses: [...overrides.values(), ...losses, ...properties, ...slots] } };
+}

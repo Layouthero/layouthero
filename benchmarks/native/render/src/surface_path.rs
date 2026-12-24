@@ -1,0 +1,1838 @@
+//! CPU paint for vector geometry stored on `node.surface` (ED30, ED31).
+//!
+//! Curves and network edges are in node-local space: the origin is the node's
+//! top-left corner. Geometry is derived at paint time and never written back.
+//! A node that carries path geometry paints the path instead of its box.
+//!
+//! The node transform (rotation about the box center, then the display-item
+//! matrix) is applied to the path points before flattened shapes are
+//! rasterized. Strokes honor alignment (closed paths only), caps, joins and
+//! dashes from `surface.strokes`.
+
+use crate::Transform;
+use crate::box_shape::{BoxShape, Clip};
+use crate::coverage::{Mask, Piece, PixelArea, bounds};
+use crate::surface_paint::{Split, apply_fills, blend_over, faded, paint_rgba, source_over};
+use lh_core::Geometry;
+use lh_core::Paint;
+use lh_core::surface::{
+    CubicCurve, FillPaint, NodeSurface, Rgba, StrokeAlign, StrokeLayer, Vec2, VectorNetwork,
+    VectorRegion, cubic_at,
+};
+use std::collections::{HashMap, HashSet};
+
+/// Line segments per cubic when flattening; an enlarged curve gets more of them.
+const CURVE_SEGMENTS: usize = 32;
+const MAX_CURVE_SEGMENTS: usize = 256;
+/// How far a flattened curve may lie from the real one, in px.
+const FLATNESS: f32 = 0.1;
+/// Endpoint distance below which two curve ends count as joined.
+const JOIN_EPSILON: f32 = 1.0e-3;
+/// Miter joins longer than this multiple of the half width fall back to bevel.
+const MITER_LIMIT: f32 = 4.0;
+/// Dash pieces per subpath above which the dash pattern is ignored (solid).
+const MAX_DASH_PIECES: usize = 20_000;
+
+/// True when the surface carries curves or a network with at least one edge.
+#[must_use]
+pub fn has_path_geometry(surface: &NodeSurface) -> bool {
+    surface.curves.as_ref().is_some_and(|c| !c.is_empty())
+        || surface
+            .network
+            .as_ref()
+            .is_some_and(|n| !n.edges.is_empty())
+}
+
+/// One stroked run of points. `closed` runs repeat no point; the last point
+/// joins back to the first.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Subpath {
+    pub points: Vec<(f32, f32)>,
+    pub closed: bool,
+    /// Inner/outer alignment applies. False for open runs and for every run of
+    /// a surface flagged `path_open` (they stroke centered).
+    pub aligned: bool,
+}
+
+/// Flattened path geometry in node-local space.
+#[derive(Debug, Default, Clone, PartialEq)]
+pub struct PathGeometry {
+    /// Runs to stroke (curves, network edges, closed loops).
+    pub subpaths: Vec<Subpath>,
+    /// Closed, fillable loops (closed curves and network regions that are not open).
+    pub regions: Vec<Vec<(f32, f32)>>,
+}
+
+fn same_point(a: (f32, f32), b: (f32, f32)) -> bool {
+    (a.0 - b.0).abs() <= JOIN_EPSILON && (a.1 - b.1).abs() <= JOIN_EPSILON
+}
+
+/// Segments that keep a cubic within [`FLATNESS`], from its largest second difference.
+fn curve_segments(curve: &CubicCurve) -> usize {
+    let bend = |a: Vec2, b: Vec2, c: Vec2| (a.x - 2.0 * b.x + c.x).hypot(a.y - 2.0 * b.y + c.y);
+    let bent = bend(curve.p0, curve.c1, curve.c2).max(bend(curve.c1, curve.c2, curve.p1));
+    // A cast from a number that is not finite gives the smallest or the largest count.
+    ((0.75 * bent / FLATNESS).sqrt().ceil() as usize).clamp(CURVE_SEGMENTS, MAX_CURVE_SEGMENTS)
+}
+
+/// Flatten the curves and network of a surface.
+///
+/// Consecutive curves whose end meets the next start form one run. A run whose
+/// end meets its start is closed (stroke alignment applies, fill is drawn)
+/// unless the surface says `path_open`.
+#[must_use]
+pub fn path_geometry(surface: &NodeSurface) -> PathGeometry {
+    let mut geometry = PathGeometry::default();
+    let path_open = surface.path_open == Some(true);
+    if let Some(curves) = &surface.curves {
+        let mut run: Vec<(f32, f32)> = Vec::new();
+        let flush = |run: &mut Vec<(f32, f32)>, geometry: &mut PathGeometry| {
+            if run.len() < 2 {
+                run.clear();
+                return;
+            }
+            let closed = !path_open && run.len() > 3 && same_point(run[0], run[run.len() - 1]);
+            let mut points = std::mem::take(run);
+            if closed {
+                points.pop();
+                geometry.regions.push(points.clone());
+            }
+            geometry.subpaths.push(Subpath {
+                points,
+                closed,
+                aligned: closed,
+            });
+        };
+        for curve in curves {
+            let start = (curve.p0.x, curve.p0.y);
+            if run.last().is_some_and(|last| !same_point(*last, start)) {
+                flush(&mut run, &mut geometry);
+            }
+            if run.is_empty() {
+                run.push(start);
+            }
+            let segments = curve_segments(curve);
+            for i in 1..=segments {
+                let p = cubic_at(curve, i as f32 / segments as f32);
+                run.push((p.x, p.y));
+            }
+        }
+        flush(&mut run, &mut geometry);
+    }
+    if let Some(network) = &surface.network {
+        let vertices: HashMap<&str, (f32, f32)> = network
+            .vertices
+            .iter()
+            .map(|v| (v.id.as_str(), (v.x, v.y)))
+            .collect();
+        let mut in_loop: HashSet<&str> = HashSet::new();
+        let mut loops: Vec<Subpath> = Vec::new();
+        for region in &network.regions {
+            if let Some((points, edge_ids)) = region_loop(network, region, &vertices) {
+                in_loop.extend(edge_ids);
+                geometry.regions.push(points.clone());
+                loops.push(Subpath {
+                    points,
+                    closed: true,
+                    aligned: !path_open,
+                });
+            }
+        }
+        for edge in &network.edges {
+            if in_loop.contains(edge.id.as_str()) {
+                continue;
+            }
+            if let (Some(a), Some(b)) =
+                (vertices.get(edge.a.as_str()), vertices.get(edge.b.as_str()))
+            {
+                geometry.subpaths.push(Subpath {
+                    points: vec![*a, *b],
+                    closed: false,
+                    aligned: false,
+                });
+            }
+        }
+        geometry.subpaths.extend(loops);
+    }
+    geometry
+}
+
+type RegionLoop<'a> = (Vec<(f32, f32)>, Vec<&'a str>);
+
+/// Chain the region's edges into one closed loop. `None` when the region is
+/// open, an edge is missing, the edges do not chain, or the loop is not closed.
+fn region_loop<'a>(
+    network: &'a VectorNetwork,
+    region: &'a VectorRegion,
+    vertices: &HashMap<&str, (f32, f32)>,
+) -> Option<RegionLoop<'a>> {
+    if region.open || region.edge_ids.is_empty() {
+        return None;
+    }
+    let mut remaining: Vec<(&str, &str)> = Vec::new();
+    let mut edge_ids: Vec<&str> = Vec::new();
+    for id in &region.edge_ids {
+        let edge = network.edges.iter().find(|e| &e.id == id)?;
+        remaining.push((edge.a.as_str(), edge.b.as_str()));
+        edge_ids.push(edge.id.as_str());
+    }
+    let (start, mut current) = remaining.remove(0);
+    let mut ids = vec![start];
+    while !remaining.is_empty() {
+        let index = remaining
+            .iter()
+            .position(|(a, b)| *a == current || *b == current)?;
+        let (a, b) = remaining.remove(index);
+        ids.push(current);
+        current = if a == current { b } else { a };
+    }
+    if current != start {
+        return None;
+    }
+    let points: Vec<(f32, f32)> = ids
+        .iter()
+        .map(|id| vertices.get(id).copied())
+        .collect::<Option<_>>()?;
+    (points.len() >= 3).then_some((points, edge_ids))
+}
+
+fn winding(contour: &[(f32, f32)], x: f32, y: f32) -> i32 {
+    let n = contour.len();
+    let mut wind = 0;
+    for index in 0..n {
+        let (x0, y0) = contour[index];
+        let (x1, y1) = contour[(index + 1) % n];
+        let cross = (x1 - x0) * (y - y0) - (x - x0) * (y1 - y0);
+        if y0 <= y {
+            if y1 > y && cross > 0.0 {
+                wind += 1;
+            }
+        } else if y1 <= y && cross < 0.0 {
+            wind -= 1;
+        }
+    }
+    wind
+}
+
+/// Where a path node sits: its untransformed box, and the matrix applied after
+/// rotating about the box center (`rect.rotation` in degrees).
+#[derive(Debug, Clone, Copy)]
+pub struct Placement {
+    pub rect: Geometry,
+    pub transform: Transform,
+}
+
+impl Placement {
+    fn identity(x: f32, y: f32, w: f32, h: f32) -> Self {
+        Self {
+            rect: Geometry {
+                x,
+                y,
+                width: w,
+                height: h,
+                rotation: 0.0,
+            },
+            transform: Transform::identity(),
+        }
+    }
+
+    /// Node-local point to canvas space.
+    fn map(&self, (px, py): (f32, f32)) -> (f32, f32) {
+        let (mut x, mut y) = (px + self.rect.x, py + self.rect.y);
+        if self.rect.rotation != 0.0 {
+            let (cx, cy) = (
+                self.rect.x + self.rect.width / 2.0,
+                self.rect.y + self.rect.height / 2.0,
+            );
+            let (sin, cos) = self.rect.rotation.to_radians().sin_cos();
+            let (dx, dy) = (x - cx, y - cy);
+            x = cx + dx * cos - dy * sin;
+            y = cy + dx * sin + dy * cos;
+        }
+        self.transform.point(x, y)
+    }
+
+    /// Length scale of the matrix (square root of the area scale).
+    fn length_scale(&self) -> f32 {
+        self.transform.length_scale()
+    }
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Cap {
+    Butt,
+    Round,
+    Square,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Join {
+    Miter,
+    Round,
+    Bevel,
+}
+
+fn unit(a: (f32, f32), b: (f32, f32)) -> Option<(f32, f32)> {
+    let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+    let len = dx.hypot(dy);
+    (len > 1.0e-6).then(|| (dx / len, dy / len))
+}
+
+/// Shapes whose union is the stroke of one run (half width `half`).
+fn stroke_shapes(
+    points: &[(f32, f32)],
+    closed: bool,
+    half: f32,
+    cap: Cap,
+    join: Join,
+) -> Vec<Piece> {
+    let mut pts: Vec<(f32, f32)> = Vec::with_capacity(points.len());
+    for p in points {
+        if pts.last().is_none_or(|last| unit(*last, *p).is_some()) {
+            pts.push(*p);
+        }
+    }
+    if closed && pts.len() > 1 && unit(pts[0], pts[pts.len() - 1]).is_none() {
+        pts.pop();
+    }
+    let mut shapes = Vec::new();
+    if pts.len() < 2 {
+        if let (Some(p), Cap::Round) = (pts.first(), cap) {
+            shapes.push(Piece::Disc(*p, half));
+        }
+        return shapes;
+    }
+    let count = if closed { pts.len() } else { pts.len() - 1 };
+    let dirs: Vec<(f32, f32)> = (0..count)
+        .map(|i| unit(pts[i], pts[(i + 1) % pts.len()]).unwrap_or((1.0, 0.0)))
+        .collect();
+    for i in 0..count {
+        let (mut a, mut b) = (pts[i], pts[(i + 1) % pts.len()]);
+        let d = dirs[i];
+        if cap == Cap::Square && !closed {
+            if i == 0 {
+                a = (a.0 - d.0 * half, a.1 - d.1 * half);
+            }
+            if i == count - 1 {
+                b = (b.0 + d.0 * half, b.1 + d.1 * half);
+            }
+        }
+        let n = (-d.1 * half, d.0 * half);
+        shapes.push(Piece::Poly(vec![
+            (a.0 + n.0, a.1 + n.1),
+            (b.0 + n.0, b.1 + n.1),
+            (b.0 - n.0, b.1 - n.1),
+            (a.0 - n.0, a.1 - n.1),
+        ]));
+    }
+    if !closed && cap == Cap::Round {
+        shapes.push(Piece::Disc(pts[0], half));
+        shapes.push(Piece::Disc(pts[pts.len() - 1], half));
+    }
+    let joints = if closed { 0..count } else { 1..count };
+    for i in joints {
+        let (d0, d1) = if closed {
+            (dirs[(i + count - 1) % count], dirs[i])
+        } else {
+            (dirs[i - 1], dirs[i])
+        };
+        let v = pts[i];
+        let cross = d0.0 * d1.1 - d0.1 * d1.0;
+        let dot = d0.0 * d1.0 + d0.1 * d1.1;
+        if cross.abs() < 1.0e-6 && dot > 0.0 {
+            continue;
+        }
+        if join == Join::Round {
+            shapes.push(Piece::Disc(v, half));
+            continue;
+        }
+        let side = if cross > 0.0 { -half } else { half };
+        let p1 = (v.0 - d0.1 * side, v.1 + d0.0 * side);
+        let p2 = (v.0 - d1.1 * side, v.1 + d1.0 * side);
+        let miter_ratio = (2.0 / (1.0 + dot).max(1.0e-6)).sqrt();
+        if join == Join::Miter && miter_ratio <= MITER_LIMIT {
+            let k = side / (1.0 + dot);
+            let tip = (v.0 - (d0.1 + d1.1) * k, v.1 + (d0.0 + d1.0) * k);
+            shapes.push(Piece::Poly(vec![v, p1, tip, p2]));
+        } else {
+            shapes.push(Piece::Poly(vec![v, p1, p2]));
+        }
+    }
+    shapes
+}
+
+/// Split a run into the "on" pieces of a dash pattern. `None` when the
+/// pattern is unusable (empty, negative, non-finite, sums to zero) or would
+/// produce more than [`MAX_DASH_PIECES`] pieces: the run then stays solid.
+fn dash_pieces(points: &[(f32, f32)], closed: bool, dash: &[f32]) -> Option<Vec<Vec<(f32, f32)>>> {
+    if dash.is_empty() || dash.iter().any(|d| !d.is_finite() || *d < 0.0) {
+        return None;
+    }
+    let mut pattern: Vec<f32> = dash.to_vec();
+    if pattern.len() % 2 == 1 {
+        pattern.extend_from_slice(dash);
+    }
+    let cycle: f32 = pattern.iter().sum();
+    if cycle <= 0.0 {
+        return None;
+    }
+    let mut pts = points.to_vec();
+    if closed && let Some(first) = pts.first().copied() {
+        pts.push(first);
+    }
+    let length: f32 = pts
+        .windows(2)
+        .map(|w| (w[1].0 - w[0].0).hypot(w[1].1 - w[0].1))
+        .sum();
+    if length / cycle * (pattern.len() as f32 / 2.0) > MAX_DASH_PIECES as f32 {
+        return None;
+    }
+    let mut pieces: Vec<Vec<(f32, f32)>> = Vec::new();
+    let mut index = 0;
+    let mut left = pattern[0];
+    let mut current: Vec<(f32, f32)> = Vec::new();
+    if pts.is_empty() {
+        return Some(pieces);
+    }
+    if index % 2 == 0 {
+        current.push(pts[0]);
+    }
+    for w in pts.windows(2) {
+        let (a, b) = (w[0], w[1]);
+        let seg = (b.0 - a.0).hypot(b.1 - a.1);
+        let mut at = 0.0;
+        while seg - at > left {
+            at += left;
+            let t = at / seg;
+            let p = (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t);
+            if index % 2 == 0 {
+                current.push(p);
+                pieces.push(std::mem::take(&mut current));
+            } else {
+                current.push(p);
+            }
+            index = (index + 1) % pattern.len();
+            left = pattern[index];
+            if left == 0.0 && seg - at <= 0.0 {
+                break;
+            }
+        }
+        left -= seg - at;
+        if index % 2 == 0 {
+            current.push(b);
+        }
+    }
+    if index % 2 == 0 && current.len() > 1 {
+        pieces.push(current);
+    }
+    Some(pieces)
+}
+
+fn parse_cap(name: &str) -> Cap {
+    match name {
+        "round" => Cap::Round,
+        "square" => Cap::Square,
+        _ => Cap::Butt,
+    }
+}
+
+fn parse_join(name: &str) -> Join {
+    match name {
+        "round" => Join::Round,
+        "bevel" => Join::Bevel,
+        _ => Join::Miter,
+    }
+}
+
+/// Smallest stroke half width of a hit shape, in canvas px, so a hairline
+/// stays clickable.
+const HIT_MIN_TOLERANCE: f32 = 1.0;
+
+/// What a click can land on for a placed path node, in canvas space: the
+/// closed regions that have a visible fill, and the stroke outline of every
+/// visible stroke layer (convex polygons and round discs, with the layer's
+/// caps and joins). Built with the same [`Placement`] and the same
+/// `stroke_shapes` the painter uses, so it follows rotation, matrix, caps and
+/// joins.
+///
+/// Dashes are not part of a hit shape: a dashed stroke is hit as a solid line,
+/// so the gaps of a dash stay selectable. Inner and outer alignment hit the
+/// full stroke width on both sides of the run.
+#[derive(Debug, Clone, PartialEq)]
+pub struct HitShape {
+    pub regions: Vec<Vec<(f32, f32)>>,
+    /// Convex stroke polygons: segment quads, joins and square caps.
+    pub polys: Vec<Vec<(f32, f32)>>,
+    /// Round caps and round joins: `(center x, center y, radius)`.
+    pub discs: Vec<(f32, f32, f32)>,
+}
+
+impl HitShape {
+    /// True when the point is inside a filled region or a stroke outline.
+    #[must_use]
+    pub fn contains(&self, x: f32, y: f32) -> bool {
+        self.regions.iter().any(|region| winding(region, x, y) != 0)
+            || self
+                .polys
+                .iter()
+                .any(|poly| Piece::Poly(poly.clone()).contains(x, y))
+            || self
+                .discs
+                .iter()
+                .any(|(cx, cy, r)| (x - cx).hypot(y - cy) <= *r)
+    }
+}
+
+/// True when painting `surface` over the node paint puts a visible color in a
+/// closed region: a visible node paint, or a visible fill layer that is not
+/// transparent, fully clear or a broken image.
+#[must_use]
+pub fn has_visible_fill(paint: &Paint, surface: &NodeSurface) -> bool {
+    if paint_rgba(paint).is_some() {
+        return true;
+    }
+    surface.fills.iter().flatten().any(|fill| {
+        fill.visible
+            && fill.opacity > 0.0
+            && match &fill.paint {
+                FillPaint::Solid { color } => color.a > 0,
+                FillPaint::Gradient { gradient } => gradient_has_ink(gradient),
+                FillPaint::Image { status, .. } => status != "broken",
+            }
+    })
+}
+
+fn gradient_has_ink(gradient: &lh_core::surface::Gradient) -> bool {
+    use lh_core::surface::Gradient;
+    match gradient {
+        Gradient::Linear { stops, .. }
+        | Gradient::Radial { stops, .. }
+        | Gradient::Angular { stops, .. } => stops.iter().any(|stop| stop.color.a > 0),
+    }
+}
+
+/// Hit shape of a path node placed by `placement`; `None` without path
+/// geometry or with a degenerate matrix. `paint` is the node paint: a closed
+/// region is only a hit area when [`has_visible_fill`].
+#[must_use]
+pub fn hit_shape(surface: &NodeSurface, paint: &Paint, placement: &Placement) -> Option<HitShape> {
+    let scale = placement.length_scale();
+    if !has_path_geometry(surface) || scale <= 0.0 || !scale.is_finite() {
+        return None;
+    }
+    let geometry = path_geometry(surface);
+    let map = |points: &[(f32, f32)]| -> Vec<(f32, f32)> {
+        points.iter().copied().map(|p| placement.map(p)).collect()
+    };
+    let regions = if has_visible_fill(paint, surface) {
+        geometry.regions.iter().map(|r| map(r)).collect()
+    } else {
+        Vec::new()
+    };
+    let mut polys = Vec::new();
+    let mut discs = Vec::new();
+    for stroke in surface.strokes.iter().flatten() {
+        if !stroke.visible || stroke.thickness <= 0.0 || stroke.color.a == 0 {
+            continue;
+        }
+        let (cap, join) = (parse_cap(&stroke.cap), parse_join(&stroke.join));
+        for sub in &geometry.subpaths {
+            let one_sided =
+                sub.aligned && matches!(stroke.align, StrokeAlign::Inner | StrokeAlign::Outer);
+            let half = if one_sided {
+                stroke.thickness * scale
+            } else {
+                stroke.thickness * scale / 2.0
+            }
+            .max(HIT_MIN_TOLERANCE);
+            for shape in stroke_shapes(&map(&sub.points), sub.closed, half, cap, join) {
+                match shape {
+                    Piece::Poly(points) => polys.push(points),
+                    Piece::Disc((cx, cy), r) => discs.push((cx, cy, r)),
+                }
+            }
+        }
+    }
+    Some(HitShape {
+        regions,
+        polys,
+        discs,
+    })
+}
+
+/// Paint filled regions and stroked runs of a path node (identity placement).
+#[allow(clippy::too_many_arguments)]
+pub fn paint_path(
+    buf: &mut [u8],
+    width: u32,
+    height: u32,
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    paint: &Paint,
+    surface: &NodeSurface,
+    clip: Option<Geometry>,
+) {
+    paint_path_placed(
+        buf,
+        width,
+        height,
+        (x, y, w, h),
+        &Placement::identity(x, y, w, h),
+        paint,
+        surface,
+        Clip {
+            rect: clip,
+            ..Clip::default()
+        },
+    );
+}
+
+/// Pixels touched by `bounds` (left, right, top, bottom), grown by `grow`.
+fn pixel_range(
+    (min_x, max_x, min_y, max_y): (f32, f32, f32, f32),
+    grow: f32,
+    (width, height): (u32, u32),
+) -> PixelArea {
+    (
+        (min_x - grow).floor().max(0.0) as u32,
+        (min_y - grow).floor().max(0.0) as u32,
+        ((max_x + grow).ceil().max(0.0) as u32).min(width),
+        ((max_y + grow).ceil().max(0.0) as u32).min(height),
+    )
+}
+
+type Points = Vec<(f32, f32)>;
+
+/// Pixels of the closed rings grown by `spread` px (shrunk when negative).
+fn spread_rings(rings: &[Points], spread: f32, area: PixelArea) -> Mask {
+    let mask = Mask::of_rings(rings, area);
+    if spread == 0.0 {
+        return mask;
+    }
+    let edge: Vec<Piece> = rings
+        .iter()
+        .flat_map(|ring| stroke_shapes(ring, true, spread.abs(), Cap::Butt, Join::Round))
+        .collect();
+    let edge = Mask::of_pieces(&edge, area);
+    if spread > 0.0 {
+        mask.combine(&edge, u8::max)
+    } else {
+        mask.combine(&edge, |inside, edge| inside.min(255 - edge))
+    }
+}
+
+/// Paint a path node placed by `placement`.
+///
+/// Order: outer shadows, fills, strokes. Fills follow the node's fill stack
+/// (or its solid paint); `fill_box` is the canvas box used for gradient `u,v`.
+/// Strokes use the visible stroke layers: inner and outer alignment apply only
+/// to closed runs (an open run, or any run when `path_open` is set, falls back
+/// to center, as the core rule that rejects inner/outer on open paths
+/// expects); caps, joins and dashes follow the layer. A path with no visible
+/// stroke paints no line.
+///
+/// Edges of fills, strokes and shadows are smooth: a pixel on an edge is painted by the part of it
+/// that is covered.
+///
+/// Drop shadows (`kind: "outer"`) use the silhouette of the visible fills and
+/// strokes, moved by the offset (canvas axes, scaled by the matrix) and grown
+/// by `spread`, in the shadow color, flat like the box shadow (blur is not
+/// applied). Shadow is not drawn where the node's own fill covers it. Inner
+/// shadows are not drawn on paths.
+#[allow(clippy::too_many_arguments)]
+pub fn paint_path_placed(
+    buf: &mut [u8],
+    width: u32,
+    height: u32,
+    fill_box: (f32, f32, f32, f32),
+    placement: &Placement,
+    paint: &Paint,
+    surface: &NodeSurface,
+    clip: Clip<'_>,
+) {
+    let (x, y, w, h) = fill_box;
+    let scale = placement.length_scale();
+    if scale <= 0.0 || !scale.is_finite() {
+        return;
+    }
+    let geometry = path_geometry(surface);
+    let place = |points: &[(f32, f32)], (dx, dy): (f32, f32)| -> Points {
+        let placed = points.iter().map(|p| placement.map(*p));
+        placed.map(|(x, y)| (x + dx, y + dy)).collect()
+    };
+    let regions = |offset: (f32, f32)| -> Vec<Points> {
+        geometry.regions.iter().map(|r| place(r, offset)).collect()
+    };
+    let subpaths = |offset: (f32, f32)| -> Vec<Subpath> {
+        let moved = geometry.subpaths.iter().map(|s| Subpath {
+            points: place(&s.points, offset),
+            ..*s
+        });
+        moved.collect()
+    };
+    let strokes: Vec<&StrokeLayer> = surface
+        .strokes
+        .iter()
+        .flatten()
+        .filter(|s| s.visible && s.thickness > 0.0 && s.color.a > 0)
+        .collect();
+    let rings = if has_visible_fill(paint, surface) {
+        regions((0.0, 0.0))
+    } else {
+        Vec::new()
+    };
+    let runs = subpaths((0.0, 0.0));
+    // Pixels that anything within `margin` px of the path, moved by `offset`, may touch.
+    let around = |margin: f32, (dx, dy): (f32, f32)| {
+        let points = runs.iter().flat_map(|run| &run.points);
+        let mut all = bounds(&[]);
+        for (px, py) in points {
+            all.0 = all.0.min(px + dx);
+            all.1 = all.1.max(px + dx);
+            all.2 = all.2.min(py + dy);
+            all.3 = all.3.max(py + dy);
+        }
+        clip.limit(pixel_range(all, margin, (width, height)))
+    };
+    // How far a stroke reaches: its joins and caps can stand out further than its width.
+    let reach = |thickness: f32| (thickness * scale).max(0.0) * (MITER_LIMIT + 1.0);
+    let widest = strokes.iter().map(|s| s.thickness).fold(0.0, f32::max);
+
+    let own = around(0.0, (0.0, 0.0));
+    let fill = Mask::of_rings(&rings, own);
+    let mut shadows: Vec<(Rgba, Mask)> = Vec::new();
+    let mut area = around(reach(widest), (0.0, 0.0));
+    for shadow in surface.shadows.iter().flatten() {
+        if !shadow.visible || shadow.kind != "outer" || shadow.color.a == 0 {
+            continue;
+        }
+        let offset = (shadow.offset_x * scale, shadow.offset_y * scale);
+        let spread = shadow.spread * scale;
+        let cast = around(
+            reach(widest + 2.0 * shadow.spread.max(0.0)) + spread.max(0.0),
+            offset,
+        );
+        let mut silhouette = if rings.is_empty() {
+            Mask::of_rings(&[], cast)
+        } else {
+            spread_rings(&regions(offset), spread, cast)
+        };
+        for stroke in &strokes {
+            let grown = StrokeLayer {
+                thickness: stroke.thickness + 2.0 * shadow.spread,
+                ..(*stroke).clone()
+            };
+            if grown.thickness <= 0.0 {
+                continue;
+            }
+            for (align, mask) in stroke_masks(&subpaths(offset), &grown, scale, cast) {
+                // A stroke beside the fill continues it; any other one lies over its edge.
+                silhouette = silhouette.combine(&mask, |a, b| match align {
+                    StrokeAlign::Outer => a.saturating_add(b),
+                    _ => a.max(b),
+                });
+            }
+        }
+        area = (
+            area.0.min(cast.0),
+            area.1.min(cast.1),
+            area.2.max(cast.2),
+            area.3.max(cast.3),
+        );
+        shadows.push((clip.ink(shadow.color), silhouette));
+    }
+    let strokes: Vec<(Rgba, StrokeAlign, Mask)> = strokes
+        .into_iter()
+        .flat_map(|stroke| {
+            let masks = stroke_masks(&runs, stroke, scale, around(reach(widest), (0.0, 0.0)));
+            let color = clip.ink(stroke.color);
+            masks
+                .into_iter()
+                .map(move |(align, mask)| (color, align, mask))
+        })
+        .collect();
+
+    let base = paint_rgba(paint);
+    for py in area.1..area.3 {
+        for px in area.0..area.2 {
+            let (cx, cy) = (px as f32 + 0.5, py as f32 + 0.5);
+            let let_through = clip.cover(cx, cy);
+            if let_through <= 0.0 {
+                continue;
+            }
+            let mut split = Split {
+                inside: None,
+                beside: None,
+                cover: fill.at(px, py),
+            };
+            if split.cover > 0.0 {
+                let u = if w == 0.0 { 0.0 } else { (cx - x) / w };
+                let v = if h == 0.0 { 0.0 } else { (cy - y) / h };
+                split.inside = apply_fills(base, surface, u, v, (w, h)).map(|c| clip.ink(c));
+            }
+            if split.cover < 1.0 {
+                for (color, mask) in &shadows {
+                    let ink = faded(*color, mask.at(px, py));
+                    if ink.a > 0 {
+                        split.beside =
+                            Some(split.beside.map_or(ink, |under| source_over(under, ink)));
+                    }
+                }
+            }
+            for (color, align, mask) in &strokes {
+                let covered = mask.at(px, py);
+                if covered > 0.0 {
+                    split.stroke(*color, covered, *align);
+                }
+            }
+            let i = ((py * width + px) * 4) as usize;
+            blend_over(&mut buf[i..i + 4], split.join(let_through));
+        }
+    }
+}
+
+/// Coverage of one stroke layer in `area`: the runs that follow the alignment of the stroke, and the
+/// ones that are always centred.
+fn stroke_masks(
+    subpaths: &[Subpath],
+    stroke: &StrokeLayer,
+    scale: f32,
+    area: PixelArea,
+) -> Vec<(StrokeAlign, Mask)> {
+    let (cap, join) = (parse_cap(&stroke.cap), parse_join(&stroke.join));
+    let dash: Vec<f32> = stroke.dash.iter().map(|d| d * scale).collect();
+    let pieces = |sub: &Subpath, half: f32| -> Vec<Piece> {
+        match dash_pieces(&sub.points, sub.closed, &dash) {
+            Some(runs) => runs
+                .iter()
+                .flat_map(|run| stroke_shapes(run, false, half, cap, join))
+                .collect(),
+            None => stroke_shapes(&sub.points, sub.closed, half, cap, join),
+        }
+    };
+    let width = stroke.thickness * scale;
+    let one_sided = |sub: &Subpath| sub.aligned && stroke.align != StrokeAlign::Center;
+    let mut masks = Vec::new();
+    let centred: Vec<Piece> = subpaths
+        .iter()
+        .filter(|sub| !one_sided(sub))
+        .flat_map(|sub| pieces(sub, width / 2.0))
+        .collect();
+    if !centred.is_empty() {
+        masks.push((StrokeAlign::Center, Mask::of_pieces(&centred, area)));
+    }
+    // A stroke on one side of a loop is one of twice the width, cut along the loop.
+    let mut cut: Option<(Mask, Mask)> = None;
+    for sub in subpaths.iter().filter(|sub| one_sided(sub)) {
+        let both = Mask::of_pieces(&pieces(sub, width), area);
+        let ring = Mask::of_rings(std::slice::from_ref(&sub.points), area);
+        let inner = stroke.align == StrokeAlign::Inner;
+        // In a pixel the end of a dash crosses the loop, so the shares multiply.
+        let side = both.combine(&ring, |stroke, inside| {
+            let beside = if inner { inside } else { 255 - inside };
+            ((u32::from(stroke) * u32::from(beside) + 127) / 255) as u8
+        });
+        cut = Some(match cut {
+            Some((others, loops)) => (
+                others.beside(&loops, &side, &ring),
+                loops.combine(&ring, u8::saturating_add),
+            ),
+            None => (side, ring),
+        });
+    }
+    masks.extend(cut.map(|(mask, _)| (stroke.align, mask)));
+    masks
+}
+
+/// Points per rounded corner of a box outline, more for a large one; an ellipse has four such
+/// corners.
+const CORNER_SEGMENTS: usize = 24;
+
+/// Outline of a box shape, clockwise from the top edge's left end.
+fn box_outline(shape: &BoxShape) -> Vec<(f32, f32)> {
+    let (x, y, w, h) = (shape.x, shape.y, shape.w, shape.h);
+    let radii: [(f32, f32); 4] = if shape.ellipse {
+        [(w / 2.0, h / 2.0); 4]
+    } else {
+        shape.radii.map(|r| (r, r))
+    };
+    let [tl, tr, br, bl] = radii;
+    let mut points = vec![(x + tl.0, y)];
+    // (arc centre, radii, angle at which the arc starts in quarter turns from the top)
+    for (centre, radius, quarter) in [
+        ((x + w - tr.0, y + tr.1), tr, 0.0_f32),
+        ((x + w - br.0, y + h - br.1), br, 1.0),
+        ((x + bl.0, y + h - bl.1), bl, 2.0),
+        ((x + tl.0, y + tl.1), tl, 3.0),
+    ] {
+        let steps = if radius.0 > 0.0 {
+            // An arc of `a` lies `r * a * a / 8` from its chord.
+            let turn = (8.0 * FLATNESS / radius.0.max(radius.1)).sqrt();
+            ((std::f32::consts::FRAC_PI_2 / turn).ceil() as usize)
+                .clamp(CORNER_SEGMENTS, MAX_CURVE_SEGMENTS)
+        } else {
+            0
+        };
+        for i in 0..=steps {
+            let part = i as f32 / steps.max(1) as f32;
+            let angle = (quarter + part) * std::f32::consts::FRAC_PI_2;
+            points.push((
+                centre.0 + radius.0 * angle.sin(),
+                centre.1 - radius.1 * angle.cos(),
+            ));
+        }
+    }
+    points.dedup_by(|a, b| same_point(*a, *b));
+    if points.len() > 1 && same_point(points[0], points[points.len() - 1]) {
+        points.pop();
+    }
+    points
+}
+
+/// Coverage of a dashed stroke on a box, or `None` when the stroke is a solid line. Dashes start at
+/// the left end of the top edge and run clockwise; their length is measured on the box outline.
+pub(crate) fn box_dashes(
+    shape: &BoxShape,
+    matrix: Option<&Transform>,
+    stroke: &StrokeLayer,
+    (width, height): (u32, u32),
+    clip: Clip<'_>,
+) -> Option<Mask> {
+    let outline = box_outline(shape);
+    dash_pieces(&outline, true, &stroke.dash)?;
+    let points = match matrix {
+        Some(m) => outline.iter().map(|p| m.point(p.0, p.1)).collect(),
+        None => outline,
+    };
+    let run = Subpath {
+        points,
+        closed: true,
+        aligned: true,
+    };
+    let scale = matrix.map_or(1.0, Transform::length_scale);
+    let area = clip.limit(pixel_range(
+        bounds(&run.points),
+        stroke.thickness * scale * (MITER_LIMIT + 1.0),
+        (width, height),
+    ));
+    let masks = stroke_masks(&[run], stroke, scale, area);
+    Some(
+        masks
+            .into_iter()
+            .next()
+            .map_or_else(|| Mask::of_rings(&[], area), |(_, mask)| mask),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lh_core::surface::{
+        FillLayer, FillPaint, ShadowEffect, StrokeAlign, StrokeLayer, VectorEdge, VectorVertex,
+    };
+
+    fn px(buf: &[u8], width: u32, x: u32, y: u32) -> [u8; 4] {
+        let i = ((y * width + x) * 4) as usize;
+        [buf[i], buf[i + 1], buf[i + 2], buf[i + 3]]
+    }
+
+    fn red_stroke(visible: bool) -> StrokeLayer {
+        StrokeLayer {
+            id: "s".into(),
+            visible,
+            thickness: 2.0,
+            align: StrokeAlign::Center,
+            cap: "butt".into(),
+            join: "miter".into(),
+            dash: vec![],
+            color: Rgba {
+                r: 255,
+                g: 0,
+                b: 0,
+                a: 255,
+            },
+        }
+    }
+
+    fn v(x: f32, y: f32) -> Vec2 {
+        Vec2 { x, y }
+    }
+
+    fn curve_surface(stroke_visible: bool) -> NodeSurface {
+        NodeSurface {
+            curves: Some(vec![CubicCurve {
+                id: "c".into(),
+                p0: v(0.0, 20.0),
+                c1: v(10.0, 0.0),
+                c2: v(30.0, 40.0),
+                p1: v(40.0, 20.0),
+            }]),
+            strokes: Some(vec![red_stroke(stroke_visible)]),
+            ..Default::default()
+        }
+    }
+
+    fn paint(surface: &NodeSurface) -> Vec<u8> {
+        let mut buf = vec![0_u8; 40 * 40 * 4];
+        paint_into_test(&mut buf, surface);
+        buf
+    }
+
+    fn paint_into_test(buf: &mut [u8], surface: &NodeSurface) {
+        crate::surface_paint::paint_into(
+            buf,
+            40,
+            40,
+            0.0,
+            0.0,
+            40.0,
+            40.0,
+            lh_core::NodeKind::Rect,
+            &Paint::Solid {
+                r: 0,
+                g: 0,
+                b: 255,
+                a: 255,
+            },
+            surface,
+            None,
+        );
+    }
+
+    #[test]
+    fn ed31_curve_is_stroked_along_the_cubic_and_not_as_a_box() {
+        let buf = paint(&curve_surface(true));
+        // Endpoints and midpoint of the cubic are red.
+        // Default butt caps: the stroke starts at the endpoint, so check t = 0.1 (3.28, 15.68).
+        assert_eq!(px(&buf, 40, 3, 15)[0], 255);
+        assert_eq!(px(&buf, 40, 20, 20)[0], 255);
+        // Node body is not painted: the box paint (blue) and corners stay empty.
+        assert_eq!(px(&buf, 40, 2, 2), [0, 0, 0, 0]);
+        assert_eq!(px(&buf, 40, 38, 38), [0, 0, 0, 0]);
+        let red = buf.chunks(4).filter(|p| p[0] == 255 && p[3] >= 128).count();
+        assert!(red > 40 && red < 300, "red pixels {red}");
+    }
+
+    #[test]
+    fn ed31_hidden_stroke_leaves_the_buffer_identical_to_baseline() {
+        let hidden = paint(&curve_surface(false));
+        assert!(hidden.iter().all(|b| *b == 0), "hidden stroke painted");
+        let mut empty = curve_surface(true);
+        empty.curves = Some(vec![]);
+        // No path geometry: falls back to the box, so the buffer is the box paint.
+        let boxed = paint(&empty);
+        assert_eq!(px(&boxed, 40, 20, 20)[2], 255);
+    }
+
+    fn network(open: bool) -> NodeSurface {
+        let vertex = |id: &str, x: f32, y: f32| VectorVertex {
+            id: id.into(),
+            x,
+            y,
+        };
+        let edge = |id: &str, a: &str, b: &str| VectorEdge {
+            id: id.into(),
+            a: a.into(),
+            b: b.into(),
+        };
+        NodeSurface {
+            network: Some(VectorNetwork {
+                vertices: vec![
+                    vertex("a", 5.0, 5.0),
+                    vertex("b", 35.0, 5.0),
+                    vertex("c", 20.0, 35.0),
+                ],
+                edges: vec![
+                    edge("e1", "a", "b"),
+                    edge("e2", "b", "c"),
+                    edge("e3", "c", "a"),
+                ],
+                regions: vec![VectorRegion {
+                    id: "r".into(),
+                    edge_ids: vec!["e1".into(), "e2".into(), "e3".into()],
+                    open,
+                }],
+            }),
+            fills: Some(vec![FillLayer {
+                id: "f".into(),
+                visible: true,
+                opacity: 1.0,
+                blend: "normal".into(),
+                paint: FillPaint::Solid {
+                    color: Rgba {
+                        r: 0,
+                        g: 200,
+                        b: 0,
+                        a: 255,
+                    },
+                },
+            }]),
+            strokes: Some(vec![red_stroke(true)]),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn ed30_closed_region_is_filled_and_edges_are_stroked() {
+        let buf = paint(&network(false));
+        assert_eq!(px(&buf, 40, 20, 15), [0, 200, 0, 255], "interior filled");
+        assert_eq!(px(&buf, 40, 20, 5)[0], 255, "edge e1 stroked");
+        assert_eq!(
+            px(&buf, 40, 2, 30),
+            [0, 0, 0, 0],
+            "outside the triangle is empty"
+        );
+    }
+
+    #[test]
+    fn ed30_open_region_is_not_filled_but_edges_stay_visible() {
+        let closed = paint(&network(false));
+        let open = paint(&network(true));
+        assert_eq!(
+            px(&open, 40, 20, 15),
+            [0, 0, 0, 0],
+            "open region has no fill"
+        );
+        assert_eq!(px(&open, 40, 20, 5)[0], 255, "edges still stroked");
+        assert_ne!(closed, open);
+    }
+
+    #[test]
+    fn ed30_moving_a_shared_vertex_moves_all_three_edges() {
+        let mut moved = network(false);
+        if let Some(net) = moved.network.as_mut() {
+            net.vertices[0].x = 5.0;
+            net.vertices[0].y = 30.0;
+        }
+        assert_ne!(paint(&network(false)), paint(&moved));
+    }
+
+    const RED: [u8; 4] = [255, 0, 0, 255];
+    const EMPTY: [u8; 4] = [0, 0, 0, 0];
+
+    fn stroke_with(
+        thickness: f32,
+        align: StrokeAlign,
+        cap: &str,
+        join: &str,
+        dash: &[f32],
+    ) -> StrokeLayer {
+        StrokeLayer {
+            thickness,
+            align,
+            cap: cap.into(),
+            join: join.into(),
+            dash: dash.to_vec(),
+            ..red_stroke(true)
+        }
+    }
+
+    fn paint_placed(surface: &NodeSurface, size: u32, rotation: f32, scale: f32) -> Vec<u8> {
+        let mut buf = vec![0_u8; (size * size * 4) as usize];
+        let placement = Placement {
+            rect: Geometry {
+                x: 0.0,
+                y: 0.0,
+                width: 40.0,
+                height: 40.0,
+                rotation,
+            },
+            transform: Transform::scale(scale, scale),
+        };
+        paint_path_placed(
+            &mut buf,
+            size,
+            size,
+            (0.0, 0.0, 40.0 * scale, 40.0 * scale),
+            &placement,
+            &Paint::Solid {
+                r: 0,
+                g: 0,
+                b: 255,
+                a: 255,
+            },
+            surface,
+            Clip::default(),
+        );
+        buf
+    }
+
+    fn line(p0: (f32, f32), p1: (f32, f32)) -> CubicCurve {
+        let third = |a: f32, b: f32, k: f32| a + (b - a) * k;
+        CubicCurve {
+            id: "l".into(),
+            p0: v(p0.0, p0.1),
+            c1: v(third(p0.0, p1.0, 1.0 / 3.0), third(p0.1, p1.1, 1.0 / 3.0)),
+            c2: v(third(p0.0, p1.0, 2.0 / 3.0), third(p0.1, p1.1, 2.0 / 3.0)),
+            p1: v(p1.0, p1.1),
+        }
+    }
+
+    fn lines(curves: Vec<CubicCurve>, stroke: StrokeLayer) -> NodeSurface {
+        NodeSurface {
+            curves: Some(curves),
+            strokes: Some(vec![stroke]),
+            ..Default::default()
+        }
+    }
+
+    fn square(align: StrokeAlign, path_open: Option<bool>) -> NodeSurface {
+        square_box((10.0, 10.0, 30.0, 30.0), align, path_open)
+    }
+
+    fn square_box(
+        (x0, y0, x1, y1): (f32, f32, f32, f32),
+        align: StrokeAlign,
+        path_open: Option<bool>,
+    ) -> NodeSurface {
+        let vertex = |id: &str, x: f32, y: f32| VectorVertex {
+            id: id.into(),
+            x,
+            y,
+        };
+        let edge = |id: &str, a: &str, b: &str| VectorEdge {
+            id: id.into(),
+            a: a.into(),
+            b: b.into(),
+        };
+        NodeSurface {
+            network: Some(VectorNetwork {
+                vertices: vec![
+                    vertex("a", x0, y0),
+                    vertex("b", x1, y0),
+                    vertex("c", x1, y1),
+                    vertex("d", x0, y1),
+                ],
+                edges: vec![
+                    edge("e1", "a", "b"),
+                    edge("e2", "b", "c"),
+                    edge("e3", "c", "d"),
+                    edge("e4", "d", "a"),
+                ],
+                regions: vec![VectorRegion {
+                    id: "r".into(),
+                    edge_ids: vec!["e1".into(), "e2".into(), "e3".into(), "e4".into()],
+                    open: false,
+                }],
+            }),
+            strokes: Some(vec![stroke_with(4.0, align, "butt", "miter", &[])]),
+            path_open,
+            ..Default::default()
+        }
+    }
+
+    /// Strokes along the edge that two regions share: whole there, and no darker where the bands of
+    /// both lie over each other beside it.
+    #[test]
+    fn strokes_of_regions_side_by_side_have_no_seam() {
+        for align in [StrokeAlign::Inner, StrokeAlign::Outer] {
+            let mut surface = square_box((5.5, 5.5, 20.4, 30.5), align, None);
+            let right = square_box((20.4, 5.5, 35.5, 30.5), align, None);
+            let network = surface.network.as_mut().unwrap();
+            let mut other = right.network.unwrap();
+            for vertex in &mut other.vertices {
+                vertex.id += "2";
+            }
+            for edge in &mut other.edges {
+                for name in [&mut edge.id, &mut edge.a, &mut edge.b] {
+                    *name += "2";
+                }
+            }
+            for region in &mut other.regions {
+                region.id += "2";
+                region.edge_ids.iter_mut().for_each(|id| *id += "2");
+            }
+            network.vertices.extend(other.vertices);
+            network.edges.extend(other.edges);
+            network.regions.extend(other.regions);
+            let buf = paint_placed(&surface, 40, 0.0, 1.0);
+            assert_eq!(px(&buf, 40, 20, 18), RED, "{align:?}: on the shared edge");
+            // The top edge of the stroke, half a pixel, is the same beside the shared edge and over it.
+            let row = if align == StrokeAlign::Inner { 5 } else { 1 };
+            let alone = px(&buf, 40, 12, row);
+            assert!(alone[3] > 100 && alone[3] < 155, "{align:?}: {alone:?}");
+            for x in 17..24 {
+                let here = px(&buf, 40, x, row);
+                assert!(here[3].abs_diff(alone[3]) < 3, "{align:?} at {x}: {here:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn ed31_scale_moves_and_thickens_the_path() {
+        let identity = paint_placed(&curve_surface(true), 80, 0.0, 1.0);
+        let scaled = paint_placed(&curve_surface(true), 80, 0.0, 2.0);
+        // Cubic midpoint (20,20) maps to (40,40) at scale 2.
+        assert_eq!(px(&scaled, 80, 40, 40), RED);
+        assert_eq!(px(&scaled, 80, 6, 31), RED, "t = 0.1 maps to (6.6, 31.4)");
+        let count = |b: &[u8]| b.chunks(4).filter(|p| p[0] == 255 && p[3] == 255).count();
+        assert!(
+            count(&scaled) > count(&identity) * 3,
+            "longer and thicker line"
+        );
+    }
+
+    #[test]
+    fn ed31_rotation_turns_the_path_about_the_box_center() {
+        let buf = paint_placed(&network(true), 40, 90.0, 1.0);
+        // Edge a-b (5,5)-(35,5) becomes the vertical line x = 35.
+        assert_eq!(px(&buf, 40, 35, 20), RED);
+        assert_eq!(px(&buf, 40, 20, 5), EMPTY, "old edge position is empty");
+        let upright = paint_placed(&network(true), 40, 0.0, 1.0);
+        assert_eq!(px(&upright, 40, 20, 5), RED);
+    }
+
+    #[test]
+    fn ed31_stroke_alignment_inner_outer_center_on_a_closed_path() {
+        let at = |align| paint_placed(&square(align, None), 40, 0.0, 1.0);
+        let (inner, outer, center) = (
+            at(StrokeAlign::Inner),
+            at(StrokeAlign::Outer),
+            at(StrokeAlign::Center),
+        );
+        // Left edge x = 10: pixel 11 is inside the loop, pixel 8 outside.
+        assert_eq!(px(&inner, 40, 11, 20), RED);
+        assert_eq!(px(&inner, 40, 8, 20), EMPTY);
+        assert_eq!(px(&outer, 40, 8, 20), RED);
+        assert_eq!(
+            px(&outer, 40, 11, 20),
+            [0, 0, 255, 255],
+            "inside shows the paint"
+        );
+        assert_eq!(px(&center, 40, 11, 20), RED);
+        assert_eq!(px(&center, 40, 8, 20), RED);
+        assert_eq!(
+            px(&center, 40, 5, 20),
+            EMPTY,
+            "center is 2 px each side only"
+        );
+    }
+
+    #[test]
+    fn ed31_inner_and_outer_fall_back_to_center_on_open_paths() {
+        let open_line = |align| {
+            lines(
+                vec![line((5.0, 20.0), (35.0, 20.0))],
+                stroke_with(4.0, align, "butt", "miter", &[]),
+            )
+        };
+        for align in [StrokeAlign::Inner, StrokeAlign::Outer] {
+            let buf = paint_placed(&open_line(align), 40, 0.0, 1.0);
+            let center = paint_placed(&open_line(StrokeAlign::Center), 40, 0.0, 1.0);
+            assert_eq!(buf, center, "open curve with {align:?} paints as center");
+            assert_eq!(px(&buf, 40, 20, 18), RED);
+            assert_eq!(px(&buf, 40, 20, 21), RED);
+        }
+        // A closed network flagged path_open is also painted centered.
+        let flagged = paint_placed(&square(StrokeAlign::Outer, Some(true)), 40, 0.0, 1.0);
+        let centered = paint_placed(&square(StrokeAlign::Center, Some(true)), 40, 0.0, 1.0);
+        assert_eq!(flagged, centered);
+        assert_eq!(px(&flagged, 40, 11, 20), RED, "inside the loop");
+        assert_eq!(px(&flagged, 40, 8, 20), RED, "outside the loop");
+        assert_eq!(
+            px(&flagged, 40, 20, 29),
+            RED,
+            "closing edge d-a is still stroked"
+        );
+        // The core rule still rejects the same combination on the document.
+        assert_eq!(square(StrokeAlign::Outer, Some(true)).path_open, Some(true));
+    }
+
+    #[test]
+    fn ed31_caps_square_extends_round_rounds_butt_stops() {
+        let at = |cap: &str| {
+            paint_placed(
+                &lines(
+                    vec![line((10.0, 20.0), (30.0, 20.0))],
+                    stroke_with(6.0, StrokeAlign::Center, cap, "miter", &[]),
+                ),
+                40,
+                0.0,
+                1.0,
+            )
+        };
+        let (butt, square_cap, round) = (at("butt"), at("square"), at("round"));
+        assert_eq!(px(&butt, 40, 8, 20), EMPTY);
+        assert_eq!(px(&square_cap, 40, 8, 20), RED);
+        assert_eq!(px(&round, 40, 8, 20), RED);
+        // The corner pixel (7,17) is inside the square cap but outside the round cap.
+        assert_eq!(px(&square_cap, 40, 7, 17), RED);
+        assert!(px(&round, 40, 7, 17)[3] < 20, "at most a trace");
+    }
+
+    #[test]
+    fn ed31_joins_miter_bevel_round_differ_at_the_outer_corner() {
+        let at = |join: &str| {
+            paint_placed(
+                &lines(
+                    vec![
+                        line((10.0, 30.0), (10.0, 10.0)),
+                        line((10.0, 10.0), (30.0, 10.0)),
+                    ],
+                    stroke_with(6.0, StrokeAlign::Center, "butt", join, &[]),
+                ),
+                40,
+                0.0,
+                1.0,
+            )
+        };
+        assert_eq!(px(&at("miter"), 40, 7, 7), RED);
+        assert_eq!(px(&at("bevel"), 40, 7, 7), EMPTY);
+        assert!(px(&at("round"), 40, 7, 7)[3] < 20, "at most a trace");
+        assert_eq!(
+            px(&at("round"), 40, 8, 8),
+            RED,
+            "round join covers inside the disc"
+        );
+    }
+
+    #[test]
+    fn ed31_dash_pattern_breaks_the_line() {
+        let dashed = paint_placed(
+            &lines(
+                vec![line((0.0, 20.0), (40.0, 20.0))],
+                stroke_with(2.0, StrokeAlign::Center, "butt", "miter", &[4.0, 4.0]),
+            ),
+            40,
+            0.0,
+            1.0,
+        );
+        assert_eq!(px(&dashed, 40, 2, 20), RED);
+        assert_eq!(px(&dashed, 40, 6, 20), EMPTY);
+        assert_eq!(px(&dashed, 40, 10, 20), RED);
+        // An unusable pattern (all zero, negative) leaves the line solid.
+        for bad in [vec![0.0, 0.0], vec![-1.0, 2.0]] {
+            let solid = paint_placed(
+                &lines(
+                    vec![line((0.0, 20.0), (40.0, 20.0))],
+                    stroke_with(2.0, StrokeAlign::Center, "butt", "miter", &bad),
+                ),
+                40,
+                0.0,
+                1.0,
+            );
+            assert_eq!(px(&solid, 40, 6, 20), RED, "pattern {bad:?} ignored");
+        }
+    }
+
+    fn loop_curve(end: (f32, f32)) -> NodeSurface {
+        NodeSurface {
+            curves: Some(vec![CubicCurve {
+                id: "c".into(),
+                p0: v(20.0, 5.0),
+                c1: v(40.0, 5.0),
+                c2: v(40.0, 35.0),
+                p1: v(end.0, end.1),
+            }]),
+            fills: Some(vec![FillLayer {
+                id: "f".into(),
+                visible: true,
+                opacity: 1.0,
+                blend: "normal".into(),
+                paint: FillPaint::Solid {
+                    color: Rgba {
+                        r: 0,
+                        g: 200,
+                        b: 0,
+                        a: 255,
+                    },
+                },
+            }]),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn ed31_closed_curve_is_filled_and_open_curve_is_not() {
+        let closed = paint_placed(&loop_curve((20.0, 5.0)), 40, 0.0, 1.0);
+        assert_eq!(px(&closed, 40, 30, 13), [0, 200, 0, 255]);
+        let open = paint_placed(&loop_curve((20.0, 12.0)), 40, 0.0, 1.0);
+        assert_eq!(px(&open, 40, 30, 13), EMPTY, "open curve has no fill");
+        let mut flagged = loop_curve((20.0, 5.0));
+        flagged.path_open = Some(true);
+        assert_eq!(px(&paint_placed(&flagged, 40, 0.0, 1.0), 40, 30, 13), EMPTY);
+    }
+
+    #[test]
+    fn ed31_hidden_stroke_changes_nothing_whatever_its_style() {
+        let mut hidden = square(StrokeAlign::Outer, None);
+        hidden.strokes = Some(vec![StrokeLayer {
+            visible: false,
+            ..stroke_with(8.0, StrokeAlign::Outer, "round", "round", &[2.0, 2.0])
+        }]);
+        let mut none = square(StrokeAlign::Outer, None);
+        none.strokes = None;
+        assert_eq!(
+            paint_placed(&hidden, 40, 0.0, 1.0),
+            paint_placed(&none, 40, 0.0, 1.0)
+        );
+    }
+    fn hit_placement(rotation: f32) -> Placement {
+        Placement {
+            rect: Geometry {
+                x: 0.0,
+                y: 0.0,
+                width: 40.0,
+                height: 40.0,
+                rotation,
+            },
+            transform: Transform::identity(),
+        }
+    }
+
+    fn hit_item(surface: NodeSurface, rotation: f32) -> crate::DisplayItem {
+        crate::DisplayItem::Surface {
+            id: lh_core::Id::parse("p").unwrap(),
+            rect: hit_placement(rotation).rect,
+            paint: Paint::None,
+            kind: lh_core::NodeKind::Rect,
+            surface,
+            transform: Transform::identity(),
+            clip: None,
+            image: None,
+            fx: None,
+        }
+    }
+
+    fn hit(item: &crate::DisplayItem, x: f32, y: f32) -> bool {
+        crate::hit_test(std::slice::from_ref(item), x, y).is_some()
+    }
+
+    #[test]
+    fn ed31_rotated_closed_path_misses_inside_the_box_but_outside_the_path() {
+        // Triangle (5,5) (35,5) (20,35) turned 90 deg: (35,5) (35,35) (5,20).
+        let item = hit_item(network(false), 90.0);
+        assert!(!hit(&item, 6.0, 6.0), "box corner is empty now");
+        assert!(hit(&item, 30.0, 20.0), "inside the rotated fill");
+        // The unrotated triangle covered (6,6).
+        let shape = hit_shape(&network(false), &Paint::None, &hit_placement(0.0)).unwrap();
+        assert!(shape.contains(6.0, 6.0));
+        let turned = hit_shape(&network(false), &Paint::None, &hit_placement(90.0)).unwrap();
+        assert!(!turned.contains(6.0, 6.0));
+    }
+
+    #[test]
+    fn ed31_rotated_open_path_hits_only_within_the_stroke() {
+        let line_surface = lines(
+            vec![line((5.0, 20.0), (35.0, 20.0))],
+            stroke_with(4.0, StrokeAlign::Center, "butt", "miter", &[]),
+        );
+        let item = hit_item(line_surface, 90.0);
+        // Horizontal line y = 20 became the vertical line x = 20.
+        assert!(hit(&item, 20.0, 10.0), "on the rotated path");
+        assert!(hit(&item, 21.5, 10.0), "within half the stroke width");
+        assert!(!hit(&item, 24.0, 10.0), "beyond the stroke width");
+        assert!(!hit(&item, 10.0, 20.0), "old unrotated position is a miss");
+        assert!(!hit(&item, 20.0, 38.0), "past the end of the path");
+    }
+
+    #[test]
+    fn ed31_unrotated_path_node_hits_by_its_path_not_its_box() {
+        let item = hit_item(network(false), 0.0);
+        assert!(hit(&item, 20.0, 15.0), "inside the filled triangle");
+        assert!(hit(&item, 20.0, 5.0), "on the top edge stroke");
+        assert!(!hit(&item, 2.0, 38.0), "box corner outside the triangle");
+        assert!(!hit(&item, 36.0, 34.0), "box interior outside the triangle");
+    }
+
+    /// The picture shows the box of a styled layer, so a click on it finds the layer, turned or not.
+    #[test]
+    fn a_styled_box_is_hit_where_it_is_drawn() {
+        let surface = NodeSurface {
+            strokes: Some(vec![red_stroke(true)]),
+            ..Default::default()
+        };
+        let upright = hit_item(surface.clone(), 0.0);
+        let turned = hit_item(surface, 45.0);
+        assert!(hit(&upright, 20.0, 20.0) && hit(&upright, 0.5, 0.5));
+        assert!(hit(&turned, 20.0, 20.0));
+        assert!(!hit(&turned, 0.5, 0.5), "the corner turned away");
+        assert!(
+            hit(&turned, 20.0, -5.0),
+            "a corner is above the old box now"
+        );
+        assert!(!hit(&upright, 20.0, -5.0));
+    }
+
+    #[test]
+    fn ed31_hit_shape_follows_the_item_matrix() {
+        let placement = Placement {
+            transform: Transform::scale(2.0, 2.0),
+            ..hit_placement(0.0)
+        };
+        let shape = hit_shape(&network(false), &Paint::None, &placement).unwrap();
+        assert!(shape.contains(40.0, 30.0), "scaled interior (20,15)*2");
+        assert!(!shape.contains(4.0, 76.0), "scaled outside");
+    }
+
+    #[test]
+    fn ed31_hit_shape_needs_path_geometry() {
+        assert!(hit_shape(&NodeSurface::default(), &Paint::None, &hit_placement(30.0)).is_none());
+    }
+
+    fn without_fill(mut surface: NodeSurface) -> NodeSurface {
+        surface.fills = None;
+        surface
+    }
+
+    #[test]
+    fn ed31_closed_region_without_a_visible_fill_hits_only_on_its_stroke() {
+        let none = without_fill(network(false));
+        let item = hit_item(none.clone(), 0.0);
+        assert!(!hit(&item, 20.0, 15.0), "interior of an unfilled region");
+        assert!(hit(&item, 20.0, 5.0), "its stroke still hits");
+        // A hidden fill layer and a fully transparent one are not visible either.
+        for (visible, opacity, alpha) in [(false, 1.0, 255), (true, 0.0, 255), (true, 1.0, 0)] {
+            let mut surface = network(false);
+            let fill = &mut surface.fills.as_mut().unwrap()[0];
+            fill.visible = visible;
+            fill.opacity = opacity;
+            fill.paint = FillPaint::Solid {
+                color: Rgba {
+                    r: 0,
+                    g: 200,
+                    b: 0,
+                    a: alpha,
+                },
+            };
+            assert!(!hit(&hit_item(surface, 0.0), 20.0, 15.0));
+        }
+        // The node paint alone counts as a visible fill.
+        let shape = hit_shape(
+            &none,
+            &Paint::Solid {
+                r: 1,
+                g: 2,
+                b: 3,
+                a: 255,
+            },
+            &hit_placement(0.0),
+        )
+        .unwrap();
+        assert!(shape.contains(20.0, 15.0));
+        // The filled original still hits inside.
+        assert!(hit(&hit_item(network(false), 0.0), 20.0, 15.0));
+    }
+
+    #[test]
+    fn ed31_open_path_without_fill_does_not_hit_in_its_interior() {
+        // Open loop: its end stops short of its start, so there is no region.
+        let mut surface = loop_curve((20.0, 12.0));
+        surface.strokes = Some(vec![red_stroke(true)]);
+        for fills in [None, surface.fills.clone()] {
+            let mut surface = surface.clone();
+            surface.fills = fills;
+            let shape = hit_shape(&surface, &Paint::None, &hit_placement(0.0)).unwrap();
+            assert!(shape.regions.is_empty(), "an open curve has no region");
+            assert!(!shape.contains(28.0, 22.0), "interior of the open loop");
+            assert!(
+                shape.contains(20.0, 5.0),
+                "start of the curve is on the stroke"
+            );
+        }
+    }
+
+    fn line_item(cap: &str, dash: &[f32]) -> crate::DisplayItem {
+        hit_item(
+            lines(
+                vec![line((5.0, 20.0), (35.0, 20.0))],
+                stroke_with(4.0, StrokeAlign::Center, cap, "miter", dash),
+            ),
+            0.0,
+        )
+    }
+
+    #[test]
+    fn ed31_stroke_hit_respects_caps() {
+        let butt = line_item("butt", &[]);
+        assert!(hit(&butt, 5.5, 20.0));
+        assert!(!hit(&butt, 4.5, 20.0), "butt ends at the endpoint");
+        assert!(!hit(&butt, 36.5, 20.0));
+        let square = line_item("square", &[]);
+        assert!(hit(&square, 3.5, 20.0), "square extends half the width");
+        assert!(hit(&square, 3.2, 18.2), "square corner");
+        assert!(hit(&square, 36.5, 21.5));
+        assert!(!hit(&square, 2.5, 20.0));
+        let round = line_item("round", &[]);
+        assert!(hit(&round, 3.5, 20.0), "round extends half the width");
+        assert!(!hit(&round, 3.2, 18.2), "round corner is cut off");
+        assert!(!hit(&round, 2.5, 20.0));
+        assert!(!hit(&round, 20.0, 23.0), "beyond the width");
+    }
+
+    #[test]
+    fn ed31_dashes_stay_solid_for_hit() {
+        let dashed = line_item("butt", &[2.0, 6.0]);
+        // x = 9 is inside a dash gap of the paint, but the hit line is solid.
+        assert!(hit(&dashed, 9.0, 20.0));
+        assert_eq!(
+            hit_shape_of(&dashed),
+            hit_shape_of(&line_item("butt", &[])),
+            "dash pattern does not change the hit shape"
+        );
+    }
+
+    fn hit_shape_of(item: &crate::DisplayItem) -> HitShape {
+        let crate::DisplayItem::Surface { surface, paint, .. } = item else {
+            panic!("surface item");
+        };
+        hit_shape(surface, paint, &hit_placement(0.0)).unwrap()
+    }
+
+    #[test]
+    fn ed31_hit_polygons_are_stroke_outlines_in_canvas_space() {
+        let shape = hit_shape_of(&line_item("butt", &[]));
+        assert!(!shape.polys.is_empty());
+        assert!(shape.discs.is_empty());
+        let (min_y, max_y) = shape
+            .polys
+            .iter()
+            .flatten()
+            .fold((f32::MAX, f32::MIN), |(lo, hi), p| {
+                (lo.min(p.1), hi.max(p.1))
+            });
+        assert_eq!((min_y, max_y), (18.0, 22.0));
+    }
+
+    fn fill_only(mut surface: NodeSurface) -> NodeSurface {
+        surface.strokes = None;
+        surface
+    }
+
+    fn shadow(kind: &str, visible: bool, spread: f32, (dx, dy): (f32, f32)) -> ShadowEffect {
+        ShadowEffect {
+            id: "sh".into(),
+            visible,
+            kind: kind.into(),
+            blur: 0.0,
+            spread,
+            offset_x: dx,
+            offset_y: dy,
+            color: Rgba {
+                r: 0,
+                g: 0,
+                b: 0,
+                a: 255,
+            },
+        }
+    }
+
+    const BLUE: [u8; 4] = [0, 0, 255, 255];
+
+    #[test]
+    fn ed31_fill_edges_are_anti_aliased_by_coverage() {
+        // Left edge at x = 10.5: pixel 10 is half covered (8 of 16 samples).
+        let surface = fill_only(square_box(
+            (10.5, 10.0, 30.0, 30.0),
+            StrokeAlign::Center,
+            None,
+        ));
+        let buf = paint_placed(&surface, 40, 0.0, 1.0);
+        assert_eq!(px(&buf, 40, 9, 20), EMPTY);
+        assert_eq!(px(&buf, 40, 10, 20), [0, 0, 255, 128], "half coverage");
+        assert_eq!(px(&buf, 40, 11, 20), BLUE, "interior stays opaque");
+        // Edges on whole pixels stay hard.
+        let hard = paint_placed(&fill_only(square(StrokeAlign::Center, None)), 40, 0.0, 1.0);
+        assert_eq!(px(&hard, 40, 9, 20), EMPTY);
+        assert_eq!(px(&hard, 40, 10, 20), BLUE);
+        assert_eq!(px(&hard, 40, 29, 20), BLUE);
+        assert_eq!(px(&hard, 40, 30, 20), EMPTY);
+    }
+
+    #[test]
+    fn ed31_stroke_edges_are_anti_aliased_and_deterministic() {
+        // A 1 px line centered on y = 20 covers half of rows 19 and 20.
+        let surface = lines(
+            vec![line((5.0, 20.0), (35.0, 20.0))],
+            stroke_with(1.0, StrokeAlign::Center, "butt", "miter", &[]),
+        );
+        let buf = paint_placed(&surface, 40, 0.0, 1.0);
+        assert_eq!(px(&buf, 40, 20, 19), [255, 0, 0, 128]);
+        assert_eq!(px(&buf, 40, 20, 20), [255, 0, 0, 128]);
+        assert_eq!(px(&buf, 40, 20, 18), EMPTY);
+        assert_eq!(px(&buf, 40, 20, 21), EMPTY);
+        // A whole-pixel line stays opaque.
+        let solid = lines(
+            vec![line((5.0, 20.5), (35.0, 20.5))],
+            stroke_with(1.0, StrokeAlign::Center, "butt", "miter", &[]),
+        );
+        assert_eq!(px(&paint_placed(&solid, 40, 0.0, 1.0), 40, 20, 20), RED);
+        // A diagonal has partial pixels and renders the same every time.
+        let diagonal = lines(
+            vec![line((5.0, 5.0), (35.0, 30.0))],
+            stroke_with(2.0, StrokeAlign::Center, "butt", "miter", &[]),
+        );
+        let first = paint_placed(&diagonal, 40, 0.0, 1.0);
+        assert_eq!(first, paint_placed(&diagonal, 40, 0.0, 1.0));
+        let partial = first.chunks(4).filter(|p| p[3] > 0 && p[3] < 255).count();
+        assert!(partial > 10, "diagonal edge has {partial} partial pixels");
+    }
+
+    #[test]
+    fn ed31_drop_shadow_follows_the_filled_path() {
+        let mut surface = fill_only(square(StrokeAlign::Center, None));
+        surface.shadows = Some(vec![shadow("outer", true, 0.0, (6.0, 6.0))]);
+        let buf = paint_placed(&surface, 48, 0.0, 1.0);
+        assert_eq!(
+            px(&buf, 48, 33, 33),
+            [0, 0, 0, 255],
+            "shadow past the corner"
+        );
+        assert_eq!(px(&buf, 48, 20, 20), BLUE, "own fill is not shadowed");
+        assert_eq!(px(&buf, 48, 28, 28), BLUE, "overlap shows the fill");
+        assert_eq!(px(&buf, 48, 8, 8), EMPTY);
+        assert_eq!(px(&buf, 48, 37, 20), EMPTY, "outside the offset silhouette");
+        // Spread grows the silhouette; no spread leaves (37,32) empty.
+        assert_eq!(px(&buf, 48, 37, 32), EMPTY);
+        surface.shadows = Some(vec![shadow("outer", true, 2.0, (6.0, 6.0))]);
+        let grown = paint_placed(&surface, 48, 0.0, 1.0);
+        assert_eq!(px(&grown, 48, 37, 32), [0, 0, 0, 255]);
+        // Same input, same bytes.
+        assert_eq!(grown, paint_placed(&surface, 48, 0.0, 1.0));
+    }
+
+    #[test]
+    fn ed31_drop_shadow_of_a_stroke_only_path_and_negatives() {
+        let mut surface = lines(
+            vec![line((5.0, 20.0), (35.0, 20.0))],
+            stroke_with(4.0, StrokeAlign::Center, "butt", "miter", &[]),
+        );
+        let plain = paint_placed(&surface, 40, 0.0, 1.0);
+        surface.shadows = Some(vec![shadow("outer", true, 0.0, (0.0, 6.0))]);
+        let shadowed = paint_placed(&surface, 40, 0.0, 1.0);
+        assert_eq!(px(&shadowed, 40, 20, 26), [0, 0, 0, 255], "line shadow");
+        assert_eq!(px(&shadowed, 40, 20, 20), RED, "line stays on top");
+        assert_eq!(px(&shadowed, 40, 20, 15), EMPTY);
+        // Hidden shadows, inner shadows and clear shadows change nothing.
+        for hidden in [
+            shadow("outer", false, 0.0, (0.0, 6.0)),
+            shadow("inner", true, 0.0, (0.0, 6.0)),
+            ShadowEffect {
+                color: Rgba {
+                    a: 0,
+                    ..shadow("outer", true, 0.0, (0.0, 6.0)).color
+                },
+                ..shadow("outer", true, 0.0, (0.0, 6.0))
+            },
+        ] {
+            surface.shadows = Some(vec![hidden]);
+            assert_eq!(paint_placed(&surface, 40, 0.0, 1.0), plain);
+        }
+    }
+
+    #[test]
+    fn ed31_drop_shadow_moves_by_canvas_axes_under_rotation() {
+        let mut surface = lines(
+            vec![line((5.0, 20.0), (35.0, 20.0))],
+            stroke_with(4.0, StrokeAlign::Center, "butt", "miter", &[]),
+        );
+        surface.shadows = Some(vec![shadow("outer", true, 0.0, (0.0, 8.0))]);
+        // 90 deg: the line is vertical at x = 20, canvas y 5..35. The shadow
+        // offset stays +8 in canvas y, not rotated with the node.
+        let buf = paint_placed(&surface, 48, 90.0, 1.0);
+        assert_eq!(px(&buf, 48, 20, 36), [0, 0, 0, 255]);
+        assert_eq!(px(&buf, 48, 28, 20), EMPTY);
+    }
+}

@@ -1,0 +1,42 @@
+{
+  "manifest": {
+    "format_version": 1,
+    "document_id": { "value": "doc-c305" },
+    "project_id": { "value": "proj-c305" },
+    "title": "C3-05 MCP fixture",
+    "created_at": "2026-12-19T00:00:00Z",
+    "updated_at": "2026-12-19T00:00:00Z",
+    "pages": [
+      {
+        "id": { "value": "page-1" },
+        "name": "Page 1",
+        "nodes": [
+          {
+            "id": { "value": "n-1" },
+            "kind": "rect",
+            "name": "n-1",
+            "parent_id": null,
+            "children": [],
+            "visible": true,
+            "locked": false,
+            "geometry": { "x": 0, "y": 0, "width": 10, "height": 10, "rotation": 0 },
+            "layout": { "kind": "none" },
+            "size_mode": ["fixed", "fixed"],
+            "min": [0, 0],
+            "max": [100, 100],
+            "paint": { "kind": "none" },
+            "asset_ref": null,
+            "component_ref": null,
+            "overrides": {},
+            "semantic_role": null
+          }
+        ],
+        "ordered_root_ids": [{ "value": "n-1" }]
+      }
+    ],
+    "active_branch": null,
+    "revision": 1
+  },
+  "tokens": [],
+  "components": []
+}

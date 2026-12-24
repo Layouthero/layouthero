@@ -1,0 +1,267 @@
+// PF23: runs the area export and the raster PDF in a Web Worker when the browser can, on the main
+// thread otherwise. The caller gets progress, a cancel handle and which runner was used (the UI says
+// so). The worker path produces the same bytes as the main-thread path (tested in Chromium).
+import type { RustRenderer } from "@layouthero/renderer";
+import type { Document, ExportAreaScale } from "@layouthero/core";
+import { translateNow, getLocaleSnapshot, getLayoutStressSnapshot } from "../i18n/index.ts";
+import { readAppVersion, versionedAssetUrl } from "../offline/version.ts";
+import { loadCanvasRenderer, WASM_ASSET_PATH } from "../canvas/wasmArtifact.ts";
+import {
+  exportAreasToPng,
+  exportReferencedAssets,
+  type ExportAreasProgress,
+  type ExportAreasResult,
+  type ExportAssetInput,
+} from "./exportAreas.ts";
+import { buildPdf, PdfExportError, type PdfPageInput } from "./pdf.ts";
+import { assetPart, documentShell, nodeParts, pdfPart, postParts, type PartMaker } from "./exportParts.ts";
+import type { JobMessage, WorkerReply, WorkerRequest } from "./exportAreas.worker.ts";
+
+/** Why the export is not running in a worker. Shown to the user. */
+export type MainThreadReason = "no-worker" | "no-offscreen" | "svg-assets" | "main-thread-requested" | "worker-failed";
+
+export interface ExportRunInfo {
+  runner: "worker" | "main";
+  /** Set when `runner` is `main`. */
+  reason?: MainThreadReason;
+}
+
+export interface ExportRun<T> {
+  /** Resolves with the outcome; a cancelled run resolves with `cancelled`, it never rejects for that. */
+  promise: Promise<T>;
+  cancel(): void;
+  info: ExportRunInfo;
+}
+
+export interface ExportAreasRunInput {
+  document: Document;
+  pageId: string;
+  scale: ExportAreaScale;
+  assets: ExportAssetInput[];
+  areaIds?: string[];
+  generatedAt?: string;
+  includeShadows?: boolean;
+}
+
+export interface ExportRunOptions {
+  onProgress?: (progress: ExportAreasProgress) => void;
+  /** A renderer supplied by the caller (tests, previews) always runs on the main thread. */
+  loadRenderer?: (signal?: AbortSignal) => Promise<RustRenderer>;
+  /** Force the main-thread path (the byte-equality test and the before/after measurement). */
+  forceMainThread?: boolean;
+}
+
+export function workerReason(forceMain: boolean): MainThreadReason | null {
+  if (forceMain) return "main-thread-requested";
+  if (typeof Worker === "undefined") return "no-worker";
+  if (typeof OffscreenCanvas === "undefined" || typeof createImageBitmap !== "function") return "no-offscreen";
+  return null;
+}
+
+function cancelledResult(): ExportAreasResult {
+  return { ok: false, error: translateNow("exportAreas.progress.cancelled"), cancelled: true };
+}
+
+function newWorker(): Worker {
+  return new Worker(new URL("./exportAreas.worker.ts", import.meta.url), { type: "module" });
+}
+
+function wasmUrl(): string {
+  return new URL(versionedAssetUrl(WASM_ASSET_PATH, readAppVersion()), globalThis.location?.href ?? "http://localhost/").href;
+}
+
+let jobCounter = 0;
+
+/** Post a job and its parts. `failed` runs when a part cannot be copied (out of memory). */
+function postJob(worker: Worker, job: JobMessage, parts: readonly PartMaker[], alive: () => boolean, failed: () => void): void {
+  const post = (message: WorkerRequest, transfer: Transferable[] = []) => worker.postMessage(message, transfer);
+  post(job);
+  void postParts(parts, (part, transfer) => post({ type: "part", ...part }, transfer), alive).then(
+    (complete) => complete && post({ type: "go" }),
+    () => alive() && failed(),
+  );
+}
+
+function runOnMain(input: ExportAreasRunInput, options: ExportRunOptions, reason: MainThreadReason): ExportRun<ExportAreasResult> {
+  const controller = new AbortController();
+  const promise = (async (): Promise<ExportAreasResult> => {
+    let renderer: RustRenderer | null = null;
+    try {
+      renderer = await (options.loadRenderer ?? loadCanvasRenderer)(controller.signal);
+      if (controller.signal.aborted) return cancelledResult();
+      return await exportAreasToPng({
+        ...input,
+        renderer,
+        signal: controller.signal,
+        ...(options.onProgress ? { onProgress: options.onProgress } : {}),
+      });
+    } catch (cause) {
+      if (controller.signal.aborted) return cancelledResult();
+      throw cause;
+    } finally {
+      renderer?.dispose();
+    }
+  })();
+  return { promise, cancel: () => controller.abort(), info: { runner: "main", reason } };
+}
+
+/** Render the export areas to PNG files. */
+export function startExportAreas(input: ExportAreasRunInput, options: ExportRunOptions = {}): ExportRun<ExportAreasResult> {
+  const reason =
+    options.loadRenderer !== undefined
+      ? ("main-thread-requested" as const)
+      : options.forceMainThread
+        ? ("main-thread-requested" as const)
+        : workerReason(false);
+  if (reason) return runOnMain(input, options, reason);
+  const referenced = exportReferencedAssets(input.document, input.pageId, input.assets);
+  // SVG images are rasterised with the browser's <img>, which a worker does not have.
+  if (referenced.some((asset) => asset.mimeType === "image/svg+xml")) return runOnMain(input, options, "svg-assets");
+
+  let worker: Worker | null = null;
+  let settled = false;
+  let fallback: ExportRun<ExportAreasResult> | null = null;
+  let resolveRun: (result: ExportAreasResult) => void = () => {};
+  const info: ExportRunInfo = { runner: "worker" };
+  const promise = new Promise<ExportAreasResult>((resolve) => {
+    resolveRun = resolve;
+  });
+  const finish = (result: ExportAreasResult) => {
+    if (settled) return;
+    settled = true;
+    worker?.terminate();
+    worker = null;
+    resolveRun(result);
+  };
+  const jobId = (jobCounter += 1);
+  const toMain = () => {
+    worker?.terminate();
+    worker = null;
+    info.runner = "main";
+    info.reason = "worker-failed";
+    fallback = runOnMain(input, options, "worker-failed");
+    void fallback.promise.then(finish, (cause) => {
+      settled = true;
+      resolveRun({ ok: false, error: translateNow("exportAreas.msg.renderFailed", { message: cause instanceof Error ? cause.message : String(cause) }) });
+    });
+  };
+  try {
+    worker = newWorker();
+  } catch {
+    return runOnMain(input, options, "worker-failed");
+  }
+  worker.onmessage = (event: MessageEvent<WorkerReply>) => {
+    const message = event.data;
+    if (message.jobId !== jobId) return;
+    if (message.type === "progress") options.onProgress?.({ done: message.done, total: message.total, areaName: message.areaName });
+    else if (message.type === "export-done") finish(message.result);
+    else if (message.type === "fatal") toMain();
+  };
+  worker.onerror = () => {
+    if (!settled && !fallback) toMain();
+  };
+  const { assets: _assets, document, ...rest } = input;
+  postJob(
+    worker,
+    {
+      type: "export",
+      jobId,
+      wasmUrl: wasmUrl(),
+      locale: getLocaleSnapshot(),
+      layoutStress: getLayoutStressSnapshot(),
+      input: { ...rest, document: documentShell(document, input.pageId) },
+    },
+    [...nodeParts(document, input.pageId), ...referenced.map(assetPart)],
+    () => !settled && !fallback,
+    toMain,
+  );
+  return {
+    promise,
+    info,
+    cancel: () => {
+      if (settled) return;
+      fallback?.cancel();
+      finish(cancelledResult());
+    },
+  };
+}
+
+export type PdfRunResult =
+  | { ok: true; bytes: Uint8Array }
+  | { ok: false; code: PdfExportError["code"] | "failed"; cancelled?: true };
+
+export interface PdfRunOptions {
+  onProgress?: (done: number, total: number) => void;
+  forceMainThread?: boolean;
+}
+
+/** Build the raster PDF (one page per area). Identical bytes on both runners. */
+export function startPdf(pages: PdfPageInput[], options: PdfRunOptions = {}): ExportRun<PdfRunResult> {
+  const reason = options.forceMainThread ? ("main-thread-requested" as const) : typeof Worker === "undefined" ? ("no-worker" as const) : null;
+  const runMain = (why: MainThreadReason): ExportRun<PdfRunResult> => {
+    const controller = new AbortController();
+    const promise = buildPdf(pages, {
+      signal: controller.signal,
+      ...(options.onProgress ? { onProgress: options.onProgress } : {}),
+    }).then(
+      (bytes): PdfRunResult => ({ ok: true, bytes }),
+      (cause: unknown): PdfRunResult =>
+        cause instanceof PdfExportError
+          ? { ok: false, code: cause.code, ...(cause.code === "cancelled" ? { cancelled: true as const } : {}) }
+          : { ok: false, code: "failed" },
+    );
+    return { promise, cancel: () => controller.abort(), info: { runner: "main", reason: why } };
+  };
+  if (reason) return runMain(reason);
+  let worker: Worker;
+  try {
+    worker = newWorker();
+  } catch {
+    return runMain("worker-failed");
+  }
+  const jobId = (jobCounter += 1);
+  let settled = false;
+  let resolveRun: (result: PdfRunResult) => void = () => {};
+  const promise = new Promise<PdfRunResult>((resolve) => {
+    resolveRun = resolve;
+  });
+  const info: ExportRunInfo = { runner: "worker" };
+  let fallback: ExportRun<PdfRunResult> | null = null;
+  const finish = (result: PdfRunResult) => {
+    if (settled) return;
+    settled = true;
+    worker.terminate();
+    resolveRun(result);
+  };
+  const toMain = () => {
+    worker.terminate();
+    info.runner = "main";
+    info.reason = "worker-failed";
+    fallback = runMain("worker-failed");
+    void fallback.promise.then((result) => {
+      settled = true;
+      resolveRun(result);
+    });
+  };
+  worker.onmessage = (event: MessageEvent<WorkerReply>) => {
+    const message = event.data;
+    if (message.jobId !== jobId) return;
+    if (message.type === "progress") options.onProgress?.(message.done, message.total);
+    else if (message.type === "pdf-done") finish({ ok: true, bytes: message.bytes });
+    else if (message.type === "pdf-error") finish({ ok: false, code: message.code });
+    else if (message.type === "fatal") toMain();
+  };
+  worker.onerror = () => {
+    if (!settled && !fallback) toMain();
+  };
+  postJob(worker, { type: "pdf", jobId }, pages.map(pdfPart), () => !settled && !fallback, toMain);
+  return {
+    promise,
+    info,
+    cancel: () => {
+      if (settled) return;
+      fallback?.cancel();
+      finish({ ok: false, code: "cancelled", cancelled: true });
+    },
+  };
+}

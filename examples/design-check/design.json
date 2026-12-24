@@ -1,0 +1,781 @@
+{
+  "manifest": {
+    "format_version": 1,
+    "document_id": {
+      "value": "example-shop"
+    },
+    "project_id": {
+      "value": "example-shop-project"
+    },
+    "title": "Example shop",
+    "created_at": "2026-12-22T00:00:00.000Z",
+    "updated_at": "2026-12-22T00:00:00.000Z",
+    "active_branch": null,
+    "revision": 1,
+    "pages": [
+      {
+        "id": {
+          "value": "page-shop"
+        },
+        "name": "Shop",
+        "ordered_root_ids": [
+          {
+            "value": "home"
+          },
+          {
+            "value": "checkout"
+          },
+          {
+            "value": "help"
+          }
+        ],
+        "nodes": [
+          {
+            "id": {
+              "value": "home"
+            },
+            "kind": "frame",
+            "name": "Home",
+            "parent_id": null,
+            "children": [
+              {
+                "value": "home-title"
+              },
+              {
+                "value": "home-text"
+              },
+              {
+                "value": "home-button"
+              }
+            ],
+            "visible": true,
+            "locked": false,
+            "geometry": {
+              "x": 0,
+              "y": 0,
+              "width": 390,
+              "height": 300,
+              "rotation": 0
+            },
+            "layout": {
+              "kind": "column",
+              "gap": 16,
+              "padding": {
+                "top": 24,
+                "right": 24,
+                "bottom": 24,
+                "left": 24
+              },
+              "align": "start"
+            },
+            "size_mode": [
+              "fixed",
+              "hug"
+            ],
+            "min": [
+              0,
+              0
+            ],
+            "max": [
+              10000,
+              10000
+            ],
+            "paint": {
+              "kind": "solid",
+              "r": 255,
+              "g": 255,
+              "b": 255,
+              "a": 255
+            },
+            "asset_ref": null,
+            "component_ref": null,
+            "overrides": {},
+            "semantic_role": null
+          },
+          {
+            "id": {
+              "value": "home-title"
+            },
+            "kind": "text",
+            "name": "Title",
+            "parent_id": {
+              "value": "home"
+            },
+            "children": [],
+            "visible": true,
+            "locked": false,
+            "geometry": {
+              "x": 0,
+              "y": 0,
+              "width": 200,
+              "height": 48,
+              "rotation": 0
+            },
+            "layout": {
+              "kind": "none"
+            },
+            "size_mode": [
+              "fill",
+              "hug"
+            ],
+            "min": [
+              0,
+              0
+            ],
+            "max": [
+              10000,
+              10000
+            ],
+            "paint": {
+              "kind": "solid",
+              "r": 27,
+              "g": 31,
+              "b": 59,
+              "a": 255
+            },
+            "asset_ref": null,
+            "component_ref": null,
+            "overrides": {},
+            "semantic_role": null,
+            "text": {
+              "characters": "Chairs made to last",
+              "font_size": 28,
+              "font_id": "inter-regular-4.0"
+            }
+          },
+          {
+            "id": {
+              "value": "home-text"
+            },
+            "kind": "text",
+            "name": "Text",
+            "parent_id": {
+              "value": "home"
+            },
+            "children": [],
+            "visible": true,
+            "locked": false,
+            "geometry": {
+              "x": 0,
+              "y": 0,
+              "width": 200,
+              "height": 48,
+              "rotation": 0
+            },
+            "layout": {
+              "kind": "none"
+            },
+            "size_mode": [
+              "fill",
+              "hug"
+            ],
+            "min": [
+              0,
+              0
+            ],
+            "max": [
+              10000,
+              10000
+            ],
+            "paint": {
+              "kind": "solid",
+              "r": 75,
+              "g": 80,
+              "b": 110,
+              "a": 255
+            },
+            "asset_ref": null,
+            "component_ref": null,
+            "overrides": {},
+            "semantic_role": null,
+            "text": {
+              "characters": "Solid ash, repaired for free.",
+              "font_size": 16,
+              "font_id": "inter-regular-4.0"
+            }
+          },
+          {
+            "id": {
+              "value": "home-button"
+            },
+            "kind": "frame",
+            "name": "Button",
+            "parent_id": {
+              "value": "home"
+            },
+            "children": [
+              {
+                "value": "home-label"
+              }
+            ],
+            "visible": true,
+            "locked": false,
+            "geometry": {
+              "x": 0,
+              "y": 0,
+              "width": 200,
+              "height": 48,
+              "rotation": 0
+            },
+            "layout": {
+              "kind": "row",
+              "gap": 0,
+              "padding": {
+                "top": 12,
+                "right": 20,
+                "bottom": 12,
+                "left": 20
+              },
+              "align": "start"
+            },
+            "size_mode": [
+              "hug",
+              "hug"
+            ],
+            "min": [
+              0,
+              0
+            ],
+            "max": [
+              10000,
+              10000
+            ],
+            "paint": {
+              "kind": "solid",
+              "r": 39,
+              "g": 71,
+              "b": 217,
+              "a": 255
+            },
+            "asset_ref": null,
+            "component_ref": null,
+            "overrides": {},
+            "semantic_role": null,
+            "token_bindings": {
+              "fill": {
+                "value": "tok-accent"
+              }
+            }
+          },
+          {
+            "id": {
+              "value": "home-label"
+            },
+            "kind": "text",
+            "name": "Label",
+            "parent_id": {
+              "value": "home-button"
+            },
+            "children": [],
+            "visible": true,
+            "locked": false,
+            "geometry": {
+              "x": 0,
+              "y": 0,
+              "width": 200,
+              "height": 48,
+              "rotation": 0
+            },
+            "layout": {
+              "kind": "none"
+            },
+            "size_mode": [
+              "hug",
+              "hug"
+            ],
+            "min": [
+              0,
+              0
+            ],
+            "max": [
+              10000,
+              10000
+            ],
+            "paint": {
+              "kind": "solid",
+              "r": 255,
+              "g": 255,
+              "b": 255,
+              "a": 255
+            },
+            "asset_ref": null,
+            "component_ref": null,
+            "overrides": {},
+            "semantic_role": null,
+            "text": {
+              "characters": "See the chairs",
+              "font_size": 16,
+              "font_id": "inter-regular-4.0"
+            }
+          },
+          {
+            "id": {
+              "value": "checkout"
+            },
+            "kind": "frame",
+            "name": "Checkout",
+            "parent_id": null,
+            "children": [
+              {
+                "value": "checkout-title"
+              },
+              {
+                "value": "checkout-text"
+              },
+              {
+                "value": "checkout-button"
+              }
+            ],
+            "visible": true,
+            "locked": false,
+            "geometry": {
+              "x": 430,
+              "y": 0,
+              "width": 390,
+              "height": 300,
+              "rotation": 0
+            },
+            "layout": {
+              "kind": "column",
+              "gap": 16,
+              "padding": {
+                "top": 24,
+                "right": 24,
+                "bottom": 24,
+                "left": 24
+              },
+              "align": "start"
+            },
+            "size_mode": [
+              "fixed",
+              "hug"
+            ],
+            "min": [
+              0,
+              0
+            ],
+            "max": [
+              10000,
+              10000
+            ],
+            "paint": {
+              "kind": "solid",
+              "r": 255,
+              "g": 255,
+              "b": 255,
+              "a": 255
+            },
+            "asset_ref": null,
+            "component_ref": null,
+            "overrides": {},
+            "semantic_role": null
+          },
+          {
+            "id": {
+              "value": "checkout-title"
+            },
+            "kind": "text",
+            "name": "Title",
+            "parent_id": {
+              "value": "checkout"
+            },
+            "children": [],
+            "visible": true,
+            "locked": false,
+            "geometry": {
+              "x": 0,
+              "y": 0,
+              "width": 200,
+              "height": 48,
+              "rotation": 0
+            },
+            "layout": {
+              "kind": "none"
+            },
+            "size_mode": [
+              "fill",
+              "hug"
+            ],
+            "min": [
+              0,
+              0
+            ],
+            "max": [
+              10000,
+              10000
+            ],
+            "paint": {
+              "kind": "solid",
+              "r": 27,
+              "g": 31,
+              "b": 59,
+              "a": 255
+            },
+            "asset_ref": null,
+            "component_ref": null,
+            "overrides": {},
+            "semantic_role": null,
+            "text": {
+              "characters": "Your order",
+              "font_size": 28,
+              "font_id": "inter-regular-4.0"
+            }
+          },
+          {
+            "id": {
+              "value": "checkout-text"
+            },
+            "kind": "text",
+            "name": "Text",
+            "parent_id": {
+              "value": "checkout"
+            },
+            "children": [],
+            "visible": true,
+            "locked": false,
+            "geometry": {
+              "x": 0,
+              "y": 0,
+              "width": 200,
+              "height": 48,
+              "rotation": 0
+            },
+            "layout": {
+              "kind": "none"
+            },
+            "size_mode": [
+              "fill",
+              "hug"
+            ],
+            "min": [
+              0,
+              0
+            ],
+            "max": [
+              10000,
+              10000
+            ],
+            "paint": {
+              "kind": "solid",
+              "r": 75,
+              "g": 80,
+              "b": 110,
+              "a": 255
+            },
+            "asset_ref": null,
+            "component_ref": null,
+            "overrides": {},
+            "semantic_role": null,
+            "text": {
+              "characters": "One chair, delivered on Friday.",
+              "font_size": 16,
+              "font_id": "inter-regular-4.0"
+            }
+          },
+          {
+            "id": {
+              "value": "checkout-button"
+            },
+            "kind": "frame",
+            "name": "Button",
+            "parent_id": {
+              "value": "checkout"
+            },
+            "children": [
+              {
+                "value": "checkout-label"
+              }
+            ],
+            "visible": true,
+            "locked": false,
+            "geometry": {
+              "x": 0,
+              "y": 0,
+              "width": 200,
+              "height": 48,
+              "rotation": 0
+            },
+            "layout": {
+              "kind": "row",
+              "gap": 0,
+              "padding": {
+                "top": 12,
+                "right": 20,
+                "bottom": 12,
+                "left": 20
+              },
+              "align": "start"
+            },
+            "size_mode": [
+              "hug",
+              "hug"
+            ],
+            "min": [
+              0,
+              0
+            ],
+            "max": [
+              10000,
+              10000
+            ],
+            "paint": {
+              "kind": "solid",
+              "r": 39,
+              "g": 71,
+              "b": 217,
+              "a": 255
+            },
+            "asset_ref": null,
+            "component_ref": null,
+            "overrides": {},
+            "semantic_role": null,
+            "token_bindings": {
+              "fill": {
+                "value": "tok-accent"
+              }
+            }
+          },
+          {
+            "id": {
+              "value": "checkout-label"
+            },
+            "kind": "text",
+            "name": "Label",
+            "parent_id": {
+              "value": "checkout-button"
+            },
+            "children": [],
+            "visible": true,
+            "locked": false,
+            "geometry": {
+              "x": 0,
+              "y": 0,
+              "width": 200,
+              "height": 48,
+              "rotation": 0
+            },
+            "layout": {
+              "kind": "none"
+            },
+            "size_mode": [
+              "hug",
+              "hug"
+            ],
+            "min": [
+              0,
+              0
+            ],
+            "max": [
+              10000,
+              10000
+            ],
+            "paint": {
+              "kind": "solid",
+              "r": 255,
+              "g": 255,
+              "b": 255,
+              "a": 255
+            },
+            "asset_ref": null,
+            "component_ref": null,
+            "overrides": {},
+            "semantic_role": null,
+            "text": {
+              "characters": "Pay now",
+              "font_size": 16,
+              "font_id": "inter-regular-4.0"
+            }
+          },
+          {
+            "id": {
+              "value": "help"
+            },
+            "kind": "frame",
+            "name": "Help",
+            "parent_id": null,
+            "children": [
+              {
+                "value": "help-title"
+              },
+              {
+                "value": "help-text"
+              }
+            ],
+            "visible": true,
+            "locked": false,
+            "geometry": {
+              "x": 860,
+              "y": 0,
+              "width": 390,
+              "height": 300,
+              "rotation": 0
+            },
+            "layout": {
+              "kind": "column",
+              "gap": 16,
+              "padding": {
+                "top": 24,
+                "right": 24,
+                "bottom": 24,
+                "left": 24
+              },
+              "align": "start"
+            },
+            "size_mode": [
+              "fixed",
+              "hug"
+            ],
+            "min": [
+              0,
+              0
+            ],
+            "max": [
+              10000,
+              10000
+            ],
+            "paint": {
+              "kind": "solid",
+              "r": 255,
+              "g": 255,
+              "b": 255,
+              "a": 255
+            },
+            "asset_ref": null,
+            "component_ref": null,
+            "overrides": {},
+            "semantic_role": null
+          },
+          {
+            "id": {
+              "value": "help-title"
+            },
+            "kind": "text",
+            "name": "Title",
+            "parent_id": {
+              "value": "help"
+            },
+            "children": [],
+            "visible": true,
+            "locked": false,
+            "geometry": {
+              "x": 0,
+              "y": 0,
+              "width": 200,
+              "height": 48,
+              "rotation": 0
+            },
+            "layout": {
+              "kind": "none"
+            },
+            "size_mode": [
+              "fill",
+              "hug"
+            ],
+            "min": [
+              0,
+              0
+            ],
+            "max": [
+              10000,
+              10000
+            ],
+            "paint": {
+              "kind": "solid",
+              "r": 27,
+              "g": 31,
+              "b": 59,
+              "a": 255
+            },
+            "asset_ref": null,
+            "component_ref": null,
+            "overrides": {},
+            "semantic_role": null,
+            "text": {
+              "characters": "How can we help?",
+              "font_size": 28,
+              "font_id": "inter-regular-4.0"
+            }
+          },
+          {
+            "id": {
+              "value": "help-text"
+            },
+            "kind": "text",
+            "name": "Text",
+            "parent_id": {
+              "value": "help"
+            },
+            "children": [],
+            "visible": true,
+            "locked": false,
+            "geometry": {
+              "x": 0,
+              "y": 0,
+              "width": 200,
+              "height": 48,
+              "rotation": 0
+            },
+            "layout": {
+              "kind": "none"
+            },
+            "size_mode": [
+              "fill",
+              "hug"
+            ],
+            "min": [
+              0,
+              0
+            ],
+            "max": [
+              10000,
+              10000
+            ],
+            "paint": {
+              "kind": "solid",
+              "r": 75,
+              "g": 80,
+              "b": 110,
+              "a": 255
+            },
+            "asset_ref": null,
+            "component_ref": null,
+            "overrides": {},
+            "semantic_role": null,
+            "text": {
+              "characters": "Write to help@example.com.",
+              "font_size": 16,
+              "font_id": "inter-regular-4.0"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "tokens": [
+    {
+      "id": {
+        "value": "tok-blue"
+      },
+      "name": "color.blue",
+      "kind": {
+        "kind": "color"
+      },
+      "value": "#2747d9",
+      "alias": null
+    },
+    {
+      "id": {
+        "value": "tok-accent"
+      },
+      "name": "color.accent",
+      "kind": {
+        "kind": "color"
+      },
+      "value": "#2747d9",
+      "alias": {
+        "value": "tok-blue"
+      }
+    }
+  ],
+  "components": []
+}

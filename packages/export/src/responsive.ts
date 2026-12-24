@@ -1,0 +1,126 @@
+// Per-width overrides (`layout.width-overrides.1`) as range media queries: one
+// `@media (min <= width < max)` block per range, holding only what differs from the base rules.
+//
+// The engine keys a range off the ROOT frame's width, CSS off the viewport; the two are equal for a
+// root that fills the viewport. Any other root is exported with its base values and a warning.
+import { breakpointGaps, nodeForRange, type Document, type Node } from "@layouthero/core";
+import { pageClass } from "./pages";
+import type { ExportDiagnostic } from "./types";
+
+/** Final declaration of each property of one node, keyed by CSS property name. */
+export type StyleOf = (node: Node, parent: Node | null, diags: ExportDiagnostic[]) => Map<string, string>;
+
+export interface ResponsiveCss {
+  /** Empty when nothing is exported per width. */
+  css: string;
+  diagnostics: ExportDiagnostic[];
+  /** Nodes hidden in the base that a range shows: they must not get the `!important` hidden class. */
+  shownByRange: Set<string>;
+}
+
+const px = (value: number): string => `${Number(value.toFixed(4))}px`;
+
+function mediaQuery(min: number, max: number | null): string {
+  return max === null ? `(width >= ${px(min)})` : `(${px(min)} <= width < ${px(max)})`;
+}
+
+interface Entry {
+  node: Node;
+  parent: Node | null;
+}
+
+function tree(byId: ReadonlyMap<string, Node>, root: Node, parent: Node | null, out: Entry[]): Entry[] {
+  out.push({ node: root, parent });
+  for (const childId of root.children) {
+    const child = byId.get(childId.value);
+    if (child) tree(byId, child, root, out);
+  }
+  return out;
+}
+
+/**
+ * @param selector class selector of a node's rule.
+ * @param important true when the base declarations are inline styles (React).
+ */
+export function responsiveCss(
+  document: Document,
+  styleOf: StyleOf,
+  selector: (node: Node) => string,
+  important: boolean,
+): ResponsiveCss {
+  const out: ResponsiveCss = { css: "", diagnostics: [], shownByRange: new Set() };
+  const ranges = document.manifest.breakpoints ?? [];
+  if (ranges.length === 0) return out;
+
+  const trees: Entry[][] = [];
+  const boxes = new Set<string>();
+  for (const [index, page] of document.manifest.pages.entries()) {
+    const byId = new Map(page.nodes.map((n) => [n.id.value, n]));
+    for (const rootId of page.ordered_root_ids) {
+      const root = byId.get(rootId.value);
+      if (!root) continue;
+      const entries = tree(byId, root, null, []);
+      if (!entries.some((e) => (e.node.width_overrides?.length ?? 0) > 0)) continue;
+      if (root.size_mode[0] !== "fill") {
+        out.diagnostics.push({
+          ruleId: "WIDTH_OVERRIDES_ROOT_NOT_FILL",
+          severity: "warning",
+          nodeId: root.id,
+          message: `Frame "${root.name}" does not fill the width, so its per-width values are not exported: a media query follows the window, not this frame.`,
+          suggestion: "Set the width of the root frame to Fill.",
+        });
+        continue;
+      }
+      trees.push(entries);
+      boxes.add(`.${pageClass(document, index) ?? "lh-document"}`);
+    }
+  }
+  if (trees.length === 0) return out;
+
+  const gaps = breakpointGaps(ranges);
+  if (gaps.length > 0) {
+    out.diagnostics.push({
+      ruleId: "BREAKPOINT_RANGE_GAP",
+      severity: "info",
+      message: `No range covers ${gaps.map((g) => (g.to === null ? `${px(g.from)} and wider` : `${px(g.from)} to ${px(g.to)}`)).join(", ")}; base values apply there.`,
+    });
+  }
+
+  const reported = new Set<string>();
+  const blocks: string[] = [];
+  for (const range of ranges) {
+    const rules: string[] = [];
+    for (const entries of trees) {
+      const effective = new Map(entries.map((e) => [e.node.id.value, nodeForRange(e.node, range.id.value)]));
+      for (const { node, parent } of entries) {
+        const next = effective.get(node.id.value)!;
+        const nextParent = parent ? effective.get(parent.id.value)! : null;
+        if (next === node && nextParent === parent) continue;
+        const diags: ExportDiagnostic[] = [];
+        const before = styleOf(node, parent, []);
+        const after = styleOf(next, nextParent, diags);
+        for (const diag of diags) {
+          if (diag.ruleId !== "GRID_SPAN_CLAMPED") continue;
+          const key = `${diag.ruleId}:${diag.nodeId?.value}`;
+          if (!reported.has(key)) out.diagnostics.push(diag);
+          reported.add(key);
+        }
+        const suffix = important ? " !important" : "";
+        // Removals first: reverting a shorthand (gap, padding) must not undo a longhand set below.
+        const lines = [...before.keys()].filter((k) => !after.has(k)).map((k) => `    ${k}: revert${suffix};`);
+        for (const [property, value] of after) {
+          if (before.get(property) !== value) lines.push(`    ${property}: ${value}${suffix};`);
+        }
+        if (lines.length === 0) continue;
+        if (!node.visible && next.visible) out.shownByRange.add(node.id.value);
+        rules.push(`  ${selector(node)} {`, ...lines, "  }");
+      }
+    }
+    if (rules.length > 0) {
+      blocks.push([`@media ${mediaQuery(range.min_width, range.max_width)} {`, ...rules, "}"].join("\n"));
+    }
+  }
+  // A filling root follows the window, so the document box must too.
+  if (blocks.length > 0) out.css = [`${[...boxes].join(", ")} { width: 100%; }`, ...blocks].join("\n") + "\n";
+  return out;
+}

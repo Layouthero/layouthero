@@ -1,0 +1,17 @@
+{
+  "expected_revision": 1,
+  "operations": [
+    {
+      "UpdateNode": {
+        "id": "header",
+        "patch": {
+          "text": {
+            "characters": "Przedmioty, które zmieniają przestrzeń",
+            "font_size": 32.0,
+            "font_id": "inter-regular-4.0"
+          }
+        }
+      }
+    }
+  ]
+}

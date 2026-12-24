@@ -1,0 +1,449 @@
+{
+  "schema": "layouthero-c6-03-interaction-report-v1",
+  "generatedAt": "2026-12-19T16:12:51.115Z",
+  "source": "docs/competitive/evidence/C6-01/fixtures/*.brief.json (six pilot briefs from docs/competitive/benchmark-corpus.json)",
+  "summary": {
+    "pilotCount": 6,
+    "allPrototypesValid": true,
+    "totalStates": 36,
+    "totalTransitions": 18,
+    "unreachableStates": 12,
+    "unreachableActions": 0,
+    "danglingEdges": 0,
+    "invalidEvents": 0,
+    "circularFlows": 0,
+    "missingDestinations": 0,
+    "noStartFrames": 0,
+    "allPlaybacksReadOnly": true,
+    "allPlaybacksDeterministic": true,
+    "allCanonicalHashesUnchanged": true,
+    "unsupportedDiagnosticsWithSeededEvidence": [
+      "DANGLING_EDGE",
+      "INVALID_EVENT",
+      "CIRCULAR_FLOW",
+      "NO_START_FRAME",
+      "MISSING_DESTINATION"
+    ]
+  },
+  "tasks": [
+    {
+      "id": "F01-1",
+      "fixture": "docs/competitive/evidence/C6-01/fixtures/F01-1.brief.json",
+      "prototype": {
+        "schema": "layouthero-prototype-v1",
+        "version": 1,
+        "startStateId": "invite:pending",
+        "stateCount": 6,
+        "transitionCount": 3,
+        "valid": true,
+        "counts": {
+          "danglingEdges": 0,
+          "invalidEvents": 0,
+          "circularFlows": 0,
+          "noStartFrame": 0,
+          "missingDestinations": 0,
+          "unreachableStates": 2,
+          "unreachableActions": 0,
+          "duplicateIds": 0
+        },
+        "unreachableStateIds": [
+          "invite:invalid",
+          "setup:validation"
+        ],
+        "unreachableActionIds": [],
+        "diagnostics": [
+          {
+            "code": "UNREACHABLE_STATE",
+            "severity": "warning",
+            "message": "State invite:invalid is not reachable from start frame invite:pending.",
+            "stateId": "invite:invalid",
+            "path": "states.invite:invalid"
+          },
+          {
+            "code": "UNREACHABLE_STATE",
+            "severity": "warning",
+            "message": "State setup:validation is not reachable from start frame invite:pending.",
+            "stateId": "setup:validation",
+            "path": "states.setup:validation"
+          }
+        ]
+      },
+      "playback": {
+        "steps": [
+          "F01-1-A1",
+          "F01-1-A2",
+          "F01-1-A3"
+        ],
+        "finalStateId": "board:populated",
+        "backStateId": "board:empty",
+        "resetStateId": "invite:pending",
+        "canonicalHashBefore": "fnv1a32:43cd4117",
+        "canonicalHashAfter": "fnv1a32:43cd4117",
+        "canonicalJsonUnchanged": true,
+        "deterministic": true,
+        "readOnly": true
+      }
+    },
+    {
+      "id": "F02-1",
+      "fixture": "docs/competitive/evidence/C6-01/fixtures/F02-1.brief.json",
+      "prototype": {
+        "schema": "layouthero-prototype-v1",
+        "version": 1,
+        "startStateId": "catalog:default",
+        "stateCount": 6,
+        "transitionCount": 3,
+        "valid": true,
+        "counts": {
+          "danglingEdges": 0,
+          "invalidEvents": 0,
+          "circularFlows": 0,
+          "noStartFrame": 0,
+          "missingDestinations": 0,
+          "unreachableStates": 2,
+          "unreachableActions": 0,
+          "duplicateIds": 0
+        },
+        "unreachableStateIds": [
+          "catalog:empty",
+          "product:unavailable"
+        ],
+        "unreachableActionIds": [],
+        "diagnostics": [
+          {
+            "code": "UNREACHABLE_STATE",
+            "severity": "warning",
+            "message": "State catalog:empty is not reachable from start frame catalog:default.",
+            "stateId": "catalog:empty",
+            "path": "states.catalog:empty"
+          },
+          {
+            "code": "UNREACHABLE_STATE",
+            "severity": "warning",
+            "message": "State product:unavailable is not reachable from start frame catalog:default.",
+            "stateId": "product:unavailable",
+            "path": "states.product:unavailable"
+          }
+        ]
+      },
+      "playback": {
+        "steps": [
+          "F02-1-A1",
+          "F02-1-A2",
+          "F02-1-A3"
+        ],
+        "finalStateId": "cart:empty",
+        "backStateId": "cart:populated",
+        "resetStateId": "catalog:default",
+        "canonicalHashBefore": "fnv1a32:cf966b75",
+        "canonicalHashAfter": "fnv1a32:cf966b75",
+        "canonicalJsonUnchanged": true,
+        "deterministic": true,
+        "readOnly": true
+      }
+    },
+    {
+      "id": "F03-1",
+      "fixture": "docs/competitive/evidence/C6-01/fixtures/F03-1.brief.json",
+      "prototype": {
+        "schema": "layouthero-prototype-v1",
+        "version": 1,
+        "startStateId": "today:empty",
+        "stateCount": 6,
+        "transitionCount": 3,
+        "valid": true,
+        "counts": {
+          "danglingEdges": 0,
+          "invalidEvents": 0,
+          "circularFlows": 0,
+          "noStartFrame": 0,
+          "missingDestinations": 0,
+          "unreachableStates": 2,
+          "unreachableActions": 0,
+          "duplicateIds": 0
+        },
+        "unreachableStateIds": [
+          "today:offline",
+          "routine:validation"
+        ],
+        "unreachableActionIds": [],
+        "diagnostics": [
+          {
+            "code": "UNREACHABLE_STATE",
+            "severity": "warning",
+            "message": "State today:offline is not reachable from start frame today:empty.",
+            "stateId": "today:offline",
+            "path": "states.today:offline"
+          },
+          {
+            "code": "UNREACHABLE_STATE",
+            "severity": "warning",
+            "message": "State routine:validation is not reachable from start frame today:empty.",
+            "stateId": "routine:validation",
+            "path": "states.routine:validation"
+          }
+        ]
+      },
+      "playback": {
+        "steps": [
+          "F03-1-A1",
+          "F03-1-A2",
+          "F03-1-A3"
+        ],
+        "finalStateId": "routine:completed",
+        "backStateId": "today:default",
+        "resetStateId": "today:empty",
+        "canonicalHashBefore": "fnv1a32:faa3847e",
+        "canonicalHashAfter": "fnv1a32:faa3847e",
+        "canonicalJsonUnchanged": true,
+        "deterministic": true,
+        "readOnly": true
+      }
+    },
+    {
+      "id": "F04-1",
+      "fixture": "docs/competitive/evidence/C6-01/fixtures/F04-1.brief.json",
+      "prototype": {
+        "schema": "layouthero-prototype-v1",
+        "version": 1,
+        "startStateId": "inventory:default",
+        "stateCount": 6,
+        "transitionCount": 3,
+        "valid": true,
+        "counts": {
+          "danglingEdges": 0,
+          "invalidEvents": 0,
+          "circularFlows": 0,
+          "noStartFrame": 0,
+          "missingDestinations": 0,
+          "unreachableStates": 2,
+          "unreachableActions": 0,
+          "duplicateIds": 0
+        },
+        "unreachableStateIds": [
+          "inventory:loading",
+          "inventory:empty"
+        ],
+        "unreachableActionIds": [],
+        "diagnostics": [
+          {
+            "code": "UNREACHABLE_STATE",
+            "severity": "warning",
+            "message": "State inventory:loading is not reachable from start frame inventory:default.",
+            "stateId": "inventory:loading",
+            "path": "states.inventory:loading"
+          },
+          {
+            "code": "UNREACHABLE_STATE",
+            "severity": "warning",
+            "message": "State inventory:empty is not reachable from start frame inventory:default.",
+            "stateId": "inventory:empty",
+            "path": "states.inventory:empty"
+          }
+        ]
+      },
+      "playback": {
+        "steps": [
+          "F04-1-A1",
+          "F04-1-A2",
+          "F04-1-A3"
+        ],
+        "finalStateId": "incident:error",
+        "backStateId": "incident:review",
+        "resetStateId": "inventory:default",
+        "canonicalHashBefore": "fnv1a32:d17364a5",
+        "canonicalHashAfter": "fnv1a32:d17364a5",
+        "canonicalJsonUnchanged": true,
+        "deterministic": true,
+        "readOnly": true
+      }
+    },
+    {
+      "id": "F05-1",
+      "fixture": "docs/competitive/evidence/C6-01/fixtures/F05-1.brief.json",
+      "prototype": {
+        "schema": "layouthero-prototype-v1",
+        "version": 1,
+        "startStateId": "courses:default",
+        "stateCount": 6,
+        "transitionCount": 3,
+        "valid": true,
+        "counts": {
+          "danglingEdges": 0,
+          "invalidEvents": 0,
+          "circularFlows": 0,
+          "noStartFrame": 0,
+          "missingDestinations": 0,
+          "unreachableStates": 2,
+          "unreachableActions": 0,
+          "duplicateIds": 0
+        },
+        "unreachableStateIds": [
+          "courses:empty",
+          "lesson:loading"
+        ],
+        "unreachableActionIds": [],
+        "diagnostics": [
+          {
+            "code": "UNREACHABLE_STATE",
+            "severity": "warning",
+            "message": "State courses:empty is not reachable from start frame courses:default.",
+            "stateId": "courses:empty",
+            "path": "states.courses:empty"
+          },
+          {
+            "code": "UNREACHABLE_STATE",
+            "severity": "warning",
+            "message": "State lesson:loading is not reachable from start frame courses:default.",
+            "stateId": "lesson:loading",
+            "path": "states.lesson:loading"
+          }
+        ]
+      },
+      "playback": {
+        "steps": [
+          "F05-1-A1",
+          "F05-1-A2",
+          "F05-1-A3"
+        ],
+        "finalStateId": "progress:default",
+        "backStateId": "quiz:feedback",
+        "resetStateId": "courses:default",
+        "canonicalHashBefore": "fnv1a32:96e0b036",
+        "canonicalHashAfter": "fnv1a32:96e0b036",
+        "canonicalJsonUnchanged": true,
+        "deterministic": true,
+        "readOnly": true
+      }
+    },
+    {
+      "id": "F06-1",
+      "fixture": "docs/competitive/evidence/C6-01/fixtures/F06-1.brief.json",
+      "prototype": {
+        "schema": "layouthero-prototype-v1",
+        "version": 1,
+        "startStateId": "home:default",
+        "stateCount": 6,
+        "transitionCount": 3,
+        "valid": true,
+        "counts": {
+          "danglingEdges": 0,
+          "invalidEvents": 0,
+          "circularFlows": 0,
+          "noStartFrame": 0,
+          "missingDestinations": 0,
+          "unreachableStates": 2,
+          "unreachableActions": 0,
+          "duplicateIds": 0
+        },
+        "unreachableStateIds": [
+          "contact:validation",
+          "page:not-found"
+        ],
+        "unreachableActionIds": [],
+        "diagnostics": [
+          {
+            "code": "UNREACHABLE_STATE",
+            "severity": "warning",
+            "message": "State contact:validation is not reachable from start frame home:default.",
+            "stateId": "contact:validation",
+            "path": "states.contact:validation"
+          },
+          {
+            "code": "UNREACHABLE_STATE",
+            "severity": "warning",
+            "message": "State page:not-found is not reachable from start frame home:default.",
+            "stateId": "page:not-found",
+            "path": "states.page:not-found"
+          }
+        ]
+      },
+      "playback": {
+        "steps": [
+          "F06-1-A1",
+          "F06-1-A2",
+          "F06-1-A3"
+        ],
+        "finalStateId": "contact:simulated",
+        "backStateId": "contact:default",
+        "resetStateId": "home:default",
+        "canonicalHashBefore": "fnv1a32:4a0981e2",
+        "canonicalHashAfter": "fnv1a32:4a0981e2",
+        "canonicalJsonUnchanged": true,
+        "deterministic": true,
+        "readOnly": true
+      }
+    }
+  ],
+  "seededDiagnostics": {
+    "description": "Deliberately broken prototype derived from F01-1 with no start frame, an empty-source edge, unsupported event, missing destination state, missing frame link and a two-state cycle.",
+    "resultOk": false,
+    "counts": {
+      "danglingEdges": 1,
+      "invalidEvents": 1,
+      "circularFlows": 1,
+      "noStartFrame": 1,
+      "missingDestinations": 2,
+      "unreachableStates": 0,
+      "unreachableActions": 0,
+      "duplicateIds": 0
+    },
+    "diagnostics": [
+      {
+        "code": "NO_START_FRAME",
+        "severity": "error",
+        "message": "Prototype has no designated start frame.",
+        "entityId": null
+      },
+      {
+        "code": "MISSING_DESTINATION",
+        "severity": "error",
+        "message": "Frame missing-frame-c603 linked from state invite:invalid is absent from the project.",
+        "entityId": "invite:invalid"
+      },
+      {
+        "code": "DANGLING_EDGE",
+        "severity": "error",
+        "message": "Transition probe-dangling has no valid source.",
+        "entityId": "probe-dangling"
+      },
+      {
+        "code": "INVALID_EVENT",
+        "severity": "error",
+        "message": "Transition probe-invalid-event uses unsupported event type \"teleport\".",
+        "entityId": "probe-invalid-event"
+      },
+      {
+        "code": "MISSING_DESTINATION",
+        "severity": "error",
+        "message": "Transition probe-missing-destination targets missing destination state ghost:state.",
+        "entityId": "probe-missing-destination"
+      },
+      {
+        "code": "CIRCULAR_FLOW",
+        "severity": "warning",
+        "message": "Circular flow: invite:pending -> invite:invalid -> invite:pending.",
+        "entityId": "invite:pending"
+      }
+    ]
+  },
+  "approvalProbe": {
+    "proposalId": "proto-change-1-add-F01-1-A4",
+    "baseVersion": 1,
+    "unapprovedRejected": true,
+    "approvalCode": "APPROVED",
+    "approvedApplied": true,
+    "prototypeVersionBefore": 1,
+    "prototypeVersionAfter": 2,
+    "transitionCountBefore": 3,
+    "transitionCountAfter": 4,
+    "canonicalBriefHashBefore": "fnv1a32:43cd4117",
+    "canonicalBriefHashAfter": "fnv1a32:43cd4117",
+    "canonicalBriefUnchanged": true
+  },
+  "limits": [
+    "Prototype interactions are specification-level; no interactive prototype UI is rendered by this package.",
+    "Unreachable states in the six pilot briefs are non-critical states without corpus actions and are reported as warnings, not as missing coverage.",
+    "Coverage measures brief-defined state/action pairs covered by the target; reachability is reported separately as a warning."
+  ]
+}

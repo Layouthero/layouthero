@@ -1,0 +1,237 @@
+{
+  "schema": "layouthero-brief-v1",
+  "version": 1,
+  "updatedAt": "2026-12-19T00:00:00.000Z",
+  "title": "Storefront",
+  "summary": "Design a fictional stationery retailer product browse and cart, no transactions.",
+  "audience": [
+    {
+      "id": "aud-catalog-to-cart",
+      "name": "Użytkownik Storefront",
+      "jobs": "Design a fictional stationery retailer product browse and cart, no transactions.",
+      "source": "docs/competitive/benchmark-corpus.json#F02-1",
+      "assumption": false
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "F02-1-sc-1",
+      "personaId": "aud-catalog-to-cart",
+      "title": "Storefront: przepływ główny",
+      "source": "docs/competitive/benchmark-corpus.json#F02-1",
+      "assumption": false
+    }
+  ],
+  "decisions": [
+    {
+      "id": "F02-1-dec-1",
+      "decision": "Ekrany wynikają z prefiksów identyfikatorów stanów w korpusie pilotowym.",
+      "rationale": "Zachowuje identyfikatory stanów i akcji z F02-1; mapowanie ekranów jest jawne.",
+      "source": "docs/competitive/benchmark-corpus.json",
+      "status": "accepted"
+    }
+  ],
+  "requirements": [
+    {
+      "id": "F02-1-R1",
+      "title": "Storefront: ekran catalog",
+      "priority": "must",
+      "acceptance": "Ekran catalog ma wymagane stany (default, empty) i przejścia zgodne z briefem: Design a fictional stationery retailer product browse and cart, no transactions.",
+      "decisionIds": [
+        "F02-1-dec-1"
+      ],
+      "scenarioIds": [
+        "F02-1-sc-1"
+      ],
+      "flowIds": [
+        "F02-1-flow-main"
+      ],
+      "screenIds": [
+        "F02-1-S-catalog"
+      ],
+      "stateIds": [
+        "catalog:default",
+        "catalog:empty"
+      ],
+      "actionIds": [
+        "F02-1-A1"
+      ],
+      "dependsOn": [],
+      "evidenceIds": [
+        "docs/competitive/benchmark-corpus.json#F02-1",
+        "constraints:Responsive list/grid with product descriptions and alt text"
+      ]
+    },
+    {
+      "id": "F02-1-R2",
+      "title": "Storefront: ekran product",
+      "priority": "must",
+      "acceptance": "Ekran product ma wymagane stany (default, unavailable) i przejścia zgodne z briefem: Design a fictional stationery retailer product browse and cart, no transactions.",
+      "decisionIds": [
+        "F02-1-dec-1"
+      ],
+      "scenarioIds": [
+        "F02-1-sc-1"
+      ],
+      "flowIds": [
+        "F02-1-flow-main"
+      ],
+      "screenIds": [
+        "F02-1-S-product"
+      ],
+      "stateIds": [
+        "product:default",
+        "product:unavailable"
+      ],
+      "actionIds": [
+        "F02-1-A2"
+      ],
+      "dependsOn": [
+        "F02-1-R1"
+      ],
+      "evidenceIds": [
+        "docs/competitive/benchmark-corpus.json#F02-1",
+        "constraints:Responsive list/grid with product descriptions and alt text"
+      ]
+    },
+    {
+      "id": "F02-1-R3",
+      "title": "Storefront: ekran cart",
+      "priority": "must",
+      "acceptance": "Ekran cart ma wymagane stany (populated, empty) i przejścia zgodne z briefem: Design a fictional stationery retailer product browse and cart, no transactions.",
+      "decisionIds": [
+        "F02-1-dec-1"
+      ],
+      "scenarioIds": [
+        "F02-1-sc-1"
+      ],
+      "flowIds": [
+        "F02-1-flow-main"
+      ],
+      "screenIds": [
+        "F02-1-S-cart"
+      ],
+      "stateIds": [
+        "cart:populated",
+        "cart:empty"
+      ],
+      "actionIds": [
+        "F02-1-A3"
+      ],
+      "dependsOn": [
+        "F02-1-R2"
+      ],
+      "evidenceIds": [
+        "docs/competitive/benchmark-corpus.json#F02-1",
+        "constraints:Responsive list/grid with product descriptions and alt text"
+      ]
+    }
+  ],
+  "flows": [
+    {
+      "id": "F02-1-flow-main",
+      "title": "Storefront: przepływ główny",
+      "requirementIds": [
+        "F02-1-R1",
+        "F02-1-R2",
+        "F02-1-R3"
+      ],
+      "screenIds": [
+        "F02-1-S-catalog",
+        "F02-1-S-product",
+        "F02-1-S-cart"
+      ]
+    }
+  ],
+  "screens": [
+    {
+      "id": "F02-1-S-catalog",
+      "name": "catalog (Storefront)",
+      "flowId": "F02-1-flow-main",
+      "requirementId": "F02-1-R1",
+      "frameId": null,
+      "states": [
+        {
+          "id": "catalog:default",
+          "name": "default",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "catalog:empty",
+          "name": "empty",
+          "critical": false,
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "F02-1-S-product",
+      "name": "product (Storefront)",
+      "flowId": "F02-1-flow-main",
+      "requirementId": "F02-1-R2",
+      "frameId": null,
+      "states": [
+        {
+          "id": "product:default",
+          "name": "default",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "product:unavailable",
+          "name": "unavailable",
+          "critical": false,
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "F02-1-S-cart",
+      "name": "cart (Storefront)",
+      "flowId": "F02-1-flow-main",
+      "requirementId": "F02-1-R3",
+      "frameId": null,
+      "states": [
+        {
+          "id": "cart:populated",
+          "name": "populated",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "cart:empty",
+          "name": "empty",
+          "critical": true,
+          "required": true
+        }
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "id": "F02-1-A1",
+      "from": "catalog:default",
+      "to": "product:default",
+      "action": "open",
+      "requirementId": "F02-1-R1",
+      "critical": true
+    },
+    {
+      "id": "F02-1-A2",
+      "from": "product:default",
+      "to": "cart:populated",
+      "action": "add",
+      "requirementId": "F02-1-R2",
+      "critical": true
+    },
+    {
+      "id": "F02-1-A3",
+      "from": "cart:populated",
+      "to": "cart:empty",
+      "action": "remove",
+      "requirementId": "F02-1-R3",
+      "critical": true
+    }
+  ]
+}

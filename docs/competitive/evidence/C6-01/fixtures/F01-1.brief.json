@@ -1,0 +1,237 @@
+{
+  "schema": "layouthero-brief-v1",
+  "version": 1,
+  "updatedAt": "2026-12-19T00:00:00.000Z",
+  "title": "Workflow SaaS",
+  "summary": "Create a fictional team task workspace onboarding from invitation to first task; avoid asking for personal data.",
+  "audience": [
+    {
+      "id": "aud-workspace-onboarding",
+      "name": "Użytkownik Workflow SaaS",
+      "jobs": "Create a fictional team task workspace onboarding from invitation to first task; avoid asking for personal data.",
+      "source": "docs/competitive/benchmark-corpus.json#F01-1",
+      "assumption": false
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "F01-1-sc-1",
+      "personaId": "aud-workspace-onboarding",
+      "title": "Workflow SaaS: przepływ główny",
+      "source": "docs/competitive/benchmark-corpus.json#F01-1",
+      "assumption": false
+    }
+  ],
+  "decisions": [
+    {
+      "id": "F01-1-dec-1",
+      "decision": "Ekrany wynikają z prefiksów identyfikatorów stanów w korpusie pilotowym.",
+      "rationale": "Zachowuje identyfikatory stanów i akcji z F01-1; mapowanie ekranów jest jawne.",
+      "source": "docs/competitive/benchmark-corpus.json",
+      "status": "accepted"
+    }
+  ],
+  "requirements": [
+    {
+      "id": "F01-1-R1",
+      "title": "Workflow SaaS: ekran invite",
+      "priority": "must",
+      "acceptance": "Ekran invite ma wymagane stany (pending, invalid) i przejścia zgodne z briefem: Create a fictional team task workspace onboarding from invitation to first task; avoid asking for personal data.",
+      "decisionIds": [
+        "F01-1-dec-1"
+      ],
+      "scenarioIds": [
+        "F01-1-sc-1"
+      ],
+      "flowIds": [
+        "F01-1-flow-main"
+      ],
+      "screenIds": [
+        "F01-1-S-invite"
+      ],
+      "stateIds": [
+        "invite:pending",
+        "invite:invalid"
+      ],
+      "actionIds": [
+        "F01-1-A1"
+      ],
+      "dependsOn": [],
+      "evidenceIds": [
+        "docs/competitive/benchmark-corpus.json#F01-1",
+        "constraints:Accessible labeled forms; clear disabled/loading; create task action"
+      ]
+    },
+    {
+      "id": "F01-1-R2",
+      "title": "Workflow SaaS: ekran setup",
+      "priority": "must",
+      "acceptance": "Ekran setup ma wymagane stany (default, validation) i przejścia zgodne z briefem: Create a fictional team task workspace onboarding from invitation to first task; avoid asking for personal data.",
+      "decisionIds": [
+        "F01-1-dec-1"
+      ],
+      "scenarioIds": [
+        "F01-1-sc-1"
+      ],
+      "flowIds": [
+        "F01-1-flow-main"
+      ],
+      "screenIds": [
+        "F01-1-S-setup"
+      ],
+      "stateIds": [
+        "setup:default",
+        "setup:validation"
+      ],
+      "actionIds": [
+        "F01-1-A2"
+      ],
+      "dependsOn": [
+        "F01-1-R1"
+      ],
+      "evidenceIds": [
+        "docs/competitive/benchmark-corpus.json#F01-1",
+        "constraints:Accessible labeled forms; clear disabled/loading; create task action"
+      ]
+    },
+    {
+      "id": "F01-1-R3",
+      "title": "Workflow SaaS: ekran board",
+      "priority": "must",
+      "acceptance": "Ekran board ma wymagane stany (empty, populated) i przejścia zgodne z briefem: Create a fictional team task workspace onboarding from invitation to first task; avoid asking for personal data.",
+      "decisionIds": [
+        "F01-1-dec-1"
+      ],
+      "scenarioIds": [
+        "F01-1-sc-1"
+      ],
+      "flowIds": [
+        "F01-1-flow-main"
+      ],
+      "screenIds": [
+        "F01-1-S-board"
+      ],
+      "stateIds": [
+        "board:empty",
+        "board:populated"
+      ],
+      "actionIds": [
+        "F01-1-A3"
+      ],
+      "dependsOn": [
+        "F01-1-R2"
+      ],
+      "evidenceIds": [
+        "docs/competitive/benchmark-corpus.json#F01-1",
+        "constraints:Accessible labeled forms; clear disabled/loading; create task action"
+      ]
+    }
+  ],
+  "flows": [
+    {
+      "id": "F01-1-flow-main",
+      "title": "Workflow SaaS: przepływ główny",
+      "requirementIds": [
+        "F01-1-R1",
+        "F01-1-R2",
+        "F01-1-R3"
+      ],
+      "screenIds": [
+        "F01-1-S-invite",
+        "F01-1-S-setup",
+        "F01-1-S-board"
+      ]
+    }
+  ],
+  "screens": [
+    {
+      "id": "F01-1-S-invite",
+      "name": "invite (Workflow SaaS)",
+      "flowId": "F01-1-flow-main",
+      "requirementId": "F01-1-R1",
+      "frameId": null,
+      "states": [
+        {
+          "id": "invite:pending",
+          "name": "pending",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "invite:invalid",
+          "name": "invalid",
+          "critical": false,
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "F01-1-S-setup",
+      "name": "setup (Workflow SaaS)",
+      "flowId": "F01-1-flow-main",
+      "requirementId": "F01-1-R2",
+      "frameId": null,
+      "states": [
+        {
+          "id": "setup:default",
+          "name": "default",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "setup:validation",
+          "name": "validation",
+          "critical": false,
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "F01-1-S-board",
+      "name": "board (Workflow SaaS)",
+      "flowId": "F01-1-flow-main",
+      "requirementId": "F01-1-R3",
+      "frameId": null,
+      "states": [
+        {
+          "id": "board:empty",
+          "name": "empty",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "board:populated",
+          "name": "populated",
+          "critical": true,
+          "required": true
+        }
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "id": "F01-1-A1",
+      "from": "invite:pending",
+      "to": "setup:default",
+      "action": "accept",
+      "requirementId": "F01-1-R1",
+      "critical": true
+    },
+    {
+      "id": "F01-1-A2",
+      "from": "setup:default",
+      "to": "board:empty",
+      "action": "finish",
+      "requirementId": "F01-1-R2",
+      "critical": true
+    },
+    {
+      "id": "F01-1-A3",
+      "from": "board:empty",
+      "to": "board:populated",
+      "action": "add-task",
+      "requirementId": "F01-1-R3",
+      "critical": true
+    }
+  ]
+}

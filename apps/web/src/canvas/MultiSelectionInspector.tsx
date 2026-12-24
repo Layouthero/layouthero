@@ -1,0 +1,412 @@
+import * as React from "react";
+import { Minus } from "lucide-react";
+import { effectiveArtworkTheme, MAX_COORDINATE } from "@layouthero/core";
+import type {
+  ApplyResult,
+  CommandResult,
+  Document,
+  Node,
+  Page,
+  PreviewResult,
+} from "@layouthero/core";
+import { fillColourOf, fillOperations } from "./fillCommand.ts";
+import { strokeOf, strokeOperations, type StrokeChange } from "./strokeCommand.ts";
+import { Cell, Tool } from "./SurfaceInspector.tsx";
+import { NumberField } from "../components/NumberField.tsx";
+import type { CanvasBatch, SceneBox } from "./types.ts";
+import {
+  geometryFieldBlockReason,
+  MULTI_GEOMETRY_FIELDS,
+  supportsInspectorGeometry,
+  updateNodesGeometryCommand,
+  type MultiGeometryField,
+  type NodeCommandResult,
+} from "./nodeCommand.ts";
+import { describeSelectionBlock, selectionBlock, type SelectBlockReason } from "./selection.ts";
+import { TextParagraphFields } from "./TextParagraphFields.tsx";
+import { useI18n } from "../i18n/index.ts";
+import { ColourField } from "../components/ColourField.tsx";
+import { hexOf } from "../components/colour.ts";
+import { GeometryNumberField } from "./GeometryNumberField.tsx";
+import { InspectorSection } from "./InspectorSection.tsx";
+import { shownGeometry } from "./shownGeometry.ts";
+
+export interface MultiSelectionInspectorProps {
+  document: Document;
+  pageId: string;
+  selection: readonly string[];
+  onCommand: (batch: CanvasBatch) => CommandResult<ApplyResult>;
+  onPreview?: (batch: CanvasBatch) => CommandResult<PreviewResult>;
+  onStatus?: (message: string) => void;
+  /** The laid-out boxes of the page, for the sides and places that the canvas shows. */
+  projectedNodes?: readonly SceneBox[] | null;
+  /** Aligning, spreading and turning the layers together. */
+  arrange?: ((fields: React.ReactNode) => React.ReactNode) | undefined;
+}
+
+interface MultiSelectionStatus {
+  text: string;
+  isError: boolean;
+}
+
+interface MultiSelectionState {
+  nodes: Node[];
+  missingId: string | null;
+  blocked: { id: string; reason: SelectBlockReason; text: string } | null;
+}
+
+const FIELD_LABEL_KEYS = {
+  x: "inspector.x",
+  y: "inspector.y",
+  width: "inspector.width",
+  height: "inspector.height",
+} as const;
+
+const SHORT = { x: "X", y: "Y", width: "W", height: "H" } as const;
+
+function resolveSelection(page: Page | undefined, ids: readonly string[]): MultiSelectionState {
+  if (!page) {
+    return {
+      nodes: [],
+      missingId: ids[0] ?? null,
+      blocked: null,
+    };
+  }
+  const byId = new Map(page.nodes.map((node) => [node.id.value, node]));
+  const nodes: Node[] = [];
+  for (const id of ids) {
+    const node = byId.get(id);
+    if (!node) return { nodes: [], missingId: id, blocked: null };
+    nodes.push(node);
+  }
+  for (const id of ids) {
+    const block = selectionBlock(page, id);
+    if (!block.ok) {
+      return {
+        nodes,
+        missingId: null,
+        blocked: {
+          id,
+          reason: block.reason,
+          text: describeSelectionBlock(page, id, block.reason),
+        },
+      };
+    }
+  }
+  return { nodes, missingId: null, blocked: null };
+}
+
+export const MultiSelectionInspector: React.FC<MultiSelectionInspectorProps> = ({
+  document,
+  pageId,
+  selection,
+  onCommand,
+  onPreview,
+  onStatus,
+  projectedNodes,
+  arrange,
+}) => {
+  const { t } = useI18n();
+  const idPrefix = React.useId();
+  const page = document.manifest.pages.find((item) => item.id.value === pageId);
+  const uniqueIds = React.useMemo(() => [...new Set(selection)], [selection]);
+  const selectionKey = `${pageId}|${uniqueIds.join("|")}`;
+  const [status, setStatus] = React.useState<MultiSelectionStatus | null>(null);
+  const [errorField, setErrorField] = React.useState<MultiGeometryField | null>(null);
+
+  React.useEffect(() => {
+    setStatus(null);
+    setErrorField(null);
+  }, [selectionKey]);
+
+  const { nodes, missingId, blocked } = React.useMemo(
+    () => resolveSelection(page, uniqueIds),
+    [page, uniqueIds],
+  );
+  const supportsGeometry =
+    Boolean(page) &&
+    !missingId &&
+    nodes.length > 1 &&
+    nodes.every((node) => supportsInspectorGeometry(node.kind));
+
+  const fieldState = (field: MultiGeometryField) => {
+    const values = page ? nodes.map((node) => shownGeometry(page, node, projectedNodes)[field]) : [];
+    const mixed = values.length > 1 && values.some((value) => value !== values[0]);
+    const common = !mixed && values.length > 0 ? values[0]! : null;
+    const layoutReason =
+      supportsGeometry && page && !missingId && !blocked
+        ? (nodes
+            .map((node) => geometryFieldBlockReason(page, node, field))
+            .find((reason): reason is string => reason !== null) ?? null)
+        : null;
+    // A place set by auto layout is only read here, as with one layer; it is not a field that is switched off.
+    const disabled = !supportsGeometry || Boolean(missingId || blocked);
+    return { mixed, common, layoutReason, disabled, fixed: disabled || layoutReason !== null };
+  };
+  const fieldStates = {
+    x: fieldState("x"),
+    y: fieldState("y"),
+    width: fieldState("width"),
+    height: fieldState("height"),
+  };
+
+  const reportError = (message: string, field: MultiGeometryField | null = null) => {
+    setStatus({ text: message, isError: true });
+    setErrorField(field);
+    onStatus?.(message);
+  };
+  const reportInfo = (message: string) => {
+    setStatus({ text: message, isError: false });
+    setErrorField(null);
+    onStatus?.(message);
+  };
+  const applyBuilt = (built: NodeCommandResult, label: string, field: MultiGeometryField | null = null): boolean => {
+    if (!built.ok) {
+      reportError(built.message, field);
+      return false;
+    }
+    if (built.batch.operations.length === 0) {
+      setErrorField(null);
+      setStatus(null);
+      return true;
+    }
+    if (onPreview) {
+      const previewed = onPreview(built.batch);
+      if (!previewed.ok) {
+        reportError(previewed.error.message, field);
+        return false;
+      }
+    }
+    const applied = onCommand(built.batch);
+    if (!applied.ok) {
+      reportError(applied.error.message, field);
+      return false;
+    }
+    reportInfo(
+      t("multi.changed", { field: label, count: built.batch.operations.length }),
+    );
+    return true;
+  };
+
+  /** One transaction: the same absolute value on every selected node. */
+  const commitField = (field: MultiGeometryField, value: number): boolean => {
+    if (fieldStates[field].fixed || !page) return false;
+    return applyBuilt(
+      updateNodesGeometryCommand({ document, pageId, ids: uniqueIds, field, value }),
+      t(FIELD_LABEL_KEYS[field]),
+      field,
+    );
+  };
+
+  /** One transaction: every node moves by `delta` from its OWN value, so mixed values stay mixed. */
+  const stepField = (field: MultiGeometryField, delta: number): boolean => {
+    if (fieldStates[field].fixed || !page) return false;
+    return applyBuilt(
+      updateNodesGeometryCommand({ document, pageId, ids: uniqueIds, field, delta, shown: (node) => shownGeometry(page, node, projectedNodes)[field] }),
+      t(FIELD_LABEL_KEYS[field]),
+      field,
+    );
+  };
+
+  const theme = effectiveArtworkTheme(document);
+  const fills = nodes.map((node) => fillColourOf(document, node, theme));
+  const usable = nodes.length > 1 && !missingId && !blocked;
+  // A part stands for the layers that have such a value, and says so when not all of them do.
+  const some = (count: number) => (count < nodes.length ? t("multi.some", { count, all: nodes.length }) : undefined);
+  const own = fills.filter((fill) => fill !== undefined);
+  const [firstFill] = own;
+  const oneFill = firstFill && own.every((fill) => fill && hexOf(fill) === hexOf(firstFill)) ? firstFill : null;
+  const strokes = nodes.map(strokeOf).filter((stroke) => stroke !== undefined);
+  const drawn = strokes.filter((stroke) => stroke !== null);
+  const [firstStroke] = drawn;
+  const oneColour = firstStroke && drawn.every((stroke) => hexOf(stroke.color) === hexOf(firstStroke.color)) ? firstStroke.color : null;
+  const oneWidth = firstStroke && drawn.every((stroke) => stroke.thickness === firstStroke.thickness) ? firstStroke.thickness : null;
+  const texts = nodes.filter((node) => node.kind === "text");
+  const setStrokes = (change: StrokeChange, label: string) =>
+    applyBuilt({ ok: true, batch: { expected_revision: document.manifest.revision, operations: strokeOperations(document, nodes, change) } }, label);
+
+  const hasLayoutConstraint = supportsGeometry
+    ? MULTI_GEOMETRY_FIELDS.some((field) => fieldStates[field].layoutReason !== null)
+    : false;
+  const statusId = `${idPrefix}-multi-status`;
+
+  const geometry = supportsGeometry ? (
+    <>
+      <div className="lh-inspector-grid" data-multi-geometry="true" dir="ltr" data-project-geometry="true">
+        {MULTI_GEOMETRY_FIELDS.map((field) => {
+        const label = t(FIELD_LABEL_KEYS[field]);
+        const state = fieldStates[field];
+        const inputId = `${idPrefix}-${field}`;
+        const describedBy = [
+          state.mixed ? `${idPrefix}-${field}-mixed` : null,
+          state.layoutReason ? `${idPrefix}-${field}-layout` : null,
+          status?.isError && errorField === field ? statusId : null,
+        ]
+          .filter((part): part is string => part !== null)
+          .join(" ");
+        return (
+          <div className="lh-inspector-field" data-short={SHORT[field]} key={field}>
+            <GeometryNumberField
+              pageId={pageId}
+              nodeIds={uniqueIds}
+              field={field}
+              id={inputId}
+              label={label}
+              value={state.common}
+              stored={nodes.map((node) => node.geometry[field])}
+              max={MAX_COORDINATE}
+              data={{ "data-geometry-field": field }}
+              mixedPlaceholder={t("multi.mixed")}
+              disabled={state.disabled}
+              readOnly={state.layoutReason !== null}
+              invalid={status?.isError && errorField === field}
+              describedBy={describedBy.length > 0 ? describedBy : undefined}
+              title={state.mixed ? t("multi.mixedDescription") : (state.layoutReason ?? undefined)}
+              onCommit={(value) => commitField(field, value)}
+              onDelta={(delta) => stepField(field, delta)}
+              onInvalid={(reason) =>
+                reportError(
+                  reason === "ambiguous" ? t("inspector.error.ambiguous") : t("inspector.error.geometry"),
+                  field,
+                )
+              }
+              onRevert={() => {
+                setErrorField(null);
+                setStatus(null);
+              }}
+            />
+            {state.mixed ? (
+              <span id={`${idPrefix}-${field}-mixed`} className="lh-sr-only">
+                {t("multi.mixedDescription")}
+              </span>
+            ) : null}
+            {state.layoutReason ? (
+              <span id={`${idPrefix}-${field}-layout`} className="lh-sr-only">
+                {state.layoutReason}
+              </span>
+            ) : null}
+          </div>
+          );
+        })}
+      </div>
+      {hasLayoutConstraint ? (
+        <p className="lh-inspector-hint" data-layout-constraint="true">
+          {t("inspector.placedByLayout")}
+        </p>
+      ) : null}
+    </>
+  ) : null;
+
+  return (
+    <div
+      className="lh-inspector lh-inspector--multi"
+      data-selection-ids={selection.join(" ")}
+    >
+      <p className="lh-inspector-layer-name">{t("multi.count", { count: selection.length })}</p>
+      {missingId ? (
+        <p className="lh-inspector-hint" data-selection-missing="true">
+          {t("multi.missing")}
+        </p>
+      ) : null}
+      {blocked ? (
+        <p className="lh-inspector-hint" data-selection-block={blocked.reason}>
+          {t("multi.blocked", { text: blocked.text })}
+        </p>
+      ) : null}
+      {!missingId && !blocked && !supportsGeometry ? (
+        <p className="lh-inspector-hint">{t("multi.noCommon")}</p>
+      ) : null}
+      {supportsGeometry || arrange ? (
+        <InspectorSection id="position" title={t("inspector.geometryGroup")} open>
+          {arrange ? arrange(geometry) : geometry}
+        </InspectorSection>
+      ) : null}
+      {usable && texts.length > 0 ? (
+        <InspectorSection id="text" title={t("inspector.heading.text")} open note={some(texts.length)}>
+          <TextParagraphFields
+            key={selectionKey}
+            document={document}
+            pageId={pageId}
+            nodes={texts}
+            disabled={false}
+            apply={applyBuilt}
+            onError={reportError}
+          />
+        </InspectorSection>
+      ) : null}
+      {usable && own.length > 0 ? (
+        <InspectorSection id="fills" title={t("surface.fills.heading")} open note={some(own.length)}>
+          <div className="lh-inspector-row lh-inspector-row--wide" data-multi-fill="true">
+            <label className="lh-sr-only" htmlFor={`${idPrefix}-fill`}>{t("inspector.fill")}</label>
+            <ColourField
+              id={`${idPrefix}-fill`}
+              name={t("inspector.fill")}
+              value={oneFill}
+              placeholder={own.some(Boolean) ? t("multi.mixed") : undefined}
+              mixed={own.some(Boolean)}
+              onChange={(colour) =>
+                applyBuilt(
+                  { ok: true, batch: { expected_revision: document.manifest.revision, operations: fillOperations(document, nodes, colour, theme) } },
+                  t("inspector.fill"),
+                )
+              }
+            />
+          </div>
+        </InspectorSection>
+      ) : null}
+      {usable && strokes.length > 0 ? (
+        <InspectorSection
+          id="strokes"
+          title={t("surface.strokes.heading")}
+          open={drawn.length > 0}
+          add={{ label: t("multi.strokeAdd"), disabled: drawn.length === strokes.length, onAdd: () => setStrokes({ kind: "add" }, t("surface.strokes.heading")) }}
+        >
+          {drawn.length > 0 ? (
+            <div data-multi-stroke="true" className="lh-surface-item">
+              <div className="lh-surface-row">
+                <ColourField
+                  id={`${idPrefix}-stroke`}
+                  name={t("multi.strokeColor")}
+                  ariaLabel={t("multi.strokeColor")}
+                  value={oneColour}
+                  placeholder={t("multi.mixed")}
+                  mixed
+                  onChange={(color) => setStrokes({ kind: "color", color }, t("multi.strokeColor"))}
+                />
+                <Tool label={t("multi.strokeRemove")} icon={Minus} disabled={false} onClick={() => setStrokes({ kind: "remove" }, t("surface.strokes.heading"))} />
+              </div>
+              <div className="lh-surface-row">
+                <Cell short={t("surface.stroke.thicknessShort")}>
+                  <NumberField
+                    id={`${idPrefix}-stroke-width`}
+                    ariaLabel={t("multi.strokeWidth")}
+                    className="lh-inspector-input lh-surface-number"
+                    min={0}
+                    max={MAX_COORDINATE}
+                    value={oneWidth}
+                    mixedPlaceholder={t("multi.mixed")}
+                    onCommit={(thickness) => setStrokes({ kind: "thickness", thickness }, t("multi.strokeWidth"))}
+                    onDelta={(delta) => setStrokes({ kind: "thicknessBy", delta }, t("multi.strokeWidth"))}
+                    onInvalid={() => reportError(t("surface.error.number"))}
+                  />
+                </Cell>
+                {some(drawn.length) ? <span className="lh-inspector-note">{some(drawn.length)}</span> : null}
+              </div>
+            </div>
+          ) : null}
+        </InspectorSection>
+      ) : null}
+      {status ? (
+        <p
+          id={statusId}
+          className={
+            status.isError ? "lh-inspector-status lh-inspector-status--error" : "lh-inspector-status"
+          }
+          role={status.isError ? "alert" : "status"}
+        >
+          {status.text}
+        </p>
+      ) : null}
+    </div>
+  );
+};

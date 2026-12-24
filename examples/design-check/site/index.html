@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<!-- Own, invented implementation of the screen "Home" of ../design.json. The names in data-lh-layer are
+     the layer ids of the design. Copy benchmarks/native/text/fonts/Inter-Regular.ttf next to this file. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <title>Example shop</title>
+    <style>
+      @font-face { font-family: Inter; src: url("Inter-Regular.ttf"); }
+      * { box-sizing: border-box; margin: 0; }
+      body { font: 16px/1.2099609375 Inter, sans-serif; color: rgb(75 80 110); }
+      main { display: flex; flex-direction: column; align-items: flex-start; gap: 16px; padding: 24px; background: #fff; }
+      h1, p { align-self: stretch; }
+      h1 { font-size: 28px; font-weight: 400; color: rgb(27 31 59); }
+      a { padding: 12px 20px; background: #2747d9; color: #fff; }
+    </style>
+  </head>
+  <body>
+    <main data-lh-layer="home">
+      <h1 data-lh-layer="home-title">Chairs made to last</h1>
+      <p data-lh-layer="home-text">Solid ash, repaired for free.</p>
+      <a data-lh-layer="home-button"><span data-lh-layer="home-label">See the chairs</span></a>
+    </main>
+  </body>
+</html>

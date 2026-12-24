@@ -1,0 +1,24 @@
+{
+  "name": "@layouthero/mcp-client",
+  "version": "0.1.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "scripts": {
+    "test": "vitest run",
+    "lint": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@layouthero/core": "workspace:*",
+    "@layouthero/permissions": "workspace:*",
+    "@layouthero/mcp": "workspace:*",
+    "@layouthero/proposal": "workspace:*",
+    "@layouthero/provider": "workspace:*"
+  },
+  "devDependencies": {
+    "typescript": "~7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

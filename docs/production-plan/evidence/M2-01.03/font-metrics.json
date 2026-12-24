@@ -1,0 +1,58 @@
+{
+  "fontId": "inter-regular-4.0",
+  "fontFile": "benchmarks/native/text/fonts/Inter-Regular.ttf",
+  "sha256": "64f8be6e55c37e32ef03da99714bf3aa58b8f2099bfe4f759a7578e3b8291123",
+  "license": "OFL-1.1",
+  "upem": 2048,
+  "hhea": {
+    "ascent": 1984,
+    "descent": -494,
+    "lineGap": 0
+  },
+  "lineHeightUnits": 2478,
+  "ratios": {
+    "ascent": 0.96875,
+    "descender": 0.2412109375,
+    "lineGap": 0.0,
+    "lineHeight": 1.2099609375
+  },
+  "cssPx": {
+    "32": {
+      "ascent": 31.0,
+      "descender": 7.71875,
+      "lineHeight": 38.71875
+    },
+    "16": {
+      "ascent": 15.5,
+      "descender": 3.859375,
+      "lineHeight": 19.359375
+    }
+  },
+  "texts": {
+    "header": "Przedmioty, które zmieniają przestrzeń",
+    "unbrokenHeader": "Przedmioty,którezmieniająprzestrzeń",
+    "description": "Codzienne przedmioty zmieniają przestrzeń, gdy forma odpowiada na sposób ich użycia."
+  },
+  "headerLineCounts": {
+    "320": 3,
+    "390": 2,
+    "768": 1,
+    "1024": 1,
+    "1440": 1
+  },
+  "unbrokenHeaderLineCounts": {
+    "320": 3,
+    "390": 2,
+    "768": 1,
+    "1024": 1,
+    "1440": 1
+  },
+  "descriptionLineCounts": {
+    "320": 3,
+    "390": 2,
+    "768": 1,
+    "1024": 1,
+    "1440": 1
+  },
+  "note": "Counts hand-derived from hmtx word/cluster advances at inner widths 272/342/720/976/1392; the same counts apply to the no-space title at 32 px."
+}

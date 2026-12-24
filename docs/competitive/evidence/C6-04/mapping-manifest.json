@@ -1,0 +1,212 @@
+{
+  "schema": "layouthero-component-mapping-v1",
+  "source": "throwaway git fixture repo under os.tmpdir() (React-like Button/Card components and exports); cleaned up after tests",
+  "generatedAt": "2026-12-19T16:13:12.725Z",
+  "repository": {
+    "ref": "main",
+    "commit": "0b062c1bf1faab8d9b145dd60dd2c59bfb293bc8"
+  },
+  "status": "ready",
+  "exposed": true,
+  "readOnly": true,
+  "summary": {
+    "designIds": 9,
+    "mapped": 8,
+    "valid": 2,
+    "stale": 2,
+    "missing": 2,
+    "ambiguous": 2,
+    "unmapped": 1
+  },
+  "unmappedIds": [
+    "design.unmapped"
+  ],
+  "mappings": [
+    {
+      "designId": "design.button",
+      "repositoryPath": "src/components/Button.ts",
+      "exportName": "Button",
+      "props": [
+        "label",
+        "variant"
+      ],
+      "repositoryProps": [
+        "label",
+        "variant"
+      ],
+      "missingProps": [],
+      "commit": "0b062c1bf1faab8d9b145dd60dd2c59bfb293bc8",
+      "ref": "main",
+      "currentCommit": "0b062c1bf1faab8d9b145dd60dd2c59bfb293bc8",
+      "currentRef": "main",
+      "validationStatus": "valid",
+      "issues": []
+    },
+    {
+      "designId": "design.card-barrel",
+      "repositoryPath": "src/components/Card.ts",
+      "exportName": "Card",
+      "props": [
+        "title",
+        "children"
+      ],
+      "repositoryProps": [
+        "title",
+        "children",
+        "elevation"
+      ],
+      "missingProps": [],
+      "commit": "0b062c1bf1faab8d9b145dd60dd2c59bfb293bc8",
+      "ref": "main",
+      "currentCommit": "0b062c1bf1faab8d9b145dd60dd2c59bfb293bc8",
+      "currentRef": "main",
+      "validationStatus": "valid",
+      "issues": []
+    },
+    {
+      "designId": "design.card-stale",
+      "repositoryPath": "src/components/Card.ts",
+      "exportName": "Card",
+      "props": [
+        "title"
+      ],
+      "repositoryProps": [
+        "title",
+        "children",
+        "elevation"
+      ],
+      "missingProps": [],
+      "commit": "954625574eb6882499a292b15138a4fa3a3b1613",
+      "ref": "main",
+      "currentCommit": "0b062c1bf1faab8d9b145dd60dd2c59bfb293bc8",
+      "currentRef": "main",
+      "validationStatus": "stale",
+      "issues": [
+        {
+          "code": "MAPPING_STALE_COMMIT",
+          "message": "Outdated mapping: recorded commit '954625574eb6882499a292b15138a4fa3a3b1613' does not match current commit '0b062c1bf1faab8d9b145dd60dd2c59bfb293bc8'."
+        }
+      ]
+    },
+    {
+      "designId": "design.legacy",
+      "repositoryPath": "src/components/Legacy.ts",
+      "exportName": "Legacy",
+      "props": [
+        "label"
+      ],
+      "repositoryProps": [],
+      "missingProps": [],
+      "commit": "0b062c1bf1faab8d9b145dd60dd2c59bfb293bc8",
+      "ref": "main",
+      "currentCommit": "0b062c1bf1faab8d9b145dd60dd2c59bfb293bc8",
+      "currentRef": "main",
+      "validationStatus": "missing",
+      "issues": [
+        {
+          "code": "PATH_MISSING",
+          "message": "Mapped path 'src/components/Legacy.ts' does not exist in the repository."
+        }
+      ]
+    },
+    {
+      "designId": "design.ghost-export",
+      "repositoryPath": "src/components/Button.ts",
+      "exportName": "GhostButton",
+      "props": [],
+      "repositoryProps": [],
+      "missingProps": [],
+      "commit": "0b062c1bf1faab8d9b145dd60dd2c59bfb293bc8",
+      "ref": "main",
+      "currentCommit": "0b062c1bf1faab8d9b145dd60dd2c59bfb293bc8",
+      "currentRef": "main",
+      "validationStatus": "missing",
+      "issues": [
+        {
+          "code": "EXPORT_MISSING",
+          "message": "Export 'GhostButton' was not found in 'src/components/Button.ts'."
+        }
+      ]
+    },
+    {
+      "designId": "design.ambiguous-export",
+      "repositoryPath": "src/components/Ambiguous.ts",
+      "exportName": "Button",
+      "props": [
+        "label"
+      ],
+      "repositoryProps": [],
+      "missingProps": [],
+      "commit": "0b062c1bf1faab8d9b145dd60dd2c59bfb293bc8",
+      "ref": "main",
+      "currentCommit": "0b062c1bf1faab8d9b145dd60dd2c59bfb293bc8",
+      "currentRef": "main",
+      "validationStatus": "ambiguous",
+      "issues": [
+        {
+          "code": "EXPORT_AMBIGUOUS",
+          "message": "Export 'Button' is ambiguous in 'src/components/Ambiguous.ts' (2 matches)."
+        }
+      ]
+    },
+    {
+      "designId": "design.missing-prop",
+      "repositoryPath": "src/components/Card.ts",
+      "exportName": "Card",
+      "props": [
+        "title",
+        "footer"
+      ],
+      "repositoryProps": [
+        "title",
+        "children",
+        "elevation"
+      ],
+      "missingProps": [
+        "footer"
+      ],
+      "commit": "0b062c1bf1faab8d9b145dd60dd2c59bfb293bc8",
+      "ref": "main",
+      "currentCommit": "0b062c1bf1faab8d9b145dd60dd2c59bfb293bc8",
+      "currentRef": "main",
+      "validationStatus": "stale",
+      "issues": [
+        {
+          "code": "PROP_MISSING",
+          "message": "Mapped props missing from 'Card': footer."
+        }
+      ]
+    },
+    {
+      "designId": "design.dup",
+      "repositoryPath": "src/components/Button.ts",
+      "exportName": "Button",
+      "props": [
+        "label"
+      ],
+      "repositoryProps": [],
+      "missingProps": [],
+      "commit": "0b062c1bf1faab8d9b145dd60dd2c59bfb293bc8",
+      "ref": "main",
+      "currentCommit": "0b062c1bf1faab8d9b145dd60dd2c59bfb293bc8",
+      "currentRef": "main",
+      "validationStatus": "ambiguous",
+      "issues": [
+        {
+          "code": "MAPPING_AMBIGUOUS",
+          "message": "Design ID 'design.dup' has 2 mapping candidates: src/components/Button.ts#Button, src/components/Card.ts#Card."
+        }
+      ],
+      "alternatives": [
+        {
+          "repositoryPath": "src/components/Button.ts",
+          "exportName": "Button"
+        },
+        {
+          "repositoryPath": "src/components/Card.ts",
+          "exportName": "Card"
+        }
+      ]
+    }
+  ]
+}

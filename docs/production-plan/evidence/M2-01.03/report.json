@@ -1,0 +1,514 @@
+{
+  "backlogItem": "M2-01.03",
+  "title": "Forma \u2014 vertical flow after header typing",
+  "toleranceCssPx": 0.01,
+  "viewport": {
+    "widths": [
+      320,
+      390,
+      768,
+      1024,
+      1440
+    ],
+    "height": 794
+  },
+  "fixtures": {
+    "base": "forma-base.json",
+    "typed": "forma-typed.json",
+    "badFixed": "forma-bad.json",
+    "batch": "update-title.batch.json"
+  },
+  "flowRule": "description.y >= header.y + header.height + 12 (gap=12, padding=24, column layout)",
+  "font": {
+    "fontId": "inter-regular-4.0",
+    "fontFile": "benchmarks/native/text/fonts/Inter-Regular.ttf",
+    "sha256": "64f8be6e55c37e32ef03da99714bf3aa58b8f2099bfe4f759a7578e3b8291123",
+    "license": "OFL-1.1",
+    "upem": 2048,
+    "hhea": {
+      "ascent": 1984,
+      "descent": -494,
+      "lineGap": 0
+    },
+    "lineHeightUnits": 2478,
+    "ratios": {
+      "ascent": 0.96875,
+      "descender": 0.2412109375,
+      "lineGap": 0.0,
+      "lineHeight": 1.2099609375
+    },
+    "cssPx": {
+      "32": {
+        "ascent": 31.0,
+        "descender": 7.71875,
+        "lineHeight": 38.71875
+      },
+      "16": {
+        "ascent": 15.5,
+        "descender": 3.859375,
+        "lineHeight": 19.359375
+      }
+    }
+  },
+  "edit": {
+    "UpdateNode": {
+      "id": "header",
+      "patch": {
+        "text": {
+          "characters": "Przedmioty, kt\u00f3re zmieniaj\u0105 przestrze\u0144",
+          "font_size": 32.0,
+          "font_id": "inter-regular-4.0"
+        }
+      }
+    }
+  },
+  "applyResult": {
+    "apply": {
+      "changed_ids": [
+        "header"
+      ],
+      "dry_run": false,
+      "path": "forma-base.json (working copy)",
+      "revision": 2,
+      "undo_ref": "1"
+    },
+    "ok": true
+  },
+  "undoResult": {
+    "baseRevision": 1,
+    "typedRevision": 2,
+    "undoRevision": 3,
+    "restoredHeaderText": "Forma",
+    "allWidthsHashAndGeometryEqualBase": true,
+    "undoRefFromTyped": "1",
+    "verifiedIn": "benchmarks/native/cli/tests/m2_01_03.rs and apps/web/src/canvas/canvas.wasm.test.ts"
+  },
+  "widths": {
+    "320": {
+      "base": {
+        "revision": 1,
+        "layoutContentHash": "8414805786663168283",
+        "geometry": {
+          "forma": {
+            "x": 0.0,
+            "y": 0.0,
+            "width": 320.0,
+            "height": 156.79688
+          },
+          "header": {
+            "x": 24.0,
+            "y": 24.0,
+            "width": 272.0,
+            "height": 38.71875
+          },
+          "description": {
+            "x": 24.0,
+            "y": 74.71875,
+            "width": 272.0,
+            "height": 58.078125
+          }
+        }
+      },
+      "typed": {
+        "revision": 2,
+        "layoutContentHash": "16778040047613776155",
+        "geometry": {
+          "forma": {
+            "x": 0.0,
+            "y": 0.0,
+            "width": 320.0,
+            "height": 234.23438
+          },
+          "header": {
+            "x": 24.0,
+            "y": 24.0,
+            "width": 272.0,
+            "height": 116.15625
+          },
+          "description": {
+            "x": 24.0,
+            "y": 152.15625,
+            "width": 272.0,
+            "height": 58.078125
+          }
+        },
+        "descriptionGapPx": 12.0
+      },
+      "undo": {
+        "revision": 3,
+        "layoutContentHash": "8414805786663168283",
+        "geometry": {
+          "forma": {
+            "x": 0,
+            "y": 0,
+            "width": 320,
+            "height": 156.79688
+          },
+          "header": {
+            "x": 24,
+            "y": 24,
+            "width": 272,
+            "height": 38.71875
+          },
+          "description": {
+            "x": 24,
+            "y": 74.71875,
+            "width": 272,
+            "height": 58.078125
+          }
+        }
+      },
+      "undoHashEqualsBase": true,
+      "undoGeometryEqualsBase": true,
+      "typedHashChanged": true
+    },
+    "390": {
+      "base": {
+        "revision": 1,
+        "layoutContentHash": "11358805479417447707",
+        "geometry": {
+          "forma": {
+            "x": 0.0,
+            "y": 0.0,
+            "width": 390.0,
+            "height": 137.4375
+          },
+          "header": {
+            "x": 24.0,
+            "y": 24.0,
+            "width": 342.0,
+            "height": 38.71875
+          },
+          "description": {
+            "x": 24.0,
+            "y": 74.71875,
+            "width": 342.0,
+            "height": 38.71875
+          }
+        }
+      },
+      "typed": {
+        "revision": 2,
+        "layoutContentHash": "4397988008449682715",
+        "geometry": {
+          "forma": {
+            "x": 0.0,
+            "y": 0.0,
+            "width": 390.0,
+            "height": 176.15625
+          },
+          "header": {
+            "x": 24.0,
+            "y": 24.0,
+            "width": 342.0,
+            "height": 77.4375
+          },
+          "description": {
+            "x": 24.0,
+            "y": 113.4375,
+            "width": 342.0,
+            "height": 38.71875
+          }
+        },
+        "descriptionGapPx": 12.0
+      },
+      "undo": {
+        "revision": 3,
+        "layoutContentHash": "11358805479417447707",
+        "geometry": {
+          "forma": {
+            "x": 0,
+            "y": 0,
+            "width": 390,
+            "height": 137.4375
+          },
+          "header": {
+            "x": 24,
+            "y": 24,
+            "width": 342,
+            "height": 38.71875
+          },
+          "description": {
+            "x": 24,
+            "y": 74.71875,
+            "width": 342,
+            "height": 38.71875
+          }
+        }
+      },
+      "undoHashEqualsBase": true,
+      "undoGeometryEqualsBase": true,
+      "typedHashChanged": true
+    },
+    "768": {
+      "base": {
+        "revision": 1,
+        "layoutContentHash": "17764789806498077979",
+        "geometry": {
+          "forma": {
+            "x": 0.0,
+            "y": 0.0,
+            "width": 768.0,
+            "height": 118.078125
+          },
+          "header": {
+            "x": 24.0,
+            "y": 24.0,
+            "width": 720.0,
+            "height": 38.71875
+          },
+          "description": {
+            "x": 24.0,
+            "y": 74.71875,
+            "width": 720.0,
+            "height": 19.359375
+          }
+        }
+      },
+      "typed": {
+        "revision": 2,
+        "layoutContentHash": "17764789806498077979",
+        "geometry": {
+          "forma": {
+            "x": 0.0,
+            "y": 0.0,
+            "width": 768.0,
+            "height": 118.078125
+          },
+          "header": {
+            "x": 24.0,
+            "y": 24.0,
+            "width": 720.0,
+            "height": 38.71875
+          },
+          "description": {
+            "x": 24.0,
+            "y": 74.71875,
+            "width": 720.0,
+            "height": 19.359375
+          }
+        },
+        "descriptionGapPx": 12.0
+      },
+      "undo": {
+        "revision": 3,
+        "layoutContentHash": "17764789806498077979",
+        "geometry": {
+          "forma": {
+            "x": 0,
+            "y": 0,
+            "width": 768,
+            "height": 118.078125
+          },
+          "header": {
+            "x": 24,
+            "y": 24,
+            "width": 720,
+            "height": 38.71875
+          },
+          "description": {
+            "x": 24,
+            "y": 74.71875,
+            "width": 720,
+            "height": 19.359375
+          }
+        }
+      },
+      "undoHashEqualsBase": true,
+      "undoGeometryEqualsBase": true,
+      "typedHashChanged": false
+    },
+    "1024": {
+      "base": {
+        "revision": 1,
+        "layoutContentHash": "18025765648756137243",
+        "geometry": {
+          "forma": {
+            "x": 0.0,
+            "y": 0.0,
+            "width": 1024.0,
+            "height": 118.078125
+          },
+          "header": {
+            "x": 24.0,
+            "y": 24.0,
+            "width": 976.0,
+            "height": 38.71875
+          },
+          "description": {
+            "x": 24.0,
+            "y": 74.71875,
+            "width": 976.0,
+            "height": 19.359375
+          }
+        }
+      },
+      "typed": {
+        "revision": 2,
+        "layoutContentHash": "18025765648756137243",
+        "geometry": {
+          "forma": {
+            "x": 0.0,
+            "y": 0.0,
+            "width": 1024.0,
+            "height": 118.078125
+          },
+          "header": {
+            "x": 24.0,
+            "y": 24.0,
+            "width": 976.0,
+            "height": 38.71875
+          },
+          "description": {
+            "x": 24.0,
+            "y": 74.71875,
+            "width": 976.0,
+            "height": 19.359375
+          }
+        },
+        "descriptionGapPx": 12.0
+      },
+      "undo": {
+        "revision": 3,
+        "layoutContentHash": "18025765648756137243",
+        "geometry": {
+          "forma": {
+            "x": 0,
+            "y": 0,
+            "width": 1024,
+            "height": 118.078125
+          },
+          "header": {
+            "x": 24,
+            "y": 24,
+            "width": 976,
+            "height": 38.71875
+          },
+          "description": {
+            "x": 24,
+            "y": 74.71875,
+            "width": 976,
+            "height": 19.359375
+          }
+        }
+      },
+      "undoHashEqualsBase": true,
+      "undoGeometryEqualsBase": true,
+      "typedHashChanged": false
+    },
+    "1440": {
+      "base": {
+        "revision": 1,
+        "layoutContentHash": "7745067973311749403",
+        "geometry": {
+          "forma": {
+            "x": 0.0,
+            "y": 0.0,
+            "width": 1440.0,
+            "height": 118.078125
+          },
+          "header": {
+            "x": 24.0,
+            "y": 24.0,
+            "width": 1392.0,
+            "height": 38.71875
+          },
+          "description": {
+            "x": 24.0,
+            "y": 74.71875,
+            "width": 1392.0,
+            "height": 19.359375
+          }
+        }
+      },
+      "typed": {
+        "revision": 2,
+        "layoutContentHash": "7745067973311749403",
+        "geometry": {
+          "forma": {
+            "x": 0.0,
+            "y": 0.0,
+            "width": 1440.0,
+            "height": 118.078125
+          },
+          "header": {
+            "x": 24.0,
+            "y": 24.0,
+            "width": 1392.0,
+            "height": 38.71875
+          },
+          "description": {
+            "x": 24.0,
+            "y": 74.71875,
+            "width": 1392.0,
+            "height": 19.359375
+          }
+        },
+        "descriptionGapPx": 12.0
+      },
+      "undo": {
+        "revision": 3,
+        "layoutContentHash": "7745067973311749403",
+        "geometry": {
+          "forma": {
+            "x": 0,
+            "y": 0,
+            "width": 1440,
+            "height": 118.078125
+          },
+          "header": {
+            "x": 24,
+            "y": 24,
+            "width": 1392,
+            "height": 38.71875
+          },
+          "description": {
+            "x": 24,
+            "y": 74.71875,
+            "width": 1392,
+            "height": 19.359375
+          }
+        }
+      },
+      "undoHashEqualsBase": true,
+      "undoGeometryEqualsBase": true,
+      "typedHashChanged": false
+    }
+  },
+  "badFixedScene": {
+    "fixture": "forma-bad.json",
+    "viewport": {
+      "width": 390,
+      "height": 794
+    },
+    "expected": "forma-bad.expected.json",
+    "render": "render-bad-390.png",
+    "intentionalOverlap": {
+      "first": "header",
+      "second": "description",
+      "yStart": 80.0,
+      "yEnd": 101.4375,
+      "width": 342.0,
+      "height": 21.4375,
+      "descriptionGapDeficit": 33.4375,
+      "note": "Deliberately fixed description y=80 collides with the wrapped 2-line header bottom 101.4375 at 390 px. Kept for M4-01.01 collision review."
+    },
+    "note": "Deliberately fixed description y=80 collides with 2-line header at 390 px; kept for M4-01.01."
+  },
+  "renders": {
+    "base390": "render-base-390.png",
+    "typed390": "render-typed-390.png",
+    "bad390": "render-bad-390.png",
+    "typed320": "render-typed-320.png",
+    "typed768": "render-typed-768.png",
+    "typed1024": "render-typed-1024.png",
+    "typed1440": "render-typed-1440.png",
+    "nativeWasmByteParity": true
+  },
+  "verification": {
+    "nativeCliTest": "benchmarks/native/cli/tests/m2_01_03.rs",
+    "wasmTest": "apps/web/src/canvas/canvas.wasm.test.ts",
+    "expectedGeneratedByEngine": false,
+    "handDerived": "Forma expected geometries and font line counts were derived from fixture arithmetic, hhea metrics and hmtx advances before recording output."
+  }
+}

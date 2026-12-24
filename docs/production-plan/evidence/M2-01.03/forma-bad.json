@@ -1,0 +1,161 @@
+{
+  "manifest": {
+    "format_version": 1,
+    "document_id": "m2-01-03-bad-fixed",
+    "project_id": "m2-01-03-proj",
+    "title": "Forma — M2-01.03 invalid fixed positions",
+    "created_at": "2026-12-19T00:00:00Z",
+    "updated_at": "2026-12-19T00:00:00Z",
+    "pages": [
+      {
+        "id": "page-main",
+        "name": "Main",
+        "nodes": [
+          {
+            "id": "forma",
+            "kind": "frame",
+            "name": "Forma fixed",
+            "parent_id": null,
+            "children": [
+              "header",
+              "description"
+            ],
+            "visible": true,
+            "locked": false,
+            "geometry": {
+              "x": 0,
+              "y": 0,
+              "width": 390,
+              "height": 794,
+              "rotation": 0
+            },
+            "layout": "none",
+            "size_mode": [
+              "fixed",
+              "fixed"
+            ],
+            "min": [
+              0,
+              0
+            ],
+            "max": [
+              100000,
+              100000
+            ],
+            "paint": {
+              "solid": {
+                "r": 245,
+                "g": 243,
+                "b": 238,
+                "a": 255
+              }
+            },
+            "asset_ref": null,
+            "component_ref": null,
+            "overrides": {},
+            "semantic_role": null
+          },
+          {
+            "id": "header",
+            "kind": "text",
+            "name": "Nagłówek",
+            "parent_id": "forma",
+            "children": [],
+            "visible": true,
+            "locked": false,
+            "geometry": {
+              "x": 24,
+              "y": 24,
+              "width": 342,
+              "height": 0,
+              "rotation": 0
+            },
+            "layout": "none",
+            "size_mode": [
+              "fixed",
+              "hug"
+            ],
+            "min": [
+              0,
+              0
+            ],
+            "max": [
+              100000,
+              100000
+            ],
+            "paint": {
+              "solid": {
+                "r": 24,
+                "g": 24,
+                "b": 27,
+                "a": 255
+              }
+            },
+            "asset_ref": null,
+            "component_ref": null,
+            "overrides": {},
+            "semantic_role": null,
+            "text": {
+              "characters": "Przedmioty, które zmieniają przestrzeń",
+              "font_size": 32,
+              "font_id": "inter-regular-4.0"
+            }
+          },
+          {
+            "id": "description",
+            "kind": "text",
+            "name": "Opis",
+            "parent_id": "forma",
+            "children": [],
+            "visible": true,
+            "locked": false,
+            "geometry": {
+              "x": 24,
+              "y": 80,
+              "width": 342,
+              "height": 0,
+              "rotation": 0
+            },
+            "layout": "none",
+            "size_mode": [
+              "fixed",
+              "hug"
+            ],
+            "min": [
+              0,
+              0
+            ],
+            "max": [
+              100000,
+              100000
+            ],
+            "paint": {
+              "solid": {
+                "r": 78,
+                "g": 78,
+                "b": 86,
+                "a": 255
+              }
+            },
+            "asset_ref": null,
+            "component_ref": null,
+            "overrides": {},
+            "semantic_role": null,
+            "text": {
+              "characters": "Codzienne przedmioty zmieniają przestrzeń, gdy forma odpowiada na sposób ich użycia.",
+              "font_size": 16,
+              "font_id": "inter-regular-4.0"
+            }
+          }
+        ],
+        "ordered_root_ids": [
+          "forma"
+        ]
+      }
+    ],
+    "active_branch": null,
+    "revision": 2
+  },
+  "tokens": [],
+  "components": []
+}

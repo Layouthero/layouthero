@@ -1,0 +1,15 @@
+{
+  "schema": "layouthero-c3-06-ui-edit-v1",
+  "path": "Review UI -> Zaproponuj zmianę -> Zatwierdź -> Cofnij",
+  "baseRevision": 1,
+  "approvedRevision": 2,
+  "undoneRevision": 3,
+  "operation": "SetStyle n-1 solid(16,185,129,255)",
+  "approvedContentSha256": "bbc68fe6b2cdcca405b4a6c79ec9e870dc149898ec95c635edfafca889eb7ce5",
+  "rejectedWithoutMutation": true,
+  "persistedDocumentCalls": 2,
+  "runRecord": {
+    "elapsedMs": 52,
+    "cost": "unknown"
+  }
+}

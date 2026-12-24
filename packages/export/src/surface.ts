@@ -1,0 +1,696 @@
+// node.surface -> CSS (D09). Everything CSS can express faithfully is written; anything it
+// cannot express exactly gets an explicit diagnostic so a loss is never silent.
+import {
+  blendDiagnostic,
+  fileNamePart,
+  isKnownBlend,
+  resolveCornerRadii,
+  sampleGradient,
+  type FillImage,
+  type FillLayer,
+  type Document,
+  type Gradient,
+  type GradientStop,
+  type Node,
+  type Rgba,
+  type StrokeLayer,
+} from "@layouthero/core";
+import { expandInstances } from "./expandInstances";
+import { imageLayerAsset, isNetworkNode, surfaceWithoutNetwork } from "./networkSvg";
+import type { ExportDiagnostic, ExportFormat, RasterFillRef } from "./types";
+
+export interface SurfaceCss {
+  /** camelCase property -> value, same shape as the other style maps of the exporter. */
+  style: Record<string, string>;
+  diagnostics: ExportDiagnostic[];
+  /** Asset refs painted by image fills (they travel through provenance, not the HTML). */
+  assetRefs: string[];
+}
+
+const num = (value: number): string => String(Number(value.toFixed(4)));
+const pct = (fraction: number): string => `${num(fraction * 100)}%`;
+
+function rgba(color: Rgba, opacity = 1): string {
+  const alpha = Math.min(1, Math.max(0, (color.a / 255) * opacity));
+  return alpha >= 1 ? `rgb(${color.r},${color.g},${color.b})` : `rgba(${color.r},${color.g},${color.b},${num(alpha)})`;
+}
+
+/** Path CSS uses for an image fill. The bytes are not embedded: provenance lists the asset. */
+export function imageFillUrl(assetRef: string): string {
+  return `assets/${encodeURIComponent(assetRef)}`;
+}
+
+function fixedSize(node: Node): { w: number; h: number } | null {
+  if (node.size_mode[0] !== "fixed" || node.size_mode[1] !== "fixed") return null;
+  const { width, height } = node.geometry;
+  return width > 0 && height > 0 ? { w: width, h: height } : null;
+}
+
+/** Formats whose exporter writes an angular gradient as a CSS `conic-gradient`. */
+export const ANGULAR_GRADIENT_FORMATS: readonly ExportFormat[] = ["html", "react"];
+
+export interface AngularGradientExport {
+  /** Exporters that write the gradient (all go through `surfaceToCss`). */
+  formats: readonly ExportFormat[];
+  /**
+   * What the exporters write for this fill: a CSS `conic-gradient` where it is exact (square fixed
+   * box), otherwise a PNG image rendered by the real engine (needs `ExportOptions.rasterFills`).
+   */
+  writer: "conic-gradient" | "image";
+  /** True when a CSS conic-gradient paints the same colours as the editor, so no image is needed. */
+  exact: boolean;
+  /** Why it is not exact: the box proportions are unknown, or the fixed box is not square. */
+  problem: "unfixed-box" | "non-square-box" | null;
+  /** Fixed box size in px used for the estimate, null when the box is not fixed. */
+  size: { w: number; h: number } | null;
+  /** Largest shift of a stop position in degrees a conic-gradient would have, null when the box is not fixed. */
+  maxAngleErrorDegrees: number | null;
+  /** English text shared by the export diagnostic when the fill is written as an image. */
+  message: string;
+  /** English text of the diagnostic when no image could be produced and a conic-gradient is written. */
+  conicMessage: string;
+}
+
+/** Key of one fill in `ExportOptions.rasterFills`. */
+export function angularRasterKey(nodeId: string, fillId: string): string {
+  return `${nodeId}:${fillId}`;
+}
+
+/**
+ * What the exporters do with an angular gradient on `node`. CSS has `conic-gradient`, which is exact
+ * only on a square fixed box: the editor measures the angle in normalised box space (u,v), CSS in
+ * pixels, so on a W x H box a ray at editor angle t is drawn at atan2(H sin t, W cos t). Everywhere
+ * else the export writes that fill as a PNG rendered by the editor's own engine (the web app produces
+ * it, see `angularRasterTargets`); without such an image it falls back to the conic-gradient and says so.
+ */
+export function angularGradientExport(node: Node): AngularGradientExport {
+  const size = fixedSize(node);
+  const base = { formats: ANGULAR_GRADIENT_FORMATS, size };
+  if (size && Math.abs(size.w - size.h) < 1e-6) {
+    const message = `Angular gradient on ${node.id.value} is written exactly as a CSS conic-gradient.`;
+    return { ...base, writer: "conic-gradient", exact: true, problem: null, maxAngleErrorDegrees: 0, message, conicMessage: message };
+  }
+  if (!size) {
+    const why = `Object ${node.id.value} uses an angular gradient, and CSS conic-gradient measures angles in pixels. The box proportions are not fixed (Fill/Hug)`;
+    return {
+      ...base,
+      writer: "image",
+      exact: false,
+      problem: "unfixed-box",
+      maxAngleErrorDegrees: null,
+      message: `${why}, so the export draws that fill as a PNG image at the exported size. Resizing the box in the exported page scales the image`,
+      conicMessage: `${why}, so the angles of the stops shift with the final size. It is written as a CSS conic-gradient`,
+    };
+  }
+  let worst = 0;
+  for (let degrees = 0; degrees <= 90; degrees += 0.05) {
+    const t = (degrees * Math.PI) / 180;
+    worst = Math.max(worst, Math.abs((Math.atan2(size.h * Math.sin(t), size.w * Math.cos(t)) * 180) / Math.PI - degrees));
+  }
+  const maxAngleErrorDegrees = Math.round(worst * 10) / 10;
+  const why = `Object ${node.id.value} uses an angular gradient, and CSS conic-gradient measures angles in pixels. On a ${num(size.w)}x${num(size.h)} box the stop angles would shift by up to ${maxAngleErrorDegrees} degrees`;
+  return {
+    ...base,
+    writer: "image",
+    exact: false,
+    problem: "non-square-box",
+    maxAngleErrorDegrees,
+    message: `${why}, so the export draws that fill as a PNG image rendered by the editor engine`,
+    conicMessage: `${why}. It is written as a CSS conic-gradient`,
+  };
+}
+
+/** One angular fill the web app must rasterise because a conic-gradient would not match the editor. */
+export interface AngularRasterTarget {
+  key: string;
+  nodeId: string;
+  fillId: string;
+  /** Box size in CSS px: the fixed size, or the exported geometry when the box is Fill/Hug. */
+  width: number;
+  height: number;
+  fixed: boolean;
+  /** Where the export bundle stores the PNG, relative to the exported page. */
+  path: string;
+  node: Node;
+  fill: FillLayer;
+}
+
+function rasterFileName(nodeId: string, fillId: string): string {
+  return `assets/lh-angular-${fileNamePart(nodeId)}-${fileNamePart(fillId)}.png`;
+}
+
+/** Visible, non-exact angular gradient fills of the exported layers (instances expanded), in document order. */
+export function angularRasterTargets(document: Document): AngularRasterTarget[] {
+  const out: AngularRasterTarget[] = [];
+  for (const page of expandInstances(document).document.manifest.pages) {
+    for (const node of page.nodes) {
+      if (node.kind === "text") continue; // only its glyphs are drawn
+      for (const fill of node.surface?.fills ?? []) {
+        if (!fill.visible || fill.opacity <= 0) continue;
+        if (fill.blend !== "normal" && !isKnownBlend(fill.blend)) continue;
+        if (fill.paint.kind !== "gradient" || fill.paint.gradient.kind !== "angular") continue;
+        if (angularGradientExport(node).exact) continue;
+        const fixed = fixedSize(node);
+        const width = fixed?.w ?? node.geometry.width;
+        const height = fixed?.h ?? node.geometry.height;
+        if (!(width > 0) || !(height > 0)) continue;
+        out.push({
+          key: angularRasterKey(node.id.value, fill.id),
+          nodeId: node.id.value,
+          fillId: fill.id,
+          width,
+          height,
+          fixed: fixed !== null,
+          path: rasterFileName(node.id.value, fill.id),
+          node,
+          fill,
+        });
+      }
+    }
+  }
+  return out;
+}
+
+function sortedStops(gradient: Gradient): GradientStop[] {
+  return [...gradient.stops].sort((a, b) => a.offset - b.offset);
+}
+
+/** Extra stops between two stops of different alpha; enough for a colour error below one step. */
+const ALPHA_STEPS = 16;
+
+/**
+ * The editor interpolates colour and alpha separately, CSS interpolates premultiplied colour. Between
+ * stops of different alpha the editor's own colours are written as extra stops, so both look the same.
+ */
+function straightAlphaStops(stops: GradientStop[]): GradientStop[] {
+  return stops.flatMap((stop, index) => {
+    const next = stops[index + 1];
+    if (!next || next.color.a === stop.color.a || next.offset <= stop.offset) return [stop];
+    const steps = Array.from({ length: ALPHA_STEPS - 1 }, (_, i) => {
+      const t = (i + 1) / ALPHA_STEPS;
+      const mix = (a: number, b: number) => Number((a + (b - a) * t).toFixed(2));
+      return {
+        id: `${stop.id}-${i + 1}`,
+        offset: stop.offset + (next.offset - stop.offset) * t,
+        color: {
+          r: mix(stop.color.r, next.color.r),
+          g: mix(stop.color.g, next.color.g),
+          b: mix(stop.color.b, next.color.b),
+          a: mix(stop.color.a, next.color.a),
+        },
+      };
+    });
+    return [stop, ...steps];
+  });
+}
+
+function stopList(stops: GradientStop[], opacity: number, position: (offset: number) => string): string {
+  return stops.map((stop) => `${rgba(stop.color, opacity)} ${position(stop.offset)}`).join(", ");
+}
+
+interface Painted {
+  image: string;
+  size: string;
+  position: string;
+  /** CSS `background-repeat`; absent means `no-repeat`. */
+  repeat?: string;
+  /** Alpha of every pixel is 255 once opacity is applied. */
+  opaque: boolean;
+}
+
+function solidLayer(color: Rgba, opacity: number): Painted {
+  const value = rgba(color, opacity);
+  return { image: `linear-gradient(${value}, ${value})`, size: "100% 100%", position: "center", opaque: Math.round(color.a * opacity) >= 255 };
+}
+
+function gradientLayer(
+  node: Node,
+  fillId: string,
+  gradient: Gradient,
+  opacity: number,
+  diagnostics: ExportDiagnostic[],
+  rasters: Record<string, RasterFillRef> | undefined,
+): Painted {
+  const raster = gradient.kind === "angular" ? rasters?.[angularRasterKey(node.id.value, fillId)] : undefined;
+  const authored = sortedStops(gradient);
+  const opaque = authored.every((stop) => Math.round(stop.color.a * opacity) >= 255);
+  const alphaVaries = authored.some((stop) => stop.color.a !== authored[0]!.color.a);
+  const stops = raster ? authored : straightAlphaStops(authored);
+  const loss = (ruleId: string, message: string, suggestion?: string) =>
+    diagnostics.push({ ruleId, severity: "warning", nodeId: node.id, message, ...(suggestion ? { suggestion } : {}) });
+  if (alphaVaries && !raster) {
+    diagnostics.push({
+      ruleId: "SURFACE_GRADIENT_ALPHA",
+      severity: "info",
+      nodeId: node.id,
+      message: `Gradient on ${node.id.value} fades between stops of different opacity. CSS mixes such colors differently from the editor, so the export writes extra stops in between that repeat the editor's colours.`,
+    });
+  }
+  const size = fixedSize(node);
+
+  if (gradient.kind === "radial") {
+    if (gradient.r === 0 || stops.length === 1) return solidLayer(sampleGradient(gradient, 0, 0), opacity);
+    // Ellipse radii in % are relative to the box width/height, which is exactly the u,v space.
+    const image = `radial-gradient(ellipse ${pct(gradient.r)} ${pct(gradient.r)} at ${pct(gradient.cx)} ${pct(gradient.cy)}, ${stopList(stops, opacity, (o) => pct(o))})`;
+    return { image, size: "100% 100%", position: "center", opaque };
+  }
+
+  if (gradient.kind === "angular") {
+    const capability = angularGradientExport(node);
+    if (!capability.exact && raster) {
+      // The engine's own render of this fill, fill opacity included. Stretched to the box, so a
+      // fixed box shows it 1:1 (the PNG is 2x) and a Fill/Hug box scales it.
+      diagnostics.push({ ruleId: "SURFACE_GRADIENT_ANGULAR", severity: "info", nodeId: node.id, message: capability.message });
+      if (capability.problem === "unfixed-box") {
+        loss(
+          "SURFACE_GRADIENT_ANGULAR_SCALES",
+          `The image of the angular gradient on ${node.id.value} is ${num(raster.width)}x${num(raster.height)} px; resizing the box in the exported page scales it, so the gradient is stretched.`,
+          "Give the object a fixed size, or replace the image with a conic-gradient in the target project.",
+        );
+      }
+      return { image: `url("${raster.path}")`, size: "100% 100%", position: "center", opaque };
+    }
+    if (!capability.exact) {
+      loss("SURFACE_GRADIENT_ANGULAR", capability.conicMessage, "Give the object a square fixed size.");
+    }
+    const image = `conic-gradient(from ${num(gradient.rotation + 90)}deg at ${pct(gradient.cx)} ${pct(gradient.cy)}, ${stopList(stops, opacity, (o) => `${num(o * 360)}deg`)})`;
+    return { image, size: "100% 100%", position: "center", opaque };
+  }
+
+  const dx = gradient.x1 - gradient.x0;
+  const dy = gradient.y1 - gradient.y0;
+  const len2 = dx * dx + dy * dy;
+  if (len2 === 0 || stops.length === 1) return solidLayer(sampleGradient(gradient, 0, 0), opacity);
+
+  // Axis-aligned gradients are exact at any size: the gradient line is the full box side.
+  if (dy === 0) {
+    const image = `linear-gradient(to right, ${stopList(stops, opacity, (o) => pct(gradient.x0 + o * dx))})`;
+    return { image, size: "100% 100%", position: "center", opaque };
+  }
+  if (dx === 0) {
+    const image = `linear-gradient(to bottom, ${stopList(stops, opacity, (o) => pct(gradient.y0 + o * dy))})`;
+    return { image, size: "100% 100%", position: "center", opaque };
+  }
+
+  // Diagonal: the editor measures the angle in normalised box space, CSS in pixels. With the pixel
+  // size known the CSS gradient line is derived so that every pixel gets the same t.
+  const w = size?.w ?? 100;
+  const h = size?.h ?? 100;
+  if (!size) {
+    loss(
+      "SURFACE_GRADIENT_ANGLE",
+      `Diagonal linear gradient on ${node.id.value} depends on the box proportions, which are not fixed (Fill/Hug). It is written for a square box.`,
+      "Give the object a fixed size.",
+    );
+  }
+  const gx = dx / w;
+  const gy = dy / h;
+  const glen = Math.hypot(gx, gy);
+  const angle = Math.atan2(gx, -gy); // CSS: 0deg points up, clockwise
+  const ux = Math.sin(angle);
+  const uy = -Math.cos(angle);
+  const lineLength = Math.abs(w * ux) + Math.abs(h * uy);
+  const start = lineLength / 2 - ((w / 2 - gradient.x0 * w) * ux + (h / 2 - gradient.y0 * h) * uy);
+  const span = len2 / glen;
+  const image = `linear-gradient(${num((angle * 180) / Math.PI)}deg, ${stopList(stops, opacity, (o) => pct((start + o * span) / lineLength))})`;
+  return { image, size: "100% 100%", position: "center", opaque };
+}
+
+/**
+ * CSS for an image fill by scale mode. Absent mode = fill = `cover`, the look every earlier
+ * document had. "fill" and "fit" map to `cover` / `contain`, "crop" to natural size centred, "tile"
+ * to a repeating natural-size background from the top-left corner. CSS cannot scale a background by
+ * a factor without knowing the image size, so a `tile_scale` other than 1 is reported, not guessed.
+ */
+function imageLayer(node: Node, fill: FillLayer, diagnostics: ExportDiagnostic[]): Painted {
+  const paint = fill.paint as FillImage;
+  const image = `url("${imageFillUrl(paint.asset_ref)}")`;
+  switch (paint.scale_mode ?? "fill") {
+    case "fit":
+      return { image, size: "contain", position: "center", opaque: false };
+    case "crop":
+      return { image, size: "auto", position: "center", opaque: false };
+    case "tile":
+      if (paint.tile_scale !== undefined && paint.tile_scale !== 1) {
+        diagnostics.push({
+          ruleId: "SURFACE_FILL_IMAGE_TILE_SCALE",
+          severity: "warning",
+          nodeId: node.id,
+          message: `Image fill ${fill.id} on ${node.id.value} tiles at ${paint.tile_scale}x; CSS cannot scale a background by a factor without the image size, so it is exported tiled at natural size.`,
+          suggestion: "Resize the image to the tile size you want, or set background-size by hand in the target project.",
+        });
+      }
+      return { image, size: "auto", position: "0 0", repeat: "repeat", opaque: false };
+    default:
+      return { image, size: "cover", position: "center", opaque: false };
+  }
+}
+
+function fillLayers(
+  node: Node,
+  fills: readonly FillLayer[],
+  diagnostics: ExportDiagnostic[],
+  assetRefs: string[],
+  rasters: Record<string, RasterFillRef> | undefined,
+) {
+  const images: string[] = [];
+  const sizes: string[] = [];
+  const positions: string[] = [];
+  const repeats: string[] = [];
+  const blends: string[] = [];
+  let belowOpaque = false;
+  let usesBlend = false;
+
+  for (const fill of fills) {
+    if (!fill.visible || fill.opacity <= 0) continue;
+    if (fill.blend !== "normal" && !isKnownBlend(fill.blend)) {
+      // The editor skips a layer with an unknown blend token; so does the export.
+      diagnostics.push({
+        ruleId: "SURFACE_BLEND_UNKNOWN",
+        severity: "warning",
+        nodeId: node.id,
+        message: `${blendDiagnostic(fill.blend) ?? "Unknown blend mode"} (fill ${fill.id} on ${node.id.value}); the layer is left out of the export as in the editor.`,
+      });
+      continue;
+    }
+    let painted: Painted;
+    if (fill.paint.kind === "solid") {
+      painted = solidLayer(fill.paint.color, fill.opacity);
+    } else if (fill.paint.kind === "gradient") {
+      painted = gradientLayer(node, fill.id, fill.paint.gradient, fill.opacity, diagnostics, rasters);
+    } else {
+      if (fill.paint.status === "broken") {
+        diagnostics.push({
+          ruleId: "SURFACE_FILL_IMAGE_BROKEN",
+          severity: "warning",
+          nodeId: node.id,
+          message: `Image fill ${fill.id} on ${node.id.value} points to a broken asset (${fill.paint.asset_ref}) and is left out of the export.`,
+          suggestion: "Repair or replace the image in Design, then export again.",
+        });
+        continue;
+      }
+      assetRefs.push(fill.paint.asset_ref);
+      if (fill.opacity < 1) {
+        diagnostics.push({
+          ruleId: "SURFACE_FILL_IMAGE_OPACITY",
+          severity: "warning",
+          nodeId: node.id,
+          message: `Image fill ${fill.id} on ${node.id.value} has opacity ${fill.opacity}; a CSS background image cannot carry its own opacity, so it is exported at full opacity.`,
+          suggestion: "Bake the opacity into the image.",
+        });
+      }
+      painted = imageLayer(node, fill, diagnostics);
+    }
+    if (fill.blend !== "normal") {
+      usesBlend = true;
+      // The editor keeps the source alpha and blends against an existing backdrop only; CSS also
+      // composites the backdrop alpha. They agree for an opaque source over an opaque backdrop.
+      if (!belowOpaque || !painted.opaque) {
+        diagnostics.push({
+          ruleId: "SURFACE_FILL_BLEND_ALPHA",
+          severity: "warning",
+          nodeId: node.id,
+          message: `Fill ${fill.id} on ${node.id.value} uses blend "${fill.blend}" without an opaque layer below or with transparency; CSS composites alpha differently from the editor here.`,
+          suggestion: "Blend an opaque fill over an opaque base.",
+        });
+      }
+    }
+    images.push(painted.image);
+    sizes.push(painted.size);
+    positions.push(painted.position);
+    repeats.push(painted.repeat ?? "no-repeat");
+    blends.push(fill.blend);
+    belowOpaque = belowOpaque || painted.opaque;
+  }
+
+  const asset = imageLayerAsset(node);
+  if (asset) {
+    images.push(`url("${imageFillUrl(asset)}")`);
+    sizes.push("100% 100%");
+    positions.push("center");
+    repeats.push("no-repeat");
+    blends.push("normal");
+  }
+
+  // Engine order is bottom-first; CSS lists the top layer first.
+  images.reverse();
+  sizes.reverse();
+  positions.reverse();
+  repeats.reverse();
+  blends.reverse();
+  const style: Record<string, string> = {};
+  if (images.length > 0) {
+    style.backgroundImage = images.join(", ");
+    style.backgroundSize = sizes.join(", ");
+    style.backgroundPosition = positions.join(", ");
+    style.backgroundRepeat = repeats.join(", ");
+    if (usesBlend) style.backgroundBlendMode = blends.join(", ");
+  }
+  return style;
+}
+
+/**
+ * What a CSS border or outline draws for a dash pattern. Chromium paints `dashed` with dashes of
+ * 2w and gaps of w (w >= 3) or dashes of 3w and gaps of 2w (w < 3), and stretches the gaps so a
+ * whole number of dashes fits each side. Only a pattern equal to that default is written as
+ * `dashed`; any other pattern cannot be expressed.
+ */
+function dashKind(stroke: StrokeLayer): "solid" | "dashed" | "other" {
+  const dash = stroke.dash.filter((value) => value > 0);
+  if (dash.length === 0) return "solid";
+  const w = stroke.thickness;
+  const [on, off] = w >= 3 ? [2 * w, w] : [3 * w, 2 * w];
+  const close = (a: number, b: number) => Math.abs(a - b) < 1e-6;
+  return stroke.dash.length === 2 && close(stroke.dash[0]!, on) && close(stroke.dash[1]!, off) ? "dashed" : "other";
+}
+
+interface StrokeCss {
+  /** box-shadow entries, top-most first. */
+  shadows: string[];
+  outline?: { value: string; offset: string };
+}
+
+/**
+ * Strokes as CSS. Solid strokes are rings written as box-shadow (inset for the inner half, outer
+ * for the outer half), which never moves or resizes the box and follows border-radius. A dashed
+ * stroke needs a line style, so it is written as `outline`, which also follows border-radius and
+ * takes no layout space. Everything else gets a loss diagnostic.
+ */
+function strokeLayers(node: Node, surface: NonNullable<Node["surface"]>, diagnostics: ExportDiagnostic[]): StrokeCss {
+  const out: StrokeCss = { shadows: [] };
+  const strokes = (surface.strokes ?? []).filter((stroke) => stroke.visible && stroke.thickness > 0);
+  if (strokes.length === 0) return out;
+  const warn = (ruleId: string, message: string, suggestion?: string) =>
+    diagnostics.push({ ruleId, severity: "warning", nodeId: node.id, message, ...(suggestion ? { suggestion } : {}) });
+  if (surface.path_open || (surface.curves?.length ?? 0) > 0 || surface.network) {
+    warn(
+      "SURFACE_STROKE_VECTOR",
+      `Stroke on vector ${node.id.value} follows a path, not the box; it is not part of this export.`,
+      "Export the object as an image or SVG.",
+    );
+    return out;
+  }
+  const radii = surface.corners?.radii ?? [0, 0, 0, 0];
+  const sharp = node.kind !== "ellipse" && radii.every((r) => !(r > 0));
+  // The editor paints later strokes on top; CSS lists the top shadow first.
+  for (const stroke of [...strokes].reverse()) {
+    const w = stroke.thickness;
+    const color = rgba(stroke.color);
+    let kind = dashKind(stroke);
+    if (kind === "other") {
+      warn(
+        "SURFACE_STROKE_DASH",
+        `Stroke ${stroke.id} on ${node.id.value} has the dash pattern [${stroke.dash.join(", ")}], which CSS cannot draw exactly; it is exported as a solid line.`,
+        "Use a solid stroke, or accept the browser's default dashes.",
+      );
+      kind = "solid";
+    }
+    if (kind === "dashed" && out.outline) {
+      warn(
+        "SURFACE_STROKE_DASH_MULTI",
+        `Stroke ${stroke.id} on ${node.id.value} is dashed, but a CSS element can carry only one dashed line; it is exported as a solid line.`,
+      );
+      kind = "solid";
+    }
+    if (kind === "dashed") {
+      out.outline = {
+        value: `${num(w)}px dashed ${color}`,
+        offset: stroke.align === "inner" ? `${num(-w)}px` : stroke.align === "center" ? `${num(-w / 2)}px` : "0px",
+      };
+      diagnostics.push({
+        ruleId: "SURFACE_STROKE_DASH_FIT",
+        severity: "info",
+        nodeId: node.id,
+        message: `Dashed stroke ${stroke.id} on ${node.id.value} uses the browser's dashes; the browser stretches the gaps so a whole number of dashes fits each side.`,
+      });
+      if (stroke.cap !== "butt") {
+        warn("SURFACE_STROKE_CAP", `Stroke ${stroke.id} on ${node.id.value} has ${stroke.cap} caps; CSS dashes always have flat ends.`);
+      }
+    } else if (stroke.align === "inner") {
+      out.shadows.push(`inset 0 0 0 ${num(w)}px ${color}`);
+    } else if (stroke.align === "outer") {
+      out.shadows.push(`0 0 0 ${num(w)}px ${color}`);
+    } else {
+      out.shadows.push(`inset 0 0 0 ${num(w / 2)}px ${color}`, `0 0 0 ${num(w / 2)}px ${color}`);
+    }
+    if (stroke.join !== "miter" && stroke.align !== "inner" && sharp) {
+      warn(
+        "SURFACE_STROKE_JOIN",
+        `Stroke ${stroke.id} on ${node.id.value} has ${stroke.join} joins; CSS draws mitered corners on a square box.`,
+        "Round the box corners, or accept mitered corners.",
+      );
+    }
+  }
+  return out;
+}
+
+const NOT_EXPORTED: Array<[keyof NonNullable<Node["surface"]>, string, string]> = [
+  ["mask", "SURFACE_MASK_NOT_EXPORTED", "Masks"],
+  ["boolean", "SURFACE_BOOLEAN_NOT_EXPORTED", "Boolean shapes"],
+  ["curves", "SURFACE_VECTOR_NOT_EXPORTED", "Vector curves"],
+  ["network", "SURFACE_VECTOR_NOT_EXPORTED", "Vector networks"],
+  ["image_adjust", "SURFACE_IMAGE_ADJUST_NOT_EXPORTED", "Image adjustments (exposure, saturation, contrast)"],
+];
+
+export function surfaceToCss(node: Node, rasters?: Record<string, RasterFillRef>): SurfaceCss {
+  const diagnostics: ExportDiagnostic[] = [];
+  const assetRefs: string[] = [];
+  const style: Record<string, string> = {};
+  const asset = imageLayerAsset(node);
+  if (!node.surface) {
+    if (asset) Object.assign(style, fillLayers(node, [], diagnostics, assetRefs, rasters));
+    return { style, diagnostics, assetRefs };
+  }
+  if (node.kind === "text") return textSurface(node, node.surface);
+  // A network or path paints its shape, not its box: `networkSvg` draws fills, strokes and shadows.
+  const surface = isNetworkNode(node) ? surfaceWithoutNetwork(node.surface) : node.surface;
+  const size = fixedSize(node);
+
+  if (asset || (surface.fills && surface.fills.length > 0)) {
+    Object.assign(style, fillLayers(node, surface.fills ?? [], diagnostics, assetRefs, rasters));
+  }
+
+  // The editor ignores corner radii on an ellipse; `nodeStyle` gives it its round shape.
+  if (surface.corners && node.kind !== "ellipse") {
+    const { smooth } = surface.corners;
+    const radii = size ? resolveCornerRadii(size.w, size.h, surface.corners).radii : surface.corners.radii;
+    if (radii.some((r) => r > 0)) style.borderRadius = radii.map((r) => `${num(r)}px`).join(" ");
+    if (smooth > 0 && radii.some((r) => r > 0)) {
+      diagnostics.push({
+        ruleId: "SURFACE_CORNER_SMOOTHING",
+        severity: "warning",
+        nodeId: node.id,
+        message: `Corner smoothing ${smooth} on ${node.id.value} cannot be written in CSS; the corners are exported as plain circular arcs.`,
+      });
+    }
+  }
+
+  const stroke = strokeLayers(node, surface, diagnostics);
+  if (stroke.outline) {
+    style.outline = stroke.outline.value;
+    style.outlineOffset = stroke.outline.offset;
+  }
+
+  const shadows = (surface.shadows ?? []).filter((shadow) => shadow.visible);
+  if (shadows.length > 0 || stroke.shadows.length > 0) {
+    // Later shadows paint on top in the editor; CSS lists the top shadow first. Strokes sit above shadows.
+    style.boxShadow = [
+      ...stroke.shadows,
+      ...[...shadows]
+        .reverse()
+        .map(
+          (s) =>
+            `${s.kind === "inner" ? "inset " : ""}${num(s.offset_x)}px ${num(s.offset_y)}px ${num(Math.max(0, s.blur))}px ${num(s.spread)}px ${rgba(s.color)}`,
+        ),
+    ].join(", ");
+  }
+
+  if (surface.blur && surface.blur.radius > 0) {
+    // Radius is the blur extent; CSS blur() takes the Gaussian standard deviation, half of it.
+    const value = `blur(${num(surface.blur.radius / 2)}px)`;
+    if (surface.blur.kind === "layer") style.filter = value;
+    else style.backdropFilter = value;
+    diagnostics.push({
+      ruleId: "SURFACE_BLUR_KERNEL",
+      severity: "info",
+      nodeId: node.id,
+      message: `${surface.blur.kind === "layer" ? "Layer" : "Background"} blur ${surface.blur.radius} on ${node.id.value} is exported as a Gaussian blur (CSS blur(${num(surface.blur.radius / 2)}px)); the editor preview uses a box blur, so softness differs slightly.`,
+    });
+  }
+
+  if (surface.blend) {
+    const { mode, isolated } = surface.blend;
+    if (mode !== "normal") {
+      if (!isKnownBlend(mode)) {
+        diagnostics.push({
+          ruleId: "SURFACE_BLEND_UNKNOWN",
+          severity: "warning",
+          nodeId: node.id,
+          message: `${blendDiagnostic(mode) ?? "Unknown blend mode"} (${node.id.value}); it is not exported.`,
+        });
+      } else {
+        style.mixBlendMode = mode;
+        if (isolated) style.isolation = "isolate";
+        if (!isolated && node.children.length > 0) {
+          diagnostics.push({
+            ruleId: "SURFACE_BLEND_GROUP",
+            severity: "warning",
+            nodeId: node.id,
+            message: `Group ${node.id.value} blends each child separately with the backdrop (not isolated). CSS blends the whole group at once, so overlapping children can look different.`,
+            suggestion: "Mark the group as isolated, or blend the children themselves.",
+          });
+        }
+      }
+    } else if (isolated) {
+      style.isolation = "isolate";
+    }
+  }
+
+  notExported(node, surface, diagnostics);
+  return { style, diagnostics, assetRefs };
+}
+
+function notExported(node: Node, surface: NonNullable<Node["surface"]>, diagnostics: ExportDiagnostic[]): void {
+  for (const [key, ruleId, label] of NOT_EXPORTED) {
+    const value = surface[key];
+    const present = Array.isArray(value)
+      ? value.some((item) => (item as { visible?: boolean }).visible !== false)
+      : value !== null && value !== undefined;
+    if (!present) continue;
+    diagnostics.push({
+      ruleId,
+      severity: "warning",
+      nodeId: node.id,
+      message: `${label} on ${node.id.value} cannot be written as CSS and are not part of this export.`,
+      suggestion: "Export the object as an image, or rebuild the effect by hand in the target project.",
+    });
+  }
+}
+
+/** The editor draws only the glyphs of a text layer, in its paint colour; no other surface style shows. */
+function textSurface(node: Node, surface: NonNullable<Node["surface"]>): SurfaceCss {
+  const diagnostics: ExportDiagnostic[] = [];
+  const report = (ruleId: string, message: string, suggestion: string) =>
+    diagnostics.push({ ruleId, severity: "warning", nodeId: node.id, message, suggestion });
+  const id = node.id.value;
+  if (surface.strokes?.some((stroke) => stroke.visible && stroke.thickness > 0)) {
+    report(
+      "SURFACE_STROKE_TEXT",
+      `Stroke on text ${id} outlines the glyphs; CSS cannot do that here, so it is not part of this export.`,
+      "Use a text outline in the target project, or export the text as an image.",
+    );
+  }
+  if (surface.shadows?.some((shadow) => shadow.visible)) {
+    report("SURFACE_SHADOW_TEXT", `Shadow on text ${id} is not drawn in the editor, so it is not part of this export.`, "Add a text-shadow in the target project.");
+  }
+  const lost = [
+    surface.fills?.some((fill) => fill.visible && fill.opacity > 0) ? "fill layers" : null,
+    surface.blur && surface.blur.radius > 0 ? "blur" : null,
+    surface.blend && surface.blend.mode !== "normal" ? "blend mode" : null,
+  ].filter((item) => item !== null);
+  if (lost.length > 0) {
+    report("SURFACE_TEXT_NOT_EXPORTED", `Not drawn on text ${id}, in the export as in the editor: ${lost.join(", ")}.`, "Text is drawn in its solid fill color.");
+  }
+  notExported(node, surface, diagnostics);
+  return { style: {}, diagnostics, assetRefs: [] };
+}

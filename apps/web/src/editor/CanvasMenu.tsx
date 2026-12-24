@@ -1,0 +1,87 @@
+import * as React from "react";
+import { ContextMenu, type MenuItem } from "../components/Menu.tsx";
+import { useI18n } from "../i18n/index.ts";
+import { CommandIcon } from "./commandIcons.tsx";
+import { formatShortcut, type EditorCommand } from "./commands.ts";
+
+export type OpenCanvasMenu = (at: { x: number; y: number }) => void;
+
+/**
+ * The commands of the menu, in their groups. A command that cannot run is left out, and so is an empty group. The one
+ * that takes layers away stands alone at the end, where no other is pressed by mistake.
+ */
+const GROUPS: ReadonlyArray<readonly string[]> = [
+  ["cut", "copy", "paste", "paste-in-place", "duplicate"],
+  ["copy-style", "paste-style"],
+  ["select-all", "fit-selection", "fit-page"],
+  ["stack-front", "stack-forward", "stack-backward", "stack-back"],
+  ["group", "ungroup", "frame-selection", "auto-layout", "create-component", "update-component", "edit-component"],
+  ["mask-make", "mask-release", "bool-union", "bool-subtract", "bool-intersect", "bool-xor", "bool-release"],
+  ["batch-rename", "toggle-visible", "toggle-locked"],
+  ["delete"],
+];
+/** What the page itself can do while no layer is selected. */
+const PAGE_COMMANDS = new Set(["paste", "paste-in-place", "select-all", "fit-page"]);
+/** For one layer there is the field with its name. */
+const FOR_SEVERAL = new Set(["batch-rename"]);
+/** These are about the page, not about the layers under the menu. */
+const NOT_FOR_LAYERS = new Set(["fit-page", "select-all", "paste-in-place"]);
+
+/** On a phone the commands known by their sign stand four in a row and short pairs in two, so the whole menu is in sight. */
+const SPANS: Readonly<Record<string, 1 | 2>> = Object.fromEntries([
+  ...["cut", "copy", "paste", "duplicate", "stack-front", "stack-forward", "stack-backward", "stack-back"].map((id) => [id, 1]),
+  ...["copy-style", "paste-style", "group", "ungroup", "frame-selection", "auto-layout", "create-component", "toggle-visible", "toggle-locked"].map((id) => [id, 2]),
+]);
+
+export function canvasMenuItems(commands: readonly EditorCommand[], selected: number): MenuItem[] {
+  const byId = new Map(commands.map((command) => [command.id, command]));
+  return GROUPS.flatMap((group) =>
+    group
+      .flatMap((id) => byId.get(id) ?? [])
+      .filter((command) => (command.available || command.settled) && (selected > 1 || !FOR_SEVERAL.has(command.id)) && (selected > 0 ? !NOT_FOR_LAYERS.has(command.id) : PAGE_COMMANDS.has(command.id)))
+      .map((command, index): MenuItem => ({
+        id: command.id,
+        label: command.label,
+        icon: <CommandIcon id={command.id} />,
+        shortcut: formatShortcut(command.shortcut),
+        onSelect: command.run,
+        danger: command.id === "delete",
+        disabled: !command.available,
+        separatorBefore: index === 0,
+        // Without a selection there are three or four commands: each has its row.
+        span: selected > 0 ? SPANS[command.id] : undefined,
+        testId: `canvas-menu-${command.id}`,
+      })),
+  ).map((item, index) => (index === 0 ? { ...item, separatorBefore: false } : item));
+}
+
+/** P2-B-02: the menu of the canvas, with the commands of the registry: a right click, Shift+F10 or the menu key. */
+export function CanvasMenu({ opener, commands, selected, focusCanvas }: {
+  opener: React.RefObject<OpenCanvasMenu | null>;
+  commands: readonly EditorCommand[];
+  selected: number;
+  focusCanvas: () => void;
+}): React.ReactNode {
+  const { t } = useI18n();
+  const [anchor, setAnchor] = React.useState<{ x: number; y: number } | null>(null);
+  React.useEffect(() => {
+    opener.current = setAnchor;
+    return () => {
+      opener.current = null;
+    };
+  }, [opener]);
+  const items = anchor ? canvasMenuItems(commands, selected) : [];
+  if (!anchor || items.length === 0) return null;
+  return (
+    <ContextMenu
+      key={`${anchor.x} ${anchor.y}`}
+      label={t("editor.canvasMenu")}
+      items={items}
+      anchor={anchor}
+      onClose={(restoreFocus) => {
+        setAnchor(null);
+        if (restoreFocus) focusCanvas();
+      }}
+    />
+  );
+}

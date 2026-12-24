@@ -1,0 +1,2226 @@
+import * as React from "react";
+import { layerKindText } from "../i18n/layerKind.ts";
+import {
+  ALargeSmall,
+  AlignCenterHorizontal,
+  AlignCenterVertical,
+  AlignEndHorizontal,
+  AlignEndVertical,
+  AlignHorizontalJustifyCenter,
+  AlignHorizontalJustifyEnd,
+  AlignHorizontalJustifyStart,
+  AlignHorizontalSpaceBetween,
+  AlignStartHorizontal,
+  AlignStartVertical,
+  AlignVerticalJustifyCenter,
+  AlignVerticalJustifyEnd,
+  AlignVerticalJustifyStart,
+  AlignVerticalSpaceBetween,
+  ArrowDown,
+  ArrowDownToLine,
+  ArrowRight,
+  ArrowUp,
+  ArrowUpToLine,
+  Columns3,
+  Eye,
+  EyeOff,
+  LayoutGrid,
+  Lock,
+  LockOpen,
+  Minus,
+  MoveHorizontal,
+  MoveVertical,
+  SquareDashed,
+  SquareRoundCorner,
+  StretchVertical,
+  Trash2,
+  Unlink,
+  WrapText,
+} from "lucide-react";
+import { formatLocaleNumber } from "../i18n/format.ts";
+import { LocaleNumberInput, numberDraft } from "../components/LocaleNumberInput.tsx";
+import {
+  MAX_COORDINATE,
+  MAX_GRID_COLUMNS,
+  PINNED_FONT_ID,
+  drawnFace,
+  analyzeNodeLayoutDiagnostics,
+  documentForRange,
+  computeColumnGridMetrics,
+  effectiveArtworkTheme,
+  isAnchored,
+  parseId,
+  resolveNodeLayout,
+  resolveNodePaint,
+  resolveNodeCorners,
+  resolveNodeRadius,
+  resolveNodeTypography,
+  resolveToken,
+  distributionField,
+  layoutAxes,
+  withLayoutAxes,
+  type Alignment,
+  type ApplyResult,
+  type BaselineGrid,
+  type CommandResult,
+  type CrossAlignment,
+  type Distribution,
+  type Document,
+  type FrameLayoutGrid,
+  type Geometry,
+  type Layout,
+  type Node as LayerNode,
+  type Padding,
+  type Paint,
+  type PreviewResult,
+  type SizeMode,
+  type TextBody,
+  type TokenBindingProperty,
+  type Rgba,
+} from "@layouthero/core";
+import type { CanvasBatch, SceneBox } from "./types.ts";
+import { DEFAULT_TEXT_FONT_SIZE } from "./frameCommand.ts";
+import {
+  deleteNodeCommand,
+  fixedSide,
+  moveNodeOrderCommand,
+  setLayoutCommand,
+  setStyleCommand,
+  updateNodeCommand,
+  type NodeCommandResult,
+} from "./nodeCommand.ts";
+import { bindNodeTokenCommand } from "./tokenCommand.ts";
+import { ComponentInstanceInspector } from "./ComponentInstanceInspector.tsx";
+import { MultiSelectionInspector } from "./MultiSelectionInspector.tsx";
+import { ArrangeControls, TurnButtons, type ArrangeHandler } from "./ArrangeControls.tsx";
+import { IconChoice, type IconChoiceItem } from "./IconChoice.tsx";
+import { InspectorSection } from "./InspectorSection.tsx";
+import { ComponentSourceSection } from "./ComponentSource.tsx";
+import { LayerCode } from "./LayerCode.tsx";
+import { NodeKindIcon, pictureKind } from "./NodeKindIcon.tsx";
+import { SurfaceInspector } from "./SurfaceInspector.tsx";
+import { DEFAULT_CORNERS, buildRadiiCommand } from "./surfaceEdit.ts";
+import { ImageAdjustInspector } from "./ImageAdjustInspector.tsx";
+import { PrototypeInspector } from "./PrototypeInspector.tsx";
+import { PlacementInspector } from "./PlacementInspector.tsx";
+import { GridSpanInspector } from "./GridSpanInspector.tsx";
+import { WidthRangesSection } from "./WidthRangesSection.tsx";
+import { retargetBatch } from "./widthRetarget.ts";
+import type { AssetPixelDecoder } from "./assetPixels.ts";
+import { VectorInspector } from "./VectorInspector.tsx";
+import type { RendererDiagnostic } from "@layouthero/renderer";
+import { TextParagraphFields } from "./TextParagraphFields.tsx";
+import { TextCompositionInspector } from "./TextCompositionInspector.tsx";
+import { selectionBlock } from "./selection.ts";
+import { nextLayoutGridId, validateLayoutGridForFrame } from "./layoutGrid.ts";
+import {
+  computeFrameBaselinePositions,
+  evaluateBaselineFontStatus,
+  validateBaselineGridForFrame,
+} from "./baselineGrid.ts";
+import { graphemeDeletionForKey } from "../editor/grapheme.ts";
+import { useI18n, type MessageKey } from "../i18n/index.ts";
+import { layoutDiagnosticText } from "../i18n/engineMessages.ts";
+import { ColourField } from "../components/ColourField.tsx";
+import { NumberField } from "../components/NumberField.tsx";
+import { GeometryNumberField } from "./GeometryNumberField.tsx";
+import { isLaidOut, shownGeometry } from "./shownGeometry.ts";
+import type { Asset } from "../components/AssetPanel.tsx";
+
+export interface InspectorPanelProps {
+  document: Document;
+  pageId: string;
+  selection: readonly string[];
+  onCommand: (batch: CanvasBatch) => CommandResult<ApplyResult>;
+  onPreview?: (batch: CanvasBatch) => CommandResult<PreviewResult>;
+  onSelectionChange: (ids: string[]) => void;
+  onStatus?: (message: string) => void;
+  projectedNodes?: readonly SceneBox[] | null;
+  /** Renderer diagnostics of the active scene; the text inspector shows its missing-glyph entries. */
+  rendererDiagnostics?: readonly RendererDiagnostic[];
+  /** Project assets (Assets panel data); image fills choose from these. */
+  assets?: readonly Asset[];
+  /** Pixel decoder for the image-adjust preview (D06); defaults to the browser decoder. */
+  decodeAssetPixels?: AssetPixelDecoder;
+  /** Gives an image layer another picture from the computer. */
+  onReplacePicture?: (nodeId: string, file: File) => Promise<{ ok: boolean; error?: string }>;
+  /** M6-10.04: align / distribute / rotate; the canvas runs it against the engine scene. */
+  onArrange?: ArrangeHandler;
+}
+
+interface InspectorStatus {
+  text: string;
+  isError: boolean;
+}
+
+function toHex(paint: Paint): string | null {
+  if (paint.kind !== "solid") return null;
+  return (
+    "#" +
+    [paint.r, paint.g, paint.b]
+      .map((value) => value.toString(16).padStart(2, "0"))
+      .join("")
+  );
+}
+
+function isImeComposingEvent(
+  event: React.KeyboardEvent<HTMLElement>,
+  composingRef: React.RefObject<boolean>,
+): boolean {
+  return composingRef.current || event.nativeEvent.isComposing || event.keyCode === 229;
+}
+
+/** New layers get this as their largest size; from here up it is no limit a person set. */
+const NO_LIMIT = 10_000;
+
+type InspectorTab = "design" | "prototype" | "code";
+const TABS: readonly InspectorTab[] = ["design", "prototype", "code"];
+
+const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?: React.ReactNode; rareRanges?: React.ReactNode }> = ({
+  tab,
+  document,
+  pageId,
+  selection,
+  onCommand,
+  onPreview,
+  onSelectionChange,
+  onStatus,
+  projectedNodes,
+  rendererDiagnostics,
+  assets,
+  decodeAssetPixels,
+  onReplacePicture,
+  onArrange,
+  ranges,
+  rareRanges,
+}) => {
+  const page = document.manifest.pages.find((item) => item.id.value === pageId) ?? null;
+  const idPrefix = React.useId();
+  const { t, locale } = useI18n();
+  // Derived synchronously: a mirrored state lagged one or two renders behind `selection`, so a fast edit could
+  // target the previous layer (or the new one with the previous layer's draft).
+  const nodeId: string | null = selection.length === 1 ? selection[0]! : null;
+
+  const [status, setStatus] = React.useState<InspectorStatus | null>(null);
+  const reportError = React.useCallback(
+    (message: string) => {
+      setStatus({ text: message, isError: true });
+      onStatus?.(message);
+    },
+    [onStatus],
+  );
+  const reportInfo = React.useCallback(
+    (message: string) => {
+      setStatus({ text: message, isError: false });
+      onStatus?.(message);
+    },
+    [onStatus],
+  );
+
+  const node = nodeId && page ? page.nodes.find((item) => item.id.value === nodeId) ?? null : null;
+  const block = node && nodeId && page ? selectionBlock(page, nodeId) : null;
+  const editable = Boolean(block?.ok);
+  const isShapely = node
+    ? node.kind === "frame" || node.kind === "rect" || node.kind === "ellipse" || node.kind === "text"
+    : false;
+  const isText = node?.kind === "text";
+
+  const committedName = node?.name ?? "";
+  const committedCharacters = isText ? (node.text?.characters ?? "") : "";
+  const committedFontSize = isText ? (node.text?.font_size ?? DEFAULT_TEXT_FONT_SIZE) : DEFAULT_TEXT_FONT_SIZE;
+  const committedFontId =
+    isText && node.text?.font_id && node.text.font_id.length > 0 ? node.text.font_id : PINNED_FONT_ID;
+
+  const [draftName, setDraftName] = React.useState(committedName);
+  const nameComposingRef = React.useRef(false);
+  const lastCommittedNameRef = React.useRef(committedName);
+  const nameInputRef = React.useRef<HTMLInputElement>(null);
+  const pendingNameSelectionRef = React.useRef<{ start: number; end: number } | null>(null);
+
+  const [draftText, setDraftText] = React.useState(committedCharacters);
+  const [textComposing, setTextComposing] = React.useState(false);
+  const textComposingRef = React.useRef(false);
+  const lastCommittedTextRef = React.useRef(committedCharacters);
+  const textareaRef = React.useRef<HTMLTextAreaElement>(null);
+  const pendingTextSelectionRef = React.useRef<{ start: number; end: number } | null>(null);
+
+  const lastCommittedFontSizeRef = React.useRef(committedFontSize);
+
+  // Drafts belong to the layer they were typed for. When the selected layer changes, drop them in the same render
+  // (before anything is committed to the DOM) so the fields never show one layer's values while targeting another.
+  const [draftOwner, setDraftOwner] = React.useState<string | null>(nodeId);
+  if (draftOwner !== nodeId) {
+    setDraftOwner(nodeId);
+    setDraftName(committedName);
+    setDraftText(committedCharacters);
+    setTextComposing(false);
+    nameComposingRef.current = false;
+    textComposingRef.current = false;
+    lastCommittedNameRef.current = committedName;
+    lastCommittedTextRef.current = committedCharacters;
+    lastCommittedFontSizeRef.current = committedFontSize;
+  }
+
+  const [gridDraft, setGridDraft] = React.useState<{
+    count: string;
+    margin: string;
+    gutter: string;
+    error: string | null;
+  }>({ count: "12", margin: "60", gutter: "12", error: null });
+
+  const [baselineDraft, setBaselineDraft] = React.useState<{
+    offset: string;
+    step: string;
+    visible: boolean;
+    tokenId: string;
+    error: string | null;
+  }>({
+    offset: formatLocaleNumber(node?.baseline_grid?.offset ?? 4, locale),
+    step: formatLocaleNumber(node?.baseline_grid?.step ?? 8, locale),
+    visible: node?.baseline_grid?.visible ?? true,
+    tokenId: node?.baseline_grid?.typography_token_id?.value ?? "",
+    error: null,
+  });
+
+  React.useEffect(() => {
+    setGridDraft((prev) => ({ ...prev, error: null }));
+  }, [nodeId, node?.geometry.width]);
+
+  React.useEffect(() => {
+    setBaselineDraft({
+      offset: formatLocaleNumber(node?.baseline_grid?.offset ?? 4, locale),
+      step: formatLocaleNumber(node?.baseline_grid?.step ?? 8, locale),
+      visible: node?.baseline_grid?.visible ?? true,
+      tokenId: node?.baseline_grid?.typography_token_id?.value ?? "",
+      error: null,
+    });
+  }, [
+    nodeId,
+    node?.baseline_grid?.offset,
+    node?.baseline_grid?.step,
+    node?.baseline_grid?.visible,
+    node?.baseline_grid?.typography_token_id?.value,
+  ]);
+
+  React.useEffect(() => {
+    setStatus(null);
+    nameComposingRef.current = false;
+    textComposingRef.current = false;
+    setTextComposing(false);
+  }, [nodeId]);
+
+  React.useEffect(() => {
+    setDraftName(committedName);
+    lastCommittedNameRef.current = committedName;
+  }, [nodeId, committedName]);
+
+  React.useEffect(() => {
+    setDraftText(committedCharacters);
+    lastCommittedTextRef.current = committedCharacters;
+    textComposingRef.current = false;
+    setTextComposing(false);
+  }, [nodeId, committedCharacters]);
+
+  React.useEffect(() => {
+    lastCommittedFontSizeRef.current = committedFontSize;
+  }, [nodeId, committedFontSize]);
+
+  React.useEffect(() => {
+    const pending = pendingNameSelectionRef.current;
+    const input = nameInputRef.current;
+    if (!pending || !input) return;
+    pendingNameSelectionRef.current = null;
+    try {
+      input.setSelectionRange(pending.start, pending.end);
+    } catch {
+      // Some test environments do not implement selection ranges.
+    }
+  }, [draftName]);
+
+  React.useEffect(() => {
+    const pending = pendingTextSelectionRef.current;
+    const textarea = textareaRef.current;
+    if (!pending || !textarea) return;
+    pendingTextSelectionRef.current = null;
+    try {
+      textarea.setSelectionRange(pending.start, pending.end);
+    } catch {
+      // Some test environments do not implement selection ranges.
+    }
+  }, [draftText]);
+
+  const parent = node
+    ? node.parent_id === null
+      ? null
+      : page?.nodes.find((item) => item.id.value === node.parent_id!.value) ?? null
+    : null;
+  const container = parent ? parent.children : page ? page.ordered_root_ids : [];
+  const currentIndex = nodeId ? container.findIndex((item) => item.value === nodeId) : -1;
+  const lastIndex = container.length - 1;
+
+  const apply = React.useCallback(
+    (built: NodeCommandResult): boolean => {
+      if (!built.ok) {
+        reportError(built.message);
+        return false;
+      }
+      if (built.batch.operations.length === 0) return true;
+      if (onPreview) {
+        const preview = onPreview(built.batch);
+        if (!preview.ok) {
+          reportError(preview.error.message);
+          return false;
+        }
+      }
+      const applied = onCommand(built.batch);
+      if (!applied.ok) {
+        reportError(applied.error.message);
+        return false;
+      }
+      setStatus(null);
+      return true;
+    },
+    [onCommand, onPreview, reportError],
+  );
+
+  const commitName = React.useCallback(
+    (nextName: string) => {
+      if (!nodeId || !editable || nameComposingRef.current) return;
+      if (nextName === lastCommittedNameRef.current) return;
+      const ok = apply(updateNodeCommand({ document, pageId, id: nodeId, patch: { name: nextName } }));
+      if (ok) {
+        lastCommittedNameRef.current = nextName;
+      }
+    },
+    [apply, document, editable, nodeId, pageId],
+  );
+
+  const buildTextBody = React.useCallback(
+    (characters: string, fontSize: number, fontId = committedFontId): TextBody => ({
+      ...(node?.text ?? {}),
+      characters,
+      font_size: fontSize,
+      font_id: fontId,
+    }),
+    [committedFontId, node],
+  );
+
+  const commitTextCharacters = React.useCallback(
+    (nextChars: string) => {
+      if (!node || node.kind !== "text" || !nodeId || !editable) return;
+      if (textComposingRef.current) return;
+      if (nextChars === lastCommittedTextRef.current) return;
+      const sizeToUse = lastCommittedFontSizeRef.current;
+      const ok = apply(
+        updateNodeCommand({
+          document,
+          pageId,
+          id: nodeId,
+          patch: { text: buildTextBody(nextChars, sizeToUse) },
+        }),
+      );
+      if (ok) {
+        lastCommittedTextRef.current = nextChars;
+        lastCommittedFontSizeRef.current = sizeToUse;
+      }
+    },
+    [apply, buildTextBody, document, editable, node, nodeId, pageId],
+  );
+
+  const commitFontSize = React.useCallback(
+    (parsed: number): boolean => {
+      if (!node || node.kind !== "text" || !nodeId || !editable) return false;
+      if (!Number.isFinite(parsed) || parsed <= 0) {
+        reportError(t("inspector.error.fontSize"));
+        return false;
+      }
+      if (parsed === lastCommittedFontSizeRef.current) {
+        setStatus(null);
+        return true;
+      }
+      const charsToUse = textComposingRef.current ? lastCommittedTextRef.current : draftText;
+      const ok = apply(
+        updateNodeCommand({
+          document,
+          pageId,
+          id: nodeId,
+          patch: { text: buildTextBody(charsToUse, parsed) },
+        }),
+      );
+      if (ok) {
+        lastCommittedFontSizeRef.current = parsed;
+        if (!textComposingRef.current) {
+          lastCommittedTextRef.current = charsToUse;
+        }
+      }
+      return ok;
+    },
+    [apply, buildTextBody, document, draftText, editable, node, nodeId, pageId, reportError, t],
+  );
+
+  const commitGeometry = React.useCallback(
+    (field: keyof Geometry, value: number): boolean =>
+      apply(
+        updateNodeCommand({
+          document,
+          pageId,
+          id: nodeId!,
+          patch: { geometry: { ...node!.geometry, [field]: value }, ...fixedSide(node!, field) },
+        }),
+      ),
+    [apply, document, node, nodeId, pageId],
+  );
+
+  // UX08: scrub preview runs the engine dry-run (no history, no document change).
+  const previewGeometry = React.useCallback(
+    (field: keyof Geometry, value: number | null): void => {
+      if (value === null || !onPreview || !node || !nodeId) return;
+      const built = updateNodeCommand({
+        document,
+        pageId,
+        id: nodeId,
+        patch: { geometry: { ...node.geometry, [field]: value }, ...fixedSide(node, field) },
+      });
+      if (built.ok && built.batch.operations.length > 0) onPreview(built.batch);
+    },
+    [document, node, nodeId, onPreview, pageId],
+  );
+
+  const commitLayout = React.useCallback(
+    (nextLayout: Layout): boolean => {
+      if (!nodeId || !editable) return false;
+      return apply(
+        setLayoutCommand({
+          document,
+          pageId,
+          id: nodeId,
+          layout: nextLayout,
+        }),
+      );
+    },
+    [apply, document, editable, nodeId, pageId],
+  );
+
+  const setLayoutKind = React.useCallback(
+    (kind: Layout["kind"]) => {
+      if (!node) return;
+      if (kind === "none") {
+        commitLayout({ kind: "none" });
+        return;
+      }
+      const baseGap = node.layout.kind === "none" ? 8 : node.layout.gap;
+      const basePadding =
+        node.layout.kind === "none"
+          ? { top: 8, right: 8, bottom: 8, left: 8 }
+          : { ...node.layout.padding };
+      const baseAlign = node.layout.kind === "none" ? "start" : node.layout.align;
+      const baseDistribution = distributionField(node.layout);
+      const baseRowGap =
+        node.layout.kind === "wrap" || node.layout.kind === "grid"
+          ? node.layout.row_gap
+          : baseGap;
+      const baseColumns = node.layout.kind === "grid" ? node.layout.columns : 2;
+
+      if (kind === "wrap") {
+        commitLayout({
+          kind: "wrap",
+          gap: baseGap,
+          row_gap: baseRowGap,
+          padding: basePadding,
+          align: baseAlign,
+          ...baseDistribution,
+        });
+        return;
+      }
+      if (kind === "grid") {
+        commitLayout({
+          kind: "grid",
+          columns: baseColumns,
+          gap: baseGap,
+          row_gap: baseRowGap,
+          padding: basePadding,
+          align: baseAlign,
+        });
+        return;
+      }
+      commitLayout({
+        kind,
+        gap: baseGap,
+        padding: basePadding,
+        align: baseAlign,
+        ...baseDistribution,
+      });
+    },
+    [commitLayout, node],
+  );
+
+  const setLayoutGap = React.useCallback(
+    (parsed: number): boolean => {
+      if (!node || node.layout.kind === "none") return false;
+      if (!Number.isFinite(parsed) || parsed < 0 || parsed > MAX_COORDINATE) {
+        reportError(t("inspector.error.gap"));
+        return false;
+      }
+      return commitLayout({ ...node.layout, gap: parsed });
+    },
+    [commitLayout, node, reportError, t],
+  );
+
+  const setLayoutRowGap = React.useCallback(
+    (parsed: number): boolean => {
+      if (!node || (node.layout.kind !== "wrap" && node.layout.kind !== "grid")) return false;
+      if (!Number.isFinite(parsed) || parsed < 0 || parsed > MAX_COORDINATE) {
+        reportError(t("inspector.error.rowGap"));
+        return false;
+      }
+      return commitLayout({ ...node.layout, row_gap: parsed });
+    },
+    [commitLayout, node, reportError, t],
+  );
+
+  const setLayoutColumns = React.useCallback(
+    (parsed: number): boolean => {
+      if (!node || node.layout.kind !== "grid") return false;
+      if (
+        !Number.isFinite(parsed) ||
+        !Number.isInteger(parsed) ||
+        parsed < 1 ||
+        parsed > MAX_GRID_COLUMNS
+      ) {
+        reportError(t("inspector.error.columns", { max: MAX_GRID_COLUMNS }));
+        return false;
+      }
+      return commitLayout({ ...node.layout, columns: parsed });
+    },
+    [commitLayout, node, reportError, t],
+  );
+
+  const setLayoutPadding = React.useCallback(
+    (side: keyof Padding, parsed: number): boolean => {
+      if (!node || node.layout.kind === "none") return false;
+      if (!Number.isFinite(parsed) || parsed < 0) {
+        reportError(t("inspector.error.padding"));
+        return false;
+      }
+      return commitLayout({
+        ...node.layout,
+        padding: { ...node.layout.padding, [side]: parsed },
+      });
+    },
+    [commitLayout, node, reportError, t],
+  );
+
+  const setLayoutAlign = React.useCallback(
+    (align: Alignment) => {
+      if (!node || node.layout.kind === "none") return;
+      commitLayout({ ...node.layout, align });
+    },
+    [commitLayout, node],
+  );
+
+  /** Along the main axis or across it; the other axis stays where it is. */
+  const setLayoutAxis = React.useCallback(
+    (change: { main?: Distribution; cross?: CrossAlignment }) => {
+      if (!node || node.layout.kind === "none" || node.layout.kind === "grid") return;
+      commitLayout(withLayoutAxes(node.layout, change));
+    },
+    [commitLayout, node],
+  );
+
+  const setSizeModeAxis = React.useCallback(
+    (axis: 0 | 1, mode: SizeMode) => {
+      if (!node || !nodeId || !editable) return;
+      const next: [SizeMode, SizeMode] =
+        axis === 0 ? [mode, node.size_mode[1]] : [node.size_mode[0], mode];
+      apply(
+        updateNodeCommand({
+          document,
+          pageId,
+          id: nodeId,
+          patch: { size_mode: next },
+        }),
+      );
+    },
+    [apply, document, editable, node, nodeId, pageId],
+  );
+
+  const setBoundValue = React.useCallback(
+    (kind: "min" | "max", axis: 0 | 1, parsed: number): boolean => {
+      if (!node || !nodeId || !editable) return false;
+      if (!Number.isFinite(parsed) || parsed < 0) {
+        reportError(t("inspector.error.bounds"));
+        return false;
+      }
+      const next: [number, number] =
+        axis === 0 ? [parsed, node[kind][1]] : [node[kind][0], parsed];
+      return apply(
+        updateNodeCommand({
+          document,
+          pageId,
+          id: nodeId,
+          patch: kind === "min" ? { min: next } : { max: next },
+        }),
+      );
+    },
+    [apply, document, editable, node, nodeId, pageId, reportError, t],
+  );
+
+  const commitPaint = React.useCallback(
+    (paint: Paint): boolean => {
+      if (node?.token_bindings?.fill) {
+        const detachBatch: CanvasBatch = {
+          expected_revision: document.manifest.revision,
+          operations: [
+            { kind: "BindToken", node_id: { value: nodeId! }, property: "fill", token_id: null },
+            { kind: "SetStyle", id: { value: nodeId! }, paint },
+          ],
+        };
+        const ok = apply({ ok: true, batch: detachBatch });
+        if (ok) reportInfo(t("inspector.detachedToken"));
+        return ok;
+      }
+      return apply(setStyleCommand({ document, id: nodeId!, paint }));
+    },
+    [apply, document, node, nodeId, reportInfo, t],
+  );
+
+  const setFill = ({ r, g, b, a }: Rgba): void => {
+    if (node) commitPaint({ kind: "solid", r, g, b, a });
+  };
+
+  /** The plain fill goes away together with its token: one undo step. */
+  const removeFill = (): void => {
+    if (!node) return;
+    const operations: CanvasBatch["operations"] = [{ kind: "UpdateNode", id: node.id, patch: { paint: { kind: "none" } } }];
+    if (node.token_bindings?.fill) operations.unshift({ kind: "BindToken", node_id: node.id, property: "fill", token_id: null });
+    apply({ ok: true, batch: { expected_revision: document.manifest.revision, operations } });
+  };
+
+  const bindPropertyToken = React.useCallback(
+    (property: TokenBindingProperty, tokenId: string | null, overrideKey?: string | null) => {
+      if (!nodeId) return;
+      const built = bindNodeTokenCommand({
+        document,
+        pageId,
+        nodeId,
+        property,
+        tokenId: tokenId && tokenId.length > 0 ? tokenId : null,
+        overrideKey,
+      });
+      if (!built.ok) {
+        reportError(built.message);
+        return;
+      }
+      apply({ ok: true, batch: built.batch });
+    },
+    [apply, document, nodeId, pageId, reportError],
+  );
+
+  const setBoolean = React.useCallback(
+    (patch: { locked?: boolean; visible?: boolean }) => {
+      apply(updateNodeCommand({ document, pageId, id: nodeId!, patch }));
+    },
+    [apply, document, pageId, nodeId],
+  );
+
+  const reorder = React.useCallback(
+    (nextIndex: number) => {
+      apply(moveNodeOrderCommand({ document, pageId, id: nodeId!, newIndex: nextIndex }));
+    },
+    [apply, document, pageId, nodeId],
+  );
+
+  const remove = React.useCallback(() => {
+    const built = deleteNodeCommand({ document, pageId, id: nodeId! });
+    if (!built.ok) {
+      reportError(built.message);
+      return;
+    }
+    const applied = onCommand(built.batch);
+    if (!applied.ok) {
+      reportError(applied.error.message);
+      return;
+    }
+    onSelectionChange([]);
+    reportInfo(t("inspector.removedLayer", { name: node!.name }));
+  }, [document, pageId, nodeId, onCommand, onSelectionChange, reportError, reportInfo, node, t]);
+
+  if (!page) return <p role="alert">{t("inspector.pageMismatch")}</p>;
+  if (selection.length === 0) {
+    return (
+      <div className="lh-inspector-empty">
+        <p data-selection-ids="">{t("inspector.noSelection")}</p>
+        <p className="lh-inspector-empty-hint">{t(tab === "design" ? "inspector.empty.hint" : `inspector.empty.${tab}`)}</p>
+      </div>
+    );
+  }
+  if (selection.length > 1 && tab !== "design") {
+    return (
+      <div className="lh-inspector-empty">
+        <p data-selection-ids={selection.join(" ")}>{t("multi.count", { count: selection.length })}</p>
+        <p className="lh-inspector-empty-hint">{t("inspector.oneLayer")}</p>
+      </div>
+    );
+  }
+  if (selection.length > 1) {
+    return (
+      <>
+        <MultiSelectionInspector
+          document={document}
+          pageId={pageId}
+          selection={selection}
+          projectedNodes={projectedNodes}
+          onCommand={onCommand}
+          onPreview={onPreview}
+          onStatus={onStatus}
+          arrange={
+            onArrange ? (fields) => (
+              <ArrangeControls
+                key={selection.join(" ")}
+                revision={document.manifest.revision}
+                onArrange={onArrange}
+                count={selection.length}
+                blocked={page.nodes.filter((item) => selection.includes(item.id.value)).every((item) => isLaidOut(page, item)) ? t("inspector.placedByLayout") : null}
+              >
+                {fields}
+              </ArrangeControls>
+            ) : undefined
+          }
+        />
+      </>
+    );
+  }
+  if (!node || !nodeId) {
+    return (
+      <p data-selection-ids={selection.join(" ")}>{t("inspector.missingSelection")}</p>
+    );
+  }
+
+  const artworkTheme = effectiveArtworkTheme(document);
+  const resolvedPaint = node ? resolveNodePaint(document, node, artworkTheme) : { kind: "none" as const };
+  const resolvedTypo = node ? resolveNodeTypography(document, node, artworkTheme) : null;
+  const resolvedLayout = node ? resolveNodeLayout(document, node, artworkTheme) : null;
+  const resolvedRadius = node ? resolveNodeRadius(document, node, artworkTheme) : null;
+  const hex = toHex(resolvedPaint);
+  const disabled = !editable;
+  const textDirty = draftText !== lastCommittedTextRef.current;
+
+  const colorTokens = document.tokens.filter((t) => t.kind.kind === "color");
+  const typoTokens = document.tokens.filter((t) => t.kind.kind === "typography");
+  const spacingTokens = document.tokens.filter((t) => t.kind.kind === "spacing");
+  const radiusTokens = document.tokens.filter((t) => t.kind.kind === "radius");
+  const fillBindingId = node.token_bindings?.fill?.value ?? "";
+  const fillTokenResolution = fillBindingId
+    ? resolveToken(document.tokens, { value: fillBindingId }, artworkTheme)
+    : null;
+  const layoutDiagnostics = analyzeNodeLayoutDiagnostics(
+    document,
+    pageId,
+    nodeId,
+    projectedNodes,
+  );
+
+  const inputs = {
+    disabled,
+    onRevert: () => setStatus(null),
+  };
+
+  const shown = shownGeometry(page!, node, projectedNodes);
+  const laidOut = isLaidOut(page!, node);
+  // Every layer that the canvas moves and resizes as one box has its exact numbers here.
+  const geometryFields = (turned: boolean) =>
+        ([
+          ["x", "inspector.x", "X"],
+          ["y", "inspector.y", "Y"],
+          ["width", "inspector.width", "W"],
+          ["height", "inspector.height", "H"],
+          ["rotation", "inspector.rotation", "∠"],
+        ] as const).filter(([field]) => (field === "rotation") === turned).map(([field, labelKey, short]) => {
+          // A size that follows the parent or the content looks like the place that a layout gives; a typed number makes it fixed.
+          const mode = field === "width" ? sizeModeOf(0) : field === "height" ? sizeModeOf(1) : "fixed";
+          const follows = mode === "fixed" ? undefined : t("inspector.sizeFollows", { mode: t(`inspector.sizeMode.${mode}`) });
+          return (
+          <div className="lh-inspector-field" data-short={short} data-unit={field === "rotation" ? "°" : undefined} title={follows} key={field}>
+            <GeometryNumberField
+              key={`${nodeId}-${field}`}
+              pageId={pageId}
+              nodeIds={[nodeId!]}
+              field={field}
+              id={`${idPrefix}-${field}`}
+              className="lh-inspector-input"
+              label={t(labelKey)}
+              stored={[node.geometry[field]]}
+              value={shown[field]}
+              readOnly={laidOut && (field === "x" || field === "y")}
+              description={laidOut && (field === "x" || field === "y") ? t("inspector.placedByLayout") : follows}
+              max={MAX_COORDINATE}
+              data={{ "data-geometry-field": field, ...(follows ? { "data-size-follows": mode } : {}) }}
+              {...inputs}
+              onCommit={(value) => commitGeometry(field, value)}
+              onPreview={(value) => previewGeometry(field, value)}
+              onInvalid={(reason) =>
+                reportError(
+                  reason === "ambiguous" ? t("inspector.error.ambiguous") : t("inspector.error.geometry"),
+                )
+              }
+            />
+          </div>
+          );
+        });
+  // Only a text and an auto layout have a content to be as large as. An instance decides whether it fills; the rest is the component's.
+  const template = node.kind === "instance" ? document.components?.find((item) => item.id.value === node.component_ref?.value) : undefined;
+  const source = template?.nodes.find((item) => item.id.value === template.root_node_id.value);
+  const hasContent = (item: LayerNode) => item.kind === "text" || (item.kind !== "instance" && item.layout.kind !== "none");
+  const sizeModeOf = (axis: 0 | 1): SizeMode => {
+    const own = node.size_mode[axis];
+    const base = source?.size_mode[axis];
+    return base === undefined || base === "fill" || own === "fill" ? own : base;
+  };
+  const modeRefusal = (axis: 0 | 1, mode: SizeMode): string | null => {
+    const base = source?.size_mode[axis];
+    if (base !== undefined && base !== "fill" && mode !== "fill" && mode !== base) return t("inspector.sizeMode.component");
+    return mode === "hug" && !hasContent(source ?? node) ? t("inspector.sizeMode.noContent") : null;
+  };
+  const sizeModes = [
+    [0, "size-mode-x", t("inspector.modeW"), MoveHorizontal],
+    [1, "size-mode-y", t("inspector.modeH"), MoveVertical],
+  ] as const;
+  const turn: ArrangeHandler = (action) => {
+    const result = onArrange?.(action);
+    if (result && !result.ok) reportError(result.message);
+    return result;
+  };
+  const orderSteps = [
+    ["inspector.moveToBack", ArrowDownToLine, 0],
+    ["inspector.moveBack", ArrowDown, Math.max(0, currentIndex - 1)],
+    ["inspector.moveForward", ArrowUp, Math.min(lastIndex, currentIndex + 1)],
+    ["inspector.moveToFront", ArrowUpToLine, lastIndex],
+  ] as const;
+  const order = (
+    <div className="lh-inspector-row lh-inspector-row--choice" role="group" aria-label={t("inspector.heading.order")}>
+      <span className="lh-inspector-row-label" aria-hidden="true">{t("inspector.heading.order")}</span>
+      <div className="lh-inspector-actions lh-inspector-order" dir="ltr">
+        {orderSteps.map(([key, Icon, to]) => (
+          <button
+            key={key}
+            type="button"
+            className="lh-inspector-button lh-inspector-button--icon"
+            disabled={disabled || to === currentIndex}
+            onClick={() => reorder(to)}
+            title={t(key)}
+          >
+            <Icon size={15} aria-hidden="true" />
+            <span className="lh-sr-only">{t(key)}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+  const positionAndSize = (
+    <InspectorSection id="position" title={t("inspector.geometryGroup")} open>
+      {onArrange ? (
+        <ArrangeControls
+          key={node.id.value}
+          revision={document.manifest.revision}
+          onArrange={onArrange}
+          count={1}
+          blocked={laidOut ? t("inspector.placedByLayout") : isAnchored(node) ? t("arrange.pinned") : node.parent_id ? null : t("arrange.needFrame")}
+        />
+      ) : null}
+      <div className="lh-inspector-grid" dir="ltr" data-project-geometry="true">
+        {geometryFields(false)}
+        {isShapely || node.kind === "image" || node.kind === "instance"
+          ? sizeModes.map(([axis, id, label, Icon]) => (
+              <div className="lh-inspector-field" data-short="" key={id} title={label}>
+                <Icon size={14} aria-hidden="true" />
+                <label htmlFor={`${idPrefix}-${id}`}>{label}</label>
+                <select
+                  id={`${idPrefix}-${id}`}
+                  className="lh-inspector-input"
+                  value={sizeModeOf(axis)}
+                  onChange={(event) => setSizeModeAxis(axis, event.currentTarget.value as SizeMode)}
+                  disabled={disabled}
+                >
+                  {(["fixed", "fill", "hug"] as const).map((mode) => {
+                    const refusal = mode === sizeModeOf(axis) ? null : modeRefusal(axis, mode);
+                    const name = t(`inspector.sizeMode.${mode}`);
+                    return <option key={mode} value={mode} disabled={refusal !== null}>{refusal ? `${name} (${refusal})` : name}</option>;
+                  })}
+                </select>
+              </div>
+            ))
+          : null}
+        {geometryFields(true)}
+        {onArrange ? <TurnButtons onArrange={turn} disabled={disabled} /> : null}
+      </div>
+      {laidOut ? <p className="lh-inspector-hint">{t("inspector.placedByLayout")}</p> : null}
+      {order}
+    </InspectorSection>
+  );
+
+  const selectionLine = (
+    <p className="lh-inspector-selection lh-sr-only">{t("inspector.selected", { name: node.name, kind: layerKindText(t, node.kind) })}</p>
+  );
+  const hasCorners = node.kind === "frame" || node.kind === "rect";
+  // A token gives the corners it is drawn with; a number typed here replaces the token.
+  const corners = resolveNodeCorners(document, node, artworkTheme) ?? node.surface?.corners ?? DEFAULT_CORNERS;
+  const oneRadius = corners.radii.every((radius) => radius === corners.radii[0]) ? corners.radii[0] : null;
+  const commitRadius = (radius: number): boolean => {
+    const ok = apply(buildRadiiCommand(document, node, corners, [radius, radius, radius, radius]));
+    if (ok && node.token_bindings?.radius) reportInfo(t("inspector.detachedToken"));
+    return ok;
+  };
+  const cornerFields = hasCorners
+    ? {
+        radius: (
+          <div className="lh-inspector-field" data-short="" dir="ltr" title={t("inspector.radius")}>
+            <SquareRoundCorner size={14} aria-hidden="true" />
+            <NumberField
+              key={`${nodeId}-radius`}
+              id={`${idPrefix}-radius`}
+              className="lh-inspector-input"
+              label={t("inspector.radius")}
+              value={oneRadius}
+              mixedPlaceholder={t("inspector.radiusMixed")}
+              min={0}
+              max={MAX_COORDINATE}
+              {...inputs}
+              onCommit={commitRadius}
+              onInvalid={() => reportError(t("surface.error.number"))}
+            />
+          </div>
+        ),
+        token:
+          radiusTokens.length > 0 ? (
+            <>
+              <div className="lh-inspector-row">
+                <label htmlFor={`${idPrefix}-radius-token`}>{t("inspector.radiusToken")}</label>
+                <select
+                  id={`${idPrefix}-radius-token`}
+                  className="lh-inspector-input"
+                  value={node.token_bindings?.radius?.value ?? ""}
+                  disabled={disabled}
+                  onChange={(e) => bindPropertyToken("radius", e.currentTarget.value || null)}
+                >
+                  <option value="">{t("inspector.noRadius")}</option>
+                  {radiusTokens.map((t) => (
+                    <option key={t.id.value} value={t.id.value}>
+                      {t.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {resolvedRadius !== null && (
+                <p className="lh-inspector-hint">{t("inspector.effectiveRadius", { radius: resolvedRadius })}</p>
+              )}
+            </>
+          ) : null,
+      }
+    : undefined;
+  const plainFill = (
+    <>
+      <div className="lh-surface-row" data-plain-fill="true">
+        <label className="lh-sr-only" htmlFor={`${idPrefix}-color`}>{t("inspector.fill")}</label>
+        <ColourField
+          id={`${idPrefix}-color`}
+          name={t("inspector.fill")}
+          value={resolvedPaint.kind === "solid" ? resolvedPaint : null}
+          disabled={disabled}
+          alphaLabel={t("inspector.opacity")}
+          onChange={setFill}
+        />
+        {node.kind !== "text" && resolvedPaint.kind !== "none" ? (
+          <button type="button" className="lh-inspector-button lh-inspector-button--icon lh-surface-tool" title={t("inspector.removeFill")} disabled={disabled} onClick={removeFill}>
+            <Minus size={15} aria-hidden="true" />
+            <span className="lh-sr-only">{t("inspector.removeFill")}</span>
+          </button>
+        ) : null}
+      </div>
+      {hex === null && resolvedPaint.kind !== "none" && (
+        <p className="lh-inspector-hint">{t("inspector.unsupportedFill")}</p>
+      )}
+      {colorTokens.length > 0 && (
+        <>
+          <div className="lh-inspector-row">
+            <label htmlFor={`${idPrefix}-fill-token`}>{t("inspector.colorToken")}</label>
+            <span className="lh-inspector-token-row">
+              <select
+                id={`${idPrefix}-fill-token`}
+                className="lh-inspector-input"
+                title={colorTokens.find((token) => token.id.value === fillBindingId)?.name}
+                value={fillBindingId}
+                disabled={disabled}
+                onChange={(e) => bindPropertyToken("fill", e.currentTarget.value || null)}
+              >
+                <option value="">{t("inspector.localValue")}</option>
+                {colorTokens.map((t) => (
+                  <option key={t.id.value} value={t.id.value}>
+                    {t.name}
+                  </option>
+                ))}
+              </select>
+              {fillBindingId && (
+                <button
+                  type="button"
+                  className="lh-inspector-button lh-inspector-button--icon lh-surface-tool"
+                  title={t("inspector.detach")}
+                  disabled={disabled}
+                  onClick={() => bindPropertyToken("fill", null)}
+                >
+                  <Unlink size={14} aria-hidden="true" />
+                  <span className="lh-sr-only">{t("inspector.detach")}</span>
+                </button>
+              )}
+            </span>
+          </div>
+          {/* The color itself stands in the field above; a token that takes it from another one says from which. */}
+          {fillTokenResolution?.ok && fillTokenResolution.value.alias_trail.length > 1 && (
+            <p className="lh-inspector-hint">
+              {t("inspector.alias", { alias: fillTokenResolution.value.alias_trail.slice(1).map((id) => colorTokens.find((token) => token.id.value === id.value)?.name ?? id.value).join(" → ") })}
+            </p>
+          )}
+        </>
+      )}
+    </>
+  );
+  const statusLine = status ? (
+    <p
+      // What went well is seen in the field itself; a screen reader hears it.
+      className={status.isError ? "lh-inspector-status lh-inspector-status--error" : "lh-sr-only"}
+      role={status.isError ? "alert" : "status"}
+    >
+      {status.text}
+    </p>
+  ) : null;
+
+  // The layer has the same line at the top of every tab, so its name stays where it is.
+  const header = (
+    <div className="lh-inspector-layer">
+      <NodeKindIcon kind={pictureKind(node)} />
+      <label className="lh-sr-only" htmlFor={`${idPrefix}-name`}>{t("inspector.name")}</label>
+      <input
+        ref={nameInputRef}
+        id={`${idPrefix}-name`}
+        className="lh-inspector-input"
+        value={draftName}
+        data-idle={draftName === node.name ? "" : undefined}
+        onCompositionStart={() => {
+          nameComposingRef.current = true;
+        }}
+        onCompositionUpdate={() => {
+          nameComposingRef.current = true;
+        }}
+        onCompositionEnd={(event) => {
+          nameComposingRef.current = false;
+          const next = event.currentTarget.value;
+          setDraftName(next);
+          commitName(next);
+        }}
+        onChange={(event) => {
+          const next = event.currentTarget.value;
+          setDraftName(next);
+          if (!nameComposingRef.current && !(event.nativeEvent as InputEvent)?.isComposing) {
+            commitName(next);
+          }
+        }}
+        onKeyDown={(event) => {
+          if (isImeComposingEvent(event, nameComposingRef)) {
+            if (event.key === "Escape") event.stopPropagation();
+            return;
+          }
+          if (event.key === "Backspace" || event.key === "Delete") {
+            const target = event.currentTarget;
+            const next = graphemeDeletionForKey(
+              event.key,
+              target.value,
+              target.selectionStart,
+              target.selectionEnd,
+            );
+            if (next && next.changed) {
+              event.preventDefault();
+              setDraftName(next.value);
+              commitName(next.value);
+              pendingNameSelectionRef.current = { start: next.selectionStart, end: next.selectionEnd };
+            }
+            return;
+          }
+          if (event.key === "Enter") {
+            event.preventDefault();
+            commitName(event.currentTarget.value);
+          } else if (event.key === "Escape" && draftName !== committedName) {
+            event.preventDefault();
+            event.stopPropagation();
+            setDraftName(committedName);
+            lastCommittedNameRef.current = committedName;
+            setStatus(null);
+          }
+        }}
+        onBlur={(event) => {
+          if (!nameComposingRef.current) {
+            commitName(event.currentTarget.value);
+          }
+        }}
+        disabled={disabled}
+        aria-disabled={disabled || undefined}
+      />
+      <label className="lh-inspector-flag" title={t("inspector.locked")} data-on={node.locked || undefined}>
+        <input type="checkbox" checked={node.locked} onChange={() => setBoolean({ locked: !node.locked })} disabled={disabled} />
+        {node.locked ? <Lock size={15} aria-hidden="true" /> : <LockOpen size={15} aria-hidden="true" />}
+        <span className="lh-sr-only">{t("inspector.locked")}</span>
+      </label>
+      <label className="lh-inspector-flag" title={t("inspector.hidden")} data-on={!node.visible || undefined}>
+        <input type="checkbox" checked={!node.visible} onChange={() => setBoolean({ visible: !node.visible })} disabled={disabled} />
+        {node.visible ? <Eye size={15} aria-hidden="true" /> : <EyeOff size={15} aria-hidden="true" />}
+        <span className="lh-sr-only">{t("inspector.hidden")}</span>
+      </label>
+      <button type="button" className="lh-inspector-button lh-inspector-button--icon lh-inspector-remove" title={t("inspector.removeLayer")} disabled={disabled} onClick={remove}>
+        <Trash2 size={15} aria-hidden="true" />
+        <span className="lh-sr-only">{t("inspector.removeLayer")}</span>
+      </button>
+    </div>
+  );
+
+  if (tab === "code") return <LayerCode document={document} node={node} header={header} status={statusLine} />;
+  if (tab === "prototype") {
+    return (
+      <div className="lh-inspector" data-selection-id={node.id.value} data-selection-ids={node.id.value}>
+        {selectionLine}
+        {header}
+        <PrototypeInspector document={document} page={page} node={node} disabled={disabled} apply={apply} />
+        {statusLine}
+      </div>
+    );
+  }
+
+  // Icons of the alignment follow the axis across the layers.
+  const upright = node.layout.kind !== "column";
+  const acrossItems: IconChoiceItem<CrossAlignment>[] = [
+    { value: "start", label: t("inspector.align.start"), icon: upright ? AlignStartHorizontal : AlignStartVertical },
+    { value: "center", label: t("inspector.align.center"), icon: upright ? AlignCenterHorizontal : AlignCenterVertical },
+    { value: "end", label: t("inspector.align.end"), icon: upright ? AlignEndHorizontal : AlignEndVertical },
+  ];
+  const hasSurface = node.kind === "frame" || node.kind === "rect" || node.kind === "ellipse";
+  const hasBounds = node.min.some((value) => value > 0) || node.max.some((value) => value < NO_LIMIT);
+  // What few layers have shares one part, that says what the layer has of it.
+  const rare: Array<[boolean, MessageKey]> = [
+    [Boolean(node.surface?.blur), "surface.blur"],
+    [(node.surface?.blend?.mode ?? "normal") !== "normal" || node.surface?.blend?.isolated === true, "surface.blend"],
+    [hasBounds, "inspector.boundsGroup"],
+    [(node.layout_grids ?? []).length > 0, "inspector.gridsGroup"],
+    [Boolean(node.baseline_grid), "inspector.baselineGroup"],
+  ];
+  return (
+    <div className="lh-inspector" data-selection-id={node.id.value} data-selection-ids={node.id.value}>
+      {selectionLine}
+      {header}
+      {statusLine}
+      {ranges}
+      <ComponentSourceSection nodeId={nodeId} />
+      {isText ? (
+        <InspectorSection id="text" title={t("inspector.heading.text")} open>
+          <TextParagraphFields
+            key={`${nodeId}-paragraph`}
+            document={document}
+            pageId={pageId}
+            nodes={[node]}
+            disabled={disabled}
+            apply={apply}
+            onError={reportError}
+            sizeField={
+              <div className="lh-inspector-field" data-short="" title={t("inspector.fontSize")}>
+                <ALargeSmall size={15} aria-hidden="true" />
+                <NumberField
+                  key={`${nodeId}-text-size`}
+                  id={`${idPrefix}-text-size`}
+                  label={t("inspector.fontSize")}
+                  value={resolvedTypo?.font_size ?? committedFontSize}
+                  readOnly={resolvedTypo != null}
+                  min={1}
+                  max={MAX_COORDINATE}
+                  step={1}
+                  disabled={disabled}
+                  onCommit={commitFontSize}
+                  onInvalid={() => reportError(t("inspector.error.fontSize"))}
+                  onRevert={() => setStatus(null)}
+                />
+              </div>
+            }
+          />
+          <div className="lh-inspector-field">
+            <label className="lh-sr-only" htmlFor={`${idPrefix}-text-content`}>{t("inspector.textContent")}</label>
+            <textarea
+              ref={textareaRef}
+              id={`${idPrefix}-text-content`}
+              className="lh-inspector-textarea"
+              rows={3}
+              value={draftText}
+              placeholder={t("inspector.textPlaceholder")}
+              onCompositionStart={() => {
+                textComposingRef.current = true;
+                setTextComposing(true);
+              }}
+              onCompositionUpdate={() => {
+                textComposingRef.current = true;
+              }}
+              onCompositionEnd={(event) => {
+                textComposingRef.current = false;
+                setTextComposing(false);
+                const next = event.currentTarget.value;
+                setDraftText(next);
+                if (globalThis.document?.activeElement !== event.currentTarget) {
+                  commitTextCharacters(next);
+                }
+              }}
+              onChange={(event) => {
+                setDraftText(event.currentTarget.value);
+              }}
+              onKeyDown={(event) => {
+                if (isImeComposingEvent(event, textComposingRef)) {
+                  if (event.key === "Escape") event.stopPropagation();
+                  return;
+                }
+                if (event.key === "Backspace" || event.key === "Delete") {
+                  const target = event.currentTarget;
+                  const next = graphemeDeletionForKey(
+                    event.key,
+                    target.value,
+                    target.selectionStart,
+                    target.selectionEnd,
+                  );
+                  if (next && next.changed) {
+                    event.preventDefault();
+                    setDraftText(next.value);
+                    pendingTextSelectionRef.current = { start: next.selectionStart, end: next.selectionEnd };
+                  }
+                  return;
+                }
+                if (event.key === "Enter" && !event.shiftKey) {
+                  event.preventDefault();
+                  commitTextCharacters(event.currentTarget.value);
+                } else if (event.key === "Escape" && draftText !== committedCharacters) {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  setDraftText(committedCharacters);
+                  lastCommittedTextRef.current = committedCharacters;
+                  setStatus(null);
+                }
+              }}
+              onBlur={(event) => {
+                if (!textComposingRef.current) {
+                  commitTextCharacters(event.currentTarget.value);
+                }
+              }}
+              disabled={disabled}
+              aria-disabled={disabled || undefined}
+            />
+            {textDirty || draftText !== committedCharacters ? <div className="lh-inspector-text-actions">
+              <button
+                type="button"
+                className="lh-inspector-button"
+                disabled={disabled || textComposing || !textDirty}
+                onClick={() => commitTextCharacters(draftText)}
+              >
+                {t("inspector.applyText")}
+              </button>
+              <button
+                type="button"
+                className="lh-inspector-button"
+                disabled={disabled || textComposing || draftText === committedCharacters}
+                onClick={() => {
+                  setDraftText(committedCharacters);
+                  lastCommittedTextRef.current = committedCharacters;
+                  setStatus(null);
+                }}
+              >
+                {t("inspector.undo")}
+              </button>
+            </div> : null}
+          </div>
+          {node.text == null ? (
+            <p className="lh-inspector-hint">
+              {t("inspector.noTextHint")}
+            </p>
+          ) : null}
+          {!drawnFace(node.text, resolvedTypo) ? (
+            <div className="lh-inspector-text-actions">
+              <p className="lh-inspector-status lh-inspector-status--error" role="alert">
+                {t("inspector.unsupportedFontAlert", { fontId: committedFontId })}
+              </p>
+              <button
+                type="button"
+                className="lh-inspector-button"
+                disabled={disabled}
+                onClick={() => {
+                  const ok = apply(
+                    updateNodeCommand({
+                      document,
+                      pageId,
+                      id: nodeId,
+                      patch: { text: buildTextBody(committedCharacters, committedFontSize, PINNED_FONT_ID) },
+                    }),
+                  );
+                  if (ok) setStatus(null);
+                }}
+              >
+                {t("inspector.useFont", { font: "Inter" })}
+              </button>
+            </div>
+          ) : null}
+          {typoTokens.length > 0 && (
+            <>
+              <div className="lh-inspector-row">
+              <label htmlFor={`${idPrefix}-typo-token`}>{t("inspector.typoToken")}</label>
+              <select
+                id={`${idPrefix}-typo-token`}
+                className="lh-inspector-input"
+                value={node.token_bindings?.typography?.value ?? ""}
+                disabled={disabled}
+                onChange={(e) => bindPropertyToken("typography", e.currentTarget.value || null)}
+              >
+                <option value="">{t("inspector.customTextStyle")}</option>
+                {typoTokens.map((t) => (
+                  <option key={t.id.value} value={t.id.value}>
+                    {t.name}
+                  </option>
+                ))}
+              </select>
+              </div>
+              {resolvedTypo && (
+                <p className="lh-inspector-hint">
+                  {t("inspector.tokenStyle", {
+                    family: resolvedTypo.font_family,
+                    size: resolvedTypo.font_size,
+                    lineHeight: resolvedTypo.line_height,
+                    weight: resolvedTypo.font_weight,
+                  })}
+                </p>
+              )}
+            </>
+          )}
+        </InspectorSection>
+      ) : null}
+      {node.kind === "instance" ? (
+        <ComponentInstanceInspector
+          document={document}
+          pageId={pageId}
+          node={node}
+          disabled={disabled}
+          onCommand={onCommand}
+          onPreview={onPreview}
+          onError={reportError}
+          onInfo={reportInfo}
+        />
+      ) : null}
+      {isShapely || node.kind === "image" || node.kind === "instance" ? (
+        positionAndSize
+      ) : (
+        <>
+          <p className="lh-inspector-hint">{t("inspector.unsupportedLayer")}</p>
+          {order}
+        </>
+      )}
+      {isShapely && (node.kind === "frame" || node.kind === "group" || node.layout.kind !== "none") ? (
+        <InspectorSection
+          id="layout"
+          title={t("inspector.autoLayout")}
+          open
+        >
+          <IconChoice
+            label={t("inspector.layoutKind")}
+            value={node.layout.kind}
+            disabled={disabled}
+            onChange={setLayoutKind}
+            items={[
+              { value: "none", label: t("inspector.layout.none"), icon: SquareDashed },
+              { value: "row", label: t("inspector.layout.row"), icon: ArrowRight },
+              { value: "column", label: t("inspector.layout.column"), icon: ArrowDown },
+              { value: "wrap", label: t("inspector.layout.wrap"), icon: WrapText },
+              { value: "grid", label: t("inspector.layout.grid"), icon: LayoutGrid },
+            ]}
+          />
+          {node.layout.kind !== "none" && (
+            <>
+              {node.layout.kind === "grid" ? (
+              <IconChoice
+                label={t("inspector.align")}
+                value={node.layout.align}
+                disabled={disabled}
+                onChange={setLayoutAlign}
+                items={[...acrossItems, { value: "justify", label: t("inspector.align.justify"), icon: StretchVertical }]}
+              />
+              ) : (
+              <>
+              <IconChoice
+                label={t("inspector.distribute")}
+                value={layoutAxes(node.layout).main}
+                disabled={disabled}
+                onChange={(main) => setLayoutAxis({ main })}
+                items={[
+                  { value: "start", label: t("inspector.align.start"), icon: upright ? AlignHorizontalJustifyStart : AlignVerticalJustifyStart },
+                  { value: "center", label: t("inspector.align.center"), icon: upright ? AlignHorizontalJustifyCenter : AlignVerticalJustifyCenter },
+                  { value: "end", label: t("inspector.align.end"), icon: upright ? AlignHorizontalJustifyEnd : AlignVerticalJustifyEnd },
+                  { value: "between", label: t("inspector.distribute.between"), icon: upright ? AlignHorizontalSpaceBetween : AlignVerticalSpaceBetween },
+                ]}
+              />
+              <IconChoice
+                label={t("inspector.align")}
+                value={layoutAxes(node.layout).cross}
+                disabled={disabled}
+                onChange={(cross) => setLayoutAxis({ cross })}
+                items={acrossItems}
+              />
+              </>
+              )}
+              {node.layout.kind === "grid" && (
+              <div className="lh-inspector-row lh-inspector-row--choice lh-inspector-row--parts">
+                <span className="lh-inspector-row-label" aria-hidden="true">{t("inspector.columns")}</span>
+                <div className="lh-inspector-grid">
+              <div className="lh-inspector-field" data-short="" title={t("inspector.columns")}>
+                <Columns3 size={14} aria-hidden="true" />
+                <NumberField
+                  key={`${nodeId}-layout-columns`}
+                  id={`${idPrefix}-layout-columns`}
+                  label={t("inspector.columns")}
+                  min={1}
+                  max={MAX_GRID_COLUMNS}
+                  integer
+                  value={node.layout.columns}
+                  onCommit={(value) => setLayoutColumns(value)}
+                  onInvalid={() => reportError(t("inspector.error.columns", { max: MAX_GRID_COLUMNS }))}
+                  onRevert={() => setStatus(null)}
+                  disabled={disabled}
+                />
+              </div>
+                </div>
+              </div>
+              )}
+              <div className="lh-inspector-row lh-inspector-row--choice lh-inspector-row--parts">
+                <span className="lh-inspector-row-label" aria-hidden="true">{t("inspector.gap")}</span>
+                <div className="lh-inspector-grid">
+              <div className="lh-inspector-field" data-short="" title={t("inspector.gap")}>
+                {node.layout.kind === "column" ? <MoveVertical size={14} aria-hidden="true" /> : <MoveHorizontal size={14} aria-hidden="true" />}
+                <NumberField
+                  key={`${nodeId}-layout-gap`}
+                  id={`${idPrefix}-layout-gap`}
+                  label={t("inspector.gap")}
+                  min={0}
+                  max={MAX_COORDINATE}
+                  value={node.layout.gap}
+                  onCommit={(value) => setLayoutGap(value)}
+                  onInvalid={() => reportError(t("inspector.error.gap"))}
+                  onRevert={() => setStatus(null)}
+                  disabled={disabled}
+                />
+              </div>
+              {(node.layout.kind === "wrap" || node.layout.kind === "grid") && (
+              <div className="lh-inspector-field" data-short="" title={t("inspector.rowGap")}>
+                <MoveVertical size={14} aria-hidden="true" />
+                <NumberField
+                  key={`${nodeId}-layout-row-gap`}
+                  id={`${idPrefix}-layout-row-gap`}
+                  label={t("inspector.rowGap")}
+                  min={0}
+                  max={MAX_COORDINATE}
+                  value={node.layout.row_gap}
+                  onCommit={(value) => setLayoutRowGap(value)}
+                  onInvalid={() => reportError(t("inspector.error.rowGap"))}
+                  onRevert={() => setStatus(null)}
+                  disabled={disabled}
+                />
+              </div>
+              )}
+                </div>
+              </div>
+              <div className="lh-inspector-row lh-inspector-row--choice lh-inspector-row--parts">
+                <span className="lh-inspector-row-label" aria-hidden="true">{t("inspector.padding")}</span>
+                <div className="lh-inspector-grid">
+                {([
+                  ["top", "inspector.padTop", "↑"],
+                  ["right", "inspector.padRight", "→"],
+                  ["bottom", "inspector.padBottom", "↓"],
+                  ["left", "inspector.padLeft", "←"],
+                ] as const).map(([side, labelKey, short]) => (
+                  <div className="lh-inspector-field" data-short={short} title={t(labelKey)} key={side}>
+                    <NumberField
+                      key={`${nodeId}-pad-${side}`}
+                      id={`${idPrefix}-pad-${side}`}
+                      label={t(labelKey)}
+                      min={0}
+                      max={MAX_COORDINATE}
+                      value={(node.layout as Exclude<Layout, { kind: "none" }>).padding[side]}
+                      onCommit={(value) => setLayoutPadding(side, value)}
+                      onInvalid={() => reportError(t("inspector.error.padding"))}
+                      onRevert={() => setStatus(null)}
+                      disabled={disabled}
+                    />
+                  </div>
+                ))}
+                </div>
+              </div>
+            </>
+          )}
+          {node.layout.kind !== "none" && spacingTokens.length > 0 && (
+            <>
+              <div className="lh-inspector-row">
+              <label htmlFor={`${idPrefix}-gap-token`}>{t("inspector.gapToken")}</label>
+              <select
+                id={`${idPrefix}-gap-token`}
+                className="lh-inspector-input"
+                value={node.token_bindings?.gap?.value ?? ""}
+                disabled={disabled}
+                onChange={(e) => bindPropertyToken("gap", e.currentTarget.value || null)}
+              >
+                <option value="">{t("inspector.localGap", { gap: node.layout.gap })}</option>
+                {spacingTokens.map((t) => (
+                  <option key={t.id.value} value={t.id.value}>
+                    {t.name}
+                  </option>
+                ))}
+              </select>
+              </div>
+              <div className="lh-inspector-row">
+              <label htmlFor={`${idPrefix}-pad-token`}>{t("inspector.padToken")}</label>
+              <select
+                id={`${idPrefix}-pad-token`}
+                className="lh-inspector-input"
+                value={node.token_bindings?.padding?.value ?? ""}
+                disabled={disabled}
+                onChange={(e) => bindPropertyToken("padding", e.currentTarget.value || null)}
+              >
+                <option value="">{t("inspector.localPadding")}</option>
+                {spacingTokens.map((t) => (
+                  <option key={t.id.value} value={t.id.value}>
+                    {t.name}
+                  </option>
+                ))}
+              </select>
+              </div>
+              {resolvedLayout && resolvedLayout.kind !== "none" && (
+                <p className="lh-inspector-hint">
+                  {t("inspector.effectiveLayout", { gap: resolvedLayout.gap })}
+                  {resolvedLayout.kind === "wrap" || resolvedLayout.kind === "grid"
+                    ? t("inspector.effectiveRowGap", { rowGap: resolvedLayout.row_gap })
+                    : ""}
+                  {resolvedLayout.kind === "grid"
+                    ? t("inspector.effectiveColumns", { columns: resolvedLayout.columns })
+                    : ""}
+                  {t("inspector.effectivePadding", { top: resolvedLayout.padding.top })}
+                </p>
+              )}
+            </>
+          )}
+        </InspectorSection>
+      ) : null}
+      {isShapely ? (
+        <>
+          {layoutDiagnostics.length > 0 && (
+            <ul className="lh-inspector-diagnostics" aria-label={t("inspector.diagnosticsAria")}>
+              {layoutDiagnostics.map((diag, idx) => (
+                <li
+                  key={`${diag.code}-${idx}`}
+                  className="lh-inspector-status lh-inspector-status--error"
+                  role="status"
+                  data-diagnostic={diag.code}
+                >
+                  {layoutDiagnosticText(diag, locale)}
+                </li>
+              ))}
+            </ul>
+          )}
+          {isText ? (
+            <InspectorSection id="fills" title={t("surface.fills.heading")} open>
+              {plainFill}
+            </InspectorSection>
+          ) : null}
+          {hasSurface && (
+            <SurfaceInspector
+              document={document}
+              node={node}
+              disabled={disabled}
+              assets={assets}
+              apply={apply}
+              onError={reportError}
+              corner={cornerFields}
+              base={{ colour: resolvedPaint.kind === "solid" ? { r: resolvedPaint.r, g: resolvedPaint.g, b: resolvedPaint.b, a: resolvedPaint.a } : null, field: plainFill }}
+            />
+          )}
+        </>
+      ) : null}
+      {((node.surface?.curves?.length ?? 0) > 0 || node.surface?.network) && (
+        <VectorInspector
+          document={document}
+          node={node}
+          disabled={disabled}
+          apply={apply}
+          onError={reportError}
+        />
+      )}
+      {node.kind === "image" && (
+        <ImageAdjustInspector
+          document={document}
+          node={node}
+          disabled={disabled}
+          apply={apply}
+          onError={reportError}
+          {...(node.asset_ref && assets?.find((asset) => asset.sha256 === node.asset_ref)
+            ? { assetUrl: assets.find((asset) => asset.sha256 === node.asset_ref)!.url }
+            : {})}
+          {...(decodeAssetPixels ? { decodePixels: decodeAssetPixels } : {})}
+          {...(onReplacePicture ? { onReplace: (file: File) => onReplacePicture(node.id.value, file) } : {})}
+        />
+      )}
+      {isText && (
+        <TextCompositionInspector
+          document={document}
+          node={node}
+          disabled={disabled}
+          apply={apply}
+          diagnostics={rendererDiagnostics}
+        />
+      )}
+      <GridSpanInspector document={document} node={node} disabled={disabled} apply={apply} onInvalid={reportError} />
+      <PlacementInspector document={document} node={node} disabled={disabled} apply={apply} onInvalid={reportError} projectedNodes={projectedNodes} />
+      {isShapely ? (
+        <InspectorSection id="more" title={t("inspector.more")} open={rare.some(([on]) => on)} note={rare.flatMap(([on, name]) => (on ? [t(name)] : [])).join(", ")}>
+          {hasSurface ? <SurfaceInspector part="rare" document={document} node={node} disabled={disabled} apply={apply} onError={reportError} /> : null}
+          <InspectorSection id="bounds" title={t("inspector.boundsGroup")} open={hasBounds}>
+            <div className="lh-inspector-grid">
+              <div className="lh-inspector-field">
+                <NumberField
+                  key={`${nodeId}-min-w`}
+                  id={`${idPrefix}-min-w`}
+                  label={t("inspector.minW")}
+                  value={node.min[0]}
+                  min={0}
+                  max={MAX_COORDINATE}
+                  disabled={disabled}
+                  onCommit={(value) => setBoundValue("min", 0, value)}
+                  onInvalid={() => reportError(t("inspector.error.bounds"))}
+                  onRevert={() => setStatus(null)}
+                />
+              </div>
+              <div className="lh-inspector-field">
+                <NumberField
+                  key={`${nodeId}-max-w`}
+                  id={`${idPrefix}-max-w`}
+                  label={t("inspector.maxW")}
+                  value={node.max[0]}
+                  min={0}
+                  max={MAX_COORDINATE}
+                  disabled={disabled}
+                  onCommit={(value) => setBoundValue("max", 0, value)}
+                  onInvalid={() => reportError(t("inspector.error.bounds"))}
+                  onRevert={() => setStatus(null)}
+                />
+              </div>
+              <div className="lh-inspector-field">
+                <NumberField
+                  key={`${nodeId}-min-h`}
+                  id={`${idPrefix}-min-h`}
+                  label={t("inspector.minH")}
+                  value={node.min[1]}
+                  min={0}
+                  max={MAX_COORDINATE}
+                  disabled={disabled}
+                  onCommit={(value) => setBoundValue("min", 1, value)}
+                  onInvalid={() => reportError(t("inspector.error.bounds"))}
+                  onRevert={() => setStatus(null)}
+                />
+              </div>
+              <div className="lh-inspector-field">
+                <NumberField
+                  key={`${nodeId}-max-h`}
+                  id={`${idPrefix}-max-h`}
+                  label={t("inspector.maxH")}
+                  value={node.max[1]}
+                  min={0}
+                  max={MAX_COORDINATE}
+                  disabled={disabled}
+                  onCommit={(value) => setBoundValue("max", 1, value)}
+                  onInvalid={() => reportError(t("inspector.error.bounds"))}
+                  onRevert={() => setStatus(null)}
+                />
+              </div>
+            </div>
+          </InspectorSection>
+          {node.kind === "frame" ? (
+            <>
+              <InspectorSection
+                id="grids"
+                title={t("inspector.gridsGroup")}
+                open={(node.layout_grids ?? []).length > 0}
+                note={(node.layout_grids ?? []).length || undefined}
+              >
+                <section className="lh-inspector-grids" aria-label={t("inspector.gridsAria")}>
+                  <p className="lh-inspector-hint">{t("inspector.guidesOnly")}</p>
+                  {(node.layout_grids ?? []).map((grid, idx) => {
+                    const metrics = computeColumnGridMetrics(node.geometry.width, grid);
+                    return (
+                      <div key={grid.id.value} className="lh-inspector-grid-card" data-grid-id={grid.id.value}>
+                        <div className="lh-inspector-grid-card-head">
+                          <span>
+                            {t("inspector.gridCard", {
+                              index: idx + 1,
+                              count: grid.count,
+                              margin: grid.margin,
+                              gutter: grid.gutter,
+                            })}
+                          </span>
+                          <span>
+                            {metrics.ok
+                              ? t("inspector.gridColumnOk", { width: Math.round(metrics.columnWidth * 100) / 100 })
+                              : t("inspector.gridColumnBad", { width: Math.round(metrics.columnWidth * 100) / 100 })}
+                          </span>
+                        </div>
+                        <div className="lh-inspector-actions">
+                          <button
+                            type="button"
+                            className="lh-inspector-button"
+                            disabled={disabled}
+                            onClick={() => {
+                              const nextGrids = (node.layout_grids ?? []).map((item) =>
+                                item.id.value === grid.id.value
+                                  ? { ...item, visible: !item.visible }
+                                  : item,
+                              );
+                              apply(
+                                updateNodeCommand({
+                                  document,
+                                  pageId,
+                                  id: nodeId!,
+                                  patch: { layout_grids: nextGrids },
+                                }),
+                              );
+                            }}
+                          >
+                            {grid.visible ? t("inspector.hideGrid") : t("inspector.showGrid")}
+                          </button>
+                          <button
+                            type="button"
+                            className="lh-inspector-button lh-inspector-button--danger"
+                            aria-label={t("inspector.removeGridAria", { id: grid.id.value })}
+                            disabled={disabled}
+                            onClick={() => {
+                              const nextGrids = (node.layout_grids ?? []).filter(
+                                (item) => item.id.value !== grid.id.value,
+                              );
+                              apply(
+                                updateNodeCommand({
+                                  document,
+                                  pageId,
+                                  id: nodeId!,
+                                  patch: { layout_grids: nextGrids },
+                                }),
+                              );
+                            }}
+                          >
+                            {t("inspector.removeGrid")}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                  <div className="lh-inspector-grid">
+                    <div className="lh-inspector-field">
+                      <label htmlFor={`${idPrefix}-grid-cols`}>{t("inspector.gridCount")}</label>
+                      <LocaleNumberInput
+                        id={`${idPrefix}-grid-cols`}
+                        className="lh-inspector-input"
+                        value={gridDraft.count}
+                        onChange={(val) => setGridDraft((prev) => ({ ...prev, count: val, error: null }))}
+                        disabled={disabled}
+                      />
+                    </div>
+                    <div className="lh-inspector-field">
+                      <label htmlFor={`${idPrefix}-grid-margin`}>{t("inspector.gridMargin")}</label>
+                      <LocaleNumberInput
+                        id={`${idPrefix}-grid-margin`}
+                        className="lh-inspector-input"
+                        value={gridDraft.margin}
+                        onChange={(val) => setGridDraft((prev) => ({ ...prev, margin: val, error: null }))}
+                        disabled={disabled}
+                      />
+                    </div>
+                    <div className="lh-inspector-field">
+                      <label htmlFor={`${idPrefix}-grid-gutter`}>{t("inspector.gridGutter")}</label>
+                      <LocaleNumberInput
+                        id={`${idPrefix}-grid-gutter`}
+                        className="lh-inspector-input"
+                        value={gridDraft.gutter}
+                        onChange={(val) => setGridDraft((prev) => ({ ...prev, gutter: val, error: null }))}
+                        disabled={disabled}
+                      />
+                    </div>
+                    <div className="lh-inspector-field">
+                      <h3 className="lh-inspector-group-label lh-inspector-heading">{t("inspector.gridPreview")}</h3>
+                      <p className="lh-inspector-hint" data-testid="layout-grid-column-preview">
+                        {(() => {
+                          const count = numberDraft(gridDraft.count, locale);
+                          const margin = numberDraft(gridDraft.margin, locale);
+                          const gutter = numberDraft(gridDraft.gutter, locale);
+                          const preview = validateLayoutGridForFrame(node.geometry.width, {
+                            count,
+                            margin,
+                            gutter,
+                          });
+                          return preview.ok
+                            ? t("inspector.gridPreviewOk", { width: Math.round(preview.columnWidth * 100) / 100 })
+                            : t("inspector.gridPreviewError", { width: Math.round(preview.columnWidth * 100) / 100 });
+                        })()}
+                      </p>
+                    </div>
+                  </div>
+                  {gridDraft.error ? (
+                    <p className="lh-inspector-status lh-inspector-status--error" role="alert">
+                      {gridDraft.error}
+                    </p>
+                  ) : null}
+                  <div className="lh-inspector-actions">
+                    <button
+                      type="button"
+                      className="lh-inspector-button"
+                      disabled={disabled}
+                      onClick={() => {
+                        const count = numberDraft(gridDraft.count, locale);
+                        const margin = numberDraft(gridDraft.margin, locale);
+                        const gutter = numberDraft(gridDraft.gutter, locale);
+                        const checked = validateLayoutGridForFrame(node.geometry.width, {
+                          count,
+                          margin,
+                          gutter,
+                        });
+                        if (!checked.ok) {
+                          setGridDraft((prev) => ({ ...prev, error: checked.message }));
+                          return;
+                        }
+                        const nextGrid: FrameLayoutGrid = {
+                          id: parseId(nextLayoutGridId(node.layout_grids)),
+                          kind: "columns",
+                          count,
+                          margin,
+                          gutter,
+                          visible: true,
+                        };
+                        const ok = apply(
+                          updateNodeCommand({
+                            document,
+                            pageId,
+                            id: nodeId!,
+                            patch: { layout_grids: [...(node.layout_grids ?? []), nextGrid] },
+                          }),
+                        );
+                        if (ok) {
+                          setGridDraft((prev) => ({ ...prev, error: null }));
+                        }
+                      }}
+                    >
+                      {t("inspector.saveGrid")}
+                    </button>
+                  </div>
+                </section>
+              </InspectorSection>
+              <InspectorSection id="baseline" title={t("inspector.baselineGroup")} open={Boolean(node.baseline_grid)}>
+                <section className="lh-inspector-baseline" aria-label={t("inspector.baselineAria")}>
+                  <p className="lh-inspector-hint">{t("inspector.guidesOnly")}</p>
+                  {(() => {
+                    const parsedOffset = numberDraft(baselineDraft.offset, locale);
+                    const parsedStep = numberDraft(baselineDraft.step, locale);
+                    const draftCheck = validateBaselineGridForFrame({
+                      offset: parsedOffset,
+                      step: parsedStep,
+                    });
+                    const previewPositions = draftCheck.ok
+                      ? computeFrameBaselinePositions(node.geometry.height, {
+                          offset: parsedOffset,
+                          step: parsedStep,
+                        })
+                      : [];
+                    const activeFontStatus = evaluateBaselineFontStatus(document, {
+                      typography_token_id:
+                        baselineDraft.tokenId.length > 0
+                          ? parseId(baselineDraft.tokenId)
+                          : node.baseline_grid?.typography_token_id ?? null,
+                    });
+                    const committedFontStatus = node.baseline_grid
+                      ? evaluateBaselineFontStatus(document, node.baseline_grid)
+                      : null;
+                    const fallbackNotice = committedFontStatus?.isFallbackMeasurement
+                      ? committedFontStatus
+                      : activeFontStatus.isFallbackMeasurement
+                        ? activeFontStatus
+                        : null;
+                    return (
+                      <>
+                        <div className="lh-inspector-grid">
+                          <div className="lh-inspector-field">
+                            <label htmlFor={`${idPrefix}-baseline-offset`}>{t("inspector.baselineOffset")}</label>
+                            <LocaleNumberInput
+                              id={`${idPrefix}-baseline-offset`}
+                              className="lh-inspector-input"
+                              value={baselineDraft.offset}
+                              onChange={(val) => setBaselineDraft((prev) => ({ ...prev, offset: val, error: null }))}
+                              disabled={disabled}
+                            />
+                          </div>
+                          <div className="lh-inspector-field">
+                            <label htmlFor={`${idPrefix}-baseline-step`}>{t("inspector.baselineStep")}</label>
+                            <LocaleNumberInput
+                              id={`${idPrefix}-baseline-step`}
+                              className="lh-inspector-input"
+                              value={baselineDraft.step}
+                              onChange={(val) => setBaselineDraft((prev) => ({ ...prev, step: val, error: null }))}
+                              disabled={disabled}
+                            />
+                          </div>
+                          <div className="lh-inspector-field">
+                            <label htmlFor={`${idPrefix}-baseline-token`}>{t("inspector.baselineToken")}</label>
+                            <select
+                              id={`${idPrefix}-baseline-token`}
+                              className="lh-inspector-input"
+                              value={baselineDraft.tokenId}
+                              disabled={disabled}
+                              onChange={(event) => {
+                                const val = event.currentTarget.value;
+                                setBaselineDraft((prev) => ({ ...prev, tokenId: val, error: null }));
+                              }}
+                            >
+                              <option value="">{t("inspector.baselineNoToken")}</option>
+                              {typoTokens.map((t) => (
+                                <option key={t.id.value} value={t.id.value}>
+                                  {t.name}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                          <div className="lh-inspector-field lh-inspector-toggle">
+                            <label>
+                              <input
+                                type="checkbox"
+                                checked={baselineDraft.visible}
+                                disabled={disabled}
+                                onChange={(event) => {
+                                  const checked = event.currentTarget.checked;
+                                  setBaselineDraft((prev) => ({ ...prev, visible: checked }));
+                                }}
+                              />
+                              {t("inspector.baselineShow")}
+                            </label>
+                          </div>
+                        </div>
+                        <p className="lh-inspector-hint" data-testid="baseline-grid-preview">
+                          {previewPositions.length > 0
+                            ? t("inspector.baselineGuides", { positions: previewPositions.slice(0, 6).join(", ") })
+                            : t("inspector.baselineNoGuides")}
+                        </p>
+                        {fallbackNotice && (
+                          <p
+                            className="lh-inspector-status lh-inspector-status--error"
+                            role="alert"
+                            data-testid="baseline-fallback-indicator"
+                          >
+                            {t("inspector.baselineFallback", { reason: fallbackNotice.reason ?? "" })}
+                          </p>
+                        )}
+                        {baselineDraft.error ? (
+                          <p className="lh-inspector-status lh-inspector-status--error" role="alert">
+                            {baselineDraft.error}
+                          </p>
+                        ) : null}
+                        <div className="lh-inspector-actions">
+                          <button
+                            type="button"
+                            className="lh-inspector-button"
+                            disabled={disabled}
+                            onClick={() => {
+                              if (!draftCheck.ok) {
+                                setBaselineDraft((prev) => ({ ...prev, error: draftCheck.message }));
+                                return;
+                              }
+                              const nextBaseline: BaselineGrid = {
+                                offset: parsedOffset,
+                                step: parsedStep,
+                                visible: baselineDraft.visible,
+                                ...(baselineDraft.tokenId.length > 0
+                                  ? { typography_token_id: parseId(baselineDraft.tokenId) }
+                                  : {}),
+                              };
+                              const ok = apply(
+                                updateNodeCommand({
+                                  document,
+                                  pageId,
+                                  id: nodeId!,
+                                  patch: { baseline_grid: nextBaseline },
+                                }),
+                              );
+                              if (ok) {
+                                setBaselineDraft((prev) => ({ ...prev, error: null }));
+                              }
+                            }}
+                          >
+                            {t("inspector.applyBaseline")}
+                          </button>
+                          {node.baseline_grid && (
+                            <button
+                              type="button"
+                              className="lh-inspector-button lh-inspector-button--danger"
+                              disabled={disabled}
+                              onClick={() => {
+                                apply(
+                                  updateNodeCommand({
+                                    document,
+                                    pageId,
+                                    id: nodeId!,
+                                    patch: { baseline_grid: null },
+                                  }),
+                                );
+                              }}
+                            >
+                              {t("inspector.removeBaseline")}
+                            </button>
+                          )}
+                        </div>
+                      </>
+                    );
+                  })()}
+                </section>
+              </InspectorSection>
+            </>
+          ) : null}
+        </InspectorSection>
+      ) : null}
+      {rareRanges}
+    </div>
+  );
+};
+
+/** A host that shows the chosen range on the canvas controls the target and says when it does. */
+export interface WidthTargetProps {
+  widthRangeId?: string | null;
+  onWidthRangeChange?: (rangeId: string | null) => void;
+  rangeShown?: boolean;
+  onShowRange?: (() => void) | undefined;
+}
+
+/** The open tab stays for the next time the panel is shown (the drawer on a phone, a panel shown again). */
+let lastTab: InspectorTab = "design";
+
+/**
+ * Keeps the place in the panel for each tab, also when nothing is selected for a moment. The part that scrolls
+ * is the panel around the inspector.
+ */
+function useKeptScroll(tab: InspectorTab, selection: readonly string[]): React.RefObject<HTMLDivElement | null> {
+  const ref = React.useRef<HTMLDivElement>(null);
+  const kept = React.useRef<Partial<Record<InspectorTab, number>>>({});
+  const empty = selection.length === 0;
+  React.useLayoutEffect(() => {
+    const scroller = ref.current?.closest<HTMLElement>(".lh-design-panel-scroll, .lh-drawer-content");
+    if (!scroller || empty) return;
+    scroller.scrollTop = kept.current[tab] ?? 0;
+    const remember = () => {
+      kept.current[tab] = scroller.scrollTop;
+    };
+    scroller.addEventListener("scroll", remember, { passive: true });
+    return () => scroller.removeEventListener("scroll", remember);
+  }, [tab, empty]);
+  return ref;
+}
+
+/**
+ * The inspector with its width-range target (`layout.width-overrides.1`): while a range is chosen
+ * the fields show that range's values and layout edits are written as overrides of it.
+ */
+export const InspectorPanel: React.FC<InspectorPanelProps & WidthTargetProps> = (props) => {
+  const { t } = useI18n();
+  const { document, pageId, selection, onCommand, onPreview, projectedNodes, rangeShown, onShowRange } = props;
+  const [local, setLocal] = React.useState<string | null>(null);
+  const chosen = props.widthRangeId !== undefined ? props.widthRangeId : local;
+  const setChosen = props.onWidthRangeChange ?? setLocal;
+  // A deleted (or undone) range falls back to the base values.
+  const rangeId = document.manifest.breakpoints?.some((r) => r.id.value === chosen) ? chosen : null;
+  const shown = React.useMemo(() => documentForRange(document, rangeId), [document, rangeId]);
+  const selected =
+    selection.length === 1
+      ? (document.manifest.pages.find((p) => p.id.value === pageId)?.nodes.find((n) => n.id.value === selection[0]) ?? null)
+      : null;
+  const [tab, setTab] = React.useState<InspectorTab>(lastTab);
+  const tabsId = React.useId();
+  const tabRefs = React.useRef<Partial<Record<InspectorTab, HTMLButtonElement | null>>>({});
+  const choose = (next: InspectorTab): void => {
+    lastTab = next;
+    setTab(next);
+  };
+  const panelRef = useKeptScroll(tab, selection);
+  // A document with width ranges says first which one is edited; the list of the ranges is a setting used once.
+  const hasRanges = (document.manifest.breakpoints?.length ?? 0) > 0;
+  const [rangesOpen, setRangesOpen] = React.useState(false);
+  const ranges = (part: "target" | "manage") => (
+    <WidthRangesSection
+      part={part}
+      document={document}
+      pageId={pageId}
+      node={selected}
+      rangeId={rangeId}
+      onRangeChange={setChosen}
+      rangeShown={rangeShown ?? false}
+      onShowRange={onShowRange}
+      onCommand={onCommand}
+      projectedNodes={projectedNodes}
+      open={rangesOpen}
+      onOpenChange={setRangesOpen}
+    />
+  );
+  return (
+    <>
+      <div
+        className="lh-design-panel-tabs lh-inspector-tabs"
+        role="tablist"
+        aria-label={t("inspector.tabs.aria")}
+        onKeyDown={(event) => {
+          const at = TABS.indexOf(tab);
+          const next =
+            event.key === "ArrowRight" ? TABS[(at + 1) % TABS.length]
+            : event.key === "ArrowLeft" ? TABS[(at + TABS.length - 1) % TABS.length]
+            : event.key === "Home" ? TABS[0]
+            : event.key === "End" ? TABS[TABS.length - 1]
+            : undefined;
+          if (!next) return;
+          event.preventDefault();
+          choose(next);
+          tabRefs.current[next]?.focus();
+        }}
+      >
+        {TABS.map((item) => (
+          <button
+            key={item}
+            ref={(element) => {
+              tabRefs.current[item] = element;
+            }}
+            id={`${tabsId}-${item}`}
+            type="button"
+            role="tab"
+            aria-selected={tab === item}
+            aria-controls={`${tabsId}-panel`}
+            tabIndex={tab === item ? 0 : -1}
+            className={`lh-design-panel-tab ${tab === item ? "lh-design-panel-tab--active" : ""}`}
+            onClick={() => choose(item)}
+          >
+            {t(`inspector.tabs.${item}`)}
+          </button>
+        ))}
+      </div>
+      <div ref={panelRef} id={`${tabsId}-panel`} role="tabpanel" aria-labelledby={`${tabsId}-${tab}`} className="lh-inspector-panel">
+        {tab === "design" && hasRanges && !selected ? ranges("target") : null}
+        <InspectorBody
+          {...props}
+          tab={tab}
+          ranges={hasRanges && selected ? ranges("target") : null}
+          rareRanges={selected ? ranges("manage") : null}
+          document={shown}
+          onCommand={(batch) => onCommand(retargetBatch(document, batch, rangeId))}
+          {...(onPreview ? { onPreview: (batch) => onPreview(retargetBatch(document, batch, rangeId)) } : {})}
+        />
+        {tab === "design" && !selected ? ranges("manage") : null}
+      </div>
+    </>
+  );
+};

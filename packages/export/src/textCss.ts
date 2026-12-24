@@ -1,0 +1,66 @@
+// Text layers as CSS, following the engine's text rules (benchmarks/native/text): the glyphs take the
+// layer's paint, lines are as high as the typography token, the layer or the font's own metrics say, and break at
+// spaces, words wider than the box break anywhere, and nothing is drawn outside the box.
+import { PINNED_FONT_ID, bundledFace, drawnFace, isInter, textAlignOf, textLineHeightOf, type Node, type TypographyValue } from "@layouthero/core";
+
+/** The families the engine ships, in its fallback order, with the line height of their own metrics. */
+const FAMILIES = [
+  { family: "Inter", lineHeight: 2478 / 2048 },
+  { family: "Noto Sans Hebrew", lineHeight: 1.36 },
+  { family: "Amiri", lineHeight: 1.758 },
+] as const;
+
+const num = (value: number): string => String(Number(value.toFixed(4)));
+
+function family(font: string) {
+  const wanted = isInter(font) ? "inter" : font.trim().toLowerCase();
+  const name = bundledFace(wanted)?.family.toLowerCase() ?? wanted;
+  return FAMILIES.find((item) => item.family.toLowerCase() === name);
+}
+
+/** Font of a text layer: its typography token when it has one, otherwise the layer's own font. */
+export function textFont(node: Node, typography: TypographyValue | null): { family: string; size: number } | null {
+  if (!node.text) return null;
+  const id = typography?.font_family.trim() ? typography.font_family : node.text.font_id || PINNED_FONT_ID;
+  return { family: family(id)?.family ?? id, size: typography?.font_size ?? node.text.font_size ?? 16 };
+}
+
+/**
+ * The characters of a text layer. With a side set, the spaces before a line break and at the end are left out: the
+ * browser would place the line by them, the engine does not. They are invisible either way.
+ */
+export function textCharacters(text: NonNullable<Node["text"]>): string {
+  if (textAlignOf(text) === undefined) return text.characters;
+  return text.characters.split("\n").map((line) => line.trimEnd()).join("\n");
+}
+
+/** @param color the layer's paint; null draws nothing, as in the engine. */
+export function textCss(node: Node, typography: TypographyValue | null, color: string | null): Record<string, string> {
+  const font = textFont(node, typography);
+  const style: Record<string, string> = { color: color ?? "transparent", overflow: "hidden" };
+  if (!font) return style;
+  const composition = node.surface?.text_composition;
+  const chosen = composition?.fallback_font_id ? family(composition.fallback_font_id)?.family : undefined;
+  const families = [...new Set([font.family, ...(chosen ? [chosen] : []), ...FAMILIES.map((item) => item.family)])];
+  const ownHeight = family(font.family)?.lineHeight;
+  // The token's line height and the layer's own are in px; the font's own is a multiple of the size.
+  const px = typography?.line_height ?? textLineHeightOf(node.text);
+  const lineHeight = px !== undefined ? `${num(px)}px` : ownHeight ? num(ownHeight) : "normal";
+  Object.assign(style, {
+    fontFamily: [...families.map((name) => JSON.stringify(name)), "sans-serif"].join(", "),
+    fontSize: `${num(font.size)}px`,
+    // The weight that is drawn: the engine has the nearest one, the browser would make up the rest.
+    fontWeight: String(drawnFace(node.text, typography)?.weight ?? 400),
+    lineHeight,
+    whiteSpace: "pre-wrap",
+    overflowWrap: "anywhere",
+    textAlign: textAlignOf(node.text) ?? "start",
+  });
+  if (typography?.letter_spacing) style.letterSpacing = `${num(typography.letter_spacing)}px`;
+  if (composition?.direction === "ltr" || composition?.direction === "rtl") style.direction = composition.direction;
+  else style.unicodeBidi = "plaintext"; // the direction follows the text itself
+  if (composition?.ligatures === false) style.fontVariantLigatures = "no-common-ligatures";
+  // A <button> centres its content vertically; the engine starts at the top.
+  if (node.semantic_role === "button") Object.assign(style, { display: "flex", flexDirection: "column" });
+  return style;
+}

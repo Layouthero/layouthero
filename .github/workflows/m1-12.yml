@@ -1,0 +1,47 @@
+name: M1-12 Core workflow evidence
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+env:
+  NODE_VERSION: "22"
+  M1_12_WRITE: "1" # this job uploads the evidence folder; without it the runs write to a temp dir
+
+jobs:
+  m1-12-evidence:
+    name: M1-12 new/edit/save/reopen/undo + headless render
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm exec playwright install --with-deps chromium
+
+      - run: rustup target add wasm32-unknown-unknown
+
+      - run: cargo build --locked --release --target wasm32-unknown-unknown -p lh-adapter
+
+      - run: cargo build --locked --release -p lh-cli
+
+      - run: pnpm --filter web run build
+
+      - run: node docs/production-plan/evidence/M1-12/playwright.mjs
+
+      - run: pnpm --filter web exec vitest run --config vitest.headless.mts
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: m1-12-evidence
+          path: |
+            docs/production-plan/evidence/M1-12/*.json
+            docs/production-plan/evidence/M1-12/*.png

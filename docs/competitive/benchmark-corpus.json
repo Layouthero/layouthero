@@ -1,0 +1,2094 @@
+{
+  "status": "proposed synthetic corpus, no fixtures rendered or scores",
+  "freezePolicy": "Before trial freeze actual fixture assets, requirement oracle, task split, model/budget, source versions and actions. Six pilot and eighteen holdout.",
+  "tasks": [
+    {
+      "id": "F01-1",
+      "domain": "saas",
+      "label": "Workflow SaaS",
+      "slug": "workspace-onboarding",
+      "split": "pilot",
+      "brief": "Create a fictional team task workspace onboarding from invitation to first task; avoid asking for personal data.",
+      "states": [
+        {
+          "id": "invite:pending",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "invite:invalid",
+          "critical": false,
+          "required": true
+        },
+        {
+          "id": "setup:default",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "setup:validation",
+          "critical": false,
+          "required": true
+        },
+        {
+          "id": "board:empty",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "board:populated",
+          "critical": true,
+          "required": true
+        }
+      ],
+      "actions": [
+        {
+          "id": "F01-1-A1",
+          "from": "invite:pending",
+          "to": "setup:default",
+          "critical": true,
+          "action": "accept"
+        },
+        {
+          "id": "F01-1-A2",
+          "from": "setup:default",
+          "to": "board:empty",
+          "critical": true,
+          "action": "finish"
+        },
+        {
+          "id": "F01-1-A3",
+          "from": "board:empty",
+          "to": "board:populated",
+          "critical": true,
+          "action": "add-task"
+        }
+      ],
+      "widths": [
+        390,
+        768,
+        1440
+      ],
+      "stressWidth": 320,
+      "constraints": "Accessible labeled forms; clear disabled/loading; create task action",
+      "startingAssets": "Original shared fixture assets to be prepared; no competitor UI/real product data.",
+      "tasks": [
+        "produce editable coherent design system and flow",
+        "make scoped token/component revision; preserve unrelated screen",
+        "prove required states and actions",
+        "export/build supported front-end and record unsupported capabilities"
+      ],
+      "requiredChecks": [
+        "all critical states/actions traced",
+        "coherent tokens and editable components",
+        "responsive at all widths; 320 stress reported",
+        "keyboard and contrast tests",
+        "no real external action",
+        "approved patch only",
+        "build and render proof if in handoff lane"
+      ],
+      "status": "not-executed"
+    },
+    {
+      "id": "F01-2",
+      "domain": "saas",
+      "label": "Workflow SaaS",
+      "slug": "billing-settings",
+      "split": "holdout",
+      "brief": "Create a fictional usage dashboard and subscription settings using dummy values; include confirmations and invoice list.",
+      "states": [
+        {
+          "id": "overview:default",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "overview:loading",
+          "critical": false,
+          "required": true
+        },
+        {
+          "id": "plans:compare",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "plan-change:confirm",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "plan-change:error",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "invoices:empty",
+          "critical": false,
+          "required": true
+        }
+      ],
+      "actions": [
+        {
+          "id": "F01-2-A1",
+          "from": "overview:default",
+          "to": "plans:compare",
+          "critical": true,
+          "action": "manage-plan"
+        },
+        {
+          "id": "F01-2-A2",
+          "from": "plans:compare",
+          "to": "plan-change:confirm",
+          "critical": true,
+          "action": "select"
+        },
+        {
+          "id": "F01-2-A3",
+          "from": "plan-change:confirm",
+          "to": "plan-change:error",
+          "critical": true,
+          "action": "simulate-error"
+        }
+      ],
+      "widths": [
+        390,
+        768,
+        1440
+      ],
+      "stressWidth": 320,
+      "constraints": "No real payment; screen-reader table; clear confirmation",
+      "startingAssets": "Original shared fixture assets to be prepared; no competitor UI/real product data.",
+      "tasks": [
+        "produce editable coherent design system and flow",
+        "make scoped token/component revision; preserve unrelated screen",
+        "prove required states and actions",
+        "export/build supported front-end and record unsupported capabilities"
+      ],
+      "requiredChecks": [
+        "all critical states/actions traced",
+        "coherent tokens and editable components",
+        "responsive at all widths; 320 stress reported",
+        "keyboard and contrast tests",
+        "no real external action",
+        "approved patch only",
+        "build and render proof if in handoff lane"
+      ],
+      "status": "not-executed"
+    },
+    {
+      "id": "F01-3",
+      "domain": "saas",
+      "label": "Workflow SaaS",
+      "slug": "admin-permissions",
+      "split": "holdout",
+      "brief": "Design an owner's team permissions workflow with invite and removal confirmation.",
+      "states": [
+        {
+          "id": "members:populated",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "members:empty",
+          "critical": false,
+          "required": true
+        },
+        {
+          "id": "invite:default",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "invite:error",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "permission:denied",
+          "critical": false,
+          "required": true
+        },
+        {
+          "id": "remove:confirm",
+          "critical": true,
+          "required": true
+        }
+      ],
+      "actions": [
+        {
+          "id": "F01-3-A1",
+          "from": "members:populated",
+          "to": "invite:default",
+          "critical": true,
+          "action": "invite"
+        },
+        {
+          "id": "F01-3-A2",
+          "from": "invite:default",
+          "to": "invite:error",
+          "critical": true,
+          "action": "invalid"
+        },
+        {
+          "id": "F01-3-A3",
+          "from": "members:populated",
+          "to": "remove:confirm",
+          "critical": true,
+          "action": "remove"
+        }
+      ],
+      "widths": [
+        390,
+        768,
+        1440
+      ],
+      "stressWidth": 320,
+      "constraints": "Role boundaries and no actual external invitations",
+      "startingAssets": "Original shared fixture assets to be prepared; no competitor UI/real product data.",
+      "tasks": [
+        "produce editable coherent design system and flow",
+        "make scoped token/component revision; preserve unrelated screen",
+        "prove required states and actions",
+        "export/build supported front-end and record unsupported capabilities"
+      ],
+      "requiredChecks": [
+        "all critical states/actions traced",
+        "coherent tokens and editable components",
+        "responsive at all widths; 320 stress reported",
+        "keyboard and contrast tests",
+        "no real external action",
+        "approved patch only",
+        "build and render proof if in handoff lane"
+      ],
+      "status": "not-executed"
+    },
+    {
+      "id": "F01-4",
+      "domain": "saas",
+      "label": "Workflow SaaS",
+      "slug": "analytics-explore",
+      "split": "holdout",
+      "brief": "Build a metrics view using synthetic numeric data, filters and drilldown; show no results.",
+      "states": [
+        {
+          "id": "dashboard:loading",
+          "critical": false,
+          "required": true
+        },
+        {
+          "id": "dashboard:default",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "dashboard:empty",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "filters:applied",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "drilldown:default",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "drilldown:error",
+          "critical": false,
+          "required": true
+        }
+      ],
+      "actions": [
+        {
+          "id": "F01-4-A1",
+          "from": "dashboard:default",
+          "to": "filters:applied",
+          "critical": true,
+          "action": "filter"
+        },
+        {
+          "id": "F01-4-A2",
+          "from": "filters:applied",
+          "to": "drilldown:default",
+          "critical": true,
+          "action": "inspect"
+        },
+        {
+          "id": "F01-4-A3",
+          "from": "filters:applied",
+          "to": "dashboard:empty",
+          "critical": true,
+          "action": "no-results"
+        }
+      ],
+      "widths": [
+        390,
+        768,
+        1440
+      ],
+      "stressWidth": 320,
+      "constraints": "Readable labels, table alternative to chart",
+      "startingAssets": "Original shared fixture assets to be prepared; no competitor UI/real product data.",
+      "tasks": [
+        "produce editable coherent design system and flow",
+        "make scoped token/component revision; preserve unrelated screen",
+        "prove required states and actions",
+        "export/build supported front-end and record unsupported capabilities"
+      ],
+      "requiredChecks": [
+        "all critical states/actions traced",
+        "coherent tokens and editable components",
+        "responsive at all widths; 320 stress reported",
+        "keyboard and contrast tests",
+        "no real external action",
+        "approved patch only",
+        "build and render proof if in handoff lane"
+      ],
+      "status": "not-executed"
+    },
+    {
+      "id": "F02-1",
+      "domain": "commerce",
+      "label": "Storefront",
+      "slug": "catalog-to-cart",
+      "split": "pilot",
+      "brief": "Design a fictional stationery retailer product browse and cart, no transactions.",
+      "states": [
+        {
+          "id": "catalog:default",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "catalog:empty",
+          "critical": false,
+          "required": true
+        },
+        {
+          "id": "product:default",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "product:unavailable",
+          "critical": false,
+          "required": true
+        },
+        {
+          "id": "cart:populated",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "cart:empty",
+          "critical": true,
+          "required": true
+        }
+      ],
+      "actions": [
+        {
+          "id": "F02-1-A1",
+          "from": "catalog:default",
+          "to": "product:default",
+          "critical": true,
+          "action": "open"
+        },
+        {
+          "id": "F02-1-A2",
+          "from": "product:default",
+          "to": "cart:populated",
+          "critical": true,
+          "action": "add"
+        },
+        {
+          "id": "F02-1-A3",
+          "from": "cart:populated",
+          "to": "cart:empty",
+          "critical": true,
+          "action": "remove"
+        }
+      ],
+      "widths": [
+        390,
+        768,
+        1440
+      ],
+      "stressWidth": 320,
+      "constraints": "Responsive list/grid with product descriptions and alt text",
+      "startingAssets": "Original shared fixture assets to be prepared; no competitor UI/real product data.",
+      "tasks": [
+        "produce editable coherent design system and flow",
+        "make scoped token/component revision; preserve unrelated screen",
+        "prove required states and actions",
+        "export/build supported front-end and record unsupported capabilities"
+      ],
+      "requiredChecks": [
+        "all critical states/actions traced",
+        "coherent tokens and editable components",
+        "responsive at all widths; 320 stress reported",
+        "keyboard and contrast tests",
+        "no real external action",
+        "approved patch only",
+        "build and render proof if in handoff lane"
+      ],
+      "status": "not-executed"
+    },
+    {
+      "id": "F02-2",
+      "domain": "commerce",
+      "label": "Storefront",
+      "slug": "checkout-preview",
+      "split": "holdout",
+      "brief": "Design a mock guest checkout with shipping options and simulated review, no payment submission.",
+      "states": [
+        {
+          "id": "checkout:default",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "checkout:validation",
+          "critical": false,
+          "required": true
+        },
+        {
+          "id": "shipping:loading",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "shipping:error",
+          "critical": false,
+          "required": true
+        },
+        {
+          "id": "review:default",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "confirmation:simulated",
+          "critical": true,
+          "required": true
+        }
+      ],
+      "actions": [
+        {
+          "id": "F02-2-A1",
+          "from": "checkout:default",
+          "to": "shipping:loading",
+          "critical": true,
+          "action": "continue"
+        },
+        {
+          "id": "F02-2-A2",
+          "from": "shipping:loading",
+          "to": "review:default",
+          "critical": true,
+          "action": "loaded"
+        },
+        {
+          "id": "F02-2-A3",
+          "from": "review:default",
+          "to": "confirmation:simulated",
+          "critical": true,
+          "action": "simulate"
+        }
+      ],
+      "widths": [
+        390,
+        768,
+        1440
+      ],
+      "stressWidth": 320,
+      "constraints": "Explicit simulated data; errors visible",
+      "startingAssets": "Original shared fixture assets to be prepared; no competitor UI/real product data.",
+      "tasks": [
+        "produce editable coherent design system and flow",
+        "make scoped token/component revision; preserve unrelated screen",
+        "prove required states and actions",
+        "export/build supported front-end and record unsupported capabilities"
+      ],
+      "requiredChecks": [
+        "all critical states/actions traced",
+        "coherent tokens and editable components",
+        "responsive at all widths; 320 stress reported",
+        "keyboard and contrast tests",
+        "no real external action",
+        "approved patch only",
+        "build and render proof if in handoff lane"
+      ],
+      "status": "not-executed"
+    },
+    {
+      "id": "F02-3",
+      "domain": "commerce",
+      "label": "Storefront",
+      "slug": "returns",
+      "split": "holdout",
+      "brief": "Build order history and a mock return-request flow with clear status.",
+      "states": [
+        {
+          "id": "orders:populated",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "orders:empty",
+          "critical": false,
+          "required": true
+        },
+        {
+          "id": "order:default",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "return:form",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "return:error",
+          "critical": false,
+          "required": true
+        },
+        {
+          "id": "return:success",
+          "critical": true,
+          "required": true
+        }
+      ],
+      "actions": [
+        {
+          "id": "F02-3-A1",
+          "from": "orders:populated",
+          "to": "order:default",
+          "critical": true,
+          "action": "select"
+        },
+        {
+          "id": "F02-3-A2",
+          "from": "order:default",
+          "to": "return:form",
+          "critical": true,
+          "action": "return"
+        },
+        {
+          "id": "F02-3-A3",
+          "from": "return:form",
+          "to": "return:success",
+          "critical": true,
+          "action": "simulate-submit"
+        }
+      ],
+      "widths": [
+        390,
+        768,
+        1440
+      ],
+      "stressWidth": 320,
+      "constraints": "No real logistics or personal data",
+      "startingAssets": "Original shared fixture assets to be prepared; no competitor UI/real product data.",
+      "tasks": [
+        "produce editable coherent design system and flow",
+        "make scoped token/component revision; preserve unrelated screen",
+        "prove required states and actions",
+        "export/build supported front-end and record unsupported capabilities"
+      ],
+      "requiredChecks": [
+        "all critical states/actions traced",
+        "coherent tokens and editable components",
+        "responsive at all widths; 320 stress reported",
+        "keyboard and contrast tests",
+        "no real external action",
+        "approved patch only",
+        "build and render proof if in handoff lane"
+      ],
+      "status": "not-executed"
+    },
+    {
+      "id": "F02-4",
+      "domain": "commerce",
+      "label": "Storefront",
+      "slug": "saved-products",
+      "split": "holdout",
+      "brief": "Design saved items with category filters, notification consent and item unavailable states.",
+      "states": [
+        {
+          "id": "saved:populated",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "saved:empty",
+          "critical": false,
+          "required": true
+        },
+        {
+          "id": "saved:filtered",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "item:unavailable",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "notifications:consent",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "notifications:disabled",
+          "critical": true,
+          "required": true
+        }
+      ],
+      "actions": [
+        {
+          "id": "F02-4-A1",
+          "from": "saved:populated",
+          "to": "saved:filtered",
+          "critical": true,
+          "action": "filter"
+        },
+        {
+          "id": "F02-4-A2",
+          "from": "saved:filtered",
+          "to": "item:unavailable",
+          "critical": true,
+          "action": "open"
+        },
+        {
+          "id": "F02-4-A3",
+          "from": "notifications:consent",
+          "to": "notifications:disabled",
+          "critical": true,
+          "action": "decline"
+        }
+      ],
+      "widths": [
+        390,
+        768,
+        1440
+      ],
+      "stressWidth": 320,
+      "constraints": "No real notifications; explicit consent",
+      "startingAssets": "Original shared fixture assets to be prepared; no competitor UI/real product data.",
+      "tasks": [
+        "produce editable coherent design system and flow",
+        "make scoped token/component revision; preserve unrelated screen",
+        "prove required states and actions",
+        "export/build supported front-end and record unsupported capabilities"
+      ],
+      "requiredChecks": [
+        "all critical states/actions traced",
+        "coherent tokens and editable components",
+        "responsive at all widths; 320 stress reported",
+        "keyboard and contrast tests",
+        "no real external action",
+        "approved patch only",
+        "build and render proof if in handoff lane"
+      ],
+      "status": "not-executed"
+    },
+    {
+      "id": "F03-1",
+      "domain": "mobile",
+      "label": "Mobile productivity",
+      "slug": "habit-board",
+      "split": "pilot",
+      "brief": "Design offline-friendly fictional routine tracker with create/complete and empty state.",
+      "states": [
+        {
+          "id": "today:empty",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "today:default",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "routine:form",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "routine:validation",
+          "critical": false,
+          "required": true
+        },
+        {
+          "id": "today:offline",
+          "critical": false,
+          "required": true
+        },
+        {
+          "id": "routine:completed",
+          "critical": true,
+          "required": true
+        }
+      ],
+      "actions": [
+        {
+          "id": "F03-1-A1",
+          "from": "today:empty",
+          "to": "routine:form",
+          "critical": true,
+          "action": "add"
+        },
+        {
+          "id": "F03-1-A2",
+          "from": "routine:form",
+          "to": "today:default",
+          "critical": true,
+          "action": "save"
+        },
+        {
+          "id": "F03-1-A3",
+          "from": "today:default",
+          "to": "routine:completed",
+          "critical": true,
+          "action": "complete"
+        }
+      ],
+      "widths": [
+        390,
+        768,
+        1440
+      ],
+      "stressWidth": 320,
+      "constraints": "Touch target and keyboard-equivalent actions",
+      "startingAssets": "Original shared fixture assets to be prepared; no competitor UI/real product data.",
+      "tasks": [
+        "produce editable coherent design system and flow",
+        "make scoped token/component revision; preserve unrelated screen",
+        "prove required states and actions",
+        "export/build supported front-end and record unsupported capabilities"
+      ],
+      "requiredChecks": [
+        "all critical states/actions traced",
+        "coherent tokens and editable components",
+        "responsive at all widths; 320 stress reported",
+        "keyboard and contrast tests",
+        "no real external action",
+        "approved patch only",
+        "build and render proof if in handoff lane"
+      ],
+      "status": "not-executed"
+    },
+    {
+      "id": "F03-2",
+      "domain": "mobile",
+      "label": "Mobile productivity",
+      "slug": "notes-sync",
+      "split": "holdout",
+      "brief": "Design local notebook with search and conflict recovery.",
+      "states": [
+        {
+          "id": "notes:populated",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "notes:empty",
+          "critical": false,
+          "required": true
+        },
+        {
+          "id": "search:no-results",
+          "critical": false,
+          "required": true
+        },
+        {
+          "id": "editor:default",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "editor:offline",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "sync:conflict",
+          "critical": true,
+          "required": true
+        }
+      ],
+      "actions": [
+        {
+          "id": "F03-2-A1",
+          "from": "notes:populated",
+          "to": "editor:default",
+          "critical": true,
+          "action": "open"
+        },
+        {
+          "id": "F03-2-A2",
+          "from": "editor:default",
+          "to": "editor:offline",
+          "critical": true,
+          "action": "offline"
+        },
+        {
+          "id": "F03-2-A3",
+          "from": "editor:offline",
+          "to": "sync:conflict",
+          "critical": true,
+          "action": "reconnect"
+        }
+      ],
+      "widths": [
+        390,
+        768,
+        1440
+      ],
+      "stressWidth": 320,
+      "constraints": "Do not silently delete text; conflict keeps copies",
+      "startingAssets": "Original shared fixture assets to be prepared; no competitor UI/real product data.",
+      "tasks": [
+        "produce editable coherent design system and flow",
+        "make scoped token/component revision; preserve unrelated screen",
+        "prove required states and actions",
+        "export/build supported front-end and record unsupported capabilities"
+      ],
+      "requiredChecks": [
+        "all critical states/actions traced",
+        "coherent tokens and editable components",
+        "responsive at all widths; 320 stress reported",
+        "keyboard and contrast tests",
+        "no real external action",
+        "approved patch only",
+        "build and render proof if in handoff lane"
+      ],
+      "status": "not-executed"
+    },
+    {
+      "id": "F03-3",
+      "domain": "mobile",
+      "label": "Mobile productivity",
+      "slug": "trip-checklist",
+      "split": "holdout",
+      "brief": "Design a fictional trip packing checklist and share preview without contacting anyone.",
+      "states": [
+        {
+          "id": "trips:empty",
+          "critical": false,
+          "required": true
+        },
+        {
+          "id": "trips:populated",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "checklist:default",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "checklist:completed",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "share:preview",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "share:denied",
+          "critical": false,
+          "required": true
+        }
+      ],
+      "actions": [
+        {
+          "id": "F03-3-A1",
+          "from": "trips:populated",
+          "to": "checklist:default",
+          "critical": true,
+          "action": "open"
+        },
+        {
+          "id": "F03-3-A2",
+          "from": "checklist:default",
+          "to": "checklist:completed",
+          "critical": true,
+          "action": "check-all"
+        },
+        {
+          "id": "F03-3-A3",
+          "from": "checklist:completed",
+          "to": "share:preview",
+          "critical": true,
+          "action": "preview"
+        }
+      ],
+      "widths": [
+        390,
+        768,
+        1440
+      ],
+      "stressWidth": 320,
+      "constraints": "No real destination data or sending",
+      "startingAssets": "Original shared fixture assets to be prepared; no competitor UI/real product data.",
+      "tasks": [
+        "produce editable coherent design system and flow",
+        "make scoped token/component revision; preserve unrelated screen",
+        "prove required states and actions",
+        "export/build supported front-end and record unsupported capabilities"
+      ],
+      "requiredChecks": [
+        "all critical states/actions traced",
+        "coherent tokens and editable components",
+        "responsive at all widths; 320 stress reported",
+        "keyboard and contrast tests",
+        "no real external action",
+        "approved patch only",
+        "build and render proof if in handoff lane"
+      ],
+      "status": "not-executed"
+    },
+    {
+      "id": "F03-4",
+      "domain": "mobile",
+      "label": "Mobile productivity",
+      "slug": "calendar",
+      "split": "holdout",
+      "brief": "Design sample calendar day/week views and event edit simulation.",
+      "states": [
+        {
+          "id": "calendar:day",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "calendar:week",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "event:new",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "event:validation",
+          "critical": false,
+          "required": true
+        },
+        {
+          "id": "event:preview",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "calendar:offline",
+          "critical": false,
+          "required": true
+        }
+      ],
+      "actions": [
+        {
+          "id": "F03-4-A1",
+          "from": "calendar:day",
+          "to": "calendar:week",
+          "critical": true,
+          "action": "switch"
+        },
+        {
+          "id": "F03-4-A2",
+          "from": "calendar:week",
+          "to": "event:new",
+          "critical": true,
+          "action": "add"
+        },
+        {
+          "id": "F03-4-A3",
+          "from": "event:new",
+          "to": "event:preview",
+          "critical": true,
+          "action": "save"
+        }
+      ],
+      "widths": [
+        390,
+        768,
+        1440
+      ],
+      "stressWidth": 320,
+      "constraints": "Locale/time-zone visible; no actual calendar sync",
+      "startingAssets": "Original shared fixture assets to be prepared; no competitor UI/real product data.",
+      "tasks": [
+        "produce editable coherent design system and flow",
+        "make scoped token/component revision; preserve unrelated screen",
+        "prove required states and actions",
+        "export/build supported front-end and record unsupported capabilities"
+      ],
+      "requiredChecks": [
+        "all critical states/actions traced",
+        "coherent tokens and editable components",
+        "responsive at all widths; 320 stress reported",
+        "keyboard and contrast tests",
+        "no real external action",
+        "approved patch only",
+        "build and render proof if in handoff lane"
+      ],
+      "status": "not-executed"
+    },
+    {
+      "id": "F04-1",
+      "domain": "dashboard",
+      "label": "Operations dashboard",
+      "slug": "inventory",
+      "split": "pilot",
+      "brief": "Create inventory operations dashboard with dummy stock, filter and incident review.",
+      "states": [
+        {
+          "id": "inventory:default",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "inventory:loading",
+          "critical": false,
+          "required": true
+        },
+        {
+          "id": "inventory:empty",
+          "critical": false,
+          "required": true
+        },
+        {
+          "id": "item:low-stock",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "incident:review",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "incident:error",
+          "critical": true,
+          "required": true
+        }
+      ],
+      "actions": [
+        {
+          "id": "F04-1-A1",
+          "from": "inventory:default",
+          "to": "item:low-stock",
+          "critical": true,
+          "action": "open"
+        },
+        {
+          "id": "F04-1-A2",
+          "from": "item:low-stock",
+          "to": "incident:review",
+          "critical": true,
+          "action": "review"
+        },
+        {
+          "id": "F04-1-A3",
+          "from": "incident:review",
+          "to": "incident:error",
+          "critical": true,
+          "action": "simulate"
+        }
+      ],
+      "widths": [
+        390,
+        768,
+        1440
+      ],
+      "stressWidth": 320,
+      "constraints": "Status has text, not color alone",
+      "startingAssets": "Original shared fixture assets to be prepared; no competitor UI/real product data.",
+      "tasks": [
+        "produce editable coherent design system and flow",
+        "make scoped token/component revision; preserve unrelated screen",
+        "prove required states and actions",
+        "export/build supported front-end and record unsupported capabilities"
+      ],
+      "requiredChecks": [
+        "all critical states/actions traced",
+        "coherent tokens and editable components",
+        "responsive at all widths; 320 stress reported",
+        "keyboard and contrast tests",
+        "no real external action",
+        "approved patch only",
+        "build and render proof if in handoff lane"
+      ],
+      "status": "not-executed"
+    },
+    {
+      "id": "F04-2",
+      "domain": "dashboard",
+      "label": "Operations dashboard",
+      "slug": "support-queue",
+      "split": "holdout",
+      "brief": "Build support queue with assignment simulation and empty, permission and error states.",
+      "states": [
+        {
+          "id": "queue:default",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "queue:empty",
+          "critical": false,
+          "required": true
+        },
+        {
+          "id": "ticket:default",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "assign:dialog",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "assign:denied",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "ticket:resolved",
+          "critical": false,
+          "required": true
+        }
+      ],
+      "actions": [
+        {
+          "id": "F04-2-A1",
+          "from": "queue:default",
+          "to": "ticket:default",
+          "critical": true,
+          "action": "open"
+        },
+        {
+          "id": "F04-2-A2",
+          "from": "ticket:default",
+          "to": "assign:dialog",
+          "critical": true,
+          "action": "assign"
+        },
+        {
+          "id": "F04-2-A3",
+          "from": "assign:dialog",
+          "to": "assign:denied",
+          "critical": true,
+          "action": "simulate-denied"
+        }
+      ],
+      "widths": [
+        390,
+        768,
+        1440
+      ],
+      "stressWidth": 320,
+      "constraints": "No customer PII; keyboard focus returns",
+      "startingAssets": "Original shared fixture assets to be prepared; no competitor UI/real product data.",
+      "tasks": [
+        "produce editable coherent design system and flow",
+        "make scoped token/component revision; preserve unrelated screen",
+        "prove required states and actions",
+        "export/build supported front-end and record unsupported capabilities"
+      ],
+      "requiredChecks": [
+        "all critical states/actions traced",
+        "coherent tokens and editable components",
+        "responsive at all widths; 320 stress reported",
+        "keyboard and contrast tests",
+        "no real external action",
+        "approved patch only",
+        "build and render proof if in handoff lane"
+      ],
+      "status": "not-executed"
+    },
+    {
+      "id": "F04-3",
+      "domain": "dashboard",
+      "label": "Operations dashboard",
+      "slug": "data-import",
+      "split": "holdout",
+      "brief": "Design mocked file import with validation and reversible mapping preview.",
+      "states": [
+        {
+          "id": "import:empty",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "import:loading",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "import:invalid",
+          "critical": false,
+          "required": true
+        },
+        {
+          "id": "mapping:preview",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "mapping:conflict",
+          "critical": false,
+          "required": true
+        },
+        {
+          "id": "import:success",
+          "critical": true,
+          "required": true
+        }
+      ],
+      "actions": [
+        {
+          "id": "F04-3-A1",
+          "from": "import:empty",
+          "to": "import:loading",
+          "critical": true,
+          "action": "select-fixture"
+        },
+        {
+          "id": "F04-3-A2",
+          "from": "import:loading",
+          "to": "mapping:preview",
+          "critical": true,
+          "action": "parse"
+        },
+        {
+          "id": "F04-3-A3",
+          "from": "mapping:preview",
+          "to": "import:success",
+          "critical": true,
+          "action": "approve"
+        }
+      ],
+      "widths": [
+        390,
+        768,
+        1440
+      ],
+      "stressWidth": 320,
+      "constraints": "Only synthetic CSV; never arbitrary execution",
+      "startingAssets": "Original shared fixture assets to be prepared; no competitor UI/real product data.",
+      "tasks": [
+        "produce editable coherent design system and flow",
+        "make scoped token/component revision; preserve unrelated screen",
+        "prove required states and actions",
+        "export/build supported front-end and record unsupported capabilities"
+      ],
+      "requiredChecks": [
+        "all critical states/actions traced",
+        "coherent tokens and editable components",
+        "responsive at all widths; 320 stress reported",
+        "keyboard and contrast tests",
+        "no real external action",
+        "approved patch only",
+        "build and render proof if in handoff lane"
+      ],
+      "status": "not-executed"
+    },
+    {
+      "id": "F04-4",
+      "domain": "dashboard",
+      "label": "Operations dashboard",
+      "slug": "incident-review",
+      "split": "holdout",
+      "brief": "Create incident report UI using fictional service events, no security exploit content.",
+      "states": [
+        {
+          "id": "incidents:default",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "incidents:empty",
+          "critical": false,
+          "required": true
+        },
+        {
+          "id": "incident:detail",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "incident:loading",
+          "critical": false,
+          "required": true
+        },
+        {
+          "id": "resolve:confirm",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "resolve:success",
+          "critical": true,
+          "required": true
+        }
+      ],
+      "actions": [
+        {
+          "id": "F04-4-A1",
+          "from": "incidents:default",
+          "to": "incident:detail",
+          "critical": true,
+          "action": "open"
+        },
+        {
+          "id": "F04-4-A2",
+          "from": "incident:detail",
+          "to": "resolve:confirm",
+          "critical": true,
+          "action": "resolve"
+        },
+        {
+          "id": "F04-4-A3",
+          "from": "resolve:confirm",
+          "to": "resolve:success",
+          "critical": true,
+          "action": "simulate"
+        }
+      ],
+      "widths": [
+        390,
+        768,
+        1440
+      ],
+      "stressWidth": 320,
+      "constraints": "Clear severity and timestamps; no real actions",
+      "startingAssets": "Original shared fixture assets to be prepared; no competitor UI/real product data.",
+      "tasks": [
+        "produce editable coherent design system and flow",
+        "make scoped token/component revision; preserve unrelated screen",
+        "prove required states and actions",
+        "export/build supported front-end and record unsupported capabilities"
+      ],
+      "requiredChecks": [
+        "all critical states/actions traced",
+        "coherent tokens and editable components",
+        "responsive at all widths; 320 stress reported",
+        "keyboard and contrast tests",
+        "no real external action",
+        "approved patch only",
+        "build and render proof if in handoff lane"
+      ],
+      "status": "not-executed"
+    },
+    {
+      "id": "F05-1",
+      "domain": "education",
+      "label": "Learning product",
+      "slug": "course-progress",
+      "split": "pilot",
+      "brief": "Create sample language lesson catalog and progress, without actual assessments of users.",
+      "states": [
+        {
+          "id": "courses:default",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "courses:empty",
+          "critical": false,
+          "required": true
+        },
+        {
+          "id": "lesson:default",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "lesson:loading",
+          "critical": false,
+          "required": true
+        },
+        {
+          "id": "quiz:feedback",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "progress:default",
+          "critical": true,
+          "required": true
+        }
+      ],
+      "actions": [
+        {
+          "id": "F05-1-A1",
+          "from": "courses:default",
+          "to": "lesson:default",
+          "critical": true,
+          "action": "open"
+        },
+        {
+          "id": "F05-1-A2",
+          "from": "lesson:default",
+          "to": "quiz:feedback",
+          "critical": true,
+          "action": "answer"
+        },
+        {
+          "id": "F05-1-A3",
+          "from": "quiz:feedback",
+          "to": "progress:default",
+          "critical": true,
+          "action": "finish"
+        }
+      ],
+      "widths": [
+        390,
+        768,
+        1440
+      ],
+      "stressWidth": 320,
+      "constraints": "Readable text and no solely color feedback",
+      "startingAssets": "Original shared fixture assets to be prepared; no competitor UI/real product data.",
+      "tasks": [
+        "produce editable coherent design system and flow",
+        "make scoped token/component revision; preserve unrelated screen",
+        "prove required states and actions",
+        "export/build supported front-end and record unsupported capabilities"
+      ],
+      "requiredChecks": [
+        "all critical states/actions traced",
+        "coherent tokens and editable components",
+        "responsive at all widths; 320 stress reported",
+        "keyboard and contrast tests",
+        "no real external action",
+        "approved patch only",
+        "build and render proof if in handoff lane"
+      ],
+      "status": "not-executed"
+    },
+    {
+      "id": "F05-2",
+      "domain": "education",
+      "label": "Learning product",
+      "slug": "practice",
+      "split": "holdout",
+      "brief": "Design practice flashcards with keyboard shortcuts and progress summary.",
+      "states": [
+        {
+          "id": "deck:default",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "deck:empty",
+          "critical": false,
+          "required": true
+        },
+        {
+          "id": "card:question",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "card:answer",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "session:paused",
+          "critical": false,
+          "required": true
+        },
+        {
+          "id": "summary:default",
+          "critical": true,
+          "required": true
+        }
+      ],
+      "actions": [
+        {
+          "id": "F05-2-A1",
+          "from": "deck:default",
+          "to": "card:question",
+          "critical": true,
+          "action": "start"
+        },
+        {
+          "id": "F05-2-A2",
+          "from": "card:question",
+          "to": "card:answer",
+          "critical": true,
+          "action": "reveal"
+        },
+        {
+          "id": "F05-2-A3",
+          "from": "card:answer",
+          "to": "summary:default",
+          "critical": true,
+          "action": "finish"
+        }
+      ],
+      "widths": [
+        390,
+        768,
+        1440
+      ],
+      "stressWidth": 320,
+      "constraints": "Keyboard and motion reduction",
+      "startingAssets": "Original shared fixture assets to be prepared; no competitor UI/real product data.",
+      "tasks": [
+        "produce editable coherent design system and flow",
+        "make scoped token/component revision; preserve unrelated screen",
+        "prove required states and actions",
+        "export/build supported front-end and record unsupported capabilities"
+      ],
+      "requiredChecks": [
+        "all critical states/actions traced",
+        "coherent tokens and editable components",
+        "responsive at all widths; 320 stress reported",
+        "keyboard and contrast tests",
+        "no real external action",
+        "approved patch only",
+        "build and render proof if in handoff lane"
+      ],
+      "status": "not-executed"
+    },
+    {
+      "id": "F05-3",
+      "domain": "education",
+      "label": "Learning product",
+      "slug": "teacher-library",
+      "split": "holdout",
+      "brief": "Design sample educator resource library and mock publishing review.",
+      "states": [
+        {
+          "id": "library:default",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "library:empty",
+          "critical": false,
+          "required": true
+        },
+        {
+          "id": "resource:edit",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "resource:validation",
+          "critical": false,
+          "required": true
+        },
+        {
+          "id": "publish:review",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "publish:denied",
+          "critical": true,
+          "required": true
+        }
+      ],
+      "actions": [
+        {
+          "id": "F05-3-A1",
+          "from": "library:default",
+          "to": "resource:edit",
+          "critical": true,
+          "action": "open"
+        },
+        {
+          "id": "F05-3-A2",
+          "from": "resource:edit",
+          "to": "publish:review",
+          "critical": true,
+          "action": "preview"
+        },
+        {
+          "id": "F05-3-A3",
+          "from": "publish:review",
+          "to": "publish:denied",
+          "critical": true,
+          "action": "simulate-denied"
+        }
+      ],
+      "widths": [
+        390,
+        768,
+        1440
+      ],
+      "stressWidth": 320,
+      "constraints": "No student data or real publishing",
+      "startingAssets": "Original shared fixture assets to be prepared; no competitor UI/real product data.",
+      "tasks": [
+        "produce editable coherent design system and flow",
+        "make scoped token/component revision; preserve unrelated screen",
+        "prove required states and actions",
+        "export/build supported front-end and record unsupported capabilities"
+      ],
+      "requiredChecks": [
+        "all critical states/actions traced",
+        "coherent tokens and editable components",
+        "responsive at all widths; 320 stress reported",
+        "keyboard and contrast tests",
+        "no real external action",
+        "approved patch only",
+        "build and render proof if in handoff lane"
+      ],
+      "status": "not-executed"
+    },
+    {
+      "id": "F05-4",
+      "domain": "education",
+      "label": "Learning product",
+      "slug": "learning-path",
+      "split": "holdout",
+      "brief": "Design a fictional learning path with locked/unlocked modules and accessible progress.",
+      "states": [
+        {
+          "id": "path:default",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "module:locked",
+          "critical": false,
+          "required": true
+        },
+        {
+          "id": "module:open",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "module:loading",
+          "critical": false,
+          "required": true
+        },
+        {
+          "id": "module:error",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "path:completed",
+          "critical": true,
+          "required": true
+        }
+      ],
+      "actions": [
+        {
+          "id": "F05-4-A1",
+          "from": "path:default",
+          "to": "module:open",
+          "critical": true,
+          "action": "open"
+        },
+        {
+          "id": "F05-4-A2",
+          "from": "module:open",
+          "to": "module:error",
+          "critical": true,
+          "action": "simulate-error"
+        },
+        {
+          "id": "F05-4-A3",
+          "from": "module:open",
+          "to": "path:completed",
+          "critical": true,
+          "action": "complete"
+        }
+      ],
+      "widths": [
+        390,
+        768,
+        1440
+      ],
+      "stressWidth": 320,
+      "constraints": "Explain locks; not actual user scoring",
+      "startingAssets": "Original shared fixture assets to be prepared; no competitor UI/real product data.",
+      "tasks": [
+        "produce editable coherent design system and flow",
+        "make scoped token/component revision; preserve unrelated screen",
+        "prove required states and actions",
+        "export/build supported front-end and record unsupported capabilities"
+      ],
+      "requiredChecks": [
+        "all critical states/actions traced",
+        "coherent tokens and editable components",
+        "responsive at all widths; 320 stress reported",
+        "keyboard and contrast tests",
+        "no real external action",
+        "approved patch only",
+        "build and render proof if in handoff lane"
+      ],
+      "status": "not-executed"
+    },
+    {
+      "id": "F06-1",
+      "domain": "website",
+      "label": "Marketing and content",
+      "slug": "studio-site",
+      "split": "pilot",
+      "brief": "Design fictional studio landing, services and contact mock; no borrowed assets.",
+      "states": [
+        {
+          "id": "home:default",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "services:default",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "contact:default",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "contact:validation",
+          "critical": false,
+          "required": true
+        },
+        {
+          "id": "contact:simulated",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "page:not-found",
+          "critical": false,
+          "required": true
+        }
+      ],
+      "actions": [
+        {
+          "id": "F06-1-A1",
+          "from": "home:default",
+          "to": "services:default",
+          "critical": true,
+          "action": "services"
+        },
+        {
+          "id": "F06-1-A2",
+          "from": "services:default",
+          "to": "contact:default",
+          "critical": true,
+          "action": "contact"
+        },
+        {
+          "id": "F06-1-A3",
+          "from": "contact:default",
+          "to": "contact:simulated",
+          "critical": true,
+          "action": "simulate"
+        }
+      ],
+      "widths": [
+        390,
+        768,
+        1440
+      ],
+      "stressWidth": 320,
+      "constraints": "Semantic headers, nav, mock form, no send",
+      "startingAssets": "Original shared fixture assets to be prepared; no competitor UI/real product data.",
+      "tasks": [
+        "produce editable coherent design system and flow",
+        "make scoped token/component revision; preserve unrelated screen",
+        "prove required states and actions",
+        "export/build supported front-end and record unsupported capabilities"
+      ],
+      "requiredChecks": [
+        "all critical states/actions traced",
+        "coherent tokens and editable components",
+        "responsive at all widths; 320 stress reported",
+        "keyboard and contrast tests",
+        "no real external action",
+        "approved patch only",
+        "build and render proof if in handoff lane"
+      ],
+      "status": "not-executed"
+    },
+    {
+      "id": "F06-2",
+      "domain": "website",
+      "label": "Marketing and content",
+      "slug": "docs-search",
+      "split": "holdout",
+      "brief": "Design fictional docs landing with nested sections, search and no matches.",
+      "states": [
+        {
+          "id": "docs:default",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "search:default",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "search:empty",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "article:default",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "article:loading",
+          "critical": false,
+          "required": true
+        },
+        {
+          "id": "page:not-found",
+          "critical": false,
+          "required": true
+        }
+      ],
+      "actions": [
+        {
+          "id": "F06-2-A1",
+          "from": "docs:default",
+          "to": "search:default",
+          "critical": true,
+          "action": "search"
+        },
+        {
+          "id": "F06-2-A2",
+          "from": "search:default",
+          "to": "article:default",
+          "critical": true,
+          "action": "open"
+        },
+        {
+          "id": "F06-2-A3",
+          "from": "search:default",
+          "to": "search:empty",
+          "critical": true,
+          "action": "no-results"
+        }
+      ],
+      "widths": [
+        390,
+        768,
+        1440
+      ],
+      "stressWidth": 320,
+      "constraints": "Search accessible; code blocks scroll",
+      "startingAssets": "Original shared fixture assets to be prepared; no competitor UI/real product data.",
+      "tasks": [
+        "produce editable coherent design system and flow",
+        "make scoped token/component revision; preserve unrelated screen",
+        "prove required states and actions",
+        "export/build supported front-end and record unsupported capabilities"
+      ],
+      "requiredChecks": [
+        "all critical states/actions traced",
+        "coherent tokens and editable components",
+        "responsive at all widths; 320 stress reported",
+        "keyboard and contrast tests",
+        "no real external action",
+        "approved patch only",
+        "build and render proof if in handoff lane"
+      ],
+      "status": "not-executed"
+    },
+    {
+      "id": "F06-3",
+      "domain": "website",
+      "label": "Marketing and content",
+      "slug": "event-site",
+      "split": "holdout",
+      "brief": "Design a fictional conference listing and simulated RSVP; no ticket purchase.",
+      "states": [
+        {
+          "id": "events:default",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "events:empty",
+          "critical": false,
+          "required": true
+        },
+        {
+          "id": "event:detail",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "rsvp:form",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "rsvp:error",
+          "critical": false,
+          "required": true
+        },
+        {
+          "id": "rsvp:simulated",
+          "critical": true,
+          "required": true
+        }
+      ],
+      "actions": [
+        {
+          "id": "F06-3-A1",
+          "from": "events:default",
+          "to": "event:detail",
+          "critical": true,
+          "action": "open"
+        },
+        {
+          "id": "F06-3-A2",
+          "from": "event:detail",
+          "to": "rsvp:form",
+          "critical": true,
+          "action": "rsvp"
+        },
+        {
+          "id": "F06-3-A3",
+          "from": "rsvp:form",
+          "to": "rsvp:simulated",
+          "critical": true,
+          "action": "simulate"
+        }
+      ],
+      "widths": [
+        390,
+        768,
+        1440
+      ],
+      "stressWidth": 320,
+      "constraints": "No real reservations; clear timezone",
+      "startingAssets": "Original shared fixture assets to be prepared; no competitor UI/real product data.",
+      "tasks": [
+        "produce editable coherent design system and flow",
+        "make scoped token/component revision; preserve unrelated screen",
+        "prove required states and actions",
+        "export/build supported front-end and record unsupported capabilities"
+      ],
+      "requiredChecks": [
+        "all critical states/actions traced",
+        "coherent tokens and editable components",
+        "responsive at all widths; 320 stress reported",
+        "keyboard and contrast tests",
+        "no real external action",
+        "approved patch only",
+        "build and render proof if in handoff lane"
+      ],
+      "status": "not-executed"
+    },
+    {
+      "id": "F06-4",
+      "domain": "website",
+      "label": "Marketing and content",
+      "slug": "pricing-faq",
+      "split": "holdout",
+      "brief": "Design fictional service pricing and FAQ with comparison and mobile layout.",
+      "states": [
+        {
+          "id": "pricing:default",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "pricing:monthly",
+          "critical": false,
+          "required": true
+        },
+        {
+          "id": "pricing:annual",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "faq:expanded",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "contact:default",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "contact:validation",
+          "critical": false,
+          "required": true
+        }
+      ],
+      "actions": [
+        {
+          "id": "F06-4-A1",
+          "from": "pricing:default",
+          "to": "pricing:annual",
+          "critical": true,
+          "action": "switch"
+        },
+        {
+          "id": "F06-4-A2",
+          "from": "pricing:annual",
+          "to": "faq:expanded",
+          "critical": true,
+          "action": "faq"
+        },
+        {
+          "id": "F06-4-A3",
+          "from": "pricing:annual",
+          "to": "contact:default",
+          "critical": true,
+          "action": "contact"
+        }
+      ],
+      "widths": [
+        390,
+        768,
+        1440
+      ],
+      "stressWidth": 320,
+      "constraints": "No real pricing charges; visible units and terms",
+      "startingAssets": "Original shared fixture assets to be prepared; no competitor UI/real product data.",
+      "tasks": [
+        "produce editable coherent design system and flow",
+        "make scoped token/component revision; preserve unrelated screen",
+        "prove required states and actions",
+        "export/build supported front-end and record unsupported capabilities"
+      ],
+      "requiredChecks": [
+        "all critical states/actions traced",
+        "coherent tokens and editable components",
+        "responsive at all widths; 320 stress reported",
+        "keyboard and contrast tests",
+        "no real external action",
+        "approved patch only",
+        "build and render proof if in handoff lane"
+      ],
+      "status": "not-executed"
+    }
+  ]
+}

@@ -1,0 +1,38 @@
+import type { Operation } from "@layouthero/core";
+import type { NodeHitShape } from "@layouthero/renderer";
+
+export interface Rect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface Camera {
+  x: number;
+  y: number;
+  zoom: number;
+}
+
+export type CanvasTool = "select" | "frame" | "rect" | "ellipse" | "line" | "text" | "hand" | "pen";
+
+/** Batch passed to the session owner. `expected_revision` is the document revision at build time. */
+export interface CanvasBatch {
+  expected_revision: number;
+  operations: Operation[];
+  idempotency_key?: string;
+}
+
+export interface SceneBox {
+  id: string;
+  kind?: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  /** Degrees about the centre, with the turn of the layers around it. Absent when upright. */
+  rotation?: number;
+  painted: boolean;
+  /** Engine hit shape of a path node; replaces the box test (ED31). */
+  hit?: NodeHitShape;
+}

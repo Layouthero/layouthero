@@ -1,0 +1,182 @@
+import { describe, expect, it } from "vitest";
+import {
+  MAX_PLAY_HISTORY,
+  MAX_PLAY_OVERLAYS,
+  closeOverlay,
+  openOverlay,
+  canGoBack,
+  canReset,
+  goBack,
+  goTo,
+  playableFrames,
+  playPath,
+  resetPlay,
+  resolveTransitions,
+  safeReturnPath,
+  setVariant,
+  startPlay,
+} from "./playNavigation.ts";
+import { playBrief } from "./playFixture.test.util.ts";
+
+const brief = playBrief({ home: "fa", detail: "fb", ghost: "f-gone" });
+const known = ["fa", "fb"];
+
+describe("resolveTransitions", () => {
+  it("lists outgoing transitions of the frame's screen with action text and target screen", () => {
+    const rows = resolveTransitions(brief, "fa", known);
+    expect(rows.map((row) => row.actionId)).toEqual(["act-open", "act-ghost", "act-none", "act-dangling"]);
+    const open = rows[0]!;
+    expect(open).toMatchObject({ action: "Otwórz szczegóły", targetScreenName: "Szczegóły", targetFrameId: "fb", blocked: null });
+  });
+
+  it("blocks a target whose frame no longer exists with MISSING_FRAME", () => {
+    const ghost = resolveTransitions(brief, "fa", known).find((row) => row.actionId === "act-ghost")!;
+    expect(ghost).toMatchObject({ blocked: "MISSING_FRAME", issueCode: "MISSING_FRAME", targetFrameId: null, targetScreenName: "Usunięty" });
+  });
+
+  it("blocks a target screen without a frame", () => {
+    const none = resolveTransitions(brief, "fa", known).find((row) => row.actionId === "act-none")!;
+    expect(none).toMatchObject({ blocked: "NO_FRAME", targetFrameId: null, targetScreenName: "Bez ramki" });
+  });
+
+  it("blocks a transition to a state that is not in the brief with DANGLING_TRANSITION", () => {
+    const dangling = resolveTransitions(brief, "fa", known).find((row) => row.actionId === "act-dangling")!;
+    expect(dangling).toMatchObject({ blocked: "DANGLING_TRANSITION", issueCode: "DANGLING_TRANSITION", targetScreenName: null, targetFrameId: null });
+  });
+
+  it("follows a cycle without looping: detail leads back to home", () => {
+    const rows = resolveTransitions(brief, "fb", known);
+    expect(rows.map((row) => [row.actionId, row.targetFrameId])).toEqual([["act-back", "fa"]]);
+  });
+
+  it("returns nothing for a frame that no screen links to", () => {
+    expect(resolveTransitions(brief, "fz", [...known, "fz"])).toEqual([]);
+  });
+
+  it("does not invent transitions: only brief actions appear", () => {
+    const empty = { ...brief, actions: [] };
+    expect(resolveTransitions(empty, "fa", known)).toEqual([]);
+  });
+});
+
+describe("playableFrames", () => {
+  it("lists linked frames that exist, once each, in screen order", () => {
+    expect(playableFrames(brief, known).map((entry) => entry.frameId)).toEqual(["fa", "fb"]);
+    expect(playableFrames(brief, ["fb"]).map((entry) => entry.frameId)).toEqual(["fb"]);
+  });
+  it("is empty when no screen is linked", () => {
+    expect(playableFrames(playBrief({ home: null, detail: null, ghost: null }), known)).toEqual([]);
+  });
+});
+
+describe("play session", () => {
+  it("records history, goes back and resets to the start frame", () => {
+    let session = startPlay("fa");
+    expect(canGoBack(session)).toBe(false);
+    expect(canReset(session)).toBe(false);
+    session = goTo(session, "fb");
+    expect(session).toMatchObject({ start: "fa", current: "fb", history: ["fa"] });
+    expect(canGoBack(session)).toBe(true);
+    expect(canReset(session)).toBe(true);
+    session = goTo(session, "fc");
+    expect(session.history).toEqual(["fa", "fb"]);
+    session = goBack(session);
+    expect(session).toMatchObject({ current: "fb", history: ["fa"] });
+    session = goTo(session, "fc");
+    session = resetPlay(session);
+    expect(session).toEqual({ start: "fa", current: "fa", history: [] });
+  });
+
+  it("Back at the start stays put", () => {
+    const session = startPlay("fa");
+    expect(goBack(session)).toBe(session);
+  });
+
+  it("opening the frame that is already shown does not add history", () => {
+    const session = startPlay("fa");
+    expect(goTo(session, "fa")).toBe(session);
+  });
+
+  it("a cycle keeps every step so Back retraces it", () => {
+    let session = startPlay("fa");
+    for (const next of ["fb", "fa", "fb"]) session = goTo(session, next);
+    expect(session.history).toEqual(["fa", "fb", "fa"]);
+    session = goBack(goBack(goBack(session)));
+    expect(session).toMatchObject({ current: "fa", history: [] });
+  });
+
+  it("caps the history so an endless cycle does not grow without bound", () => {
+    let session = startPlay("fa");
+    for (let i = 0; i < MAX_PLAY_HISTORY + 50; i += 1) session = goTo(session, i % 2 === 0 ? "fb" : "fa");
+    expect(session.history).toHaveLength(MAX_PLAY_HISTORY);
+    expect(session.start).toBe("fa");
+  });
+});
+
+describe("routes", () => {
+  it("builds the play path with an encoded frame", () => {
+    expect(playPath("p1")).toBe("/p/p1/play");
+    expect(playPath("p1", "a b")).toBe("/p/p1/play?frame=a%20b");
+  });
+  it("accepts only a return path inside the same project", () => {
+    expect(safeReturnPath({ returnTo: "/p/p1/design/overview?node=n1" }, "p1")).toBe("/p/p1/design/overview?node=n1");
+    for (const bad of ["https://evil.example/", "//evil.example", "/p/p2/plan", "/p/p1/play?frame=x", "/p/p1/\\x", undefined, 7]) {
+      expect(safeReturnPath({ returnTo: bad }, "p1")).toBe("/p/p1/plan");
+    }
+    expect(safeReturnPath(null, "p1")).toBe("/p/p1/plan");
+  });
+});
+
+describe("overlay steps", () => {
+  const entry = (frameId: string, linkId = frameId) => ({ frameId, linkId, modal: true, position: "center" as const });
+
+  it("opens, closes and undoes each step, keeping the frame history aligned", () => {
+    const start = goTo(startPlay("fa"), "fb");
+    const opened = openOverlay(start, entry("m1"));
+    const stacked = openOverlay(opened, entry("m2"));
+    expect(stacked.overlays?.map((item) => item.frameId)).toEqual(["m1", "m2"]);
+    const closed = closeOverlay(stacked);
+    expect(closed.overlays?.map((item) => item.frameId)).toEqual(["m1"]);
+    expect(goBack(closed).overlays?.map((item) => item.frameId)).toEqual(["m1", "m2"]);
+    expect(goBack(goBack(goBack(closed))).overlays).toEqual([]);
+    expect(goBack(goBack(goBack(goBack(closed))))).toMatchObject({ current: "fa", history: [] });
+
+    const navigated = goTo(stacked, "fc");
+    expect(navigated).toMatchObject({ current: "fc", overlays: [] });
+    expect(goBack(navigated).overlays?.map((item) => item.frameId)).toEqual(["m1", "m2"]);
+    expect(resetPlay(navigated)).toEqual(startPlay("fa"));
+  });
+
+  it("ignores closing nothing, reopening the top frame and going past the depth cap", () => {
+    const start = startPlay("fa");
+    expect(closeOverlay(start)).toBe(start);
+    const opened = openOverlay(start, entry("m1"));
+    expect(openOverlay(opened, entry("m1"))).toBe(opened);
+    let session = start;
+    for (let i = 0; i < MAX_PLAY_OVERLAYS + 3; i += 1) session = openOverlay(session, entry(`f${i}`));
+    expect(session.overlays).toHaveLength(MAX_PLAY_OVERLAYS);
+  });
+});
+
+describe("variant values of a session", () => {
+  it("are steps that Back restores and Restart clears, together with overlays", () => {
+    const start = startPlay("a");
+    const on = setVariant(start, "sw", { state: "on" });
+    expect(on.variants).toEqual({ sw: { state: "on" } });
+    expect(setVariant(on, "sw", { state: "on" })).toBe(on);
+    const large = setVariant(on, "sw", { size: "l" });
+    expect(large.variants).toEqual({ sw: { state: "on", size: "l" } });
+    const moved = goTo(large, "b");
+    expect(moved.variants).toEqual(large.variants);
+    expect(goBack(moved)).toEqual(large);
+    expect(goBack(goBack(moved))).toEqual(on);
+    expect(goBack(goBack(goBack(moved))).variants).toEqual({});
+    expect(resetPlay(moved)).toEqual(start);
+
+    const overlay = openOverlay(start, { frameId: "m", linkId: "l", modal: true, position: "center" });
+    const changed = setVariant(overlay, "sw", { state: "on" });
+    expect(changed.overlays).toEqual(overlay.overlays);
+    expect(goBack(changed).overlays).toEqual(overlay.overlays);
+    expect(goBack(changed).variants).toEqual({});
+  });
+});

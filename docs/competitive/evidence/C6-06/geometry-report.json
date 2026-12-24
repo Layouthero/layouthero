@@ -1,0 +1,84 @@
+{
+  "slice": "C6-06",
+  "requirement": "M6-10 advanced vector precision",
+  "module": "packages/renderer/src/precision.ts",
+  "booleanModule": "packages/renderer/src/precisionBoolean.ts",
+  "exportedFrom": "packages/renderer/src/index.ts",
+  "runtime": {
+    "node": "v22.23.5",
+    "platform": "linux",
+    "arch": "x64"
+  },
+  "tolerance": {
+    "defaultTolerance": 0.000001,
+    "geometryToleranceCssPx": 0.5,
+    "toleranceChecks": 7,
+    "toleranceFailures": 0
+  },
+  "pathEditing": {
+    "operations": [
+      "createPath",
+      "validatePath",
+      "addAnchor",
+      "deleteAnchor",
+      "moveAnchor",
+      "moveHandle",
+      "setAnchorType",
+      "openPath",
+      "closePath",
+      "insertAnchorOnSegment (de Casteljau curve preservation)",
+      "pathToSvgData / pathFromSvgData round trip"
+    ]
+  },
+  "deterministicRecompute": {
+    "runs": 45,
+    "allIdentical": true
+  },
+  "fuzz": {
+    "transformRoundTrip": {
+      "iterations": 200,
+      "restoredWithinTolerance": 200,
+      "maxAbsDelta": 2.8421709430404007e-13
+    },
+    "moveInverse": {
+      "iterations": 200,
+      "restoredWithinTolerance": 200,
+      "maxAbsDelta": 0
+    },
+    "booleanAlgebra": {
+      "iterations": 40,
+      "passed": 40,
+      "maxAreaError": 0,
+      "maxIdempotenceError": 0,
+      "idempotenceFailures": 0
+    }
+  },
+  "pixelSnapping": {
+    "checks": 8,
+    "failures": 0
+  },
+  "booleanCapabilities": {
+    "ops": {
+      "union": true,
+      "subtract": true,
+      "intersect": true,
+      "exclude": true
+    },
+    "geometry": "closed polygonal paths with straight segments",
+    "curves": false,
+    "selfIntersection": false,
+    "openPaths": false,
+    "unsupportedDiagnostics": [
+      "BOOLEAN_UNSUPPORTED_OP",
+      "BOOLEAN_UNSUPPORTED_CURVE",
+      "BOOLEAN_UNSUPPORTED_OPEN_PATH",
+      "BOOLEAN_UNSUPPORTED_SELF_INTERSECTION",
+      "BOOLEAN_UNSUPPORTED_DEGENERATE"
+    ],
+    "informationalDiagnostics": [
+      "BOOLEAN_EMPTY_RESULT"
+    ]
+  },
+  "booleanUnsupportedDiagnosticsChecked": 5,
+  "note": "Pure model tests. WASM/native interaction tests are reported in interaction-report.json."
+}

@@ -1,0 +1,31 @@
+{
+  "name": "@layouthero/renderer",
+  "version": "0.1.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    },
+    "./wasm-host": {
+      "types": "./src/wasmHost.ts",
+      "default": "./src/wasmHost.ts"
+    }
+  },
+  "scripts": {
+    "test": "vitest run",
+    "lint": "tsc --noEmit && tsc --noEmit -p tsconfig.browser.json"
+  },
+  "dependencies": {
+    "@layouthero/core": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "~7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

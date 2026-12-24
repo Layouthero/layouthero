@@ -1,0 +1,46 @@
+{
+  "toleranceCssPx": 0.01,
+  "phase": "bad-fixed",
+  "viewport": {
+    "width": 390,
+    "height": 794
+  },
+  "headerText": "Przedmioty, które zmieniają przestrzeń",
+  "descriptionText": "Codzienne przedmioty zmieniają przestrzeń, gdy forma odpowiada na sposób ich użycia.",
+  "fontId": "inter-regular-4.0",
+  "nodeOrder": [
+    "forma",
+    "header",
+    "description"
+  ],
+  "nodes": {
+    "forma": {
+      "x": 0,
+      "y": 0,
+      "width": 390,
+      "height": 794
+    },
+    "header": {
+      "x": 24,
+      "y": 24,
+      "width": 342,
+      "height": 77.4375
+    },
+    "description": {
+      "x": 24,
+      "y": 80,
+      "width": 342,
+      "height": 38.71875
+    }
+  },
+  "intentionalOverlap": {
+    "first": "header",
+    "second": "description",
+    "yStart": 80.0,
+    "yEnd": 101.4375,
+    "width": 342.0,
+    "height": 21.4375,
+    "descriptionGapDeficit": 33.4375,
+    "note": "Deliberately fixed description y=80 collides with the wrapped 2-line header bottom 101.4375 at 390 px. Kept for M4-01.01 collision review."
+  }
+}

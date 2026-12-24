@@ -1,0 +1,559 @@
+import * as React from "react";
+import { ColourField } from "../components/ColourField.tsx";
+import { NumberField } from "../components/NumberField.tsx";
+import {
+  componentUsage,
+  documentInUse,
+  effectiveArtworkTheme,
+  resolveInstance,
+  type ApplyResult,
+  type CommandResult,
+  type Document,
+  MAX_COORDINATE,
+  MIN_LINE_HEIGHT,
+  TEXT_ALIGNS,
+  type Node,
+  type PreviewResult,
+  type ResolvedInstanceNode,
+} from "@layouthero/core";
+import { useI18n } from "../i18n/index.ts";
+import type { CanvasBatch } from "./types.ts";
+import { InspectorSection } from "./InspectorSection.tsx";
+import { EditComponentButton } from "./ComponentSource.tsx";
+import { readPaint } from "./variantRule.ts";
+import { OverrideRow } from "./OverrideRow.tsx";
+import { InstancePropertiesPanel } from "./InstancePropertiesPanel.tsx";
+import { InstanceNestedPanel } from "./InstanceNestedPanel.tsx";
+import { InstanceSlotsPanel } from "./InstanceSlotsPanel.tsx";
+import { TextAlignSelect } from "./TextParagraphFields.tsx";
+import { InstanceSwapPanel } from "./InstanceSwapPanel.tsx";
+import {
+  detachInstanceCommand,
+  overrideFieldLabel,
+  overrideKeyLabel,
+  relinkInstanceCommand,
+  resetInstanceOverrideCommand,
+  restoreDefaultVariantCommand,
+  setInstanceOverrideCommand,
+  setInstanceVariantCommand,
+  type ComponentCommandResult,
+} from "./componentCommand.ts";
+
+export interface ComponentInstanceInspectorProps {
+  document: Document;
+  pageId: string;
+  node: Node;
+  disabled: boolean;
+  onCommand: (batch: CanvasBatch) => CommandResult<ApplyResult>;
+  onPreview?: (batch: CanvasBatch) => CommandResult<PreviewResult>;
+  onError: (msg: string) => void;
+  onInfo: (msg: string) => void;
+}
+
+/** The radius of a layer as it is drawn; null while its corners differ. */
+function drawnRadius(drawn: ResolvedInstanceNode | undefined): number | null {
+  if (drawn?.effective_radius != null) return drawn.effective_radius;
+  const [first = 0, ...others] = drawn?.node.surface?.corners?.radii ?? [];
+  return others.every((radius) => radius === first) ? first : null;
+}
+
+/** One text override. Typing stays local; Enter or blur commits one transaction, Escape reverts. */
+const TextOverrideField: React.FC<{
+  id: string;
+  value: string;
+  overridden: boolean;
+  placeholder: string;
+  disabled: boolean;
+  onCommit: (value: string) => void;
+  onClear: () => void;
+}> = ({ id, value, overridden, placeholder, disabled, onCommit, onClear }) => {
+  const [draft, setDraft] = React.useState(value);
+  React.useEffect(() => setDraft(value), [value]);
+  const commit = () => {
+    if (draft === value) return;
+    if (draft === "") {
+      if (overridden) onClear();
+      return;
+    }
+    onCommit(draft);
+  };
+  return (
+    <input
+      id={id}
+      className="lh-inspector-input"
+      value={draft}
+      data-idle={draft === value ? "" : undefined}
+      placeholder={placeholder}
+      disabled={disabled}
+      onChange={(e) => setDraft(e.currentTarget.value)}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          commit();
+        } else if (e.key === "Escape") {
+          e.stopPropagation();
+          setDraft(value);
+        }
+      }}
+    />
+  );
+};
+
+export const ComponentInstanceInspector: React.FC<ComponentInstanceInspectorProps> = ({
+  document,
+  pageId,
+  node,
+  disabled,
+  onCommand,
+  onPreview,
+  onError,
+  onInfo,
+}) => {
+  const { t } = useI18n();
+  const idPrefix = React.useId();
+  const artworkTheme = effectiveArtworkTheme(document);
+  // Under a pin the instance has the layers, variants and fields of the pinned release (DS11).
+  const shown = documentInUse(document);
+  const resolved = React.useMemo(
+    () => resolveInstance(shown, node, artworkTheme),
+    [shown, node, artworkTheme],
+  );
+  const sourceComp = node.component_ref
+    ? shown.components.find((c) => c.id.value === node.component_ref!.value) ?? null
+    : null;
+  const replacementComp = sourceComp?.deprecation?.replacement_id
+    ? (document.components.find((c) => c.id.value === sourceComp.deprecation!.replacement_id!.value) ?? null)
+    : null;
+  const usage = sourceComp ? componentUsage(document, sourceComp.id) : null;
+
+  const runCmd = React.useCallback(
+    (built: ComponentCommandResult, okMsg: string): boolean => {
+      if (!built.ok) {
+        onError(built.message);
+        return false;
+      }
+      if (onPreview) {
+        const prev = onPreview(built.batch);
+        if (!prev.ok) {
+          onError(prev.error.message);
+          return false;
+        }
+      }
+      const res = onCommand(built.batch);
+      if (!res.ok) {
+        onError(res.error.message);
+        return false;
+      }
+      onInfo(okMsg);
+      return true;
+    },
+    [onCommand, onPreview, onError, onInfo],
+  );
+
+  const colorTokens = React.useMemo(
+    () => document.tokens.filter((t) => t.kind.kind === "color"),
+    [document.tokens],
+  );
+
+  const handleVariantChange = (axisName: string, value: string) => {
+    const kept = Object.keys(node.overrides).length;
+    runCmd(
+      setInstanceVariantCommand({
+        document,
+        pageId,
+        instanceId: node.id.value,
+        variant: { [axisName]: value },
+      }),
+      kept > 0
+        ? t("instInsp.msg.variantKept", { axis: axisName, value, count: kept })
+        : t("instInsp.msg.variant", { axis: axisName, value }),
+    );
+  };
+
+  const handleRestoreVariant = () => {
+    runCmd(
+      restoreDefaultVariantCommand({ document, pageId, instanceId: node.id.value }),
+      t("instInsp.msg.variantRestored"),
+    );
+  };
+
+  const handleRelink = (targetId: string) => {
+    if (!targetId) return;
+    runCmd(
+      relinkInstanceCommand({ document, instanceId: node.id.value, targetComponentId: targetId }),
+      t("instInsp.msg.relinked"),
+    );
+  };
+
+  const handleSetOverride = (key: string, value: unknown) => {
+    runCmd(
+      setInstanceOverrideCommand({
+        document,
+        pageId,
+        instanceId: node.id.value,
+        key,
+        value,
+      }),
+      t("instInsp.msg.override", { key }),
+    );
+  };
+
+  const handleResetOverride = (key?: string) => {
+    runCmd(
+      resetInstanceOverrideCommand({
+        document,
+        instanceId: node.id.value,
+        key: key ?? null,
+      }),
+      key ? t("instInsp.msg.resetKey", { key }) : t("instInsp.msg.resetAll"),
+    );
+  };
+
+  const handleDetach = () => {
+    runCmd(
+      detachInstanceCommand({
+        document,
+        instanceId: node.id.value,
+      }),
+      t("instInsp.msg.detached"),
+    );
+  };
+
+  /** The layer that an allowed value belongs to, as this instance draws it: what it shows while the value is inherited. */
+  const drawnFor = (key: string) =>
+    resolved.resolved_nodes.find((item) => key.startsWith(`${item.template_node_id.value}.`)) ??
+    resolved.resolved_nodes.find((item) => item.template_node_id.value === sourceComp?.root_node_id.value);
+
+  const activeOverrideCount = Object.keys(node.overrides).length;
+  // UX11: overrides keep winning over the selected variant; report where they hide a variant value.
+  const shadowedVariantKeys = React.useMemo(() => {
+    if (!sourceComp) return [] as string[];
+    const matched = (sourceComp.variants ?? []).find(
+      (v) =>
+        Object.keys(v.combination).length === Object.keys(resolved.variant).length &&
+        Object.entries(v.combination).every(([k, val]) => resolved.variant[k] === val),
+    );
+    if (!matched) return [] as string[];
+    return Object.keys(node.overrides).filter((k) => Object.prototype.hasOwnProperty.call(matched.properties, k));
+  }, [sourceComp, resolved.variant, node.overrides]);
+
+  return (
+    <InspectorSection id="instance" title={t("instInsp.title")} open>
+    <div className="lh-instance-inspector" data-testid="instance-inspector">
+      <div className="lh-inspector-field">
+        {sourceComp ? (
+          <p className="lh-inspector-hint" data-testid="instance-source-info">
+            <strong>{sourceComp.name}</strong>
+            {sourceComp.group ? ` · ${sourceComp.group}` : ""}
+            {" · "}
+            {usage ? t("instInsp.instances", { count: usage.instance_ids.length }) : ""}
+          </p>
+        ) : (
+          <div data-testid="instance-missing-source">
+            <p className="lh-inspector-status lh-inspector-status--error" role="alert">
+              {t("instInsp.missingSource", { ref: node.component_ref?.value ?? t("instInsp.none") })}
+            </p>
+            <p className="lh-inspector-hint">{t("instInsp.missingSourceKept")}</p>
+            {document.components.length > 0 && (
+              <div className="lh-inspector-field">
+                <label htmlFor={`${idPrefix}-relink`}>{t("instInsp.relinkLabel")}</label>
+                <select
+                  id={`${idPrefix}-relink`}
+                  className="lh-inspector-input"
+                  value=""
+                  disabled={disabled}
+                  onChange={(e) => handleRelink(e.currentTarget.value)}
+                >
+                  <option value="">{t("instInsp.relinkPlaceholder")}</option>
+                  {document.components.map((c) => (
+                    <option key={c.id.value} value={c.id.value}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {sourceComp && <EditComponentButton componentId={sourceComp.id.value} />}
+
+      {sourceComp?.deprecation && (
+        <div className="lh-inspector-field" data-testid="instance-deprecation" role="status">
+          <p className="lh-library-warning">
+            {t("instInsp.deprecated", { date: sourceComp.deprecation.date, message: sourceComp.deprecation.message })}
+          </p>
+          {replacementComp ? (
+            <p className="lh-inspector-hint" data-testid="instance-replacement">
+              {t("dep.recommendedReplacement")} <strong>{replacementComp.name}</strong>
+              {t("instInsp.replacementPost")}
+            </p>
+          ) : (
+            <p className="lh-inspector-hint">{t("instInsp.noReplacement")}</p>
+          )}
+        </div>
+      )}
+
+      {resolved.diagnostics.length > 0 && (
+        <div className="lh-inspector-field" data-testid="instance-diagnostics">
+          {resolved.diagnostics.map((d, idx) => (
+            <p
+              key={`${d.code}-${idx}`}
+              className="lh-inspector-status lh-inspector-status--error"
+              role="alert"
+              title={`${d.code}: ${d.message}`}
+            >
+              {t(`instDiag.${d.code}`, { key: d.key && sourceComp ? overrideKeyLabel(sourceComp, d.key) : (d.key ?? "") })}
+            </p>
+          ))}
+        </div>
+      )}
+
+      {sourceComp && resolved.diagnostics.some((d) => d.code === "invalid_variant") && (
+        <div className="lh-inspector-field" data-testid="instance-variant-recovery">
+          <p className="lh-inspector-hint">
+            {t("instInsp.variantUnavailable", { variant: JSON.stringify(node.variant ?? {}) })}
+          </p>
+          <button type="button" className="lh-inspector-button" disabled={disabled} onClick={handleRestoreVariant}>
+            {t("instInsp.restoreVariant")}
+          </button>
+        </div>
+      )}
+
+      {sourceComp && shadowedVariantKeys.length > 0 && (
+        <p className="lh-inspector-hint" data-testid="instance-override-report">
+          {t("instInsp.overrideShadows", {
+            keys: shadowedVariantKeys.map((k) => overrideKeyLabel(sourceComp, k)).join(", "),
+          })}
+        </p>
+      )}
+
+      {sourceComp && (sourceComp.variant_axes?.length ?? 0) > 0 && (
+        <div className="lh-inspector-rows" data-testid="instance-variant-controls" role="group" aria-label={t("instInsp.variants")}>
+          {sourceComp.variant_axes!.map((axis) => (
+            <div key={axis.name} className="lh-inspector-row">
+              <label htmlFor={`${idPrefix}-var-${axis.name}`}>{axis.name}</label>
+              <select
+                id={`${idPrefix}-var-${axis.name}`}
+                className="lh-inspector-input"
+                value={resolved.variant[axis.name] ?? axis.default_value ?? axis.values[0] ?? ""}
+                disabled={disabled}
+                onChange={(e) => handleVariantChange(axis.name, e.currentTarget.value)}
+              >
+                {axis.values.map((v) => (
+                  <option key={v} value={v}>
+                    {v}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {sourceComp && (sourceComp.properties?.length ?? 0) > 0 && (
+        <InstancePropertiesPanel
+          component={sourceComp}
+          node={node}
+          resolved={resolved}
+          disabled={disabled}
+          onSet={handleSetOverride}
+          onReset={handleResetOverride}
+        />
+      )}
+
+      {sourceComp && (
+        <InstanceNestedPanel
+          document={shown}
+          component={sourceComp}
+          node={node}
+          disabled={disabled}
+          onSet={handleSetOverride}
+          onReset={handleResetOverride}
+        />
+      )}
+
+      {sourceComp && (sourceComp.slots?.length ?? 0) > 0 && (
+        <InstanceSlotsPanel
+          document={document}
+          pageId={pageId}
+          node={node}
+          component={sourceComp}
+          disabled={disabled}
+          run={runCmd}
+        />
+      )}
+
+      {sourceComp && (
+        <div className="lh-inspector-rows" data-testid="instance-overrides-controls">
+          <div className="lh-inspector-token-row lh-inspector-subhead">
+            <span className="lh-inspector-group-label">
+              {t("instInsp.overrides", { active: activeOverrideCount, total: sourceComp.overrides_whitelist.length })}
+            </span>
+            {activeOverrideCount > 0 && (
+              <button
+                type="button"
+                className="lh-inspector-button lh-surface-quiet"
+                disabled={disabled}
+                title={t("instInsp.resetAll")}
+                aria-label={t("instInsp.resetAll")}
+                onClick={() => handleResetOverride()}
+              >
+                {t("instInsp.reset")}
+              </button>
+            )}
+          </div>
+          {sourceComp.overrides_whitelist.length === 0 ? (
+            <p className="lh-inspector-hint">{t("instInsp.noOverrides")}</p>
+          ) : (
+            sourceComp.overrides_whitelist.map((key) => {
+              const isOverridden = Object.prototype.hasOwnProperty.call(node.overrides, key);
+              const currentVal = node.overrides[key];
+              const drawn = drawnFor(key);
+              const isTextChars = key === "text.characters" || key.endsWith(".text.characters");
+              const isPaint = key === "paint" || key.endsWith(".paint");
+              const isFillToken =
+                key === "token_bindings.fill" || key.endsWith(".token_bindings.fill");
+              const isVisible = key === "visible" || key.endsWith(".visible");
+              const isRadius = key === "radius" || key.endsWith(".radius");
+              const isTextAlign = key === "text.align" || key.endsWith(".text.align");
+              const isLineHeight = key === "text.line_height" || key.endsWith(".text.line_height");
+              // The component also allows values this panel has no control for (a whole layout, a font id).
+              const hasControl = isTextChars || isPaint || isFillToken || isVisible || isRadius || isTextAlign || isLineHeight;
+              if (!hasControl && !isOverridden) return null;
+
+              return (
+                <OverrideRow
+                  key={key}
+                  data-override-key={key}
+                  htmlFor={`${idPrefix}-ov-${key}`}
+                  name={overrideFieldLabel(sourceComp, key)}
+                  state={isOverridden ? t("instInsp.overridden") : t("instInsp.inherited")}
+                  reset={isOverridden ? { label: t("instInsp.resetKey", { key: overrideKeyLabel(sourceComp, key) }), disabled, onReset: () => handleResetOverride(key) } : null}
+                >
+                  {isTextChars && (
+                    <TextOverrideField
+                      id={`${idPrefix}-ov-${key}`}
+                      value={typeof currentVal === "string" ? currentVal : ""}
+                      overridden={isOverridden}
+                      placeholder={drawn?.node.text?.characters ?? t("instInsp.inheritedText")}
+                      disabled={disabled}
+                      onCommit={(v) => handleSetOverride(key, v)}
+                      onClear={() => handleResetOverride(key)}
+                    />
+                  )}
+                  {isPaint && (
+                    <ColourField
+                      id={`${idPrefix}-ov-${key}`}
+                      name={overrideFieldLabel(sourceComp, key)}
+                      value={readPaint(currentVal) ?? readPaint(drawn?.effective_paint)}
+                      placeholder={t("instInsp.inheritedColour")}
+                      disabled={disabled}
+                      onChange={({ r, g, b, a }) => handleSetOverride(key, { solid: { r, g, b, a } })}
+                    />
+                  )}
+                  {isFillToken && (
+                    <select
+                      id={`${idPrefix}-ov-${key}`}
+                      className="lh-inspector-input"
+                      value={
+                        typeof (currentVal as { token_id?: unknown } | undefined)?.token_id === "string"
+                          ? (currentVal as { token_id: string }).token_id
+                          : ""
+                      }
+                      disabled={disabled}
+                      onChange={(e) => {
+                        const tid = e.currentTarget.value;
+                        if (!tid) {
+                          handleResetOverride(key);
+                        } else {
+                          handleSetOverride(key, { token_id: tid });
+                        }
+                      }}
+                    >
+                      <option value="">{t("instInsp.inheritedFromDefinition")}</option>
+                      {colorTokens.map((t) => (
+                        <option key={t.id.value} value={t.id.value}>
+                          {t.name}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  {isVisible && (
+                    <input
+                      id={`${idPrefix}-ov-${key}`}
+                      type="checkbox"
+                      checked={typeof currentVal === "boolean" ? currentVal : (drawn?.node.visible ?? true)}
+                      disabled={disabled}
+                      onChange={(e) => handleSetOverride(key, e.currentTarget.checked)}
+                    />
+                  )}
+                  {isRadius && (
+                    <NumberField
+                      id={`${idPrefix}-ov-${key}`}
+                      ariaLabel={overrideKeyLabel(sourceComp, key)}
+                      min={0}
+                      value={typeof currentVal === "number" ? currentVal : drawnRadius(drawn)}
+                      mixedPlaceholder={t("inspector.radiusMixed")}
+                      disabled={disabled}
+                      onCommit={(n) => handleSetOverride(key, n)}
+                    />
+                  )}
+                  {isTextAlign && (
+                    <TextAlignSelect
+                      id={`${idPrefix}-ov-${key}`}
+                      value={TEXT_ALIGNS.find((align) => align === currentVal) ?? null}
+                      emptyLabel={t(isOverridden ? "inspector.textAlign.auto" : "instInsp.inheritedFromDefinition")}
+                      disabled={disabled}
+                      onChange={(align) => (align ? handleSetOverride(key, align) : handleResetOverride(key))}
+                    />
+                  )}
+                  {isLineHeight && (
+                    <NumberField
+                      id={`${idPrefix}-ov-${key}`}
+                      ariaLabel={overrideKeyLabel(sourceComp, key)}
+                      min={MIN_LINE_HEIGHT}
+                      max={MAX_COORDINATE}
+                      value={typeof currentVal === "number" ? currentVal : null}
+                      mixedPlaceholder={t(isOverridden ? "inspector.lineHeight.auto" : "instInsp.inheritedFromDefinition")}
+                      disabled={disabled}
+                      onCommit={(n) => handleSetOverride(key, n)}
+                      onInvalid={() => onError(t("inspector.error.lineHeight", { min: MIN_LINE_HEIGHT }))}
+                    />
+                  )}
+                </OverrideRow>
+              );
+            })
+          )}
+        </div>
+      )}
+
+      {sourceComp && (
+        <InstanceSwapPanel
+          document={document}
+          node={node}
+          component={sourceComp}
+          disabled={disabled}
+          suggestedTargetId={replacementComp?.id.value ?? null}
+          run={runCmd}
+        />
+      )}
+
+      {sourceComp && (
+        <div className="lh-inspector-actions lh-inspector-actions--wide">
+          <button
+            type="button"
+            className="lh-inspector-button"
+            disabled={disabled}
+            onClick={handleDetach}
+          >
+            {t("instInsp.detach")}
+          </button>
+        </div>
+      )}
+    </div>
+    </InspectorSection>
+  );
+};

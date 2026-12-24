@@ -1,0 +1,2016 @@
+{
+  "schema": "layouthero.go14-route-matrix.v2",
+  "revision": "e29b261f",
+  "sources": "5b8413dd330efa92f894507f874672e7ab3e24190145be5a1d436bc473e38052",
+  "routes": {
+    "summary": {
+      "total": 65,
+      "pass": 0,
+      "partial": 58,
+      "fail": 0,
+      "unverified": 3,
+      "unavailable": 4
+    },
+    "rows": [
+      {
+        "id": "01",
+        "implementation": "none",
+        "entry": "none (/ redirects to /projects)",
+        "dataChange": "none",
+        "output": "none",
+        "gaps": [],
+        "note": "No own screen of welcome. A blank start, an example and an import are on Projects and New project; a guided start does not exist. See MISSING-VIEWS.md.",
+        "result": {
+          "id": "01",
+          "observation": null,
+          "status": "unavailable",
+          "reason": "no implementation for the declared interaction"
+        }
+      },
+      {
+        "id": "02",
+        "implementation": "none",
+        "entry": "no screen or command in apps/web",
+        "dataChange": "none",
+        "output": "none",
+        "gaps": [],
+        "note": "Projects live in one local place, so there is nothing to set up. Teams belong to the version with a server. See MISSING-VIEWS.md.",
+        "result": {
+          "id": "02",
+          "observation": null,
+          "status": "unavailable",
+          "reason": "no implementation for the declared interaction"
+        }
+      },
+      {
+        "id": "03",
+        "implementation": "none",
+        "entry": "/settings/preferences (theme/density only)",
+        "dataChange": "none",
+        "output": "none",
+        "gaps": [],
+        "note": "Guided, Professional and Developer do not exist; theme, density and shortcuts are in the settings (S01). See MISSING-VIEWS.md.",
+        "result": {
+          "id": "03",
+          "observation": null,
+          "status": "unavailable",
+          "reason": "no implementation for the declared interaction"
+        }
+      },
+      {
+        "id": "04",
+        "implementation": "probed",
+        "entry": "/projects/new",
+        "dataChange": "project persisted in IndexedDB with chosen starter",
+        "output": "reopened document has starter page and assets",
+        "gaps": [
+          "the size of the first frame (phone, tablet, computer) is tested in projectsNewShell.test.tsx, not here",
+          "no choice of units"
+        ],
+        "probe": "newProjectStarter",
+        "result": {
+          "id": "04",
+          "observation": {
+            "entry": "heading Nowy projekt at /projects/new",
+            "change": "project \"GO14 Landing\" persisted and reopened with page Strona główna",
+            "output": "69 nodes, 4 assets after reload",
+            "effects": [
+              "database"
+            ]
+          },
+          "status": "partial",
+          "reason": "probe passed core effect; 2 declared gap(s)"
+        }
+      },
+      {
+        "id": "05",
+        "implementation": "probed",
+        "entry": "Settings → Connections → model on this computer",
+        "dataChange": "model picked from the list of the server and stored as the chosen profile",
+        "output": "the list of connections says connected only after a good answer",
+        "gaps": [
+          "models of cloud services are turned off; only a server on this computer works",
+          "timeout and a model without the needed abilities are tested outside this matrix"
+        ],
+        "probe": "connectModel",
+        "result": {
+          "id": "05",
+          "observation": {
+            "entry": "Settings → Connections → model on this computer",
+            "change": "model qwen2.5-coder picked from the list of the server and stored as the chosen profile",
+            "output": "state \"connected\" after 2 answered GET /v1/models",
+            "effects": [
+              "settings"
+            ]
+          },
+          "status": "partial",
+          "reason": "probe passed core effect; 2 declared gap(s)"
+        }
+      },
+      {
+        "id": "06",
+        "implementation": "probed",
+        "entry": "/p/:id/design/:pageId, Project → Import",
+        "dataChange": "layers of an SVG stored only after the confirmation; a broken file and Cancel write nothing",
+        "output": "what is wrong with the file, in words",
+        "gaps": [
+          "pictures and archives are tested in files.real.browser.test.ts and designArchive.test.tsx, not here",
+          "missing fonts are named in the editor, not in the drawer"
+        ],
+        "probe": "importWizard",
+        "result": {
+          "id": "06",
+          "observation": {
+            "entry": "/p/:id/design/:pageId, Projekt → Importuj",
+            "change": "layers znak (frame), Prostokąt (rect) stored after the confirmation, none after a broken file or Cancel",
+            "output": "diagnostic of the broken file: Nieprawidłowy format SVG: brak elementu głównego <svg>.",
+            "effects": [
+              "database"
+            ]
+          },
+          "status": "partial",
+          "reason": "probe passed core effect; 2 declared gap(s)"
+        }
+      },
+      {
+        "id": "07",
+        "implementation": "probed",
+        "entry": "/projects",
+        "dataChange": "none (listing)",
+        "output": "seeded project listed with link to /p/:id/plan",
+        "gaps": [
+          "state on a server (cloud) is not shown here",
+          "the last stage of a project is reopened by its card; tested in start.real.browser.test.ts, not here"
+        ],
+        "probe": "projectsHome",
+        "readOnly": true,
+        "result": {
+          "id": "07",
+          "observation": {
+            "entry": "heading Projekty at /projects",
+            "change": "none: listing of repository content (seeded one project)",
+            "output": "card \"GO14 Alfa\" links to /p/4912bb74-f183-4f43-85e6-42f46bc5c1b3",
+            "effects": []
+          },
+          "status": "partial",
+          "reason": "probe passed core effect; 2 declared gap(s)"
+        }
+      },
+      {
+        "id": "08",
+        "implementation": "probed",
+        "entry": "/projects search + sort",
+        "dataChange": "none (view state)",
+        "output": "result count and order change",
+        "gaps": [
+          "folders, stars and the archive are tested in projectsLibrary.test.tsx, not here"
+        ],
+        "probe": "projectsSearch",
+        "readOnly": true,
+        "result": {
+          "id": "08",
+          "observation": {
+            "entry": "searchbox and sort at /projects",
+            "change": "view state only: query and sort order",
+            "output": "search 'zolw' → 1 of 3; sort title-asc → Alfa / Beta / Żółty żółw",
+            "effects": []
+          },
+          "status": "partial",
+          "reason": "probe passed core effect; 1 declared gap(s)"
+        }
+      },
+      {
+        "id": "09",
+        "implementation": "probed",
+        "entry": "/projects/new starter picker",
+        "dataChange": "none (preview only)",
+        "output": "preview panel with attribution, platform, screens, dependencies",
+        "gaps": [
+          "duplicate-from-template effect is probed under screen 04, not here"
+        ],
+        "probe": "templates",
+        "readOnly": true,
+        "result": {
+          "id": "09",
+          "observation": {
+            "entry": "starter picker radiogroup",
+            "change": "none (preview only); two instantiations got distinct document ids",
+            "output": "Wybrany przykład: Aplikacja na szlakAutor: LayoutHero · licencja CC0-1.0Ekrany1. Wybór szlaku, 2. Szczegóły, 3. Na szlak",
+            "effects": []
+          },
+          "status": "partial",
+          "reason": "probe passed core effect; 1 declared gap(s)"
+        }
+      },
+      {
+        "id": "10",
+        "implementation": "none",
+        "entry": "no screen or command in apps/web",
+        "dataChange": "none",
+        "output": "none",
+        "gaps": [],
+        "note": "A project opens on its last stage. Coverage is in Plan, findings and proposals in Review. See MISSING-VIEWS.md.",
+        "result": {
+          "id": "10",
+          "observation": null,
+          "status": "unavailable",
+          "reason": "no implementation for the declared interaction"
+        }
+      },
+      {
+        "id": "11",
+        "implementation": "probed",
+        "entry": "/projects settings drawer (Ustawienia projektu)",
+        "dataChange": "artwork theme light → dark saved",
+        "output": "project reopened from IndexedDB has artwork_theme dark; drawer reload shows dark",
+        "gaps": [
+          "a local project has no default branch and no access settings"
+        ],
+        "probe": "projectSettings",
+        "result": {
+          "id": "11",
+          "observation": {
+            "entry": "project-settings-button on /projects card",
+            "change": "artwork theme light → dark saved through settings drawer",
+            "output": "reopened document artwork_theme=dark; drawer after reload shows dark",
+            "effects": [
+              "database"
+            ]
+          },
+          "status": "partial",
+          "reason": "probe passed core effect; 1 declared gap(s)"
+        }
+      },
+      {
+        "id": "12",
+        "implementation": "probed",
+        "entry": "/p/:id/plan",
+        "dataChange": "requirement title edit → brief version + persistence",
+        "output": "version 2 survives remount",
+        "gaps": [
+          "no draft of a brief from a model",
+          "the brief as context of a request is tested in aiBrief.test.tsx, not here"
+        ],
+        "probe": "planBrief",
+        "result": {
+          "id": "12",
+          "observation": {
+            "entry": "heading Plan at /p/:id/plan",
+            "change": "requirement added then title edited, brief version 1 → 3",
+            "output": "title and version 3 restored after remount from the project (IndexedDB)",
+            "effects": [
+              "database"
+            ]
+          },
+          "status": "partial",
+          "reason": "probe passed core effect; 2 declared gap(s)"
+        }
+      },
+      {
+        "id": "13",
+        "implementation": "probed",
+        "entry": "/p/:id/plan audience and scenario forms (Edycja)",
+        "dataChange": "audience and scenario added to the project brief",
+        "output": "both listed and restored after remount from IndexedDB",
+        "gaps": [
+          "links from requirements to scenarios are in the plan but not probed here",
+          "an assumption is not marked as one"
+        ],
+        "probe": "planAudienceScenario",
+        "result": {
+          "id": "13",
+          "observation": {
+            "entry": "audience and scenario forms at /p/:id/plan (Edycja)",
+            "change": "audience aud-1 and scenario sc-1 added to the project brief",
+            "output": "both survive a remount from the project store (IndexedDB)",
+            "effects": [
+              "database"
+            ]
+          },
+          "status": "partial",
+          "reason": "probe passed core effect; 2 declared gap(s)"
+        }
+      },
+      {
+        "id": "14",
+        "implementation": "probed",
+        "entry": "/p/:id/plan, screens and transitions",
+        "dataChange": "frame made for each screen; transition between two screens stored in the brief",
+        "output": "each screen links to its frame in Design",
+        "gaps": [
+          "a list of screens and transitions, not a map with nodes and lines",
+          "screens can not be put in another order"
+        ],
+        "probe": "productMap",
+        "result": {
+          "id": "14",
+          "observation": {
+            "entry": "/p/:id/plan, screens and transitions",
+            "change": "2 frames made for 2 screens; transition Zapłać between them stored in the brief",
+            "output": "each screen links to its frame in Design",
+            "effects": [
+              "database"
+            ]
+          },
+          "status": "partial",
+          "reason": "probe passed core effect; 2 declared gap(s)"
+        }
+      },
+      {
+        "id": "15",
+        "implementation": "probed",
+        "entry": "/p/:id/plan, list of screens and states",
+        "dataChange": "frame of a missing state made next to its screen",
+        "output": "coverage is counted again",
+        "gaps": [
+          "no search in the list of screens",
+          "a screen with an id used twice is not probed"
+        ],
+        "probe": "screenInventory",
+        "result": {
+          "id": "15",
+          "observation": {
+            "entry": "/p/:id/plan, list of screens and states",
+            "change": "frame of the missing state Pusto made for the screen Koszyk",
+            "output": "Wymagane stany: 2 z 8, krytyczne: 2 z 2 → Wymagane stany: 3 z 8, krytyczne: 2 z 2",
+            "effects": [
+              "database"
+            ]
+          },
+          "status": "partial",
+          "reason": "probe passed core effect; 2 declared gap(s)"
+        }
+      },
+      {
+        "id": "16",
+        "implementation": "probed",
+        "entry": "/p/:id/plan requirements + screens",
+        "dataChange": "acceptance cleared → issue; repair frame link → missing frame cleared",
+        "output": "issue list reports EMPTY_ACCEPTANCE / MISSING_FRAME",
+        "gaps": [
+          "the priority is set when a requirement is added and can not be changed later",
+          "evidence is a frame, never another file"
+        ],
+        "probe": "planTraceability",
+        "result": {
+          "id": "16",
+          "observation": {
+            "entry": "requirements and screens at /p/:id/plan",
+            "change": "frame link repaired; acceptance cleared",
+            "output": "issue list reports MISSING_FRAME before repair and EMPTY_ACCEPTANCE after clearing",
+            "effects": [
+              "database"
+            ]
+          },
+          "status": "partial",
+          "reason": "probe passed core effect; 2 declared gap(s)"
+        }
+      },
+      {
+        "id": "17",
+        "implementation": "probed",
+        "entry": "/p/:id/plan decisions",
+        "dataChange": "decision recorded, previous superseded, review markers set",
+        "output": "accepted decision row visible",
+        "gaps": [
+          "decisions in a request of the assistant are tested in aiDecisions.test.tsx, not here"
+        ],
+        "probe": "planDecisions",
+        "result": {
+          "id": "17",
+          "observation": {
+            "entry": "decision form at /p/:id/plan",
+            "change": "decision dec-2 accepted, dec-1 superseded, review-needed markers set",
+            "output": "#2aktywnaEksport po zatwierdzeniu.Uzasadnienie: Audyt zmian.Źródło: właściciel p",
+            "effects": [
+              "database"
+            ]
+          },
+          "status": "partial",
+          "reason": "probe passed core effect; 1 declared gap(s)"
+        }
+      },
+      {
+        "id": "18",
+        "implementation": "probed",
+        "entry": "/p/:id/design/:pageId",
+        "dataChange": "frame created via Frame tool + Enter on canvas (revision 1→2), selected, undo removes it at revision 3",
+        "output": "tree shows Frame 1, inspector shows Selected Frame 1 (frame), undo restores empty page",
+        "gaps": [
+          "pan and zoom, a reload and the save status are not probed here"
+        ],
+        "probe": "canvasFrame",
+        "result": {
+          "id": "18",
+          "observation": {
+            "entry": "Design canvas at /p/:id/design/:pageId",
+            "change": "frame created at revision 1 → 2, selected in tree, undo removed it at revision 3",
+            "output": "treeitem Ramka 1 and inspector text Selected Ramka 1 (frame) observed; undo restored empty page",
+            "effects": [
+              "document"
+            ]
+          },
+          "status": "partial",
+          "reason": "probe passed core effect; 1 declared gap(s)"
+        }
+      },
+      {
+        "id": "19",
+        "implementation": "probed",
+        "entry": "/p/:id/design/:pageId layer tree + inspector",
+        "dataChange": "node renamed, reordered forward with Alt+ArrowUp, locked",
+        "output": "tree row updates name, order and locked flag; document order and locked flag change",
+        "gaps": [
+          "grouping and hiding are in the list of layers (hiding: layerTreeActions.test.tsx), not probed here",
+          "the selection on the canvas and undo after a lock are not probed here"
+        ],
+        "probe": "layerTree",
+        "result": {
+          "id": "19",
+          "observation": {
+            "entry": "layer tree at /p/:id/design/:pageId",
+            "change": "Layer A renamed to Karta, reordered forward with Alt+ArrowUp, locked",
+            "output": "root order layer-b → layer-a; tree row flags locked",
+            "effects": [
+              "document"
+            ]
+          },
+          "status": "partial",
+          "reason": "probe passed core effect; 2 declared gap(s)"
+        }
+      },
+      {
+        "id": "20",
+        "implementation": "probed",
+        "entry": "/p/:id/design/:pageId inspector Auto layout",
+        "dataChange": "layout none → row with gap 16; OVERFLOW_HORIZONTAL diagnostic recomputed; undo restores none",
+        "output": "auto layout stored on node, diagnostics list shows overflow, undo reverts layout",
+        "gaps": [
+          "padding, alignment and fixed, fill and hug are in the inspector, not probed here",
+          "positions of the children come from the engine, which does not run here"
+        ],
+        "probe": "autoLayout",
+        "result": {
+          "id": "20",
+          "observation": {
+            "entry": "Inspector Auto layout at /p/:id/design/:pageId",
+            "change": "layout none → row with gap 16 recomputed overflow diagnostic; undo restored none",
+            "output": "layout diagnostics: Zawartość jest szersza niż ramka.",
+            "effects": [
+              "document"
+            ]
+          },
+          "status": "partial",
+          "reason": "probe passed core effect; 2 declared gap(s)"
+        }
+      },
+      {
+        "id": "21",
+        "implementation": "probed",
+        "entry": "/p/:id/design/:pageId keys 2/3/4",
+        "dataChange": "none: base revision must not move",
+        "output": "preview width 390/768/1440 pressed",
+        "gaps": [
+          "this view lists no layer that overflows; Review does (53)",
+          "a width that the project has no rules for is not probed"
+        ],
+        "probe": "responsiveLab",
+        "readOnly": true,
+        "result": {
+          "id": "21",
+          "observation": {
+            "entry": "Design canvas at /p/:id/design/:pageId",
+            "change": "no document change (revision stayed 1) while width switched",
+            "output": "preview widths 390/768/Ramki selected via keys 2/3/4",
+            "effects": []
+          },
+          "status": "partial",
+          "reason": "probe passed core effect; 2 declared gap(s)"
+        }
+      },
+      {
+        "id": "22",
+        "implementation": "probed",
+        "entry": "/p/:id/design/:pageId text inspector",
+        "dataChange": "text content, font size and paragraph direction edited in inspector",
+        "output": "document text/surface updated, revision advances, pinned font shown",
+        "gaps": [
+          "font, weight, alignment and line height are in the inspector but not probed here",
+          "only the fonts that come with the app",
+          "token reference binding and export/reload persistence not probed"
+        ],
+        "probe": "textInspector",
+        "result": {
+          "id": "22",
+          "observation": {
+            "entry": "Text inspector at /p/:id/design/:pageId",
+            "change": "text updated to \"Nowy nagłówek\", font_size 20 → 28, direction rtl, weight 400 → 600 (rev 1 → 5)",
+            "output": "inspector displays updated characters, size 28, font Inter and the weight 600",
+            "effects": [
+              "document"
+            ]
+          },
+          "status": "partial",
+          "reason": "probe passed core effect; 3 declared gap(s)"
+        }
+      },
+      {
+        "id": "23",
+        "implementation": "probed",
+        "entry": "/p/:id/design/:pageId shape tool + vector inspector",
+        "dataChange": "rect created via Prostokąt (R) + Enter and resized; seeded Bezier curve split via VectorInspector and undone",
+        "output": "Prostokąt 2 geometry updated in document; curve c1 splits into c1-a/c1-b and undo restores c1",
+        "gaps": [
+          "pen, snapping and other shapes are tested in drawing.real.browser.test.ts, not here",
+          "fill/stroke and geometry round-trip across export not probed"
+        ],
+        "probe": "vectorShape",
+        "result": {
+          "id": "23",
+          "observation": {
+            "entry": "Shape tool and VectorInspector at /p/:id/design/:pageId",
+            "change": "Prostokąt 2 created via Prostokąt (R) and resized to width 210; curve c1 split into c1-a/c1-b and undone",
+            "output": "treeitem Prostokąt 2 (width 210) and curve split/undo observed in document",
+            "effects": [
+              "document"
+            ]
+          },
+          "status": "partial",
+          "reason": "probe passed core effect; 2 declared gap(s)"
+        }
+      },
+      {
+        "id": "24",
+        "implementation": "probed",
+        "entry": "/p/:id/design/:pageId component instance inspector",
+        "dataChange": "instance boolean/text overrides applied via SetOverride; label override reset to default",
+        "output": "node overrides and resolveInstance property values update; reset restores default while keeping other overrides",
+        "gaps": [
+          "a detached instance is tested in components.test.tsx, a changed source in dsMasterPadding.ui.test.tsx, not here",
+          "an instance without its source is not probed"
+        ],
+        "probe": "componentInstance",
+        "result": {
+          "id": "24",
+          "observation": {
+            "entry": "ComponentInstanceInspector at /p/:id/design/:pageId",
+            "change": "overrides showIcon=false and label=\"Send invoice\" applied; label reset to default (rev 1 → 4)",
+            "output": "resolved label=\"Continue\" with showIcon override preserved",
+            "effects": [
+              "document"
+            ]
+          },
+          "status": "partial",
+          "reason": "probe passed core effect; 2 declared gap(s)"
+        }
+      },
+      {
+        "id": "25",
+        "implementation": "probed",
+        "entry": "/p/:id/design/:pageId, Project → Assets",
+        "dataChange": "asset placed as a second layer and stored",
+        "output": "both layers use the same asset; the search narrows the list",
+        "gaps": [
+          "an imported file has no license, so there is none to show; only files of examples have one",
+          "a missing file is not probed here"
+        ],
+        "probe": "assetBrowser",
+        "result": {
+          "id": "25",
+          "observation": {
+            "entry": "/p/:id/design/:pageId, Projekt → Zasoby",
+            "change": "asset placed as a second layer and stored",
+            "output": "2 layers with the same asset hash; a search without a match shows none",
+            "effects": [
+              "database"
+            ]
+          },
+          "status": "partial",
+          "reason": "probe passed core effect; 2 declared gap(s)"
+        }
+      },
+      {
+        "id": "26",
+        "implementation": "probed",
+        "entry": "/p/:id/design/:pageId, prototype part of the inspector",
+        "dataChange": "link from a button to another screen stored in the page",
+        "output": "Play follows the link and Back returns",
+        "gaps": [
+          "overlays, change of a variant and a deleted target are tested in prototypeInspector.test.tsx and playPrototype.test.tsx, not here",
+          "no warning about a loop of links"
+        ],
+        "probe": "prototypeConnections",
+        "result": {
+          "id": "26",
+          "observation": {
+            "entry": "/p/:id/design/:pageId, prototype part of the inspector",
+            "change": "click on Button → Cart stored in the page",
+            "output": "Play goes Hero → Cart and Back returns to Hero",
+            "effects": [
+              "database"
+            ]
+          },
+          "status": "partial",
+          "reason": "probe passed core effect; 2 declared gap(s)"
+        }
+      },
+      {
+        "id": "27",
+        "implementation": "probed",
+        "entry": "/p/:id/play from the stored start screen",
+        "dataChange": "none stored: a link moves to the next screen, Restart goes back to the start",
+        "output": "the engine is asked for the next screen; the stored project is the same",
+        "gaps": [
+          "full screen and a screen taller than the window are tested only in a browser (play.real.browser.test.ts)"
+        ],
+        "probe": "presentPrototype",
+        "readOnly": true,
+        "result": {
+          "id": "27",
+          "observation": {
+            "entry": "/p/:id/play from the stored start screen",
+            "change": "none stored: Hero → Cart by the button, Restart → Hero",
+            "output": "the engine is asked for Hero, then Cart; the stored project is the same",
+            "effects": [
+              "request"
+            ]
+          },
+          "status": "partial",
+          "reason": "probe passed core effect; 1 declared gap(s)"
+        }
+      },
+      {
+        "id": "28",
+        "implementation": "probed",
+        "entry": "/p/:id/design/:pageId HistoryDialog",
+        "dataChange": "checkpoint named; revision 1 restored as new revision 3 preserving history [1, 2]",
+        "output": "revision comparison shows diff summary; named point listed; restore removes Frame 1 and advances revision",
+        "gaps": [
+          "a newer version from another window and a history that can not be read are not probed here",
+          "undo of a restore is not probed here"
+        ],
+        "probe": "versionHistory",
+        "result": {
+          "id": "28",
+          "observation": {
+            "entry": "HistoryDialog at /p/:id/design/:pageId",
+            "change": "named checkpoint Punkt A; restored revision 1 as revision 3 while keeping history [1, 2]",
+            "output": "comparison: \"Po przywróceniuZnikną: Ramka 1\"; Ramka 1 removed at revision 3",
+            "effects": [
+              "database"
+            ]
+          },
+          "status": "partial",
+          "reason": "probe passed core effect; 2 declared gap(s)"
+        }
+      },
+      {
+        "id": "29",
+        "implementation": "probed",
+        "entry": "/p/:id/design/:pageId CommandPalette",
+        "dataChange": "Ctrl+K/Polecenia searches ctrl+z and runs Undo (revision 2 → 3)",
+        "output": "palette closes, focus returns to Polecenia, Frame 1 removed; unavailable command shows reason",
+        "gaps": [
+          "shortcuts that collide are not probed here",
+          "the way through all main commands with the keyboard alone is not probed here"
+        ],
+        "probe": "commandPalette",
+        "result": {
+          "id": "29",
+          "observation": {
+            "entry": "CommandPalette at /p/:id/design/:pageId",
+            "change": "searched ctrl+z and executed Cofnij from CommandPalette (revision 2 → 3)",
+            "output": "Cofnięto. Nowa wersja 3.; Ramka 1 removed; focus restored to Polecenia",
+            "effects": [
+              "document"
+            ]
+          },
+          "status": "partial",
+          "reason": "probe passed core effect; 2 declared gap(s)"
+        }
+      },
+      {
+        "id": "30",
+        "implementation": "probed",
+        "entry": "assistant beside the canvas (/p/:id/design/:pageId)",
+        "dataChange": "command sent with the chosen scope; the accepted proposal applied as one change",
+        "output": "the document changes only after the acceptance",
+        "gaps": [
+          "a command can not be saved as a draft",
+          "the limit of tokens is tested in aiBudget.test.tsx, not here",
+          "a fake model answers; the quality of a real model is not judged"
+        ],
+        "probe": "agentWorkspace",
+        "result": {
+          "id": "30",
+          "observation": {
+            "entry": "assistant beside the canvas",
+            "change": "command sent with the scope Hero; the proposal applied as one change",
+            "output": "1 request; fill of Hero rgb(40, 60, 90) after the acceptance, unchanged before it",
+            "effects": [
+              "request",
+              "document"
+            ]
+          },
+          "status": "partial",
+          "reason": "probe passed core effect; 3 declared gap(s)"
+        }
+      },
+      {
+        "id": "31",
+        "implementation": "probed",
+        "entry": "/p/:id/review, what the model gets",
+        "dataChange": "a layer hidden between two requests for the same screen",
+        "output": "the hidden layer is nowhere in the second request",
+        "gaps": [
+          "the boxes of the layers in Review change only the request that is shown there; a proposal still sends the chosen screen without its hidden and private layers",
+          "tokens and decisions can be left out only as a whole",
+          "size of the request and its destination are tested in aiContextSources.test.tsx, not here"
+        ],
+        "probe": "contextComposer",
+        "result": {
+          "id": "31",
+          "observation": {
+            "entry": "/p/:id/review, what the model gets",
+            "change": "layer Button hidden between two requests for the same screen",
+            "output": "Button is in the first request and nowhere in the second",
+            "effects": [
+              "request"
+            ]
+          },
+          "status": "partial",
+          "reason": "probe passed core effect; 3 declared gap(s)"
+        }
+      },
+      {
+        "id": "32",
+        "implementation": "probed",
+        "entry": "assistant beside the canvas, a running task",
+        "dataChange": "run written to the memory of the browser, then cancelled",
+        "output": "the end is named; the document is unchanged",
+        "gaps": [
+          "the answer arrives whole, not piece by piece",
+          "no list of tool calls: the model only proposes"
+        ],
+        "probe": "taskRun",
+        "result": {
+          "id": "32",
+          "observation": {
+            "entry": "assistant beside the canvas, a running task",
+            "change": "run written to the memory of the browser, then cancelled",
+            "output": "state \"cancelled\"; document unchanged",
+            "effects": [
+              "settings"
+            ]
+          },
+          "status": "partial",
+          "reason": "probe passed core effect; 2 declared gap(s)"
+        }
+      },
+      {
+        "id": "33",
+        "implementation": "probed",
+        "entry": "proposal of the assistant, before and after",
+        "dataChange": "width changed after the comparison",
+        "output": "a picture before and after; the changed layer is named",
+        "gaps": [
+          "pictures come from a stand-in here; the real engine draws them in aiRenderDiff.wasm.test.ts",
+          "the list of changes has no filter"
+        ],
+        "probe": "visualDiff",
+        "result": {
+          "id": "33",
+          "observation": {
+            "entry": "proposal of the assistant, before and after",
+            "change": "width of Hero 320 → 380 after the comparison",
+            "output": "2 pictures; \"Zmieniono: Hero (położenie i rozmiar)\"",
+            "effects": [
+              "document"
+            ]
+          },
+          "status": "partial",
+          "reason": "probe passed core effect; 2 declared gap(s)"
+        }
+      },
+      {
+        "id": "34",
+        "implementation": "probed",
+        "entry": "/p/:id/review proposals",
+        "dataChange": "dependent op blocked after rejecting prerequisite; op 1 accepted (rev 1 → 2) and undone (rev 2 → 3)",
+        "output": "proposal ops show rejected/blocked/accepted/pending statuses; frame-1 paint changes and reverts",
+        "gaps": [
+          "a fake model answers; the way to a real server is tested with a stand-in server, never with a real model",
+          "a whole proposal at once is probed as S08"
+        ],
+        "probe": "proposalReview",
+        "result": {
+          "id": "34",
+          "observation": {
+            "entry": "proposal panel in /p/:id/review",
+            "change": "rejected op 2 (blocking op 3), applied op 1 (rev 1 → 2), undone op 1 (rev 2 → 3)",
+            "output": "op statuses rejected/blocked/accepted/pending observed; frame-1 paint applied and reverted",
+            "effects": [
+              "document"
+            ]
+          },
+          "status": "partial",
+          "reason": "probe passed core effect; 2 declared gap(s)"
+        }
+      },
+      {
+        "id": "35",
+        "implementation": "probed",
+        "entry": "/p/:id/review, model and consent",
+        "dataChange": "a proposal writes nothing until an operation is approved; consent for the context given and taken back",
+        "output": "the approved operation is stored; the consent says that it was taken back",
+        "gaps": [
+          "permissions stand in three places (context, tools of servers, agents of the command line), not in one view of the project",
+          "no permission for export and none that a person can set to end at a time"
+        ],
+        "probe": "agentPermissions",
+        "result": {
+          "id": "35",
+          "observation": {
+            "entry": "/p/:id/review, model and consent",
+            "change": "a proposal changed nothing until one operation was approved; that one is stored",
+            "output": "1 request; consent valid, then \"Zgoda odwołana\"",
+            "effects": [
+              "database"
+            ]
+          },
+          "status": "partial",
+          "reason": "probe passed core effect; 2 declared gap(s)"
+        }
+      },
+      {
+        "id": "36",
+        "implementation": "probed",
+        "entry": "assistant beside the canvas, cost of a task",
+        "dataChange": "use reported by the server stored with the run",
+        "output": "cost from the entered prices; an unknown cost is said as unknown (aiTaskCost.test.tsx)",
+        "gaps": [
+          "no list of past runs with their cost and no filter"
+        ],
+        "probe": "runCosts",
+        "result": {
+          "id": "36",
+          "observation": {
+            "entry": "assistant beside the canvas, cost of a task",
+            "change": "the use reported by the server is stored with the run",
+            "output": "1 000 000 + 100 000 tokens at the entered prices: 2,8 TEST",
+            "effects": [
+              "settings"
+            ]
+          },
+          "status": "partial",
+          "reason": "probe passed core effect; 1 declared gap(s)"
+        }
+      },
+      {
+        "id": "37",
+        "implementation": "probed",
+        "entry": "assistant beside the canvas, after a failure",
+        "dataChange": "retry sent the same command; its answer applied once",
+        "output": "the error in words; the document is unchanged until the acceptance",
+        "gaps": [
+          "switching to another model after a failure is not probed",
+          "only one kind of failure is probed here; the others are in aiRetry.test.tsx and aiResume.test.tsx"
+        ],
+        "probe": "errorRecovery",
+        "result": {
+          "id": "37",
+          "observation": {
+            "entry": "assistant beside the canvas, after a failure",
+            "change": "retry sent the same command; its answer was applied once",
+            "output": "error \"Nie można połączyć się z lokalnym modelem. Dokument bez zmia\"; 2 requests; fill of Hero stored once",
+            "effects": [
+              "document"
+            ]
+          },
+          "status": "partial",
+          "reason": "probe passed core effect; 2 declared gap(s)"
+        }
+      },
+      {
+        "id": "38",
+        "implementation": "probed",
+        "entry": "/p/:id/explore",
+        "dataChange": "three directions made beside the project; one applied and stored",
+        "output": "the project stays as it was until the choice",
+        "gaps": [
+          "directions are gone after the page is closed",
+          "a fake model answers"
+        ],
+        "probe": "explorationBoard",
+        "actionIds": [
+          "explore-select-direction"
+        ],
+        "result": {
+          "id": "38",
+          "observation": {
+            "entry": "/p/:id/explore",
+            "change": "3 directions made beside the project; direction 2 applied and stored",
+            "output": "3 cards ready, fill of Hero rgb(100, 60, 90)",
+            "effects": [
+              "database"
+            ]
+          },
+          "status": "partial",
+          "reason": "probe passed core effect; 2 declared gap(s)"
+        }
+      },
+      {
+        "id": "39",
+        "implementation": "probed",
+        "entry": "/p/:id/explore, several tasks at once",
+        "dataChange": "two tasks with one shared budget sent, their changes stored as one",
+        "output": "the budget is settled with the reported use",
+        "gaps": [
+          "fixed requirements and tokens can not be chosen; the brief as a whole is checked (exploreTasks.test.tsx)"
+        ],
+        "probe": "newExploration",
+        "result": {
+          "id": "39",
+          "observation": {
+            "entry": "/p/:id/explore, several tasks at once",
+            "change": "two tasks with one budget sent, their changes stored as one",
+            "output": "Policzone z budżetu: 120 z 100 000 tokenówZadanieZarezerwowaneZużyteZadanie 1: Hero599660Zadanie 2: Cart572360",
+            "effects": [
+              "request",
+              "database"
+            ]
+          },
+          "status": "partial",
+          "reason": "probe passed core effect; 1 declared gap(s)"
+        }
+      },
+      {
+        "id": "40",
+        "implementation": "probed",
+        "entry": "/p/:id/explore, comparison",
+        "dataChange": "a direction picked from the comparison and stored",
+        "output": "what differs is named for each direction",
+        "gaps": [
+          "no notes on the differences",
+          "screens are compared by their layers, not by the same requirement",
+          "navigation and links between screens are not compared"
+        ],
+        "probe": "compareDirections",
+        "actionIds": [
+          "explore-side-by-side-compare"
+        ],
+        "result": {
+          "id": "40",
+          "observation": {
+            "entry": "/p/:id/explore, comparison",
+            "change": "direction 3 picked from the comparison and stored",
+            "output": "Cart: before, unchanged, unchanged, modified; Hero: before, modified, modified, unchanged",
+            "effects": [
+              "database"
+            ]
+          },
+          "status": "partial",
+          "reason": "probe passed core effect; 3 declared gap(s)"
+        }
+      },
+      {
+        "id": "41",
+        "implementation": "probed",
+        "entry": "/p/:id/explore, merge of directions",
+        "dataChange": "changes of two directions merged as one change and stored",
+        "output": "exactly the chosen changes are in the document",
+        "gaps": [
+          "a collision of tokens is not probed"
+        ],
+        "probe": "branchMerge",
+        "result": {
+          "id": "41",
+          "observation": {
+            "entry": "/p/:id/explore, merge of directions",
+            "change": "name of direction 3 and fill of direction 1 merged as one change and stored",
+            "output": "Hero is called Nowy ekran and has rgb(50, 60, 90)",
+            "effects": [
+              "database"
+            ]
+          },
+          "status": "partial",
+          "reason": "probe passed core effect; 1 declared gap(s)"
+        }
+      },
+      {
+        "id": "42",
+        "implementation": "probed",
+        "entry": "/p/:id/explore, card of a direction",
+        "dataChange": "one direction discarded, another approved and stored",
+        "output": "summary and the aim of the direction on its card",
+        "gaps": [
+          "no reasons for and against",
+          "a discarded direction stays only until the page is closed; there is no archive",
+          "the choice is not written to the decisions of the plan"
+        ],
+        "probe": "explorationDetails",
+        "result": {
+          "id": "42",
+          "observation": {
+            "entry": "/p/:id/explore, card of a direction",
+            "change": "direction 2 discarded, direction 1 approved and stored",
+            "output": "summary and the aim of the direction on its card; fill of Hero rgb(50, 60, 90)",
+            "effects": [
+              "database"
+            ]
+          },
+          "status": "partial",
+          "reason": "probe passed core effect; 3 declared gap(s)"
+        }
+      },
+      {
+        "id": "43",
+        "implementation": "probed",
+        "entry": "/p/:id/design/:pageId Library → Overview",
+        "dataChange": "artwork theme light → dark; DTCG subset exported",
+        "output": "catalog counts, token usage details, DTCG JSON + warnings",
+        "gaps": [
+          "opening a component from the overview is not probed here",
+          "import of tokens is tested in dsTokens.ui.test.tsx, not here"
+        ],
+        "probe": "libraryOverview",
+        "result": {
+          "id": "43",
+          "observation": {
+            "entry": "Library tab Overview at /p/:id/design/:pageId",
+            "change": "artwork_theme light → dark (rev 1 → 2); DTCG subset exported",
+            "output": "counts color=3/type=1/spacing=1/radius=1; Aliasy zależne: 0 · Powiązane warstwy: 2; DTCG warnings shown",
+            "effects": [
+              "document"
+            ]
+          },
+          "status": "partial",
+          "reason": "probe passed core effect; 2 declared gap(s)"
+        }
+      },
+      {
+        "id": "44",
+        "implementation": "probed",
+        "entry": "/p/:id/design/:pageId Library → Colors",
+        "dataChange": "surface.card Light hex #ffffff → #112233",
+        "output": "contrast preview shown; bound node propagated while local override preserved",
+        "gaps": [
+          "a value missing in one theme and the drawn color are not probed here",
+          "undo is tested in dsTokens.ui.test.tsx, not here"
+        ],
+        "probe": "colorTokens",
+        "result": {
+          "id": "44",
+          "observation": {
+            "entry": "Library → Colors tab at /p/:id/design/:pageId",
+            "change": "surface.card Light hex #ffffff → #112233 (rev 1 → 2)",
+            "output": "bound Card resolved to rgb(17,34,51); Override Box stayed rgb(220,38,38); contrast preview shown",
+            "effects": [
+              "document"
+            ]
+          },
+          "status": "partial",
+          "reason": "probe passed core effect; 2 declared gap(s)"
+        }
+      },
+      {
+        "id": "45",
+        "implementation": "probed",
+        "entry": "Library → Typography",
+        "dataChange": "size of a text style stored",
+        "output": "the bound text keeps its words and its style",
+        "gaps": [
+          "a missing font and the drawn text are tested in tokens.test.tsx and typography.wasm.test.ts, not here"
+        ],
+        "probe": "typographyTokens",
+        "result": {
+          "id": "45",
+          "observation": {
+            "entry": "Library → Typography",
+            "change": "type.heading 24 → 32 px stored",
+            "output": "the bound text Title keeps its words and the style",
+            "effects": [
+              "database"
+            ]
+          },
+          "status": "partial",
+          "reason": "probe passed core effect; 1 declared gap(s)"
+        }
+      },
+      {
+        "id": "46",
+        "implementation": "probed",
+        "entry": "Library → Spacing and radius",
+        "dataChange": "space stored; a negative value refused",
+        "output": "the layout stays bound to the token",
+        "gaps": [
+          "the drawn layout after the change is not measured here",
+          "undo of the change is not probed"
+        ],
+        "probe": "spacingTokens",
+        "result": {
+          "id": "46",
+          "observation": {
+            "entry": "Library → Spacing and radius",
+            "change": "space.gap 16 → 24 stored; -8 refused",
+            "output": "Card is still bound to the token; the other tokens did not change",
+            "effects": [
+              "database"
+            ]
+          },
+          "status": "partial",
+          "reason": "probe passed core effect; 2 declared gap(s)"
+        }
+      },
+      {
+        "id": "47",
+        "implementation": "probed",
+        "entry": "/p/:id/design/:pageId Library → Components",
+        "dataChange": "search filtered; ActionButton instance inserted",
+        "output": "instance list count 1 → 2 with component_ref=comp-btn; inspector usage updated",
+        "gaps": [
+          "editing of the source is tested in dsMasterPadding.ui.test.tsx, not here",
+          "the library is a part of the project, so no library without access exists"
+        ],
+        "probe": "componentLibrary",
+        "result": {
+          "id": "47",
+          "observation": {
+            "entry": "Library → Components tab at /p/:id/design/:pageId",
+            "change": "searched Badge, cleared, inserted ActionButton instance (rev 1 → 2)",
+            "output": "instances count 1 → 2 with component_ref=comp-btn; inspector reports Instancje: 2",
+            "effects": [
+              "document"
+            ]
+          },
+          "status": "partial",
+          "reason": "probe passed core effect; 2 declared gap(s)"
+        }
+      },
+      {
+        "id": "48",
+        "implementation": "probed",
+        "entry": "/p/:id/design/:pageId ComponentMatrixSection",
+        "dataChange": "missing variant combinations auto-filled (2 → 4); instance tone switched preserving override",
+        "output": "matrix shows 4 supported combinations; override \"Continue\" preserved",
+        "gaps": [
+          "adding and removing an axis is tested in dsRemovedField.ui.test.tsx, not here",
+          "the same combination twice is not probed"
+        ],
+        "probe": "componentVariants",
+        "result": {
+          "id": "48",
+          "observation": {
+            "entry": "ComponentMatrixSection and InstanceInspector at /p/:id/design/:pageId",
+            "change": "filled 2 missing variant combinations (2 → 4); switched tone primary → secondary keeping override (rev 1 → 3)",
+            "output": "matrix updated from 2 supported / 2 disallowed to 4 supported; override \"Continue\" preserved",
+            "effects": [
+              "document"
+            ]
+          },
+          "status": "partial",
+          "reason": "probe passed core effect; 2 declared gap(s)"
+        }
+      },
+      {
+        "id": "49",
+        "implementation": "probed",
+        "entry": "Library → overview, colors without a token",
+        "dataChange": "one token made and linked to all layers of a color in one step",
+        "output": "the number of colors without a token leads to the layers",
+        "gaps": [
+          "no exception with a reason for a color that should stay",
+          "only fill colors are listed; sizes and spaces typed by hand are not"
+        ],
+        "probe": "tokenAudit",
+        "result": {
+          "id": "49",
+          "observation": {
+            "entry": "Library → overview, colors without a token",
+            "change": "one token made from #C82828 and linked to both layers in one step",
+            "output": "\"Kolory bez tokenu2\" before; 2 layers linked",
+            "effects": [
+              "database"
+            ]
+          },
+          "status": "partial",
+          "reason": "probe passed core effect; 2 declared gap(s)"
+        }
+      },
+      {
+        "id": "50",
+        "implementation": "probed",
+        "entry": "/p/:id/review, quality audit",
+        "dataChange": "none stored: the report is made for one revision",
+        "output": "the report says that it is out of date after a change; a new one names the new revision",
+        "gaps": [
+          "findings are filtered by their weight, not grouped under it",
+          "a cancelled audit is not probed"
+        ],
+        "probe": "qualityOverview",
+        "readOnly": true,
+        "result": {
+          "id": "50",
+          "observation": {
+            "entry": "/p/:id/review, quality audit",
+            "change": "none stored: the report of revision 1 is out of date after a change, the next one is for revision 2",
+            "output": "2 finding(s); \"Raport jest nieaktualny: dotyczy wersji 1, a dokument jest w wersji 2. Uruchom a\"; \"Wymaga przeglądu ręcznego (1) Wersja 2\"",
+            "effects": []
+          },
+          "status": "partial",
+          "reason": "probe passed core effect; 2 declared gap(s)"
+        }
+      },
+      {
+        "id": "51",
+        "implementation": "probed",
+        "entry": "/p/:id/review, findings about contrast",
+        "dataChange": "text on a picture marked as checked by a person; stored with the layer",
+        "output": "the pair of colors with its ratio",
+        "gaps": [
+          "size of targets is tested in auditRules.real.browser.test.ts, not here",
+          "the check of names and reading order is not a full accessibility review"
+        ],
+        "probe": "accessibilityReview",
+        "result": {
+          "id": "51",
+          "observation": {
+            "entry": "/p/:id/review, findings about contrast",
+            "change": "text on a picture marked as checked by a person; stored with the layer",
+            "output": "#777777 na tle #FFFFFF",
+            "effects": [
+              "database"
+            ]
+          },
+          "status": "partial",
+          "reason": "probe passed core effect; 2 declared gap(s)"
+        }
+      },
+      {
+        "id": "52",
+        "implementation": "probed",
+        "entry": "/p/:id/plan, states of screens",
+        "dataChange": "exception for a state stored with its reason",
+        "output": "an exception never counts as coverage",
+        "gaps": [
+          "a state is recognised by the name or the text of a layer"
+        ],
+        "probe": "coverageMatrix",
+        "result": {
+          "id": "52",
+          "observation": {
+            "entry": "/p/:id/plan, states of screens",
+            "change": "exception for the state Pusto stored with its reason",
+            "output": "state still not covered; Wymagane stany: 2 z 8, krytyczne: 2 z 2",
+            "effects": [
+              "database"
+            ]
+          },
+          "status": "partial",
+          "reason": "probe passed core effect; 1 declared gap(s)"
+        }
+      },
+      {
+        "id": "53",
+        "implementation": "unprobed",
+        "entry": "/p/:id/review, findings at a width",
+        "dataChange": "none",
+        "output": "none",
+        "gaps": [],
+        "note": "Needs the layout of the engine: auditRules.real.browser.test.ts and stage3AutoFix.browser.test.ts run it in Chromium. The widths are those the document has, a person can not choose others for the check.",
+        "result": {
+          "id": "53",
+          "observation": null,
+          "status": "unverified",
+          "reason": "implementation exists but no probe exercises it"
+        }
+      },
+      {
+        "id": "54",
+        "implementation": "probed",
+        "entry": "/p/:id/review, findings and repairs",
+        "dataChange": "safe repair of a finding applied and stored",
+        "output": "the audit runs again; what needs a person stays open",
+        "gaps": [
+          "no gate: nothing says that the project may be handed over",
+          "no exception with a reason for a finding, only the mark of a manual check"
+        ],
+        "probe": "reviewFindings",
+        "result": {
+          "id": "54",
+          "observation": {
+            "entry": "/p/:id/review, findings and repairs",
+            "change": "the safe repair of a low contrast applied and stored",
+            "output": "Zastosowano poprawki: 1, jako jedną wersję (1 → 2). Audyt uruchomiono ponownie.; 2 → 1 findings, the manual one stays",
+            "effects": [
+              "database"
+            ]
+          },
+          "status": "partial",
+          "reason": "probe passed core effect; 2 declared gap(s)"
+        }
+      },
+      {
+        "id": "55",
+        "implementation": "probed",
+        "entry": "Settings → Connections, list of connections",
+        "dataChange": "a server added and tested, then turned off; both stored",
+        "output": "state none → connected → off",
+        "gaps": [
+          "connections of cloud services do not exist"
+        ],
+        "probe": "connectionCenter",
+        "actionIds": [
+          "review-cloud-provider-configure",
+          "review-mcp-manage"
+        ],
+        "result": {
+          "id": "55",
+          "observation": {
+            "entry": "Settings → Connections, list of connections",
+            "change": "a server added and tested, then turned off; both stored",
+            "output": "state none → connected → off, tools of the server removed",
+            "effects": [
+              "settings"
+            ]
+          },
+          "status": "partial",
+          "reason": "probe passed core effect; planned action review-cloud-provider-configure"
+        }
+      },
+      {
+        "id": "56",
+        "implementation": "probed",
+        "entry": "/settings/connections local model form",
+        "dataChange": "local profile stored and GET /v1/capabilities asked (stand-in network)",
+        "output": "capabilities rendered (model, text, tools, context tokens, image block)",
+        "gaps": [
+          "models of cloud services are turned off; only a server on this computer works",
+          "the limit of an account is not read from the server",
+          "a wrong key and the removal of a profile are probed as S09"
+        ],
+        "probe": "providerSettings",
+        "result": {
+          "id": "56",
+          "observation": {
+            "entry": "/settings/connections local model form",
+            "change": "local profile Local Qwen created and GET /v1/capabilities probed (stubbed network)",
+            "output": "capabilities shown: qwen2.5-coder, text, tools read/propose, 8192 tokens, images blocked",
+            "effects": [
+              "settings"
+            ]
+          },
+          "status": "partial",
+          "reason": "probe passed core effect; 3 declared gap(s)"
+        }
+      },
+      {
+        "id": "57",
+        "implementation": "unprobed",
+        "entry": "command line: layouthero mcp; Settings → Connections names its commands",
+        "dataChange": "none",
+        "output": "none",
+        "gaps": [],
+        "actionIds": [
+          "review-mcp-manage"
+        ],
+        "note": "The server runs outside the browser: mcp-serve.test.ts, mcp-http.test.ts and approvals.test.ts in packages/cli use it as an outside client. The app shows the commands, not whether the server runs.",
+        "result": {
+          "id": "57",
+          "observation": null,
+          "status": "unverified",
+          "reason": "implementation exists but no probe exercises it"
+        }
+      },
+      {
+        "id": "58",
+        "implementation": "probed",
+        "entry": "Settings → Connections → tool servers",
+        "dataChange": "server added, its tool list stored, one call allowed once",
+        "output": "a tool is called only after the consent",
+        "gaps": [
+          "servers that are programs need the command line; a browser can not start them",
+          "a server that asks for a sign-in in the browser is not supported"
+        ],
+        "probe": "mcpClient",
+        "result": {
+          "id": "58",
+          "observation": {
+            "entry": "Settings → Connections → tool servers",
+            "change": "server added, its tool list stored, one call allowed once",
+            "output": "tools/call sent 1 time(s), after the consent; result \"all good\"",
+            "effects": [
+              "settings",
+              "request"
+            ]
+          },
+          "status": "partial",
+          "reason": "probe passed core effect; 2 declared gap(s)"
+        }
+      },
+      {
+        "id": "59",
+        "implementation": "probed",
+        "entry": "/settings/connections connection log",
+        "dataChange": "none stored: one failed and one good test listed, then cleared",
+        "output": "sanitized error entry without raw body leakage; empty state after clear",
+        "gaps": [
+          "the log is empty again after a reload",
+          "calls of tools are not in this log and no entry names a revision",
+          "permissions of tools are with their server (S10), without a search"
+        ],
+        "probe": "connectionLogs",
+        "readOnly": true,
+        "result": {
+          "id": "59",
+          "observation": {
+            "entry": "/settings/connections connection log",
+            "change": "appended error (status_500) and ok probe log entries, then cleared log",
+            "output": "log-entry-1=error (sanitized), log-entry-2=ok, cleared back to empty state",
+            "effects": []
+          },
+          "status": "partial",
+          "reason": "probe passed core effect; 3 declared gap(s)"
+        }
+      },
+      {
+        "id": "60",
+        "implementation": "probed",
+        "entry": "/p/:id/review, extensions",
+        "dataChange": "sample extension installed with permissions, limited and uninstalled for the project",
+        "output": "a withdrawn version has no permission",
+        "gaps": [
+          "only the extension that comes with the app; no other can be added",
+          "no bridge between the browser and programs of this computer"
+        ],
+        "probe": "extensionPermissions",
+        "result": {
+          "id": "60",
+          "observation": {
+            "entry": "/p/:id/review, extensions",
+            "change": "sample extension installed with 4 permissions, one taken back, uninstalled; each stored for the project",
+            "output": "withdrawn version: no permission left",
+            "effects": [
+              "settings"
+            ]
+          },
+          "status": "partial",
+          "reason": "probe passed core effect; 2 declared gap(s)"
+        }
+      },
+      {
+        "id": "61",
+        "implementation": "probed",
+        "entry": "/p/:id/deliver, report for the next person",
+        "dataChange": "report of the exact revision downloaded",
+        "output": "open findings with their layers",
+        "gaps": [
+          "frames for the package can not be chosen",
+          "an older revision can not be chosen",
+          "decisions of the plan are not in the report",
+          "the package may be downloaded with open errors; the report says so"
+        ],
+        "probe": "handoffPackage",
+        "result": {
+          "id": "61",
+          "observation": {
+            "entry": "/p/:id/deliver, report for the next person",
+            "change": "file GO14-stage-handoff-rev1.json downloaded",
+            "output": "revision 1, status partial, open findings with their layers",
+            "effects": [
+              "file"
+            ]
+          },
+          "status": "partial",
+          "reason": "probe passed core effect; 4 declared gap(s)"
+        }
+      },
+      {
+        "id": "62",
+        "implementation": "probed",
+        "entry": "/p/:id/deliver, code of a layer",
+        "dataChange": "CSS of a layer copied",
+        "output": "the same text is in the exported file",
+        "gaps": [
+          "no link from a component to its code here (see 63)",
+          "sizes and tokens of a layer are read in the CSS, not in a list"
+        ],
+        "probe": "inspectCode",
+        "result": {
+          "id": "62",
+          "observation": {
+            "entry": "/p/:id/deliver, code of a layer",
+            "change": "CSS of the layer Photo copied",
+            "output": ".lh-Photo { is the same text as in the exported CSS file",
+            "effects": [
+              "file"
+            ]
+          },
+          "status": "partial",
+          "reason": "probe passed core effect; 2 declared gap(s)"
+        }
+      },
+      {
+        "id": "63",
+        "implementation": "probed",
+        "entry": "Library → versions and code",
+        "dataChange": "comparison of the library with a pasted code contract stored",
+        "output": "what the code lacks, with the instances that use it",
+        "gaps": [
+          "the contract is a file or a pasted text; only the command line reads a repository (code.test.ts)",
+          "path and export name in the repository are not kept"
+        ],
+        "probe": "componentMapping",
+        "result": {
+          "id": "63",
+          "observation": {
+            "entry": "Library → versions and code",
+            "change": "comparison of the library v1 with a pasted code contract stored",
+            "output": "missing in code: tone=secondary, state=default, used by Secondary CTA",
+            "effects": [
+              "database"
+            ]
+          },
+          "status": "partial",
+          "reason": "probe passed core effect; 2 declared gap(s)"
+        }
+      },
+      {
+        "id": "64",
+        "implementation": "probed",
+        "entry": "/p/:id/deliver",
+        "dataChange": "file downloaded, made again after a change and downloaded again",
+        "output": "the second file has the new color",
+        "gaps": [
+          "other files (React, Tailwind, PDF, areas) are tested in deliverCode, deliverPdf and deliverExportAreas.test.tsx, not here",
+          "losses are named after the files are made, not before"
+        ],
+        "probe": "exportDiagnostics",
+        "result": {
+          "id": "64",
+          "observation": {
+            "entry": "/p/:id/deliver",
+            "change": "files made again after a change: GO14-stage.css",
+            "output": "10 download control(s); the file of revision 2 has the new color",
+            "effects": [
+              "file"
+            ]
+          },
+          "status": "partial",
+          "reason": "probe passed core effect; 2 declared gap(s)"
+        }
+      },
+      {
+        "id": "65",
+        "implementation": "unprobed",
+        "entry": "command line: layouthero code check, propose and apply",
+        "dataChange": "none",
+        "output": "none",
+        "gaps": [],
+        "note": "Only outside the browser: code.test.ts in packages/cli shows the diff and writes an approved change on a new local branch. No push, no pull request, no state of tests. See MISSING-VIEWS.md.",
+        "result": {
+          "id": "65",
+          "observation": null,
+          "status": "unverified",
+          "reason": "implementation exists but no probe exercises it"
+        }
+      }
+    ]
+  },
+  "surfaces": {
+    "summary": {
+      "total": 17,
+      "pass": 0,
+      "partial": 14,
+      "fail": 0,
+      "unverified": 2,
+      "unavailable": 1
+    },
+    "rows": [
+      {
+        "id": "S01",
+        "implementation": "probed",
+        "entry": "/settings/preferences",
+        "dataChange": "theme/density preference persisted",
+        "output": "preferences status text",
+        "gaps": [
+          "the profile of shortcuts and the reset are not probed here"
+        ],
+        "probe": "preferences",
+        "result": {
+          "id": "S01",
+          "observation": {
+            "entry": "/settings/preferences",
+            "change": "density preference toggled and stored",
+            "output": "Motyw: Jasny. Gęstość: Wygodna. → Motyw: Jasny. Gęstość: Zwarta.",
+            "effects": [
+              "settings"
+            ]
+          },
+          "status": "partial",
+          "reason": "probe passed core effect; 1 declared gap(s)"
+        }
+      },
+      {
+        "id": "S02",
+        "implementation": "probed",
+        "entry": "blank Design canvas at /p/:id/design/:pageId",
+        "dataChange": "keyboard f+Enter and r+Enter insert Frame 1 and Prostokąt 1 (rev 1 → 3)",
+        "output": "layer tree shows Frame 1 and Prostokąt 1 from initial empty page",
+        "gaps": [
+          "there is no dialog for a quick insert, only the tools and Enter",
+          "drawing with the pointer and a reload are not probed here"
+        ],
+        "probe": "blankCanvasQuickInsert",
+        "result": {
+          "id": "S02",
+          "observation": {
+            "entry": "blank Design canvas at /p/:id/design/:pageId",
+            "change": "keyboard f+Enter created Ramka 1 (rev 1 → 2), r+Enter created Prostokąt 1 (rev 2 → 3)",
+            "output": "layer tree shows Ramka 1 and Prostokąt 1 from initial empty page",
+            "effects": [
+              "document"
+            ]
+          },
+          "status": "partial",
+          "reason": "probe passed core effect; 2 declared gap(s)"
+        }
+      },
+      {
+        "id": "S03",
+        "implementation": "probed",
+        "entry": "/projects, recovery export of a project",
+        "dataChange": "file with the project and its document downloaded",
+        "output": "name of the file",
+        "gaps": [
+          "a full disk and a broken copy are tested in storage.test.ts and recoveryPrompt.test.tsx, not here"
+        ],
+        "probe": "storageRecovery",
+        "result": {
+          "id": "S03",
+          "observation": {
+            "entry": "recovery command on project card",
+            "change": "file with the project and its document downloaded",
+            "output": "layouthero-recovery-d293f55b-8554-4494-887d-897760428e48.json",
+            "effects": [
+              "file"
+            ]
+          },
+          "status": "partial",
+          "reason": "probe passed core effect; 1 declared gap(s)"
+        }
+      },
+      {
+        "id": "S04",
+        "implementation": "probed",
+        "entry": "/projects delete dialog",
+        "dataChange": "project removed only after confirm; cancel keeps it",
+        "output": "card disappears",
+        "gaps": [
+          "the archive and the trash are tested in projectsLibrary.test.tsx, not here"
+        ],
+        "probe": "deleteConfirm",
+        "result": {
+          "id": "S04",
+          "observation": {
+            "entry": "delete dialog on project card",
+            "change": "project removed from list only after confirm (cancel kept it)",
+            "output": "card absent after confirm",
+            "effects": [
+              "database"
+            ]
+          },
+          "status": "partial",
+          "reason": "probe passed core effect; 1 declared gap(s)"
+        }
+      },
+      {
+        "id": "S05",
+        "implementation": "probed",
+        "entry": "section multi-select & MultiSelectionInspector",
+        "dataChange": "Frame A + Frame B width updated 200 → 260 in one command",
+        "output": "mixed X placeholder (Różne) shown; both frames updated",
+        "gaps": [
+          "hidden layers, a drop in a wrong place and Escape during a drag are not probed here",
+          "the probe selects with the button of a section; a click with Shift needs a browser"
+        ],
+        "probe": "multiSelectInspector",
+        "result": {
+          "id": "S05",
+          "observation": {
+            "entry": "section multi-select and MultiSelectionInspector at /p/:id/design/:pageId",
+            "change": "selected Frame A + Frame B, updated shared width 200 → 260 in one command (rev 1 → 2)",
+            "output": "X showed mixed (Różne), both frames updated to width 260",
+            "effects": [
+              "document"
+            ]
+          },
+          "status": "partial",
+          "reason": "probe passed core effect; 2 declared gap(s)"
+        }
+      },
+      {
+        "id": "S06",
+        "implementation": "probed",
+        "entry": "Inspector token binding controls",
+        "dataChange": "typography token detached keeping characters; alias fill token bound and unbound",
+        "output": "alias trail tok-accent → tok-palette shown; characters preserved on detach",
+        "gaps": [
+          "different colors in several layers and a wrong color are not probed here"
+        ],
+        "probe": "tokenBindingOverrides",
+        "result": {
+          "id": "S06",
+          "observation": {
+            "entry": "Inspector token binding controls at /p/:id/design/:pageId",
+            "change": "detached typography token from Heading, bound alias tok-accent → tok-palette on Card and unbound it (rev 1 → 4)",
+            "output": "text characters preserved on detach; alias trail tok-accent → tok-palette rendered",
+            "effects": [
+              "document"
+            ]
+          },
+          "status": "partial",
+          "reason": "probe passed core effect; 1 declared gap(s)"
+        }
+      },
+      {
+        "id": "S07",
+        "implementation": "probed",
+        "entry": "/p/:id/design/:pageId, Project → Import",
+        "dataChange": "a broken file and Cancel write nothing; a good file is stored after the confirmation",
+        "output": "what is wrong with the file, in words",
+        "gaps": [
+          "the reason why a drawing comes in as one picture is shown but not probed here"
+        ],
+        "probe": "importWizard",
+        "result": {
+          "id": "S07",
+          "observation": {
+            "entry": "/p/:id/design/:pageId, Projekt → Importuj",
+            "change": "layers znak (frame), Prostokąt (rect) stored after the confirmation, none after a broken file or Cancel",
+            "output": "diagnostic of the broken file: Nieprawidłowy format SVG: brak elementu głównego <svg>.",
+            "effects": [
+              "database"
+            ]
+          },
+          "status": "partial",
+          "reason": "probe passed core effect; 1 declared gap(s)"
+        }
+      },
+      {
+        "id": "S08",
+        "implementation": "probed",
+        "entry": "proposal & consent panels in /p/:id/review",
+        "dataChange": "proposal rejected; approval of an outdated one blocked; a new one applied as one revision; consent taken back",
+        "output": "draft/rejected statuses, stale error Nie zatwierdzono, and CONSENT_REVOKED observed",
+        "gaps": [
+          "no waiting line: a request runs or it does not",
+          "the answer arrives whole, not piece by piece"
+        ],
+        "probe": "proposalLifecycle",
+        "result": {
+          "id": "S08",
+          "observation": {
+            "entry": "proposal and consent panels in /p/:id/review",
+            "change": "proposal rejected (rev 1); approve of an outdated one blocked after the edit of rev 2; a new one applied as rev 3; consent revoked",
+            "output": "statuses draft/rejected, stale error Nie zatwierdzono, and CONSENT_REVOKED observed",
+            "effects": [
+              "document"
+            ]
+          },
+          "status": "partial",
+          "reason": "probe passed core effect; 2 declared gap(s)"
+        }
+      },
+      {
+        "id": "S09",
+        "implementation": "probed",
+        "entry": "Settings → Connections → model on this computer",
+        "dataChange": "failed test stored, then a good one; profile removed",
+        "output": "state failed → connected → none",
+        "gaps": [
+          "models of cloud services are turned off; only a server on this computer works",
+          "an expired key can not be told from a wrong one"
+        ],
+        "probe": "providerDiagnostics",
+        "result": {
+          "id": "S09",
+          "observation": {
+            "entry": "Settings → Connections → model on this computer",
+            "change": "test failed with 401, then passed; the profile was removed",
+            "output": "stored state failed (401) → connected → no profile",
+            "effects": [
+              "settings"
+            ]
+          },
+          "status": "partial",
+          "reason": "probe passed core effect; 2 declared gap(s)"
+        }
+      },
+      {
+        "id": "S10",
+        "implementation": "probed",
+        "entry": "Settings → Connections → tool servers, permission of a tool",
+        "dataChange": "refusal, permission and removal stored",
+        "output": "a refused tool is not called",
+        "gaps": [
+          "time limit of a call and changed tools are tested in mcpServers.test.tsx, not here"
+        ],
+        "probe": "mcpTrust",
+        "result": {
+          "id": "S10",
+          "observation": {
+            "entry": "Settings → Connections → tool servers, permission of a tool",
+            "change": "permission ask → deny → allow, then the server removed; all stored",
+            "output": "denied: no call; allowed: 1 call; removed: no permission left",
+            "effects": [
+              "settings",
+              "request"
+            ]
+          },
+          "status": "partial",
+          "reason": "probe passed core effect; 1 declared gap(s)"
+        }
+      },
+      {
+        "id": "S11",
+        "implementation": "probed",
+        "entry": "/p/:id/deliver",
+        "dataChange": "file downloaded, made again after a change and downloaded again",
+        "output": "the second file has the new color",
+        "gaps": [
+          "progress and cancel are tested in deliverExportProgress.test.tsx, not here",
+          "an export that fails is not probed here"
+        ],
+        "probe": "exportDiagnostics",
+        "result": {
+          "id": "S11",
+          "observation": {
+            "entry": "/p/:id/deliver",
+            "change": "files made again after a change: GO14-stage.css",
+            "output": "10 download control(s); the file of revision 2 has the new color",
+            "effects": [
+              "file"
+            ]
+          },
+          "status": "partial",
+          "reason": "probe passed core effect; 2 declared gap(s)"
+        }
+      },
+      {
+        "id": "S12",
+        "implementation": "probed",
+        "entry": "HelpDrawer",
+        "dataChange": "hints of the first start turned on again and stored",
+        "output": "shortcut groups and onboarding restore",
+        "gaps": [
+          "the hints of the first start are tested in OnboardingHints.test.tsx, not here"
+        ],
+        "probe": "helpDrawer",
+        "result": {
+          "id": "S12",
+          "observation": {
+            "entry": "HelpDrawer",
+            "change": "restore-hints button clears dismissal and closes",
+            "output": "shortcut groups Narzędzia/Edycja listed",
+            "effects": [
+              "settings"
+            ]
+          },
+          "status": "partial",
+          "reason": "probe passed core effect; 1 declared gap(s)"
+        }
+      },
+      {
+        "id": "S13",
+        "implementation": "unprobed",
+        "entry": "the page of an optional area (extension/addOn.ts)",
+        "dataChange": "none",
+        "output": "none",
+        "gaps": [],
+        "note": "Accounts, teams and comments are not part of the editor. A build that has such an area tests it there, and this matrix does not start it.",
+        "result": {
+          "id": "S13",
+          "observation": null,
+          "status": "unverified",
+          "reason": "implementation exists but no probe exercises it"
+        }
+      },
+      {
+        "id": "S14",
+        "implementation": "probed",
+        "entry": "/p/:id/explore, conflict of a merge",
+        "dataChange": "two colliding changes; one chosen, merged and stored",
+        "output": "merge blocked until the decision",
+        "gaps": [
+          "a document changed in the meantime is tested in exploreDirections.test.tsx, not here"
+        ],
+        "probe": "branchConflict",
+        "result": {
+          "id": "S14",
+          "observation": {
+            "entry": "/p/:id/explore, conflict of a merge",
+            "change": "two fills of Hero collided; direction 2 chosen, merged and stored",
+            "output": "merge blocked until the decision; fill rgb(100, 60, 90)",
+            "effects": [
+              "database"
+            ]
+          },
+          "status": "partial",
+          "reason": "probe passed core effect; 1 declared gap(s)"
+        }
+      },
+      {
+        "id": "S15",
+        "implementation": "probed",
+        "entry": "/p/:id/review, extensions",
+        "dataChange": "permission taken back, extension uninstalled",
+        "output": "a withdrawn version has no permission",
+        "gaps": [
+          "an extension for another version of the app is tested in extensions.test.tsx, not here",
+          "a new version that asks for more can not be shown: there is one extension"
+        ],
+        "probe": "extensionPermissions",
+        "result": {
+          "id": "S15",
+          "observation": {
+            "entry": "/p/:id/review, extensions",
+            "change": "sample extension installed with 4 permissions, one taken back, uninstalled; each stored for the project",
+            "output": "withdrawn version: no permission left",
+            "effects": [
+              "settings"
+            ]
+          },
+          "status": "partial",
+          "reason": "probe passed core effect; 2 declared gap(s)"
+        }
+      },
+      {
+        "id": "S16",
+        "implementation": "none",
+        "entry": "no screen or command in apps/web",
+        "dataChange": "none",
+        "output": "none",
+        "gaps": [],
+        "note": "There is no app for a computer in this repository; it is M7.",
+        "result": {
+          "id": "S16",
+          "observation": null,
+          "status": "unavailable",
+          "reason": "no implementation for the declared interaction"
+        }
+      },
+      {
+        "id": "S17",
+        "implementation": "unprobed",
+        "entry": "all stages at 320, 390 and 768 px",
+        "dataChange": "none",
+        "output": "none",
+        "gaps": [],
+        "note": "Layout of a narrow window needs a browser: screens.browser.test.ts walks all stages at these widths, routeStates.browser.test.ts without a network. Fingers and a real tablet are not tested. An app for phones is M8.",
+        "result": {
+          "id": "S17",
+          "observation": null,
+          "status": "unverified",
+          "reason": "implementation exists but no probe exercises it"
+        }
+      }
+    ]
+  },
+  "extras": {
+    "summary": {
+      "total": 1,
+      "pass": 0,
+      "partial": 1,
+      "fail": 0,
+      "unverified": 0,
+      "unavailable": 0
+    },
+    "rows": [
+      {
+        "id": "E01",
+        "implementation": "probed",
+        "entry": "/p/:id/play?frame=… (prototype preview, opened from a linked frame)",
+        "dataChange": "none stored (read-only): following a brief transition changes the shown frame, Back restores the previous one",
+        "output": "frame name/image id of the target frame, then of the start frame again; Escape returns to the page it was opened from",
+        "gaps": [
+          "links on the canvas are probed as 26 and 27, overlays and dissolves are tested in playOverlay.test.tsx and playState.test.tsx"
+        ],
+        "probe": "prototypePlay",
+        "readOnly": true,
+        "note": "The same screen as 27; this row follows the transitions of the plan, 27 the links drawn on the canvas.",
+        "result": {
+          "id": "E01",
+          "observation": {
+            "entry": "/p/proj-go14-play/play chooser → ?frame=fa",
+            "change": "transition activated: frame fa → fb; Back: fb → fa",
+            "output": "frame image ids fa → fb → fa; Escape navigated to /p/proj-go14-play/design/page-1?node=fa",
+            "effects": []
+          },
+          "status": "partial",
+          "reason": "probe passed core effect; 1 declared gap(s)"
+        }
+      }
+    ]
+  }
+}

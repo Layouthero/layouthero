@@ -1,0 +1,99 @@
+// The files an exported page asks for are written with it: the images of a .lhproj and the fonts of the engine.
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { FORMAT_VERSION, packArchive, parseId, sha256HexSync, type AssetManifest } from "@layouthero/core";
+import { main } from "./index";
+import { encodePng } from "./png";
+
+const PICTURE = encodePng({ width: 8, height: 6, rgba: new Uint8Array(8 * 6 * 4).fill(200) });
+const HASH = sha256HexSync(PICTURE);
+const MISSING = "f".repeat(64);
+const node = (id: string, extra: object = {}) => ({
+  id: parseId(id), kind: "rect", name: id, parent_id: null, children: [], visible: true, locked: false,
+  geometry: { x: 0, y: 0, width: 80, height: 60, rotation: 0 }, layout: { kind: "none" },
+  size_mode: ["fixed", "fixed"], min: [0, 0], max: [100, 100], paint: { kind: "none" },
+  asset_ref: null, component_ref: null, overrides: {}, semantic_role: null, ...extra,
+});
+const text = (characters: string) => ({ characters, typography_token: null, font_id: "inter-regular-4.0", font_size: 16 });
+const makeDoc = (nodes: ReturnType<typeof node>[]) => ({
+  manifest: {
+    format_version: FORMAT_VERSION, document_id: parseId("doc-1"), project_id: parseId("proj-1"),
+    title: "Shop", created_at: "2026-12-23T00:00:00Z", updated_at: "2026-12-23T00:00:00Z",
+    pages: [{ id: parseId("page-1"), name: "Home", nodes, ordered_root_ids: nodes.map((item) => item.id) }],
+    active_branch: null, revision: 4,
+  },
+  tokens: [], components: [],
+});
+const manifest: AssetManifest = { assets: { [HASH]: { sha256: HASH, mime_type: "image/png", byte_size: PICTURE.byteLength, dimensions: { width: 8, height: 6 } } } };
+
+let dir: string;
+let out: string[];
+let errors: string[];
+beforeEach(() => {
+  dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "lh-page-")));
+  out = [];
+  errors = [];
+  vi.spyOn(console, "log").mockImplementation((line) => void out.push(String(line)));
+  vi.spyOn(console, "error").mockImplementation((line) => void errors.push(String(line)));
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+const design = async () => {
+  const file = path.join(dir, "Shop.lhproj");
+  const nodes = [node("photo", { kind: "image", asset_ref: HASH }), node("title", { kind: "text", text: text("Welcome") })];
+  const packed = await packArchive({ document: makeDoc(nodes) as never, assets: { [HASH]: PICTURE }, manifest });
+  expect(packed.errors).toEqual([]);
+  fs.writeFileSync(file, packed.bytes!);
+  return file;
+};
+const run = async (args: string[]) => {
+  out.length = 0;
+  const code = await main(args);
+  expect(errors.filter((line) => line.startsWith("Error"))).toEqual([]);
+  return { code, report: JSON.parse(out.join("\n")) as { diagnostics: Array<{ ruleId: string }>; fileCount: number } };
+};
+const read = (folder: string) => (fs.readdirSync(folder, { recursive: true, withFileTypes: true })).filter((entry) => entry.isFile()).map((entry) => path.relative(folder, path.join(entry.parentPath, entry.name))).sort();
+/** Every address a page or style sheet asks for, as a path from the folder. */
+const asked = (folder: string) => new Set(read(folder).filter((name) => /\.(html|css|tsx)$/.test(name)).flatMap((name) => [...fs.readFileSync(path.join(folder, name), "utf8").matchAll(/(?:assets|fonts)\/[\w.-]+/g)].map((match) => match[0])));
+
+it("export writes the images and the fonts next to the page, under the names the page asks for", async () => {
+  const file = await design();
+  for (const target of ["html", "react", "tailwind"]) {
+    const folder = path.join(dir, target);
+    const { code, report } = await run(["export", file, "--target", target, "--out", folder]);
+    expect(code, target).toBe(0);
+    expect(asked(folder), target).toEqual(new Set([`assets/${HASH}.png`, "fonts/Inter-Regular.ttf"]));
+    for (const name of asked(folder)) expect(fs.statSync(path.join(folder, name)).size, `${target} ${name}`).toBeGreaterThan(0);
+    expect(fs.readFileSync(path.join(folder, `assets/${HASH}.png`)).equals(PICTURE)).toBe(true);
+    expect(fs.readFileSync(path.join(folder, "fonts/LICENSE.txt"), "utf8")).toContain("SIL Open Font License");
+    expect(report.fileCount).toBe(read(folder).length);
+    expect(report.diagnostics.map((entry) => entry.ruleId)).not.toContain("ASSET_NOT_EMBEDDED");
+    expect(report.diagnostics.map((entry) => entry.ruleId)).not.toContain("FONT_NOT_EMBEDDED");
+  }
+});
+
+it("an image the design does not hold is still named, and so is a font nobody can give", async () => {
+  const file = path.join(dir, "doc.json");
+  fs.writeFileSync(file, JSON.stringify(makeDoc([node("photo", { kind: "image", asset_ref: MISSING }), node("title", { kind: "text", text: text("Welcome") })])));
+  // Without an engine there are no fonts; the export still works, and says what is missing.
+  vi.stubEnv("LAYOUTHERO_ENGINE_WASM", "");
+  const { report } = await run(["export", file, "--target", "html", "--out", path.join(dir, "html")]);
+  expect(report.diagnostics.map((entry) => entry.ruleId)).toEqual(expect.arrayContaining(["ASSET_NOT_EMBEDDED", "FONT_NOT_EMBEDDED"]));
+  expect(read(path.join(dir, "html")).some((name) => name.startsWith("assets"))).toBe(false);
+});
+
+it("a bundle holds them too, listed with their hashes", async () => {
+  const folder = path.join(dir, "bundle");
+  await run(["bundle", await design(), "--out", folder]);
+  const listed = JSON.parse(fs.readFileSync(path.join(folder, "manifest.json"), "utf8")).files as Array<{ path: string; sha256: string }>;
+  expect(listed.find((entry) => entry.path === `source/assets/${HASH}.png`)?.sha256).toBe(HASH);
+  expect(listed.map((entry) => entry.path)).toEqual(expect.arrayContaining(["source/fonts/Inter-Regular.ttf", "source/fonts/LICENSE.txt"]));
+  const issues = JSON.parse(fs.readFileSync(path.join(folder, "issues.json"), "utf8")).issues as Array<{ ruleId: string }>;
+  expect(issues.map((entry) => entry.ruleId)).not.toContain("ASSET_NOT_EMBEDDED");
+});

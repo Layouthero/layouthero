@@ -1,0 +1,582 @@
+{
+  "schema": "layouthero-c6-05-threat-tests-v1",
+  "generatedAt": "2026-12-20T22:01:52.475Z",
+  "suite": "packages/permissions/src/c6-05.test.ts",
+  "module": "packages/permissions/src/collaboration.ts",
+  "summary": {
+    "total": 38,
+    "passed": 38,
+    "failed": 0,
+    "categories": {
+      "unauthorized_read": {
+        "total": 4,
+        "passed": 4
+      },
+      "unauthorized_write": {
+        "total": 2,
+        "passed": 2
+      },
+      "unauthorized_comment": {
+        "total": 6,
+        "passed": 6
+      },
+      "cross_project_isolation": {
+        "total": 5,
+        "passed": 5
+      },
+      "revoked_grants": {
+        "total": 5,
+        "passed": 5
+      },
+      "stale_duplicate_replay": {
+        "total": 6,
+        "passed": 6
+      },
+      "malformed_inputs": {
+        "total": 10,
+        "passed": 10
+      }
+    }
+  },
+  "cases": [
+    {
+      "id": "unauth-read-outsider",
+      "category": "unauthorized_read",
+      "scenario": "actor with no membership opens a session",
+      "expected": "NOT_MEMBER",
+      "observed": {
+        "ok": false,
+        "code": "NOT_MEMBER"
+      },
+      "passed": true
+    },
+    {
+      "id": "unauth-read-cross-project",
+      "category": "unauthorized_read",
+      "scenario": "member of proj-a opens session in proj-b",
+      "expected": "CROSS_PROJECT",
+      "observed": {
+        "ok": false,
+        "code": "CROSS_PROJECT"
+      },
+      "passed": true
+    },
+    {
+      "id": "unauth-write-viewer",
+      "category": "unauthorized_write",
+      "scenario": "viewer submits a document edit",
+      "expected": "FORBIDDEN with no revision or content change",
+      "observed": {
+        "ok": false,
+        "code": "FORBIDDEN",
+        "revision": 0,
+        "keys": [
+          "frame-1",
+          "frame-2"
+        ]
+      },
+      "passed": true
+    },
+    {
+      "id": "unauth-write-plugin",
+      "category": "unauthorized_write",
+      "scenario": "plugin role submits a document edit",
+      "expected": "FORBIDDEN with no revision change",
+      "observed": {
+        "ok": false,
+        "code": "FORBIDDEN",
+        "revision": 0
+      },
+      "passed": true
+    },
+    {
+      "id": "unauth-audit-read-ai-agent",
+      "category": "unauthorized_read",
+      "scenario": "ai_agent lacks audit_read scope and requests audit log",
+      "expected": "FORBIDDEN",
+      "observed": {
+        "ok": false,
+        "code": "FORBIDDEN"
+      },
+      "passed": true
+    },
+    {
+      "id": "unauth-read-unknown-session",
+      "category": "unauthorized_read",
+      "scenario": "read with a session id that was never issued",
+      "expected": "SESSION_NOT_FOUND",
+      "observed": {
+        "ok": false,
+        "code": "SESSION_NOT_FOUND",
+        "pending_count": 0
+      },
+      "passed": true
+    },
+    {
+      "id": "unauth-comment-viewer-create",
+      "category": "unauthorized_comment",
+      "scenario": "viewer creates a comment",
+      "expected": "FORBIDDEN with no comment stored",
+      "observed": {
+        "ok": false,
+        "code": "FORBIDDEN",
+        "comments": 0
+      },
+      "passed": true
+    },
+    {
+      "id": "unauth-comment-plugin-create",
+      "category": "unauthorized_comment",
+      "scenario": "plugin creates a comment",
+      "expected": "FORBIDDEN with no comment stored",
+      "observed": {
+        "ok": false,
+        "code": "FORBIDDEN",
+        "comments": 0
+      },
+      "passed": true
+    },
+    {
+      "id": "unauth-comment-non-author-edit",
+      "category": "unauthorized_comment",
+      "scenario": "editor who is not the author edits a comment",
+      "expected": "NOT_COMMENT_AUTHOR with unchanged body",
+      "observed": {
+        "ok": false,
+        "code": "NOT_COMMENT_AUTHOR",
+        "body": "original"
+      },
+      "passed": true
+    },
+    {
+      "id": "unauth-comment-non-author-delete",
+      "category": "unauthorized_comment",
+      "scenario": "editor who is not the author deletes a comment",
+      "expected": "NOT_COMMENT_AUTHOR with comment still open",
+      "observed": {
+        "ok": false,
+        "code": "NOT_COMMENT_AUTHOR",
+        "status": "open"
+      },
+      "passed": true
+    },
+    {
+      "id": "unauth-comment-viewer-resolve-delete",
+      "category": "unauthorized_comment",
+      "scenario": "viewer resolves and deletes a comment",
+      "expected": "FORBIDDEN for both operations",
+      "observed": {
+        "resolve": {
+          "ok": false,
+          "code": "FORBIDDEN"
+        },
+        "delete": {
+          "ok": false,
+          "code": "FORBIDDEN"
+        },
+        "status": "open"
+      },
+      "passed": true
+    },
+    {
+      "id": "unauth-comment-deleted-edit",
+      "category": "unauthorized_comment",
+      "scenario": "author edits a deleted comment",
+      "expected": "COMMENT_DELETED with tombstone and history retained",
+      "observed": {
+        "ok": false,
+        "code": "COMMENT_DELETED",
+        "tombstone": true,
+        "actions": [
+          "created",
+          "deleted"
+        ]
+      },
+      "passed": true
+    },
+    {
+      "id": "cross-project-open-session",
+      "category": "cross_project_isolation",
+      "scenario": "proj-a viewer tries to open a session in proj-b",
+      "expected": "CROSS_PROJECT",
+      "observed": {
+        "ok": false,
+        "code": "CROSS_PROJECT"
+      },
+      "passed": true
+    },
+    {
+      "id": "cross-project-edit-target",
+      "category": "cross_project_isolation",
+      "scenario": "proj-a session submits an edit targeting proj-b",
+      "expected": "CROSS_PROJECT with both projects unchanged",
+      "observed": {
+        "ok": false,
+        "code": "CROSS_PROJECT",
+        "revision_a": 0,
+        "revision_b": 0,
+        "content_b": {
+          "b-1": {
+            "name": "B"
+          }
+        }
+      },
+      "passed": true
+    },
+    {
+      "id": "cross-project-comment-read",
+      "category": "cross_project_isolation",
+      "scenario": "proj-a session reads proj-b comment id and lists own comments",
+      "expected": "NOT_FOUND and no proj-b comment body leaked",
+      "observed": {
+        "ok": false,
+        "code": "NOT_FOUND",
+        "own_comments": 0
+      },
+      "passed": true
+    },
+    {
+      "id": "cross-project-comment-edit",
+      "category": "cross_project_isolation",
+      "scenario": "proj-a owner edits proj-b comment id",
+      "expected": "NOT_FOUND with proj-b comment unchanged",
+      "observed": {
+        "ok": false,
+        "code": "NOT_FOUND",
+        "body_b": "secret b"
+      },
+      "passed": true
+    },
+    {
+      "id": "cross-project-presence",
+      "category": "cross_project_isolation",
+      "scenario": "presence list in proj-a does not include proj-b-only member",
+      "expected": "no proj-b actor in proj-a presence",
+      "observed": {
+        "actors": [
+          "editor-1",
+          "owner-1",
+          "viewer-1"
+        ]
+      },
+      "passed": true
+    },
+    {
+      "id": "revoked-blocks-read-write-comment",
+      "category": "revoked_grants",
+      "scenario": "revoked editor keeps using an existing session",
+      "expected": "REVOKED_GRANT for read, write, comment, presence; no revision change",
+      "observed": {
+        "codes": {
+          "read": "REVOKED_GRANT",
+          "write": "REVOKED_GRANT",
+          "comment": "REVOKED_GRANT",
+          "presence": "REVOKED_GRANT",
+          "presence_update": "REVOKED_GRANT",
+          "reconnect": "REVOKED_GRANT"
+        },
+        "revision": 1,
+        "value": 1
+      },
+      "passed": true
+    },
+    {
+      "id": "revoked-offline-queue-preserved",
+      "category": "revoked_grants",
+      "scenario": "editor queues offline change, then owner revokes access, then editor reconnects",
+      "expected": "REVOKED_GRANT with queued change preserved and not applied",
+      "observed": {
+        "ok": false,
+        "code": "REVOKED_GRANT",
+        "pending_count": 1,
+        "preserved_changes": 1,
+        "queued_id_matches": true,
+        "revision": 0
+      },
+      "passed": true
+    },
+    {
+      "id": "unauth-invite-non-owner",
+      "category": "revoked_grants",
+      "scenario": "editor tries to invite a new member",
+      "expected": "FORBIDDEN and new actor has no access",
+      "observed": {
+        "invite": {
+          "ok": false,
+          "code": "FORBIDDEN"
+        },
+        "access": {
+          "ok": false,
+          "code": "NOT_MEMBER"
+        }
+      },
+      "passed": true
+    },
+    {
+      "id": "unauth-revoke-non-owner",
+      "category": "revoked_grants",
+      "scenario": "editor tries to revoke viewer",
+      "expected": "FORBIDDEN and viewer keeps access",
+      "observed": {
+        "revoke": {
+          "ok": false,
+          "code": "FORBIDDEN"
+        },
+        "access": true
+      },
+      "passed": true
+    },
+    {
+      "id": "regrant-invalidates-old-session",
+      "category": "revoked_grants",
+      "scenario": "revoked editor is re-granted and tries the old session id",
+      "expected": "old session denied, new session allowed",
+      "observed": {
+        "old_session": {
+          "ok": false,
+          "code": "SESSION_NOT_FOUND",
+          "pending_count": 0
+        },
+        "fresh_session_ok": true
+      },
+      "passed": true
+    },
+    {
+      "id": "stale-revision-conflict",
+      "category": "stale_duplicate_replay",
+      "scenario": "second writer submits against a stale revision",
+      "expected": "REVISION_CONFLICT with no content change",
+      "observed": {
+        "ok": false,
+        "code": "REVISION_CONFLICT",
+        "current_revision": 1,
+        "base_revision": 0,
+        "conflict_id": "chg-300c741f-051c-46e5-a40f-06ba4d152bfb",
+        "revision": 1,
+        "frame": {
+          "name": "A"
+        }
+      },
+      "passed": true
+    },
+    {
+      "id": "duplicate-op-idempotent",
+      "category": "stale_duplicate_replay",
+      "scenario": "same op_id and payload replayed while online",
+      "expected": "duplicate status with no second revision",
+      "observed": {
+        "first": "applied",
+        "second": "duplicate",
+        "revision": 1
+      },
+      "passed": true
+    },
+    {
+      "id": "duplicate-op-mismatch",
+      "category": "stale_duplicate_replay",
+      "scenario": "same op_id with different payload",
+      "expected": "DUPLICATE_OP_MISMATCH with no content change",
+      "observed": {
+        "ok": false,
+        "code": "DUPLICATE_OP_MISMATCH",
+        "revision": 1,
+        "value": 1
+      },
+      "passed": true
+    },
+    {
+      "id": "offline-conflict-not-silently-lost",
+      "category": "stale_duplicate_replay",
+      "scenario": "stale offline change replayed after remote edit",
+      "expected": "conflict retained until explicit merge resolution",
+      "observed": {
+        "replay_status": "conflict",
+        "pending_before": 1,
+        "resolution_status": "applied",
+        "revision": 2,
+        "content": {
+          "frame-1": {
+            "name": "Remote"
+          },
+          "frame-2": {
+            "name": "Offline"
+          }
+        }
+      },
+      "passed": true
+    },
+    {
+      "id": "stale-comment-version",
+      "category": "stale_duplicate_replay",
+      "scenario": "comment edit with stale expected_version",
+      "expected": "REVISION_CONFLICT with unchanged body",
+      "observed": {
+        "ok": false,
+        "code": "REVISION_CONFLICT",
+        "current_version": 1,
+        "body": "v1"
+      },
+      "passed": true
+    },
+    {
+      "id": "duplicate-after-snapshot-restore",
+      "category": "stale_duplicate_replay",
+      "scenario": "applied op replayed after snapshot recovery",
+      "expected": "duplicate status with no revision bump after restore",
+      "observed": {
+        "ok": true,
+        "status": "duplicate",
+        "revision": 1,
+        "op_id": "op-r"
+      },
+      "passed": true
+    },
+    {
+      "id": "malformed-project-id",
+      "category": "malformed_inputs",
+      "scenario": "createProject with invalid identifier",
+      "expected": "MALFORMED_INPUT",
+      "observed": {
+        "ok": false,
+        "code": "MALFORMED_INPUT"
+      },
+      "passed": true
+    },
+    {
+      "id": "malformed-role",
+      "category": "malformed_inputs",
+      "scenario": "grantAccess with unknown role",
+      "expected": "MALFORMED_INPUT",
+      "observed": {
+        "ok": false,
+        "code": "MALFORMED_INPUT"
+      },
+      "passed": true
+    },
+    {
+      "id": "malformed-edit-request",
+      "category": "malformed_inputs",
+      "scenario": "submitEdit with null request body",
+      "expected": "MALFORMED_INPUT with revision unchanged",
+      "observed": {
+        "ok": false,
+        "code": "MALFORMED_INPUT",
+        "revision": 0
+      },
+      "passed": true
+    },
+    {
+      "id": "malformed-dangerous-keys",
+      "category": "malformed_inputs",
+      "scenario": "write tries __proto__/constructor document keys and polluted initial content",
+      "expected": "MALFORMED_INPUT, no pollution, no revision change",
+      "observed": {
+        "project": {
+          "ok": false,
+          "code": "MALFORMED_INPUT"
+        },
+        "proto": {
+          "ok": false,
+          "code": "MALFORMED_INPUT"
+        },
+        "ctor": {
+          "ok": false,
+          "code": "MALFORMED_INPUT"
+        },
+        "revision": 0,
+        "polluted": false
+      },
+      "passed": true
+    },
+    {
+      "id": "malformed-values",
+      "category": "malformed_inputs",
+      "scenario": "edit values with NaN, circular reference or function",
+      "expected": "MALFORMED_INPUT for each, revision unchanged",
+      "observed": {
+        "codes": [
+          "MALFORMED_INPUT",
+          "MALFORMED_INPUT",
+          "MALFORMED_INPUT"
+        ],
+        "revision": 0
+      },
+      "passed": true
+    },
+    {
+      "id": "malformed-ops-limit",
+      "category": "malformed_inputs",
+      "scenario": "edit with 65 operations",
+      "expected": "MALFORMED_INPUT with revision unchanged",
+      "observed": {
+        "ok": false,
+        "code": "MALFORMED_INPUT",
+        "revision": 0
+      },
+      "passed": true
+    },
+    {
+      "id": "malformed-comment-body",
+      "category": "malformed_inputs",
+      "scenario": "empty and oversized comment bodies",
+      "expected": "MALFORMED_INPUT with no comment stored",
+      "observed": {
+        "empty": {
+          "ok": false,
+          "code": "MALFORMED_INPUT"
+        },
+        "huge": {
+          "ok": false,
+          "code": "MALFORMED_INPUT"
+        },
+        "comments": 0
+      },
+      "passed": true
+    },
+    {
+      "id": "malformed-resolution",
+      "category": "malformed_inputs",
+      "scenario": "resolveChange with invalid queue id and unsupported resolution",
+      "expected": "MALFORMED_INPUT and INVALID_RESOLUTION",
+      "observed": {
+        "bad_id": {
+          "ok": false,
+          "code": "MALFORMED_INPUT"
+        },
+        "bad_resolution": {
+          "ok": false,
+          "code": "INVALID_RESOLUTION"
+        }
+      },
+      "passed": true
+    },
+    {
+      "id": "malformed-presence",
+      "category": "malformed_inputs",
+      "scenario": "presence cursor with NaN coordinate",
+      "expected": "MALFORMED_INPUT",
+      "observed": {
+        "ok": false,
+        "code": "MALFORMED_INPUT"
+      },
+      "passed": true
+    },
+    {
+      "id": "malformed-snapshot",
+      "category": "malformed_inputs",
+      "scenario": "restoreProject with wrong schema and missing arrays",
+      "expected": "MALFORMED_INPUT",
+      "observed": {
+        "wrong": {
+          "ok": false,
+          "code": "MALFORMED_INPUT"
+        },
+        "missing": {
+          "ok": false,
+          "code": "MALFORMED_INPUT"
+        }
+      },
+      "passed": true
+    }
+  ]
+}

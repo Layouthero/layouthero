@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="lh-app-version" content="dev" />
+    <!-- The app opens no frames by address. Its sandboxed frames are written inline (srcdoc); this keeps one from being led to another site. -->
+    <meta http-equiv="Content-Security-Policy" content="frame-src 'none'; object-src 'none'; base-uri 'self'" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>LayoutHero</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <!-- Shown without the app, so without its translations: both languages, in the order of the language menu. main.tsx takes it away. -->
+    <div id="lh-boot-fallback" role="status" hidden style="max-width: 36rem; margin: 3rem auto; padding: 0 1rem; font-family: system-ui, sans-serif; line-height: 1.5;">
+      <p lang="pl">LayoutHero jeszcze się nie uruchomił. Jeśli to trwa długo, sprawdź połączenie z internetem i odśwież stronę. To nie zmienia Twoich projektów.</p>
+      <p lang="en">LayoutHero has not started yet. If this takes long, check the internet connection and reload this page. This does not change your projects.</p>
+    </div>
+    <script>
+      window.__lhBootTimer = window.setTimeout(function () {
+        var root = document.getElementById("root");
+        var booted = window.__lhBooted === true || (root && root.childElementCount > 0);
+        if (!booted) {
+          var fallback = document.getElementById("lh-boot-fallback");
+          if (fallback) fallback.hidden = false;
+        }
+      }, 4000);
+    </script>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

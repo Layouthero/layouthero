@@ -1,0 +1,26 @@
+[package]
+license = "AGPL-3.0-only"
+name = "lh-adapter"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[dependencies]
+lh-core = { path = "../core" }
+lh-layout = { path = "../layout" }
+lh-render = { path = "../render" }
+lh-text = { path = "../text" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+
+[features]
+# PF25 test-only: repeats the real rasterizer so the regression gate can be proven on the real
+# renderer. Never enabled by default or in release artifacts.
+perf-slowdown = []
+
+[[bin]]
+name = "lh-adapter"
+path = "src/main.rs"

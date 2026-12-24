@@ -1,0 +1,2504 @@
+.lh-design-canvas:has(.lh-canvas-root) {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  padding: var(--space-3, 12px);
+}
+
+.lh-canvas-root {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 360px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2, 8px);
+  color: var(--text, #20243b);
+}
+
+.lh-canvas-view {
+  position: relative;
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  min-height: 280px;
+  /* Not hidden: a hidden box still scrolls when a control in it gets the focus, and the canvas would slide under its tools. */
+  overflow: clip;
+  background: var(--canvas, #edf0f6);
+  border: 1px solid var(--line, #dfe3ed);
+  border-radius: var(--radius-control, 8px);
+  user-select: none;
+  outline: none;
+  cursor: default;
+}
+
+/* Grey and over the drawing: in the colour of a selection the ring looked as if the whole page was selected. Only for a focus
+   that came with Tab: a key of a tool, or a window that gives the focus back, is no walk through the page. */
+.lh-canvas-view:focus-visible[data-by-tab],
+.lh-canvas-view:focus-visible[data-by-tab]::after {
+  box-shadow: inset 0 0 0 2px var(--muted, #58637b);
+}
+
+.lh-canvas-view:focus-visible[data-by-tab]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.lh-canvas-view--hand {
+  cursor: grab;
+}
+
+.lh-canvas-view--frame {
+  cursor: crosshair;
+}
+
+.lh-canvas-view--rect,
+.lh-canvas-view--ellipse {
+  cursor: crosshair;
+}
+
+.lh-canvas-view--pen {
+  cursor: crosshair;
+}
+
+.lh-pen-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.lh-pen-path {
+  stroke: var(--accent, #5849d5);
+  stroke-width: 1.5;
+}
+
+.lh-pen-rubber,
+.lh-pen-handle-line {
+  stroke: var(--accent, #5849d5);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+
+.lh-pen-handle {
+  fill: var(--accent, #5849d5);
+}
+
+.lh-pen-anchor {
+  fill: var(--panel, #fff);
+  stroke: var(--accent, #5849d5);
+  stroke-width: 1.5;
+}
+
+.lh-pen-close {
+  fill: none;
+  stroke: var(--accent, #5849d5);
+  stroke-width: 1;
+  opacity: 0.5;
+}
+
+.lh-canvas-view--text {
+  cursor: text;
+}
+
+.lh-canvas-world {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+
+.lh-canvas-bitmap {
+  display: block;
+}
+
+.lh-canvas-bitmap--pixel {
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.lh-canvas-pixel-grid {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.lh-canvas-pixel-grid line {
+  stroke: rgba(23, 26, 33, 0.18);
+  stroke-width: 1;
+  shape-rendering: crispEdges;
+}
+
+.lh-canvas-pixel-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding-inline-start: 4px;
+}
+
+.lh-canvas-outline-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.lh-canvas-outline-shape {
+  stroke: var(--text, #20243b);
+  stroke-width: 1;
+  fill: none;
+}
+
+.lh-canvas-outline-shape--container {
+  stroke: var(--accent, #5849d5);
+  stroke-dasharray: 4 2;
+}
+
+.lh-canvas-layout-grid {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.lh-canvas-layout-grid-col {
+  position: absolute;
+  box-sizing: border-box;
+  background: rgba(220, 38, 38, 0.08);
+  border-left: 1px dashed rgba(220, 38, 38, 0.35);
+  border-right: 1px dashed rgba(220, 38, 38, 0.35);
+  pointer-events: none;
+}
+
+.lh-inspector-grids {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2, 8px);
+  padding-top: var(--space-2, 8px);
+  border-top: 1px solid var(--line, #dfe3ed);
+}
+
+.lh-canvas-baseline-grid {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.lh-canvas-baseline-line {
+  position: absolute;
+  height: 1px;
+  background: rgba(14, 165, 233, 0.5);
+  pointer-events: none;
+}
+
+.lh-canvas-baseline-line--fallback {
+  background: none;
+  border-top: 1px dashed rgba(217, 119, 6, 0.85);
+}
+
+.lh-inspector-baseline {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2, 8px);
+  padding-top: var(--space-2, 8px);
+  border-top: 1px solid var(--line, #dfe3ed);
+}
+
+.lh-inspector-grid-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1, 4px);
+  padding: var(--space-2, 8px);
+  border: 1px solid var(--line, #dfe3ed);
+  border-radius: var(--radius-control, 8px);
+  background: var(--raised, #f3f4f9);
+}
+
+.lh-inspector-grid-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-1, 4px);
+  font-size: var(--type-label-size, 12px);
+}
+
+.lh-canvas-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.lh-canvas-selection,
+.lh-canvas-draft,
+.lh-canvas-marquee {
+  position: absolute;
+  box-sizing: border-box;
+}
+
+/* On the edge of the layer, half outside: a border would move the handles inwards by its width. */
+.lh-canvas-selection {
+  outline: 2px solid var(--accent, #5849d5);
+  outline-offset: -1px;
+}
+
+.lh-canvas-draft,
+.lh-canvas-marquee {
+  border: 1px dashed var(--accent, #5849d5);
+  background: color-mix(in srgb, var(--accent, #5849d5) 16%, transparent);
+}
+
+.lh-canvas-draft--ellipse {
+  border-radius: 50%;
+}
+
+.lh-canvas-guide {
+  position: absolute;
+  background: var(--danger, #b33e47);
+  pointer-events: none;
+}
+
+.lh-canvas-guide--x {
+  width: 1px;
+}
+
+.lh-canvas-guide--y {
+  height: 1px;
+}
+
+.lh-canvas-handle {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  /* White in both themes: the handles lie on the artwork, not on the application. */
+  background: #fff;
+  border: 1px solid var(--accent, #5849d5);
+  box-sizing: border-box;
+}
+
+.lh-canvas-selection--interactive .lh-canvas-handle {
+  pointer-events: auto;
+}
+
+/* While its text is written, the editor draws the edge: no handles, no size, no second outline. */
+.lh-canvas-selection--writing {
+  outline: none;
+}
+
+/* A layer of a larger selection: a thin outline, the common box around all of them has the handles. */
+.lh-canvas-selection--part {
+  outline-width: 1px;
+  outline-offset: -0.5px;
+}
+
+/* The area beside a corner where a drag turns the selection. It lies outside the box, under the handles. */
+.lh-canvas-turn {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  pointer-events: auto;
+}
+
+/* A round handle gives the radius of the corners. It is easier to hit than it is large. */
+.lh-canvas-round {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  translate: -50% -50%;
+  cursor: default;
+  pointer-events: auto;
+}
+
+.lh-canvas-round::before {
+  content: "";
+  width: 9px;
+  height: 9px;
+  box-sizing: border-box;
+  border: 1px solid var(--accent, #5849d5);
+  border-radius: 50%;
+  background: #fff;
+}
+
+.lh-canvas-round:hover::before {
+  box-shadow: 0 0 0 2px var(--accent, #5849d5);
+}
+
+.lh-canvas-inline-editor {
+  position: absolute;
+  z-index: 5;
+  display: flex;
+  box-sizing: border-box;
+  /* The text is written where the engine will draw it, so nothing here may push it aside. */
+  outline: 1px solid var(--accent, #5849d5);
+  outline-offset: 1px;
+  pointer-events: auto;
+  user-select: text;
+  touch-action: auto;
+  cursor: text;
+}
+
+.lh-canvas-refused-text {
+  position: absolute;
+  z-index: 6;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-sizing: border-box;
+  width: min(420px, calc(100% - 24px));
+  padding: 12px;
+  color: var(--text, #20243b);
+  background: var(--panel, #fff);
+  border: 1px solid var(--danger, #b42318);
+  border-radius: var(--radius-control, 8px);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
+  cursor: default;
+  user-select: text;
+  touch-action: auto;
+}
+
+.lh-canvas-refused-text p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.lh-canvas-inline-textarea {
+  flex: 1 1 auto;
+  width: 100%;
+  box-sizing: border-box;
+  resize: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  color: var(--text, #20243b);
+  background: var(--panel, #fff);
+  font-family: inherit;
+  font-weight: 400;
+  /* macOS would make the letters bolder than the engine draws them. */
+  -webkit-font-smoothing: antialiased;
+  white-space: pre-wrap;
+  overflow: hidden;
+  user-select: text;
+  touch-action: auto;
+}
+
+/* The frame of the editor shows the focus. */
+.lh-canvas-inline-textarea:focus-visible,
+.lh-canvas-inline-textarea:focus {
+  outline: none;
+}
+
+/* The copy of the text gives the size and the field lies over it. One px is left for the caret at the end. */
+.lh-canvas-inline-sized {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.lh-canvas-inline-sized > div {
+  box-sizing: border-box;
+  padding-inline-end: 1px;
+  visibility: hidden;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+
+.lh-canvas-inline-sized > .lh-canvas-inline-textarea {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+}
+
+.lh-canvas-inline-actions {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: -4px;
+  display: flex;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+/* With a mouse the text is just written: a press beside it saves. The keyboard still reaches the buttons. */
+@media (hover: hover) and (pointer: fine) {
+  .lh-canvas-inline-editor > .lh-canvas-inline-actions:not(:focus-within) {
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+.lh-canvas-handle--nw { top: -4px; left: -4px; cursor: nwse-resize; }
+.lh-canvas-handle--n { top: -4px; left: calc(50% - 4px); cursor: ns-resize; }
+.lh-canvas-handle--ne { top: -4px; right: -4px; cursor: nesw-resize; }
+.lh-canvas-handle--e { top: calc(50% - 4px); right: -4px; cursor: ew-resize; }
+.lh-canvas-handle--se { bottom: -4px; right: -4px; cursor: nwse-resize; }
+.lh-canvas-handle--s { bottom: -4px; left: calc(50% - 4px); cursor: ns-resize; }
+.lh-canvas-handle--sw { bottom: -4px; left: -4px; cursor: nesw-resize; }
+.lh-canvas-handle--w { top: calc(50% - 4px); left: -4px; cursor: ew-resize; }
+.lh-canvas-turn { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' fill='none' stroke-linecap='round' stroke-linejoin='round'%3E%3Cg stroke='white' stroke-width='4.5'%3E%3Cpath d='M5 15a7.5 7.5 0 0 1 14 0'/%3E%3Cpath d='M2.5 12.5 5 15.5l3-2.5M21.5 12.5 19 15.5l-3-2.5'/%3E%3C/g%3E%3Cg stroke='black' stroke-width='1.8'%3E%3Cpath d='M5 15a7.5 7.5 0 0 1 14 0'/%3E%3Cpath d='M2.5 12.5 5 15.5l3-2.5M21.5 12.5 19 15.5l-3-2.5'/%3E%3C/g%3E%3C/svg%3E") 12 12, grab; }
+.lh-canvas-turn.lh-canvas-handle--nw { top: -22px; left: -22px; }
+.lh-canvas-turn.lh-canvas-handle--ne { top: -22px; right: -22px; }
+.lh-canvas-turn.lh-canvas-handle--se { bottom: -22px; right: -22px; }
+.lh-canvas-turn.lh-canvas-handle--sw { bottom: -22px; left: -22px; }
+/* A small box: a thin outline with its corners drawn on it. They and its sides are taken from outside, so that the
+   layer can still be taken in its middle. */
+.lh-canvas-selection--small { outline-width: 1px; outline-offset: -0.5px; }
+.lh-canvas-selection--small .lh-canvas-handle { border: 0; background: none; }
+.lh-canvas-selection--small .lh-canvas-handle::after { content: ""; position: absolute; box-sizing: border-box; width: 5px; height: 5px; border: 1px solid var(--accent, #5849d5); background: #fff; pointer-events: none; }
+.lh-canvas-selection--thin .lh-canvas-handle::after { content: none; }
+.lh-canvas-selection--small .lh-canvas-handle--nw { translate: -4px -4px; }
+.lh-canvas-selection--small .lh-canvas-handle--ne { translate: 4px -4px; }
+.lh-canvas-selection--small .lh-canvas-handle--se { translate: 4px 4px; }
+.lh-canvas-selection--small .lh-canvas-handle--sw { translate: -4px 4px; }
+.lh-canvas-selection--small .lh-canvas-handle--nw::after { right: -2.5px; bottom: -2.5px; }
+.lh-canvas-selection--small .lh-canvas-handle--ne::after { left: -2.5px; bottom: -2.5px; }
+.lh-canvas-selection--small .lh-canvas-handle--se::after { left: -2.5px; top: -2.5px; }
+.lh-canvas-selection--small .lh-canvas-handle--sw::after { right: -2.5px; top: -2.5px; }
+.lh-canvas-side { position: absolute; pointer-events: auto; }
+.lh-canvas-side--n { inset: -4px 0 100%; cursor: ns-resize; }
+.lh-canvas-side--s { inset: 100% 0 -4px; cursor: ns-resize; }
+.lh-canvas-side--e { inset: 0 -4px 0 100%; cursor: ew-resize; }
+.lh-canvas-side--w { inset: 0 100% 0 -4px; cursor: ew-resize; }
+
+.lh-canvas-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  min-width: 0;
+  gap: var(--space-2, 8px);
+}
+
+.lh-canvas-zoom {
+  min-width: 4.5rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted, #58637b);
+}
+
+.lh-canvas-note,
+.lh-canvas-status,
+.lh-layer-status {
+  margin: 0;
+  color: var(--muted, #58637b);
+  font-size: var(--type-label-size, 12px);
+  line-height: var(--type-label-lh, 18px);
+}
+
+.lh-canvas-diagnostics {
+  color: var(--muted, #58637b);
+  font-size: var(--type-label-size, 12px);
+}
+
+.lh-canvas-diagnostics > ul {
+  display: grid;
+  gap: 8px;
+  max-width: 44ch;
+  margin: 8px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lh-canvas-diagnostics > ul p {
+  margin: 0;
+}
+
+.lh-canvas-diagnostics > ul p + p {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+}
+
+.lh-layer-tree-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1, 4px);
+  min-width: 0;
+}
+
+.lh-layer-filter {
+  display: flex;
+  gap: var(--space-1, 4px);
+  align-items: center;
+}
+
+.lh-layer-filter-input {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 32px;
+  padding: 4px var(--space-2, 8px);
+  border: 1px solid var(--field-border, #78839a);
+  border-radius: var(--radius-control, 8px);
+  background: var(--panel, #fff);
+  color: var(--text, #171a21);
+  font: inherit;
+  font-size: 13px;
+}
+
+.lh-layer-filter-input:focus-visible {
+  outline: 2px solid var(--accent, #5849d5);
+  outline-offset: 1px;
+}
+
+.lh-layer-filter-count,
+.lh-layer-empty,
+.lh-layer-hint,
+.lh-layer-status {
+  margin: 0;
+  color: var(--muted, #58637b);
+  font-size: var(--type-label-size, 12px);
+  line-height: var(--type-label-lh, 18px);
+}
+
+.lh-layer-tree {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1, 4px);
+  max-height: 360px;
+  overflow: auto;
+  outline: none;
+}
+
+.lh-layer-tree:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--accent, #5849d5);
+}
+
+.lh-layer-toggle {
+  flex: 0 0 1.25rem;
+  width: 1.25rem;
+  height: 1.25rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.lh-layer-toggle--spacer {
+  display: inline-block;
+}
+
+.lh-layer-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2, 8px);
+  min-height: 32px;
+  padding: 0 var(--space-2, 8px);
+  border-radius: var(--radius-control, 8px);
+  cursor: pointer;
+}
+
+.lh-layer-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.lh-layer-rename-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 24px;
+  padding: 2px 6px;
+  border: 1px solid var(--accent, #5849d5);
+  border-radius: var(--radius-control, 8px);
+  background: var(--panel, #fff);
+  color: inherit;
+  font: inherit;
+}
+
+.lh-layer-rename-input:focus-visible {
+  outline: 2px solid var(--accent, #5849d5);
+  outline-offset: 1px;
+}
+
+@media (pointer: coarse) {
+  .lh-layer-rename-input { min-height: var(--touch-target, 44px); }
+}
+
+.lh-layer-row--active {
+  background: var(--hover, #eceefa);
+}
+
+.lh-layer-row[aria-selected="true"] {
+  background: var(--selection, #edeaff);
+  box-shadow: inset 0 0 0 1px var(--accent, #5849d5);
+}
+
+.lh-layer-row--blocked,
+.lh-layer-row--context {
+  color: var(--muted, #58637b);
+}
+
+.lh-layer-actions {
+  display: inline-flex;
+  gap: 2px;
+  margin-inline-start: auto;
+}
+
+.lh-layer-flag + .lh-layer-actions {
+  margin-inline-start: 0;
+}
+
+.lh-layer-action {
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control, 8px);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.lh-layer-action:focus-visible {
+  outline: 2px solid var(--accent, #5849d5);
+  outline-offset: 1px;
+}
+
+.lh-layer-row[data-dragging="true"] {
+  opacity: 0.5;
+}
+
+.lh-layer-row[data-drop="before"]::before,
+.lh-layer-row[data-drop="after"]::after {
+  content: "";
+  position: absolute;
+  inset-inline: 4px;
+  height: 2px;
+  background: var(--accent, #5849d5);
+  pointer-events: none;
+}
+
+.lh-layer-row[data-drop="before"]::before {
+  top: -1px;
+}
+
+.lh-layer-row[data-drop="after"]::after {
+  bottom: -1px;
+}
+
+.lh-layer-row[data-drop="inside"] {
+  outline: 2px solid var(--accent, #5849d5);
+  outline-offset: -2px;
+}
+
+.lh-layer-row[data-drop-invalid="true"] {
+  --accent: var(--danger, #b33e47);
+}
+
+.lh-layer-flag {
+  margin-inline-start: auto;
+  font-size: var(--type-label-size, 12px);
+  color: var(--muted, #58637b);
+}
+
+.lh-canvas-alert {
+  margin: 0;
+  color: var(--danger, #b33e47);
+}
+
+.lh-inspector,
+.lh-inspector-ranges {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3, 12px);
+}
+
+.lh-inspector-field {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: var(--space-1, 4px);
+}
+
+.lh-inspector-field label,
+.lh-inspector-group-label {
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--muted, #58637b);
+}
+
+/* Look (fill, border, radius, focus, invalid, read-only) is the shared Forma field rule in index.css. */
+.lh-inspector-input {
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+
+.lh-inspector-input[data-mixed="true"]::placeholder {
+  color: var(--muted, #58637b);
+  font-style: italic;
+  opacity: 1;
+}
+
+.lh-inspector-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2, 8px);
+}
+
+.lh-arrange-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1, 4px);
+}
+
+.lh-edit-audit {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2, 8px);
+  padding-block: var(--space-2, 8px);
+  border-top: 1px solid var(--line, #dfe3ed);
+}
+
+.lh-edit-audit > .lh-button {
+  justify-content: flex-start;
+  gap: 6px;
+  /* As wide as every row of the panel, its sign under the arrows of the parts above it. */
+  padding-inline: 5px;
+  border-color: transparent;
+  color: var(--muted, #58637b);
+  font-weight: 550;
+  /* A whole sentence stands here when the audit cannot run. */
+  text-align: start;
+  white-space: normal;
+}
+
+/* Something to look at is not as quiet as nothing. */
+.lh-edit-audit > .lh-button[data-found] {
+  color: var(--text, #172033);
+  font-weight: 600;
+}
+
+.lh-edit-audit > .lh-button[data-found] > svg {
+  color: var(--warning);
+}
+
+.lh-edit-audit > .lh-button:hover {
+  color: var(--text, #172033);
+}
+
+.lh-edit-audit-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2, 8px);
+}
+
+.lh-edit-audit-pictures {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2, 8px);
+}
+
+.lh-edit-audit-pictures figure {
+  margin: 0;
+}
+
+.lh-edit-audit-pictures img {
+  max-width: 100%;
+  border: 1px solid var(--line, #dfe3ed);
+}
+
+.lh-colour {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* What is see-through shows this pattern. */
+.lh-colour-swatch,
+.lh-colour-alpha {
+  --check: color-mix(in srgb, var(--text, #20243b) 22%, var(--panel, #fff));
+  background: conic-gradient(var(--check) 25%, var(--panel, #fff) 0 50%, var(--check) 0 75%, var(--panel, #fff) 0) 0 0 / 8px 8px;
+}
+
+.lh-colour-swatch {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--control, #8490a8);
+  border-radius: 6px;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.lh-colour-swatch > span {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.lh-colour-swatch[data-empty] {
+  background: linear-gradient(to top right, transparent 47%, var(--danger, #b3261e) 47% 53%, transparent 53%) var(--panel, #fff);
+}
+
+.lh-colour-swatch[data-empty="mixed"] {
+  background: linear-gradient(to top right, var(--control, #8490a8) 50%, var(--panel, #fff) 50%);
+}
+
+.lh-colour-swatch:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.lh-inspector-input.lh-colour-code {
+  flex: 1 1 76px;
+  width: 84px;
+  min-width: 76px;
+  font-variant-numeric: tabular-nums;
+}
+
+.lh-colour-error {
+  flex-basis: 100%;
+  color: var(--danger, #b3261e);
+  font-size: 12px;
+}
+
+.lh-colour-pop {
+  position: fixed;
+  /* Above the drawer that holds the inspector on a narrow screen (310). */
+  z-index: 330;
+  display: grid;
+  gap: 12px;
+  box-sizing: border-box;
+  max-height: calc(100vh - 16px);
+  padding: 12px;
+  overflow: auto;
+  color: var(--text, #20243b);
+  background: var(--panel, #fff);
+  border: 1px solid var(--line, #dfe3ed);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+}
+
+.lh-colour-track {
+  position: relative;
+  height: 14px;
+  border-radius: 7px;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.lh-colour-track.lh-colour-area {
+  height: 150px;
+  border-radius: 8px;
+  cursor: crosshair;
+}
+
+.lh-colour-hue {
+  background: linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00);
+}
+
+.lh-colour-alpha::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(to right, transparent, var(--colour));
+}
+
+.lh-colour-track:focus-visible {
+  outline: 2px solid var(--accent, #5849d5);
+  outline-offset: 2px;
+}
+
+.lh-colour-dot {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  box-sizing: border-box;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.55);
+  translate: -50% -50%;
+  pointer-events: none;
+}
+
+.lh-colour-tracks {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.lh-colour-tracks > div {
+  display: grid;
+  flex: 1;
+  gap: 10px;
+  padding-inline: 7px;
+}
+
+.lh-colour-dropper {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  color: inherit;
+  background: none;
+  border: 1px solid var(--line, #dfe3ed);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.lh-colour-dropper:hover {
+  background: var(--raised, #f0f1f6);
+}
+
+.lh-colour-dropper[aria-pressed="true"] {
+  background: var(--raised, #f0f1f6);
+  border-color: var(--accent, #5849d5);
+}
+
+/* A colour is being picked: the whole page answers the next press. */
+[data-picking-colour] * {
+  cursor: crosshair !important;
+}
+
+.lh-colour-heading {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--muted, #58637b);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.lh-colour-list > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.lh-colour-list .lh-colour-swatch {
+  width: 24px;
+  height: 24px;
+}
+
+.lh-colour-list .lh-colour-swatch[aria-pressed="true"] {
+  outline: 2px solid var(--accent, #5849d5);
+  outline-offset: 1px;
+}
+
+@media (pointer: coarse) {
+  .lh-colour-swatch,
+  .lh-colour-list .lh-colour-swatch,
+  .lh-colour-dropper {
+    width: 44px;
+    height: 44px;
+  }
+
+  .lh-colour-track {
+    height: 24px;
+    border-radius: 12px;
+  }
+}
+
+.lh-inspector-toggle {
+  display: flex;
+  gap: var(--space-4, 16px);
+  align-items: center;
+}
+
+.lh-inspector-toggle label {
+  display: flex;
+  align-items: center;
+  min-height: 28px;
+  gap: var(--space-2, 8px);
+  font-size: var(--type-body-size, 14px);
+  cursor: pointer;
+}
+
+.lh-inspector-toggle input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  cursor: pointer;
+}
+
+.lh-inspector-toggle label:disabled {
+  color: var(--muted, #58637b);
+  cursor: not-allowed;
+}
+
+.lh-inspector-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2, 8px);
+}
+
+/* Forma .btn.small: 28px, 7px radius */
+.lh-inspector-button {
+  min-height: 28px;
+  padding: 5px 9px;
+  border: 1px solid var(--line, #dfe3ed);
+  border-radius: 7px;
+  background: var(--panel, #fff);
+  color: var(--text, #20243b);
+  font-size: 12px;
+  font-weight: 570;
+  cursor: pointer;
+  transition: background-color var(--motion-hover, 120ms) ease, border-color var(--motion-hover, 120ms) ease;
+}
+
+.lh-inspector-button:hover:not(:disabled) {
+  background: var(--raised, #f3f4f9);
+  border-color: var(--control, #8490a8);
+}
+
+/* One look of a button that is switched off, the same as .lh-button: grey with readable words, a picture alone pale. */
+.lh-inspector-button:disabled {
+  opacity: 1;
+  border-color: var(--hover);
+  background: var(--hover);
+  color: var(--muted, #58637b);
+  cursor: not-allowed;
+}
+
+.lh-inspector-button:disabled:is(.lh-inspector-button--icon, .lh-surface-tool, .lh-inspector-add, [aria-label]:has(> svg:only-child)) {
+  opacity: 0.42;
+  border-color: transparent;
+  background: transparent;
+}
+
+.lh-inspector-button--danger {
+  color: var(--danger, #b33e47);
+  border-color: var(--danger, #b33e47);
+}
+
+.lh-inspector-button--danger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--danger, #b33e47) 10%, var(--panel, #fff));
+}
+
+.lh-inspector-hint {
+  margin: 0;
+  font-size: var(--type-label-size, 12px);
+  color: var(--muted, #58637b);
+}
+
+.lh-inspector-status {
+  margin: 0;
+  font-size: var(--type-label-size, 12px);
+  color: var(--accent, #5849d5);
+}
+
+.lh-inspector-status--error {
+  color: var(--danger, #b33e47);
+}
+
+/* The reason a value was refused stays in view: the field that caused it can be far above the end of the panel. */
+.lh-inspector > .lh-inspector-status {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  --alert-inset: 8px;
+  padding: var(--space-2, 8px);
+  padding-inline-start: 32px;
+  border: 1px solid currentcolor;
+  border-radius: var(--radius-control, 8px);
+  background: var(--panel, #fff);
+  margin-bottom: var(--space-2, 8px);
+}
+
+.lh-inspector > .lh-inspector-status--error {
+  border-color: var(--danger, #b33e47);
+  background: color-mix(in srgb, var(--danger, #b33e47) 8%, var(--panel, #fff));
+  color: var(--danger, #b33e47);
+}
+
+.lh-inspector-diagnostics {
+  list-style: none;
+  margin: 0 0 var(--space-2, 8px);
+  padding: var(--space-2, 8px);
+  border-radius: var(--radius-control, 8px);
+  border: 1px solid var(--danger, #b33e47);
+  background: color-mix(in srgb, var(--danger, #b33e47) 8%, transparent);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1, 4px);
+}
+
+.lh-inspector-textarea {
+  width: 100%;
+  box-sizing: border-box;
+  font-family: inherit;
+}
+
+.lh-inspector-text-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2, 8px);
+}
+
+.lh-inspector-token-row {
+  display: flex;
+  gap: var(--space-2, 8px);
+  align-items: center;
+}
+
+/* Forma segmented control: raised track, active tab is a lifted surface with ink + weight. */
+.lh-design-panel-tabs,
+.lh-library-segmented {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin-bottom: var(--space-2, 8px);
+  padding: 3px;
+  background: var(--raised, #f3f4f9);
+  border-radius: 8px;
+}
+
+.lh-design-panel-tab,
+.lh-library-seg {
+  flex: 1;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted, #58637b);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color var(--motion-hover, 120ms) ease, color var(--motion-hover, 120ms) ease;
+}
+
+.lh-design-panel-tab:hover:not(.lh-design-panel-tab--active),
+.lh-library-seg:hover:not(.lh-library-seg--active) {
+  background: var(--hover, #eceefa);
+  color: var(--text, #20243b);
+}
+
+.lh-design-panel-tab--active,
+.lh-library-seg--active,
+.lh-design-panel-tab[aria-selected="true"],
+.lh-library-seg[aria-pressed="true"] {
+  background: var(--panel, #fff);
+  border-color: var(--primary-edge, #6344e9);
+  color: var(--selected-ink, #5130c9);
+  font-weight: 600;
+}
+
+.lh-library {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: var(--space-3, 12px);
+}
+
+.lh-library-section {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  gap: var(--space-2, 8px);
+}
+
+.lh-library-stats {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.lh-library-unlinked,
+.lh-library-unlinked li {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: var(--space-2, 8px);
+}
+
+.lh-library-unlinked h4,
+.lh-library-unlinked p {
+  margin: 0;
+}
+
+.lh-library-unlinked li {
+  padding-block: var(--space-2, 8px);
+  border-top: 1px solid var(--line, #dfe3ed);
+}
+
+.lh-library-unlinked-name,
+.lh-library-unlinked-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2, 8px);
+}
+
+.lh-library-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: var(--space-1, 4px);
+  margin: 0;
+  padding: 0;
+}
+
+.lh-library-token-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  border-radius: 6px;
+}
+
+.lh-library-token-item:hover {
+  background: var(--hover, #eceefa);
+}
+
+/* Shown for the row under the pointer and for the keyboard, as the eye and the lock in the layers. */
+.lh-library-token-item > .lh-surface-tool {
+  position: absolute;
+  inset-inline-end: 2px;
+  opacity: 0;
+}
+
+.lh-library-token-item:is(:hover, :has(> .lh-surface-tool:focus-visible)) > .lh-library-row:not(:only-child) {
+  padding-inline-end: var(--bind-room, 28px);
+}
+
+.lh-library-token-item:hover > .lh-surface-tool,
+.lh-library-token-item > .lh-surface-tool:focus-visible {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .lh-library-token-item > .lh-surface-tool {
+    opacity: 1;
+  }
+
+  .lh-library-token-item {
+    --bind-room: 46px;
+  }
+
+  .lh-library-token-item > .lh-library-row:not(:only-child) {
+    padding-inline-end: var(--bind-room);
+  }
+}
+
+/* Beside the canvas of a tablet the names need the room: the row that was pressed offers to give its token to the layer. */
+@media (hover: none) and (min-width: 1000px) {
+  .lh-library-token-item > .lh-library-row:not(:only-child, .lh-library-row--active) {
+    padding-inline-end: 6px;
+  }
+
+  .lh-library-row:not(.lh-library-row--active) + .lh-surface-tool:not(:focus-visible) {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+
+.lh-library-row {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 28px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: inherit;
+  text-align: start;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.lh-library-row:hover {
+  background: var(--hover, #eceefa);
+}
+
+.lh-library-row > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.lh-library-row--active,
+.lh-library-row--active:hover {
+  background: var(--selection, #edeaff);
+}
+
+/* Name and value stand on one line, and the values have one column. A name without room is shortened: the row says it
+   whole to a pointer and to a screen reader, and the form it opens has it too. */
+.lh-library-text {
+  flex: 1 1 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  column-gap: 6px;
+  line-height: 20px;
+}
+
+.lh-library-text > .lh-library-name {
+  flex: 1 1 0;
+}
+
+.lh-library-sample {
+  flex: none;
+  display: grid;
+  place-items: center start;
+  width: 30px;
+  height: 18px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--text, #202334);
+}
+
+.lh-library-sample--spacing > i {
+  box-sizing: border-box;
+  height: 12px;
+  border-inline: 1px solid var(--muted, #58637b);
+  background: color-mix(in srgb, var(--accent, #5849d5) 22%, transparent);
+}
+
+.lh-library-sample--radius > i {
+  box-sizing: border-box;
+  width: 15px;
+  height: 15px;
+  border: 1.5px solid var(--muted, #58637b);
+  border-inline-end-color: transparent;
+  border-block-end-color: transparent;
+}
+
+.lh-library-example {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 6px;
+  border: 1px dashed var(--field-border, #8b93a7);
+  border-radius: var(--radius-control, 8px);
+}
+
+.lh-library-example > ul {
+  align-self: stretch;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lh-library-example > ul > li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 26px;
+  padding-inline: 6px;
+  font-size: 12.5px;
+}
+
+.lh-library-meta {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin-inline-start: auto;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted, #58637b);
+}
+
+.lh-library-text > .lh-library-meta {
+  flex: none;
+  max-width: 62%;
+  margin-inline-start: 0;
+}
+
+.lh-library-swatches {
+  flex: none;
+  display: inline-flex;
+  gap: 2px;
+}
+
+.lh-library-swatch.lh-library-swatch--both {
+  width: 30px;
+}
+
+.lh-library-swatch {
+  box-sizing: border-box;
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  /* Seen beside the panel whatever the colour in it is: white on white has an edge too. */
+  border: 1px solid color-mix(in srgb, var(--text, #202334) 38%, transparent);
+  background-clip: padding-box;
+  display: inline-block;
+}
+
+.lh-library-form,
+.lh-library-dtcg,
+.lh-library-contrast,
+.lh-library-usage-card,
+.lh-library-empty {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2, 8px);
+  padding: var(--space-2, 8px);
+  border: 1px solid var(--line, #dfe3ed);
+  border-radius: var(--radius-control, 8px);
+  background: var(--raised, #f3f4f9);
+}
+
+.lh-library-check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2, 8px);
+  font-size: var(--type-label-size, 12px);
+}
+
+.lh-library-warning {
+  margin: 0;
+  font-size: var(--type-label-size, 12px);
+  color: var(--warning, #94530f);
+}
+
+.lh-library-warnings {
+  margin: 0;
+  padding-inline-start: 1.1rem;
+  font-size: var(--type-label-size, 12px);
+  color: var(--warning, #94530f);
+}
+
+.lh-library-type-preview {
+  padding: var(--space-2, 8px);
+  border-radius: var(--radius-control, 8px);
+  background: var(--panel, #fff);
+  border: 1px solid var(--line, #dfe3ed);
+}
+
+/* Side by side only while both can be read; in a narrow panel one above the other. */
+.lh-component-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.lh-component-filter-row > * {
+  flex: 1 1 106px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.lh-library-search {
+  position: relative;
+  display: grid;
+}
+
+.lh-library-search > svg {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 8px;
+  margin-block: auto;
+  color: var(--muted, #58637b);
+  pointer-events: none;
+}
+
+.lh-library .lh-library-search > .lh-inspector-input {
+  padding-inline: 27px 4px;
+}
+
+.lh-component-group-badge {
+  margin-inline-start: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-style: normal;
+  font-size: 12px;
+  background: var(--selection, #edeaff);
+  color: var(--accent, #5849d5);
+}
+
+.lh-component-variants-editor,
+.lh-instance-inspector {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* The looks of a component side by side: a picture, its name and its size; the rest is under them on request. */
+.lh-component-matrix {
+  display: flex;
+  flex-direction: column;
+  padding-top: 10px;
+  border-top: 1px solid var(--line, #dfe3ed);
+}
+
+.lh-component-matrix-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 8px;
+}
+
+.lh-component-matrix-head > :is(h3, p) {
+  margin: 0;
+}
+
+.lh-component-matrix-head > h3 {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.lh-component-matrix-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(108px, 1fr));
+  gap: 12px 8px;
+  padding-block: 8px 12px;
+}
+
+.lh-component-matrix-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.lh-component-matrix-cell--disallowed {
+  grid-column: 1 / -1;
+  gap: 2px;
+  font-size: 12px;
+}
+
+/* The name over the size, and beside both of them the button that inserts this look. */
+.lh-component-matrix-cell-foot {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.lh-component-matrix-cell-foot > strong,
+.lh-component-matrix-size {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lh-component-matrix-cell-foot > strong {
+  font-weight: 550;
+}
+
+.lh-component-matrix-cell-foot > button {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}
+
+.lh-component-matrix-size {
+  grid-row: 2;
+  font-size: 12px;
+  color: var(--muted, #58637b);
+  font-variant-numeric: tabular-nums;
+}
+
+.lh-component-matrix-modes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.lh-component-matrix-sizes {
+  display: grid;
+  gap: 6px;
+}
+
+.lh-component-matrix-render {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted, #58637b);
+}
+
+/* The picture lies on the ground of its theme, light or dark, whatever the theme of the app is. */
+.lh-component-matrix-render > img {
+  box-sizing: border-box;
+  width: 100%;
+  height: 64px;
+  padding: 8px;
+  border-radius: 5px;
+  background: #eceef5;
+  outline: 1px solid var(--line, #dfe3ed);
+  outline-offset: -1px;
+  object-fit: scale-down;
+}
+
+.lh-component-matrix-render[data-render="dark"] > img {
+  background: #1f212c;
+}
+
+.lh-component-matrix-more {
+  border-top: 1px solid var(--line, #dfe3ed);
+}
+
+.lh-component-matrix-more > article {
+  padding-block: 8px 12px;
+}
+
+.lh-component-matrix-more > article + article {
+  border-top: 1px solid var(--line, #dfe3ed);
+}
+
+.lh-component-matrix-more h4 {
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.lh-component-matrix-modes + .lh-component-matrix-sizes {
+  margin-top: 6px;
+}
+
+.lh-component-matrix-more > summary {
+  display: flex;
+  align-items: center;
+  min-height: 28px;
+  font-size: 12px;
+  color: var(--muted, #58637b);
+}
+
+.lh-component-matrix-more .lh-inspector-button {
+  margin-block: 6px 4px;
+}
+
+.lh-component-matrix-long {
+  margin: 8px 0 6px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.lh-component-matrix-long > span {
+  color: var(--muted, #58637b);
+}
+
+/* What is known about a component, as names and values. */
+.lh-component-facts {
+  display: grid;
+  gap: 6px;
+  margin: 4px 0;
+  font-size: 12px;
+}
+
+.lh-component-facts > div {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr);
+  gap: 10px;
+}
+
+.lh-component-facts dt {
+  color: var(--muted, #58637b);
+}
+
+.lh-component-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.lh-library-usage-card > .lh-component-picture {
+  height: 96px;
+}
+
+.lh-library-usage-card > .lh-component-picture > img {
+  max-height: 80px;
+}
+
+.lh-component-matrix-insert:focus-visible {
+  outline: 2px solid var(--accent, #5849d5);
+  outline-offset: 2px;
+}
+
+.lh-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.lh-canvas-missing-asset {
+  position: absolute;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
+  padding: 6px;
+  overflow: hidden;
+  border: 1px dashed var(--danger, #b33e47);
+  background: color-mix(in srgb, var(--danger, #b33e47) 10%, var(--panel, #fff));
+  color: var(--danger, #b33e47);
+  font-size: 12px;
+  line-height: 1.2;
+  pointer-events: none;
+}
+
+.lh-canvas-fill-issue {
+  position: absolute;
+  box-sizing: border-box;
+  padding: 2px 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border-radius: 0 0 4px 0;
+  background: var(--danger, #b33e47);
+  color: var(--on-danger, #fff);
+  font-size: 12px;
+  line-height: 16px;
+  pointer-events: none;
+}
+
+.lh-canvas-missing-asset__label {
+  font-weight: 600;
+}
+
+.lh-canvas-missing-asset__hash {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+}
+
+.lh-canvas-missing-asset__action {
+  margin-top: 4px;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.lh-canvas-marquee--contain {
+  border-style: solid;
+}
+
+.lh-minimap {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  overflow: hidden;
+  border: 1px solid var(--line, #dfe3ed);
+  border-radius: var(--radius-control, 8px);
+  background: var(--panel, #fff);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+  pointer-events: auto;
+  outline: none;
+  cursor: crosshair;
+}
+
+.lh-minimap[data-above-tools] {
+  bottom: 76px;
+}
+@media (pointer: coarse) {
+  .lh-minimap {
+    bottom: 84px;
+  }
+}
+
+/* On a smaller window the overview would cover the drawing: it shows while the view moves and for the keyboard. */
+@media (max-width: 1599px) {
+  .lh-minimap {
+    transition: opacity 160ms ease;
+  }
+
+  .lh-minimap:not([data-moving], :focus-visible, :hover) {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+
+.lh-minimap:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--accent, #5849d5), 0 2px 8px rgba(0, 0, 0, 0.12);
+}
+
+.lh-minimap-frame {
+  position: absolute;
+  box-sizing: border-box;
+  border: 1px solid var(--field-border, #78839a);
+  border-radius: 2px;
+  background: var(--raised, #f0f1f6);
+  pointer-events: none;
+}
+
+.lh-minimap-viewport {
+  position: absolute;
+  box-sizing: border-box;
+  border: 2px solid var(--accent, #5849d5);
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--accent, #5849d5) 12%, transparent);
+  pointer-events: none;
+}
+
+.lh-canvas-hit-list {
+  position: absolute;
+  z-index: 5;
+  box-sizing: border-box;
+  overflow-y: auto;
+  padding: 4px;
+  border: 1px solid var(--line, #dfe3ed);
+  border-radius: var(--radius-control, 8px);
+  background: var(--panel, #fff);
+  box-shadow: var(--shadow, 0 6px 20px rgba(0, 0, 0, 0.18));
+}
+
+.lh-canvas-hit-title {
+  margin: 0;
+  padding: 4px 8px;
+  font-size: var(--type-label-size, 12px);
+  font-weight: 500;
+  color: var(--muted, #58637b);
+}
+
+.lh-canvas-hit-list ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.lh-canvas-hit-list .lh-menu-item {
+  width: 100%;
+  min-height: 28px;
+  gap: 12px;
+}
+
+.lh-canvas-hit-list .lh-menu-item[aria-pressed="true"] {
+  background: var(--hover, #eef0f6);
+  font-weight: 500;
+}
+
+.lh-canvas-hit-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lh-canvas-hit-kind {
+  flex: none;
+  color: var(--muted, #58637b);
+  font-size: 12px;
+}
+
+.lh-page-sections {
+  margin-top: var(--space-2, 8px);
+  padding-top: var(--space-2, 8px);
+  border-top: 1px solid var(--line, #dfe3ed);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2, 8px);
+}
+
+.lh-page-sections-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2, 8px);
+}
+
+.lh-page-sections-title {
+  font-size: var(--type-label-size, 12px);
+  font-weight: 600;
+  color: var(--muted, #58637b);
+}
+
+.lh-page-sections-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1, 4px);
+}
+
+.lh-page-section-card {
+  padding: var(--space-2, 8px);
+  border: 1px solid var(--line, #dfe3ed);
+  border-radius: var(--radius-control, 8px);
+  background: var(--raised, #f3f4f9);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1, 4px);
+}
+
+.lh-page-section-row,
+.lh-page-section-actions,
+.lh-page-section-frames,
+.lh-page-section-rename {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1, 4px);
+}
+
+.lh-page-section-chip {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--line, #dfe3ed);
+  border-radius: var(--radius-control, 8px);
+  background: var(--panel, #fff);
+}
+
+/* ED21–ED33 "Wygląd" inspector section */
+.lh-surface {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3, 12px);
+  min-width: 0;
+}
+
+.lh-surface-group {
+  margin: 0;
+  padding: var(--space-2, 8px);
+  border: 1px solid var(--line, #dfe3ed);
+  border-radius: var(--radius-control, 8px);
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2, 8px);
+}
+
+.lh-surface-group > legend {
+  padding: 0 var(--space-1, 4px);
+  font-size: var(--type-label-size, 12px);
+  color: var(--muted, #58637b);
+}
+
+.lh-surface-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3, 12px);
+}
+
+.lh-surface-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.lh-surface-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.lh-surface-check {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1, 4px);
+  font-size: var(--type-label-size, 12px);
+}
+
+.lh-surface-number {
+  width: 64px;
+  flex: 0 0 auto;
+}
+
+.lh-surface-row > select.lh-inspector-input {
+  width: auto;
+  flex: 1 1 96px;
+}
+
+.lh-surface-index {
+  font-size: var(--type-label-size, 12px);
+  color: var(--muted, #58637b);
+}
+
+.lh-surface-gradient {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* UX08: shared NumberField scrub handle (the label). Typing and arrow keys always work too. */
+.lh-number-scrub {
+  cursor: ew-resize;
+  touch-action: none;
+  user-select: none;
+}
+
+/* UX07: measure overlay lives in the overlay layer (screen space), never in the document. */
+.lh-canvas-measure {
+  position: absolute;
+  background: var(--accent, #5849d5);
+  pointer-events: none;
+}
+
+.lh-canvas-measure-label {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: var(--accent, #5849d5);
+  color: #fff;
+  font: 600 12px/1.2 system-ui, sans-serif;
+  white-space: nowrap;
+}
+
+/* The gaps to the neighbours on a guide: in the colour of the guide, the number beside the line. */
+.lh-canvas-measure--snap,
+.lh-canvas-measure--snap > .lh-canvas-measure-label {
+  background: var(--danger, #b33e47);
+}
+
+.lh-canvas-measure--snap > .lh-canvas-measure-label {
+  color: var(--on-danger, #fff);
+}
+
+/* Where the gap begins and ends. */
+.lh-canvas-measure--snap::before,
+.lh-canvas-measure--snap::after {
+  content: "";
+  position: absolute;
+  background: inherit;
+}
+.lh-canvas-measure--x::before, .lh-canvas-measure--x::after { top: -3px; width: 1px; height: 7px; }
+.lh-canvas-measure--y::before, .lh-canvas-measure--y::after { left: -3px; width: 7px; height: 1px; }
+.lh-canvas-measure--x::before { left: 0; }
+.lh-canvas-measure--x::after { right: 0; }
+.lh-canvas-measure--y::before { top: 0; }
+.lh-canvas-measure--y::after { bottom: 0; }
+
+.lh-canvas-measure--snap.lh-canvas-measure--y > .lh-canvas-measure-label {
+  left: 5px;
+  transform: translateY(-50%);
+}
+
+.lh-canvas-measure--snap.lh-canvas-measure--x > .lh-canvas-measure-label {
+  top: 5px;
+  transform: translateX(-50%);
+}
+
+.lh-canvas-view[data-alt-duplicate="on"] {
+  cursor: copy;
+}
+
+.lh-pen-anchor--selected {
+  fill: var(--accent, #5849d5);
+}
+
+.lh-pen-connect {
+  fill: none;
+  stroke: var(--accent, #5849d5);
+  stroke-width: 2;
+}
+
+.lh-network-edge--selected {
+  stroke-width: 4;
+}
+
+.lh-network-region {
+  fill: var(--accent, #5849d5);
+  fill-opacity: 0.18;
+  stroke: var(--accent, #5849d5);
+  stroke-width: 2;
+  stroke-dasharray: 6 3;
+}
+
+.lh-pen-guide {
+  stroke: var(--danger, #b33e47);
+  stroke-width: 1;
+}
+
+/* M2-05.01: the screen at other widths, drawn over the canvas. */
+.lh-width-views { position: absolute; inset: 0; z-index: 20; overflow: auto; padding: var(--space-3, 12px); background: var(--canvas); }
+.lh-width-views-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3, 12px); }
+.lh-width-views-bar button { margin-inline-start: auto; }
+.lh-width-views-row { display: flex; align-items: flex-start; justify-content: center; gap: var(--space-4, 16px); }
+.lh-width-views-row figure { margin: 0; min-width: 0; }
+.lh-width-views-row { margin-block-start: var(--space-3, 12px); }
+.lh-width-views-row figcaption { font-size: 12px; margin-block-end: 4px; }
+.lh-width-views-frame { position: relative; overflow: clip; width: 100%; background: var(--surface, #fff); outline: 1px solid var(--line); cursor: pointer; }
+.lh-width-views-frame img { position: absolute; inset: 0; width: 100%; height: 100%; }
+.lh-width-views-selection { position: absolute; box-sizing: border-box; border: 2px solid var(--accent, #2563eb); pointer-events: none; }
+
+.lh-canvas-rulers { position: absolute; inset: 0; pointer-events: none; z-index: 3; }
+.lh-canvas-ruler-bg { fill: var(--surface, #fff); opacity: 0.94; }
+.lh-canvas-ruler-selection { fill: var(--accent, #2563eb); opacity: 0.2; }
+.lh-canvas-rulers line { stroke: var(--line, #ccc); }
+.lh-canvas-rulers text { fill: currentColor; font-size: 10px; }
+
+/* P1-B-05: the frame that takes the dragged or drawn layer in, and its place in an auto layout. */
+.lh-canvas-drop {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.lh-canvas-drop-frame {
+  fill: none;
+  stroke: var(--accent, #5849d5);
+  stroke-width: 2px;
+}
+
+.lh-canvas-drop-line {
+  stroke: var(--accent, #5849d5);
+  stroke-width: 3px;
+  stroke-linecap: round;
+}
+
+/* A number with its short name inside the field. */
+.lh-surface-cells {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px var(--space-2, 8px);
+}
+
+.lh-surface-cell {
+  display: flex;
+  align-items: center;
+  flex: 1 1 64px;
+  min-width: 0;
+  min-height: 28px;
+  padding-inline-start: 8px;
+  border: 1px solid var(--field-border, #78839a);
+  border-radius: var(--radius-control, 8px);
+  background: var(--field, #f0f1f6);
+  box-sizing: border-box;
+}
+
+.lh-surface-cell > span {
+  flex: none;
+  display: inline-flex;
+  font-size: 12px;
+  color: var(--muted, #58637b);
+}
+
+.lh-surface-cell:focus-within {
+  outline: 2px solid var(--accent, #5849d5);
+  outline-offset: -1px;
+}
+
+.lh-surface-cell:has(> [aria-invalid="true"]) {
+  border-color: var(--danger, #b33e47);
+}
+
+.lh-surface-cell > .lh-inspector-input.lh-surface-number {
+  flex: 1 1 24px;
+  width: 24px;
+  min-width: 24px;
+  min-height: 26px;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  text-align: end;
+}
+
+.lh-surface-row > .lh-colour,
+.lh-inspector-row--wide > .lh-colour {
+  flex: 1 1 104px;
+}
+
+/* Colour, opacity and the tools of one item stay in one line. */
+.lh-surface-row:has(> .lh-inspector-flag, > .lh-surface-stop) {
+  gap: 4px;
+}
+
+.lh-surface-row .lh-colour-code {
+  min-width: 68px;
+  flex-basis: 68px;
+  padding-inline: 6px;
+}
+
+.lh-surface-row > .lh-colour > .lh-colour-opacity {
+  flex: none;
+  width: 52px;
+}
+
+.lh-surface-row > .lh-colour > .lh-colour-opacity > .lh-surface-number {
+  padding-inline: 6px 19px;
+  text-align: end;
+}
+
+.lh-surface-row:has(> .lh-inspector-flag) > .lh-surface-cell {
+  flex: 0 0 54px;
+  padding-inline-start: 6px;
+}
+
+.lh-surface-row:has(> .lh-inspector-flag) > .lh-surface-cell > .lh-surface-number {
+  padding-inline: 2px 6px;
+}
+
+.lh-surface-preview {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 64px;
+  min-width: 0;
+  font-size: 12px;
+}
+
+.lh-surface-preview > span:not(.lh-surface-ramp) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lh-surface-preview > img {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  object-fit: cover;
+}
+
+.lh-surface-ramp {
+  flex: 1;
+  height: 28px;
+  border: 1px solid var(--line, #dfe3ed);
+  border-radius: 6px;
+}
+
+.lh-surface-stop {
+  flex: 0 0 46px;
+}
+
+.lh-surface-stop > .lh-surface-number {
+  width: 100%;
+}
+
+.lh-inspector-button.lh-surface-tool {
+  width: 24px;
+  min-width: 24px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted, #58637b);
+}
+
+.lh-inspector-button.lh-surface-tool:hover:not(:disabled) {
+  border-color: transparent;
+  background: var(--hover, #eceefa);
+  color: var(--text, #20243b);
+}
+
+.lh-inspector-button.lh-surface-quiet {
+  align-self: flex-start;
+  padding-inline: 0;
+  border-color: transparent;
+  background: transparent;
+  color: var(--accent, #5849d5);
+  font-weight: 550;
+}
+
+.lh-inspector-button.lh-surface-quiet:hover:not(:disabled) {
+  text-decoration: underline;
+}
+
+.lh-inspector-button.lh-surface-quiet:disabled {
+  color: var(--muted, #58637b);
+}
+
+.lh-surface-more > summary,
+.lh-library-editor > summary,
+.lh-ai-dock-more > summary {
+  width: fit-content;
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--muted, #58637b);
+}
+
+.lh-surface-more[open] > summary {
+  margin-bottom: 6px;
+}
+
+.lh-library-editor {
+  border-top: 1px solid var(--line, #dfe3ed);
+}
+
+.lh-library-editor > summary {
+  width: auto;
+  padding: 8px 0;
+  font-weight: 600;
+  color: var(--text, #20243b);
+}
+
+/* Parts of one part: under it, a little to the side. */
+.lh-library-editor .lh-library-editor {
+  margin-inline-start: 14px;
+}
+
+.lh-library-editor .lh-library-editor > summary {
+  font-weight: 500;
+}
+
+.lh-library-editor > .lh-component-facts {
+  margin: 0 0 10px;
+  margin-inline-start: 18px;
+}
+
+.lh-library-editor > .lh-library-form {
+  padding: 0 0 var(--space-2, 8px);
+  border: 0;
+  background: transparent;
+}
+
+/* Components as pictures of what a new instance looks like. */
+.lh-component-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
+  gap: var(--space-2, 8px);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lh-component-card {
+  position: relative;
+  min-width: 0;
+}
+
+@media (hover: hover) {
+  .lh-component-card:hover > .lh-library-row,
+  .lh-component-matrix-look:hover > .lh-component-matrix-render > img {
+    border-color: var(--control-border, #c4c9d8);
+    outline-color: var(--control-border, #c4c9d8);
+  }
+
+  .lh-component-matrix-look {
+    cursor: grab;
+  }
+}
+
+.lh-component-card > .lh-library-row {
+  width: 100%;
+  height: 100%;
+  border-color: var(--line, #dfe3ed);
+  border-radius: var(--radius-control, 8px);
+  flex-direction: column;
+  align-items: stretch;
+  flex-wrap: nowrap;
+  gap: 4px;
+  padding: 4px 4px 6px;
+}
+
+.lh-component-card > .lh-library-row--active {
+  border-color: var(--accent, #5849d5);
+}
+
+/* A component lies on the ground of the artwork theme, as its variants do, whatever the theme of the app is. */
+.lh-component-picture {
+  display: grid;
+  place-items: center;
+  height: 64px;
+  padding: 4px;
+  box-sizing: border-box;
+  border-radius: 5px;
+  background: #eceef5;
+  color: #58637b;
+  overflow: hidden;
+}
+
+.lh-component-picture[data-ground="dark"] {
+  background: #1f212c;
+  color: #b6bdcf;
+}
+
+.lh-component-picture > img {
+  max-width: 100%;
+  max-height: 56px;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+}
+
+.lh-component-name {
+  padding-inline: 4px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.lh-component-name > .lh-component-group-badge {
+  display: block;
+  width: fit-content;
+  margin: 2px 0 0;
+  padding: 0;
+  background: none;
+  color: var(--muted, #58637b);
+}
+
+.lh-inspector-button.lh-component-insert {
+  position: absolute;
+  top: 8px;
+  inset-inline-end: 8px;
+  width: 24px;
+  min-width: 24px;
+  min-height: 24px;
+  opacity: 0;
+}
+
+.lh-component-card:hover > .lh-component-insert,
+.lh-component-insert:focus-visible {
+  opacity: 1;
+}
+
+/* Without a pointer the button is always there, so it stands beside the name, not on the picture. */
+@media (hover: none) {
+  .lh-component-cards {
+    grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  }
+
+  .lh-component-name {
+    display: grid;
+    align-content: center;
+    min-height: 38px;
+    padding-inline-end: 40px;
+  }
+
+  .lh-inspector-button.lh-component-insert {
+    top: auto;
+    bottom: 1px;
+    inset-inline-end: 1px;
+    border-color: transparent;
+    background: none;
+    opacity: 1;
+  }
+}
+
+@media (pointer: coarse) {
+  .lh-surface-cell {
+    min-height: var(--touch-target, 44px);
+  }
+
+  .lh-inspector-button.lh-surface-tool {
+    width: var(--touch-target, 44px);
+  }
+
+  .lh-inspector-button.lh-surface-tool,
+  .lh-inspector-button.lh-component-insert {
+    min-width: var(--touch-target, 44px);
+    min-height: var(--touch-target, 44px);
+  }
+}

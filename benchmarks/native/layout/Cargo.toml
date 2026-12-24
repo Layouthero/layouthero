@@ -1,0 +1,15 @@
+[package]
+license = "AGPL-3.0-only"
+name = "lh-layout"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+lh-core = { path = "../core" }
+lh-text = { path = "../text" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[[bin]]
+name = "lh-layout"
+path = "src/main.rs"

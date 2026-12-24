@@ -1,0 +1,24 @@
+{
+  "name": "layouthero",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "version": "0.0.0",
+  "description": "LayoutHero monorepo - web-first design tool with native engine",
+  "scripts": {
+    "lint": "pnpm -r run lint",
+    "typecheck": "pnpm run lint",
+    "test": "pnpm -r run test",
+    "test:scripts": "pnpm --filter @layouthero/cli exec vitest run --root ../.. scripts/ --exclude scripts/se12/release-gate.test.ts",
+    "build": "pnpm --filter web run build",
+    "test:artifacts": "sh scripts/build-test-artifacts.sh",
+    "notices": "node scripts/se01/build-notices.mts"
+  },
+  "engines": {
+    "node": "22.x",
+    "pnpm": "9.x"
+  },
+  "packageManager": "pnpm@9.15.0",
+  "devDependencies": {
+    "playwright": "1.55.0"
+  }
+}

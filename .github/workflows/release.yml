@@ -1,0 +1,35 @@
+name: Release gate
+
+# SE12 — publication stage. Manual dispatch only, protected "release"
+# environment. Without maintainer-provided signed release evidence
+# (docs/production-plan/evidence/SE12/release-evidence.json) the gate step
+# fails and nothing is published. No secrets are available to fork PRs.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: "22"
+
+jobs:
+  gate:
+    name: release secrets gate
+    runs-on: ubuntu-latest
+    environment: release
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run typecheck
+      - run: pnpm test
+      - run: pnpm run build
+      - run: node scripts/se12/scan-release.mjs
+      - run: node scripts/se01/build-provenance.mts
+      - run: node scripts/se12/release-gate.mjs

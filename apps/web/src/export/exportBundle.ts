@@ -1,0 +1,423 @@
+// Local export bundle for the Deliver route: HTML/CSS, TSX, handoff report and .lhproj archive.
+// All generation is local; nothing is uploaded and the document is never mutated.
+import { unexpectedErrorText } from "../i18n/commandErrors.ts";
+import { storageErrorMessage } from "../i18n/storageErrors.ts";
+import { documentInUse, type BundledFace, type Document, type Node } from "@layouthero/core";
+import { packProject } from "./packProject.ts";
+import { angularRasterTargets, ASSET_KEY, assetFileName, exportFaces, exportFittedWebsite, exportHtml, exportNodeCss, exportReact, exportReactProject, exportTailwind, FONT_LICENSE, fontFilePath, fontNotice, imageFillUrl, withAssetFileNames, type ExportOptions, type FittedScreen, type NodeCssExport } from "@layouthero/export";
+import type { RustRenderer } from "@layouthero/renderer";
+import { collectAuditOptions } from "../canvas/auditInputs.ts";
+import { rasterizeAngularFills, type AngularRasterResult } from "./angularRaster.ts";
+// Use the browser-safe handoff report module; the package root also exports Node-only Git helpers.
+import {
+  generateHandoffReport,
+  handoffFileName,
+  serializeHandoffDeterministic,
+} from "@layouthero/handoff/src/handoff.ts";
+import type { HandoffReport } from "@layouthero/handoff/src/types.ts";
+import type { QualityIssue } from "@layouthero/quality";
+import type { ProjectStorageSession } from "../storage/index";
+import { translateNow } from "../i18n/index.ts";
+import { buildBundleManifest, serializeBundleManifest, type BundleManifest, type ManifestInputFile } from "./bundleManifest.ts";
+import { projectFileName } from "./fileName.ts";
+import { writeZip, type ZipEntry } from "./zip.ts";
+
+export type ExportFileKind = "html" | "css" | "tsx" | "json" | "lhproj" | "png" | "zip";
+
+export interface ExportFileEntry {
+  path: string;
+  kind: ExportFileKind;
+  mimeType: string;
+  size: number;
+  text?: string;
+  bytes?: Uint8Array;
+  /** The project's page an HTML file shows. */
+  pageName?: string;
+  /** A whole that a person takes away, not one of its parts. */
+  role?: ExportPackageRole;
+  /** The name for a person when `path`, the name other files point at, is made of an id. */
+  saveAs?: string;
+  /** What the code view calls a file whose name is made of an id. The file keeps its name: its style sheet is imported by it. */
+  label?: string;
+}
+
+export type ExportPackageRole = "web" | "web-fit" | "react" | "tailwind" | "project" | "handoff";
+
+export interface ExportDiagnosticEntry {
+  ruleId: string;
+  severity: "error" | "warning" | "info";
+  message: string;
+  nodeId?: string;
+  source: "export" | "handoff";
+  /** The audit finding behind a `handoff` entry: its other layers and token are needed to say it in Polish. */
+  issue?: QualityIssue;
+}
+
+export interface ExportBundle {
+  documentTitle: string;
+  revision: number;
+  generatedAt: string;
+  handoffStatus: HandoffReport["status"];
+  assetCount: number;
+  files: ExportFileEntry[];
+  diagnostics: ExportDiagnosticEntry[];
+  /** Hashed manifest of the web bundle zip (same bytes as manifest.json in the bundle). */
+  manifest: BundleManifest;
+  /** CSS rule per layer id, from the same exporter call as the stylesheet in `files`. */
+  nodeCss: Record<string, NodeCssExport>;
+  /** Screens drawn in several widths, with a page of their own that shows the frame that fits; empty when there are none. */
+  fitted: { screens: FittedScreen[]; pages: Array<{ path: string; screen: string; html: string }> };
+  /** Images and fonts by the address the exported page uses for them. */
+  images: PageImage[];
+}
+
+/** A file the exported page loads. */
+export interface PageImage {
+  path: string;
+  mimeType: string;
+  bytes: Uint8Array;
+}
+
+/** The images a layer names itself: its own, those of its fills and those an instance puts in place of the component's. */
+function assetRefsOf(node: Node): Set<string> {
+  const refs = new Set<string>();
+  const walk = (value: unknown): void => {
+    if (value === null || typeof value !== "object") return;
+    for (const [key, item] of Object.entries(value)) {
+      if (typeof item === "string" && ASSET_KEY.test(key)) refs.add(item);
+      else walk(item);
+    }
+  };
+  walk(node);
+  return refs;
+}
+
+export type BuildExportBundleResult =
+  | { ok: true; value: ExportBundle }
+  | { ok: false; error: string; /** Developer text for a closed technical disclosure. */ detail?: string };
+
+function kindForPath(filePath: string): ExportFileKind {
+  if (filePath.endsWith(".html")) return "html";
+  if (filePath.endsWith(".css")) return "css";
+  if (filePath.endsWith(".tsx")) return "tsx";
+  if (filePath.endsWith(".lhproj")) return "lhproj";
+  if (filePath.endsWith(".png")) return "png";
+  if (filePath.endsWith(".zip")) return "zip";
+  return "json";
+}
+
+function mimeForKind(kind: ExportFileKind): string {
+  switch (kind) {
+    case "html":
+      return "text/html;charset=utf-8";
+    case "css":
+      return "text/css;charset=utf-8";
+    case "tsx":
+      return "text/tsx;charset=utf-8";
+    case "json":
+      return "application/json;charset=utf-8";
+    case "lhproj":
+      return "application/octet-stream";
+    case "png":
+      return "image/png";
+    case "zip":
+      return "application/zip";
+  }
+}
+
+async function rasterizeAngular(
+  document: Document,
+  loadRenderer: (() => Promise<RustRenderer>) | undefined,
+): Promise<AngularRasterResult> {
+  const empty: AngularRasterResult = { files: [], refs: {}, failed: [] };
+  const targets = angularRasterTargets(document);
+  if (targets.length === 0 || !loadRenderer) return empty;
+  let renderer: RustRenderer | null = null;
+  try {
+    renderer = await loadRenderer();
+    return await rasterizeAngularFills(document, renderer);
+  } catch (cause) {
+    const reason = cause instanceof Error ? cause.message : String(cause);
+    return { ...empty, failed: targets.map((t) => ({ nodeId: t.nodeId, fillId: t.fillId, reason })) };
+  } finally {
+    renderer?.dispose();
+  }
+}
+
+/**
+ * Build the Deliver file list from the current document.
+ * An asset or archive failure is reported as an error so the caller can keep
+ * the last successful bundle instead of showing a partial package.
+ */
+export async function buildExportBundle(
+  document: Document,
+  session: Partial<Pick<ProjectStorageSession, "listAssets" | "loadBrief">>,
+  /** Opens the WASM renderer. Without it an angular gradient on a non-square box stays a conic-gradient (with a diagnostic). */
+  loadRenderer?: () => Promise<RustRenderer>,
+  /** Opens the engine whose layout the handoff report audits, as Review does. Without it the report audits authored geometry. */
+  loadAuditRenderer: (() => Promise<RustRenderer>) | undefined = loadRenderer,
+  /** Reads the font files by the id of their face. Without them the pages only name their fonts, and a finding says so. */
+  loadFonts?: (faces: readonly BundledFace[]) => Promise<ReadonlyMap<string, Uint8Array>>,
+): Promise<BuildExportBundleResult> {
+  try {
+    const encoder = new TextEncoder();
+    // Asset listing does not depend on the raster pass; start both together.
+    const faces = loadFonts ? exportFaces(document) : [];
+    const [raster, fontFiles, assets] = await Promise.all([
+      rasterizeAngular(document, loadRenderer),
+      loadFonts && faces.length > 0 ? loadFonts(faces).catch(() => null) : null,
+      typeof session.listAssets === "function" ? session.listAssets() : Promise.resolve(null),
+    ]);
+    if (assets && !assets.ok) {
+      return {
+        ok: false,
+        error: translateNow("exportBundle.err.nieUdaloSieOdczytacZasobow", { message: storageErrorMessage(assets.error) }),
+        detail: assets.error.message,
+      };
+    }
+    // Content-hash the engine-drawn images before any exporter sees their path.
+    const hashedPaths = new Map<string, string>();
+    for (const image of raster.files) {
+      const hashed = `assets/${image.sha256}.png`;
+      hashedPaths.set(image.path, hashed);
+      image.path = hashed;
+    }
+    for (const ref of Object.values(raster.refs)) ref.path = hashedPaths.get(ref.path) ?? ref.path;
+    const embedded = faces.filter((face) => fontFiles?.has(face.id));
+    /** The fonts and their notice, as they lie beside the style sheet that loads them. */
+    const fonts = embedded.map((face) => ({ path: fontFilePath(face), bytes: fontFiles!.get(face.id)!, mimeType: "font/ttf" }));
+    if (fonts.length > 0) fonts.push({ path: "fonts/LICENSE.txt", bytes: encoder.encode(fontNotice(embedded)), mimeType: "text/plain;charset=utf-8" });
+    const base: Omit<ExportOptions, "format"> = {
+      width: 1440,
+      includeTokens: true,
+      includeComponents: true,
+      prettyPrint: true,
+      ...(Object.keys(raster.refs).length > 0 ? { rasterFills: raster.refs } : {}),
+      ...(embedded.length > 0 ? { fonts: embedded } : {}),
+    };
+    const storedNames = new Map((assets?.value.assets ?? []).map((asset) => [asset.sha256, assetFileName(asset.sha256, asset.mimeType)]));
+    const source = withAssetFileNames(document, storedNames);
+    const html = exportHtml(source, { ...base, format: "html" });
+    const react = exportReact(source, { ...base, format: "react" });
+    // The same inputs as Review: known assets and, when there is a renderer, the engine's layout.
+    const assetHashes = assets?.value.assets.map((asset) => asset.sha256);
+    const handoff = generateHandoffReport(document, {
+      qualityOptions: loadAuditRenderer ? await collectAuditOptions(document, assetHashes, loadAuditRenderer) : { assetHashes },
+    });
+    const handoffText = serializeHandoffDeterministic(handoff);
+    const reactProject = exportReactProject(source, base);
+    const tailwind = exportTailwind(source, base);
+    const nodeCss = Object.fromEntries(exportNodeCss(source, { ...base, format: "html" }));
+
+    // D21: the project brief travels in the archive as its own brief.json entry.
+    const storedBrief = typeof session.loadBrief === "function" ? await session.loadBrief() : null;
+    if (storedBrief && !storedBrief.ok) {
+      return {
+        ok: false,
+        error: translateNow("exportBundle.err.nieUdaloSieOdczytacBriefu", { message: storageErrorMessage(storedBrief.error) }),
+        detail: storedBrief.error.message,
+      };
+    }
+    const loadedAssets = assets?.value.assets ?? [];
+    const packed = await packProject(document, loadedAssets, storedBrief?.ok ? storedBrief.value?.brief : undefined);
+    if (!packed.ok) {
+      return {
+        ok: false,
+        error: translateNow("exportBundle.err.nieUdaloSieSpakowacArchiwum", { errors: translateNow("exportBundle.err.unknown") }),
+        detail: packed.detail,
+      };
+    }
+    const archiveBytes = packed.bytes;
+
+    const safeTitle = projectFileName(document.manifest.title);
+    // Files whose name is made of an id: with several pages the only one is the React file, which holds them all.
+    const { pages } = document.manifest;
+    const plainName = projectFileName(pages.length === 1 ? pages[0]!.name : document.manifest.title);
+    // The web page and its style sheet are saved under the name of the project. Windows keeps a few names for its
+    // devices, whatever stands after the dot.
+    const savedName = /^(con|prn|aux|nul|com\d|lpt\d)(\..*)?$/i.test(safeTitle) ? `${safeTitle}-` : safeTitle;
+    const files: ExportFileEntry[] = [];
+    for (const file of [...html.files, ...react.files]) {
+      const kind = kindForPath(file.path);
+      files.push({
+        path: file.path,
+        kind,
+        mimeType: mimeForKind(kind),
+        size: encoder.encode(file.content).byteLength,
+        text: file.content,
+        ...(kind === "html" ? { pageName: document.manifest.pages[files.filter((other) => other.kind === "html").length]?.name.trim() } : {}),
+        ...(/^document-/i.test(file.path) ? { label: `${plainName}${file.path.slice(file.path.lastIndexOf("."))}` } : {}),
+        // The web page carries its style sheet in itself, so both can be saved under a plain name, and their tabs say
+        // that name. The React file imports its style sheet by name: that pair keeps the names it has.
+        ...(/^document-.*\.(html|css)$/.test(file.path) ? { saveAs: `${savedName}${file.path.slice(file.path.lastIndexOf("."))}`, label: `${savedName}${file.path.slice(file.path.lastIndexOf("."))}` } : {}),
+      });
+    }
+    // Angular gradients drawn by the engine: the CSS above points at these files.
+    for (const image of raster.files) {
+      files.push({ path: image.path, kind: "png", mimeType: mimeForKind("png"), size: image.bytes.byteLength, bytes: image.bytes });
+    }
+    files.push({
+      path: handoffFileName(document.manifest.document_id, document.manifest.revision),
+      kind: "json",
+      mimeType: mimeForKind("json"),
+      size: encoder.encode(handoffText).byteLength,
+      text: handoffText,
+      role: "handoff",
+      saveAs: `${safeTitle}-handoff-rev${document.manifest.revision}.json`,
+    });
+    files.push({
+      path: `${safeTitle}.lhproj`,
+      kind: "lhproj",
+      mimeType: mimeForKind("lhproj"),
+      size: archiveBytes.byteLength,
+      bytes: archiveBytes,
+      role: "project",
+    });
+
+    // Web bundle: exported page + stylesheet, the deterministic report, content-hashed assets and a hashed manifest.
+    const bundleInputs: ManifestInputFile[] = [];
+    for (const file of files) {
+      if (file.kind === "lhproj" || file.kind === "zip") continue;
+      bundleInputs.push({ path: file.path, bytes: file.bytes ?? encoder.encode(file.text ?? ""), mimeType: file.mimeType });
+    }
+    for (const asset of loadedAssets) {
+      bundleInputs.push({
+        path: `assets/${storedNames.get(asset.sha256)!}`,
+        bytes: asset.bytes,
+        mimeType: asset.mimeType,
+        ...(asset.license ? { license: asset.license } : {}),
+        ...(asset.source ? { source: asset.source } : {}),
+      });
+    }
+    for (const font of fonts) bundleInputs.push({ ...font, license: FONT_LICENSE });
+    const bundleManifest = buildBundleManifest(
+      { documentId: document.manifest.document_id.value, revision: document.manifest.revision, title: document.manifest.title },
+      bundleInputs,
+    );
+    const manifestText = serializeBundleManifest(bundleManifest);
+    const byPath = new Map(bundleInputs.map((input) => [input.path, input.bytes]));
+    const webEntries: ZipEntry[] = bundleManifest.files.map((entry) => ({ path: entry.path, bytes: byPath.get(entry.path)! }));
+    webEntries.push({ path: "manifest.json", bytes: encoder.encode(manifestText) });
+    webEntries.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+    const webZip = writeZip(webEntries);
+
+    /** A project with the images it shows, under the folder its pages are served from, and its fonts beside the style sheet. */
+    const zipProject = (project: ReadonlyArray<{ path: string; content: string }>, root: string, styles = root): Uint8Array => {
+      const entries: ZipEntry[] = project.map((file) => ({ path: file.path, bytes: encoder.encode(file.content) }));
+      for (const font of fonts) entries.push({ path: `${styles}${font.path}`, bytes: font.bytes });
+      for (const image of raster.files) entries.push({ path: `${root}${image.path}`, bytes: image.bytes });
+      for (const asset of loadedAssets) {
+        const path = `assets/${storedNames.get(asset.sha256)!}`;
+        if (project.some((file) => file.content.includes(path))) entries.push({ path: `${root}${path}`, bytes: asset.bytes });
+      }
+      return writeZip(entries.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0)));
+    };
+    // Vite serves `public/` from the page's own folder.
+    const projectZip = zipProject(reactProject.files, "public/", "src/");
+    const tailwindZip = zipProject(tailwind.files, "");
+    // A choice beside the plain website, never in place of it: the files above do not change with it.
+    const fitted = exportFittedWebsite(source, { ...base, format: "html" });
+    const fittedZip = fitted ? zipProject(fitted.files, "") : null;
+
+    files.push({ path: "manifest.json", kind: "json", mimeType: mimeForKind("json"), size: encoder.encode(manifestText).byteLength, text: manifestText });
+    files.push({ path: `${safeTitle}-web-bundle.zip`, kind: "zip", mimeType: mimeForKind("zip"), size: webZip.byteLength, bytes: webZip, role: "web" });
+    if (fittedZip) {
+      files.push({ path: `${safeTitle}-web-by-width.zip`, kind: "zip", mimeType: mimeForKind("zip"), size: fittedZip.byteLength, bytes: fittedZip, role: "web-fit" });
+    }
+    files.push({ path: `${safeTitle}-react-project.zip`, kind: "zip", mimeType: mimeForKind("zip"), size: projectZip.byteLength, bytes: projectZip, role: "react" });
+    files.push({ path: `${safeTitle}-tailwind.zip`, kind: "zip", mimeType: mimeForKind("zip"), size: tailwindZip.byteLength, bytes: tailwindZip, role: "tailwind" });
+
+    const diagnostics: ExportDiagnosticEntry[] = [];
+    const seen = new Set<string>();
+    const addDiagnostic = (entry: ExportDiagnosticEntry) => {
+      const key = `${entry.source}:${entry.ruleId}:${entry.nodeId ?? ""}:${entry.message}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      diagnostics.push(entry);
+    };
+    // The exporters cannot see the zips. Only an image that no zip has is reported: once per layer that uses it.
+    const reported = [...html.diagnostics, ...react.diagnostics].filter((entry) => entry.ruleId === "ASSET_NOT_EMBEDDED").map((entry) => entry.message);
+    const layers = [...document.manifest.pages, ...documentInUse(document).components].flatMap((owner) => owner.nodes);
+    for (const node of assets ? layers : []) {
+      for (const ref of assetRefsOf(node)) {
+        if (storedNames.has(ref) || !reported.some((message) => message.startsWith(`Asset ${ref} is`))) continue;
+        addDiagnostic({
+          ruleId: "ASSET_NOT_EMBEDDED",
+          severity: "error",
+          message: `The image file ${ref} of layer ${node.id.value} is not in this project, so the packages show nothing in its place. Open the layer in Design, choose the image again and generate the export again.`,
+          nodeId: node.id.value,
+          source: "export",
+        });
+      }
+    }
+    // A frame of one width whose layouts per width are in the website for different widths has lost nothing.
+    const inWebsite = (fitted?.diagnostics ?? []).filter((entry) => entry.ruleId === "WIDTH_RANGES_IN_WEBSITE");
+    const kept = new Set(inWebsite.map((entry) => entry.nodeId?.value));
+    for (const diagnostic of [...html.diagnostics, ...react.diagnostics, ...reactProject.diagnostics, ...tailwind.diagnostics, ...inWebsite]) {
+      if (diagnostic.ruleId === "WIDTH_OVERRIDES_ROOT_NOT_FILL" && kept.has(diagnostic.nodeId?.value)) continue;
+      // How Tailwind writes a value is in the zip's MAPPING.md; the list shows only what is lost.
+      if (diagnostic.ruleId.startsWith("TAILWIND_") && diagnostic.severity === "info") continue;
+      if (diagnostic.ruleId === "ASSET_NOT_EMBEDDED" && assets) continue;
+      addDiagnostic({
+        ruleId: diagnostic.ruleId,
+        severity: diagnostic.severity,
+        message: diagnostic.message,
+        nodeId: diagnostic.nodeId?.value,
+        source: "export",
+      });
+    }
+    for (const failed of raster.failed) {
+      addDiagnostic({
+        ruleId: "SURFACE_GRADIENT_ANGULAR_RASTER_FAILED",
+        severity: "warning",
+        message: `The angular gradient fill ${failed.fillId} on ${failed.nodeId} could not be drawn as an image (${failed.reason}); the export writes a conic-gradient, which shifts the stop angles on a non-square box.`,
+        nodeId: failed.nodeId,
+        source: "export",
+      });
+    }
+    for (const finding of handoff.findings) {
+      if (finding.source !== "quality") continue;
+      addDiagnostic({
+        ruleId: finding.ruleId,
+        severity: finding.severity,
+        message: finding.message,
+        nodeId: finding.nodeId?.value,
+        source: "handoff",
+        issue: handoff.qualityReport.issues.find(
+          (issue) => issue.ruleId === finding.ruleId && issue.message === finding.message && issue.nodeId?.value === finding.nodeId?.value,
+        ),
+      });
+    }
+
+    return {
+      ok: true,
+      value: {
+        documentTitle: document.manifest.title,
+        revision: document.manifest.revision,
+        generatedAt: handoff.generatedAt,
+        // The state of the files is what the list beside it says, not what one report knows of fonts and widths.
+        handoffStatus: diagnostics.some((entry) => entry.severity === "error") ? "blocked" : diagnostics.some((entry) => entry.severity === "warning") ? "partial" : "complete",
+        assetCount: loadedAssets.length,
+        files,
+        diagnostics,
+        manifest: bundleManifest,
+        nodeCss,
+        fitted: {
+          screens: fitted?.screens ?? [],
+          pages: (fitted?.files ?? []).filter((file) => file.path.endsWith(".html")).map((file) => ({ path: file.path, screen: file.screen, html: file.content })),
+        },
+        images: [
+          ...raster.files.map((image) => ({ path: image.path, mimeType: mimeForKind("png"), bytes: image.bytes })),
+          ...loadedAssets.map((asset) => ({ path: imageFillUrl(storedNames.get(asset.sha256)!), mimeType: asset.mimeType, bytes: asset.bytes })),
+          ...fonts.filter((font) => font.mimeType === "font/ttf"),
+        ],
+      },
+    };
+  } catch (cause) {
+    return {
+      ok: false,
+      error: translateNow("exportBundle.err.nieUdaloSieWygenerowacEksportu", { cause: unexpectedErrorText() }),
+      detail: cause instanceof Error ? cause.message : String(cause),
+    };
+  }
+}

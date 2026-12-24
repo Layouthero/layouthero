@@ -1,0 +1,276 @@
+{
+  "schema": "layouthero-brief-v1",
+  "version": 1,
+  "updatedAt": "2026-12-19T00:00:00.000Z",
+  "title": "Learning product",
+  "summary": "Create sample language lesson catalog and progress, without actual assessments of users.",
+  "audience": [
+    {
+      "id": "aud-course-progress",
+      "name": "Użytkownik Learning product",
+      "jobs": "Create sample language lesson catalog and progress, without actual assessments of users.",
+      "source": "docs/competitive/benchmark-corpus.json#F05-1",
+      "assumption": false
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "F05-1-sc-1",
+      "personaId": "aud-course-progress",
+      "title": "Learning product: przepływ główny",
+      "source": "docs/competitive/benchmark-corpus.json#F05-1",
+      "assumption": false
+    }
+  ],
+  "decisions": [
+    {
+      "id": "F05-1-dec-1",
+      "decision": "Ekrany wynikają z prefiksów identyfikatorów stanów w korpusie pilotowym.",
+      "rationale": "Zachowuje identyfikatory stanów i akcji z F05-1; mapowanie ekranów jest jawne.",
+      "source": "docs/competitive/benchmark-corpus.json",
+      "status": "accepted"
+    }
+  ],
+  "requirements": [
+    {
+      "id": "F05-1-R1",
+      "title": "Learning product: ekran courses",
+      "priority": "must",
+      "acceptance": "Ekran courses ma wymagane stany (default, empty) i przejścia zgodne z briefem: Create sample language lesson catalog and progress, without actual assessments of users.",
+      "decisionIds": [
+        "F05-1-dec-1"
+      ],
+      "scenarioIds": [
+        "F05-1-sc-1"
+      ],
+      "flowIds": [
+        "F05-1-flow-main"
+      ],
+      "screenIds": [
+        "F05-1-S-courses"
+      ],
+      "stateIds": [
+        "courses:default",
+        "courses:empty"
+      ],
+      "actionIds": [
+        "F05-1-A1"
+      ],
+      "dependsOn": [],
+      "evidenceIds": [
+        "docs/competitive/benchmark-corpus.json#F05-1",
+        "constraints:Readable text and no solely color feedback"
+      ]
+    },
+    {
+      "id": "F05-1-R2",
+      "title": "Learning product: ekran lesson",
+      "priority": "must",
+      "acceptance": "Ekran lesson ma wymagane stany (default, loading) i przejścia zgodne z briefem: Create sample language lesson catalog and progress, without actual assessments of users.",
+      "decisionIds": [
+        "F05-1-dec-1"
+      ],
+      "scenarioIds": [
+        "F05-1-sc-1"
+      ],
+      "flowIds": [
+        "F05-1-flow-main"
+      ],
+      "screenIds": [
+        "F05-1-S-lesson"
+      ],
+      "stateIds": [
+        "lesson:default",
+        "lesson:loading"
+      ],
+      "actionIds": [
+        "F05-1-A2"
+      ],
+      "dependsOn": [
+        "F05-1-R1"
+      ],
+      "evidenceIds": [
+        "docs/competitive/benchmark-corpus.json#F05-1",
+        "constraints:Readable text and no solely color feedback"
+      ]
+    },
+    {
+      "id": "F05-1-R3",
+      "title": "Learning product: ekran quiz",
+      "priority": "must",
+      "acceptance": "Ekran quiz ma wymagane stany (feedback) i przejścia zgodne z briefem: Create sample language lesson catalog and progress, without actual assessments of users.",
+      "decisionIds": [
+        "F05-1-dec-1"
+      ],
+      "scenarioIds": [
+        "F05-1-sc-1"
+      ],
+      "flowIds": [
+        "F05-1-flow-main"
+      ],
+      "screenIds": [
+        "F05-1-S-quiz"
+      ],
+      "stateIds": [
+        "quiz:feedback"
+      ],
+      "actionIds": [
+        "F05-1-A3"
+      ],
+      "dependsOn": [
+        "F05-1-R2"
+      ],
+      "evidenceIds": [
+        "docs/competitive/benchmark-corpus.json#F05-1",
+        "constraints:Readable text and no solely color feedback"
+      ]
+    },
+    {
+      "id": "F05-1-R4",
+      "title": "Learning product: ekran progress",
+      "priority": "must",
+      "acceptance": "Ekran progress ma wymagane stany (default) i przejścia zgodne z briefem: Create sample language lesson catalog and progress, without actual assessments of users.",
+      "decisionIds": [
+        "F05-1-dec-1"
+      ],
+      "scenarioIds": [
+        "F05-1-sc-1"
+      ],
+      "flowIds": [
+        "F05-1-flow-main"
+      ],
+      "screenIds": [
+        "F05-1-S-progress"
+      ],
+      "stateIds": [
+        "progress:default"
+      ],
+      "actionIds": [],
+      "dependsOn": [
+        "F05-1-R3"
+      ],
+      "evidenceIds": [
+        "docs/competitive/benchmark-corpus.json#F05-1",
+        "constraints:Readable text and no solely color feedback"
+      ]
+    }
+  ],
+  "flows": [
+    {
+      "id": "F05-1-flow-main",
+      "title": "Learning product: przepływ główny",
+      "requirementIds": [
+        "F05-1-R1",
+        "F05-1-R2",
+        "F05-1-R3",
+        "F05-1-R4"
+      ],
+      "screenIds": [
+        "F05-1-S-courses",
+        "F05-1-S-lesson",
+        "F05-1-S-quiz",
+        "F05-1-S-progress"
+      ]
+    }
+  ],
+  "screens": [
+    {
+      "id": "F05-1-S-courses",
+      "name": "courses (Learning product)",
+      "flowId": "F05-1-flow-main",
+      "requirementId": "F05-1-R1",
+      "frameId": null,
+      "states": [
+        {
+          "id": "courses:default",
+          "name": "default",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "courses:empty",
+          "name": "empty",
+          "critical": false,
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "F05-1-S-lesson",
+      "name": "lesson (Learning product)",
+      "flowId": "F05-1-flow-main",
+      "requirementId": "F05-1-R2",
+      "frameId": null,
+      "states": [
+        {
+          "id": "lesson:default",
+          "name": "default",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "lesson:loading",
+          "name": "loading",
+          "critical": false,
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "F05-1-S-quiz",
+      "name": "quiz (Learning product)",
+      "flowId": "F05-1-flow-main",
+      "requirementId": "F05-1-R3",
+      "frameId": null,
+      "states": [
+        {
+          "id": "quiz:feedback",
+          "name": "feedback",
+          "critical": true,
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "F05-1-S-progress",
+      "name": "progress (Learning product)",
+      "flowId": "F05-1-flow-main",
+      "requirementId": "F05-1-R4",
+      "frameId": null,
+      "states": [
+        {
+          "id": "progress:default",
+          "name": "default",
+          "critical": true,
+          "required": true
+        }
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "id": "F05-1-A1",
+      "from": "courses:default",
+      "to": "lesson:default",
+      "action": "open",
+      "requirementId": "F05-1-R1",
+      "critical": true
+    },
+    {
+      "id": "F05-1-A2",
+      "from": "lesson:default",
+      "to": "quiz:feedback",
+      "action": "answer",
+      "requirementId": "F05-1-R2",
+      "critical": true
+    },
+    {
+      "id": "F05-1-A3",
+      "from": "quiz:feedback",
+      "to": "progress:default",
+      "action": "finish",
+      "requirementId": "F05-1-R3",
+      "critical": true
+    }
+  ]
+}

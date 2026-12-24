@@ -1,0 +1,166 @@
+// A picture larger than one engine surface (4096 px per side) is drawn in tiles and written to one PNG
+// row by row. Only one band of tiles is held as raw pixels, so the memory does not grow with the height.
+import { documentInUse, type Document } from "@layouthero/core";
+import type { RenderRegion, RustRenderer } from "@layouthero/renderer";
+import { MAX_RENDER_SURFACE } from "../canvas/surface.ts";
+import { crc32 } from "./zip.ts";
+
+/** Longest side of one tile. Smaller than the engine surface: a tile's raw pixels stay at 16 MB. */
+export const TILE_SIDE = 2048;
+/** One PNG: larger pictures cannot be opened by common programs, or would need too much memory. */
+export const MAX_PICTURE_SIDE = 32_767;
+export const MAX_PICTURE_PIXELS = 8192 * 8192;
+
+export const pictureFits = (width: number, height: number): boolean =>
+  width <= MAX_PICTURE_SIDE && height <= MAX_PICTURE_SIDE && width * height <= MAX_PICTURE_PIXELS;
+
+const layoutSide = (side: number) => Math.min(side, MAX_RENDER_SURFACE);
+
+/**
+ * The layout viewport is one surface at most. Only a root that fills the viewport depends on it, so
+ * such a root gets the size it would have in a viewport of the whole picture.
+ */
+export function withoutViewportFill(document: Document, width: number, height: number): Document {
+  const pages = document.manifest.pages.map((page) => ({
+    ...page,
+    nodes: page.nodes.map((node) => {
+      if (node.parent_id || !node.size_mode.includes("fill")) return node;
+      const fill = (axis: 0 | 1, size: number) => Math.max(node.min[axis], Math.min(size, Math.max(node.max[axis], node.min[axis])));
+      const [across, down] = node.size_mode;
+      return {
+        ...node,
+        size_mode: [across === "fill" ? "fixed" : across, down === "fill" ? "fixed" : down] as typeof node.size_mode,
+        geometry: {
+          ...node.geometry,
+          ...(across === "fill" ? { width: fill(0, width) } : {}),
+          ...(down === "fill" ? { height: fill(1, height) } : {}),
+        },
+      };
+    }),
+  }));
+  return { ...document, manifest: { ...document.manifest, pages } };
+}
+
+/**
+ * A blur mixes in pixels from around it, so a tile is drawn with that much of its surroundings, or its edge
+ * would show. Blurs can lie on top of each other: their radii add up.
+ */
+function blurReach(value: unknown): number {
+  if (typeof value !== "object" || value === null) return 0;
+  let reach = 0;
+  for (const [key, item] of Object.entries(value)) {
+    const radius = key === "blur" ? (item as { radius?: unknown } | null)?.radius : undefined;
+    reach += typeof radius === "number" ? Math.floor(radius) : blurReach(item);
+  }
+  return reach;
+}
+
+/** Boxes and diagnostics of the scene, in document pixels, without drawing it. */
+export function layoutOnly(renderer: RustRenderer, document: Document, width: number, height: number) {
+  const { nodes, diagnostics } = renderer.projectFrame!(document, layoutSide(width), layoutSide(height), {
+    profile: "shapes",
+    raster: false,
+    region: { x: 0, y: 0, width: 1, height: 1 },
+  });
+  return { nodes, diagnostics };
+}
+
+function chunk(type: string, data: Uint8Array): Uint8Array<ArrayBuffer> {
+  const out = new Uint8Array(12 + data.length);
+  const view = new DataView(out.buffer);
+  view.setUint32(0, data.length);
+  out.set(new TextEncoder().encode(type), 4);
+  out.set(data, 8);
+  view.setUint32(8 + data.length, crc32(out.subarray(4, 8 + data.length)));
+  return out;
+}
+
+/** `bands` gives whole rows of RGBA, top to bottom. Every row uses the PNG filter "Up". */
+async function encodePng(width: number, height: number, bands: AsyncGenerator<Uint8Array>): Promise<Uint8Array> {
+  const head = new Uint8Array(13);
+  const view = new DataView(head.buffer);
+  view.setUint32(0, width);
+  view.setUint32(4, height);
+  head.set([8, 6], 8); // 8 bits, RGBA
+  const parts: Uint8Array<ArrayBuffer>[] = [new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", head)];
+
+  const stream = new CompressionStream("deflate");
+  const reading = (async () => {
+    const reader = stream.readable.getReader();
+    for (let next = await reader.read(); !next.done; next = await reader.read()) parts.push(chunk("IDAT", next.value));
+  })();
+  const writer = stream.writable.getWriter();
+  const writing = (async () => {
+    const stride = width * 4;
+    let above = new Uint8Array(stride);
+    for await (const band of bands) {
+      const rows = band.byteLength / stride;
+      const filtered = new Uint8Array(rows * (stride + 1));
+      for (let row = 0; row < rows; row += 1) {
+        const from = row * stride;
+        const to = row * (stride + 1) + 1;
+        filtered[to - 1] = 2;
+        for (let i = 0; i < stride; i += 1) filtered[to + i] = band[from + i]! - (row === 0 ? above[i]! : band[from - stride + i]!);
+      }
+      above = band.slice((rows - 1) * stride);
+      await writer.write(filtered);
+    }
+    await writer.close();
+  })().catch(async (cause: unknown) => {
+    await writer.abort(cause).catch(() => undefined);
+    throw cause;
+  });
+  await Promise.all([writing, reading]);
+
+  parts.push(chunk("IEND", new Uint8Array()));
+  return new Uint8Array(await new Blob(parts).arrayBuffer());
+}
+
+/**
+ * Draw `region` of the document as one PNG. `width` x `height` is the layout viewport of the whole picture.
+ * With `scale` the region counts raster pixels, that many per pixel of the document.
+ */
+export function tiledPng(input: {
+  renderer: RustRenderer;
+  document: Document;
+  width: number;
+  height: number;
+  region: RenderRegion;
+  scale?: number;
+  tileSide?: number;
+  signal?: AbortSignal;
+}): Promise<Uint8Array> {
+  const { renderer, region } = input;
+  const document = documentInUse(input.document);
+  const side = input.tileSide ?? TILE_SIDE;
+  const scale = input.scale ?? 1;
+  const around = Math.min(Math.ceil(blurReach([document.manifest.pages, document.components]) * scale), (MAX_RENDER_SURFACE - side) / 2);
+  async function* bands(): AsyncGenerator<Uint8Array> {
+    for (let top = 0; top < region.height; top += side) {
+      const rows = Math.min(side, region.height - top);
+      const y0 = Math.max(0, top - around);
+      const height = Math.min(region.height, top + rows + around) - y0;
+      const band = new Uint8Array(region.width * rows * 4);
+      for (let left = 0; left < region.width; left += side) {
+        input.signal?.throwIfAborted();
+        const columns = Math.min(side, region.width - left);
+        const x0 = Math.max(0, left - around);
+        const width = Math.min(region.width, left + columns + around) - x0;
+        const tile = renderer.projectFrame!(document, layoutSide(input.width), layoutSide(input.height), {
+          profile: "shapes",
+          fullEffects: true,
+          region: { x: (region.x + x0) / scale, y: (region.y + y0) / scale, width, height, ...(scale === 1 ? {} : { scale }) },
+        }).rgba;
+        // The engine lends these pixels until its next call.
+        for (let row = 0; row < rows; row += 1) {
+          const from = ((top - y0 + row) * width + left - x0) * 4;
+          band.set(tile.subarray(from, from + columns * 4), (row * region.width + left) * 4);
+        }
+        // Between tiles the page handles input (Cancel) on the main-thread path.
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
+      }
+      yield band;
+    }
+  }
+  return encodePng(region.width, region.height, bands());
+}

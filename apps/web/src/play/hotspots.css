@@ -1,0 +1,212 @@
+/* Prototype preview hotspots. Forma tokens only (light and dark). */
+.lh-play-frame-wrap {
+  position: relative;
+  width: 100%;
+  margin: 0 auto;
+  /* clip, not hidden: a hidden box still scrolls when something outside it takes focus. */
+  overflow: clip;
+  background: var(--panel);
+  box-shadow: 0 0 0 1px var(--line);
+}
+
+.lh-play-frame-wrap > .lh-play-frame {
+  max-height: none;
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+}
+
+.lh-play-hotspots {
+  position: absolute;
+  /* The words beside a place lie over the other places, never over an overlay above this screen. */
+  isolation: isolate;
+  inset: 0;
+  pointer-events: none;
+}
+
+.lh-play-hotspot {
+  position: absolute;
+  box-sizing: border-box;
+  padding: 0;
+  background: transparent;
+  border: 1px dashed transparent;
+  border-radius: var(--radius-control);
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+/* An edge with a glow around it: the design inside keeps its own colours, also under the pointer. */
+.lh-play-hotspots > .lh-play-hotspot:hover {
+  background: none;
+}
+
+.lh-play-hotspot[data-pointed]:not([aria-disabled="true"], [inert] *) {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--panel), 0 0 0 5px color-mix(in srgb, var(--accent) 38%, transparent);
+}
+
+/* A touch screen leaves "under the pointer" on the place that was pressed: only a real pointer marks it. */
+@media (hover: hover) {
+  .lh-play-hotspot:hover:not([aria-disabled="true"], [inert] *) {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 1px var(--panel), 0 0 0 5px color-mix(in srgb, var(--accent) 38%, transparent);
+  }
+}
+
+/* Where one can press: for a moment after a press beside every link, and as long as the list of links is open. */
+.lh-play-stage[data-hint] .lh-play-hotspot:not([aria-disabled="true"], [inert] *) {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--panel), 0 0 0 5px color-mix(in srgb, var(--accent) 38%, transparent);
+}
+
+.lh-play-stage[data-links="shown"] .lh-play-hotspot:not([aria-disabled="true"], [inert] *) {
+  border-color: var(--accent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .lh-play-hotspot {
+    transition: box-shadow 0.2s, border-color 0.2s;
+  }
+}
+
+.lh-play-hotspot:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.lh-play-hotspot[aria-disabled="true"] {
+  cursor: not-allowed;
+  border-color: var(--danger);
+  box-shadow: none;
+}
+
+.lh-play-broken {
+  position: absolute;
+  z-index: 1;
+  left: 0;
+  top: calc(100% + 5px);
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--panel);
+  box-shadow: 0 0 0 1px var(--danger);
+  color: var(--danger);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.lh-play-broken[data-end] { left: auto; right: 0; }
+.lh-play-broken[data-side="above"] { top: auto; bottom: calc(100% + 5px); }
+/* A place as high as its frame has nothing beside it. */
+.lh-play-broken[data-side="in"] { top: 4px; }
+
+.lh-play-screen {
+  position: relative;
+  width: 100%;
+  margin: 0 auto;
+}
+
+/* The leaving state of a dissolve, faded out above the new one. */
+.lh-play-viewport {
+  position: relative;
+}
+
+.lh-play-ghost {
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+}
+
+/* Overlays cover the screen below; `data-position` places the dialog. */
+.lh-play-overlay-layer {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.lh-play-overlay-layer[data-modal="true"] {
+  background: var(--scrim);
+  border-radius: var(--radius-control);
+  pointer-events: auto;
+}
+
+.lh-play-overlay-layer[data-position="top"] {
+  align-items: flex-start;
+}
+
+.lh-play-overlay-layer[data-position="bottom"] {
+  align-items: flex-end;
+}
+
+.lh-play-overlay-layer[data-position="left"] {
+  justify-content: flex-start;
+}
+
+.lh-play-overlay-layer[data-position="right"] {
+  justify-content: flex-end;
+}
+
+.lh-play-overlay {
+  position: relative;
+  flex: none;
+  max-width: 100%;
+  background: var(--panel);
+  /* The picture has square corners, so its edge has them too: a round one would be cut off by them. */
+  border-radius: 0;
+  box-shadow: var(--shadow), 0 0 0 1px var(--line);
+  pointer-events: auto;
+}
+
+/* An overlay as large as the screen would look like the screen: a deeper shadow says that it lies on top, next to the
+   mark in the bar. A violet line would look like a part of the design, so it is kept for the keyboard. */
+.lh-play-overlay[data-covers] {
+  box-shadow: var(--shadow), 0 0 0 1px var(--line), 0 0 24px 6px rgb(0 0 0 / 24%);
+}
+
+.lh-play-overlay:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.lh-play-overlay > .lh-play-frame-wrap {
+  height: 100%;
+}
+
+/* For keyboard and screen reader users: visible only while focused, so it never covers the design. */
+.lh-play-overlay-close {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  white-space: nowrap;
+}
+
+.lh-play-overlay-close:not(:focus-visible) {
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  opacity: 0;
+}
+
+.lh-play-overlay-close:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.lh-play-diagnostics {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}

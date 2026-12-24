@@ -1,0 +1,276 @@
+{
+  "schema": "layouthero-brief-v1",
+  "version": 1,
+  "updatedAt": "2026-12-19T00:00:00.000Z",
+  "title": "Marketing and content",
+  "summary": "Design fictional studio landing, services and contact mock; no borrowed assets.",
+  "audience": [
+    {
+      "id": "aud-studio-site",
+      "name": "Użytkownik Marketing and content",
+      "jobs": "Design fictional studio landing, services and contact mock; no borrowed assets.",
+      "source": "docs/competitive/benchmark-corpus.json#F06-1",
+      "assumption": false
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "F06-1-sc-1",
+      "personaId": "aud-studio-site",
+      "title": "Marketing and content: przepływ główny",
+      "source": "docs/competitive/benchmark-corpus.json#F06-1",
+      "assumption": false
+    }
+  ],
+  "decisions": [
+    {
+      "id": "F06-1-dec-1",
+      "decision": "Ekrany wynikają z prefiksów identyfikatorów stanów w korpusie pilotowym.",
+      "rationale": "Zachowuje identyfikatory stanów i akcji z F06-1; mapowanie ekranów jest jawne.",
+      "source": "docs/competitive/benchmark-corpus.json",
+      "status": "accepted"
+    }
+  ],
+  "requirements": [
+    {
+      "id": "F06-1-R1",
+      "title": "Marketing and content: ekran home",
+      "priority": "must",
+      "acceptance": "Ekran home ma wymagane stany (default) i przejścia zgodne z briefem: Design fictional studio landing, services and contact mock; no borrowed assets.",
+      "decisionIds": [
+        "F06-1-dec-1"
+      ],
+      "scenarioIds": [
+        "F06-1-sc-1"
+      ],
+      "flowIds": [
+        "F06-1-flow-main"
+      ],
+      "screenIds": [
+        "F06-1-S-home"
+      ],
+      "stateIds": [
+        "home:default"
+      ],
+      "actionIds": [
+        "F06-1-A1"
+      ],
+      "dependsOn": [],
+      "evidenceIds": [
+        "docs/competitive/benchmark-corpus.json#F06-1",
+        "constraints:Semantic headers, nav, mock form, no send"
+      ]
+    },
+    {
+      "id": "F06-1-R2",
+      "title": "Marketing and content: ekran services",
+      "priority": "must",
+      "acceptance": "Ekran services ma wymagane stany (default) i przejścia zgodne z briefem: Design fictional studio landing, services and contact mock; no borrowed assets.",
+      "decisionIds": [
+        "F06-1-dec-1"
+      ],
+      "scenarioIds": [
+        "F06-1-sc-1"
+      ],
+      "flowIds": [
+        "F06-1-flow-main"
+      ],
+      "screenIds": [
+        "F06-1-S-services"
+      ],
+      "stateIds": [
+        "services:default"
+      ],
+      "actionIds": [
+        "F06-1-A2"
+      ],
+      "dependsOn": [
+        "F06-1-R1"
+      ],
+      "evidenceIds": [
+        "docs/competitive/benchmark-corpus.json#F06-1",
+        "constraints:Semantic headers, nav, mock form, no send"
+      ]
+    },
+    {
+      "id": "F06-1-R3",
+      "title": "Marketing and content: ekran contact",
+      "priority": "must",
+      "acceptance": "Ekran contact ma wymagane stany (default, validation, simulated) i przejścia zgodne z briefem: Design fictional studio landing, services and contact mock; no borrowed assets.",
+      "decisionIds": [
+        "F06-1-dec-1"
+      ],
+      "scenarioIds": [
+        "F06-1-sc-1"
+      ],
+      "flowIds": [
+        "F06-1-flow-main"
+      ],
+      "screenIds": [
+        "F06-1-S-contact"
+      ],
+      "stateIds": [
+        "contact:default",
+        "contact:validation",
+        "contact:simulated"
+      ],
+      "actionIds": [
+        "F06-1-A3"
+      ],
+      "dependsOn": [
+        "F06-1-R2"
+      ],
+      "evidenceIds": [
+        "docs/competitive/benchmark-corpus.json#F06-1",
+        "constraints:Semantic headers, nav, mock form, no send"
+      ]
+    },
+    {
+      "id": "F06-1-R4",
+      "title": "Marketing and content: ekran page",
+      "priority": "must",
+      "acceptance": "Ekran page ma wymagane stany (not-found) i przejścia zgodne z briefem: Design fictional studio landing, services and contact mock; no borrowed assets.",
+      "decisionIds": [
+        "F06-1-dec-1"
+      ],
+      "scenarioIds": [
+        "F06-1-sc-1"
+      ],
+      "flowIds": [
+        "F06-1-flow-main"
+      ],
+      "screenIds": [
+        "F06-1-S-page"
+      ],
+      "stateIds": [
+        "page:not-found"
+      ],
+      "actionIds": [],
+      "dependsOn": [
+        "F06-1-R3"
+      ],
+      "evidenceIds": [
+        "docs/competitive/benchmark-corpus.json#F06-1",
+        "constraints:Semantic headers, nav, mock form, no send"
+      ]
+    }
+  ],
+  "flows": [
+    {
+      "id": "F06-1-flow-main",
+      "title": "Marketing and content: przepływ główny",
+      "requirementIds": [
+        "F06-1-R1",
+        "F06-1-R2",
+        "F06-1-R3",
+        "F06-1-R4"
+      ],
+      "screenIds": [
+        "F06-1-S-home",
+        "F06-1-S-services",
+        "F06-1-S-contact",
+        "F06-1-S-page"
+      ]
+    }
+  ],
+  "screens": [
+    {
+      "id": "F06-1-S-home",
+      "name": "home (Marketing and content)",
+      "flowId": "F06-1-flow-main",
+      "requirementId": "F06-1-R1",
+      "frameId": null,
+      "states": [
+        {
+          "id": "home:default",
+          "name": "default",
+          "critical": true,
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "F06-1-S-services",
+      "name": "services (Marketing and content)",
+      "flowId": "F06-1-flow-main",
+      "requirementId": "F06-1-R2",
+      "frameId": null,
+      "states": [
+        {
+          "id": "services:default",
+          "name": "default",
+          "critical": true,
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "F06-1-S-contact",
+      "name": "contact (Marketing and content)",
+      "flowId": "F06-1-flow-main",
+      "requirementId": "F06-1-R3",
+      "frameId": null,
+      "states": [
+        {
+          "id": "contact:default",
+          "name": "default",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "contact:validation",
+          "name": "validation",
+          "critical": false,
+          "required": true
+        },
+        {
+          "id": "contact:simulated",
+          "name": "simulated",
+          "critical": true,
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "F06-1-S-page",
+      "name": "page (Marketing and content)",
+      "flowId": "F06-1-flow-main",
+      "requirementId": "F06-1-R4",
+      "frameId": null,
+      "states": [
+        {
+          "id": "page:not-found",
+          "name": "not-found",
+          "critical": false,
+          "required": true
+        }
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "id": "F06-1-A1",
+      "from": "home:default",
+      "to": "services:default",
+      "action": "services",
+      "requirementId": "F06-1-R1",
+      "critical": true
+    },
+    {
+      "id": "F06-1-A2",
+      "from": "services:default",
+      "to": "contact:default",
+      "action": "contact",
+      "requirementId": "F06-1-R2",
+      "critical": true
+    },
+    {
+      "id": "F06-1-A3",
+      "from": "contact:default",
+      "to": "contact:simulated",
+      "action": "simulate",
+      "requirementId": "F06-1-R3",
+      "critical": true
+    }
+  ]
+}

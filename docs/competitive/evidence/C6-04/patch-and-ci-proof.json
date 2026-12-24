@@ -1,0 +1,149 @@
+{
+  "schema": "layouthero-c6-04-patch-and-ci-proof-v1",
+  "generatedAt": "2026-12-19T16:13:14.206Z",
+  "fixture": "throwaway git fixture repo under os.tmpdir() (React-like components and node:test suite); cleaned up after tests",
+  "fixtureCommits": {
+    "firstCommit": "954625574eb6882499a292b15138a4fa3a3b1613",
+    "secondCommit": "0b062c1bf1faab8d9b145dd60dd2c59bfb293bc8"
+  },
+  "mappingRepoUnchanged": true,
+  "permissionDeniedMapping": {
+    "refCalls": 0,
+    "readCalls": 0
+  },
+  "proposal": {
+    "taskId": "C6-04",
+    "baseBranch": "main",
+    "targetBranch": "handoff/c6-04-button-size",
+    "baseCommit": "0b062c1bf1faab8d9b145dd60dd2c59bfb293bc8",
+    "files": [
+      "src/components/Button.ts",
+      "test/button.test.mjs"
+    ],
+    "override": "Adds size prop to Button and a node:test check for data-size; generated unified diff applied with git apply."
+  },
+  "testRuns": {
+    "base": {
+      "command": "node --test test/button.test.mjs",
+      "exitCode": 0,
+      "tests": 1,
+      "pass": 1,
+      "fail": 0
+    },
+    "preflightPatched": {
+      "command": "node --test test/button.test.mjs",
+      "exitCode": 0,
+      "tests": 2,
+      "pass": 2,
+      "fail": 0
+    },
+    "appliedBranch": {
+      "command": "node --test test/button.test.mjs",
+      "exitCode": 0,
+      "tests": 2,
+      "pass": 2,
+      "fail": 0
+    }
+  },
+  "blockingChecks": {
+    "permissionDenied": {
+      "status": "blocked",
+      "blockCodes": [
+        "PERMISSION_DENIED"
+      ],
+      "branchCreated": false,
+      "worktreeClean": true
+    },
+    "approvalRequired": {
+      "status": "blocked",
+      "blockCodes": [
+        "APPROVAL_REQUIRED"
+      ],
+      "branchCreated": false
+    },
+    "approvalMismatch": {
+      "status": "blocked",
+      "blockCodes": [
+        "APPROVAL_MISMATCH"
+      ],
+      "branchCreated": false
+    },
+    "testsNotRun": {
+      "status": "blocked",
+      "blockCodes": [
+        "TESTS_NOT_RUN"
+      ],
+      "branchCreated": false
+    },
+    "testsFailed": {
+      "status": "blocked",
+      "blockCodes": [
+        "TESTS_FAILED"
+      ],
+      "branchCreated": false
+    },
+    "branchConflictTargetExists": {
+      "status": "blocked",
+      "blockCodes": [
+        "BRANCH_CONFLICT"
+      ]
+    },
+    "branchConflictBaseBranch": {
+      "status": "blocked",
+      "blockCodes": [
+        "BRANCH_CONFLICT"
+      ]
+    },
+    "humanChanges": {
+      "status": "blocked",
+      "blockCodes": [
+        "WOULD_OVERWRITE_HUMAN_CHANGES"
+      ],
+      "humanContentPreserved": true,
+      "branchCreated": false
+    },
+    "pushNotAuthorized": {
+      "status": "blocked",
+      "blockCodes": [
+        "PUSH_NOT_AUTHORIZED"
+      ],
+      "pushCalls": 0
+    },
+    "pushPermissionDenied": {
+      "status": "blocked",
+      "blockCodes": [
+        "PERMISSION_DENIED"
+      ],
+      "pushCalls": 0
+    }
+  },
+  "appliedHandoff": {
+    "status": "applied",
+    "branchName": "handoff/c6-04-button-size",
+    "baseCommit": "0b062c1bf1faab8d9b145dd60dd2c59bfb293bc8",
+    "headCommit": "1d57ffd074fbfbacbd4222cb58b63d4196e81ab6",
+    "pushed": false,
+    "appliedFiles": [
+      "src/components/Button.ts",
+      "test/button.test.mjs"
+    ],
+    "currentBranch": "handoff/c6-04-button-size",
+    "mainUnchanged": true,
+    "worktreeClean": true,
+    "prVerified": false,
+    "prReportedFailure": true
+  },
+  "prStatus": {
+    "localPortVerified": false,
+    "localPortReportedFailure": true,
+    "stubOpenPrVerified": true,
+    "thrownProviderReportedFailure": true
+  },
+  "limits": [
+    "No real GitHub PR, remote, or push was executed; the PR status check reports failure for the local port and was only verified against a stub provider.",
+    "The repository fixture is a throwaway React-like fixture created under os.tmpdir(), not the LayoutHero repository and not a production React app.",
+    "The fixture test runs with node --test using Node type stripping; no pnpm install or React dependency installation was run.",
+    "UI views 63 and 65 are not wired or viewed; this evidence covers package-level logic and generated data only.",
+    "The component mapper parses a documented subset of TypeScript/TSX exports and flat props interfaces; complex generics or external prop type imports are not resolved."
+  ]
+}

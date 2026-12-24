@@ -1,0 +1,4287 @@
+{
+  "card": "GO06",
+  "scanner": "lh-a11y-scanner@1.0.0",
+  "chromiumVersion": "140.0.7339.16",
+  "desktopAudits": [
+    {
+      "screen": "Projects(empty)",
+      "theme": "light",
+      "title": "LayoutHero — Projekty",
+      "checkedElements": 36,
+      "lowestTextRatio": 4.92,
+      "lowestTextLabel": "p(Brak folderów. Utwórz pi)",
+      "scrollOverflowPx": 0,
+      "focusOutline": {
+        "outlineStyle": "solid",
+        "outlineWidth": "2px",
+        "hasFocusIndicator": true
+      },
+      "suppressedFindings": [],
+      "criticalCount": 0,
+      "highCount": 0,
+      "findings": [],
+      "pass": true
+    },
+    {
+      "screen": "Projects(empty)",
+      "theme": "dark",
+      "title": "LayoutHero — Projekty",
+      "checkedElements": 36,
+      "lowestTextRatio": 5.94,
+      "lowestTextLabel": "a(Utwórz projekt)",
+      "scrollOverflowPx": 0,
+      "focusOutline": {
+        "outlineStyle": "solid",
+        "outlineWidth": "2px",
+        "hasFocusIndicator": true
+      },
+      "suppressedFindings": [],
+      "criticalCount": 0,
+      "highCount": 0,
+      "findings": [],
+      "pass": true
+    },
+    {
+      "screen": "NewProject",
+      "theme": "light",
+      "title": "LayoutHero — Nowy projekt",
+      "checkedElements": 39,
+      "lowestTextRatio": 4.69,
+      "lowestTextLabel": "span(Domyślny · Bez konta i b)",
+      "scrollOverflowPx": 0,
+      "focusOutline": {
+        "outlineStyle": "solid",
+        "outlineWidth": "2px",
+        "hasFocusIndicator": true
+      },
+      "suppressedFindings": [
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Utwórz projekt",
+          "ratio": 1.98,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(249, 250, 252)",
+          "background": "rgb(184, 171, 243)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Utwórz projekt\" (1.98:1) exempt under WCAG 2.2 SC 1.4.3"
+        }
+      ],
+      "criticalCount": 0,
+      "highCount": 0,
+      "findings": [],
+      "pass": true
+    },
+    {
+      "screen": "NewProject",
+      "theme": "dark",
+      "title": "LayoutHero — Nowy projekt",
+      "checkedElements": 39,
+      "lowestTextRatio": 5.5,
+      "lowestTextLabel": "span(Domyślny · Bez konta i b)",
+      "scrollOverflowPx": 0,
+      "focusOutline": {
+        "outlineStyle": "solid",
+        "outlineWidth": "2px",
+        "hasFocusIndicator": true
+      },
+      "suppressedFindings": [
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Utwórz projekt",
+          "ratio": 2.76,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(122, 122, 127)",
+          "background": "rgb(56, 44, 118)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Utwórz projekt\" (2.76:1) exempt under WCAG 2.2 SC 1.4.3"
+        }
+      ],
+      "criticalCount": 0,
+      "highCount": 0,
+      "findings": [],
+      "pass": true
+    },
+    {
+      "screen": "Projects",
+      "theme": "light",
+      "title": "LayoutHero — Projekty",
+      "checkedElements": 43,
+      "lowestTextRatio": 4.79,
+      "lowestTextLabel": "span(Pusta strona)",
+      "scrollOverflowPx": 0,
+      "focusOutline": {
+        "outlineStyle": "solid",
+        "outlineWidth": "2px",
+        "hasFocusIndicator": true
+      },
+      "suppressedFindings": [],
+      "criticalCount": 0,
+      "highCount": 0,
+      "findings": [],
+      "pass": true
+    },
+    {
+      "screen": "Projects",
+      "theme": "dark",
+      "title": "LayoutHero — Projekty",
+      "checkedElements": 43,
+      "lowestTextRatio": 5.94,
+      "lowestTextLabel": "a(Utwórz projekt)",
+      "scrollOverflowPx": 0,
+      "focusOutline": {
+        "outlineStyle": "solid",
+        "outlineWidth": "2px",
+        "hasFocusIndicator": true
+      },
+      "suppressedFindings": [],
+      "criticalCount": 0,
+      "highCount": 0,
+      "findings": [],
+      "pass": true
+    },
+    {
+      "screen": "Plan",
+      "theme": "light",
+      "title": "LayoutHero — Plan",
+      "checkedElements": 55,
+      "lowestTextRatio": 4.92,
+      "lowestTextLabel": "span(Explore)",
+      "scrollOverflowPx": 0,
+      "focusOutline": {
+        "outlineStyle": "solid",
+        "outlineWidth": "2px",
+        "hasFocusIndicator": true
+      },
+      "suppressedFindings": [],
+      "criticalCount": 0,
+      "highCount": 0,
+      "findings": [],
+      "pass": true
+    },
+    {
+      "screen": "Plan",
+      "theme": "dark",
+      "title": "LayoutHero — Plan",
+      "checkedElements": 55,
+      "lowestTextRatio": 5.94,
+      "lowestTextLabel": "span(Plan)",
+      "scrollOverflowPx": 0,
+      "focusOutline": {
+        "outlineStyle": "solid",
+        "outlineWidth": "2px",
+        "hasFocusIndicator": true
+      },
+      "suppressedFindings": [],
+      "criticalCount": 0,
+      "highCount": 0,
+      "findings": [],
+      "pass": true
+    },
+    {
+      "screen": "Plan(HelpDrawer)",
+      "theme": "light",
+      "title": "LayoutHero — Plan",
+      "checkedElements": 37,
+      "lowestTextRatio": 5.55,
+      "lowestTextLabel": "p(Użyj palety poleceń (⌘+K)",
+      "scrollOverflowPx": 0,
+      "focusOutline": {
+        "outlineStyle": "solid",
+        "outlineWidth": "2px",
+        "hasFocusIndicator": true
+      },
+      "suppressedFindings": [],
+      "criticalCount": 0,
+      "highCount": 0,
+      "findings": [],
+      "pass": true
+    },
+    {
+      "screen": "Explore",
+      "theme": "light",
+      "title": "LayoutHero — Explore",
+      "checkedElements": 30,
+      "lowestTextRatio": 4.92,
+      "lowestTextLabel": "span(Plan)",
+      "scrollOverflowPx": 0,
+      "focusOutline": {
+        "outlineStyle": "solid",
+        "outlineWidth": "2px",
+        "hasFocusIndicator": true
+      },
+      "suppressedFindings": [],
+      "criticalCount": 0,
+      "highCount": 0,
+      "findings": [],
+      "pass": true
+    },
+    {
+      "screen": "Explore",
+      "theme": "dark",
+      "title": "LayoutHero — Explore",
+      "checkedElements": 30,
+      "lowestTextRatio": 5.94,
+      "lowestTextLabel": "span(Explore)",
+      "scrollOverflowPx": 0,
+      "focusOutline": {
+        "outlineStyle": "solid",
+        "outlineWidth": "2px",
+        "hasFocusIndicator": true
+      },
+      "suppressedFindings": [],
+      "criticalCount": 0,
+      "highCount": 0,
+      "findings": [],
+      "pass": true
+    },
+    {
+      "screen": "Design",
+      "theme": "light",
+      "title": "LayoutHero — Design",
+      "checkedElements": 148,
+      "lowestTextRatio": 4.92,
+      "lowestTextLabel": "span(Plan)",
+      "scrollOverflowPx": 0,
+      "focusOutline": {
+        "outlineStyle": "solid",
+        "outlineWidth": "2px",
+        "hasFocusIndicator": true
+      },
+      "suppressedFindings": [
+        {
+          "ruleId": "canvas-non-dom-content",
+          "disposition": "false-positive-justified",
+          "reason": "Canvas 2D surface paired with LayerTree role=tree + live selection summary"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć układ",
+          "ratio": 2.6,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(156, 157, 163)",
+          "background": "rgb(249, 250, 252)",
+          "inactive": "aria-disabled",
+          "reason": "Disabled control \"Przywróć układ\" (2.6:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Do tyłu",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Do tyłu\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Do przodu",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Do przodu\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Na spód",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Na spód\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Na wierzch",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Na wierzch\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        }
+      ],
+      "criticalCount": 0,
+      "highCount": 0,
+      "findings": [],
+      "pass": true
+    },
+    {
+      "screen": "Design",
+      "theme": "dark",
+      "title": "LayoutHero — Design",
+      "checkedElements": 148,
+      "lowestTextRatio": 5.94,
+      "lowestTextLabel": "span(Design)",
+      "scrollOverflowPx": 0,
+      "focusOutline": {
+        "outlineStyle": "solid",
+        "outlineWidth": "2px",
+        "hasFocusIndicator": true
+      },
+      "suppressedFindings": [
+        {
+          "ruleId": "canvas-non-dom-content",
+          "disposition": "false-positive-justified",
+          "reason": "Canvas 2D surface paired with LayerTree role=tree + live selection summary"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Zapisz",
+          "ratio": 3.67,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(117, 117, 125)",
+          "background": "rgb(28, 29, 38)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Zapisz\" (3.67:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć układ",
+          "ratio": 3.67,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(117, 117, 125)",
+          "background": "rgb(28, 29, 38)",
+          "inactive": "aria-disabled",
+          "reason": "Disabled control \"Przywróć układ\" (3.67:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Do tyłu",
+          "ratio": 3.71,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(121, 121, 130)",
+          "background": "rgb(32, 33, 43)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Do tyłu\" (3.71:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Do przodu",
+          "ratio": 3.71,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(121, 121, 130)",
+          "background": "rgb(32, 33, 43)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Do przodu\" (3.71:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Na spód",
+          "ratio": 3.71,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(121, 121, 130)",
+          "background": "rgb(32, 33, 43)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Na spód\" (3.71:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Na wierzch",
+          "ratio": 3.71,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(121, 121, 130)",
+          "background": "rgb(32, 33, 43)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Na wierzch\" (3.71:1) exempt under WCAG 2.2 SC 1.4.3"
+        }
+      ],
+      "criticalCount": 0,
+      "highCount": 0,
+      "findings": [],
+      "pass": true
+    },
+    {
+      "screen": "Design(LibraryTab)",
+      "theme": "light",
+      "title": "LayoutHero — Design",
+      "checkedElements": 164,
+      "lowestTextRatio": 4.92,
+      "lowestTextLabel": "span(Plan)",
+      "scrollOverflowPx": 0,
+      "focusOutline": {
+        "outlineStyle": "solid",
+        "outlineWidth": "2px",
+        "hasFocusIndicator": true
+      },
+      "suppressedFindings": [
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Zapisz",
+          "ratio": 2.6,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(156, 157, 163)",
+          "background": "rgb(249, 250, 252)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Zapisz\" (2.6:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć układ",
+          "ratio": 2.6,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(156, 157, 163)",
+          "background": "rgb(249, 250, 252)",
+          "inactive": "aria-disabled",
+          "reason": "Disabled control \"Przywróć układ\" (2.6:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Importuj tokeny DTCG",
+          "ratio": 2.63,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(153, 154, 161)",
+          "background": "rgb(246, 247, 250)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Importuj tokeny DTCG\" (2.63:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Do tyłu",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Do tyłu\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Do przodu",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Do przodu\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Na spód",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Na spód\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Na wierzch",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Na wierzch\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        }
+      ],
+      "criticalCount": 0,
+      "highCount": 0,
+      "findings": [],
+      "pass": true
+    },
+    {
+      "screen": "Design(CommandPalette)",
+      "theme": "light",
+      "title": "LayoutHero — Design",
+      "checkedElements": 67,
+      "lowestTextRatio": 6.78,
+      "lowestTextLabel": "span(Wybierz)",
+      "scrollOverflowPx": 0,
+      "focusOutline": {
+        "outlineStyle": "solid",
+        "outlineWidth": "2px",
+        "hasFocusIndicator": true
+      },
+      "suppressedFindings": [
+        {
+          "ruleId": "canvas-non-dom-content",
+          "disposition": "false-positive-justified",
+          "reason": "Canvas 2D surface paired with LayerTree role=tree + live selection summary"
+        }
+      ],
+      "criticalCount": 0,
+      "highCount": 0,
+      "findings": [],
+      "pass": true
+    },
+    {
+      "screen": "Review",
+      "theme": "light",
+      "title": "LayoutHero — Review",
+      "checkedElements": 126,
+      "lowestTextRatio": 4.92,
+      "lowestTextLabel": "span(Plan)",
+      "scrollOverflowPx": 0,
+      "focusOutline": {
+        "outlineStyle": "solid",
+        "outlineWidth": "2px",
+        "hasFocusIndicator": true
+      },
+      "suppressedFindings": [
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Odwołaj zgodę",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Odwołaj zgodę\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przygotuj żądanie",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przygotuj żądanie\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Zaproponuj zmianę",
+          "ratio": 1.95,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(255, 255, 255)",
+          "background": "rgb(189, 176, 246)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Zaproponuj zmianę\" (1.95:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Wyzeruj licznik",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Wyzeruj licznik\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        }
+      ],
+      "criticalCount": 0,
+      "highCount": 0,
+      "findings": [],
+      "pass": true
+    },
+    {
+      "screen": "Review",
+      "theme": "dark",
+      "title": "LayoutHero — Review",
+      "checkedElements": 126,
+      "lowestTextRatio": 5.94,
+      "lowestTextLabel": "span(Review)",
+      "scrollOverflowPx": 0,
+      "focusOutline": {
+        "outlineStyle": "solid",
+        "outlineWidth": "2px",
+        "hasFocusIndicator": true
+      },
+      "suppressedFindings": [
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Odwołaj zgodę",
+          "ratio": 3.71,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(121, 121, 130)",
+          "background": "rgb(32, 33, 43)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Odwołaj zgodę\" (3.71:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przygotuj żądanie",
+          "ratio": 3.71,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(121, 121, 130)",
+          "background": "rgb(32, 33, 43)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przygotuj żądanie\" (3.71:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Zaproponuj zmianę",
+          "ratio": 2.75,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(126, 126, 132)",
+          "background": "rgb(60, 48, 123)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Zaproponuj zmianę\" (2.75:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Wyzeruj licznik",
+          "ratio": 3.71,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(121, 121, 130)",
+          "background": "rgb(32, 33, 43)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Wyzeruj licznik\" (3.71:1) exempt under WCAG 2.2 SC 1.4.3"
+        }
+      ],
+      "criticalCount": 0,
+      "highCount": 0,
+      "findings": [],
+      "pass": true
+    },
+    {
+      "screen": "Deliver",
+      "theme": "light",
+      "title": "LayoutHero — Deliver",
+      "checkedElements": 152,
+      "lowestTextRatio": 4.92,
+      "lowestTextLabel": "span(Plan)",
+      "scrollOverflowPx": 0,
+      "focusOutline": {
+        "outlineStyle": "solid",
+        "outlineWidth": "2px",
+        "hasFocusIndicator": true
+      },
+      "suppressedFindings": [
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Eksportuj obszary",
+          "ratio": 1.95,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(255, 255, 255)",
+          "background": "rgb(189, 176, 246)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Eksportuj obszary\" (1.95:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Pobierz paczkę 1×–3×",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Pobierz paczkę 1×–3×\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        }
+      ],
+      "criticalCount": 0,
+      "highCount": 0,
+      "findings": [],
+      "pass": true
+    },
+    {
+      "screen": "Deliver",
+      "theme": "dark",
+      "title": "LayoutHero — Deliver",
+      "checkedElements": 152,
+      "lowestTextRatio": 5.94,
+      "lowestTextLabel": "span(Deliver)",
+      "scrollOverflowPx": 0,
+      "focusOutline": {
+        "outlineStyle": "solid",
+        "outlineWidth": "2px",
+        "hasFocusIndicator": true
+      },
+      "suppressedFindings": [
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Eksportuj obszary",
+          "ratio": 2.75,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(126, 126, 132)",
+          "background": "rgb(60, 48, 123)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Eksportuj obszary\" (2.75:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Pobierz paczkę 1×–3×",
+          "ratio": 3.71,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(121, 121, 130)",
+          "background": "rgb(32, 33, 43)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Pobierz paczkę 1×–3×\" (3.71:1) exempt under WCAG 2.2 SC 1.4.3"
+        }
+      ],
+      "criticalCount": 0,
+      "highCount": 0,
+      "findings": [],
+      "pass": true
+    },
+    {
+      "screen": "Connections",
+      "theme": "light",
+      "title": "LayoutHero — Połączenia",
+      "checkedElements": 77,
+      "lowestTextRatio": 4.92,
+      "lowestTextLabel": "span(Plan)",
+      "scrollOverflowPx": 0,
+      "focusOutline": {
+        "outlineStyle": "solid",
+        "outlineWidth": "2px",
+        "hasFocusIndicator": true
+      },
+      "suppressedFindings": [
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Konfiguruj",
+          "ratio": 2.63,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(153, 154, 161)",
+          "background": "rgb(246, 247, 250)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Konfiguruj\" (2.63:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Wyczyść rejestr",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Wyczyść rejestr\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        }
+      ],
+      "criticalCount": 0,
+      "highCount": 0,
+      "findings": [],
+      "pass": true
+    },
+    {
+      "screen": "Connections",
+      "theme": "dark",
+      "title": "LayoutHero — Połączenia",
+      "checkedElements": 77,
+      "lowestTextRatio": 5.94,
+      "lowestTextLabel": "button(Dodaj serwer)",
+      "scrollOverflowPx": 0,
+      "focusOutline": {
+        "outlineStyle": "solid",
+        "outlineWidth": "2px",
+        "hasFocusIndicator": true
+      },
+      "suppressedFindings": [
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Konfiguruj",
+          "ratio": 3.74,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(126, 127, 136)",
+          "background": "rgb(37, 39, 50)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Konfiguruj\" (3.74:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Wyczyść rejestr",
+          "ratio": 3.71,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(121, 121, 130)",
+          "background": "rgb(32, 33, 43)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Wyczyść rejestr\" (3.71:1) exempt under WCAG 2.2 SC 1.4.3"
+        }
+      ],
+      "criticalCount": 0,
+      "highCount": 0,
+      "findings": [],
+      "pass": true
+    },
+    {
+      "screen": "Preferences",
+      "theme": "light",
+      "title": "LayoutHero — Preferencje",
+      "checkedElements": 215,
+      "lowestTextRatio": 4.92,
+      "lowestTextLabel": "span(Plan)",
+      "scrollOverflowPx": 0,
+      "focusOutline": {
+        "outlineStyle": "solid",
+        "outlineWidth": "2px",
+        "hasFocusIndicator": true
+      },
+      "suppressedFindings": [
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Usuń skrót",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Usuń skrót\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Usuń skrót",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Usuń skrót\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Usuń skrót",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Usuń skrót\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć wszystkie skróty",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć wszystkie skróty\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        }
+      ],
+      "criticalCount": 0,
+      "highCount": 0,
+      "findings": [],
+      "pass": true
+    },
+    {
+      "screen": "Preferences",
+      "theme": "dark",
+      "title": "LayoutHero — Preferencje",
+      "checkedElements": 215,
+      "lowestTextRatio": 6.11,
+      "lowestTextLabel": "a(LayoutHero.)",
+      "scrollOverflowPx": 0,
+      "focusOutline": {
+        "outlineStyle": "solid",
+        "outlineWidth": "2px",
+        "hasFocusIndicator": true
+      },
+      "suppressedFindings": [
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 3.71,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(121, 121, 130)",
+          "background": "rgb(32, 33, 43)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (3.71:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 3.71,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(121, 121, 130)",
+          "background": "rgb(32, 33, 43)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (3.71:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 3.71,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(121, 121, 130)",
+          "background": "rgb(32, 33, 43)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (3.71:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 3.71,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(121, 121, 130)",
+          "background": "rgb(32, 33, 43)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (3.71:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 3.71,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(121, 121, 130)",
+          "background": "rgb(32, 33, 43)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (3.71:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 3.71,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(121, 121, 130)",
+          "background": "rgb(32, 33, 43)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (3.71:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 3.71,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(121, 121, 130)",
+          "background": "rgb(32, 33, 43)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (3.71:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 3.71,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(121, 121, 130)",
+          "background": "rgb(32, 33, 43)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (3.71:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 3.71,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(121, 121, 130)",
+          "background": "rgb(32, 33, 43)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (3.71:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 3.71,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(121, 121, 130)",
+          "background": "rgb(32, 33, 43)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (3.71:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 3.71,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(121, 121, 130)",
+          "background": "rgb(32, 33, 43)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (3.71:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Usuń skrót",
+          "ratio": 3.71,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(121, 121, 130)",
+          "background": "rgb(32, 33, 43)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Usuń skrót\" (3.71:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 3.71,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(121, 121, 130)",
+          "background": "rgb(32, 33, 43)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (3.71:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 3.71,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(121, 121, 130)",
+          "background": "rgb(32, 33, 43)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (3.71:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 3.71,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(121, 121, 130)",
+          "background": "rgb(32, 33, 43)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (3.71:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 3.71,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(121, 121, 130)",
+          "background": "rgb(32, 33, 43)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (3.71:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 3.71,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(121, 121, 130)",
+          "background": "rgb(32, 33, 43)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (3.71:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 3.71,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(121, 121, 130)",
+          "background": "rgb(32, 33, 43)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (3.71:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 3.71,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(121, 121, 130)",
+          "background": "rgb(32, 33, 43)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (3.71:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 3.71,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(121, 121, 130)",
+          "background": "rgb(32, 33, 43)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (3.71:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 3.71,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(121, 121, 130)",
+          "background": "rgb(32, 33, 43)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (3.71:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 3.71,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(121, 121, 130)",
+          "background": "rgb(32, 33, 43)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (3.71:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 3.71,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(121, 121, 130)",
+          "background": "rgb(32, 33, 43)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (3.71:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 3.71,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(121, 121, 130)",
+          "background": "rgb(32, 33, 43)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (3.71:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 3.71,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(121, 121, 130)",
+          "background": "rgb(32, 33, 43)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (3.71:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 3.71,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(121, 121, 130)",
+          "background": "rgb(32, 33, 43)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (3.71:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 3.71,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(121, 121, 130)",
+          "background": "rgb(32, 33, 43)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (3.71:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 3.71,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(121, 121, 130)",
+          "background": "rgb(32, 33, 43)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (3.71:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 3.71,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(121, 121, 130)",
+          "background": "rgb(32, 33, 43)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (3.71:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 3.71,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(121, 121, 130)",
+          "background": "rgb(32, 33, 43)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (3.71:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 3.71,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(121, 121, 130)",
+          "background": "rgb(32, 33, 43)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (3.71:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 3.71,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(121, 121, 130)",
+          "background": "rgb(32, 33, 43)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (3.71:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 3.71,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(121, 121, 130)",
+          "background": "rgb(32, 33, 43)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (3.71:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 3.71,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(121, 121, 130)",
+          "background": "rgb(32, 33, 43)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (3.71:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 3.71,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(121, 121, 130)",
+          "background": "rgb(32, 33, 43)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (3.71:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 3.71,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(121, 121, 130)",
+          "background": "rgb(32, 33, 43)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (3.71:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 3.71,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(121, 121, 130)",
+          "background": "rgb(32, 33, 43)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (3.71:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 3.71,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(121, 121, 130)",
+          "background": "rgb(32, 33, 43)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (3.71:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 3.71,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(121, 121, 130)",
+          "background": "rgb(32, 33, 43)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (3.71:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 3.71,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(121, 121, 130)",
+          "background": "rgb(32, 33, 43)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (3.71:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Usuń skrót",
+          "ratio": 3.71,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(121, 121, 130)",
+          "background": "rgb(32, 33, 43)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Usuń skrót\" (3.71:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 3.71,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(121, 121, 130)",
+          "background": "rgb(32, 33, 43)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (3.71:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Usuń skrót",
+          "ratio": 3.71,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(121, 121, 130)",
+          "background": "rgb(32, 33, 43)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Usuń skrót\" (3.71:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 3.71,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(121, 121, 130)",
+          "background": "rgb(32, 33, 43)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (3.71:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 3.71,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(121, 121, 130)",
+          "background": "rgb(32, 33, 43)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (3.71:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć wszystkie skróty",
+          "ratio": 3.71,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(121, 121, 130)",
+          "background": "rgb(32, 33, 43)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć wszystkie skróty\" (3.71:1) exempt under WCAG 2.2 SC 1.4.3"
+        }
+      ],
+      "criticalCount": 0,
+      "highCount": 0,
+      "findings": [],
+      "pass": true
+    }
+  ],
+  "zoomAndResponsiveAudits": [
+    {
+      "screen": "NewProject@zoom-200pct",
+      "theme": "light",
+      "title": "LayoutHero — Nowy projekt",
+      "checkedElements": 30,
+      "lowestTextRatio": 4.69,
+      "lowestTextLabel": "span(Domyślny · Bez konta i b)",
+      "scrollOverflowPx": 0,
+      "focusOutline": {
+        "outlineStyle": "solid",
+        "outlineWidth": "2px",
+        "hasFocusIndicator": true
+      },
+      "suppressedFindings": [
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Utwórz projekt",
+          "ratio": 1.98,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(249, 250, 252)",
+          "background": "rgb(184, 171, 243)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Utwórz projekt\" (1.98:1) exempt under WCAG 2.2 SC 1.4.3"
+        }
+      ],
+      "criticalCount": 0,
+      "highCount": 0,
+      "findings": [],
+      "pass": true
+    },
+    {
+      "screen": "Projects@zoom-200pct",
+      "theme": "light",
+      "title": "LayoutHero — Projekty",
+      "checkedElements": 33,
+      "lowestTextRatio": 4.79,
+      "lowestTextLabel": "span(Generowanie podglądu…)",
+      "scrollOverflowPx": 0,
+      "focusOutline": {
+        "outlineStyle": "solid",
+        "outlineWidth": "2px",
+        "hasFocusIndicator": true
+      },
+      "suppressedFindings": [],
+      "criticalCount": 0,
+      "highCount": 0,
+      "findings": [],
+      "pass": true
+    },
+    {
+      "screen": "Plan@zoom-200pct",
+      "theme": "light",
+      "title": "LayoutHero — Plan",
+      "checkedElements": 48,
+      "lowestTextRatio": 5.14,
+      "lowestTextLabel": "p(Brief produktu, spis ekr)",
+      "scrollOverflowPx": 0,
+      "focusOutline": {
+        "outlineStyle": "solid",
+        "outlineWidth": "2px",
+        "hasFocusIndicator": true
+      },
+      "suppressedFindings": [],
+      "criticalCount": 0,
+      "highCount": 0,
+      "findings": [],
+      "pass": true
+    },
+    {
+      "screen": "Explore@zoom-200pct",
+      "theme": "light",
+      "title": "LayoutHero — Explore",
+      "checkedElements": 23,
+      "lowestTextRatio": 5.14,
+      "lowestTextLabel": "p(Porównaj kierunki projek)",
+      "scrollOverflowPx": 0,
+      "focusOutline": {
+        "outlineStyle": "solid",
+        "outlineWidth": "2px",
+        "hasFocusIndicator": true
+      },
+      "suppressedFindings": [],
+      "criticalCount": 0,
+      "highCount": 0,
+      "findings": [],
+      "pass": true
+    },
+    {
+      "screen": "Design@zoom-200pct",
+      "theme": "light",
+      "title": "LayoutHero — Design",
+      "checkedElements": 54,
+      "lowestTextRatio": 5.14,
+      "lowestTextLabel": "span(Ostatnia trwała rewizja:)",
+      "scrollOverflowPx": 0,
+      "focusOutline": {
+        "outlineStyle": "solid",
+        "outlineWidth": "2px",
+        "hasFocusIndicator": true
+      },
+      "suppressedFindings": [
+        {
+          "ruleId": "canvas-non-dom-content",
+          "disposition": "false-positive-justified",
+          "reason": "Canvas 2D surface paired with LayerTree role=tree + live selection summary"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Zapisz",
+          "ratio": 2.6,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(156, 157, 163)",
+          "background": "rgb(249, 250, 252)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Zapisz\" (2.6:1) exempt under WCAG 2.2 SC 1.4.3"
+        }
+      ],
+      "criticalCount": 0,
+      "highCount": 0,
+      "findings": [],
+      "pass": true
+    },
+    {
+      "screen": "Review@zoom-200pct",
+      "theme": "light",
+      "title": "LayoutHero — Review",
+      "checkedElements": 119,
+      "lowestTextRatio": 4.92,
+      "lowestTextLabel": "span(· provenance: document ·)",
+      "scrollOverflowPx": 0,
+      "focusOutline": {
+        "outlineStyle": "solid",
+        "outlineWidth": "2px",
+        "hasFocusIndicator": true
+      },
+      "suppressedFindings": [
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Odwołaj zgodę",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Odwołaj zgodę\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przygotuj żądanie",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przygotuj żądanie\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Zaproponuj zmianę",
+          "ratio": 1.95,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(255, 255, 255)",
+          "background": "rgb(189, 176, 246)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Zaproponuj zmianę\" (1.95:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Wyzeruj licznik",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Wyzeruj licznik\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        }
+      ],
+      "criticalCount": 0,
+      "highCount": 0,
+      "findings": [],
+      "pass": true
+    },
+    {
+      "screen": "Deliver@zoom-200pct",
+      "theme": "light",
+      "title": "LayoutHero — Deliver",
+      "checkedElements": 145,
+      "lowestTextRatio": 4.92,
+      "lowestTextLabel": "span(HTML · 1 KB)",
+      "scrollOverflowPx": 0,
+      "focusOutline": {
+        "outlineStyle": "solid",
+        "outlineWidth": "2px",
+        "hasFocusIndicator": true
+      },
+      "suppressedFindings": [
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Eksportuj obszary",
+          "ratio": 1.95,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(255, 255, 255)",
+          "background": "rgb(189, 176, 246)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Eksportuj obszary\" (1.95:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Pobierz paczkę 1×–3×",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Pobierz paczkę 1×–3×\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        }
+      ],
+      "criticalCount": 0,
+      "highCount": 0,
+      "findings": [],
+      "pass": true
+    },
+    {
+      "screen": "Connections@zoom-200pct",
+      "theme": "light",
+      "title": "LayoutHero — Połączenia",
+      "checkedElements": 69,
+      "lowestTextRatio": 4.92,
+      "lowestTextLabel": "span(Niedostępne)",
+      "scrollOverflowPx": 0,
+      "focusOutline": {
+        "outlineStyle": "solid",
+        "outlineWidth": "2px",
+        "hasFocusIndicator": true
+      },
+      "suppressedFindings": [
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Konfiguruj",
+          "ratio": 2.63,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(153, 154, 161)",
+          "background": "rgb(246, 247, 250)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Konfiguruj\" (2.63:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Wyczyść rejestr",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Wyczyść rejestr\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        }
+      ],
+      "criticalCount": 0,
+      "highCount": 0,
+      "findings": [],
+      "pass": true
+    },
+    {
+      "screen": "Preferences@zoom-200pct",
+      "theme": "light",
+      "title": "LayoutHero — Preferencje",
+      "checkedElements": 207,
+      "lowestTextRatio": 4.92,
+      "lowestTextLabel": "th(Polecenie)",
+      "scrollOverflowPx": 0,
+      "focusOutline": {
+        "outlineStyle": "solid",
+        "outlineWidth": "2px",
+        "hasFocusIndicator": true
+      },
+      "suppressedFindings": [
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Usuń skrót",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Usuń skrót\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Usuń skrót",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Usuń skrót\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Usuń skrót",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Usuń skrót\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć wszystkie skróty",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć wszystkie skróty\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        }
+      ],
+      "criticalCount": 0,
+      "highCount": 0,
+      "findings": [],
+      "pass": true
+    },
+    {
+      "screen": "NewProject@tablet-768",
+      "theme": "light",
+      "title": "LayoutHero — Nowy projekt",
+      "checkedElements": 30,
+      "lowestTextRatio": 4.54,
+      "lowestTextLabel": "span(Domyślny · Bez konta i b)",
+      "scrollOverflowPx": 0,
+      "focusOutline": {
+        "outlineStyle": "solid",
+        "outlineWidth": "2px",
+        "hasFocusIndicator": true
+      },
+      "suppressedFindings": [
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Utwórz projekt",
+          "ratio": 1.98,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(249, 250, 252)",
+          "background": "rgb(184, 171, 243)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Utwórz projekt\" (1.98:1) exempt under WCAG 2.2 SC 1.4.3"
+        }
+      ],
+      "criticalCount": 0,
+      "highCount": 0,
+      "findings": [],
+      "pass": true
+    },
+    {
+      "screen": "Projects@tablet-768",
+      "theme": "light",
+      "title": "LayoutHero — Projekty",
+      "checkedElements": 32,
+      "lowestTextRatio": 5.14,
+      "lowestTextLabel": "p(Twoje lokalne projekty s)",
+      "scrollOverflowPx": 0,
+      "focusOutline": {
+        "outlineStyle": "solid",
+        "outlineWidth": "2px",
+        "hasFocusIndicator": true
+      },
+      "suppressedFindings": [],
+      "criticalCount": 0,
+      "highCount": 0,
+      "findings": [],
+      "pass": true
+    },
+    {
+      "screen": "Plan@tablet-768",
+      "theme": "light",
+      "title": "LayoutHero — Plan",
+      "checkedElements": 48,
+      "lowestTextRatio": 5.14,
+      "lowestTextLabel": "p(Brief produktu, spis ekr)",
+      "scrollOverflowPx": 0,
+      "focusOutline": {
+        "outlineStyle": "solid",
+        "outlineWidth": "2px",
+        "hasFocusIndicator": true
+      },
+      "suppressedFindings": [],
+      "criticalCount": 0,
+      "highCount": 0,
+      "findings": [],
+      "pass": true
+    },
+    {
+      "screen": "Explore@tablet-768",
+      "theme": "light",
+      "title": "LayoutHero — Explore",
+      "checkedElements": 23,
+      "lowestTextRatio": 5.14,
+      "lowestTextLabel": "p(Porównaj kierunki projek)",
+      "scrollOverflowPx": 0,
+      "focusOutline": {
+        "outlineStyle": "solid",
+        "outlineWidth": "2px",
+        "hasFocusIndicator": true
+      },
+      "suppressedFindings": [],
+      "criticalCount": 0,
+      "highCount": 0,
+      "findings": [],
+      "pass": true
+    },
+    {
+      "screen": "Design@tablet-768",
+      "theme": "light",
+      "title": "LayoutHero — Design",
+      "checkedElements": 54,
+      "lowestTextRatio": 5.14,
+      "lowestTextLabel": "span(Ostatnia trwała rewizja:)",
+      "scrollOverflowPx": 0,
+      "focusOutline": {
+        "outlineStyle": "solid",
+        "outlineWidth": "2px",
+        "hasFocusIndicator": true
+      },
+      "suppressedFindings": [
+        {
+          "ruleId": "canvas-non-dom-content",
+          "disposition": "false-positive-justified",
+          "reason": "Canvas 2D surface paired with LayerTree role=tree + live selection summary"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Zapisz",
+          "ratio": 2.6,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(156, 157, 163)",
+          "background": "rgb(249, 250, 252)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Zapisz\" (2.6:1) exempt under WCAG 2.2 SC 1.4.3"
+        }
+      ],
+      "criticalCount": 0,
+      "highCount": 0,
+      "findings": [],
+      "pass": true
+    },
+    {
+      "screen": "Review@tablet-768",
+      "theme": "light",
+      "title": "LayoutHero — Review",
+      "checkedElements": 119,
+      "lowestTextRatio": 4.92,
+      "lowestTextLabel": "span(· provenance: document ·)",
+      "scrollOverflowPx": 0,
+      "focusOutline": {
+        "outlineStyle": "solid",
+        "outlineWidth": "2px",
+        "hasFocusIndicator": true
+      },
+      "suppressedFindings": [
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Odwołaj zgodę",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Odwołaj zgodę\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przygotuj żądanie",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przygotuj żądanie\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Zaproponuj zmianę",
+          "ratio": 1.95,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(255, 255, 255)",
+          "background": "rgb(189, 176, 246)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Zaproponuj zmianę\" (1.95:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Wyzeruj licznik",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Wyzeruj licznik\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        }
+      ],
+      "criticalCount": 0,
+      "highCount": 0,
+      "findings": [],
+      "pass": true
+    },
+    {
+      "screen": "Deliver@tablet-768",
+      "theme": "light",
+      "title": "LayoutHero — Deliver",
+      "checkedElements": 145,
+      "lowestTextRatio": 4.92,
+      "lowestTextLabel": "span(HTML · 1 KB)",
+      "scrollOverflowPx": 0,
+      "focusOutline": {
+        "outlineStyle": "solid",
+        "outlineWidth": "2px",
+        "hasFocusIndicator": true
+      },
+      "suppressedFindings": [
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Eksportuj obszary",
+          "ratio": 1.95,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(255, 255, 255)",
+          "background": "rgb(189, 176, 246)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Eksportuj obszary\" (1.95:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Pobierz paczkę 1×–3×",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Pobierz paczkę 1×–3×\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        }
+      ],
+      "criticalCount": 0,
+      "highCount": 0,
+      "findings": [],
+      "pass": true
+    },
+    {
+      "screen": "Connections@tablet-768",
+      "theme": "light",
+      "title": "LayoutHero — Połączenia",
+      "checkedElements": 69,
+      "lowestTextRatio": 4.92,
+      "lowestTextLabel": "span(Niedostępne)",
+      "scrollOverflowPx": 0,
+      "focusOutline": {
+        "outlineStyle": "solid",
+        "outlineWidth": "2px",
+        "hasFocusIndicator": true
+      },
+      "suppressedFindings": [
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Konfiguruj",
+          "ratio": 2.63,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(153, 154, 161)",
+          "background": "rgb(246, 247, 250)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Konfiguruj\" (2.63:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Wyczyść rejestr",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Wyczyść rejestr\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        }
+      ],
+      "criticalCount": 0,
+      "highCount": 0,
+      "findings": [],
+      "pass": true
+    },
+    {
+      "screen": "Preferences@tablet-768",
+      "theme": "light",
+      "title": "LayoutHero — Preferencje",
+      "checkedElements": 207,
+      "lowestTextRatio": 4.92,
+      "lowestTextLabel": "th(Polecenie)",
+      "scrollOverflowPx": 0,
+      "focusOutline": {
+        "outlineStyle": "solid",
+        "outlineWidth": "2px",
+        "hasFocusIndicator": true
+      },
+      "suppressedFindings": [
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Usuń skrót",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Usuń skrót\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Usuń skrót",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Usuń skrót\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Usuń skrót",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Usuń skrót\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć wszystkie skróty",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć wszystkie skróty\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        }
+      ],
+      "criticalCount": 0,
+      "highCount": 0,
+      "findings": [],
+      "pass": true
+    },
+    {
+      "screen": "NewProject@mobile-390",
+      "theme": "light",
+      "title": "LayoutHero — Nowy projekt",
+      "checkedElements": 30,
+      "lowestTextRatio": 4.54,
+      "lowestTextLabel": "span(Domyślny · Bez konta i b)",
+      "scrollOverflowPx": 0,
+      "focusOutline": {
+        "outlineStyle": "solid",
+        "outlineWidth": "2px",
+        "hasFocusIndicator": true
+      },
+      "suppressedFindings": [
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Utwórz projekt",
+          "ratio": 1.98,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(249, 250, 252)",
+          "background": "rgb(184, 171, 243)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Utwórz projekt\" (1.98:1) exempt under WCAG 2.2 SC 1.4.3"
+        }
+      ],
+      "criticalCount": 0,
+      "highCount": 0,
+      "findings": [],
+      "pass": true
+    },
+    {
+      "screen": "Projects@mobile-390",
+      "theme": "light",
+      "title": "LayoutHero — Projekty",
+      "checkedElements": 32,
+      "lowestTextRatio": 5.14,
+      "lowestTextLabel": "p(Twoje lokalne projekty s)",
+      "scrollOverflowPx": 0,
+      "focusOutline": {
+        "outlineStyle": "solid",
+        "outlineWidth": "2px",
+        "hasFocusIndicator": true
+      },
+      "suppressedFindings": [],
+      "criticalCount": 0,
+      "highCount": 0,
+      "findings": [],
+      "pass": true
+    },
+    {
+      "screen": "Plan@mobile-390",
+      "theme": "light",
+      "title": "LayoutHero — Plan",
+      "checkedElements": 48,
+      "lowestTextRatio": 5.14,
+      "lowestTextLabel": "p(Brief produktu, spis ekr)",
+      "scrollOverflowPx": 0,
+      "focusOutline": {
+        "outlineStyle": "solid",
+        "outlineWidth": "2px",
+        "hasFocusIndicator": true
+      },
+      "suppressedFindings": [],
+      "criticalCount": 0,
+      "highCount": 0,
+      "findings": [],
+      "pass": true
+    },
+    {
+      "screen": "Explore@mobile-390",
+      "theme": "light",
+      "title": "LayoutHero — Explore",
+      "checkedElements": 23,
+      "lowestTextRatio": 5.14,
+      "lowestTextLabel": "p(Porównaj kierunki projek)",
+      "scrollOverflowPx": 0,
+      "focusOutline": {
+        "outlineStyle": "solid",
+        "outlineWidth": "2px",
+        "hasFocusIndicator": true
+      },
+      "suppressedFindings": [],
+      "criticalCount": 0,
+      "highCount": 0,
+      "findings": [],
+      "pass": true
+    },
+    {
+      "screen": "Design@mobile-390",
+      "theme": "light",
+      "title": "LayoutHero — Design",
+      "checkedElements": 54,
+      "lowestTextRatio": 5.14,
+      "lowestTextLabel": "span(Ostatnia trwała rewizja:)",
+      "scrollOverflowPx": 0,
+      "focusOutline": {
+        "outlineStyle": "solid",
+        "outlineWidth": "2px",
+        "hasFocusIndicator": true
+      },
+      "suppressedFindings": [
+        {
+          "ruleId": "canvas-non-dom-content",
+          "disposition": "false-positive-justified",
+          "reason": "Canvas 2D surface paired with LayerTree role=tree + live selection summary"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Zapisz",
+          "ratio": 2.6,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(156, 157, 163)",
+          "background": "rgb(249, 250, 252)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Zapisz\" (2.6:1) exempt under WCAG 2.2 SC 1.4.3"
+        }
+      ],
+      "criticalCount": 0,
+      "highCount": 0,
+      "findings": [],
+      "pass": true
+    },
+    {
+      "screen": "Review@mobile-390",
+      "theme": "light",
+      "title": "LayoutHero — Review",
+      "checkedElements": 119,
+      "lowestTextRatio": 4.92,
+      "lowestTextLabel": "span(· provenance: document ·)",
+      "scrollOverflowPx": 0,
+      "focusOutline": {
+        "outlineStyle": "solid",
+        "outlineWidth": "2px",
+        "hasFocusIndicator": true
+      },
+      "suppressedFindings": [
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Odwołaj zgodę",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Odwołaj zgodę\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przygotuj żądanie",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przygotuj żądanie\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Zaproponuj zmianę",
+          "ratio": 1.95,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(255, 255, 255)",
+          "background": "rgb(189, 176, 246)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Zaproponuj zmianę\" (1.95:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Wyzeruj licznik",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Wyzeruj licznik\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        }
+      ],
+      "criticalCount": 0,
+      "highCount": 0,
+      "findings": [],
+      "pass": true
+    },
+    {
+      "screen": "Deliver@mobile-390",
+      "theme": "light",
+      "title": "LayoutHero — Deliver",
+      "checkedElements": 145,
+      "lowestTextRatio": 4.92,
+      "lowestTextLabel": "span(HTML · 1 KB)",
+      "scrollOverflowPx": 0,
+      "focusOutline": {
+        "outlineStyle": "solid",
+        "outlineWidth": "2px",
+        "hasFocusIndicator": true
+      },
+      "suppressedFindings": [
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Eksportuj obszary",
+          "ratio": 1.95,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(255, 255, 255)",
+          "background": "rgb(189, 176, 246)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Eksportuj obszary\" (1.95:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Pobierz paczkę 1×–3×",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Pobierz paczkę 1×–3×\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        }
+      ],
+      "criticalCount": 0,
+      "highCount": 0,
+      "findings": [],
+      "pass": true
+    },
+    {
+      "screen": "Connections@mobile-390",
+      "theme": "light",
+      "title": "LayoutHero — Połączenia",
+      "checkedElements": 69,
+      "lowestTextRatio": 4.92,
+      "lowestTextLabel": "span(Niedostępne)",
+      "scrollOverflowPx": 0,
+      "focusOutline": {
+        "outlineStyle": "solid",
+        "outlineWidth": "2px",
+        "hasFocusIndicator": true
+      },
+      "suppressedFindings": [
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Konfiguruj",
+          "ratio": 2.63,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(153, 154, 161)",
+          "background": "rgb(246, 247, 250)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Konfiguruj\" (2.63:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Wyczyść rejestr",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Wyczyść rejestr\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        }
+      ],
+      "criticalCount": 0,
+      "highCount": 0,
+      "findings": [],
+      "pass": true
+    },
+    {
+      "screen": "Preferences@mobile-390",
+      "theme": "light",
+      "title": "LayoutHero — Preferencje",
+      "checkedElements": 207,
+      "lowestTextRatio": 4.92,
+      "lowestTextLabel": "th(Polecenie)",
+      "scrollOverflowPx": 0,
+      "focusOutline": {
+        "outlineStyle": "solid",
+        "outlineWidth": "2px",
+        "hasFocusIndicator": true
+      },
+      "suppressedFindings": [
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Usuń skrót",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Usuń skrót\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Usuń skrót",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Usuń skrót\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Usuń skrót",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Usuń skrót\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        },
+        {
+          "ruleId": "color-contrast",
+          "disposition": "false-positive-justified",
+          "control": "Przywróć wszystkie skróty",
+          "ratio": 2.55,
+          "requiredRatio": 4.5,
+          "foreground": "rgb(161, 162, 166)",
+          "background": "rgb(255, 255, 255)",
+          "inactive": "disabled",
+          "reason": "Disabled control \"Przywróć wszystkie skróty\" (2.55:1) exempt under WCAG 2.2 SC 1.4.3"
+        }
+      ],
+      "criticalCount": 0,
+      "highCount": 0,
+      "findings": [],
+      "pass": true
+    }
+  ],
+  "reducedMotionCheck": {
+    "mediaMatches": true,
+    "sampleSelector": "a",
+    "transitionDuration": "1e-05s",
+    "animationDuration": "1e-05s"
+  },
+  "consoleErrors": [],
+  "pageErrors": [],
+  "httpErrors": [],
+  "pass": true
+}

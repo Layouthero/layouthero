@@ -1,0 +1,706 @@
+{
+  "manifest": {
+    "format_version": 1,
+    "document_id": "doc-c2-03-components",
+    "project_id": "proj-c2-03-components",
+    "title": "C2-03 Reusable Component Semantics Fixture",
+    "created_at": "2026-12-17T00:00:00Z",
+    "updated_at": "2026-12-17T00:00:00Z",
+    "artwork_theme": "light",
+    "pages": [
+      {
+        "id": "page-dashboard",
+        "name": "Dashboard",
+        "nodes": [
+          {
+            "id": "dash-frame",
+            "kind": "frame",
+            "name": "Dashboard Canvas",
+            "parent_id": null,
+            "children": [
+              "inst-nav-1",
+              "inst-nav-2",
+              "inst-nav-3",
+              "inst-btn-1",
+              "inst-btn-2",
+              "inst-card-1",
+              "inst-card-2",
+              "inst-card-3"
+            ],
+            "visible": true,
+            "locked": false,
+            "geometry": { "x": 0.0, "y": 0.0, "width": 1280.0, "height": 720.0, "rotation": 0.0 },
+            "layout": { "column": { "gap": 16.0, "padding": { "top": 24.0, "right": 24.0, "bottom": 24.0, "left": 24.0 }, "align": "start" } },
+            "size_mode": ["fixed", "fixed"],
+            "min": [0.0, 0.0],
+            "max": [10000.0, 10000.0],
+            "paint": { "solid": { "r": 248, "g": 249, "b": 252, "a": 255 } },
+            "asset_ref": null,
+            "component_ref": null,
+            "overrides": {},
+            "semantic_role": "page-root"
+          },
+          {
+            "id": "inst-nav-1",
+            "kind": "instance",
+            "name": "Nav Overview",
+            "parent_id": "dash-frame",
+            "children": [],
+            "visible": true,
+            "locked": false,
+            "geometry": { "x": 24.0, "y": 24.0, "width": 220.0, "height": 40.0, "rotation": 0.0 },
+            "layout": "none",
+            "size_mode": ["fixed", "fixed"],
+            "min": [0.0, 0.0],
+            "max": [10000.0, 10000.0],
+            "paint": "none",
+            "asset_ref": null,
+            "component_ref": "comp-nav-item",
+            "overrides": { "nav-label.text.characters": "Overview" },
+            "semantic_role": "navigation",
+            "variant": { "density": "cozy", "state": "active" }
+          },
+          {
+            "id": "inst-nav-2",
+            "kind": "instance",
+            "name": "Nav Analytics",
+            "parent_id": "dash-frame",
+            "children": [],
+            "visible": true,
+            "locked": false,
+            "geometry": { "x": 24.0, "y": 72.0, "width": 220.0, "height": 40.0, "rotation": 0.0 },
+            "layout": "none",
+            "size_mode": ["fixed", "fixed"],
+            "min": [0.0, 0.0],
+            "max": [10000.0, 10000.0],
+            "paint": "none",
+            "asset_ref": null,
+            "component_ref": "comp-nav-item",
+            "overrides": { "nav-label.text.characters": "Analytics" },
+            "semantic_role": "navigation",
+            "variant": { "density": "cozy", "state": "default" }
+          },
+          {
+            "id": "inst-nav-3",
+            "kind": "instance",
+            "name": "Nav Billing",
+            "parent_id": "dash-frame",
+            "children": [],
+            "visible": true,
+            "locked": false,
+            "geometry": { "x": 24.0, "y": 120.0, "width": 220.0, "height": 32.0, "rotation": 0.0 },
+            "layout": "none",
+            "size_mode": ["fixed", "fixed"],
+            "min": [0.0, 0.0],
+            "max": [10000.0, 10000.0],
+            "paint": "none",
+            "asset_ref": null,
+            "component_ref": "comp-nav-item",
+            "overrides": { "nav-label.text.characters": "Billing" },
+            "semantic_role": "navigation",
+            "variant": { "density": "compact", "state": "default" }
+          },
+          {
+            "id": "inst-btn-1",
+            "kind": "instance",
+            "name": "Btn Create Report",
+            "parent_id": "dash-frame",
+            "children": [],
+            "visible": true,
+            "locked": false,
+            "geometry": { "x": 272.0, "y": 24.0, "width": 160.0, "height": 40.0, "rotation": 0.0 },
+            "layout": "none",
+            "size_mode": ["fixed", "fixed"],
+            "min": [0.0, 0.0],
+            "max": [10000.0, 10000.0],
+            "paint": "none",
+            "asset_ref": null,
+            "component_ref": "comp-action-btn",
+            "overrides": { "btn-label.text.characters": "New Report" },
+            "semantic_role": "button",
+            "variant": { "state": "default", "tone": "primary" }
+          },
+          {
+            "id": "inst-btn-2",
+            "kind": "instance",
+            "name": "Btn Export",
+            "parent_id": "dash-frame",
+            "children": [],
+            "visible": true,
+            "locked": false,
+            "geometry": { "x": 448.0, "y": 24.0, "width": 140.0, "height": 40.0, "rotation": 0.0 },
+            "layout": "none",
+            "size_mode": ["fixed", "fixed"],
+            "min": [0.0, 0.0],
+            "max": [10000.0, 10000.0],
+            "paint": "none",
+            "asset_ref": null,
+            "component_ref": "comp-action-btn",
+            "overrides": { "btn-label.text.characters": "Export CSV" },
+            "semantic_role": "button",
+            "variant": { "state": "default", "tone": "secondary" }
+          },
+          {
+            "id": "inst-card-1",
+            "kind": "instance",
+            "name": "Card MRR",
+            "parent_id": "dash-frame",
+            "children": [],
+            "visible": true,
+            "locked": false,
+            "geometry": { "x": 272.0, "y": 88.0, "width": 240.0, "height": 120.0, "rotation": 0.0 },
+            "layout": "none",
+            "size_mode": ["fixed", "fixed"],
+            "min": [0.0, 0.0],
+            "max": [10000.0, 10000.0],
+            "paint": "none",
+            "asset_ref": null,
+            "component_ref": "comp-metric-card",
+            "overrides": {
+              "card-title.text.characters": "Monthly Revenue",
+              "card-value.text.characters": "$48,200"
+            },
+            "semantic_role": "card",
+            "variant": { "emphasis": "highlighted" }
+          },
+          {
+            "id": "inst-card-2",
+            "kind": "instance",
+            "name": "Card Active Users",
+            "parent_id": "dash-frame",
+            "children": [],
+            "visible": true,
+            "locked": false,
+            "geometry": { "x": 528.0, "y": 88.0, "width": 240.0, "height": 120.0, "rotation": 0.0 },
+            "layout": "none",
+            "size_mode": ["fixed", "fixed"],
+            "min": [0.0, 0.0],
+            "max": [10000.0, 10000.0],
+            "paint": "none",
+            "asset_ref": null,
+            "component_ref": "comp-metric-card",
+            "overrides": {
+              "card-title.text.characters": "Active Seats",
+              "card-value.text.characters": "1,420"
+            },
+            "semantic_role": "card",
+            "variant": { "emphasis": "standard" }
+          },
+          {
+            "id": "inst-card-3",
+            "kind": "instance",
+            "name": "Card Latency",
+            "parent_id": "dash-frame",
+            "children": [],
+            "visible": true,
+            "locked": false,
+            "geometry": { "x": 784.0, "y": 88.0, "width": 240.0, "height": 120.0, "rotation": 0.0 },
+            "layout": "none",
+            "size_mode": ["fixed", "fixed"],
+            "min": [0.0, 0.0],
+            "max": [10000.0, 10000.0],
+            "paint": "none",
+            "asset_ref": null,
+            "component_ref": "comp-metric-card",
+            "overrides": {
+              "card-title.text.characters": "P95 Latency",
+              "card-value.text.characters": "42 ms"
+            },
+            "semantic_role": "card",
+            "variant": { "emphasis": "standard" }
+          }
+        ],
+        "ordered_root_ids": ["dash-frame"]
+      },
+      {
+        "id": "page-settings",
+        "name": "Settings",
+        "nodes": [
+          {
+            "id": "settings-frame",
+            "kind": "frame",
+            "name": "Settings Canvas",
+            "parent_id": null,
+            "children": ["inst-nav-4", "inst-btn-3", "inst-btn-4", "inst-card-4"],
+            "visible": true,
+            "locked": false,
+            "geometry": { "x": 0.0, "y": 0.0, "width": 1280.0, "height": 720.0, "rotation": 0.0 },
+            "layout": { "column": { "gap": 16.0, "padding": { "top": 24.0, "right": 24.0, "bottom": 24.0, "left": 24.0 }, "align": "start" } },
+            "size_mode": ["fixed", "fixed"],
+            "min": [0.0, 0.0],
+            "max": [10000.0, 10000.0],
+            "paint": { "solid": { "r": 248, "g": 249, "b": 252, "a": 255 } },
+            "asset_ref": null,
+            "component_ref": null,
+            "overrides": {},
+            "semantic_role": "page-root"
+          },
+          {
+            "id": "inst-nav-4",
+            "kind": "instance",
+            "name": "Nav Security Override",
+            "parent_id": "settings-frame",
+            "children": [],
+            "visible": true,
+            "locked": false,
+            "geometry": { "x": 24.0, "y": 24.0, "width": 220.0, "height": 40.0, "rotation": 0.0 },
+            "layout": "none",
+            "size_mode": ["fixed", "fixed"],
+            "min": [0.0, 0.0],
+            "max": [10000.0, 10000.0],
+            "paint": "none",
+            "asset_ref": null,
+            "component_ref": "comp-nav-item",
+            "overrides": {
+              "nav-label.text.characters": "Security",
+              "nav-badge.visible": false,
+              "paint": { "solid": { "r": 238, "g": 242, "b": 255, "a": 255 } }
+            },
+            "semantic_role": "navigation",
+            "variant": { "density": "cozy", "state": "active" }
+          },
+          {
+            "id": "inst-btn-3",
+            "kind": "instance",
+            "name": "Btn Disabled",
+            "parent_id": "settings-frame",
+            "children": [],
+            "visible": true,
+            "locked": false,
+            "geometry": { "x": 24.0, "y": 88.0, "width": 160.0, "height": 40.0, "rotation": 0.0 },
+            "layout": "none",
+            "size_mode": ["fixed", "fixed"],
+            "min": [0.0, 0.0],
+            "max": [10000.0, 10000.0],
+            "paint": "none",
+            "asset_ref": null,
+            "component_ref": "comp-action-btn",
+            "overrides": { "btn-label.text.characters": "Archive" },
+            "semantic_role": "button",
+            "variant": { "state": "disabled", "tone": "primary" }
+          },
+          {
+            "id": "inst-btn-4",
+            "kind": "instance",
+            "name": "Btn Token Override",
+            "parent_id": "settings-frame",
+            "children": [],
+            "visible": true,
+            "locked": false,
+            "geometry": { "x": 200.0, "y": 88.0, "width": 160.0, "height": 40.0, "rotation": 0.0 },
+            "layout": "none",
+            "size_mode": ["fixed", "fixed"],
+            "min": [0.0, 0.0],
+            "max": [10000.0, 10000.0],
+            "paint": "none",
+            "asset_ref": null,
+            "component_ref": "comp-action-btn",
+            "overrides": {
+              "btn-label.text.characters": "Rotate Key",
+              "token_bindings.fill": { "token_id": "tok-brand-accent" }
+            },
+            "semantic_role": "button",
+            "variant": { "state": "default", "tone": "primary" }
+          },
+          {
+            "id": "inst-card-4",
+            "kind": "instance",
+            "name": "Card Quota Override",
+            "parent_id": "settings-frame",
+            "children": [],
+            "visible": true,
+            "locked": false,
+            "geometry": { "x": 24.0, "y": 152.0, "width": 240.0, "height": 120.0, "rotation": 0.0 },
+            "layout": "none",
+            "size_mode": ["fixed", "fixed"],
+            "min": [0.0, 0.0],
+            "max": [10000.0, 10000.0],
+            "paint": "none",
+            "asset_ref": null,
+            "component_ref": "comp-metric-card",
+            "overrides": {
+              "card-title.text.characters": "Storage Quota",
+              "card-value.text.characters": "76%",
+              "paint": { "solid": { "r": 254, "g": 243, "b": 199, "a": 255 } }
+            },
+            "semantic_role": "card",
+            "variant": { "emphasis": "standard" }
+          }
+        ],
+        "ordered_root_ids": ["settings-frame"]
+      }
+    ],
+    "active_branch": null,
+    "revision": 1
+  },
+  "tokens": [
+    {
+      "id": "tok-brand-primary",
+      "name": "brand.primary",
+      "kind": "color",
+      "value": { "r": 88, "g": 73, "b": 213, "a": 255 },
+      "alias": null,
+      "modes": {
+        "light": { "r": 88, "g": 73, "b": 213, "a": 255 },
+        "dark": { "r": 129, "g": 140, "b": 248, "a": 255 }
+      }
+    },
+    {
+      "id": "tok-brand-accent",
+      "name": "brand.accent",
+      "kind": "color",
+      "value": { "r": 16, "g": 185, "b": 129, "a": 255 },
+      "alias": null
+    },
+    {
+      "id": "tok-surface-nav",
+      "name": "surface.nav",
+      "kind": "color",
+      "value": { "r": 255, "g": 255, "b": 255, "a": 255 },
+      "alias": null,
+      "modes": {
+        "light": { "r": 255, "g": 255, "b": 255, "a": 255 },
+        "dark": { "r": 30, "g": 41, "b": 59, "a": 255 }
+      }
+    },
+    {
+      "id": "tok-surface-card",
+      "name": "surface.card",
+      "kind": "color",
+      "value": { "r": 255, "g": 255, "b": 255, "a": 255 },
+      "alias": null,
+      "modes": {
+        "light": { "r": 255, "g": 255, "b": 255, "a": 255 },
+        "dark": { "r": 24, "g": 27, "b": 37, "a": 255 }
+      }
+    },
+    {
+      "id": "tok-type-label",
+      "name": "type.label",
+      "kind": "typography",
+      "value": { "font_family": "Inter", "font_size": 14, "line_height": 20, "font_weight": 500 },
+      "alias": null
+    },
+    {
+      "id": "tok-space-sm",
+      "name": "space.sm",
+      "kind": "spacing",
+      "value": 8.0,
+      "alias": null
+    },
+    {
+      "id": "tok-radius-md",
+      "name": "radius.md",
+      "kind": "radius",
+      "value": 8.0,
+      "alias": null
+    }
+  ],
+  "components": [
+    {
+      "id": "comp-nav-item",
+      "name": "NavItem",
+      "group": "Navigation",
+      "root_node_id": "nav-root",
+      "nodes": [
+        {
+          "id": "nav-root",
+          "kind": "frame",
+          "name": "Nav Root",
+          "parent_id": null,
+          "children": ["nav-badge", "nav-label"],
+          "visible": true,
+          "locked": false,
+          "geometry": { "x": 0.0, "y": 0.0, "width": 220.0, "height": 40.0, "rotation": 0.0 },
+          "layout": { "row": { "gap": 8.0, "padding": { "top": 8.0, "right": 12.0, "bottom": 8.0, "left": 12.0 }, "align": "center" } },
+          "size_mode": ["fixed", "fixed"],
+          "min": [0.0, 0.0],
+          "max": [10000.0, 10000.0],
+          "paint": { "solid": { "r": 255, "g": 255, "b": 255, "a": 255 } },
+          "asset_ref": null,
+          "component_ref": null,
+          "overrides": {},
+          "semantic_role": "navigation",
+          "token_bindings": {
+            "fill": "tok-surface-nav",
+            "gap": "tok-space-sm",
+            "radius": "tok-radius-md"
+          }
+        },
+        {
+          "id": "nav-badge",
+          "kind": "rect",
+          "name": "Nav Indicator",
+          "parent_id": "nav-root",
+          "children": [],
+          "visible": true,
+          "locked": false,
+          "geometry": { "x": 12.0, "y": 14.0, "width": 8.0, "height": 12.0, "rotation": 0.0 },
+          "layout": "none",
+          "size_mode": ["fixed", "fixed"],
+          "min": [0.0, 0.0],
+          "max": [10000.0, 10000.0],
+          "paint": { "solid": { "r": 88, "g": 73, "b": 213, "a": 255 } },
+          "asset_ref": null,
+          "component_ref": null,
+          "overrides": {},
+          "semantic_role": null,
+          "token_bindings": { "fill": "tok-brand-primary" }
+        },
+        {
+          "id": "nav-label",
+          "kind": "text",
+          "name": "Nav Label",
+          "parent_id": "nav-root",
+          "children": [],
+          "visible": true,
+          "locked": false,
+          "geometry": { "x": 28.0, "y": 10.0, "width": 160.0, "height": 20.0, "rotation": 0.0 },
+          "layout": "none",
+          "size_mode": ["fixed", "fixed"],
+          "min": [0.0, 0.0],
+          "max": [10000.0, 10000.0],
+          "paint": { "solid": { "r": 17, "g": 24, "b": 39, "a": 255 } },
+          "asset_ref": null,
+          "component_ref": null,
+          "overrides": {},
+          "semantic_role": null,
+          "text": { "characters": "Item", "font_size": 14.0, "font_id": "inter-regular-4.0" },
+          "token_bindings": { "typography": "tok-type-label" }
+        }
+      ],
+      "overrides_whitelist": [
+        "nav-label.text.characters",
+        "paint",
+        "token_bindings.fill",
+        "nav-badge.paint",
+        "nav-badge.visible"
+      ],
+      "variant_axes": [
+        { "name": "state", "values": ["default", "active"], "default_value": "default" },
+        { "name": "density", "values": ["cozy", "compact"], "default_value": "cozy" }
+      ],
+      "variants": [
+        { "combination": { "density": "cozy", "state": "default" }, "properties": {} },
+        {
+          "combination": { "density": "cozy", "state": "active" },
+          "properties": {
+            "paint": { "solid": { "r": 237, "g": 233, "b": 254, "a": 255 } },
+            "nav-badge.paint": { "solid": { "r": 88, "g": 73, "b": 213, "a": 255 } }
+          }
+        },
+        {
+          "combination": { "density": "compact", "state": "default" },
+          "properties": {
+            "layout": { "row": { "gap": 4.0, "padding": { "top": 4.0, "right": 8.0, "bottom": 4.0, "left": 8.0 }, "align": "center" } }
+          }
+        },
+        {
+          "combination": { "density": "compact", "state": "active" },
+          "properties": {
+            "paint": { "solid": { "r": 237, "g": 233, "b": 254, "a": 255 } },
+            "layout": { "row": { "gap": 4.0, "padding": { "top": 4.0, "right": 8.0, "bottom": 4.0, "left": 8.0 }, "align": "center" } }
+          }
+        }
+      ]
+    },
+    {
+      "id": "comp-action-btn",
+      "name": "ActionButton",
+      "group": "Actions",
+      "root_node_id": "btn-root",
+      "nodes": [
+        {
+          "id": "btn-root",
+          "kind": "frame",
+          "name": "Button Root",
+          "parent_id": null,
+          "children": ["btn-label"],
+          "visible": true,
+          "locked": false,
+          "geometry": { "x": 0.0, "y": 0.0, "width": 160.0, "height": 40.0, "rotation": 0.0 },
+          "layout": { "row": { "gap": 8.0, "padding": { "top": 8.0, "right": 16.0, "bottom": 8.0, "left": 16.0 }, "align": "center" } },
+          "size_mode": ["fixed", "fixed"],
+          "min": [0.0, 0.0],
+          "max": [10000.0, 10000.0],
+          "paint": { "solid": { "r": 88, "g": 73, "b": 213, "a": 255 } },
+          "asset_ref": null,
+          "component_ref": null,
+          "overrides": {},
+          "semantic_role": "button",
+          "token_bindings": {
+            "fill": "tok-brand-primary",
+            "gap": "tok-space-sm",
+            "radius": "tok-radius-md"
+          }
+        },
+        {
+          "id": "btn-label",
+          "kind": "text",
+          "name": "Button Label",
+          "parent_id": "btn-root",
+          "children": [],
+          "visible": true,
+          "locked": false,
+          "geometry": { "x": 16.0, "y": 10.0, "width": 128.0, "height": 20.0, "rotation": 0.0 },
+          "layout": "none",
+          "size_mode": ["fixed", "fixed"],
+          "min": [0.0, 0.0],
+          "max": [10000.0, 10000.0],
+          "paint": { "solid": { "r": 255, "g": 255, "b": 255, "a": 255 } },
+          "asset_ref": null,
+          "component_ref": null,
+          "overrides": {},
+          "semantic_role": null,
+          "text": { "characters": "Action", "font_size": 14.0, "font_id": "inter-regular-4.0" },
+          "token_bindings": { "typography": "tok-type-label" }
+        }
+      ],
+      "overrides_whitelist": [
+        "btn-label.text.characters",
+        "paint",
+        "token_bindings.fill",
+        "radius"
+      ],
+      "variant_axes": [
+        { "name": "tone", "values": ["primary", "secondary"], "default_value": "primary" },
+        { "name": "state", "values": ["default", "disabled"], "default_value": "default" }
+      ],
+      "variants": [
+        { "combination": { "state": "default", "tone": "primary" }, "properties": {} },
+        {
+          "combination": { "state": "disabled", "tone": "primary" },
+          "properties": {
+            "paint": { "solid": { "r": 148, "g": 163, "b": 184, "a": 255 } }
+          }
+        },
+        {
+          "combination": { "state": "default", "tone": "secondary" },
+          "properties": {
+            "token_bindings.fill": { "token_id": "tok-surface-card" },
+            "btn-label.paint": { "solid": { "r": 17, "g": 24, "b": 39, "a": 255 } }
+          }
+        },
+        {
+          "combination": { "state": "disabled", "tone": "secondary" },
+          "properties": {
+            "paint": { "solid": { "r": 226, "g": 232, "b": 240, "a": 255 } },
+            "btn-label.paint": { "solid": { "r": 100, "g": 116, "b": 139, "a": 255 } }
+          }
+        }
+      ]
+    },
+    {
+      "id": "comp-metric-card",
+      "name": "MetricCard",
+      "group": "Data Display",
+      "root_node_id": "card-root",
+      "nodes": [
+        {
+          "id": "card-root",
+          "kind": "frame",
+          "name": "Card Root",
+          "parent_id": null,
+          "children": ["card-accent", "card-title", "card-value"],
+          "visible": true,
+          "locked": false,
+          "geometry": { "x": 0.0, "y": 0.0, "width": 240.0, "height": 120.0, "rotation": 0.0 },
+          "layout": { "column": { "gap": 8.0, "padding": { "top": 16.0, "right": 16.0, "bottom": 16.0, "left": 16.0 }, "align": "start" } },
+          "size_mode": ["fixed", "fixed"],
+          "min": [0.0, 0.0],
+          "max": [10000.0, 10000.0],
+          "paint": { "solid": { "r": 255, "g": 255, "b": 255, "a": 255 } },
+          "asset_ref": null,
+          "component_ref": null,
+          "overrides": {},
+          "semantic_role": "card",
+          "token_bindings": {
+            "fill": "tok-surface-card",
+            "gap": "tok-space-sm",
+            "radius": "tok-radius-md"
+          }
+        },
+        {
+          "id": "card-accent",
+          "kind": "rect",
+          "name": "Card Accent Bar",
+          "parent_id": "card-root",
+          "children": [],
+          "visible": true,
+          "locked": false,
+          "geometry": { "x": 16.0, "y": 16.0, "width": 48.0, "height": 4.0, "rotation": 0.0 },
+          "layout": "none",
+          "size_mode": ["fixed", "fixed"],
+          "min": [0.0, 0.0],
+          "max": [10000.0, 10000.0],
+          "paint": { "solid": { "r": 16, "g": 185, "b": 129, "a": 255 } },
+          "asset_ref": null,
+          "component_ref": null,
+          "overrides": {},
+          "semantic_role": null,
+          "token_bindings": { "fill": "tok-brand-accent" }
+        },
+        {
+          "id": "card-title",
+          "kind": "text",
+          "name": "Card Title",
+          "parent_id": "card-root",
+          "children": [],
+          "visible": true,
+          "locked": false,
+          "geometry": { "x": 16.0, "y": 28.0, "width": 208.0, "height": 20.0, "rotation": 0.0 },
+          "layout": "none",
+          "size_mode": ["fixed", "fixed"],
+          "min": [0.0, 0.0],
+          "max": [10000.0, 10000.0],
+          "paint": { "solid": { "r": 71, "g": 85, "b": 105, "a": 255 } },
+          "asset_ref": null,
+          "component_ref": null,
+          "overrides": {},
+          "semantic_role": null,
+          "text": { "characters": "Metric", "font_size": 14.0, "font_id": "inter-regular-4.0" },
+          "token_bindings": { "typography": "tok-type-label" }
+        },
+        {
+          "id": "card-value",
+          "kind": "text",
+          "name": "Card Value",
+          "parent_id": "card-root",
+          "children": [],
+          "visible": true,
+          "locked": false,
+          "geometry": { "x": 16.0, "y": 56.0, "width": 208.0, "height": 32.0, "rotation": 0.0 },
+          "layout": "none",
+          "size_mode": ["fixed", "fixed"],
+          "min": [0.0, 0.0],
+          "max": [10000.0, 10000.0],
+          "paint": { "solid": { "r": 15, "g": 23, "b": 42, "a": 255 } },
+          "asset_ref": null,
+          "component_ref": null,
+          "overrides": {},
+          "semantic_role": null,
+          "text": { "characters": "0", "font_size": 24.0, "font_id": "inter-regular-4.0" }
+        }
+      ],
+      "overrides_whitelist": [
+        "card-title.text.characters",
+        "card-value.text.characters",
+        "paint",
+        "token_bindings.fill",
+        "card-accent.paint"
+      ],
+      "variant_axes": [
+        { "name": "emphasis", "values": ["standard", "highlighted"], "default_value": "standard" }
+      ],
+      "variants": [
+        { "combination": { "emphasis": "standard" }, "properties": {} },
+        {
+          "combination": { "emphasis": "highlighted" },
+          "properties": {
+            "card-accent.paint": { "solid": { "r": 88, "g": 73, "b": 213, "a": 255 } }
+          }
+        }
+      ]
+    }
+  ]
+}

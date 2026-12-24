@@ -1,0 +1,23 @@
+[package]
+license = "AGPL-3.0-only"
+name = "lh-core"
+version = "0.1.0"
+edition = "2024"
+
+[[bin]]
+name = "lh-snapshot"
+path = "src/bin/snapshot.rs"
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+
+# Native (non-wasm): uuid with v4 only.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+uuid = { workspace = true, features = ["v4"] }
+
+# WASM: uuid needs the `js` feature for browser-compatible randomness.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+uuid = { workspace = true, features = ["v4", "js"] }
+getrandom = { workspace = true, features = ["js"] }

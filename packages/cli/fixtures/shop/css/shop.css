@@ -1,0 +1,15 @@
+/* Invented example page of the CLI tests. */
+@import "https://cdn.example.com/reset.css";
+:root { --ink: #1b1f3b; --accent: #2747d9; --space: 1.5rem; }
+body { margin: 0; color: var(--ink); background: #f3f4f8; font-size: 16px; }
+h1, p { margin: 0; }
+a { color: var(--accent); }
+.bar { display: flex; gap: 24px; justify-content: space-between; padding: 16px var(--space); background: white; }
+.bar nav { display: flex; gap: 12px; }
+.bar .brand { color: var(--ink); font-size: 1.25rem; }
+.offer { display: flex; flex-direction: column; align-items: flex-start; gap: 16px; padding: 32px var(--space) 40px; max-width: 720px; }
+.offer h1 { font-size: 40px; line-height: 1.2; }
+.lead { font-size: 18px; }
+.buy { padding: 12px 20px; border-radius: 8px; background: var(--accent); color: #fff; font-size: 16px; }
+.buy:hover { background: #1b2f99; }
+@media (max-width: 600px) { .offer h1 { font-size: 28px; } }

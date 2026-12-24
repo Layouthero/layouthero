@@ -1,0 +1,435 @@
+{
+  "schema": "layouthero-c6-05-concurrency-traces-v1",
+  "generatedAt": "2026-12-20T22:01:52.475Z",
+  "source": "packages/permissions/src/c6-05.test.ts",
+  "module": "packages/permissions/src/collaboration.ts",
+  "summary": {
+    "scenarios": 5,
+    "passed": 5,
+    "failed": 0
+  },
+  "scenarios": [
+    {
+      "id": "reconnect-presence",
+      "title": "Presence TTL, cursor, disconnect, missed events and reconnect",
+      "steps": [
+        {
+          "action": "listPresence(owner)",
+          "observed": {
+            "count": 3,
+            "statuses": [
+              "online",
+              "online",
+              "online"
+            ]
+          }
+        },
+        {
+          "action": "updatePresence(editor, away, cursor, selection)",
+          "observed": {
+            "status": "away",
+            "cursor": {
+              "x": 12,
+              "y": 34,
+              "node_id": "frame-1"
+            },
+            "selection": [
+              "frame-1"
+            ]
+          }
+        },
+        {
+          "action": "owner edits and comments while editor disconnected",
+          "observed": {
+            "revision": 1,
+            "comment_id": "cmt-0da5b334-27ed-4d74-bdb4-cb5873c45297"
+          }
+        },
+        {
+          "action": "advance clock beyond presence TTL",
+          "observed": {
+            "active_participants": 0
+          }
+        },
+        {
+          "action": "reconnectSession(editor)",
+          "observed": {
+            "revision": 1,
+            "missed_event_kinds": [
+              "edit",
+              "comment_created"
+            ],
+            "replay_count": 0,
+            "pending_conflicts": 0
+          }
+        },
+        {
+          "action": "listPresence(editor) after reconnect",
+          "observed": {
+            "participants": [
+              {
+                "actor": "editor-1",
+                "status": "online"
+              }
+            ]
+          }
+        }
+      ],
+      "outcome": {
+        "revision": 1,
+        "missed_event_kinds": [
+          "edit",
+          "comment_created"
+        ],
+        "editor_status_after_reconnect": "online",
+        "ttl_expired_active_participants": 0
+      },
+      "passed": true
+    },
+    {
+      "id": "concurrent-edits-and-conflicts",
+      "title": "Revision conflicts resolved explicitly with keep_local, merge and accept_remote",
+      "steps": [
+        {
+          "action": "owner edit frame-1 at rev 0",
+          "observed": {
+            "status": "applied",
+            "revision": 1
+          }
+        },
+        {
+          "action": "editor edit frame-1 at stale rev 0",
+          "observed": {
+            "ok": false,
+            "code": "REVISION_CONFLICT",
+            "current_revision": 1,
+            "base_revision": 0,
+            "conflict_id": "chg-b2d2daaf-5ab1-4c64-abbb-105930d226c2"
+          }
+        },
+        {
+          "action": "resolve merge on overlapping key",
+          "observed": {
+            "ok": false,
+            "code": "MERGE_OVERLAP",
+            "current_revision": 1,
+            "base_revision": 0,
+            "conflict_id": "chg-b2d2daaf-5ab1-4c64-abbb-105930d226c2",
+            "overlapping_keys": [
+              "frame-1"
+            ]
+          }
+        },
+        {
+          "action": "resolve keep_local",
+          "observed": {
+            "status": "applied",
+            "revision": 2,
+            "applied": true
+          }
+        },
+        {
+          "action": "conflicting edits on distinct keys",
+          "observed": {
+            "editor_conflict": "REVISION_CONFLICT",
+            "owner_revision": 3
+          }
+        },
+        {
+          "action": "resolve merge on distinct keys",
+          "observed": {
+            "status": "applied",
+            "revision": 4,
+            "applied": true
+          }
+        },
+        {
+          "action": "resolve accept_remote",
+          "observed": {
+            "status": "resolved_remote",
+            "applied": false,
+            "revision": 4
+          }
+        },
+        {
+          "action": "getDocument(final)",
+          "observed": {
+            "revision": 4,
+            "content": {
+              "frame-1": {
+                "name": "A2"
+              },
+              "frame-2": {
+                "name": "B2"
+              }
+            }
+          }
+        }
+      ],
+      "outcome": {
+        "final_revision": 4,
+        "final_keys": [
+          "frame-1",
+          "frame-2"
+        ],
+        "resolutions": [
+          "keep_local",
+          "merge",
+          "accept_remote"
+        ],
+        "no_silent_overwrite": true
+      },
+      "passed": true
+    },
+    {
+      "id": "offline-queue-replay",
+      "title": "Offline edits queued, replayed on reconnect, conflicts preserved until explicit resolution",
+      "steps": [
+        {
+          "action": "disconnect + queue offline edit",
+          "observed": {
+            "status": "queued",
+            "queue_id": "chg-9ddfac2d-7499-4197-b900-573542ec9183",
+            "revision": 0
+          }
+        },
+        {
+          "action": "resubmit queued op_id",
+          "observed": {
+            "queue_id": "chg-9ddfac2d-7499-4197-b900-573542ec9183",
+            "duplicate": true
+          }
+        },
+        {
+          "action": "remote edit while editor offline",
+          "observed": {
+            "revision": 1
+          }
+        },
+        {
+          "action": "reconnect editor",
+          "observed": {
+            "revision": 1,
+            "replay": [
+              {
+                "queue_id": "chg-9ddfac2d-7499-4197-b900-573542ec9183",
+                "op_id": "op-off-1",
+                "status": "conflict",
+                "conflict_id": "chg-9ddfac2d-7499-4197-b900-573542ec9183",
+                "reason": "REVISION_CONFLICT",
+                "base_revision": 0,
+                "current_revision": 1,
+                "revision": 1
+              }
+            ],
+            "pending_conflicts": 1
+          }
+        },
+        {
+          "action": "resolve queued conflict with merge",
+          "observed": {
+            "status": "applied",
+            "revision": 2
+          }
+        },
+        {
+          "action": "offline edit with fresh base replayed",
+          "observed": {
+            "replay": [
+              {
+                "queue_id": "chg-ee7948f0-a8fa-4210-a1b6-57c3c9d0d388",
+                "op_id": "op-off-2",
+                "status": "applied",
+                "revision": 3
+              }
+            ],
+            "revision": 3
+          }
+        },
+        {
+          "action": "replay already-applied op after reconnect",
+          "observed": {
+            "status": "duplicate",
+            "revision": 3
+          }
+        }
+      ],
+      "outcome": {
+        "final_revision": 3,
+        "final_keys": [
+          "frame-1",
+          "frame-2",
+          "frame-3"
+        ],
+        "queued_never_dropped": true
+      },
+      "passed": true
+    },
+    {
+      "id": "comment-lifecycle",
+      "title": "Comment created, edited, resolved, deleted with tombstone and history",
+      "steps": [
+        {
+          "action": "viewer create comment",
+          "observed": {
+            "ok": false,
+            "code": "FORBIDDEN"
+          }
+        },
+        {
+          "action": "editor create comment",
+          "observed": {
+            "id": "cmt-trace",
+            "status": "open",
+            "version": 1
+          }
+        },
+        {
+          "action": "non-author editor edit",
+          "observed": {
+            "ok": false,
+            "code": "NOT_COMMENT_AUTHOR"
+          }
+        },
+        {
+          "action": "author edit with expected_version",
+          "observed": {
+            "version": 2,
+            "body": "second"
+          }
+        },
+        {
+          "action": "stale comment edit",
+          "observed": {
+            "ok": false,
+            "code": "REVISION_CONFLICT",
+            "current_version": 2
+          }
+        },
+        {
+          "action": "other editor resolve",
+          "observed": {
+            "status": "resolved",
+            "version": 3,
+            "resolved_by": "editor-2"
+          }
+        },
+        {
+          "action": "resolve already resolved",
+          "observed": {
+            "ok": false,
+            "code": "ALREADY_RESOLVED"
+          }
+        },
+        {
+          "action": "owner delete",
+          "observed": {
+            "status": "deleted",
+            "tombstone": true,
+            "body": "",
+            "version": 4
+          }
+        },
+        {
+          "action": "list comments and history",
+          "observed": {
+            "visible": 0,
+            "include_deleted": 1,
+            "history": [
+              "created",
+              "edited",
+              "resolved",
+              "deleted"
+            ]
+          }
+        }
+      ],
+      "outcome": {
+        "lifecycle": [
+          "created",
+          "edited",
+          "resolved",
+          "deleted"
+        ],
+        "tombstone": true,
+        "visible_count": 0
+      },
+      "passed": true
+    },
+    {
+      "id": "recovery-snapshot-restore",
+      "title": "Snapshot recovery preserves document, comments, history, processed ops, revocations and offline queue",
+      "steps": [
+        {
+          "action": "snapshotProject",
+          "observed": {
+            "revision": 2,
+            "sessions": 3,
+            "comments": 1
+          }
+        },
+        {
+          "action": "restoreProject(JSON roundtrip)",
+          "observed": {
+            "project_id": "proj-a",
+            "revision": 2
+          }
+        },
+        {
+          "action": "inspect restored state and reconnect offline editor",
+          "observed": {
+            "content": {
+              "frame-1": {
+                "name": "Newer"
+              },
+              "frame-2": {
+                "name": "Footer"
+              }
+            },
+            "comment": {
+              "status": "deleted",
+              "tombstone": true
+            },
+            "history_actions": [
+              "created",
+              "deleted"
+            ],
+            "replay": [
+              {
+                "queue_id": "chg-3b49684f-fcc3-402e-aa82-baf251915bd6",
+                "op_id": "op-off",
+                "status": "conflict",
+                "conflict_id": "chg-3b49684f-fcc3-402e-aa82-baf251915bd6",
+                "reason": "REVISION_CONFLICT",
+                "base_revision": 1,
+                "current_revision": 2,
+                "revision": 2
+              }
+            ]
+          }
+        },
+        {
+          "action": "resolve restored conflict and replay old op",
+          "observed": {
+            "merged_revision": 3,
+            "duplicate_status": "duplicate"
+          }
+        },
+        {
+          "action": "revoke restored editor and read",
+          "observed": {
+            "ok": false,
+            "code": "REVOKED_GRANT"
+          }
+        }
+      ],
+      "outcome": {
+        "restored_revision": 2,
+        "final_revision": 3,
+        "tombstone_preserved": true,
+        "conflict_preserved": true
+      },
+      "passed": true
+    }
+  ]
+}

@@ -1,0 +1,223 @@
+// Deliver's diagnostics in both languages, on the sentences the real exporters write for real documents.
+import * as fs from "node:fs";
+import * as path from "node:path";
+import { describe, expect, it } from "vitest";
+import { BUNDLED_FACES, parseId, type Component, type Document, type FillLayer, type Node, type NodeSurface, type StrokeLayer } from "@layouthero/core";
+import { exportFittedWebsite, exportHtml, exportReact, exportTailwind, type ExportDiagnostic } from "@layouthero/export";
+import { buildExportBundle } from "../export/exportBundle.ts";
+import { en } from "./en.ts";
+import { pl } from "./pl.ts";
+import { findingText } from "./engineMessages.ts";
+import { TRANSLATED_EXPORT_RULES, exportDiagnosticText, type LayerNames } from "./exportMessages.ts";
+
+const POLISH = /[ąćęłńóśźżĄĆĘŁŃÓŚŹŻ]/;
+/** Words of an English sentence; CSS words such as conic-gradient are not among them. */
+const ENGLISH = /\b(the|is|are|not|of|and|with|has|layer|export|exported|editor|instead|which)\b/i;
+const red = { r: 255, g: 0, b: 0, a: 255 };
+const clear = { r: 0, g: 0, b: 255, a: 40 };
+
+const layer = (id: string, over: Partial<Node> = {}): Node =>
+  ({
+    id: parseId(id), kind: "rect", name: id, parent_id: null, children: [], visible: true, locked: false,
+    geometry: { x: 0, y: 0, width: 200, height: 100, rotation: 0 }, layout: { kind: "none" }, size_mode: ["fixed", "fixed"],
+    min: [0, 0], max: [4000, 4000], paint: { kind: "none" }, asset_ref: null, component_ref: null, overrides: {}, semantic_role: null,
+    text: null, surface: null, ...over,
+  }) as Node;
+const fill = (paint: unknown, over: Partial<FillLayer> = {}) => ({ id: "f1", visible: true, opacity: 1, blend: "normal", paint, ...over }) as FillLayer;
+const solid = fill({ kind: "solid", color: red });
+const image = (over: object = {}, more: Partial<FillLayer> = {}) => fill({ kind: "image", asset_ref: "a".repeat(64), status: "ready", ...over }, more);
+const gradient = (value: object) => fill({ kind: "gradient", gradient: { stops: [{ id: "a", offset: 0, color: red }, { id: "b", offset: 1, color: clear }], ...value } });
+const angular = gradient({ kind: "angular", cx: 0.5, cy: 0.5, rotation: 0 });
+const stroke = (over: Partial<StrokeLayer> = {}) =>
+  ({ id: "s1", visible: true, thickness: 4, align: "center", cap: "butt", join: "miter", dash: [], color: red, ...over }) as StrokeLayer;
+const shadow = (over: object = {}) => ({ id: "d1", kind: "outer", visible: true, dx: 1, dy: 1, blur: 0, spread: 0, color: red, ...over });
+const network = {
+  vertices: [{ id: "a", x: 0, y: 0 }, { id: "b", x: 100, y: 0 }, { id: "c", x: 100, y: 80 }],
+  edges: [{ id: "ab", a: "a", b: "b" }, { id: "bc", a: "b", b: "c" }, { id: "ca", a: "c", b: "a" }],
+  regions: [{ id: "r", edge_ids: ["ab", "bc", "ca"], open: false }],
+};
+const surface = (value: object) => ({ surface: value as NodeSurface });
+const text = (characters: string) => ({ kind: "text" as const, text: { characters, typography_token: null, font_family: "Lato", font_size: 16, line_height: 20 } as unknown as Node["text"] });
+
+function documentOf(nodes: Node[], components: Component[] = [], more: object = {}): Document {
+  const inside = new Set(nodes.flatMap((node) => node.children.map((child) => child.value)));
+  for (const node of nodes) for (const child of nodes) if (node.children.some((id) => id.value === child.id.value)) child.parent_id = node.id;
+  return {
+    manifest: {
+      format_version: 1, document_id: parseId("doc-messages"), project_id: parseId("proj-messages"), title: "Messages",
+      created_at: "2026-12-22T00:00:00Z", updated_at: "2026-12-22T00:00:00Z",
+      pages: [{ id: parseId("p1"), name: "p", nodes, ordered_root_ids: nodes.filter((node) => !inside.has(node.id.value)).map((node) => node.id), ...more }],
+      active_branch: null, revision: 1,
+    },
+    tokens: [], components,
+  } as unknown as Document;
+}
+const component = (id: string, nodes: Node[], whitelist: string[] = []) => {
+  documentOf(nodes); // sets the parents
+  return { id: parseId(id), name: id, group: "g", root_node_id: nodes[0]!.id, nodes, overrides_whitelist: whitelist, variant_axes: [], variants: [] } as unknown as Component;
+};
+const instance = (id: string, source: string | null, overrides: object = {}) =>
+  layer(id, { kind: "instance", component_ref: source ? parseId(source) : null, overrides } as Partial<Node>);
+
+/** Layers that lose something in the export; each id says what. */
+const surfaces: Node[] = [
+  layer("alpha", surface({ fills: [gradient({ kind: "linear", x0: 0, y0: 0, x1: 1, y1: 0 })] })),
+  layer("diagonal", { size_mode: ["fill", "fixed"], ...surface({ fills: [gradient({ kind: "linear", x0: 0, y0: 0, x1: 1, y1: 1 })] }) }),
+  layer("angular", surface({ fills: [angular] })),
+  layer("angular-fluid", { size_mode: ["fill", "fixed"], ...surface({ fills: [angular] }) }),
+  layer("tiles", surface({ fills: [image({ scale_mode: "tile", tile_scale: 1.5 })] })),
+  layer("broken", surface({ fills: [image({ status: "broken" })] })),
+  layer("pale", surface({ fills: [image({}, { opacity: 0.5 })] })),
+  layer("blend", surface({ fills: [fill({ kind: "solid", color: clear }, { blend: "multiply" })] })),
+  layer("unknown-fill", surface({ fills: [solid, fill({ kind: "solid", color: red }, { id: "f2", blend: "vivid-light" })] })),
+  layer("unknown-mode", surface({ blend: { mode: "vivid-light" } })),
+  layer("group", { kind: "frame", children: [parseId("child-1"), parseId("child-2")], ...surface({ blend: { mode: "multiply", isolated: false } }) }),
+  layer("child-1"), layer("child-2"),
+  layer("vector-stroke", surface({ strokes: [stroke()], path_open: true })),
+  layer("dash", surface({ strokes: [stroke({ dash: [9, 2, 1] })] })),
+  layer("two-dashes", surface({ strokes: [stroke({ dash: [8, 4], cap: "round" }), stroke({ id: "s2", dash: [8, 4], cap: "square" })] })),
+  layer("join", surface({ strokes: [stroke({ join: "bevel" })] })),
+  layer("smooth", surface({ corners: { radii: [8, 8, 8, 8], smooth: 0.6 } })),
+  layer("blur", surface({ blur: { kind: "layer", radius: 9 } })),
+  layer("blur-behind", surface({ blur: { kind: "background", radius: 8 } })),
+  layer("mask", surface({ mask: { source_id: parseId("tiles"), kind: "alpha" } })),
+  layer("boolean", surface({ boolean: { op: "union", operand_ids: [] } })),
+  layer("adjust", surface({ image_adjust: { exposure: 0.2, saturation: 0, contrast: 0 } })),
+  layer("net-image", surface({ network, fills: [image({ scale_mode: "crop" })] })),
+  layer("net-angular", surface({ network, fills: [angular] })),
+  layer("net-empty", surface({ network, fills: [fill({ kind: "solid", color: red }, { blend: "multiply" })] })),
+  layer("net-blend", surface({ network, fills: [solid, fill({ kind: "solid", color: clear }, { id: "f2", blend: "multiply" })] })),
+  layer("net-rotated", { geometry: { x: 0, y: 0, width: 200, height: 100, rotation: 30 }, ...surface({ network, fills: [gradient({ kind: "linear", x0: 0, y0: 0, x1: 1, y1: 0 })] }) }),
+  layer("net-hug", { size_mode: ["fill", "fixed"], ...surface({ network, fills: [gradient({ kind: "linear", x0: 0, y0: 0, x1: 1, y1: 0 })] }) }),
+  layer("net-shadow", surface({ network, fills: [solid], shadows: [shadow({ kind: "inner" }), shadow({ id: "d2", blur: 4 }), shadow({ id: "d3", spread: -2 })] })),
+  layer("net-frame", { kind: "frame", children: [parseId("net-child")], ...surface({ network, fills: [solid] }) }),
+  layer("net-child"),
+  layer("turned", { kind: "frame", geometry: { x: 0, y: 0, width: 200, height: 100, rotation: 20 }, children: [parseId("turned-child")] }),
+  layer("turned-child", surface({ blend: { mode: "multiply" } })),
+  layer("words", { ...text("well-known"), ...surface({ strokes: [stroke()], shadows: [shadow()], fills: [solid], blur: { kind: "layer", radius: 4 }, blend: { mode: "multiply" }, curves: [{ id: "c1", p0: { x: 0, y: 0 }, c1: { x: 9, y: 0 }, c2: { x: 20, y: 9 }, p1: { x: 30, y: 30 } }] }) }),
+  layer("grid", { kind: "frame", layout: { kind: "grid", columns: 2, gap: 0, row_gap: 0, padding: { top: 0, right: 0, bottom: 0, left: 0 }, align: "start" } as Node["layout"], children: [parseId("wide")] }),
+  layer("wide", { grid_span: { columns: 5 } } as Partial<Node>),
+  layer("photo", { kind: "image", asset_ref: "b".repeat(64) }),
+  layer("odd-kind", { kind: "hologram" as Node["kind"] }),
+  layer("odd-layout", { kind: "frame", layout: { kind: "spiral" } as unknown as Node["layout"] }),
+];
+
+const instances = documentOf(
+  [
+    instance("no-source", null),
+    instance("lost-source", "comp-gone"),
+    instance("kept", "comp-a", { "a-dot.locked": true }),
+    instance("ghosted", "comp-a", { "ghost/b-dot.visible": false }),
+    instance("loop", "comp-loop"),
+    { ...instance("odd-variant", "comp-a"), variant: { size: "xl" } } as Node,
+  ],
+  [
+    component("comp-a", [layer("a-root", { kind: "frame", children: [parseId("a-dot")] }), layer("a-dot")]),
+    component("comp-loop", [layer("loop-root", { kind: "frame", children: [parseId("loop-inner")] }), instance("loop-inner", "comp-loop")]),
+  ],
+);
+
+const perWidth = { width_overrides: [{ range_ids: [parseId("phone")], set: { visible: false } }] } as unknown as Partial<Node>;
+const ranges = documentOf([
+  layer("fluid", { kind: "frame", size_mode: ["fill", "fixed"], children: [parseId("fluid-child")] }),
+  layer("fluid-child", perWidth),
+  layer("phone-frame", { kind: "frame", ...perWidth }),
+]);
+ranges.manifest.breakpoints = [{ id: parseId("phone"), name: "Phone", min_width: 320, max_width: 768 }];
+
+const tokens = documentOf([layer("styled", { ...text("Bold"), token_bindings: { typography: parseId("token-type") } } as unknown as Partial<Node>), layer("bound", { token_bindings: { fill: parseId("token-gone") } } as unknown as Partial<Node>), layer("net-token", { token_bindings: { fill: parseId("token-red") }, ...surface({ network, fills: [solid] }) } as unknown as Partial<Node>)]);
+tokens.tokens = [
+  { id: parseId("token-red"), name: "red", kind: { kind: "color" }, value: { r: 255, g: 0, b: 0, a: 255 } },
+  { id: parseId("token-type"), name: "type", kind: { kind: "typography" }, value: { font_family: "Lato", font_size: 16, line_height: 20, font_weight: 700, letter_spacing: 0 } },
+  { id: parseId("token-lost"), name: "lost", kind: { kind: "color" }, value: { alias: parseId("token-gone") } },
+] as unknown as Document["tokens"];
+
+function exported(document: Document): ExportDiagnostic[] {
+  return [
+    ...exportHtml(document, { format: "html" }).diagnostics,
+    ...exportReact(document, { format: "react" }).diagnostics,
+    ...exportTailwind(document).diagnostics,
+    ...(exportFittedWebsite(document, { format: "html" })?.diagnostics ?? []),
+  ].filter((entry) => !(entry.ruleId.startsWith("TAILWIND_") && entry.severity === "info"));
+}
+
+/** With an engine that does not open, and with the image it would have drawn. */
+async function angularFills(): Promise<ExportDiagnostic[]> {
+  const failed = await buildExportBundle(documentOf([layer("angular", surface({ fills: [angular] }))]), {}, () => Promise.reject(new Error("no wasm")));
+  if (!failed.ok) throw new Error(failed.error);
+  const drawn = documentOf([layer("angular-fluid", { size_mode: ["fill", "fixed"], ...surface({ fills: [angular] }) }), layer("angular", surface({ fills: [angular] }))]);
+  const image = { path: "assets/x.png", width: 400, height: 200 };
+  return [
+    ...failed.value.diagnostics.map(({ ruleId, severity, message }) => ({ ruleId, severity, message })),
+    ...exportHtml(drawn, { format: "html", rasterFills: { "angular-fluid:f1": image, "angular:f1": image } }).diagnostics,
+  ];
+}
+
+const names: LayerNames = { layer: (id) => `L-${id}`, readable: (value) => value };
+
+const isChild = (node: Node) => surfaces.some((other) => other.children.some((id) => id.value === node.id.value));
+const root = layer("root", { kind: "frame", children: surfaces.filter((node) => !isChild(node)).map((node) => node.id) });
+const real = [...[documentOf([root, ...surfaces]), instances, ranges, tokens].flatMap(exported), ...exportHtml(documentOf([layer("plain", text("Kawa"))]), { format: "html", fonts: BUNDLED_FACES }).diagnostics, ...(await angularFills())];
+
+describe("the export's diagnostics in the chosen language", () => {
+  it("says every sentence of real exports in Polish and in English, with the layer's name", () => {
+    for (const entry of real) {
+      const polish = exportDiagnosticText(entry, "pl", names);
+      const english = exportDiagnosticText(entry, "en", names);
+      expect(polish, `${entry.ruleId}: ${entry.message}`).not.toMatch(ENGLISH);
+      expect(polish, entry.ruleId).not.toBe(entry.message);
+      expect(english, entry.ruleId).not.toMatch(POLISH);
+      for (const said of [polish, english]) expect(said, entry.ruleId).not.toMatch(/\{\w+\}|undefined/);
+    }
+  });
+
+  it("real exports reach every rule it translates", () => {
+    const reached = new Set(real.map((entry) => entry.ruleId));
+    // INSTANCE_INVALID is the exporter's fallback for a resolver code it has no rule for; none exists today.
+    expect(TRANSLATED_EXPORT_RULES.filter((rule) => !reached.has(rule))).toEqual(["INSTANCE_INVALID"]);
+  });
+
+  it("knows every rule the export package can write", () => {
+    const folder = path.resolve(import.meta.dirname, "../../../../packages/export/src");
+    const written = new Set<string>();
+    for (const file of fs.readdirSync(folder).filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts"))) {
+      for (const [, rule] of fs.readFileSync(path.join(folder, file), "utf8").matchAll(/"([A-Z]+(?:_[A-Z]+)+)"/g)) written.add(rule!);
+    }
+    expect(written.size).toBeGreaterThan(50);
+    // Not in Deliver's list: Tailwind notes that go to MAPPING.md, and the single SVG file.
+    const elsewhere = ["TAILWIND_VALUE_IN_CSS", "TAILWIND_ARBITRARY_PROPERTY", "TAILWIND_WIDTH_RANGES_IN_CSS", "SVG_FILE_NOT_EXPORTED"];
+    expect([...written].filter((rule) => !TRANSLATED_EXPORT_RULES.includes(rule) && !elsewhere.includes(rule))).toEqual([]);
+  });
+
+  it("has a name for every rule, so no code stands as the title of a remark", () => {
+    const names = [pl, en].map((messages) => messages as Record<string, string>);
+    expect(TRANSLATED_EXPORT_RULES.filter((rule) => names.some((messages) => !messages[`rule.${rule}`]))).toEqual([]);
+  });
+
+  it("keeps the facts: sizes with a decimal comma in Polish, ranges, terms", () => {
+    const say = (rule: string, layerId: string, locale: "pl" | "en") =>
+      exportDiagnosticText(real.find((entry) => entry.ruleId === rule && entry.message.includes(layerId))!, locale, names);
+    expect(say("SURFACE_FILL_IMAGE_TILE_SCALE", "tiles", "pl")).toContain("„L-tiles” powtarza się w skali 1,5×");
+    expect(say("SURFACE_FILL_IMAGE_TILE_SCALE", "tiles", "en")).toContain("“L-tiles” tiles at 1.5×");
+    expect(say("SURFACE_TEXT_NOT_EXPORTED", "words", "pl")).toContain("warstwy wypełnienia, rozmycie, tryb mieszania");
+    expect(say("SURFACE_NETWORK_IMAGE_SCALE", "net-image", "pl")).toContain("„Przytnij”");
+    expect(say("BREAKPOINT_RANGE_GAP", "No range", "pl")).toContain("od 768 px wzwyż");
+  });
+
+  it("shows a sentence it does not know as the export wrote it", () => {
+    const entry = { ruleId: "SURFACE_STROKE_CAP", message: "A new sentence." };
+    expect(exportDiagnosticText(entry, "pl", names)).toBe("A new sentence.");
+    expect(exportDiagnosticText({ ruleId: "BRAND_NEW", message: "Hello." }, "pl", names)).toBe("Hello.");
+  });
+
+  it("the export bundle hands over what the audit findings need to be said in Polish", async () => {
+    const one = layer("t-1", { ...text("First text"), geometry: { x: 0, y: 0, width: 120, height: 40, rotation: 0 } });
+    const two = layer("t-2", { ...text("Second text"), geometry: { x: 10, y: 10, width: 120, height: 40, rotation: 0 } });
+    const built = await buildExportBundle(documentOf([layer("f-1", { kind: "frame", children: [one.id, two.id] }), one, two]), {} as never);
+    expect(built.ok).toBe(true);
+    if (!built.ok) return;
+    const overlap = built.value.diagnostics.find((entry) => entry.ruleId === "TEXT_OVERLAP")!;
+    expect(overlap.source).toBe("handoff");
+    expect(findingText(overlap.issue!, "pl", names)).toMatch(/„L-t-[12]” i „L-t-[12]” nachodzą na siebie/);
+  });
+});

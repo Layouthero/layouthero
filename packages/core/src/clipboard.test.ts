@@ -1,0 +1,1031 @@
+import { describe, it, expect, vi } from "vitest";
+import {
+  DocumentStore,
+  FORMAT_VERSION,
+  PINNED_FONT_ID,
+  parseId,
+  toJson,
+  validateStrict,
+  serializeClipboard,
+  serializeClipboardPayload,
+  parseClipboardPayload,
+  remapClipboardPayload,
+  planClipboardPaste,
+  copyNodeStyle,
+  applyNodeStyle,
+  buildCopyStyleOperations,
+  serializeClipboardStyle,
+  parseClipboardStyle,
+  importSystemClipboard,
+  validateClipboardSvg,
+  planSystemClipboardPaste,
+  buildClipboardAssetManifest,
+  type AssetEntry,
+  type AssetManifest,
+  type Component,
+  type Document,
+  type Node,
+  type Page,
+  type Token,
+} from "./index";
+
+function makeNode(idValue: string, overrides: Partial<Node> = {}): Node {
+  return {
+    id: parseId(idValue),
+    kind: overrides.kind ?? "rect",
+    name: overrides.name ?? `rect-${idValue}`,
+    parent_id: overrides.parent_id ?? null,
+    children: overrides.children ?? [],
+    visible: overrides.visible ?? true,
+    locked: overrides.locked ?? false,
+    geometry: overrides.geometry ?? { x: 0, y: 0, width: 10, height: 10, rotation: 0 },
+    layout: overrides.layout ?? { kind: "none" },
+    size_mode: overrides.size_mode ?? ["fixed", "fixed"],
+    min: overrides.min ?? [0, 0],
+    max: overrides.max ?? [1000, 1000],
+    paint: overrides.paint ?? { kind: "none" },
+    asset_ref: overrides.asset_ref ?? null,
+    component_ref: overrides.component_ref ?? null,
+    overrides: overrides.overrides ?? {},
+    semantic_role: overrides.semantic_role ?? null,
+    ...(overrides.text !== undefined ? { text: overrides.text } : {}),
+    ...(overrides.token_bindings !== undefined ? { token_bindings: overrides.token_bindings } : {}),
+  };
+}
+
+function makePage(idValue: string, nodes: Node[], orderedRootIds: string[]): Page {
+  return {
+    id: parseId(idValue),
+    name: `page-${idValue}`,
+    nodes,
+    ordered_root_ids: orderedRootIds.map((value) => parseId(value)),
+  };
+}
+
+function makeDocument(
+  pages: Page[],
+  options: { docId?: string; projectId?: string; title?: string; tokens?: Token[]; components?: Component[] } = {},
+): Document {
+  return {
+    manifest: {
+      format_version: FORMAT_VERSION,
+      document_id: parseId(options.docId ?? "doc-1"),
+      project_id: parseId(options.projectId ?? "proj-1"),
+      title: options.title ?? "Test",
+      created_at: "2026-12-19T00:00:00Z",
+      updated_at: "2026-12-19T00:00:00Z",
+      pages,
+      active_branch: null,
+      revision: 1,
+    },
+    tokens: options.tokens ?? [],
+    components: options.components ?? [],
+  };
+}
+
+function idFactory(prefix = "new"): () => { value: string } {
+  let next = 0;
+  return () => {
+    next += 1;
+    return { value: `${prefix}-${next}` };
+  };
+}
+
+const PNG_SIGNATURE = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+function makePng(width: number, height: number): Uint8Array {
+  const ihdr = new Uint8Array([
+    0, 0, 0, 13,
+    0x49, 0x48, 0x44, 0x52,
+    width >>> 24, (width >>> 16) & 0xff, (width >>> 8) & 0xff, width & 0xff,
+    height >>> 24, (height >>> 16) & 0xff, (height >>> 8) & 0xff, height & 0xff,
+    8, 6, 0, 0, 0,
+  ]);
+  return new Uint8Array([...PNG_SIGNATURE, ...ihdr, 0, 0, 0, 0]);
+}
+
+function assetEntry(sha256: string, width: number, height: number, bytes: number): AssetEntry {
+  return {
+    sha256,
+    mime_type: "image/png",
+    byte_size: bytes,
+    dimensions: { width, height },
+  };
+}
+
+function groupWithThreeChildren(): {
+  document: Document;
+  pageId: string;
+  groupId: string;
+} {
+  const child1 = makeNode("child-1", {
+    parent_id: parseId("group-1"),
+    name: "Child 1",
+    geometry: { x: 12, y: 24, width: 40, height: 20, rotation: 0 },
+  });
+  const child2 = makeNode("child-2", {
+    parent_id: parseId("group-1"),
+    name: "Child 2",
+    kind: "ellipse",
+    geometry: { x: 60, y: 24, width: 30, height: 30, rotation: 0 },
+    paint: { kind: "solid", r: 10, g: 20, b: 30, a: 255 },
+  });
+  const child3 = makeNode("child-3", {
+    parent_id: parseId("group-1"),
+    name: "Child 3",
+    kind: "text",
+    geometry: { x: 12, y: 60, width: 120, height: 24, rotation: 0 },
+    text: { characters: "Hello", font_size: 18, font_id: PINNED_FONT_ID },
+  });
+  const group = makeNode("group-1", {
+    kind: "group",
+    name: "Group 1",
+    children: [parseId("child-1"), parseId("child-2"), parseId("child-3")],
+    geometry: { x: 10, y: 10, width: 160, height: 80, rotation: 0 },
+  });
+  const document = makeDocument([
+    makePage("page-1", [group, child1, child2, child3], ["group-1"]),
+  ]);
+  return { document, pageId: "page-1", groupId: "group-1" };
+}
+
+describe("ED01 structural clipboard", () => {
+  it("a pasted boolean shape and mask refer to the pasted layers", () => {
+    const surface = (value: object) => value as unknown as Node["surface"];
+    const shape = { ...makeNode("shape", { kind: "frame", children: [parseId("left"), parseId("right")] }), surface: surface({ boolean: { op: "union", argument_ids: ["left", "right"] } }) } as Node;
+    const left = { ...makeNode("left", { parent_id: parseId("shape") }), surface: surface({ mask: { kind: "alpha", mask_id: "right" } }) } as Node;
+    const lone = { ...makeNode("lone"), surface: surface({ mask: { kind: "alpha", mask_id: "cut" } }) } as Node;
+    const right = makeNode("right", { parent_id: parseId("shape") });
+    const document = makeDocument([makePage("page-1", [shape, left, right, lone, makeNode("cut")], ["shape", "lone", "cut"])]);
+    const planned = planClipboardPaste({ document, pageId: "page-1", payload: serializeClipboard(document, "page-1", ["shape", "lone"]), idFactory: idFactory() });
+    if (!planned.ok) throw new Error(planned.message);
+    const store = new DocumentStore({ document });
+    expect(store.applyBatch({ expected_revision: 1, operations: planned.operations })).toMatchObject({ ok: true });
+    const copyOf = (id: string) => store.getDocument().manifest.pages[0]!.nodes.find((node) => node.id.value === planned.id_map[id])!;
+    expect(copyOf("shape").surface?.boolean?.argument_ids).toEqual([planned.id_map.left, planned.id_map.right]);
+    expect(copyOf("left").surface?.mask?.mask_id).toBe(planned.id_map.right);
+    // The layer that cuts it was not copied, so it stays the one that does.
+    expect(copyOf("lone").surface?.mask?.mask_id).toBe("cut");
+  });
+
+  it("copies a group with three children and pastes it with new ids and identical layout", () => {
+    const { document, pageId, groupId } = groupWithThreeChildren();
+    const store = new DocumentStore({ document });
+    const payload = serializeClipboard(document, pageId, [groupId]);
+
+    expect(payload.kind).toBe("layouthero.clipboard");
+    expect(payload.format_version).toBe(1);
+    expect(payload.source).toMatchObject({
+      format_version: FORMAT_VERSION,
+      document_id: "doc-1",
+      page_id: "page-1",
+    });
+    expect(payload.subtrees).toHaveLength(1);
+    expect(payload.subtrees[0]!.nodes.map((node) => node.name)).toEqual([
+      "Group 1",
+      "Child 1",
+      "Child 2",
+      "Child 3",
+    ]);
+    expect(payload.subtrees[0]!.nodes[0]!.children.map((id) => id.value)).toEqual([
+      "child-1",
+      "child-2",
+      "child-3",
+    ]);
+    expect(payload.subtrees[0]!.nodes[0]!.parent_id).toBeNull();
+
+    const planned = planClipboardPaste({
+      document,
+      pageId,
+      payload,
+      idFactory: idFactory(),
+    });
+    expect(planned.ok).toBe(true);
+    if (!planned.ok) return;
+    expect(planned.operations).toHaveLength(4);
+    expect(planned.operations.every((op) => op.kind === "CreateNode")).toBe(true);
+    const createdIds = planned.root_ids.map((id) => id.value);
+    expect(createdIds).toHaveLength(1);
+    for (const oldId of ["group-1", "child-1", "child-2", "child-3"]) {
+      expect(Object.values(planned.id_map)).not.toContain(oldId);
+    }
+    expect(Object.values(planned.id_map)).toHaveLength(4);
+
+    const applied = store.applyBatch({
+      expected_revision: store.getRevision(),
+      operations: planned.operations,
+    });
+    expect(applied.ok).toBe(true);
+    if (!applied.ok) return;
+    expect(store.getRevision()).toBe(2);
+
+    const after = store.getDocument();
+    const page = after.manifest.pages[0]!;
+    const original = page.nodes.find((node) => node.id.value === "group-1")!;
+    const pastedId = planned.root_ids[0]!.value;
+    const pasted = page.nodes.find((node) => node.id.value === pastedId)!;
+    expect(pasted.id.value).not.toBe(original.id.value);
+    expect(pasted.name).toBe("Group 1");
+    expect(pasted.geometry).toEqual(original.geometry);
+    expect(pasted.children.map((id) => id.value)).toEqual(
+      original.children.map((id) => planned.id_map[id.value]!),
+    );
+    expect(pasted.children).toHaveLength(3);
+    expect(pasted.children.every((id) => !original.children.some((c) => c.value === id.value))).toBe(true);
+
+    const treeShape = (nodes: Node[], id: string): unknown => {
+      const node = nodes.find((item) => item.id.value === id)!;
+      return {
+        kind: node.kind,
+        name: node.name,
+        geometry: node.geometry,
+        paint: node.paint,
+        text: node.text ?? null,
+        children: node.children.map((child) => treeShape(nodes, child.value)),
+      };
+    };
+    expect(treeShape(page.nodes, pastedId)).toEqual(treeShape(page.nodes, "group-1"));
+    expect(validateStrict(after).ok).toBe(true);
+
+    expect(store.undo().ok).toBe(true);
+    expect(store.getDocument().manifest.pages[0]!.nodes).toHaveLength(4);
+    expect(store.redo().ok).toBe(true);
+    expect(store.getDocument().manifest.pages[0]!.nodes).toHaveLength(8);
+  });
+
+  it("serializes only used assets and keeps the JSON payload round-trippable for in-session fallback", () => {
+    const imageNode = makeNode("image-1", {
+      kind: "image",
+      name: "Photo",
+      asset_ref: "a".repeat(64),
+      geometry: { x: 5, y: 6, width: 64, height: 32, rotation: 0 },
+    });
+    const document = makeDocument([makePage("page-1", [imageNode], ["image-1"])]);
+    const manifest: AssetManifest = {
+      assets: {
+        ["a".repeat(64)]: assetEntry("a".repeat(64), 64, 32, 100),
+        ["b".repeat(64)]: assetEntry("b".repeat(64), 10, 10, 20),
+      },
+    };
+    const payload = serializeClipboard(document, "page-1", ["image-1"], { assets: manifest });
+    expect(Object.keys(payload.assets)).toEqual(["a".repeat(64)]);
+    expect(payload.tokens).toEqual([]);
+    expect(payload.components).toEqual([]);
+
+    const text = serializeClipboardPayload(payload);
+    const parsed = parseClipboardPayload(text);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.payload).toEqual(payload);
+    expect(buildClipboardAssetManifest(payload.assets).assets).toEqual(payload.assets);
+
+    expect(() => serializeClipboard(document, "page-1", ["image-1"])).toThrow(
+      /Missing asset manifest entry/,
+    );
+
+    // Future versions and unrelated text are refused instead of being guessed.
+    const future = parseClipboardPayload(
+      JSON.stringify({ ...payload, format_version: 2 }),
+    );
+    expect(future.ok).toBe(false);
+    if (!future.ok) expect(future.reason).toBe("unsupported-version");
+    const plain = parseClipboardPayload("just some text");
+    expect(plain.ok).toBe(false);
+    if (!plain.ok) expect(plain.reason).toBe("not-structural");
+  });
+
+  it("remaps ids without mutating the source payload or document", () => {
+    const { document, pageId, groupId } = groupWithThreeChildren();
+    const payload = serializeClipboard(document, pageId, [groupId]);
+    const before = JSON.stringify(payload);
+    const original = toJson(document);
+    const remapped = remapClipboardPayload(payload, { newId: idFactory("r") });
+    expect(remapped.payload.subtrees[0]!.nodes.map((node) => node.id.value)).toEqual([
+      "r-1",
+      "r-2",
+      "r-3",
+      "r-4",
+    ]);
+    expect(remapped.payload.subtrees[0]!.root.id.value).toBe("r-1");
+    expect(remapped.payload.subtrees[0]!.nodes[0]!.geometry).toEqual(
+      payload.subtrees[0]!.nodes[0]!.geometry,
+    );
+    expect(JSON.stringify(payload)).toBe(before);
+    expect(toJson(document)).toBe(original);
+  });
+});
+
+describe("ED05 paste in place", () => {
+  function twoFrameDocument(lockedTarget = false): {
+    document: Document;
+    sourceNodeId: string;
+    pointNodeId: string;
+  } {
+    const pointInFrame = makeNode("point-in-frame", {
+      parent_id: parseId("frame-a"),
+      geometry: { x: 12, y: 24, width: 20, height: 20, rotation: 0 },
+    });
+    const frameA = makeNode("frame-a", {
+      kind: "frame",
+      name: "Frame A",
+      children: [parseId("point-in-frame")],
+      geometry: { x: 100, y: 50, width: 200, height: 150, rotation: 0 },
+    });
+    const frameB = makeNode("frame-b", {
+      kind: "frame",
+      name: "Frame B",
+      locked: lockedTarget,
+      geometry: { x: 300, y: 200, width: 200, height: 150, rotation: 0 },
+    });
+    const pointRoot = makeNode("point-12-24", {
+      geometry: { x: 12, y: 24, width: 20, height: 20, rotation: 0 },
+    });
+    const document = makeDocument([
+      makePage(
+        "page-1",
+        [frameA, pointInFrame, frameB, pointRoot],
+        ["frame-a", "frame-b", "point-12-24"],
+      ),
+    ]);
+    return { document, sourceNodeId: "point-in-frame", pointNodeId: "point-12-24" };
+  }
+
+  it("carries where a layer was drawn on the page, and refuses a broken place", () => {
+    const { document, sourceNodeId } = twoFrameDocument();
+    const place = {
+      box: { x: 112, y: 74, width: 10, height: 10, rotation: 30 },
+      parent: { x: 100, y: 50, width: 200, height: 200, rotation: 0 },
+    };
+    const payload = serializeClipboard(document, "page-1", [sourceNodeId], { pagePlaces: new Map([[sourceNodeId, place]]) });
+    const text = serializeClipboardPayload(payload);
+    const parsed = parseClipboardPayload(text);
+    if (!parsed.ok) throw new Error(parsed.message);
+    expect(parsed.payload.subtrees[0]!.page_place).toEqual(place);
+
+    // Without the place the payload is as it was before the field existed.
+    const plain = serializeClipboard(document, "page-1", [sourceNodeId]);
+    expect("page_place" in plain.subtrees[0]!).toBe(false);
+    expect(parseClipboardPayload(serializeClipboardPayload(plain)).ok).toBe(true);
+
+    const broken: unknown[] = [null, 5, {}, { box: place.box }, { ...place, box: { ...place.box, x: "1" } }, { ...place, parent: { ...place.parent, y: 1e12 } }];
+    for (const value of broken) {
+      const raw = JSON.parse(text) as { subtrees: Array<Record<string, unknown>> };
+      raw.subtrees[0]!.page_place = value;
+      expect(parseClipboardPayload(JSON.stringify(raw)), JSON.stringify(value)).toMatchObject({ ok: false, reason: "invalid" });
+    }
+  });
+
+  it("keeps local position 12,24 when pasting between frames at 25% and 200% zoom", () => {
+    const { document, sourceNodeId, pointNodeId } = twoFrameDocument();
+    // A child's coordinates are relative to its frame: the point is at 12,24 in frame A.
+    const payload = serializeClipboard(document, "page-1", [sourceNodeId]);
+    expect(payload.subtrees[0]!.frame_origin).toEqual({ x: 100, y: 50 });
+
+    const placements: Array<{ x: number; y: number }> = [];
+    for (const zoom of [0.25, 2]) {
+      const store = new DocumentStore({ document });
+      const planned = planClipboardPaste({
+        document,
+        pageId: "page-1",
+        payload,
+        parentId: "frame-b",
+        mode: "in-place",
+        zoom,
+        idFactory: idFactory(`z${zoom}`),
+      });
+      expect(planned.ok).toBe(true);
+      if (!planned.ok) continue;
+      const applied = store.applyBatch({
+        expected_revision: store.getRevision(),
+        operations: planned.operations,
+      });
+      expect(applied.ok).toBe(true);
+      if (!applied.ok) continue;
+      const after = store.getDocument();
+      const page = after.manifest.pages[0]!;
+      const frameB = page.nodes.find((node) => node.id.value === "frame-b")!;
+      const pasted = page.nodes.find((node) => node.id.value === planned.root_ids[0]!.value)!;
+      expect(pasted.parent_id?.value).toBe("frame-b");
+      expect(frameB.children.map((child) => child.value)).toContain(pasted.id.value);
+      expect(pasted.geometry).toMatchObject({ x: 12, y: 24 });
+      placements.push({ x: pasted.geometry.x, y: pasted.geometry.y });
+      // Source node stays where it was.
+      const original = page.nodes.find((node) => node.id.value === sourceNodeId)!;
+      expect(original.geometry).toMatchObject({ x: 12, y: 24 });
+    }
+    expect(placements[0]).toEqual({ x: 12, y: 24 });
+    expect(placements[1]).toEqual(placements[0]);
+
+    // A root point at 12,24 also lands at local 12,24 in the target frame.
+    const rootPayload = serializeClipboard(document, "page-1", [pointNodeId]);
+    const plannedRoot = planClipboardPaste({
+      document,
+      pageId: "page-1",
+      payload: rootPayload,
+      parentId: "frame-b",
+      mode: "in-place",
+      zoom: 0.25,
+      idFactory: idFactory("root"),
+    });
+    expect(plannedRoot.ok).toBe(true);
+    if (!plannedRoot.ok) return;
+    const create = plannedRoot.operations[0]!;
+    expect(create.kind).toBe("CreateNode");
+    if (create.kind === "CreateNode") {
+      expect(create.node.geometry.x).toBe(12);
+      expect(create.node.geometry.y).toBe(24);
+    }
+  });
+
+  it("moves only the root of a pasted frame: its children keep their place inside it", () => {
+    const { document } = twoFrameDocument();
+    const payload = serializeClipboard(document, "page-1", ["frame-a"]);
+    const place = (options: { mode: "default" | "in-place"; offset?: { x: number; y: number } }) => {
+      const planned = planClipboardPaste({ document, pageId: "page-1", payload, parentId: "frame-b", idFactory: idFactory(options.mode), ...options });
+      if (!planned.ok) throw new Error(planned.message);
+      return planned.operations.flatMap((operation) => (operation.kind === "CreateNode" ? [[operation.node.geometry.x, operation.node.geometry.y]] : []));
+    };
+    expect(place({ mode: "in-place" })).toEqual([[100, 50], [12, 24]]);
+    expect(place({ mode: "default", offset: { x: 10, y: 20 } })).toEqual([[110, 70], [12, 24]]);
+  });
+
+  it("requests a parent choice when the target frame is locked", () => {
+    const { document, sourceNodeId } = twoFrameDocument(true);
+    const payload = serializeClipboard(document, "page-1", [sourceNodeId]);
+    const planned = planClipboardPaste({
+      document,
+      pageId: "page-1",
+      payload,
+      parentId: "frame-b",
+      mode: "in-place",
+      idFactory: idFactory(),
+    });
+    expect(planned.ok).toBe(false);
+    if (planned.ok) return;
+    expect(planned.code).toBe("LOCKED_TARGET");
+    expect(planned.message).toMatch(/zablokowany/i);
+    expect(planned.parent_choices?.some((choice) => choice.id === null && choice.name === "Strona")).toBe(true);
+
+    // Locked ancestor of a nested target: only an unlocked ancestor above it is offered.
+    const inner = makeNode("frame-inner", {
+      kind: "frame",
+      parent_id: parseId("frame-locked"),
+      geometry: { x: 10, y: 10, width: 50, height: 50, rotation: 0 },
+    });
+    const locked = makeNode("frame-locked", {
+      kind: "frame",
+      parent_id: parseId("frame-outer"),
+      locked: true,
+      children: [parseId("frame-inner")],
+      geometry: { x: 300, y: 200, width: 200, height: 150, rotation: 0 },
+    });
+    const outer = makeNode("frame-outer", {
+      kind: "frame",
+      name: "Outer",
+      children: [parseId("frame-locked")],
+      geometry: { x: 250, y: 150, width: 300, height: 250, rotation: 0 },
+    });
+    const point = makeNode("point-1", {
+      geometry: { x: 12, y: 24, width: 10, height: 10, rotation: 0 },
+    });
+    const nestedDoc = makeDocument([makePage("page-1", [outer, locked, inner, point], ["frame-outer", "point-1"])]);
+    const nestedPayload = serializeClipboard(nestedDoc, "page-1", ["point-1"]);
+    const nestedPlan = planClipboardPaste({
+      document: nestedDoc,
+      pageId: "page-1",
+      payload: nestedPayload,
+      parentId: "frame-inner",
+      mode: "in-place",
+      idFactory: idFactory("nested"),
+    });
+    expect(nestedPlan.ok).toBe(false);
+    if (nestedPlan.ok) return;
+    expect(nestedPlan.code).toBe("LOCKED_TARGET");
+    const offeredIds = (nestedPlan.parent_choices ?? []).map((choice) => choice.id?.value ?? null);
+    expect(offeredIds).toContain("frame-outer");
+    expect(offeredIds).not.toContain("frame-inner");
+    expect(offeredIds).not.toContain("frame-locked");
+    expect(offeredIds).toContain(null);
+  });
+});
+
+describe("ED03 system clipboard import", () => {
+  it("imports PNG and SVG in order with validated dimensions", async () => {
+    const png = makePng(64, 32);
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="48" height="24" viewBox="0 0 48 24"><rect width="48" height="24" fill="#333"/></svg>';
+    const imported = await importSystemClipboard([
+      { kind: "file", mime: "image/png", bytes: png, name: "shot.png" },
+      { kind: "text", mime: "text/plain", text: svg },
+    ]);
+    expect(imported.rejected).toEqual([]);
+    expect(imported.accepted.map((entry) => entry.kind)).toEqual(["bitmap", "svg"]);
+    expect(imported.accepted[0]).toMatchObject({
+      mime_type: "image/png",
+      width: 64,
+      height: 32,
+      name: "shot.png",
+    });
+    expect(imported.accepted[0]!.sha256).toMatch(/^[0-9a-f]{64}$/);
+    expect(imported.accepted[1]).toMatchObject({
+      mime_type: "image/svg+xml",
+      width: 48,
+      height: 24,
+    });
+    expect(imported.accepted[1]!.bytes).toBeInstanceOf(Uint8Array);
+    expect(new TextDecoder().decode(imported.accepted[1]!.bytes)).toContain("<svg");
+
+    const document = makeDocument([makePage("page-1", [], [])]);
+    const store = new DocumentStore({ document });
+    const planned = planSystemClipboardPaste({
+      document,
+      pageId: "page-1",
+      entries: imported.accepted,
+      idFactory: idFactory("sys"),
+    });
+    expect(planned.ok).toBe(true);
+    if (!planned.ok) return;
+    expect(planned.order).toEqual(["bitmap", "svg"]);
+    expect(planned.operations).toHaveLength(2);
+    expect(Object.keys(planned.assets)).toHaveLength(2);
+    const applied = store.applyBatch({
+      expected_revision: store.getRevision(),
+      operations: planned.operations,
+    });
+    expect(applied.ok).toBe(true);
+    if (!applied.ok) return;
+    const after = store.getDocument();
+    const nodes = after.manifest.pages[0]!.nodes;
+    expect(nodes).toHaveLength(2);
+    expect(nodes.map((node) => node.kind)).toEqual(["image", "image"]);
+    expect(nodes.map((node) => [node.geometry.width, node.geometry.height])).toEqual([
+      [64, 32],
+      [48, 24],
+    ]);
+    expect(nodes.map((node) => node.asset_ref)).toEqual([
+      imported.accepted[0]!.sha256,
+      imported.accepted[1]!.sha256,
+    ]);
+    expect(validateStrict(after).ok).toBe(true);
+  });
+
+  it("imports external text as a text node without touching other entries", async () => {
+    const imported = await importSystemClipboard([
+      { kind: "text", mime: "text/plain", text: "Zażółć gęślą jaźń\n第二行" },
+    ]);
+    expect(imported.rejected).toEqual([]);
+    expect(imported.accepted).toHaveLength(1);
+    expect(imported.accepted[0]!.kind).toBe("text");
+    const document = makeDocument([makePage("page-1", [], [])]);
+    const planned = planSystemClipboardPaste({
+      document,
+      pageId: "page-1",
+      entries: imported.accepted,
+      idFactory: idFactory("text"),
+    });
+    expect(planned.ok).toBe(true);
+    if (!planned.ok) return;
+    const op = planned.operations[0]!;
+    expect(op.kind).toBe("CreateNode");
+    if (op.kind === "CreateNode") {
+      expect(op.node.kind).toBe("text");
+      expect(op.node.text?.characters).toBe("Zażółć gęślą jaźń\n第二行");
+    }
+  });
+
+  it("rejects disallowed SVG without creating nodes or making network requests", async () => {
+    const fetchSpy = vi.fn(() => Promise.reject(new Error("network must not be used")));
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = fetchSpy as unknown as typeof fetch;
+    try {
+      const scriptSvg = '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script><rect width="10" height="10"/></svg>';
+      const externalSvg = '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><image href="https://evil.example/tracker.png" width="10" height="10"/></svg>';
+      const badMarkup = '<html><body>not svg</body></html>';
+      const imported = await importSystemClipboard([
+        { kind: "text", mime: "text/plain", text: scriptSvg },
+        { kind: "text", mime: "image/svg+xml", text: externalSvg },
+        { kind: "file", mime: "image/svg+xml", bytes: new TextEncoder().encode(badMarkup) },
+      ]);
+      expect(imported.accepted).toEqual([]);
+      expect(imported.rejected).toHaveLength(3);
+      expect(imported.rejected.every((entry) => entry.kind === "svg")).toBe(true);
+      expect(imported.rejected[0]!.reason).toMatch(/niedozwolone|script/i);
+      expect(imported.rejected[1]!.reason).toMatch(/zewnętrzne/i);
+      expect(fetchSpy).not.toHaveBeenCalled();
+      expect(validateClipboardSvg(scriptSvg).ok).toBe(false);
+      expect(validateClipboardSvg(externalSvg).ok).toBe(false);
+      expect(validateClipboardSvg('<svg viewBox="0 0 10 20"><rect width="10" height="20"/></svg>')).toEqual({
+        ok: true,
+        svg: '<svg viewBox="0 0 10 20"><rect width="10" height="20"/></svg>',
+        width: 10,
+        height: 20,
+      });
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  it("rejects malformed bitmaps and unsupported types", async () => {
+    const imported = await importSystemClipboard([
+      { kind: "file", mime: "image/png", bytes: new Uint8Array([1, 2, 3]), name: "broken.png" },
+      { kind: "file", mime: "application/pdf", bytes: new Uint8Array([1]), name: "doc.pdf" },
+    ]);
+    expect(imported.accepted).toEqual([]);
+    expect(imported.rejected.map((entry) => entry.kind)).toEqual(["bitmap", "unsupported"]);
+  });
+});
+
+describe("ED04 copy style", () => {
+  const colorToken: Token = {
+    id: parseId("tok-color"),
+    name: "Color/Primary",
+    kind: { kind: "color" },
+    value: { r: 10, g: 20, b: 30, a: 255 },
+    alias: null,
+  };
+  const typographyToken: Token = {
+    id: parseId("tok-type"),
+    name: "Type/Body",
+    kind: { kind: "typography" },
+    value: {
+      font_family: "Inter",
+      font_size: 20,
+      line_height: 28,
+      font_weight: 400,
+    },
+    alias: null,
+  };
+
+  function styleDocument(): { document: Document; sourceId: string; targetA: string; targetB: string; rectId: string } {
+    const source = makeNode("text-source", {
+      kind: "text",
+      name: "Source",
+      geometry: { x: 10, y: 20, width: 100, height: 30, rotation: 0 },
+      paint: { kind: "solid", r: 200, g: 10, b: 10, a: 255 },
+      layout: {
+        kind: "column",
+        gap: 4,
+        padding: { top: 1, right: 1, bottom: 1, left: 1 },
+        align: "start",
+      },
+      size_mode: ["fixed", "fixed"],
+      min: [10, 10],
+      max: [300, 300],
+      text: { characters: "Source words", font_size: 28, font_id: "inter-bold-4.0" },
+      token_bindings: { fill: parseId("tok-color"), typography: parseId("tok-type") },
+    });
+    const targetA = makeNode("text-a", {
+      kind: "text",
+      name: "Target A",
+      geometry: { x: 110, y: 220, width: 140, height: 40, rotation: 15 },
+      paint: { kind: "solid", r: 0, g: 0, b: 0, a: 255 },
+      text: { characters: "Pierwszy napis", font_size: 12, font_id: PINNED_FONT_ID },
+    });
+    const targetB = makeNode("text-b", {
+      kind: "text",
+      name: "Target B",
+      geometry: { x: 400, y: 500, width: 160, height: 44, rotation: 0 },
+      paint: { kind: "none" },
+      text: { characters: "Drugi napis", font_size: 12, font_id: PINNED_FONT_ID },
+    });
+    const rect = makeNode("rect-target", {
+      kind: "rect",
+      name: "Rect target",
+      geometry: { x: 20, y: 30, width: 50, height: 60, rotation: 0 },
+      paint: { kind: "none" },
+    });
+    const document = makeDocument(
+      [makePage("page-1", [source, targetA, targetB, rect], ["text-source", "text-a", "text-b", "rect-target"])],
+      { tokens: [colorToken, typographyToken] },
+    );
+    return { document, sourceId: "text-source", targetA: "text-a", targetB: "text-b", rectId: "rect-target" };
+  }
+
+  it("moves text style to two other text nodes without changing words or positions", () => {
+    const { document, sourceId, targetA, targetB } = styleDocument();
+    const store = new DocumentStore({ document });
+    const sourceBefore = store.getDocument().manifest.pages[0]!.nodes.find((n) => n.id.value === sourceId)!;
+    const style = copyNodeStyle(sourceBefore);
+    expect(style.source_kind).toBe("text");
+    expect(style.fields.typography).toMatchObject({ font_size: 28, font_id: "inter-bold-4.0" });
+    expect(JSON.stringify(style)).not.toContain("Source words");
+    expect(JSON.stringify(style)).not.toContain("text-source");
+
+    const planned = buildCopyStyleOperations(document, sourceId, [targetA, targetB]);
+    expect(planned.ok).toBe(true);
+    if (!planned.ok) return;
+    expect(planned.operations).toHaveLength(2);
+    expect(planned.applications.every((app) => app.skipped.length === 0)).toBe(true);
+    expect(planned.applications[0]!.applied).toEqual(
+      expect.arrayContaining(["paint", "layout", "text.font_size", "text.font_id", "token_bindings.fill", "token_bindings.typography"]),
+    );
+
+    const applied = store.applyBatch({
+      expected_revision: store.getRevision(),
+      operations: planned.operations,
+    });
+    expect(applied.ok).toBe(true);
+    if (!applied.ok) return;
+    const after = store.getDocument();
+    const page = after.manifest.pages[0]!;
+    const sourceAfter = page.nodes.find((n) => n.id.value === sourceId)!;
+    expect(sourceAfter).toEqual(sourceBefore);
+    for (const [id, words, geometry] of [
+      [targetA, "Pierwszy napis", { x: 110, y: 220, width: 140, height: 40, rotation: 15 }],
+      [targetB, "Drugi napis", { x: 400, y: 500, width: 160, height: 44, rotation: 0 }],
+    ] as const) {
+      const target = page.nodes.find((n) => n.id.value === id)!;
+      expect(target.text?.characters).toBe(words);
+      expect(target.geometry).toEqual(geometry);
+      expect(target.name).toBe(id === targetA ? "Target A" : "Target B");
+      expect(target.paint).toEqual(sourceBefore.paint);
+      expect(target.layout).toEqual(sourceBefore.layout);
+      expect(target.text?.font_size).toBe(28);
+      expect(target.text?.font_id).toBe("inter-bold-4.0");
+      expect(target.token_bindings).toEqual({
+        fill: parseId("tok-color"),
+        typography: parseId("tok-type"),
+      });
+    }
+    expect(validateStrict(after).ok).toBe(true);
+    expect(store.undo().ok).toBe(true);
+    expect(store.getDocument().manifest.pages[0]!.nodes.find((n) => n.id.value === targetA)!.text?.characters).toBe(
+      "Pierwszy napis",
+    );
+  });
+
+  it("skips incompatible target type and lists skipped fields; drops incompatible token bindings", () => {
+    const { document, sourceId, rectId } = styleDocument();
+    const source = document.manifest.pages[0]!.nodes.find((n) => n.id.value === sourceId)!;
+    const rect = document.manifest.pages[0]!.nodes.find((n) => n.id.value === rectId)!;
+    const style = copyNodeStyle(source);
+    const application = applyNodeStyle(document, style, rect);
+    expect(application.skipped).toEqual(
+      expect.arrayContaining(["text.font_size", "text.font_id"]),
+    );
+    expect(application.patch.text).toBeUndefined();
+    expect(application.patch.paint).toEqual(source.paint);
+    expect(application.patch.layout).toEqual(source.layout);
+
+    // Target document without the typography token: preserve the compatible fill binding and skip the other.
+    const withoutTokens = makeDocument([makePage("page-1", [rect], ["rect-target"])]);
+    const applicationWithoutTokens = applyNodeStyle(withoutTokens, style, rect);
+    expect(applicationWithoutTokens.skipped).toEqual(
+      expect.arrayContaining(["text.font_size", "text.font_id", "token_bindings.fill", "token_bindings.typography"]),
+    );
+    expect(applicationWithoutTokens.patch.token_bindings).toBeNull();
+
+    // Wrong token kind is skipped rather than written.
+    const wrongKindStyle = copyNodeStyle({
+      ...source,
+      kind: "text",
+      text: source.text!,
+      token_bindings: { typography: parseId("tok-color") },
+    });
+    const wrongKind = applyNodeStyle(document, wrongKindStyle, source);
+    expect(wrongKind.skipped).toContain("token_bindings.typography");
+    expect(wrongKind.patch.token_bindings).toBeNull();
+  });
+
+  it("round-trips the style clipboard JSON and refuses unrelated text", () => {
+    const { document, sourceId } = styleDocument();
+    const source = document.manifest.pages[0]!.nodes.find((n) => n.id.value === sourceId)!;
+    const style = copyNodeStyle(source);
+    expect(parseClipboardStyle(serializeClipboardStyle(style))).toEqual(style);
+    expect(parseClipboardStyle("plain text")).toBeNull();
+  });
+});
+
+describe("ED02 paste between documents", () => {
+  const sha = "c".repeat(64);
+
+  function sourceWithTwoImageLayers(): Document {
+    const layerA = makeNode("layer-a", {
+      kind: "image",
+      name: "Photo A",
+      asset_ref: sha,
+      geometry: { x: 0, y: 0, width: 80, height: 60, rotation: 0 },
+    });
+    const layerB = makeNode("layer-b", {
+      kind: "image",
+      name: "Photo B",
+      asset_ref: sha,
+      geometry: { x: 100, y: 0, width: 40, height: 30, rotation: 0 },
+    });
+    return makeDocument([makePage("page-src", [layerA, layerB], ["layer-a", "layer-b"])], {
+      docId: "doc-source",
+      projectId: "proj-source",
+      title: "Source",
+    });
+  }
+
+  it("moves only used assets and leaves the source document unchanged", () => {
+    const sourceDoc = sourceWithTwoImageLayers();
+    const assetManifest: AssetManifest = {
+      assets: {
+        [sha]: assetEntry(sha, 80, 60, 123),
+        ["d".repeat(64)]: assetEntry("d".repeat(64), 5, 5, 9),
+      },
+    };
+    const sourceBefore = toJson(sourceDoc);
+    const payload = serializeClipboard(sourceDoc, "page-src", ["layer-a", "layer-b"], {
+      assets: assetManifest,
+    });
+    expect(Object.keys(payload.assets)).toEqual([sha]);
+
+    const targetDoc = makeDocument([makePage("page-dst", [], [])], {
+      docId: "doc-target",
+      projectId: "proj-target",
+      title: "Target",
+    });
+    const planned = planClipboardPaste({
+      document: targetDoc,
+      pageId: "page-dst",
+      payload,
+      idFactory: idFactory("dst"),
+      targetAssetHashes: [],
+    });
+    expect(planned.ok).toBe(true);
+    if (!planned.ok) return;
+    expect(Object.keys(planned.assets)).toEqual([sha]);
+    expect(planned.used_asset_hashes).toEqual([sha]);
+    expect(planned.operations).toHaveLength(2);
+    const store = new DocumentStore({ document: targetDoc });
+    const applied = store.applyBatch({
+      expected_revision: store.getRevision(),
+      operations: planned.operations,
+    });
+    expect(applied.ok).toBe(true);
+    if (!applied.ok) return;
+    const targetAfter = store.getDocument();
+    const pastedNodes = targetAfter.manifest.pages[0]!.nodes;
+    expect(pastedNodes).toHaveLength(2);
+    expect(pastedNodes.map((node) => node.asset_ref)).toEqual([sha, sha]);
+    expect(pastedNodes.every((node) => node.id.value !== "layer-a" && node.id.value !== "layer-b")).toBe(true);
+    expect(toJson(sourceDoc)).toBe(sourceBefore);
+    expect(sourceDoc.manifest.pages[0]!.nodes).toHaveLength(2);
+    expect(validateStrict(targetAfter).ok).toBe(true);
+
+    // Pasting again when the target already has the asset adds no new asset file.
+    const again = planClipboardPaste({
+      document: targetAfter,
+      pageId: "page-dst",
+      payload,
+      idFactory: idFactory("again"),
+      targetAssetHashes: [sha],
+    });
+    expect(again.ok).toBe(true);
+    if (!again.ok) return;
+    expect(again.assets).toEqual({});
+    expect(again.operations).toHaveLength(2);
+  });
+
+  function componentDocument(component: Component, docId: string, instanceId: string): Document {
+    const instance = makeNode(instanceId, {
+      kind: "instance",
+      name: "Card instance",
+      component_ref: component.id,
+      geometry: { x: 40, y: 40, width: 120, height: 60, rotation: 0 },
+    });
+    return makeDocument([makePage(`${docId}-page`, [instance], [instanceId])], {
+      docId,
+      projectId: `${docId}-proj`,
+      components: [component],
+    });
+  }
+
+  function makeComponent(idValue: string, name: string, labelColor: number): Component {
+    const root = makeNode(`${idValue}-root`, {
+      kind: "rect",
+      name: name,
+      paint: { kind: "solid", r: labelColor, g: 0, b: 0, a: 255 },
+      geometry: { x: 0, y: 0, width: 120, height: 60, rotation: 0 },
+    });
+    return {
+      id: parseId(idValue),
+      name,
+      root_node_id: parseId(`${idValue}-root`),
+      nodes: [root],
+      overrides_whitelist: [],
+    };
+  }
+
+  it("shows a choice on component name collision and never replaces the foreign component", () => {
+    const sourceComponent = makeComponent("comp-src", "Card", 1);
+    const targetForeign = makeComponent("comp-foreign", "Card", 200);
+    const sourceDoc = componentDocument(sourceComponent, "doc-src", "inst-src");
+    const targetDoc = componentDocument(targetForeign, "doc-dst", "inst-dst");
+    const payload = serializeClipboard(sourceDoc, "doc-src-page", ["inst-src"]);
+    expect(payload.components.map((component) => component.id.value)).toEqual(["comp-src"]);
+
+    const conflict = planClipboardPaste({
+      document: targetDoc,
+      pageId: "doc-dst-page",
+      payload,
+      idFactory: idFactory("conflict"),
+    });
+    expect(conflict.ok).toBe(false);
+    if (conflict.ok) return;
+    expect(conflict.code).toBe("COMPONENT_CONFLICT");
+    expect(conflict.conflicts).toEqual([
+      {
+        component_id: "comp-src",
+        name: "Card",
+        reason: "name-collision",
+        existing_id: "comp-foreign",
+        existing_name: "Card",
+      },
+    ]);
+
+    // Use existing foreign component: no replacement, instance points at it.
+    const useExisting = planClipboardPaste({
+      document: targetDoc,
+      pageId: "doc-dst-page",
+      payload,
+      idFactory: idFactory("use"),
+      componentChoices: { "comp-src": "use-existing" },
+    });
+    expect(useExisting.ok).toBe(true);
+    if (!useExisting.ok) return;
+    expect(useExisting.operations.some((op) => op.kind === "CreateComponent")).toBe(false);
+    const storeUse = new DocumentStore({ document: targetDoc });
+    expect(
+      storeUse.applyBatch({ expected_revision: storeUse.getRevision(), operations: useExisting.operations }).ok,
+    ).toBe(true);
+    const afterUse = storeUse.getDocument();
+    expect(afterUse.components).toHaveLength(1);
+    expect(afterUse.components[0]).toEqual(targetForeign);
+    const pastedUse = afterUse.manifest.pages[0]!.nodes.find(
+      (node) => node.id.value === useExisting.root_ids[0]!.value,
+    )!;
+    expect(pastedUse.component_ref?.value).toBe("comp-foreign");
+
+    // Keep both: add a renamed copy, keep foreign component intact.
+    const keepBoth = planClipboardPaste({
+      document: targetDoc,
+      pageId: "doc-dst-page",
+      payload,
+      idFactory: idFactory("both"),
+      componentChoices: { "comp-src": "keep-both" },
+    });
+    expect(keepBoth.ok).toBe(true);
+    if (!keepBoth.ok) return;
+    const createComponent = keepBoth.operations.find((op) => op.kind === "CreateComponent");
+    expect(createComponent?.kind).toBe("CreateComponent");
+    if (createComponent?.kind === "CreateComponent") {
+      expect(createComponent.component.id.value).not.toBe("comp-foreign");
+      expect(createComponent.component.name).toBe("Card (kopia)");
+      expect(createComponent.component.nodes[0]!.id.value).not.toBe("comp-src-root");
+    }
+    const storeBoth = new DocumentStore({ document: targetDoc });
+    expect(
+      storeBoth.applyBatch({ expected_revision: storeBoth.getRevision(), operations: keepBoth.operations }).ok,
+    ).toBe(true);
+    const afterBoth = storeBoth.getDocument();
+    expect(afterBoth.components.find((c) => c.id.value === "comp-foreign")).toEqual(targetForeign);
+    expect(afterBoth.components).toHaveLength(2);
+    const pastedBoth = afterBoth.manifest.pages[0]!.nodes.find(
+      (node) => node.id.value === keepBoth.root_ids[0]!.value,
+    )!;
+    expect(pastedBoth.component_ref?.value).not.toBe("comp-foreign");
+    expect(validateStrict(afterBoth).ok).toBe(true);
+  });
+
+  it("copies referenced tokens when pasting into a document without them", () => {
+    const token: Token = {
+      id: parseId("tok-fill"),
+      name: "Brand/Fill",
+      kind: { kind: "color" },
+      value: { r: 1, g: 2, b: 3, a: 255 },
+      alias: null,
+    };
+    const node = makeNode("token-node", {
+      paint: { kind: "solid", r: 1, g: 2, b: 3, a: 255 },
+      token_bindings: { fill: parseId("tok-fill") },
+    });
+    const sourceDoc = makeDocument([makePage("page-src", [node], ["token-node"])], {
+      docId: "doc-token-src",
+      tokens: [token],
+    });
+    const payload = serializeClipboard(sourceDoc, "page-src", ["token-node"]);
+    expect(payload.tokens.map((item) => item.id.value)).toEqual(["tok-fill"]);
+    const targetDoc = makeDocument([makePage("page-dst", [], [])], { docId: "doc-token-dst" });
+    const planned = planClipboardPaste({
+      document: targetDoc,
+      pageId: "page-dst",
+      payload,
+      idFactory: idFactory("tok"),
+    });
+    expect(planned.ok).toBe(true);
+    if (!planned.ok) return;
+    expect(planned.operations.some((op) => op.kind === "CreateToken")).toBe(true);
+    const store = new DocumentStore({ document: targetDoc });
+    const applied = store.applyBatch({ expected_revision: store.getRevision(), operations: planned.operations });
+    expect(applied.ok).toBe(true);
+    if (!applied.ok) return;
+    const after = store.getDocument();
+    expect(after.tokens).toHaveLength(1);
+    const pasted = after.manifest.pages[0]!.nodes.find((item) => item.id.value === planned.root_ids[0]!.value)!;
+    expect(pasted.token_bindings?.fill?.value).toBe("tok-fill");
+    expect(validateStrict(after).ok).toBe(true);
+  });
+});

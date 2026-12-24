@@ -1,0 +1,319 @@
+import * as React from "react";
+import { createPortal } from "react-dom";
+import { Command, Clock, Redo2, Undo2 } from "lucide-react";
+import type { CanvasActions } from "../canvas/CanvasViewport.tsx";
+import type { CanvasTool } from "../canvas/types.ts";
+import { Button } from "../components/Button.tsx";
+import { ariaShortcut, buildEditorCommands, formatShortcut, type EditorCommand, type EditorCommandContext } from "./commands.ts";
+import { createKeyDispatcher, type KeyDispatcher } from "./keyDispatch.ts";
+import { useKeymap } from "../preferences.ts";
+import { CanvasMenu, type OpenCanvasMenu } from "./CanvasMenu.tsx";
+import { CommandPalette } from "./CommandPalette.tsx";
+import { HistoryDialog } from "./HistoryDialog.tsx";
+import { Notice } from "../components/Notice.tsx";
+import type { EditorSession } from "./useEditorSession.ts";
+import type { ClipboardCommandActions } from "./useClipboard.tsx";
+import type { SelectionSurfaceController } from "../canvas/useSelectionSurface.ts";
+import { useI18n } from "../i18n/index.ts";
+
+export interface EditorChromeProps {
+  /** Null: viewport without a project session (no undo/save/history). Keys still use the registry. */
+  editor: EditorSession | null;
+  canEdit: boolean;
+  selectionCount: number;
+  canvasReady: boolean;
+  tool: CanvasTool;
+  onTool: (tool: CanvasTool) => void;
+  canvasActions: React.RefObject<CanvasActions | null>;
+  onOpenCopyProject?: (projectId: string, pageId: string) => void;
+  clipboard?: ClipboardCommandActions;
+  onFocusLayers?: () => void;
+  onFocusInspector?: () => void;
+  /** ED28/ED29 mask and boolean actions on the selection. */
+  surfaceActions?: SelectionSurfaceController;
+  /** UX05: whether a selected layer is a group (enables Ungroup). */
+  selectionHasGroup?: boolean;
+  /** Whether hiding or locking the selection would show or unlock it. */
+  selectionFlags?: { hidden: boolean; locked: boolean };
+  selectionIsInstance?: boolean;
+  /** Puts the one selected layer into the library as a component. */
+  onCreateComponent?: () => void;
+  componentSource?: EditorCommandContext["componentSource"];
+  onUpdateComponent?: (() => void) | undefined;
+  onEditComponent?: (() => void) | undefined;
+  /** For the pictures of the history. */
+  pageId?: string | null;
+  assetUrls?: Readonly<Record<string, string>>;
+  /** UX04 panel layout commands (palette + Mod+\\, Mod+Alt+1/2). */
+  layoutActions?: {
+    toggleLeftPanel: () => void;
+    toggleRightPanel: () => void;
+    toggleFocus: () => void;
+    resetLayout: () => void;
+  };
+  /** UX14: open or close the AI assist dock (registry command; no default shortcut). */
+  onToggleAiAssist?: () => void;
+  /**
+   * Forma stage 5: when set, undo/redo/history/palette render as icon buttons (accessible name kept as
+   * visually hidden text) into this element (the tool pill). `null` while the slot is not mounted yet.
+   * Undefined keeps the stand-alone text buttons.
+   */
+  toolbarTarget?: HTMLElement | null;
+  /** P2-B-02: holds the function that opens the menu of the canvas at a point of the screen. */
+  canvasMenu?: React.RefObject<OpenCanvasMenu | null>;
+  /** Windows of the project menu, for the palette. */
+  windowCommands?: readonly EditorCommand[];
+  /** Filled with the way to open the history, for the project menu. */
+  openHistoryRef?: React.Ref<() => void>;
+  /** The same for the list of commands. */
+  openPaletteRef?: React.Ref<() => void>;
+  /** A phone in the hand has one row for the tools: undo and redo stay there, the two windows are in its menu. */
+  shortToolbar?: boolean;
+}
+
+function focusLayers() {
+  const tree = document.querySelector<HTMLElement>('aside[data-panel="layers"] [role="tree"]');
+  const panel = document.querySelector<HTMLElement>('aside[data-panel="layers"]');
+  (tree ?? panel)?.focus();
+}
+
+function focusInspector() {
+  const panel = document.querySelector<HTMLElement>('aside[data-panel="inspector"]');
+  const field = panel?.querySelector<HTMLElement>("textarea, input, button");
+  (field ?? panel)?.focus();
+}
+
+export const EditorChrome: React.FC<EditorChromeProps> = ({
+  editor,
+  canEdit,
+  selectionCount,
+  canvasReady,
+  tool,
+  onTool,
+  canvasActions,
+  onOpenCopyProject,
+  clipboard,
+  onFocusLayers,
+  onFocusInspector,
+  surfaceActions,
+  selectionHasGroup,
+  selectionFlags,
+  selectionIsInstance,
+  onCreateComponent,
+  componentSource,
+  onUpdateComponent,
+  onEditComponent,
+  pageId,
+  assetUrls,
+  layoutActions,
+  onToggleAiAssist,
+  toolbarTarget,
+  canvasMenu,
+  windowCommands,
+  openHistoryRef,
+  openPaletteRef,
+  shortToolbar = false,
+}) => {
+  const [paletteOpen, setPaletteOpen] = React.useState(false);
+  const { t } = useI18n();
+  const keymap = useKeymap();
+  const [historyOpen, setHistoryOpen] = React.useState(false);
+  const editorRef = React.useRef(editor);
+  const suspendedRef = React.useRef(false);
+  const commandsRef = React.useRef<EditorCommand[]>([]);
+  editorRef.current = editor;
+  React.useImperativeHandle(openHistoryRef, () => () => setHistoryOpen(true), []);
+  React.useImperativeHandle(openPaletteRef, () => () => setPaletteOpen(true), []);
+  suspendedRef.current = paletteOpen || historyOpen;
+
+  const commands = buildEditorCommands(
+    {
+      canEdit,
+      canUndo: editor?.canUndo === true,
+      canRedo: editor?.canRedo === true,
+      dirty: editor?.storage?.dirty === true,
+      saving: editor?.storage?.status === "saving",
+      selectionCount,
+      canvasReady,
+      tool,
+      surfaceUnavailable: surfaceActions?.unavailable,
+      selectionHasGroup,
+      selectionFlags,
+      selectionIsInstance,
+      componentSource,
+    },
+    {
+      setTool: onTool,
+      undo: () => editor?.undo(),
+      redo: () => editor?.redo(),
+      save: () => editor?.save(),
+      openHistory: () => {
+        setPaletteOpen(false);
+        setHistoryOpen(true);
+      },
+      openPalette: () => setPaletteOpen(true),
+      deleteSelection: () => canvasActions.current?.deleteSelection(),
+      zoomIn: () => canvasActions.current?.zoomIn(),
+      zoomOut: () => canvasActions.current?.zoomOut(),
+      fitPage: () => canvasActions.current?.fitPage(),
+      fitSelection: () => canvasActions.current?.fitSelection(),
+      duplicate: () => canvasActions.current?.duplicate(),
+      nudge: (dx, dy) => canvasActions.current?.nudge(dx, dy),
+      toggleOutline: () => canvasActions.current?.toggleOutline(),
+      togglePixelSnap: () => canvasActions.current?.togglePixelSnap(),
+      setPreviewWidth: (width) => canvasActions.current?.setPreviewWidth(width),
+      focusLayers: onFocusLayers ?? focusLayers,
+      focusInspector: onFocusInspector ?? focusInspector,
+      copy: clipboard?.copy,
+      cut: clipboard?.cut,
+      selectAll: () => canvasActions.current?.selectAll(),
+      paste: clipboard?.paste,
+      pasteInPlace: clipboard?.pasteInPlace,
+      copyStyle: clipboard?.copyStyle,
+      pasteStyle: clipboard?.pasteStyle,
+      arrange: (action) => void canvasActions.current?.arrange(action),
+      group: () => canvasActions.current?.groupSelection(),
+      ungroup: () => canvasActions.current?.ungroupSelection(),
+      stack: (move) => canvasActions.current?.stackSelection(move),
+      frameSelection: () => canvasActions.current?.frameSelection(),
+      autoLayout: () => canvasActions.current?.autoLayoutSelection(),
+      createComponent: onCreateComponent,
+      updateComponent: onUpdateComponent,
+      editComponent: onEditComponent,
+      toggleFlag: (field) => canvasActions.current?.toggleFlag(field),
+      zoomToActualSize: () => canvasActions.current?.zoomToActualSize(),
+      surface: surfaceActions?.run,
+      toggleLeftPanel: layoutActions?.toggleLeftPanel,
+      toggleRightPanel: layoutActions?.toggleRightPanel,
+      toggleFocus: layoutActions?.toggleFocus,
+      resetLayout: layoutActions?.resetLayout,
+      openAiAssist: onToggleAiAssist,
+    },
+    keymap,
+  );
+  commandsRef.current = commands;
+  const allCommands = windowCommands ? [...commands, ...windowCommands] : commands;
+
+  const dispatcherRef = React.useRef<KeyDispatcher | null>(null);
+  if (dispatcherRef.current === null) {
+    dispatcherRef.current = createKeyDispatcher({
+      getCommands: () => commandsRef.current,
+      applyNudge: (dx, dy) => canvasActions.current?.nudge(dx, dy),
+      notify: (message) => editorRef.current?.notify(message),
+      isSuspended: () => suspendedRef.current,
+    });
+  }
+
+  React.useEffect(() => {
+    const dispatcher = dispatcherRef.current!;
+    const onKey = (event: KeyboardEvent) => {
+      dispatcher.onKeyDown(event);
+    };
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("keyup", dispatcher.onKeyUp);
+    window.addEventListener("blur", dispatcher.flush);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("keyup", dispatcher.onKeyUp);
+      window.removeEventListener("blur", dispatcher.flush);
+    };
+  }, []);
+
+  const bindingOf = (id: string) => commands.find((command) => command.id === id)?.shortcut ?? null;
+
+  const undoBinding = formatShortcut(bindingOf("undo"));
+  const redoBinding = formatShortcut(bindingOf("redo"));
+  const paletteBinding = formatShortcut(bindingOf("palette"));
+
+  const pill = toolbarTarget !== undefined;
+  const label = (text: string, icon: React.ReactNode) =>
+    pill ? (
+      <>
+        {icon}
+        <span className="lh-sr-only">{text}</span>
+      </>
+    ) : (
+      text
+    );
+  const iconProps = { size: 16, "aria-hidden": true } as const;
+  const toolbarButtons = editor ? (
+    <>
+      <Button
+        type="button"
+        variant="ghost"
+        size="compact"
+        className={pill ? "lh-tool" : undefined}
+        disabled={!editor.canUndo}
+        title={editor.canUndo ? (undoBinding ?? "") : t("command.unavailable.undoEmpty")}
+        aria-keyshortcuts={ariaShortcut(bindingOf("undo"))}
+        onClick={() => editor.undo()}
+      >
+        {label(t("command.undo"), <Undo2 {...iconProps} />)}
+      </Button>
+      <Button
+        type="button"
+        variant="ghost"
+        size="compact"
+        className={pill ? "lh-tool" : undefined}
+        disabled={!editor.canRedo}
+        title={editor.canRedo ? (redoBinding ?? "") : t("command.unavailable.redoEmpty")}
+        aria-keyshortcuts={ariaShortcut(bindingOf("redo"))}
+        onClick={() => editor.redo()}
+      >
+        {label(t("command.redo"), <Redo2 {...iconProps} />)}
+      </Button>
+      {shortToolbar ? null : (
+        <>
+          <Button
+            type="button"
+            variant="ghost"
+            size="compact"
+            className={pill ? "lh-tool" : undefined}
+            title={pill ? t("command.history") : undefined}
+            onClick={() => setHistoryOpen(true)}
+          >
+            {label(t("command.history"), <Clock {...iconProps} />)}
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="compact"
+            className={pill ? "lh-tool" : undefined}
+            aria-keyshortcuts={ariaShortcut(bindingOf("palette"))}
+            title={paletteBinding ?? (pill ? t("command.palette") : undefined)}
+            onClick={() => setPaletteOpen(true)}
+          >
+            {label(t("command.palette"), <Command {...iconProps} />)}
+          </Button>
+        </>
+      )}
+    </>
+  ) : null;
+
+  return (
+    <>
+      {pill ? (toolbarTarget ? createPortal(toolbarButtons, toolbarTarget) : null) : toolbarButtons}
+      {editor?.conflict && !paletteOpen && !historyOpen ? (
+        <p className="lh-projects-banner lh-editor-alert" role="alert">{editor.conflict}</p>
+      ) : null}
+      {surfaceActions?.result && !paletteOpen && !historyOpen ? (
+        <Notice key={`${surfaceActions.result.ok}:${surfaceActions.result.message}`} level={surfaceActions.result.ok ? "done" : "error"} onClose={surfaceActions.dismiss}>{surfaceActions.result.message}</Notice>
+      ) : null}
+      {editor?.notice && !paletteOpen && !historyOpen ? (
+        <Notice key={`${editor.noticeLevel}:${editor.notice}`} level={editor.noticeLevel} onClose={editor.dismissNotice}>{editor.notice}</Notice>
+      ) : null}
+      {canvasMenu ? <CanvasMenu opener={canvasMenu} commands={allCommands} selected={selectionCount} focusCanvas={() => canvasActions.current?.focus()} /> : null}
+      <CommandPalette open={paletteOpen} commands={allCommands} selected={selectionCount} onClose={() => setPaletteOpen(false)} />
+      {editor ? (
+        <HistoryDialog
+          open={historyOpen}
+          editor={editor}
+          onClose={() => setHistoryOpen(false)}
+          onOpenCopyProject={onOpenCopyProject}
+          pageId={pageId}
+          assetUrls={assetUrls}
+        />
+      ) : null}
+    </>
+  );
+};

@@ -1,0 +1,39 @@
+{
+  "slice": "C6-06",
+  "requirement": "M6-10 advanced vector precision — interaction evidence",
+  "host": {
+    "node": "v22.23.5",
+    "platform": "linux",
+    "arch": "x64",
+    "wasmArtifact": "target/wasm32-unknown-unknown/release/lh_adapter.wasm",
+    "wasmArtifactPresent": true,
+    "nativeBinary": "target/release/lh-adapter",
+    "nativeBinaryPresent": true
+  },
+  "realHostResults": {
+    "wasmRendererRan": true,
+    "nativeRendererRan": true,
+    "pointerEdits": 1,
+    "alignOperations": 1,
+    "distributeOperations": 1,
+    "pixelSnapEdgesChecked": 16,
+    "integerOutputEdges": 16,
+    "documentStoreUpdatesApplied": 4,
+    "hitTests": 3,
+    "hitTestsMatchedProjection": 3,
+    "undoRestoreMaxAbsDeltaCssPx": 0,
+    "redoRestoreMaxAbsDeltaCssPx": 0,
+    "nativeVsWasm": {
+      "ran": true,
+      "maxAbsGeometryDeltaCssPx": 0,
+      "geometryToleranceCssPx": 0.5,
+      "layoutContentHashMatch": true
+    },
+    "canvasImageDataIoRules": {
+      "ran": true,
+      "checks": 6,
+      "passes": 6
+    }
+  },
+  "note": "Model-level vector editing runs in Node via packages/renderer/src/precision.ts. The interaction workflow projects a real document through the Rust WASM renderer, applies alignment/distribution/snapping through @layouthero/core DocumentStore commands, re-projects, hit-tests, undoes/redoes, and compares native binary vs WASM scene geometry."
+}

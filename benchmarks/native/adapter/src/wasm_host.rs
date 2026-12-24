@@ -1,0 +1,722 @@
+//! Single-threaded WASM host. One session lives in the module; `lh_dispose`
+//! drops it. Pointers are byte offsets into the exported `memory`.
+
+use crate::projection::{NodeChange, ProjectionProfile, ProjectionSession, RenderRegion};
+use serde::Deserialize;
+use serde_json::Value;
+use std::alloc::{Layout, alloc, dealloc};
+use std::sync::Mutex;
+
+fn session() -> &'static Mutex<Option<ProjectionSession>> {
+    static SESSION: Mutex<Option<ProjectionSession>> = Mutex::new(None);
+    &SESSION
+}
+
+#[derive(Deserialize)]
+struct RegionRequest {
+    x: f32,
+    y: f32,
+    /// Size of the raster in pixels.
+    width: f32,
+    height: f32,
+    /// Raster pixels per CSS px of the page; 1 when absent.
+    #[serde(default)]
+    scale: Option<f32>,
+}
+
+impl RegionRequest {
+    fn region(&self) -> Result<RenderRegion, crate::AdapterError> {
+        match self.scale {
+            None => RenderRegion::new(self.x, self.y, self.width, self.height),
+            Some(scale) => RenderRegion::scaled(self.x, self.y, self.width, self.height, scale),
+        }
+    }
+}
+
+#[derive(Deserialize)]
+struct OpenRequest {
+    document: Value,
+    width: f32,
+    height: f32,
+    #[serde(default)]
+    profile: Option<String>,
+    /// Optional window of the world to rasterize; `width`/`height` stay the layout viewport (D05).
+    #[serde(default)]
+    region: Option<RegionRequest>,
+}
+
+struct ProjectArgs<'a> {
+    json: &'a str,
+    width: f32,
+    height: f32,
+    profile: ProjectionProfile,
+    raster: bool,
+    reuse: bool,
+    full_effects: bool,
+    region: Option<RenderRegion>,
+}
+type OpenArgs = (String, f32, f32, ProjectionProfile, Option<RenderRegion>);
+
+/// PF25 test-only marker: number of extra raster passes this build adds. The export exists only
+/// in a `perf-slowdown` build, so a test can prove the production wasm is not slowed.
+#[cfg(feature = "perf-slowdown")]
+#[unsafe(no_mangle)]
+pub extern "C" fn lh_perf_slowdown_passes() -> u32 {
+    crate::projection::PERF_SLOWDOWN_EXTRA_PASSES
+}
+
+/// Allocate `len` bytes. The host frees them with `lh_dealloc`.
+///
+/// # Safety
+/// `len` must fit the host's address space. A zero length returns null.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn lh_alloc(len: u32) -> *mut u8 {
+    let Some(layout) = byte_layout(len) else {
+        return std::ptr::null_mut();
+    };
+    unsafe { alloc(layout) }
+}
+
+/// Free a buffer from `lh_alloc` or from an out-pointer written by `lh_open` / `lh_hit`.
+///
+/// # Safety
+/// `ptr` and `len` must come from this module and must not be freed twice.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn lh_dealloc(ptr: *mut u8, len: u32) {
+    if ptr.is_null() {
+        return;
+    }
+    let Some(layout) = byte_layout(len) else {
+        return;
+    };
+    unsafe { dealloc(ptr, layout) }
+}
+
+fn byte_layout(len: u32) -> Option<Layout> {
+    if len == 0 {
+        return None;
+    }
+    Layout::from_size_align(len as usize, 1).ok()
+}
+
+/// Replace the session with a projection of the JSON request
+/// `{ "document", "width", "height" }`.
+///
+/// On return, `*out_ptr` / `*out_len` describe a JSON buffer. Status `0` is
+/// `{"ok":true,...}`. Status `1` is `{"ok":false,"error":...}` and no session
+/// is kept.
+///
+/// # Safety
+/// `in_ptr` must address `in_len` readable bytes. `out_ptr` and `out_len` must
+/// be writable and 4-byte aligned.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn lh_open(
+    in_ptr: *const u8,
+    in_len: u32,
+    out_ptr: *mut u32,
+    out_len: *mut u32,
+) -> i32 {
+    let parsed = unsafe { read_open(in_ptr, in_len) };
+    let mut guard = session().lock().unwrap_or_else(|err| err.into_inner());
+    if let Some(mut previous) = guard.take() {
+        previous.dispose();
+    }
+    match parsed.and_then(|(json, width, height, profile, region)| {
+        ProjectionSession::open_region(&json, width, height, profile, region)
+    }) {
+        Ok(opened) => {
+            let json = match opened.scene_json() {
+                Ok(json) => json,
+                Err(err) => {
+                    unsafe { write_out(out_ptr, out_len, &error_json(&err.to_string())) };
+                    return 1;
+                }
+            };
+            *guard = Some(opened);
+            unsafe { write_out(out_ptr, out_len, &json) };
+            0
+        }
+        Err(err) => {
+            unsafe { write_out(out_ptr, out_len, &error_json(&err.to_string())) };
+            1
+        }
+    }
+}
+
+#[derive(Deserialize)]
+struct ProjectRequest<'a> {
+    /// The text of the document as it came: it is read once, where it is parsed.
+    #[serde(borrow)]
+    document: &'a serde_json::value::RawValue,
+    width: f32,
+    height: f32,
+    #[serde(default)]
+    profile: Option<String>,
+    #[serde(default)]
+    raster: Option<bool>,
+    /// `true` when the live session shows an earlier state of the same document (PF04): its pixels
+    /// are kept where nothing changed.
+    #[serde(default)]
+    reuse: Option<bool>,
+    /// `true` when the pixels go to a file: see [`ProjectionSession::with_full_effects`].
+    #[serde(default, rename = "fullEffects")]
+    full_effects: Option<bool>,
+    /// Optional window of the world to rasterize (D05); see [`OpenRequest::region`].
+    #[serde(default)]
+    region: Option<RegionRequest>,
+}
+
+fn parse_profile(raw: Option<&str>) -> Result<ProjectionProfile, crate::AdapterError> {
+    match raw {
+        None | Some("rectangles") => Ok(ProjectionProfile::Rectangles),
+        Some("shapes") => Ok(ProjectionProfile::Shapes),
+        Some(other) => Err(crate::AdapterError::Document(format!(
+            "unknown projection profile {other}"
+        ))),
+    }
+}
+
+/// Memory offset and length of the session-owned RGBA buffer, or `(0, 0)` when
+/// the session has not been rasterized. The buffer stays owned by the session;
+/// the host must not free it and must re-read it after any memory growth (PF05).
+fn rgba_ptr_len(session: &ProjectionSession) -> (u32, u32) {
+    match session.rgba() {
+        Ok(buf) if !buf.is_empty() => (buf.as_ptr() as usize as u32, buf.len() as u32),
+        _ => (0, 0),
+    }
+}
+
+fn frame_response(session: &ProjectionSession) -> Result<String, crate::AdapterError> {
+    let (ptr, len) = rgba_ptr_len(session);
+    session.frame_json_with_buffer(ptr, len)
+}
+
+/// Interaction-path projection (PF04/PF05). Replaces the session with a
+/// projection of `{ "document", "width", "height", "profile"?, "raster"?, "reuse"?, "fullEffects"?, "region"? }`.
+/// The response is metadata JSON plus `rgbaPtr`/`rgbaLen` describing the
+/// session-owned pixel buffer; no base64 and no PNG are produced. With
+/// `"raster": false` the display list is built but `rgbaLen` is 0 until
+/// [`lh_raster`] runs, letting a host time layout and raster separately. With
+/// `"reuse": true` the pixels of unchanged layers are kept; the picture is the same. With
+/// `"fullEffects": true` no costly effect is left out, as for a file.
+///
+/// # Safety
+/// `in_ptr` must address `in_len` readable bytes. `out_ptr` and `out_len` must
+/// be writable and 4-byte aligned.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn lh_project(
+    in_ptr: *const u8,
+    in_len: u32,
+    out_ptr: *mut u32,
+    out_len: *mut u32,
+) -> i32 {
+    let parsed = unsafe { read_project(in_ptr, in_len) };
+    let mut guard = session().lock().unwrap_or_else(|err| err.into_inner());
+    let mut previous = guard.take();
+    match parsed.and_then(|args| {
+        let ProjectArgs {
+            json,
+            width,
+            height,
+            profile,
+            raster,
+            reuse,
+            full_effects,
+            region,
+        } = args;
+        match previous.take() {
+            Some(shown) if reuse && !full_effects => {
+                shown.reopen(json, width, height, profile, raster, region)
+            }
+            other => {
+                // The old picture goes before the new one is made: both may not fit.
+                drop(other);
+                if !full_effects {
+                    return ProjectionSession::open_frame_region(
+                        json, width, height, profile, raster, region,
+                    );
+                }
+                let mut opened = ProjectionSession::open_frame_region(
+                    json, width, height, profile, false, region,
+                )?
+                .with_full_effects();
+                if raster {
+                    opened.rasterize_pending();
+                }
+                Ok(opened)
+            }
+        }
+    }) {
+        Ok(opened) => {
+            let json = match frame_response(&opened) {
+                Ok(json) => json,
+                Err(err) => {
+                    unsafe { write_out(out_ptr, out_len, &error_json(&err.to_string())) };
+                    return 1;
+                }
+            };
+            *guard = Some(opened);
+            unsafe { write_out(out_ptr, out_len, &json) };
+            0
+        }
+        Err(err) => {
+            unsafe { write_out(out_ptr, out_len, &error_json(&err.to_string())) };
+            1
+        }
+    }
+}
+
+/// Rasterize the live session's pending display list into its owned RGBA
+/// buffer (PF04/PF05). Returns metadata JSON plus `rgbaPtr`/`rgbaLen`.
+///
+/// # Safety
+/// `out_ptr` and `out_len` must be writable and 4-byte aligned.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn lh_raster(out_ptr: *mut u32, out_len: *mut u32) -> i32 {
+    let mut guard = session().lock().unwrap_or_else(|err| err.into_inner());
+    let Some(opened) = guard.as_mut() else {
+        unsafe { write_out(out_ptr, out_len, &error_json("session disposed")) };
+        return 1;
+    };
+    opened.rasterize_pending();
+    match frame_response(opened) {
+        Ok(json) => {
+            unsafe { write_out(out_ptr, out_len, &json) };
+            0
+        }
+        Err(err) => {
+            unsafe { write_out(out_ptr, out_len, &error_json(&err.to_string())) };
+            1
+        }
+    }
+}
+
+/// Draw another part of the page, or the same one at another scale, from the live session: the input
+/// is a region `{ "x", "y", "width", "height", "scale"? }` as in [`lh_project`]. The document, its
+/// layout and the scene stay, so the response is only `{"ok":true,"width","height","rgbaPtr",
+/// "rgbaLen"}`. On an error the session keeps what it showed.
+///
+/// # Safety
+/// `in_ptr` must address `in_len` readable bytes. `out_ptr` and `out_len` must
+/// be writable and 4-byte aligned.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn lh_region(
+    in_ptr: *const u8,
+    in_len: u32,
+    out_ptr: *mut u32,
+    out_len: *mut u32,
+) -> i32 {
+    let request = if in_ptr.is_null() {
+        Err("empty request".to_string())
+    } else {
+        let bytes = unsafe { std::slice::from_raw_parts(in_ptr, in_len as usize) };
+        serde_json::from_slice::<RegionRequest>(bytes).map_err(|err| err.to_string())
+    };
+    let mut guard = session().lock().unwrap_or_else(|err| err.into_inner());
+    let shown = request.and_then(|request| {
+        let opened = guard.as_mut().ok_or("session disposed")?;
+        let region = request.region().map_err(|err| err.to_string())?;
+        opened.set_region(region).map_err(|err| err.to_string())?;
+        opened.rasterize_pending();
+        let (ptr, len) = rgba_ptr_len(opened);
+        Ok(serde_json::json!({
+            "ok": true,
+            "width": region.width,
+            "height": region.height,
+            "rgbaPtr": ptr,
+            "rgbaLen": len,
+        }))
+    });
+    let (status, json) = match shown {
+        Ok(json) => (0, json.to_string()),
+        Err(message) => (1, error_json(&message)),
+    };
+    unsafe { write_out(out_ptr, out_len, &json) };
+    status
+}
+
+#[derive(Deserialize)]
+struct PatchRequest {
+    #[serde(rename = "baseRevision")]
+    base_revision: u64,
+    revision: u64,
+    width: f32,
+    height: f32,
+    #[serde(default)]
+    profile: Option<String>,
+    /// `false` leaves the pixels to [`lh_raster`], as for [`lh_project`].
+    #[serde(default)]
+    raster: Option<bool>,
+    /// The frame of a gesture: layers that were only moved are shifted instead of laid out again,
+    /// and the answer then holds only their boxes (`movedOnly`).
+    #[serde(default)]
+    live: Option<bool>,
+    #[serde(default)]
+    changes: Vec<NodeChange>,
+}
+
+/// Incremental revision + field diff upload (PF06). Applies
+/// `{ "baseRevision", "revision", "width", "height", "profile"?, "raster"?, "live"?, "changes" }`
+/// to the retained document instead of re-sending the full document. A missing
+/// or mismatched base revision is rejected so the host falls back to a full
+/// sync; the live session keeps its last correct content on rejection.
+///
+/// # Safety
+/// `in_ptr` must address `in_len` readable bytes. `out_ptr` and `out_len` must
+/// be writable and 4-byte aligned.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn lh_patch(
+    in_ptr: *const u8,
+    in_len: u32,
+    out_ptr: *mut u32,
+    out_len: *mut u32,
+) -> i32 {
+    let parsed = unsafe { read_patch(in_ptr, in_len) };
+    let mut guard = session().lock().unwrap_or_else(|err| err.into_inner());
+    let Some(opened) = guard.as_mut() else {
+        unsafe { write_out(out_ptr, out_len, &error_json("session disposed")) };
+        return 1;
+    };
+    let result = parsed.and_then(|request| {
+        let profile = parse_profile(request.profile.as_deref())?;
+        let (base, revision) = (request.base_revision, request.revision);
+        let (width, height) = (request.width, request.height);
+        let changes = &request.changes;
+        let moved = (request.live == Some(true))
+            .then(|| opened.move_layers(base, revision, width, height, profile, changes))
+            .flatten();
+        if moved.is_none() {
+            opened.patch_layout(base, revision, width, height, profile, changes)?;
+        }
+        if request.raster != Some(false) {
+            opened.rasterize_pending();
+        }
+        Ok(moved)
+    });
+    let answer = |opened: &ProjectionSession, moved: Option<Vec<usize>>| match moved {
+        Some(moved) => {
+            let (ptr, len) = rgba_ptr_len(opened);
+            opened.moved_json(&moved, ptr, len)
+        }
+        None => frame_response(opened),
+    };
+    match result {
+        Ok(moved) => match answer(opened, moved) {
+            Ok(json) => {
+                unsafe { write_out(out_ptr, out_len, &json) };
+                0
+            }
+            Err(err) => {
+                unsafe { write_out(out_ptr, out_len, &error_json(&err.to_string())) };
+                1
+            }
+        },
+        Err(err) => {
+            unsafe { write_out(out_ptr, out_len, &error_json(&err.to_string())) };
+            1
+        }
+    }
+}
+
+/// Hit-test the live session. `x_bits` and `y_bits` are `f32` bit patterns.
+///
+/// # Safety
+/// `out_ptr` and `out_len` must be writable and 4-byte aligned.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn lh_hit(
+    x_bits: u32,
+    y_bits: u32,
+    out_ptr: *mut u32,
+    out_len: *mut u32,
+) -> i32 {
+    let guard = session().lock().unwrap_or_else(|err| err.into_inner());
+    let Some(opened) = guard.as_ref() else {
+        unsafe { write_out(out_ptr, out_len, &error_json("session disposed")) };
+        return 1;
+    };
+    match opened.hit_test(f32::from_bits(x_bits), f32::from_bits(y_bits)) {
+        Ok(id) => {
+            let json = serde_json::json!({
+                "ok": true,
+                "id": id.as_ref().map(lh_core::Id::as_str),
+            });
+            unsafe { write_out(out_ptr, out_len, &json.to_string()) };
+            0
+        }
+        Err(err) => {
+            unsafe { write_out(out_ptr, out_len, &error_json(&err.to_string())) };
+            1
+        }
+    }
+}
+
+#[derive(Deserialize)]
+struct BidiRequest {
+    text: String,
+    #[serde(default)]
+    direction: lh_text::TextDirection,
+}
+
+/// Resolve bidi embedding levels for caret movement (ED35). `in_ptr` holds JSON
+/// `{ "text", "direction": "auto"|"ltr"|"rtl" }`. Status `0` is
+/// `{"ok":true,"base_level","levels":[..]}` with one level per UTF-16 unit; status `1`
+/// is `{"ok":false,"error"}`. Needs no session.
+///
+/// # Safety
+/// `in_ptr` must address `in_len` readable bytes. `out_ptr` and `out_len` must be writable
+/// and 4-byte aligned.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn lh_bidi(
+    in_ptr: *const u8,
+    in_len: u32,
+    out_ptr: *mut u32,
+    out_len: *mut u32,
+) -> i32 {
+    let parsed = if in_ptr.is_null() {
+        Err("empty request".to_string())
+    } else {
+        let bytes = unsafe { std::slice::from_raw_parts(in_ptr, in_len as usize) };
+        serde_json::from_slice::<BidiRequest>(bytes).map_err(|err| err.to_string())
+    };
+    match parsed {
+        Ok(request) => {
+            let resolved = lh_text::bidi_levels(&request.text, request.direction);
+            let json = serde_json::json!({
+                "ok": true,
+                "base_level": resolved.base_level,
+                "levels": resolved.levels,
+            });
+            unsafe { write_out(out_ptr, out_len, &json.to_string()) };
+            0
+        }
+        Err(message) => {
+            unsafe { write_out(out_ptr, out_len, &error_json(&message)) };
+            1
+        }
+    }
+}
+
+/// List the bundled faces `text_composition.fallback_font_id` accepts (ED35). Status `0` is
+/// `{"ok":true,"fonts":[{"id","name"}]}`. Needs no session and no input.
+///
+/// # Safety
+/// `out_ptr` and `out_len` must be writable and 4-byte aligned.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn lh_fallback_fonts(out_ptr: *mut u32, out_len: *mut u32) -> i32 {
+    let fonts: Vec<Value> = lh_text::bundled_fallback_faces()
+        .into_iter()
+        .map(|(id, name)| serde_json::json!({ "id": id, "name": name }))
+        .collect();
+    let json = serde_json::json!({ "ok": true, "fonts": fonts });
+    unsafe { write_out(out_ptr, out_len, &json.to_string()) };
+    0
+}
+
+/// Where the bytes of a bundled face lie in the memory of the engine, so the text editor of the app can
+/// show the same letters as the canvas. Faces follow the chain of the primary face, 0 is the primary one,
+/// then come the heavier faces of Inter: medium, semibold, bold.
+/// The bytes belong to the module: copy them, never `lh_dealloc` them. Status `1` means no such face.
+///
+/// # Safety
+/// `out_ptr` and `out_len` must be writable and 4-byte aligned.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn lh_font_bytes(index: u32, out_ptr: *mut u32, out_len: *mut u32) -> i32 {
+    let faces = lh_text::bundled_faces();
+    let Some((_, bytes)) = faces.get(index as usize) else {
+        return 1;
+    };
+    unsafe {
+        *out_ptr = bytes.as_ptr() as usize as u32;
+        *out_len = bytes.len() as u32;
+    }
+    0
+}
+
+unsafe fn read_asset_id(id_ptr: *const u8, id_len: u32) -> Result<String, String> {
+    if id_ptr.is_null() || id_len == 0 {
+        return Err("asset id is empty".to_string());
+    }
+    let bytes = unsafe { std::slice::from_raw_parts(id_ptr, id_len as usize) };
+    std::str::from_utf8(bytes)
+        .map(str::to_string)
+        .map_err(|err| err.to_string())
+}
+
+unsafe fn finish_asset(
+    result: Result<(u32, u32), String>,
+    out_ptr: *mut u32,
+    out_len: *mut u32,
+) -> i32 {
+    match result {
+        Ok((width, height)) => {
+            let json = serde_json::json!({ "ok": true, "width": width, "height": height });
+            unsafe { write_out(out_ptr, out_len, &json.to_string()) };
+            0
+        }
+        Err(message) => {
+            unsafe { write_out(out_ptr, out_len, &error_json(&message)) };
+            1
+        }
+    }
+}
+
+/// Register an encoded image (PNG, JPEG, GIF or WebP) for image fills, keyed by `asset_ref`
+/// (D06). The bytes are decoded once here. Status `0` is `{"ok":true,"width","height"}`;
+/// status `1` is `{"ok":false,"error"}` and the asset is remembered as undecodable, so the
+/// canvas paints the error placeholder. Registered assets survive `lh_open`/`lh_project`.
+///
+/// # Safety
+/// `id_ptr`/`data_ptr` must address `id_len`/`data_len` readable bytes. `out_ptr` and `out_len`
+/// must be writable and 4-byte aligned.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn lh_asset_put(
+    id_ptr: *const u8,
+    id_len: u32,
+    data_ptr: *const u8,
+    data_len: u32,
+    out_ptr: *mut u32,
+    out_len: *mut u32,
+) -> i32 {
+    let result = unsafe { read_asset_id(id_ptr, id_len) }.and_then(|id| {
+        if data_ptr.is_null() || data_len == 0 {
+            return Err("asset bytes are empty".to_string());
+        }
+        let data = unsafe { std::slice::from_raw_parts(data_ptr, data_len as usize) };
+        lh_render::assets::register_encoded(&id, data)
+    });
+    unsafe { finish_asset(result, out_ptr, out_len) }
+}
+
+/// Register host-decoded straight-alpha RGBA (for example a rasterised SVG), `width * height * 4`
+/// bytes, keyed by `asset_ref`. Same status codes as [`lh_asset_put`].
+///
+/// # Safety
+/// Same as [`lh_asset_put`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn lh_asset_put_rgba(
+    id_ptr: *const u8,
+    id_len: u32,
+    width: u32,
+    height: u32,
+    data_ptr: *const u8,
+    data_len: u32,
+    out_ptr: *mut u32,
+    out_len: *mut u32,
+) -> i32 {
+    let result = unsafe { read_asset_id(id_ptr, id_len) }.and_then(|id| {
+        if data_ptr.is_null() || data_len == 0 {
+            return Err("asset pixels are empty".to_string());
+        }
+        let data = unsafe { std::slice::from_raw_parts(data_ptr, data_len as usize) };
+        lh_render::assets::register_rgba(&id, width, height, data.to_vec())
+    });
+    unsafe { finish_asset(result, out_ptr, out_len) }
+}
+
+/// Forget one registered asset. Fills that reference it paint the missing placeholder.
+///
+/// # Safety
+/// `id_ptr` must address `id_len` readable bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn lh_asset_remove(id_ptr: *const u8, id_len: u32) {
+    if let Ok(id) = unsafe { read_asset_id(id_ptr, id_len) } {
+        lh_render::assets::remove(&id);
+    }
+}
+
+/// Forget every registered asset.
+#[unsafe(no_mangle)]
+pub extern "C" fn lh_asset_clear() {
+    lh_render::assets::clear();
+}
+
+/// Drop the live session and its raster buffers.
+#[unsafe(no_mangle)]
+pub extern "C" fn lh_dispose() {
+    let mut guard = session().lock().unwrap_or_else(|err| err.into_inner());
+    if let Some(mut opened) = guard.take() {
+        opened.dispose();
+    }
+}
+
+unsafe fn read_open(in_ptr: *const u8, in_len: u32) -> Result<OpenArgs, crate::AdapterError> {
+    if in_ptr.is_null() {
+        return Err(crate::AdapterError::Document("empty request".to_string()));
+    }
+    let bytes = unsafe { std::slice::from_raw_parts(in_ptr, in_len as usize) };
+    let text =
+        std::str::from_utf8(bytes).map_err(|err| crate::AdapterError::Document(err.to_string()))?;
+    let request: OpenRequest =
+        serde_json::from_str(text).map_err(|err| crate::AdapterError::Document(err.to_string()))?;
+    let json = serde_json::to_string(&request.document)
+        .map_err(|err| crate::AdapterError::Document(err.to_string()))?;
+    let profile = match request.profile.as_deref() {
+        None | Some("rectangles") => ProjectionProfile::Rectangles,
+        Some("shapes") => ProjectionProfile::Shapes,
+        Some(other) => {
+            return Err(crate::AdapterError::Document(format!(
+                "unknown projection profile {other}"
+            )));
+        }
+    };
+    let region = request.region.map(|region| region.region()).transpose()?;
+    Ok((json, request.width, request.height, profile, region))
+}
+
+unsafe fn read_project<'a>(
+    in_ptr: *const u8,
+    in_len: u32,
+) -> Result<ProjectArgs<'a>, crate::AdapterError> {
+    if in_ptr.is_null() {
+        return Err(crate::AdapterError::Document("empty request".to_string()));
+    }
+    let bytes: &'a [u8] = unsafe { std::slice::from_raw_parts(in_ptr, in_len as usize) };
+    let text =
+        std::str::from_utf8(bytes).map_err(|err| crate::AdapterError::Document(err.to_string()))?;
+    let request: ProjectRequest<'a> =
+        serde_json::from_str(text).map_err(|err| crate::AdapterError::Document(err.to_string()))?;
+    let profile = parse_profile(request.profile.as_deref())?;
+    let region = request.region.map(|region| region.region()).transpose()?;
+    Ok(ProjectArgs {
+        json: request.document.get(),
+        width: request.width,
+        height: request.height,
+        profile,
+        raster: request.raster.unwrap_or(true),
+        reuse: request.reuse.unwrap_or(false),
+        full_effects: request.full_effects.unwrap_or(false),
+        region,
+    })
+}
+
+unsafe fn read_patch(in_ptr: *const u8, in_len: u32) -> Result<PatchRequest, crate::AdapterError> {
+    if in_ptr.is_null() {
+        return Err(crate::AdapterError::Document("empty request".to_string()));
+    }
+    let bytes = unsafe { std::slice::from_raw_parts(in_ptr, in_len as usize) };
+    let text =
+        std::str::from_utf8(bytes).map_err(|err| crate::AdapterError::Document(err.to_string()))?;
+    serde_json::from_str(text).map_err(|err| crate::AdapterError::Document(err.to_string()))
+}
+
+unsafe fn write_out(out_ptr: *mut u32, out_len: *mut u32, json: &str) {
+    let bytes = json.as_bytes();
+    let len = u32::try_from(bytes.len()).unwrap_or(0);
+    let ptr = unsafe { lh_alloc(len) };
+    if ptr.is_null() || len == 0 {
+        unsafe {
+            out_ptr.write_unaligned(0);
+            out_len.write_unaligned(0);
+        }
+        return;
+    }
+    unsafe {
+        std::ptr::copy_nonoverlapping(bytes.as_ptr(), ptr, len as usize);
+        out_ptr.write_unaligned(ptr as usize as u32);
+        out_len.write_unaligned(len);
+    }
+}
+
+fn error_json(message: &str) -> String {
+    serde_json::json!({ "ok": false, "error": message }).to_string()
+}

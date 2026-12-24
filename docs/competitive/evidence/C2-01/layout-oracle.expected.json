@@ -1,0 +1,160 @@
+{
+  "toleranceCssPx": 0.01,
+  "description": "Independently derived expected geometry and overflow for C2-01 responsive semantic layout oracle across 320, 390, 768, and 1440 px viewports (Row, Column, Wrap, Grid, nested min/max/gap/padding, Fixed/Fill/Hug).",
+  "widths": {
+    "320": {
+      "totalNodes": 24,
+      "overflowSummary": {
+        "horizontal": ["content-col"],
+        "vertical": [],
+        "both": [],
+        "total_overflow_count": 1
+      },
+      "nodes": {
+        "root": { "x": 0.0, "y": 0.0, "width": 320.0, "height": 516.0, "overflow": "None" },
+        "header-row": { "x": 0.0, "y": 0.0, "width": 320.0, "height": 56.0, "overflow": "None" },
+        "logo": { "x": 12.0, "y": 8.0, "width": 80.0, "height": 32.0, "overflow": "None" },
+        "nav-fill": { "x": 104.0, "y": 8.0, "width": 204.0, "height": 24.0, "overflow": "None" },
+        "nav-item": { "x": 260.0, "y": 8.0, "width": 48.0, "height": 24.0, "overflow": "None" },
+        "body-row": { "x": 0.0, "y": 72.0, "width": 320.0, "height": 112.0, "overflow": "None" },
+        "sidebar-col": { "x": 8.0, "y": 80.0, "width": 120.0, "height": 88.0, "overflow": "None" },
+        "side-a": { "x": 28.0, "y": 88.0, "width": 80.0, "height": 32.0, "overflow": "None" },
+        "side-b": { "x": 28.0, "y": 128.0, "width": 80.0, "height": 32.0, "overflow": "None" },
+        "content-col": { "x": 144.0, "y": 80.0, "width": 168.0, "height": 96.0, "overflow": "Horizontal" },
+        "card-1": { "x": 144.0, "y": 80.0, "width": 168.0, "height": 44.0, "overflow": "None" },
+        "overflow-probe": { "x": 144.0, "y": 132.0, "width": 260.0, "height": 44.0, "overflow": "None" },
+        "wrap-section": { "x": 0.0, "y": 200.0, "width": 320.0, "height": 162.0, "overflow": "None" },
+        "wrap-chip-1": { "x": 12.0, "y": 208.0, "width": 160.0, "height": 28.0, "overflow": "None" },
+        "wrap-chip-2": { "x": 12.0, "y": 246.0, "width": 160.0, "height": 32.0, "overflow": "None" },
+        "wrap-chip-3": { "x": 12.0, "y": 288.0, "width": 160.0, "height": 28.0, "overflow": "None" },
+        "wrap-chip-4": { "x": 12.0, "y": 326.0, "width": 296.0, "height": 28.0, "overflow": "None" },
+        "grid-section": { "x": 0.0, "y": 378.0, "width": 320.0, "height": 138.0, "overflow": "None" },
+        "grid-card-1": { "x": 8.0, "y": 388.0, "width": 144.0, "height": 70.0, "overflow": "None" },
+        "grid-card-1-tags": { "x": 16.0, "y": 396.0, "width": 128.0, "height": 54.0, "overflow": "None" },
+        "tag-a": { "x": 20.0, "y": 400.0, "width": 70.0, "height": 20.0, "overflow": "None" },
+        "tag-b": { "x": 20.0, "y": 426.0, "width": 70.0, "height": 20.0, "overflow": "None" },
+        "grid-card-2": { "x": 168.0, "y": 388.0, "width": 144.0, "height": 44.0, "overflow": "None" },
+        "grid-card-3": { "x": 8.0, "y": 470.0, "width": 144.0, "height": 36.0, "overflow": "None" }
+      }
+    },
+    "390": {
+      "totalNodes": 24,
+      "overflowSummary": {
+        "horizontal": ["content-col"],
+        "vertical": [],
+        "both": [],
+        "total_overflow_count": 1
+      },
+      "nodes": {
+        "root": { "x": 0.0, "y": 0.0, "width": 390.0, "height": 414.0, "overflow": "None" },
+        "header-row": { "x": 0.0, "y": 0.0, "width": 390.0, "height": 56.0, "overflow": "None" },
+        "logo": { "x": 12.0, "y": 8.0, "width": 80.0, "height": 32.0, "overflow": "None" },
+        "nav-fill": { "x": 104.0, "y": 8.0, "width": 274.0, "height": 24.0, "overflow": "None" },
+        "nav-item": { "x": 330.0, "y": 8.0, "width": 48.0, "height": 24.0, "overflow": "None" },
+        "body-row": { "x": 0.0, "y": 72.0, "width": 390.0, "height": 112.0, "overflow": "None" },
+        "sidebar-col": { "x": 8.0, "y": 80.0, "width": 120.0, "height": 88.0, "overflow": "None" },
+        "side-a": { "x": 28.0, "y": 88.0, "width": 80.0, "height": 32.0, "overflow": "None" },
+        "side-b": { "x": 28.0, "y": 128.0, "width": 80.0, "height": 32.0, "overflow": "None" },
+        "content-col": { "x": 144.0, "y": 80.0, "width": 238.0, "height": 96.0, "overflow": "Horizontal" },
+        "card-1": { "x": 144.0, "y": 80.0, "width": 238.0, "height": 44.0, "overflow": "None" },
+        "overflow-probe": { "x": 144.0, "y": 132.0, "width": 260.0, "height": 44.0, "overflow": "None" },
+        "wrap-section": { "x": 0.0, "y": 200.0, "width": 390.0, "height": 86.0, "overflow": "None" },
+        "wrap-chip-1": { "x": 12.0, "y": 208.0, "width": 160.0, "height": 28.0, "overflow": "None" },
+        "wrap-chip-2": { "x": 184.0, "y": 208.0, "width": 160.0, "height": 32.0, "overflow": "None" },
+        "wrap-chip-3": { "x": 12.0, "y": 250.0, "width": 160.0, "height": 28.0, "overflow": "None" },
+        "wrap-chip-4": { "x": 184.0, "y": 250.0, "width": 194.0, "height": 28.0, "overflow": "None" },
+        "grid-section": { "x": 0.0, "y": 302.0, "width": 390.0, "height": 112.0, "overflow": "None" },
+        "grid-card-1": { "x": 8.0, "y": 312.0, "width": 179.0, "height": 44.0, "overflow": "None" },
+        "grid-card-1-tags": { "x": 16.0, "y": 320.0, "width": 163.0, "height": 28.0, "overflow": "None" },
+        "tag-a": { "x": 20.0, "y": 324.0, "width": 70.0, "height": 20.0, "overflow": "None" },
+        "tag-b": { "x": 98.0, "y": 324.0, "width": 70.0, "height": 20.0, "overflow": "None" },
+        "grid-card-2": { "x": 203.0, "y": 312.0, "width": 179.0, "height": 44.0, "overflow": "None" },
+        "grid-card-3": { "x": 8.0, "y": 368.0, "width": 179.0, "height": 36.0, "overflow": "None" }
+      }
+    },
+    "768": {
+      "totalNodes": 24,
+      "overflowSummary": {
+        "horizontal": [],
+        "vertical": [],
+        "both": [],
+        "total_overflow_count": 0
+      },
+      "nodes": {
+        "root": { "x": 0.0, "y": 0.0, "width": 768.0, "height": 376.0, "overflow": "None" },
+        "header-row": { "x": 0.0, "y": 0.0, "width": 768.0, "height": 56.0, "overflow": "None" },
+        "logo": { "x": 12.0, "y": 8.0, "width": 80.0, "height": 32.0, "overflow": "None" },
+        "nav-fill": { "x": 156.0, "y": 8.0, "width": 600.0, "height": 24.0, "overflow": "None" },
+        "nav-item": { "x": 708.0, "y": 8.0, "width": 48.0, "height": 24.0, "overflow": "None" },
+        "body-row": { "x": 0.0, "y": 72.0, "width": 768.0, "height": 112.0, "overflow": "None" },
+        "sidebar-col": { "x": 8.0, "y": 80.0, "width": 120.0, "height": 88.0, "overflow": "None" },
+        "side-a": { "x": 28.0, "y": 88.0, "width": 80.0, "height": 32.0, "overflow": "None" },
+        "side-b": { "x": 28.0, "y": 128.0, "width": 80.0, "height": 32.0, "overflow": "None" },
+        "content-col": { "x": 144.0, "y": 80.0, "width": 616.0, "height": 96.0, "overflow": "None" },
+        "card-1": { "x": 144.0, "y": 80.0, "width": 616.0, "height": 44.0, "overflow": "None" },
+        "overflow-probe": { "x": 144.0, "y": 132.0, "width": 260.0, "height": 44.0, "overflow": "None" },
+        "wrap-section": { "x": 0.0, "y": 200.0, "width": 768.0, "height": 48.0, "overflow": "None" },
+        "wrap-chip-1": { "x": 12.0, "y": 208.0, "width": 160.0, "height": 28.0, "overflow": "None" },
+        "wrap-chip-2": { "x": 184.0, "y": 208.0, "width": 160.0, "height": 32.0, "overflow": "None" },
+        "wrap-chip-3": { "x": 356.0, "y": 208.0, "width": 160.0, "height": 28.0, "overflow": "None" },
+        "wrap-chip-4": { "x": 528.0, "y": 208.0, "width": 228.0, "height": 28.0, "overflow": "None" },
+        "grid-section": { "x": 0.0, "y": 264.0, "width": 768.0, "height": 112.0, "overflow": "None" },
+        "grid-card-1": { "x": 8.0, "y": 274.0, "width": 368.0, "height": 44.0, "overflow": "None" },
+        "grid-card-1-tags": { "x": 16.0, "y": 282.0, "width": 352.0, "height": 28.0, "overflow": "None" },
+        "tag-a": { "x": 20.0, "y": 286.0, "width": 70.0, "height": 20.0, "overflow": "None" },
+        "tag-b": { "x": 98.0, "y": 286.0, "width": 70.0, "height": 20.0, "overflow": "None" },
+        "grid-card-2": { "x": 392.0, "y": 274.0, "width": 250.0, "height": 44.0, "overflow": "None" },
+        "grid-card-3": { "x": 8.0, "y": 330.0, "width": 368.0, "height": 36.0, "overflow": "None" }
+      }
+    },
+    "1440": {
+      "totalNodes": 24,
+      "overflowSummary": {
+        "horizontal": [],
+        "vertical": [],
+        "both": [],
+        "total_overflow_count": 0
+      },
+      "nodes": {
+        "root": { "x": 0.0, "y": 0.0, "width": 1440.0, "height": 376.0, "overflow": "None" },
+        "header-row": { "x": 0.0, "y": 0.0, "width": 1440.0, "height": 56.0, "overflow": "None" },
+        "logo": { "x": 12.0, "y": 8.0, "width": 80.0, "height": 32.0, "overflow": "None" },
+        "nav-fill": { "x": 828.0, "y": 8.0, "width": 600.0, "height": 24.0, "overflow": "None" },
+        "nav-item": { "x": 1380.0, "y": 8.0, "width": 48.0, "height": 24.0, "overflow": "None" },
+        "body-row": { "x": 0.0, "y": 72.0, "width": 1440.0, "height": 112.0, "overflow": "None" },
+        "sidebar-col": { "x": 8.0, "y": 80.0, "width": 120.0, "height": 88.0, "overflow": "None" },
+        "side-a": { "x": 28.0, "y": 88.0, "width": 80.0, "height": 32.0, "overflow": "None" },
+        "side-b": { "x": 28.0, "y": 128.0, "width": 80.0, "height": 32.0, "overflow": "None" },
+        "content-col": { "x": 144.0, "y": 80.0, "width": 1288.0, "height": 96.0, "overflow": "None" },
+        "card-1": { "x": 144.0, "y": 80.0, "width": 1288.0, "height": 44.0, "overflow": "None" },
+        "overflow-probe": { "x": 144.0, "y": 132.0, "width": 260.0, "height": 44.0, "overflow": "None" },
+        "wrap-section": { "x": 0.0, "y": 200.0, "width": 1440.0, "height": 48.0, "overflow": "None" },
+        "wrap-chip-1": { "x": 12.0, "y": 208.0, "width": 160.0, "height": 28.0, "overflow": "None" },
+        "wrap-chip-2": { "x": 184.0, "y": 208.0, "width": 160.0, "height": 32.0, "overflow": "None" },
+        "wrap-chip-3": { "x": 356.0, "y": 208.0, "width": 160.0, "height": 28.0, "overflow": "None" },
+        "wrap-chip-4": { "x": 528.0, "y": 208.0, "width": 300.0, "height": 28.0, "overflow": "None" },
+        "grid-section": { "x": 0.0, "y": 264.0, "width": 1440.0, "height": 112.0, "overflow": "None" },
+        "grid-card-1": { "x": 8.0, "y": 274.0, "width": 704.0, "height": 44.0, "overflow": "None" },
+        "grid-card-1-tags": { "x": 16.0, "y": 282.0, "width": 688.0, "height": 28.0, "overflow": "None" },
+        "tag-a": { "x": 20.0, "y": 286.0, "width": 70.0, "height": 20.0, "overflow": "None" },
+        "tag-b": { "x": 98.0, "y": 286.0, "width": 70.0, "height": 20.0, "overflow": "None" },
+        "grid-card-2": { "x": 728.0, "y": 274.0, "width": 250.0, "height": 44.0, "overflow": "None" },
+        "grid-card-3": { "x": 8.0, "y": 330.0, "width": 704.0, "height": 36.0, "overflow": "None" }
+      }
+    }
+  },
+  "incrementalEdits": {
+    "sideAWidth64": {
+      "320": { "side-a": { "x": 36.0, "width": 64.0 } },
+      "390": { "side-a": { "x": 36.0, "width": 64.0 } },
+      "768": { "side-a": { "x": 36.0, "width": 64.0 } },
+      "1440": { "side-a": { "x": 36.0, "width": 64.0 } }
+    },
+    "tagAWidth100": {
+      "320": { "tag-a": { "width": 100.0 }, "grid-card-1-tags": { "height": 54.0 }, "grid-card-1": { "height": 70.0 }, "grid-card-3": { "y": 470.0 }, "root": { "height": 516.0 } },
+      "390": { "tag-a": { "width": 100.0 }, "tag-b": { "x": 20.0, "y": 350.0 }, "grid-card-1-tags": { "height": 54.0 }, "grid-card-1": { "height": 70.0 }, "grid-section": { "height": 138.0 }, "grid-card-3": { "y": 394.0 }, "root": { "height": 440.0 } },
+      "768": { "tag-a": { "width": 100.0 }, "tag-b": { "x": 128.0, "y": 286.0 }, "grid-card-1-tags": { "height": 28.0 }, "grid-card-1": { "height": 44.0 }, "grid-section": { "height": 112.0 }, "grid-card-3": { "y": 330.0 }, "root": { "height": 376.0 } },
+      "1440": { "tag-a": { "width": 100.0 }, "tag-b": { "x": 128.0, "y": 286.0 }, "grid-card-1-tags": { "height": 28.0 }, "grid-card-1": { "height": 44.0 }, "grid-section": { "height": 112.0 }, "grid-card-3": { "y": 330.0 }, "root": { "height": 376.0 } }
+    }
+  }
+}

@@ -1,0 +1,139 @@
+{
+  "toleranceCssPx": 0.01,
+  "phase": "typed",
+  "headerText": "Przedmioty, które zmieniają przestrzeń",
+  "descriptionText": "Codzienne przedmioty zmieniają przestrzeń, gdy forma odpowiada na sposób ich użycia.",
+  "fontId": "inter-regular-4.0",
+  "nodeOrder": [
+    "forma",
+    "header",
+    "description"
+  ],
+  "widths": {
+    "320": {
+      "headerLines": 3,
+      "descriptionLines": 3,
+      "headerBottom": 140.15625,
+      "nodes": {
+        "forma": {
+          "x": 0,
+          "y": 0,
+          "width": 320,
+          "height": 234.234375
+        },
+        "header": {
+          "x": 24,
+          "y": 24,
+          "width": 272,
+          "height": 116.15625
+        },
+        "description": {
+          "x": 24,
+          "y": 152.15625,
+          "width": 272,
+          "height": 58.078125
+        }
+      }
+    },
+    "390": {
+      "headerLines": 2,
+      "descriptionLines": 2,
+      "headerBottom": 101.4375,
+      "nodes": {
+        "forma": {
+          "x": 0,
+          "y": 0,
+          "width": 390,
+          "height": 176.15625
+        },
+        "header": {
+          "x": 24,
+          "y": 24,
+          "width": 342,
+          "height": 77.4375
+        },
+        "description": {
+          "x": 24,
+          "y": 113.4375,
+          "width": 342,
+          "height": 38.71875
+        }
+      }
+    },
+    "768": {
+      "headerLines": 1,
+      "descriptionLines": 1,
+      "headerBottom": 62.71875,
+      "nodes": {
+        "forma": {
+          "x": 0,
+          "y": 0,
+          "width": 768,
+          "height": 118.078125
+        },
+        "header": {
+          "x": 24,
+          "y": 24,
+          "width": 720,
+          "height": 38.71875
+        },
+        "description": {
+          "x": 24,
+          "y": 74.71875,
+          "width": 720,
+          "height": 19.359375
+        }
+      }
+    },
+    "1024": {
+      "headerLines": 1,
+      "descriptionLines": 1,
+      "headerBottom": 62.71875,
+      "nodes": {
+        "forma": {
+          "x": 0,
+          "y": 0,
+          "width": 1024,
+          "height": 118.078125
+        },
+        "header": {
+          "x": 24,
+          "y": 24,
+          "width": 976,
+          "height": 38.71875
+        },
+        "description": {
+          "x": 24,
+          "y": 74.71875,
+          "width": 976,
+          "height": 19.359375
+        }
+      }
+    },
+    "1440": {
+      "headerLines": 1,
+      "descriptionLines": 1,
+      "headerBottom": 62.71875,
+      "nodes": {
+        "forma": {
+          "x": 0,
+          "y": 0,
+          "width": 1440,
+          "height": 118.078125
+        },
+        "header": {
+          "x": 24,
+          "y": 24,
+          "width": 1392,
+          "height": 38.71875
+        },
+        "description": {
+          "x": 24,
+          "y": 74.71875,
+          "width": 1392,
+          "height": 19.359375
+        }
+      }
+    }
+  }
+}

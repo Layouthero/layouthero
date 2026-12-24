@@ -1,0 +1,16 @@
+[package]
+license = "AGPL-3.0-only"
+name = "lh-commands"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+lh-core = { path = "../core" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+uuid = { workspace = true, features = ["v4"] }
+
+[[bin]]
+name = "lh-commands"
+path = "src/main.rs"

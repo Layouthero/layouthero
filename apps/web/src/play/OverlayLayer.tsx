@@ -1,0 +1,134 @@
+// One overlay of the prototype preview: a rendered frame in a dialog above the current screen, drawn
+// to the same scale as that screen (and shrunk to fit when it is larger).
+import * as React from "react";
+import type { Document } from "@layouthero/core";
+import { useI18n } from "../i18n/index.ts";
+import type { FrameRaster, FrameRasterResult } from "./framePreview.ts";
+import { HotspotOverlay } from "./HotspotOverlay.tsx";
+import { hotspotsForFrame, type PlayHotspot } from "./hotspots.ts";
+import type { PlayOverlay, PlayVariants } from "./playNavigation.ts";
+import { useFrameRaster } from "./useFrameRaster.ts";
+import { useSharpPicture, type DrawExact } from "./useSharpPicture.ts";
+
+export interface OverlayLayerProps {
+  document: Document;
+  overlay: PlayOverlay;
+  /** Position in the stack, 0 = directly above the screen. */
+  depth: number;
+  frameName: string;
+  /** The screen below, once drawn: it gives the scale. */
+  base: FrameRaster | null;
+  /** Shown pixels per frame pixel of the screen below, and the visible window; null before the first layout. */
+  view: { scale: number; width: number; height: number } | null;
+  draw: (frameId: string) => Promise<FrameRasterResult>;
+  /** Draws the frame for the pixels it takes on the screen; null where only `draw` is known. */
+  drawSharp?: DrawExact | null;
+  /** Variant values of the session, for the hotspots. */
+  variants: PlayVariants;
+  /** Called after the overlay's image changed. */
+  onDrawn: () => void;
+  /** A modal overlay above this one makes it inert. */
+  inert: boolean;
+  top: boolean;
+  errorText: (error: string) => string;
+  onActivate: (hotspot: PlayHotspot, element: HTMLElement) => void;
+  onClose: () => void;
+}
+
+/** From this part of the screen in both directions an overlay leaves nothing of it to be seen. */
+const COVERS = 0.95;
+
+/** Width of the overlay in percent of the screen's width. */
+export function overlayWidthPercent(overlay: { width: number; height: number }, base: { width: number; height: number }): number {
+  const scale = Math.min(1, base.width / overlay.width, base.height / overlay.height);
+  return ((overlay.width * scale) / base.width) * 100;
+}
+
+/** Width of the overlay in shown px: to the scale of the screen, and never larger than the visible window. */
+export function overlayWidthPx(
+  overlay: { width: number; height: number },
+  base: { width: number; height: number },
+  view: { scale: number; width: number; height: number },
+): number {
+  const wide = (overlayWidthPercent(overlay, base) / 100) * base.width * view.scale;
+  return Math.min(wide, view.width, (view.height * overlay.width) / overlay.height);
+}
+
+export const OverlayLayer: React.FC<OverlayLayerProps> = (props) => {
+  const { document, overlay, depth, frameName, base, view, draw, drawSharp = null, variants, onDrawn, inert, top, errorText, onActivate, onClose } = props;
+  const { t } = useI18n();
+  const { result: shown, pending } = useFrameRaster(overlay.frameId, draw);
+  React.useLayoutEffect(onDrawn);
+  const raster = shown?.ok ? shown.raster : null;
+  const shownWidth = raster && base && view ? Math.floor(overlayWidthPx(raster, base, view)) : null;
+  const sharp = useSharpPicture(pending ? null : raster, shownWidth, drawSharp);
+  const style: React.CSSProperties | undefined = sharp
+    ? { width: `${sharp.width}px`, height: `${sharp.height}px` }
+    : raster
+    ? {
+        aspectRatio: `${raster.width} / ${raster.height}`,
+        width: shownWidth !== null ? `${shownWidth}px` : base ? `${overlayWidthPercent(raster, base)}%` : `min(100%, ${raster.width}px)`,
+      }
+    : undefined;
+  return (
+    <div className="lh-play-overlay-slot">
+      <div
+        className="lh-play-overlay-layer"
+        data-position={overlay.position}
+        data-modal={overlay.modal ? "true" : "false"}
+        data-testid="play-overlay-layer"
+        inert={inert}
+        onClick={(event) => {
+          // Only a modal layer receives clicks of its own (its backdrop).
+          if (top && overlay.close_on_outside_click && event.target === event.currentTarget) onClose();
+        }}
+      >
+        <div
+          className="lh-play-overlay"
+          role="dialog"
+          aria-modal={overlay.modal}
+          aria-label={t("play.overlay.aria", { frame: frameName })}
+          tabIndex={-1}
+          style={style}
+          data-overlay-depth={depth}
+          data-covers={(raster && base && raster.width >= base.width * COVERS && raster.height >= base.height * COVERS) || undefined}
+          data-testid="play-overlay"
+          data-frame-id={overlay.frameId}
+        >
+          {raster ? (
+            <div className="lh-play-frame-wrap" data-pending={pending || undefined}>
+              <img
+                className="lh-play-frame"
+                src={sharp?.src ?? raster.src}
+                alt={t("play.stageAria", { frame: frameName })}
+                data-testid="play-overlay-img"
+                data-frame-id={raster.frameId}
+                data-sharp={sharp ? "" : undefined}
+              />
+              <HotspotOverlay
+                frameId={overlay.frameId}
+                hotspots={hotspotsForFrame(document, overlay.frameId, raster.nodeRects ?? {}, variants)}
+                frameWidth={raster.width}
+                frameHeight={raster.height}
+                onActivate={onActivate}
+                canClose
+                testId="play-overlay-hotspots"
+              />
+            </div>
+          ) : shown && !shown.ok ? (
+            <p className="lh-brief-error" role="alert">
+              {t("play.renderFailed", { frame: frameName, message: errorText(shown.error) })}
+            </p>
+          ) : (
+            <p className="lh-hint" role="status" data-pending>
+              {t("play.rendering")}
+            </p>
+          )}
+          <button type="button" className="lh-play-overlay-close" onClick={onClose} data-testid="play-overlay-close">
+            {t("play.overlay.close")}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};

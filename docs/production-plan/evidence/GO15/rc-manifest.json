@@ -1,0 +1,138 @@
+{
+  "schema": "layouthero-rc-manifest/1",
+  "generatedAt": "2026-12-19T23:48:53.127Z",
+  "headCommit": "4eef942a1e596fb2f749f237fad00f6d6ba70531",
+  "sourceTreeSha256": "2df948d4224b1840531437a9dd744dc89bc0a8df6094f176b3d6559a077a92f6",
+  "dirtySource": false,
+  "tools": {
+    "node": "v22.23.5",
+    "pnpm": "9.15.0",
+    "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+    "os": "linux-x64"
+  },
+  "artifacts": [
+    {
+      "path": "apps/web/dist/assets/index-CAFnwA-q.css",
+      "sha256": "1c27f89eb44ed8415687b2c9d0f5d7e94fc23f41914285893a6d59901936e87a",
+      "bytes": 50772
+    },
+    {
+      "path": "apps/web/dist/assets/index-JhZtoqBK.js",
+      "sha256": "b4244e9ac3d85b61babbc4661a8b0ce99454eaf204a8bc7dc31c643351000a90",
+      "bytes": 1192630
+    },
+    {
+      "path": "apps/web/dist/index.html",
+      "sha256": "dc97a5827f5c83c2ce40eaf728e1da741154f8dd6b200148ad09959ee9ee18f5",
+      "bytes": 1305
+    },
+    {
+      "path": "apps/web/dist/lh_adapter.wasm",
+      "sha256": "90bc87c6c2f3982563da41876ed0e84fff3a5d2192b0615120ab3912782a23a3",
+      "bytes": 7540729
+    },
+    {
+      "path": "apps/web/dist/sw.js",
+      "sha256": "cc96c60f7915cc67f67cfdfa96619d10e85b55b58d13f1de35f4ddb4e60c57f6",
+      "bytes": 5410
+    }
+  ],
+  "artifactSetSha256": "4af7bc30b845d65ecbaf97c12e03a305c3aeb5bc82daa5f2a526752b3e11337a",
+  "sourceOffer": {
+    "sourceCommit": "4eef942a1e596fb2f749f237fad00f6d6ba70531",
+    "sourceTreeUrl": "https://github.com/whereapp/layouthero/tree/4eef942a1e596fb2f749f237fad00f6d6ba70531",
+    "sourceArchiveUrl": "https://github.com/whereapp/layouthero/archive/4eef942a1e596fb2f749f237fad00f6d6ba70531.tar.gz",
+    "buildScriptPath": "scripts/se02/source-build-drill.mjs",
+    "buildInstructionsPath": "README.md#development",
+    "licensePath": "LICENSE",
+    "noticesPath": "LICENSING.md",
+    "access": "public-free",
+    "publicationGate": "OPEN"
+  },
+  "checks": [
+    {
+      "id": "TESTS",
+      "title": "typecheck and test suites",
+      "command": "pnpm run typecheck && pnpm --filter @layouthero/platform exec vitest run && pnpm --filter <each package> run test (failed packages retried once alone)",
+      "exitCode": 0,
+      "ok": true,
+      "summary": "typecheck exit 0; platform vitest exit 0 (93 passed (93)); workspace packages with tests: 1; passed first run: 0; failed first run, passed alone on retry: web; failed after retry: none",
+      "durationMs": 243984
+    },
+    {
+      "id": "BUILD",
+      "title": "web build (tsc -b + vite build)",
+      "command": "pnpm --filter web run build",
+      "exitCode": 0,
+      "ok": true,
+      "summary": " | ✓ built in 1.05s",
+      "durationMs": 4047
+    },
+    {
+      "id": "SE12",
+      "title": "release secret scan",
+      "command": "node scripts/se12/scan-release.mjs",
+      "exitCode": 0,
+      "ok": true,
+      "summary": " |  |  Test Files  1 passed (1) |       Tests  1 passed (1) |    Start at  00:48:34 |    Duration  315ms (tests 52%, import 26%, transform 15%, worker 7%)",
+      "durationMs": 1747
+    },
+    {
+      "id": "SE01",
+      "title": "provenance register",
+      "command": "node scripts/se01/build-provenance.mts",
+      "exitCode": 0,
+      "ok": true,
+      "summary": "[se01] entries=495 shipping=151 approvedShipping=151 excluded=103 assets=270 | [se01] OK: docs/security/provenance-register.json + distribution-manifest.json",
+      "durationMs": 862
+    },
+    {
+      "id": "SE13",
+      "title": "supply chain verification",
+      "command": "PATH=$HOME/.cargo/bin:$PATH node scripts/se13/verify-supply-chain.mjs",
+      "exitCode": 0,
+      "ok": true,
+      "summary": "   Start at  00:48:48 |    Duration  1.55s (tests 97%, import 2%, transform 1%) (baseline was re-recorded for changed sources; rebuilt exit 0 and verified against it)",
+      "durationMs": 6167
+    },
+    {
+      "id": "SE02",
+      "title": "AGPL source offer for this revision",
+      "command": "createSourceOffer + evaluateSourcePublicationGate over git ls-files",
+      "exitCode": 0,
+      "ok": true,
+      "summary": "gate OPEN; 7 required files tracked; archive https://github.com/whereapp/layouthero/archive/4eef942a1e596fb2f749f237fad00f6d6ba70531.tar.gz",
+      "durationMs": 0
+    },
+    {
+      "id": "INSTALL-SMOKE",
+      "title": "clean-copy install and open trial project (harness)",
+      "command": "scripts/go15/rc-manifest.mts installSmoke (Playwright Chromium)",
+      "exitCode": 0,
+      "ok": true,
+      "summary": "hash-identical copy of 5 files served; trial project opened (Chromium 140.0.7339.16); 0 page errors",
+      "durationMs": 2969
+    }
+  ],
+  "limitations": [
+    "Test packages covered by this manifest: platform + web. The other workspace packages are not bound to this manifest (pass --full-tests to include all).",
+    "SE02 source archive URL is only a link: it resolves after the revision is pushed and published, which this run does not do. The clean-build drill (scripts/se02/source-build-drill.mjs) was not re-run here.",
+    "INSTALL-SMOKE is an automated harness on one browser. The independent tester acceptance required by GO15 has not happened: acceptance is null.",
+    "No earlier release exists, so there is no last safe release to point to (lastSafeRelease is null). Rollback therefore means withdrawing this candidate.",
+    "The SE12 release gate (signature, protected environment) stays BLOCKED without maintainer evidence; see docs/security/CI-PERMISSIONS.md."
+  ],
+  "rollback": {
+    "lastSafeRelease": null,
+    "instructions": [
+      "Stop distributing the candidate: remove its artifacts from every download location.",
+      "If an earlier release exists, restore its artifacts and re-run `node scripts/go15/rc-manifest.mts verify --manifest <that release's manifest>` against them before announcing.",
+      "Point the visible source link (SE02) at the earlier release commit, never at the withdrawn one.",
+      "Open an incident following docs/security/INCIDENT-RESPONSE-DRAFT.md when data or credentials are affected."
+    ]
+  },
+  "acceptance": null,
+  "rcGate": {
+    "gate": "OPEN",
+    "blockers": []
+  }
+}

@@ -1,0 +1,809 @@
+// HTML/CSS semantic export — M4-02.
+// Converts LayoutHero Document to semantic HTML + CSS with tokens, layout, and diagnostics.
+import {
+  effectiveArtworkTheme,
+  fileNamePart,
+  resolveNodeCorners,
+  resolveNodeLayout,
+  resolveNodePaint,
+  resolveNodeTypography,
+  resolveToken,
+  type Document,
+  type Node,
+  type Id,
+  type Page,
+  type Paint,
+} from "@layouthero/core";
+import type {
+  ExportOptions,
+  ExportResult,
+  ExportDiagnostic,
+  ExportContext,
+  ExportProvenance,
+} from "./types";
+import { isSupportedKind } from "./types";
+import { imageFillUrl, surfaceToCss } from "./surface";
+import { isNetworkNode, networkSvg } from "./networkSvg";
+import { expandInstances } from "./expandInstances";
+import {
+  absoluteItemCss,
+  anchoredItemCss,
+  containerCss,
+  flowItemCss,
+  isAnchoredChild,
+  isExportableLayout,
+  isFlowChild,
+} from "./layoutCss";
+import { editorDifferences } from "./editorDifferences";
+import { fontFaceCss } from "./fontFaces";
+import { textCharacters, textCss } from "./textCss";
+import { responsiveCss, type ResponsiveCss } from "./responsive";
+import { exportPages, pageClass, uniqueDiagnostics } from "./pages";
+
+const CSS_UNIT = "px";
+
+/** CSS declarations need kebab-case property names; React style objects keep camelCase. */
+function toCssProperty(key: string): string {
+  return key.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
+}
+
+function escapeCssIdent(value: string): string {
+  return value.replace(/[^a-zA-Z0-9_-]/g, "-");
+}
+
+function paintToCss(paint: Paint): string | null {
+  if (paint.kind !== "solid") return null;
+  const { r, g, b, a } = paint;
+  // Paint alpha is 0–255; anything below 255 is translucent.
+  if (a < 255) return `rgba(${r},${g},${b},${Number((a / 255).toFixed(4))})`;
+  return `rgb(${r},${g},${b})`;
+}
+
+/** node.surface as CSS plus its loss diagnostics, and the not-embedded warning for image fills. */
+function surfaceStyle(node: Node, rasters?: ExportOptions["rasterFills"]): { style: Record<string, string>; diagnostics: ExportDiagnostic[] } {
+  const result = surfaceToCss(node, rasters);
+  const diagnostics = [...result.diagnostics];
+  const style = { ...result.style };
+  if (node.kind === "ellipse") style.borderRadius = "50%";
+  for (const ref of new Set(result.assetRefs)) {
+    diagnostics.push({
+      ruleId: "ASSET_NOT_EMBEDDED",
+      severity: "warning",
+      nodeId: node.id,
+      message: `Asset ${ref} is referenced but not embedded in this export.`,
+      suggestion: "Use provenance entry to copy or link the asset in the target project.",
+    });
+  }
+  return { style, diagnostics };
+}
+
+/**
+ * Every CSS declaration of one node, in order (camelCase keys; HTML kebab-cases them, React keeps
+ * them). A child of an auto-layout frame flows in its parent (display/size from the engine's rules);
+ * roots and children of a `none` frame stay absolutely positioned. A visible child with a placement is
+ * absolutely positioned from its parent's box in any parent layout (left/right/top/bottom). Hidden nodes
+ * take no space.
+ */
+function nodeStyle(
+  authored: Node,
+  parent: Node | null,
+  document: Document,
+  diags: ExportDiagnostic[],
+  rasters?: ExportOptions["rasterFills"],
+): Array<[string, string]> {
+  // Token bindings and local overrides are resolved as the engine resolves them.
+  const theme = effectiveArtworkTheme(document);
+  const corners = resolveNodeCorners(document, authored, theme);
+  const node: Node = {
+    ...authored,
+    paint: resolveNodePaint(document, authored, theme),
+    layout: resolveNodeLayout(document, authored, theme),
+    ...(corners ? { surface: { ...authored.surface, corners } } : {}),
+  };
+  const style: Record<string, string> = { boxSizing: "border-box", margin: "0", padding: "0", border: "0" };
+  const anchored = isAnchoredChild(node, parent);
+  const flow = isFlowChild(node, parent);
+  const span = node.grid_span?.columns ?? 1;
+  if (flow && parent?.layout.kind === "grid" && span > parent.layout.columns) {
+    diags.push({
+      ruleId: "GRID_SPAN_CLAMPED",
+      severity: "warning",
+      nodeId: node.id,
+      message: `The layer spans ${span} columns; its grid has ${parent.layout.columns}, so it is exported with ${parent.layout.columns}.`,
+    });
+  }
+  Object.assign(
+    style,
+    anchored ? anchoredItemCss(node) : flow ? flowItemCss(node, parent!) : absoluteItemCss(node),
+    containerCss(node),
+  );
+
+  const color = paintToCss(node.paint);
+  if (node.kind === "text") {
+    Object.assign(style, textCss(node, resolveNodeTypography(document, authored, theme), color));
+  } else if (color && !isNetworkNode(node)) {
+    style.backgroundColor = color;
+  }
+  // A <button> has a grey background of its own.
+  if (node.semantic_role === "button" && !style.backgroundColor) style.backgroundColor = "transparent";
+  // A frame hides what its layers draw outside it. A path draws outside its own box, so it is not clipped.
+  if (node.kind === "frame" && node.children.length > 0 && !isNetworkNode(node)) style.overflow = "hidden";
+
+  const surface = surfaceStyle(node, rasters);
+  diags.push(...surface.diagnostics);
+  Object.assign(style, surface.style);
+
+  if (anchored) {
+    // left/right/top/bottom were set by the anchors; the containing block is the (positioned) parent.
+    style.position = "absolute";
+  } else if (flow) {
+    style.position = "relative";
+  } else {
+    style.position = "absolute";
+    style.left = `${node.geometry.x}${CSS_UNIT}`;
+    style.top = `${node.geometry.y}${CSS_UNIT}`;
+  }
+  // The document and the engine use degrees. An idle transform would cut off the blending of child layers.
+  if (node.geometry.rotation !== 0) style.transform = `rotate(${node.geometry.rotation}deg)`;
+  // A hidden layer is not drawn and takes no auto-layout space (the engine skips it in flow).
+  if (!node.visible) style.display = "none";
+  dropLimitsWithoutEffect(node, style);
+  // "No limit" of a frame of the page is said: it stands against the rule for small windows (`documentBoxCss`).
+  if (!parent && node.max[0] >= NO_LIMIT) style.maxWidth = "none";
+  return Object.entries(style);
+}
+
+/** The size the format writes for "no limit". */
+const NO_LIMIT = 100_000;
+
+/** Only what a person would write: no limit that limits nothing. An item of a flex or grid box needs its zero minimum. */
+function dropLimitsWithoutEffect(node: Node, style: Record<string, string>): void {
+  if (node.max[0] >= NO_LIMIT) delete style.maxWidth;
+  if (node.max[1] >= NO_LIMIT) delete style.maxHeight;
+  if (style.position !== "absolute") return;
+  if (node.min[0] === 0) delete style.minWidth;
+  if (node.min[1] === 0) delete style.minHeight;
+}
+
+function tokenVariableName(tokenId: Id): string {
+  return `--lh-token-${escapeCssIdent(tokenId.value)}`;
+}
+
+function collectTokens(document: Document, context: ExportContext): void {
+  for (const token of document.tokens) {
+    if (token.alias) continue;
+    context.tokenMap.set(token.id, tokenVariableName(token.id));
+  }
+}
+
+/** CSS value of a token as the engine resolves it: theme value first, then aliases. */
+export function resolveTokenValue(document: Document, tokenId: Id): string | null {
+  const resolved = resolveToken(document.tokens, tokenId, effectiveArtworkTheme(document));
+  if (resolved.ok) {
+    const { typed } = resolved.value;
+    if (typed.kind === "color") return paintToCss({ kind: "solid", ...typed.value });
+    if (typeof typed.value === "number") return `${typed.value}${CSS_UNIT}`;
+  }
+  const raw = document.tokens.find((t) => t.id.value === tokenId.value)?.value;
+  return typeof raw === "number" ? `${raw}${CSS_UNIT}` : typeof raw === "string" ? raw : null;
+}
+
+function nodeToHtmlClass(node: Node, shownByRange = false): string {
+  const parts: string[] = ["lh-node", `lh-kind-${escapeCssIdent(node.kind)}`, `lh-id-${escapeCssIdent(node.id.value)}`];
+  if (node.locked) parts.push("lh-locked");
+  if (!node.visible && !shownByRange) parts.push("lh-hidden");
+  return parts.join(" ");
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+}
+
+function semanticTag(node: Node): string {
+  switch (node.semantic_role) {
+    case "button":
+      return "button";
+    case "link":
+      return "a";
+    case "heading":
+      return "h2";
+    case "main":
+      return "main";
+    case "header":
+      return "header";
+    case "footer":
+      return "footer";
+    default:
+      if (node.kind === "text") return "p";
+      return "div";
+  }
+}
+
+function collectProvenance(document: Document): ExportProvenance[] {
+  const byAsset = new Map<string, string[]>();
+  for (const page of document.manifest.pages) {
+    for (const node of page.nodes) {
+      const refs = new Set<string>();
+      if (node.asset_ref) refs.add(node.asset_ref);
+      for (const fill of node.surface?.fills ?? []) {
+        if (fill.paint.kind === "image" && fill.paint.status !== "broken") refs.add(fill.paint.asset_ref);
+      }
+      for (const ref of refs) {
+        const list = byAsset.get(ref) ?? [];
+        list.push(node.id.value);
+        byAsset.set(ref, list);
+      }
+    }
+  }
+  return Array.from(byAsset.entries()).map(([assetRef, nodeIds]) => ({
+    assetRef,
+    nodeIds,
+    source: "document.asset_ref" as const,
+  }));
+}
+
+/** CSS class the HTML export gives a node. */
+export function cssClassName(node: Node): string {
+  return `lh-${escapeCssIdent(node.id.value)}`;
+}
+
+export interface NodeCssLine {
+  property: string;
+  value: string;
+  /** `token` when the value is a `var(--lh-token-…)` binding, `layer` for everything computed from the layer itself. */
+  source: "layer" | "token";
+  tokenId?: string;
+}
+
+/** Every declaration of the rule the HTML export writes for one node, in output order. */
+function nodeCssLines(
+  node: Node,
+  parent: Node | null,
+  document: Document,
+  context: ExportContext,
+  diags: ExportDiagnostic[],
+): NodeCssLine[] {
+  const lines: NodeCssLine[] = [];
+  for (const [k, v] of nodeStyle(node, parent, document, diags, context.options.rasterFills)) {
+    lines.push({ property: toCssProperty(k), value: v, source: "layer" });
+  }
+  if (node.token_bindings) {
+    const { gap, padding: padBinding } = node.token_bindings;
+    // A local colour wins over the binding, so the variable must not replace it.
+    const fill = node.overrides.paint === undefined ? node.token_bindings.fill : null;
+    if (fill) {
+      const val = resolveTokenValue(document, fill);
+      if (val && isNetworkNode(node)) {
+        diags.push({
+          ruleId: "SURFACE_NETWORK_TOKEN",
+          severity: "info",
+          nodeId: node.id,
+          message: `The fill of network ${node.id.value} is bound to token ${fill.value}; the export writes the color itself, not the token variable.`,
+        });
+      } else if (val) {
+        context.tokenMap.set(fill, tokenVariableName(fill));
+        lines.push({
+          property: node.kind === "text" ? "color" : "background-color",
+          value: `var(--lh-token-${escapeCssIdent(fill.value)})`,
+          source: "token",
+          tokenId: fill.value,
+        });
+      } else {
+        diags.push({
+          ruleId: "UNRESOLVED_TOKEN",
+          severity: "warning",
+          nodeId: node.id,
+          message: `Token binding fill references unresolved token ${fill.value}.`,
+        });
+      }
+    }
+    if (gap) {
+      context.tokenMap.set(gap, tokenVariableName(gap));
+      lines.push({ property: "gap", value: `var(--lh-token-${escapeCssIdent(gap.value)})`, source: "token", tokenId: gap.value });
+    }
+    if (padBinding) {
+      context.tokenMap.set(padBinding, tokenVariableName(padBinding));
+      lines.push({
+        property: "padding",
+        value: `var(--lh-token-${escapeCssIdent(padBinding.value)})`,
+        source: "token",
+        tokenId: padBinding.value,
+      });
+    }
+  }
+  return lines;
+}
+
+/** The drawing of a network node with its diagnostics, or null for every other node. */
+function networkDrawing(node: Node, context: ExportContext, diags: ExportDiagnostic[]): string | null {
+  if (!isNetworkNode(node)) return null;
+  const drawn = networkSvg(node, imageFillUrl, context.options.rasterFills);
+  diags.push(...drawn.diagnostics);
+  for (const ref of new Set(drawn.assetRefs)) {
+    diags.push({
+      ruleId: "ASSET_NOT_EMBEDDED",
+      severity: "warning",
+      nodeId: node.id,
+      message: `Asset ${ref} is referenced but not embedded in this export.`,
+      suggestion: "Use provenance entry to copy or link the asset in the target project.",
+    });
+  }
+  return drawn.inner;
+}
+
+/** Placement of the drawing: node-local px from the box corner, free to paint outside the box. */
+const NETWORK_SVG_STYLE = { position: "absolute", left: "0", top: "0", overflow: "visible", pointerEvents: "none" } as const;
+
+/** What neither exporter can write for a layer, whatever its style. */
+function reportUnsupported(node: Node, diags: ExportDiagnostic[]): void {
+  if (node.asset_ref) {
+    diags.push({
+      ruleId: "ASSET_NOT_EMBEDDED",
+      severity: "warning",
+      nodeId: node.id,
+      message: `Asset ${node.asset_ref} is referenced but not embedded in this export.`,
+      suggestion: "Use provenance entry to copy or link the asset in the target project.",
+    });
+  }
+
+  if (!isSupportedKind(node.kind)) {
+    diags.push({
+      ruleId: "UNSUPPORTED_NODE_KIND",
+      severity: "warning",
+      nodeId: node.id,
+      message: `Node kind "${node.kind}" is not supported for export. Rendered as generic div.`,
+      suggestion: "Use frame, group, rect, ellipse, text, image, or instance.",
+    });
+  }
+
+  if (!isExportableLayout(node.layout)) {
+    diags.push({
+      ruleId: "UNSUPPORTED_LAYOUT_KIND",
+      severity: "warning",
+      nodeId: node.id,
+      message: `Layout kind "${node.layout.kind}" is not supported for export. Rendered as block.`,
+      suggestion: "Use none, row, column, wrap, or grid layout with a column count.",
+    });
+  }
+}
+
+/** How the declarations of one node reach the page: classes for its element and rules for the style sheet. */
+export type NodeRuleWriter = (node: Node, lines: NodeCssLine[], diags: ExportDiagnostic[]) => { classes: string; css: string };
+
+/** What a browser gives an element of its own; one rule of the page takes it away, so the rules of the layers need not. */
+const RESET: ReadonlySet<string> = new Set(["box-sizing: border-box", "margin: 0", "padding: 0", "border: 0"]);
+const RESET_CSS = `.lh-document * { ${[...RESET].join("; ")}; }\n`;
+
+/** The rule of a node as text, without what the reset of the page says already. */
+function ruleText(selector: string, lines: readonly NodeCssLine[]): string {
+  const own = lines.map((line) => `${line.property}: ${line.value}`).filter((line) => !RESET.has(line));
+  return [`${selector} {`, ...own.map((line) => `  ${line};`), "}"].join("\n");
+}
+
+/** The HTML export: one rule per node. */
+const oneRulePerNode: NodeRuleWriter = (node, lines) => {
+  const className = cssClassName(node);
+  return { classes: className, css: ruleText(`.${className}`, lines) };
+};
+
+function exportNode(
+  node: Node,
+  document: Document,
+  context: ExportContext,
+  parent: Node | null = null,
+  shownByRange: ReadonlySet<string> = new Set(),
+  writeRule: NodeRuleWriter = oneRulePerNode,
+): { html: string; css: string; diagnostics: ExportDiagnostic[] } {
+  const diags: ExportDiagnostic[] = [];
+  const cssRules: string[] = [];
+
+  reportUnsupported(node, diags);
+
+  const rule = writeRule(node, nodeCssLines(node, parent, document, context, diags), diags);
+  if (rule.css) cssRules.push(rule.css);
+
+  let childrenHtml = "";
+  for (const childId of node.children) {
+    const child = document.manifest.pages.flatMap((p) => p.nodes).find((n) => n.id.value === childId.value);
+    if (child) {
+      const result = exportNode(child, document, context, node, shownByRange, writeRule);
+      childrenHtml += result.html;
+      for (const line of result.css.split("\n")) {
+        if (line.trim()) cssRules.push(line);
+      }
+      diags.push(...result.diagnostics);
+    }
+  }
+
+  let innerHtml = childrenHtml;
+  if (node.text && "characters" in node.text) {
+    innerHtml = `${escapeHtml(textCharacters(node.text))}${childrenHtml}`;
+  }
+
+  const drawing = networkDrawing(node, context, diags);
+  if (drawing !== null) {
+    const style = Object.entries(NETWORK_SVG_STYLE).map(([key, value]) => `${toCssProperty(key)}:${value}`).join(";");
+    const { width, height } = node.geometry;
+    innerHtml = `<svg width="${width}" height="${height}" aria-hidden="true" style="${style}">${drawing}</svg>${innerHtml}`;
+  }
+
+  const tag = semanticTag(node);
+  const roleAttrs =
+    tag === "button"
+      ? ' type="button"'
+      : node.semantic_role && ["button", "link"].includes(node.semantic_role) && !innerHtml.trim()
+        ? ` aria-label="${escapeHtml(node.name)}"`
+        : "";
+  const html = `<${tag}${roleAttrs} class="${nodeToHtmlClass(node, shownByRange.has(node.id.value))} ${escapeHtml(rule.classes)}">${innerHtml}</${tag}>`;
+
+  return { html, css: cssRules.join("\n"), diagnostics: diags };
+}
+
+function rootNodes(page: Page): Node[] {
+  return page.ordered_root_ids.flatMap((rootId) => page.nodes.find((n) => n.id.value === rootId.value) ?? []);
+}
+
+function collectAllRootNodes(document: Document): Node[] {
+  return document.manifest.pages.flatMap(rootNodes);
+}
+
+/** Media rules of the HTML export: the same declarations as the base rules, per width range. */
+function htmlResponsiveCss(document: Document, context: ExportContext): ResponsiveCss {
+  return responsiveCss(
+    document,
+    (node, parent, diags) =>
+      new Map(nodeCssLines(node, parent, document, context, diags).map((line) => [line.property, line.value])),
+    (node) => `.${cssClassName(node)}`,
+    false,
+  );
+}
+
+/** React styles are inline, so its media rules target the node class with `!important`. */
+function reactResponsiveCss(document: Document, context: ExportContext): ResponsiveCss {
+  return responsiveCss(
+    document,
+    (node, parent, diags) =>
+      new Map(
+        nodeStyle(node, parent, document, diags, context.options.rasterFills).map(([key, value]) => [toCssProperty(key), value]),
+      ),
+    (node) => `.lh-id-${escapeCssIdent(node.id.value)}`,
+    true,
+  );
+}
+
+/** `:root` token variables plus the document box and responsive rules; call after the node walk filled `tokenMap`. */
+function buildBaseCss(document: Document, context: ExportContext): string {
+  return tokenVariablesCss(document, context) + documentBoxCss(document);
+}
+
+function tokenVariablesCss(document: Document, context: ExportContext): string {
+  let variables = "";
+  const written = new Set<string>();
+  for (const [tid] of context.tokenMap) {
+    if (written.has(tid.value)) continue;
+    written.add(tid.value);
+    const token = document.tokens.find((t) => t.id.value === tid.value);
+    if (token) {
+      const val = resolveTokenValue(document, tid);
+      if (val) variables += `  ${tokenVariableName(tid)}: ${val};\n`;
+    }
+  }
+  return variables ? `:root {\n${variables}}\n` : "";
+}
+
+/**
+ * How large an exported page is. Roots are absolutely positioned, so the document box would collapse to 0 height.
+ * It spans the visible roots' extent from the origin (hidden roots take no space).
+ */
+export function exportedPageSize(page: Page): { width: number; height: number } {
+  const roots = rootNodes(page).filter((root) => root.visible);
+  return {
+    width: Math.ceil(Math.max(0, ...roots.map((root) => root.geometry.x + root.geometry.width))),
+    height: Math.ceil(Math.max(0, ...roots.map((root) => root.geometry.y + root.geometry.height))),
+  };
+}
+
+function documentBoxCss(document: Document): string {
+  const sizes = document.manifest.pages.map((page) => {
+    const { width, height } = exportedPageSize(page);
+    return `width: ${width}${CSS_UNIT}; height: ${height}${CSS_UNIT};`;
+  });
+  const single = pageClass(document, 0) === null;
+  return [
+    // The page starts at the window's corner, not 8px inside it (the browser's default body margin).
+    // macOS draws letters heavier than the editor does unless it is told not to.
+    "body { margin: 0; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }",
+    `.lh-document { position: relative; ${single ? `${sizes[0] ?? ""} ` : ""}max-width: 100%; }`,
+    ...(single ? [] : sizes.map((size, index) => `.${pageClass(document, index)} { ${size} }`)),
+    ".lh-hidden { display: none !important; }",
+    "@media (max-width: 768px) {",
+    "  .lh-document > * { max-width: 100%; }",
+    "  .lh-document img { max-width: 100%; height: auto; }",
+    "}",
+    "",
+  ].join("\n");
+}
+
+export interface HtmlParts {
+  /** The document with its instances expanded. */
+  document: Document;
+  /** The `<body>` content of each page, in document order. */
+  bodies: string[];
+  /** Rules that load the font files the export brings. */
+  fontCss: string;
+  /** `:root` variables of the tokens. */
+  tokenCss: string;
+  /** The page's box and helper classes. */
+  boxCss: string;
+  /** Rules of the nodes, as the writer made them. */
+  nodeCss: string;
+  /** Media rules of the width ranges; they come after the rules of the nodes. */
+  responsiveCss: string;
+  diagnostics: ExportDiagnostic[];
+  provenance: ExportProvenance[];
+}
+
+/** The pages of every HTML-based export; they differ only in how a node's declarations are written. */
+export function htmlParts(source: Document, options: ExportOptions, writeRule: NodeRuleWriter = oneRulePerNode): HtmlParts {
+  const expanded = expandInstances(source);
+  const { document } = expanded;
+  const context: ExportContext = {
+    document,
+    options,
+    tokenMap: new Map(),
+    componentMap: new Map(),
+    diagnostics: [...expanded.diagnostics, ...editorDifferences(expanded, options.fonts)],
+  };
+
+  collectTokens(document, context);
+
+  const responsive = htmlResponsiveCss(document, context);
+  context.diagnostics.push(...responsive.diagnostics);
+
+  let nodeCss = "";
+  const bodies = document.manifest.pages.map((page, index) => {
+    const parts: string[] = [];
+    for (const root of rootNodes(page)) {
+      const result = exportNode(root, document, context, null, responsive.shownByRange, writeRule);
+      parts.push(result.html);
+      if (result.css) nodeCss += result.css + "\n";
+      context.diagnostics.push(...result.diagnostics);
+    }
+    const classes = ["lh-document", pageClass(document, index)].filter(Boolean).join(" ");
+    return [`<div class="${classes}" id="${escapeHtml(document.manifest.document_id.value)}">`, ...parts, "</div>"].join("\n");
+  });
+
+  return {
+    document,
+    bodies,
+    fontCss: fontFaceCss(expanded, options),
+    tokenCss: tokenVariablesCss(document, context),
+    // Tailwind has a reset of its own, and its classes say the same for each element.
+    boxCss: (options.format === "tailwind" ? "" : RESET_CSS) + documentBoxCss(document),
+    nodeCss,
+    responsiveCss: responsive.css,
+    diagnostics: context.diagnostics,
+    provenance: collectProvenance(document),
+  };
+}
+
+/** A complete page. `head` is what brings the styles. */
+export function htmlPage({ title, lang }: { title: string; lang: string }, head: string[], body: string): string {
+  return [
+    "<!DOCTYPE html>",
+    `<html lang="${lang}">`,
+    "<head>",
+    "<meta charset=\"UTF-8\">",
+    `<meta name="viewport" content="width=device-width, initial-scale=1.0">`,
+    `<title>${escapeHtml(title)}</title>`,
+    ...head,
+    "</head>",
+    "<body>",
+    body,
+    "</body>",
+    "</html>",
+  ].join("\n");
+}
+
+/** One HTML file and one CSS file per page, first page first. */
+export function exportHtml(source: Document, options: ExportOptions): ExportResult {
+  const pages = exportPages(source);
+  const files: ExportResult["files"] = [];
+  const found: ExportDiagnostic[] = [];
+  for (const page of pages) {
+    const { bodies, fontCss, tokenCss, boxCss, nodeCss, responsiveCss, diagnostics } = htmlParts(page.document, options);
+    const css = fontCss + tokenCss + boxCss + nodeCss + responsiveCss;
+    const name = pages.length === 1 ? `document-${fileNamePart(source.manifest.document_id.value)}` : page.slug;
+    // Document text (a font or token name) must not end the style element; in CSS "\/" means "/".
+    files.push({ path: `${name}.html`, content: htmlPage(page, ["<style>", css.replaceAll("</", "<\\/"), "</style>"], bodies[0] ?? "") }, { path: `${name}.css`, content: css });
+    found.push(...diagnostics);
+  }
+  const diagnostics = uniqueDiagnostics(found);
+
+  return {
+    format: "html",
+    revision: source.manifest.revision,
+    documentId: source.manifest.document_id,
+    files,
+    diagnostics,
+    provenance: collectProvenance(expandInstances(source).document),
+    supported: !diagnostics.some((d) => d.severity === "error"),
+    generatedAt: new Date().toISOString(),
+  };
+}
+
+function exportReactNode(
+  node: Node,
+  document: Document,
+  context: ExportContext,
+  parent: Node | null = null,
+): { component: string; diagnostics: ExportDiagnostic[] } {
+  const diags: ExportDiagnostic[] = [];
+  reportUnsupported(node, diags);
+  const className = `LH${escapeCssIdent(node.id.value).replaceAll("-", "_")}`;
+  const styleProps: string[] = [];
+
+  for (const [k, v] of nodeStyle(node, parent, document, diags, context.options.rasterFills)) {
+    styleProps.push(`${k}: ${JSON.stringify(v)}`);
+  }
+
+  const styleObj = `{${styleProps.join(",")}}`;
+
+  let childrenJsx = "";
+  let childComponents = "";
+  for (const childId of node.children) {
+    const child = document.manifest.pages.flatMap((p) => p.nodes).find((n) => n.id.value === childId.value);
+    if (child) {
+      const result = exportReactNode(child, document, context, node);
+      const childClassName = `LH${escapeCssIdent(child.id.value).replaceAll("-", "_")}`;
+      childrenJsx += `React.createElement(${childClassName}, null), `;
+      childComponents += result.component + "\n\n";
+      diags.push(...result.diagnostics);
+    }
+  }
+
+  const drawing = networkDrawing(node, context, diags);
+  if (drawing !== null) {
+    const { width, height } = node.geometry;
+    childrenJsx = `React.createElement("svg", { width: ${width}, height: ${height}, "aria-hidden": true, style: ${JSON.stringify(NETWORK_SVG_STYLE)}, dangerouslySetInnerHTML: { __html: ${JSON.stringify(drawing)} } }), ${childrenJsx}`;
+  }
+
+  const tag = semanticTag(node);
+  const attrs = [
+    `className: "lh-node lh-kind-${escapeCssIdent(node.kind)} lh-id-${escapeCssIdent(node.id.value)}"`,
+    `style: ${styleObj}`,
+    ...(tag === "button" ? ['type: "button"'] : []),
+    ...(node.semantic_role && ["button", "link"].includes(node.semantic_role) && !node.text
+      ? [`"aria-label": ${JSON.stringify(node.name)}`]
+      : []),
+  ].join(", ");
+  if (node.text && "characters" in node.text) childrenJsx = `${JSON.stringify(textCharacters(node.text))}, ${childrenJsx}`;
+  const content = childrenJsx ? `React.createElement(React.Fragment, null, ${childrenJsx.replace(/,\s*$/, "")})` : "null";
+  const component = `${childComponents}export const ${className} = () => React.createElement("${tag}", { ${attrs} }, ${content});`;
+
+  return { component, diagnostics: diags };
+}
+
+export function exportReact(source: Document, options: ExportOptions): ExportResult {
+  const expanded = expandInstances(source);
+  const { document } = expanded;
+  const instanceDiagnostics = [...expanded.diagnostics, ...editorDifferences(expanded, options.fonts)];
+  const context: ExportContext = {
+    document,
+    options,
+    tokenMap: new Map(),
+    componentMap: new Map(),
+    diagnostics: [],
+  };
+
+  collectTokens(document, context);
+
+  let componentCode = "";
+  let diagnostics: ExportDiagnostic[] = [...instanceDiagnostics];
+
+  for (const root of collectAllRootNodes(document)) {
+    const result = exportReactNode(root, document, context);
+    componentCode += result.component + "\n\n";
+    diagnostics.push(...result.diagnostics);
+  }
+
+  const tokenContextCode = "import { createContext, useContext } from 'react';\n\nexport const TokenContext = createContext({});\n\n";
+
+  const tsxContent = `import React from 'react';\n${tokenContextCode}${componentCode}`;
+
+  const responsive = reactResponsiveCss(document, context);
+  diagnostics.push(...responsive.diagnostics);
+  // Not `Document-….css`: beside the `document-….css` of the HTML page it would be the same file on a Mac or on Windows.
+  const stylesheet = `Document-${fileNamePart(document.manifest.document_id.value)}.react.css`;
+  const css = fontFaceCss(expanded, options) + responsive.css;
+
+  const hasErrors = diagnostics.some((d) => d.severity === "error");
+
+  return {
+    format: "react",
+    revision: document.manifest.revision,
+    documentId: document.manifest.document_id,
+    files: [
+      {
+        path: `Document-${fileNamePart(document.manifest.document_id.value)}.tsx`,
+        content: css ? `import "./${stylesheet}";\n${tsxContent}` : tsxContent,
+      },
+      ...(css ? [{ path: stylesheet, content: css }] : []),
+    ],
+    diagnostics,
+    provenance: collectProvenance(document),
+    supported: !hasErrors,
+    generatedAt: new Date().toISOString(),
+  };
+}
+
+export interface NodeCssExport {
+  nodeId: string;
+  /** Class selector of the rule in the exported stylesheet. */
+  selector: string;
+  declarations: NodeCssLine[];
+  /** The rule exactly as the exported stylesheet contains it. */
+  css: string;
+  diagnostics: ExportDiagnostic[];
+}
+
+/**
+ * The CSS rule the HTML export writes for each node, from the same code path as `exportHtml`
+ * (no second approximation). Keyed by node id; a node with an unsupported kind still gets its rule.
+ */
+export function exportNodeCss(source: Document, options: ExportOptions): Map<string, NodeCssExport> {
+  const { document } = expandInstances(source);
+  // Keyed by the layers of the source document; expanded template layers have no entry of their own.
+  const sourceIds = new Set(source.manifest.pages.flatMap((p) => p.nodes.map((n) => n.id.value)));
+  const context: ExportContext = { document, options, tokenMap: new Map(), componentMap: new Map(), diagnostics: [] };
+  collectTokens(document, context);
+  const parentOf = new Map<string, Node>();
+  const byId = new Map<string, Node>();
+  for (const page of document.manifest.pages) {
+    for (const node of page.nodes) {
+      byId.set(node.id.value, node);
+      for (const child of node.children) parentOf.set(child.value, node);
+    }
+  }
+  const out = new Map<string, NodeCssExport>();
+  for (const node of byId.values()) {
+    if (!sourceIds.has(node.id.value)) continue;
+    const diagnostics: ExportDiagnostic[] = [];
+    const declarations = nodeCssLines(node, parentOf.get(node.id.value) ?? null, document, context, diagnostics);
+    const selector = `.${cssClassName(node)}`;
+    out.set(node.id.value, {
+      nodeId: node.id.value,
+      selector,
+      declarations,
+      css: ruleText(selector, declarations),
+      diagnostics,
+    });
+  }
+  return out;
+}
+
+/** Reset, token variables and document box of the HTML export, for a React project's stylesheet. */
+export function exportBaseCss(source: Document, options: ExportOptions): string {
+  const { document } = expandInstances(source);
+  const context: ExportContext = { document, options, tokenMap: new Map(), componentMap: new Map(), diagnostics: [] };
+  collectTokens(document, context);
+  for (const root of collectAllRootNodes(document)) exportNode(root, document, context);
+  return fontFaceCss({ document }, options) + buildBaseCss(document, context);
+}
+
+/** Per-width media rules for a React project's stylesheet; empty without exported overrides. */
+export function exportReactResponsiveCss(source: Document, options: ExportOptions): string {
+  const { document } = expandInstances(source);
+  const context: ExportContext = { document, options, tokenMap: new Map(), componentMap: new Map(), diagnostics: [] };
+  return reactResponsiveCss(document, context).css;
+}
+
+/** Names the React export gives the root components, in document order. Roots keep their ids through instance expansion. */
+export function reactRootComponentNames(document: Document): string[] {
+  return collectAllRootNodes(document).map((root) => `LH${escapeCssIdent(root.id.value).replaceAll("-", "_")}`);
+}

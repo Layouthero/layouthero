@@ -1,0 +1,89 @@
+import { CommandError } from "@layouthero/core";
+import type { CommandResult } from "@layouthero/core";
+import { translateNow } from "./index.ts";
+import type { MessageKey } from "./index.ts";
+
+/**
+ * Polish user message for a document command error code (UI layer only: the command service, its
+ * error codes and its developer messages are unchanged). The English developer text of a core
+ * error is never shown as a notice; unknown codes get one generic Polish sentence.
+ */
+const COMMAND_ERROR_KEYS: Record<string, MessageKey> = {
+  REVISION_CONFLICT: "cmdErr.REVISION_CONFLICT",
+  VALIDATION: "cmdErr.VALIDATION",
+  NODE_NOT_FOUND: "cmdErr.NODE_NOT_FOUND",
+  TOKEN_NOT_FOUND: "cmdErr.TOKEN_NOT_FOUND",
+  COMPONENT_NOT_FOUND: "cmdErr.COMPONENT_NOT_FOUND",
+  MISSING_SOURCE: "cmdErr.MISSING_SOURCE",
+  INVALID_VARIANT: "cmdErr.INVALID_VARIANT",
+  INVALID_OVERRIDE: "cmdErr.INVALID_OVERRIDE",
+  IDEMPOTENCY_MISMATCH: "cmdErr.IDEMPOTENCY_MISMATCH",
+  NOTHING_TO_UNDO: "messages.conflict.nothingUndo",
+  NOTHING_TO_REDO: "messages.conflict.nothingRedo",
+  FORBIDDEN: "messages.conflict.forbidden",
+  LOCKED: "cmdErr.LOCKED",
+  SLOT_VIOLATION: "cmdErr.SLOT_VIOLATION",
+  INVALID_SWAP: "cmdErr.INVALID_SWAP",
+};
+
+export function commandErrorText(error: { code?: string; details?: unknown }): string {
+  const details = (error.details ?? {}) as {
+    path?: unknown;
+    tokenName?: unknown;
+    expectedKind?: unknown;
+    actualKind?: unknown;
+  };
+  // Token errors name what is wrong: the alias chain, or the field and the token that does not fit it.
+  if (Array.isArray(details.path)) {
+    return translateNow("cmdErr.tokenCycle", { path: details.path.join(" → ") });
+  }
+  if (typeof details.expectedKind === "string") {
+    return translateNow("cmdErr.tokenKind", {
+      token: String(details.tokenName),
+      actual: tokenKind(details.actualKind),
+      expected: tokenKind(details.expectedKind),
+    });
+  }
+  return translateNow(COMMAND_ERROR_KEYS[error.code ?? ""] ?? "cmdErr.unknown");
+}
+
+/** Kind of a token in words; what is not a kind of today stays as it is. */
+function tokenKind(kind: unknown): string {
+  return kind === "color" || kind === "typography" || kind === "spacing" || kind === "radius" ? translateNow(`library.kind.${kind}`) : String(kind);
+}
+
+/** Generic Polish sentence for a thrown value or an error without a known code (the raw text is for a disclosure only). */
+export function unexpectedErrorText(): string {
+  return translateNow("projects.err.wystapilNieoczekiwanyBlad");
+}
+
+/**
+ * Command results as the UI receives them: the same `ok`/`code`/`details`, with the message in Polish.
+ * The developer message is kept in `details.developerMessage` for a technical disclosure.
+ */
+export function localizeCommandResult<T>(result: CommandResult<T>): CommandResult<T> {
+  if (result.ok) return result;
+  const { code, message, details } = result.error;
+  const localized = new CommandError(code, commandErrorText({ code, details }), {
+    developerMessage: message,
+    ...(details && typeof details === "object" ? (details as object) : {}),
+  });
+  return { ok: false, error: localized };
+}
+
+const PROPOSAL_ERROR_KEYS: Record<string, MessageKey> = {
+  EMPTY_OPERATIONS: "propErr.EMPTY_OPERATIONS",
+  OPERATIONS_EXCEED_LIMIT: "propErr.OPERATIONS_EXCEED_LIMIT",
+  INVALID_OPERATION: "propErr.INVALID_OPERATION",
+  PROPOSAL_NOT_FOUND: "propErr.PROPOSAL_NOT_FOUND",
+  PROPOSAL_ALREADY_APPLIED: "propErr.PROPOSAL_ALREADY_APPLIED",
+  PROPOSAL_NOT_DRAFT: "propErr.PROPOSAL_NOT_DRAFT",
+  PROPOSAL_NOT_APPLIED: "propErr.PROPOSAL_NOT_APPLIED",
+  STALE_CONFLICT: "propErr.STALE_CONFLICT",
+};
+
+/** Polish text for a proposal-engine error code; document command codes fall through to `commandErrorText`. */
+export function proposalErrorText(error: { code?: string }): string {
+  const key = PROPOSAL_ERROR_KEYS[error.code ?? ""];
+  return key ? translateNow(key) : commandErrorText(error);
+}

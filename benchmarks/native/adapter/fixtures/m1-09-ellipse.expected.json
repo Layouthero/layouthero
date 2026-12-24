@@ -1,0 +1,40 @@
+{
+  "geometryToleranceCssPx": 0.5,
+  "visualCriterion": "Decoded sRGB straight RGBA8 from the same Rust rasterizer must match exactly across native and wasm hosts: maximum per-channel absolute difference is 0. Surface is 160 by 120 CSS px at devicePixelRatio 1. A pixel is mixed by the share of its area that lies inside the ellipse inscribed in the laid-out box (P1-B-01): the topmost pixel of the disk at 60,30 is 1 - 1/120 covered, because the circle of radius 20 falls by x^2/40 beside its top. The M1-04 rectangle fixture is unchanged.",
+  "width": 160,
+  "height": 120,
+  "revision": 9,
+  "nodes": [
+    { "id": "canvas", "kind": "frame", "x": 0, "y": 0, "width": 160, "height": 120, "painted": true },
+    { "id": "card", "kind": "rect", "x": 10, "y": 10, "width": 20, "height": 16, "painted": true },
+    { "id": "disk", "kind": "ellipse", "x": 40, "y": 30, "width": 40, "height": 40, "painted": true },
+    { "id": "pill", "kind": "ellipse", "x": 10, "y": 90, "width": 80, "height": 20, "painted": true },
+    { "id": "turned", "kind": "ellipse", "x": 120, "y": 10, "width": 20, "height": 10, "painted": true },
+    { "id": "ghost", "kind": "ellipse", "x": 140, "y": 40, "width": 8, "height": 8, "painted": false }
+  ],
+  "diagnostics": [
+    { "code": "NOT_PAINTED_HIDDEN", "nodeId": "ghost" }
+  ],
+  "hit": [
+    { "x": 20, "y": 18, "id": "card" },
+    { "x": 60, "y": 50, "id": "disk" },
+    { "x": 40, "y": 30, "id": "canvas" },
+    { "x": 41, "y": 31, "id": "canvas" },
+    { "x": 60, "y": 30, "id": "disk" },
+    { "x": 10, "y": 90, "id": "canvas" },
+    { "x": 50, "y": 100, "id": "pill" },
+    { "x": 130, "y": 15, "id": "turned" },
+    { "x": 144, "y": 44, "id": "canvas" },
+    { "x": 200, "y": 200, "id": null }
+  ],
+  "samples": [
+    { "x": 20, "y": 18, "rgba": [220, 40, 40, 255] },
+    { "x": 60, "y": 50, "rgba": [20, 80, 160, 255] },
+    { "x": 40, "y": 30, "rgba": [240, 240, 240, 255] },
+    { "x": 60, "y": 30, "rgba": [22, 81, 161, 255] },
+    { "x": 41, "y": 31, "rgba": [240, 240, 240, 255] },
+    { "x": 10, "y": 90, "rgba": [240, 240, 240, 255] },
+    { "x": 50, "y": 100, "rgba": [0, 160, 80, 255] },
+    { "x": 0, "y": 0, "rgba": [240, 240, 240, 255] }
+  ]
+}

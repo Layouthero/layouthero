@@ -1,0 +1,1833 @@
+// Structural clipboard, paste-in-place, copy style, cross-document paste and
+// system clipboard validation — ED01, ED05, ED03, ED04, ED02.
+// Framework-independent: no DOM, React, SDK or network imports.
+//
+// Reuses the existing M2-02 asset/archive validation modules:
+// `validateImage`, `sanitizeSvg`, `validateSvgXml`, `sha256Hex`, `MAX_ASSET_BYTES`
+// and the `AssetEntry` / `AssetManifest` types.
+import {
+  MAX_COORDINATE,
+  MAX_NODE_DEPTH,
+  PINNED_FONT_ID,
+  canonicalJson,
+  createId,
+  isValidId,
+  validateTextBody,
+  type Component,
+  type Document,
+  type FormatVersion,
+  type Geometry,
+  type Id,
+  type Layout,
+  type Node,
+  type NodeKind,
+  type Paint,
+  type SizeMode,
+  type TextBody,
+  type Token,
+} from "./index";
+import type { NodePatch, Operation } from "./commands";
+import { componentWithUsableText, usableTextBody, withUsableText } from "./textParagraph";
+import {
+  expectedKindForBindingProperty,
+  parseModeAlias,
+  type TokenBindingProperty,
+  type TokenBindings,
+} from "./tokens";
+import type { AssetEntry, AssetManifest } from "./types";
+import { MAX_ASSET_BYTES } from "./types";
+import { validateImage } from "./image";
+import { sanitizeSvg } from "./svg";
+import { svgSize } from "./svgSize";
+import { validateSvgXml } from "./image";
+import { sha256Hex } from "./hash";
+import { pointToCopies } from "./surface";
+
+export const CLIPBOARD_FORMAT_VERSION = 1 as const;
+export const CLIPBOARD_KIND = "layouthero.clipboard" as const;
+export const STYLE_CLIPBOARD_KIND = "layouthero.style" as const;
+
+const MAX_CLIPBOARD_NODES = 5000;
+const VALID_NODE_KINDS = new Set<string>([
+  "frame",
+  "group",
+  "rect",
+  "ellipse",
+  "text",
+  "image",
+  "instance",
+]);
+const VALID_SIZE_MODES = new Set<string>(["fixed", "fill", "hug"]);
+const ROOT_BINDING_PROPS: readonly TokenBindingProperty[] = [
+  "fill",
+  "typography",
+  "gap",
+  "padding",
+  "radius",
+];
+
+// ---------------------------------------------------------------------------
+// Small cloning / id helpers
+// ---------------------------------------------------------------------------
+
+function deepClone<T>(value: T): T {
+  if (value === null || typeof value !== "object") return value;
+  if (ArrayBuffer.isView(value) && typeof (value as { length?: unknown }).length === "number") {
+    return Uint8Array.from(value as unknown as ArrayLike<number>) as unknown as T;
+  }
+  if (Array.isArray(value)) return value.map((item) => deepClone(item)) as unknown as T;
+  const out: Record<string, unknown> = {};
+  for (const key of Object.keys(value)) {
+    out[key] = deepClone((value as Record<string, unknown>)[key]);
+  }
+  return out as T;
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function idString(value: Id | string): string {
+  return typeof value === "string" ? value : value.value;
+}
+
+function cloneId(value: Id | string): Id {
+  return { value: idString(value) };
+}
+
+function idExistsInDocument(doc: Document, id: string): boolean {
+  if (doc.manifest.document_id.value === id || doc.manifest.project_id.value === id) return true;
+  for (const page of doc.manifest.pages) {
+    if (page.id.value === id) return true;
+    if (page.nodes.some((node) => node.id.value === id)) return true;
+  }
+  if (doc.tokens.some((token) => token.id.value === id)) return true;
+  for (const component of doc.components) {
+    if (component.id.value === id) return true;
+    if (component.nodes.some((node) => node.id.value === id)) return true;
+  }
+  return false;
+}
+
+// ---------------------------------------------------------------------------
+// ED01 — structural clipboard payload
+// ---------------------------------------------------------------------------
+
+export interface ClipboardFrameOrigin {
+  x: number;
+  y: number;
+}
+
+/** Boxes on the page, each with its turn there; `parent` is null for a layer of the page itself. */
+export interface ClipboardPagePlace {
+  box: Geometry;
+  parent: Geometry | null;
+}
+
+export interface ClipboardSubtree {
+  /** Root node clone. `parent_id` is null; subtree node ids are source ids. */
+  root: Node;
+  /** Pre-order list including root. Ids refer to nodes inside this subtree. */
+  nodes: Node[];
+  /** Absolute origin of the source frame used for paste-in-place, or null at page root. */
+  frame_origin: ClipboardFrameOrigin | null;
+  /** Where the root was drawn, when the copying app could tell: only the layout engine knows it. */
+  page_place?: ClipboardPagePlace;
+}
+
+export interface ClipboardSource {
+  format_version: FormatVersion;
+  document_id: string;
+  project_id: string;
+  page_id: string;
+  title: string;
+}
+
+export interface ClipboardPayload {
+  kind: typeof CLIPBOARD_KIND;
+  format_version: typeof CLIPBOARD_FORMAT_VERSION;
+  source: ClipboardSource;
+  /** Selected top-level subtrees in page sibling order. */
+  subtrees: ClipboardSubtree[];
+  /** Manifest entries only for assets referenced by the selected subtrees. */
+  assets: Record<string, AssetEntry>;
+  /** Referenced component definitions (snapshot). */
+  components: Component[];
+  /** Referenced tokens, including alias and mode-alias closure. */
+  tokens: Token[];
+}
+
+function assetMapFrom(
+  input: AssetManifest | Record<string, AssetEntry> | undefined,
+): Record<string, AssetEntry> {
+  if (!input) return {};
+  if (isPlainObject(input) && isPlainObject(input.assets)) {
+    return input.assets as Record<string, AssetEntry>;
+  }
+  return input as Record<string, AssetEntry>;
+}
+
+function collectTokenDependencyIds(nodes: readonly Node[], out: Set<string>): void {
+  for (const node of nodes) {
+    if (!node.token_bindings) continue;
+    for (const prop of ROOT_BINDING_PROPS) {
+      const ref = node.token_bindings[prop];
+      if (ref) out.add(ref.value);
+    }
+  }
+}
+
+function collectReferencedTokens(
+  document: Document,
+  seedIds: Set<string>,
+): Token[] {
+  const byId = new Map(document.tokens.map((token) => [token.id.value, token]));
+  const pending = [...seedIds];
+  const collected = new Map<string, Token>();
+  while (pending.length > 0) {
+    const id = pending.pop()!;
+    if (collected.has(id)) continue;
+    const token = byId.get(id);
+    if (!token) continue;
+    collected.set(id, token);
+    if (token.alias) pending.push(token.alias.value);
+    if (token.modes) {
+      for (const theme of ["light", "dark"] as const) {
+        const entry = token.modes[theme];
+        const parsed = parseModeAlias(entry);
+        if (parsed && parsed.ok) pending.push(parsed.id.value);
+      }
+    }
+  }
+  return [...collected.values()].sort((a, b) => a.id.value.localeCompare(b.id.value));
+}
+
+/**
+ * Serialize the selected subgraph(s) with order, geometry transform and format version.
+ * Descendants of a selected node are included; nested selections are merged into the
+ * top-level selected ancestor so the pasted tree is not duplicated.
+ */
+export function serializeClipboard(
+  document: Document,
+  pageId: string | Id,
+  selectedIds: readonly (string | Id)[],
+  options?: {
+    assets?: AssetManifest | Record<string, AssetEntry>;
+    pagePlaces?: ReadonlyMap<string, ClipboardPagePlace>;
+  },
+): ClipboardPayload {
+  const pageTarget = idString(pageId);
+  const page = document.manifest.pages.find((item) => item.id.value === pageTarget);
+  if (!page) throw new Error(`Page ${pageTarget} not found`);
+
+  const byId = new Map(page.nodes.map((node) => [node.id.value, node]));
+  const parentOf = new Map<string, string | null>();
+  const orderIndex = new Map<string, number>();
+  const order: string[] = [];
+  const walkOrder = (id: string, visited: Set<string>) => {
+    if (visited.has(id)) return;
+    const node = byId.get(id);
+    if (!node) return;
+    visited.add(id);
+    orderIndex.set(id, order.length);
+    order.push(id);
+    for (const child of node.children) {
+      parentOf.set(child.value, id);
+      walkOrder(child.value, visited);
+    }
+  };
+  for (const root of page.ordered_root_ids) {
+    parentOf.set(root.value, null);
+    walkOrder(root.value, new Set());
+  }
+
+  const selectedSet = new Set<string>();
+  for (const raw of selectedIds) {
+    const value = idString(raw);
+    if (byId.has(value)) selectedSet.add(value);
+  }
+  if (selectedSet.size === 0) {
+    throw new Error("No selected nodes to copy");
+  }
+
+  const isSelectedAncestor = (id: string): boolean => {
+    let current = parentOf.get(id) ?? null;
+    const seen = new Set<string>();
+    while (current && !seen.has(current)) {
+      seen.add(current);
+      if (selectedSet.has(current)) return true;
+      current = parentOf.get(current) ?? null;
+    }
+    return false;
+  };
+
+  const rootIds = [...selectedSet]
+    .filter((id) => !isSelectedAncestor(id))
+    .sort((a, b) => (orderIndex.get(a) ?? Number.MAX_SAFE_INTEGER) - (orderIndex.get(b) ?? Number.MAX_SAFE_INTEGER));
+
+  const manifestAssets = assetMapFrom(options?.assets);
+  const usedAssetHashes = new Set<string>();
+  const usedComponentIds = new Set<string>();
+  const usedTokenIds = new Set<string>();
+  const subtrees: ClipboardSubtree[] = [];
+
+  for (const rootId of rootIds) {
+    const rootOriginal = byId.get(rootId);
+    if (!rootOriginal) continue;
+    const nodes: Node[] = [];
+    const seen = new Set<string>();
+    const collect = (id: string, isRoot: boolean) => {
+      if (seen.has(id)) return;
+      const original = byId.get(id);
+      if (!original) return;
+      seen.add(id);
+      const cloned = deepClone(original);
+      if (isRoot) cloned.parent_id = null;
+      nodes.push(cloned);
+      if (cloned.asset_ref) usedAssetHashes.add(cloned.asset_ref);
+      if (cloned.component_ref) usedComponentIds.add(cloned.component_ref.value);
+      if (cloned.token_bindings) {
+        for (const prop of ROOT_BINDING_PROPS) {
+          const ref = cloned.token_bindings[prop];
+          if (ref) usedTokenIds.add(ref.value);
+        }
+      }
+      for (const child of original.children) collect(child.value, false);
+    };
+    collect(rootId, true);
+
+    // Nearest frame origin: the root itself if it is a frame, else its nearest frame ancestor.
+    let origin: ClipboardFrameOrigin | null = null;
+    if (rootOriginal.kind === "frame") {
+      origin = { x: rootOriginal.geometry.x, y: rootOriginal.geometry.y };
+    } else {
+      let current = parentOf.get(rootId) ?? null;
+      const seenAncestors = new Set<string>();
+      while (current && !seenAncestors.has(current)) {
+        seenAncestors.add(current);
+        const ancestor = byId.get(current);
+        if (ancestor?.kind === "frame") {
+          origin = { x: ancestor.geometry.x, y: ancestor.geometry.y };
+          break;
+        }
+        current = parentOf.get(current) ?? null;
+      }
+    }
+    const pagePlace = options?.pagePlaces?.get(rootId);
+    subtrees.push({
+      root: nodes[0]!,
+      nodes,
+      frame_origin: origin,
+      ...(pagePlace ? { page_place: deepClone(pagePlace) } : {}),
+    });
+  }
+
+  // Used assets only. A referenced asset without a manifest entry is an error:
+  // pasting it would create a dangling asset_ref.
+  const assets: Record<string, AssetEntry> = {};
+  for (const hash of [...usedAssetHashes].sort()) {
+    const entry = manifestAssets[hash];
+    if (!entry) {
+      throw new Error(`Missing asset manifest entry for ${hash}`);
+    }
+    assets[hash] = deepClone(entry);
+  }
+
+  const components: Component[] = [];
+  const seenComponents = new Set<string>();
+  const pendingComponents = [...usedComponentIds];
+  while (pendingComponents.length > 0) {
+    const id = pendingComponents.pop()!;
+    if (seenComponents.has(id)) continue;
+    const component = document.components.find((item) => item.id.value === id);
+    if (!component) throw new Error(`Referenced component ${id} not found`);
+    seenComponents.add(id);
+    components.push(deepClone(component));
+    collectTokenDependencyIds(component.nodes, usedTokenIds);
+    for (const node of component.nodes) {
+      if (node.component_ref) pendingComponents.push(node.component_ref.value);
+    }
+    if (component.root_node_id) {
+      // Root is already in component.nodes; referenced component ids above cover nested refs.
+    }
+  }
+  components.sort((a, b) => a.id.value.localeCompare(b.id.value));
+
+  return {
+    kind: CLIPBOARD_KIND,
+    format_version: CLIPBOARD_FORMAT_VERSION,
+    source: {
+      format_version: document.manifest.format_version,
+      document_id: document.manifest.document_id.value,
+      project_id: document.manifest.project_id.value,
+      page_id: page.id.value,
+      title: document.manifest.title,
+    },
+    subtrees,
+    assets,
+    components,
+    tokens: collectReferencedTokens(document, usedTokenIds),
+  };
+}
+
+export function serializeClipboardPayload(payload: ClipboardPayload): string {
+  return JSON.stringify(payload);
+}
+
+function validateClipboardNodeShape(raw: unknown, context: string): string | null {
+  if (!isPlainObject(raw)) return `Node at ${context} must be an object`;
+  if (!isPlainObject(raw.id) || typeof raw.id.value !== "string" || !isValidId(raw.id.value)) {
+    return `Invalid id at ${context}`;
+  }
+  if (typeof raw.kind !== "string" || !VALID_NODE_KINDS.has(raw.kind)) {
+    return `Invalid kind at ${context}`;
+  }
+  if (typeof raw.name !== "string") return `Invalid name at ${context}`;
+  if (raw.parent_id !== null) {
+    if (!isPlainObject(raw.parent_id) || typeof raw.parent_id.value !== "string" || !isValidId(raw.parent_id.value)) {
+      return `Invalid parent_id at ${context}`;
+    }
+  }
+  if (!Array.isArray(raw.children)) return `Invalid children at ${context}`;
+  for (const child of raw.children) {
+    if (!isPlainObject(child) || typeof child.value !== "string" || !isValidId(child.value)) {
+      return `Invalid child id at ${context}`;
+    }
+  }
+  if (typeof raw.visible !== "boolean" || typeof raw.locked !== "boolean") {
+    return `Invalid flags at ${context}`;
+  }
+  if (!isPlainObject(raw.geometry)) return `Invalid geometry at ${context}`;
+  for (const field of ["x", "y", "width", "height", "rotation"]) {
+    const value = raw.geometry[field];
+    if (typeof value !== "number" || !Number.isFinite(value)) return `Invalid geometry.${field} at ${context}`;
+    if (field === "width" || field === "height") {
+      if (value < 0) return `Negative geometry.${field} at ${context}`;
+    }
+    if (Math.abs(value) > MAX_COORDINATE) return `geometry.${field} exceeds limit at ${context}`;
+  }
+  if (!isPlainObject(raw.layout) || typeof raw.layout.kind !== "string") {
+    return `Invalid layout at ${context}`;
+  }
+  if (!Array.isArray(raw.size_mode) || raw.size_mode.length !== 2 || !raw.size_mode.every((m) => typeof m === "string" && VALID_SIZE_MODES.has(m))) {
+    return `Invalid size_mode at ${context}`;
+  }
+  for (const field of ["min", "max"]) {
+    const value = raw[field];
+    if (
+      !Array.isArray(value) ||
+      value.length !== 2 ||
+      typeof value[0] !== "number" ||
+      typeof value[1] !== "number" ||
+      !Number.isFinite(value[0]) ||
+      !Number.isFinite(value[1])
+    ) {
+      return `Invalid ${field} at ${context}`;
+    }
+  }
+  if (!isPlainObject(raw.paint) || typeof raw.paint.kind !== "string") {
+    return `Invalid paint at ${context}`;
+  }
+  if (raw.asset_ref !== null && typeof raw.asset_ref !== "string") {
+    return `Invalid asset_ref at ${context}`;
+  }
+  if (raw.component_ref !== null) {
+    if (!isPlainObject(raw.component_ref) || typeof raw.component_ref.value !== "string" || !isValidId(raw.component_ref.value)) {
+      return `Invalid component_ref at ${context}`;
+    }
+  }
+  if (!isPlainObject(raw.overrides)) return `Invalid overrides at ${context}`;
+  if (raw.semantic_role !== null && typeof raw.semantic_role !== "string") {
+    return `Invalid semantic_role at ${context}`;
+  }
+  if (raw.text !== undefined && raw.text !== null) {
+    const textErr = validateTextBody(raw.text, context);
+    if (textErr) return textErr.message;
+  }
+  return null;
+}
+
+function isPageBox(value: unknown): value is Geometry {
+  if (!isPlainObject(value)) return false;
+  const { x, y, width, height, rotation } = value;
+  return [x, y, width, height, rotation].every((part) => typeof part === "number" && Math.abs(part) <= MAX_COORDINATE);
+}
+
+export type ParseClipboardResult =
+  | { ok: true; payload: ClipboardPayload }
+  | { ok: false; reason: "not-structural" | "unsupported-version" | "invalid"; message: string };
+
+/** Parse and validate the serialized structural clipboard JSON. */
+export function parseClipboardPayload(text: string): ParseClipboardResult {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    return { ok: false, reason: "not-structural", message: "Not JSON clipboard data" };
+  }
+  if (!isPlainObject(raw) || raw.kind !== CLIPBOARD_KIND) {
+    return { ok: false, reason: "not-structural", message: "Not a LayoutHero clipboard payload" };
+  }
+  if (raw.format_version !== CLIPBOARD_FORMAT_VERSION) {
+    return {
+      ok: false,
+      reason: "unsupported-version",
+      message: `Unsupported clipboard format version: ${String(raw.format_version)}`,
+    };
+  }
+  if (!isPlainObject(raw.source)) {
+    return { ok: false, reason: "invalid", message: "Missing clipboard source metadata" };
+  }
+  for (const field of ["document_id", "project_id", "page_id", "title"]) {
+    if (typeof raw.source[field] !== "string") {
+      return { ok: false, reason: "invalid", message: `Invalid source.${field}` };
+    }
+  }
+  if (!Array.isArray(raw.subtrees) || raw.subtrees.length === 0) {
+    return { ok: false, reason: "invalid", message: "Clipboard has no subtrees" };
+  }
+  let nodeCount = 0;
+  for (let i = 0; i < raw.subtrees.length; i += 1) {
+    const subtree = raw.subtrees[i];
+    const context = `subtrees[${i}]`;
+    if (!isPlainObject(subtree) || !Array.isArray(subtree.nodes) || subtree.nodes.length === 0) {
+      return { ok: false, reason: "invalid", message: `Invalid subtree at ${context}` };
+    }
+    if (subtree.frame_origin !== null) {
+      if (
+        !isPlainObject(subtree.frame_origin) ||
+        typeof subtree.frame_origin.x !== "number" ||
+        typeof subtree.frame_origin.y !== "number" ||
+        !Number.isFinite(subtree.frame_origin.x) ||
+        !Number.isFinite(subtree.frame_origin.y)
+      ) {
+        return { ok: false, reason: "invalid", message: `Invalid frame_origin at ${context}` };
+      }
+    }
+    if (subtree.page_place !== undefined) {
+      const place = subtree.page_place;
+      if (!isPlainObject(place) || !isPageBox(place.box) || !(place.parent === null || isPageBox(place.parent))) {
+        return { ok: false, reason: "invalid", message: `Invalid page_place at ${context}` };
+      }
+    }
+    const ids = new Set<string>();
+    for (let ni = 0; ni < subtree.nodes.length; ni += 1) {
+      nodeCount += 1;
+      if (nodeCount > MAX_CLIPBOARD_NODES) {
+        return { ok: false, reason: "invalid", message: "Clipboard exceeds maximum node count" };
+      }
+      const node = subtree.nodes[ni];
+      const nodeErr = validateClipboardNodeShape(node, `${context}.nodes[${ni}]`);
+      if (nodeErr) return { ok: false, reason: "invalid", message: nodeErr };
+      const id = (node as { id: { value: string } }).id.value;
+      if (ids.has(id)) return { ok: false, reason: "invalid", message: `Duplicate node id ${id}` };
+      ids.add(id);
+    }
+    const root = subtree.root;
+    if (!isPlainObject(root) || !isPlainObject(root.id) || !ids.has(String(root.id.value))) {
+      return { ok: false, reason: "invalid", message: `Invalid subtree root at ${context}` };
+    }
+    if (root.parent_id !== null) {
+      return { ok: false, reason: "invalid", message: `Subtree root must have null parent_id at ${context}` };
+    }
+    // Validate tree connectivity, depth and acyclicity from the root.
+    const nodesById = new Map(
+      (subtree.nodes as Node[]).map((node) => [node.id.value, node]),
+    );
+    const visited = new Set<string>();
+    const check = (id: string, depth: number): string | null => {
+      if (depth > MAX_NODE_DEPTH) return "Clipboard subtree exceeds maximum depth";
+      if (visited.has(id)) return "Clipboard subtree has a cycle or shared child";
+      const node = nodesById.get(id);
+      if (!node) return `Clipboard child ${id} is missing`;
+      visited.add(id);
+      for (const child of node.children) {
+        const err = check(child.value, depth + 1);
+        if (err) return err;
+      }
+      for (const nodeEntry of subtree.nodes as Node[]) {
+        if (nodeEntry.parent_id) {
+          if (nodeEntry.parent_id.value === nodeEntry.id.value) return "Clipboard node is its own parent";
+        }
+      }
+      return null;
+    };
+    const rootId = String((root as { id: { value: unknown } }).id.value);
+    const treeErr = check(rootId, 0);
+    if (treeErr) return { ok: false, reason: "invalid", message: treeErr };
+    if (visited.size !== nodesById.size) {
+      return { ok: false, reason: "invalid", message: "Clipboard subtree has unreachable nodes" };
+    }
+    for (const node of subtree.nodes as Node[]) {
+      if (node.id.value !== root.id.value) {
+        if (!node.parent_id || !visited.has(node.parent_id.value)) {
+          return { ok: false, reason: "invalid", message: `Clipboard node ${node.id.value} has dangling parent_id` };
+        }
+      }
+    }
+  }
+  if (!isPlainObject(raw.assets)) {
+    return { ok: false, reason: "invalid", message: "Clipboard assets must be an object" };
+  }
+  for (const [hash, entry] of Object.entries(raw.assets)) {
+    if (!isPlainObject(entry) || entry.sha256 !== hash || typeof entry.mime_type !== "string" || !isPlainObject(entry.dimensions)) {
+      return { ok: false, reason: "invalid", message: `Invalid asset entry ${hash}` };
+    }
+  }
+  if (!Array.isArray(raw.components) || !Array.isArray(raw.tokens)) {
+    return { ok: false, reason: "invalid", message: "Clipboard components/tokens must be arrays" };
+  }
+  return { ok: true, payload: deepClone(raw as unknown as ClipboardPayload) };
+}
+
+export interface RemapClipboardResult {
+  payload: ClipboardPayload;
+  id_map: Record<string, string>;
+}
+
+/** Assign new node ids to every subtree node while preserving order and geometry. */
+export function remapClipboardPayload(
+  payload: ClipboardPayload,
+  options?: { newId?: () => Id; reservedIds?: Iterable<string> },
+): RemapClipboardResult {
+  if (payload.kind !== CLIPBOARD_KIND || payload.format_version !== CLIPBOARD_FORMAT_VERSION) {
+    throw new Error("Unsupported clipboard payload");
+  }
+  const reserved = new Set<string>(options?.reservedIds ?? []);
+  const factory = options?.newId ?? createId;
+  const allOldIds = new Set<string>();
+  for (const subtree of payload.subtrees) {
+    for (const node of subtree.nodes) allOldIds.add(node.id.value);
+  }
+  const nextId = (): Id => {
+    for (let attempt = 0; attempt < 1000; attempt += 1) {
+      const candidate = factory();
+      if (!reserved.has(candidate.value) && !allOldIds.has(candidate.value)) {
+        reserved.add(candidate.value);
+        return cloneId(candidate);
+      }
+    }
+    const fallback = createId();
+    reserved.add(fallback.value);
+    return fallback;
+  };
+
+  const idMap: Record<string, string> = {};
+  for (const subtree of payload.subtrees) {
+    for (const node of subtree.nodes) {
+      if (!idMap[node.id.value]) idMap[node.id.value] = nextId().value;
+    }
+  }
+
+  const remapped: ClipboardPayload = deepClone(payload);
+  for (const subtree of remapped.subtrees) {
+    const mappedNodes = subtree.nodes.map((node) => {
+      const cloned = deepClone(node);
+      const oldId = node.id.value;
+      const newIdValue = idMap[oldId]!;
+      cloned.id = { value: newIdValue };
+      if (node.id.value === subtree.root.id.value) {
+        cloned.parent_id = null;
+      } else if (node.parent_id) {
+        cloned.parent_id = { value: idMap[node.parent_id.value] ?? node.parent_id.value };
+      }
+      cloned.children = node.children.map((child) => ({
+        value: idMap[child.value] ?? child.value,
+      }));
+      return cloned;
+    });
+    const rootNewId = idMap[subtree.root.id.value]!;
+    const newRoot = mappedNodes.find((node) => node.id.value === rootNewId) ?? mappedNodes[0]!;
+    subtree.nodes = mappedNodes;
+    subtree.root = newRoot;
+  }
+  return { payload: remapped, id_map: idMap };
+}
+
+// ---------------------------------------------------------------------------
+// ED05 / ED02 — paste plan (target parent, locked target, component conflicts)
+// ---------------------------------------------------------------------------
+
+export type ComponentConflictChoice = "use-existing" | "keep-both";
+
+export interface ComponentConflict {
+  component_id: string;
+  name: string;
+  reason: "name-collision" | "id-collision";
+  existing_id: string;
+  existing_name: string;
+}
+
+export interface PasteParentChoice {
+  id: Id | null;
+  name: string;
+}
+
+export type PastePlanMode = "default" | "in-place";
+
+export interface PastePlanOptions {
+  document: Document;
+  pageId: string | Id;
+  payload: ClipboardPayload;
+  /** Explicit target parent. `undefined` defaults to page root; `null` means page root. */
+  parentId?: string | Id | null;
+  mode?: PastePlanMode;
+  idFactory?: () => Id;
+  componentChoices?: Record<string, ComponentConflictChoice>;
+  /** Asset hashes already stored in the target project; those are not reported as new. */
+  targetAssetHashes?: readonly string[];
+  /** Camera zoom is intentionally ignored: geometry is in document units. */
+  zoom?: number;
+  /** Optional translation for regular (not in-place) paste. Defaults to 0,0. */
+  offset?: { x: number; y: number };
+}
+
+export interface PastePlanSuccess {
+  ok: true;
+  operations: Operation[];
+  id_map: Record<string, string>;
+  root_ids: Id[];
+  /** Assets that must be written to the target project before the nodes appear. */
+  assets: Record<string, AssetEntry>;
+  used_asset_hashes: string[];
+  mode: PastePlanMode;
+}
+
+export interface PastePlanFailure {
+  ok: false;
+  code:
+    | "INVALID_PAYLOAD"
+    | "PAGE_NOT_FOUND"
+    | "TARGET_NOT_FOUND"
+    | "LOCKED_TARGET"
+    | "COMPONENT_CONFLICT"
+    | "MISSING_ASSET"
+    | "MISSING_COMPONENT"
+    | "MISSING_TOKEN";
+  message: string;
+  parent_choices?: PasteParentChoice[];
+  conflicts?: ComponentConflict[];
+}
+
+export type PastePlanResult = PastePlanSuccess | PastePlanFailure;
+
+function buildParentChoices(
+  document: Document,
+  pageId: string,
+  pageNodes: Map<string, Node>,
+  targetParentId: string | null,
+): PasteParentChoice[] {
+  const choices: PasteParentChoice[] = [];
+  const lockedCache = new Map<string, boolean>();
+  const isBlocked = (id: string | null): boolean => {
+    if (id === null) return false;
+    const cached = lockedCache.get(id);
+    if (cached !== undefined) return cached;
+    const seen = new Set<string>();
+    let current: string | null = id;
+    let blocked = false;
+    while (current && !seen.has(current)) {
+      seen.add(current);
+      const node = pageNodes.get(current);
+      if (node?.locked) {
+        blocked = true;
+        break;
+      }
+      current = node?.parent_id?.value ?? null;
+      if (current && !document.manifest.pages.some((p) => p.id.value === pageId && p.nodes.some((n) => n.id.value === current))) {
+        break;
+      }
+    }
+    lockedCache.set(id, blocked);
+    return blocked;
+  };
+  // Page root is always a valid parent choice.
+  if (targetParentId !== null) {
+    const targetNode = pageNodes.get(targetParentId);
+    let current = targetNode?.parent_id?.value ?? null;
+    const seen = new Set<string>();
+    while (current && !seen.has(current)) {
+      seen.add(current);
+      const ancestor = pageNodes.get(current);
+      if (!ancestor) break;
+      if (!isBlocked(ancestor.id.value)) {
+        choices.push({ id: cloneId(ancestor.id), name: ancestor.name });
+      }
+      current = ancestor.parent_id?.value ?? null;
+    }
+  }
+  choices.push({ id: null, name: "Strona" });
+  return choices;
+}
+
+function isNodeBlocked(pageNodes: Map<string, Node>, id: string): boolean {
+  const seen = new Set<string>();
+  let current: string | null = id;
+  while (current && !seen.has(current)) {
+    seen.add(current);
+    const node = pageNodes.get(current);
+    if (!node) return true;
+    if (node.locked) return true;
+    current = node.parent_id?.value ?? null;
+  }
+  return false;
+}
+
+function uniqueName(base: string, existing: Set<string>): string {
+  if (!existing.has(base)) return base;
+  let index = 2;
+  while (existing.has(`${base} ${index}`)) index += 1;
+  return `${base} ${index}`;
+}
+
+function rewriteComponentKeys(keys: readonly string[], nodeIdMap: Record<string, string>): string[] {
+  return keys.map((key) => {
+    const dot = key.indexOf(".");
+    if (dot <= 0) return key;
+    const prefix = key.slice(0, dot);
+    const mapped = nodeIdMap[prefix];
+    return mapped ? `${mapped}${key.slice(dot)}` : key;
+  });
+}
+
+/**
+ * Breakpoint ranges are not copied between documents: overrides keyed to a range the target does
+ * not have are dropped, so the layer pastes with its base values there.
+ */
+function keepKnownRanges(node: Node, target: Document): void {
+  if (!node.width_overrides) return;
+  const known = new Set((target.manifest.breakpoints ?? []).map((range) => range.id.value));
+  const kept = node.width_overrides
+    .map((o) => ({ ...o, range_ids: o.range_ids.filter((id) => known.has(id.value)) }))
+    .filter((o) => o.range_ids.length > 0);
+  if (kept.length > 0) node.width_overrides = kept;
+  else delete node.width_overrides;
+}
+
+function remapComponentDefinition(
+  component: Component,
+  componentId: Id,
+  name: string,
+  nextId: () => Id,
+  tokenIdMap: Record<string, string>,
+): Component {
+  const nodeIdMap: Record<string, string> = {};
+  for (const node of component.nodes) nodeIdMap[node.id.value] = nextId().value;
+  const nodes = component.nodes.map((node) => {
+    const cloned = deepClone(node);
+    cloned.id = { value: nodeIdMap[node.id.value]! };
+    cloned.parent_id = node.parent_id ? { value: nodeIdMap[node.parent_id.value] ?? node.parent_id.value } : null;
+    cloned.children = node.children.map((child) => ({ value: nodeIdMap[child.value] ?? child.value }));
+    if (cloned.token_bindings) {
+      const remapped: TokenBindings = {};
+      for (const prop of ROOT_BINDING_PROPS) {
+        const ref = cloned.token_bindings[prop];
+        if (ref) remapped[prop] = { value: tokenIdMap[ref.value] ?? ref.value };
+      }
+      cloned.token_bindings = remapped;
+    }
+    return cloned;
+  });
+  const cloned: Component = {
+    ...deepClone(component),
+    id: cloneId(componentId),
+    name,
+    root_node_id: { value: nodeIdMap[component.root_node_id.value] ?? component.root_node_id.value },
+    nodes,
+    overrides_whitelist: rewriteComponentKeys(component.overrides_whitelist, nodeIdMap),
+  };
+  if (component.variants) {
+    cloned.variants = component.variants.map((variant) => ({
+      ...deepClone(variant),
+      properties: Object.fromEntries(
+        Object.entries(variant.properties ?? {}).map(([key, value]) => {
+          const dot = key.indexOf(".");
+          if (dot <= 0) return [key, deepClone(value)];
+          const prefix = key.slice(0, dot);
+          const mapped = nodeIdMap[prefix];
+          return [mapped ? `${mapped}${key.slice(dot)}` : key, deepClone(value)];
+        }),
+      ),
+    }));
+  }
+  return cloned;
+}
+
+function sameTokenShape(a: Token, b: Token): boolean {
+  return (
+    a.kind.kind === b.kind.kind &&
+    canonicalJson(a.value) === canonicalJson(b.value) &&
+    (a.alias?.value ?? null) === (b.alias?.value ?? null) &&
+    canonicalJson(a.modes ?? null) === canonicalJson(b.modes ?? null)
+  );
+}
+
+/**
+ * Build validated CreateNode/CreateToken/CreateComponent operations to paste a
+ * structural clipboard payload. The caller applies them through DocumentStore.
+ */
+export function planClipboardPaste(options: PastePlanOptions): PastePlanResult {
+  const payload = options.payload;
+  if (
+    !payload ||
+    payload.kind !== CLIPBOARD_KIND ||
+    payload.format_version !== CLIPBOARD_FORMAT_VERSION ||
+    !Array.isArray(payload.subtrees) ||
+    payload.subtrees.length === 0
+  ) {
+    return { ok: false, code: "INVALID_PAYLOAD", message: "Nieprawidłowy schowek strukturalny." };
+  }
+  const document = options.document;
+  const pageId = idString(options.pageId);
+  const page = document.manifest.pages.find((item) => item.id.value === pageId);
+  if (!page) {
+    return { ok: false, code: "PAGE_NOT_FOUND", message: `Nie znaleziono strony ${pageId}.` };
+  }
+  const pageNodes = new Map(page.nodes.map((node) => [node.id.value, node]));
+  const targetParentId =
+    options.parentId === undefined || options.parentId === null ? null : idString(options.parentId);
+  let targetParentNode: Node | null = null;
+  if (targetParentId !== null) {
+    targetParentNode = pageNodes.get(targetParentId) ?? null;
+    if (!targetParentNode) {
+      return {
+        ok: false,
+        code: "TARGET_NOT_FOUND",
+        message: `Nie znaleziono ramki docelowej ${targetParentId}.`,
+      };
+    }
+    if (isNodeBlocked(pageNodes, targetParentId)) {
+      return {
+        ok: false,
+        code: "LOCKED_TARGET",
+        message: "Cel jest zablokowany. Wybierz innego rodzica.",
+        parent_choices: buildParentChoices(document, pageId, pageNodes, targetParentId),
+      };
+    }
+  }
+
+  const mode: PastePlanMode = options.mode ?? "default";
+  const sameDocument = payload.source.document_id === document.manifest.document_id.value;
+  const reserved = new Set<string>();
+  for (const candidate of document.manifest.pages) {
+    reserved.add(candidate.id.value);
+    for (const node of candidate.nodes) reserved.add(node.id.value);
+  }
+  for (const token of document.tokens) reserved.add(token.id.value);
+  for (const component of document.components) {
+    reserved.add(component.id.value);
+    for (const node of component.nodes) reserved.add(node.id.value);
+  }
+  reserved.add(document.manifest.document_id.value);
+  reserved.add(document.manifest.project_id.value);
+
+  const rawFactory = options.idFactory ?? createId;
+  const nextFreshId = (): Id => {
+    for (let attempt = 0; attempt < 2000; attempt += 1) {
+      const candidate = rawFactory();
+      if (!reserved.has(candidate.value)) {
+        reserved.add(candidate.value);
+        return cloneId(candidate);
+      }
+    }
+    const fallback = createId();
+    reserved.add(fallback.value);
+    return fallback;
+  };
+
+  // --- Token closure resolution ------------------------------------------------
+  const tokenIdMap: Record<string, string> = {};
+  const tokenOps: Operation[] = [];
+  const payloadTokens = Array.isArray(payload.tokens) ? payload.tokens : [];
+  const tokenById = new Map(document.tokens.map((token) => [token.id.value, token]));
+  const tokenByName = new Map<string, Token[]>();
+  for (const token of document.tokens) {
+    const list = tokenByName.get(token.name) ?? [];
+    list.push(token);
+    tokenByName.set(token.name, list);
+  }
+  const tokensToCreate: Array<{ source: Token; targetId: Id; name: string }> = [];
+  for (const token of payloadTokens) {
+    const existingById = tokenById.get(token.id.value);
+    if (existingById && (sameDocument || sameTokenShape(existingById, token))) {
+      tokenIdMap[token.id.value] = existingById.id.value;
+      continue;
+    }
+    if (existingById) {
+      // Same id with a different definition: reuse a matching token by name or copy.
+      const match = (tokenByName.get(token.name) ?? []).find((candidate) => sameTokenShape(candidate, token));
+      if (match) {
+        tokenIdMap[token.id.value] = match.id.value;
+        continue;
+      }
+      const targetId = nextFreshId();
+      const name = uniqueName(`${token.name} (kopia)`, new Set(document.tokens.map((t) => t.name)));
+      tokenIdMap[token.id.value] = targetId.value;
+      tokensToCreate.push({ source: token, targetId, name });
+      continue;
+    }
+    const sameName = tokenByName.get(token.name) ?? [];
+    const exact = sameName.find((candidate) => sameTokenShape(candidate, token));
+    if (exact) {
+      tokenIdMap[token.id.value] = exact.id.value;
+      continue;
+    }
+    const targetId = reserved.has(token.id.value) || idExistsInDocument(document, token.id.value)
+      ? nextFreshId()
+      : cloneId(token.id.value);
+    reserved.add(targetId.value);
+    const name = sameName.length > 0
+      ? uniqueName(`${token.name} (kopia)`, new Set(document.tokens.map((t) => t.name)))
+      : token.name;
+    tokenIdMap[token.id.value] = targetId.value;
+    tokensToCreate.push({ source: token, targetId, name });
+  }
+  for (const { source, targetId, name } of tokensToCreate) {
+    const cloned = deepClone(source);
+    cloned.id = cloneId(targetId);
+    cloned.name = name;
+    if (cloned.alias) {
+      cloned.alias = { value: tokenIdMap[cloned.alias.value] ?? cloned.alias.value };
+    }
+    if (cloned.modes) {
+      const modes: Token["modes"] = { ...cloned.modes };
+      for (const theme of ["light", "dark"] as const) {
+        const entry = modes[theme];
+        const parsed = parseModeAlias(entry);
+        if (parsed && parsed.ok) {
+          (modes as Record<string, unknown>)[theme] = { alias: tokenIdMap[parsed.id.value] ?? parsed.id.value };
+        }
+      }
+      cloned.modes = modes;
+    }
+    tokenOps.push({ kind: "CreateToken", token: cloned });
+  }
+  for (const token of payloadTokens) {
+    if (!tokenIdMap[token.id.value]) tokenIdMap[token.id.value] = token.id.value;
+  }
+
+  // --- Component resolution ----------------------------------------------------
+  const payloadComponents = Array.isArray(payload.components) ? payload.components : [];
+  const componentIdMap: Record<string, string> = {};
+  const componentOps: Operation[] = [];
+  const conflicts: ComponentConflict[] = [];
+  const componentNames = new Set(document.components.map((c) => c.name));
+  for (const component of payloadComponents) {
+    const existingById = document.components.find((c) => c.id.value === component.id.value);
+    if (existingById && (sameDocument || canonicalJson(existingById) === canonicalJson(component))) {
+      componentIdMap[component.id.value] = existingById.id.value;
+      continue;
+    }
+    const existingByName = document.components.find((c) => c.name === component.name);
+    const collision = existingById ?? existingByName;
+    if (collision) {
+      const reason = existingById ? "id-collision" : "name-collision";
+      const choice = options.componentChoices?.[component.id.value];
+      if (choice === "use-existing") {
+        componentIdMap[component.id.value] = existingByName?.id.value ?? collision.id.value;
+        continue;
+      }
+      if (choice === "keep-both") {
+        const targetComponentId = nextFreshId();
+        const name = uniqueName(`${component.name} (kopia)`, componentNames);
+        componentNames.add(name);
+        const cloned = remapComponentDefinition(component, targetComponentId, name, nextFreshId, tokenIdMap);
+      for (const node of cloned.nodes) keepKnownRanges(node, document);
+        componentIdMap[component.id.value] = targetComponentId.value;
+        componentOps.push({ kind: "CreateComponent", component: componentWithUsableText(cloned) });
+        continue;
+      }
+      conflicts.push({
+        component_id: component.id.value,
+        name: component.name,
+        reason,
+        existing_id: collision.id.value,
+        existing_name: collision.name,
+      });
+      continue;
+    }
+    // No collision: copy the component definition into the target document.
+    const targetComponentId = reserved.has(component.id.value) || idExistsInDocument(document, component.id.value)
+      ? nextFreshId()
+      : cloneId(component.id.value);
+    reserved.add(targetComponentId.value);
+    const name = uniqueName(component.name, componentNames);
+    componentNames.add(name);
+    const cloned = remapComponentDefinition(component, targetComponentId, name, nextFreshId, tokenIdMap);
+      for (const node of cloned.nodes) keepKnownRanges(node, document);
+    componentIdMap[component.id.value] = targetComponentId.value;
+    componentOps.push({ kind: "CreateComponent", component: componentWithUsableText(cloned) });
+  }
+  if (conflicts.length > 0) {
+    return {
+      ok: false,
+      code: "COMPONENT_CONFLICT",
+      message: "Kolizja nazw komponentów. Wybierz, co wkleić, bez nadpisywania obcego komponentu.",
+      conflicts,
+    };
+  }
+
+  // --- Node remap + geometry + operations --------------------------------------
+  const remapped = remapClipboardPayload(payload, {
+    newId: () => nextFreshId(),
+    reservedIds: reserved,
+  });
+  for (const id of Object.values(remapped.id_map)) reserved.add(id);
+  const usedAssetHashes = new Set<string>();
+  const operations: Operation[] = [...tokenOps, ...componentOps];
+  const rootIds: Id[] = [];
+  const zoom = options.zoom;
+  if (zoom !== undefined && (!Number.isFinite(zoom) || zoom <= 0)) {
+    return { ok: false, code: "INVALID_PAYLOAD", message: "Nieprawidłowy zoom." };
+  }
+  const defaultOffset = options.offset ?? { x: 0, y: 0 };
+
+  for (const subtree of remapped.payload.subtrees) {
+    for (const node of subtree.nodes) {
+      keepKnownRanges(node, document);
+      pointToCopies(node, (id) => remapped.id_map[id], (id) => pageNodes.has(id));
+      if (node.asset_ref) usedAssetHashes.add(node.asset_ref);
+      if (node.component_ref) {
+        const mappedId = componentIdMap[node.component_ref.value];
+        if (!mappedId) {
+          const exists = document.components.some((c) => c.id.value === node.component_ref!.value);
+          if (!exists) {
+            return {
+              ok: false,
+              code: "MISSING_COMPONENT",
+              message: `Brak komponentu ${node.component_ref.value} w dokumencie docelowym.`,
+            };
+          }
+        } else {
+          node.component_ref = { value: mappedId };
+        }
+      }
+      if (node.token_bindings) {
+        const nextBindings: TokenBindings = {};
+        for (const prop of ROOT_BINDING_PROPS) {
+          const ref = node.token_bindings[prop];
+          if (!ref) continue;
+          const mapped = tokenIdMap[ref.value] ?? ref.value;
+          const targetToken = document.tokens.find((token) => token.id.value === mapped);
+          if (!targetToken && !tokensToCreate.some((entry) => entry.targetId.value === mapped)) {
+            return {
+              ok: false,
+              code: "MISSING_TOKEN",
+              message: `Brak tokenu ${ref.value} w dokumencie docelowym.`,
+            };
+          }
+          nextBindings[prop] = { value: mapped };
+        }
+        node.token_bindings = nextBindings;
+      }
+      const isRoot = node.id.value === subtree.root.id.value;
+      // Coordinates are relative to the parent: in place keeps them as they are, and only the root takes an offset.
+      if (isRoot && mode !== "in-place" && (defaultOffset.x !== 0 || defaultOffset.y !== 0)) {
+        const geometry: Geometry = {
+          ...node.geometry,
+          x: node.geometry.x + defaultOffset.x,
+          y: node.geometry.y + defaultOffset.y,
+        };
+        if (Math.abs(geometry.x) > MAX_COORDINATE || Math.abs(geometry.y) > MAX_COORDINATE) {
+          return { ok: false, code: "INVALID_PAYLOAD", message: "Wklejenie przekracza granicę współrzędnych." };
+        }
+        node.geometry = geometry;
+      }
+      if (isRoot) {
+        node.parent_id = targetParentId === null ? null : cloneId(targetParentId);
+        rootIds.push(cloneId(node.id));
+      }
+      operations.push({
+        kind: "CreateNode",
+        node: withUsableText(deepClone(node)),
+        page_id: cloneId(page.id),
+      });
+    }
+  }
+
+  const existingHashes = new Set(options.targetAssetHashes ?? []);
+  const assets: Record<string, AssetEntry> = {};
+  const payloadAssets = isPlainObject(payload.assets) ? payload.assets : {};
+  for (const hash of [...usedAssetHashes].sort()) {
+    if (existingHashes.has(hash)) continue;
+    const entry = payloadAssets[hash];
+    if (!entry) {
+      return {
+        ok: false,
+        code: "MISSING_ASSET",
+        message: `Brak manifestu zasobu ${hash} w schowku.`,
+      };
+    }
+    assets[hash] = deepClone(entry);
+  }
+
+  return {
+    ok: true,
+    operations,
+    id_map: remapped.id_map,
+    root_ids: rootIds,
+    assets,
+    used_asset_hashes: [...usedAssetHashes].sort(),
+    mode,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// ED04 — copy style
+// ---------------------------------------------------------------------------
+
+export interface ClipboardTypography {
+  font_size: number;
+  font_id: string;
+  extras: Record<string, unknown>;
+}
+
+export interface ClipboardStyleFields {
+  paint?: Paint;
+  layout?: Layout;
+  size_mode?: [SizeMode, SizeMode];
+  min?: [number, number];
+  max?: [number, number];
+  typography?: ClipboardTypography;
+  token_bindings?: TokenBindings;
+}
+
+export interface ClipboardStyle {
+  kind: typeof STYLE_CLIPBOARD_KIND;
+  format_version: typeof CLIPBOARD_FORMAT_VERSION;
+  source_kind: NodeKind;
+  fields: ClipboardStyleFields;
+}
+
+/** Extract appearance only: no position, content, name, id or bindings to assets. */
+export function copyNodeStyle(node: Node): ClipboardStyle {
+  const fields: ClipboardStyleFields = {
+    paint: deepClone(node.paint),
+    layout: deepClone(node.layout),
+    size_mode: deepClone(node.size_mode),
+    min: deepClone(node.min),
+    max: deepClone(node.max),
+  };
+  if (node.token_bindings) {
+    fields.token_bindings = deepClone(node.token_bindings);
+  }
+  if (node.kind === "text") {
+    const body: Partial<TextBody> = usableTextBody(node.text) ?? {
+      characters: "",
+      font_size: 16,
+      font_id: PINNED_FONT_ID,
+    };
+    const extras: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(body)) {
+      if (key === "characters" || key === "font_size" || key === "font_id") continue;
+      extras[key] = deepClone(value);
+    }
+    fields.typography = {
+      font_size: body.font_size ?? 16,
+      font_id: body.font_id ?? PINNED_FONT_ID,
+      extras,
+    };
+  }
+  return {
+    kind: STYLE_CLIPBOARD_KIND,
+    format_version: CLIPBOARD_FORMAT_VERSION,
+    source_kind: node.kind,
+    fields,
+  };
+}
+
+export function serializeClipboardStyle(style: ClipboardStyle): string {
+  return JSON.stringify(style);
+}
+
+export function parseClipboardStyle(text: string): ClipboardStyle | null {
+  try {
+    const raw = JSON.parse(text) as unknown;
+    if (!isPlainObject(raw)) return null;
+    if (raw.kind !== STYLE_CLIPBOARD_KIND || raw.format_version !== CLIPBOARD_FORMAT_VERSION) {
+      return null;
+    }
+    if (typeof raw.source_kind !== "string" || !isPlainObject(raw.fields)) return null;
+    return deepClone(raw as unknown as ClipboardStyle);
+  } catch {
+    return null;
+  }
+}
+
+export interface StyleApplication {
+  patch: NodePatch;
+  applied: string[];
+  skipped: string[];
+}
+
+/**
+ * Build an UpdateNode patch from a copied style. Position, content, name and id
+ * are never included. Token bindings are kept only when the target document has
+ * a token with the expected kind; incompatible fields are listed in `skipped`.
+ */
+export function applyNodeStyle(
+  document: Document,
+  style: ClipboardStyle,
+  target: Node,
+): StyleApplication {
+  const patch: NodePatch = {};
+  const applied: string[] = [];
+  const skipped: string[] = [];
+  const { fields } = style;
+
+  if (fields.paint !== undefined) {
+    patch.paint = deepClone(fields.paint);
+    applied.push("paint");
+  }
+  if (fields.layout !== undefined) {
+    patch.layout = deepClone(fields.layout);
+    applied.push("layout");
+  }
+  if (fields.size_mode !== undefined) {
+    patch.size_mode = deepClone(fields.size_mode);
+    applied.push("size_mode");
+  }
+  if (fields.min !== undefined) {
+    patch.min = deepClone(fields.min);
+    applied.push("min");
+  }
+  if (fields.max !== undefined) {
+    patch.max = deepClone(fields.max);
+    applied.push("max");
+  }
+
+  if (fields.typography !== undefined) {
+    const typo = fields.typography;
+    if (target.kind !== "text") {
+      skipped.push("text.font_size", "text.font_id");
+      for (const key of Object.keys(typo.extras ?? {})) skipped.push(`text.${key}`);
+    } else {
+      const current: TextBody = target.text ?? {
+        characters: "",
+        font_size: typo.font_size,
+        font_id: typo.font_id,
+      };
+      const next: TextBody = {
+        ...deepClone(current),
+        characters: current.characters,
+        font_size: typo.font_size,
+        font_id: typo.font_id,
+      };
+      // A source without an alignment or line height of its own gives the defaults.
+      delete next.align;
+      delete next.line_height;
+      for (const [key, value] of Object.entries(typo.extras ?? {})) {
+        if (key === "characters" || key === "font_size" || key === "font_id") continue;
+        next[key] = deepClone(value);
+      }
+      patch.text = usableTextBody(next);
+      applied.push("text.font_size", "text.font_id");
+      for (const key of Object.keys(typo.extras ?? {})) {
+        if (key !== "characters" && key !== "font_size" && key !== "font_id") {
+          applied.push(`text.${key}`);
+        }
+      }
+    }
+  }
+
+  if (fields.token_bindings !== undefined) {
+    const nextBindings: TokenBindings = {};
+    for (const prop of ROOT_BINDING_PROPS) {
+      const ref = fields.token_bindings[prop];
+      if (!ref) continue;
+      const token = document.tokens.find((candidate) => candidate.id.value === ref.value);
+      const expected = expectedKindForBindingProperty(prop);
+      if (token && token.kind.kind === expected) {
+        nextBindings[prop] = cloneId(ref);
+        applied.push(`token_bindings.${prop}`);
+      } else {
+        skipped.push(`token_bindings.${prop}`);
+      }
+    }
+    patch.token_bindings = Object.keys(nextBindings).length > 0 ? nextBindings : null;
+  }
+
+  return { patch, applied, skipped };
+}
+
+export interface CopyStylePlan {
+  ok: true;
+  style: ClipboardStyle;
+  operations: Operation[];
+  applications: Array<{ id: Id; patch: NodePatch; applied: string[]; skipped: string[] }>;
+}
+
+export type CopyStylePlanResult = CopyStylePlan | { ok: false; message: string };
+
+export interface ApplyStylePlan {
+  ok: true;
+  operations: Operation[];
+  applications: Array<{ id: Id; patch: NodePatch; applied: string[]; skipped: string[] }>;
+}
+
+export type ApplyStylePlanResult = ApplyStylePlan | { ok: false; message: string };
+
+/** Build one atomic UpdateNode batch applying a copied style to target nodes. */
+export function buildApplyStyleOperations(
+  document: Document,
+  style: ClipboardStyle,
+  targetIds: readonly (string | Id)[],
+): ApplyStylePlanResult {
+  const findNode = (id: string): Node | undefined => {
+    for (const page of document.manifest.pages) {
+      const found = page.nodes.find((node) => node.id.value === id);
+      if (found) return found;
+    }
+    for (const component of document.components) {
+      const found = component.nodes.find((node) => node.id.value === id);
+      if (found) return found;
+    }
+    return undefined;
+  };
+  if (targetIds.length === 0) return { ok: false, message: "Zaznacz warstwę do wklejenia stylu." };
+  const operations: Operation[] = [];
+  const applications: ApplyStylePlan["applications"] = [];
+  for (const rawTarget of targetIds) {
+    const targetKey = idString(rawTarget);
+    const target = findNode(targetKey);
+    if (!target) return { ok: false, message: `Nie znaleziono celu stylu ${targetKey}.` };
+    const application = applyNodeStyle(document, style, target);
+    applications.push({
+      id: cloneId(target.id),
+      patch: deepClone(application.patch),
+      applied: application.applied,
+      skipped: application.skipped,
+    });
+    if (Object.keys(application.patch).length > 0) {
+      operations.push({
+        kind: "UpdateNode",
+        id: cloneId(target.id),
+        patch: deepClone(application.patch),
+      });
+    }
+  }
+  return { ok: true, operations, applications };
+}
+
+/** Build one atomic UpdateNode batch applying a style to one or more target nodes. */
+export function buildCopyStyleOperations(
+  document: Document,
+  sourceId: string | Id,
+  targetIds: readonly (string | Id)[],
+): CopyStylePlanResult {
+  const findNode = (id: string): Node | undefined => {
+    for (const page of document.manifest.pages) {
+      const found = page.nodes.find((node) => node.id.value === id);
+      if (found) return found;
+    }
+    for (const component of document.components) {
+      const found = component.nodes.find((node) => node.id.value === id);
+      if (found) return found;
+    }
+    return undefined;
+  };
+  const sourceKey = idString(sourceId);
+  const source = findNode(sourceKey);
+  if (!source) return { ok: false, message: `Nie znaleziono źródła stylu ${sourceKey}.` };
+  const style = copyNodeStyle(source);
+  const applied = buildApplyStyleOperations(document, style, targetIds);
+  if (!applied.ok) return applied;
+  return { ok: true, style, operations: applied.operations, applications: applied.applications };
+}
+
+// ---------------------------------------------------------------------------
+// ED03 — system clipboard import (text, bitmap, SVG)
+// ---------------------------------------------------------------------------
+
+export type SystemClipboardRawItem =
+  | { kind: "text"; mime: string; text: string }
+  | { kind: "file"; mime: string; bytes: Uint8Array; name?: string };
+
+export interface ImportedClipboardEntry {
+  kind: "text" | "bitmap" | "svg";
+  mime_type: string;
+  name: string;
+  text?: string;
+  bytes?: Uint8Array;
+  sha256?: string;
+  width: number;
+  height: number;
+}
+
+export interface RejectedClipboardEntry {
+  kind: string;
+  mime: string;
+  reason: string;
+}
+
+export interface SystemClipboardImportResult {
+  accepted: ImportedClipboardEntry[];
+  rejected: RejectedClipboardEntry[];
+}
+
+const EXTERNAL_SVG_REF_RE =
+  /(?:\b(?:href|xlink:href|src)\s*=\s*["']\s*(?:https?:)?\/\/|url\s*\(\s*["']?\s*(?:https?:)?\/\/)/i;
+
+export type SvgClipboardValidation =
+  | { ok: true; svg: string; width: number; height: number }
+  | { ok: false; reason: string };
+
+/** Validate an SVG from the system clipboard. Disallowed markup is rejected as a whole. */
+export function validateClipboardSvg(input: string): SvgClipboardValidation {
+  const trimmed = input.trim();
+  if (trimmed.length === 0) return { ok: false, reason: "Puste dane SVG." };
+  const sanitized = sanitizeSvg(trimmed);
+  if (sanitized.diagnostics.some((diagnostic) => diagnostic.severity === "unsupported")) {
+    return { ok: false, reason: "SVG nie ma korzenia <svg>." };
+  }
+  // A network reference gets its own, specific reason even though the sanitizer also reports it.
+  if (EXTERNAL_SVG_REF_RE.test(trimmed)) {
+    return { ok: false, reason: "SVG zawiera zewnętrzne odwołanie sieciowe." };
+  }
+  if (sanitized.diagnostics.length > 0) {
+    return {
+      ok: false,
+      reason: `SVG zawiera niedozwolone elementy: ${sanitized.diagnostics
+        .map((diagnostic) => diagnostic.message)
+        .join("; ")}`,
+    };
+  }
+  if (!sanitized.svg) return { ok: false, reason: "Nie udało się zabezpieczyć SVG." };
+  if (EXTERNAL_SVG_REF_RE.test(sanitized.svg)) {
+    return { ok: false, reason: "SVG zawiera zewnętrzne odwołanie sieciowe." };
+  }
+  if (!validateSvgXml(sanitized.svg)) {
+    return { ok: false, reason: "SVG nie przeszedł walidacji XML." };
+  }
+  const { width, height } = svgSize(sanitized.svg);
+  return { ok: true, svg: sanitized.svg, width, height };
+}
+
+function textDimensions(text: string): { width: number; height: number } {
+  const lines = text.split(/\r?\n/);
+  const longest = Math.max(1, ...lines.map((line) => line.length));
+  return {
+    width: Math.max(120, Math.min(1440, longest * 8)),
+    height: Math.max(24, lines.length * 24),
+  };
+}
+
+/**
+ * Classify external clipboard items in their original order into text, bitmap or SVG.
+ * Validation reuses `validateImage`, `sanitizeSvg`, `validateSvgXml` and `sha256Hex`.
+ */
+export async function importSystemClipboard(
+  items: readonly SystemClipboardRawItem[],
+): Promise<SystemClipboardImportResult> {
+  const accepted: ImportedClipboardEntry[] = [];
+  const rejected: RejectedClipboardEntry[] = [];
+  for (const item of items) {
+    if (item.kind === "text") {
+      const mime = item.mime.toLowerCase();
+      const trimmed = item.text.trim();
+      if (trimmed.length === 0) {
+        rejected.push({ kind: "text", mime: item.mime, reason: "Puste dane tekstowe." });
+        continue;
+      }
+      if (
+        mime === "image/svg+xml" ||
+        /^<svg\b/i.test(trimmed) ||
+        (/^<\?xml/i.test(trimmed) && /<svg\b/i.test(trimmed))
+      ) {
+        const validation = validateClipboardSvg(item.text);
+        if (!validation.ok) {
+          rejected.push({ kind: "svg", mime: "image/svg+xml", reason: validation.reason });
+          continue;
+        }
+        const bytes = new TextEncoder().encode(validation.svg);
+        if (bytes.byteLength > MAX_ASSET_BYTES) {
+          rejected.push({ kind: "svg", mime: "image/svg+xml", reason: "SVG przekracza limit zasobu." });
+          continue;
+        }
+        const sha256 = await sha256Hex(bytes);
+        accepted.push({
+          kind: "svg",
+          mime_type: "image/svg+xml",
+          name: "SVG",
+          text: validation.svg,
+          bytes,
+          sha256,
+          width: validation.width,
+          height: validation.height,
+        });
+        continue;
+      }
+      const dims = textDimensions(item.text);
+      accepted.push({
+        kind: "text",
+        mime_type: "text/plain",
+        name: "Tekst",
+        text: item.text,
+        width: dims.width,
+        height: dims.height,
+      });
+      continue;
+    }
+
+    const mime = item.mime.toLowerCase();
+    if (mime === "image/svg+xml") {
+      const text = new TextDecoder().decode(item.bytes);
+      const validation = validateClipboardSvg(text);
+      if (!validation.ok) {
+        rejected.push({ kind: "svg", mime: "image/svg+xml", reason: validation.reason });
+        continue;
+      }
+      const bytes = new TextEncoder().encode(validation.svg);
+      if (bytes.byteLength > MAX_ASSET_BYTES) {
+        rejected.push({ kind: "svg", mime: "image/svg+xml", reason: "SVG przekracza limit zasobu." });
+        continue;
+      }
+      const sha256 = await sha256Hex(bytes);
+      accepted.push({
+        kind: "svg",
+        mime_type: "image/svg+xml",
+        name: item.name?.trim() || "SVG",
+        text: validation.svg,
+        bytes,
+        sha256,
+        width: validation.width,
+        height: validation.height,
+      });
+      continue;
+    }
+    if (mime === "image/png" || mime === "image/jpeg" || mime === "image/jpg") {
+      if (item.bytes.byteLength > MAX_ASSET_BYTES) {
+        rejected.push({ kind: "bitmap", mime, reason: "Obraz przekracza limit zasobu." });
+        continue;
+      }
+      const checked = validateImage(item.bytes);
+      if (!checked.ok || !checked.info) {
+        rejected.push({ kind: "bitmap", mime, reason: checked.errors.join(" ") || "Nieprawidłowy obraz." });
+        continue;
+      }
+      if (mime !== "image/jpg" && checked.info.mime_type !== mime) {
+        rejected.push({ kind: "bitmap", mime, reason: "Deklarowany typ obrazu nie zgadza się z zawartością." });
+        continue;
+      }
+      const sha256 = await sha256Hex(item.bytes);
+      accepted.push({
+        kind: "bitmap",
+        mime_type: checked.info.mime_type,
+        name: item.name?.trim() || "Obraz",
+        bytes: deepClone(item.bytes),
+        sha256,
+        width: checked.info.width,
+        height: checked.info.height,
+      });
+      continue;
+    }
+    rejected.push({
+      kind: "unsupported",
+      mime: item.mime,
+      reason: `Nieobsługiwany typ schowka: ${item.mime || "(brak)"}.`,
+    });
+  }
+  return { accepted, rejected };
+}
+
+export interface SystemClipboardPasteOptions {
+  document: Document;
+  pageId: string | Id;
+  entries: readonly ImportedClipboardEntry[];
+  parentId?: string | Id | null;
+  position?: { x: number; y: number };
+  idFactory?: () => Id;
+  targetAssetHashes?: readonly string[];
+}
+
+export interface SystemClipboardPasteSuccess {
+  ok: true;
+  operations: Operation[];
+  root_ids: Id[];
+  assets: Record<string, AssetEntry>;
+  asset_bytes: Record<string, Uint8Array>;
+  order: Array<"text" | "bitmap" | "svg">;
+}
+
+export interface SystemClipboardPasteFailure {
+  ok: false;
+  code: "PAGE_NOT_FOUND" | "TARGET_NOT_FOUND" | "LOCKED_TARGET" | "INVALID_ENTRY";
+  message: string;
+  parent_choices?: PasteParentChoice[];
+}
+
+export type SystemClipboardPasteResult =
+  | SystemClipboardPasteSuccess
+  | SystemClipboardPasteFailure;
+
+/** Build CreateNode operations for external text/bitmap/SVG entries in their order. */
+export function planSystemClipboardPaste(
+  options: SystemClipboardPasteOptions,
+): SystemClipboardPasteResult {
+  const document = options.document;
+  const pageId = idString(options.pageId);
+  const page = document.manifest.pages.find((item) => item.id.value === pageId);
+  if (!page) return { ok: false, code: "PAGE_NOT_FOUND", message: `Nie znaleziono strony ${pageId}.` };
+  const pageNodes = new Map(page.nodes.map((node) => [node.id.value, node]));
+  const targetParentId =
+    options.parentId === undefined || options.parentId === null ? null : idString(options.parentId);
+  let targetParentNode: Node | null = null;
+  if (targetParentId !== null) {
+    targetParentNode = pageNodes.get(targetParentId) ?? null;
+    if (!targetParentNode) {
+      return { ok: false, code: "TARGET_NOT_FOUND", message: `Nie znaleziono rodzica ${targetParentId}.` };
+    }
+    if (isNodeBlocked(pageNodes, targetParentId)) {
+      return {
+        ok: false,
+        code: "LOCKED_TARGET",
+        message: "Cel jest zablokowany. Wybierz innego rodzica.",
+        parent_choices: buildParentChoices(document, pageId, pageNodes, targetParentId),
+      };
+    }
+  }
+  if (options.entries.length === 0) {
+    return { ok: false, code: "INVALID_ENTRY", message: "Brak danych do wklejenia." };
+  }
+  const reserved = new Set<string>();
+  for (const p of document.manifest.pages) {
+    reserved.add(p.id.value);
+    for (const node of p.nodes) reserved.add(node.id.value);
+  }
+  for (const token of document.tokens) reserved.add(token.id.value);
+  for (const component of document.components) {
+    reserved.add(component.id.value);
+    for (const node of component.nodes) reserved.add(node.id.value);
+  }
+  const rawFactory = options.idFactory ?? createId;
+  const nextId = (): Id => {
+    for (let attempt = 0; attempt < 2000; attempt += 1) {
+      const candidate = rawFactory();
+      if (!reserved.has(candidate.value)) {
+        reserved.add(candidate.value);
+        return cloneId(candidate);
+      }
+    }
+    const fallback = createId();
+    reserved.add(fallback.value);
+    return fallback;
+  };
+  const base = options.position ?? { x: 24, y: 24 };
+  const existingHashes = new Set(options.targetAssetHashes ?? []);
+  const assets: Record<string, AssetEntry> = {};
+  const assetBytes: Record<string, Uint8Array> = {};
+  const operations: Operation[] = [];
+  const rootIds: Id[] = [];
+  const order: Array<"text" | "bitmap" | "svg"> = [];
+  let textCount = 0;
+  let imageCount = 0;
+
+  for (let index = 0; index < options.entries.length; index += 1) {
+    const entry = options.entries[index]!;
+    if (!Number.isFinite(entry.width) || !Number.isFinite(entry.height) || entry.width < 0 || entry.height < 0) {
+      return { ok: false, code: "INVALID_ENTRY", message: "Nieprawidłowe wymiary wpisu schowka." };
+    }
+    const id = nextId();
+    const offset = index * 16;
+    if (entry.kind === "text") {
+      if (typeof entry.text !== "string" || entry.text.length === 0) {
+        return { ok: false, code: "INVALID_ENTRY", message: "Pusty tekst w schowku." };
+      }
+      textCount += 1;
+      const textBody: TextBody = {
+        characters: entry.text,
+        font_size: 16,
+        font_id: PINNED_FONT_ID,
+      };
+      const textErr = validateTextBody(textBody);
+      if (textErr) return { ok: false, code: "INVALID_ENTRY", message: textErr.message };
+      const node: Node = {
+        id,
+        kind: "text",
+        name: entry.name || `Tekst ${textCount}`,
+        parent_id: targetParentId === null ? null : cloneId(targetParentId),
+        children: [],
+        visible: true,
+        locked: false,
+        geometry: {
+          x: base.x + offset,
+          y: base.y + offset,
+          width: entry.width,
+          height: entry.height,
+          rotation: 0,
+        },
+        layout: { kind: "none" },
+        size_mode: ["fixed", "fixed"],
+        min: [0, 0],
+        max: [10000, 10000],
+        paint: { kind: "solid", r: 0, g: 0, b: 0, a: 255 },
+        asset_ref: null,
+        component_ref: null,
+        overrides: {},
+        semantic_role: null,
+        text: textBody,
+      };
+      operations.push({ kind: "CreateNode", node, page_id: cloneId(page.id) });
+      rootIds.push(cloneId(id));
+      order.push("text");
+      continue;
+    }
+    if (!entry.sha256 || !entry.bytes) {
+      return { ok: false, code: "INVALID_ENTRY", message: "Brak bajtów albo skrótu zasobu." };
+    }
+    imageCount += 1;
+    const node: Node = {
+      id,
+      kind: "image",
+      name: entry.name || (entry.kind === "svg" ? `SVG ${imageCount}` : `Obraz ${imageCount}`),
+      parent_id: targetParentId === null ? null : cloneId(targetParentId),
+      children: [],
+      visible: true,
+      locked: false,
+      geometry: {
+        x: base.x + offset,
+        y: base.y + offset,
+        width: entry.width,
+        height: entry.height,
+        rotation: 0,
+      },
+      layout: { kind: "none" },
+      size_mode: ["fixed", "fixed"],
+      min: [0, 0],
+      max: [10000, 10000],
+      paint: { kind: "none" },
+      asset_ref: entry.sha256,
+      component_ref: null,
+      overrides: {},
+      semantic_role: null,
+    };
+    operations.push({ kind: "CreateNode", node, page_id: cloneId(page.id) });
+    rootIds.push(cloneId(id));
+    order.push(entry.kind);
+    if (!existingHashes.has(entry.sha256) && !assets[entry.sha256]) {
+      assets[entry.sha256] = {
+        sha256: entry.sha256,
+        mime_type: entry.mime_type,
+        byte_size: entry.bytes.byteLength,
+        dimensions: { width: entry.width, height: entry.height },
+      };
+      assetBytes[entry.sha256] = deepClone(entry.bytes);
+    }
+  }
+
+  return {
+    ok: true,
+    operations,
+    root_ids: rootIds,
+    assets,
+    asset_bytes: assetBytes,
+    order,
+  };
+}
+
+/** Re-export for callers that build a manifest alongside clipboard assets. */
+export function buildClipboardAssetManifest(
+  assets: Record<string, AssetEntry>,
+): AssetManifest {
+  return { assets: deepClone(assets) };
+}

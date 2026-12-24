@@ -1,0 +1,66 @@
+{
+  "schema": "layouthero-design-baseline-v1",
+  "title": "Example shop",
+  "revision": 1,
+  "tokens": [
+    {
+      "id": {
+        "value": "tok-blue"
+      },
+      "name": "color.blue",
+      "kind": {
+        "kind": "color"
+      },
+      "value": "#2747d9",
+      "alias": null
+    },
+    {
+      "id": {
+        "value": "tok-accent"
+      },
+      "name": "color.accent",
+      "kind": {
+        "kind": "color"
+      },
+      "value": "#2747d9",
+      "alias": {
+        "value": "tok-blue"
+      }
+    }
+  ],
+  "screens": [
+    {
+      "id": "page-shop/home",
+      "page": "Shop",
+      "frame": "Home",
+      "width": 390,
+      "height": 177,
+      "file": "2ab6a2cf9e931d82.png",
+      "sha256": "be7e6a66a2a1216b468218a8ebe70eca1055446b1cfcedeeeaae669e1eecff95"
+    },
+    {
+      "id": "page-shop/checkout",
+      "page": "Shop",
+      "frame": "Checkout",
+      "width": 390,
+      "height": 177,
+      "file": "94a785a00803603f.png",
+      "sha256": "650977aee4f058c2a361fd15f78a1cb260a08ce7736a0f3d6e1bb931a7c662e1"
+    },
+    {
+      "id": "page-shop/help",
+      "page": "Shop",
+      "frame": "Help",
+      "width": 390,
+      "height": 118,
+      "file": "8ef58f8711222d6c.png",
+      "sha256": "a8d4cc17556b2d7c970dfb256b7df477d13f8c6150c71c0d646b8bad5c2aad50"
+    }
+  ],
+  "digest": "8ebd7531ac1926d3b7652a0e53e3486d61005ab3807898675630abdf02a8b9af",
+  "approval": {
+    "by": "Example, generated with the repository (not a person's review)",
+    "at": "2026-12-24T01:41:48.677Z",
+    "digest": "8ebd7531ac1926d3b7652a0e53e3486d61005ab3807898675630abdf02a8b9af"
+  }
+}

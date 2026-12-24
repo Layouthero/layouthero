@@ -1,0 +1,157 @@
+import * as React from "react";
+import {
+  AlignCenterHorizontal,
+  AlignCenterVertical,
+  AlignEndHorizontal,
+  AlignEndVertical,
+  AlignHorizontalSpaceAround,
+  AlignStartHorizontal,
+  AlignStartVertical,
+  AlignVerticalSpaceAround,
+  RotateCcw,
+  RotateCw,
+  type LucideIcon,
+} from "lucide-react";
+import { Button } from "../components/Button.tsx";
+import { NumberField } from "../components/NumberField.tsx";
+import { ariaShortcut, defaultShortcutFor, labelWithBinding } from "../editor/commands.ts";
+import { resolveBinding } from "../editor/keymap.ts";
+import { useI18n, type MessageKey } from "../i18n/index.ts";
+import { useKeymap } from "../preferences.ts";
+import { ARRANGE_COMMANDS } from "./arrangeCommands.ts";
+import type { ArrangeAction } from "./arrange.ts";
+
+export type ArrangeHandler = (action: ArrangeAction) => { ok: boolean; message: string } | undefined;
+
+const ICONS: Readonly<Record<string, LucideIcon>> = {
+  "align-left": AlignStartVertical,
+  "align-hcenter": AlignCenterVertical,
+  "align-right": AlignEndVertical,
+  "align-top": AlignStartHorizontal,
+  "align-vcenter": AlignCenterHorizontal,
+  "align-bottom": AlignEndHorizontal,
+  "distribute-horizontal": AlignHorizontalSpaceAround,
+  "distribute-vertical": AlignVerticalSpaceAround,
+  "rotate-ccw": RotateCcw,
+  "rotate-cw": RotateCw,
+};
+
+type ArrangeCommand = (typeof ARRANGE_COMMANDS)[number];
+const isTurn = (command: ArrangeCommand): boolean => command.action.kind === "rotate";
+/** Left, centre, right; top, middle, bottom; the two distances. */
+const SETS: readonly (readonly ArrangeCommand[])[] = [
+  ARRANGE_COMMANDS.filter(({ action }) => action.kind === "align" && ["left", "hcenter", "right"].includes(action.mode)),
+  ARRANGE_COMMANDS.filter(({ action }) => action.kind === "align" && ["top", "vcenter", "bottom"].includes(action.mode)),
+  ARRANGE_COMMANDS.filter(({ action }) => action.kind === "distribute"),
+];
+
+const ArrangeButton: React.FC<{ command: ArrangeCommand; disabled?: boolean; reason?: string | null; onRun: () => void }> = ({ command, disabled, reason, onRun }) => {
+  const { t } = useI18n();
+  const keymap = useKeymap();
+  const Icon = ICONS[command.id]!;
+  const shortcut = resolveBinding(command.id, defaultShortcutFor(command.id), keymap);
+  const label = t(command.label as MessageKey);
+  return (
+    <Button
+      variant="icon"
+      size="compact"
+      data-arrange-action={command.id}
+      aria-label={label}
+      aria-keyshortcuts={ariaShortcut(shortcut)}
+      title={reason ? `${label}. ${reason}` : labelWithBinding(label, shortcut)}
+      disabled={disabled || Boolean(reason)}
+      onClick={onRun}
+    >
+      <Icon size={16} aria-hidden="true" />
+    </Button>
+  );
+};
+
+/** Quarter turns beside the field of the angle. */
+export const TurnButtons: React.FC<{ onArrange: ArrangeHandler; onDone?: (result: ReturnType<ArrangeHandler>) => void; disabled?: boolean }> = ({ onArrange, onDone, disabled }) => (
+  <div className="lh-arrange-buttons lh-arrange-buttons--turn">
+    {ARRANGE_COMMANDS.filter(isTurn).map((command) => (
+      <ArrangeButton key={command.id} command={command} disabled={disabled} onRun={() => { const result = onArrange(command.action); onDone?.(result); }} />
+    ))}
+  </div>
+);
+
+/**
+ * M6-10.04: align, distribute and rotate buttons for the inspector. What cannot work for this selection is not offered:
+ * one layer has nothing to be spread out with, and a layer placed by its frame cannot be moved to a side. Such layers
+ * have no row of dead buttons (their coordinates say why); several keep the turn.
+ */
+export const ArrangeControls: React.FC<{
+  onArrange: ArrangeHandler;
+  revision: number;
+  disabled?: boolean;
+  /** How many layers are selected. */
+  count: number;
+  /** Why these layers cannot be aligned, or nothing. */
+  blocked?: string | null;
+  /** The numbers of the place and the size: the sides stand over them, the turn under them. */
+  children?: React.ReactNode;
+}> = ({ onArrange, revision, disabled, count, blocked, children }) => {
+  const { t } = useI18n();
+  const id = React.useId();
+  const [status, setStatus] = React.useState<{ ok: boolean; message: string } | null>(null);
+  // A refusal is about the document as it was; after any later change (a shortcut, say) it is stale.
+  React.useEffect(() => setStatus((previous) => (previous?.ok ? previous : null)), [revision]);
+  const run = (action: ArrangeAction): boolean => {
+    const result = onArrange(action);
+    setStatus(result ?? null);
+    return result?.ok === true;
+  };
+  if (blocked && count === 1) return <>{children}</>;
+  return (
+    <>
+      {blocked ? null : (
+      <div className="lh-arrange-buttons" role="group" aria-label={t("arrange.heading")} dir="ltr">
+        {SETS.slice(0, count > 1 ? 3 : 2).map((set) => (
+          <div className="lh-arrange-set" key={set[0]!.id}>
+            {set.map((command) => (
+              <ArrangeButton
+                key={command.id}
+                command={command}
+                disabled={disabled}
+                reason={command.action.kind === "distribute" && count < 3 ? t("arrange.needThree") : null}
+                onRun={() => run(command.action)}
+              />
+            ))}
+          </div>
+        ))}
+      </div>
+      )}
+      {children}
+      {/* Several layers have no common angle: the field adds one to each and reads 0 again. One layer has its angle among its numbers. */}
+      {count > 1 ? (
+        <div className="lh-inspector-grid" dir="ltr">
+          <div className="lh-inspector-field" data-short="∠" data-unit="°" title={t("arrange.rotateBy")}>
+            <NumberField
+              id={`${id}-rotate-by`}
+              className="lh-inspector-input"
+              label={t("arrange.rotateBy")}
+              value={0}
+              min={-360}
+              max={360}
+              data={{ "data-arrange-rotate-by": "true" }}
+              disabled={disabled}
+              onCommit={(degrees) => (degrees === 0 ? true : run({ kind: "rotate", degrees }))}
+              onInvalid={() => setStatus({ ok: false, message: t("arrange.badAngle") })}
+              onRevert={() => setStatus(null)}
+            />
+          </div>
+          <TurnButtons onArrange={onArrange} onDone={(result) => setStatus(result ?? null)} disabled={disabled} />
+        </div>
+      ) : null}
+      {status ? (
+        <p
+          className={status.ok ? "lh-inspector-status" : "lh-inspector-status lh-inspector-status--error"}
+          role={status.ok ? "status" : "alert"}
+        >
+          {status.message}
+        </p>
+      ) : null}
+    </>
+  );
+};

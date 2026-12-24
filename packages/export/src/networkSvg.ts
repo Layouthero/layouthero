@@ -1,0 +1,478 @@
+// ED30: a vector network or an ordinary path as inline SVG, following the engine's rules
+// (benchmarks/native/render/src/surface_path.rs): the closed regions are filled as one shape, a stroke
+// layer covers its runs once, edges of closed regions form one joined run, every other edge is a run
+// of its own with its own caps, inner/outer alignment applies to closed runs only. Whatever SVG
+// cannot repeat is reported, never dropped without a word.
+import {
+  collapseGradientToSolid,
+  isKnownBlend,
+  sampleGradient,
+  type CubicCurve,
+  type FillLayer,
+  type Node,
+  type NodeSurface,
+  type Rgba,
+  type StrokeAlign,
+  type StrokeLayer,
+  type Vec2,
+  type VectorNetwork,
+  type VectorRegion,
+} from "@layouthero/core";
+import type { ExportDiagnostic, RasterFillRef } from "./types";
+
+/** Same constants as the engine. */
+const JOIN_EPSILON = 1e-3;
+const MITER_LIMIT = 4;
+const MAX_DASH_PIECES = 20_000;
+
+/** Asset an image layer shows, stretched over its box; null for every other layer. */
+export function imageLayerAsset(node: Node): string | null {
+  return node.kind === "image" && node.asset_ref ? node.asset_ref : null;
+}
+
+/**
+ * True when the engine draws the node along a path instead of its box: a curve or a network edge
+ * (its `has_path_geometry`). Text keeps its glyphs (and its loss report).
+ */
+export function isNetworkNode(node: Node): boolean {
+  // An image layer paints its picture in its box, whatever path it carries.
+  if (node.kind === "text" || imageLayerAsset(node)) return false;
+  return (node.surface?.curves?.length ?? 0) > 0 || (node.surface?.network?.edges.length ?? 0) > 0;
+}
+
+/** The surface without everything the network SVG draws, so CSS does not paint the box as well. */
+export function surfaceWithoutNetwork(surface: NodeSurface): NodeSurface {
+  return { ...surface, fills: null, strokes: null, shadows: null, corners: null, curves: null, network: null, path_open: null };
+}
+
+/**
+ * Chain a region's edges into one closed loop, exactly like the engine's `region_loop`.
+ * `null` when the region is open, an edge is missing, or the edges do not close.
+ */
+export function regionLoop(network: VectorNetwork, region: VectorRegion): { vertexIds: string[]; points: Vec2[] } | null {
+  if (region.open || region.edge_ids.length === 0) return null;
+  const remaining: Array<[string, string]> = [];
+  for (const id of region.edge_ids) {
+    const edge = network.edges.find((item) => item.id === id);
+    if (!edge) return null;
+    remaining.push([edge.a, edge.b]);
+  }
+  const [start, second] = remaining.shift()!;
+  let current = second;
+  const ids = [start];
+  while (remaining.length > 0) {
+    const index = remaining.findIndex(([a, b]) => a === current || b === current);
+    if (index < 0) return null;
+    const [a, b] = remaining.splice(index, 1)[0]!;
+    ids.push(current);
+    current = a === current ? b : a;
+  }
+  if (current !== start || ids.length < 3) return null;
+  const byId = new Map(network.vertices.map((vertex) => [vertex.id, vertex]));
+  const points: Vec2[] = [];
+  for (const id of ids) {
+    const vertex = byId.get(id);
+    if (!vertex) return null;
+    points.push({ x: vertex.x, y: vertex.y });
+  }
+  return { vertexIds: ids, points };
+}
+
+interface Run {
+  d: string;
+  /** Closed runs only: the same outline drawn clockwise. */
+  clockwise: string;
+  /** Same outline without the closing join: the engine cuts a dashed loop open at its first point. */
+  cut: string;
+  /** Control points, for bounds. */
+  points: Vec2[];
+  aligned: boolean;
+  length: number;
+}
+
+const num = (value: number): string => String(Number(value.toFixed(4)));
+const at = (p: Vec2): string => `${num(p.x)} ${num(p.y)}`;
+const rgb = (c: Rgba): string => `rgb(${c.r},${c.g},${c.b})`;
+const near = (a: Vec2, b: Vec2): boolean => Math.abs(a.x - b.x) <= JOIN_EPSILON && Math.abs(a.y - b.y) <= JOIN_EPSILON;
+
+function polyLength(points: readonly Vec2[], closed: boolean): number {
+  let sum = 0;
+  for (let i = 0; i < (closed ? points.length : points.length - 1); i += 1) {
+    const a = points[i]!;
+    const b = points[(i + 1) % points.length]!;
+    sum += Math.hypot(b.x - a.x, b.y - a.y);
+  }
+  return sum;
+}
+
+/** Twice the area inside a closed outline of points and curves; negative when it runs anticlockwise. */
+function turnOf(points: readonly Vec2[], curved: boolean): number {
+  const cross = (a: Vec2, b: Vec2) => a.x * b.y - b.x * a.y;
+  let sum = 0;
+  if (!curved) {
+    points.forEach((a, i) => (sum += cross(a, points[(i + 1) % points.length]!)));
+    return sum;
+  }
+  for (let i = 0; i + 3 < points.length; i += 3) {
+    const [a, b, c, d] = [points[i]!, points[i + 1]!, points[i + 2]!, points[i + 3]!];
+    sum += (6 * cross(a, b) + 3 * cross(a, c) + cross(a, d) + 3 * cross(b, c) + 3 * cross(b, d) + 6 * cross(c, d)) / 10;
+  }
+  return sum + cross(points[points.length - 1]!, points[0]!);
+}
+
+interface Geometry {
+  runs: Run[];
+  regions: Run[];
+  /** Edges with a closed region on both sides. */
+  shared: string[];
+}
+
+function geometryOf(surface: NodeSurface): Geometry {
+  const runs: Run[] = [];
+  const regions: Run[] = [];
+  const pathOpen = surface.path_open === true;
+  const flush = (run: CubicCurve[]) => {
+    if (run.length === 0) return;
+    const closed = !pathOpen && near(run[0]!.p0, run[run.length - 1]!.p1);
+    const points = [run[0]!.p0, ...run.flatMap((curve) => [curve.c1, curve.c2, curve.p1])];
+    const cut = `M${at(run[0]!.p0)}${run.map((c) => `C${at(c.c1)} ${at(c.c2)} ${at(c.p1)}`).join("")}`;
+    const d = closed ? `${cut}Z` : cut;
+    let clockwise = d;
+    if (closed && turnOf(points, true) < 0) {
+      const back = [...points].reverse();
+      clockwise = `M${at(back[0]!)}${run.map((_, i) => `C${at(back[i * 3 + 1]!)} ${at(back[i * 3 + 2]!)} ${at(back[i * 3 + 3]!)}`).join("")}Z`;
+    }
+    const out: Run = { d, clockwise, cut, points, aligned: closed, length: polyLength(points, closed) };
+    if (closed) regions.push(out);
+    runs.push(out);
+  };
+  let run: CubicCurve[] = [];
+  for (const curve of surface.curves ?? []) {
+    if (run.length > 0 && !near(run[run.length - 1]!.p1, curve.p0)) {
+      flush(run);
+      run = [];
+    }
+    run.push(curve);
+  }
+  flush(run);
+
+  const network = surface.network;
+  if (!network) return { runs, regions, shared: [] };
+  const byId = new Map(network.vertices.map((vertex) => [vertex.id, vertex]));
+  const inLoop = new Set<string>();
+  const twice = new Set<string>();
+  const loops: Run[] = [];
+  for (const region of network.regions) {
+    const loop = regionLoop(network, region);
+    if (!loop) continue;
+    region.edge_ids.forEach((id) => (inLoop.has(id) ? twice : inLoop).add(id));
+    const d = `M${loop.points.map(at).join("L")}`;
+    const clockwise = turnOf(loop.points, false) < 0 ? `M${[...loop.points].reverse().map(at).join("L")}` : d;
+    const out: Run = { d: `${d}Z`, clockwise: `${clockwise}Z`, cut: `${d}L${at(loop.points[0]!)}`, points: loop.points, aligned: !pathOpen, length: polyLength(loop.points, true) };
+    regions.push(out);
+    loops.push(out);
+  }
+  const shared: string[] = [];
+  for (const edge of network.edges) {
+    const a = byId.get(edge.a);
+    const b = byId.get(edge.b);
+    if (!a || !b) continue;
+    const d = `M${at(a)}L${at(b)}`;
+    if (twice.has(edge.id)) shared.push(d);
+    if (!inLoop.has(edge.id)) runs.push({ d, clockwise: d, cut: d, points: [a, b], aligned: false, length: Math.hypot(b.x - a.x, b.y - a.y) });
+  }
+  runs.push(...loops);
+  return { runs, regions, shared };
+}
+
+/** SVG `stroke-dasharray`, or null where the engine draws a solid line (unusable or far too dense pattern). */
+function dashArray(dash: readonly number[], length: number): string | null {
+  if (dash.length === 0 || dash.some((value) => !Number.isFinite(value) || value < 0)) return null;
+  const pattern = dash.length % 2 === 1 ? [...dash, ...dash] : [...dash];
+  const cycle = pattern.reduce((sum, value) => sum + value, 0);
+  if (cycle <= 0 || (length / cycle) * (pattern.length / 2) > MAX_DASH_PIECES) return null;
+  return pattern.map(num).join(" ");
+}
+
+export interface NetworkSvg {
+  /** Markup inside the `<svg>` element, in node-local px. */
+  inner: string;
+  /** Everything drawn, in node-local px (never smaller than the node box). */
+  bounds: { x: number; y: number; width: number; height: number };
+  diagnostics: ExportDiagnostic[];
+  assetRefs: string[];
+}
+
+/** Draw a network or path node. Coordinates are node-local: (0,0) is the top-left corner of the node box. */
+export function networkSvg(node: Node, imageUrl: (assetRef: string) => string, rasters?: Record<string, RasterFillRef>): NetworkSvg {
+  const surface = node.surface ?? {};
+  const { width: w, height: h, rotation } = node.geometry;
+  const { runs, regions, shared } = geometryOf(surface);
+  // One path for all regions: two paths that meet on an edge let the page show through between them.
+  // All of them run the same way round, so none cuts a hole into another.
+  const area = regions.map((region) => region.clockwise).join("");
+  const prefix = `lh-net-${node.id.value.replace(/[^a-zA-Z0-9_-]/g, "-")}`;
+  const diagnostics: ExportDiagnostic[] = [];
+  const assetRefs: string[] = [];
+  const defs: string[] = [];
+  const noun = (surface.network?.edges.length ?? 0) > 0 ? "network" : "path";
+  const body: string[] = [];
+  const report = (severity: "warning" | "info", ruleId: string, message: string, suggestion?: string) =>
+    diagnostics.push({ ruleId, severity, nodeId: node.id, message, ...(suggestion ? { suggestion } : {}) });
+
+  const strokes = (surface.strokes ?? []).filter((s) => s.visible && s.thickness > 0 && s.color.a > 0);
+  const shadows = (surface.shadows ?? []).filter((s) => s.visible && s.color.a > 0);
+
+  // Bounds first: masks need a user-space box that holds everything they may cover.
+  const points = runs.flatMap((run) => run.points);
+  const reach = Math.max(0, ...strokes.map((s) => s.thickness)) * MITER_LIMIT;
+  const shadowReach = Math.max(0, ...shadows.map((s) => Math.hypot(s.offset_x, s.offset_y) + Math.max(0, s.spread) * (1 + 2 * MITER_LIMIT)));
+  const grow = reach + shadowReach;
+  const x0 = Math.floor(Math.min(0, ...points.map((p) => p.x - grow)));
+  const y0 = Math.floor(Math.min(0, ...points.map((p) => p.y - grow)));
+  const bounds = {
+    x: x0,
+    y: y0,
+    width: Math.ceil(Math.max(w, ...points.map((p) => p.x + grow))) - x0,
+    height: Math.ceil(Math.max(h, ...points.map((p) => p.y + grow))) - y0,
+  };
+  const maskBox = `maskUnits="userSpaceOnUse" x="${bounds.x}" y="${bounds.y}" width="${bounds.width}" height="${bounds.height}"`;
+  const maskBase = `<rect x="${bounds.x}" y="${bounds.y}" width="${bounds.width}" height="${bounds.height}" fill="#fff"/>`;
+
+  const used = new Set<string>();
+  const define = (id: string, markup: string): string => {
+    if (!used.has(id)) defs.push(markup);
+    used.add(id);
+    return `url(#${id})`;
+  };
+  const clipTo = (index: number) =>
+    define(`${prefix}-clip-${index}`, `<clipPath id="${prefix}-clip-${index}"><path d="${regions[index]!.d}"/></clipPath>`);
+  const maskOut = (index: number) =>
+    define(`${prefix}-out-${index}`, `<mask id="${prefix}-out-${index}" ${maskBox}>${maskBase}<path d="${regions[index]!.d}" fill="#000"/></mask>`);
+  const clipToArea = () => define(`${prefix}-clip`, `<clipPath id="${prefix}-clip"><path d="${area}"/></clipPath>`);
+  const group = (alpha: number, content: string): string => (alpha >= 255 ? content : `<g opacity="${num(alpha / 255)}">${content}</g>`);
+
+  /**
+   * One stroke layer in an opaque colour: overlapping runs merge, the caller applies the alpha once.
+   * `whole` leaves an outer stroke uncut, for a place where the inside of the shape is covered anyway.
+   */
+  const strokeMarkup = (stroke: StrokeLayer, thickness: number, color: string, whole = false): string => {
+    const styled = (d: string, width: number, dash: string | null, extra = "") =>
+      `<path d="${d}" fill="none" stroke="${color}" stroke-width="${num(width)}" stroke-linecap="${stroke.cap}" stroke-linejoin="${stroke.join}" stroke-miterlimit="${MITER_LIMIT}"${dash ? ` stroke-dasharray="${dash}"` : ""}${extra}/>`;
+    const centered = new Map<string, string[]>();
+    let out = "";
+    let oneSided = false;
+    for (const run of runs) {
+      if (run.length === 0 && stroke.cap !== "round") continue; // the engine draws no dot for butt/square caps
+      const dash = dashArray(stroke.dash, run.length);
+      const d = dash ? run.cut : run.d;
+      const align: StrokeAlign = run.aligned ? stroke.align : "center";
+      if (align === "center") {
+        centered.set(dash ?? "", [...(centered.get(dash ?? "") ?? []), d]);
+        continue;
+      }
+      const index = regions.indexOf(run);
+      oneSided ||= !dash;
+      out += styled(d, thickness * 2, dash, align === "inner" ? ` clip-path="${clipTo(index)}"` : whole ? "" : ` mask="${maskOut(index)}"`);
+    }
+    // Two one-sided strokes meet on a shared edge; without this line anti-aliasing leaves a pale seam.
+    if (oneSided && shared.length > 0) out += styled(shared.join(""), Math.min(2, thickness * 2), null);
+    for (const [dash, list] of centered) out += styled(list.join(""), thickness, dash || null);
+    return out;
+  };
+
+  // ---- fills: the node paint first, then the fill layers bottom to top ----
+  interface Layer {
+    draw: () => string;
+    opaque: boolean;
+    blend: string;
+  }
+  const layers: Layer[] = [];
+  let boxDependent = false;
+  const solid = (color: Rgba, opacity: number, blend: string): Layer => {
+    const alpha = Math.min(1, (color.a / 255) * opacity);
+    return {
+      opaque: alpha >= 1,
+      blend,
+      draw: () => `<path d="${area}" fill="${rgb(color)}"${alpha < 1 ? ` fill-opacity="${num(alpha)}"` : ""}/>`,
+    };
+  };
+  const image = (href: string, opacity: number, aspect: string, blend: string): Layer => ({
+    opaque: false,
+    blend,
+    draw: () =>
+      `<image href="${href}" x="0" y="0" width="${num(w)}" height="${num(h)}" preserveAspectRatio="${aspect}"${opacity < 1 ? ` opacity="${num(opacity)}"` : ""} clip-path="${clipToArea()}"/>`,
+  });
+  const layerOf = (fill: FillLayer): Layer | null => {
+    const paint = fill.paint;
+    if (paint.kind === "solid") return solid(paint.color, fill.opacity, fill.blend);
+    if (paint.kind === "image") {
+      if (paint.status === "broken") {
+        report("warning", "SURFACE_FILL_IMAGE_BROKEN", `Image fill ${fill.id} on ${node.id.value} points to a broken asset (${paint.asset_ref}) and is left out of the export.`, "Repair or replace the image in Design, then export again.");
+        return null;
+      }
+      assetRefs.push(paint.asset_ref);
+      boxDependent = true;
+      const mode = paint.scale_mode ?? "fill";
+      if (mode === "crop" || mode === "tile") {
+        report("warning", "SURFACE_NETWORK_IMAGE_SCALE", `Image fill ${fill.id} on ${noun} ${node.id.value} uses the scale mode "${mode}", which needs the natural image size; it is exported covering the box instead.`, "Use the Fill or Fit scale mode.");
+      }
+      return image(imageUrl(paint.asset_ref), fill.opacity, mode === "fit" ? "xMidYMid meet" : "xMidYMid slice", fill.blend);
+    }
+    const gradient = paint.gradient;
+    boxDependent = true;
+    if (gradient.kind === "angular") {
+      const raster = rasters?.[`${node.id.value}:${fill.id}`];
+      if (raster) return image(raster.path, 1, "none", fill.blend); // the PNG already carries the fill opacity
+      report("warning", "SURFACE_NETWORK_ANGULAR", `Angular gradient ${fill.id} on ${noun} ${node.id.value} has no SVG counterpart; it is exported as its first stop color.`, "Use a linear or radial gradient, or export the object as an image.");
+      return solid(collapseGradientToSolid(gradient).color, fill.opacity, fill.blend);
+    }
+    const stops = [...gradient.stops].sort((a, b) => a.offset - b.offset);
+    const flat = gradient.kind === "linear" ? gradient.x0 === gradient.x1 && gradient.y0 === gradient.y1 : gradient.r <= 0;
+    if (stops.length < 2 || flat) return solid(sampleGradient(gradient, 0, 0), fill.opacity, fill.blend);
+    const id = `${prefix}-fill-${fill.id.replace(/[^a-zA-Z0-9_-]/g, "-")}`;
+    // The engine samples gradients in normalised box space; scaling the gradient by the box is exact.
+    const space = `id="${id}" gradientUnits="userSpaceOnUse" gradientTransform="scale(${num(w || 1)} ${num(h || 1)})"`;
+    const stopMarkup = stops
+      .map((s) => `<stop offset="${num(s.offset)}" stop-color="${rgb(s.color)}"${s.color.a < 255 ? ` stop-opacity="${num(s.color.a / 255)}"` : ""}/>`)
+      .join("");
+    const ref = define(
+      id,
+      gradient.kind === "linear"
+        ? `<linearGradient ${space} x1="${num(gradient.x0)}" y1="${num(gradient.y0)}" x2="${num(gradient.x1)}" y2="${num(gradient.y1)}">${stopMarkup}</linearGradient>`
+        : `<radialGradient ${space} cx="${num(gradient.cx)}" cy="${num(gradient.cy)}" r="${num(gradient.r)}">${stopMarkup}</radialGradient>`,
+    );
+    return {
+      opaque: fill.opacity >= 1 && stops.every((s) => s.color.a === 255),
+      blend: fill.blend,
+      draw: () => `<path d="${area}" fill="${ref}"${fill.opacity < 1 ? ` fill-opacity="${num(fill.opacity)}"` : ""}/>`,
+    };
+  };
+
+  if (regions.length > 0) {
+    const paint = node.paint;
+    if (paint.kind === "solid" && paint.a > 0) layers.push(solid(paint, 1, "normal"));
+    for (const fill of surface.fills ?? []) {
+      if (!fill.visible || fill.opacity <= 0) continue;
+      if (fill.blend !== "normal" && !isKnownBlend(fill.blend)) {
+        report("warning", "SURFACE_BLEND_UNKNOWN", `Unknown blend mode "${fill.blend}" (fill ${fill.id} on ${node.id.value}); the layer is left out of the export as in the editor.`);
+        continue;
+      }
+      if (fill.blend !== "normal" && layers.length === 0) {
+        report("info", "SURFACE_NETWORK_BLEND_EMPTY", `Fill ${fill.id} on ${node.id.value} blends with a layer below it, but there is none; it is left out of the export as in the editor.`);
+        continue;
+      }
+      const below = layers.some((layer) => layer.opaque);
+      const layer = layerOf(fill);
+      if (!layer) continue;
+      if (layer.blend !== "normal" && (!below || !layer.opaque)) {
+        report("warning", "SURFACE_FILL_BLEND_ALPHA", `Fill ${fill.id} on ${node.id.value} uses blend "${fill.blend}" without an opaque layer below or with transparency; SVG composites alpha differently from the editor here.`, "Blend an opaque fill over an opaque base.");
+      }
+      layers.push(layer);
+    }
+    if (boxDependent && rotation !== 0) {
+      report("warning", "SURFACE_NETWORK_FILL_ROTATED", `${noun === "network" ? "Network" : "Path"} ${node.id.value} is rotated and has a gradient or image fill. The editor keeps the fill upright; the export rotates it with the shape.`, "Set the rotation to 0, or use a solid fill.");
+    }
+    if (boxDependent && node.size_mode.some((mode) => mode !== "fixed")) {
+      report("warning", "SURFACE_NETWORK_FILL_SIZE", `${noun === "network" ? "Network" : "Path"} ${node.id.value} has a Fill or Hug size; its gradient or image fill is exported for the ${num(w)}x${num(h)} box.`, "Give the object a fixed size.");
+    }
+  }
+
+  // ---- shadows (under everything): flat silhouettes, never under the node's own fill ----
+  const filled = layers.length > 0;
+  if (shadows.some((s) => s.kind === "inner")) {
+    report("info", "SURFACE_NETWORK_SHADOW_INNER", `Inner shadows are not drawn on ${noun} ${node.id.value}, in the export as in the editor.`);
+  }
+  const angle = (rotation * Math.PI) / 180;
+  for (const shadow of shadows) {
+    if (shadow.kind !== "outer") continue;
+    if (shadow.blur > 0) {
+      report("info", "SURFACE_NETWORK_SHADOW_BLUR", `Shadow ${shadow.id} on ${noun} ${node.id.value} has blur ${num(shadow.blur)}; the editor draws it with a hard edge, and so does the export.`);
+    }
+    if (shadow.spread < 0 && filled) {
+      report("warning", "SURFACE_NETWORK_SHADOW_SPREAD", `Shadow ${shadow.id} on ${noun} ${node.id.value} has a negative spread; the filled part of the shadow is exported without shrinking.`, "Use a spread of 0 or more.");
+    }
+    const color = rgb(shadow.color);
+    let content = "";
+    if (filled) {
+      const edge = shadow.spread > 0 ? ` stroke="${color}" stroke-width="${num(shadow.spread * 2)}" stroke-linejoin="round"` : "";
+      content += `<path d="${area}" fill="${color}"${edge}/>`;
+    }
+    // An inner or outer stroke is clipped by its own region, which moves with the shadow.
+    for (const stroke of strokes) {
+      const thickness = stroke.thickness + 2 * shadow.spread;
+      if (thickness > 0) content += strokeMarkup(stroke, thickness, color, filled);
+    }
+    if (!content) continue;
+    // The offset follows the page axes, so undo the node rotation.
+    const dx = shadow.offset_x * Math.cos(angle) + shadow.offset_y * Math.sin(angle);
+    const dy = -shadow.offset_x * Math.sin(angle) + shadow.offset_y * Math.cos(angle);
+    content = `<g transform="translate(${num(dx)} ${num(dy)})">${content}</g>`;
+    // Under an opaque fill the shadow needs no cut, and without one no light line is left between them.
+    if (filled && !layers.some((layer) => layer.opaque)) {
+      const own = define(
+        `${prefix}-own`,
+        `<mask id="${prefix}-own" ${maskBox}>${maskBase}<path d="${area}" fill="#000"/></mask>`,
+      );
+      content = `<g mask="${own}">${content}</g>`;
+    }
+    body.push(group(shadow.color.a, content));
+  }
+
+  // An outer stroke lies under an opaque fill, uncut: cut along the same edge as the fill, it would let
+  // the page show through between the two. Only for one shape, where nothing else is covered by it.
+  const under: StrokeLayer[] = [];
+  if (regions.length === 1 && runs.length === 1 && layers.some((layer) => layer.opaque)) {
+    while (strokes[under.length]?.align === "outer") under.push(strokes[under.length]!);
+  }
+  for (const stroke of under) body.push(group(stroke.color.a, strokeMarkup(stroke, stroke.thickness, rgb(stroke.color), true)));
+
+  const blends = layers.some((layer) => layer.blend !== "normal");
+  const content = layers.map((layer) => (layer.blend === "normal" ? layer.draw() : `<g style="mix-blend-mode:${layer.blend}">${layer.draw()}</g>`)).join("");
+  if (content) body.push(blends ? `<g style="isolation:isolate">${content}</g>` : content);
+  for (const stroke of strokes.slice(under.length)) body.push(group(stroke.color.a, strokeMarkup(stroke, stroke.thickness, rgb(stroke.color))));
+
+  return { inner: `${defs.length > 0 ? `<defs>${defs.join("")}</defs>` : ""}${body.join("")}`, bounds, diagnostics, assetRefs };
+}
+
+/** A stand-alone `.svg` file of one network or path node, with everything it leaves out reported. */
+export function networkSvgFile(node: Node, imageUrl: (assetRef: string) => string): { content: string; diagnostics: ExportDiagnostic[] } {
+  const { inner, bounds, diagnostics, assetRefs } = networkSvg(node, imageUrl);
+  const { width, height, rotation } = node.geometry;
+  const warn = (ruleId: string, message: string) => diagnostics.push({ ruleId, severity: "warning", nodeId: node.id, message });
+  for (const ref of new Set(assetRefs)) warn("ASSET_NOT_EMBEDDED", `Asset ${ref} is referenced but not embedded in this export.`);
+  const surface = node.surface ?? {};
+  const lost = [
+    surface.blur && surface.blur.radius > 0 ? "blur" : null,
+    surface.blend && surface.blend.mode !== "normal" ? "layer blend mode" : null,
+    surface.mask ? "mask" : null,
+    surface.boolean ? "boolean operation" : null,
+    surface.image_adjust ? "image adjustments" : null,
+    node.children.length > 0 ? "child layers" : null,
+  ].filter((item) => item !== null);
+  if (lost.length > 0) warn("SVG_FILE_NOT_EXPORTED", `Not part of the SVG file of ${node.id.value}: ${lost.join(", ")}.`);
+
+  let box = bounds;
+  let content = inner;
+  if (rotation !== 0) {
+    const angle = (rotation * Math.PI) / 180;
+    const corners = [
+      [box.x, box.y],
+      [box.x + box.width, box.y],
+      [box.x, box.y + box.height],
+      [box.x + box.width, box.y + box.height],
+    ].map(([x, y]) => {
+      const dx = x! - width / 2;
+      const dy = y! - height / 2;
+      return { x: width / 2 + dx * Math.cos(angle) - dy * Math.sin(angle), y: height / 2 + dx * Math.sin(angle) + dy * Math.cos(angle) };
+    });
+    const x = Math.floor(Math.min(...corners.map((c) => c.x)));
+    const y = Math.floor(Math.min(...corners.map((c) => c.y)));
+    box = { x, y, width: Math.ceil(Math.max(...corners.map((c) => c.x))) - x, height: Math.ceil(Math.max(...corners.map((c) => c.y))) - y };
+    content = `<g transform="rotate(${num(rotation)} ${num(width / 2)} ${num(height / 2)})">${inner}</g>`;
+  }
+  return {
+    content: `<svg xmlns="http://www.w3.org/2000/svg" width="${box.width}" height="${box.height}" viewBox="${box.x} ${box.y} ${box.width} ${box.height}">${content}</svg>\n`,
+    diagnostics,
+  };
+}

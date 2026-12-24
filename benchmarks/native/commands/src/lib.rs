@@ -1,0 +1,5744 @@
+//! Atomic document commands and revision history — M1-03.
+//!
+//! Provides a validated command/transaction API for document mutations:
+//! create, update, move, delete, set layout, set style. All mutations go
+//! through `Batch { expected_revision, operations }` → `ApplyResult` (or
+//! `preview_batch` → `PreviewResult`), with strict graph validation,
+//! stale-revision conflict detection, idempotency replay and payload-mismatch
+//! checks, actor/permission hooks, locked-node protection, undo/redo as new
+//! monotonic revisions, and atomic disk persistence. EXPERIMENTAL, NOT FOR PRODUCTION.
+
+use lh_core::placement::{AxisAnchor, Placement};
+use lh_core::width_overrides::{
+    BreakpointRange, WidthOverrideSet, clear_override_values, set_override_values,
+};
+use lh_core::{
+    ArtworkTheme, Component, ComponentSlot, ComponentVariant, Geometry, Id, Layout,
+    MAX_DOCUMENT_BYTES, Node, NodeKind, Paint, SizeMode, TextBody, Token, TokenBindingProperty,
+    TokenBindings, TokenModes, ValidationError, VariantAxis, affected_instance_ids,
+    build_detached_subtree, component_usage, from_json, validate_override_entry,
+    validate_override_entry_with_components, validate_strict, validate_variant_selection,
+};
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::fs;
+use std::io::{Read, Write};
+use std::path::Path;
+use thiserror::Error;
+
+/// Document revision.
+pub type Revision = u64;
+
+/// Stable reference to an undoable revision.
+pub type UndoRef = u64;
+
+/// Idempotency key bound to `(document, actor)`.
+pub type IdempotencyKey = String;
+
+/// Actor role for command authorization.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ActorKind {
+    Owner,
+    Editor,
+    Viewer,
+    AiAgent,
+    McpTool,
+    Plugin,
+}
+
+/// Permission scope granted to an actor.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PermissionScope {
+    Preview,
+    Write,
+    UndoRedo,
+}
+
+/// Authenticated actor invoking a command operation.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Actor {
+    pub id: String,
+    pub kind: ActorKind,
+    pub scopes: Vec<PermissionScope>,
+}
+
+impl Actor {
+    #[must_use]
+    pub fn owner(id: impl Into<String>) -> Self {
+        Self {
+            id: id.into(),
+            kind: ActorKind::Owner,
+            scopes: vec![
+                PermissionScope::Preview,
+                PermissionScope::Write,
+                PermissionScope::UndoRedo,
+            ],
+        }
+    }
+
+    #[must_use]
+    pub fn editor(id: impl Into<String>) -> Self {
+        Self {
+            id: id.into(),
+            kind: ActorKind::Editor,
+            scopes: vec![
+                PermissionScope::Preview,
+                PermissionScope::Write,
+                PermissionScope::UndoRedo,
+            ],
+        }
+    }
+
+    #[must_use]
+    pub fn viewer(id: impl Into<String>) -> Self {
+        Self {
+            id: id.into(),
+            kind: ActorKind::Viewer,
+            scopes: vec![PermissionScope::Preview],
+        }
+    }
+
+    #[must_use]
+    pub fn ai_agent(id: impl Into<String>) -> Self {
+        Self {
+            id: id.into(),
+            kind: ActorKind::AiAgent,
+            scopes: vec![PermissionScope::Preview, PermissionScope::Write],
+        }
+    }
+
+    #[must_use]
+    pub fn mcp_tool(id: impl Into<String>) -> Self {
+        Self {
+            id: id.into(),
+            kind: ActorKind::McpTool,
+            scopes: vec![PermissionScope::Preview, PermissionScope::Write],
+        }
+    }
+
+    #[must_use]
+    pub fn has_scope(&self, scope: PermissionScope) -> bool {
+        self.scopes.contains(&scope)
+    }
+}
+
+/// Explicit approval bound to `(actor_id, expected_revision, operations_digest)`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Approval {
+    pub id: String,
+    pub actor_id: String,
+    pub expected_revision: Revision,
+    pub operations_digest: String,
+    pub single_use: bool,
+}
+
+/// Command action passed to [`PermissionHook`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CommandAction {
+    Apply,
+    Preview,
+    Undo,
+    Redo,
+}
+
+/// Context passed to [`PermissionHook::authorize`].
+#[derive(Debug)]
+pub struct PermissionRequest<'a> {
+    pub actor: &'a Actor,
+    pub action: CommandAction,
+    pub document_id: &'a Id,
+    pub revision: Revision,
+    pub operations: &'a [Operation],
+    pub target_ids: &'a [Id],
+    pub approval: Option<&'a Approval>,
+    pub operations_digest: &'a str,
+}
+
+/// Hook authorizing actor/scope/approval before command execution.
+pub trait PermissionHook: std::fmt::Debug {
+    fn authorize(&self, request: &PermissionRequest<'_>) -> std::result::Result<(), String>;
+}
+
+/// Default authorization policy:
+/// - `Owner` and `Editor` require the matching [`PermissionScope`].
+/// - `Viewer` may only `Preview` (with `Preview` scope) and cannot mutate or undo/redo.
+/// - `AiAgent`, `McpTool`, and `Plugin` may `Preview`, and for `Apply` require both `Write`
+///   scope and a matching [`Approval`] bound to `(actor.id, expected_revision, operations_digest)`.
+#[derive(Debug, Default)]
+pub struct DefaultPermissionPolicy;
+
+impl PermissionHook for DefaultPermissionPolicy {
+    fn authorize(&self, request: &PermissionRequest<'_>) -> std::result::Result<(), String> {
+        let actor = request.actor;
+        match request.action {
+            CommandAction::Preview => {
+                if !actor.has_scope(PermissionScope::Preview) {
+                    return Err(format!("actor '{}' lacks preview scope", actor.id));
+                }
+                Ok(())
+            }
+            CommandAction::Apply => {
+                if !actor.has_scope(PermissionScope::Write) {
+                    return Err(format!("actor '{}' lacks write scope", actor.id));
+                }
+                match actor.kind {
+                    ActorKind::Owner | ActorKind::Editor => Ok(()),
+                    ActorKind::Viewer => Err(format!(
+                        "viewer actor '{}' cannot apply mutations",
+                        actor.id
+                    )),
+                    ActorKind::AiAgent | ActorKind::McpTool | ActorKind::Plugin => {
+                        let approval = request.approval.ok_or_else(|| {
+                            format!(
+                                "actor '{}' ({:?}) requires explicit approval for apply",
+                                actor.id, actor.kind
+                            )
+                        })?;
+                        if approval.actor_id != actor.id {
+                            return Err("approval actor_id mismatch".to_string());
+                        }
+                        if approval.expected_revision != request.revision {
+                            return Err("approval expected_revision mismatch".to_string());
+                        }
+                        if approval.operations_digest != request.operations_digest {
+                            return Err("approval operations_digest mismatch".to_string());
+                        }
+                        Ok(())
+                    }
+                }
+            }
+            CommandAction::Undo | CommandAction::Redo => {
+                if !actor.has_scope(PermissionScope::UndoRedo) {
+                    return Err(format!("actor '{}' lacks undo_redo scope", actor.id));
+                }
+                match actor.kind {
+                    ActorKind::Owner | ActorKind::Editor => Ok(()),
+                    other => Err(format!(
+                        "actor '{}' ({other:?}) is not permitted to perform history operations",
+                        actor.id
+                    )),
+                }
+            }
+        }
+    }
+}
+
+/// Parent-relative authored offset of a node.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Position {
+    pub x: f32,
+    pub y: f32,
+}
+
+/// A discriminated union of document mutations.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub enum Operation {
+    CreatePage {
+        id: Id,
+        name: String,
+    },
+    RenamePage {
+        id: Id,
+        name: String,
+    },
+    CreateNode {
+        node: Node,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        page_id: Option<Id>,
+    },
+    UpdateNode {
+        id: Id,
+        patch: NodePatch,
+    },
+    MoveNode {
+        id: Id,
+        parent_id: Option<Id>,
+        index: Option<usize>,
+    },
+    DeleteNode {
+        id: Id,
+    },
+    SetLayout {
+        id: Id,
+        layout: Layout,
+    },
+    /// Columns a grid child occupies (`layout.grid-span.1`); `None` or 1 removes the field.
+    SetGridSpan {
+        id: Id,
+        #[serde(default)]
+        grid_span: Option<lh_core::grid_span::GridSpan>,
+    },
+    /// Pin a node to its parent box (`layout.out-of-flow.1`), or back in flow with `None`.
+    /// `size_mode` follows the anchors; `position` is kept as the authored offset.
+    SetPlacement {
+        id: Id,
+        #[serde(default)]
+        placement: Option<Placement>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        position: Option<Position>,
+    },
+    /// Add a width range (`layout.width-overrides.1`). Ranges must not overlap.
+    DefineBreakpoint {
+        breakpoint: BreakpointRange,
+    },
+    /// Replace the range with the same id.
+    UpdateBreakpoint {
+        breakpoint: BreakpointRange,
+    },
+    /// Delete a range and, in the same revision, every override reference to it.
+    DeleteBreakpoint {
+        id: Id,
+    },
+    /// Merge `set` into the node's override of every listed range.
+    SetWidthOverride {
+        id: Id,
+        range_ids: Vec<Id>,
+        set: WidthOverrideSet,
+    },
+    /// Back to inherited: remove `properties` (all when `None`) from the listed ranges.
+    ClearWidthOverride {
+        id: Id,
+        range_ids: Vec<Id>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        properties: Option<Vec<String>>,
+    },
+    SetStyle {
+        id: Id,
+        paint: Paint,
+    },
+    CreateToken {
+        token: Token,
+    },
+    UpdateToken {
+        id: Id,
+        patch: TokenPatch,
+    },
+    DeleteToken {
+        id: Id,
+    },
+    SetArtworkTheme {
+        theme: ArtworkTheme,
+    },
+    BindToken {
+        node_id: Id,
+        property: TokenBindingProperty,
+        token_id: Option<Id>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        override_key: Option<String>,
+    },
+    CreateComponent {
+        component: Component,
+    },
+    UpdateComponent {
+        id: Id,
+        patch: ComponentPatch,
+    },
+    DeleteComponent {
+        id: Id,
+        #[serde(default)]
+        detach_instances: bool,
+    },
+    CreateInstance {
+        id: Id,
+        component_id: Id,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        parent_id: Option<Id>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        page_id: Option<Id>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        name: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        geometry: Option<Geometry>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        variant: Option<BTreeMap<String, String>>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        overrides: Option<BTreeMap<String, serde_json::Value>>,
+    },
+    SetOverride {
+        instance_id: Id,
+        key: String,
+        value: serde_json::Value,
+    },
+    ResetOverride {
+        instance_id: Id,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        key: Option<String>,
+    },
+    SetInstanceVariant {
+        instance_id: Id,
+        variant: BTreeMap<String, String>,
+    },
+    DetachInstance {
+        instance_id: Id,
+    },
+    PublishLibraryRelease {
+        version: String,
+    },
+    PinLibraryRelease {
+        version: Option<String>,
+    },
+    MigrateInstances {
+        instance_ids: Vec<Id>,
+        target_component_id: Id,
+        field_map: Vec<lh_core::library::FieldMapEntry>,
+        #[serde(default)]
+        confirm: bool,
+    },
+    RecordCodeConsistency {
+        code_contracts: Option<serde_json::Value>,
+    },
+}
+
+/// Target node patch inside [`ComponentPatch::node_patches`].
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ComponentNodePatch {
+    pub id: Id,
+    pub patch: NodePatch,
+}
+
+/// Partial component definition fields updatable via `UpdateComponent`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ComponentPatch {
+    pub name: Option<String>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_double_option"
+    )]
+    pub group: Option<Option<String>>,
+    pub overrides_whitelist: Option<Vec<String>>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_double_option"
+    )]
+    pub variant_axes: Option<Option<Vec<VariantAxis>>>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_double_option"
+    )]
+    pub variants: Option<Option<Vec<ComponentVariant>>>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_double_option"
+    )]
+    pub slots: Option<Option<Vec<ComponentSlot>>>,
+    pub node_patches: Option<Vec<ComponentNodePatch>>,
+}
+
+/// Partial token fields updatable via `UpdateToken`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TokenPatch {
+    pub name: Option<String>,
+    pub value: Option<serde_json::Value>,
+    #[serde(default, deserialize_with = "deserialize_double_option")]
+    pub alias: Option<Option<Id>>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_double_option"
+    )]
+    pub modes: Option<Option<TokenModes>>,
+}
+
+fn deserialize_double_option<'de, D, T>(
+    deserializer: D,
+) -> std::result::Result<Option<Option<T>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    Deserialize::deserialize(deserializer).map(Some)
+}
+
+/// Partial node fields updatable via `UpdateNode`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct NodePatch {
+    pub name: Option<String>,
+    pub visible: Option<bool>,
+    pub locked: Option<bool>,
+    pub geometry: Option<Geometry>,
+    pub layout: Option<Layout>,
+    pub size_mode: Option<(SizeMode, SizeMode)>,
+    pub min: Option<(f32, f32)>,
+    pub max: Option<(f32, f32)>,
+    pub paint: Option<Paint>,
+    #[serde(default, deserialize_with = "deserialize_double_option")]
+    pub asset_ref: Option<Option<String>>,
+    #[serde(default, deserialize_with = "deserialize_double_option")]
+    pub component_ref: Option<Option<Id>>,
+    #[serde(default, deserialize_with = "deserialize_double_option")]
+    pub semantic_role: Option<Option<String>>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_double_option"
+    )]
+    pub text: Option<Option<TextBody>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub overrides: Option<BTreeMap<String, serde_json::Value>>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_double_option"
+    )]
+    pub token_bindings: Option<Option<TokenBindings>>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_double_option"
+    )]
+    pub variant: Option<Option<BTreeMap<String, String>>>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_double_option"
+    )]
+    pub surface: Option<Option<lh_core::surface::NodeSurface>>,
+}
+
+impl NodePatch {
+    fn is_unlock_only(&self) -> bool {
+        self.locked == Some(false)
+            && self.name.is_none()
+            && self.visible.is_none()
+            && self.geometry.is_none()
+            && self.layout.is_none()
+            && self.size_mode.is_none()
+            && self.min.is_none()
+            && self.max.is_none()
+            && self.paint.is_none()
+            && self.asset_ref.is_none()
+            && self.component_ref.is_none()
+            && self.semantic_role.is_none()
+            && self.text.is_none()
+            && self.overrides.is_none()
+            && self.token_bindings.is_none()
+            && self.variant.is_none()
+            && self.surface.is_none()
+    }
+}
+
+/// A validated batch of operations.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Batch {
+    pub expected_revision: Revision,
+    pub idempotency_key: Option<IdempotencyKey>,
+    pub operations: Vec<Operation>,
+}
+
+/// Result of applying a batch, undo, or redo.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ApplyResult {
+    pub revision: Revision,
+    pub changed_ids: Vec<Id>,
+    pub undo_ref: Option<UndoRef>,
+}
+
+/// Structural summary of changes produced by [`DocumentStore::preview_batch`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PreviewDiff {
+    pub added_ids: Vec<Id>,
+    pub removed_ids: Vec<Id>,
+    pub modified_ids: Vec<Id>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub affected_instance_ids: Vec<Id>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub dependency_counts: BTreeMap<String, usize>,
+}
+
+/// Non-mutating dry-run result from [`DocumentStore::preview_batch`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PreviewResult {
+    pub base_revision: Revision,
+    pub revision: Revision,
+    pub changed_ids: Vec<Id>,
+    pub valid: bool,
+    pub diff: PreviewDiff,
+}
+
+/// Errors from the command/storage layer.
+#[derive(Debug, Error, PartialEq, Eq)]
+pub enum CommandError {
+    #[error("revision conflict: expected {expected}, current {current}")]
+    RevisionConflict {
+        expected: Revision,
+        current: Revision,
+    },
+    #[error("validation: {0}")]
+    Validation(#[from] ValidationError),
+    #[error("io: {0}")]
+    Io(String),
+    #[error("nothing to undo")]
+    NothingToUndo,
+    #[error("nothing to redo")]
+    NothingToRedo,
+    #[error("node not found: {0}")]
+    NodeNotFound(Id),
+    #[error("token not found: {0}")]
+    TokenNotFound(Id),
+    #[error("component not found: {0}")]
+    ComponentNotFound(Id),
+    #[error("missing component source for instance: {0}")]
+    MissingSource(Id),
+    #[error("invalid variant: {0}")]
+    InvalidVariant(String),
+    #[error("invalid override: {0}")]
+    InvalidOverride(String),
+    #[error("idempotency key mismatch: batch operations differ from cached apply")]
+    IdempotencyMismatch,
+    #[error("forbidden: {0}")]
+    Forbidden(String),
+    #[error("node is locked or under a locked ancestor: {0}")]
+    Locked(Id),
+}
+
+pub type CommandResult<T> = std::result::Result<T, CommandError>;
+
+#[derive(Debug, Clone)]
+struct HistoryEntry {
+    document: lh_core::Document,
+    target_revision: Revision,
+    changed_ids: Vec<Id>,
+    idempotency_key: Option<(String, IdempotencyKey)>,
+}
+
+#[derive(Debug, Clone)]
+struct IdempotencyEntry {
+    expected_revision: Revision,
+    operations_digest: String,
+    result: ApplyResult,
+    undone_revision: Option<Revision>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Container {
+    Page(usize),
+    Component(usize),
+}
+
+/// Compute a deterministic canonical digest string for a slice of operations.
+///
+/// # Errors
+/// Returns [`CommandError::Validation`] if serialization fails.
+pub fn operations_digest(operations: &[Operation]) -> CommandResult<String> {
+    let mut val = serde_json::to_value(operations)
+        .map_err(|e| CommandError::Validation(ValidationError::InvalidFormat(e.to_string())))?;
+    canonicalize_value(&mut val);
+    serde_json::to_string(&val)
+        .map_err(|e| CommandError::Validation(ValidationError::InvalidFormat(e.to_string())))
+}
+
+fn canonicalize_value(val: &mut serde_json::Value) {
+    match val {
+        serde_json::Value::Array(items) => {
+            for item in items {
+                canonicalize_value(item);
+            }
+        }
+        serde_json::Value::Object(map) => {
+            let mut entries: Vec<(String, serde_json::Value)> =
+                std::mem::take(map).into_iter().collect();
+            entries.sort_by(|a, b| a.0.cmp(&b.0));
+            for (k, mut v) in entries {
+                canonicalize_value(&mut v);
+                map.insert(k, v);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// In-memory document store with strict graph validation, revision history,
+/// idempotency, preview diffing, undo/redo as new revisions, and permission hooks.
+#[derive(Debug)]
+pub struct DocumentStore {
+    pub current: lh_core::Document,
+    pub revision: Revision,
+    past: Vec<HistoryEntry>,
+    future: Vec<HistoryEntry>,
+    idempotent: HashMap<(String, IdempotencyKey), IdempotencyEntry>,
+    deleted_ids: HashSet<String>,
+    consumed_approvals: HashSet<String>,
+    default_actor: Actor,
+    permission_hook: Box<dyn PermissionHook>,
+}
+
+impl DocumentStore {
+    pub fn new(document: lh_core::Document) -> CommandResult<Self> {
+        Self::with_permission_hook(
+            document,
+            Actor::owner("local-owner"),
+            Box::new(DefaultPermissionPolicy),
+        )
+    }
+
+    pub fn with_permission_hook(
+        document: lh_core::Document,
+        default_actor: Actor,
+        permission_hook: Box<dyn PermissionHook>,
+    ) -> CommandResult<Self> {
+        validate_strict(&document).map_err(CommandError::Validation)?;
+        Ok(Self {
+            revision: document.manifest.revision,
+            past: Vec::new(),
+            future: Vec::new(),
+            idempotent: HashMap::new(),
+            deleted_ids: HashSet::new(),
+            consumed_approvals: HashSet::new(),
+            default_actor,
+            permission_hook,
+            current: document,
+        })
+    }
+
+    pub fn set_permission_hook(&mut self, hook: Box<dyn PermissionHook>) {
+        self.permission_hook = hook;
+    }
+
+    pub fn set_default_actor(&mut self, actor: Actor) {
+        self.default_actor = actor;
+    }
+
+    #[must_use]
+    pub fn revision(&self) -> Revision {
+        self.revision
+    }
+
+    /// Apply a validated batch atomically as the store's default actor.
+    pub fn apply_batch(&mut self, batch: &Batch) -> CommandResult<ApplyResult> {
+        let actor = self.default_actor.clone();
+        self.apply_batch_with_actor(batch, &actor, None)
+    }
+
+    /// Apply a validated batch atomically with explicit actor authorization and optional approval.
+    pub fn apply_batch_with_actor(
+        &mut self,
+        batch: &Batch,
+        actor: &Actor,
+        approval: Option<&Approval>,
+    ) -> CommandResult<ApplyResult> {
+        let digest = operations_digest(&batch.operations)?;
+
+        let cache_key = batch
+            .idempotency_key
+            .as_ref()
+            .map(|k| (actor.id.clone(), k.clone()));
+
+        if let Some(key) = &batch.idempotency_key {
+            if key.is_empty() {
+                return Err(CommandError::Validation(ValidationError::InvalidId));
+            }
+            if let Some(cached) = cache_key.as_ref().and_then(|ck| self.idempotent.get(ck)) {
+                if cached.expected_revision == batch.expected_revision {
+                    if cached.operations_digest != digest {
+                        return Err(CommandError::IdempotencyMismatch);
+                    }
+                    if cached.undone_revision.is_some() {
+                        return Err(CommandError::RevisionConflict {
+                            expected: batch.expected_revision,
+                            current: self.revision,
+                        });
+                    }
+                    return Ok(cached.result.clone());
+                }
+                if batch.expected_revision != self.revision {
+                    return Err(CommandError::RevisionConflict {
+                        expected: batch.expected_revision,
+                        current: self.revision,
+                    });
+                }
+                return Err(CommandError::IdempotencyMismatch);
+            }
+        }
+
+        if batch.expected_revision != self.revision {
+            return Err(CommandError::RevisionConflict {
+                expected: batch.expected_revision,
+                current: self.revision,
+            });
+        }
+
+        if let Some(app) = approval
+            && app.single_use
+            && self.consumed_approvals.contains(&app.id)
+        {
+            return Err(CommandError::Forbidden(format!(
+                "approval '{}' has already been consumed",
+                app.id
+            )));
+        }
+
+        let target_ids = collect_target_ids(&batch.operations);
+        self.authorize(
+            actor,
+            CommandAction::Apply,
+            &batch.operations,
+            &target_ids,
+            approval,
+            &digest,
+        )?;
+
+        let (next, changed_ids) = self.stage_batch(&batch.operations)?;
+
+        let new_revision = self.revision.checked_add(1).ok_or_else(|| {
+            CommandError::Validation(ValidationError::InvalidFormat("revision overflow".into()))
+        })?;
+        let mut next = next;
+        next.manifest.revision = new_revision;
+
+        let prior_revision = self.revision;
+        self.update_deleted_ids(&self.current.clone(), &next);
+
+        if let Some(app) = approval
+            && app.single_use
+        {
+            self.consumed_approvals.insert(app.id.clone());
+        }
+
+        self.past.push(HistoryEntry {
+            document: self.current.clone(),
+            target_revision: prior_revision,
+            changed_ids: changed_ids.clone(),
+            idempotency_key: cache_key.clone(),
+        });
+        self.future.clear();
+        self.current = next;
+        self.revision = new_revision;
+
+        let result = ApplyResult {
+            revision: new_revision,
+            changed_ids,
+            undo_ref: Some(prior_revision),
+        };
+        if let Some(ck) = cache_key {
+            self.idempotent.insert(
+                ck,
+                IdempotencyEntry {
+                    expected_revision: batch.expected_revision,
+                    operations_digest: digest,
+                    result: result.clone(),
+                    undone_revision: None,
+                },
+            );
+        }
+        Ok(result)
+    }
+
+    /// Preview a batch without mutating the store, returning structural diff and proposed revision.
+    pub fn preview_batch(&self, batch: &Batch) -> CommandResult<PreviewResult> {
+        self.preview_batch_with_actor(batch, &self.default_actor)
+    }
+
+    /// Preview a batch as a specific actor without mutating the store.
+    pub fn preview_batch_with_actor(
+        &self,
+        batch: &Batch,
+        actor: &Actor,
+    ) -> CommandResult<PreviewResult> {
+        let digest = operations_digest(&batch.operations)?;
+        let target_ids = collect_target_ids(&batch.operations);
+        self.authorize(
+            actor,
+            CommandAction::Preview,
+            &batch.operations,
+            &target_ids,
+            None,
+            &digest,
+        )?;
+
+        if batch.expected_revision != self.revision {
+            return Err(CommandError::RevisionConflict {
+                expected: batch.expected_revision,
+                current: self.revision,
+            });
+        }
+
+        let (next, changed_ids) = self.stage_batch(&batch.operations)?;
+        let diff = compute_preview_diff(&self.current, &next);
+        let new_revision = self.revision.checked_add(1).ok_or_else(|| {
+            CommandError::Validation(ValidationError::InvalidFormat("revision overflow".into()))
+        })?;
+
+        Ok(PreviewResult {
+            base_revision: self.revision,
+            revision: new_revision,
+            changed_ids,
+            valid: true,
+            diff,
+        })
+    }
+
+    /// Undo the last applied batch, publishing a new monotonic revision.
+    pub fn undo(&mut self) -> CommandResult<ApplyResult> {
+        let actor = self.default_actor.clone();
+        self.undo_with_actor(&actor)
+    }
+
+    /// Undo the last applied batch as a specific actor, publishing a new monotonic revision.
+    pub fn undo_with_actor(&mut self, actor: &Actor) -> CommandResult<ApplyResult> {
+        self.undo_checked(self.revision, None, actor)
+    }
+
+    /// Undo with explicit `expected_revision` and optional `undo_ref` conflict check.
+    pub fn undo_checked(
+        &mut self,
+        expected_revision: Revision,
+        undo_ref: Option<UndoRef>,
+        actor: &Actor,
+    ) -> CommandResult<ApplyResult> {
+        self.authorize(actor, CommandAction::Undo, &[], &[], None, "")?;
+
+        if expected_revision != self.revision {
+            return Err(CommandError::RevisionConflict {
+                expected: expected_revision,
+                current: self.revision,
+            });
+        }
+
+        let Some(top) = self.past.last() else {
+            return Err(CommandError::NothingToUndo);
+        };
+        if let Some(target_ref) = undo_ref
+            && top.target_revision != target_ref
+        {
+            return Err(CommandError::RevisionConflict {
+                expected: target_ref,
+                current: self.revision,
+            });
+        }
+
+        let new_revision = self.revision.checked_add(1).ok_or_else(|| {
+            CommandError::Validation(ValidationError::InvalidFormat("revision overflow".into()))
+        })?;
+        let entry = self.past.pop().ok_or(CommandError::NothingToUndo)?;
+
+        let mut next = entry.document;
+        next.manifest.revision = new_revision;
+        if let Err(err) = validate_strict(&next) {
+            next.manifest.revision = entry.target_revision;
+            self.past.push(HistoryEntry {
+                document: next,
+                target_revision: entry.target_revision,
+                changed_ids: entry.changed_ids,
+                idempotency_key: entry.idempotency_key,
+            });
+            return Err(CommandError::Validation(err));
+        }
+
+        let prior_revision = self.revision;
+        self.update_deleted_ids(&self.current.clone(), &next);
+        if let Some(ck) = &entry.idempotency_key
+            && let Some(cached) = self.idempotent.get_mut(ck)
+        {
+            cached.undone_revision = Some(new_revision);
+        }
+
+        self.future.push(HistoryEntry {
+            document: self.current.clone(),
+            target_revision: prior_revision,
+            changed_ids: entry.changed_ids.clone(),
+            idempotency_key: entry.idempotency_key,
+        });
+        self.current = next;
+        self.revision = new_revision;
+
+        Ok(ApplyResult {
+            revision: new_revision,
+            changed_ids: entry.changed_ids,
+            undo_ref: Some(entry.target_revision),
+        })
+    }
+
+    /// Redo the last undone batch, publishing a new monotonic revision.
+    pub fn redo(&mut self) -> CommandResult<ApplyResult> {
+        let actor = self.default_actor.clone();
+        self.redo_with_actor(&actor)
+    }
+
+    /// Redo the last undone batch as a specific actor, publishing a new monotonic revision.
+    pub fn redo_with_actor(&mut self, actor: &Actor) -> CommandResult<ApplyResult> {
+        self.redo_checked(self.revision, actor)
+    }
+
+    /// Redo with explicit `expected_revision` check, publishing a new monotonic revision.
+    pub fn redo_checked(
+        &mut self,
+        expected_revision: Revision,
+        actor: &Actor,
+    ) -> CommandResult<ApplyResult> {
+        self.authorize(actor, CommandAction::Redo, &[], &[], None, "")?;
+
+        if expected_revision != self.revision {
+            return Err(CommandError::RevisionConflict {
+                expected: expected_revision,
+                current: self.revision,
+            });
+        }
+
+        let new_revision = self.revision.checked_add(1).ok_or_else(|| {
+            CommandError::Validation(ValidationError::InvalidFormat("revision overflow".into()))
+        })?;
+        let entry = self.future.pop().ok_or(CommandError::NothingToRedo)?;
+
+        let mut next = entry.document;
+        next.manifest.revision = new_revision;
+        if let Err(err) = validate_strict(&next) {
+            next.manifest.revision = entry.target_revision;
+            self.future.push(HistoryEntry {
+                document: next,
+                target_revision: entry.target_revision,
+                changed_ids: entry.changed_ids,
+                idempotency_key: entry.idempotency_key,
+            });
+            return Err(CommandError::Validation(err));
+        }
+
+        let prior_revision = self.revision;
+        self.update_deleted_ids(&self.current.clone(), &next);
+        if let Some(ck) = &entry.idempotency_key
+            && let Some(cached) = self.idempotent.get_mut(ck)
+        {
+            cached.undone_revision = None;
+        }
+
+        self.past.push(HistoryEntry {
+            document: self.current.clone(),
+            target_revision: prior_revision,
+            changed_ids: entry.changed_ids.clone(),
+            idempotency_key: entry.idempotency_key,
+        });
+        self.current = next;
+        self.revision = new_revision;
+
+        Ok(ApplyResult {
+            revision: new_revision,
+            changed_ids: entry.changed_ids,
+            undo_ref: Some(entry.target_revision),
+        })
+    }
+
+    fn authorize(
+        &self,
+        actor: &Actor,
+        action: CommandAction,
+        operations: &[Operation],
+        target_ids: &[Id],
+        approval: Option<&Approval>,
+        operations_digest: &str,
+    ) -> CommandResult<()> {
+        let req = PermissionRequest {
+            actor,
+            action,
+            document_id: &self.current.manifest.document_id,
+            revision: self.revision,
+            operations,
+            target_ids,
+            approval,
+            operations_digest,
+        };
+        self.permission_hook
+            .authorize(&req)
+            .map_err(CommandError::Forbidden)
+    }
+
+    fn stage_batch(&self, operations: &[Operation]) -> CommandResult<(lh_core::Document, Vec<Id>)> {
+        let mut next = self.current.clone();
+        let mut changed_ids: Vec<Id> = Vec::new();
+        let mut batch_deleted: HashSet<String> = self.deleted_ids.clone();
+
+        for op in operations {
+            self.apply_operation(&mut next, op, &mut changed_ids, &mut batch_deleted)?;
+        }
+
+        for page in &mut next.manifest.pages {
+            lh_core::prototype::sync_own_frame_targets(page);
+        }
+
+        validate_strict(&next).map_err(CommandError::Validation)?;
+        Ok((next, changed_ids))
+    }
+
+    fn update_deleted_ids(&mut self, prev: &lh_core::Document, next: &lh_core::Document) {
+        let prev_ids = collect_all_node_ids(prev);
+        let next_ids = collect_all_node_ids(next);
+        for id in &prev_ids {
+            if !next_ids.contains(id) {
+                self.deleted_ids.insert(id.clone());
+            }
+        }
+        for id in &next_ids {
+            self.deleted_ids.remove(id);
+        }
+    }
+
+    fn apply_operation(
+        &self,
+        doc: &mut lh_core::Document,
+        op: &Operation,
+        changed_ids: &mut Vec<Id>,
+        batch_deleted: &mut HashSet<String>,
+    ) -> CommandResult<()> {
+        refuse_unusable_text(doc, op)?;
+        match op {
+            Operation::CreatePage { id, name } => {
+                let trimmed = validate_page_name(name)?;
+                if id_exists_in_document(doc, id) || batch_deleted.contains(id.as_str()) {
+                    return Err(CommandError::Validation(ValidationError::DuplicateId(
+                        id.clone(),
+                    )));
+                }
+                doc.manifest.pages.push(lh_core::Page {
+                    id: id.clone(),
+                    name: trimmed,
+                    nodes: Vec::new(),
+                    prototype: None,
+                    ordered_root_ids: Vec::new(),
+                });
+                changed_ids.push(id.clone());
+                Ok(())
+            }
+            Operation::RenamePage { id, name } => {
+                let trimmed = validate_page_name(name)?;
+                let page = doc
+                    .manifest
+                    .pages
+                    .iter_mut()
+                    .find(|page| &page.id == id)
+                    .ok_or_else(|| CommandError::NodeNotFound(id.clone()))?;
+                page.name = trimmed;
+                changed_ids.push(id.clone());
+                Ok(())
+            }
+            Operation::CreateNode { node, page_id } => {
+                if id_exists_in_document(doc, &node.id) || batch_deleted.contains(node.id.as_str())
+                {
+                    return Err(CommandError::Validation(ValidationError::DuplicateId(
+                        node.id.clone(),
+                    )));
+                }
+                if let Some(pid) = &node.parent_id {
+                    let container = find_node_container(doc, pid)
+                        .ok_or_else(|| CommandError::NodeNotFound(pid.clone()))?;
+                    ensure_unlocked(doc, container, pid)?;
+                    push_node_to_container(doc, container, node.clone());
+                    if let Some(parent) = find_node_in_container_mut(doc, container, pid)
+                        && !parent.children.contains(&node.id)
+                    {
+                        parent.children.push(node.id.clone());
+                    }
+                } else {
+                    if doc.manifest.pages.is_empty() {
+                        return Err(CommandError::Validation(ValidationError::InvalidFormat(
+                            "document has no pages".to_string(),
+                        )));
+                    }
+                    let page_idx = if let Some(pg_id) = page_id {
+                        doc.manifest
+                            .pages
+                            .iter()
+                            .position(|page| &page.id == pg_id)
+                            .ok_or_else(|| CommandError::NodeNotFound(pg_id.clone()))?
+                    } else {
+                        0
+                    };
+                    let page = &mut doc.manifest.pages[page_idx];
+                    page.nodes.push(node.clone());
+                    if !page.ordered_root_ids.contains(&node.id) {
+                        page.ordered_root_ids.push(node.id.clone());
+                    }
+                }
+                changed_ids.push(node.id.clone());
+                Ok(())
+            }
+            Operation::UpdateNode { id, patch } => {
+                let container = find_node_container(doc, id)
+                    .ok_or_else(|| CommandError::NodeNotFound(id.clone()))?;
+                if patch.is_unlock_only() {
+                    ensure_ancestors_unlocked(doc, container, id)?;
+                } else {
+                    ensure_unlocked(doc, container, id)?;
+                }
+                let node = find_node_in_container_mut(doc, container, id)
+                    .ok_or_else(|| CommandError::NodeNotFound(id.clone()))?;
+                apply_node_patch_fields(node, patch);
+                changed_ids.push(id.clone());
+                Ok(())
+            }
+            Operation::MoveNode {
+                id,
+                parent_id,
+                index,
+            } => {
+                let src_container = find_node_container(doc, id)
+                    .ok_or_else(|| CommandError::NodeNotFound(id.clone()))?;
+                ensure_unlocked(doc, src_container, id)?;
+
+                if let Container::Component(c_idx) = src_container
+                    && &doc.components[c_idx].root_node_id == id
+                {
+                    return Err(CommandError::Validation(
+                        ValidationError::AmbiguousParentChild(id.clone()),
+                    ));
+                }
+
+                let old_parent_id = find_node_in_container(doc, src_container, id)
+                    .and_then(|n| n.parent_id.clone());
+
+                match parent_id {
+                    Some(pid) => {
+                        if pid == id {
+                            return Err(CommandError::Validation(ValidationError::HierarchyCycle));
+                        }
+                        let dst_container = find_node_container(doc, pid)
+                            .ok_or_else(|| CommandError::NodeNotFound(pid.clone()))?;
+                        ensure_unlocked(doc, dst_container, pid)?;
+
+                        match (src_container, dst_container) {
+                            (Container::Page(sp), Container::Page(dp)) if sp != dp => {
+                                if is_ancestor_in_container(doc, src_container, id, pid) {
+                                    return Err(CommandError::Validation(
+                                        ValidationError::HierarchyCycle,
+                                    ));
+                                }
+                                detach_from_parent_or_roots(
+                                    doc,
+                                    src_container,
+                                    id,
+                                    old_parent_id.as_ref(),
+                                );
+                                let subtree_ids = collect_subtree_ids(doc, src_container, id);
+                                let subtree_set: HashSet<&str> =
+                                    subtree_ids.iter().map(Id::as_str).collect();
+                                let mut moved_nodes = Vec::new();
+                                let mut remaining = Vec::new();
+                                for n in std::mem::take(&mut doc.manifest.pages[sp].nodes) {
+                                    if subtree_set.contains(n.id.as_str()) {
+                                        moved_nodes.push(n);
+                                    } else {
+                                        remaining.push(n);
+                                    }
+                                }
+                                doc.manifest.pages[sp].nodes = remaining;
+                                doc.manifest.pages[dp].nodes.extend(moved_nodes);
+                                if let Some(n) = find_node_in_container_mut(doc, dst_container, id)
+                                {
+                                    n.parent_id = Some(pid.clone());
+                                }
+                                insert_child_at(doc, dst_container, pid, id.clone(), *index);
+                            }
+                            (Container::Page(_), Container::Page(_))
+                            | (Container::Component(_), Container::Component(_))
+                                if src_container == dst_container =>
+                            {
+                                if is_ancestor_in_container(doc, dst_container, id, pid) {
+                                    return Err(CommandError::Validation(
+                                        ValidationError::HierarchyCycle,
+                                    ));
+                                }
+                                detach_from_parent_or_roots(
+                                    doc,
+                                    src_container,
+                                    id,
+                                    old_parent_id.as_ref(),
+                                );
+                                if let Some(n) = find_node_in_container_mut(doc, dst_container, id)
+                                {
+                                    n.parent_id = Some(pid.clone());
+                                }
+                                insert_child_at(doc, dst_container, pid, id.clone(), *index);
+                            }
+                            _ => {
+                                return Err(CommandError::Validation(
+                                    ValidationError::AmbiguousParentChild(id.clone()),
+                                ));
+                            }
+                        }
+                    }
+                    None => {
+                        if matches!(src_container, Container::Component(_)) {
+                            return Err(CommandError::Validation(
+                                ValidationError::AmbiguousParentChild(id.clone()),
+                            ));
+                        }
+                        detach_from_parent_or_roots(doc, src_container, id, old_parent_id.as_ref());
+                        if let Some(n) = find_node_in_container_mut(doc, src_container, id) {
+                            n.parent_id = None;
+                        }
+                        if let Container::Page(p_idx) = src_container {
+                            let roots = &mut doc.manifest.pages[p_idx].ordered_root_ids;
+                            let pos = index.map_or(roots.len(), |i| i.min(roots.len()));
+                            roots.insert(pos, id.clone());
+                        }
+                    }
+                }
+                changed_ids.push(id.clone());
+                Ok(())
+            }
+            Operation::DeleteNode { id } => {
+                let container = find_node_container(doc, id)
+                    .ok_or_else(|| CommandError::NodeNotFound(id.clone()))?;
+                if let Container::Component(c_idx) = container
+                    && &doc.components[c_idx].root_node_id == id
+                {
+                    return Err(CommandError::Validation(
+                        ValidationError::AmbiguousParentChild(id.clone()),
+                    ));
+                }
+                ensure_unlocked(doc, container, id)?;
+                let subtree_ids = collect_subtree_ids(doc, container, id);
+                for sub_id in &subtree_ids {
+                    if let Some(sub_node) = find_node_in_container(doc, container, sub_id)
+                        && sub_node.locked
+                    {
+                        return Err(CommandError::Locked(sub_id.clone()));
+                    }
+                }
+                let parent_id =
+                    find_node_in_container(doc, container, id).and_then(|n| n.parent_id.clone());
+                detach_from_parent_or_roots(doc, container, id, parent_id.as_ref());
+                let subtree_set: HashSet<String> =
+                    subtree_ids.iter().map(|s| s.as_str().to_string()).collect();
+                match container {
+                    Container::Page(p_idx) => {
+                        doc.manifest.pages[p_idx]
+                            .nodes
+                            .retain(|n| !subtree_set.contains(n.id.as_str()));
+                    }
+                    Container::Component(c_idx) => {
+                        doc.components[c_idx]
+                            .nodes
+                            .retain(|n| !subtree_set.contains(n.id.as_str()));
+                    }
+                }
+                for deleted_id in subtree_ids {
+                    batch_deleted.insert(deleted_id.as_str().to_string());
+                    changed_ids.push(deleted_id);
+                }
+                Ok(())
+            }
+            Operation::SetLayout { id, layout } => {
+                let container = find_node_container(doc, id)
+                    .ok_or_else(|| CommandError::NodeNotFound(id.clone()))?;
+                ensure_unlocked(doc, container, id)?;
+                let node = find_node_in_container_mut(doc, container, id)
+                    .ok_or_else(|| CommandError::NodeNotFound(id.clone()))?;
+                node.layout = layout.clone();
+                changed_ids.push(id.clone());
+                Ok(())
+            }
+            Operation::SetGridSpan { id, grid_span } => {
+                let container = find_node_container(doc, id)
+                    .ok_or_else(|| CommandError::NodeNotFound(id.clone()))?;
+                ensure_unlocked(doc, container, id)?;
+                let node = find_node_in_container_mut(doc, container, id)
+                    .ok_or_else(|| CommandError::NodeNotFound(id.clone()))?;
+                node.grid_span = grid_span.filter(|span| span.columns != 1);
+                changed_ids.push(id.clone());
+                Ok(())
+            }
+            Operation::SetPlacement {
+                id,
+                placement,
+                position,
+            } => {
+                let container = find_node_container(doc, id)
+                    .ok_or_else(|| CommandError::NodeNotFound(id.clone()))?;
+                ensure_unlocked(doc, container, id)?;
+                let node = find_node_in_container_mut(doc, container, id)
+                    .ok_or_else(|| CommandError::NodeNotFound(id.clone()))?;
+                node.placement = *placement;
+                let fix = |anchor: Option<AxisAnchor>, mode: SizeMode| match anchor {
+                    Some(anchor) if anchor.is_stretch() => SizeMode::Fill,
+                    Some(_) if mode == SizeMode::Fill => SizeMode::Fixed,
+                    _ => mode,
+                };
+                node.size_mode = (
+                    fix(placement.map(|p| p.x), node.size_mode.0),
+                    fix(placement.map(|p| p.y), node.size_mode.1),
+                );
+                if let Some(position) = position {
+                    node.geometry.x = position.x;
+                    node.geometry.y = position.y;
+                }
+                changed_ids.push(id.clone());
+                Ok(())
+            }
+            Operation::DefineBreakpoint { breakpoint }
+            | Operation::UpdateBreakpoint { breakpoint } => {
+                let define = matches!(op, Operation::DefineBreakpoint { .. });
+                let index = doc
+                    .manifest
+                    .breakpoints
+                    .iter()
+                    .position(|r| r.id == breakpoint.id);
+                match (define, index) {
+                    (true, Some(_)) => {
+                        return Err(invalid_command(format!(
+                            "Id {} already exists",
+                            breakpoint.id
+                        )));
+                    }
+                    (false, None) => {
+                        return Err(invalid_command(format!(
+                            "Breakpoint {} not found",
+                            breakpoint.id
+                        )));
+                    }
+                    (_, Some(index)) => doc.manifest.breakpoints[index] = breakpoint.clone(),
+                    (_, None) => doc.manifest.breakpoints.push(breakpoint.clone()),
+                }
+                doc.manifest
+                    .breakpoints
+                    .sort_by(|a, b| a.min_width.total_cmp(&b.min_width));
+                lh_core::width_overrides::validate_breakpoints(&doc.manifest.breakpoints)
+                    .map_err(CommandError::Validation)?;
+                changed_ids.push(doc.manifest.document_id.clone());
+                Ok(())
+            }
+            Operation::DeleteBreakpoint { id } => {
+                if !doc.manifest.breakpoints.iter().any(|r| &r.id == id) {
+                    return Err(invalid_command(format!("Breakpoint {id} not found")));
+                }
+                doc.manifest.breakpoints.retain(|r| &r.id != id);
+                let nodes = doc
+                    .manifest
+                    .pages
+                    .iter_mut()
+                    .flat_map(|page| page.nodes.iter_mut())
+                    .chain(doc.components.iter_mut().flat_map(|c| c.nodes.iter_mut()));
+                for node in nodes {
+                    if node
+                        .width_overrides
+                        .iter()
+                        .any(|o| o.range_ids.contains(id))
+                    {
+                        clear_override_values(
+                            &mut node.width_overrides,
+                            std::slice::from_ref(id),
+                            None,
+                        );
+                        changed_ids.push(node.id.clone());
+                    }
+                }
+                changed_ids.push(doc.manifest.document_id.clone());
+                Ok(())
+            }
+            Operation::SetWidthOverride { id, range_ids, .. }
+            | Operation::ClearWidthOverride { id, range_ids, .. } => {
+                let container = find_node_container(doc, id)
+                    .ok_or_else(|| CommandError::NodeNotFound(id.clone()))?;
+                ensure_unlocked(doc, container, id)?;
+                if range_ids.is_empty()
+                    || range_ids
+                        .iter()
+                        .any(|range| !doc.manifest.breakpoints.iter().any(|r| &r.id == range))
+                {
+                    return Err(invalid_command(
+                        "WIDTH_OVERRIDE_UNKNOWN_RANGE: name at least one existing breakpoint"
+                            .to_string(),
+                    ));
+                }
+                let node = find_node_in_container_mut(doc, container, id)
+                    .ok_or_else(|| CommandError::NodeNotFound(id.clone()))?;
+                match op {
+                    Operation::SetWidthOverride { set, .. } => {
+                        if set.is_empty() {
+                            return Err(invalid_command(
+                                "a width override must change at least one property".to_string(),
+                            ));
+                        }
+                        set_override_values(&mut node.width_overrides, range_ids, set);
+                    }
+                    Operation::ClearWidthOverride { properties, .. } => {
+                        if let Some(unknown) = properties.iter().flatten().find(|p| {
+                            !lh_core::width_overrides::OVERRIDABLE_PROPERTIES.contains(&p.as_str())
+                        }) {
+                            return Err(invalid_command(format!(
+                                "{unknown} cannot be overridden per width"
+                            )));
+                        }
+                        clear_override_values(
+                            &mut node.width_overrides,
+                            range_ids,
+                            properties.as_deref(),
+                        );
+                    }
+                    _ => {}
+                }
+                changed_ids.push(id.clone());
+                Ok(())
+            }
+            Operation::SetStyle { id, paint } => {
+                let container = find_node_container(doc, id)
+                    .ok_or_else(|| CommandError::NodeNotFound(id.clone()))?;
+                ensure_unlocked(doc, container, id)?;
+                let node = find_node_in_container_mut(doc, container, id)
+                    .ok_or_else(|| CommandError::NodeNotFound(id.clone()))?;
+                node.paint = paint.clone();
+                changed_ids.push(id.clone());
+                Ok(())
+            }
+            Operation::CreateToken { token } => {
+                if id_exists_in_document(doc, &token.id) {
+                    return Err(CommandError::Validation(ValidationError::DuplicateId(
+                        token.id.clone(),
+                    )));
+                }
+                doc.tokens.push(token.clone());
+                changed_ids.push(token.id.clone());
+                Ok(())
+            }
+            Operation::UpdateToken { id, patch } => {
+                let token = doc
+                    .tokens
+                    .iter_mut()
+                    .find(|t| &t.id == id)
+                    .ok_or_else(|| CommandError::TokenNotFound(id.clone()))?;
+                if let Some(name) = &patch.name {
+                    token.name = name.clone();
+                }
+                if let Some(val) = &patch.value {
+                    token.value = val.clone();
+                }
+                if let Some(alias) = &patch.alias {
+                    token.alias = alias.clone();
+                }
+                if let Some(modes_opt) = &patch.modes {
+                    token.modes = modes_opt.clone().filter(|m| !m.is_empty());
+                }
+                changed_ids.push(id.clone());
+                Ok(())
+            }
+            Operation::DeleteToken { id } => {
+                let pos = doc
+                    .tokens
+                    .iter()
+                    .position(|t| &t.id == id)
+                    .ok_or_else(|| CommandError::TokenNotFound(id.clone()))?;
+                doc.tokens.remove(pos);
+                changed_ids.push(id.clone());
+                Ok(())
+            }
+            Operation::SetArtworkTheme { theme } => {
+                doc.manifest.artwork_theme = Some(*theme);
+                changed_ids.push(doc.manifest.document_id.clone());
+                Ok(())
+            }
+            Operation::BindToken {
+                node_id,
+                property,
+                token_id,
+                override_key,
+            } => {
+                let container = find_node_container(doc, node_id)
+                    .ok_or_else(|| CommandError::NodeNotFound(node_id.clone()))?;
+                ensure_unlocked(doc, container, node_id)?;
+                if let Some(tid) = token_id {
+                    let target = doc
+                        .tokens
+                        .iter()
+                        .find(|t| &t.id == tid)
+                        .ok_or_else(|| CommandError::TokenNotFound(tid.clone()))?;
+                    if target.kind != property.expected_kind() {
+                        return Err(CommandError::Validation(
+                            ValidationError::AliasTypeMismatch(tid.clone()),
+                        ));
+                    }
+                }
+                if let Some(key) = override_key
+                    && !key.trim().is_empty()
+                {
+                    let trimmed = key.trim().to_string();
+                    let (is_instance, comp_ref) = {
+                        let node = find_node_in_container(doc, container, node_id)
+                            .ok_or_else(|| CommandError::NodeNotFound(node_id.clone()))?;
+                        (node.kind == NodeKind::Instance, node.component_ref.clone())
+                    };
+                    if is_instance && token_id.is_some() {
+                        let Some(comp_id) = comp_ref else {
+                            return Err(CommandError::MissingSource(node_id.clone()));
+                        };
+                        let comp = doc
+                            .components
+                            .iter()
+                            .find(|c| c.id == comp_id)
+                            .ok_or_else(|| CommandError::MissingSource(comp_id.clone()))?;
+                        let val = serde_json::json!({
+                            "token_id": token_id.as_ref().map(Id::as_str).unwrap_or_default()
+                        });
+                        validate_override_entry(comp, &trimmed, &val, &doc.tokens)
+                            .map_err(CommandError::InvalidOverride)?;
+                    }
+                    let node_mut = find_node_in_container_mut(doc, container, node_id)
+                        .ok_or_else(|| CommandError::NodeNotFound(node_id.clone()))?;
+                    if let Some(tid) = token_id {
+                        node_mut
+                            .overrides
+                            .insert(trimmed, serde_json::json!({ "token_id": tid.as_str() }));
+                    } else {
+                        node_mut.overrides.remove(&trimmed);
+                    }
+                } else {
+                    let node = find_node_in_container_mut(doc, container, node_id)
+                        .ok_or_else(|| CommandError::NodeNotFound(node_id.clone()))?;
+                    let mut bindings = node.token_bindings.clone().unwrap_or_default();
+                    bindings.set(*property, token_id.clone());
+                    node.token_bindings = if bindings.is_empty() {
+                        None
+                    } else {
+                        Some(bindings)
+                    };
+                }
+                changed_ids.push(node_id.clone());
+                Ok(())
+            }
+            Operation::CreateComponent { component } => {
+                if id_exists_in_document(doc, &component.id)
+                    || batch_deleted.contains(component.id.as_str())
+                {
+                    return Err(CommandError::Validation(ValidationError::DuplicateId(
+                        component.id.clone(),
+                    )));
+                }
+                for n in &component.nodes {
+                    if id_exists_in_document(doc, &n.id) || batch_deleted.contains(n.id.as_str()) {
+                        return Err(CommandError::Validation(ValidationError::DuplicateId(
+                            n.id.clone(),
+                        )));
+                    }
+                }
+                doc.components.push(component.clone());
+                changed_ids.push(component.id.clone());
+                Ok(())
+            }
+            Operation::UpdateComponent { id, patch } => {
+                let comp_idx = doc
+                    .components
+                    .iter()
+                    .position(|c| &c.id == id)
+                    .ok_or_else(|| CommandError::ComponentNotFound(id.clone()))?;
+                if let Some(name) = &patch.name {
+                    doc.components[comp_idx].name = name.clone();
+                }
+                if let Some(group_opt) = &patch.group {
+                    doc.components[comp_idx].group = group_opt.clone();
+                }
+                if let Some(wl) = &patch.overrides_whitelist {
+                    doc.components[comp_idx].overrides_whitelist = wl.clone();
+                }
+                if let Some(axes_opt) = &patch.variant_axes {
+                    doc.components[comp_idx].variant_axes = axes_opt.clone();
+                }
+                if let Some(vars_opt) = &patch.variants {
+                    doc.components[comp_idx].variants = vars_opt.clone();
+                }
+                if let Some(slots_opt) = &patch.slots {
+                    doc.components[comp_idx].slots = slots_opt.clone();
+                }
+                if let Some(node_patches) = &patch.node_patches {
+                    for np in node_patches {
+                        let node = doc.components[comp_idx]
+                            .nodes
+                            .iter_mut()
+                            .find(|n| n.id == np.id)
+                            .ok_or_else(|| CommandError::NodeNotFound(np.id.clone()))?;
+                        apply_node_patch_fields(node, &np.patch);
+                        changed_ids.push(np.id.clone());
+                    }
+                }
+                changed_ids.push(id.clone());
+                Ok(())
+            }
+            Operation::DeleteComponent {
+                id,
+                detach_instances,
+            } => {
+                let comp_idx = doc
+                    .components
+                    .iter()
+                    .position(|c| &c.id == id)
+                    .ok_or_else(|| CommandError::ComponentNotFound(id.clone()))?;
+                if *detach_instances {
+                    let instance_ids: Vec<Id> = doc
+                        .manifest
+                        .pages
+                        .iter()
+                        .flat_map(|p| p.nodes.iter())
+                        .filter(|n| {
+                            n.kind == NodeKind::Instance && n.component_ref.as_ref() == Some(id)
+                        })
+                        .map(|n| n.id.clone())
+                        .collect();
+                    for inst_id in instance_ids {
+                        detach_instance_in_doc(doc, &inst_id, changed_ids, batch_deleted)?;
+                    }
+                }
+                let comp_node_ids: Vec<Id> = doc.components[comp_idx]
+                    .nodes
+                    .iter()
+                    .map(|n| n.id.clone())
+                    .collect();
+                doc.components.remove(comp_idx);
+                for nid in comp_node_ids {
+                    batch_deleted.insert(nid.as_str().to_string());
+                }
+                changed_ids.push(id.clone());
+                Ok(())
+            }
+            Operation::CreateInstance {
+                id,
+                component_id,
+                parent_id,
+                page_id,
+                name,
+                geometry,
+                variant,
+                overrides,
+            } => {
+                if id_exists_in_document(doc, id) || batch_deleted.contains(id.as_str()) {
+                    return Err(CommandError::Validation(ValidationError::DuplicateId(
+                        id.clone(),
+                    )));
+                }
+                let component = doc
+                    .components
+                    .iter()
+                    .find(|c| &c.id == component_id)
+                    .ok_or_else(|| CommandError::ComponentNotFound(component_id.clone()))?
+                    .clone();
+                let root_tpl = component
+                    .nodes
+                    .iter()
+                    .find(|n| n.id == component.root_node_id)
+                    .ok_or_else(|| {
+                        CommandError::Validation(ValidationError::DanglingReference(
+                            component.root_node_id.clone(),
+                        ))
+                    })?;
+                let raw_variant = variant.clone().unwrap_or_default();
+                let effective_variant = validate_variant_selection(&component, &raw_variant)
+                    .map_err(CommandError::InvalidVariant)?;
+                let effective_overrides = overrides.clone().unwrap_or_default();
+                for (k, v) in &effective_overrides {
+                    validate_override_entry_with_components(
+                        &doc.components,
+                        &component,
+                        k,
+                        v,
+                        &doc.tokens,
+                    )
+                    .map_err(CommandError::InvalidOverride)?;
+                }
+                let inst_geom = geometry.unwrap_or(root_tpl.geometry);
+                let inst_name = name
+                    .clone()
+                    .unwrap_or_else(|| format!("{} Instance", component.name));
+                let inst_node = Node {
+                    id: id.clone(),
+                    kind: NodeKind::Instance,
+                    name: inst_name,
+                    parent_id: parent_id.clone(),
+                    children: Vec::new(),
+                    visible: true,
+                    locked: false,
+                    geometry: inst_geom,
+                    layout: Layout::None,
+                    size_mode: root_tpl.size_mode,
+                    min: root_tpl.min,
+                    max: root_tpl.max,
+                    paint: Paint::None,
+                    asset_ref: None,
+                    component_ref: Some(component_id.clone()),
+                    overrides: effective_overrides,
+                    semantic_role: root_tpl.semantic_role.clone(),
+                    text: None,
+                    token_bindings: None,
+                    variant: if effective_variant.is_empty() {
+                        None
+                    } else {
+                        Some(effective_variant)
+                    },
+                    surface: None,
+                    placement: None,
+                    grid_span: None,
+                    width_overrides: Vec::new(),
+                };
+                if let Some(pid) = parent_id {
+                    let container = find_node_container(doc, pid)
+                        .ok_or_else(|| CommandError::NodeNotFound(pid.clone()))?;
+                    ensure_unlocked(doc, container, pid)?;
+                    push_node_to_container(doc, container, inst_node);
+                    if let Some(parent) = find_node_in_container_mut(doc, container, pid)
+                        && !parent.children.contains(id)
+                    {
+                        parent.children.push(id.clone());
+                    }
+                } else {
+                    if doc.manifest.pages.is_empty() {
+                        return Err(CommandError::Validation(ValidationError::InvalidFormat(
+                            "document has no pages".to_string(),
+                        )));
+                    }
+                    let page_idx = if let Some(pg_id) = page_id {
+                        doc.manifest
+                            .pages
+                            .iter()
+                            .position(|p| &p.id == pg_id)
+                            .ok_or_else(|| CommandError::NodeNotFound(pg_id.clone()))?
+                    } else {
+                        0
+                    };
+                    let page = &mut doc.manifest.pages[page_idx];
+                    page.nodes.push(inst_node);
+                    if !page.ordered_root_ids.contains(id) {
+                        page.ordered_root_ids.push(id.clone());
+                    }
+                }
+                changed_ids.push(id.clone());
+                Ok(())
+            }
+            Operation::SetOverride {
+                instance_id,
+                key,
+                value,
+            } => {
+                let container = find_node_container(doc, instance_id)
+                    .ok_or_else(|| CommandError::NodeNotFound(instance_id.clone()))?;
+                ensure_unlocked(doc, container, instance_id)?;
+                let node = find_node_in_container(doc, container, instance_id)
+                    .ok_or_else(|| CommandError::NodeNotFound(instance_id.clone()))?;
+                if node.kind != NodeKind::Instance {
+                    return Err(CommandError::InvalidOverride(format!(
+                        "node {instance_id} is not a component instance"
+                    )));
+                }
+                let Some(comp_id) = &node.component_ref else {
+                    return Err(CommandError::MissingSource(instance_id.clone()));
+                };
+                let component = doc
+                    .components
+                    .iter()
+                    .find(|c| &c.id == comp_id)
+                    .ok_or_else(|| CommandError::MissingSource(comp_id.clone()))?
+                    .clone();
+                validate_override_entry_with_components(
+                    &doc.components,
+                    &component,
+                    key,
+                    value,
+                    &doc.tokens,
+                )
+                .map_err(CommandError::InvalidOverride)?;
+                let node_mut = find_node_in_container_mut(doc, container, instance_id)
+                    .ok_or_else(|| CommandError::NodeNotFound(instance_id.clone()))?;
+                node_mut.overrides.insert(key.clone(), value.clone());
+                changed_ids.push(instance_id.clone());
+                Ok(())
+            }
+            Operation::ResetOverride { instance_id, key } => {
+                let container = find_node_container(doc, instance_id)
+                    .ok_or_else(|| CommandError::NodeNotFound(instance_id.clone()))?;
+                ensure_unlocked(doc, container, instance_id)?;
+                let node_mut = find_node_in_container_mut(doc, container, instance_id)
+                    .ok_or_else(|| CommandError::NodeNotFound(instance_id.clone()))?;
+                if node_mut.kind != NodeKind::Instance {
+                    return Err(CommandError::InvalidOverride(format!(
+                        "node {instance_id} is not a component instance"
+                    )));
+                }
+                match key {
+                    Some(k) => {
+                        node_mut.overrides.remove(k);
+                    }
+                    None => {
+                        node_mut.overrides.clear();
+                    }
+                }
+                changed_ids.push(instance_id.clone());
+                Ok(())
+            }
+            Operation::SetInstanceVariant {
+                instance_id,
+                variant,
+            } => {
+                let container = find_node_container(doc, instance_id)
+                    .ok_or_else(|| CommandError::NodeNotFound(instance_id.clone()))?;
+                ensure_unlocked(doc, container, instance_id)?;
+                let node = find_node_in_container(doc, container, instance_id)
+                    .ok_or_else(|| CommandError::NodeNotFound(instance_id.clone()))?;
+                if node.kind != NodeKind::Instance {
+                    return Err(CommandError::InvalidVariant(format!(
+                        "node {instance_id} is not a component instance"
+                    )));
+                }
+                let Some(comp_id) = &node.component_ref else {
+                    return Err(CommandError::MissingSource(instance_id.clone()));
+                };
+                let component = doc
+                    .components
+                    .iter()
+                    .find(|c| &c.id == comp_id)
+                    .ok_or_else(|| CommandError::MissingSource(comp_id.clone()))?
+                    .clone();
+                let mut merged = node.variant.clone().unwrap_or_default();
+                for (k, v) in variant {
+                    merged.insert(k.clone(), v.clone());
+                }
+                let validated = validate_variant_selection(&component, &merged)
+                    .map_err(CommandError::InvalidVariant)?;
+                let node_mut = find_node_in_container_mut(doc, container, instance_id)
+                    .ok_or_else(|| CommandError::NodeNotFound(instance_id.clone()))?;
+                node_mut.variant = if validated.is_empty() {
+                    None
+                } else {
+                    Some(validated)
+                };
+                changed_ids.push(instance_id.clone());
+                Ok(())
+            }
+            Operation::DetachInstance { instance_id } => {
+                detach_instance_in_doc(doc, instance_id, changed_ids, batch_deleted)
+            }
+            Operation::PublishLibraryRelease { version } => {
+                lh_core::library::publish_library_release(doc, version).map_err(|message| {
+                    CommandError::Validation(ValidationError::InvalidFormat(message))
+                })?;
+                if let Ok(id) = Id::parse("library") {
+                    changed_ids.push(id);
+                }
+                Ok(())
+            }
+            Operation::PinLibraryRelease { version } => {
+                lh_core::library::pin_library_release(doc, version.as_deref()).map_err(
+                    |message| CommandError::Validation(ValidationError::InvalidFormat(message)),
+                )?;
+                Ok(())
+            }
+            Operation::MigrateInstances {
+                instance_ids,
+                target_component_id,
+                field_map,
+                confirm,
+            } => {
+                lh_core::library::migrate_instances(
+                    doc,
+                    instance_ids,
+                    target_component_id,
+                    field_map,
+                    *confirm,
+                )
+                .map_err(|message| {
+                    CommandError::Validation(ValidationError::InvalidFormat(message))
+                })?;
+                changed_ids.extend(instance_ids.iter().cloned());
+                Ok(())
+            }
+            Operation::RecordCodeConsistency { code_contracts } => {
+                lh_core::library::record_code_consistency(doc, code_contracts.as_ref()).map_err(
+                    |message| CommandError::Validation(ValidationError::InvalidFormat(message)),
+                )?;
+                Ok(())
+            }
+        }
+    }
+}
+
+/// An operation may not write an alignment or line height outside the allowed values
+/// (`text.paragraph.1`). A value an old file already has on that layer may stay.
+fn refuse_unusable_text(doc: &lh_core::Document, op: &Operation) -> CommandResult<()> {
+    use lh_core::text_paragraph::{
+        unusable_text_in_properties, unusable_text_override, unusable_text_value,
+    };
+    let in_node = |next: &Node| {
+        unusable_text_value(next.text.as_ref(), None)
+            .or_else(|| unusable_text_in_properties(&next.overrides, None))
+    };
+    let in_patch = |patch: &NodePatch, before: Option<&Node>| {
+        let text = patch.text.as_ref().and_then(Option::as_ref);
+        unusable_text_value(text, before.and_then(|node| node.text.as_ref())).or_else(|| {
+            let next = patch.overrides.as_ref()?;
+            unusable_text_in_properties(next, before.map(|node| &node.overrides))
+        })
+    };
+    let in_variants = |next: Option<&Vec<ComponentVariant>>, before: Option<&Component>| {
+        next.into_iter().flatten().find_map(|variant| {
+            let known = before
+                .and_then(|component| component.variants.as_ref())
+                .into_iter()
+                .flatten()
+                .find(|old| old.combination == variant.combination);
+            unusable_text_in_properties(&variant.properties, known.map(|old| &old.properties))
+        })
+    };
+    let message = match op {
+        Operation::CreateNode { node, .. } => in_node(node),
+        Operation::UpdateNode { id, patch } => {
+            let before = find_node_container(doc, id)
+                .and_then(|container| find_node_in_container(doc, container, id));
+            in_patch(patch, before)
+        }
+        Operation::SetOverride { key, value, .. } => unusable_text_override(key, value),
+        Operation::CreateComponent { component } => component
+            .nodes
+            .iter()
+            .find_map(in_node)
+            .or_else(|| in_variants(component.variants.as_ref(), None)),
+        Operation::UpdateComponent { id, patch } => {
+            let before = doc.components.iter().find(|component| &component.id == id);
+            patch
+                .node_patches
+                .iter()
+                .flatten()
+                .find_map(|np| {
+                    let node = before.and_then(|c| c.nodes.iter().find(|node| node.id == np.id));
+                    in_patch(&np.patch, node)
+                })
+                .or_else(|| in_variants(patch.variants.as_ref().and_then(Option::as_ref), before))
+        }
+        _ => None,
+    };
+    message.map_or(Ok(()), |message| {
+        Err(CommandError::Validation(ValidationError::InvalidFormat(
+            message,
+        )))
+    })
+}
+
+fn apply_node_patch_fields(node: &mut Node, patch: &NodePatch) {
+    if let Some(name) = &patch.name {
+        node.name = name.clone();
+    }
+    if let Some(v) = patch.visible {
+        node.visible = v;
+    }
+    if let Some(l) = patch.locked {
+        node.locked = l;
+    }
+    if let Some(g) = &patch.geometry {
+        node.geometry = *g;
+    }
+    if let Some(l) = &patch.layout {
+        node.layout = l.clone();
+    }
+    if let Some(s) = patch.size_mode {
+        node.size_mode = s;
+    }
+    if let Some(m) = patch.min {
+        node.min = m;
+    }
+    if let Some(m) = patch.max {
+        node.max = m;
+    }
+    if let Some(p) = &patch.paint {
+        node.paint = p.clone();
+    }
+    if let Some(a) = &patch.asset_ref {
+        node.asset_ref = a.clone();
+    }
+    if let Some(c) = &patch.component_ref {
+        node.component_ref = c.clone();
+    }
+    if let Some(r) = &patch.semantic_role {
+        node.semantic_role = r.clone();
+    }
+    if let Some(t) = &patch.text {
+        node.text = t.clone();
+    }
+    if let Some(o) = &patch.overrides {
+        node.overrides = o.clone();
+    }
+    if let Some(tb) = &patch.token_bindings {
+        node.token_bindings = tb.clone();
+    }
+    if let Some(var_opt) = &patch.variant {
+        node.variant = var_opt.clone();
+    }
+    if let Some(surface) = &patch.surface {
+        node.surface = surface.clone();
+    }
+}
+
+fn detach_instance_in_doc(
+    doc: &mut lh_core::Document,
+    instance_id: &Id,
+    changed_ids: &mut Vec<Id>,
+    batch_deleted: &HashSet<String>,
+) -> CommandResult<()> {
+    let container = find_node_container(doc, instance_id)
+        .ok_or_else(|| CommandError::NodeNotFound(instance_id.clone()))?;
+    let Container::Page(page_idx) = container else {
+        return Err(CommandError::Validation(ValidationError::InvalidFormat(
+            format!("cannot detach instance {instance_id} inside a component definition"),
+        )));
+    };
+    ensure_unlocked(doc, container, instance_id)?;
+    let node = find_node_in_container(doc, container, instance_id)
+        .ok_or_else(|| CommandError::NodeNotFound(instance_id.clone()))?
+        .clone();
+    if node.kind != NodeKind::Instance {
+        return Err(CommandError::Validation(ValidationError::InvalidFormat(
+            format!("node {instance_id} is not an instance"),
+        )));
+    }
+    if node.component_ref.is_none() {
+        return Err(CommandError::MissingSource(instance_id.clone()));
+    }
+    let mut used_ids = collect_all_node_ids(doc);
+    used_ids.extend(batch_deleted.iter().cloned());
+    let (detached_root, detached_children) = build_detached_subtree(doc, &node, &used_ids)
+        .map_err(|msg| CommandError::Validation(ValidationError::InvalidFormat(msg)))?;
+    let page = &mut doc.manifest.pages[page_idx];
+    if let Some(slot) = page.nodes.iter_mut().find(|n| &n.id == instance_id) {
+        *slot = detached_root;
+    }
+    changed_ids.push(instance_id.clone());
+    for child in detached_children {
+        changed_ids.push(child.id.clone());
+        page.nodes.push(child);
+    }
+    Ok(())
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum WriteProbe {
+    Off,
+    /// Return an error at `phase` without publishing the destination. The process stays alive.
+    Abort {
+        phase: String,
+    },
+    /// Block at `phase` so an external signal can end the process before rename.
+    Hold {
+        phase: String,
+        marker: Option<String>,
+    },
+}
+
+fn probe_from_env() -> WriteProbe {
+    let Ok(spec) = std::env::var("LH_DURABILITY_PROBE") else {
+        return WriteProbe::Off;
+    };
+    let Some((mode, phase)) = spec.split_once(':') else {
+        return WriteProbe::Off;
+    };
+    if phase.is_empty() {
+        return WriteProbe::Off;
+    }
+    match mode {
+        "abort" => WriteProbe::Abort {
+            phase: phase.to_string(),
+        },
+        "hold" => WriteProbe::Hold {
+            phase: phase.to_string(),
+            marker: std::env::var("LH_DURABILITY_HOLD_MARKER").ok(),
+        },
+        _ => WriteProbe::Off,
+    }
+}
+
+fn durability_probe_io(probe: &WriteProbe, phase: &str) -> std::io::Result<()> {
+    match probe {
+        WriteProbe::Abort { phase: at } if at == phase => Err(std::io::Error::new(
+            std::io::ErrorKind::Other,
+            format!("injected abort at {phase}"),
+        )),
+        WriteProbe::Hold { phase: at, marker } if at == phase => {
+            if let Some(path) = marker {
+                let _ = fs::write(path, phase);
+            }
+            let started = std::time::Instant::now();
+            while started.elapsed() < std::time::Duration::from_secs(10) {
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+            Err(std::io::Error::new(
+                std::io::ErrorKind::Other,
+                format!("durability hold expired at {phase}"),
+            ))
+        }
+        _ => Ok(()),
+    }
+}
+
+/// Serialize document to disk atomically (unique temp file, sync, then rename) after strict validation.
+///
+/// The published bytes are [`lh_core::to_json`] (canonical compact JSON), not a pretty-printed
+/// encoding. `LH_DURABILITY_PROBE=abort:<phase>` returns before rename and leaves the previous
+/// file in place (injected abort: the process continues). `LH_DURABILITY_PROBE=hold:<phase>`
+/// blocks before rename so another process can deliver a real signal. Phases are
+/// `after_create`, `after_write`, `after_sync`, and `before_rename`.
+pub fn write_document_atomic<P: AsRef<Path>>(
+    path: P,
+    document: &lh_core::Document,
+) -> CommandResult<()> {
+    write_document_atomic_probed(path, document, probe_from_env())
+}
+
+fn write_document_atomic_probed<P: AsRef<Path>>(
+    path: P,
+    document: &lh_core::Document,
+    probe: WriteProbe,
+) -> CommandResult<()> {
+    validate_strict(document).map_err(CommandError::Validation)?;
+    let json = lh_core::to_json(document).map_err(|e| CommandError::Io(e.to_string()))?;
+    let path = path.as_ref();
+    if path.file_name().is_none() {
+        return Err(CommandError::Io(format!(
+            "invalid document path: {}",
+            path.display()
+        )));
+    }
+    let parent = match path.parent() {
+        Some(p) if !p.as_os_str().is_empty() => p,
+        _ => Path::new("."),
+    };
+    let temp = parent.join(format!(".lh-doc-{}.tmp", uuid::Uuid::new_v4()));
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&temp)
+        .map_err(|e| CommandError::Io(e.to_string()))?;
+    let write_res = (|| -> std::io::Result<()> {
+        durability_probe_io(&probe, "after_create")?;
+        file.write_all(json.as_bytes())?;
+        durability_probe_io(&probe, "after_write")?;
+        file.sync_all()?;
+        durability_probe_io(&probe, "after_sync")?;
+        drop(file);
+        durability_probe_io(&probe, "before_rename")?;
+        fs::rename(&temp, path)?;
+        if let Ok(dir) = fs::File::open(parent) {
+            dir.sync_all()?;
+        }
+        Ok(())
+    })();
+    if let Err(err) = write_res {
+        let _ = fs::remove_file(&temp);
+        return Err(CommandError::Io(err.to_string()));
+    }
+    Ok(())
+}
+
+/// Read document from disk with strict graph validation.
+///
+/// Enforces [`MAX_DOCUMENT_BYTES`] on both metadata and bounded stream read,
+/// parses JSON, and validates with [`validate_strict`].
+/// Never silently repairs or ignores legacy/inconsistent graphs; callers needing explicit
+/// migration or unambiguous repair should invoke [`lh_core::repair_legacy_json`] or
+/// [`lh_core::migrate_json`] directly.
+///
+/// # Errors
+/// Returns [`CommandError::Io`] when the path cannot be read and [`CommandError::Validation`]
+/// when the file exceeds [`MAX_DOCUMENT_BYTES`] or [`validate_strict`] fails.
+pub fn read_document<P: AsRef<Path>>(path: P) -> CommandResult<lh_core::Document> {
+    let path = path.as_ref();
+    let file = fs::File::open(path).map_err(|e| CommandError::Io(e.to_string()))?;
+    if let Ok(meta) = file.metadata()
+        && meta.len() > MAX_DOCUMENT_BYTES as u64
+    {
+        return Err(CommandError::Validation(ValidationError::Oversized(
+            usize::try_from(meta.len()).unwrap_or(usize::MAX),
+        )));
+    }
+    let mut bytes = Vec::new();
+    file.take(MAX_DOCUMENT_BYTES as u64 + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| CommandError::Io(e.to_string()))?;
+    if bytes.len() > MAX_DOCUMENT_BYTES {
+        return Err(CommandError::Validation(ValidationError::Oversized(
+            bytes.len(),
+        )));
+    }
+    let json = String::from_utf8(bytes).map_err(|e| CommandError::Io(e.to_string()))?;
+    let document = from_json(&json).map_err(CommandError::Validation)?;
+    validate_strict(&document).map_err(CommandError::Validation)?;
+    Ok(document)
+}
+
+fn collect_target_ids(operations: &[Operation]) -> Vec<Id> {
+    operations
+        .iter()
+        .filter_map(|op| match op {
+            Operation::CreateNode { node, .. } => Some(node.id.clone()),
+            Operation::CreateToken { token } => Some(token.id.clone()),
+            Operation::DefineBreakpoint { breakpoint }
+            | Operation::UpdateBreakpoint { breakpoint } => Some(breakpoint.id.clone()),
+            Operation::BindToken { node_id, .. } => Some(node_id.clone()),
+            Operation::SetArtworkTheme { .. } => Id::parse("artwork-theme").ok(),
+            Operation::CreatePage { id, .. }
+            | Operation::RenamePage { id, .. }
+            | Operation::UpdateNode { id, .. }
+            | Operation::MoveNode { id, .. }
+            | Operation::DeleteNode { id }
+            | Operation::SetLayout { id, .. }
+            | Operation::SetStyle { id, .. }
+            | Operation::SetGridSpan { id, .. }
+            | Operation::SetPlacement { id, .. }
+            | Operation::DeleteBreakpoint { id }
+            | Operation::SetWidthOverride { id, .. }
+            | Operation::ClearWidthOverride { id, .. }
+            | Operation::UpdateToken { id, .. }
+            | Operation::DeleteToken { id }
+            | Operation::UpdateComponent { id, .. }
+            | Operation::DeleteComponent { id, .. } => Some(id.clone()),
+            Operation::CreateComponent { component } => Some(component.id.clone()),
+            Operation::CreateInstance { id, .. } => Some(id.clone()),
+            Operation::SetOverride { instance_id, .. }
+            | Operation::ResetOverride { instance_id, .. }
+            | Operation::SetInstanceVariant { instance_id, .. }
+            | Operation::DetachInstance { instance_id } => Some(instance_id.clone()),
+            Operation::PublishLibraryRelease { .. }
+            | Operation::PinLibraryRelease { .. }
+            | Operation::MigrateInstances { .. }
+            | Operation::RecordCodeConsistency { .. } => Id::parse("library").ok(),
+        })
+        .collect()
+}
+
+fn invalid_command(message: String) -> CommandError {
+    CommandError::Validation(ValidationError::InvalidFormat(message))
+}
+
+fn collect_all_node_ids(doc: &lh_core::Document) -> HashSet<String> {
+    let mut ids = HashSet::new();
+    for page in &doc.manifest.pages {
+        for node in &page.nodes {
+            ids.insert(node.id.as_str().to_string());
+        }
+    }
+    for comp in &doc.components {
+        for node in &comp.nodes {
+            ids.insert(node.id.as_str().to_string());
+        }
+    }
+    ids
+}
+
+const MAX_PAGE_NAME_LENGTH: usize = 80;
+
+fn validate_page_name(name: &str) -> CommandResult<String> {
+    let trimmed = name.trim();
+    if trimmed.is_empty() {
+        return Err(CommandError::Validation(ValidationError::InvalidFormat(
+            "Page name cannot be empty".to_string(),
+        )));
+    }
+    if trimmed.encode_utf16().count() > MAX_PAGE_NAME_LENGTH {
+        return Err(CommandError::Validation(ValidationError::InvalidFormat(
+            format!("Page name cannot exceed {MAX_PAGE_NAME_LENGTH} characters"),
+        )));
+    }
+    Ok(trimmed.to_string())
+}
+
+fn collect_nodes_map(doc: &lh_core::Document) -> BTreeMap<Id, &Node> {
+    let mut map = BTreeMap::new();
+    for page in &doc.manifest.pages {
+        for node in &page.nodes {
+            map.insert(node.id.clone(), node);
+        }
+    }
+    for comp in &doc.components {
+        for node in &comp.nodes {
+            map.insert(node.id.clone(), node);
+        }
+    }
+    map
+}
+
+fn compute_preview_diff(prev: &lh_core::Document, next: &lh_core::Document) -> PreviewDiff {
+    let prev_map = collect_nodes_map(prev);
+    let next_map = collect_nodes_map(next);
+    let mut added_ids = Vec::new();
+    let mut removed_ids = Vec::new();
+    let mut modified_ids = Vec::new();
+
+    // Compare page identity and name only. Node edits already appear through the node diff
+    // and must not also report the containing page as modified.
+    let prev_pages: BTreeMap<&Id, &lh_core::Page> = prev
+        .manifest
+        .pages
+        .iter()
+        .map(|page| (&page.id, page))
+        .collect();
+    let next_pages: BTreeMap<&Id, &lh_core::Page> = next
+        .manifest
+        .pages
+        .iter()
+        .map(|page| (&page.id, page))
+        .collect();
+    for (id, next_page) in &next_pages {
+        match prev_pages.get(id) {
+            None => added_ids.push((*id).clone()),
+            Some(prev_page) if prev_page.name != next_page.name => {
+                modified_ids.push((*id).clone());
+            }
+            Some(_) => {}
+        }
+    }
+    for id in prev_pages.keys() {
+        if !next_pages.contains_key(id) {
+            removed_ids.push((*id).clone());
+        }
+    }
+
+    for (id, next_node) in &next_map {
+        match prev_map.get(id) {
+            None => added_ids.push(id.clone()),
+            Some(prev_node) if prev_node != next_node => modified_ids.push(id.clone()),
+            Some(_) => {}
+        }
+    }
+    for id in prev_map.keys() {
+        if !next_map.contains_key(id) {
+            removed_ids.push(id.clone());
+        }
+    }
+    let prev_tokens: BTreeMap<&Id, &Token> = prev.tokens.iter().map(|t| (&t.id, t)).collect();
+    let next_tokens: BTreeMap<&Id, &Token> = next.tokens.iter().map(|t| (&t.id, t)).collect();
+    for (id, next_tok) in &next_tokens {
+        match prev_tokens.get(id) {
+            None => added_ids.push((*id).clone()),
+            Some(prev_tok) if prev_tok != next_tok => modified_ids.push((*id).clone()),
+            Some(_) => {}
+        }
+    }
+    for id in prev_tokens.keys() {
+        if !next_tokens.contains_key(id) {
+            removed_ids.push((*id).clone());
+        }
+    }
+    if prev.manifest.artwork_theme != next.manifest.artwork_theme
+        || prev.manifest.breakpoints != next.manifest.breakpoints
+    {
+        modified_ids.push(next.manifest.document_id.clone());
+    }
+    let prev_comps: BTreeMap<&Id, &Component> =
+        prev.components.iter().map(|c| (&c.id, c)).collect();
+    let next_comps: BTreeMap<&Id, &Component> =
+        next.components.iter().map(|c| (&c.id, c)).collect();
+    for (id, next_comp) in &next_comps {
+        match prev_comps.get(id) {
+            None => added_ids.push((*id).clone()),
+            Some(prev_comp) if prev_comp != next_comp => modified_ids.push((*id).clone()),
+            Some(_) => {}
+        }
+    }
+    for id in prev_comps.keys() {
+        if !next_comps.contains_key(id) {
+            removed_ids.push((*id).clone());
+        }
+    }
+
+    let affected_instances = affected_instance_ids(prev, next);
+    let mut dependency_counts = BTreeMap::new();
+    if !affected_instances.is_empty() || prev.components != next.components {
+        for comp in &next.components {
+            let usage = component_usage(next, &comp.id);
+            if !usage.instance_ids.is_empty() {
+                dependency_counts.insert(comp.id.as_str().to_string(), usage.instance_ids.len());
+            }
+        }
+    }
+
+    PreviewDiff {
+        added_ids,
+        removed_ids,
+        modified_ids,
+        affected_instance_ids: affected_instances,
+        dependency_counts,
+    }
+}
+
+fn id_exists_in_document(doc: &lh_core::Document, id: &Id) -> bool {
+    if doc.manifest.breakpoints.iter().any(|r| &r.id == id) {
+        return true;
+    }
+    if &doc.manifest.document_id == id || &doc.manifest.project_id == id {
+        return true;
+    }
+    if doc
+        .manifest
+        .pages
+        .iter()
+        .any(|p| &p.id == id || p.nodes.iter().any(|n| &n.id == id))
+    {
+        return true;
+    }
+    if doc.tokens.iter().any(|t| &t.id == id) {
+        return true;
+    }
+    if doc
+        .components
+        .iter()
+        .any(|c| &c.id == id || c.nodes.iter().any(|n| &n.id == id))
+    {
+        return true;
+    }
+    false
+}
+
+fn find_node_container(doc: &lh_core::Document, id: &Id) -> Option<Container> {
+    for (p_idx, page) in doc.manifest.pages.iter().enumerate() {
+        if page.nodes.iter().any(|n| &n.id == id) {
+            return Some(Container::Page(p_idx));
+        }
+    }
+    for (c_idx, comp) in doc.components.iter().enumerate() {
+        if comp.nodes.iter().any(|n| &n.id == id) {
+            return Some(Container::Component(c_idx));
+        }
+    }
+    None
+}
+
+fn container_nodes(doc: &lh_core::Document, container: Container) -> &[Node] {
+    match container {
+        Container::Page(idx) => &doc.manifest.pages[idx].nodes,
+        Container::Component(idx) => &doc.components[idx].nodes,
+    }
+}
+
+fn find_node_in_container<'a>(
+    doc: &'a lh_core::Document,
+    container: Container,
+    id: &Id,
+) -> Option<&'a Node> {
+    container_nodes(doc, container).iter().find(|n| &n.id == id)
+}
+
+fn find_node_in_container_mut<'a>(
+    doc: &'a mut lh_core::Document,
+    container: Container,
+    id: &Id,
+) -> Option<&'a mut Node> {
+    let nodes = match container {
+        Container::Page(idx) => &mut doc.manifest.pages[idx].nodes,
+        Container::Component(idx) => &mut doc.components[idx].nodes,
+    };
+    nodes.iter_mut().find(|n| &n.id == id)
+}
+
+fn push_node_to_container(doc: &mut lh_core::Document, container: Container, node: Node) {
+    match container {
+        Container::Page(idx) => doc.manifest.pages[idx].nodes.push(node),
+        Container::Component(idx) => doc.components[idx].nodes.push(node),
+    }
+}
+
+fn ensure_unlocked(doc: &lh_core::Document, container: Container, id: &Id) -> CommandResult<()> {
+    if let Some(node) = find_node_in_container(doc, container, id)
+        && node.locked
+    {
+        return Err(CommandError::Locked(id.clone()));
+    }
+    ensure_ancestors_unlocked(doc, container, id)
+}
+
+fn ensure_ancestors_unlocked(
+    doc: &lh_core::Document,
+    container: Container,
+    id: &Id,
+) -> CommandResult<()> {
+    let mut visited: HashSet<String> = HashSet::new();
+    let mut current_parent =
+        find_node_in_container(doc, container, id).and_then(|n| n.parent_id.clone());
+    while let Some(pid) = current_parent {
+        if !visited.insert(pid.as_str().to_string()) {
+            break;
+        }
+        let Some(pnode) = find_node_in_container(doc, container, &pid) else {
+            break;
+        };
+        if pnode.locked {
+            return Err(CommandError::Locked(pid));
+        }
+        current_parent = pnode.parent_id.clone();
+    }
+    Ok(())
+}
+
+fn is_ancestor_in_container(
+    doc: &lh_core::Document,
+    container: Container,
+    candidate_ancestor: &Id,
+    node_id: &Id,
+) -> bool {
+    let mut visited: HashSet<String> = HashSet::new();
+    let mut current = Some(node_id.clone());
+    while let Some(cid) = current {
+        if &cid == candidate_ancestor {
+            return true;
+        }
+        if !visited.insert(cid.as_str().to_string()) {
+            break;
+        }
+        current = find_node_in_container(doc, container, &cid).and_then(|n| n.parent_id.clone());
+    }
+    false
+}
+
+fn detach_from_parent_or_roots(
+    doc: &mut lh_core::Document,
+    container: Container,
+    id: &Id,
+    old_parent_id: Option<&Id>,
+) {
+    if let Some(old_pid) = old_parent_id {
+        if let Some(parent) = find_node_in_container_mut(doc, container, old_pid) {
+            parent.children.retain(|c| c != id);
+        }
+    } else if let Container::Page(p_idx) = container {
+        doc.manifest.pages[p_idx]
+            .ordered_root_ids
+            .retain(|r| r != id);
+    }
+}
+
+fn insert_child_at(
+    doc: &mut lh_core::Document,
+    container: Container,
+    parent_id: &Id,
+    child_id: Id,
+    index: Option<usize>,
+) {
+    if let Some(parent) = find_node_in_container_mut(doc, container, parent_id) {
+        parent.children.retain(|c| c != &child_id);
+        let pos = index.map_or(parent.children.len(), |i| i.min(parent.children.len()));
+        parent.children.insert(pos, child_id);
+    }
+}
+
+fn collect_subtree_ids(doc: &lh_core::Document, container: Container, root_id: &Id) -> Vec<Id> {
+    let mut result = Vec::new();
+    let mut visited: HashSet<String> = HashSet::new();
+    let mut stack = vec![root_id.clone()];
+    while let Some(id) = stack.pop() {
+        if !visited.insert(id.as_str().to_string()) {
+            continue;
+        }
+        result.push(id.clone());
+        if let Some(node) = find_node_in_container(doc, container, &id) {
+            for child in node.children.iter().rev() {
+                stack.push(child.clone());
+            }
+        }
+    }
+    result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lh_core::{Id, NodeKind, TokenKind, to_json};
+
+    fn make_node(id: Id, kind: NodeKind, parent_id: Option<Id>) -> Node {
+        Node {
+            id,
+            kind,
+            name: "node".to_string(),
+            parent_id,
+            children: vec![],
+            visible: true,
+            locked: false,
+            geometry: Geometry {
+                x: 0.0,
+                y: 0.0,
+                width: 10.0,
+                height: 10.0,
+                rotation: 0.0,
+            },
+            layout: Layout::None,
+            size_mode: (SizeMode::Fixed, SizeMode::Fixed),
+            min: (0.0, 0.0),
+            max: (100.0, 100.0),
+            paint: Paint::None,
+            asset_ref: None,
+            component_ref: None,
+            overrides: Default::default(),
+            semantic_role: None,
+            text: None,
+            token_bindings: None,
+            variant: None,
+            surface: None,
+            placement: None,
+            grid_span: None,
+            width_overrides: Vec::new(),
+        }
+    }
+
+    fn make_store() -> DocumentStore {
+        let root = Id::new();
+        let mut root_node = make_node(root.clone(), NodeKind::Rect, None);
+        root_node.name = "r".to_string();
+        let doc = lh_core::Document {
+            manifest: lh_core::Manifest {
+                format_version: lh_core::FORMAT_VERSION,
+                document_id: Id::new(),
+                project_id: Id::new(),
+                title: "Test".to_string(),
+                created_at: "0".to_string(),
+                updated_at: "0".to_string(),
+                pages: vec![lh_core::Page {
+                    id: Id::new(),
+                    name: "Page 1".to_string(),
+                    nodes: vec![root_node],
+                    prototype: None,
+                    ordered_root_ids: vec![root],
+                }],
+                active_branch: None,
+                revision: 1,
+                artwork_theme: None,
+                breakpoints: Vec::new(),
+            },
+            tokens: vec![],
+            components: vec![],
+            library: None,
+            quality_reviews: None,
+        };
+        DocumentStore::new(doc).unwrap()
+    }
+
+    fn run(store: &mut DocumentStore, operation: serde_json::Value) -> CommandResult<ApplyResult> {
+        let expected_revision = store.revision();
+        store.apply_batch(&Batch {
+            expected_revision,
+            idempotency_key: None,
+            operations: vec![serde_json::from_value(operation).unwrap()],
+        })
+    }
+
+    #[test]
+    fn breakpoints_and_width_overrides_are_single_undoable_revisions() {
+        let mut store = make_store();
+        let root = store.current.manifest.pages[0].ordered_root_ids[0].clone();
+        let range = |id: &str, min: f32, max: Option<f32>| {
+            serde_json::json!({"DefineBreakpoint": {"breakpoint":
+                {"id": id, "name": id, "min_width": min, "max_width": max}}})
+        };
+        run(&mut store, range("desktop", 768.0, None)).unwrap();
+        run(&mut store, range("phone", 0.0, Some(768.0))).unwrap();
+        assert_eq!(store.current.manifest.breakpoints[0].id.as_str(), "phone");
+        let overlap = run(&mut store, range("tablet", 700.0, Some(900.0))).unwrap_err();
+        let message = format!("{overlap:?}");
+        assert!(message.contains("BREAKPOINT_RANGE_OVERLAP"), "{message}");
+        assert!(
+            message.contains("phone") && message.contains("tablet"),
+            "{message}"
+        );
+
+        run(
+            &mut store,
+            serde_json::json!({"SetWidthOverride": {
+            "id": root.as_str(), "range_ids": ["phone", "desktop"], "set": {"visible": false}}}),
+        )
+        .unwrap();
+        run(
+            &mut store,
+            serde_json::json!({"SetWidthOverride": {
+            "id": root.as_str(), "range_ids": ["phone"], "set": {"size": {"width": 12.0}}}}),
+        )
+        .unwrap();
+        let overrides = |store: &DocumentStore| {
+            serde_json::to_value(&store.current.manifest.pages[0].nodes[0].width_overrides).unwrap()
+        };
+        assert_eq!(overrides(&store).as_array().unwrap().len(), 2);
+        run(
+            &mut store,
+            serde_json::json!({"ClearWidthOverride": {
+            "id": root.as_str(), "range_ids": ["phone"], "properties": ["size"]}}),
+        )
+        .unwrap();
+        assert_eq!(overrides(&store).as_array().unwrap().len(), 1);
+
+        let before = overrides(&store);
+        let revision = store.revision();
+        run(
+            &mut store,
+            serde_json::json!({"DeleteBreakpoint": {"id": "phone"}}),
+        )
+        .unwrap();
+        assert_eq!(store.revision(), revision + 1);
+        assert_eq!(
+            overrides(&store),
+            serde_json::json!([{"range_ids": ["desktop"], "set": {"visible": false}}])
+        );
+        store.undo().unwrap();
+        assert_eq!(overrides(&store), before);
+        assert_eq!(store.current.manifest.breakpoints.len(), 2);
+
+        assert!(
+            run(
+                &mut store,
+                serde_json::json!({"SetWidthOverride": {
+            "id": root.as_str(), "range_ids": ["nope"], "set": {"visible": true}}})
+            )
+            .is_err()
+        );
+        // A root cannot be anchored, not even in one range.
+        assert!(
+            run(
+                &mut store,
+                serde_json::json!({"SetWidthOverride": {
+            "id": root.as_str(), "range_ids": ["phone"], "set": {"placement":
+                {"x": {"kind": "start", "offset": 0.0}, "y": {"kind": "start", "offset": 0.0}}}}})
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn set_placement_pins_a_child_and_follows_size_modes() {
+        let mut store = make_store();
+        let root = store.current.manifest.pages[0].ordered_root_ids[0].clone();
+        let child = Id::new();
+        let node = make_node(child.clone(), NodeKind::Rect, Some(root));
+        run(
+            &mut store,
+            serde_json::json!({"CreateNode": {"node": node}}),
+        )
+        .unwrap();
+        run(
+            &mut store,
+            serde_json::json!({"SetPlacement": {
+            "id": child.as_str(),
+            "placement": {"x": {"kind": "stretch", "start": 1.0, "end": 2.0},
+                          "y": {"kind": "end", "offset": 3.0}},
+            "position": {"x": 5.0, "y": 6.0}}}),
+        )
+        .unwrap();
+        let pinned = find_node(&store, &child);
+        assert_eq!(pinned.size_mode, (SizeMode::Fill, SizeMode::Fixed));
+        assert_eq!((pinned.geometry.x, pinned.geometry.y), (5.0, 6.0));
+        run(
+            &mut store,
+            serde_json::json!({"SetPlacement": {"id": child.as_str(), "placement": null}}),
+        )
+        .unwrap();
+        assert!(find_node(&store, &child).placement.is_none());
+    }
+
+    fn find_node(store: &DocumentStore, id: &Id) -> Node {
+        store.current.manifest.pages[0]
+            .nodes
+            .iter()
+            .find(|node| &node.id == id)
+            .cloned()
+            .unwrap()
+    }
+
+    #[test]
+    fn apply_batch_increments_revision() {
+        let mut store = make_store();
+        let rev = store.revision();
+        let root_id = store.current.manifest.pages[0].ordered_root_ids[0].clone();
+        let result = store
+            .apply_batch(&Batch {
+                expected_revision: rev,
+                idempotency_key: None,
+                operations: vec![Operation::SetStyle {
+                    id: root_id,
+                    paint: Paint::Solid {
+                        r: 1,
+                        g: 2,
+                        b: 3,
+                        a: 4,
+                    },
+                }],
+            })
+            .unwrap();
+        assert_eq!(result.revision, rev + 1);
+        assert_eq!(store.revision(), rev + 1);
+    }
+
+    #[test]
+    fn stale_expected_revision_conflicts() {
+        let mut store = make_store();
+        let rev = store.revision();
+        let root_id = store.current.manifest.pages[0].ordered_root_ids[0].clone();
+        store
+            .apply_batch(&Batch {
+                expected_revision: rev,
+                idempotency_key: None,
+                operations: vec![Operation::SetStyle {
+                    id: root_id.clone(),
+                    paint: Paint::Solid {
+                        r: 1,
+                        g: 2,
+                        b: 3,
+                        a: 4,
+                    },
+                }],
+            })
+            .unwrap();
+        let err = store
+            .apply_batch(&Batch {
+                expected_revision: rev,
+                idempotency_key: None,
+                operations: vec![Operation::SetStyle {
+                    id: root_id,
+                    paint: Paint::Solid {
+                        r: 9,
+                        g: 9,
+                        b: 9,
+                        a: 9,
+                    },
+                }],
+            })
+            .unwrap_err();
+        assert!(matches!(err, CommandError::RevisionConflict { .. }));
+    }
+
+    #[test]
+    fn idempotent_replay_returns_cached_and_rejects_payload_mismatch() {
+        let mut store = make_store();
+        let rev = store.revision();
+        let root_id = store.current.manifest.pages[0].ordered_root_ids[0].clone();
+        let key = "key-1".to_string();
+        let first = store
+            .apply_batch(&Batch {
+                expected_revision: rev,
+                idempotency_key: Some(key.clone()),
+                operations: vec![Operation::SetStyle {
+                    id: root_id.clone(),
+                    paint: Paint::Solid {
+                        r: 1,
+                        g: 2,
+                        b: 3,
+                        a: 4,
+                    },
+                }],
+            })
+            .unwrap();
+        let replayed = store
+            .apply_batch(&Batch {
+                expected_revision: rev,
+                idempotency_key: Some(key.clone()),
+                operations: vec![Operation::SetStyle {
+                    id: root_id.clone(),
+                    paint: Paint::Solid {
+                        r: 1,
+                        g: 2,
+                        b: 3,
+                        a: 4,
+                    },
+                }],
+            })
+            .unwrap();
+        assert_eq!(replayed.revision, first.revision);
+        assert_eq!(store.revision(), first.revision);
+
+        // Same key + same expected_revision with DIFFERENT operations -> IdempotencyMismatch.
+        let mismatch = store
+            .apply_batch(&Batch {
+                expected_revision: rev,
+                idempotency_key: Some(key.clone()),
+                operations: vec![Operation::SetStyle {
+                    id: root_id.clone(),
+                    paint: Paint::Solid {
+                        r: 5,
+                        g: 5,
+                        b: 5,
+                        a: 5,
+                    },
+                }],
+            })
+            .unwrap_err();
+        assert_eq!(mismatch, CommandError::IdempotencyMismatch);
+
+        // Same key + current revision (reused key on new revision) -> IdempotencyMismatch.
+        let reused_on_new_rev = store
+            .apply_batch(&Batch {
+                expected_revision: first.revision,
+                idempotency_key: Some(key.clone()),
+                operations: vec![Operation::SetStyle {
+                    id: root_id.clone(),
+                    paint: Paint::Solid {
+                        r: 1,
+                        g: 2,
+                        b: 3,
+                        a: 4,
+                    },
+                }],
+            })
+            .unwrap_err();
+        assert_eq!(reused_on_new_rev, CommandError::IdempotencyMismatch);
+
+        // Stale/wrong expected_revision != current -> RevisionConflict.
+        let err = store
+            .apply_batch(&Batch {
+                expected_revision: rev + 2,
+                idempotency_key: Some(key),
+                operations: vec![Operation::SetStyle {
+                    id: root_id,
+                    paint: Paint::Solid {
+                        r: 9,
+                        g: 9,
+                        b: 9,
+                        a: 9,
+                    },
+                }],
+            })
+            .unwrap_err();
+        assert!(matches!(err, CommandError::RevisionConflict { .. }));
+    }
+
+    #[test]
+    fn undo_redo_publish_new_monotonic_revisions() {
+        let mut store = make_store();
+        let rev = store.revision();
+        let root_id = store.current.manifest.pages[0].ordered_root_ids[0].clone();
+        let solid = Paint::Solid {
+            r: 1,
+            g: 2,
+            b: 3,
+            a: 4,
+        };
+        store
+            .apply_batch(&Batch {
+                expected_revision: rev,
+                idempotency_key: None,
+                operations: vec![Operation::SetStyle {
+                    id: root_id.clone(),
+                    paint: solid.clone(),
+                }],
+            })
+            .unwrap();
+        assert_eq!(store.revision(), rev + 1);
+        assert_eq!(store.current.manifest.pages[0].nodes[0].paint, solid);
+
+        let undone = store.undo().unwrap();
+        assert_eq!(undone.revision, rev + 2);
+        assert_eq!(undone.undo_ref, Some(rev));
+        assert_eq!(undone.changed_ids, vec![root_id]);
+        assert_eq!(store.revision(), rev + 2);
+        assert_eq!(store.current.manifest.revision, rev + 2);
+        assert_eq!(store.current.manifest.pages[0].nodes[0].paint, Paint::None);
+
+        let redone = store.redo().unwrap();
+        assert_eq!(redone.revision, rev + 3);
+        assert_eq!(store.revision(), rev + 3);
+        assert_eq!(store.current.manifest.revision, rev + 3);
+        assert_eq!(store.current.manifest.pages[0].nodes[0].paint, solid);
+    }
+
+    #[test]
+    fn undo_checked_detects_stale_revision_and_subsequent_conflict() {
+        let mut store = make_store();
+        let r1 = store.revision();
+        let root_id = store.current.manifest.pages[0].ordered_root_ids[0].clone();
+        let res1 = store
+            .apply_batch(&Batch {
+                expected_revision: r1,
+                idempotency_key: None,
+                operations: vec![Operation::SetStyle {
+                    id: root_id.clone(),
+                    paint: Paint::Solid {
+                        r: 1,
+                        g: 0,
+                        b: 0,
+                        a: 255,
+                    },
+                }],
+            })
+            .unwrap();
+        let res2 = store
+            .apply_batch(&Batch {
+                expected_revision: res1.revision,
+                idempotency_key: None,
+                operations: vec![Operation::SetStyle {
+                    id: root_id,
+                    paint: Paint::Solid {
+                        r: 2,
+                        g: 0,
+                        b: 0,
+                        a: 255,
+                    },
+                }],
+            })
+            .unwrap();
+
+        // Trying to undo res1 (undo_ref = r1) after res2 already happened conflicts.
+        let conflict = store
+            .undo_checked(res2.revision, res1.undo_ref, &Actor::owner("owner"))
+            .unwrap_err();
+        assert!(matches!(conflict, CommandError::RevisionConflict { .. }));
+
+        // Stale expected_revision conflicts.
+        let stale = store
+            .undo_checked(r1, res2.undo_ref, &Actor::owner("owner"))
+            .unwrap_err();
+        assert!(matches!(stale, CommandError::RevisionConflict { .. }));
+
+        // Latest undo_ref with matching expected_revision succeeds as rev + 1.
+        let ok_undo = store
+            .undo_checked(res2.revision, res2.undo_ref, &Actor::owner("owner"))
+            .unwrap();
+        assert_eq!(ok_undo.revision, res2.revision + 1);
+    }
+
+    #[test]
+    fn disk_roundtrip_and_strict_read_rejects_broken_graphs() {
+        let mut store = make_store();
+        let rev = store.revision();
+        let root_id = store.current.manifest.pages[0].ordered_root_ids[0].clone();
+        store
+            .apply_batch(&Batch {
+                expected_revision: rev,
+                idempotency_key: None,
+                operations: vec![Operation::SetStyle {
+                    id: root_id,
+                    paint: Paint::Solid {
+                        r: 1,
+                        g: 2,
+                        b: 3,
+                        a: 4,
+                    },
+                }],
+            })
+            .unwrap();
+
+        let path = std::env::temp_dir().join(format!("lh-cmd-test-{}.json", store.revision()));
+        write_document_atomic(&path, &store.current).unwrap();
+        let back = read_document(&path).unwrap();
+        assert_eq!(back.manifest.revision, store.revision());
+        let _ = fs::remove_file(&path);
+
+        // Orphan / asymmetric graphs must be rejected by both write_document_atomic and read_document.
+        let mut orphan_doc = store.current.clone();
+        let orphan_id = Id::parse("orphan-cmd").unwrap();
+        orphan_doc.manifest.pages[0]
+            .nodes
+            .push(make_node(orphan_id, NodeKind::Rect, None));
+        assert!(matches!(
+            write_document_atomic(&path, &orphan_doc),
+            Err(CommandError::Validation(
+                ValidationError::AmbiguousParentChild(_)
+            ))
+        ));
+
+        let raw_orphan = to_json(&orphan_doc).unwrap();
+        let orphan_path = std::env::temp_dir().join("lh-cmd-orphan-strict.json");
+        fs::write(&orphan_path, raw_orphan).unwrap();
+        let read_err = read_document(&orphan_path).unwrap_err();
+        assert!(matches!(
+            read_err,
+            CommandError::Validation(ValidationError::AmbiguousParentChild(_))
+        ));
+        let _ = fs::remove_file(&orphan_path);
+    }
+
+    #[test]
+    fn write_failure_reported_on_unwritable_path() {
+        let store = make_store();
+        let path = std::env::temp_dir().join("unwritable-dir").join("doc.json");
+        let err = write_document_atomic(&path, &store.current).unwrap_err();
+        assert!(matches!(err, CommandError::Io(_)));
+    }
+
+    #[test]
+    fn injected_abort_before_rename_keeps_the_previous_snapshot_and_removes_the_temp() {
+        let store = make_store();
+        let dir = std::env::temp_dir().join(format!("lh-cmd-abort-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("doc.json");
+        write_document_atomic(&path, &store.current).unwrap();
+        let before = fs::read(&path).unwrap();
+
+        let mut next = store.current.clone();
+        next.manifest.revision = store.current.manifest.revision + 1;
+        next.manifest.title = "should-not-publish".to_string();
+        let err = write_document_atomic_probed(
+            &path,
+            &next,
+            WriteProbe::Abort {
+                phase: "before_rename".to_string(),
+            },
+        )
+        .unwrap_err();
+        assert!(
+            matches!(err, CommandError::Io(ref message) if message.contains("injected abort")),
+            "{err:?}"
+        );
+        assert_eq!(fs::read(&path).unwrap(), before);
+        let temps: Vec<_> = fs::read_dir(&dir)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .filter(|name| name.contains(".tmp"))
+            .collect();
+        fs::remove_dir_all(&dir).unwrap();
+        assert!(temps.is_empty(), "{temps:?}");
+    }
+
+    #[test]
+    fn write_document_atomic_cleans_unique_temp_on_rename_failure() {
+        let store = make_store();
+        let dir = std::env::temp_dir().join(format!("lh-cmd-rename-fail-{}", uuid::Uuid::new_v4()));
+        let target_dir = dir.join("doc.json");
+        fs::create_dir_all(&target_dir).unwrap();
+
+        let err = write_document_atomic(&target_dir, &store.current).unwrap_err();
+        assert!(matches!(err, CommandError::Io(_)));
+
+        let entries: Vec<_> = fs::read_dir(&dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(entries, vec!["doc.json".to_string()]);
+    }
+
+    #[test]
+    fn write_document_atomic_concurrent_writers_do_not_corrupt_or_leak_temps() {
+        let store = make_store();
+        let dir = std::env::temp_dir().join(format!("lh-cmd-concurrent-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("doc.json");
+
+        std::thread::scope(|scope| {
+            for idx in 0..4 {
+                let mut doc = store.current.clone();
+                doc.manifest.title = format!("writer-{idx}");
+                let p = &path;
+                scope.spawn(move || {
+                    for _ in 0..5 {
+                        write_document_atomic(p, &doc).unwrap();
+                    }
+                });
+            }
+        });
+
+        let back = read_document(&path).unwrap();
+        assert!(back.manifest.title.starts_with("writer-"));
+        let entries: Vec<_> = fs::read_dir(&dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(entries, vec!["doc.json".to_string()]);
+    }
+
+    #[test]
+    fn read_document_enforces_hard_byte_limit() {
+        let dir = std::env::temp_dir().join(format!("lh-cmd-limit-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("oversized.json");
+        let file = fs::File::create(&path).unwrap();
+        file.set_len((MAX_DOCUMENT_BYTES + 1) as u64).unwrap();
+        drop(file);
+
+        let err = read_document(&path).unwrap_err();
+        fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(
+            err,
+            CommandError::Validation(ValidationError::Oversized(MAX_DOCUMENT_BYTES + 1))
+        );
+    }
+
+    #[test]
+    fn nothing_to_undo_on_empty_store() {
+        let mut store = make_store();
+        let err = store.undo().unwrap_err();
+        assert!(matches!(err, CommandError::NothingToUndo));
+    }
+
+    #[test]
+    fn nothing_to_redo_on_empty_store() {
+        let mut store = make_store();
+        let err = store.redo().unwrap_err();
+        assert!(matches!(err, CommandError::NothingToRedo));
+    }
+
+    #[test]
+    fn create_move_delete_maintain_strict_graph_and_deleted_id_tombstone() {
+        let mut store = make_store();
+        let root_id = store.current.manifest.pages[0].ordered_root_ids[0].clone();
+        let frame_a = Id::parse("frame-a").unwrap();
+        let frame_b = Id::parse("frame-b").unwrap();
+        let child = Id::parse("child").unwrap();
+
+        // Create two root frames and a child under frame_a in one atomic batch.
+        let r1 = store
+            .apply_batch(&Batch {
+                expected_revision: store.revision(),
+                idempotency_key: None,
+                operations: vec![
+                    Operation::CreateNode {
+                        node: make_node(frame_a.clone(), NodeKind::Frame, None),
+                        page_id: None,
+                    },
+                    Operation::CreateNode {
+                        node: make_node(frame_b.clone(), NodeKind::Frame, None),
+                        page_id: None,
+                    },
+                    Operation::CreateNode {
+                        node: make_node(child.clone(), NodeKind::Rect, Some(frame_a.clone())),
+                        page_id: None,
+                    },
+                ],
+            })
+            .unwrap();
+        assert_eq!(
+            r1.changed_ids,
+            vec![frame_a.clone(), frame_b.clone(), child.clone()]
+        );
+        assert!(validate_strict(&store.current).is_ok());
+
+        // Duplicate ID on CreateNode must fail atomically.
+        let dup_err = store
+            .apply_batch(&Batch {
+                expected_revision: store.revision(),
+                idempotency_key: None,
+                operations: vec![Operation::CreateNode {
+                    node: make_node(child.clone(), NodeKind::Rect, None),
+                    page_id: None,
+                }],
+            })
+            .unwrap_err();
+        assert!(matches!(
+            dup_err,
+            CommandError::Validation(ValidationError::DuplicateId(_))
+        ));
+
+        // Move child from frame_a to frame_b at index 0.
+        store
+            .apply_batch(&Batch {
+                expected_revision: store.revision(),
+                idempotency_key: None,
+                operations: vec![Operation::MoveNode {
+                    id: child.clone(),
+                    parent_id: Some(frame_b.clone()),
+                    index: Some(0),
+                }],
+            })
+            .unwrap();
+        assert!(validate_strict(&store.current).is_ok());
+        let page = &store.current.manifest.pages[0];
+        let a_node = page.nodes.iter().find(|n| n.id == frame_a).unwrap();
+        let b_node = page.nodes.iter().find(|n| n.id == frame_b).unwrap();
+        let c_node = page.nodes.iter().find(|n| n.id == child).unwrap();
+        assert!(a_node.children.is_empty());
+        assert_eq!(b_node.children, vec![child.clone()]);
+        assert_eq!(c_node.parent_id.as_ref(), Some(&frame_b));
+
+        // Cycle move (frame_b into its descendant child) must fail without mutation.
+        let cycle_err = store
+            .apply_batch(&Batch {
+                expected_revision: store.revision(),
+                idempotency_key: None,
+                operations: vec![Operation::MoveNode {
+                    id: frame_b.clone(),
+                    parent_id: Some(child.clone()),
+                    index: None,
+                }],
+            })
+            .unwrap_err();
+        assert_eq!(
+            cycle_err,
+            CommandError::Validation(ValidationError::HierarchyCycle)
+        );
+
+        // Delete frame_b deletes the entire subtree (frame_b + child) cleanly.
+        let del = store
+            .apply_batch(&Batch {
+                expected_revision: store.revision(),
+                idempotency_key: None,
+                operations: vec![Operation::DeleteNode {
+                    id: frame_b.clone(),
+                }],
+            })
+            .unwrap();
+        assert!(validate_strict(&store.current).is_ok());
+        assert_eq!(
+            store.current.manifest.pages[0].ordered_root_ids,
+            vec![root_id, frame_a]
+        );
+        assert!(del.changed_ids.contains(&frame_b));
+        assert!(del.changed_ids.contains(&child));
+        assert!(
+            !store.current.manifest.pages[0]
+                .nodes
+                .iter()
+                .any(|n| n.id == frame_b || n.id == child)
+        );
+
+        // Deleted ID cannot be silently reallocated via CreateNode.
+        let realloc_err = store
+            .apply_batch(&Batch {
+                expected_revision: store.revision(),
+                idempotency_key: None,
+                operations: vec![Operation::CreateNode {
+                    node: make_node(child.clone(), NodeKind::Rect, None),
+                    page_id: None,
+                }],
+            })
+            .unwrap_err();
+        assert!(matches!(
+            realloc_err,
+            CommandError::Validation(ValidationError::DuplicateId(_))
+        ));
+
+        // Undo restores the deleted subtree with its original IDs at a new revision.
+        let undone = store.undo().unwrap();
+        assert_eq!(undone.revision, del.revision + 1);
+        assert!(validate_strict(&store.current).is_ok());
+        assert!(
+            store.current.manifest.pages[0]
+                .nodes
+                .iter()
+                .any(|n| n.id == frame_b)
+        );
+        assert!(
+            store.current.manifest.pages[0]
+                .nodes
+                .iter()
+                .any(|n| n.id == child)
+        );
+    }
+
+    #[test]
+    fn preview_batch_returns_diff_without_mutation() {
+        let store = make_store();
+        let rev = store.revision();
+        let root_id = store.current.manifest.pages[0].ordered_root_ids[0].clone();
+        let new_id = Id::parse("preview-node").unwrap();
+
+        let preview = store
+            .preview_batch(&Batch {
+                expected_revision: rev,
+                idempotency_key: None,
+                operations: vec![Operation::CreateNode {
+                    node: make_node(new_id.clone(), NodeKind::Rect, Some(root_id.clone())),
+                    page_id: None,
+                }],
+            })
+            .unwrap();
+
+        assert_eq!(preview.base_revision, rev);
+        assert_eq!(preview.revision, rev + 1);
+        assert!(preview.valid);
+        assert_eq!(preview.changed_ids, vec![new_id.clone()]);
+        assert_eq!(preview.diff.added_ids, vec![new_id]);
+        assert_eq!(preview.diff.modified_ids, vec![root_id]);
+        assert!(preview.diff.removed_ids.is_empty());
+        assert_eq!(store.revision(), rev);
+        assert_eq!(store.current.manifest.pages[0].nodes.len(), 1);
+    }
+
+    #[test]
+    fn actor_permission_hook_and_locked_ancestor_protection() {
+        let mut store = make_store();
+        let root_id = store.current.manifest.pages[0].ordered_root_ids[0].clone();
+        let child_id = Id::parse("locked-child").unwrap();
+
+        store
+            .apply_batch(&Batch {
+                expected_revision: store.revision(),
+                idempotency_key: None,
+                operations: vec![Operation::CreateNode {
+                    node: make_node(child_id.clone(), NodeKind::Rect, Some(root_id.clone())),
+                    page_id: None,
+                }],
+            })
+            .unwrap();
+
+        // Viewer can preview but cannot apply or undo.
+        let viewer = Actor::viewer("viewer-1");
+        let ops = vec![Operation::SetStyle {
+            id: child_id.clone(),
+            paint: Paint::Solid {
+                r: 1,
+                g: 2,
+                b: 3,
+                a: 255,
+            },
+        }];
+        let batch = Batch {
+            expected_revision: store.revision(),
+            idempotency_key: None,
+            operations: ops.clone(),
+        };
+        assert!(store.preview_batch_with_actor(&batch, &viewer).is_ok());
+        assert!(matches!(
+            store.apply_batch_with_actor(&batch, &viewer, None),
+            Err(CommandError::Forbidden(_))
+        ));
+        assert!(matches!(
+            store.undo_with_actor(&viewer),
+            Err(CommandError::Forbidden(_))
+        ));
+
+        // AI agent cannot apply without matching single-use approval, and cannot reuse it.
+        let ai = Actor::ai_agent("ai-1");
+        assert!(matches!(
+            store.apply_batch_with_actor(&batch, &ai, None),
+            Err(CommandError::Forbidden(_))
+        ));
+        let digest = operations_digest(&ops).unwrap();
+        let approval = Approval {
+            id: "appr-1".to_string(),
+            actor_id: ai.id.clone(),
+            expected_revision: store.revision(),
+            operations_digest: digest,
+            single_use: true,
+        };
+        store
+            .apply_batch_with_actor(&batch, &ai, Some(&approval))
+            .unwrap();
+
+        let second_batch = Batch {
+            expected_revision: store.revision(),
+            idempotency_key: None,
+            operations: ops,
+        };
+        assert!(matches!(
+            store.apply_batch_with_actor(&second_batch, &ai, Some(&approval)),
+            Err(CommandError::Forbidden(_))
+        ));
+
+        // Lock root -> child mutation fails with Locked, unlock-only on root succeeds.
+        store
+            .apply_batch(&Batch {
+                expected_revision: store.revision(),
+                idempotency_key: None,
+                operations: vec![Operation::UpdateNode {
+                    id: root_id.clone(),
+                    patch: NodePatch {
+                        name: None,
+                        visible: None,
+                        locked: Some(true),
+                        geometry: None,
+                        layout: None,
+                        size_mode: None,
+                        min: None,
+                        max: None,
+                        paint: None,
+                        asset_ref: None,
+                        component_ref: None,
+                        semantic_role: None,
+                        text: None,
+                        overrides: None,
+                        token_bindings: None,
+                        variant: None,
+                        surface: None,
+                    },
+                }],
+            })
+            .unwrap();
+
+        let locked_err = store
+            .apply_batch(&Batch {
+                expected_revision: store.revision(),
+                idempotency_key: None,
+                operations: vec![Operation::SetStyle {
+                    id: child_id,
+                    paint: Paint::None,
+                }],
+            })
+            .unwrap_err();
+        assert_eq!(locked_err, CommandError::Locked(root_id.clone()));
+
+        // Unlocking root succeeds.
+        store
+            .apply_batch(&Batch {
+                expected_revision: store.revision(),
+                idempotency_key: None,
+                operations: vec![Operation::UpdateNode {
+                    id: root_id,
+                    patch: NodePatch {
+                        name: None,
+                        visible: None,
+                        locked: Some(false),
+                        geometry: None,
+                        layout: None,
+                        size_mode: None,
+                        min: None,
+                        max: None,
+                        paint: None,
+                        asset_ref: None,
+                        component_ref: None,
+                        semantic_role: None,
+                        text: None,
+                        overrides: None,
+                        token_bindings: None,
+                        variant: None,
+                        surface: None,
+                    },
+                }],
+            })
+            .unwrap();
+    }
+
+    #[test]
+    fn token_alias_cycle_rejected() {
+        let store = make_store();
+        let a = Id::new();
+        let b = Id::new();
+        let mut doc = store.current.clone();
+        doc.tokens = vec![
+            lh_core::Token {
+                id: a.clone(),
+                name: "A".to_string(),
+                kind: TokenKind::Color,
+                value: serde_json::json!({"r": 0, "g": 0, "b": 0, "a": 255}),
+                alias: Some(b.clone()),
+                modes: None,
+                tier: None,
+                extensions: None,
+            },
+            lh_core::Token {
+                id: b,
+                name: "B".to_string(),
+                kind: TokenKind::Color,
+                value: serde_json::json!({"r": 0, "g": 0, "b": 0, "a": 255}),
+                alias: Some(a),
+                modes: None,
+                tier: None,
+                extensions: None,
+            },
+        ];
+        let err = DocumentStore::new(doc).unwrap_err();
+        assert!(matches!(err, CommandError::Validation(_)));
+    }
+
+    struct Xorshift64(u64);
+
+    impl Xorshift64 {
+        fn next_u64(&mut self) -> u64 {
+            let mut x = self.0;
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            self.0 = x;
+            x
+        }
+
+        fn range(&mut self, max: usize) -> usize {
+            (self.next_u64() as usize) % max
+        }
+    }
+
+    fn node_depth(doc: &lh_core::Document, id: &Id) -> usize {
+        let mut depth = 0;
+        let mut cur = Some(id.clone());
+        while let Some(cid) = cur {
+            let parent = doc.manifest.pages[0]
+                .nodes
+                .iter()
+                .find(|n| n.id == cid)
+                .and_then(|n| n.parent_id.clone());
+            if parent.is_some() {
+                depth += 1;
+            }
+            cur = parent;
+        }
+        depth
+    }
+
+    fn is_descendant(doc: &lh_core::Document, ancestor: &Id, candidate: &Id) -> bool {
+        let mut cur = Some(candidate.clone());
+        while let Some(cid) = cur {
+            if &cid == ancestor {
+                return true;
+            }
+            cur = doc.manifest.pages[0]
+                .nodes
+                .iter()
+                .find(|n| n.id == cid)
+                .and_then(|n| n.parent_id.clone());
+        }
+        false
+    }
+
+    fn subtree_max_depth(doc: &lh_core::Document, id: &Id) -> usize {
+        let Some(node) = doc.manifest.pages[0].nodes.iter().find(|n| &n.id == id) else {
+            return 0;
+        };
+        let mut max_child = 0;
+        for c in &node.children {
+            max_child = max_child.max(1 + subtree_max_depth(doc, c));
+        }
+        max_child
+    }
+
+    #[test]
+    fn fuzz_valid_randomized_sequences_preserve_strict_invariants() {
+        for seed in [0xA11CE_u64, 0xBEEF_CAFE_u64, 0xDEAD_BEEF_1234_u64] {
+            let mut rng = Xorshift64(seed);
+            let mut store = make_store();
+            let mut seq = 0_u64;
+            let mut cached_batches: Vec<Batch> = Vec::new();
+            let mut last_rev = store.revision();
+
+            for step in 0..150 {
+                let nodes = store.current.manifest.pages[0].nodes.clone();
+                let choice = rng.range(10);
+
+                // Periodic undo/redo sequence
+                if choice == 0 && step > 5 {
+                    let mut undone_count = 0;
+                    let target = 1 + rng.range(3);
+                    for _ in 0..target {
+                        let snap_before = to_json(&store.current).unwrap();
+                        match store.undo() {
+                            Ok(res) => {
+                                assert_eq!(res.revision, last_rev + 1);
+                                last_rev = res.revision;
+                                assert!(validate_strict(&store.current).is_ok());
+                                undone_count += 1;
+                            }
+                            Err(CommandError::NothingToUndo) => {
+                                assert_eq!(to_json(&store.current).unwrap(), snap_before);
+                                break;
+                            }
+                            Err(e) => panic!("seed {seed} step {step} unexpected undo error: {e}"),
+                        }
+                    }
+                    for _ in 0..undone_count {
+                        let res = store.redo().unwrap();
+                        assert_eq!(res.revision, last_rev + 1);
+                        last_rev = res.revision;
+                        assert!(validate_strict(&store.current).is_ok());
+                    }
+                    continue;
+                }
+
+                // Periodic idempotency replay of a previously applied keyed batch
+                if choice == 1 && !cached_batches.is_empty() {
+                    let idx = rng.range(cached_batches.len());
+                    let b = &cached_batches[idx];
+                    let snap_before = to_json(&store.current).unwrap();
+                    let replayed = store.apply_batch(b).unwrap();
+                    assert_eq!(store.revision(), last_rev);
+                    assert_eq!(to_json(&store.current).unwrap(), snap_before);
+                    assert_eq!(replayed.revision, b.expected_revision + 1);
+                    continue;
+                }
+
+                let mut ops = Vec::new();
+                let op_count = 1 + rng.range(3);
+                for _ in 0..op_count {
+                    let cur_nodes = &store.current.manifest.pages[0].nodes;
+                    match rng.range(6) {
+                        0 | 1 => {
+                            // CreateNode (root or under random node)
+                            seq += 1;
+                            let id = Id::parse(&format!("fz-{seed:x}-{seq}")).unwrap();
+                            let parent_id = if !cur_nodes.is_empty() && rng.range(4) != 0 {
+                                let p = &cur_nodes[rng.range(cur_nodes.len())];
+                                if node_depth(&store.current, &p.id) + 1 < lh_core::MAX_NODE_DEPTH
+                                    && !ops
+                                        .iter()
+                                        .any(|o| matches!(o, Operation::DeleteNode { .. }))
+                                {
+                                    Some(p.id.clone())
+                                } else {
+                                    None
+                                }
+                            } else {
+                                None
+                            };
+                            let mut n = make_node(id, NodeKind::Frame, parent_id);
+                            n.geometry.width = (10 + rng.range(200)) as f32;
+                            n.geometry.height = (10 + rng.range(200)) as f32;
+                            ops.push(Operation::CreateNode {
+                                node: n,
+                                page_id: None,
+                            });
+                        }
+                        2 if !nodes.is_empty() => {
+                            let target = &nodes[rng.range(nodes.len())];
+                            ops.push(Operation::UpdateNode {
+                                id: target.id.clone(),
+                                patch: NodePatch {
+                                    name: Some(format!("n-{step}-{}", rng.range(100))),
+                                    visible: Some(rng.range(2) == 0),
+                                    locked: None,
+                                    geometry: Some(Geometry {
+                                        x: (rng.range(500) as f32) - 100.0,
+                                        y: (rng.range(500) as f32) - 100.0,
+                                        width: (1 + rng.range(300)) as f32,
+                                        height: (1 + rng.range(300)) as f32,
+                                        rotation: 0.0,
+                                    }),
+                                    layout: None,
+                                    size_mode: None,
+                                    min: None,
+                                    max: None,
+                                    paint: None,
+                                    asset_ref: None,
+                                    component_ref: None,
+                                    semantic_role: None,
+                                    text: None,
+                                    overrides: None,
+                                    token_bindings: None,
+                                    variant: None,
+                                    surface: None,
+                                },
+                            });
+                        }
+                        3 if !nodes.is_empty() => {
+                            let target = &nodes[rng.range(nodes.len())];
+                            ops.push(Operation::SetStyle {
+                                id: target.id.clone(),
+                                paint: Paint::Solid {
+                                    r: rng.range(256) as u8,
+                                    g: rng.range(256) as u8,
+                                    b: rng.range(256) as u8,
+                                    a: 255,
+                                },
+                            });
+                        }
+                        4 if ops.is_empty() && nodes.len() >= 2 => {
+                            let target = &nodes[rng.range(nodes.len())];
+                            let new_parent = if rng.range(3) == 0 {
+                                None
+                            } else {
+                                let cand = &nodes[rng.range(nodes.len())];
+                                let depth_ok = node_depth(&store.current, &cand.id)
+                                    + 1
+                                    + subtree_max_depth(&store.current, &target.id)
+                                    <= lh_core::MAX_NODE_DEPTH;
+                                if !is_descendant(&store.current, &target.id, &cand.id) && depth_ok
+                                {
+                                    Some(cand.id.clone())
+                                } else {
+                                    None
+                                }
+                            };
+                            ops.push(Operation::MoveNode {
+                                id: target.id.clone(),
+                                parent_id: new_parent,
+                                index: Some(rng.range(nodes.len() + 2)),
+                            });
+                        }
+                        5 if ops.is_empty() && nodes.len() > 2 => {
+                            let target = &nodes[rng.range(nodes.len())];
+                            ops.push(Operation::DeleteNode {
+                                id: target.id.clone(),
+                            });
+                            break;
+                        }
+                        _ => {
+                            if !nodes.is_empty() {
+                                let target = &nodes[rng.range(nodes.len())];
+                                ops.push(Operation::SetLayout {
+                                    id: target.id.clone(),
+                                    layout: Layout::Row {
+                                        gap: rng.range(20) as f32,
+                                        padding: lh_core::Padding::default(),
+                                        align: lh_core::Alignment::Start,
+                                        distribute: None,
+                                    },
+                                });
+                            }
+                        }
+                    }
+                }
+
+                if ops.is_empty() {
+                    continue;
+                }
+
+                let key = if rng.range(3) == 0 {
+                    Some(format!("idem-{seed:x}-{step}"))
+                } else {
+                    None
+                };
+                let batch = Batch {
+                    expected_revision: store.revision(),
+                    idempotency_key: key.clone(),
+                    operations: ops,
+                };
+
+                let preview = store
+                    .preview_batch(&batch)
+                    .unwrap_or_else(|e| panic!("seed {seed} step {step} preview failed: {e}"));
+                assert_eq!(preview.base_revision, last_rev);
+                assert_eq!(preview.revision, last_rev + 1);
+                assert_eq!(store.revision(), last_rev);
+
+                let applied = store
+                    .apply_batch(&batch)
+                    .unwrap_or_else(|e| panic!("seed {seed} step {step} apply failed: {e}"));
+                assert_eq!(applied.revision, preview.revision);
+                assert_eq!(applied.changed_ids, preview.changed_ids);
+                last_rev = applied.revision;
+
+                assert!(validate_strict(&store.current).is_ok());
+                let json = to_json(&store.current).unwrap();
+                let roundtrip = from_json(&json).unwrap();
+                assert!(validate_strict(&roundtrip).is_ok());
+
+                if key.is_some() {
+                    cached_batches.push(batch);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn fuzz_invalid_randomized_batches_rollback_atomically() {
+        for seed in [0x1111_2222_u64, 0x3333_4444_u64, 0x5555_6666_u64] {
+            let mut rng = Xorshift64(seed);
+            let mut store = make_store();
+            let root_id = store.current.manifest.pages[0].ordered_root_ids[0].clone();
+            let frame_id = Id::parse("fz-frame").unwrap();
+            let child_id = Id::parse("fz-child").unwrap();
+            let locked_id = Id::parse("fz-locked").unwrap();
+            let locked_child_id = Id::parse("fz-locked-child").unwrap();
+            let deleted_id = Id::parse("fz-deleted").unwrap();
+
+            let mut locked_node = make_node(locked_id.clone(), NodeKind::Frame, None);
+            locked_node.locked = true;
+            store
+                .apply_batch(&Batch {
+                    expected_revision: store.revision(),
+                    idempotency_key: Some("seed-init".to_string()),
+                    operations: vec![
+                        Operation::CreateNode {
+                            node: make_node(frame_id.clone(), NodeKind::Frame, None),
+                            page_id: None,
+                        },
+                        Operation::CreateNode {
+                            node: make_node(
+                                child_id.clone(),
+                                NodeKind::Rect,
+                                Some(frame_id.clone()),
+                            ),
+                            page_id: None,
+                        },
+                        Operation::CreateNode {
+                            node: locked_node,
+                            page_id: None,
+                        },
+                        Operation::CreateNode {
+                            node: make_node(
+                                deleted_id.clone(),
+                                NodeKind::Rect,
+                                Some(frame_id.clone()),
+                            ),
+                            page_id: None,
+                        },
+                    ],
+                })
+                .unwrap();
+
+            // Add a child under locked_node before locking, or create under unlocked then lock.
+            store
+                .apply_batch(&Batch {
+                    expected_revision: store.revision(),
+                    idempotency_key: None,
+                    operations: vec![
+                        Operation::DeleteNode {
+                            id: deleted_id.clone(),
+                        },
+                        Operation::UpdateNode {
+                            id: locked_id.clone(),
+                            patch: NodePatch {
+                                name: None,
+                                visible: None,
+                                locked: Some(false),
+                                geometry: None,
+                                layout: None,
+                                size_mode: None,
+                                min: None,
+                                max: None,
+                                paint: None,
+                                asset_ref: None,
+                                component_ref: None,
+                                semantic_role: None,
+                                text: None,
+                                overrides: None,
+                                token_bindings: None,
+                                variant: None,
+                                surface: None,
+                            },
+                        },
+                        Operation::CreateNode {
+                            node: make_node(
+                                locked_child_id.clone(),
+                                NodeKind::Rect,
+                                Some(locked_id.clone()),
+                            ),
+                            page_id: None,
+                        },
+                        Operation::UpdateNode {
+                            id: locked_id.clone(),
+                            patch: NodePatch {
+                                name: None,
+                                visible: None,
+                                locked: Some(true),
+                                geometry: None,
+                                layout: None,
+                                size_mode: None,
+                                min: None,
+                                max: None,
+                                paint: None,
+                                asset_ref: None,
+                                component_ref: None,
+                                semantic_role: None,
+                                text: None,
+                                overrides: None,
+                                token_bindings: None,
+                                variant: None,
+                                surface: None,
+                            },
+                        },
+                    ],
+                })
+                .unwrap();
+
+            let baseline_json = to_json(&store.current).unwrap();
+            let baseline_rev = store.revision();
+
+            for trial in 0..150 {
+                // Every invalid batch starts with a VALID mutation on root_id to prove atomicity!
+                let valid_prefix = Operation::SetStyle {
+                    id: root_id.clone(),
+                    paint: Paint::Solid {
+                        r: (trial % 250) as u8,
+                        g: 10,
+                        b: 20,
+                        a: 255,
+                    },
+                };
+
+                let mut expected_rev = baseline_rev;
+                let mut key: Option<String> = None;
+                let mut actor = Actor::owner("local-owner");
+                let invalid_op = match rng.range(11) {
+                    0 => {
+                        expected_rev = baseline_rev - 1;
+                        valid_prefix.clone()
+                    }
+                    1 => {
+                        // Reuse seed-init idempotency key at current revision with different payload
+                        key = Some("seed-init".to_string());
+                        valid_prefix.clone()
+                    }
+                    2 => Operation::CreateNode {
+                        node: make_node(child_id.clone(), NodeKind::Rect, None),
+                        page_id: None,
+                    },
+                    3 => Operation::CreateNode {
+                        node: make_node(deleted_id.clone(), NodeKind::Rect, None),
+                        page_id: None,
+                    },
+                    4 => Operation::CreateNode {
+                        node: make_node(
+                            Id::parse("missing-p-child").unwrap(),
+                            NodeKind::Rect,
+                            Some(Id::parse("does-not-exist").unwrap()),
+                        ),
+                        page_id: None,
+                    },
+                    5 => Operation::MoveNode {
+                        id: frame_id.clone(),
+                        parent_id: Some(child_id.clone()),
+                        index: None,
+                    },
+                    6 => {
+                        let mut bad = make_node(
+                            Id::parse(&format!("bad-geom-{trial}")).unwrap(),
+                            NodeKind::Rect,
+                            None,
+                        );
+                        if rng.range(2) == 0 {
+                            bad.geometry.width = -5.0;
+                        } else {
+                            bad.geometry.x = f32::NAN;
+                        }
+                        Operation::CreateNode {
+                            node: bad,
+                            page_id: None,
+                        }
+                    }
+                    7 => Operation::SetLayout {
+                        id: frame_id.clone(),
+                        layout: Layout::Row {
+                            gap: -1.0,
+                            padding: lh_core::Padding::default(),
+                            align: lh_core::Alignment::Start,
+                            distribute: None,
+                        },
+                    },
+                    8 => Operation::DeleteNode {
+                        id: Id::parse("non-existent-node").unwrap(),
+                    },
+                    9 => Operation::SetStyle {
+                        id: locked_child_id.clone(),
+                        paint: Paint::None,
+                    },
+                    _ => {
+                        actor = if rng.range(2) == 0 {
+                            Actor::viewer("v")
+                        } else {
+                            Actor::ai_agent("ai")
+                        };
+                        valid_prefix.clone()
+                    }
+                };
+
+                let batch = Batch {
+                    expected_revision: expected_rev,
+                    idempotency_key: key,
+                    operations: vec![valid_prefix, invalid_op],
+                };
+                let res = store.apply_batch_with_actor(&batch, &actor, None);
+                assert!(
+                    res.is_err(),
+                    "seed {seed} trial {trial} invalid batch unexpectedly succeeded"
+                );
+                assert_eq!(store.revision(), baseline_rev);
+                assert_eq!(to_json(&store.current).unwrap(), baseline_json);
+                assert!(validate_strict(&store.current).is_ok());
+            }
+        }
+    }
+
+    #[test]
+    fn replay_after_undo_is_rejected_without_reapply_or_approval_renewal_and_redo_restores_retry() {
+        let mut store = make_store();
+        let root_id = store.current.manifest.pages[0].ordered_root_ids[0].clone();
+        let ai = Actor::ai_agent("ai-1");
+        let owner = Actor::owner("owner-1");
+
+        let ai_ops = vec![Operation::SetStyle {
+            id: root_id.clone(),
+            paint: Paint::Solid {
+                r: 10,
+                g: 20,
+                b: 30,
+                a: 255,
+            },
+        }];
+        let rev1 = store.revision();
+        let ai_approval = Approval {
+            id: "appr-single-1".to_string(),
+            actor_id: ai.id.clone(),
+            expected_revision: rev1,
+            operations_digest: operations_digest(&ai_ops).unwrap(),
+            single_use: true,
+        };
+        let ai_batch = Batch {
+            expected_revision: rev1,
+            idempotency_key: Some("k-ai-1".to_string()),
+            operations: ai_ops.clone(),
+        };
+
+        let r_ai = store
+            .apply_batch_with_actor(&ai_batch, &ai, Some(&ai_approval))
+            .unwrap();
+        assert_eq!(r_ai.revision, rev1 + 1);
+
+        // Ordinary retry before undo returns cached result.
+        let r_ai_retry = store
+            .apply_batch_with_actor(&ai_batch, &ai, Some(&ai_approval))
+            .unwrap();
+        assert_eq!(r_ai_retry, r_ai);
+        assert_eq!(store.revision(), r_ai.revision);
+
+        // Second edit by owner so we have two history entries.
+        let owner_ops = vec![Operation::UpdateNode {
+            id: root_id.clone(),
+            patch: NodePatch {
+                name: Some("edited".to_string()),
+                visible: None,
+                locked: None,
+                geometry: None,
+                layout: None,
+                size_mode: None,
+                min: None,
+                max: None,
+                paint: None,
+                asset_ref: None,
+                component_ref: None,
+                semantic_role: None,
+                text: None,
+                overrides: None,
+                token_bindings: None,
+                variant: None,
+                surface: None,
+            },
+        }];
+        let owner_batch = Batch {
+            expected_revision: r_ai.revision,
+            idempotency_key: Some("k-owner-2".to_string()),
+            operations: owner_ops,
+        };
+        let r_owner = store
+            .apply_batch_with_actor(&owner_batch, &owner, None)
+            .unwrap();
+        assert_eq!(r_owner.revision, rev1 + 2);
+
+        // Undo owner's batch (leaves ai_batch still active).
+        let u1 = store.undo_with_actor(&owner).unwrap();
+        assert_eq!(u1.revision, rev1 + 3);
+
+        // Active batch (k-ai-1) still supports ordinary retry.
+        let ai_still_active = store
+            .apply_batch_with_actor(&ai_batch, &ai, Some(&ai_approval))
+            .unwrap();
+        assert_eq!(ai_still_active, r_ai);
+
+        // Undone batch (k-owner-2) replay must be rejected without mutating state or revision.
+        let rev_before_replay = store.revision();
+        let snap_before_replay = to_json(&store.current).unwrap();
+        let err_owner_replay = store
+            .apply_batch_with_actor(&owner_batch, &owner, None)
+            .unwrap_err();
+        assert!(matches!(
+            err_owner_replay,
+            CommandError::RevisionConflict { expected, current }
+                if expected == owner_batch.expected_revision && current == rev_before_replay
+        ));
+        assert_eq!(store.revision(), rev_before_replay);
+        assert_eq!(to_json(&store.current).unwrap(), snap_before_replay);
+
+        // Payload mismatch on undone key still returns IdempotencyMismatch.
+        let mismatch_undone = store
+            .apply_batch_with_actor(
+                &Batch {
+                    expected_revision: owner_batch.expected_revision,
+                    idempotency_key: Some("k-owner-2".to_string()),
+                    operations: vec![Operation::SetStyle {
+                        id: root_id.clone(),
+                        paint: Paint::None,
+                    }],
+                },
+                &owner,
+                None,
+            )
+            .unwrap_err();
+        assert_eq!(mismatch_undone, CommandError::IdempotencyMismatch);
+
+        // Reusing undone key at current revision returns IdempotencyMismatch.
+        let reuse_undone_key = store
+            .apply_batch_with_actor(
+                &Batch {
+                    expected_revision: store.revision(),
+                    idempotency_key: Some("k-owner-2".to_string()),
+                    operations: owner_batch.operations.clone(),
+                },
+                &owner,
+                None,
+            )
+            .unwrap_err();
+        assert_eq!(reuse_undone_key, CommandError::IdempotencyMismatch);
+
+        // Undo ai_batch as well.
+        let u2 = store.undo_with_actor(&owner).unwrap();
+        assert_eq!(u2.revision, rev1 + 4);
+        assert_eq!(store.current.manifest.pages[0].nodes[0].paint, Paint::None);
+
+        // Replay of undone ai_batch must be rejected (no success from before undo, no re-apply).
+        let err_ai_replay = store
+            .apply_batch_with_actor(&ai_batch, &ai, Some(&ai_approval))
+            .unwrap_err();
+        assert!(matches!(
+            err_ai_replay,
+            CommandError::RevisionConflict { expected, current }
+                if expected == rev1 && current == u2.revision
+        ));
+        assert_eq!(store.revision(), u2.revision);
+        assert_eq!(store.current.manifest.pages[0].nodes[0].paint, Paint::None);
+
+        // Single-use approval must remain consumed after undo (even with a fresh idempotency key).
+        let err_reused_approval = store
+            .apply_batch_with_actor(
+                &Batch {
+                    expected_revision: store.revision(),
+                    idempotency_key: Some("k-ai-fresh".to_string()),
+                    operations: ai_ops.clone(),
+                },
+                &ai,
+                Some(&ai_approval),
+            )
+            .unwrap_err();
+        assert!(matches!(err_reused_approval, CommandError::Forbidden(_)));
+
+        // Redoing ai_batch restores it onto active history at a new monotonic revision.
+        let redone_ai = store.redo_with_actor(&owner).unwrap();
+        assert_eq!(redone_ai.revision, u2.revision + 1);
+        assert_eq!(
+            store.current.manifest.pages[0].nodes[0].paint,
+            ai_ops[0].clone().into_paint()
+        );
+        // Ordinary retry works again once redone, without advancing revision or renewing approval.
+        let ai_after_redo = store
+            .apply_batch_with_actor(&ai_batch, &ai, Some(&ai_approval))
+            .unwrap();
+        assert_eq!(ai_after_redo, r_ai);
+        assert_eq!(store.revision(), redone_ai.revision);
+        // Single-use approval is still consumed after redo.
+        assert!(matches!(
+            store.apply_batch_with_actor(
+                &Batch {
+                    expected_revision: store.revision(),
+                    idempotency_key: Some("k-ai-fresh-2".to_string()),
+                    operations: ai_ops,
+                },
+                &ai,
+                Some(&ai_approval),
+            ),
+            Err(CommandError::Forbidden(_))
+        ));
+
+        // Undo again and overwrite future with a new edit -> permanently undone.
+        let u3 = store.undo_with_actor(&owner).unwrap();
+        store
+            .apply_batch_with_actor(
+                &Batch {
+                    expected_revision: u3.revision,
+                    idempotency_key: Some("k-owner-new".to_string()),
+                    operations: vec![Operation::SetStyle {
+                        id: root_id,
+                        paint: Paint::Solid {
+                            r: 1,
+                            g: 1,
+                            b: 1,
+                            a: 255,
+                        },
+                    }],
+                },
+                &owner,
+                None,
+            )
+            .unwrap();
+        let err_perm_undone = store
+            .apply_batch_with_actor(&ai_batch, &ai, Some(&ai_approval))
+            .unwrap_err();
+        assert!(matches!(
+            err_perm_undone,
+            CommandError::RevisionConflict { .. }
+        ));
+    }
+
+    trait IntoPaintExt {
+        fn into_paint(self) -> Paint;
+    }
+
+    impl IntoPaintExt for Operation {
+        fn into_paint(self) -> Paint {
+            match self {
+                Operation::SetStyle { paint, .. } => paint,
+                _ => Paint::None,
+            }
+        }
+    }
+
+    #[test]
+    fn idempotency_undo_isolation_across_actors_and_failed_batch() {
+        let mut store = make_store();
+        let root_id = store.current.manifest.pages[0].ordered_root_ids[0].clone();
+        let actor_a = Actor::editor("editor-a");
+        let actor_b = Actor::editor("editor-b");
+        let actor_c = Actor::editor("editor-c");
+
+        let batch_a = Batch {
+            expected_revision: store.revision(),
+            idempotency_key: Some("shared-key".to_string()),
+            operations: vec![Operation::SetStyle {
+                id: root_id.clone(),
+                paint: Paint::Solid {
+                    r: 1,
+                    g: 2,
+                    b: 3,
+                    a: 255,
+                },
+            }],
+        };
+        let res_a = store
+            .apply_batch_with_actor(&batch_a, &actor_a, None)
+            .unwrap();
+
+        let batch_b = Batch {
+            expected_revision: store.revision(),
+            idempotency_key: Some("shared-key".to_string()),
+            operations: vec![Operation::SetStyle {
+                id: root_id.clone(),
+                paint: Paint::Solid {
+                    r: 4,
+                    g: 5,
+                    b: 6,
+                    a: 255,
+                },
+            }],
+        };
+        let res_b = store
+            .apply_batch_with_actor(&batch_b, &actor_b, None)
+            .unwrap();
+
+        // Undo batch_b (performed by actor_a) -> only actor_b's entry is undone.
+        store.undo_with_actor(&actor_a).unwrap();
+        assert!(matches!(
+            store.apply_batch_with_actor(&batch_b, &actor_b, None),
+            Err(CommandError::RevisionConflict { .. })
+        ));
+        assert_eq!(
+            store
+                .apply_batch_with_actor(&batch_a, &actor_a, None)
+                .unwrap(),
+            res_a
+        );
+        assert_ne!(res_a.revision, res_b.revision);
+
+        // actor_c has not used "shared-key" and can apply it at current revision.
+        let res_c = store
+            .apply_batch_with_actor(
+                &Batch {
+                    expected_revision: store.revision(),
+                    idempotency_key: Some("shared-key".to_string()),
+                    operations: vec![Operation::SetStyle {
+                        id: root_id.clone(),
+                        paint: Paint::None,
+                    }],
+                },
+                &actor_c,
+                None,
+            )
+            .unwrap();
+        assert_eq!(res_c.revision, store.revision());
+
+        // Failed batch must NOT record idempotency key or consume single-use approval.
+        let rev_before_fail = store.revision();
+        let failed_key = "fail-then-succeed".to_string();
+        let fail_res = store.apply_batch_with_actor(
+            &Batch {
+                expected_revision: rev_before_fail,
+                idempotency_key: Some(failed_key.clone()),
+                operations: vec![Operation::DeleteNode {
+                    id: Id::parse("missing-node").unwrap(),
+                }],
+            },
+            &actor_a,
+            None,
+        );
+        assert!(matches!(fail_res, Err(CommandError::NodeNotFound(_))));
+        assert_eq!(store.revision(), rev_before_fail);
+
+        // Reusing the failed key at the same revision with valid ops succeeds.
+        let ok_after_fail = store
+            .apply_batch_with_actor(
+                &Batch {
+                    expected_revision: rev_before_fail,
+                    idempotency_key: Some(failed_key),
+                    operations: vec![Operation::SetStyle {
+                        id: root_id.clone(),
+                        paint: Paint::Solid {
+                            r: 7,
+                            g: 8,
+                            b: 9,
+                            a: 255,
+                        },
+                    }],
+                },
+                &actor_a,
+                None,
+            )
+            .unwrap();
+        assert_eq!(ok_after_fail.revision, rev_before_fail + 1);
+
+        // Failed AI batch against a locked node must NOT consume single-use approval.
+        let ai = Actor::ai_agent("ai-locked");
+        let mut locked_node = make_node(Id::parse("locked-n").unwrap(), NodeKind::Rect, None);
+        locked_node.locked = true;
+        let locked_id = locked_node.id.clone();
+        store
+            .apply_batch_with_actor(
+                &Batch {
+                    expected_revision: store.revision(),
+                    idempotency_key: None,
+                    operations: vec![Operation::CreateNode {
+                        node: locked_node,
+                        page_id: None,
+                    }],
+                },
+                &actor_a,
+                None,
+            )
+            .unwrap();
+        let locked_ops = vec![Operation::SetStyle {
+            id: locked_id,
+            paint: Paint::None,
+        }];
+        let locked_appr = Approval {
+            id: "appr-locked-fail".to_string(),
+            actor_id: ai.id.clone(),
+            expected_revision: store.revision(),
+            operations_digest: operations_digest(&locked_ops).unwrap(),
+            single_use: true,
+        };
+        let locked_batch = Batch {
+            expected_revision: store.revision(),
+            idempotency_key: Some("k-ai-locked".to_string()),
+            operations: locked_ops,
+        };
+        assert!(matches!(
+            store.apply_batch_with_actor(&locked_batch, &ai, Some(&locked_appr)),
+            Err(CommandError::Locked(_))
+        ));
+        // Second attempt still fails with Locked (not Forbidden "already consumed").
+        assert!(matches!(
+            store.apply_batch_with_actor(&locked_batch, &ai, Some(&locked_appr)),
+            Err(CommandError::Locked(_))
+        ));
+    }
+
+    #[test]
+    fn alignment_and_line_height_are_validated_and_undone() {
+        let mut store = make_store();
+        let before = store.current.clone();
+        let text_id = Id::parse("text-1").unwrap();
+        let body = |extra: serde_json::Value| -> TextBody {
+            let mut value = serde_json::json!({"characters": "A", "font_size": 16.0, "font_id": "inter-regular-4.0"});
+            for (key, item) in extra.as_object().unwrap() {
+                value[key] = item.clone();
+            }
+            serde_json::from_value(value).unwrap()
+        };
+        let create = |text: TextBody| {
+            let mut node = make_node(text_id.clone(), NodeKind::Text, None);
+            node.text = Some(text);
+            Operation::CreateNode {
+                node,
+                page_id: None,
+            }
+        };
+        let update = |text: TextBody| Operation::UpdateNode {
+            id: text_id.clone(),
+            patch: NodePatch {
+                text: Some(Some(text)),
+                ..NodePatch::default()
+            },
+        };
+        let apply = |store: &mut DocumentStore, operation: Operation| {
+            store.apply_batch(&Batch {
+                expected_revision: store.revision(),
+                idempotency_key: None,
+                operations: vec![operation],
+            })
+        };
+        let text_of = |store: &DocumentStore| {
+            let nodes = &store.current.manifest.pages[0].nodes;
+            let node = nodes.iter().find(|node| node.id == text_id).unwrap();
+            node.text.clone().unwrap()
+        };
+
+        let invalid = [
+            serde_json::json!({"align": "justify"}),
+            serde_json::json!({"line_height": 1.4}),
+            serde_json::json!({"line_height": "20px"}),
+        ];
+        for extra in &invalid {
+            let refused = apply(&mut store, create(body(extra.clone())));
+            assert!(
+                matches!(refused, Err(CommandError::Validation(_))),
+                "{extra}"
+            );
+        }
+        assert_eq!(store.current, before);
+
+        let first = body(serde_json::json!({"align": "center", "line_height": 24.0}));
+        apply(&mut store, create(first.clone())).unwrap();
+        for extra in &invalid {
+            assert!(apply(&mut store, update(body(extra.clone()))).is_err());
+        }
+        assert_eq!(text_of(&store), first);
+        let second = body(serde_json::json!({"align": "right"}));
+        apply(&mut store, update(second.clone())).unwrap();
+        assert_eq!(text_of(&store), second);
+        store.undo().unwrap();
+        assert_eq!(text_of(&store), first);
+        store.redo().unwrap();
+        assert_eq!(text_of(&store), second);
+
+        // An old file may hold a value nobody checked: its characters stay editable, a new
+        // value that is not valid is still refused.
+        let old = body(invalid[0].clone());
+        let nodes = &mut store.current.manifest.pages[0].nodes;
+        nodes
+            .iter_mut()
+            .find(|node| node.id == text_id)
+            .unwrap()
+            .text = Some(old.clone());
+        let mut edited = old;
+        edited.characters = "B".to_string();
+        apply(&mut store, update(edited.clone())).unwrap();
+        assert_eq!(text_of(&store), edited);
+        assert!(
+            apply(
+                &mut store,
+                update(body(serde_json::json!({"align": "end"})))
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn text_body_create_update_validation_undo_redo_preview_permissions_and_file_roundtrip() {
+        let mut store = make_store();
+        let root_id = store.current.manifest.pages[0].ordered_root_ids[0].clone();
+        let text_id = Id::parse("text-1").unwrap();
+        let mut text_node = make_node(text_id.clone(), NodeKind::Text, Some(root_id.clone()));
+        text_node.name = "Hero Heading".to_string();
+        text_node.text = Some(TextBody {
+            characters: "Hello".to_string(),
+            font_size: 24.0,
+            font_id: "inter-regular-4.0".to_string(),
+            ..TextBody::default()
+        });
+
+        let create_batch = Batch {
+            expected_revision: store.revision(),
+            idempotency_key: Some("create-text-1".to_string()),
+            operations: vec![Operation::CreateNode {
+                node: text_node,
+                page_id: None,
+            }],
+        };
+        let preview_create = store.preview_batch(&create_batch).unwrap();
+        assert_eq!(preview_create.diff.added_ids, vec![text_id.clone()]);
+        assert_eq!(store.revision(), 1);
+
+        let created = store.apply_batch(&create_batch).unwrap();
+        assert_eq!(created.revision, 2);
+        let stored = store.current.manifest.pages[0]
+            .nodes
+            .iter()
+            .find(|n| n.id == text_id)
+            .unwrap();
+        assert_eq!(stored.id, text_id);
+        assert_eq!(stored.name, "Hero Heading");
+        assert_eq!(
+            stored.text,
+            Some(TextBody {
+                characters: "Hello".to_string(),
+                font_size: 24.0,
+                font_id: "inter-regular-4.0".to_string(),
+                ..TextBody::default()
+            })
+        );
+
+        // UpdateNode updates text without touching name, and vice versa.
+        let update_text_batch = Batch {
+            expected_revision: store.revision(),
+            idempotency_key: None,
+            operations: vec![Operation::UpdateNode {
+                id: text_id.clone(),
+                patch: NodePatch {
+                    text: Some(Some(TextBody {
+                        characters: "World".to_string(),
+                        font_size: 32.0,
+                        font_id: "inter-regular-4.0".to_string(),
+                        ..TextBody::default()
+                    })),
+                    ..NodePatch::default()
+                },
+            }],
+        };
+        let preview_update = store.preview_batch(&update_text_batch).unwrap();
+        assert_eq!(preview_update.diff.modified_ids, vec![text_id.clone()]);
+        let updated = store.apply_batch(&update_text_batch).unwrap();
+        assert_eq!(updated.revision, 3);
+        let stored = store.current.manifest.pages[0]
+            .nodes
+            .iter()
+            .find(|n| n.id == text_id)
+            .unwrap();
+        assert_eq!(stored.name, "Hero Heading");
+        assert_eq!(stored.text.as_ref().unwrap().characters, "World");
+        assert!((stored.text.as_ref().unwrap().font_size - 32.0).abs() < f32::EPSILON);
+
+        // Updating name leaves text intact.
+        store
+            .apply_batch(&Batch {
+                expected_revision: store.revision(),
+                idempotency_key: None,
+                operations: vec![Operation::UpdateNode {
+                    id: text_id.clone(),
+                    patch: NodePatch {
+                        name: Some("Renamed Label".to_string()),
+                        ..NodePatch::default()
+                    },
+                }],
+            })
+            .unwrap();
+        let stored = store.current.manifest.pages[0]
+            .nodes
+            .iter()
+            .find(|n| n.id == text_id)
+            .unwrap();
+        assert_eq!(stored.name, "Renamed Label");
+        assert_eq!(stored.text.as_ref().unwrap().characters, "World");
+
+        // Real file roundtrip preserves text body and separate name.
+        let path = std::env::temp_dir().join(format!("lh-text-cmd-{}.json", uuid::Uuid::new_v4()));
+        write_document_atomic(&path, &store.current).unwrap();
+        let read_back = read_document(&path).unwrap();
+        let _ = fs::remove_file(&path);
+        let loaded_node = read_back.manifest.pages[0]
+            .nodes
+            .iter()
+            .find(|n| n.id == text_id)
+            .unwrap();
+        assert_eq!(loaded_node.name, "Renamed Label");
+        assert_eq!(loaded_node.text, stored.text);
+
+        // Validation rejects invalid text in CreateNode and UpdateNode without mutating state.
+        let bad_rev = store.revision();
+        let mut bad_create = make_node(
+            Id::parse("text-bad").unwrap(),
+            NodeKind::Text,
+            Some(root_id),
+        );
+        bad_create.text = Some(TextBody {
+            characters: "Bad".to_string(),
+            font_size: 0.0,
+            font_id: "inter-regular-4.0".to_string(),
+            ..TextBody::default()
+        });
+        assert!(matches!(
+            store.apply_batch(&Batch {
+                expected_revision: bad_rev,
+                idempotency_key: None,
+                operations: vec![Operation::CreateNode {
+                    node: bad_create,
+                    page_id: None
+                }],
+            }),
+            Err(CommandError::Validation(_))
+        ));
+        assert!(matches!(
+            store.apply_batch(&Batch {
+                expected_revision: bad_rev,
+                idempotency_key: None,
+                operations: vec![Operation::UpdateNode {
+                    id: text_id.clone(),
+                    patch: NodePatch {
+                        text: Some(Some(TextBody {
+                            characters: "Bad".to_string(),
+                            font_size: 16.0,
+                            font_id: String::new(),
+                            ..TextBody::default()
+                        })),
+                        ..NodePatch::default()
+                    },
+                }],
+            }),
+            Err(CommandError::Validation(_))
+        ));
+        assert_eq!(store.revision(), bad_rev);
+
+        // Permission hook denies viewer and unapproved AI, allows approved AI.
+        let viewer = Actor::viewer("viewer-1");
+        let text_patch_batch = Batch {
+            expected_revision: store.revision(),
+            idempotency_key: None,
+            operations: vec![Operation::UpdateNode {
+                id: text_id.clone(),
+                patch: NodePatch {
+                    text: Some(Some(TextBody {
+                        characters: "AI Edit".to_string(),
+                        font_size: 18.0,
+                        font_id: "inter-regular-4.0".to_string(),
+                        ..TextBody::default()
+                    })),
+                    ..NodePatch::default()
+                },
+            }],
+        };
+        assert!(matches!(
+            store.apply_batch_with_actor(&text_patch_batch, &viewer, None),
+            Err(CommandError::Forbidden(_))
+        ));
+        let ai = Actor::ai_agent("ai-text");
+        assert!(matches!(
+            store.apply_batch_with_actor(&text_patch_batch, &ai, None),
+            Err(CommandError::Forbidden(_))
+        ));
+        let ai_approval = Approval {
+            id: "appr-text-1".to_string(),
+            actor_id: ai.id.clone(),
+            expected_revision: store.revision(),
+            operations_digest: operations_digest(&text_patch_batch.operations).unwrap(),
+            single_use: true,
+        };
+        store
+            .apply_batch_with_actor(&text_patch_batch, &ai, Some(&ai_approval))
+            .unwrap();
+        assert_eq!(
+            store.current.manifest.pages[0]
+                .nodes
+                .iter()
+                .find(|n| n.id == text_id)
+                .unwrap()
+                .text
+                .as_ref()
+                .unwrap()
+                .characters,
+            "AI Edit"
+        );
+
+        // Locked node prevents text update, including unlock+text combined patch.
+        store
+            .apply_batch(&Batch {
+                expected_revision: store.revision(),
+                idempotency_key: None,
+                operations: vec![Operation::UpdateNode {
+                    id: text_id.clone(),
+                    patch: NodePatch {
+                        locked: Some(true),
+                        ..NodePatch::default()
+                    },
+                }],
+            })
+            .unwrap();
+        assert!(matches!(
+            store.apply_batch(&Batch {
+                expected_revision: store.revision(),
+                idempotency_key: None,
+                operations: vec![Operation::UpdateNode {
+                    id: text_id.clone(),
+                    patch: NodePatch {
+                        locked: Some(false),
+                        text: Some(None),
+                        ..NodePatch::default()
+                    },
+                }],
+            }),
+            Err(CommandError::Locked(_))
+        ));
+        store
+            .apply_batch(&Batch {
+                expected_revision: store.revision(),
+                idempotency_key: None,
+                operations: vec![Operation::UpdateNode {
+                    id: text_id.clone(),
+                    patch: NodePatch {
+                        locked: Some(false),
+                        ..NodePatch::default()
+                    },
+                }],
+            })
+            .unwrap();
+
+        // Clear text via patch, then undo and redo.
+        let clear_res = store
+            .apply_batch(&Batch {
+                expected_revision: store.revision(),
+                idempotency_key: None,
+                operations: vec![Operation::UpdateNode {
+                    id: text_id.clone(),
+                    patch: NodePatch {
+                        text: Some(None),
+                        ..NodePatch::default()
+                    },
+                }],
+            })
+            .unwrap();
+        assert!(
+            store.current.manifest.pages[0]
+                .nodes
+                .iter()
+                .find(|n| n.id == text_id)
+                .unwrap()
+                .text
+                .is_none()
+        );
+        let undone = store.undo().unwrap();
+        assert_eq!(undone.revision, clear_res.revision + 1);
+        assert_eq!(
+            store.current.manifest.pages[0]
+                .nodes
+                .iter()
+                .find(|n| n.id == text_id)
+                .unwrap()
+                .text
+                .as_ref()
+                .unwrap()
+                .characters,
+            "AI Edit"
+        );
+        let redone = store.redo().unwrap();
+        assert_eq!(redone.revision, clear_res.revision + 2);
+        assert!(
+            store.current.manifest.pages[0]
+                .nodes
+                .iter()
+                .find(|n| n.id == text_id)
+                .unwrap()
+                .text
+                .is_none()
+        );
+
+        // JSON double-option distinction: omitted vs null vs object, plus digest difference.
+        let omitted: NodePatch = serde_json::from_str("{}").unwrap();
+        let cleared: NodePatch = serde_json::from_str(r#"{"text":null}"#).unwrap();
+        let set_val: NodePatch = serde_json::from_str(
+            r#"{"text":{"characters":"X","font_size":14.0,"font_id":"inter-regular-4.0"}}"#,
+        )
+        .unwrap();
+        assert_eq!(omitted.text, None);
+        assert_eq!(cleared.text, Some(None));
+        assert!(matches!(set_val.text, Some(Some(_))));
+        assert_ne!(
+            operations_digest(&[Operation::UpdateNode {
+                id: text_id.clone(),
+                patch: omitted,
+            }])
+            .unwrap(),
+            operations_digest(&[Operation::UpdateNode {
+                id: text_id,
+                patch: cleared,
+            }])
+            .unwrap(),
+        );
+    }
+
+    #[test]
+    fn token_commands_theme_bindings_and_undo_redo() {
+        let mut store = make_store();
+        let root_id = store.current.manifest.pages[0].ordered_root_ids[0].clone();
+        let tok_base = Id::parse("tok-base").unwrap();
+        let tok_sem = Id::parse("tok-sem").unwrap();
+
+        let applied = store
+            .apply_batch(&Batch {
+                expected_revision: store.revision(),
+                idempotency_key: None,
+                operations: vec![
+                    Operation::CreateToken {
+                        token: Token {
+                            id: tok_base.clone(),
+                            name: "palette.brand".to_string(),
+                            kind: lh_core::TokenKind::Color,
+                            value: serde_json::json!({"r": 88, "g": 73, "b": 213, "a": 255}),
+                            alias: None,
+                            modes: Some(TokenModes {
+                                light: Some(
+                                    serde_json::json!({"r": 88, "g": 73, "b": 213, "a": 255}),
+                                ),
+                                dark: Some(
+                                    serde_json::json!({"r": 178, "g": 169, "b": 255, "a": 255}),
+                                ),
+                            }),
+                            tier: None,
+                            extensions: None,
+                        },
+                    },
+                    Operation::CreateToken {
+                        token: Token {
+                            id: tok_sem.clone(),
+                            name: "semantic.accent".to_string(),
+                            kind: lh_core::TokenKind::Color,
+                            value: serde_json::json!({}),
+                            alias: Some(tok_base.clone()),
+                            modes: None,
+                            tier: None,
+                            extensions: None,
+                        },
+                    },
+                    Operation::BindToken {
+                        node_id: root_id.clone(),
+                        property: TokenBindingProperty::Fill,
+                        token_id: Some(tok_sem.clone()),
+                        override_key: None,
+                    },
+                    Operation::SetArtworkTheme {
+                        theme: ArtworkTheme::Dark,
+                    },
+                ],
+            })
+            .unwrap();
+        assert_eq!(applied.revision, 2);
+        assert_eq!(
+            lh_core::effective_artwork_theme(&store.current),
+            ArtworkTheme::Dark
+        );
+
+        // Creating a cycle via UpdateToken fails atomically without changing revision
+        let cycle_err = store
+            .apply_batch(&Batch {
+                expected_revision: store.revision(),
+                idempotency_key: None,
+                operations: vec![Operation::UpdateToken {
+                    id: tok_base.clone(),
+                    patch: TokenPatch {
+                        alias: Some(Some(tok_sem.clone())),
+                        ..TokenPatch::default()
+                    },
+                }],
+            })
+            .unwrap_err();
+        assert!(matches!(cycle_err, CommandError::Validation(_)));
+        assert_eq!(store.revision(), 2);
+
+        // Bind override token on node, then undo restores previous state
+        store
+            .apply_batch(&Batch {
+                expected_revision: store.revision(),
+                idempotency_key: None,
+                operations: vec![Operation::BindToken {
+                    node_id: root_id.clone(),
+                    property: TokenBindingProperty::Fill,
+                    token_id: Some(tok_base.clone()),
+                    override_key: Some("token_bindings.fill".to_string()),
+                }],
+            })
+            .unwrap();
+        assert!(
+            store.current.manifest.pages[0].nodes[0]
+                .overrides
+                .contains_key("token_bindings.fill")
+        );
+        store.undo().unwrap();
+        assert!(
+            !store.current.manifest.pages[0].nodes[0]
+                .overrides
+                .contains_key("token_bindings.fill")
+        );
+
+        // DeleteToken fails while bound, succeeds atomically with unbind + unalias
+        assert!(matches!(
+            store.apply_batch(&Batch {
+                expected_revision: store.revision(),
+                idempotency_key: None,
+                operations: vec![Operation::DeleteToken {
+                    id: tok_base.clone(),
+                }],
+            }),
+            Err(CommandError::Validation(_))
+        ));
+
+        store
+            .apply_batch(&Batch {
+                expected_revision: store.revision(),
+                idempotency_key: None,
+                operations: vec![
+                    Operation::BindToken {
+                        node_id: root_id,
+                        property: TokenBindingProperty::Fill,
+                        token_id: None,
+                        override_key: None,
+                    },
+                    Operation::DeleteToken { id: tok_sem },
+                    Operation::DeleteToken { id: tok_base },
+                ],
+            })
+            .unwrap();
+        assert!(store.current.tokens.is_empty());
+        store.undo().unwrap();
+        assert_eq!(store.current.tokens.len(), 2);
+    }
+
+    #[test]
+    fn component_variant_override_propagation_preview_and_detach_undo() {
+        let mut store = make_store();
+        let tok_primary = Id::parse("tok-primary").unwrap();
+        let tok_alt = Id::parse("tok-alt").unwrap();
+        store
+            .apply_batch(&Batch {
+                expected_revision: store.revision(),
+                idempotency_key: None,
+                operations: vec![
+                    Operation::CreateToken {
+                        token: Token {
+                            id: tok_primary.clone(),
+                            name: "brand.primary".to_string(),
+                            kind: TokenKind::Color,
+                            value: serde_json::json!({"r": 88, "g": 73, "b": 213, "a": 255}),
+                            alias: None,
+                            modes: None,
+                            tier: None,
+                            extensions: None,
+                        },
+                    },
+                    Operation::CreateToken {
+                        token: Token {
+                            id: tok_alt.clone(),
+                            name: "brand.alt".to_string(),
+                            kind: TokenKind::Color,
+                            value: serde_json::json!({"r": 16, "g": 185, "b": 129, "a": 255}),
+                            alias: None,
+                            modes: None,
+                            tier: None,
+                            extensions: None,
+                        },
+                    },
+                ],
+            })
+            .unwrap();
+
+        let comp_id = Id::parse("comp-cta").unwrap();
+        let tpl_root_id = Id::parse("cta-root").unwrap();
+        let tpl_label_id = Id::parse("cta-label").unwrap();
+        let mut tpl_root = make_node(tpl_root_id.clone(), NodeKind::Frame, None);
+        tpl_root.children = vec![tpl_label_id.clone()];
+        tpl_root.geometry = Geometry {
+            x: 0.0,
+            y: 0.0,
+            width: 140.0,
+            height: 40.0,
+            rotation: 0.0,
+        };
+        tpl_root.token_bindings = Some(TokenBindings {
+            fill: Some(tok_primary.clone()),
+            ..Default::default()
+        });
+        let mut tpl_label = make_node(
+            tpl_label_id.clone(),
+            NodeKind::Text,
+            Some(tpl_root_id.clone()),
+        );
+        tpl_label.text = Some(TextBody {
+            characters: "Buy".to_string(),
+            font_size: 14.0,
+            font_id: lh_core::PINNED_FONT_ID.to_string(),
+            ..TextBody::default()
+        });
+
+        let mut combo_primary = BTreeMap::new();
+        combo_primary.insert("tone".to_string(), "primary".to_string());
+        let mut combo_alt = BTreeMap::new();
+        combo_alt.insert("tone".to_string(), "alt".to_string());
+
+        let comp = Component {
+            id: comp_id.clone(),
+            name: "CTA".to_string(),
+            root_node_id: tpl_root_id.clone(),
+            nodes: vec![tpl_root, tpl_label],
+            overrides_whitelist: vec!["cta-label.text.characters".to_string(), "paint".to_string()],
+            group: Some("Actions".to_string()),
+            variant_axes: Some(vec![VariantAxis {
+                name: "tone".to_string(),
+                values: vec!["primary".to_string(), "alt".to_string()],
+                default_value: Some("primary".to_string()),
+            }]),
+            variants: Some(vec![
+                ComponentVariant {
+                    combination: combo_primary,
+                    properties: BTreeMap::new(),
+                },
+                ComponentVariant {
+                    combination: combo_alt,
+                    properties: BTreeMap::from([(
+                        "token_bindings.fill".to_string(),
+                        serde_json::json!({"token_id": "tok-alt"}),
+                    )]),
+                },
+            ]),
+            properties: None,
+            slots: None,
+            deprecation: None,
+        };
+
+        store
+            .apply_batch(&Batch {
+                expected_revision: store.revision(),
+                idempotency_key: None,
+                operations: vec![Operation::CreateComponent { component: comp }],
+            })
+            .unwrap();
+
+        let inst_a = Id::parse("inst-a").unwrap();
+        let inst_b = Id::parse("inst-b").unwrap();
+        store
+            .apply_batch(&Batch {
+                expected_revision: store.revision(),
+                idempotency_key: None,
+                operations: vec![
+                    Operation::CreateInstance {
+                        id: inst_a.clone(),
+                        component_id: comp_id.clone(),
+                        parent_id: None,
+                        page_id: None,
+                        name: Some("CTA A".to_string()),
+                        geometry: None,
+                        variant: None,
+                        overrides: None,
+                    },
+                    Operation::CreateInstance {
+                        id: inst_b.clone(),
+                        component_id: comp_id.clone(),
+                        parent_id: None,
+                        page_id: None,
+                        name: Some("CTA B".to_string()),
+                        geometry: None,
+                        variant: None,
+                        overrides: Some(BTreeMap::from([(
+                            "paint".to_string(),
+                            serde_json::json!({"solid": {"r": 1, "g": 2, "b": 3, "a": 255}}),
+                        )])),
+                    },
+                ],
+            })
+            .unwrap();
+
+        // Disallowed override rejected with InvalidOverride
+        let err_ov = store
+            .apply_batch(&Batch {
+                expected_revision: store.revision(),
+                idempotency_key: None,
+                operations: vec![Operation::SetOverride {
+                    instance_id: inst_a.clone(),
+                    key: "locked".to_string(),
+                    value: serde_json::json!(true),
+                }],
+            })
+            .unwrap_err();
+        assert!(matches!(err_ov, CommandError::InvalidOverride(_)));
+
+        // Invalid variant rejected with InvalidVariant
+        let err_var = store
+            .apply_batch(&Batch {
+                expected_revision: store.revision(),
+                idempotency_key: None,
+                operations: vec![Operation::SetInstanceVariant {
+                    instance_id: inst_a.clone(),
+                    variant: BTreeMap::from([("tone".to_string(), "ghost".to_string())]),
+                }],
+            })
+            .unwrap_err();
+        assert!(matches!(err_var, CommandError::InvalidVariant(_)));
+
+        // Valid whitelisted override + variant switch preserves compatible override
+        store
+            .apply_batch(&Batch {
+                expected_revision: store.revision(),
+                idempotency_key: None,
+                operations: vec![
+                    Operation::SetOverride {
+                        instance_id: inst_a.clone(),
+                        key: "cta-label.text.characters".to_string(),
+                        value: serde_json::json!("Checkout"),
+                    },
+                    Operation::SetInstanceVariant {
+                        instance_id: inst_a.clone(),
+                        variant: BTreeMap::from([("tone".to_string(), "alt".to_string())]),
+                    },
+                ],
+            })
+            .unwrap();
+        let resolved_a = lh_core::resolve_instance(
+            &store.current,
+            store.current.manifest.pages[0]
+                .nodes
+                .iter()
+                .find(|n| n.id == inst_a)
+                .unwrap(),
+            ArtworkTheme::Light,
+        );
+        assert_eq!(
+            resolved_a.resolved_nodes[1]
+                .node
+                .text
+                .as_ref()
+                .unwrap()
+                .characters,
+            "Checkout"
+        );
+        assert_eq!(
+            resolved_a.resolved_nodes[0].effective_paint,
+            Paint::Solid {
+                r: 16,
+                g: 185,
+                b: 129,
+                a: 255
+            }
+        );
+
+        // Preview diff on token update lists affected instances and dependency counts
+        let tok_preview = store
+            .preview_batch(&Batch {
+                expected_revision: store.revision(),
+                idempotency_key: None,
+                operations: vec![Operation::UpdateToken {
+                    id: tok_alt,
+                    patch: TokenPatch {
+                        value: Some(serde_json::json!({"r": 245, "g": 158, "b": 11, "a": 255})),
+                        ..TokenPatch::default()
+                    },
+                }],
+            })
+            .unwrap();
+        assert!(tok_preview.diff.affected_instance_ids.contains(&inst_a));
+        assert_eq!(
+            tok_preview.diff.dependency_counts.get("comp-cta").copied(),
+            Some(2)
+        );
+
+        // Reset override restores master label, Detach converts to concrete nodes and undoes cleanly
+        store
+            .apply_batch(&Batch {
+                expected_revision: store.revision(),
+                idempotency_key: None,
+                operations: vec![Operation::ResetOverride {
+                    instance_id: inst_a.clone(),
+                    key: Some("cta-label.text.characters".to_string()),
+                }],
+            })
+            .unwrap();
+        let after_reset = lh_core::resolve_instance(
+            &store.current,
+            store.current.manifest.pages[0]
+                .nodes
+                .iter()
+                .find(|n| n.id == inst_a)
+                .unwrap(),
+            ArtworkTheme::Light,
+        );
+        assert_eq!(
+            after_reset.resolved_nodes[1]
+                .node
+                .text
+                .as_ref()
+                .unwrap()
+                .characters,
+            "Buy"
+        );
+
+        let detach_res = store
+            .apply_batch(&Batch {
+                expected_revision: store.revision(),
+                idempotency_key: None,
+                operations: vec![Operation::DetachInstance {
+                    instance_id: inst_b.clone(),
+                }],
+            })
+            .unwrap();
+        assert!(detach_res.changed_ids.contains(&inst_b));
+        let detached_b = store.current.manifest.pages[0]
+            .nodes
+            .iter()
+            .find(|n| n.id == inst_b)
+            .unwrap();
+        assert_eq!(detached_b.kind, NodeKind::Frame);
+        assert!(detached_b.component_ref.is_none());
+        assert_eq!(detached_b.children.len(), 1);
+
+        store.undo().unwrap();
+        let restored_b = store.current.manifest.pages[0]
+            .nodes
+            .iter()
+            .find(|n| n.id == inst_b)
+            .unwrap();
+        assert_eq!(restored_b.kind, NodeKind::Instance);
+        assert_eq!(restored_b.component_ref.as_ref(), Some(&comp_id));
+    }
+
+    #[test]
+    fn set_layout_wrap_and_grid_validates_and_undoes() {
+        let mut store = make_store();
+        let frame_id = store.current.manifest.pages[0].nodes[0].id.clone();
+
+        let wrap = Layout::Wrap {
+            gap: 12.0,
+            row_gap: 8.0,
+            padding: lh_core::Padding {
+                top: 4.0,
+                right: 4.0,
+                bottom: 4.0,
+                left: 4.0,
+            },
+            align: lh_core::Alignment::Center,
+            distribute: None,
+        };
+        store
+            .apply_batch(&Batch {
+                expected_revision: store.revision(),
+                idempotency_key: None,
+                operations: vec![Operation::SetLayout {
+                    id: frame_id.clone(),
+                    layout: wrap.clone(),
+                }],
+            })
+            .unwrap();
+        assert_eq!(store.current.manifest.pages[0].nodes[0].layout, wrap);
+
+        let grid = Layout::Grid {
+            columns: 3,
+            gap: 16.0,
+            row_gap: 12.0,
+            padding: lh_core::Padding::default(),
+            align: lh_core::Alignment::Justify,
+        };
+        store
+            .apply_batch(&Batch {
+                expected_revision: store.revision(),
+                idempotency_key: None,
+                operations: vec![Operation::SetLayout {
+                    id: frame_id.clone(),
+                    layout: grid.clone(),
+                }],
+            })
+            .unwrap();
+        assert_eq!(store.current.manifest.pages[0].nodes[0].layout, grid);
+
+        // Invalid grid columns must be rejected atomically without bumping revision
+        let rev_before = store.revision();
+        let bad = store.apply_batch(&Batch {
+            expected_revision: rev_before,
+            idempotency_key: None,
+            operations: vec![Operation::SetLayout {
+                id: frame_id.clone(),
+                layout: Layout::Grid {
+                    columns: 0,
+                    gap: 8.0,
+                    row_gap: 8.0,
+                    padding: lh_core::Padding::default(),
+                    align: lh_core::Alignment::Start,
+                },
+            }],
+        });
+        assert!(bad.is_err());
+        assert_eq!(store.revision(), rev_before);
+
+        store.undo().unwrap();
+        assert_eq!(store.current.manifest.pages[0].nodes[0].layout, wrap);
+        store.undo().unwrap();
+        assert_eq!(
+            store.current.manifest.pages[0].nodes[0].layout,
+            Layout::None
+        );
+        store.redo().unwrap();
+        assert_eq!(store.current.manifest.pages[0].nodes[0].layout, wrap);
+    }
+
+    #[test]
+    fn page_commands_preview_apply_undo_and_target_nodes_by_page() {
+        let mut store = make_store();
+        let page1_id = store.current.manifest.pages[0].id.clone();
+        let root_id = store.current.manifest.pages[0].ordered_root_ids[0].clone();
+        let rev = store.revision();
+        let page2_id = Id::parse("page-2").unwrap();
+
+        let preview = store
+            .preview_batch(&Batch {
+                expected_revision: rev,
+                idempotency_key: None,
+                operations: vec![Operation::CreatePage {
+                    id: page2_id.clone(),
+                    name: "  Landing  ".to_string(),
+                }],
+            })
+            .unwrap();
+        assert_eq!(preview.base_revision, rev);
+        assert_eq!(preview.revision, rev + 1);
+        assert_eq!(preview.changed_ids, vec![page2_id.clone()]);
+        assert_eq!(preview.diff.added_ids, vec![page2_id.clone()]);
+        assert!(preview.diff.modified_ids.is_empty());
+        assert_eq!(store.revision(), rev);
+        assert_eq!(store.current.manifest.pages.len(), 1);
+
+        let created = store
+            .apply_batch(&Batch {
+                expected_revision: rev,
+                idempotency_key: Some("page-parity-create-page".to_string()),
+                operations: vec![Operation::CreatePage {
+                    id: page2_id.clone(),
+                    name: "  Landing  ".to_string(),
+                }],
+            })
+            .unwrap();
+        assert_eq!(created.revision, rev + 1);
+        assert_eq!(created.changed_ids, vec![page2_id.clone()]);
+        assert_eq!(created.undo_ref, Some(rev));
+        assert_eq!(store.current.manifest.pages.len(), 2);
+        let page2 = &store.current.manifest.pages[1];
+        assert_eq!(page2.id, page2_id);
+        assert_eq!(page2.name, "Landing");
+        assert!(page2.nodes.is_empty());
+        assert!(page2.ordered_root_ids.is_empty());
+        assert_eq!(store.current.manifest.pages[0].id, page1_id);
+        assert!(validate_strict(&store.current).is_ok());
+
+        let rename_preview = store
+            .preview_batch(&Batch {
+                expected_revision: store.revision(),
+                idempotency_key: None,
+                operations: vec![Operation::RenamePage {
+                    id: page2_id.clone(),
+                    name: "  Home  ".to_string(),
+                }],
+            })
+            .unwrap();
+        assert_eq!(rename_preview.changed_ids, vec![page2_id.clone()]);
+        assert_eq!(rename_preview.diff.modified_ids, vec![page2_id.clone()]);
+        assert_eq!(store.current.manifest.pages[1].name, "Landing");
+
+        let renamed = store
+            .apply_batch(&Batch {
+                expected_revision: store.revision(),
+                idempotency_key: Some("page-parity-rename-page".to_string()),
+                operations: vec![Operation::RenamePage {
+                    id: page2_id.clone(),
+                    name: "  Home  ".to_string(),
+                }],
+            })
+            .unwrap();
+        assert_eq!(renamed.revision, rev + 2);
+        assert_eq!(renamed.changed_ids, vec![page2_id.clone()]);
+        assert_eq!(store.current.manifest.pages[1].name, "Home");
+        assert_eq!(store.current.manifest.pages[1].id, page2_id);
+        assert_eq!(store.current.manifest.pages[0].id, page1_id);
+        assert!(validate_strict(&store.current).is_ok());
+
+        let page2_node_id = Id::parse("page-2-root").unwrap();
+        let page2_node = make_node(page2_node_id.clone(), NodeKind::Rect, None);
+        let added = store
+            .apply_batch(&Batch {
+                expected_revision: store.revision(),
+                idempotency_key: Some("page-parity-create-node".to_string()),
+                operations: vec![Operation::CreateNode {
+                    node: page2_node,
+                    page_id: Some(page2_id.clone()),
+                }],
+            })
+            .unwrap();
+        assert_eq!(added.revision, rev + 3);
+        assert_eq!(added.changed_ids, vec![page2_node_id.clone()]);
+        assert_eq!(store.current.manifest.pages[0].nodes.len(), 1);
+        assert_eq!(store.current.manifest.pages[0].nodes[0].id, root_id);
+        assert_eq!(
+            store.current.manifest.pages[1]
+                .nodes
+                .iter()
+                .map(|node| node.id.clone())
+                .collect::<Vec<_>>(),
+            vec![page2_node_id.clone()]
+        );
+        assert_eq!(
+            store.current.manifest.pages[1].ordered_root_ids,
+            vec![page2_node_id.clone()]
+        );
+        assert!(validate_strict(&store.current).is_ok());
+
+        // Legacy default: a root node without page_id still targets pages[0].
+        let legacy_node_id = Id::parse("legacy-root").unwrap();
+        store
+            .apply_batch(&Batch {
+                expected_revision: store.revision(),
+                idempotency_key: None,
+                operations: vec![Operation::CreateNode {
+                    node: make_node(legacy_node_id.clone(), NodeKind::Rect, None),
+                    page_id: None,
+                }],
+            })
+            .unwrap();
+        assert!(
+            store.current.manifest.pages[0]
+                .nodes
+                .iter()
+                .any(|node| node.id == legacy_node_id)
+        );
+        assert_eq!(store.current.manifest.pages[1].nodes.len(), 1);
+
+        let undo_default = store.undo().unwrap();
+        assert_eq!(undo_default.revision, rev + 5);
+        assert!(
+            !store.current.manifest.pages[0]
+                .nodes
+                .iter()
+                .any(|node| node.id == legacy_node_id)
+        );
+        let undo_node = store.undo().unwrap();
+        assert_eq!(undo_node.revision, rev + 6);
+        assert!(store.current.manifest.pages[1].nodes.is_empty());
+        let undo_rename = store.undo().unwrap();
+        assert_eq!(undo_rename.revision, rev + 7);
+        assert_eq!(store.current.manifest.pages[1].name, "Landing");
+        let undo_create = store.undo().unwrap();
+        assert_eq!(undo_create.revision, rev + 8);
+        assert_eq!(store.current.manifest.pages.len(), 1);
+        assert_eq!(store.current.manifest.pages[0].id, page1_id);
+        assert!(validate_strict(&store.current).is_ok());
+
+        let redo_create = store.redo().unwrap();
+        assert_eq!(redo_create.revision, rev + 9);
+        assert_eq!(store.current.manifest.pages.len(), 2);
+        assert_eq!(store.current.manifest.pages[1].id, page2_id);
+        assert_eq!(store.current.manifest.pages[1].name, "Landing");
+        assert_eq!(store.current.manifest.revision, rev + 9);
+    }
+
+    #[test]
+    fn invalid_page_commands_roll_back_without_mutation() {
+        let mut store = make_store();
+        let page1_id = store.current.manifest.pages[0].id.clone();
+        let root_id = store.current.manifest.pages[0].ordered_root_ids[0].clone();
+        let rev = store.revision();
+        let before = to_json(&store.current).unwrap();
+
+        let duplicate_page = store
+            .apply_batch(&Batch {
+                expected_revision: rev,
+                idempotency_key: None,
+                operations: vec![Operation::CreatePage {
+                    id: page1_id.clone(),
+                    name: "Duplicate".to_string(),
+                }],
+            })
+            .unwrap_err();
+        assert!(matches!(
+            duplicate_page,
+            CommandError::Validation(ValidationError::DuplicateId(_))
+        ));
+
+        let duplicate_node_id = store
+            .apply_batch(&Batch {
+                expected_revision: rev,
+                idempotency_key: None,
+                operations: vec![Operation::CreatePage {
+                    id: root_id.clone(),
+                    name: "Shadow Node".to_string(),
+                }],
+            })
+            .unwrap_err();
+        assert!(matches!(
+            duplicate_node_id,
+            CommandError::Validation(ValidationError::DuplicateId(_))
+        ));
+
+        for name in ["   ".to_string(), "x".repeat(81), "😀".repeat(41)] {
+            let err = store
+                .apply_batch(&Batch {
+                    expected_revision: rev,
+                    idempotency_key: None,
+                    operations: vec![Operation::CreatePage {
+                        id: Id::parse("page-2").unwrap(),
+                        name,
+                    }],
+                })
+                .unwrap_err();
+            assert!(matches!(
+                err,
+                CommandError::Validation(ValidationError::InvalidFormat(_))
+            ));
+        }
+
+        let missing_page = store
+            .apply_batch(&Batch {
+                expected_revision: rev,
+                idempotency_key: None,
+                operations: vec![Operation::RenamePage {
+                    id: Id::parse("page-missing").unwrap(),
+                    name: "Home".to_string(),
+                }],
+            })
+            .unwrap_err();
+        assert!(matches!(missing_page, CommandError::NodeNotFound(_)));
+
+        let empty_rename = store
+            .apply_batch(&Batch {
+                expected_revision: rev,
+                idempotency_key: None,
+                operations: vec![Operation::RenamePage {
+                    id: page1_id.clone(),
+                    name: "".to_string(),
+                }],
+            })
+            .unwrap_err();
+        assert!(matches!(
+            empty_rename,
+            CommandError::Validation(ValidationError::InvalidFormat(_))
+        ));
+
+        let missing_target_page = store
+            .apply_batch(&Batch {
+                expected_revision: rev,
+                idempotency_key: None,
+                operations: vec![Operation::CreateNode {
+                    node: make_node(Id::parse("lost-root").unwrap(), NodeKind::Rect, None),
+                    page_id: Some(Id::parse("page-missing").unwrap()),
+                }],
+            })
+            .unwrap_err();
+        assert!(matches!(missing_target_page, CommandError::NodeNotFound(_)));
+
+        assert_eq!(store.revision(), rev);
+        assert_eq!(to_json(&store.current).unwrap(), before);
+
+        // 80 UTF-16 code units are accepted, matching TS string length.
+        let emoji_80 = "😀".repeat(40);
+        let accepted = store
+            .apply_batch(&Batch {
+                expected_revision: rev,
+                idempotency_key: None,
+                operations: vec![Operation::CreatePage {
+                    id: Id::parse("page-utf16").unwrap(),
+                    name: emoji_80.clone(),
+                }],
+            })
+            .unwrap();
+        assert_eq!(accepted.revision, rev + 1);
+        assert_eq!(store.current.manifest.pages[1].name, emoji_80);
+
+        // A failed later operation rolls back an earlier CreatePage in the same batch.
+        let rev_after = store.revision();
+        let before_rollback = to_json(&store.current).unwrap();
+        let rollback = store
+            .apply_batch(&Batch {
+                expected_revision: rev_after,
+                idempotency_key: None,
+                operations: vec![
+                    Operation::CreatePage {
+                        id: Id::parse("page-temp").unwrap(),
+                        name: "Temporary".to_string(),
+                    },
+                    Operation::RenamePage {
+                        id: Id::parse("page-missing").unwrap(),
+                        name: "Home".to_string(),
+                    },
+                ],
+            })
+            .unwrap_err();
+        assert!(matches!(rollback, CommandError::NodeNotFound(_)));
+        assert_eq!(store.revision(), rev_after);
+        assert_eq!(to_json(&store.current).unwrap(), before_rollback);
+        assert!(
+            !store
+                .current
+                .manifest
+                .pages
+                .iter()
+                .any(|p| p.id.as_str() == "page-temp")
+        );
+
+        // A deleted node id cannot be reallocated as a page id in the same batch.
+        let deleted_batch = store
+            .apply_batch(&Batch {
+                expected_revision: store.revision(),
+                idempotency_key: None,
+                operations: vec![
+                    Operation::DeleteNode {
+                        id: root_id.clone(),
+                    },
+                    Operation::CreatePage {
+                        id: root_id.clone(),
+                        name: "Reuse".to_string(),
+                    },
+                ],
+            })
+            .unwrap_err();
+        assert!(matches!(
+            deleted_batch,
+            CommandError::Validation(ValidationError::DuplicateId(_))
+        ));
+        assert_eq!(store.revision(), rev_after);
+        assert!(
+            store.current.manifest.pages[0]
+                .nodes
+                .iter()
+                .any(|n| n.id == root_id)
+        );
+    }
+}

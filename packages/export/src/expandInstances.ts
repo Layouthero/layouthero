@@ -1,0 +1,234 @@
+// Component instances as ordinary layers, the tree the engine renders (DS07). Mirrors the instance
+// expansion in benchmarks/native/adapter/src/projection.rs. Export-only: the document is not changed.
+import {
+  clearOverrideValues,
+  documentInUse,
+  effectiveArtworkTheme,
+  parseId,
+  resolveInstance,
+  setOverrideValues,
+  type Component,
+  type ComponentDiagnosticCode,
+  type Document,
+  type Id,
+  type Node,
+  type ResolvedInstance,
+} from "@layouthero/core";
+import type { ExportDiagnostic } from "./types";
+
+// Same limits as the engine.
+const MAX_INSTANCE_DEPTH = 16;
+const MAX_EXPANDED_NODES = 10_000;
+
+/** Shared by all levels of one page instance. */
+interface Expansion {
+  used: Set<string>;
+  /** Components from the page instance down to the level being expanded. */
+  chain: string[];
+  nodes: number;
+  out: Node[];
+  /** The page instance; a layer inside it does not exist in the document, so findings point here. */
+  pageInstance: Id;
+  diagnostics: ExportDiagnostic[];
+}
+
+const RESOLVE_RULES: Partial<Record<ComponentDiagnosticCode, string>> = {
+  missing_source: "INSTANCE_SOURCE_MISSING",
+  invalid_variant: "INSTANCE_VARIANT_INVALID",
+  invalid_override: "INSTANCE_OVERRIDE_IGNORED",
+  orphaned_override: "INSTANCE_OVERRIDE_IGNORED",
+};
+
+/** What the instance asks for and does not get, as the engine reports it. */
+function reportResolution(resolved: ResolvedInstance, state: Expansion): void {
+  for (const item of resolved.diagnostics) {
+    state.diagnostics.push({
+      ruleId: RESOLVE_RULES[item.code] ?? "INSTANCE_INVALID",
+      severity: "warning",
+      nodeId: state.pageInstance,
+      message:
+        item.code === "invalid_override" || item.code === "orphaned_override"
+          ? `The change ${item.key} on instance ${resolved.instance_id.value} is ignored, in the export as in the editor: ${item.message}.`
+          : `${item.message}.`,
+    });
+  }
+}
+
+/**
+ * As the engine does it: whether a side takes the free room of the frame around it belongs to the place, so the
+ * instance decides it. A side that takes none is as large as the component says: fixed, or its content.
+ */
+function rootSizeMode(template: Node, instance: Node): Node["size_mode"] {
+  const side = (axis: 0 | 1) => (template.size_mode[axis] === "fill" || instance.size_mode[axis] === "fill" ? instance : template).size_mode[axis];
+  return [side(0), side(1)];
+}
+
+/** Per-width values of an expanded root: the template root's, except what the instance layer controls itself. */
+function rootWidthOverrides(template: Node, instance: Node): Node["width_overrides"] {
+  const ranges = (template.width_overrides ?? []).flatMap((entry) => entry.range_ids);
+  let merged = clearOverrideValues(template.width_overrides, ranges, ["visible", "size", "placement", "grid_span"]);
+  for (const entry of instance.width_overrides ?? []) merged = setOverrideValues(merged, entry.range_ids, entry.set);
+  return merged;
+}
+
+function synthId(instanceId: string, templateId: string, used: Set<string>): Id {
+  const base = `${instanceId}__${templateId}`;
+  let candidate = base.slice(0, 128);
+  for (let suffix = 1; used.has(candidate); suffix += 1) {
+    const tag = `_${suffix}`;
+    candidate = `${base.slice(0, 128 - tag.length)}${tag}`;
+  }
+  used.add(candidate);
+  return parseId(candidate);
+}
+
+/** Template nodes hidden because slot fill children replace the slot host's fallback content. */
+function slotFallback(component: Component, instance: Node): Set<string> {
+  const hidden = new Set<string>();
+  const slot = component.slots?.[0];
+  if (!slot || instance.children.length === 0) return hidden;
+  const byId = new Map(component.nodes.map((n) => [n.id.value, n]));
+  const stack = [...(byId.get(slot.node_id.value)?.children ?? [])];
+  while (stack.length > 0) {
+    const id = stack.pop()!.value;
+    if (hidden.has(id)) continue;
+    hidden.add(id);
+    stack.push(...(byId.get(id)?.children ?? []));
+  }
+  return hidden;
+}
+
+/** Appends the layers of `instance` to `state.out`, the root first; false when it has nothing to expand. */
+function expand(document: Document, instance: Node, resolved: ResolvedInstance, state: Expansion): boolean {
+  const component = document.components.find((c) => c.id.value === resolved.component_id?.value);
+  if (!component || resolved.resolved_nodes.length === 0) return false;
+  const rootTemplate = component.root_node_id.value;
+  const fallback = slotFallback(component, instance);
+  state.chain.push(component.id.value);
+  state.nodes += resolved.resolved_nodes.length;
+
+  const ids = new Map<string, Id>([[rootTemplate, instance.id]]);
+  for (const item of resolved.resolved_nodes) {
+    const template = item.template_node_id.value;
+    if (template !== rootTemplate) ids.set(template, synthId(instance.id.value, template, state.used));
+  }
+
+  // The root goes first: callers rely on it, and a parent precedes its children.
+  const ordered = [...resolved.resolved_nodes].sort(
+    (a, b) => Number(b.template_node_id.value === rootTemplate) - Number(a.template_node_id.value === rootTemplate),
+  );
+  for (const item of ordered) {
+    const template = item.template_node_id.value;
+    if (fallback.has(template)) continue;
+    const layer: Node = {
+      ...item.node,
+      id: ids.get(template)!,
+      layout: item.effective_layout,
+      paint: item.effective_paint,
+      children: item.node.children.filter((c) => !fallback.has(c.value)).flatMap((c) => ids.get(c.value) ?? []),
+      parent_id: item.node.parent_id ? (ids.get(item.node.parent_id.value) ?? null) : null,
+    };
+    if (template === rootTemplate) {
+      // The instance, not the template root, is the layer placed in its parent.
+      const { width, height } = instance.geometry;
+      Object.assign(layer, {
+        name: instance.name,
+        locked: instance.locked,
+        semantic_role: instance.semantic_role ?? layer.semantic_role,
+        parent_id: instance.parent_id,
+        visible: instance.visible,
+        placement: instance.placement,
+        grid_span: instance.grid_span,
+        size_mode: rootSizeMode(item.node, instance),
+        width_overrides: rootWidthOverrides(item.node, instance),
+        geometry: {
+          ...instance.geometry,
+          width: width > 0 ? width : layer.geometry.width,
+          height: height > 0 ? height : layer.geometry.height,
+        },
+      });
+      // Slot fill layers placed inside the instance on the page stay its children.
+      const own = new Set(layer.children.map((c) => c.value));
+      layer.children = [...layer.children, ...instance.children.filter((c) => !own.has(c.value))];
+      // A hidden template root draws nothing, but the instance still takes its space.
+      if (!item.node.visible) Object.assign(layer, { paint: { kind: "none" }, token_bindings: null, surface: null, text: null, children: [] });
+    } else if (layer.kind === "instance" && expandNested(document, component, instance, resolved, template, layer, state)) {
+      continue; // The nested component's root took the place of the instance layer.
+    }
+    state.out.push(layer);
+  }
+  state.chain.pop();
+  return true;
+}
+
+/**
+ * Expand the instance layer `placed` of `owner`'s template. It carries its template's own overrides;
+ * path overrides the outer instance accepted (`template-id/...`) win over them.
+ */
+function expandNested(
+  document: Document,
+  owner: Component,
+  outer: Node,
+  outerResolved: ResolvedInstance,
+  templateId: string,
+  placed: Node,
+  state: Expansion,
+): boolean {
+  const componentId = placed.component_ref?.value;
+  if (!componentId) return false;
+  const cycle = state.chain.includes(componentId);
+  if (cycle || state.chain.length >= MAX_INSTANCE_DEPTH || state.nodes >= MAX_EXPANDED_NODES) {
+    state.diagnostics.push({
+      ruleId: "COMPONENT_CYCLE",
+      severity: "warning",
+      nodeId: placed.id,
+      message: cycle
+        ? `Component cycle through nested instance ${placed.id.value}; it is exported empty.`
+        : `Nested instance ${placed.id.value} exceeds the expansion limit; it is exported empty.`,
+    });
+    return false;
+  }
+  const overrides = { ...(owner.nodes.find((n) => n.id.value === templateId)?.overrides ?? {}) };
+  const prefix = `${templateId}/`;
+  for (const [key, value] of Object.entries(outer.overrides)) {
+    if (key.startsWith(prefix) && outerResolved.overridden_keys.includes(key)) overrides[key.slice(prefix.length)] = value;
+  }
+  const instance: Node = { ...placed, overrides };
+  const resolved = resolveInstance(document, instance, effectiveArtworkTheme(document));
+  reportResolution(resolved, state);
+  return expand(document, instance, resolved, state);
+}
+
+export interface ExpandedDocument {
+  document: Document;
+  diagnostics: ExportDiagnostic[];
+  /** Page instance of every layer that comes from a component, by layer id. */
+  templateLayers: Map<string, Id>;
+}
+
+/** `document` with every page instance replaced by the layers the engine renders for it. */
+export function expandInstances(stored: Document): ExpandedDocument {
+  const document = documentInUse(stored);
+  const diagnostics: ExportDiagnostic[] = [];
+  const templateLayers = new Map<string, Id>();
+  const pages = document.manifest.pages.map((page) => {
+    const nodes: Node[] = [];
+    for (const node of page.nodes) {
+      if (node.kind === "instance") {
+        const state: Expansion = { used: new Set([node.id.value]), chain: [], nodes: 0, out: [], pageInstance: node.id, diagnostics };
+        const resolved = resolveInstance(document, node, effectiveArtworkTheme(document));
+        reportResolution(resolved, state);
+        if (expand(document, node, resolved, state)) {
+          for (const layer of state.out) {
+            templateLayers.set(layer.id.value, node.id);
+            nodes.push(layer);
+          }
+          continue;
+        }
+      }
+      nodes.push(node);
+    }
+    return { ...page, nodes };
+  });
+  return { document: { ...document, manifest: { ...document.manifest, pages } }, diagnostics, templateLayers };
+}

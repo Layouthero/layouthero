@@ -1,0 +1,15 @@
+[package]
+license = "AGPL-3.0-only"
+name = "lh-text"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+lh-core = { path = "../core" }
+sigilbuzz = { workspace = true }
+serde = { workspace = true }
+thiserror = { workspace = true }
+
+[[bin]]
+name = "lh-text"
+path = "src/main.rs"

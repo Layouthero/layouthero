@@ -1,0 +1,140 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+# SE12: least privilege — fork PRs and main CI run tests without secrets.
+# Publication happens only in the protected "release" environment
+# (.github/workflows/release.yml), gated by signature + scans.
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  NODE_VERSION: "22"
+
+jobs:
+  typescript:
+    name: TypeScript workspace
+    runs-on: ubuntu-24.04 # Playwright 1.55 has no Chromium build for ubuntu-latest (26.04); matches m1-12.yml
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run typecheck
+      # Renderer/canvas tests (PF04–PF11, native/WASM parity) run against the
+      # real engine and are skipped when these artifacts are missing.
+      - run: rustup show
+      - run: rustup target add wasm32-unknown-unknown
+      - run: cargo build --locked --release -p lh-adapter --target wasm32-unknown-unknown
+      # PF25 (D70): test-only slowed wasm, then the production wasm again, so tests see both.
+      - run: |
+          mkdir -p target/pf25-slowdown
+          cargo build --locked --release -p lh-adapter --target wasm32-unknown-unknown --features perf-slowdown
+          cp target/wasm32-unknown-unknown/release/lh_adapter.wasm target/pf25-slowdown/lh_adapter_slow.wasm
+          cargo build --locked --release -p lh-adapter --target wasm32-unknown-unknown
+      - run: cargo build --locked --release --workspace
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm test
+      # Normal test runs must not rewrite committed evidence (see docs/testing-evidence.md).
+      - run: node scripts/check-clean-tree.mjs
+      - run: pnpm run build
+      # X.20 / AI17: the example design against its approved pictures and its implementation. Exit code 2
+      # (a difference nobody approved) fails the job; the report is on the run's page and in the artifact.
+      - name: Approved pictures of the target branch
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.base_ref }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/target-branch"
+          git fetch --no-tags --depth=1 origin "refs/heads/$BASE"
+          if git cat-file -e FETCH_HEAD:examples/design-check/baseline; then
+            git archive FETCH_HEAD examples/design-check/baseline | tar -x -C "$RUNNER_TEMP/target-branch"
+          fi
+      - name: Design check
+        run: |
+          pnpm --filter @layouthero/cli run build
+          bash examples/design-check/ci.sh "$RUNNER_TEMP/design-check" "$RUNNER_TEMP/target-branch/examples/design-check/baseline"
+      - name: Design check summary
+        if: always()
+        run: cat "$RUNNER_TEMP"/design-check/*/report.md >> "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: design-check
+          path: ${{ runner.temp }}/design-check
+          if-no-files-found: ignore
+      # D22: repo-level script tests (C5-02, SE12 scan, SE13, SE14). The SE12
+      # publication gate stays out: it is BLOCKED until maintainer evidence exists.
+      # Runs after the build: the SE12 scan and SE13 checks read apps/web/dist.
+      # SE01 notices test reads the full crate graph with `cargo metadata --offline`;
+      # the builds above download only the crates they compile.
+      - run: cargo fetch --locked
+      - run: pnpm run test:scripts
+      - run: node scripts/se12/scan-release.mjs
+      - run: node scripts/se13/verify-supply-chain.mjs
+      - run: node scripts/check-clean-tree.mjs
+
+  fmt:
+    name: rustfmt check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup show
+      - run: cargo fmt --check --all
+
+  clippy:
+    name: clippy lints
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup show
+      - run: cargo clippy --locked --workspace --all-targets
+
+  test:
+    name: run tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup show
+      - run: cargo test --locked --workspace --all-targets
+
+  build-wasm:
+    name: build wasm32-unknown-unknown
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup show
+      - run: rustup target add wasm32-unknown-unknown
+      - run: cargo build --locked --target wasm32-unknown-unknown -p lh-core -p lh-layout -p lh-text -p lh-render --release
+
+  audit:
+    name: cargo audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup show
+      - run: cargo install cargo-audit --version 0.23.0 --locked
+      - run: cargo audit
+
+  provenance:
+    name: SE01 provenance register
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: rustup show
+      - run: cargo fetch --locked
+      - run: node scripts/se01/build-provenance.mts

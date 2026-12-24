@@ -1,0 +1,1888 @@
+{
+  "schema": "layouthero-approved-dependency-set/1",
+  "note": "Engineering baseline recorded by SE13; maintainer approval of the set is OPEN.",
+  "owner": "whereapp",
+  "reason": "initial SE13 baseline from pnpm-lock.yaml + Cargo.lock",
+  "items": [
+    {
+      "id": "pkg:cargo/adler2@2.0.1",
+      "version": "2.0.1"
+    },
+    {
+      "id": "pkg:cargo/aligned-vec@0.6.4",
+      "version": "0.6.4"
+    },
+    {
+      "id": "pkg:cargo/aligned@0.4.3",
+      "version": "0.4.3"
+    },
+    {
+      "id": "pkg:cargo/allocator-api2@0.2.22",
+      "version": "0.2.22"
+    },
+    {
+      "id": "pkg:cargo/android_system_properties@0.1.7",
+      "version": "0.1.7"
+    },
+    {
+      "id": "pkg:cargo/anyhow@1.0.105",
+      "version": "1.0.105"
+    },
+    {
+      "id": "pkg:cargo/arbitrary@1.5.0",
+      "version": "1.5.0"
+    },
+    {
+      "id": "pkg:cargo/arg_enum_proc_macro@0.3.4",
+      "version": "0.3.4"
+    },
+    {
+      "id": "pkg:cargo/arrayvec@0.7.9",
+      "version": "0.7.9"
+    },
+    {
+      "id": "pkg:cargo/as-slice@0.2.1",
+      "version": "0.2.1"
+    },
+    {
+      "id": "pkg:cargo/ash@0.38.0+1.3.281",
+      "version": "0.38.0+1.3.281"
+    },
+    {
+      "id": "pkg:cargo/autocfg@1.5.2",
+      "version": "1.5.2"
+    },
+    {
+      "id": "pkg:cargo/av-scenechange@0.14.1",
+      "version": "0.14.1"
+    },
+    {
+      "id": "pkg:cargo/av1-grain@0.2.5",
+      "version": "0.2.5"
+    },
+    {
+      "id": "pkg:cargo/avif-serialize@0.8.9",
+      "version": "0.8.9"
+    },
+    {
+      "id": "pkg:cargo/bit_field@0.10.4",
+      "version": "0.10.4"
+    },
+    {
+      "id": "pkg:cargo/bit-set@0.10.0",
+      "version": "0.10.0"
+    },
+    {
+      "id": "pkg:cargo/bit-set@0.11.1",
+      "version": "0.11.1"
+    },
+    {
+      "id": "pkg:cargo/bit-vec@0.10.2",
+      "version": "0.10.2"
+    },
+    {
+      "id": "pkg:cargo/bit-vec@0.9.1",
+      "version": "0.9.1"
+    },
+    {
+      "id": "pkg:cargo/bitflags@2.13.2",
+      "version": "2.13.2"
+    },
+    {
+      "id": "pkg:cargo/bitstream-io@4.10.0",
+      "version": "4.10.0"
+    },
+    {
+      "id": "pkg:cargo/block2@0.6.2",
+      "version": "0.6.2"
+    },
+    {
+      "id": "pkg:cargo/built@0.8.1",
+      "version": "0.8.1"
+    },
+    {
+      "id": "pkg:cargo/bumpalo@3.20.4",
+      "version": "3.20.4"
+    },
+    {
+      "id": "pkg:cargo/bytemuck_derive@1.12.1",
+      "version": "1.12.1"
+    },
+    {
+      "id": "pkg:cargo/bytemuck@1.25.2",
+      "version": "1.25.2"
+    },
+    {
+      "id": "pkg:cargo/byteorder-lite@0.1.0",
+      "version": "0.1.0"
+    },
+    {
+      "id": "pkg:cargo/cc@1.14.0",
+      "version": "1.14.0"
+    },
+    {
+      "id": "pkg:cargo/cfg_aliases@0.2.2",
+      "version": "0.2.2"
+    },
+    {
+      "id": "pkg:cargo/cfg-if@1.0.5",
+      "version": "1.0.5"
+    },
+    {
+      "id": "pkg:cargo/codespan-reporting@0.13.1",
+      "version": "0.13.1"
+    },
+    {
+      "id": "pkg:cargo/color_quant@1.1.0",
+      "version": "1.1.0"
+    },
+    {
+      "id": "pkg:cargo/color@0.3.3",
+      "version": "0.3.3"
+    },
+    {
+      "id": "pkg:cargo/concurrent-queue@2.5.0",
+      "version": "2.5.0"
+    },
+    {
+      "id": "pkg:cargo/crc32fast@1.5.6",
+      "version": "1.5.6"
+    },
+    {
+      "id": "pkg:cargo/crossbeam-deque@0.8.8",
+      "version": "0.8.8"
+    },
+    {
+      "id": "pkg:cargo/crossbeam-epoch@0.9.21",
+      "version": "0.9.21"
+    },
+    {
+      "id": "pkg:cargo/crossbeam-utils@0.8.23",
+      "version": "0.8.23"
+    },
+    {
+      "id": "pkg:cargo/crunchy@0.2.4",
+      "version": "0.2.4"
+    },
+    {
+      "id": "pkg:cargo/dispatch2@0.3.1",
+      "version": "0.3.1"
+    },
+    {
+      "id": "pkg:cargo/dlib@0.5.3",
+      "version": "0.5.3"
+    },
+    {
+      "id": "pkg:cargo/document-features@0.2.12",
+      "version": "0.2.12"
+    },
+    {
+      "id": "pkg:cargo/either@1.19.0",
+      "version": "1.19.0"
+    },
+    {
+      "id": "pkg:cargo/equator-macro@0.4.2",
+      "version": "0.4.2"
+    },
+    {
+      "id": "pkg:cargo/equator@0.4.2",
+      "version": "0.4.2"
+    },
+    {
+      "id": "pkg:cargo/equivalent@1.0.3",
+      "version": "1.0.3"
+    },
+    {
+      "id": "pkg:cargo/euclid@0.22.14",
+      "version": "0.22.14"
+    },
+    {
+      "id": "pkg:cargo/exr@1.74.3",
+      "version": "1.74.3"
+    },
+    {
+      "id": "pkg:cargo/fax@0.2.7",
+      "version": "0.2.7"
+    },
+    {
+      "id": "pkg:cargo/fdeflate@0.3.7",
+      "version": "0.3.7"
+    },
+    {
+      "id": "pkg:cargo/find-msvc-tools@0.1.18",
+      "version": "0.1.18"
+    },
+    {
+      "id": "pkg:cargo/flate2@1.1.11",
+      "version": "1.1.11"
+    },
+    {
+      "id": "pkg:cargo/foldhash@0.2.0",
+      "version": "0.2.0"
+    },
+    {
+      "id": "pkg:cargo/font-types@0.12.7",
+      "version": "0.12.7"
+    },
+    {
+      "id": "pkg:cargo/futures-core@0.3.34",
+      "version": "0.3.34"
+    },
+    {
+      "id": "pkg:cargo/futures-intrusive@0.5.0",
+      "version": "0.5.0"
+    },
+    {
+      "id": "pkg:cargo/futures-task@0.3.34",
+      "version": "0.3.34"
+    },
+    {
+      "id": "pkg:cargo/futures-util@0.3.34",
+      "version": "0.3.34"
+    },
+    {
+      "id": "pkg:cargo/getrandom@0.2.17",
+      "version": "0.2.17"
+    },
+    {
+      "id": "pkg:cargo/getrandom@0.3.4",
+      "version": "0.3.4"
+    },
+    {
+      "id": "pkg:cargo/getrandom@0.4.4",
+      "version": "0.4.4"
+    },
+    {
+      "id": "pkg:cargo/gif@0.14.2",
+      "version": "0.14.2"
+    },
+    {
+      "id": "pkg:cargo/gl_generator@0.14.0",
+      "version": "0.14.0"
+    },
+    {
+      "id": "pkg:cargo/glow@0.17.0",
+      "version": "0.17.0"
+    },
+    {
+      "id": "pkg:cargo/glow@0.18.0",
+      "version": "0.18.0"
+    },
+    {
+      "id": "pkg:cargo/glutin_wgl_sys@0.6.1",
+      "version": "0.6.1"
+    },
+    {
+      "id": "pkg:cargo/gpu-allocator@0.28.0",
+      "version": "0.28.0"
+    },
+    {
+      "id": "pkg:cargo/guillotiere@0.7.0",
+      "version": "0.7.0"
+    },
+    {
+      "id": "pkg:cargo/half@2.7.1",
+      "version": "2.7.1"
+    },
+    {
+      "id": "pkg:cargo/hashbrown@0.16.1",
+      "version": "0.16.1"
+    },
+    {
+      "id": "pkg:cargo/hashbrown@0.17.2",
+      "version": "0.17.2"
+    },
+    {
+      "id": "pkg:cargo/image-webp@0.2.5",
+      "version": "0.2.5"
+    },
+    {
+      "id": "pkg:cargo/image@0.25.10",
+      "version": "0.25.10"
+    },
+    {
+      "id": "pkg:cargo/imgref@1.12.3",
+      "version": "1.12.3"
+    },
+    {
+      "id": "pkg:cargo/indexmap@2.15.0",
+      "version": "2.15.0"
+    },
+    {
+      "id": "pkg:cargo/interpolate_name@0.2.4",
+      "version": "0.2.4"
+    },
+    {
+      "id": "pkg:cargo/itertools@0.14.0",
+      "version": "0.14.0"
+    },
+    {
+      "id": "pkg:cargo/itoa@1.0.19",
+      "version": "1.0.19"
+    },
+    {
+      "id": "pkg:cargo/jni-sys-macros@0.4.1",
+      "version": "0.4.1"
+    },
+    {
+      "id": "pkg:cargo/jni-sys@0.3.1",
+      "version": "0.3.1"
+    },
+    {
+      "id": "pkg:cargo/jni-sys@0.4.1",
+      "version": "0.4.1"
+    },
+    {
+      "id": "pkg:cargo/jobserver@0.1.36",
+      "version": "0.1.36"
+    },
+    {
+      "id": "pkg:cargo/js-sys@0.3.107",
+      "version": "0.3.107"
+    },
+    {
+      "id": "pkg:cargo/khronos_api@3.1.0",
+      "version": "3.1.0"
+    },
+    {
+      "id": "pkg:cargo/khronos-egl@6.0.0",
+      "version": "6.0.0"
+    },
+    {
+      "id": "pkg:cargo/kurbo@0.13.1",
+      "version": "0.13.1"
+    },
+    {
+      "id": "pkg:cargo/lebe@0.5.3",
+      "version": "0.5.3"
+    },
+    {
+      "id": "pkg:cargo/lh-adapter@0.1.0",
+      "version": "0.1.0"
+    },
+    {
+      "id": "pkg:cargo/lh-bench@0.1.0",
+      "version": "0.1.0"
+    },
+    {
+      "id": "pkg:cargo/lh-cli@0.1.0",
+      "version": "0.1.0"
+    },
+    {
+      "id": "pkg:cargo/lh-commands@0.1.0",
+      "version": "0.1.0"
+    },
+    {
+      "id": "pkg:cargo/lh-core@0.1.0",
+      "version": "0.1.0"
+    },
+    {
+      "id": "pkg:cargo/lh-gpu@0.1.0",
+      "version": "0.1.0"
+    },
+    {
+      "id": "pkg:cargo/lh-layout@0.1.0",
+      "version": "0.1.0"
+    },
+    {
+      "id": "pkg:cargo/lh-render@0.1.0",
+      "version": "0.1.0"
+    },
+    {
+      "id": "pkg:cargo/lh-text@0.1.0",
+      "version": "0.1.0"
+    },
+    {
+      "id": "pkg:cargo/libc@0.2.191",
+      "version": "0.2.191"
+    },
+    {
+      "id": "pkg:cargo/libfuzzer-sys@0.4.13",
+      "version": "0.4.13"
+    },
+    {
+      "id": "pkg:cargo/libloading@0.8.9",
+      "version": "0.8.9"
+    },
+    {
+      "id": "pkg:cargo/libm@0.2.16",
+      "version": "0.2.16"
+    },
+    {
+      "id": "pkg:cargo/linebender_resource_handle@0.1.1",
+      "version": "0.1.1"
+    },
+    {
+      "id": "pkg:cargo/litrs@1.1.0",
+      "version": "1.1.0"
+    },
+    {
+      "id": "pkg:cargo/lock_api@0.4.14",
+      "version": "0.4.14"
+    },
+    {
+      "id": "pkg:cargo/log@0.4.35",
+      "version": "0.4.35"
+    },
+    {
+      "id": "pkg:cargo/loop9@0.1.5",
+      "version": "0.1.5"
+    },
+    {
+      "id": "pkg:cargo/macro_rules_attribute-proc_macro@0.2.3",
+      "version": "0.2.3"
+    },
+    {
+      "id": "pkg:cargo/macro_rules_attribute@0.2.3",
+      "version": "0.2.3"
+    },
+    {
+      "id": "pkg:cargo/maybe-rayon@0.1.1",
+      "version": "0.1.1"
+    },
+    {
+      "id": "pkg:cargo/memchr@2.8.4",
+      "version": "2.8.4"
+    },
+    {
+      "id": "pkg:cargo/miniz_oxide@0.8.9",
+      "version": "0.8.9"
+    },
+    {
+      "id": "pkg:cargo/miniz_oxide@0.9.1",
+      "version": "0.9.1"
+    },
+    {
+      "id": "pkg:cargo/moxcms@0.8.2",
+      "version": "0.8.2"
+    },
+    {
+      "id": "pkg:cargo/multiversion-macros@0.8.1",
+      "version": "0.8.1"
+    },
+    {
+      "id": "pkg:cargo/multiversion@0.8.1",
+      "version": "0.8.1"
+    },
+    {
+      "id": "pkg:cargo/naga-types@30.0.2",
+      "version": "30.0.2"
+    },
+    {
+      "id": "pkg:cargo/naga-types@31.0.1",
+      "version": "31.0.1"
+    },
+    {
+      "id": "pkg:cargo/naga@30.0.2",
+      "version": "30.0.2"
+    },
+    {
+      "id": "pkg:cargo/naga@31.0.1",
+      "version": "31.0.1"
+    },
+    {
+      "id": "pkg:cargo/ndk-sys@0.6.0+11769913",
+      "version": "0.6.0+11769913"
+    },
+    {
+      "id": "pkg:cargo/new_debug_unreachable@1.0.6",
+      "version": "1.0.6"
+    },
+    {
+      "id": "pkg:cargo/no_std_io2@0.9.4",
+      "version": "0.9.4"
+    },
+    {
+      "id": "pkg:cargo/nom@8.0.0",
+      "version": "8.0.0"
+    },
+    {
+      "id": "pkg:cargo/noop_proc_macro@0.3.0",
+      "version": "0.3.0"
+    },
+    {
+      "id": "pkg:cargo/num-bigint@0.4.8",
+      "version": "0.4.8"
+    },
+    {
+      "id": "pkg:cargo/num-derive@0.4.2",
+      "version": "0.4.2"
+    },
+    {
+      "id": "pkg:cargo/num-integer@0.1.47",
+      "version": "0.1.47"
+    },
+    {
+      "id": "pkg:cargo/num-rational@0.4.2",
+      "version": "0.4.2"
+    },
+    {
+      "id": "pkg:cargo/num-traits@0.2.19",
+      "version": "0.2.19"
+    },
+    {
+      "id": "pkg:cargo/objc2-core-foundation@0.3.2",
+      "version": "0.3.2"
+    },
+    {
+      "id": "pkg:cargo/objc2-core-graphics@0.3.2",
+      "version": "0.3.2"
+    },
+    {
+      "id": "pkg:cargo/objc2-encode@4.1.0",
+      "version": "4.1.0"
+    },
+    {
+      "id": "pkg:cargo/objc2-foundation@0.3.2",
+      "version": "0.3.2"
+    },
+    {
+      "id": "pkg:cargo/objc2-io-surface@0.3.2",
+      "version": "0.3.2"
+    },
+    {
+      "id": "pkg:cargo/objc2-metal@0.3.2",
+      "version": "0.3.2"
+    },
+    {
+      "id": "pkg:cargo/objc2-quartz-core@0.3.2",
+      "version": "0.3.2"
+    },
+    {
+      "id": "pkg:cargo/objc2@0.6.5",
+      "version": "0.6.5"
+    },
+    {
+      "id": "pkg:cargo/once_cell@1.21.4",
+      "version": "1.21.4"
+    },
+    {
+      "id": "pkg:cargo/ordered-float@5.5.1",
+      "version": "5.5.1"
+    },
+    {
+      "id": "pkg:cargo/parking_lot_core@0.9.12",
+      "version": "0.9.12"
+    },
+    {
+      "id": "pkg:cargo/parking_lot@0.12.5",
+      "version": "0.12.5"
+    },
+    {
+      "id": "pkg:cargo/paste@1.0.15",
+      "version": "1.0.15"
+    },
+    {
+      "id": "pkg:cargo/pastey@0.1.1",
+      "version": "0.1.1"
+    },
+    {
+      "id": "pkg:cargo/pastey@0.2.3",
+      "version": "0.2.3"
+    },
+    {
+      "id": "pkg:cargo/peniko@0.6.1",
+      "version": "0.6.1"
+    },
+    {
+      "id": "pkg:cargo/pin-project-lite@0.2.19",
+      "version": "0.2.19"
+    },
+    {
+      "id": "pkg:cargo/pkg-config@0.3.34",
+      "version": "0.3.34"
+    },
+    {
+      "id": "pkg:cargo/png@0.18.1",
+      "version": "0.18.1"
+    },
+    {
+      "id": "pkg:cargo/pollster@0.3.0",
+      "version": "0.3.0"
+    },
+    {
+      "id": "pkg:cargo/polycool@0.4.0",
+      "version": "0.4.0"
+    },
+    {
+      "id": "pkg:cargo/portable-atomic-util@0.2.8",
+      "version": "0.2.8"
+    },
+    {
+      "id": "pkg:cargo/portable-atomic@1.15.0",
+      "version": "1.15.0"
+    },
+    {
+      "id": "pkg:cargo/ppv-lite86@0.2.21",
+      "version": "0.2.21"
+    },
+    {
+      "id": "pkg:cargo/presser@0.3.1",
+      "version": "0.3.1"
+    },
+    {
+      "id": "pkg:cargo/proc-macro2@1.0.107",
+      "version": "1.0.107"
+    },
+    {
+      "id": "pkg:cargo/profiling-procmacros@1.0.18",
+      "version": "1.0.18"
+    },
+    {
+      "id": "pkg:cargo/profiling@1.0.18",
+      "version": "1.0.18"
+    },
+    {
+      "id": "pkg:cargo/pxfm@0.2.2",
+      "version": "0.2.2"
+    },
+    {
+      "id": "pkg:cargo/qoi@0.4.1",
+      "version": "0.4.1"
+    },
+    {
+      "id": "pkg:cargo/quick-error@2.0.1",
+      "version": "2.0.1"
+    },
+    {
+      "id": "pkg:cargo/quote@1.0.47",
+      "version": "1.0.47"
+    },
+    {
+      "id": "pkg:cargo/r-efi@5.3.0",
+      "version": "5.3.0"
+    },
+    {
+      "id": "pkg:cargo/r-efi@7.2.0",
+      "version": "7.2.0"
+    },
+    {
+      "id": "pkg:cargo/rand_chacha@0.9.0",
+      "version": "0.9.0"
+    },
+    {
+      "id": "pkg:cargo/rand_core@0.9.5",
+      "version": "0.9.5"
+    },
+    {
+      "id": "pkg:cargo/rand@0.9.5",
+      "version": "0.9.5"
+    },
+    {
+      "id": "pkg:cargo/range-alloc@0.1.5",
+      "version": "0.1.5"
+    },
+    {
+      "id": "pkg:cargo/rav1e@0.8.1",
+      "version": "0.8.1"
+    },
+    {
+      "id": "pkg:cargo/ravif@0.13.0",
+      "version": "0.13.0"
+    },
+    {
+      "id": "pkg:cargo/raw-window-handle@0.6.2",
+      "version": "0.6.2"
+    },
+    {
+      "id": "pkg:cargo/raw-window-metal@1.1.0",
+      "version": "1.1.0"
+    },
+    {
+      "id": "pkg:cargo/rayon-core@1.13.0",
+      "version": "1.13.0"
+    },
+    {
+      "id": "pkg:cargo/rayon@1.12.0",
+      "version": "1.12.0"
+    },
+    {
+      "id": "pkg:cargo/read-fonts@0.47.0",
+      "version": "0.47.0"
+    },
+    {
+      "id": "pkg:cargo/redox_syscall@0.5.18",
+      "version": "0.5.18"
+    },
+    {
+      "id": "pkg:cargo/renderdoc-sys@1.1.0",
+      "version": "1.1.0"
+    },
+    {
+      "id": "pkg:cargo/rgb@0.8.53",
+      "version": "0.8.53"
+    },
+    {
+      "id": "pkg:cargo/rustc-hash@1.1.0",
+      "version": "1.1.0"
+    },
+    {
+      "id": "pkg:cargo/rustversion@1.0.23",
+      "version": "1.0.23"
+    },
+    {
+      "id": "pkg:cargo/scopeguard@1.2.0",
+      "version": "1.2.0"
+    },
+    {
+      "id": "pkg:cargo/serde_core@1.0.230",
+      "version": "1.0.230"
+    },
+    {
+      "id": "pkg:cargo/serde_derive@1.0.230",
+      "version": "1.0.230"
+    },
+    {
+      "id": "pkg:cargo/serde_json@1.0.157",
+      "version": "1.0.157"
+    },
+    {
+      "id": "pkg:cargo/serde@1.0.230",
+      "version": "1.0.230"
+    },
+    {
+      "id": "pkg:cargo/shlex@2.0.1",
+      "version": "2.0.1"
+    },
+    {
+      "id": "pkg:cargo/sigilbuzz@0.24.0",
+      "version": "0.24.0"
+    },
+    {
+      "id": "pkg:cargo/simd_helpers@0.1.1",
+      "version": "0.1.1"
+    },
+    {
+      "id": "pkg:cargo/simd-adler32@0.3.10",
+      "version": "0.3.10"
+    },
+    {
+      "id": "pkg:cargo/skrifa@0.50.0",
+      "version": "0.50.0"
+    },
+    {
+      "id": "pkg:cargo/slab@0.4.12",
+      "version": "0.4.12"
+    },
+    {
+      "id": "pkg:cargo/slotmap@1.1.1",
+      "version": "1.1.1"
+    },
+    {
+      "id": "pkg:cargo/smallvec@1.16.6",
+      "version": "1.16.6"
+    },
+    {
+      "id": "pkg:cargo/spirv@0.4.0+sdk-1.4.341.0",
+      "version": "0.4.0+sdk-1.4.341.0"
+    },
+    {
+      "id": "pkg:cargo/stable_deref_trait@1.2.1",
+      "version": "1.2.1"
+    },
+    {
+      "id": "pkg:cargo/static_assertions@1.1.0",
+      "version": "1.1.0"
+    },
+    {
+      "id": "pkg:cargo/svg_fmt@0.4.5",
+      "version": "0.4.5"
+    },
+    {
+      "id": "pkg:cargo/syn@2.0.119",
+      "version": "2.0.119"
+    },
+    {
+      "id": "pkg:cargo/syn@3.0.10",
+      "version": "3.0.10"
+    },
+    {
+      "id": "pkg:cargo/synstructure@0.14.0",
+      "version": "0.14.0"
+    },
+    {
+      "id": "pkg:cargo/target-features@0.1.6",
+      "version": "0.1.6"
+    },
+    {
+      "id": "pkg:cargo/termcolor@1.4.1",
+      "version": "1.4.1"
+    },
+    {
+      "id": "pkg:cargo/thiserror-impl@2.0.21",
+      "version": "2.0.21"
+    },
+    {
+      "id": "pkg:cargo/thiserror@2.0.21",
+      "version": "2.0.21"
+    },
+    {
+      "id": "pkg:cargo/tiff@0.11.3",
+      "version": "0.11.3"
+    },
+    {
+      "id": "pkg:cargo/tokio@1.54.2",
+      "version": "1.54.2"
+    },
+    {
+      "id": "pkg:cargo/unicode-ident@1.0.27",
+      "version": "1.0.27"
+    },
+    {
+      "id": "pkg:cargo/unicode-width@0.2.3",
+      "version": "0.2.3"
+    },
+    {
+      "id": "pkg:cargo/uuid@1.29.3",
+      "version": "1.29.3"
+    },
+    {
+      "id": "pkg:cargo/v_frame@0.3.9",
+      "version": "0.3.9"
+    },
+    {
+      "id": "pkg:cargo/vello_encoding@0.12.1",
+      "version": "0.12.1"
+    },
+    {
+      "id": "pkg:cargo/vello_shaders@0.12.1",
+      "version": "0.12.1"
+    },
+    {
+      "id": "pkg:cargo/vello@0.12.1",
+      "version": "0.12.1"
+    },
+    {
+      "id": "pkg:cargo/version_check@0.9.5",
+      "version": "0.9.5"
+    },
+    {
+      "id": "pkg:cargo/wasi@0.11.1+wasi-snapshot-preview1",
+      "version": "0.11.1+wasi-snapshot-preview1"
+    },
+    {
+      "id": "pkg:cargo/wasip2@1.0.4+wasi-0.2.12",
+      "version": "1.0.4+wasi-0.2.12"
+    },
+    {
+      "id": "pkg:cargo/wasm-bindgen-futures@0.4.80",
+      "version": "0.4.80"
+    },
+    {
+      "id": "pkg:cargo/wasm-bindgen-macro-support@0.2.130",
+      "version": "0.2.130"
+    },
+    {
+      "id": "pkg:cargo/wasm-bindgen-macro@0.2.130",
+      "version": "0.2.130"
+    },
+    {
+      "id": "pkg:cargo/wasm-bindgen-shared@0.2.130",
+      "version": "0.2.130"
+    },
+    {
+      "id": "pkg:cargo/wasm-bindgen@0.2.130",
+      "version": "0.2.130"
+    },
+    {
+      "id": "pkg:cargo/wayland-sys@0.31.11",
+      "version": "0.31.11"
+    },
+    {
+      "id": "pkg:cargo/web-sys@0.3.107",
+      "version": "0.3.107"
+    },
+    {
+      "id": "pkg:cargo/weezl@0.1.12",
+      "version": "0.1.12"
+    },
+    {
+      "id": "pkg:cargo/wgpu-core-deps-apple@30.0.2",
+      "version": "30.0.2"
+    },
+    {
+      "id": "pkg:cargo/wgpu-core-deps-apple@31.0.1",
+      "version": "31.0.1"
+    },
+    {
+      "id": "pkg:cargo/wgpu-core-deps-emscripten@30.0.2",
+      "version": "30.0.2"
+    },
+    {
+      "id": "pkg:cargo/wgpu-core-deps-emscripten@31.0.1",
+      "version": "31.0.1"
+    },
+    {
+      "id": "pkg:cargo/wgpu-core-deps-linux-android-bsd@31.0.1",
+      "version": "31.0.1"
+    },
+    {
+      "id": "pkg:cargo/wgpu-core-deps-windows-linux-android@30.0.2",
+      "version": "30.0.2"
+    },
+    {
+      "id": "pkg:cargo/wgpu-core-deps-windows@31.0.1",
+      "version": "31.0.1"
+    },
+    {
+      "id": "pkg:cargo/wgpu-core@30.0.2",
+      "version": "30.0.2"
+    },
+    {
+      "id": "pkg:cargo/wgpu-core@31.0.1",
+      "version": "31.0.1"
+    },
+    {
+      "id": "pkg:cargo/wgpu-hal@30.0.2",
+      "version": "30.0.2"
+    },
+    {
+      "id": "pkg:cargo/wgpu-hal@31.0.1",
+      "version": "31.0.1"
+    },
+    {
+      "id": "pkg:cargo/wgpu-naga-bridge@30.0.2",
+      "version": "30.0.2"
+    },
+    {
+      "id": "pkg:cargo/wgpu-naga-bridge@31.0.1",
+      "version": "31.0.1"
+    },
+    {
+      "id": "pkg:cargo/wgpu-sync@31.0.1",
+      "version": "31.0.1"
+    },
+    {
+      "id": "pkg:cargo/wgpu-types@30.0.2",
+      "version": "30.0.2"
+    },
+    {
+      "id": "pkg:cargo/wgpu-types@31.0.1",
+      "version": "31.0.1"
+    },
+    {
+      "id": "pkg:cargo/wgpu@30.0.2",
+      "version": "30.0.2"
+    },
+    {
+      "id": "pkg:cargo/wgpu@31.0.1",
+      "version": "31.0.1"
+    },
+    {
+      "id": "pkg:cargo/winapi-util@0.1.11",
+      "version": "0.1.11"
+    },
+    {
+      "id": "pkg:cargo/windows-collections@0.3.2",
+      "version": "0.3.2"
+    },
+    {
+      "id": "pkg:cargo/windows-core@0.62.2",
+      "version": "0.62.2"
+    },
+    {
+      "id": "pkg:cargo/windows-future@0.3.2",
+      "version": "0.3.2"
+    },
+    {
+      "id": "pkg:cargo/windows-implement@0.60.2",
+      "version": "0.60.2"
+    },
+    {
+      "id": "pkg:cargo/windows-interface@0.59.3",
+      "version": "0.59.3"
+    },
+    {
+      "id": "pkg:cargo/windows-link@0.2.1",
+      "version": "0.2.1"
+    },
+    {
+      "id": "pkg:cargo/windows-numerics@0.3.1",
+      "version": "0.3.1"
+    },
+    {
+      "id": "pkg:cargo/windows-result@0.4.1",
+      "version": "0.4.1"
+    },
+    {
+      "id": "pkg:cargo/windows-strings@0.5.1",
+      "version": "0.5.1"
+    },
+    {
+      "id": "pkg:cargo/windows-sys@0.61.2",
+      "version": "0.61.2"
+    },
+    {
+      "id": "pkg:cargo/windows-threading@0.2.1",
+      "version": "0.2.1"
+    },
+    {
+      "id": "pkg:cargo/windows@0.62.2",
+      "version": "0.62.2"
+    },
+    {
+      "id": "pkg:cargo/wit-bindgen@0.57.1",
+      "version": "0.57.1"
+    },
+    {
+      "id": "pkg:cargo/xml-rs@0.8.29",
+      "version": "0.8.29"
+    },
+    {
+      "id": "pkg:cargo/y4m@0.8.0",
+      "version": "0.8.0"
+    },
+    {
+      "id": "pkg:cargo/yoke-derive@0.8.4",
+      "version": "0.8.4"
+    },
+    {
+      "id": "pkg:cargo/yoke@0.8.4",
+      "version": "0.8.4"
+    },
+    {
+      "id": "pkg:cargo/zerocopy-derive@0.8.66",
+      "version": "0.8.66"
+    },
+    {
+      "id": "pkg:cargo/zerocopy@0.8.66",
+      "version": "0.8.66"
+    },
+    {
+      "id": "pkg:cargo/zerofrom-derive@0.1.8",
+      "version": "0.1.8"
+    },
+    {
+      "id": "pkg:cargo/zerofrom@0.1.8",
+      "version": "0.1.8"
+    },
+    {
+      "id": "pkg:cargo/zlib-rs@0.6.10",
+      "version": "0.6.10"
+    },
+    {
+      "id": "pkg:cargo/zmij@1.0.23",
+      "version": "1.0.23"
+    },
+    {
+      "id": "pkg:cargo/zune-core@0.5.5",
+      "version": "0.5.5"
+    },
+    {
+      "id": "pkg:cargo/zune-inflate@0.2.55",
+      "version": "0.2.55"
+    },
+    {
+      "id": "pkg:cargo/zune-jpeg@0.5.17",
+      "version": "0.5.17"
+    },
+    {
+      "id": "pkg:npm/@adobe/css-tools@4.5.0",
+      "version": "4.5.0"
+    },
+    {
+      "id": "pkg:npm/@asamuzakjp/css-color@5.1.11",
+      "version": "5.1.11"
+    },
+    {
+      "id": "pkg:npm/@asamuzakjp/dom-selector@7.1.1",
+      "version": "7.1.1"
+    },
+    {
+      "id": "pkg:npm/@asamuzakjp/generational-cache@1.0.1",
+      "version": "1.0.1"
+    },
+    {
+      "id": "pkg:npm/@asamuzakjp/nwsapi@2.3.9",
+      "version": "2.3.9"
+    },
+    {
+      "id": "pkg:npm/@babel/code-frame@7.29.20",
+      "version": "7.29.20"
+    },
+    {
+      "id": "pkg:npm/@babel/helper-validator-identifier@7.29.20",
+      "version": "7.29.20"
+    },
+    {
+      "id": "pkg:npm/@babel/runtime@7.29.20",
+      "version": "7.29.20"
+    },
+    {
+      "id": "pkg:npm/@bramus/specificity@2.4.6",
+      "version": "2.4.6"
+    },
+    {
+      "id": "pkg:npm/@csstools/color-helpers@6.1.3",
+      "version": "6.1.3"
+    },
+    {
+      "id": "pkg:npm/@csstools/css-calc@3.4.4",
+      "version": "3.4.4"
+    },
+    {
+      "id": "pkg:npm/@csstools/css-color-parser@4.2.8",
+      "version": "4.2.8"
+    },
+    {
+      "id": "pkg:npm/@csstools/css-parser-algorithms@4.0.3",
+      "version": "4.0.3"
+    },
+    {
+      "id": "pkg:npm/@csstools/css-syntax-patches-for-csstree@1.1.17",
+      "version": "1.1.17"
+    },
+    {
+      "id": "pkg:npm/@csstools/css-tokenizer@4.0.3",
+      "version": "4.0.3"
+    },
+    {
+      "id": "pkg:npm/@exodus/bytes@1.16.0",
+      "version": "1.16.0"
+    },
+    {
+      "id": "pkg:npm/@jest/diff-sequences@30.5.0",
+      "version": "30.5.0"
+    },
+    {
+      "id": "pkg:npm/@jest/expect-utils@30.5.2",
+      "version": "30.5.2"
+    },
+    {
+      "id": "pkg:npm/@jest/get-type@30.5.0",
+      "version": "30.5.0"
+    },
+    {
+      "id": "pkg:npm/@jest/pattern@30.5.0",
+      "version": "30.5.0"
+    },
+    {
+      "id": "pkg:npm/@jest/schemas@30.5.0",
+      "version": "30.5.0"
+    },
+    {
+      "id": "pkg:npm/@jest/types@30.5.1",
+      "version": "30.5.1"
+    },
+    {
+      "id": "pkg:npm/@jridgewell/resolve-uri@3.1.3",
+      "version": "3.1.3"
+    },
+    {
+      "id": "pkg:npm/@jridgewell/sourcemap-codec@1.6.0",
+      "version": "1.6.0"
+    },
+    {
+      "id": "pkg:npm/@jridgewell/trace-mapping@0.3.31",
+      "version": "0.3.31"
+    },
+    {
+      "id": "pkg:npm/@oxc-project/types@0.163.0",
+      "version": "0.163.0"
+    },
+    {
+      "id": "pkg:npm/@rolldown/binding-android-arm-eabi@1.5.1",
+      "version": "1.5.1"
+    },
+    {
+      "id": "pkg:npm/@rolldown/binding-android-arm64@1.5.1",
+      "version": "1.5.1"
+    },
+    {
+      "id": "pkg:npm/@rolldown/binding-darwin-arm64@1.5.1",
+      "version": "1.5.1"
+    },
+    {
+      "id": "pkg:npm/@rolldown/binding-darwin-x64@1.5.1",
+      "version": "1.5.1"
+    },
+    {
+      "id": "pkg:npm/@rolldown/binding-freebsd-x64@1.5.1",
+      "version": "1.5.1"
+    },
+    {
+      "id": "pkg:npm/@rolldown/binding-linux-arm-gnueabihf@1.5.1",
+      "version": "1.5.1"
+    },
+    {
+      "id": "pkg:npm/@rolldown/binding-linux-arm64-gnu@1.5.1",
+      "version": "1.5.1"
+    },
+    {
+      "id": "pkg:npm/@rolldown/binding-linux-arm64-musl@1.5.1",
+      "version": "1.5.1"
+    },
+    {
+      "id": "pkg:npm/@rolldown/binding-linux-ppc64-gnu@1.5.1",
+      "version": "1.5.1"
+    },
+    {
+      "id": "pkg:npm/@rolldown/binding-linux-s390x-gnu@1.5.1",
+      "version": "1.5.1"
+    },
+    {
+      "id": "pkg:npm/@rolldown/binding-linux-x64-gnu@1.5.1",
+      "version": "1.5.1"
+    },
+    {
+      "id": "pkg:npm/@rolldown/binding-linux-x64-musl@1.5.1",
+      "version": "1.5.1"
+    },
+    {
+      "id": "pkg:npm/@rolldown/binding-openharmony-arm64@1.5.1",
+      "version": "1.5.1"
+    },
+    {
+      "id": "pkg:npm/@rolldown/binding-wasm32-wasi@1.5.1",
+      "version": "1.5.1"
+    },
+    {
+      "id": "pkg:npm/@rolldown/binding-win32-arm64-msvc@1.5.1",
+      "version": "1.5.1"
+    },
+    {
+      "id": "pkg:npm/@rolldown/binding-win32-x64-msvc@1.5.1",
+      "version": "1.5.1"
+    },
+    {
+      "id": "pkg:npm/@rolldown/pluginutils@1.1.2",
+      "version": "1.1.2"
+    },
+    {
+      "id": "pkg:npm/@sinclair/typebox@0.34.52",
+      "version": "0.34.52"
+    },
+    {
+      "id": "pkg:npm/@testing-library/dom@10.4.2",
+      "version": "10.4.2"
+    },
+    {
+      "id": "pkg:npm/@testing-library/jest-dom@8.0.0",
+      "version": "8.0.0"
+    },
+    {
+      "id": "pkg:npm/@testing-library/react@16.3.3",
+      "version": "16.3.3"
+    },
+    {
+      "id": "pkg:npm/@testing-library/user-event@14.6.15",
+      "version": "14.6.15"
+    },
+    {
+      "id": "pkg:npm/@types/aria-query@5.0.4",
+      "version": "5.0.4"
+    },
+    {
+      "id": "pkg:npm/@types/chai@5.2.3",
+      "version": "5.2.3"
+    },
+    {
+      "id": "pkg:npm/@types/deep-eql@4.0.2",
+      "version": "4.0.2"
+    },
+    {
+      "id": "pkg:npm/@types/estree@1.0.11",
+      "version": "1.0.11"
+    },
+    {
+      "id": "pkg:npm/@types/istanbul-lib-coverage@2.0.6",
+      "version": "2.0.6"
+    },
+    {
+      "id": "pkg:npm/@types/istanbul-lib-report@3.0.3",
+      "version": "3.0.3"
+    },
+    {
+      "id": "pkg:npm/@types/istanbul-reports@3.0.4",
+      "version": "3.0.4"
+    },
+    {
+      "id": "pkg:npm/@types/jest@30.0.0",
+      "version": "30.0.0"
+    },
+    {
+      "id": "pkg:npm/@types/node@22.20.8",
+      "version": "22.20.8"
+    },
+    {
+      "id": "pkg:npm/@types/node@26.6.12",
+      "version": "26.6.12"
+    },
+    {
+      "id": "pkg:npm/@types/react-dom@19.3.0",
+      "version": "19.3.0"
+    },
+    {
+      "id": "pkg:npm/@types/react@19.3.4",
+      "version": "19.3.4"
+    },
+    {
+      "id": "pkg:npm/@types/stack-utils@2.0.3",
+      "version": "2.0.3"
+    },
+    {
+      "id": "pkg:npm/@types/testing-library__jest-dom@5.14.9",
+      "version": "5.14.9"
+    },
+    {
+      "id": "pkg:npm/@types/yargs-parser@21.0.3",
+      "version": "21.0.3"
+    },
+    {
+      "id": "pkg:npm/@types/yargs@17.0.35",
+      "version": "17.0.35"
+    },
+    {
+      "id": "pkg:npm/@typescript/typescript-aix-ppc64@7.0.2",
+      "version": "7.0.2"
+    },
+    {
+      "id": "pkg:npm/@typescript/typescript-darwin-arm64@7.0.2",
+      "version": "7.0.2"
+    },
+    {
+      "id": "pkg:npm/@typescript/typescript-darwin-x64@7.0.2",
+      "version": "7.0.2"
+    },
+    {
+      "id": "pkg:npm/@typescript/typescript-freebsd-arm64@7.0.2",
+      "version": "7.0.2"
+    },
+    {
+      "id": "pkg:npm/@typescript/typescript-freebsd-x64@7.0.2",
+      "version": "7.0.2"
+    },
+    {
+      "id": "pkg:npm/@typescript/typescript-linux-arm@7.0.2",
+      "version": "7.0.2"
+    },
+    {
+      "id": "pkg:npm/@typescript/typescript-linux-arm64@7.0.2",
+      "version": "7.0.2"
+    },
+    {
+      "id": "pkg:npm/@typescript/typescript-linux-loong64@7.0.2",
+      "version": "7.0.2"
+    },
+    {
+      "id": "pkg:npm/@typescript/typescript-linux-mips64el@7.0.2",
+      "version": "7.0.2"
+    },
+    {
+      "id": "pkg:npm/@typescript/typescript-linux-ppc64@7.0.2",
+      "version": "7.0.2"
+    },
+    {
+      "id": "pkg:npm/@typescript/typescript-linux-riscv64@7.0.2",
+      "version": "7.0.2"
+    },
+    {
+      "id": "pkg:npm/@typescript/typescript-linux-s390x@7.0.2",
+      "version": "7.0.2"
+    },
+    {
+      "id": "pkg:npm/@typescript/typescript-linux-x64@7.0.2",
+      "version": "7.0.2"
+    },
+    {
+      "id": "pkg:npm/@typescript/typescript-netbsd-arm64@7.0.2",
+      "version": "7.0.2"
+    },
+    {
+      "id": "pkg:npm/@typescript/typescript-netbsd-x64@7.0.2",
+      "version": "7.0.2"
+    },
+    {
+      "id": "pkg:npm/@typescript/typescript-openbsd-arm64@7.0.2",
+      "version": "7.0.2"
+    },
+    {
+      "id": "pkg:npm/@typescript/typescript-openbsd-x64@7.0.2",
+      "version": "7.0.2"
+    },
+    {
+      "id": "pkg:npm/@typescript/typescript-sunos-x64@7.0.2",
+      "version": "7.0.2"
+    },
+    {
+      "id": "pkg:npm/@typescript/typescript-win32-arm64@7.0.2",
+      "version": "7.0.2"
+    },
+    {
+      "id": "pkg:npm/@typescript/typescript-win32-x64@7.0.2",
+      "version": "7.0.2"
+    },
+    {
+      "id": "pkg:npm/@vitejs/plugin-react@6.3.1",
+      "version": "6.3.1"
+    },
+    {
+      "id": "pkg:npm/@vitest/mocker@5.1.2",
+      "version": "5.1.2"
+    },
+    {
+      "id": "pkg:npm/@vitest/spy@5.1.2",
+      "version": "5.1.2"
+    },
+    {
+      "id": "pkg:npm/ansi-regex@5.0.1",
+      "version": "5.0.1"
+    },
+    {
+      "id": "pkg:npm/ansi-styles@4.3.0",
+      "version": "4.3.0"
+    },
+    {
+      "id": "pkg:npm/ansi-styles@5.2.0",
+      "version": "5.2.0"
+    },
+    {
+      "id": "pkg:npm/aria-query@5.3.0",
+      "version": "5.3.0"
+    },
+    {
+      "id": "pkg:npm/aria-query@5.3.2",
+      "version": "5.3.2"
+    },
+    {
+      "id": "pkg:npm/assertion-error@2.0.1",
+      "version": "2.0.1"
+    },
+    {
+      "id": "pkg:npm/bidi-js@1.1.0",
+      "version": "1.1.0"
+    },
+    {
+      "id": "pkg:npm/chai@6.3.0",
+      "version": "6.3.0"
+    },
+    {
+      "id": "pkg:npm/chalk@4.1.2",
+      "version": "4.1.2"
+    },
+    {
+      "id": "pkg:npm/ci-info@4.5.0",
+      "version": "4.5.0"
+    },
+    {
+      "id": "pkg:npm/clsx@2.1.1",
+      "version": "2.1.1"
+    },
+    {
+      "id": "pkg:npm/color-convert@2.0.1",
+      "version": "2.0.1"
+    },
+    {
+      "id": "pkg:npm/color-name@1.1.4",
+      "version": "1.1.4"
+    },
+    {
+      "id": "pkg:npm/cookie@1.1.1",
+      "version": "1.1.1"
+    },
+    {
+      "id": "pkg:npm/css-tree@3.2.1",
+      "version": "3.2.1"
+    },
+    {
+      "id": "pkg:npm/css.escape@1.5.1",
+      "version": "1.5.1"
+    },
+    {
+      "id": "pkg:npm/csstype@3.2.4",
+      "version": "3.2.4"
+    },
+    {
+      "id": "pkg:npm/data-urls@7.0.0",
+      "version": "7.0.0"
+    },
+    {
+      "id": "pkg:npm/decimal.js@10.6.0",
+      "version": "10.6.0"
+    },
+    {
+      "id": "pkg:npm/dequal@2.0.3",
+      "version": "2.0.3"
+    },
+    {
+      "id": "pkg:npm/detect-libc@2.1.2",
+      "version": "2.1.2"
+    },
+    {
+      "id": "pkg:npm/dom-accessibility-api@0.5.16",
+      "version": "0.5.16"
+    },
+    {
+      "id": "pkg:npm/dom-accessibility-api@0.6.3",
+      "version": "0.6.3"
+    },
+    {
+      "id": "pkg:npm/entities@9.0.0",
+      "version": "9.0.0"
+    },
+    {
+      "id": "pkg:npm/es-module-lexer@2.3.2",
+      "version": "2.3.2"
+    },
+    {
+      "id": "pkg:npm/escape-string-regexp@2.0.0",
+      "version": "2.0.0"
+    },
+    {
+      "id": "pkg:npm/estree-walker@3.0.3",
+      "version": "3.0.3"
+    },
+    {
+      "id": "pkg:npm/expect-type@1.4.0",
+      "version": "1.4.0"
+    },
+    {
+      "id": "pkg:npm/expect@30.5.2",
+      "version": "30.5.2"
+    },
+    {
+      "id": "pkg:npm/fdir@6.5.0",
+      "version": "6.5.0"
+    },
+    {
+      "id": "pkg:npm/fsevents@2.3.2",
+      "version": "2.3.2"
+    },
+    {
+      "id": "pkg:npm/fsevents@2.3.3",
+      "version": "2.3.3"
+    },
+    {
+      "id": "pkg:npm/graceful-fs@4.2.12",
+      "version": "4.2.12"
+    },
+    {
+      "id": "pkg:npm/has-flag@4.0.0",
+      "version": "4.0.0"
+    },
+    {
+      "id": "pkg:npm/html-encoding-sniffer@6.0.0",
+      "version": "6.0.0"
+    },
+    {
+      "id": "pkg:npm/indent-string@4.0.0",
+      "version": "4.0.0"
+    },
+    {
+      "id": "pkg:npm/is-potential-custom-element-name@1.0.1",
+      "version": "1.0.1"
+    },
+    {
+      "id": "pkg:npm/jest-diff@30.5.2",
+      "version": "30.5.2"
+    },
+    {
+      "id": "pkg:npm/jest-matcher-utils@30.5.2",
+      "version": "30.5.2"
+    },
+    {
+      "id": "pkg:npm/jest-message-util@30.5.1",
+      "version": "30.5.1"
+    },
+    {
+      "id": "pkg:npm/jest-mock@30.5.2",
+      "version": "30.5.2"
+    },
+    {
+      "id": "pkg:npm/jest-regex-util@30.5.0",
+      "version": "30.5.0"
+    },
+    {
+      "id": "pkg:npm/jest-util@30.5.1",
+      "version": "30.5.1"
+    },
+    {
+      "id": "pkg:npm/js-tokens@4.0.0",
+      "version": "4.0.0"
+    },
+    {
+      "id": "pkg:npm/jsdom@29.1.1",
+      "version": "29.1.1"
+    },
+    {
+      "id": "pkg:npm/lightningcss-android-arm64@1.33.0",
+      "version": "1.33.0"
+    },
+    {
+      "id": "pkg:npm/lightningcss-darwin-arm64@1.33.0",
+      "version": "1.33.0"
+    },
+    {
+      "id": "pkg:npm/lightningcss-darwin-x64@1.33.0",
+      "version": "1.33.0"
+    },
+    {
+      "id": "pkg:npm/lightningcss-freebsd-x64@1.33.0",
+      "version": "1.33.0"
+    },
+    {
+      "id": "pkg:npm/lightningcss-linux-arm-gnueabihf@1.33.0",
+      "version": "1.33.0"
+    },
+    {
+      "id": "pkg:npm/lightningcss-linux-arm64-gnu@1.33.0",
+      "version": "1.33.0"
+    },
+    {
+      "id": "pkg:npm/lightningcss-linux-arm64-musl@1.33.0",
+      "version": "1.33.0"
+    },
+    {
+      "id": "pkg:npm/lightningcss-linux-x64-gnu@1.33.0",
+      "version": "1.33.0"
+    },
+    {
+      "id": "pkg:npm/lightningcss-linux-x64-musl@1.33.0",
+      "version": "1.33.0"
+    },
+    {
+      "id": "pkg:npm/lightningcss-win32-arm64-msvc@1.33.0",
+      "version": "1.33.0"
+    },
+    {
+      "id": "pkg:npm/lightningcss-win32-x64-msvc@1.33.0",
+      "version": "1.33.0"
+    },
+    {
+      "id": "pkg:npm/lightningcss@1.33.0",
+      "version": "1.33.0"
+    },
+    {
+      "id": "pkg:npm/lru-cache@11.6.0",
+      "version": "11.6.0"
+    },
+    {
+      "id": "pkg:npm/lucide-react@1.94.0",
+      "version": "1.94.0"
+    },
+    {
+      "id": "pkg:npm/lz-string@1.5.0",
+      "version": "1.5.0"
+    },
+    {
+      "id": "pkg:npm/magic-string@1.5.1",
+      "version": "1.5.1"
+    },
+    {
+      "id": "pkg:npm/mdn-data@2.27.1",
+      "version": "2.27.1"
+    },
+    {
+      "id": "pkg:npm/min-indent@1.0.1",
+      "version": "1.0.1"
+    },
+    {
+      "id": "pkg:npm/nanoid@3.3.20",
+      "version": "3.3.20"
+    },
+    {
+      "id": "pkg:npm/napi-windows-process-start-time@0.1.0",
+      "version": "0.1.0"
+    },
+    {
+      "id": "pkg:npm/obug@3.0.0",
+      "version": "3.0.0"
+    },
+    {
+      "id": "pkg:npm/parse5@8.1.1",
+      "version": "8.1.1"
+    },
+    {
+      "id": "pkg:npm/picocolors@1.1.1",
+      "version": "1.1.1"
+    },
+    {
+      "id": "pkg:npm/picomatch@4.0.7",
+      "version": "4.0.7"
+    },
+    {
+      "id": "pkg:npm/playwright-core@1.55.0",
+      "version": "1.55.0"
+    },
+    {
+      "id": "pkg:npm/playwright@1.55.0",
+      "version": "1.55.0"
+    },
+    {
+      "id": "pkg:npm/postcss@8.5.35",
+      "version": "8.5.35"
+    },
+    {
+      "id": "pkg:npm/pretty-format@27.5.1",
+      "version": "27.5.1"
+    },
+    {
+      "id": "pkg:npm/pretty-format@30.5.1",
+      "version": "30.5.1"
+    },
+    {
+      "id": "pkg:npm/punycode@2.3.1",
+      "version": "2.3.1"
+    },
+    {
+      "id": "pkg:npm/react-dom@19.3.1",
+      "version": "19.3.1"
+    },
+    {
+      "id": "pkg:npm/react-is@17.0.2",
+      "version": "17.0.2"
+    },
+    {
+      "id": "pkg:npm/react-is@18.3.1",
+      "version": "18.3.1"
+    },
+    {
+      "id": "pkg:npm/react-is@19.3.1",
+      "version": "19.3.1"
+    },
+    {
+      "id": "pkg:npm/react-router-dom@7.18.8",
+      "version": "7.18.8"
+    },
+    {
+      "id": "pkg:npm/react-router@7.18.8",
+      "version": "7.18.8"
+    },
+    {
+      "id": "pkg:npm/react@19.3.1",
+      "version": "19.3.1"
+    },
+    {
+      "id": "pkg:npm/redent@3.0.0",
+      "version": "3.0.0"
+    },
+    {
+      "id": "pkg:npm/require-from-string@2.0.2",
+      "version": "2.0.2"
+    },
+    {
+      "id": "pkg:npm/rolldown@1.5.1",
+      "version": "1.5.1"
+    },
+    {
+      "id": "pkg:npm/saxes@6.0.0",
+      "version": "6.0.0"
+    },
+    {
+      "id": "pkg:npm/scheduler@0.28.0",
+      "version": "0.28.0"
+    },
+    {
+      "id": "pkg:npm/set-cookie-parser@2.7.3",
+      "version": "2.7.3"
+    },
+    {
+      "id": "pkg:npm/slash@3.0.0",
+      "version": "3.0.0"
+    },
+    {
+      "id": "pkg:npm/source-map-js@1.3.0",
+      "version": "1.3.0"
+    },
+    {
+      "id": "pkg:npm/stack-utils@2.0.6",
+      "version": "2.0.6"
+    },
+    {
+      "id": "pkg:npm/std-env@4.3.0",
+      "version": "4.3.0"
+    },
+    {
+      "id": "pkg:npm/strip-indent@3.0.0",
+      "version": "3.0.0"
+    },
+    {
+      "id": "pkg:npm/supports-color@7.2.0",
+      "version": "7.2.0"
+    },
+    {
+      "id": "pkg:npm/symbol-tree@3.2.4",
+      "version": "3.2.4"
+    },
+    {
+      "id": "pkg:npm/tinybench@6.2.5",
+      "version": "6.2.5"
+    },
+    {
+      "id": "pkg:npm/tinyexec@1.5.1",
+      "version": "1.5.1"
+    },
+    {
+      "id": "pkg:npm/tinyglobby@0.2.17",
+      "version": "0.2.17"
+    },
+    {
+      "id": "pkg:npm/tldts-core@7.6.9",
+      "version": "7.6.9"
+    },
+    {
+      "id": "pkg:npm/tldts@7.6.9",
+      "version": "7.6.9"
+    },
+    {
+      "id": "pkg:npm/tough-cookie@6.1.1",
+      "version": "6.1.1"
+    },
+    {
+      "id": "pkg:npm/tr46@6.0.0",
+      "version": "6.0.0"
+    },
+    {
+      "id": "pkg:npm/typescript@7.0.2",
+      "version": "7.0.2"
+    },
+    {
+      "id": "pkg:npm/undici-types@6.21.0",
+      "version": "6.21.0"
+    },
+    {
+      "id": "pkg:npm/undici-types@8.9.0",
+      "version": "8.9.0"
+    },
+    {
+      "id": "pkg:npm/undici@7.30.5",
+      "version": "7.30.5"
+    },
+    {
+      "id": "pkg:npm/vite@8.4.4",
+      "version": "8.4.4"
+    },
+    {
+      "id": "pkg:npm/vitest@5.1.2",
+      "version": "5.1.2"
+    },
+    {
+      "id": "pkg:npm/w3c-xmlserializer@5.0.0",
+      "version": "5.0.0"
+    },
+    {
+      "id": "pkg:npm/webidl-conversions@8.0.1",
+      "version": "8.0.1"
+    },
+    {
+      "id": "pkg:npm/whatwg-mimetype@5.0.0",
+      "version": "5.0.0"
+    },
+    {
+      "id": "pkg:npm/whatwg-url@16.0.1",
+      "version": "16.0.1"
+    },
+    {
+      "id": "pkg:npm/why-is-node-running@3.2.1",
+      "version": "3.2.1"
+    },
+    {
+      "id": "pkg:npm/xml-name-validator@5.0.0",
+      "version": "5.0.0"
+    },
+    {
+      "id": "pkg:npm/xmlchars@2.2.0",
+      "version": "2.2.0"
+    }
+  ]
+}

@@ -1,0 +1,152 @@
+// Font, alignment and own line height of text layers as one atomic batch.
+import {
+  MAX_COORDINATE,
+  MIN_LINE_HEIGHT,
+  PINNED_FONT_ID,
+  drawnFace,
+  effectiveArtworkTheme,
+  facesOf,
+  resolveNodeTypography,
+  textAlignError,
+  textAlignOf,
+  textLineHeightError,
+  textLineHeightOf,
+  type Component,
+  type Document,
+  type Node,
+  type Operation,
+  type TextAlign,
+  type TextBody,
+} from "@layouthero/core";
+import { translateNow } from "../i18n/index.ts";
+import { updateComponentCommand, type ComponentCommandResult } from "./componentCommand.ts";
+import { DEFAULT_TEXT_FONT_SIZE } from "./frameCommand.ts";
+import type { NodeCommandResult } from "./nodeCommand.ts";
+import { describeSelectionBlock, selectionBlock } from "./selection.ts";
+
+/** Height of a line of Inter without a line height of its own, as a multiple of the font size. */
+export const FONT_LINE_RATIO = 2478 / 2048;
+
+export type TextParagraphChange =
+  | { align: TextAlign | null }
+  | { line_height: number | null }
+  /** Every layer from its own value; one without starts at the height of its font. */
+  | { line_height_delta: number }
+  | { font_size: number }
+  /** Every layer from its own size. */
+  | { font_size_delta: number }
+  /** What is left out stays as it is; a family without the weight gives the nearest it has. */
+  | { family?: string; weight?: number };
+
+/** What the engine draws a text layer with: its text style where it has one, else its own values. */
+export function drawnText(
+  document: Document,
+  node: Node,
+): { fontSize: number; lineHeight: number; letterSpacing: number; align?: TextAlign; fontId?: string; fontWeight?: number } {
+  const style = resolveNodeTypography(document, node, effectiveArtworkTheme(document));
+  const fontSize = style?.font_size ?? node.text?.font_size ?? DEFAULT_TEXT_FONT_SIZE;
+  const face = drawnFace(node.text, style);
+  return {
+    fontSize,
+    fontId: face?.id,
+    fontWeight: face?.weight,
+    lineHeight: style?.line_height ?? textLineHeightOf(node.text) ?? fontSize * FONT_LINE_RATIO,
+    letterSpacing: style?.letter_spacing ?? 0,
+    align: textAlignOf(node.text),
+  };
+}
+
+/** The line height a text style sets for the layer, or null when the layer's own value counts. */
+export function styleLineHeight(document: Document, node: Node): number | null {
+  return resolveNodeTypography(document, node, effectiveArtworkTheme(document))?.line_height ?? null;
+}
+
+function changedText(node: Node, change: TextParagraphChange): TextBody {
+  const next: TextBody = node.text
+    ? { ...node.text }
+    : { characters: "", font_size: DEFAULT_TEXT_FONT_SIZE, font_id: PINNED_FONT_ID };
+  if ("align" in change) {
+    if (change.align === null) delete next.align;
+    else next.align = change.align;
+    return next;
+  }
+  if ("family" in change || "weight" in change) {
+    const own = drawnFace(next, null);
+    const faces = facesOf(change.family ?? own?.family ?? "Inter");
+    const weight = change.weight ?? own?.weight ?? 400;
+    next.font_id = faces.reduce((best, face) => (Math.abs(face.weight - weight) < Math.abs(best.weight - weight) ? face : best), faces[0]!).id;
+    return next;
+  }
+  if ("font_size" in change || "font_size_delta" in change) {
+    const size = "font_size" in change ? change.font_size : next.font_size + change.font_size_delta;
+    next.font_size = Math.min(MAX_COORDINATE, Math.max(1, Math.round(size * 1e6) / 1e6));
+    return next;
+  }
+  let height = "line_height" in change ? change.line_height : null;
+  if ("line_height_delta" in change) {
+    const own = textLineHeightOf(next) ?? Math.round(next.font_size * FONT_LINE_RATIO);
+    const moved = Math.round((own + change.line_height_delta) * 1e6) / 1e6;
+    height = Math.min(MAX_COORDINATE, Math.max(MIN_LINE_HEIGHT, moved));
+  }
+  if (height === null) delete next.line_height;
+  else next.line_height = height;
+  return next;
+}
+
+/** Change one of the values on every given text layer; layers that have it already are left out. */
+export function updateNodesTextCommand(input: {
+  document: Document;
+  pageId: string;
+  ids: readonly string[];
+  change: TextParagraphChange;
+}): NodeCommandResult {
+  const { change, document } = input;
+  const page = document.manifest.pages.find((item) => item.id.value === input.pageId);
+  if (!page) return { ok: false, message: translateNow("cmd.node.pageIsNotInThis", { pageId: input.pageId }) };
+  if (input.ids.length === 0) return { ok: false, message: translateNow("cmd.node.noLayersSelected") };
+  if ("align" in change && textAlignError(change.align) !== null) {
+    return { ok: false, message: translateNow("inspector.error.textAlign") };
+  }
+  if ("line_height" in change && textLineHeightError(change.line_height) !== null) {
+    return { ok: false, message: translateNow("inspector.error.lineHeight", { min: MIN_LINE_HEIGHT }) };
+  }
+  if ("font_size" in change && !(change.font_size > 0)) return { ok: false, message: translateNow("inspector.error.fontSize") };
+  const operations: Operation[] = [];
+  for (const id of new Set(input.ids)) {
+    const node = page.nodes.find((item) => item.id.value === id);
+    if (!node || node.kind !== "text") {
+      return { ok: false, message: translateNow("cmd.node.nodeIsNotOnThis", { id }) };
+    }
+    const block = selectionBlock(page, id);
+    if (!block.ok) return { ok: false, message: describeSelectionBlock(page, id, block.reason) };
+    const text = changedText(node, change);
+    if (text.align === node.text?.align && text.line_height === node.text?.line_height && text.font_size === node.text?.font_size && text.font_id === node.text?.font_id) continue;
+    operations.push({ kind: "UpdateNode", id: { value: id }, patch: { text } });
+  }
+  return { ok: true, batch: { expected_revision: document.manifest.revision, operations } };
+}
+
+/** The override keys that let an instance set alignment and line height, for every text layer. */
+function paragraphKeys(component: Component): string[] {
+  return component.nodes
+    .filter((node) => node.kind === "text")
+    .flatMap((node) => {
+      const prefix = node.id.value === component.root_node_id.value ? "" : `${node.id.value}.`;
+      return [`${prefix}text.align`, `${prefix}text.line_height`];
+    });
+}
+
+/** Null when the component has no text; otherwise whether its instances may set both values. */
+export function instancesMaySetParagraph(component: Component): boolean | null {
+  const keys = paragraphKeys(component);
+  return keys.length === 0 ? null : keys.every((key) => component.overrides_whitelist.includes(key));
+}
+
+/** Let the instances of a component set alignment and line height of its text layers. */
+export function allowInstanceParagraphCommand(document: Document, component: Component): ComponentCommandResult {
+  return updateComponentCommand({
+    document,
+    id: component.id.value,
+    patch: { overrides_whitelist: [...new Set([...component.overrides_whitelist, ...paragraphKeys(component)])] },
+  });
+}

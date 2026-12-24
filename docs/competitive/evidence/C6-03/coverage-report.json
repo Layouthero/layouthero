@@ -1,0 +1,806 @@
+{
+  "schema": "layouthero-c6-03-coverage-report-v1",
+  "generatedAt": "2026-12-19T16:12:50.793Z",
+  "source": "docs/competitive/evidence/C6-01/fixtures/*.brief.json (six pilot briefs from docs/competitive/benchmark-corpus.json)",
+  "summary": {
+    "pilotCount": 6,
+    "allFrozenIdsPreserved": true,
+    "allOk": true,
+    "totalStates": 36,
+    "coveredStates": 36,
+    "criticalStates": 24,
+    "coveredCriticalStates": 24,
+    "requiredStates": 36,
+    "coveredRequiredStates": 36,
+    "totalActions": 18,
+    "coveredActions": 18,
+    "criticalActions": 18,
+    "coveredCriticalActions": 18,
+    "criticalCoveragePct": 100,
+    "totalCoveragePct": 100,
+    "missingCriticalStates": 0,
+    "missingRequiredStates": 0,
+    "missingCriticalActions": 0,
+    "missingRequiredActions": 0,
+    "unreachableStates": 12,
+    "unreachableActions": 0,
+    "danglingTransitions": 0,
+    "frozenIdViolations": 0
+  },
+  "tasks": [
+    {
+      "id": "F01-1",
+      "fixture": "docs/competitive/evidence/C6-01/fixtures/F01-1.brief.json",
+      "frozenIds": {
+        "hash": "fnv1a32:090e05ca",
+        "ok": true,
+        "routes": 3,
+        "states": 6,
+        "actions": 3,
+        "violations": 0
+      },
+      "states": {
+        "total": 6,
+        "covered": 6,
+        "criticalTotal": 4,
+        "criticalCovered": 4,
+        "requiredTotal": 6,
+        "requiredCovered": 6,
+        "entries": [
+          {
+            "id": "invite:pending",
+            "screenId": "F01-1-S-invite",
+            "critical": true,
+            "required": true,
+            "covered": true,
+            "reachable": true
+          },
+          {
+            "id": "invite:invalid",
+            "screenId": "F01-1-S-invite",
+            "critical": false,
+            "required": true,
+            "covered": true,
+            "reachable": false
+          },
+          {
+            "id": "setup:default",
+            "screenId": "F01-1-S-setup",
+            "critical": true,
+            "required": true,
+            "covered": true,
+            "reachable": true
+          },
+          {
+            "id": "setup:validation",
+            "screenId": "F01-1-S-setup",
+            "critical": false,
+            "required": true,
+            "covered": true,
+            "reachable": false
+          },
+          {
+            "id": "board:empty",
+            "screenId": "F01-1-S-board",
+            "critical": true,
+            "required": true,
+            "covered": true,
+            "reachable": true
+          },
+          {
+            "id": "board:populated",
+            "screenId": "F01-1-S-board",
+            "critical": true,
+            "required": true,
+            "covered": true,
+            "reachable": true
+          }
+        ]
+      },
+      "actions": {
+        "total": 3,
+        "covered": 3,
+        "criticalTotal": 3,
+        "criticalCovered": 3,
+        "entries": [
+          {
+            "id": "F01-1-A1",
+            "from": "invite:pending",
+            "to": "setup:default",
+            "critical": true,
+            "covered": true,
+            "reachable": true
+          },
+          {
+            "id": "F01-1-A2",
+            "from": "setup:default",
+            "to": "board:empty",
+            "critical": true,
+            "covered": true,
+            "reachable": true
+          },
+          {
+            "id": "F01-1-A3",
+            "from": "board:empty",
+            "to": "board:populated",
+            "critical": true,
+            "covered": true,
+            "reachable": true
+          }
+        ]
+      },
+      "criticalCoveragePct": 100,
+      "totalCoveragePct": 100,
+      "unreachableStateIds": [
+        "invite:invalid",
+        "setup:validation"
+      ],
+      "unreachableActionIds": [],
+      "issueCounts": {
+        "UNREACHABLE_STATE": 2
+      },
+      "issues": [
+        {
+          "code": "UNREACHABLE_STATE",
+          "severity": "warning",
+          "message": "State invite:invalid is not reachable from start state invite:pending.",
+          "entityId": "invite:invalid",
+          "path": "screens.F01-1-S-invite.states.invite:invalid"
+        },
+        {
+          "code": "UNREACHABLE_STATE",
+          "severity": "warning",
+          "message": "State setup:validation is not reachable from start state invite:pending.",
+          "entityId": "setup:validation",
+          "path": "screens.F01-1-S-setup.states.setup:validation"
+        }
+      ],
+      "ok": true
+    },
+    {
+      "id": "F02-1",
+      "fixture": "docs/competitive/evidence/C6-01/fixtures/F02-1.brief.json",
+      "frozenIds": {
+        "hash": "fnv1a32:0ab909e0",
+        "ok": true,
+        "routes": 3,
+        "states": 6,
+        "actions": 3,
+        "violations": 0
+      },
+      "states": {
+        "total": 6,
+        "covered": 6,
+        "criticalTotal": 4,
+        "criticalCovered": 4,
+        "requiredTotal": 6,
+        "requiredCovered": 6,
+        "entries": [
+          {
+            "id": "catalog:default",
+            "screenId": "F02-1-S-catalog",
+            "critical": true,
+            "required": true,
+            "covered": true,
+            "reachable": true
+          },
+          {
+            "id": "catalog:empty",
+            "screenId": "F02-1-S-catalog",
+            "critical": false,
+            "required": true,
+            "covered": true,
+            "reachable": false
+          },
+          {
+            "id": "product:default",
+            "screenId": "F02-1-S-product",
+            "critical": true,
+            "required": true,
+            "covered": true,
+            "reachable": true
+          },
+          {
+            "id": "product:unavailable",
+            "screenId": "F02-1-S-product",
+            "critical": false,
+            "required": true,
+            "covered": true,
+            "reachable": false
+          },
+          {
+            "id": "cart:populated",
+            "screenId": "F02-1-S-cart",
+            "critical": true,
+            "required": true,
+            "covered": true,
+            "reachable": true
+          },
+          {
+            "id": "cart:empty",
+            "screenId": "F02-1-S-cart",
+            "critical": true,
+            "required": true,
+            "covered": true,
+            "reachable": true
+          }
+        ]
+      },
+      "actions": {
+        "total": 3,
+        "covered": 3,
+        "criticalTotal": 3,
+        "criticalCovered": 3,
+        "entries": [
+          {
+            "id": "F02-1-A1",
+            "from": "catalog:default",
+            "to": "product:default",
+            "critical": true,
+            "covered": true,
+            "reachable": true
+          },
+          {
+            "id": "F02-1-A2",
+            "from": "product:default",
+            "to": "cart:populated",
+            "critical": true,
+            "covered": true,
+            "reachable": true
+          },
+          {
+            "id": "F02-1-A3",
+            "from": "cart:populated",
+            "to": "cart:empty",
+            "critical": true,
+            "covered": true,
+            "reachable": true
+          }
+        ]
+      },
+      "criticalCoveragePct": 100,
+      "totalCoveragePct": 100,
+      "unreachableStateIds": [
+        "catalog:empty",
+        "product:unavailable"
+      ],
+      "unreachableActionIds": [],
+      "issueCounts": {
+        "UNREACHABLE_STATE": 2
+      },
+      "issues": [
+        {
+          "code": "UNREACHABLE_STATE",
+          "severity": "warning",
+          "message": "State catalog:empty is not reachable from start state catalog:default.",
+          "entityId": "catalog:empty",
+          "path": "screens.F02-1-S-catalog.states.catalog:empty"
+        },
+        {
+          "code": "UNREACHABLE_STATE",
+          "severity": "warning",
+          "message": "State product:unavailable is not reachable from start state catalog:default.",
+          "entityId": "product:unavailable",
+          "path": "screens.F02-1-S-product.states.product:unavailable"
+        }
+      ],
+      "ok": true
+    },
+    {
+      "id": "F03-1",
+      "fixture": "docs/competitive/evidence/C6-01/fixtures/F03-1.brief.json",
+      "frozenIds": {
+        "hash": "fnv1a32:2c643faa",
+        "ok": true,
+        "routes": 2,
+        "states": 6,
+        "actions": 3,
+        "violations": 0
+      },
+      "states": {
+        "total": 6,
+        "covered": 6,
+        "criticalTotal": 4,
+        "criticalCovered": 4,
+        "requiredTotal": 6,
+        "requiredCovered": 6,
+        "entries": [
+          {
+            "id": "today:empty",
+            "screenId": "F03-1-S-today",
+            "critical": true,
+            "required": true,
+            "covered": true,
+            "reachable": true
+          },
+          {
+            "id": "today:default",
+            "screenId": "F03-1-S-today",
+            "critical": true,
+            "required": true,
+            "covered": true,
+            "reachable": true
+          },
+          {
+            "id": "today:offline",
+            "screenId": "F03-1-S-today",
+            "critical": false,
+            "required": true,
+            "covered": true,
+            "reachable": false
+          },
+          {
+            "id": "routine:form",
+            "screenId": "F03-1-S-routine",
+            "critical": true,
+            "required": true,
+            "covered": true,
+            "reachable": true
+          },
+          {
+            "id": "routine:validation",
+            "screenId": "F03-1-S-routine",
+            "critical": false,
+            "required": true,
+            "covered": true,
+            "reachable": false
+          },
+          {
+            "id": "routine:completed",
+            "screenId": "F03-1-S-routine",
+            "critical": true,
+            "required": true,
+            "covered": true,
+            "reachable": true
+          }
+        ]
+      },
+      "actions": {
+        "total": 3,
+        "covered": 3,
+        "criticalTotal": 3,
+        "criticalCovered": 3,
+        "entries": [
+          {
+            "id": "F03-1-A1",
+            "from": "today:empty",
+            "to": "routine:form",
+            "critical": true,
+            "covered": true,
+            "reachable": true
+          },
+          {
+            "id": "F03-1-A2",
+            "from": "routine:form",
+            "to": "today:default",
+            "critical": true,
+            "covered": true,
+            "reachable": true
+          },
+          {
+            "id": "F03-1-A3",
+            "from": "today:default",
+            "to": "routine:completed",
+            "critical": true,
+            "covered": true,
+            "reachable": true
+          }
+        ]
+      },
+      "criticalCoveragePct": 100,
+      "totalCoveragePct": 100,
+      "unreachableStateIds": [
+        "today:offline",
+        "routine:validation"
+      ],
+      "unreachableActionIds": [],
+      "issueCounts": {
+        "UNREACHABLE_STATE": 2
+      },
+      "issues": [
+        {
+          "code": "UNREACHABLE_STATE",
+          "severity": "warning",
+          "message": "State today:offline is not reachable from start state today:empty.",
+          "entityId": "today:offline",
+          "path": "screens.F03-1-S-today.states.today:offline"
+        },
+        {
+          "code": "UNREACHABLE_STATE",
+          "severity": "warning",
+          "message": "State routine:validation is not reachable from start state today:empty.",
+          "entityId": "routine:validation",
+          "path": "screens.F03-1-S-routine.states.routine:validation"
+        }
+      ],
+      "ok": true
+    },
+    {
+      "id": "F04-1",
+      "fixture": "docs/competitive/evidence/C6-01/fixtures/F04-1.brief.json",
+      "frozenIds": {
+        "hash": "fnv1a32:7cc9eb64",
+        "ok": true,
+        "routes": 3,
+        "states": 6,
+        "actions": 3,
+        "violations": 0
+      },
+      "states": {
+        "total": 6,
+        "covered": 6,
+        "criticalTotal": 4,
+        "criticalCovered": 4,
+        "requiredTotal": 6,
+        "requiredCovered": 6,
+        "entries": [
+          {
+            "id": "inventory:default",
+            "screenId": "F04-1-S-inventory",
+            "critical": true,
+            "required": true,
+            "covered": true,
+            "reachable": true
+          },
+          {
+            "id": "inventory:loading",
+            "screenId": "F04-1-S-inventory",
+            "critical": false,
+            "required": true,
+            "covered": true,
+            "reachable": false
+          },
+          {
+            "id": "inventory:empty",
+            "screenId": "F04-1-S-inventory",
+            "critical": false,
+            "required": true,
+            "covered": true,
+            "reachable": false
+          },
+          {
+            "id": "item:low-stock",
+            "screenId": "F04-1-S-item",
+            "critical": true,
+            "required": true,
+            "covered": true,
+            "reachable": true
+          },
+          {
+            "id": "incident:review",
+            "screenId": "F04-1-S-incident",
+            "critical": true,
+            "required": true,
+            "covered": true,
+            "reachable": true
+          },
+          {
+            "id": "incident:error",
+            "screenId": "F04-1-S-incident",
+            "critical": true,
+            "required": true,
+            "covered": true,
+            "reachable": true
+          }
+        ]
+      },
+      "actions": {
+        "total": 3,
+        "covered": 3,
+        "criticalTotal": 3,
+        "criticalCovered": 3,
+        "entries": [
+          {
+            "id": "F04-1-A1",
+            "from": "inventory:default",
+            "to": "item:low-stock",
+            "critical": true,
+            "covered": true,
+            "reachable": true
+          },
+          {
+            "id": "F04-1-A2",
+            "from": "item:low-stock",
+            "to": "incident:review",
+            "critical": true,
+            "covered": true,
+            "reachable": true
+          },
+          {
+            "id": "F04-1-A3",
+            "from": "incident:review",
+            "to": "incident:error",
+            "critical": true,
+            "covered": true,
+            "reachable": true
+          }
+        ]
+      },
+      "criticalCoveragePct": 100,
+      "totalCoveragePct": 100,
+      "unreachableStateIds": [
+        "inventory:loading",
+        "inventory:empty"
+      ],
+      "unreachableActionIds": [],
+      "issueCounts": {
+        "UNREACHABLE_STATE": 2
+      },
+      "issues": [
+        {
+          "code": "UNREACHABLE_STATE",
+          "severity": "warning",
+          "message": "State inventory:loading is not reachable from start state inventory:default.",
+          "entityId": "inventory:loading",
+          "path": "screens.F04-1-S-inventory.states.inventory:loading"
+        },
+        {
+          "code": "UNREACHABLE_STATE",
+          "severity": "warning",
+          "message": "State inventory:empty is not reachable from start state inventory:default.",
+          "entityId": "inventory:empty",
+          "path": "screens.F04-1-S-inventory.states.inventory:empty"
+        }
+      ],
+      "ok": true
+    },
+    {
+      "id": "F05-1",
+      "fixture": "docs/competitive/evidence/C6-01/fixtures/F05-1.brief.json",
+      "frozenIds": {
+        "hash": "fnv1a32:93cd8cdc",
+        "ok": true,
+        "routes": 4,
+        "states": 6,
+        "actions": 3,
+        "violations": 0
+      },
+      "states": {
+        "total": 6,
+        "covered": 6,
+        "criticalTotal": 4,
+        "criticalCovered": 4,
+        "requiredTotal": 6,
+        "requiredCovered": 6,
+        "entries": [
+          {
+            "id": "courses:default",
+            "screenId": "F05-1-S-courses",
+            "critical": true,
+            "required": true,
+            "covered": true,
+            "reachable": true
+          },
+          {
+            "id": "courses:empty",
+            "screenId": "F05-1-S-courses",
+            "critical": false,
+            "required": true,
+            "covered": true,
+            "reachable": false
+          },
+          {
+            "id": "lesson:default",
+            "screenId": "F05-1-S-lesson",
+            "critical": true,
+            "required": true,
+            "covered": true,
+            "reachable": true
+          },
+          {
+            "id": "lesson:loading",
+            "screenId": "F05-1-S-lesson",
+            "critical": false,
+            "required": true,
+            "covered": true,
+            "reachable": false
+          },
+          {
+            "id": "quiz:feedback",
+            "screenId": "F05-1-S-quiz",
+            "critical": true,
+            "required": true,
+            "covered": true,
+            "reachable": true
+          },
+          {
+            "id": "progress:default",
+            "screenId": "F05-1-S-progress",
+            "critical": true,
+            "required": true,
+            "covered": true,
+            "reachable": true
+          }
+        ]
+      },
+      "actions": {
+        "total": 3,
+        "covered": 3,
+        "criticalTotal": 3,
+        "criticalCovered": 3,
+        "entries": [
+          {
+            "id": "F05-1-A1",
+            "from": "courses:default",
+            "to": "lesson:default",
+            "critical": true,
+            "covered": true,
+            "reachable": true
+          },
+          {
+            "id": "F05-1-A2",
+            "from": "lesson:default",
+            "to": "quiz:feedback",
+            "critical": true,
+            "covered": true,
+            "reachable": true
+          },
+          {
+            "id": "F05-1-A3",
+            "from": "quiz:feedback",
+            "to": "progress:default",
+            "critical": true,
+            "covered": true,
+            "reachable": true
+          }
+        ]
+      },
+      "criticalCoveragePct": 100,
+      "totalCoveragePct": 100,
+      "unreachableStateIds": [
+        "courses:empty",
+        "lesson:loading"
+      ],
+      "unreachableActionIds": [],
+      "issueCounts": {
+        "UNREACHABLE_STATE": 2
+      },
+      "issues": [
+        {
+          "code": "UNREACHABLE_STATE",
+          "severity": "warning",
+          "message": "State courses:empty is not reachable from start state courses:default.",
+          "entityId": "courses:empty",
+          "path": "screens.F05-1-S-courses.states.courses:empty"
+        },
+        {
+          "code": "UNREACHABLE_STATE",
+          "severity": "warning",
+          "message": "State lesson:loading is not reachable from start state courses:default.",
+          "entityId": "lesson:loading",
+          "path": "screens.F05-1-S-lesson.states.lesson:loading"
+        }
+      ],
+      "ok": true
+    },
+    {
+      "id": "F06-1",
+      "fixture": "docs/competitive/evidence/C6-01/fixtures/F06-1.brief.json",
+      "frozenIds": {
+        "hash": "fnv1a32:3b7be9e9",
+        "ok": true,
+        "routes": 4,
+        "states": 6,
+        "actions": 3,
+        "violations": 0
+      },
+      "states": {
+        "total": 6,
+        "covered": 6,
+        "criticalTotal": 4,
+        "criticalCovered": 4,
+        "requiredTotal": 6,
+        "requiredCovered": 6,
+        "entries": [
+          {
+            "id": "home:default",
+            "screenId": "F06-1-S-home",
+            "critical": true,
+            "required": true,
+            "covered": true,
+            "reachable": true
+          },
+          {
+            "id": "services:default",
+            "screenId": "F06-1-S-services",
+            "critical": true,
+            "required": true,
+            "covered": true,
+            "reachable": true
+          },
+          {
+            "id": "contact:default",
+            "screenId": "F06-1-S-contact",
+            "critical": true,
+            "required": true,
+            "covered": true,
+            "reachable": true
+          },
+          {
+            "id": "contact:validation",
+            "screenId": "F06-1-S-contact",
+            "critical": false,
+            "required": true,
+            "covered": true,
+            "reachable": false
+          },
+          {
+            "id": "contact:simulated",
+            "screenId": "F06-1-S-contact",
+            "critical": true,
+            "required": true,
+            "covered": true,
+            "reachable": true
+          },
+          {
+            "id": "page:not-found",
+            "screenId": "F06-1-S-page",
+            "critical": false,
+            "required": true,
+            "covered": true,
+            "reachable": false
+          }
+        ]
+      },
+      "actions": {
+        "total": 3,
+        "covered": 3,
+        "criticalTotal": 3,
+        "criticalCovered": 3,
+        "entries": [
+          {
+            "id": "F06-1-A1",
+            "from": "home:default",
+            "to": "services:default",
+            "critical": true,
+            "covered": true,
+            "reachable": true
+          },
+          {
+            "id": "F06-1-A2",
+            "from": "services:default",
+            "to": "contact:default",
+            "critical": true,
+            "covered": true,
+            "reachable": true
+          },
+          {
+            "id": "F06-1-A3",
+            "from": "contact:default",
+            "to": "contact:simulated",
+            "critical": true,
+            "covered": true,
+            "reachable": true
+          }
+        ]
+      },
+      "criticalCoveragePct": 100,
+      "totalCoveragePct": 100,
+      "unreachableStateIds": [
+        "contact:validation",
+        "page:not-found"
+      ],
+      "unreachableActionIds": [],
+      "issueCounts": {
+        "UNREACHABLE_STATE": 2
+      },
+      "issues": [
+        {
+          "code": "UNREACHABLE_STATE",
+          "severity": "warning",
+          "message": "State contact:validation is not reachable from start state home:default.",
+          "entityId": "contact:validation",
+          "path": "screens.F06-1-S-contact.states.contact:validation"
+        },
+        {
+          "code": "UNREACHABLE_STATE",
+          "severity": "warning",
+          "message": "State page:not-found is not reachable from start state home:default.",
+          "entityId": "page:not-found",
+          "path": "screens.F06-1-S-page.states.page:not-found"
+        }
+      ],
+      "ok": true
+    }
+  ]
+}

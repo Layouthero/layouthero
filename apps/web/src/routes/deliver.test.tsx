@@ -1,0 +1,278 @@
+import * as React from "react";
+import { describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  DocumentStore,
+  FORMAT_VERSION,
+  createOwnerActor,
+  parseId,
+  type Document,
+  type Node,
+} from "@layouthero/core";
+import { LocalProjectContext, type LocalProject } from "../components/LocalProjectContext";
+import { Deliver } from "./Deliver";
+
+function makeNode(overrides: Partial<Node> & Pick<Node, "id" | "kind" | "name" | "geometry">): Node {
+  return {
+    parent_id: overrides.parent_id ?? null,
+    children: overrides.children ?? [],
+    visible: overrides.visible ?? true,
+    locked: overrides.locked ?? false,
+    layout: overrides.layout ?? { kind: "none" },
+    size_mode: overrides.size_mode ?? ["fixed", "fixed"],
+    min: overrides.min ?? [0, 0],
+    max: overrides.max ?? [10000, 10000],
+    paint: overrides.paint ?? { kind: "none" },
+    asset_ref: overrides.asset_ref ?? null,
+    component_ref: overrides.component_ref ?? null,
+    overrides: overrides.overrides ?? {},
+    semantic_role: overrides.semantic_role ?? null,
+    ...(overrides.text !== undefined ? { text: overrides.text } : {}),
+    ...(overrides.token_bindings !== undefined ? { token_bindings: overrides.token_bindings } : {}),
+    ...overrides,
+  };
+}
+
+function makeDeliverDocument(): Document {
+  const iso = "2026-12-19T12:00:00.000Z";
+  const frame = makeNode({
+    id: parseId("frame-1"),
+    kind: "frame",
+    name: "Frame 1",
+    geometry: { x: 0, y: 0, width: 320, height: 200, rotation: 0 },
+    children: [parseId("text-1")],
+  });
+  const text = makeNode({
+    id: parseId("text-1"),
+    kind: "text",
+    name: "Heading",
+    parent_id: parseId("frame-1"),
+    geometry: { x: 16, y: 16, width: 240, height: 40, rotation: 0 },
+    text: { characters: "Deliver heading", font_size: 20, font_id: "inter-regular-4.0" },
+  });
+  return {
+    manifest: {
+      format_version: FORMAT_VERSION,
+      document_id: parseId("doc-deliver-test"),
+      project_id: parseId("proj-deliver-test"),
+      title: "Deliver Test",
+      created_at: iso,
+      updated_at: iso,
+      pages: [
+        {
+          id: parseId("page-1"),
+          name: "Page 1",
+          nodes: [frame, text],
+          ordered_root_ids: [parseId("frame-1")],
+        },
+      ],
+      active_branch: null,
+      revision: 1,
+    },
+    tokens: [],
+    components: [],
+  };
+}
+
+function makeProject(
+  document: Document,
+  listAssets: () => Promise<{ ok: true; value: { assets: never[]; rejected: [] } } | { ok: false; error: { code: string; message: string } }>,
+): LocalProject {
+  const commands = new DocumentStore({
+    document: structuredClone(document),
+    defaultActor: createOwnerActor("owner-1"),
+  });
+  const session = {
+    getNamedPoints: () => [],
+    markDirty: () => undefined,
+    save: async () => ({ ok: true }),
+    listAssets,
+  } as unknown as LocalProject["session"];
+  return {
+    opened: { projectId: "proj-deliver-test" } as LocalProject["opened"],
+    commands,
+    session,
+  };
+}
+
+function renderDeliver(project: LocalProject) {
+  return render(
+    <LocalProjectContext.Provider value={project}>
+      <Deliver />
+    </LocalProjectContext.Provider>,
+  );
+}
+
+const okAssets = async () => ({ ok: true as const, value: { assets: [] as never[], rejected: [] as [] } });
+
+describe("Deliver export wiring (M4-02 / M4-03 / M4-06)", () => {
+  it("generates HTML/CSS/TSX, handoff JSON and .lhproj files and downloads them locally", async () => {
+    const originalCreate = Object.getOwnPropertyDescriptor(URL, "createObjectURL");
+    const originalRevoke = Object.getOwnPropertyDescriptor(URL, "revokeObjectURL");
+    const blobs: Blob[] = [];
+    const revoked: string[] = [];
+    Object.defineProperty(URL, "createObjectURL", {
+      configurable: true,
+      value: (blob: Blob) => {
+        blobs.push(blob);
+        return `blob:deliver-${blobs.length}`;
+      },
+    });
+    Object.defineProperty(URL, "revokeObjectURL", {
+      configurable: true,
+      value: (url: string) => {
+        revoked.push(url);
+      },
+    });
+    const clicks: HTMLAnchorElement[] = [];
+    const clickSpy = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(function () {
+        clicks.push(this as HTMLAnchorElement);
+      });
+
+    const project = makeProject(makeDeliverDocument(), okAssets);
+    const view = renderDeliver(project);
+    try {
+      await screen.findByTestId("export-files");
+      expect(screen.getByTestId("deliver-status").textContent).toBe(
+        "Eksport gotowy: wersja 1 · plików: 9",
+      );
+      const inspect = screen.getByTestId("deliver-inspect").textContent ?? "";
+      expect(inspect).toContain("Deliver Test");
+      expect(inspect).toContain("Wersja1");
+      expect(inspect).toContain("Gotowe");
+      expect(inspect).toContain("Zasoby0");
+
+      const paths = Array.from(
+        screen.getByTestId("export-files").querySelectorAll<HTMLElement>("[data-path]"),
+      ).map((node) => node.dataset.path);
+      // What people take away comes first, the single files after it.
+      expect(paths).toEqual([
+        "Deliver-Test-web-bundle.zip",
+        "Deliver-Test-react-project.zip",
+        "Deliver-Test-tailwind.zip",
+        "Deliver-Test-handoff-rev1.json",
+        "Deliver-Test.lhproj",
+        "Deliver-Test.html",
+        "Deliver-Test.css",
+        "Document-doc-deliver-test.tsx",
+        "manifest.json",
+      ]);
+      expect(screen.getByTestId("export-file-lhproj")).toBeInTheDocument();
+      // The text layer names Inter, and the exported files do not contain the font: exactly that is said.
+      const findings = screen.getAllByTestId("deliver-diagnostic");
+      expect(findings.map((item) => item.dataset.rule)).toEqual(["FONT_NOT_EMBEDDED"]);
+      expect(findings[0]!.dataset.severity).toBe("info");
+
+      fireEvent.click(
+        screen.getByRole("button", { name: "Pobierz Deliver-Test.html" }),
+      );
+      expect(clicks).toHaveLength(1);
+      expect(clicks[0]!.download).toBe("Deliver-Test.html");
+      expect(clicks[0]!.href).toBe("blob:deliver-1");
+      expect(blobs[0]).toBeInstanceOf(Blob);
+      expect(blobs[0]!.type).toBe("text/html;charset=utf-8");
+      expect(blobs[0]!.size).toBeGreaterThan(0);
+
+      fireEvent.click(screen.getByRole("button", { name: "Pobierz Deliver-Test.lhproj" }));
+      await waitFor(() => expect(clicks).toHaveLength(2));
+      expect(clicks[1]!.download).toBe("Deliver-Test.lhproj");
+      expect(blobs[1]).toBeInstanceOf(Blob);
+      expect(blobs[1]!.type).toBe("application/octet-stream");
+      expect(blobs[1]!.size).toBeGreaterThan(0);
+      // Taken back at once, a download that has not begun yet would be lost (support/saveFile.test).
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(revoked).toEqual([]);
+
+      // Download failure is reported without dropping the generated file list.
+      Object.defineProperty(URL, "createObjectURL", {
+        configurable: true,
+        value: () => {
+          throw new Error("blob URL blocked");
+        },
+      });
+      fireEvent.click(
+        screen.getByRole("button", { name: "Pobierz Deliver-Test.css" }),
+      );
+      await waitFor(() =>
+        expect(screen.getByTestId("deliver-download-error").textContent).toContain(
+          "Nie udało się pobrać pliku Deliver-Test.css: blob URL blocked",
+        ),
+      );
+      expect(screen.getByTestId("export-files")).toBeInTheDocument();
+    } finally {
+      clickSpy.mockRestore();
+      if (originalCreate) Object.defineProperty(URL, "createObjectURL", originalCreate);
+      else Reflect.deleteProperty(URL, "createObjectURL");
+      if (originalRevoke) Object.defineProperty(URL, "revokeObjectURL", originalRevoke);
+      else Reflect.deleteProperty(URL, "revokeObjectURL");
+      view.unmount();
+    }
+  });
+
+  it("shows loading then reports an initial asset error with no files, and recovers on retry", async () => {
+    let resolveAssets: ((value: unknown) => void) | undefined;
+    const listAssets = vi
+      .fn<() => Promise<unknown>>()
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveAssets = resolve;
+          }),
+      )
+      .mockResolvedValue({ ok: true, value: { assets: [], rejected: [] } });
+    const project = makeProject(makeDeliverDocument(), listAssets as never);
+    renderDeliver(project);
+
+    expect(screen.getByTestId("deliver-loading")).toBeInTheDocument();
+    expect(screen.getByTestId("export-empty").textContent).toContain("Generowanie plików eksportu");
+    resolveAssets!({
+      ok: false,
+      error: { code: "VALIDATION", message: "asset store unavailable" },
+    });
+    await waitFor(() => expect(screen.getByTestId("deliver-error")).toBeInTheDocument());
+    // The storage code is shown in Polish; the developer text is only inside the closed technical disclosure.
+    expect(screen.getByTestId("deliver-error").textContent).toContain(
+      "Nie udało się odczytać zasobów projektu: Nieprawidłowe dane projektu.",
+    );
+    expect(screen.getByTestId("deliver-error").querySelector("details")!.textContent).toContain("asset store unavailable");
+    expect(screen.queryByTestId("export-files")).not.toBeInTheDocument();
+    expect(screen.getByTestId("export-empty").textContent).toBe("Brak plików do pobrania.");
+
+    fireEvent.click(screen.getByRole("button", { name: "Generuj eksport" }));
+    await screen.findByTestId("export-files");
+    expect(screen.queryByTestId("deliver-error")).not.toBeInTheDocument();
+    expect(screen.getByTestId("deliver-status").textContent).toContain(
+      "Eksport gotowy: wersja 1 · plików: 9",
+    );
+  });
+
+  it("keeps the last good bundle when regeneration fails", async () => {
+    const listAssets = vi
+      .fn<() => Promise<unknown>>()
+      .mockResolvedValue({ ok: true, value: { assets: [], rejected: [] } });
+    const project = makeProject(makeDeliverDocument(), listAssets as never);
+    renderDeliver(project);
+
+    await screen.findByTestId("export-files");
+    const pathsBefore = Array.from(
+      screen.getByTestId("export-files").querySelectorAll<HTMLElement>("[data-path]"),
+    ).map((node) => node.dataset.path);
+
+    listAssets.mockResolvedValue({ ok: false, error: { code: "VALIDATION", message: "asset store unavailable" } });
+    fireEvent.click(screen.getByRole("button", { name: "Odśwież pliki" }));
+    await waitFor(() => expect(screen.getByTestId("deliver-error")).toBeInTheDocument());
+    expect(screen.getByTestId("deliver-error").textContent).toContain("asset store unavailable");
+    expect(screen.getByTestId("deliver-error").textContent).toContain(
+      "Poprzedni poprawny zestaw plików pozostał dostępny.",
+    );
+    const pathsAfter = Array.from(
+      screen.getByTestId("export-files").querySelectorAll<HTMLElement>("[data-path]"),
+    ).map((node) => node.dataset.path);
+    expect(pathsAfter).toEqual(pathsBefore);
+    expect(screen.getByTestId("deliver-status").textContent).toContain(
+      "Eksport gotowy: wersja 1 · plików: 9",
+    );
+  });
+});

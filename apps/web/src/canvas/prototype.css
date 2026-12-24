@@ -1,0 +1,144 @@
+/* Prototype links: inspector section and the canvas overlay. Forma tokens only (light and dark). */
+.lh-inspector-prototype {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 0;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--line);
+}
+
+.lh-inspector-prototype > summary {
+  cursor: pointer;
+  border-top: 0;
+  padding-top: 0;
+  margin: 0;
+}
+
+.lh-inspector-prototype > summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.lh-inspector-subheading {
+  margin: var(--space-2) 0 0;
+  font-size: var(--type-label-size);
+  font-weight: 650;
+  color: var(--muted);
+}
+
+.lh-prototype-links {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lh-prototype-links li {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.lh-prototype-link-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px;
+}
+
+/* The row is the way into the link: the pencil says so before it is pressed. */
+.lh-prototype-link-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-width: 0;
+  min-height: 30px;
+  padding: 5px 9px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.lh-prototype-link-label > svg { flex: none; color: var(--muted); }
+.lh-prototype-link-label:hover:not(:disabled) { background: var(--hover); }
+.lh-prototype-link-label[aria-expanded="true"] { border-color: var(--accent); }
+.lh-prototype-link-label:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.lh-prototype-link-label:disabled { cursor: default; color: var(--muted); }
+@media (pointer: coarse) { .lh-prototype-link-label { min-height: var(--touch-target); } }
+
+.lh-prototype-add {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.lh-prototype-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.lh-prototype-check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text);
+}
+
+@media (pointer: coarse) {
+  .lh-prototype-check {
+    min-height: var(--touch-target);
+  }
+}
+
+.lh-prototype-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.lh-prototype-hotspot {
+  fill: color-mix(in srgb, var(--accent) 12%, transparent);
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 3;
+}
+
+.lh-prototype-hotspot--selected {
+  stroke-width: 2.5;
+  stroke-dasharray: none;
+}
+
+.lh-prototype-hotspot--dangling {
+  stroke: var(--danger);
+  fill: color-mix(in srgb, var(--danger) 10%, transparent);
+}
+
+.lh-prototype-arrow {
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  fill: none;
+}
+
+.lh-prototype-arrow-head {
+  fill: var(--accent);
+}
+
+.lh-prototype-open {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+}

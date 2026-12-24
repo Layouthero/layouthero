@@ -1,0 +1,69 @@
+:root {
+  --color-primary: #1d4ed8;
+  --color-accent: #16a34a;
+  --color-surface: #ffffff;
+  --color-page: #f4f6fb;
+  --color-text: #0f172a;
+  --space-sm: 8px;
+  --space-md: 16px;
+  --radius-card: 12px;
+}
+
+body {
+  margin: 0;
+  background: #f4f6fb;
+  color: #0f172a;
+  font-family: Arial, sans-serif;
+  font-size: 16px;
+}
+
+.header {
+  position: absolute;
+  left: 0px;
+  top: 0px;
+  width: 640px;
+  height: 96px;
+  background: #1d4ed8;
+}
+
+.hero {
+  position: absolute;
+  left: 40px;
+  top: 128px;
+  width: 560px;
+  height: 160px;
+  background: #ffffff;
+}
+
+.card {
+  position: absolute;
+  left: 40px;
+  top: 312px;
+  width: 260px;
+  height: 120px;
+  background: #e2e8f0;
+}
+
+.cta {
+  position: absolute;
+  left: 340px;
+  top: 336px;
+  width: 180px;
+  height: 56px;
+  background: #16a34a;
+}
+
+.footer {
+  position: absolute;
+  left: 0px;
+  top: 448px;
+  width: 640px;
+  height: 32px;
+  background: #0f172a;
+}
+
+@media (max-width: 480px) {
+  .hero {
+    width: 320px;
+  }
+}

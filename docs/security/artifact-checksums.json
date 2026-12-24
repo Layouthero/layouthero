@@ -1,0 +1,22 @@
+{
+  "schema": "layouthero-artifact-checksums/2",
+  "sourceFingerprint": "83cbba2b5d702b2a843e0990c6bb807eed6855601bc30b20878fbe616faf7f87",
+  "artifacts": [
+    {
+      "path": "apps/web/dist/assets/index-CAFnwA-q.css",
+      "sha256": "1c27f89eb44ed8415687b2c9d0f5d7e94fc23f41914285893a6d59901936e87a"
+    },
+    {
+      "path": "apps/web/dist/assets/index-JhZtoqBK.js",
+      "sha256": "b4244e9ac3d85b61babbc4661a8b0ce99454eaf204a8bc7dc31c643351000a90"
+    },
+    {
+      "path": "apps/web/dist/index.html",
+      "sha256": "dc97a5827f5c83c2ce40eaf728e1da741154f8dd6b200148ad09959ee9ee18f5"
+    },
+    {
+      "path": "apps/web/dist/sw.js",
+      "sha256": "cc96c60f7915cc67f67cfdfa96619d10e85b55b58d13f1de35f4ddb4e60c57f6"
+    }
+  ]
+}

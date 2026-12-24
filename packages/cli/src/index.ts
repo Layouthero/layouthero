@@ -1,0 +1,822 @@
+// @layouthero/cli — M4-05 Local developer CLI.
+// Commands: init, inspect, audit, export, mcp serve.
+// Documented exit codes: 0 = success, 1 = fatal error, 2 = quality/export findings.
+import { createHash, randomBytes } from "node:crypto";
+import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
+import { realpathSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { createInterface } from "node:readline";
+import { BUNDLED_FACES, DocumentStore, createOwnerActor, fileNamePart, packArchive, type Document } from "@layouthero/core";
+import type { ApprovalChannel } from "./approvals";
+import { writeInside } from "./args";
+import { readDesign, readValidDesign } from "./designFile";
+import { DocumentFile } from "./documentFile";
+
+const EXIT_SUCCESS = 0;
+const EXIT_FATAL = 1;
+const EXIT_FINDINGS = 2;
+
+function printUsage(): void {
+  console.log(
+    "Usage: layouthero <command> [args]\n\n" +
+    "Commands:\n" +
+    "  init <dir>              Write a blank project as <dir>/<name>.lhproj; never replaces a file\n" +
+    "  inspect <file>          Show document metadata of a .lhproj or .json\n" +
+    "  audit <file> [--engine <wasm>]  Run the Review rules on a .json or .lhproj\n" +
+    "  export <file> --target html|react|tailwind [--out <dir>] [--engine <wasm>]\n" +
+    "                          Export to HTML/CSS, React TSX or Tailwind CSS, with the images of a .lhproj and the fonts\n" +
+    "  bundle <file> --out <dir> [--requirements <json>] [--screenshot <frame>=<png>]\n" +
+    "                          Build verified delivery bundle (tokens/manifest/screenshots/issues/source)\n" +
+    "  code check <file> --repo <dir> --mapping <json> [--base <branch>] [--page <page>] [--app <address>] [--pin]\n" +
+    "                          Compare the components of a design with those of a local Git repository\n" +
+    "  code propose <file> --repo <dir> --mapping <json> --into <path.tsx> --branch <new> --out <change.json>\n" +
+    "               [--include <folder>=<path in the repository>]... [--component <name>] [--message <text>]\n" +
+    "                          Write a page that uses the repository's own components as a change file;\n" +
+    "                          --include adds the text files of a folder, for example an export\n" +
+    "  code apply <change.json> --repo <dir> [--only <path>]...\n" +
+    "                          Show the exact diff, ask, then write it as a new local branch\n" +
+    "  code import <page.html> --out <new folder> [--root <folder>] [--width <px>]\n" +
+    "                          Turn a local page into a project with editable layers; no script runs\n" +
+    "  code compare <design> (--dir <folder> | --url <address> --allow <origin>) --out <new folder>\n" +
+    "               [--widths 390,768,1440] [--revision <n>] [--map <source-map.json>]\n" +
+    "                          Compare a design with its implementation: element, component, width, difference\n" +
+    "  check <design> --baseline <dir> --out <new folder> [--previous <dir>]\n" +
+    "                          Draw every screen and list what differs from the approved pictures (for CI)\n" +
+    "  check approve <design> --baseline <dir>\n" +
+    "                          Show the differences, ask, then make the current pictures the approved ones\n" +
+    "  mcp serve --file <file> Start MCP server (stdio JSON-RPC 2.0) on a .lhproj or .json\n" +
+    "  mcp serve --file <file> --http [--port <n>] [--minutes <n>]\n" +
+    "                          The same over HTTP for a program on this computer; shows an access token once\n" +
+    "  mcp remote list|revoke [<id>] --file <file>  End an access given with --http\n" +
+    "  mcp approvals list|show|approve|reject|revoke [<proposal>] --file <file>\n" +
+    "                          Decide what an agent connected to mcp serve may apply\n" +
+    "  mcp connect --command <exe> [--arg <a>]...  Start a stdio MCP server, list its tools\n\n" +
+    "Exit codes:\n" +
+    "  0  success\n" +
+    "  1  fatal error (file not found, parse error)\n" +
+    "  2  quality/export findings (partial or blocked)\n"
+  );
+}
+
+/**
+ * The engine. `--engine` or LAYOUTHERO_ENGINE_WASM names lh_adapter.wasm (an unreadable one is an error);
+ * without either the built artifact of this checkout is used, and null means there is none.
+ */
+async function engineBytes(explicit: string | undefined): Promise<Uint8Array | null> {
+  const named = explicit ?? process.env.LAYOUTHERO_ENGINE_WASM;
+  const here = dirname(fileURLToPath(import.meta.url));
+  const file = named ?? join(here, "../../../target/wasm32-unknown-unknown/release/lh_adapter.wasm");
+  try {
+    return new Uint8Array(await readFile(file));
+  } catch (err) {
+    if (named) throw err;
+    return null;
+  }
+}
+
+async function openEngine(explicit: string | undefined) {
+  const bytes = await engineBytes(explicit);
+  if (!bytes) return null;
+  const { openRustRenderer } = await import("@layouthero/renderer");
+  return openRustRenderer(bytes);
+}
+
+/** The font files of the engine by the id of their face; null without an engine, or with one that cannot give them. */
+const engineFonts = (explicit: string | undefined) => async (ids: readonly string[]): Promise<Map<string, Uint8Array> | null> => {
+  const bytes = await engineBytes(explicit);
+  if (!bytes) return null;
+  const { instantiateRustWasmHost } = await import("@layouthero/renderer");
+  const host = await instantiateRustWasmHost(bytes);
+  try {
+    const files = new Map<string, Uint8Array>();
+    for (const id of ids) {
+      const file = host.fontBytes?.(BUNDLED_FACES.findIndex((face) => face.id === id));
+      if (file) files.set(id, file);
+    }
+    return files;
+  } catch {
+    // An engine older than its font files. The report then says that the page only names its fonts.
+    return null;
+  } finally {
+    host.dispose();
+  }
+};
+
+/** The engine's layout of the document, as the Review view computes it. Without an engine the layout rules say so on stderr. */
+async function engineLayout(document: any, explicit: string | undefined) {
+  const renderer = await openEngine(explicit);
+  if (!renderer) {
+    console.error("Warning: engine not found; layout rules use authored geometry. Set LAYOUTHERO_ENGINE_WASM=<lh_adapter.wasm>, or pass --engine to audit.");
+    return undefined;
+  }
+  try {
+    const { projectLayoutBoxes } = await import("@layouthero/quality");
+    return projectLayoutBoxes(renderer, document);
+  } finally {
+    renderer.dispose();
+  }
+}
+
+function flag(args: string[], name: string): string | undefined {
+  const index = args.indexOf(name);
+  return index >= 0 ? args[index + 1] : undefined;
+}
+
+function printJson(value: unknown): void {
+  console.log(JSON.stringify(value, null, 2));
+}
+
+async function cmdInit(args: string[]): Promise<number> {
+  const dir = args[0];
+  if (!dir || dir.startsWith("--")) {
+    console.error("Error: init requires <dir>");
+    printUsage();
+    return EXIT_FATAL;
+  }
+  try {
+    const file = await (await import("./init")).initProject(dir);
+    console.log(`Created ${file}`);
+    console.log("Open it in LayoutHero with \"Import .lhproj\", or give it to an agent: layouthero mcp serve --file <file>");
+    return EXIT_SUCCESS;
+  } catch (err: any) {
+    console.error(`Error: ${err.message}`);
+    return EXIT_FATAL;
+  }
+}
+
+async function cmdInspect(args: string[]): Promise<number> {
+  const file = args[0];
+  if (!file) {
+    console.error("Error: inspect requires <file>");
+    printUsage();
+    return EXIT_FATAL;
+  }
+  try {
+    const doc = (await readDesign(file)).document as any;
+    printJson({
+      documentId: doc.manifest?.document_id,
+      revision: doc.manifest?.revision,
+      title: doc.manifest?.title,
+      pageCount: doc.manifest?.pages?.length ?? 0,
+      tokenCount: doc.tokens?.length ?? 0,
+      componentCount: doc.components?.length ?? 0,
+    });
+    return EXIT_SUCCESS;
+  } catch (err: any) {
+    console.error(`Error: ${err.message}`);
+    return EXIT_FATAL;
+  }
+}
+
+async function cmdAudit(args: string[]): Promise<number> {
+  const file = args[0];
+  if (!file) {
+    console.error("Error: audit requires <file>");
+    printUsage();
+    return EXIT_FATAL;
+  }
+  try {
+    const { document: doc, assetHashes } = await readValidDesign(file);
+    const { generateHandoffReport, serializeHandoffDeterministic } = await import("@layouthero/handoff");
+    const layoutProjections = await engineLayout(doc, flag(args, "--engine"));
+    const report = generateHandoffReport(doc, {
+      qualityOptions: { assetHashes, layoutProjections },
+      includeQuality: true,
+      includeExport: false,
+      includeUnresolved: true,
+      failOnErrors: true,
+    });
+    // Same document -> same bytes: no generatedAt in the printed report.
+    console.log(serializeHandoffDeterministic(report));
+    return report.status === "blocked" || report.status === "partial"
+      ? EXIT_FINDINGS
+      : EXIT_SUCCESS;
+  } catch (err: any) {
+    console.error(`Error: ${err.message}`);
+    return EXIT_FATAL;
+  }
+}
+
+async function cmdExport(args: string[]): Promise<number> {
+  const file = args[0];
+  const targetIndex = args.indexOf("--target");
+  const target = targetIndex >= 0 ? args[targetIndex + 1] : "html";
+  if (!file) {
+    console.error("Error: export requires <file>");
+    printUsage();
+    return EXIT_FATAL;
+  }
+  try {
+    const { document, assets } = await readValidDesign(file);
+    const { exportHtml, exportReact, exportTailwind } = await import("@layouthero/export");
+    if (!["html", "react", "tailwind"].includes(target ?? "")) throw new Error(`unknown export target "${target}"; use html, react or tailwind`);
+    const page = await (await import("./pageFiles")).pageFiles(document, assets, engineFonts(flag(args, "--engine")));
+    const doc = page.document;
+    // The same options as the Deliver view's bundle.
+    const base = { width: 1440, includeTokens: true, includeComponents: true, prettyPrint: true, ...page.options };
+    const result =
+      target === "react"
+        ? exportReact(doc, { ...base, format: "react" })
+        : target === "tailwind"
+        ? exportTailwind(doc, base)
+        : exportHtml(doc, { ...base, format: "html" });
+    const files = page.with(result.files);
+    const out = flag(args, "--out");
+    if (out) writeInside(out, files);
+    printJson({
+      format: result.format,
+      revision: result.revision,
+      documentId: result.documentId,
+      supported: result.supported,
+      diagnostics: page.findings(result.diagnostics),
+      fileCount: files.length,
+    });
+    return result.supported ? EXIT_SUCCESS : EXIT_FINDINGS;
+  } catch (err: any) {
+    console.error(`Error: ${err.message}`);
+    return EXIT_FATAL;
+  }
+}
+
+function collectDescendants(doc: any, page: any, frameId: string): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  const walk = (id: string): void => {
+    if (seen.has(id)) return;
+    seen.add(id);
+    out.push(id);
+    const node = page.nodes.find((n: any) => n.id.value === id);
+    if (!node) return;
+    for (const child of node.children ?? []) walk(child.value);
+  };
+  walk(frameId);
+  const node = page.nodes.find((n: any) => n.id.value === frameId);
+  if (!node) out.length = 0;
+  void doc;
+  return out;
+}
+
+async function cmdBundle(args: string[]): Promise<number> {
+  const file = args[0];
+  const outIndex = args.indexOf("--out");
+  const finalDir = outIndex >= 0 ? args[outIndex + 1] : undefined;
+  const reqIndex = args.indexOf("--requirements");
+  const reqFile = reqIndex >= 0 ? args[reqIndex + 1] : undefined;
+  const screenshotArgs: Array<{ frameId: string; path: string }> = [];
+  for (let i = 0; i < args.length; i += 1) {
+    if (args[i] === "--screenshot" && args[i + 1]) {
+      const value = args[i + 1]!;
+      const eq = value.indexOf("=");
+      if (eq > 0) screenshotArgs.push({ frameId: value.slice(0, eq), path: value.slice(eq + 1) });
+    }
+  }
+  if (!file || !finalDir) {
+    console.error("Error: bundle requires <file> --out <dir>");
+    printUsage();
+    return EXIT_FATAL;
+  }
+  // D47: build everything in a sibling staging dir, then swap it in. A failure at
+  // any point leaves the previous bundle (and its manifest.json) untouched.
+  const target = resolve(finalDir);
+  const outDir = `${target}.lh-tmp-${process.pid}-${Date.now()}`;
+  try {
+    await assertReplaceable(target);
+    const { document, archive: source } = await readDesign(file);
+    const doc = document as any;
+    const { auditDocument } = await import("@layouthero/quality");
+    const { exportHtml, exportReact } = await import("@layouthero/export");
+    // The inputs of `audit` on the same file, so both report the same quality findings.
+    const quality = auditDocument(doc, { layoutProjections: await engineLayout(doc, undefined), ...(source ? { assetHashes: Object.keys(source.assets) } : {}) });
+    const page = await (await import("./pageFiles")).pageFiles(doc, source?.assets, engineFonts(undefined));
+    const html = exportHtml(page.document, { format: "html", width: 1440, ...page.options });
+    const react = exportReact(page.document, { format: "react", width: 1440, ...page.options });
+    const pages = page.with([...html.files, ...react.files]);
+
+    const requirements: Array<{ id: string; requirement?: string; frameId?: string }> = reqFile
+      ? JSON.parse(await readFile(reqFile, "utf-8"))
+      : doc.manifest.pages.flatMap((page: any) =>
+          page.ordered_root_ids.map((root: any) => ({
+            id: `screen:${page.id.value}:${root.value}`,
+            frameId: root.value,
+            requirement: `Render ${page.name} / ${root.value}`,
+          })),
+        );
+    const bundleIssues: Array<{ ruleId: string; severity: string; message: string; source: string }> = quality.issues.map(
+      (issue: any) => ({
+        ruleId: issue.ruleId,
+        severity: issue.severity,
+        message: issue.message,
+        source: "quality",
+      }),
+    );
+    for (const diag of page.findings([...html.diagnostics, ...react.diagnostics])) {
+      bundleIssues.push({
+        ruleId: diag.ruleId,
+        severity: diag.severity,
+        message: diag.message,
+        source: "export",
+      });
+    }
+
+    const mappings: Array<Record<string, unknown>> = [];
+    const screenshotByFrame = new Map(screenshotArgs.map((item) => [item.frameId, item.path]));
+    const screenshots: Array<Record<string, unknown>> = [];
+    for (const requirement of requirements) {
+      const frameId = requirement.frameId ?? "";
+      const page = doc.manifest.pages.find((p: any) => p.nodes.some((n: any) => n.id.value === frameId));
+      const sourceNodeIds = page ? collectDescendants(doc, page, frameId) : [];
+      const mapped = Boolean(page && sourceNodeIds.length > 0);
+      if (!mapped) {
+        bundleIssues.push({
+          ruleId: "REQUIREMENT_UNMAPPED",
+          severity: "error",
+          message: `Requirement ${requirement.id} frame ${frameId || "<none>"} not found in document.`,
+          source: "bundle",
+        });
+      }
+      const screenshotPath = screenshotByFrame.get(frameId);
+      if (!screenshotPath) {
+        bundleIssues.push({
+          ruleId: "SCREENSHOT_MISSING",
+          severity: "warning",
+          message: `No screenshot supplied for screen ${frameId || requirement.id}; package is partial (not silently complete).`,
+          source: "bundle",
+        });
+      }
+      mappings.push({
+        requirementId: requirement.id,
+        requirement: requirement.requirement ?? null,
+        pageId: page?.id.value ?? null,
+        screenId: page ? `${page.id.value}:${frameId}` : null,
+        frameId: frameId || null,
+        sourceNodeIds,
+        status: mapped ? "mapped" : "unmapped",
+      });
+    }
+
+    filesEnsure: {
+      await mkdir(outDir, { recursive: true });
+      await mkdir(join(outDir, "source"), { recursive: true });
+      await mkdir(join(outDir, "screenshots"), { recursive: true });
+    }
+    writeInside(join(outDir, "source"), pages);
+    for (const requirement of mappings) {
+      const frameId = String(requirement.frameId ?? "not-applicable");
+      const shotPath = screenshotByFrame.get(String(requirement.frameId ?? ""));
+      if (!shotPath || requirement.status !== "mapped") continue;
+      const bytes = await readFile(shotPath);
+      const dest = `screenshots/${fileNamePart(frameId)}.png`;
+      writeInside(outDir, [{ path: dest, content: bytes }]);
+      screenshots.push({
+        frameId,
+        path: dest,
+        bytes: bytes.byteLength,
+        sha256: createHash("sha256").update(bytes).digest("hex"),
+      });
+    }
+
+    const tokensJson = JSON.stringify({ schema: "layouthero-tokens-v1", revision: doc.manifest.revision, tokens: doc.tokens }, null, 2) + "\n";
+    const archive = await packArchive({ document: doc, assets: source?.assets ?? {}, manifest: source?.manifest ?? { assets: {} }, brief: source?.brief });
+    if (!archive.ok || !archive.bytes) throw new Error(`source archive failed: ${archive.errors.join("; ")}`);
+    const archiveBytes = Buffer.from(archive.bytes);
+    await writeFile(join(outDir, "tokens.json"), tokensJson, "utf-8");
+    await writeFile(join(outDir, "archive.lhproj"), archiveBytes);
+
+    const hasError = bundleIssues.some((i) => i.severity === "error");
+    const hasWarning = bundleIssues.some((i) => i.severity === "warning");
+    const status = hasError ? "blocked" : hasWarning ? "partial" : "complete";
+    const issuesJson = JSON.stringify({ schema: "layouthero-issues-v1", status, issues: bundleIssues }, null, 2) + "\n";
+    await writeFile(join(outDir, "issues.json"), issuesJson, "utf-8");
+
+    const fileEntries = [
+      "tokens.json",
+      "issues.json",
+      "archive.lhproj",
+      ...pages.map((file) => `source/${file.path}`),
+      ...screenshots.map((s: any) => String(s.path)),
+    ];
+    const manifestFiles: Array<Record<string, unknown>> = [];
+    for (const rel of fileEntries) {
+      const bytes = await readFile(join(outDir, rel));
+      manifestFiles.push({ path: rel, bytes: bytes.byteLength, sha256: createHash("sha256").update(bytes).digest("hex") });
+    }
+    const manifest = {
+      schema: "layouthero-delivery-bundle-v1",
+      documentId: doc.manifest.document_id,
+      revision: doc.manifest.revision,
+      title: doc.manifest.title,
+      status,
+      tokens: { path: "tokens.json", count: doc.tokens.length },
+      issues: { path: "issues.json", count: bundleIssues.length },
+      screenshots,
+      sourceArchive: { path: "archive.lhproj", bytes: archiveBytes.byteLength, sha256: createHash("sha256").update(archiveBytes).digest("hex") },
+      requirementMapping: mappings,
+      files: manifestFiles,
+      manualReview: {
+        keyboard: { status: "pending", required: true, note: "Keyboard path review is a human gate; see evidence README/checklist." },
+      },
+    };
+    await writeFile(join(outDir, "manifest.json"), JSON.stringify(manifest, null, 2) + "\n", "utf-8");
+    // The only timestamp lives here, outside manifest.json and outside its file list.
+    await writeFile(join(outDir, "metadata.json"), JSON.stringify({ schema: "layouthero-delivery-metadata-v1", generatedAt: new Date().toISOString() }, null, 2) + "\n", "utf-8");
+    await publishDirAtomic(outDir, target);
+    printJson({ status, outDir: finalDir, mappingCount: mappings.length, screenshotCount: screenshots.length, issueCount: bundleIssues.length });
+    return status === "complete" ? EXIT_SUCCESS : EXIT_FINDINGS;
+  } catch (err: any) {
+    await rm(outDir, { recursive: true, force: true });
+    console.error(`Error: ${err.message}`);
+    return EXIT_FATAL;
+  }
+}
+
+/** An existing target is replaced wholesale, so it must be empty or a previous bundle. */
+async function assertReplaceable(target: string): Promise<void> {
+  let entries: string[];
+  try {
+    entries = await readdir(target);
+  } catch (err: any) {
+    if (err?.code === "ENOENT") return;
+    throw err;
+  }
+  if (entries.length > 0 && !entries.includes("manifest.json")) {
+    throw new Error(`refusing to replace "${target}": not empty and not a previous bundle (no manifest.json)`);
+  }
+}
+
+/** Swap a fully written staging dir into place; restore the old dir if the swap fails. */
+async function publishDirAtomic(staging: string, target: string): Promise<void> {
+  await mkdir(dirname(target), { recursive: true });
+  let backup: string | null = null;
+  try {
+    await stat(target);
+    backup = `${staging}.old`;
+    await rename(target, backup);
+  } catch (err: any) {
+    if (err?.code !== "ENOENT") throw err;
+  }
+  try {
+    await rename(staging, target);
+  } catch (err) {
+    if (backup) await rename(backup, target);
+    throw err;
+  }
+  if (backup) await rm(backup, { recursive: true, force: true });
+}
+
+/**
+ * Build the MCP server for `mcp serve`. External clients run as role `mcp_tool`
+ * (no undo/redo, no owner rights). Apply needs a one-use approval issued by the
+ * host through `approvals`; stdio clients cannot mint one. With a `channel` a person
+ * issues them with `mcp approvals`; without one the server is propose-only.
+ * Applied changes are saved to `path` first, and only if the file is still the one the server read
+ * (see documentFile.ts); `reload` reads it again. `remote` changes the name of the client and nothing else.
+ */
+async function buildMcpServeServer(path: string, channel?: ApprovalChannel, remote = false) {
+  const { ProposalEngine } = await import("@layouthero/proposal");
+  const { createMcpServer, buildDefaultTools, buildInspectTool } = await import("@layouthero/mcp");
+  const { createPermissionManager } = await import("@layouthero/permissions");
+  const { generateHandoffReport } = await import("@layouthero/handoff");
+  const { connectApprovals } = await import("./approvals");
+  const file = new DocumentFile(path);
+  const actorId = remote ? "mcp-remote-client" : "mcp-client";
+  const approvals = createPermissionManager({ actor_id: actorId, actor_kind: "owner" });
+  const server = createMcpServer({ transport: remote ? "http" : "stdio", actorId, actorKind: "mcp_tool" });
+
+  /** Runs `step`; the client gets its refusal as an error, the person who runs the server a line on stderr. */
+  const guarded = <T>(step: () => T): T => {
+    try {
+      return step();
+    } catch (err) {
+      if (/^DOCUMENT_CHANGED/.test((err as Error).message)) {
+        console.error(`Warning: ${path} was changed outside this server. The agent's change was not saved; the agent has to reload the document and propose again.`);
+      }
+      throw err;
+    }
+  };
+
+  /** Everything that belongs to one reading of the file. Proposals made for an earlier one do not survive it. */
+  const openSession = (document: Document) => {
+    const store = new DocumentStore({ document, defaultActor: createOwnerActor("owner-1") });
+    const engine = new ProposalEngine();
+    // No provider: there is no real renderer in the CLI, so `render` is not offered (no mock output).
+    const defaults = buildDefaultTools(store, null, engine, {
+      approval: { permissions: approvals, issued_by: "host" },
+      beforeCommit: (next) => guarded(() => file.save(next as Document)),
+    });
+    const connected = channel ? connectApprovals(defaults, { channel, store, engine, approvals, actorId }) : { tools: defaults, close: () => {} };
+    for (const tool of connected.tools) {
+      if (tool.name !== "propose" && tool.name !== "apply") {
+        server.registerTool(tool);
+        continue;
+      }
+      server.registerTool({
+        ...tool,
+        handler: async (args, session) => {
+          // Before the approval is used up; `save` checks again.
+          guarded(() => file.assertUnchanged());
+          return tool.handler(args, session);
+        },
+      });
+    }
+    server.registerTool(buildInspectTool(store));
+    return { store, engine, close: connected.close };
+  };
+  let session = openSession(await file.load());
+
+  server.registerTool({
+    name: "reload",
+    version: "1.0.0",
+    description: "Read the document file again after it was changed outside this server. Open proposals are dropped; writes nothing",
+    inputSchema: { type: "object", properties: {}, required: [], additionalProperties: false },
+    requiredScope: "preview",
+    handler: async () => {
+      const document = await file.load();
+      session.close();
+      session = openSession(document);
+      return { revision: session.store.getRevision(), document_id: document.manifest.document_id.value, title: document.manifest.title };
+    },
+  });
+  server.registerTool({
+    name: "audit",
+    version: "1.0.0",
+    description: "Run quality rules over the current revision and return status and findings (read-only)",
+    inputSchema: { type: "object", properties: {}, required: [], additionalProperties: false },
+    requiredScope: "preview",
+    handler: async () => {
+      const current = session.store.getDocument();
+      const report = generateHandoffReport(current as any, {
+        qualityOptions: { layoutProjections: await engineLayout(current, undefined) },
+        includeQuality: true,
+        includeExport: false,
+        includeUnresolved: true,
+        failOnErrors: true,
+      });
+      return {
+        revision: current.manifest.revision,
+        status: report.status,
+        finding_count: report.findings.length,
+        findings: report.findings.slice(0, 100),
+        unresolved_count: report.unresolved.length,
+        truncated: report.findings.length > 100,
+      };
+    },
+  });
+  return {
+    server,
+    approvals,
+    get store() { return session.store; },
+    get engine() { return session.engine; },
+    close: () => session.close(),
+  };
+}
+
+/** Parse `--command <exe> [--arg <a>]...` for `mcp connect`. */
+function parseConnectArgs(args: string[]): { command?: string; args: string[] } {
+  const out: string[] = [];
+  let command: string | undefined;
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === "--command") command = args[++i];
+    else if (args[i] === "--arg") out.push(args[++i] ?? "");
+  }
+  return { command, args: out };
+}
+
+/**
+ * `mcp connect`: start a stdio MCP server as a child process (no shell, minimal env),
+ * list its validated tools and exit. Output is data only.
+ */
+async function cmdMcpConnect(args: string[]): Promise<number> {
+  const parsed = parseConnectArgs(args);
+  if (!parsed.command) {
+    console.error("Error: mcp connect requires --command <executable> [--arg <value>]...");
+    return EXIT_FATAL;
+  }
+  const { createConnectionRegistry } = await import("@layouthero/mcp-client");
+  const { nodeStdioLauncher } = await import("./stdioLauncher");
+  const registry = createConnectionRegistry({ stdioLauncher: nodeStdioLauncher });
+  const conn = registry.register("stdio", undefined, undefined, { command: parsed.command, args: parsed.args });
+  try {
+    const client = await registry.connect(conn.id);
+    const tools = await client.listTools();
+    printJson({ tools: tools.map((t) => ({ name: t.name, description: t.description })) });
+    registry.disconnect(conn.id);
+    return EXIT_SUCCESS;
+  } catch (err: any) {
+    registry.disconnect(conn.id);
+    console.error(`Error: ${err.message}`);
+    return EXIT_FATAL;
+  }
+}
+
+function numberFlag(args: string[], name: string, fallback: number, min: number, max: number): number {
+  if (!args.includes(name)) return fallback;
+  const text = flag(args, name) ?? "";
+  const value = Number(text);
+  if (!/^\d+$/.test(text) || value < min || value > max) throw new Error(`${name} must be a whole number from ${min} to ${max}`);
+  return value;
+}
+
+/** `mcp serve --http`. Runs until the person stops it. */
+async function serveRemote(args: string[], file: string, channel: ApprovalChannel): Promise<number> {
+  const { createToken, DEFAULT_ACCESS_MINUTES, MAX_ACCESS_MINUTES, serveHttp, tokenHash } = await import("./httpTransport");
+  const port = numberFlag(args, "--port", 0, 0, 65_535);
+  const minutes = numberFlag(args, "--minutes", DEFAULT_ACCESS_MINUTES, 1, MAX_ACCESS_MINUTES);
+  if (process.stdout.isTTY !== true) {
+    throw new Error("NOT_INTERACTIVE: --http shows its access token once on a terminal; output must not be redirected to a file or a program");
+  }
+  const { server, close } = await buildMcpServeServer(file, channel, true);
+  const id = randomBytes(4).toString("hex");
+  const expiresAt = Date.now() + minutes * 60_000;
+  const token = createToken();
+  const stopped = new Promise<void>((resolve) => {
+    for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.once(signal, () => resolve());
+  });
+  let endpoint: Awaited<ReturnType<typeof serveHttp>> | undefined;
+  try {
+    endpoint = await serveHttp(server, port, { tokenHash: tokenHash(token), expiresAt, isGranted: () => channel.remote(id) !== null });
+    channel.addRemote({ id, url: endpoint.url, started_at: new Date().toISOString(), expires_at: new Date(expiresAt).toISOString() });
+    console.log(`MCP server for programs on this computer: ${endpoint.url}`);
+    console.log(`Access token (shown only now): ${token}`);
+    console.log("Send it in the header \"Authorization: Bearer <token>\", never in an address. It lets a program read this document and propose changes; you still approve each change with: layouthero mcp approvals");
+    console.log(`Access ${id} ends at ${new Date(expiresAt).toISOString()}. End it sooner: layouthero mcp remote revoke ${id} --file <document>. Stop the server: Ctrl+C.`);
+    await stopped;
+    return EXIT_SUCCESS;
+  } finally {
+    await endpoint?.close();
+    channel.removeRemote(id);
+    close();
+  }
+}
+
+async function cmdMcpServe(args: string[] = []): Promise<number> {
+  const fileIndex = args.indexOf("--file");
+  const file = fileIndex >= 0 ? args[fileIndex + 1] : undefined;
+  if (!file) {
+    console.error("Error: mcp serve requires --file <design>");
+    printUsage();
+    return EXIT_FATAL;
+  }
+  try {
+    const { serveStdio } = await import("@layouthero/mcp");
+    const { ApprovalChannel } = await import("./approvals");
+    if (args.includes("--http")) return await serveRemote(args, file, new ApprovalChannel(file));
+    const { server, close } = await buildMcpServeServer(file, new ApprovalChannel(file));
+    const rl = createInterface({ input: process.stdin, crlfDelay: Infinity });
+    try {
+      await serveStdio(server, {
+        lines: rl,
+        writeLine: (line) => process.stdout.write(`${line}\n`),
+      });
+    } finally {
+      close();
+    }
+    rl.close();
+    return EXIT_SUCCESS;
+  } catch (err: any) {
+    console.error(`Error: ${err.message}`);
+    return EXIT_FATAL;
+  }
+}
+
+async function cmdMcpApprovals(args: string[]): Promise<number> {
+  const file = flag(args, "--file");
+  const [action, proposalId] = args.filter((arg, index) => arg !== "--file" && args[index - 1] !== "--file");
+  if (!file || !action) {
+    console.error("Error: mcp approvals requires an action and --file <design>");
+    printUsage();
+    return EXIT_FATAL;
+  }
+  try {
+    const { runApprovals } = await import("./approvals");
+    await runApprovals({ action, proposalId, file });
+    return EXIT_SUCCESS;
+  } catch (err: any) {
+    console.error(`Error: ${err.message}`);
+    return EXIT_FATAL;
+  }
+}
+
+async function cmdMcpRemote(args: string[]): Promise<number> {
+  const file = flag(args, "--file");
+  const [action, id] = args.filter((arg, index) => arg !== "--file" && args[index - 1] !== "--file");
+  if (!file || !action) {
+    console.error("Error: mcp remote requires an action and --file <design>");
+    printUsage();
+    return EXIT_FATAL;
+  }
+  try {
+    const { runRemote } = await import("./approvals");
+    runRemote({ action, id, file }, (line) => console.log(line));
+    return EXIT_SUCCESS;
+  } catch (err: any) {
+    console.error(`Error: ${err.message}`);
+    return EXIT_FATAL;
+  }
+}
+
+async function cmdCode(args: string[]): Promise<number> {
+  const [action, ...rest] = args;
+  try {
+    const code = await import("./code");
+    const print = (line: string): void => console.log(line);
+    if (action === "import") return (await (await import("./codeImport")).runImport(rest, print)) ? EXIT_SUCCESS : EXIT_FINDINGS;
+    if (action === "apply") {
+      const { processTerminal } = await import("./approvals");
+      return (await code.runApply(rest, processTerminal())) ? EXIT_SUCCESS : EXIT_FINDINGS;
+    }
+    if (action === "compare") {
+      const fontDir = join(dirname(fileURLToPath(import.meta.url)), "../../../benchmarks/native/text/fonts");
+      const { document, assets = {} } = await readValidDesign(rest[0] ?? "");
+      return (await (await import("./compare")).runCompare({ document, assets, fontDir }, rest.slice(1), print)) ? EXIT_SUCCESS : EXIT_FINDINGS;
+    }
+    const run = action === "check" ? code.runCheck : action === "propose" ? code.runPropose : null;
+    if (!run || !rest[0]) throw new Error("code requires check, propose, apply, import or compare, and a file");
+    const { document } = await readValidDesign(rest[0]);
+    return run(document, rest.slice(1), print) ? EXIT_SUCCESS : EXIT_FINDINGS;
+  } catch (err: any) {
+    console.error(`Error: ${err.message}`);
+    return EXIT_FATAL;
+  }
+}
+
+async function cmdCheck(args: string[]): Promise<number> {
+  const approve = args[0] === "approve";
+  const [file, ...rest] = approve ? args.slice(1) : args;
+  try {
+    if (!file) throw new Error("check requires <design>");
+    const { document, assets = {} } = await readValidDesign(file);
+    const engine = await openEngine(flag(rest, "--engine"));
+    if (!engine) throw new Error("the check draws with the engine: set LAYOUTHERO_ENGINE_WASM=<lh_adapter.wasm>, or pass --engine");
+    try {
+      const check = await import("./check");
+      const input = { document, assets, engine };
+      if (!approve) return check.runDesignCheck(input, rest, (line) => console.log(line)) ? EXIT_SUCCESS : EXIT_FINDINGS;
+      const { processTerminal } = await import("./approvals");
+      return (await check.runApproveBaseline(input, rest, processTerminal())) ? EXIT_SUCCESS : EXIT_FINDINGS;
+    } finally {
+      engine.dispose();
+    }
+  } catch (err: any) {
+    console.error(`Error: ${err.message}`);
+    return EXIT_FATAL;
+  }
+}
+
+const COMMANDS: Record<string, (args: string[]) => Promise<number>> = {
+  init: cmdInit,
+  inspect: cmdInspect,
+  audit: cmdAudit,
+  export: cmdExport,
+  bundle: cmdBundle,
+  check: cmdCheck,
+  code: cmdCode,
+  mcp: async (args: string[]) => {
+    if (args[0] === "serve") return cmdMcpServe(args.slice(1));
+    if (args[0] === "approvals") return cmdMcpApprovals(args.slice(1));
+    if (args[0] === "remote") return cmdMcpRemote(args.slice(1));
+    if (args[0] === "connect") return cmdMcpConnect(args.slice(1));
+    console.error("Error: unknown mcp subcommand");
+    printUsage();
+    return EXIT_FATAL;
+  },
+};
+
+async function main(argv: string[]): Promise<number> {
+  const [command, ...args] = argv;
+  if (!command || command === "--help" || command === "-h") {
+    printUsage();
+    return EXIT_SUCCESS;
+  }
+  const handler = COMMANDS[command];
+  if (!handler) {
+    console.error(`Error: unknown command "${command}"`);
+    printUsage();
+    return EXIT_FATAL;
+  }
+  return handler(args);
+}
+
+// Compare real paths: argv[1] keeps symlinks (installed bin shims) and raw spaces,
+// while import.meta.url is a percent-encoded file:// URL of the resolved file.
+function isMainModule(metaUrl: string, argv1: string | undefined): boolean {
+  if (!argv1) return false;
+  try {
+    return realpathSync(fileURLToPath(metaUrl)) === realpathSync(argv1);
+  } catch {
+    return false;
+  }
+}
+
+const isMain = isMainModule(import.meta.url, process.argv[1]);
+
+if (isMain) {
+  main(process.argv.slice(2))
+    .then((code) => process.exit(code))
+    .catch((err: any) => {
+      console.error(`Fatal: ${err.message}`);
+      process.exit(EXIT_FATAL);
+    });
+}
+
+export { isMainModule, main, cmdInit, cmdInspect, cmdAudit, cmdExport, cmdBundle, cmdCode, cmdMcpServe, cmdMcpConnect, buildMcpServeServer, DocumentFile, EXIT_SUCCESS, EXIT_FATAL };

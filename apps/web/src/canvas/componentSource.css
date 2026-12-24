@@ -1,0 +1,6 @@
+.lh-source { display: grid; gap: 6px; }
+.lh-source + .lh-source { margin-top: 10px; }
+.lh-source > p { margin: 0; overflow-wrap: anywhere; }
+.lh-source-losses, .lh-source-losses ul { display: grid; gap: 4px; margin: 0; padding-inline-start: 18px; }
+.lh-source-losses { max-height: 40vh; margin-top: 8px; overflow-y: auto; }
+.lh-source-losses ul { margin-top: 4px; color: var(--muted); }

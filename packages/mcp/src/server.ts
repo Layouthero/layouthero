@@ -1,0 +1,479 @@
+// MCP server — M3-07 / C3-05.
+// JSON-RPC 2.0 over stdio and remote (HTTP/SSE). Discovers versioned
+// read/propose/apply/reject/undo/render tools; tool scopes are enforced.
+import { canonicalJson, type DocumentStore, type Operation } from "@layouthero/core";
+import type { Provider } from "@layouthero/provider";
+import {
+  ProposalEngine,
+  validateOperationBatch,
+  OPERATION_COMMAND_SCHEMA_VERSION,
+} from "@layouthero/proposal";
+import {
+  createPermissionManager,
+  ROLE_SCOPES,
+  type PermissionManager,
+  type Role,
+} from "@layouthero/permissions";
+import { guardArguments, guardError, guardResult, MAX_REQUEST_CHARS, SERVER_INSTRUCTIONS } from "./guard";
+import type {
+  McpServer,
+  McpServerOptions,
+  McpTool,
+  McpSession,
+  McpJsonRpcRequest,
+  McpJsonRpcResult,
+  McpStdioIo,
+  McpTransport,
+  BuildDefaultToolsOptions,
+} from "./types";
+
+function createId(): string {
+  return `mcp-${crypto.randomUUID?.() ?? fallbackId()}`;
+}
+
+function fallbackId(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  let binary = "";
+  for (let i = 0; i < bytes.byteLength; i++) binary += String.fromCharCode(bytes[i]!);
+  return btoa(binary).replace(/[+/=]/g, "").slice(0, 22);
+}
+
+function okResult(id: string | number, result: unknown): McpJsonRpcResult {
+  return { jsonrpc: "2.0", id, result };
+}
+
+function errResult(id: string | number, code: number, message: string): McpJsonRpcResult {
+  return { jsonrpc: "2.0", id, error: { code, message } };
+}
+
+const PARSE_ERROR = -32700;
+const INVALID_REQUEST = -32600;
+const METHOD_NOT_FOUND = -32601;
+const INVALID_PARAMS = -32602;
+const INTERNAL_ERROR = -32603;
+const FORBIDDEN = -32001;
+
+function roleFromActorKind(actorKind: string | undefined): Role {
+  if (actorKind && actorKind in ROLE_SCOPES) return actorKind as Role;
+  return "mcp_tool";
+}
+
+export class McpServerImpl implements McpServer {
+  private tools = new Map<string, McpTool>();
+  private sessions = new Map<string, McpSession>();
+  private transport: McpTransport;
+  private actorId: string;
+  private actorKind: string;
+  private permissions: PermissionManager;
+  private listening = false;
+  private server?: AbortController;
+
+  constructor(options: McpServerOptions) {
+    this.transport = options.transport;
+    this.actorId = options.actorId ?? "mcp-client";
+    this.actorKind = options.actorKind ?? "mcp_tool";
+    this.permissions =
+      options.permissions ??
+      createPermissionManager({
+        actor_id: this.actorId,
+        actor_kind: roleFromActorKind(options.actorKind),
+      });
+  }
+
+  start(): Promise<void> {
+    this.listening = true;
+    return Promise.resolve();
+  }
+
+  stop(): Promise<void> {
+    this.listening = false;
+    this.server?.abort();
+    return Promise.resolve();
+  }
+
+  isListening(): boolean {
+    return this.listening;
+  }
+
+  registerTool(tool: McpTool): void {
+    this.tools.set(tool.name, tool);
+  }
+
+  listTools(): McpTool[] {
+    return Array.from(this.tools.values());
+  }
+
+  async handleRequest(raw: string): Promise<string | null> {
+    if (raw.length > MAX_REQUEST_CHARS) return JSON.stringify(errResult(0, INVALID_REQUEST, "REQUEST_TOO_LARGE"));
+    let req: McpJsonRpcRequest;
+    try {
+      req = JSON.parse(raw);
+    } catch {
+      return JSON.stringify(errResult(0, PARSE_ERROR, "Parse error"));
+    }
+    if (!req || typeof req.method !== "string") {
+      return JSON.stringify(errResult(req?.id ?? 0, INVALID_REQUEST, "Invalid Request"));
+    }
+
+    const sessionId = createId();
+    const session: McpSession = {
+      id: sessionId,
+      transport: this.transport,
+      actorId: this.actorId,
+      actorKind: this.actorKind,
+      connectedAt: new Date().toISOString(),
+      lastActivityAt: new Date().toISOString(),
+    };
+    this.sessions.set(sessionId, session);
+
+    const result = await this.dispatch(req, session);
+    this.sessions.delete(sessionId);
+    return result ? JSON.stringify(result) : null;
+  }
+
+  private async dispatch(req: McpJsonRpcRequest, session: McpSession): Promise<McpJsonRpcResult | null> {
+    const { method } = req;
+    const params = req.params ?? {};
+
+    if (method === "initialize") {
+      return okResult(req.id, {
+        protocolVersion: "2024-11-05",
+        capabilities: { tools: { listChanged: true } },
+        serverInfo: { name: "layouthero", version: "0.1.0" },
+        instructions: SERVER_INSTRUCTIONS,
+      });
+    }
+    if (method === "initialized" || method === "notifications/initialized") {
+      return null;
+    }
+    if (method === "tools/list") {
+      return okResult(req.id, {
+        tools: this.listTools().map(({ handler: _handler, ...t }) => ({
+          ...t,
+          version: t.version ?? "1.0.0",
+        })),
+      });
+    }
+    if (method === "tools/call") {
+      const name = (params as { name?: string }).name;
+      const tool = this.tools.get(name!);
+      if (!tool) {
+        return errResult(req.id, METHOD_NOT_FOUND, `Unknown tool: ${name}`);
+      }
+      const decision = this.permissions.can(tool.requiredScope);
+      if (!decision.ok) {
+        return errResult(req.id, FORBIDDEN, `Permission denied for tool '${name}': ${decision.reason}`);
+      }
+      const guarded = guardArguments(tool, (params as { arguments?: unknown }).arguments);
+      if (!guarded.ok) {
+        this.permissions.audit(`guard:${tool.name}`, "denied", undefined, "ARGUMENTS_INVALID");
+        return errResult(req.id, INVALID_PARAMS, `ARGUMENTS_INVALID: ${guarded.reason}`);
+      }
+      try {
+        return okResult(req.id, guardResult(await tool.handler(guarded.args, session)));
+      } catch (e) {
+        return errResult(req.id, INTERNAL_ERROR, guardError(e));
+      }
+    }
+    return errResult(req.id, METHOD_NOT_FOUND, `Unknown method: ${method}`);
+  }
+}
+
+export function createMcpServer(options: McpServerOptions): McpServer {
+  return new McpServerImpl(options);
+}
+
+/**
+ * Line-framed stdio MCP loop: one JSON-RPC message per input line,
+ * one JSON response line per request (notifications produce no output).
+ */
+export async function serveStdio(server: McpServer, io: McpStdioIo): Promise<void> {
+  await server.start();
+  try {
+    for await (const rawLine of io.lines) {
+      const line = rawLine.trim();
+      if (!line) continue;
+      const response = await server.handleRequest(line);
+      if (response !== null) io.writeLine(response);
+    }
+  } finally {
+    await server.stop();
+  }
+}
+
+export function buildDefaultTools(
+  store: DocumentStore,
+  provider: Provider | null,
+  engine: ProposalEngine,
+  options: BuildDefaultToolsOptions = {},
+): McpTool[] {
+  const approvalGate = options.approval;
+  const approvalRequired = Boolean(approvalGate && approvalGate.require_approval !== false);
+  const tools: McpTool[] = [
+    {
+      name: "read",
+      version: "1.0.0",
+      description: "Read document state at current revision",
+      inputSchema: {
+        type: "object",
+        properties: {},
+        required: [],
+        additionalProperties: false,
+      },
+      requiredScope: "preview",
+      handler: async () => {
+        const doc = store.getSnapshot();
+        return {
+          revision: store.getRevision(),
+          document_id: doc.manifest.document_id.value,
+          project_id: doc.manifest.project_id.value,
+          title: doc.manifest.title,
+        };
+      },
+    },
+    {
+      name: "propose",
+      version: "1.0.0",
+      description: "Create an isolated proposal diff without mutating the document",
+      inputSchema: {
+        type: "object",
+        properties: {
+          operations: { type: "array" },
+          brief: { type: "string" },
+        },
+        required: ["operations"],
+        additionalProperties: false,
+      },
+      requiredScope: "preview",
+      handler: async (args) => {
+        const docId = store.getSnapshot().manifest.document_id.value;
+        const validation = validateOperationBatch(
+          {
+            schema_version: OPERATION_COMMAND_SCHEMA_VERSION,
+            document_id: docId,
+            commands: args.operations,
+          },
+          { expected_document_id: docId },
+        );
+        if (!validation.ok) {
+          const detail = validation.error.issues
+            .map((i) => `[${i.index ?? "batch"}] ${i.code}: ${i.reason}`)
+            .join("; ");
+          throw new Error(`${validation.error.code}: ${validation.error.message} ${detail}`);
+        }
+        const ops: Operation[] = validation.operations;
+        const brief = (args.brief as string) ?? "MCP proposal";
+        const ctx = {
+          brief,
+          selectedFrameIds: [],
+          selectedTokenIds: [],
+          assetIds: [],
+          revision: String(store.getRevision()),
+          previewSizeEstimate: ops.length,
+        };
+        const base = store.getDocument();
+        const result = engine.createProposal(base, ops, ctx);
+        if (!result.ok) throw new Error(result.error.message);
+        return {
+          proposal_id: result.value.id,
+          base_revision: result.value.base_revision,
+          status: result.value.status,
+          diff: result.value.diff,
+          operations_digest: canonicalJson(result.value.operations),
+          requires_approval: approvalRequired,
+          ...(approvalGate?.ttl_ms !== undefined ? { approval_ttl_ms: approvalGate.ttl_ms } : {}),
+          ...(approvalGate?.issued_by ? { approval_issued_by: approvalGate.issued_by } : {}),
+        };
+      },
+    },
+    {
+      name: "apply",
+      version: "1.0.0",
+      description: "Apply an approved proposal once through the DocumentStore",
+      inputSchema: {
+        type: "object",
+        properties: {
+          proposal_id: { type: "string" },
+          actor_id: { type: "string" },
+          approval_id: { type: "string" },
+        },
+        required: ["proposal_id", "actor_id"],
+        additionalProperties: false,
+      },
+      requiredScope: "write",
+      handler: async (args, session) => {
+        const proposalId = args.proposal_id as string;
+        // Audit identity comes from the authenticated session, never from client input.
+        const actorId = session.actorId;
+        const proposal = engine.getProposal(proposalId);
+        if (!proposal) throw new Error(`Proposal ${proposalId} not found`);
+        if (proposal.status === "applied") {
+          throw new Error(`PROPOSAL_ALREADY_APPLIED: Proposal "${proposalId}" already applied.`);
+        }
+        if (proposal.status !== "draft" && proposal.status !== "review") {
+          throw new Error(`PROPOSAL_NOT_DRAFT: Proposal "${proposalId}" is ${proposal.status}.`);
+        }
+        const currentRevision = store.getRevision();
+        if (proposal.base_revision !== currentRevision) {
+          throw new Error(
+            `STALE_CONFLICT: Proposal "${proposalId}" was built on revision ${proposal.base_revision}, but document is at ${currentRevision}.`,
+          );
+        }
+        if (approvalRequired && approvalGate) {
+          const approvalId = args.approval_id;
+          if (typeof approvalId !== "string" || approvalId.length === 0) {
+            throw new Error(
+              "APPROVAL_REQUIRED: explicit approval is required to apply this proposal",
+            );
+          }
+          const digest = canonicalJson(proposal.operations);
+          const now = approvalGate.now ? approvalGate.now() : new Date().toISOString();
+          const consumed = approvalGate.permissions.consumeApproval(
+            approvalId,
+            session.actorId,
+            proposal.base_revision,
+            digest,
+            now,
+            { project_id: store.getSnapshot().manifest.project_id.value, tool: "apply" },
+          );
+          if (!consumed) {
+            const audit = approvalGate.permissions.getAuditLog();
+            const last = audit[audit.length - 1];
+            const reason =
+              last && last.action === `consume_approval:${approvalId}` && last.reason
+                ? last.reason
+                : "approval rejected";
+            throw new Error(`APPROVAL_DENIED: ${reason}`);
+          }
+        }
+        const result = engine.applyProposal(store, proposalId, actorId, undefined, options.beforeCommit);
+        if (!result.ok) throw new Error(`${result.error.code}: ${result.error.message}`);
+        if (options.onApplied) {
+          await options.onApplied({ store, proposal_id: proposalId, actor_id: actorId });
+        }
+        return {
+          proposal_id: proposalId,
+          status: "applied",
+          revision: result.value.revision,
+          changed_ids: result.value.changed_ids,
+        };
+      },
+    },
+    {
+      name: "reject",
+      version: "1.0.0",
+      description: "Reject a draft/review proposal without mutating the document",
+      inputSchema: {
+        type: "object",
+        properties: {
+          proposal_id: { type: "string" },
+        },
+        required: ["proposal_id"],
+        additionalProperties: false,
+      },
+      requiredScope: "write",
+      handler: async (args) => {
+        const proposalId = args.proposal_id as string;
+        const result = engine.rejectProposal(proposalId);
+        if (!result.ok) throw new Error(`${result.error.code}: ${result.error.message}`);
+        return { proposal_id: proposalId, status: result.value.status };
+      },
+    },
+    {
+      name: "undo",
+      version: "1.0.0",
+      description: "Undo an applied proposal as a new monotonic revision",
+      inputSchema: {
+        type: "object",
+        properties: {
+          proposal_id: { type: "string" },
+        },
+        required: ["proposal_id"],
+        additionalProperties: false,
+      },
+      requiredScope: "undo_redo",
+      handler: async (args) => {
+        const proposalId = args.proposal_id as string;
+        const result = engine.undoProposal(store, proposalId);
+        if (!result.ok) throw new Error(`${result.error.code}: ${result.error.message}`);
+        return {
+          proposal_id: proposalId,
+          status: "superseded",
+          revision: result.value.revision,
+        };
+      },
+    },
+  ];
+  if (provider) tools.push(renderTool(provider, store));
+  return tools;
+}
+
+function renderTool(provider: Provider, store: DocumentStore): McpTool {
+  return {
+    name: "render",
+    version: "1.0.0",
+    description: "Render document through provider render capability",
+    inputSchema: {
+      type: "object",
+      properties: {
+        format: { type: "string" },
+      },
+      required: ["format"],
+      additionalProperties: false,
+    },
+    requiredScope: "preview",
+    handler: async (args) => {
+      const format = (args.format as string) ?? "json";
+      const doc = store.getSnapshot();
+      const out = await provider.render({
+        document_id: doc.manifest.document_id.value,
+        format: format as "png" | "svg" | "json",
+      });
+      return { format, data: out.data, byte_length: out.byte_length };
+    },
+  };
+}
+
+/**
+ * Read-only bounded document summary. Not part of `buildDefaultTools` (that list is the
+ * stable AI19 surface); hosts such as `mcp serve` register it explicitly.
+ */
+export function buildInspectTool(store: DocumentStore): McpTool {
+  return {
+    name: "inspect",
+    version: "1.0.0",
+    description: "Summarise pages, frames, tokens and components (bounded, read-only)",
+    inputSchema: {
+      type: "object",
+      properties: {},
+      required: [],
+      additionalProperties: false,
+    },
+    requiredScope: "preview",
+    handler: async () => {
+      const doc = store.getSnapshot();
+      const cap = 200;
+      const pages = doc.manifest.pages.slice(0, cap).map((page) => ({
+        id: page.id.value,
+        name: page.name,
+        node_count: page.nodes.length,
+        root_ids: page.ordered_root_ids.slice(0, cap).map((id) => id.value),
+        nodes: page.nodes.slice(0, cap).map((node) => ({
+          id: node.id.value,
+          kind: node.kind,
+          name: node.name,
+          parent_id: node.parent_id ? node.parent_id.value : null,
+        })),
+      }));
+      return {
+        revision: store.getRevision(),
+        title: doc.manifest.title,
+        page_count: doc.manifest.pages.length,
+        token_count: doc.tokens.length,
+        component_count: doc.components.length,
+        pages,
+        truncated: doc.manifest.pages.length > cap || doc.manifest.pages.some((p) => p.nodes.length > cap),
+      };
+    },
+  };
+}

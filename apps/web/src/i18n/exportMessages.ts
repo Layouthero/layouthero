@@ -1,0 +1,160 @@
+// The export writes its diagnostics in English only. Deliver shows them in the chosen language: each
+// rule lists the sentence forms the export writes, and the facts in them (layer, sizes, file) go into
+// the translated sentence. The export's own output (codes, messages, files, reports) is not changed.
+import { translate, type Locale, type MessageKey } from "./index.ts";
+
+export interface ExportMessage {
+  ruleId: string;
+  message: string;
+}
+
+export interface LayerNames {
+  layer: (id: string) => string;
+  readable: (text: string) => string;
+}
+
+/** One form of a rule's sentence; the named groups are the parameters of the translation. */
+type Form = [pattern: RegExp, key: MessageKey];
+
+const ON = String.raw`on (?:network |path )?(?<layer>\S+)`;
+const form = (source: string, key: MessageKey): Form => [new RegExp(`^${source}`), key];
+
+const FORMS: Record<string, Form[]> = {
+  ASSET_NOT_EMBEDDED: [
+    form(String.raw`Asset (?<asset>\S+) is referenced`, "exportDiag.assetNotEmbedded"),
+    form(String.raw`The image file \S+ of layer (?<layer>\S+) is not in this project`, "exportDiag.assetMissing"),
+  ],
+  GRID_SPAN_CLAMPED: [form(String.raw`The layer spans (?<span>\d+) columns; its grid has (?<columns>\d+)`, "exportDiag.gridSpan")],
+  UNRESOLVED_TOKEN: [form(String.raw`Token binding (?<property>\S+) references unresolved token (?<token>\S+)\.$`, "exportDiag.tokenUnresolved")],
+  UNSUPPORTED_NODE_KIND: [form(`Node kind "(?<kind>[^"]*)"`, "exportDiag.nodeKind")],
+  UNSUPPORTED_LAYOUT_KIND: [form(`Layout kind "(?<kind>[^"]*)"`, "exportDiag.layoutKind")],
+  TAILWIND_TOKEN_NOT_MAPPED: [form(String.raw`Token "(?<token>.*)" \(`, "exportDiag.tailwindToken")],
+
+  SURFACE_NETWORK_TOKEN: [form(String.raw`The fill of network (?<layer>\S+) is bound to token (?<token>\S+);`, "exportDiag.networkToken")],
+  SURFACE_NETWORK_IMAGE_SCALE: [form(String.raw`Image fill \S+ ${ON} uses the scale mode "(?<scaleMode>\w+)"`, "exportDiag.networkImageScale")],
+  SURFACE_NETWORK_ANGULAR: [form(String.raw`Angular gradient \S+ ${ON} has no SVG`, "exportDiag.networkAngular")],
+  SURFACE_NETWORK_BLEND_EMPTY: [form(String.raw`Fill \S+ ${ON} blends with a layer below`, "exportDiag.networkBlendEmpty")],
+  SURFACE_NETWORK_FILL_ROTATED: [form(String.raw`(?:Network|Path) (?<layer>\S+) is rotated`, "exportDiag.networkFillRotated")],
+  SURFACE_NETWORK_FILL_SIZE: [form(String.raw`(?:Network|Path) (?<layer>\S+) has a Fill or Hug size; .* for the (?<box>\S+) box`, "exportDiag.networkFillSize")],
+  SURFACE_NETWORK_SHADOW_INNER: [form(`Inner shadows are not drawn ${ON},`, "exportDiag.networkShadowInner")],
+  SURFACE_NETWORK_SHADOW_BLUR: [form(String.raw`Shadow \S+ ${ON} has blur (?<blur>[\d.]+);`, "exportDiag.networkShadowBlur")],
+  SURFACE_NETWORK_SHADOW_SPREAD: [form(String.raw`Shadow \S+ ${ON} has a negative spread`, "exportDiag.networkShadowSpread")],
+
+  SURFACE_GRADIENT_ALPHA: [form(`Gradient ${ON} fades`, "exportDiag.gradientAlpha")],
+  SURFACE_GRADIENT_ANGLE: [form(`Diagonal linear gradient ${ON} depends`, "exportDiag.gradientAngle")],
+  SURFACE_GRADIENT_ANGULAR: [
+    form(String.raw`Object (?<layer>\S+) uses an angular gradient.* On a (?<box>\S+) box .* up to (?<degrees>[\d.]+) degrees, so the export draws`, "exportDiag.angularImageFixed"),
+    form(String.raw`Object (?<layer>\S+) uses an angular gradient.* On a (?<box>\S+) box .* up to (?<degrees>[\d.]+) degrees\. It is written`, "exportDiag.angularConicFixed"),
+    form(String.raw`Object (?<layer>\S+) uses an angular gradient.*, so the export draws`, "exportDiag.angularImageFluid"),
+    form(String.raw`Object (?<layer>\S+) uses an angular gradient.*, so the angles`, "exportDiag.angularConicFluid"),
+  ],
+  SURFACE_GRADIENT_ANGULAR_SCALES: [form(String.raw`The image of the angular gradient ${ON} is (?<box>\S+) px;`, "exportDiag.angularScales")],
+  SURFACE_GRADIENT_ANGULAR_RASTER_FAILED: [form(String.raw`The angular gradient fill \S+ ${ON} could not be drawn as an image \((?<reason>.*)\); the export writes`, "exportDiag.angularFailed")],
+  SURFACE_FILL_IMAGE_TILE_SCALE: [form(String.raw`Image fill \S+ ${ON} tiles at (?<scale>[\d.]+)x;`, "exportDiag.imageTileScale")],
+  SURFACE_FILL_IMAGE_BROKEN: [form(String.raw`Image fill \S+ ${ON} points to a broken asset`, "exportDiag.imageBroken")],
+  SURFACE_FILL_IMAGE_OPACITY: [form(String.raw`Image fill \S+ ${ON} has opacity (?<opacity>[\d.]+);`, "exportDiag.imageOpacity")],
+  SURFACE_FILL_BLEND_ALPHA: [form(String.raw`Fill \S+ ${ON} uses blend "(?<blend>[^"]*)"`, "exportDiag.fillBlendAlpha")],
+  SURFACE_BLEND_UNKNOWN: [
+    form(String.raw`Unknown blend mode "(?<blend>[^"]*)".*\(fill \S+ on (?<layer>\S+)\);`, "exportDiag.blendUnknownFill"),
+    form(String.raw`Unknown blend mode "(?<blend>[^"]*)".*\((?<layer>\S+)\);`, "exportDiag.blendUnknownLayer"),
+  ],
+  SURFACE_BLEND_GROUP: [form(String.raw`Group (?<layer>\S+) blends each child`, "exportDiag.blendGroup")],
+  SURFACE_BLEND_ISOLATED: [form(String.raw`Layer (?<layer>\S+) blends only with what is inside (?<other>\S+) in the export`, "exportDiag.blendIsolated")],
+  SURFACE_STROKE_VECTOR: [form(String.raw`Stroke on vector (?<layer>\S+) follows`, "exportDiag.strokeVector")],
+  SURFACE_STROKE_DASH: [form(String.raw`Stroke \S+ ${ON} has the dash pattern \[(?<pattern>[^\]]*)\]`, "exportDiag.strokeDash")],
+  SURFACE_STROKE_DASH_MULTI: [form(String.raw`Stroke \S+ ${ON} is dashed, but`, "exportDiag.strokeDashMulti")],
+  SURFACE_STROKE_DASH_FIT: [form(String.raw`Dashed stroke \S+ ${ON} uses the browser`, "exportDiag.strokeDashFit")],
+  SURFACE_STROKE_CAP: [form(String.raw`Stroke \S+ ${ON} has (?<term>\w+) caps;`, "exportDiag.strokeCap")],
+  SURFACE_STROKE_JOIN: [form(String.raw`Stroke \S+ ${ON} has (?<term>\w+) joins;`, "exportDiag.strokeJoin")],
+  SURFACE_STROKE_TEXT: [form(String.raw`Stroke on text (?<layer>\S+) outlines`, "exportDiag.strokeText")],
+  SURFACE_SHADOW_TEXT: [form(String.raw`Shadow on text (?<layer>\S+) is not drawn`, "exportDiag.shadowText")],
+  SURFACE_TEXT_NOT_EXPORTED: [form(String.raw`Not drawn on text (?<layer>\S+), .* editor: (?<terms>.+)\.$`, "exportDiag.textNotExported")],
+  SURFACE_CORNER_SMOOTHING: [form(String.raw`Corner smoothing (?<smoothing>[\d.]+) ${ON} cannot`, "exportDiag.cornerSmoothing")],
+  SURFACE_BLUR_KERNEL: [
+    form(String.raw`Layer blur (?<blur>[\d.]+) ${ON} is exported .*blur\((?<css>[\d.]+)px\)`, "exportDiag.blurLayer"),
+    form(String.raw`Background blur (?<blur>[\d.]+) ${ON} is exported .*blur\((?<css>[\d.]+)px\)`, "exportDiag.blurBackground"),
+  ],
+  SURFACE_MASK_NOT_EXPORTED: [form(`Masks ${ON} cannot`, "exportDiag.mask")],
+  SURFACE_BOOLEAN_NOT_EXPORTED: [form(`Boolean shapes ${ON} cannot`, "exportDiag.boolean")],
+  SURFACE_VECTOR_NOT_EXPORTED: [form(`Vector (?:curves|networks) ${ON} cannot`, "exportDiag.vector")],
+  SURFACE_IMAGE_ADJUST_NOT_EXPORTED: [form(String.raw`Image adjustments .*\) ${ON} cannot`, "exportDiag.imageAdjust")],
+
+  EDITOR_CLIP: [form(String.raw`Frame (?<layer>\S+) is drawn as a path`, "exportDiag.editorClip")],
+  EDITOR_TEXT_BREAK: [form(String.raw`Text (?<layer>\S+) can break`, "exportDiag.textBreak")],
+  TYPOGRAPHY_NOT_EXPORTED: [
+    form(String.raw`The weight (?<weight>\d+) of the text style on (?<layer>\S+) is drawn as (?<drawn>\d+),`, "exportDiag.typographyWeight"),
+  ],
+  FONT_EMBEDDED: [form("The packages contain the font (?<font>.+)\\. Browsers put", "exportDiag.fontInside")],
+  FONT_NOT_EMBEDDED: [form("The export names the font (?<font>.+) but does not contain it;", "exportDiag.font")],
+
+  INSTANCE_SOURCE_MISSING: [form(String.raw`instance (?<layer>\S+) (?:has no component_ref source|references missing component)`, "exportDiag.instanceSource")],
+  INSTANCE_VARIANT_INVALID: [form("(?:unknown variant axis|invalid value|variant combination) ", "exportDiag.instanceVariant")],
+  INSTANCE_OVERRIDE_IGNORED: [
+    form(String.raw`The change (?<change>.+) on instance (?<layer>\S+) is ignored, .*overrides_whitelist`, "exportDiag.overrideNotAllowed"),
+    form(String.raw`The change (?<change>.+) on instance (?<layer>\S+) is ignored, .*(?:path segment|not found|missing component)`, "exportDiag.overrideNoLayer"),
+    form(String.raw`The change (?<change>.+) on instance (?<layer>\S+) is ignored,`, "exportDiag.overrideValue"),
+  ],
+  INSTANCE_INVALID: [form("", "exportDiag.instanceInvalid")],
+  COMPONENT_CYCLE: [
+    form(String.raw`Component cycle through nested instance (?<layer>\S+);`, "exportDiag.componentCycle"),
+    form(String.raw`Nested instance (?<layer>\S+) exceeds`, "exportDiag.componentLimit"),
+  ],
+
+  WIDTH_OVERRIDES_ROOT_NOT_FILL: [form('Frame "(?<name>.*)" does not fill the width', "exportDiag.widthRoot")],
+  WIDTH_RANGES_IN_WEBSITE: [form('Frame "(?<name>.*)" follows the window', "exportDiag.widthWebsite")],
+  BREAKPOINT_RANGE_GAP: [form("No range covers (?<ranges>.+); base values", "exportDiag.rangeGap")],
+};
+
+/** Words of the export that stand for a setting; each has its own translation. */
+const TERMS: Record<string, MessageKey> = {
+  round: "exportDiag.term.round",
+  square: "exportDiag.term.square",
+  bevel: "exportDiag.term.bevel",
+  "fill layers": "exportDiag.term.fillLayers",
+  blur: "exportDiag.term.blur",
+  "blend mode": "exportDiag.term.blendMode",
+};
+
+/** The rules this file can say in both languages (the test compares them with the export's rules). */
+export const TRANSLATED_EXPORT_RULES: readonly string[] = Object.keys(FORMS);
+
+/**
+ * One export diagnostic in the chosen language, with layer names in place of ids. A sentence this file
+ * does not know is shown as the export wrote it: an English fact is better than a wrong translation.
+ */
+export function exportDiagnosticText(diagnostic: ExportMessage, locale: Locale, names: LayerNames): string {
+  const t = (key: MessageKey, params?: Record<string, string>) => translate(locale, key, params);
+  const decimal = (value: string) => (locale === "pl" ? value.replace(/(\d)\.(\d)/g, "$1,$2") : value);
+  const term = (word: string) => (TERMS[word] ? t(TERMS[word]) : word);
+  for (const [pattern, key] of FORMS[diagnostic.ruleId] ?? []) {
+    const match = pattern.exec(diagnostic.message);
+    if (!match) continue;
+    const params: Record<string, string> = {};
+    for (const [name, value] of Object.entries(match.groups ?? {})) {
+      params[name] =
+        name === "layer" || name === "other" ? names.layer(value)
+        : name === "change" ? names.readable(value)
+        : name === "scaleMode" ? t(`surface.fill.scaleMode.${value}` as MessageKey)
+        : name === "term" ? term(value)
+        : name === "terms" ? value.split(", ").map(term).join(", ")
+        : name === "ranges" ? rangesText(value, t)
+        : ["degrees", "scale", "opacity", "smoothing", "blur", "css", "box"].includes(name) ? decimal(value).replace(/x/g, "×")
+        : value;
+    }
+    return t(key, params);
+  }
+  return names.readable(diagnostic.message);
+}
+
+/** "320px to 767px, 1200px and wider" in the chosen language. */
+function rangesText(value: string, t: (key: MessageKey, params?: Record<string, string>) => string): string {
+  return value
+    .split(", ")
+    .map((range) => {
+      const between = /^(\S+?)px to (\S+?)px$/.exec(range);
+      if (between) return t("exportDiag.range", { from: between[1]!, to: between[2]! });
+      const open = /^(\S+?)px and wider$/.exec(range);
+      return open ? t("exportDiag.rangeOpen", { from: open[1]! }) : range;
+    })
+    .join(", ");
+}

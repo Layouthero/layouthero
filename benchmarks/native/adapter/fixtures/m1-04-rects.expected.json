@@ -1,0 +1,36 @@
+{
+  "geometryToleranceCssPx": 0.5,
+  "visualCriterion": "Decoded sRGB straight RGBA8 from the same Rust rasterizer must match exactly across native and wasm hosts: maximum per-channel absolute difference is 0. Surface is 160 by 120 CSS px at devicePixelRatio 1. A pixel is mixed by the share of its area inside the box (P1-B-01); every box here lies on whole pixels, so each pixel is either fully covered or not at all. PNG byte identity is expected from the same encoder; a container difference with identical pixels is recorded and is not a visual failure.",
+  "width": 160,
+  "height": 120,
+  "revision": 7,
+  "nodes": [
+    { "id": "canvas", "kind": "frame", "x": 0, "y": 0, "width": 160, "height": 120, "painted": true },
+    { "id": "card", "kind": "rect", "x": 10, "y": 10, "width": 80, "height": 40, "painted": true },
+    { "id": "badge", "kind": "rect", "x": 10, "y": 58, "width": 24, "height": 16, "painted": true },
+    { "id": "orbit", "kind": "ellipse", "x": 10, "y": 82, "width": 20, "height": 20, "painted": false },
+    { "id": "turned", "kind": "rect", "x": 10, "y": 110, "width": 30, "height": 10, "painted": true },
+    { "id": "ghost", "kind": "rect", "x": 140, "y": 4, "width": 8, "height": 8, "painted": false }
+  ],
+  "diagnostics": [
+    { "code": "UNSUPPORTED_NODE_KIND", "nodeId": "orbit" },
+    { "code": "NOT_PAINTED_HIDDEN", "nodeId": "ghost" }
+  ],
+  "hit": [
+    { "x": 50, "y": 30, "id": "card" },
+    { "x": 22, "y": 66, "id": "badge" },
+    { "x": 2, "y": 2, "id": "canvas" },
+    { "x": 20, "y": 92, "id": "canvas" },
+    { "x": 25, "y": 115, "id": "turned" },
+    { "x": 144, "y": 8, "id": "canvas" },
+    { "x": 200, "y": 200, "id": null }
+  ],
+  "samples": [
+    { "x": 50, "y": 30, "rgba": [20, 80, 160, 255] },
+    { "x": 22, "y": 66, "rgba": [220, 40, 40, 255] },
+    { "x": 20, "y": 92, "rgba": [240, 240, 240, 255] },
+    { "x": 25, "y": 115, "rgba": [0, 200, 0, 255] },
+    { "x": 144, "y": 8, "rgba": [240, 240, 240, 255] },
+    { "x": 0, "y": 0, "rgba": [240, 240, 240, 255] }
+  ]
+}

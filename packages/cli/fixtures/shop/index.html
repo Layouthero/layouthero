@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <title>Example shop</title>
+    <link rel="stylesheet" href="css/shop.css">
+    <link rel="stylesheet" href="https://cdn.example.com/theme.css">
+    <style>.offer { background: #fff; }</style>
+    <script src="https://cdn.example.com/tracker.js"></script>
+  </head>
+  <body onload="document.body.innerHTML = 'changed by a script'">
+    <header class="bar">
+      <a class="brand" href="/">Example shop</a>
+      <nav aria-label="Main"><a href="/chairs">Chairs</a><a href="/lamps">Lamps &amp; light</a></nav>
+    </header>
+    <main class="offer" data-component="Offer">
+      <h1>Chairs made <em>to last</em></h1>
+      <p class="lead">Solid ash, repaired for free.</p>
+      <button class="buy" type="button">Buy now</button>
+      <img src="chair.png" alt="A chair">
+    </main>
+    <script>document.querySelector("h1").textContent = "changed by a script";</script>
+  </body>
+</html>

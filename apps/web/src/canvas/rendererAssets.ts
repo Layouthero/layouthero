@@ -1,0 +1,196 @@
+// D06: hand project asset bytes to the Rust renderer so image fills draw real pixels. Pictures made
+// outside the canvas (thumbnails, exports, width views) hand over their image layers the same way.
+import type { Document } from "@layouthero/core";
+import type { RustRenderer } from "@layouthero/renderer";
+import { imageLayerEdges } from "./assetLayers.ts";
+import { documentImageFillAssets } from "./imageFills.ts";
+
+export type RendererAssetStatus = "ready" | "pending" | "undecodable";
+
+export interface RendererAssetEntry {
+  status: RendererAssetStatus;
+  /** Why the asset cannot be drawn; set when `status` is `undecodable`. */
+  reason?: string;
+}
+
+export interface RendererAssetSyncResult {
+  /** False when the renderer predates image assets; nothing was registered. */
+  supported: boolean;
+  /** True when this call registered or removed anything, so earlier pixels are stale. */
+  changed: boolean;
+  /** Status of each requested asset. */
+  entries: ReadonlyMap<string, RendererAssetEntry>;
+  /** Resolves when async work (SVG rasterisation) finished; null when none is running. */
+  settled: Promise<boolean> | null;
+}
+
+interface Registered {
+  url: string;
+  /** Longest edge an SVG was drawn at for image layers; 0 when it is used by fills only. */
+  layerEdge: number;
+  entry: RendererAssetEntry;
+}
+
+const perRenderer = new WeakMap<RustRenderer, Map<string, Registered>>();
+
+/** Longest edge, in px, an SVG is rasterised to for use as an image fill. */
+export const SVG_FILL_EDGE = 2048;
+
+export interface DecodedDataUrl {
+  mime: string;
+  bytes: Uint8Array;
+}
+
+export function decodeDataUrl(url: string): DecodedDataUrl | null {
+  const match = /^data:([^;,]+)(;base64)?,(.*)$/s.exec(url);
+  if (!match) return null;
+  const [, mime, base64, payload] = match;
+  try {
+    if (base64) {
+      const binary = atob(payload!);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+      return { mime: mime!, bytes };
+    }
+    return { mime: mime!, bytes: new TextEncoder().encode(decodeURIComponent(payload!)) };
+  } catch {
+    return null;
+  }
+}
+
+/** Bounds of the edge an SVG is drawn at for image layers. */
+const SVG_LAYER_EDGES = [512, 4096] as const;
+
+/**
+ * Rasterise an SVG data URL to straight-alpha RGBA through the browser's own SVG engine: at its own
+ * size (at most `SVG_FILL_EDGE`), or with `edge` as its longest edge.
+ */
+export async function rasterizeSvgDataUrl(
+  url: string,
+  edge?: number,
+): Promise<{ width: number; height: number; rgba: Uint8Array } | null> {
+  if (typeof document === "undefined" || typeof Image === "undefined") return null;
+  const image = await new Promise<HTMLImageElement | null>((resolve) => {
+    const el = new Image();
+    el.onload = () => resolve(el);
+    el.onerror = () => resolve(null);
+    el.src = url;
+  });
+  if (!image || image.naturalWidth <= 0 || image.naturalHeight <= 0) return null;
+  const longest = Math.max(image.naturalWidth, image.naturalHeight);
+  const scale = edge !== undefined ? edge / longest : longest > SVG_FILL_EDGE ? SVG_FILL_EDGE / longest : 1;
+  const width = Math.max(1, Math.round(image.naturalWidth * scale));
+  const height = Math.max(1, Math.round(image.naturalHeight * scale));
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext("2d");
+  if (!context) return null;
+  context.drawImage(image, 0, 0, width, height);
+  const data = context.getImageData(0, 0, width, height).data;
+  return { width, height, rgba: new Uint8Array(data.buffer, data.byteOffset, data.byteLength) };
+}
+
+/**
+ * Make the renderer's asset registry hold exactly `needed` (a set of SHA-256 asset refs), taking
+ * each asset's bytes from `urls` (data URLs of the stored project assets). PNG/JPEG are decoded
+ * in Rust at once; SVG is rasterised in the browser and finishes asynchronously (`settled`).
+ * An asset that is not in `urls` is simply not registered: fills paint the "missing" placeholder.
+ *
+ * `layerEdges` is the longest edge, in px, at which image layers show an asset. An SVG gets a second
+ * copy of about that size, which only layers use: a fill may repeat the image at its own size.
+ */
+export function syncRendererAssets(
+  renderer: RustRenderer,
+  urls: Readonly<Record<string, string>>,
+  needed: ReadonlySet<string>,
+  layerEdges?: ReadonlyMap<string, number>,
+): RendererAssetSyncResult {
+  const entries = new Map<string, RendererAssetEntry>();
+  if (!renderer.registerAsset || !renderer.registerAssetRgba) {
+    return { supported: false, changed: false, entries, settled: null };
+  }
+  let known = perRenderer.get(renderer);
+  if (!known) {
+    known = new Map();
+    perRenderer.set(renderer, known);
+  }
+  let changed = false;
+  for (const sha of [...known.keys()]) {
+    if (needed.has(sha) && urls[sha]) continue;
+    known.delete(sha);
+    renderer.removeAsset?.(sha);
+    renderer.removeAsset?.(`${sha}#view`);
+    changed = true;
+  }
+  const pending: Array<Promise<boolean>> = [];
+  for (const sha of needed) {
+    const url = urls[sha];
+    if (!url) continue;
+    const existing = known.get(sha);
+    const shown = layerEdges?.get(sha);
+    const layerEdge = shown === undefined ? 0 : Math.min(SVG_LAYER_EDGES[1], Math.max(SVG_LAYER_EDGES[0], Math.ceil(shown * 2)));
+    const sharp = !url.startsWith("data:image/svg+xml") || (existing?.layerEdge ?? 0) >= layerEdge;
+    if (existing && existing.url === url && sharp) {
+      entries.set(sha, existing.entry);
+      continue;
+    }
+    const decoded = decodeDataUrl(url);
+    const record: Registered = { url, layerEdge, entry: { status: "undecodable", reason: "unreadable data" } };
+    known.set(sha, record);
+    changed = true;
+    if (!decoded) {
+      renderer.removeAsset?.(sha);
+    } else if (decoded.mime === "image/svg+xml") {
+      record.entry = { status: "pending" };
+      // Until the raster is ready the fill paints the missing placeholder.
+      renderer.removeAsset?.(sha);
+      pending.push(
+        Promise.all([rasterizeSvgDataUrl(url), layerEdge > 0 ? rasterizeSvgDataUrl(url, layerEdge) : null]).then(([raster, view]) => {
+          if (known!.get(sha) !== record) return false;
+          if (!raster) {
+            record.entry = { status: "undecodable", reason: "SVG could not be rasterised" };
+            return true;
+          }
+          let result: ReturnType<NonNullable<RustRenderer["registerAssetRgba"]>>;
+          try {
+            result = renderer.registerAssetRgba!(sha, raster.width, raster.height, raster.rgba);
+            if (view) renderer.registerAssetRgba!(`${sha}#view`, view.width, view.height, view.rgba);
+          } catch {
+            // The canvas was closed while the browser drew the SVG: there is no engine left to give it to.
+            known!.delete(sha);
+            return false;
+          }
+          record.entry = result.ok
+            ? { status: "ready" }
+            : { status: "undecodable", reason: result.error };
+          return true;
+        }),
+      );
+    } else if (decoded.mime === "image/png" || decoded.mime === "image/jpeg") {
+      const result = renderer.registerAsset(sha, decoded.bytes);
+      record.entry = result.ok ? { status: "ready" } : { status: "undecodable", reason: result.error };
+    } else {
+      renderer.removeAsset?.(sha);
+      record.entry = { status: "undecodable", reason: `unsupported type ${decoded.mime}` };
+    }
+    entries.set(sha, record.entry);
+  }
+  const settled =
+    pending.length === 0 ? null : Promise.all(pending).then((flags) => flags.some(Boolean));
+  return { supported: true, changed, entries, settled };
+}
+
+/**
+ * {@link syncRendererAssets} for every image fill and image layer of `document`, at full quality,
+ * for a picture rasterised at `scale`. Await `settled` before the picture.
+ */
+export function syncDocumentAssets(
+  renderer: RustRenderer,
+  document: Document,
+  urls: Readonly<Record<string, string>>,
+  scale = 1,
+): RendererAssetSyncResult {
+  const edges = new Map([...imageLayerEdges(document)].map(([sha, edge]) => [sha, edge * scale]));
+  return syncRendererAssets(renderer, urls, new Set([...documentImageFillAssets(document), ...edges.keys()]), edges);
+}

@@ -1,0 +1,16 @@
+// Public barrel exports — @layouthero/mcp (M3-07).
+export type {
+  McpTransport,
+  McpJsonRpcRequest,
+  McpJsonRpcResult,
+  McpTool,
+  McpSession,
+  McpServerOptions,
+  McpServer,
+  McpStdioIo,
+  McpApprovalGateOptions,
+  BuildDefaultToolsOptions,
+  McpAppliedInfo,
+} from "./types";
+export { McpServerImpl, createMcpServer, buildDefaultTools, buildInspectTool, serveStdio } from "./server";
+export { guardArguments, guardResult, MAX_REQUEST_CHARS, SERVER_INSTRUCTIONS, UNTRUSTED_NOTICE } from "./guard";

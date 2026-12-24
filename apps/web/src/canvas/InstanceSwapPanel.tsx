@@ -1,0 +1,155 @@
+import { TechnicalDetails } from "../components/TechnicalDetails.tsx";
+import * as React from "react";
+import { parseId, planInstanceSwap, type Component, type Document, type Node } from "@layouthero/core";
+import { useI18n } from "../i18n/index.ts";
+import { swapInstanceCommand, type ComponentCommandResult } from "./componentCommand.ts";
+
+export interface InstanceSwapPanelProps {
+  document: Document;
+  node: Node;
+  component: Component;
+  disabled: boolean;
+  /** Pre-selected target (e.g. the replacement of a deprecated component). */
+  suggestedTargetId?: string | null;
+  run: (built: ComponentCommandResult, okMsg: string) => boolean;
+}
+
+function fmt(value: unknown): string {
+  return JSON.stringify(value) ?? "—";
+}
+
+/** DS08: instance swap picker with a diff and a confirmation step for incompatible state. */
+export const InstanceSwapPanel: React.FC<InstanceSwapPanelProps> = ({
+  document,
+  node,
+  component,
+  disabled,
+  suggestedTargetId,
+  run,
+}) => {
+  const { t } = useI18n();
+  const idPrefix = React.useId();
+  const [targetId, setTargetId] = React.useState("");
+  const [confirming, setConfirming] = React.useState(false);
+  const confirmRef = React.useRef<HTMLButtonElement | null>(null);
+  const candidates = document.components.filter((c) => c.id.value !== component.id.value);
+
+  React.useEffect(() => {
+    setTargetId(suggestedTargetId && candidates.some((c) => c.id.value === suggestedTargetId) ? suggestedTargetId : "");
+    setConfirming(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [node.id.value, component.id.value, suggestedTargetId]);
+
+  React.useEffect(() => {
+    if (confirming) confirmRef.current?.focus();
+  }, [confirming]);
+
+  const plan = React.useMemo(
+    () => (targetId ? planInstanceSwap(document, node, parseId(targetId)) : null),
+    [document, node, targetId],
+  );
+  const target = candidates.find((c) => c.id.value === targetId) ?? null;
+
+  const doSwap = (confirm: boolean) => {
+    if (!target) return;
+    const ok = run(
+      swapInstanceCommand({
+        document,
+        instanceId: node.id.value,
+        targetComponentId: target.id.value,
+        confirm,
+      }),
+      t("swap.msg.done", { name: target.name }),
+    );
+    if (ok) {
+      setTargetId("");
+    }
+    setConfirming(false);
+  };
+
+  if (candidates.length === 0) return null;
+  return (
+    <div className="lh-inspector-field" data-testid="instance-swap" role="group" aria-label={t("swap.aria")}>
+      <div className="lh-inspector-row">
+        <label htmlFor={`${idPrefix}-swap-target`}>{t("swap.target")}</label>
+        <select
+          id={`${idPrefix}-swap-target`}
+          className="lh-inspector-input"
+          value={targetId}
+          disabled={disabled}
+          onChange={(e) => {
+            setTargetId(e.currentTarget.value);
+            setConfirming(false);
+          }}
+        >
+          <option value="">{t("migration.pick")}</option>
+          {candidates.map((c) => (
+            <option key={c.id.value} value={c.id.value}>
+              {c.name}
+              {c.deprecation ? t("swap.deprecatedSuffix") : ""}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      {plan && !plan.ok && (
+        <div className="lh-inspector-status lh-inspector-status--error" role="alert">
+          {t("swap.planFailed")}
+          <TechnicalDetails text={plan.error} />
+        </div>
+      )}
+
+      {plan && plan.ok && (
+        <div data-testid="swap-diff">
+          <p className="lh-inspector-hint">
+            {t("swap.component", { from: component.name, to: target?.name ?? "" })}
+          </p>
+          <p className="lh-inspector-hint">
+            {t("swap.variant", { from: fmt(plan.value.diff.variant.from), to: fmt(plan.value.diff.variant.to) })}
+          </p>
+          <p className="lh-inspector-hint">
+            {t("swap.overrides", { from: fmt(plan.value.diff.overrides.from), to: fmt(plan.value.diff.overrides.to) })}
+          </p>
+          {plan.value.mismatches.length > 0 && (
+            <ul className="lh-library-warnings" data-testid="swap-mismatches">
+              {plan.value.mismatches.map((m) => (
+                <li key={m.field}>
+                  {t("swap.mismatch", { field: m.field, reason: m.reason })}
+                </li>
+              ))}
+            </ul>
+          )}
+          {!confirming && (
+            <button
+              type="button"
+              className="lh-inspector-button"
+              disabled={disabled}
+              onClick={() => (plan.value.requires_confirmation ? setConfirming(true) : doSwap(false))}
+            >
+              {plan.value.requires_confirmation ? t("swap.swapEllipsis") : t("swap.title")}
+            </button>
+          )}
+          {confirming && (
+            <div role="alertdialog" aria-label={t("swap.confirmAria")} className="lh-library-warning">
+              <p>
+                {t("swap.confirmBody", { count: plan.value.mismatches.length })}
+              </p>
+              <button
+                ref={confirmRef}
+                type="button"
+                className="lh-inspector-button lh-inspector-button--danger"
+                disabled={disabled}
+                onClick={() => doSwap(true)}
+              >
+                {t("swap.confirm")}
+              </button>
+              <button type="button" className="lh-inspector-button" onClick={() => setConfirming(false)}>
+                {t("sections.cancel")}
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+};

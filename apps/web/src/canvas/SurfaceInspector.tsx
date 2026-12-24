@@ -1,0 +1,1124 @@
+import * as React from "react";
+import { ArrowDown, ArrowUp, Eye, EyeOff, Minus, SquareRoundCorner } from "lucide-react";
+import {
+  IMAGE_SCALE_MODES,
+  KNOWN_BLEND_MODES,
+  MAX_TILE_SCALE,
+  MIN_TILE_SCALE,
+  type ImageScaleMode,
+  effectiveArtworkTheme,
+  removeGradientStop,
+  resolveNodeCorners,
+  setAuthoredCorner,
+  type CornerRadii,
+  type FillLayer,
+  type Gradient,
+  type GradientStop,
+  type Node,
+  type NodeSurface,
+  type Rgba,
+  type ShadowEffect,
+  type StrokeLayer,
+  type Document,
+} from "@layouthero/core";
+import { angularGradientExport } from "@layouthero/export";
+import { InspectorSection } from "./InspectorSection.tsx";
+import { useI18n, type MessageKey } from "../i18n/index.ts";
+import { ColourField } from "../components/ColourField.tsx";
+import { NumberField as SharedNumberField } from "../components/NumberField.tsx";
+import type { Asset } from "../components/AssetPanel.tsx";
+import {
+  DEFAULT_CORNERS,
+  addGradientStop,
+  buildCornersCommand,
+  buildSurfaceCommand,
+  cloneSurface,
+  convertFillPaint,
+  fillKindOf,
+  formatDash,
+  moveItem,
+  newShadow,
+  newSolidFill,
+  newStroke,
+  parseDash,
+  type FillKind,
+  type SurfaceBuild,
+} from "./surfaceEdit.ts";
+
+export interface SurfaceInspectorProps {
+  document: Document;
+  node: Node;
+  disabled: boolean;
+  /** Project assets from the Assets panel; image fills can pick from them. */
+  assets?: readonly Asset[];
+  /** Runs preview + apply and reports errors itself. Returns true when applied. */
+  apply: (built: SurfaceBuild) => boolean;
+  onError: (message: string) => void;
+  /** The plain fill of the layer. It lies under the list of fills, so it is the last row while it can be seen. */
+  base?: { colour: Rgba | null; field: React.ReactNode };
+  /** One radius for all corners, and its token. Without them the four corners are always shown. */
+  corner?: { radius: React.ReactNode; token: React.ReactNode } | undefined;
+  /** `rare`: the parts that few layers have, for the place where the panel keeps them. */
+  part?: "main" | "rare";
+}
+
+/** Edits `surface` in place. Returning a string aborts the edit and shows it as an error. */
+type Mutator = (surface: NodeSurface) => string | void;
+
+interface NumberFieldProps {
+  label: string;
+  value: number;
+  disabled: boolean;
+  step?: number;
+  onCommit: (value: number) => boolean;
+  onInvalid: () => void;
+}
+
+/**
+ * Surface numeric input: the shared UX08 NumberField (draft, Enter/blur, Escape, arrow steps).
+ * It has no visible label of its own, so there is no scrub handle here; typing and arrows work.
+ */
+export const NumberField: React.FC<NumberFieldProps> = ({ label, value, disabled, step, onCommit, onInvalid }) => {
+  const id = React.useId();
+  return (
+    <SharedNumberField
+      id={id}
+      ariaLabel={label}
+      className="lh-inspector-input lh-surface-number"
+      value={value}
+      step={step}
+      disabled={disabled}
+      onCommit={onCommit}
+      onInvalid={() => onInvalid()}
+    />
+  );
+};
+
+/** Shows or hides one item. The checkbox lies over its picture and keeps its own click, focus and state. */
+const Visible: React.FC<{ label: string; checked: boolean; disabled: boolean; onChange: (visible: boolean) => void }> = ({ label, checked, disabled, onChange }) => (
+  <label className="lh-inspector-flag" title={label} data-on={!checked || undefined}>
+    <input type="checkbox" checked={checked} disabled={disabled} aria-label={label} onChange={(event) => onChange(event.currentTarget.checked)} />
+    {checked ? <Eye size={15} aria-hidden="true" /> : <EyeOff size={15} aria-hidden="true" />}
+  </label>
+);
+
+export const Tool: React.FC<{ label: string; icon: typeof Minus; disabled: boolean; onClick: () => void }> = ({ label, icon: Icon, disabled, onClick }) => (
+  <button type="button" className="lh-inspector-button lh-inspector-button--icon lh-surface-tool" aria-label={label} title={label} disabled={disabled} onClick={onClick}>
+    <Icon size={15} aria-hidden="true" />
+  </button>
+);
+
+const rampOf = (gradient: Gradient): string =>
+  [...gradient.stops]
+    .sort((a, b) => a.offset - b.offset)
+    .map(({ color: { r, g, b, a }, offset }) => `rgb(${r} ${g} ${b} / ${a / 255}) ${offset * 100}%`)
+    .join(", ");
+
+/** A number with its short name and its unit inside the field. */
+export const Cell: React.FC<{ short?: React.ReactNode; unit?: string; children: React.ReactNode }> = ({ short, unit, children }) => (
+  <label className="lh-surface-cell" data-unit={unit}>
+    {short ? <span aria-hidden="true">{short}</span> : null}
+    {children}
+  </label>
+);
+
+/** The corner that a radius belongs to: 0 is the top left one, then clockwise. */
+const CornerIcon: React.FC<{ corner: 0 | 1 | 2 | 3 }> = ({ corner }) => (
+  <svg width="13" height="13" viewBox="0 0 13 13" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" style={{ transform: `rotate(${corner * 90}deg)` }}>
+    <path d="M2 11V7a5 5 0 0 1 5-5h4" />
+  </svg>
+);
+
+interface ColorFieldProps {
+  label: string;
+  alphaLabel: string;
+  color: Rgba;
+  disabled: boolean;
+  onChange: (color: Rgba) => void;
+}
+
+const ColorField: React.FC<ColorFieldProps> = ({ label, alphaLabel, color, disabled, onChange }) => (
+  <ColourField name={label} ariaLabel={label} alphaLabel={alphaLabel} value={color} disabled={disabled} onChange={onChange} />
+);
+
+export const SurfaceInspector: React.FC<SurfaceInspectorProps> = ({
+  document,
+  node,
+  disabled,
+  assets = [],
+  apply,
+  onError,
+  base,
+  corner,
+  part = "main",
+}) => {
+  const { t } = useI18n();
+  const surface = node.surface ?? {};
+  const fills = surface.fills ?? [];
+  const strokes = surface.strokes ?? [];
+  const shadows = surface.shadows ?? [];
+  const hasPath = (surface.curves?.length ?? 0) > 0 || Boolean(surface.network);
+  const supportsCorners = node.kind === "frame" || node.kind === "rect";
+
+  const edit = (mutate: Mutator): boolean => {
+    const next = cloneSurface(node.surface);
+    const abort = mutate(next);
+    if (typeof abort === "string") {
+      onError(abort);
+      return false;
+    }
+    return apply(buildSurfaceCommand(document, node.id.value, next));
+  };
+  // The corners as they are drawn. A token gives the radius alone, so only a new radius takes its place.
+  const boundCorners = resolveNodeCorners(document, node, effectiveArtworkTheme(document));
+  const corners = boundCorners ?? surface.corners ?? DEFAULT_CORNERS;
+  const editRadii = (next: CornerRadii | null): boolean =>
+    apply(buildCornersCommand(document, node, { ...cloneSurface(node.surface), corners: next }));
+  const invalidNumber = () => onError(t("surface.error.number"));
+  const numberField = (
+    label: string,
+    value: number,
+    onValue: (surface: NodeSurface, value: number) => void,
+    step?: number,
+  ) => (
+    <NumberField
+      label={label}
+      value={value}
+      step={step}
+      disabled={disabled}
+      onInvalid={invalidNumber}
+      onCommit={(next) => edit((s) => onValue(s, next))}
+    />
+  );
+
+  const patchFill = (id: string, change: (fill: FillLayer) => string | void) =>
+    edit((s) => {
+      const fill = s.fills?.find((item) => item.id === id);
+      if (!fill) return t("surface.error.missing");
+      return change(fill);
+    });
+  const patchStroke = (id: string, change: (stroke: StrokeLayer) => string | void) =>
+    edit((s) => {
+      const stroke = s.strokes?.find((item) => item.id === id);
+      if (!stroke) return t("surface.error.missing");
+      return change(stroke);
+    });
+  const patchShadow = (id: string, change: (shadow: ShadowEffect) => string | void) =>
+    edit((s) => {
+      const shadow = s.shadows?.find((item) => item.id === id);
+      if (!shadow) return t("surface.error.missing");
+      return change(shadow);
+    });
+
+  const moveLayer = (key: "fills" | "strokes" | "shadows", index: number, delta: number) =>
+    edit((s) => {
+      if (key === "fills" && s.fills) s.fills = moveItem(s.fills, index, delta);
+      if (key === "strokes" && s.strokes) s.strokes = moveItem(s.strokes, index, delta);
+      if (key === "shadows" && s.shadows) s.shadows = moveItem(s.shadows, index, delta);
+    });
+
+  const orderTools = (key: "fills" | "strokes" | "shadows", name: "fill" | "stroke" | "shadow", index: number, count: number) =>
+    count > 1 ? (
+      <>
+        <Tool label={t(`surface.${name}.up` as MessageKey, { n: index + 1 })} icon={ArrowUp} disabled={disabled || index >= count - 1} onClick={() => moveLayer(key, index, 1)} />
+        <Tool label={t(`surface.${name}.down` as MessageKey, { n: index + 1 })} icon={ArrowDown} disabled={disabled || index <= 0} onClick={() => moveLayer(key, index, -1)} />
+      </>
+    ) : null;
+  const blendName = (mode: string): string => ((KNOWN_BLEND_MODES as readonly string[]).includes(mode) ? t(`surface.blend.${mode}` as MessageKey) : mode);
+
+  const renderGradient = (fill: FillLayer, gradient: Gradient, n: number) => {
+    // What the HTML and React exporters really do with this node (shared with their diagnostics).
+    const angularDecision = gradient.kind === "angular" ? angularGradientExport(node) : null;
+    const setGradient = (change: (g: Gradient) => string | void) =>
+      patchFill(fill.id, (f) => {
+        if (f.paint.kind !== "gradient") return t("surface.error.missing");
+        return change(f.paint.gradient);
+      });
+    const geometryFields: Array<[string, number, (g: Gradient, v: number) => void]> =
+      gradient.kind === "linear"
+        ? [
+            ["x0", gradient.x0, (g, v) => ((g as typeof gradient).x0 = v)],
+            ["y0", gradient.y0, (g, v) => ((g as typeof gradient).y0 = v)],
+            ["x1", gradient.x1, (g, v) => ((g as typeof gradient).x1 = v)],
+            ["y1", gradient.y1, (g, v) => ((g as typeof gradient).y1 = v)],
+          ]
+        : gradient.kind === "radial"
+          ? [
+              ["cx", gradient.cx, (g, v) => ((g as typeof gradient).cx = v)],
+              ["cy", gradient.cy, (g, v) => ((g as typeof gradient).cy = v)],
+              ["r", gradient.r, (g, v) => ((g as typeof gradient).r = v)],
+            ]
+          : [
+              ["cx", gradient.cx, (g, v) => ((g as typeof gradient).cx = v)],
+              ["cy", gradient.cy, (g, v) => ((g as typeof gradient).cy = v)],
+              ["rotation", gradient.rotation, (g, v) => ((g as typeof gradient).rotation = v)],
+            ];
+    return (
+      <div className="lh-surface-gradient">
+        <div className="lh-surface-cells">
+          {geometryFields.map(([name, value, write]) => (
+            <Cell key={name} short={name}>
+              {numberField(
+                t("surface.gradient.param", { n, name }),
+                value,
+                (s, v) => {
+                  const target = s.fills?.find((item) => item.id === fill.id);
+                  if (target?.paint.kind === "gradient") write(target.paint.gradient, v);
+                },
+                0.05,
+              )}
+            </Cell>
+          ))}
+        </div>
+        <ul className="lh-surface-list" aria-label={t("surface.gradient.stops", { n })}>
+          {gradient.stops.map((stop: GradientStop, stopIndex) => (
+            <li key={stop.id} className="lh-surface-row">
+              <span className="lh-surface-stop">
+                {numberField(
+                  t("surface.gradient.stopOffset", { n, stop: stopIndex + 1 }),
+                  stop.offset,
+                  (s, v) => {
+                    const target = s.fills?.find((item) => item.id === fill.id);
+                    if (target?.paint.kind !== "gradient") return;
+                    const hit = target.paint.gradient.stops.find((item) => item.id === stop.id);
+                    if (hit) hit.offset = v;
+                  },
+                  0.05,
+                )}
+              </span>
+              <ColorField
+                label={t("surface.gradient.stopColor", { n, stop: stopIndex + 1 })}
+                alphaLabel={t("surface.gradient.stopAlpha", { n, stop: stopIndex + 1 })}
+                color={stop.color}
+                disabled={disabled}
+                onChange={(color) =>
+                  setGradient((g) => {
+                    const hit = g.stops.find((item) => item.id === stop.id);
+                    if (hit) hit.color = color;
+                  })
+                }
+              />
+              <Tool
+                label={t("surface.gradient.removeStop", { n, stop: stopIndex + 1 })}
+                icon={Minus}
+                disabled={disabled}
+                onClick={() =>
+                  setGradient((g) => {
+                    const removed = removeGradientStop(g, stop.id);
+                    if (!removed.ok) return removed.message;
+                    g.stops = removed.gradient.stops;
+                  })
+                }
+              />
+            </li>
+          ))}
+        </ul>
+        <button
+          type="button"
+          className="lh-inspector-button"
+          disabled={disabled}
+          aria-label={t("surface.gradient.addStop", { n })}
+          onClick={() =>
+            setGradient((g) => {
+              g.stops = addGradientStop(g).stops;
+            })
+          }
+        >
+          {t("surface.gradient.addStopShort")}
+        </button>
+        {angularDecision ? (
+          <p
+            className="lh-inspector-hint"
+            data-angular-export={angularDecision.exact ? "exact" : angularDecision.problem}
+          >
+            {angularDecision.exact
+              ? t("surface.gradient.angularExportExact", { object: node.id.value })
+              : angularDecision.problem === "unfixed-box"
+                ? t("surface.gradient.angularExportUnfixed", { object: node.id.value })
+                : t("surface.gradient.angularExportApprox", {
+                    object: node.id.value,
+                    width: String(angularDecision.size!.w),
+                    height: String(angularDecision.size!.h),
+                    error: String(angularDecision.maxAngleErrorDegrees),
+                  })}
+          </p>
+        ) : null}
+      </div>
+    );
+  };
+
+  const fillKindLabel = (kind: FillKind): string => t(`surface.fill.kind.${kind}` as MessageKey);
+
+  const renderFill = (fill: FillLayer, index: number) => {
+    const n = index + 1;
+    const kind = fillKindOf(fill.paint);
+    const picture = fill.paint.kind === "image" ? assets.find((asset) => asset.sha256 === (fill.paint as { asset_ref: string }).asset_ref) : undefined;
+    const blendOptions: string[] = [...KNOWN_BLEND_MODES];
+    if (!blendOptions.includes(fill.blend)) blendOptions.push(fill.blend);
+    return (
+      <li key={fill.id} className="lh-surface-item" data-fill-id={fill.id}>
+        <div className="lh-surface-row">
+          <Visible
+            label={t("surface.fill.visible", { n })}
+            checked={fill.visible}
+            disabled={disabled}
+            onChange={(visible) =>
+              patchFill(fill.id, (f) => {
+                f.visible = visible;
+              })
+            }
+          />
+          {fill.paint.kind === "solid" ? (
+            <ColourField
+              name={t("surface.fill.color", { n })}
+              ariaLabel={t("surface.fill.color", { n })}
+              alphaInCode
+              value={fill.paint.color}
+              disabled={disabled}
+              onChange={(color) =>
+                patchFill(fill.id, (f) => {
+                  if (f.paint.kind === "solid") f.paint.color = color;
+                })
+              }
+            />
+          ) : null}
+          {picture ? (
+            <span className="lh-surface-preview">
+              <img src={picture.url} alt="" />
+              <span title={picture.id}>{picture.id}</span>
+            </span>
+          ) : fill.paint.kind === "image" ? (
+            <span className="lh-inspector-hint lh-surface-preview">
+              {t("surface.fill.imageInfo", { ref: fill.paint.asset_ref, status: fill.paint.status })}
+            </span>
+          ) : fill.paint.kind === "gradient" ? (
+            <span className="lh-surface-preview">
+              <span className="lh-surface-ramp" style={{ background: `linear-gradient(to right, ${rampOf(fill.paint.gradient)})` }} />
+            </span>
+          ) : null}
+          <Cell unit="%">
+            {numberField(
+              t("surface.fill.opacity", { n }),
+              Math.round(fill.opacity * 100),
+              (s, v) => {
+                const hit = s.fills?.find((item) => item.id === fill.id);
+                if (hit) hit.opacity = v / 100;
+              },
+            )}
+          </Cell>
+          <Tool
+            label={t("surface.fill.remove", { n })}
+            icon={Minus}
+            disabled={disabled}
+            onClick={() =>
+              edit((s) => {
+                s.fills = (s.fills ?? []).filter((item) => item.id !== fill.id);
+              })
+            }
+          />
+        </div>
+        <div className="lh-surface-row">
+          <select
+            className="lh-inspector-input"
+            aria-label={t("surface.fill.kind", { n })}
+            value={kind}
+            disabled={disabled || kind === "image"}
+            onChange={(event) => {
+              const next = event.currentTarget.value as FillKind;
+              patchFill(fill.id, (f) => {
+                if (next === "image") {
+                  // D06: an image fill starts from the first stored image; the asset picker changes it.
+                  const first = assets.find((a) => a.mime_type.startsWith("image/"));
+                  if (!first) return t("surface.error.noImageAsset");
+                  f.paint = { kind: "image", asset_ref: first.sha256, status: "ok" };
+                  return;
+                }
+                f.paint = convertFillPaint(f.paint, next);
+              });
+            }}
+          >
+            {(["solid", "linear", "radial", "angular", "image"] as const).map((option) => (
+              <option key={option} value={option}>
+                {fillKindLabel(option)}
+              </option>
+            ))}
+          </select>
+          {fill.paint.kind === "image" ? (
+            <select
+              className="lh-inspector-input"
+              aria-label={t("surface.fill.chooseAsset", { n })}
+              value={((ref) => (assets.some((a) => a.sha256 === ref) ? ref : ""))(fill.paint.asset_ref)}
+              disabled={disabled}
+              onChange={(event) => {
+                const sha = event.currentTarget.value;
+                patchFill(fill.id, (f) => {
+                  const asset = assets.find((a) => a.sha256 === sha);
+                  if (!asset) return t("surface.error.assetMissing");
+                  if (!asset.mime_type.startsWith("image/")) return t("surface.error.assetNotImage");
+                  if (f.paint.kind !== "image") return t("surface.error.missing");
+                  // A new asset keeps how the fill is scaled.
+                  f.paint = {
+                    kind: "image",
+                    asset_ref: asset.sha256,
+                    status: "ok",
+                    ...(f.paint.scale_mode !== undefined ? { scale_mode: f.paint.scale_mode } : {}),
+                    ...(f.paint.tile_scale !== undefined ? { tile_scale: f.paint.tile_scale } : {}),
+                  };
+                });
+              }}
+            >
+              <option value="" disabled hidden>
+                {t("surface.fill.chooseAssetPlaceholder")}
+              </option>
+              {assets.map((asset) => (
+                <option key={asset.sha256} value={asset.sha256} disabled={!asset.mime_type.startsWith("image/")}>
+                  {asset.id}
+                  {asset.mime_type.startsWith("image/") ? "" : ` (${t("surface.fill.assetNotImage")})`}
+                </option>
+              ))}
+            </select>
+          ) : null}
+          {fill.paint.kind === "image" ? (
+            <select
+              className="lh-inspector-input"
+              aria-label={t("surface.fill.scaleMode", { n })}
+              value={fill.paint.scale_mode ?? "fill"}
+              disabled={disabled}
+              data-testid={`fill-scale-mode-${fill.id}`}
+              onChange={(event) => {
+                const mode = event.currentTarget.value as ImageScaleMode;
+                patchFill(fill.id, (f) => {
+                  if (f.paint.kind !== "image") return t("surface.error.missing");
+                  // "fill" is what an absent mode means: store nothing, so the document keeps its old bytes.
+                  if (mode === "fill") delete f.paint.scale_mode;
+                  else f.paint.scale_mode = mode;
+                  if (mode !== "tile") delete f.paint.tile_scale;
+                });
+              }}
+            >
+              {IMAGE_SCALE_MODES.map((mode) => (
+                <option key={mode} value={mode}>
+                  {t(`surface.fill.scaleMode.${mode}`)}
+                </option>
+              ))}
+            </select>
+          ) : null}
+          {fill.paint.kind === "image" && fill.paint.scale_mode === "tile" ? (
+            <NumberField
+              label={t("surface.fill.tileScale", { n })}
+              value={fill.paint.tile_scale ?? 1}
+              step={0.25}
+              disabled={disabled}
+              onInvalid={invalidNumber}
+              onCommit={(next) =>
+                edit((s) => {
+                  const paint = s.fills?.find((item) => item.id === fill.id)?.paint;
+                  if (!paint || paint.kind !== "image") return t("surface.error.missing");
+                  if (!Number.isFinite(next) || next < MIN_TILE_SCALE || next > MAX_TILE_SCALE) {
+                    return t("surface.error.tileScale", { min: String(MIN_TILE_SCALE), max: String(MAX_TILE_SCALE) });
+                  }
+                  if (next === 1) delete paint.tile_scale;
+                  else paint.tile_scale = next;
+                })
+              }
+            />
+          ) : null}
+          {fill.paint.kind === "image" && fill.paint.status === "broken" ? (
+            <>
+              <span className="lh-inspector-hint">
+                {t("surface.fill.repairRef", { ref: fill.paint.repair_ref ?? "" })}
+              </span>
+              <button
+                type="button"
+                className="lh-inspector-button"
+                disabled={disabled}
+                aria-label={t("surface.fill.replaceImage", { n })}
+                onClick={() =>
+                  patchFill(fill.id, (f) => {
+                    if (f.paint.kind !== "image" || f.paint.status !== "broken") {
+                      return t("surface.error.missing");
+                    }
+                    f.paint = { kind: "image", asset_ref: f.paint.repair_ref ?? "", status: "ok" };
+                  })
+                }
+              >
+                {t("surface.fill.replaceImageShort")}
+              </button>
+            </>
+          ) : null}
+          <select
+            className="lh-inspector-input"
+            aria-label={t("surface.fill.blend", { n })}
+            title={t("surface.fill.blend", { n })}
+            value={fill.blend}
+            disabled={disabled}
+            onChange={(event) => {
+              const mode = event.currentTarget.value;
+              patchFill(fill.id, (f) => {
+                f.blend = mode;
+              });
+            }}
+          >
+            {blendOptions.map((mode) => (
+              <option key={mode} value={mode}>
+                {blendName(mode)}
+              </option>
+            ))}
+          </select>
+          {orderTools("fills", "fill", index, fills.length)}
+        </div>
+        {fill.paint.kind === "gradient" ? renderGradient(fill, fill.paint.gradient, n) : null}
+      </li>
+    );
+  };
+
+  const renderStroke = (stroke: StrokeLayer, index: number) => {
+    const n = index + 1;
+    return (
+      <li key={stroke.id} className="lh-surface-item" data-stroke-id={stroke.id}>
+        <div className="lh-surface-row">
+          <Visible
+            label={t("surface.stroke.visible", { n })}
+            checked={stroke.visible}
+            disabled={disabled}
+            onChange={(visible) =>
+              patchStroke(stroke.id, (item) => {
+                item.visible = visible;
+              })
+            }
+          />
+          <ColorField
+            label={t("surface.stroke.color", { n })}
+            alphaLabel={t("surface.stroke.colorAlpha", { n })}
+            color={stroke.color}
+            disabled={disabled}
+            onChange={(color) =>
+              patchStroke(stroke.id, (item) => {
+                item.color = color;
+              })
+            }
+          />
+          <Tool
+            label={t("surface.stroke.remove", { n })}
+            icon={Minus}
+            disabled={disabled}
+            onClick={() =>
+              edit((s) => {
+                s.strokes = (s.strokes ?? []).filter((item) => item.id !== stroke.id);
+              })
+            }
+          />
+        </div>
+        <div className="lh-surface-row">
+          <Cell short={t("surface.stroke.thicknessShort")}>
+            {numberField(t("surface.stroke.thickness", { n }), stroke.thickness, (s, v) => {
+              const hit = s.strokes?.find((item) => item.id === stroke.id);
+              if (hit) hit.thickness = v;
+            })}
+          </Cell>
+          <select
+            className="lh-inspector-input"
+            title={t("surface.stroke.align", { n })}
+            aria-label={t("surface.stroke.align", { n })}
+            value={stroke.align}
+            disabled={disabled}
+            onChange={(event) => {
+              const value = event.currentTarget.value as StrokeLayer["align"];
+              patchStroke(stroke.id, (item) => {
+                item.align = value;
+              });
+            }}
+          >
+            {(["inner", "center", "outer"] as const).map((value) => (
+              <option key={value} value={value}>
+                {t(`surface.stroke.align.${value}` as MessageKey)}
+              </option>
+            ))}
+          </select>
+          {orderTools("strokes", "stroke", index, strokes.length)}
+        </div>
+        <details className="lh-surface-more">
+          <summary>{t("surface.more")}</summary>
+        <div className="lh-surface-row">
+          <select
+            className="lh-inspector-input"
+            title={t("surface.stroke.cap", { n })}
+            aria-label={t("surface.stroke.cap", { n })}
+            value={stroke.cap}
+            disabled={disabled}
+            onChange={(event) => {
+              const value = event.currentTarget.value as StrokeLayer["cap"];
+              patchStroke(stroke.id, (item) => {
+                item.cap = value;
+              });
+            }}
+          >
+            {(["butt", "round", "square"] as const).map((value) => (
+              <option key={value} value={value}>
+                {t(`surface.stroke.cap.${value}` as MessageKey)}
+              </option>
+            ))}
+          </select>
+          <select
+            className="lh-inspector-input"
+            title={t("surface.stroke.join", { n })}
+            aria-label={t("surface.stroke.join", { n })}
+            value={stroke.join}
+            disabled={disabled}
+            onChange={(event) => {
+              const value = event.currentTarget.value as StrokeLayer["join"];
+              patchStroke(stroke.id, (item) => {
+                item.join = value;
+              });
+            }}
+          >
+            {(["miter", "round", "bevel"] as const).map((value) => (
+              <option key={value} value={value}>
+                {t(`surface.stroke.join.${value}` as MessageKey)}
+              </option>
+            ))}
+          </select>
+          <Cell short={t("surface.stroke.dashShort")}>
+          <DashField
+            label={t("surface.stroke.dash", { n })}
+            value={stroke.dash}
+            disabled={disabled}
+            onInvalid={invalidNumber}
+            onCommit={(dash) =>
+              patchStroke(stroke.id, (item) => {
+                item.dash = dash;
+              })
+            }
+          />
+          </Cell>
+        </div>
+        </details>
+      </li>
+    );
+  };
+
+  const renderShadow = (shadow: ShadowEffect, index: number) => {
+    const n = index + 1;
+    const field = (key: "blur" | "spread" | "offset_x" | "offset_y") =>
+      numberField(t(`surface.shadow.${key}` as MessageKey, { n }), shadow[key], (s, v) => {
+        const hit = s.shadows?.find((item) => item.id === shadow.id);
+        if (hit) hit[key] = v;
+      });
+    return (
+      <li key={shadow.id} className="lh-surface-item" data-shadow-id={shadow.id}>
+        <div className="lh-surface-row">
+          <Visible
+            label={t("surface.shadow.visible", { n })}
+            checked={shadow.visible}
+            disabled={disabled}
+            onChange={(visible) =>
+              patchShadow(shadow.id, (item) => {
+                item.visible = visible;
+              })
+            }
+          />
+          <ColorField
+            label={t("surface.shadow.color", { n })}
+            alphaLabel={t("surface.shadow.colorAlpha", { n })}
+            color={shadow.color}
+            disabled={disabled}
+            onChange={(color) =>
+              patchShadow(shadow.id, (item) => {
+                item.color = color;
+              })
+            }
+          />
+          <Tool
+            label={t("surface.shadow.remove", { n })}
+            icon={Minus}
+            disabled={disabled}
+            onClick={() =>
+              edit((s) => {
+                s.shadows = (s.shadows ?? []).filter((item) => item.id !== shadow.id);
+              })
+            }
+          />
+        </div>
+        <div className="lh-surface-row">
+          <select
+            className="lh-inspector-input"
+            aria-label={t("surface.shadow.kind", { n })}
+            value={shadow.kind}
+            disabled={disabled}
+            onChange={(event) => {
+              const value = event.currentTarget.value as ShadowEffect["kind"];
+              patchShadow(shadow.id, (item) => {
+                item.kind = value;
+              });
+            }}
+          >
+            <option value="outer">{t("surface.shadow.outer")}</option>
+            <option value="inner">{t("surface.shadow.inner")}</option>
+          </select>
+          {orderTools("shadows", "shadow", index, shadows.length)}
+        </div>
+        <div className="lh-surface-cells">
+          {(
+            [
+              ["offset_x", "surface.shadow.xShort"],
+              ["offset_y", "surface.shadow.yShort"],
+              ["blur", "surface.shadow.blurShort"],
+              ["spread", "surface.shadow.spreadShort"],
+            ] as const
+          ).map(([key, short]) => (
+            <Cell key={key} short={t(short)}>
+              {field(key)}
+            </Cell>
+          ))}
+        </div>
+      </li>
+    );
+  };
+
+  const addShadow = (kind: "outer" | "inner") =>
+    edit((s) => {
+      s.shadows = [...(s.shadows ?? []), newShadow(s.shadows ?? [], kind)];
+    });
+
+  const blendMode = surface.blend?.mode ?? "normal";
+  const blendOptions: string[] = [...KNOWN_BLEND_MODES];
+  if (!blendOptions.includes(blendMode)) blendOptions.push(blendMode);
+  const cornerLabels: Array<[0 | 1 | 2 | 3, MessageKey]> = [
+    [0, "surface.corners.tl"],
+    [1, "surface.corners.tr"],
+    [3, "surface.corners.bl"],
+    [2, "surface.corners.br"],
+  ];
+
+  const uniform = corners.radii.every((radius) => radius === corners.radii[0]);
+  // Four numbers only where they differ, or when asked for this layer.
+  const [askedCorners, setAskedCorners] = React.useState<{ node: string; each: boolean } | null>(null);
+  const eachCorner = askedCorners?.node === node.id.value ? askedCorners.each : !uniform || corners.smooth > 0 || !corner;
+  const addFill = () =>
+    edit((s) => {
+      const list = s.fills ?? [];
+      const next = newSolidFill(list);
+      // The first item starts with the colour under it, so the picture changes only when the user changes something.
+      if (list.length === 0 && base?.colour) next.paint = { kind: "solid", color: { ...base.colour } };
+      s.fills = [...list, next];
+    });
+
+  if (part === "rare") {
+    return (
+      <>
+        <InspectorSection id="blur" title={t("surface.blur")} open={Boolean(surface.blur)}>
+          <fieldset className="lh-surface-group" disabled={disabled} aria-label={t("surface.blur")}>
+          <div className="lh-surface-row">
+            <select
+              className="lh-inspector-input"
+              aria-label={t("surface.blur.kind")}
+              value={surface.blur?.kind ?? "none"}
+              onChange={(event) => {
+                const value = event.currentTarget.value;
+                edit((s) => {
+                  if (value === "none") s.blur = null;
+                  else s.blur = { kind: value as "background" | "layer", radius: s.blur?.radius ?? 8 };
+                });
+              }}
+            >
+              <option value="none">{t("surface.blur.none")}</option>
+              <option value="background">{t("surface.blur.background")}</option>
+              <option value="layer">{t("surface.blur.layer")}</option>
+            </select>
+            {surface.blur ? (
+              <Cell short={t("surface.blur.radiusShort")}>
+                {numberField(t("surface.blur.radius"), surface.blur.radius, (s, v) => {
+                  if (s.blur) s.blur = { ...s.blur, radius: v };
+                })}
+              </Cell>
+            ) : null}
+          </div>
+        </fieldset>
+        </InspectorSection>
+
+        <InspectorSection id="blend" title={t("surface.blend")} open={blendMode !== "normal" || surface.blend?.isolated === true}>
+          <fieldset className="lh-surface-group" disabled={disabled} aria-label={t("surface.blend")}>
+          <div className="lh-surface-row">
+            <select
+              className="lh-inspector-input"
+              aria-label={t("surface.blend.mode")}
+              value={blendMode}
+              onChange={(event) => {
+                const mode = event.currentTarget.value;
+                edit((s) => {
+                  s.blend = mode === "normal" && !s.blend?.isolated ? null : { mode, isolated: s.blend?.isolated ?? false };
+                });
+              }}
+            >
+              {blendOptions.map((mode) => (
+                <option key={mode} value={mode}>
+                  {blendName(mode)}
+                </option>
+              ))}
+            </select>
+            <label className="lh-surface-check">
+              <input
+                type="checkbox"
+                checked={surface.blend?.isolated ?? false}
+                aria-label={t("surface.blend.isolated")}
+                onChange={(event) => {
+                  const isolated = event.currentTarget.checked;
+                  edit((s) => {
+                    s.blend = { mode: s.blend?.mode ?? "normal", isolated };
+                  });
+                }}
+              />
+              {t("surface.blend.isolated")}
+            </label>
+          </div>
+        </fieldset>
+        </InspectorSection>
+      </>
+    );
+  }
+
+  return (
+    <section className="lh-surface" aria-label={t("surface.section")}>
+      {supportsCorners ? (
+        <InspectorSection
+          id="corners"
+          title={t("surface.corners")}
+          open
+          note={uniform ? corners.radii[0] || undefined : corners.radii.join(" · ")}
+        >
+          <fieldset className="lh-surface-group" disabled={disabled} aria-label={t("surface.corners")}>
+            {corner ? (
+              <div className="lh-surface-row">
+                {corner.radius}
+                <button
+                  type="button"
+                  className="lh-inspector-button lh-inspector-button--icon"
+                  title={t("surface.corners.each")}
+                  aria-label={t("surface.corners.each")}
+                  aria-pressed={eachCorner}
+                  onClick={() => setAskedCorners({ node: node.id.value, each: !eachCorner })}
+                >
+                  <SquareRoundCorner size={15} aria-hidden="true" />
+                </button>
+              </div>
+            ) : null}
+            {corner?.token}
+            {eachCorner ? (
+            <>
+            <div className="lh-surface-cells">
+              {cornerLabels.map(([index, key]) => (
+                <Cell key={index} short={<CornerIcon corner={index} />}>
+                  <NumberField
+                    label={t(key)}
+                    value={corners.radii[index]}
+                    disabled={disabled}
+                    onInvalid={invalidNumber}
+                    onCommit={(value) => editRadii(setAuthoredCorner(corners, index, value))}
+                  />
+                </Cell>
+              ))}
+            </div>
+            <div className="lh-surface-row">
+              <label className="lh-surface-check">
+                <input
+                  type="checkbox"
+                  checked={corners.proportion_lock}
+                  aria-label={t("surface.corners.linked")}
+                  onChange={(event) => {
+                    const linked = event.currentTarget.checked;
+                    edit((s) => {
+                      const first = corners.radii[0];
+                      s.corners = {
+                        ...corners,
+                        proportion_lock: linked,
+                        radii: linked ? [first, first, first, first] : corners.radii,
+                      };
+                    });
+                  }}
+                />
+                {t("surface.corners.linked")}
+              </label>
+            </div>
+            <div className="lh-surface-row">
+              <Cell short={t("surface.corners.smoothShort")}>
+                {numberField(
+                  t("surface.corners.smooth"),
+                  corners.smooth,
+                  (s, v) => {
+                    s.corners = { ...corners, smooth: v };
+                  },
+                  0.1,
+                )}
+              </Cell>
+              {surface.corners || boundCorners ? (
+                <button type="button" className="lh-inspector-button lh-surface-quiet" onClick={() => editRadii(null)}>
+                  {t("surface.corners.reset")}
+                </button>
+              ) : null}
+            </div>
+            </>
+            ) : null}
+          </fieldset>
+        </InspectorSection>
+      ) : null}
+
+      <InspectorSection
+        id="fills"
+        title={t("surface.fills.heading")}
+        open
+        note={fills.length > 1 ? fills.length : undefined}
+        add={{ label: t("surface.fills.add"), disabled, onAdd: addFill }}
+      >
+        {fills.length > 0 ? (
+          <fieldset className="lh-surface-group" disabled={disabled} aria-label={t("surface.fills")}>
+            <ul className="lh-surface-list" aria-label={t("surface.fills")}>
+              {fills
+                .map((fill, index) => ({ fill, index }))
+                .reverse()
+                .map(({ fill, index }) => renderFill(fill, index))}
+            </ul>
+          </fieldset>
+        ) : null}
+        {fills.length === 0 || (base?.colour?.a ?? 0) > 0 ? base?.field : null}
+      </InspectorSection>
+
+      <InspectorSection
+        id="strokes"
+        title={t("surface.strokes.heading")}
+        open={strokes.length > 0}
+        note={strokes.length > 1 ? strokes.length : undefined}
+        add={{
+          label: t("surface.strokes.add"),
+          disabled,
+          onAdd: () =>
+            edit((s) => {
+              s.strokes = [...(s.strokes ?? []), newStroke(s.strokes ?? [])];
+            }),
+        }}
+      >
+        <fieldset className="lh-surface-group" disabled={disabled} aria-label={t("surface.strokes")}>
+          {hasPath ? (
+            <label className="lh-surface-check">
+              <input
+                type="checkbox"
+                checked={surface.path_open === true}
+                disabled={disabled}
+                aria-label={t("surface.pathOpen")}
+                onChange={(event) => {
+                  const open = event.currentTarget.checked;
+                  edit((s) => {
+                    if (open) s.path_open = true;
+                    else delete s.path_open;
+                  });
+                }}
+              />
+              {t("surface.pathOpen")}
+            </label>
+          ) : null}
+          {strokes.length === 0 ? <p className="lh-inspector-hint">{t("surface.strokes.empty")}</p> : null}
+          <ul className="lh-surface-list" aria-label={t("surface.strokes")}>
+            {strokes
+              .map((stroke, index) => ({ stroke, index }))
+              .reverse()
+              .map(({ stroke, index }) => renderStroke(stroke, index))}
+          </ul>
+        </fieldset>
+      </InspectorSection>
+
+      <InspectorSection
+        id="shadows"
+        title={t("surface.shadows")}
+        open={shadows.length > 0}
+        note={shadows.length > 1 ? shadows.length : undefined}
+        add={{ label: t("surface.shadows.addOuter"), disabled, onAdd: () => addShadow("outer") }}
+      >
+        <fieldset className="lh-surface-group" disabled={disabled} aria-label={t("surface.shadows")}>
+          {shadows.length === 0 ? <p className="lh-inspector-hint">{t("surface.shadows.empty")}</p> : null}
+          <ul className="lh-surface-list" aria-label={t("surface.shadows")}>
+            {shadows
+              .map((shadow, index) => ({ shadow, index }))
+              .reverse()
+              .map(({ shadow, index }) => renderShadow(shadow, index))}
+          </ul>
+          <button type="button" className="lh-inspector-button lh-surface-quiet" onClick={() => addShadow("inner")}>
+            {t("surface.shadows.addInner")}
+          </button>
+        </fieldset>
+      </InspectorSection>
+      {surface.mask ? (
+        <InspectorSection id="mask" title={t("surface.mask")} open={true}>
+          <fieldset className="lh-surface-group" disabled={disabled} aria-label={t("surface.mask")}>
+          <div className="lh-surface-row">
+            <select
+              className="lh-inspector-input"
+              aria-label={t("surface.mask.kind")}
+              value={surface.mask.kind}
+              onChange={(event) => {
+                const kind = event.currentTarget.value === "vector" ? "vector" : "alpha";
+                edit((s) => {
+                  if (s.mask) s.mask = { ...s.mask, kind };
+                });
+              }}
+            >
+              <option value="alpha">{t("surface.mask.alpha")}</option>
+              <option value="vector">{t("surface.mask.vector")}</option>
+            </select>
+            <span>{t("surface.mask.layer", { id: surface.mask.mask_id })}</span>
+          </div>
+        </fieldset>
+      </InspectorSection>
+      ) : null}
+    </section>
+  );
+};
+
+interface DashFieldProps {
+  label: string;
+  value: readonly number[];
+  disabled: boolean;
+  onInvalid: () => void;
+  onCommit: (dash: number[]) => boolean;
+}
+
+const DashField: React.FC<DashFieldProps> = ({ label, value, disabled, onInvalid, onCommit }) => {
+  const { locale } = useI18n();
+  const committed = formatDash(value, locale);
+  const [draft, setDraft] = React.useState(committed);
+  const [invalid, setInvalid] = React.useState(false);
+  React.useEffect(() => {
+    setDraft(committed);
+    setInvalid(false);
+  }, [committed]);
+  const commit = () => {
+    const parsed = parseDash(draft, locale);
+    if (parsed === null) {
+      setInvalid(true);
+      onInvalid();
+      return;
+    }
+    if (formatDash(parsed, locale) === committed) {
+      setInvalid(false);
+      return;
+    }
+    setInvalid(!onCommit(parsed));
+  };
+  return (
+    <input
+      className="lh-inspector-input lh-surface-number"
+      type="text"
+      aria-label={label}
+      aria-invalid={invalid || undefined}
+      value={draft}
+      data-idle={draft === committed ? "" : undefined}
+      disabled={disabled}
+      onChange={(event) => setDraft(event.currentTarget.value)}
+      onBlur={commit}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") {
+          event.preventDefault();
+          commit();
+        }
+      }}
+    />
+  );
+};

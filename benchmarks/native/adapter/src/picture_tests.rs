@@ -1,0 +1,1290 @@
+//! What the picture must show: one small document per rule, read back from the real frame.
+use crate::projection::{NodeChange, RenderRegion};
+use crate::{ProjectionProfile, ProjectionSession, SceneNode};
+use serde_json::{Value, json};
+
+const WHITE: [u8; 4] = [255, 255, 255, 255];
+const GREY: [u8; 4] = [230, 230, 230, 255];
+const RED: [u8; 4] = [200, 0, 0, 255];
+const BLUE: [u8; 4] = [0, 0, 200, 255];
+
+fn paint([r, g, b, a]: [u8; 4]) -> Value {
+    json!({"solid": {"r": r, "g": g, "b": b, "a": a}})
+}
+
+fn colour([r, g, b, a]: [u8; 4]) -> Value {
+    json!({"r": r, "g": g, "b": b, "a": a})
+}
+
+/// A layer at `x, y, width, height` in its parent.
+fn node(id: &str, kind: &str, parent: &str, at: [f32; 4], fill: Value) -> Value {
+    json!({
+        "id": id, "kind": kind, "name": id,
+        "parent_id": if parent.is_empty() { Value::Null } else { parent.into() },
+        "children": [], "visible": true, "locked": false,
+        "geometry": {"x": at[0], "y": at[1], "width": at[2], "height": at[3], "rotation": 0.0},
+        "min": [0.0, 0.0], "max": [10000.0, 10000.0],
+        "layout": "none", "size_mode": ["fixed", "fixed"], "paint": fill,
+        "asset_ref": null, "component_ref": null, "overrides": {}, "semantic_role": null
+    })
+}
+
+fn with(mut node: Value, key: &str, value: Value) -> Value {
+    node[key] = value;
+    node
+}
+
+fn turned(mut node: Value, degrees: f32) -> Value {
+    node["geometry"]["rotation"] = degrees.into();
+    node
+}
+
+/// Fill in `children` from the parents.
+fn linked(mut nodes: Vec<Value>) -> Vec<Value> {
+    for i in 0..nodes.len() {
+        let children: Vec<Value> = nodes
+            .iter()
+            .filter(|n| n["parent_id"] == nodes[i]["id"])
+            .map(|n| n["id"].clone())
+            .collect();
+        nodes[i]["children"] = children.into();
+    }
+    nodes
+}
+
+/// The layers on a white 100 x 100 page frame `root`.
+fn page(layers: Vec<Value>) -> Value {
+    let mut nodes = vec![node(
+        "root",
+        "frame",
+        "",
+        [0.0, 0.0, 100.0, 100.0],
+        paint(WHITE),
+    )];
+    nodes.extend(layers);
+    let mut doc: Value =
+        serde_json::from_str(include_str!("../fixtures/m1-04-rects.json")).unwrap();
+    doc["tokens"] = json!([]);
+    doc["components"] = json!([]);
+    doc["manifest"]["pages"][0]["nodes"] = linked(nodes).into();
+    doc["manifest"]["pages"][0]["ordered_root_ids"] = json!(["root"]);
+    doc
+}
+
+/// One instance `i` at (20,20) of a component made of `layers`; the first is its root.
+fn instance(layers: Vec<Value>) -> Value {
+    let mut doc = page(vec![with(
+        node(
+            "i",
+            "instance",
+            "root",
+            [20.0, 20.0, 60.0, 60.0],
+            json!("none"),
+        ),
+        "component_ref",
+        json!("k"),
+    )]);
+    doc["components"] = json!([{
+        "id": "k", "name": "k", "root_node_id": layers[0]["id"],
+        "nodes": linked(layers), "overrides_whitelist": []
+    }]);
+    doc
+}
+
+fn open(doc: &Value) -> ProjectionSession {
+    ProjectionSession::open_profile(&doc.to_string(), 100.0, 100.0, ProjectionProfile::Shapes)
+        .unwrap()
+}
+
+fn open_part(doc: &Value, region: Option<RenderRegion>) -> ProjectionSession {
+    let json = doc.to_string();
+    let profile = ProjectionProfile::Shapes;
+    ProjectionSession::open_frame_region(&json, 100.0, 100.0, profile, true, region).unwrap()
+}
+
+#[track_caller]
+fn expect(session: &ProjectionSession, pixels: &[((usize, usize), [u8; 4])]) {
+    let rgba = session.rgba().unwrap();
+    for &((x, y), want) in pixels {
+        let at = (y * 100 + x) * 4;
+        let got = &rgba[at..at + 4];
+        assert!(
+            got.iter().zip(want).all(|(a, b)| a.abs_diff(b) <= 2),
+            "pixel ({x}, {y}) is {got:?}, not {want:?}"
+        );
+    }
+}
+
+fn codes(session: &ProjectionSession) -> Vec<String> {
+    let scene = session.scene().unwrap();
+    scene.diagnostics.iter().map(|d| d.code.clone()).collect()
+}
+
+fn scene_node(session: &ProjectionSession, id: &str) -> SceneNode {
+    let scene = session.scene().unwrap();
+    scene.nodes.iter().find(|n| n.id == id).unwrap().clone()
+}
+
+#[track_caller]
+fn expect_hits(session: &ProjectionSession, hits: &[((f32, f32), &str)]) {
+    for &((x, y), want) in hits {
+        let got = session.hit_test(x, y).unwrap();
+        assert_eq!(got.as_ref().map(|id| id.as_str()), Some(want), "({x}, {y})");
+    }
+}
+
+fn stroke(thickness: f32, align: &str, join: &str, dash: &[f32], rgba: [u8; 4]) -> Value {
+    json!({"strokes": [{
+        "id": "s", "visible": true, "thickness": thickness, "align": align, "cap": "butt",
+        "join": join, "dash": dash, "color": colour(rgba)
+    }]})
+}
+
+fn shadow(kind: &str, blur: f32, offset: [f32; 2], rgba: [u8; 4]) -> Value {
+    json!({"shadows": [{
+        "id": "h", "visible": true, "kind": kind, "blur": blur, "spread": 0.0,
+        "offset_x": offset[0], "offset_y": offset[1], "color": colour(rgba)
+    }]})
+}
+
+fn corners(radius: f32) -> Value {
+    json!({"radii": [radius, radius, radius, radius], "smooth": 0.0, "proportion_lock": false})
+}
+
+// 1. Never a blank page.
+
+#[test]
+fn a_component_with_slots_or_properties_is_painted() {
+    let plain = instance(vec![node(
+        "k0",
+        "frame",
+        "",
+        [0.0, 0.0, 60.0, 60.0],
+        paint(BLUE),
+    )]);
+    let want = open(&plain).rgba().unwrap().to_vec();
+    for (key, value) in [
+        (
+            "slots",
+            json!([{"name": "body", "node_id": "k0", "allowed_kinds": ["rect"]}]),
+        ),
+        (
+            "properties",
+            json!([{"name": "label", "type": "text", "default": "x"}]),
+        ),
+    ] {
+        let mut doc = plain.clone();
+        doc["components"][0][key] = value;
+        let session = open(&doc);
+        expect(&session, &[((50, 50), BLUE), ((10, 10), WHITE)]);
+        assert_eq!(session.rgba().unwrap(), want, "{key}");
+        assert!(codes(&session).is_empty(), "{key}: {:?}", codes(&session));
+    }
+}
+
+#[test]
+fn a_document_with_a_library_or_a_prototype_is_painted() {
+    let mut doc = page(vec![node(
+        "a",
+        "rect",
+        "root",
+        [20.0, 20.0, 60.0, 60.0],
+        paint(RED),
+    )]);
+    doc["library"] = json!({"releases": []});
+    doc["manifest"]["pages"][0]["prototype"] = json!({"start_frame_id": "root", "links": []});
+    let session = open(&doc);
+    expect(&session, &[((50, 50), RED)]);
+    assert!(codes(&session).is_empty(), "{:?}", codes(&session));
+}
+
+#[test]
+fn a_token_with_a_tier_or_extensions_is_resolved() {
+    let mut doc = page(vec![with(
+        node("a", "rect", "root", [20.0, 20.0, 60.0, 60.0], paint(RED)),
+        "token_bindings",
+        json!({"fill": "t"}),
+    )]);
+    doc["tokens"] = json!([{
+        "id": "t", "name": "t", "kind": "color", "value": colour(BLUE), "alias": null,
+        "tier": "semantic", "extensions": {"com.example": 1}
+    }]);
+    let session = open(&doc);
+    expect(&session, &[((50, 50), BLUE)]);
+    assert!(codes(&session).is_empty(), "{:?}", codes(&session));
+}
+
+#[test]
+fn an_unknown_field_outside_the_layers_is_reported_and_the_page_painted() {
+    let layer = || node("k0", "frame", "", [0.0, 0.0, 60.0, 60.0], paint(BLUE));
+    let mut on_component = instance(vec![layer()]);
+    on_component["components"][0]["from_the_future"] = json!(1);
+    let mut on_document = instance(vec![layer()]);
+    on_document["from_the_future"] = json!(1);
+    let mut on_page = instance(vec![layer()]);
+    on_page["manifest"]["pages"][0]["from_the_future"] = json!(1);
+    for doc in [on_component, on_document, on_page] {
+        let session = open(&doc);
+        expect(&session, &[((50, 50), BLUE), ((10, 10), WHITE)]);
+        assert_eq!(codes(&session), ["UNSUPPORTED_FIELD"]);
+        let scene = session.scene().unwrap();
+        assert!(scene.diagnostics[0].message.contains("from_the_future"));
+    }
+}
+
+/// A red text layer `t` in the box x 10..90, y 10..90.
+fn text(characters: &str, extra: &Value) -> Value {
+    let mut layer = node("t", "text", "root", [10.0, 10.0, 80.0, 80.0], paint(RED));
+    layer["text"] =
+        json!({"characters": characters, "font_size": 16.0, "font_id": "inter-regular-4.0"});
+    for (key, value) in extra.as_object().unwrap() {
+        layer["text"][key] = value.clone();
+    }
+    layer
+}
+
+/// First and last column and row with ink that is not white, within `rows`.
+#[track_caller]
+fn ink(session: &ProjectionSession, rows: std::ops::Range<usize>) -> (usize, usize, usize, usize) {
+    let rgba = session.rgba().unwrap();
+    let dark = |x: usize, y: usize| rgba[(y * 100 + x) * 4 + 1] < 128;
+    let columns: Vec<usize> = (0..100)
+        .filter(|x| rows.clone().any(|y| dark(*x, y)))
+        .collect();
+    let lines: Vec<usize> = rows.filter(|y| (0..100).any(|x| dark(x, *y))).collect();
+    (
+        columns[0],
+        columns[columns.len() - 1],
+        lines[0],
+        lines[lines.len() - 1],
+    )
+}
+
+fn typography(font_size: f32, line_height: f32) -> Value {
+    json!([{
+        "id": "ty", "name": "ty", "kind": "typography", "alias": null,
+        "value": {"font_family": "Inter", "font_size": font_size, "line_height": line_height, "font_weight": 400}
+    }])
+}
+
+#[test]
+fn text_is_placed_left_in_the_middle_or_right() {
+    let draw = |characters: &str, extra: Value| open(&page(vec![text(characters, &extra)]));
+    for (characters, start) in [("HH", "left"), ("\u{5d0}\u{5d1}", "right")] {
+        let plain = draw(characters, json!({}));
+        let sides = ["left", "center", "right"]
+            .map(|side| (side, draw(characters, json!({ "align": side }))));
+        for (side, session) in &sides {
+            assert!(!codes(session).contains(&"UNSUPPORTED_FIELD".to_string()));
+            // The box of the layer catches the click, wherever its text is.
+            expect_hits(session, &[((12.0, 20.0), "t"), ((88.0, 20.0), "t")]);
+            // The start side draws what a layer without the key draws.
+            let same = session.rgba().unwrap() == plain.rgba().unwrap();
+            assert_eq!(same, *side == start, "{characters} {side}");
+        }
+        let [left, center, right] = sides.map(|(_, session)| ink(&session, 0..100));
+        assert!((10..=13).contains(&left.0), "{left:?}");
+        assert!((86..=89).contains(&right.1), "{right:?}");
+        assert!((center.0 + center.1).abs_diff(99) <= 2, "{center:?}");
+        assert_eq!((left.2, left.3), (center.2, center.3));
+        assert_eq!((left.2, left.3), (right.2, right.3));
+    }
+    // Every line is placed on its own, a wrapped one too; the space at its end does not count.
+    let session = draw(
+        "HHHHH HH\nH",
+        json!({"align": "right", "line_height": 20.0}),
+    );
+    let rights = [10..30, 30..50, 50..70].map(|rows| ink(&session, rows).1);
+    assert!(rights.iter().all(|x| (86..=89).contains(x)), "{rights:?}");
+}
+
+#[test]
+fn a_line_height_spaces_the_lines_and_the_box_that_hugs_them() {
+    let draw = |height: Value| {
+        let mut layer = text("H\nH", &json!({ "line_height": height }));
+        layer["size_mode"] = json!(["fixed", "hug"]);
+        open(&page(vec![layer]))
+    };
+    let plain = open(&page(vec![with(
+        text("H\nH", &json!({})),
+        "size_mode",
+        json!(["fixed", "hug"]),
+    )]));
+    assert_eq!(
+        draw(Value::Null).rgba().unwrap(),
+        plain.rgba().unwrap(),
+        "null is the font's own"
+    );
+    for height in [16_usize, 36] {
+        let session = draw(json!(height));
+        assert!(codes(&session).is_empty(), "{:?}", codes(&session));
+        #[allow(clippy::cast_precision_loss)]
+        let want = 2.0 * height as f32;
+        assert!((scene_node(&session, "t").height - want).abs() < 0.01);
+        let first = ink(&session, 10..10 + height);
+        let second = ink(&session, 10 + height..10 + 2 * height);
+        assert_eq!(second.2 - first.2, height);
+        // Half of the added height is above the glyphs: the capitals are in the middle of the line.
+        assert!(
+            (first.2 + first.3).abs_diff(2 * 10 + height) <= 3,
+            "{first:?}"
+        );
+    }
+}
+
+#[test]
+fn text_that_hugs_its_width_looks_the_same_with_every_alignment() {
+    let draw = |extra: Value| {
+        let mut layer = text("HHH", &extra);
+        layer["size_mode"] = json!(["hug", "hug"]);
+        open(&page(vec![layer]))
+    };
+    let plain = draw(json!({}));
+    for side in ["left", "center", "right"] {
+        let session = draw(json!({ "align": side }));
+        assert_eq!(session.rgba().unwrap(), plain.rgba().unwrap(), "{side}");
+    }
+}
+
+#[test]
+fn a_text_style_decides_the_line_height_and_the_layer_the_alignment() {
+    let draw = |extra: Value| {
+        let mut layer = text("H\nH", &extra);
+        layer["token_bindings"] = json!({"typography": "ty"});
+        let mut doc = page(vec![layer]);
+        doc["tokens"] = typography(16.0, 30.0);
+        open(&doc)
+    };
+    let own = draw(json!({"line_height": 60, "align": "right"}));
+    assert_eq!(ink(&own, 40..70).2 - ink(&own, 10..40).2, 30);
+    assert!(ink(&own, 0..100).0 > 60);
+    assert_eq!(
+        own.rgba().unwrap(),
+        draw(json!({"align": "right"})).rgba().unwrap()
+    );
+}
+
+#[test]
+fn the_letter_spacing_of_a_text_style_is_drawn_and_measured() {
+    let draw = |spacing: Option<f32>, characters: &str, extra: Value| {
+        let mut layer = text(characters, &extra);
+        layer["token_bindings"] = json!({"typography": "ty"});
+        let mut doc = page(vec![layer]);
+        doc["tokens"] = typography(16.0, 20.0);
+        if let Some(px) = spacing {
+            doc["tokens"][0]["value"]["letter_spacing"] = json!(px);
+        }
+        open(&doc)
+    };
+    let width = |session: &ProjectionSession| {
+        let (left, right, ..) = ink(session, 0..100);
+        right - left
+    };
+    let plain = draw(None, "HHH", json!({}));
+    // Two gaps between three letters; the space after the last one is there but shows nothing.
+    assert_eq!(width(&draw(Some(4.0), "HHH", json!({}))), width(&plain) + 8);
+    assert_eq!(
+        width(&draw(Some(-2.0), "HHH", json!({}))),
+        width(&plain) - 4
+    );
+    assert_eq!(
+        draw(Some(0.0), "HHH", json!({})).rgba().unwrap(),
+        plain.rgba().unwrap()
+    );
+    // It counts when lines are broken: these words no longer fit side by side.
+    let (.., bottom) = ink(&draw(None, "HHH HH", json!({})), 0..100);
+    let (.., lower) = ink(&draw(Some(5.0), "HHH HH", json!({})), 0..100);
+    assert_eq!(lower, bottom + 20);
+    // A letter and its mark stay together, also from right to left.
+    for characters in ["e\u{301}HH", "\u{5d1}\u{5bc}\u{5d0}\u{5d0}"] {
+        let shift = width(&draw(Some(6.0), characters, json!({})))
+            - width(&draw(None, characters, json!({})));
+        assert_eq!(shift, 12, "{characters}");
+    }
+}
+
+#[test]
+fn an_alignment_or_line_height_that_is_not_valid_is_reported_and_the_text_drawn() {
+    let draw = |extra: Value| open(&page(vec![text("HHH", &extra)]));
+    let plain = draw(json!({}));
+    for extra in [
+        json!({"align": "justify"}),
+        json!({"align": 1}),
+        json!({"line_height": 1.4}),
+        json!({"line_height": "24px"}),
+        json!({"line_height": 1e30}),
+        json!({"line_height": -20}),
+    ] {
+        let session = draw(extra.clone());
+        assert_eq!(codes(&session), ["UNSUPPORTED_FIELD"], "{extra}");
+        assert!(scene_node(&session, "t").painted);
+        assert_eq!(session.rgba().unwrap(), plain.rgba().unwrap(), "{extra}");
+    }
+    // Any other unknown field still leaves the text out.
+    let other = draw(json!({"align": "left", "letter_spacing": 2}));
+    assert_eq!(codes(&other), ["UNSUPPORTED_FIELD"]);
+    assert!(!scene_node(&other, "t").painted);
+}
+
+#[test]
+fn an_instance_draws_its_own_alignment_and_line_height() {
+    let label = |extra: &Value| {
+        let mut layer = text("H\nH", extra);
+        layer["parent_id"] = json!("k0");
+        layer["geometry"] =
+            json!({"x": 0.0, "y": 0.0, "width": 60.0, "height": 60.0, "rotation": 0.0});
+        layer
+    };
+    let frame = || node("k0", "frame", "", [0.0, 0.0, 60.0, 60.0], json!("none"));
+    let draw = |of_component: Value, overrides: Value| {
+        let mut doc = instance(vec![frame(), label(&of_component)]);
+        doc["components"][0]["overrides_whitelist"] =
+            json!(["t.text", "t.text.align", "t.text.line_height"]);
+        doc["manifest"]["pages"][0]["nodes"][1]["overrides"] = overrides;
+        let session = open(&doc);
+        assert!(codes(&session).is_empty(), "{:?}", codes(&session));
+        session.rgba().unwrap().to_vec()
+    };
+    let right = || json!({"align": "right", "line_height": 28});
+    let want = draw(right(), json!({}));
+    let plain = draw(json!({}), json!({}));
+    assert_ne!(want, plain);
+    let own = json!({"t.text.align": "right", "t.text.line_height": 28});
+    assert_eq!(draw(json!({}), own), want);
+    let cleared = json!({"t.text.align": null, "t.text.line_height": null});
+    assert_eq!(draw(right(), cleared), plain);
+    // A replaced text keeps the alignment and line height of the component unless it names them.
+    let body = |extra: Value| {
+        let mut body = text("H\nH", &extra)["text"].take();
+        body["characters"] = json!("H\nH");
+        json!({ "t.text": body })
+    };
+    assert_eq!(draw(right(), body(json!({}))), want);
+    assert_eq!(
+        draw(right(), body(json!({"align": null, "line_height": null}))),
+        plain
+    );
+    assert_eq!(draw(json!({}), body(right())), want);
+}
+
+#[test]
+fn a_changed_alignment_or_line_height_is_redrawn() {
+    let doc = page(vec![with(
+        text("H H H H H H", &json!({})),
+        "size_mode",
+        json!(["fixed", "hug"]),
+    )]);
+    for extra in [
+        json!({"align": "center"}),
+        json!({"line_height": 30}),
+        json!({"align": "right", "line_height": 12}),
+        json!({"align": "justify"}),
+    ] {
+        let next = text("H H H H H H", &extra)["text"].clone();
+        patched_like_fresh(&doc, "t", "text", &next);
+    }
+}
+
+#[test]
+fn text_in_an_instance_is_measured_at_the_size_it_is_drawn() {
+    let text = |id: &str, parent: &str| {
+        let mut layer = node(id, "text", parent, [0.0, 0.0, 50.0, 10.0], paint(RED));
+        layer["text"] =
+            json!({"characters": "HH HH", "font_size": 8.0, "font_id": "inter-regular-4.0"});
+        layer["token_bindings"] = json!({"typography": "ty"});
+        layer["size_mode"] = json!(["fixed", "hug"]);
+        layer
+    };
+    let column = |id: &str, parent: &str| {
+        let mut layer = node(id, "frame", parent, [0.0, 0.0, 60.0, 90.0], json!("none"));
+        layer["layout"] = json!({"column": {"gap": 0.0, "align": "start",
+            "padding": {"top": 0.0, "right": 0.0, "bottom": 0.0, "left": 0.0}}});
+        layer
+    };
+    let below = |id: &str, parent: &str| {
+        let at = [0.0, 0.0, 50.0, 5.0];
+        node(id, "rect", parent, at, paint(BLUE))
+    };
+    let styled = |mut doc: Value| {
+        doc["tokens"] = json!([{
+            "id": "ty", "name": "ty", "kind": "typography", "alias": null,
+            "value": {"font_family": "Inter", "font_size": 20.0, "line_height": 30.0, "font_weight": 400}
+        }]);
+        open(&doc)
+    };
+    // The same layers on the page and in a component: two lines of 30 px, then the blue bar.
+    let direct = styled(page(vec![
+        column("c", "root"),
+        text("t", "c"),
+        below("b", "c"),
+    ]));
+    let mut in_component = instance(vec![column("c", ""), text("t", "c"), below("b", "c")]);
+    in_component["manifest"]["pages"][0]["nodes"][1]["geometry"] =
+        json!({"x": 0.0, "y": 0.0, "width": 60.0, "height": 90.0, "rotation": 0.0});
+    let in_instance = styled(in_component);
+    for session in [&direct, &in_instance] {
+        expect(
+            session,
+            &[((25, 62), BLUE), ((25, 57), WHITE), ((25, 67), WHITE)],
+        );
+    }
+    assert_eq!(in_instance.rgba().unwrap(), direct.rgba().unwrap());
+
+    // The same with the line height of the layer itself: two lines of 14 px, then the bar.
+    let own = |id: &str, parent: &str| {
+        let mut layer = text(id, parent);
+        layer.as_object_mut().unwrap().remove("token_bindings");
+        layer["text"]["font_size"] = json!(20.0);
+        layer["text"]["line_height"] = json!(14.0);
+        layer
+    };
+    let direct = open(&page(vec![
+        column("c", "root"),
+        own("t", "c"),
+        below("b", "c"),
+    ]));
+    let mut in_component = instance(vec![column("c", ""), own("t", "c"), below("b", "c")]);
+    in_component["manifest"]["pages"][0]["nodes"][1]["geometry"] =
+        json!({"x": 0.0, "y": 0.0, "width": 60.0, "height": 90.0, "rotation": 0.0});
+    let in_instance = open(&in_component);
+    expect(&direct, &[((25, 30), BLUE), ((25, 35), WHITE)]);
+    assert_eq!(in_instance.rgba().unwrap(), direct.rgba().unwrap());
+}
+
+// 2. Rotation.
+
+#[test]
+fn a_rotated_layer_turns_its_children_and_its_clip() {
+    // 60 x 20 about (50,50), turned a quarter: x 40..60, y 20..80. The child starts at the left end,
+    // so it is at the top now, and it is wider than the frame lets show.
+    let session = open(&page(vec![
+        turned(
+            node("a", "frame", "root", [20.0, 40.0, 60.0, 20.0], paint(GREY)),
+            90.0,
+        ),
+        node("b", "rect", "a", [0.0, -10.0, 20.0, 20.0], paint(RED)),
+    ]));
+    expect(
+        &session,
+        &[
+            ((50, 70), GREY),
+            ((25, 50), WHITE),
+            ((55, 25), RED),
+            ((45, 25), GREY),
+            ((65, 25), WHITE),
+        ],
+    );
+    let child = scene_node(&session, "b");
+    assert_eq!(
+        (child.x.round(), child.y.round(), child.rotation),
+        (50.0, 20.0, 90.0)
+    );
+    expect_hits(
+        &session,
+        &[
+            ((50.0, 70.0), "a"),
+            ((25.0, 50.0), "root"),
+            ((55.0, 25.0), "b"),
+            ((65.0, 25.0), "root"),
+        ],
+    );
+    assert!(codes(&session).is_empty());
+}
+
+#[test]
+fn rotations_add_up_and_full_turns_are_upright() {
+    let two = open(&page(vec![
+        turned(
+            node(
+                "a",
+                "group",
+                "root",
+                [20.0, 40.0, 60.0, 20.0],
+                json!("none"),
+            ),
+            60.0,
+        ),
+        turned(
+            node("b", "rect", "a", [0.0, 0.0, 60.0, 20.0], paint(RED)),
+            30.0,
+        ),
+    ]));
+    expect(&two, &[((50, 75), RED), ((25, 50), WHITE)]);
+    assert!((scene_node(&two, "b").rotation - 90.0).abs() < 0.001);
+    let full = open(&page(vec![turned(
+        node("a", "rect", "root", [20.0, 40.0, 60.0, 20.0], paint(RED)),
+        360.0,
+    )]));
+    expect(&full, &[((21, 41), RED), ((50, 70), WHITE)]);
+    assert_eq!(scene_node(&full, "a").rotation, 0.0);
+}
+
+#[test]
+fn a_rotated_component_layer_is_drawn_turned_and_hits_its_instance() {
+    let session = open(&instance(vec![
+        node("k0", "frame", "", [0.0, 0.0, 60.0, 60.0], paint(GREY)),
+        turned(
+            node("k1", "rect", "k0", [10.0, 25.0, 40.0, 10.0], paint(RED)),
+            90.0,
+        ),
+    ]));
+    expect(&session, &[((50, 35), RED), ((35, 50), GREY)]);
+    expect_hits(&session, &[((50.0, 35.0), "i"), ((10.0, 10.0), "root")]);
+    let mut doc = instance(vec![node(
+        "k0",
+        "frame",
+        "",
+        [0.0, 20.0, 60.0, 20.0],
+        paint(GREY),
+    )]);
+    doc["manifest"]["pages"][0]["nodes"][1]["geometry"] =
+        json!({"x": 20.0, "y": 40.0, "width": 60.0, "height": 20.0, "rotation": 90.0});
+    let whole = open(&doc);
+    expect(&whole, &[((50, 25), GREY), ((25, 50), WHITE)]);
+    assert_eq!(scene_node(&whole, "i").rotation, 90.0);
+}
+
+// 3. Transparency.
+
+#[test]
+fn see_through_colours_mix_with_what_is_below() {
+    let on_blue = |over: Value| {
+        open(&page(vec![
+            node("a", "frame", "root", [10.0, 10.0, 80.0, 80.0], paint(BLUE)),
+            over,
+        ]))
+    };
+    let half = [255, 0, 0, 128];
+    let mixed = [128, 0, 100, 255];
+    let at = [20.0, 20.0, 40.0, 40.0];
+    expect(
+        &on_blue(node("b", "rect", "a", at, paint(half))),
+        &[((50, 50), mixed)],
+    );
+    expect(
+        &on_blue(node("b", "ellipse", "a", at, paint(half))),
+        &[((50, 50), mixed)],
+    );
+    let fill = json!({"fills": [{"id": "f", "visible": true, "opacity": 0.5, "blend": "normal",
+        "paint": {"kind": "solid", "color": colour([255, 0, 0, 255])}}]});
+    let styled = |surface: Value| {
+        with(
+            node("b", "rect", "a", at, json!("none")),
+            "surface",
+            surface,
+        )
+    };
+    expect(&on_blue(styled(fill)), &[((50, 50), mixed)]);
+    let edge = on_blue(styled(stroke(6.0, "inner", "miter", &[], half)));
+    expect(&edge, &[((33, 50), mixed), ((50, 50), BLUE)]);
+    let dark = on_blue(with(
+        node("b", "rect", "a", at, paint(RED)),
+        "surface",
+        shadow("outer", 0.0, [10.0, 10.0], half),
+    ));
+    expect(&dark, &[((75, 60), mixed), ((50, 50), RED)]);
+}
+
+// 4. Hidden layers and round clips.
+
+#[test]
+fn a_hidden_layer_hides_everything_in_it() {
+    let doc = page(vec![
+        with(
+            node("a", "frame", "root", [10.0, 10.0, 80.0, 80.0], paint(BLUE)),
+            "visible",
+            json!(false),
+        ),
+        node("g", "group", "a", [0.0, 0.0, 80.0, 80.0], json!("none")),
+        node("b", "rect", "g", [20.0, 20.0, 40.0, 40.0], paint(RED)),
+    ]);
+    let session = open(&doc);
+    expect(&session, &[((50, 50), WHITE)]);
+    assert!(!scene_node(&session, "b").painted);
+    assert!(
+        codes(&session)
+            .iter()
+            .all(|code| code == "NOT_PAINTED_HIDDEN")
+    );
+    expect_hits(&session, &[((50.0, 50.0), "root")]);
+    let component = open(&instance(vec![
+        node("k0", "frame", "", [0.0, 0.0, 60.0, 60.0], paint(GREY)),
+        with(
+            node("k1", "group", "k0", [0.0, 0.0, 60.0, 60.0], json!("none")),
+            "visible",
+            json!(false),
+        ),
+        node("k2", "rect", "k1", [10.0, 10.0, 40.0, 40.0], paint(RED)),
+    ]));
+    expect(&component, &[((50, 50), GREY)]);
+}
+
+#[test]
+fn a_round_frame_cuts_its_layers_along_the_corner() {
+    let doc = |round: f32| {
+        page(vec![
+            with(
+                node("a", "frame", "root", [10.0, 10.0, 80.0, 80.0], paint(GREY)),
+                "surface",
+                json!({"corners": corners(round)}),
+            ),
+            node("b", "rect", "a", [0.0, 0.0, 80.0, 40.0], paint(RED)),
+        ])
+    };
+    let session = open(&doc(30.0));
+    expect(
+        &session,
+        &[
+            ((13, 13), WHITE),
+            ((86, 13), WHITE),
+            ((50, 13), RED),
+            ((50, 70), GREY),
+        ],
+    );
+    expect_hits(&session, &[((13.0, 13.0), "root"), ((50.0, 13.0), "b")]);
+    expect(&open(&doc(0.0)), &[((13, 13), RED)]);
+}
+
+// 5. Strokes and shadows.
+
+#[test]
+fn strokes_follow_the_shape_and_keep_their_dashes_and_corners() {
+    let styled = |kind: &str, surface: Value| {
+        open(&page(vec![with(
+            node("a", kind, "root", [20.0, 20.0, 60.0, 60.0], paint(GREY)),
+            "surface",
+            surface,
+        )]))
+    };
+    let ring = styled("ellipse", stroke(6.0, "inner", "miter", &[], RED));
+    expect(
+        &ring,
+        &[
+            ((50, 22), RED),
+            ((22, 50), RED),
+            ((22, 22), WHITE),
+            ((50, 50), GREY),
+        ],
+    );
+    let mut round = stroke(6.0, "inner", "miter", &[], RED);
+    round["corners"] = corners(25.0);
+    // On the diagonal the ring lies 25 - (25 - 3) / sqrt 2 px from the corner of the box.
+    expect(
+        &styled("rect", round),
+        &[
+            ((22, 22), WHITE),
+            ((29, 29), RED),
+            ((50, 22), RED),
+            ((50, 50), GREY),
+        ],
+    );
+    let mut centred = stroke(8.0, "center", "miter", &[], RED);
+    centred["corners"] = corners(25.0);
+    expect(
+        &styled("rect", centred),
+        &[
+            ((50, 17), RED),
+            ((50, 22), RED),
+            ((50, 14), WHITE),
+            ((50, 26), GREY),
+            ((27, 27), RED),
+            ((21, 21), WHITE),
+        ],
+    );
+    let dashed = styled("rect", stroke(6.0, "inner", "miter", &[15.0, 15.0], RED));
+    let red = |x: usize| {
+        let at = (22 * 100 + x) * 4;
+        dashed.rgba().unwrap()[at..at + 4] == RED
+    };
+    let along: Vec<bool> = (28..72).map(red).collect();
+    assert!(
+        along.contains(&true) && along.contains(&false),
+        "dashes and gaps: {along:?}"
+    );
+    let mitred = styled("rect", stroke(10.0, "outer", "miter", &[], RED));
+    expect(&mitred, &[((11, 11), RED), ((8, 50), WHITE)]);
+    let rounded = styled("rect", stroke(10.0, "outer", "round", &[], RED));
+    expect(&rounded, &[((11, 11), WHITE), ((11, 50), RED)]);
+}
+
+#[test]
+fn shadows_are_soft_offset_and_follow_the_shape() {
+    let black = [0, 0, 0, 255];
+    let styled = |kind: &str, surface: Value| {
+        open(&page(vec![with(
+            node("a", kind, "root", [20.0, 20.0, 40.0, 40.0], paint(GREY)),
+            "surface",
+            surface,
+        )]))
+    };
+    let disc = styled("ellipse", shadow("outer", 0.0, [20.0, 20.0], black));
+    expect(&disc, &[((78, 78), WHITE), ((70, 70), black)]);
+    // Half the ink is gone at the edge of a soft shadow, and nothing is left far away.
+    let soft = styled("rect", shadow("outer", 12.0, [20.0, 0.0], black));
+    let level = |x: usize| soft.rgba().unwrap()[(40 * 100 + x) * 4];
+    assert!(
+        level(62) < 10 && level(98) > 245,
+        "{} {}",
+        level(62),
+        level(98)
+    );
+    assert!((100..=155).contains(&level(80)), "{}", level(80));
+    assert!((62..98).all(|x| level(x) <= level(x + 1)));
+    let inner = styled("rect", shadow("inner", 0.0, [8.0, 0.0], black));
+    expect(
+        &inner,
+        &[
+            ((23, 40), black),
+            ((40, 40), GREY),
+            ((57, 40), GREY),
+            ((40, 22), GREY),
+        ],
+    );
+}
+
+// 6. Effects on groups, and styles inside instances.
+
+#[test]
+fn a_layer_blur_blurs_the_layers_inside() {
+    let doc = |radius: f32| {
+        page(vec![
+            with(
+                node(
+                    "a",
+                    "group",
+                    "root",
+                    [10.0, 10.0, 80.0, 80.0],
+                    json!("none"),
+                ),
+                "surface",
+                json!({"blur": {"kind": "layer", "radius": radius}}),
+            ),
+            node("b", "rect", "a", [20.0, 20.0, 40.0, 40.0], paint(RED)),
+        ])
+    };
+    let sharp = open(&doc(0.0));
+    expect(&sharp, &[((31, 50), RED), ((28, 50), WHITE)]);
+    let soft = open(&doc(8.0));
+    expect(&soft, &[((50, 50), RED), ((12, 50), WHITE)]);
+    let green = |x: usize| soft.rgba().unwrap()[(50 * 100 + x) * 4 + 1];
+    assert!(
+        (60..=195).contains(&green(30)),
+        "the edge is soft: {}",
+        green(30)
+    );
+}
+
+#[test]
+fn component_layers_keep_their_surface_styles_in_an_instance() {
+    let mut ring = stroke(5.0, "inner", "miter", &[], RED);
+    ring["corners"] = corners(20.0);
+    ring["shadows"] = shadow("outer", 0.0, [10.0, 10.0], [0, 0, 0, 255])["shadows"].clone();
+    let layers = |parent: &str| {
+        vec![
+            with(
+                node("k0", "frame", parent, [0.0, 0.0, 60.0, 60.0], paint(GREY)),
+                "surface",
+                ring.clone(),
+            ),
+            node("k1", "rect", "k0", [0.0, 0.0, 20.0, 60.0], paint(BLUE)),
+        ]
+    };
+    let session = open(&instance(layers("")));
+    expect(
+        &session,
+        &[
+            ((22, 22), WHITE),
+            ((50, 22), RED),
+            ((50, 85), [0, 0, 0, 255]),
+            ((30, 50), BLUE),
+        ],
+    );
+    // The same layers straight on the page give the same picture.
+    let mut placed = layers("root");
+    placed[0]["geometry"]["x"] = 20.0.into();
+    placed[0]["geometry"]["y"] = 20.0.into();
+    assert_eq!(session.rgba().unwrap(), open(&page(placed)).rgba().unwrap());
+}
+
+// Partial redraws and culling show the same picture as a full one.
+
+/// Edit one field and compare the patched frame with a fresh one. True when only a part was redrawn.
+#[track_caller]
+///
+/// Checked in the plain page and in an enlarged and a reduced part of it.
+fn patched_like_fresh(doc: &Value, id: &str, field: &str, value: &Value) -> bool {
+    let part = |x, y, scale| RenderRegion::scaled(x, y, 100.0, 100.0, scale).unwrap();
+    patched_like_fresh_in(doc, id, field, value, Some(part(7.25, 3.5, 2.0)));
+    patched_like_fresh_in(doc, id, field, value, Some(part(-10.0, -5.5, 0.6)));
+    patched_like_fresh_in(doc, id, field, value, None)
+}
+
+fn patched_like_fresh_in(
+    doc: &Value,
+    id: &str,
+    field: &str,
+    value: &Value,
+    region: Option<RenderRegion>,
+) -> bool {
+    let mut session = open_part(doc, region);
+    let revision = doc["manifest"]["revision"].as_u64().unwrap();
+    let change = NodeChange {
+        id: id.to_string(),
+        fields: [(field.to_string(), value.clone())].into_iter().collect(),
+    };
+    session
+        .patch(
+            revision,
+            revision + 1,
+            100.0,
+            100.0,
+            ProjectionProfile::Shapes,
+            &[change],
+        )
+        .unwrap();
+    let mut fresh = doc.clone();
+    fresh["manifest"]["revision"] = (revision + 1).into();
+    let nodes = fresh["manifest"]["pages"][0]["nodes"]
+        .as_array_mut()
+        .unwrap();
+    nodes.iter_mut().find(|n| n["id"] == id).unwrap()[field] = value.clone();
+    let fresh = open_part(&fresh, region);
+    let wrong = session
+        .rgba()
+        .unwrap()
+        .chunks(4)
+        .zip(fresh.rgba().unwrap().chunks(4))
+        .position(|(a, b)| a != b);
+    assert_eq!(
+        wrong.map(|i| (i % 100, i / 100)),
+        None,
+        "{id}.{field} = {value} in {region:?}"
+    );
+    !session.stats().full_redraw
+}
+
+fn at(x: f32, y: f32, width: f32, height: f32, rotation: f32) -> Value {
+    json!({"x": x, "y": y, "width": width, "height": height, "rotation": rotation})
+}
+
+#[test]
+fn a_partial_redraw_shows_what_a_full_one_does() {
+    let mut style = stroke(3.0, "outer", "miter", &[5.0, 3.0], RED);
+    style["corners"] = corners(12.0);
+    style["shadows"] = shadow("outer", 9.0, [6.0, 4.0], [0, 0, 0, 160])["shadows"].clone();
+    let doc = page(vec![
+        with(
+            node(
+                "card",
+                "frame",
+                "root",
+                [15.0, 15.0, 50.0, 50.0],
+                paint(GREY),
+            ),
+            "surface",
+            style,
+        ),
+        node(
+            "in",
+            "rect",
+            "card",
+            [0.0, 0.0, 30.0, 30.0],
+            paint([255, 0, 0, 128]),
+        ),
+        node(
+            "g",
+            "group",
+            "root",
+            [60.0, 60.0, 10.0, 10.0],
+            json!("none"),
+        ),
+        node(
+            "out",
+            "ellipse",
+            "g",
+            [10.0, 5.0, 25.0, 25.0],
+            paint([0, 0, 200, 90]),
+        ),
+    ]);
+    let mut partial = 0;
+    for (id, field, value) in [
+        ("in", "geometry", at(20.0, 24.0, 30.0, 30.0, 0.0)),
+        ("in", "paint", paint(BLUE)),
+        ("card", "geometry", at(20.0, 12.0, 44.0, 50.0, 0.0)),
+        ("card", "visible", json!(false)),
+        ("g", "visible", json!(false)),
+        ("g", "geometry", at(50.0, 62.0, 10.0, 10.0, 0.0)),
+        ("out", "paint", paint([0, 0, 200, 200])),
+        ("in", "geometry", at(0.0, 0.0, 30.0, 30.0, 40.0)),
+        ("card", "geometry", at(15.0, 15.0, 50.0, 50.0, 25.0)),
+    ] {
+        partial += usize::from(patched_like_fresh(&doc, id, field, &value));
+    }
+    assert!(
+        partial >= 7,
+        "only turned layers need the whole frame: {partial}"
+    );
+    let mut turned_card = doc.clone();
+    turned_card["manifest"]["pages"][0]["nodes"][1]["geometry"]["rotation"] = 25.0.into();
+    for (id, field, value) in [
+        ("in", "geometry", at(20.0, 24.0, 30.0, 30.0, 0.0)),
+        ("out", "geometry", at(0.0, -10.0, 25.0, 25.0, 0.0)),
+        ("card", "geometry", at(15.0, 15.0, 50.0, 50.0, 0.0)),
+    ] {
+        patched_like_fresh(&turned_card, id, field, &value);
+    }
+}
+
+#[test]
+fn a_redraw_next_to_an_instance_keeps_the_effects_in_it() {
+    for effect in [
+        json!({"blur": {"kind": "layer", "radius": 20.0}}),
+        json!({"blur": {"kind": "background", "radius": 12.0}}),
+        json!({"blend": {"mode": "multiply", "isolated": true}}),
+    ] {
+        let mut doc = instance(vec![
+            node("k0", "frame", "", [0.0, 0.0, 60.0, 60.0], json!("none")),
+            with(
+                node(
+                    "k1",
+                    "rect",
+                    "k0",
+                    [10.0, 10.0, 40.0, 40.0],
+                    paint([200, 0, 0, 120]),
+                ),
+                "surface",
+                effect,
+            ),
+        ]);
+        let nodes = doc["manifest"]["pages"][0]["nodes"].as_array_mut().unwrap();
+        nodes.insert(
+            1,
+            node(
+                "under",
+                "rect",
+                "root",
+                [0.0, 0.0, 100.0, 24.0],
+                paint(BLUE),
+            ),
+        );
+        nodes[0]["children"] = json!(["under", "i"]);
+        patched_like_fresh(&doc, "under", "geometry", &at(0.0, 0.0, 100.0, 18.0, 0.0));
+        patched_like_fresh(&doc, "under", "paint", &paint(GREY));
+    }
+}
+
+#[test]
+fn a_turned_layer_outside_the_view_still_casts_its_shadow_into_it() {
+    // The box ends 23 px left of the view. Its shadow lies 20 px along both sides of the turned box,
+    // 28 px to the right on the page.
+    let doc = page(vec![with(
+        turned(
+            node("a", "rect", "root", [-56.0, 40.0, 30.0, 20.0], paint(RED)),
+            45.0,
+        ),
+        "surface",
+        shadow("outer", 0.0, [20.0, -20.0], [0, 0, 0, 255]),
+    )]);
+    let mut open_page = doc;
+    open_page["manifest"]["pages"][0]["nodes"][0]["kind"] = "group".into();
+    let session = open(&open_page);
+    let dark = session
+        .rgba()
+        .unwrap()
+        .chunks(4)
+        .filter(|p| *p == [0, 0, 0, 255])
+        .count();
+    assert!(dark > 10, "{dark} px of shadow");
+    // A patched frame leaves out what it takes to be outside the view.
+    patched_like_fresh(&open_page, "a", "paint", &paint(BLUE));
+}
+
+/// Layers with everything that has a length: corners, strokes, dashes, shadows, blurs, text.
+fn rich_page() -> Value {
+    let mut card = stroke(3.0, "outer", "miter", &[5.0, 3.0], RED);
+    card["corners"] = corners(12.0);
+    card["shadows"] = shadow("outer", 9.0, [6.0, 4.0], [0, 0, 0, 160])["shadows"].clone();
+    let mut round = corners(8.0);
+    round = json!({ "corners": round });
+    let words = with(
+        node(
+            "words",
+            "text",
+            "card",
+            [4.0, 26.0, 44.0, 20.0],
+            paint(BLUE),
+        ),
+        "text",
+        text("Zażółć", &json!({}))["text"].clone(),
+    );
+    page(vec![
+        with(
+            node(
+                "card",
+                "frame",
+                "root",
+                [15.0, 15.0, 50.0, 50.0],
+                paint(GREY),
+            ),
+            "surface",
+            card,
+        ),
+        with(
+            node(
+                "in",
+                "rect",
+                "card",
+                [3.0, 4.0, 25.0, 18.0],
+                paint([255, 0, 0, 128]),
+            ),
+            "surface",
+            round,
+        ),
+        words,
+        turned(
+            node(
+                "tilted",
+                "rect",
+                "root",
+                [66.0, 20.0, 24.0, 16.0],
+                paint(BLUE),
+            ),
+            30.0,
+        ),
+        node(
+            "disk",
+            "ellipse",
+            "root",
+            [60.0, 62.0, 31.0, 25.0],
+            paint([0, 120, 0, 200]),
+        ),
+        with(
+            node("soft", "rect", "root", [12.0, 76.0, 22.0, 12.0], paint(RED)),
+            "surface",
+            shadow("inner", 6.0, [2.0, 2.0], [0, 0, 0, 200]),
+        ),
+    ])
+}
+
+#[test]
+fn an_enlarged_raster_shows_the_same_picture_with_more_pixels() {
+    let doc = rich_page();
+    let plain = open(&doc);
+    let small = plain.rgba().unwrap();
+    for scale in [2_usize, 4] {
+        let side = 100 * scale;
+        let region =
+            RenderRegion::scaled(0.0, 0.0, side as f32, side as f32, scale as f32).unwrap();
+        let large = open_part(&doc, Some(region));
+        assert_eq!(large.scene().unwrap().nodes, plain.scene().unwrap().nodes);
+        let large = large.rgba().unwrap();
+        let (mut total, mut far) = (0.0, Vec::new());
+        for (i, pixel) in small.chunks(4).enumerate() {
+            let (x, y) = (i % 100, i / 100);
+            for channel in 0..3 {
+                let sum: usize = (0..scale * scale)
+                    .map(|at| {
+                        let (cx, cy) = (x * scale + at % scale, y * scale + at / scale);
+                        usize::from(large[(cy * side + cx) * 4 + channel])
+                    })
+                    .sum();
+                let off = (sum as f32 / (scale * scale) as f32 - f32::from(pixel[channel])).abs();
+                total += off;
+                if off > 26.0 {
+                    far.push((x, y, channel, off));
+                }
+            }
+        }
+        // Averaged back, the larger picture is the plain one: every length grew with the page.
+        assert!(total / 30_000.0 < 0.35, "{scale}: {}", total / 30_000.0);
+        assert!(far.len() <= 12, "{scale}: {} {far:?}", far.len());
+        // And it is drawn at its own size, not blown up from the plain one: in a blown up picture
+        // both columns of a pair are always equal.
+        let new = (0..side * side / 2)
+            .filter(|pair| {
+                let i = pair * 8;
+                large[i..i + 4] != large[i + 4..i + 8]
+            })
+            .count();
+        assert!(new > 400 * scale, "{scale}: {new} pairs differ");
+    }
+}
+
+/// The same pixels. Two windows count from different places, so a colour may be rounded otherwise.
+#[track_caller]
+fn assert_same(a: &ProjectionSession, b: &ProjectionSession, context: &str) {
+    let (a, b) = (a.rgba().unwrap(), b.rgba().unwrap());
+    assert_eq!(a.len(), b.len(), "{context}");
+    let far = a.iter().zip(b).filter(|(a, b)| a.abs_diff(**b) > 1).count();
+    assert_eq!(far, 0, "{context}");
+}
+
+#[test]
+fn moving_the_view_shows_what_opening_there_does() {
+    let doc = rich_page();
+    let part = |x, y, scale| RenderRegion::scaled(x, y, 120.0, 90.0, scale).unwrap();
+    let mut session = open_part(&doc, Some(part(0.0, 0.0, 1.0)));
+    let scene = session.scene().unwrap().nodes.clone();
+    for region in [
+        part(0.0, 0.0, 2.0),
+        part(13.375, 9.25, 2.0),
+        part(-40.0, -30.0, 0.5),
+        part(-300.0, -200.0, 0.125),
+        part(50.0, 40.0, 8.0),
+        part(0.0, 0.0, 1.0),
+    ] {
+        session.set_region(region).unwrap();
+        session.rasterize_pending();
+        let fresh = open_part(&doc, Some(region));
+        assert_same(&session, &fresh, &format!("{region:?}"));
+        assert_eq!(
+            session.scene().unwrap().nodes,
+            scene,
+            "boxes stay in page px"
+        );
+        assert_eq!(session.scene().unwrap().width, 120);
+        expect_hits(&session, &[((20.0, 45.0), "words"), ((75.0, 75.0), "disk")]);
+    }
+    // A move by less than the window keeps the pixels that stay and draws the strips beside them.
+    session.set_region(part(5.0, 5.0, 2.0)).unwrap();
+    session.rasterize_pending();
+    for (x, y) in [
+        (15.0, 5.0),
+        (15.0, 12.5),
+        (2.5, 1.0),
+        (20.0, -8.0),
+        (30.0, 5.5),
+    ] {
+        let region = part(x, y, 2.0);
+        session.set_region(region).unwrap();
+        session.rasterize_pending();
+        assert!(!session.stats().full_redraw, "{region:?}");
+        assert!(session.stats().pixels_redrawn < 120 * 90, "{region:?}");
+        assert_same(
+            &session,
+            &open_part(&doc, Some(region)),
+            &format!("{region:?}"),
+        );
+    }
+    // Far away the page is laid out around the new place.
+    let far = part(900_000.0, 0.0, 1.0);
+    session.set_region(far).unwrap();
+    session.rasterize_pending();
+    assert!(session.rgba().unwrap().iter().all(|byte| *byte == 0));
+    session.set_region(part(0.0, 0.0, 2.0)).unwrap();
+    session.rasterize_pending();
+    let fresh = open_part(&doc, Some(part(0.0, 0.0, 2.0)));
+    assert_same(&session, &fresh, "back");
+    assert_eq!(session.scene().unwrap().nodes, scene);
+}
+
+#[test]
+fn a_region_has_a_usable_scale_and_size() {
+    let scaled = |scale, side| RenderRegion::scaled(0.5, 0.5, side, side, scale);
+    assert!(scaled(0.1, 4096.0).is_ok());
+    for scale in [0.0, -1.0, f32::NAN, f32::INFINITY, 1000.0] {
+        assert!(scaled(scale, 10.0).is_err(), "{scale}");
+    }
+    assert!(scaled(1.0, 4097.0).is_err());
+    assert!(scaled(1.0, 10.5).is_err());
+}

@@ -1,0 +1,142 @@
+{
+  "manifest": {
+    "format_version": 1,
+    "document_id": "doc-two-pages",
+    "project_id": "proj-two-pages",
+    "title": "Two Pages Overlap",
+    "created_at": "2026-12-18T00:00:00Z",
+    "updated_at": "2026-12-18T00:00:00Z",
+    "pages": [
+      {
+        "id": "page-1",
+        "name": "Red Page",
+        "nodes": [
+          {
+            "id": "root-1",
+            "kind": "frame",
+            "name": "Red Root",
+            "parent_id": null,
+            "children": ["asset-1"],
+            "visible": true,
+            "locked": false,
+            "geometry": { "x": 0.0, "y": 0.0, "width": 64.0, "height": 48.0, "rotation": 0.0 },
+            "layout": "none",
+            "size_mode": ["fixed", "fixed"],
+            "min": [0.0, 0.0],
+            "max": [100000.0, 100000.0],
+            "paint": { "solid": { "r": 220, "g": 30, "b": 30, "a": 255 } },
+            "asset_ref": null,
+            "component_ref": null,
+            "overrides": {},
+            "semantic_role": null
+          },
+          {
+            "id": "asset-1",
+            "kind": "rect",
+            "name": "Red Asset",
+            "parent_id": "root-1",
+            "children": [],
+            "visible": true,
+            "locked": false,
+            "geometry": { "x": 0.0, "y": 0.0, "width": 16.0, "height": 16.0, "rotation": 0.0 },
+            "layout": "none",
+            "size_mode": ["fixed", "fixed"],
+            "min": [0.0, 0.0],
+            "max": [100000.0, 100000.0],
+            "paint": { "solid": { "r": 0, "g": 200, "b": 0, "a": 255 } },
+            "asset_ref": "asset-logo",
+            "component_ref": null,
+            "overrides": {},
+            "semantic_role": null
+          }
+        ],
+        "ordered_root_ids": ["root-1"]
+      },
+      {
+        "id": "page-2",
+        "name": "Blue Page",
+        "nodes": [
+          {
+            "id": "root-2",
+            "kind": "frame",
+            "name": "Blue Root",
+            "parent_id": null,
+            "children": ["asset-2"],
+            "visible": true,
+            "locked": false,
+            "geometry": { "x": 0.0, "y": 0.0, "width": 64.0, "height": 48.0, "rotation": 0.0 },
+            "layout": "none",
+            "size_mode": ["fixed", "fixed"],
+            "min": [0.0, 0.0],
+            "max": [100000.0, 100000.0],
+            "paint": { "solid": { "r": 30, "g": 60, "b": 220, "a": 255 } },
+            "asset_ref": null,
+            "component_ref": null,
+            "overrides": {},
+            "semantic_role": null
+          },
+          {
+            "id": "asset-2",
+            "kind": "rect",
+            "name": "Blue Asset",
+            "parent_id": "root-2",
+            "children": [],
+            "visible": true,
+            "locked": false,
+            "geometry": { "x": 0.0, "y": 0.0, "width": 16.0, "height": 16.0, "rotation": 0.0 },
+            "layout": "none",
+            "size_mode": ["fixed", "fixed"],
+            "min": [0.0, 0.0],
+            "max": [100000.0, 100000.0],
+            "paint": { "solid": { "r": 200, "g": 200, "b": 0, "a": 255 } },
+            "asset_ref": "asset-logo",
+            "component_ref": null,
+            "overrides": {},
+            "semantic_role": null
+          }
+        ],
+        "ordered_root_ids": ["root-2"]
+      }
+    ],
+    "active_branch": null,
+    "revision": 7
+  },
+  "tokens": [
+    {
+      "id": "token-accent",
+      "name": "Accent",
+      "kind": "color",
+      "value": { "r": 200, "g": 30, "b": 30, "a": 255 },
+      "alias": null
+    }
+  ],
+  "components": [
+    {
+      "id": "comp-box",
+      "name": "Box",
+      "root_node_id": "comp-box-root",
+      "nodes": [
+        {
+          "id": "comp-box-root",
+          "kind": "frame",
+          "name": "Box Root",
+          "parent_id": null,
+          "children": [],
+          "visible": true,
+          "locked": false,
+          "geometry": { "x": 0.0, "y": 0.0, "width": 20.0, "height": 20.0, "rotation": 0.0 },
+          "layout": "none",
+          "size_mode": ["fixed", "fixed"],
+          "min": [0.0, 0.0],
+          "max": [100000.0, 100000.0],
+          "paint": { "solid": { "r": 10, "g": 10, "b": 10, "a": 255 } },
+          "asset_ref": null,
+          "component_ref": null,
+          "overrides": {},
+          "semantic_role": null
+        }
+      ],
+      "overrides_whitelist": []
+    }
+  ]
+}

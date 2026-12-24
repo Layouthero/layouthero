@@ -1,0 +1,197 @@
+{
+  "schema": "layouthero-brief-v1",
+  "version": 1,
+  "updatedAt": "2026-12-19T00:00:00.000Z",
+  "title": "Mobile productivity",
+  "summary": "Design offline-friendly fictional routine tracker with create/complete and empty state.",
+  "audience": [
+    {
+      "id": "aud-habit-board",
+      "name": "Użytkownik Mobile productivity",
+      "jobs": "Design offline-friendly fictional routine tracker with create/complete and empty state.",
+      "source": "docs/competitive/benchmark-corpus.json#F03-1",
+      "assumption": false
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "F03-1-sc-1",
+      "personaId": "aud-habit-board",
+      "title": "Mobile productivity: przepływ główny",
+      "source": "docs/competitive/benchmark-corpus.json#F03-1",
+      "assumption": false
+    }
+  ],
+  "decisions": [
+    {
+      "id": "F03-1-dec-1",
+      "decision": "Ekrany wynikają z prefiksów identyfikatorów stanów w korpusie pilotowym.",
+      "rationale": "Zachowuje identyfikatory stanów i akcji z F03-1; mapowanie ekranów jest jawne.",
+      "source": "docs/competitive/benchmark-corpus.json",
+      "status": "accepted"
+    }
+  ],
+  "requirements": [
+    {
+      "id": "F03-1-R1",
+      "title": "Mobile productivity: ekran today",
+      "priority": "must",
+      "acceptance": "Ekran today ma wymagane stany (empty, default, offline) i przejścia zgodne z briefem: Design offline-friendly fictional routine tracker with create/complete and empty state.",
+      "decisionIds": [
+        "F03-1-dec-1"
+      ],
+      "scenarioIds": [
+        "F03-1-sc-1"
+      ],
+      "flowIds": [
+        "F03-1-flow-main"
+      ],
+      "screenIds": [
+        "F03-1-S-today"
+      ],
+      "stateIds": [
+        "today:empty",
+        "today:default",
+        "today:offline"
+      ],
+      "actionIds": [
+        "F03-1-A1",
+        "F03-1-A3"
+      ],
+      "dependsOn": [],
+      "evidenceIds": [
+        "docs/competitive/benchmark-corpus.json#F03-1",
+        "constraints:Touch target and keyboard-equivalent actions"
+      ]
+    },
+    {
+      "id": "F03-1-R2",
+      "title": "Mobile productivity: ekran routine",
+      "priority": "must",
+      "acceptance": "Ekran routine ma wymagane stany (form, validation, completed) i przejścia zgodne z briefem: Design offline-friendly fictional routine tracker with create/complete and empty state.",
+      "decisionIds": [
+        "F03-1-dec-1"
+      ],
+      "scenarioIds": [
+        "F03-1-sc-1"
+      ],
+      "flowIds": [
+        "F03-1-flow-main"
+      ],
+      "screenIds": [
+        "F03-1-S-routine"
+      ],
+      "stateIds": [
+        "routine:form",
+        "routine:validation",
+        "routine:completed"
+      ],
+      "actionIds": [
+        "F03-1-A2"
+      ],
+      "dependsOn": [
+        "F03-1-R1"
+      ],
+      "evidenceIds": [
+        "docs/competitive/benchmark-corpus.json#F03-1",
+        "constraints:Touch target and keyboard-equivalent actions"
+      ]
+    }
+  ],
+  "flows": [
+    {
+      "id": "F03-1-flow-main",
+      "title": "Mobile productivity: przepływ główny",
+      "requirementIds": [
+        "F03-1-R1",
+        "F03-1-R2"
+      ],
+      "screenIds": [
+        "F03-1-S-today",
+        "F03-1-S-routine"
+      ]
+    }
+  ],
+  "screens": [
+    {
+      "id": "F03-1-S-today",
+      "name": "today (Mobile productivity)",
+      "flowId": "F03-1-flow-main",
+      "requirementId": "F03-1-R1",
+      "frameId": null,
+      "states": [
+        {
+          "id": "today:empty",
+          "name": "empty",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "today:default",
+          "name": "default",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "today:offline",
+          "name": "offline",
+          "critical": false,
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "F03-1-S-routine",
+      "name": "routine (Mobile productivity)",
+      "flowId": "F03-1-flow-main",
+      "requirementId": "F03-1-R2",
+      "frameId": null,
+      "states": [
+        {
+          "id": "routine:form",
+          "name": "form",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "routine:validation",
+          "name": "validation",
+          "critical": false,
+          "required": true
+        },
+        {
+          "id": "routine:completed",
+          "name": "completed",
+          "critical": true,
+          "required": true
+        }
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "id": "F03-1-A1",
+      "from": "today:empty",
+      "to": "routine:form",
+      "action": "add",
+      "requirementId": "F03-1-R1",
+      "critical": true
+    },
+    {
+      "id": "F03-1-A2",
+      "from": "routine:form",
+      "to": "today:default",
+      "action": "save",
+      "requirementId": "F03-1-R2",
+      "critical": true
+    },
+    {
+      "id": "F03-1-A3",
+      "from": "today:default",
+      "to": "routine:completed",
+      "action": "complete",
+      "requirementId": "F03-1-R1",
+      "critical": true
+    }
+  ]
+}

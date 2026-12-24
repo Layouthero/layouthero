@@ -1,0 +1,237 @@
+{
+  "schema": "layouthero-brief-v1",
+  "version": 1,
+  "updatedAt": "2026-12-19T00:00:00.000Z",
+  "title": "Operations dashboard",
+  "summary": "Create inventory operations dashboard with dummy stock, filter and incident review.",
+  "audience": [
+    {
+      "id": "aud-inventory",
+      "name": "Użytkownik Operations dashboard",
+      "jobs": "Create inventory operations dashboard with dummy stock, filter and incident review.",
+      "source": "docs/competitive/benchmark-corpus.json#F04-1",
+      "assumption": false
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "F04-1-sc-1",
+      "personaId": "aud-inventory",
+      "title": "Operations dashboard: przepływ główny",
+      "source": "docs/competitive/benchmark-corpus.json#F04-1",
+      "assumption": false
+    }
+  ],
+  "decisions": [
+    {
+      "id": "F04-1-dec-1",
+      "decision": "Ekrany wynikają z prefiksów identyfikatorów stanów w korpusie pilotowym.",
+      "rationale": "Zachowuje identyfikatory stanów i akcji z F04-1; mapowanie ekranów jest jawne.",
+      "source": "docs/competitive/benchmark-corpus.json",
+      "status": "accepted"
+    }
+  ],
+  "requirements": [
+    {
+      "id": "F04-1-R1",
+      "title": "Operations dashboard: ekran inventory",
+      "priority": "must",
+      "acceptance": "Ekran inventory ma wymagane stany (default, loading, empty) i przejścia zgodne z briefem: Create inventory operations dashboard with dummy stock, filter and incident review.",
+      "decisionIds": [
+        "F04-1-dec-1"
+      ],
+      "scenarioIds": [
+        "F04-1-sc-1"
+      ],
+      "flowIds": [
+        "F04-1-flow-main"
+      ],
+      "screenIds": [
+        "F04-1-S-inventory"
+      ],
+      "stateIds": [
+        "inventory:default",
+        "inventory:loading",
+        "inventory:empty"
+      ],
+      "actionIds": [
+        "F04-1-A1"
+      ],
+      "dependsOn": [],
+      "evidenceIds": [
+        "docs/competitive/benchmark-corpus.json#F04-1",
+        "constraints:Status has text, not color alone"
+      ]
+    },
+    {
+      "id": "F04-1-R2",
+      "title": "Operations dashboard: ekran item",
+      "priority": "must",
+      "acceptance": "Ekran item ma wymagane stany (low-stock) i przejścia zgodne z briefem: Create inventory operations dashboard with dummy stock, filter and incident review.",
+      "decisionIds": [
+        "F04-1-dec-1"
+      ],
+      "scenarioIds": [
+        "F04-1-sc-1"
+      ],
+      "flowIds": [
+        "F04-1-flow-main"
+      ],
+      "screenIds": [
+        "F04-1-S-item"
+      ],
+      "stateIds": [
+        "item:low-stock"
+      ],
+      "actionIds": [
+        "F04-1-A2"
+      ],
+      "dependsOn": [
+        "F04-1-R1"
+      ],
+      "evidenceIds": [
+        "docs/competitive/benchmark-corpus.json#F04-1",
+        "constraints:Status has text, not color alone"
+      ]
+    },
+    {
+      "id": "F04-1-R3",
+      "title": "Operations dashboard: ekran incident",
+      "priority": "must",
+      "acceptance": "Ekran incident ma wymagane stany (review, error) i przejścia zgodne z briefem: Create inventory operations dashboard with dummy stock, filter and incident review.",
+      "decisionIds": [
+        "F04-1-dec-1"
+      ],
+      "scenarioIds": [
+        "F04-1-sc-1"
+      ],
+      "flowIds": [
+        "F04-1-flow-main"
+      ],
+      "screenIds": [
+        "F04-1-S-incident"
+      ],
+      "stateIds": [
+        "incident:review",
+        "incident:error"
+      ],
+      "actionIds": [
+        "F04-1-A3"
+      ],
+      "dependsOn": [
+        "F04-1-R2"
+      ],
+      "evidenceIds": [
+        "docs/competitive/benchmark-corpus.json#F04-1",
+        "constraints:Status has text, not color alone"
+      ]
+    }
+  ],
+  "flows": [
+    {
+      "id": "F04-1-flow-main",
+      "title": "Operations dashboard: przepływ główny",
+      "requirementIds": [
+        "F04-1-R1",
+        "F04-1-R2",
+        "F04-1-R3"
+      ],
+      "screenIds": [
+        "F04-1-S-inventory",
+        "F04-1-S-item",
+        "F04-1-S-incident"
+      ]
+    }
+  ],
+  "screens": [
+    {
+      "id": "F04-1-S-inventory",
+      "name": "inventory (Operations dashboard)",
+      "flowId": "F04-1-flow-main",
+      "requirementId": "F04-1-R1",
+      "frameId": null,
+      "states": [
+        {
+          "id": "inventory:default",
+          "name": "default",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "inventory:loading",
+          "name": "loading",
+          "critical": false,
+          "required": true
+        },
+        {
+          "id": "inventory:empty",
+          "name": "empty",
+          "critical": false,
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "F04-1-S-item",
+      "name": "item (Operations dashboard)",
+      "flowId": "F04-1-flow-main",
+      "requirementId": "F04-1-R2",
+      "frameId": null,
+      "states": [
+        {
+          "id": "item:low-stock",
+          "name": "low-stock",
+          "critical": true,
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "F04-1-S-incident",
+      "name": "incident (Operations dashboard)",
+      "flowId": "F04-1-flow-main",
+      "requirementId": "F04-1-R3",
+      "frameId": null,
+      "states": [
+        {
+          "id": "incident:review",
+          "name": "review",
+          "critical": true,
+          "required": true
+        },
+        {
+          "id": "incident:error",
+          "name": "error",
+          "critical": true,
+          "required": true
+        }
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "id": "F04-1-A1",
+      "from": "inventory:default",
+      "to": "item:low-stock",
+      "action": "open",
+      "requirementId": "F04-1-R1",
+      "critical": true
+    },
+    {
+      "id": "F04-1-A2",
+      "from": "item:low-stock",
+      "to": "incident:review",
+      "action": "review",
+      "requirementId": "F04-1-R2",
+      "critical": true
+    },
+    {
+      "id": "F04-1-A3",
+      "from": "incident:review",
+      "to": "incident:error",
+      "action": "simulate",
+      "requirementId": "F04-1-R3",
+      "critical": true
+    }
+  ]
+}

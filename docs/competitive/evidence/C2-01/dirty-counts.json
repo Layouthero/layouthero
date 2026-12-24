@@ -1,0 +1,106 @@
+{
+  "1440": {
+    "cleanIncrementalAffectedCount": 0,
+    "fullAffectedCount": 24,
+    "fullHash": "10032225954758480886",
+    "gridFixedHeightProbeOverflow": "Vertical",
+    "independentOracleCheckedNodes": 24,
+    "independentOracleMatch": true,
+    "overflowSummary": {
+      "both": [],
+      "horizontal": [],
+      "total_overflow_count": 0,
+      "vertical": []
+    },
+    "sideAEditedHash": "10417610520351036406",
+    "singleLeafDifferentialHashMatch": true,
+    "singleLeafIncrementalAffectedCount": 4,
+    "singleLeafMutatedHashChanged": true,
+    "singleLeafRevertHashMatch": true,
+    "tagAEditedHash": "3975715441105785846",
+    "totalNodes": 24,
+    "wrapInGridDifferentialHashMatch": true,
+    "wrapInGridIncrementalAffectedCount": 6,
+    "wrapInGridMutatedHashChanged": true,
+    "wrapInGridRevertHashMatch": true
+  },
+  "320": {
+    "cleanIncrementalAffectedCount": 0,
+    "fullAffectedCount": 24,
+    "fullHash": "11477806267591873526",
+    "gridFixedHeightProbeOverflow": "Vertical",
+    "independentOracleCheckedNodes": 24,
+    "independentOracleMatch": true,
+    "overflowSummary": {
+      "both": [],
+      "horizontal": [
+        "content-col"
+      ],
+      "total_overflow_count": 1,
+      "vertical": []
+    },
+    "sideAEditedHash": "682534870777385974",
+    "singleLeafDifferentialHashMatch": true,
+    "singleLeafIncrementalAffectedCount": 4,
+    "singleLeafMutatedHashChanged": true,
+    "singleLeafRevertHashMatch": true,
+    "tagAEditedHash": "14756873761042781174",
+    "totalNodes": 24,
+    "wrapInGridDifferentialHashMatch": true,
+    "wrapInGridIncrementalAffectedCount": 5,
+    "wrapInGridMutatedHashChanged": true,
+    "wrapInGridRevertHashMatch": true
+  },
+  "390": {
+    "cleanIncrementalAffectedCount": 0,
+    "fullAffectedCount": 24,
+    "fullHash": "2322030584051651574",
+    "gridFixedHeightProbeOverflow": "Vertical",
+    "independentOracleCheckedNodes": 24,
+    "independentOracleMatch": true,
+    "overflowSummary": {
+      "both": [],
+      "horizontal": [
+        "content-col"
+      ],
+      "total_overflow_count": 1,
+      "vertical": []
+    },
+    "sideAEditedHash": "9569566641947005942",
+    "singleLeafDifferentialHashMatch": true,
+    "singleLeafIncrementalAffectedCount": 4,
+    "singleLeafMutatedHashChanged": true,
+    "singleLeafRevertHashMatch": true,
+    "tagAEditedHash": "4297376848075346934",
+    "totalNodes": 24,
+    "wrapInGridDifferentialHashMatch": true,
+    "wrapInGridIncrementalAffectedCount": 7,
+    "wrapInGridMutatedHashChanged": true,
+    "wrapInGridRevertHashMatch": true
+  },
+  "768": {
+    "cleanIncrementalAffectedCount": 0,
+    "fullAffectedCount": 24,
+    "fullHash": "16460238524857373686",
+    "gridFixedHeightProbeOverflow": "Vertical",
+    "independentOracleCheckedNodes": 24,
+    "independentOracleMatch": true,
+    "overflowSummary": {
+      "both": [],
+      "horizontal": [],
+      "total_overflow_count": 0,
+      "vertical": []
+    },
+    "sideAEditedHash": "17514059691714597878",
+    "singleLeafDifferentialHashMatch": true,
+    "singleLeafIncrementalAffectedCount": 4,
+    "singleLeafMutatedHashChanged": true,
+    "singleLeafRevertHashMatch": true,
+    "tagAEditedHash": "14485178569773994998",
+    "totalNodes": 24,
+    "wrapInGridDifferentialHashMatch": true,
+    "wrapInGridIncrementalAffectedCount": 6,
+    "wrapInGridMutatedHashChanged": true,
+    "wrapInGridRevertHashMatch": true
+  }
+}

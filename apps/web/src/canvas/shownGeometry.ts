@@ -1,0 +1,35 @@
+import { isAnchored, type Geometry, type Node, type Page } from "@layouthero/core";
+import { rectInParent } from "./turnedBox.ts";
+import type { SceneBox } from "./types.ts";
+
+const parentOf = (page: Page, node: Node): Node | undefined =>
+  node.parent_id ? page.nodes.find((item) => item.id.value === node.parent_id!.value) : undefined;
+
+/** Whether the frame around the layer puts it in its place, so that its own X and Y do nothing. */
+export function isLaidOut(page: Page, node: Node): boolean {
+  const parent = parentOf(page, node);
+  return parent !== undefined && parent.layout.kind !== "none" && !isAnchored(node);
+}
+
+/**
+ * The numbers of a layer as the canvas shows them. The document keeps what was typed last, also for a side that hugs or
+ * fills and for a layer that an auto layout puts in its place; there the engine has the real ones.
+ */
+export function shownGeometry(page: Page, node: Node, sceneNodes: readonly SceneBox[] | null | undefined): Geometry {
+  const own = node.geometry;
+  const box = sceneNodes?.find((item) => item.id === node.id.value);
+  if (!box) return own;
+  const pick = (real: number, typed: number) => (Math.abs(real - typed) < 0.01 ? typed : Math.round(real * 100) / 100 + 0);
+  const laidOut = isLaidOut(page, node);
+  const placed = laidOut || isAnchored(node);
+  const parent = placed ? parentOf(page, node) : undefined;
+  const local = parent ? rectInParent(box, sceneNodes!.find((item) => item.id === parent.id.value) ?? parent.geometry) : null;
+  const measured = laidOut || node.kind === "instance";
+  return {
+    x: local ? pick(local.x, own.x) : own.x,
+    y: local ? pick(local.y, own.y) : own.y,
+    width: measured || node.size_mode[0] !== "fixed" ? pick(box.width, own.width) : own.width,
+    height: measured || node.size_mode[1] !== "fixed" ? pick(box.height, own.height) : own.height,
+    rotation: own.rotation,
+  };
+}

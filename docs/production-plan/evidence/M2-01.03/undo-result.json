@@ -1,0 +1,400 @@
+{
+  "baseRevision": 1,
+  "typedRevision": 2,
+  "undoRevision": 3,
+  "undoRefFromTyped": "1",
+  "restoredHeaderText": "Forma",
+  "allWidthsHashAndGeometryEqualBase": true,
+  "widths": {
+    "320": {
+      "base": {
+        "revision": 1,
+        "layoutContentHash": "8414805786663168283",
+        "geometry": {
+          "forma": {
+            "x": 0,
+            "y": 0,
+            "width": 320,
+            "height": 156.79688
+          },
+          "header": {
+            "x": 24,
+            "y": 24,
+            "width": 272,
+            "height": 38.71875
+          },
+          "description": {
+            "x": 24,
+            "y": 74.71875,
+            "width": 272,
+            "height": 58.078125
+          }
+        }
+      },
+      "typed": {
+        "revision": 2,
+        "layoutContentHash": "16778040047613776155",
+        "geometry": {
+          "forma": {
+            "x": 0,
+            "y": 0,
+            "width": 320,
+            "height": 234.23438
+          },
+          "header": {
+            "x": 24,
+            "y": 24,
+            "width": 272,
+            "height": 116.15625
+          },
+          "description": {
+            "x": 24,
+            "y": 152.15625,
+            "width": 272,
+            "height": 58.078125
+          }
+        }
+      },
+      "undo": {
+        "revision": 3,
+        "layoutContentHash": "8414805786663168283",
+        "geometry": {
+          "forma": {
+            "x": 0,
+            "y": 0,
+            "width": 320,
+            "height": 156.79688
+          },
+          "header": {
+            "x": 24,
+            "y": 24,
+            "width": 272,
+            "height": 38.71875
+          },
+          "description": {
+            "x": 24,
+            "y": 74.71875,
+            "width": 272,
+            "height": 58.078125
+          }
+        }
+      },
+      "matches": {
+        "undoHashEqualsBase": true,
+        "undoGeometryEqualsBase": true
+      }
+    },
+    "390": {
+      "base": {
+        "revision": 1,
+        "layoutContentHash": "11358805479417447707",
+        "geometry": {
+          "forma": {
+            "x": 0,
+            "y": 0,
+            "width": 390,
+            "height": 137.4375
+          },
+          "header": {
+            "x": 24,
+            "y": 24,
+            "width": 342,
+            "height": 38.71875
+          },
+          "description": {
+            "x": 24,
+            "y": 74.71875,
+            "width": 342,
+            "height": 38.71875
+          }
+        }
+      },
+      "typed": {
+        "revision": 2,
+        "layoutContentHash": "4397988008449682715",
+        "geometry": {
+          "forma": {
+            "x": 0,
+            "y": 0,
+            "width": 390,
+            "height": 176.15625
+          },
+          "header": {
+            "x": 24,
+            "y": 24,
+            "width": 342,
+            "height": 77.4375
+          },
+          "description": {
+            "x": 24,
+            "y": 113.4375,
+            "width": 342,
+            "height": 38.71875
+          }
+        }
+      },
+      "undo": {
+        "revision": 3,
+        "layoutContentHash": "11358805479417447707",
+        "geometry": {
+          "forma": {
+            "x": 0,
+            "y": 0,
+            "width": 390,
+            "height": 137.4375
+          },
+          "header": {
+            "x": 24,
+            "y": 24,
+            "width": 342,
+            "height": 38.71875
+          },
+          "description": {
+            "x": 24,
+            "y": 74.71875,
+            "width": 342,
+            "height": 38.71875
+          }
+        }
+      },
+      "matches": {
+        "undoHashEqualsBase": true,
+        "undoGeometryEqualsBase": true
+      }
+    },
+    "768": {
+      "base": {
+        "revision": 1,
+        "layoutContentHash": "17764789806498077979",
+        "geometry": {
+          "forma": {
+            "x": 0,
+            "y": 0,
+            "width": 768,
+            "height": 118.078125
+          },
+          "header": {
+            "x": 24,
+            "y": 24,
+            "width": 720,
+            "height": 38.71875
+          },
+          "description": {
+            "x": 24,
+            "y": 74.71875,
+            "width": 720,
+            "height": 19.359375
+          }
+        }
+      },
+      "typed": {
+        "revision": 2,
+        "layoutContentHash": "17764789806498077979",
+        "geometry": {
+          "forma": {
+            "x": 0,
+            "y": 0,
+            "width": 768,
+            "height": 118.078125
+          },
+          "header": {
+            "x": 24,
+            "y": 24,
+            "width": 720,
+            "height": 38.71875
+          },
+          "description": {
+            "x": 24,
+            "y": 74.71875,
+            "width": 720,
+            "height": 19.359375
+          }
+        }
+      },
+      "undo": {
+        "revision": 3,
+        "layoutContentHash": "17764789806498077979",
+        "geometry": {
+          "forma": {
+            "x": 0,
+            "y": 0,
+            "width": 768,
+            "height": 118.078125
+          },
+          "header": {
+            "x": 24,
+            "y": 24,
+            "width": 720,
+            "height": 38.71875
+          },
+          "description": {
+            "x": 24,
+            "y": 74.71875,
+            "width": 720,
+            "height": 19.359375
+          }
+        }
+      },
+      "matches": {
+        "undoHashEqualsBase": true,
+        "undoGeometryEqualsBase": true
+      }
+    },
+    "1024": {
+      "base": {
+        "revision": 1,
+        "layoutContentHash": "18025765648756137243",
+        "geometry": {
+          "forma": {
+            "x": 0,
+            "y": 0,
+            "width": 1024,
+            "height": 118.078125
+          },
+          "header": {
+            "x": 24,
+            "y": 24,
+            "width": 976,
+            "height": 38.71875
+          },
+          "description": {
+            "x": 24,
+            "y": 74.71875,
+            "width": 976,
+            "height": 19.359375
+          }
+        }
+      },
+      "typed": {
+        "revision": 2,
+        "layoutContentHash": "18025765648756137243",
+        "geometry": {
+          "forma": {
+            "x": 0,
+            "y": 0,
+            "width": 1024,
+            "height": 118.078125
+          },
+          "header": {
+            "x": 24,
+            "y": 24,
+            "width": 976,
+            "height": 38.71875
+          },
+          "description": {
+            "x": 24,
+            "y": 74.71875,
+            "width": 976,
+            "height": 19.359375
+          }
+        }
+      },
+      "undo": {
+        "revision": 3,
+        "layoutContentHash": "18025765648756137243",
+        "geometry": {
+          "forma": {
+            "x": 0,
+            "y": 0,
+            "width": 1024,
+            "height": 118.078125
+          },
+          "header": {
+            "x": 24,
+            "y": 24,
+            "width": 976,
+            "height": 38.71875
+          },
+          "description": {
+            "x": 24,
+            "y": 74.71875,
+            "width": 976,
+            "height": 19.359375
+          }
+        }
+      },
+      "matches": {
+        "undoHashEqualsBase": true,
+        "undoGeometryEqualsBase": true
+      }
+    },
+    "1440": {
+      "base": {
+        "revision": 1,
+        "layoutContentHash": "7745067973311749403",
+        "geometry": {
+          "forma": {
+            "x": 0,
+            "y": 0,
+            "width": 1440,
+            "height": 118.078125
+          },
+          "header": {
+            "x": 24,
+            "y": 24,
+            "width": 1392,
+            "height": 38.71875
+          },
+          "description": {
+            "x": 24,
+            "y": 74.71875,
+            "width": 1392,
+            "height": 19.359375
+          }
+        }
+      },
+      "typed": {
+        "revision": 2,
+        "layoutContentHash": "7745067973311749403",
+        "geometry": {
+          "forma": {
+            "x": 0,
+            "y": 0,
+            "width": 1440,
+            "height": 118.078125
+          },
+          "header": {
+            "x": 24,
+            "y": 24,
+            "width": 1392,
+            "height": 38.71875
+          },
+          "description": {
+            "x": 24,
+            "y": 74.71875,
+            "width": 1392,
+            "height": 19.359375
+          }
+        }
+      },
+      "undo": {
+        "revision": 3,
+        "layoutContentHash": "7745067973311749403",
+        "geometry": {
+          "forma": {
+            "x": 0,
+            "y": 0,
+            "width": 1440,
+            "height": 118.078125
+          },
+          "header": {
+            "x": 24,
+            "y": 24,
+            "width": 1392,
+            "height": 38.71875
+          },
+          "description": {
+            "x": 24,
+            "y": 74.71875,
+            "width": 1392,
+            "height": 19.359375
+          }
+        }
+      },
+      "matches": {
+        "undoHashEqualsBase": true,
+        "undoGeometryEqualsBase": true
+      }
+    }
+  }
+}

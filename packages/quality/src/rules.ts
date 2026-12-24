@@ -1,0 +1,1271 @@
+// Quality rule checks — M4-01.
+// Pure checks over Document: layout overflow, contrast, token validity, dimensions.
+import {
+  analyzeNodeLayoutDiagnostics,
+  validateLayoutInput,
+  validateSizingInput,
+  missingVariantCombinations,
+  projectedRangeId,
+  widthOverrideFor,
+  boundsInParent,
+  centreOf,
+  placedInParent,
+  turnedBounds,
+  turnedCorners,
+  turnedOverlap,
+  uprightPoint,
+  type Document,
+  type Id,
+  type Node,
+  type TurnedBox,
+  type UprightRect,
+} from "@layouthero/core";
+import {
+  contrastRatio,
+  resolveNodePaint,
+  resolveNodeTypography,
+  explainTokenResolution,
+  bundledFace,
+  drawnFace,
+  sampleGradient,
+  styleFace,
+  textAlignOf,
+  type ColorValue,
+} from "@layouthero/core";
+import { hashCanonicalValue } from "./prototype";
+import {
+  contrastFailSeverity,
+  defaultOptions,
+  makeEvidence,
+  snapshotHashesMatch,
+  QUALITY_RULE_VERSION,
+  type ContrastEvidence,
+  type LayoutProjection,
+  type ManualReviewReason,
+  type QualityIssue,
+  type QualityOptions,
+  type QualityReport,
+  type QualityRuleId,
+  type QualitySeverity,
+  type RuleScopeFilter,
+} from "./types";
+
+export type { RuleScopeFilter };
+
+const WHITE: ColorValue = { r: 255, g: 255, b: 255, a: 255 };
+
+function inNodeScope(scope: RuleScopeFilter | undefined, id: string): boolean {
+  return scope?.nodeIds === undefined || scope.nodeIds.has(id);
+}
+
+function inTokenScope(scope: RuleScopeFilter | undefined, id: string): boolean {
+  return scope?.tokenIds === undefined || scope.tokenIds.has(id);
+}
+
+function inComponentScope(scope: RuleScopeFilter | undefined, id: string): boolean {
+  return scope?.componentIds === undefined || scope.componentIds.has(id);
+}
+
+function layoutCodeToRule(code: string): QualityRuleId | null {
+  switch (code) {
+    case "OVERFLOW_HORIZONTAL": return "OVERFLOW_HORIZONTAL";
+    case "OVERFLOW_VERTICAL": return "OVERFLOW_VERTICAL";
+    case "OVERFLOW_BOTH": return "OVERFLOW_BOTH";
+    case "FILL_IN_HUG_PARENT": return "FILL_IN_HUG_PARENT";
+    case "INVALID_CONSTRAINT": return "INVALID_CONSTRAINT";
+    case "CHILD_MIN_EXCEEDS_CONTAINER": return "CHILD_MIN_EXCEEDS_CONTAINER";
+    case "PADDING_EXCEEDS_SIZE": return "PADDING_EXCEEDS_SIZE";
+    default: return null;
+  }
+}
+
+function layoutSeverity(code: string): QualitySeverity {
+  if (code === "OVERFLOW_BOTH" || code === "INVALID_CONSTRAINT") return "error";
+  if (code === "OVERFLOW_HORIZONTAL" || code === "OVERFLOW_VERTICAL") return "warning";
+  return "warning";
+}
+
+/**
+ * The part of a page that decides a node's layout diagnostics: its root frame's subtree and the boxes
+ * of it. `analyzeNodeLayoutDiagnostics` indexes what it is given on every call, so giving it the whole
+ * page made the check quadratic.
+ */
+function rootFrames(
+  document: Document,
+  page: Document["manifest"]["pages"][number],
+  byId: ReadonlyMap<string, Node>,
+  views: ReadonlyArray<LayoutProjection | null>,
+) {
+  const rootIds = new Map<string, string>();
+  const rootId = (node: Node): string => {
+    let current = node;
+    const path: string[] = [];
+    const seen = new Set<string>();
+    while (current.parent_id && !rootIds.has(current.id.value) && !seen.has(current.id.value)) {
+      seen.add(current.id.value);
+      path.push(current.id.value);
+      const parent = byId.get(current.parent_id.value);
+      if (!parent) break;
+      current = parent;
+    }
+    const root = rootIds.get(current.id.value) ?? current.id.value;
+    for (const id of path) rootIds.set(id, root);
+    return root;
+  };
+  const members = new Map<string, Node[]>();
+  for (const node of page.nodes) {
+    const root = rootId(node);
+    const list = members.get(root);
+    if (list) list.push(node);
+    else members.set(root, [node]);
+  }
+  const indexes = views.map((view) => (view ? boxIndex(view) : null));
+  const frames = new Map<string, { document: Document; boxes: (view: LayoutProjection) => LayoutBox[] }>();
+  return (node: Node) => {
+    const root = rootId(node);
+    let frame = frames.get(root);
+    if (!frame) {
+      const nodes = members.get(root)!;
+      const boxes = indexes.map((index) =>
+        index ? nodes.flatMap((item) => index.get(item.id.value) ?? []) : [],
+      );
+      frame = {
+        document: { ...document, manifest: { ...document.manifest, pages: [{ ...page, nodes }] } },
+        boxes: (view) => boxes[views.indexOf(view)]!,
+      };
+      frames.set(root, frame);
+    }
+    return frame;
+  };
+}
+
+type LayoutBox = LayoutProjection["boxes"][number];
+type BoxIndex = ReadonlyMap<string, LayoutBox> | undefined;
+
+/** Boxes of one preview width by layer id; the first entry of an id wins, as `find` did. */
+function boxIndex(view: LayoutProjection): Map<string, LayoutBox> {
+  const index = new Map<string, LayoutBox>();
+  for (const box of view.boxes) if (!index.has(box.id)) index.set(box.id, box);
+  return index;
+}
+
+export function checkLayoutOverflow(
+  document: Document,
+  evidence: { revision: number; snapshotHash: string },
+  scope?: RuleScopeFilter,
+  projections?: readonly LayoutProjection[]
+): QualityIssue[] {
+  const issues: QualityIssue[] = [];
+  const views: Array<LayoutProjection | null> = projections && projections.length > 0 ? [...projections] : [null];
+  for (const page of document.manifest.pages) {
+    const byId = new Map(page.nodes.map((node) => [node.id.value, node]));
+    const rootFrame = rootFrames(document, page, byId, views);
+    for (const node of page.nodes) {
+      if (!inNodeScope(scope, node.id.value)) continue;
+      const parentId = node.parent_id;
+      if (!parentId) continue;
+      const parent = byId.get(parentId.value);
+      if (!parent || parent.layout.kind === "none") continue;
+      const frame = rootFrame(node);
+      // One issue per node and code; the message names every preview width that triggers it.
+      const byCode = new Map<string, { message: string; widths: number[] }>();
+      for (const view of views) {
+        const diags = analyzeNodeLayoutDiagnostics(
+          frame.document,
+          page.id.value,
+          node.id.value,
+          view ? frame.boxes(view) : null,
+        );
+        for (const d of diags) {
+          const hit = byCode.get(d.code);
+          if (hit) {
+            if (view) hit.widths.push(view.width);
+          } else {
+            byCode.set(d.code, { message: d.message, widths: view ? [view.width] : [] });
+          }
+        }
+      }
+      for (const [code, { message, widths }] of byCode) {
+        const ruleId = layoutCodeToRule(code);
+        if (!ruleId) continue;
+        issues.push({
+          ruleId,
+          severity: layoutSeverity(code),
+          nodeId: node.id,
+          message: widths.length > 0 ? `${message} (${widths.join(", ")} px)` : message,
+          evidence,
+        });
+      }
+    }
+  }
+  return issues;
+}
+
+// D18: contrast is judged where the user can see it. Text is compared with the colour actually
+// painted under it (alpha-composited, painter's order) using the WCAG AA thresholds; filled shapes
+// are only judged when the model says they carry meaning (button/link role). Decorative fills
+// are never flagged. Finding code stays CONTRAST_LOW.
+const LARGE_TEXT_MIN_RATIO = 3;
+const NON_TEXT_MIN_RATIO = 3;
+const LARGE_TEXT_PX = 24; // 18pt
+const LARGE_BOLD_TEXT_PX = 18.66; // 14pt bold
+const BOLD_WEIGHT = 700;
+
+interface PaintedBox {
+  node: Node;
+  /** Page-space box from authored geometry. null inside auto-layout (computed boxes are not stored). */
+  rect: TurnedBox | null;
+  ancestors: Set<string>;
+  hidden: boolean;
+}
+
+function paintOrder(page: Document["manifest"]["pages"][number]): PaintedBox[] {
+  const byId = new Map(page.nodes.map((n) => [n.id.value, n]));
+  const out: PaintedBox[] = [];
+  const seen = new Set<string>();
+  const walk = (
+    node: Node,
+    parent: TurnedBox | null,
+    ancestors: string[],
+    hidden: boolean,
+  ) => {
+    if (seen.has(node.id.value)) return;
+    seen.add(node.id.value);
+    const g = node.geometry;
+    const rect = parent ? placedInParent(g, parent) : null;
+    const isHidden = hidden || !node.visible;
+    out.push({ node, rect, ancestors: new Set(ancestors), hidden: isHidden });
+    // Children of an auto-layout parent have no stored box; children of a free frame do.
+    const childParent = node.layout.kind === "none" ? rect : null;
+    for (const childId of node.children) {
+      const child = byId.get(childId.value);
+      if (child) walk(child, childParent, [...ancestors, node.id.value], isHidden);
+    }
+  };
+  for (const rootId of page.ordered_root_ids) {
+    const root = byId.get(rootId.value);
+    if (root) walk(root, { x: 0, y: 0, width: 0, height: 0 }, [], false);
+  }
+  return out;
+}
+
+type PaintLayer = ColorValue | "image";
+
+function isUniformGradient(stops: ReadonlyArray<{ color: ColorValue }>): boolean {
+  const first = stops[0]?.color;
+  return !first || stops.every((s) => s.color.r === first.r && s.color.g === first.g && s.color.b === first.b && s.color.a === first.a);
+}
+
+interface LayerResult {
+  layers: PaintLayer[];
+  /** A gradient whose colour depends on where the text sits was sampled. */
+  positional: boolean;
+  /** A positional gradient exists but there is no box to sample it at. */
+  unlocatable: boolean;
+  /** Stable description of what was painted, for the manual-review fingerprint. */
+  trace: unknown[];
+}
+
+/** Colour a node lays down, or "image" when it paints something we cannot sample. */
+function paintedLayers(
+  document: Document,
+  node: Node,
+  rect: PaintedBox["rect"],
+  at: { x: number; y: number } | null,
+): LayerResult {
+  const layers: PaintLayer[] = [];
+  const trace: unknown[] = [];
+  let positional = false;
+  let unlocatable = false;
+  const base = resolveNodePaint(document, node, "light");
+  if (base.kind === "solid") {
+    layers.push({ r: base.r, g: base.g, b: base.b, a: base.a });
+    trace.push(["paint", base.r, base.g, base.b, base.a]);
+  }
+  if (node.kind === "image" || node.asset_ref) {
+    layers.push("image");
+    trace.push(["image", node.asset_ref]);
+  }
+  for (const fill of node.surface?.fills ?? []) {
+    if (!fill.visible || fill.opacity <= 0) continue;
+    if (fill.paint.kind === "solid") {
+      layers.push({ ...fill.paint.color, a: Math.round(fill.paint.color.a * fill.opacity) });
+      trace.push(["fill", fill.paint.color, fill.opacity]);
+    } else if (fill.paint.kind === "gradient") {
+      trace.push(["gradient", fill.paint.gradient, fill.opacity]);
+      if (!isUniformGradient(fill.paint.gradient.stops)) positional = true;
+      if (positional && !(rect && at)) unlocatable = true;
+      const own = rect && at ? uprightPoint(rect, at.x, at.y) : null;
+      const u = rect && own && rect.width > 0 ? (own.x - rect.x) / rect.width : 0.5;
+      const v = rect && own && rect.height > 0 ? (own.y - rect.y) / rect.height : 0.5;
+      const c = sampleGradient(fill.paint.gradient, Math.min(1, Math.max(0, u)), Math.min(1, Math.max(0, v)));
+      layers.push({ ...c, a: Math.round(c.a * fill.opacity) });
+    } else {
+      layers.push("image");
+      trace.push(["image-fill", fill.paint.kind, (fill.paint as { asset_ref?: string }).asset_ref ?? null, fill.opacity]);
+    }
+  }
+  return { layers, positional, unlocatable, trace };
+}
+
+function compositeOver(top: ColorValue, below: ColorValue): ColorValue {
+  const a = top.a / 255;
+  const mix = (t: number, b: number) => Math.round(t * a + b * (1 - a));
+  return { r: mix(top.r, below.r), g: mix(top.g, below.g), b: mix(top.b, below.b), a: 255 };
+}
+
+type Backdrop =
+  | { kind: "color"; color: ColorValue; positional: boolean; trace: unknown[] }
+  | { kind: "manual"; reason: ManualReviewReason; trace: unknown[] };
+
+/**
+ * The opaque colour painted under `target`: ancestors that contain it plus earlier layers whose box
+ * overlaps it, composited bottom-up over a white page, sampled at `at`. An image underneath, or a
+ * position-dependent gradient with no box to sample, is "manual": not decidable from the model.
+ */
+function backdropOf(
+  document: Document,
+  boxes: PaintedBox[],
+  index: number,
+  at: { x: number; y: number } | null,
+): Backdrop {
+  const target = boxes[index]!;
+  let acc: ColorValue = { ...WHITE };
+  let positional = false;
+  const trace: unknown[] = [];
+  let manual: ManualReviewReason | null = null;
+  for (let i = 0; i < index; i += 1) {
+    const below = boxes[i]!;
+    // Text paint is glyph ink, not a box behind other content.
+    if (below.hidden || below.node.kind === "text") continue;
+    const contains = target.ancestors.has(below.node.id.value);
+    if (!contains) {
+      if (!target.rect || !below.rect || !turnedOverlap(target.rect, below.rect)) continue;
+    }
+    const result = paintedLayers(document, below.node, below.rect, at);
+    trace.push([below.node.id.value, result.trace]);
+    positional ||= result.positional;
+    for (const layer of result.layers) {
+      if (layer === "image") manual ??= "image_background";
+      else acc = compositeOver(layer, acc);
+    }
+    if (result.unlocatable) manual ??= "gradient_background";
+  }
+  if (manual) return { kind: "manual", reason: manual, trace };
+  return { kind: "color", color: acc, positional, trace };
+}
+
+/** Sample points across a text box: the centre first, then the four corners. */
+function samplePoints(rect: NonNullable<PaintedBox["rect"]>): Array<{ x: number; y: number }> {
+  const [topLeft, topRight, bottomRight, bottomLeft] = turnedCorners(rect);
+  return [centreOf(rect), topLeft!, topRight!, bottomLeft!, bottomRight!];
+}
+
+/** Result of judging one text node: decided (ratio against the worst background) or manual review. */
+export type TextContrastVerdict =
+  | { status: "pass" | "fail"; ratio: number; min: number; large: boolean; foreground: ColorValue; backgrounds: ColorValue[] }
+  | { status: "manual"; reason: ManualReviewReason; fingerprint: string; foreground: ColorValue };
+
+function judgeText(
+  document: Document,
+  boxes: PaintedBox[],
+  index: number,
+  normalMin: number,
+): TextContrastVerdict | null {
+  const box = boxes[index]!;
+  const { node } = box;
+  const paint = resolveNodePaint(document, node, "light");
+  if (paint.kind !== "solid") return null;
+  const foreground: ColorValue = { r: paint.r, g: paint.g, b: paint.b, a: paint.a };
+  const large = isLargeText(document, node);
+  const min = large ? Math.min(normalMin, LARGE_TEXT_MIN_RATIO) : normalMin;
+  const points = box.rect ? samplePoints(box.rect) : [null];
+  const first = backdropOf(document, boxes, index, points[0] ?? null);
+  const fingerprintOf = (trace: unknown[]) => hashCanonicalValue({ text: foreground, large, trace });
+  if (first.kind === "manual") {
+    return { status: "manual", reason: first.reason, fingerprint: fingerprintOf(first.trace), foreground };
+  }
+  const backgrounds: ColorValue[] = [first.color];
+  if (first.positional) {
+    for (const point of points.slice(1)) {
+      const next = backdropOf(document, boxes, index, point);
+      if (next.kind === "manual") {
+        return { status: "manual", reason: next.reason, fingerprint: fingerprintOf(next.trace), foreground };
+      }
+      backgrounds.push(next.color);
+    }
+  }
+  const ratios = backgrounds.map((bg) => contrastRatio(foreground, bg));
+  const failing = ratios.filter((r) => r < min).length;
+  if (failing > 0 && failing < ratios.length) {
+    // The gradient crosses the threshold under this text: only a person can say if it reads.
+    return { status: "manual", reason: "gradient_background", fingerprint: fingerprintOf(first.trace), foreground };
+  }
+  const ratio = Math.min(...ratios);
+  return { status: failing > 0 ? "fail" : "pass", ratio, min, large, foreground, backgrounds };
+}
+
+/** Public: judge one text node of a document (used by the auto-fix to know what a fix must beat). */
+export function evaluateTextContrast(
+  document: Document,
+  nodeId: string,
+  minRatio = defaultOptions().contrastMinRatio,
+): TextContrastVerdict | null {
+  for (const page of document.manifest.pages) {
+    const boxes = paintOrder(page);
+    const index = boxes.findIndex((b) => b.node.id.value === nodeId);
+    if (index >= 0) {
+      const box = boxes[index]!;
+      if (box.hidden || box.node.kind !== "text") return null;
+      return judgeText(document, boxes, index, minRatio);
+    }
+  }
+  return null;
+}
+
+function hasTextDescendant(boxes: PaintedBox[], id: string): boolean {
+  return boxes.some((b) => b.node.kind === "text" && b.ancestors.has(id) && !b.hidden);
+}
+
+function isLargeText(document: Document, node: Node): boolean {
+  const size = typeof node.text?.font_size === "number" ? node.text.font_size : null;
+  if (size === null) return false;
+  const weight = drawnFace(node.text, resolveNodeTypography(document, node, "light"))?.weight ?? 400;
+  return size >= LARGE_TEXT_PX || (size >= LARGE_BOLD_TEXT_PX && weight >= BOLD_WEIGHT);
+}
+
+const hex = (c: ColorValue): string => `#${[c.r, c.g, c.b].map((v) => v.toString(16).padStart(2, "0")).join("")}`;
+
+/** The measured pair: the worst of the sampled backgrounds, with a translucent foreground composited on it. */
+function contrastEvidence(foreground: ColorValue, backgrounds: ColorValue[], threshold: number): ContrastEvidence {
+  const worst = backgrounds.reduce((a, b) => (contrastRatio(foreground, b) < contrastRatio(foreground, a) ? b : a));
+  return {
+    foreground: hex(compositeOver(foreground, worst)),
+    background: hex(worst),
+    ratio: Math.round(contrastRatio(foreground, worst) * 100) / 100,
+    threshold,
+  };
+}
+
+export function checkContrast(
+  document: Document,
+  options: Pick<Required<QualityOptions>, "contrastMinRatio" | "maxContrastFailures">,
+  evidence: { revision: number; snapshotHash: string },
+  scope?: RuleScopeFilter
+): QualityIssue[] {
+  const issues: QualityIssue[] = [];
+  const normalMin = options.contrastMinRatio;
+  for (const page of document.manifest.pages) {
+    const boxes = paintOrder(page);
+    boxes.forEach((box, index) => {
+      const { node } = box;
+      if (box.hidden || !inNodeScope(scope, node.id.value)) return;
+      const paint = resolveNodePaint(document, node, "light");
+      if (paint.kind !== "solid") return;
+
+      if (node.kind === "text") {
+        const verdict = judgeText(document, boxes, index, normalMin);
+        if (!verdict) return;
+        if (verdict.status === "manual") {
+          issues.push({
+            ruleId: "CONTRAST_MANUAL_REVIEW",
+            severity: "info",
+            nodeId: node.id,
+            message:
+              verdict.reason === "image_background"
+                ? "Text sits over an image: contrast cannot be computed. Manual review required."
+                : "Text sits over a gradient whose color under the text cannot be decided exactly. Manual review required.",
+            manualReview: { reason: verdict.reason, fingerprint: verdict.fingerprint },
+            evidence,
+          });
+          return;
+        }
+        if (verdict.status === "fail") {
+          issues.push({
+            ruleId: "CONTRAST_LOW",
+            severity: contrastFailSeverity(verdict.ratio, verdict.min),
+            nodeId: node.id,
+            message: `Text contrast ratio ${verdict.ratio.toFixed(2)} against its background is below minimum ${verdict.min} (WCAG AA${verdict.large ? ", large text" : ""}).`,
+            contrast: contrastEvidence(verdict.foreground, verdict.backgrounds, verdict.min),
+            evidence,
+          });
+        }
+        return;
+      }
+
+      // Non-text: only a control the model marks as button/link whose fill alone identifies it
+      // (no label, no stroke) must stand out from what is behind it.
+      const meaningful = node.semantic_role === "button" || node.semantic_role === "link";
+      if (!meaningful) return;
+      if (hasTextDescendant(boxes, node.id.value)) return;
+      if ((node.surface?.strokes ?? []).some((stroke) => stroke.visible)) return;
+      const centre = box.rect ? { x: box.rect.x + box.rect.width / 2, y: box.rect.y + box.rect.height / 2 } : null;
+      const backdrop = backdropOf(document, boxes, index, centre);
+      if (backdrop.kind === "manual") {
+        issues.push({
+          ruleId: "CONTRAST_MANUAL_REVIEW",
+          severity: "info",
+          nodeId: node.id,
+          message: "Control sits over an image or gradient: contrast cannot be computed. Manual review required.",
+          manualReview: { reason: backdrop.reason, fingerprint: hashCanonicalValue({ control: paint, trace: backdrop.trace }) },
+          evidence,
+        });
+        return;
+      }
+      const ratio = contrastRatio({ r: paint.r, g: paint.g, b: paint.b, a: paint.a }, backdrop.color);
+      if (ratio < NON_TEXT_MIN_RATIO) {
+        issues.push({
+          ruleId: "CONTRAST_LOW",
+          severity: "warning",
+          nodeId: node.id,
+          message: `Control contrast ratio ${ratio.toFixed(2)} against its background is below minimum ${NON_TEXT_MIN_RATIO} (WCAG 1.4.11).`,
+          contrast: contrastEvidence({ r: paint.r, g: paint.g, b: paint.b, a: paint.a }, [backdrop.color], NON_TEXT_MIN_RATIO),
+          evidence,
+        });
+      }
+    });
+  }
+  return issues;
+}
+
+function findAliasCycle(
+  tokens: Array<{ id: Id; alias: Id | null }>,
+  startId: Id,
+): boolean {
+  const visited = new Set<string>();
+  let current: Id | null = startId;
+  while (current !== null) {
+    const id: Id = current;
+    if (visited.has(id.value)) return true;
+    visited.add(id.value);
+    const t = tokens.find((tk) => tk.id.value === id.value);
+    current = t ? t.alias : null;
+  }
+  return false;
+}
+
+export function checkTokenValidity(
+  document: Document,
+  evidence: { revision: number; snapshotHash: string },
+  scope?: RuleScopeFilter
+): QualityIssue[] {
+  const issues: QualityIssue[] = [];
+  const byId = new Map(document.tokens.map((t) => [t.id.value, t]));
+
+  for (const token of document.tokens) {
+    if (!inTokenScope(scope, token.id.value)) continue;
+    if (token.alias) {
+      if (findAliasCycle(document.tokens, token.id)) {
+        issues.push({
+          ruleId: "TOKEN_ALIAS_CYCLE",
+          severity: "error",
+          tokenId: token.id,
+          message: `Token alias cycle detected starting at ${token.id.value}.`,
+          evidence,
+        });
+      }
+      if (!byId.has(token.alias.value)) {
+        issues.push({
+          ruleId: "TOKEN_UNKNOWN_ALIAS",
+          severity: "error",
+          tokenId: token.id,
+          message: `Token references unknown alias ${token.alias.value}.`,
+          evidence,
+        });
+      }
+    }
+  }
+
+  return issues;
+}
+
+export function checkDimensions(
+  document: Document,
+  evidence: { revision: number; snapshotHash: string },
+  scope?: RuleScopeFilter
+): QualityIssue[] {
+  const issues: QualityIssue[] = [];
+  for (const page of document.manifest.pages) {
+    for (const node of page.nodes) {
+      if (!inNodeScope(scope, node.id.value)) continue;
+      const g = node.geometry;
+      const checks: Array<[string, number]> = [
+        ["x", g.x], ["y", g.y], ["width", g.width], ["height", g.height], ["rotation", g.rotation],
+      ];
+      for (const [field, value] of checks) {
+        if (!Number.isFinite(value) || Math.abs(value) > 1_000_000_000) {
+          issues.push({
+            ruleId: "COORDINATE_OUT_OF_BOUNDS",
+            severity: "error",
+            nodeId: node.id,
+            message: `${field} ${value} is out of bounds for node ${node.id.value}.`,
+            evidence,
+          });
+        }
+      }
+      if (node.min[0] > node.max[0] || node.min[1] > node.max[1]) {
+        issues.push({
+          ruleId: "WIDTH_INVALID",
+          severity: "error",
+          nodeId: node.id,
+          message: `min exceeds max for node ${node.id.value}.`,
+          evidence,
+        });
+      }
+      const gErr = validateLayoutInput(node.layout);
+      if (gErr) {
+        issues.push({
+          ruleId: "WIDTH_INVALID",
+          severity: "warning",
+          nodeId: node.id,
+          message: gErr,
+          evidence,
+        });
+      }
+      const sErr = validateSizingInput({ size_mode: node.size_mode, min: node.min, max: node.max }, node);
+      if (sErr) {
+        issues.push({
+          ruleId: "WIDTH_INVALID",
+          severity: "warning",
+          nodeId: node.id,
+          message: sErr,
+          evidence,
+        });
+      }
+    }
+  }
+  return issues;
+}
+
+function parentHasLayout(parent: Node | undefined): boolean {
+  return Boolean(parent && parent.layout.kind !== "none");
+}
+
+export function checkUnresolvedBindings(
+  document: Document,
+  evidence: { revision: number; snapshotHash: string },
+  scope?: RuleScopeFilter
+): QualityIssue[] {
+  const issues: QualityIssue[] = [];
+  const tokenIds = new Set(document.tokens.map((t) => t.id.value));
+  for (const page of document.manifest.pages) {
+    for (const node of page.nodes) {
+      if (!inNodeScope(scope, node.id.value)) continue;
+      for (const property of BINDING_PROPERTIES) {
+        const bound = node.token_bindings?.[property];
+        if (bound && !tokenIds.has(bound.value)) {
+          issues.push({
+            ruleId: "TOKEN_UNRESOLVED",
+            severity: "error",
+            nodeId: node.id,
+            tokenId: bound,
+            message: `Token binding ${property} references unresolved token ${bound.value}.`,
+            fix: { description: `Bind ${property} to an existing token or remove binding on ${node.id.value}.`, safe: true, kind: "manual" },
+            evidence,
+          });
+        }
+      }
+    }
+  }
+  return issues;
+}
+
+const BINDING_PROPERTIES = ["fill", "typography", "gap", "padding", "radius"] as const;
+const THEMES = ["light", "dark"] as const;
+
+/** The token ids a layer draws with: its bindings, an instance's overridden ones and its baseline grid. */
+function boundTokenIds(node: Node): Id[] {
+  const ids: Id[] = [];
+  for (const property of BINDING_PROPERTIES) {
+    const local = (node.overrides[`token_bindings.${property}`] as { token_id?: unknown } | undefined)?.token_id;
+    const bound = typeof local === "string" ? { value: local } : node.token_bindings?.[property];
+    if (bound) ids.push(bound);
+  }
+  if (node.baseline_grid?.typography_token_id) ids.push(node.baseline_grid.typography_token_id);
+  return ids;
+}
+
+/**
+ * A token must resolve in both themes, whichever one the artwork shows. A finding is filed on the
+ * token where the chain breaks and names every layer that reaches it, directly or through aliases.
+ */
+export function checkThemeTokens(
+  document: Document,
+  evidence: { revision: number; snapshotHash: string },
+  scope?: RuleScopeFilter
+): QualityIssue[] {
+  const known = new Map(document.tokens.map((t) => [t.id.value, t]));
+  const nodes = [
+    ...document.manifest.pages.flatMap((page) => page.nodes.map((node) => ({ node, onPage: true }))),
+    ...document.components.flatMap((component) => (component.nodes ?? []).map((node) => ({ node, onPage: false }))),
+  ];
+  const issues: QualityIssue[] = [];
+  for (const theme of THEMES) {
+    const broken = new Map<string, { nodes: Map<string, Id>; inMasters: number }>();
+    const roots = new Map<string, string | null>();
+    const rootOf = (tokenId: Id): string | null => {
+      let root = roots.get(tokenId.value);
+      if (root === undefined) {
+        const report = explainTokenResolution(document.tokens, tokenId, theme);
+        root = report.ok ? null : (report.trail.at(-1) ?? tokenId).value;
+        roots.set(tokenId.value, root);
+      }
+      return root;
+    };
+    const entry = (root: string) => {
+      let hit = broken.get(root);
+      if (!hit) broken.set(root, (hit = { nodes: new Map(), inMasters: 0 }));
+      return hit;
+    };
+    for (const { node, onPage } of nodes) {
+      for (const tokenId of boundTokenIds(node)) {
+        if (!known.has(tokenId.value) || !inNodeScope(scope, node.id.value)) continue;
+        const root = rootOf(tokenId);
+        if (root === null) continue;
+        if (onPage) entry(root).nodes.set(node.id.value, node.id);
+        else entry(root).inMasters += 1;
+      }
+    }
+    for (const token of document.tokens) {
+      if (!inTokenScope(scope, token.id.value)) continue;
+      const root = rootOf(token.id);
+      if (root !== null) entry(root);
+    }
+    for (const [root, uses] of broken) {
+      const name = known.get(root)?.name ?? root;
+      const used = uses.nodes.size + uses.inMasters;
+      issues.push({
+        ruleId: "TOKEN_UNRESOLVED",
+        severity: used > 0 ? "error" : "warning",
+        tokenId: { value: root },
+        ...(uses.nodes.size > 0 ? { nodeIds: [...uses.nodes.values()] } : {}),
+        message:
+          `Token "${name}" has no value in the ${theme} theme; used by ${uses.nodes.size} layer(s)` +
+          `${uses.inMasters > 0 ? ` and ${uses.inMasters} component master layer(s)` : ""}.`,
+        fix: { description: `Give "${name}" a ${theme} value or alias.`, safe: true, kind: "manual" },
+        evidence,
+      });
+    }
+  }
+  return issues;
+}
+
+/** A face the engine does not ship is drawn with a substitute. */
+export function checkFonts(
+  document: Document,
+  evidence: { revision: number; snapshotHash: string },
+  scope?: RuleScopeFilter
+): QualityIssue[] {
+  const missing = new Map<string, { nodes: Map<string, Id>; themes: Set<string> }>();
+  const add = (font: string, node: Node, theme: string) => {
+    let hit = missing.get(font);
+    if (!hit) missing.set(font, (hit = { nodes: new Map(), themes: new Set() }));
+    hit.nodes.set(node.id.value, node.id);
+    hit.themes.add(theme);
+  };
+  for (const page of document.manifest.pages) {
+    for (const node of page.nodes) {
+      if (!node.text || !inNodeScope(scope, node.id.value)) continue;
+      for (const theme of THEMES) {
+        if (!bundledFace(node.text.font_id)) add(node.text.font_id, node, theme);
+        const style = resolveNodeTypography(document, node, theme);
+        if (style?.font_family.trim() && !styleFace(style)) add(style.font_family.trim(), node, theme);
+      }
+    }
+  }
+  return [...missing].map(([font, hit]) => ({
+    ruleId: "MISSING_FONT",
+    severity: "warning",
+    nodeIds: [...hit.nodes.values()],
+    message:
+      `Font "${font}" is not available (${[...hit.themes].join(" and ")} theme); ` +
+      "a substitute is drawn and the text may wrap differently.",
+    fix: { description: "Choose an available font.", safe: true, kind: "manual" },
+    evidence,
+  }));
+}
+
+export function checkAssets(
+  document: Document,
+  options: { assetHashes?: string[] },
+  evidence: { revision: number; snapshotHash: string },
+  scope?: RuleScopeFilter
+): QualityIssue[] {
+  if (options.assetHashes === undefined) return [];
+  const known = new Set(options.assetHashes);
+  const issues: QualityIssue[] = [];
+  const byAsset = new Map<string, Id[]>();
+  for (const page of document.manifest.pages) {
+    for (const node of page.nodes) {
+      if (!inNodeScope(scope, node.id.value)) continue;
+      if (!node.asset_ref) continue;
+      if (known.has(node.asset_ref)) continue;
+      const list = byAsset.get(node.asset_ref) ?? [];
+      list.push(node.id);
+      byAsset.set(node.asset_ref, list);
+    }
+  }
+  for (const [assetRef, nodeIds] of byAsset) {
+    issues.push({
+      ruleId: "MISSING_ASSET",
+      severity: "error",
+      nodeIds,
+      message: `Asset ${assetRef} is referenced by ${nodeIds.length} node(s) but missing from project storage.`,
+      fix: { description: `Restore asset ${assetRef} or replace the reference.`, safe: true, kind: "manual" },
+      evidence,
+    });
+  }
+  return issues;
+}
+
+const CLIP_EPSILON = 0.01;
+
+/** Computed box when a projection has one for the node; authored geometry otherwise. */
+function rectOf(node: Node, index: BoxIndex): TurnedBox {
+  return index?.get(node.id.value) ?? node.geometry;
+}
+
+function widthsSuffix(widths: number[]): string {
+  return widths.length > 0 ? ` at preview width ${widths.join(", ")} px` : "";
+}
+
+type ClipEdge = "left" | "top" | "right" | "bottom";
+
+function isControl(node: Node): boolean {
+  return node.semantic_role === "button" || node.semantic_role === "link";
+}
+
+/** The child's first glyph is already cut: its box begins outside the frame. */
+function startsOutside(parent: Node, child: Node, boxes: BoxIndex): boolean {
+  const past = edgesOutside(parent, child, boxes);
+  const p = rectOf(parent, boxes);
+  const g = shownIn(parent, child, boxes);
+  return past.some(([edge]) => edge === "left" || edge === "top") || g.x >= p.width || g.y >= p.height;
+}
+
+function hasBox(node: Node, boxes: BoxIndex): boolean {
+  return boxes?.has(node.id.value) ?? false;
+}
+
+/** The rectangle around the area `child` covers, from the corner of `parent` and before the parent's turn. */
+function shownIn(parent: Node, child: Node, boxes: BoxIndex): UprightRect {
+  const g = rectOf(child, boxes);
+  if (hasBox(child, boxes)) return boundsInParent(g, rectOf(parent, boxes));
+  // Without computed boxes, a free frame's children are stored relative to the frame.
+  const bounds = turnedBounds(g);
+  if (!parentHasLayout(parent)) return bounds;
+  const p = rectOf(parent, boxes);
+  return { ...bounds, x: bounds.x - p.x, y: bounds.y - p.y };
+}
+
+/** How far `child` reaches past each edge of `parent`. */
+function edgesOutside(parent: Node, child: Node, boxes: BoxIndex): Array<[ClipEdge, number]> {
+  const p = rectOf(parent, boxes);
+  const g = shownIn(parent, child, boxes);
+  const past: Array<[ClipEdge, number]> = [
+    ["left", -g.x],
+    ["top", -g.y],
+    ["right", g.x + g.width - p.width],
+    ["bottom", g.y + g.height - p.height],
+  ];
+  return past.filter(([, by]) => by > CLIP_EPSILON);
+}
+
+/** Size of the letters; a text style replaces the layer's own. */
+function fontSizeOf(document: Document, node: Node): number {
+  return resolveNodeTypography(document, node, "light")?.font_size ?? node.text?.font_size ?? 16;
+}
+
+const RIGHT_TO_LEFT = /^[^\p{L}]*[\p{Script=Hebrew}\p{Script=Arabic}]/u;
+
+/** Edges of the frame the measured letters cross; null when the text was not measured. */
+function lettersOutside(document: Document, parent: Node, node: Node, boxes: BoxIndex): Array<[ClipEdge, number]> | null {
+  const box = boxes?.get(node.id.value);
+  const frame = boxes?.get(parent.id.value);
+  if (!box?.text || !frame || box.rotation || frame.rotation) return null;
+  const width = Math.min(box.text.width, box.width);
+  const side = textAlignOf(node.text) ?? (RIGHT_TO_LEFT.test(node.text?.characters ?? "") ? "right" : "left");
+  const x = box.x - frame.x + (side === "left" ? 0 : (box.width - width) / (side === "center" ? 2 : 1));
+  const y = box.y - frame.y;
+  // The first and the last line have empty room above and below the letters.
+  const room = fontSizeOf(document, node) / 4;
+  const past: Array<[ClipEdge, number, number]> = [
+    ["left", -x, 1],
+    ["top", -y, room],
+    ["right", x + width - frame.width, 1],
+    ["bottom", y + Math.min(box.text.height, box.height) - frame.height, room],
+  ];
+  return past.flatMap(([edge, by, allowed]) => (by > allowed ? [[edge, by] as [ClipEdge, number]] : []));
+}
+
+/** A text that needs more height than its box has: the lines below the box are not drawn. */
+function textCutByItsBox(
+  document: Document,
+  node: Node,
+  views: ReadonlyArray<LayoutProjection | null>,
+  indexes: ReadonlyMap<LayoutProjection, ReadonlyMap<string, LayoutBox>>,
+): Omit<QualityIssue, "evidence"> | null {
+  // A little more than half a line: less than that is empty room under the letters.
+  const allowed = fontSizeOf(document, node) * 0.6;
+  const widths: number[] = [];
+  let worst: { needs: number; has: number } | null = null;
+  for (const view of views) {
+    const box = view ? indexes.get(view)?.get(node.id.value) : undefined;
+    if (!view || !box?.text || box.text.height - box.height <= allowed) continue;
+    widths.push(view.width);
+    if (!worst || box.text.height - box.height > worst.needs - worst.has) worst = { needs: box.text.height, has: box.height };
+  }
+  if (!worst) return null;
+  return {
+    ruleId: "TEXT_TOO_LONG",
+    severity: "warning",
+    nodeId: node.id,
+    message: `Text ${node.id.value} needs ${Math.ceil(worst.needs)} px of height and its box has ${Math.floor(worst.has)} px${widthsSuffix(widths)}.`,
+    fix: { description: "Let the height follow the text, or shorten the text.", safe: true, kind: "manual" },
+  };
+}
+
+/** The smallest side of something to press; the size WCAG 2.2 names in 2.5.8, which also has exceptions. */
+export const TARGET_MIN_PX = 24;
+
+/**
+ * Things to press that are smaller than 24 by 24 px: layers with the role of a button or a link, and
+ * layers a prototype link starts from with a click. Texts are left out, because links in a line of text are allowed
+ * to be small, and so is a small part of a target that is large enough.
+ */
+export function checkTargetSize(
+  document: Document,
+  evidence: { revision: number; snapshotHash: string },
+  scope?: RuleScopeFilter,
+  projections?: readonly LayoutProjection[],
+): QualityIssue[] {
+  const issues: QualityIssue[] = [];
+  const views: Array<LayoutProjection | null> = projections && projections.length > 0 ? [...projections] : [null];
+  const indexes = views.map((view) => (view ? boxIndex(view) : undefined));
+  for (const page of document.manifest.pages) {
+    const byId = new Map(page.nodes.map((node) => [node.id.value, node]));
+    const linked = new Set((page.prototype?.links ?? []).flatMap((link) => (link.trigger === "click" ? [link.source_node_id.value] : [])));
+    const pressed = (node: Node) => isControl(node) || linked.has(node.id.value);
+    for (const node of page.nodes) {
+      if (!inNodeScope(scope, node.id.value) || node.kind === "text" || !pressed(node)) continue;
+      const above: Node[] = [];
+      for (let at: Node | undefined = node; at && !above.includes(at); at = at.parent_id ? byId.get(at.parent_id.value) : undefined) above.push(at);
+      if (above.some((item) => !item.visible) || above.slice(1).some(pressed)) continue;
+      const widths: number[] = [];
+      let smallest: { width: number; height: number } | null = null;
+      views.forEach((view, index) => {
+        const box = rectOf(node, indexes[index]);
+        if (Math.min(box.width, box.height) >= TARGET_MIN_PX - CLIP_EPSILON) return;
+        if (view) widths.push(view.width);
+        if (!smallest || Math.min(box.width, box.height) < Math.min(smallest.width, smallest.height)) smallest = { width: box.width, height: box.height };
+      });
+      if (!smallest) continue;
+      const { width, height } = smallest as { width: number; height: number };
+      issues.push({
+        ruleId: "TARGET_TOO_SMALL",
+        severity: "warning",
+        nodeId: node.id,
+        message: `Target ${node.id.value} is ${Math.round(width * 10) / 10} by ${Math.round(height * 10) / 10} px; at least ${TARGET_MIN_PX} by ${TARGET_MIN_PX} px is easier to press${widthsSuffix(widths)}.`,
+        fix: { description: `Make the target at least ${TARGET_MIN_PX} by ${TARGET_MIN_PX} px.`, safe: true, kind: "manual" },
+        evidence,
+      });
+    }
+  }
+  return issues;
+}
+
+/** Whether a layer and all it lies in are shown; a width range may hide or show a layer. */
+function shownAt(document: Document, pageId: string, byId: ReadonlyMap<string, Node>, node: Node, view: LayoutProjection | null): boolean {
+  let range: string | null | undefined;
+  for (let at: Node | undefined = node; at; at = at.parent_id ? byId.get(at.parent_id.value) : undefined) {
+    if (at.width_overrides && range === undefined) range = projectedRangeId(document, pageId, node.id.value, view?.boxes);
+    const own = range ? widthOverrideFor(at, range)?.set.visible : undefined;
+    if (!(own ?? at.visible)) return false;
+  }
+  return true;
+}
+
+export function checkTextOverlapAndClip(
+  document: Document,
+  evidence: { revision: number; snapshotHash: string },
+  scope?: RuleScopeFilter,
+  projections?: readonly LayoutProjection[]
+): QualityIssue[] {
+  const issues: QualityIssue[] = [];
+  const views: Array<LayoutProjection | null> = projections && projections.length > 0 ? [...projections] : [null];
+  const indexes = new Map(views.flatMap((view) => (view ? [[view, boxIndex(view)] as const] : [])));
+  for (const page of document.manifest.pages) {
+    const byId = new Map(page.nodes.map((node) => [node.id.value, node]));
+    // `null` is the page itself; a layer may well have the id "root".
+    const byParent = new Map<string | null, Node[]>();
+    for (const node of page.nodes) {
+      const key = node.parent_id?.value ?? null;
+      const list = byParent.get(key) ?? [];
+      list.push(node);
+      byParent.set(key, list);
+    }
+    for (const [parentId, siblings] of byParent) {
+      const parentKey = parentId ?? "root";
+      const parent = parentId === null ? undefined : byId.get(parentId);
+      for (let i = 0; i < siblings.length; i += 1) {
+        const a = siblings[i]!;
+        if (a.text) {
+          for (let j = i + 1; j < siblings.length; j += 1) {
+            const b = siblings[j]!;
+            if (!b.text || !a.visible || !b.visible) continue;
+            if (!inNodeScope(scope, a.id.value) || !inNodeScope(scope, b.id.value)) continue;
+            const widths: number[] = [];
+            let first: UprightRect | null = null;
+            for (const view of views) {
+              const ra = rectOf(a, view ? indexes.get(view) : undefined);
+              const rb = rectOf(b, view ? indexes.get(view) : undefined);
+              const shared = turnedOverlap(ra, rb);
+              if (!shared) continue;
+              first ??= shared;
+              if (view) widths.push(view.width);
+            }
+            if (first) {
+              issues.push({
+                ruleId: "TEXT_OVERLAP",
+                severity: "error",
+                nodeIds: [a.id, b.id],
+                message: `Text nodes ${a.id.value} and ${b.id.value} overlap in frame ${parentKey}${widthsSuffix(widths)}.`,
+                overlap: { node_ids: [a.id, b.id], ...first },
+                fix: { description: "Increase spacing or resize the text frame.", safe: true, kind: "manual" },
+                evidence,
+              });
+            }
+          }
+        }
+        if (!inNodeScope(scope, a.id.value)) continue;
+        if (a.text && a.visible) {
+          const cut = textCutByItsBox(document, a, views, indexes);
+          if (cut) issues.push({ ...cut, evidence });
+        }
+        // Frames clip. In a free frame a decoration may bleed out, and a generous text box may too, so
+        // only controls (any edge) and text are findings there: text whose letters cross the edge, or,
+        // when nobody measured the letters, text that starts outside the frame.
+        if (parent && (parentHasLayout(parent) || (parent.kind === "frame" && (isControl(a) || a.text)))) {
+          const widths: number[] = [];
+          const outside = new Map<ClipEdge, number>();
+          for (const view of views) {
+            const boxes = view ? indexes.get(view) : undefined;
+            // Hidden, always or at this width only: it takes no place, so nothing of it is cut.
+            if (!shownAt(document, page.id.value, byId, a, view)) continue;
+            const free = !parentHasLayout(parent) && !isControl(a);
+            const letters = free ? lettersOutside(document, parent, a, boxes) : null;
+            const past = letters ?? edgesOutside(parent, a, boxes);
+            if (past.length === 0) continue;
+            if (free && !letters && !startsOutside(parent, a, boxes)) continue;
+            for (const [edge, by] of past) outside.set(edge, Math.max(by, outside.get(edge) ?? 0));
+            if (view) widths.push(view.width);
+          }
+          if (outside.size > 0) {
+            const clippedEdges = [...outside].map(([edge, by]) => ({ edge, by: Math.round(by * 100) / 100 }));
+            const edges = clippedEdges.map((c) => `${c.edge} edge by ${c.by} px`).join(", ");
+            issues.push({
+              ruleId: "TEXT_CLIPPED",
+              severity: "warning",
+              nodeId: a.id,
+              clippedEdges,
+              message: `Node ${a.id.value} extends beyond parent ${parent.id.value} bounds (${edges})${widthsSuffix(widths)}.`,
+              fix: { description: "Use fill sizing or reduce the child size.", safe: true, kind: "manual" },
+              evidence,
+            });
+          }
+        }
+      }
+    }
+  }
+  return issues;
+}
+
+export function checkMissingStates(
+  document: Document,
+  evidence: { revision: number; snapshotHash: string },
+  scope?: RuleScopeFilter
+): QualityIssue[] {
+  const issues: QualityIssue[] = [];
+  for (const component of document.components) {
+    if (!inComponentScope(scope, component.id.value)) continue;
+    if (!component.variant_axes || component.variant_axes.length === 0) continue;
+    const missing = missingVariantCombinations(component);
+    if (missing.length > 0) {
+      issues.push({
+        ruleId: "COMPONENT_MISSING_STATES",
+        severity: "warning",
+        nodeId: component.id,
+        message: `Component ${component.id.value} is missing ${missing.length} variant combination(s).`,
+        fix: { description: "Generate missing variant combinations in the component library.", safe: true, kind: "manual" },
+        evidence,
+      });
+    }
+  }
+  return issues;
+}
+
+export function checkKeyboardPath(
+  document: Document,
+  evidence: { revision: number; snapshotHash: string },
+  scope?: RuleScopeFilter
+): QualityIssue[] {
+  const issues: QualityIssue[] = [];
+  const interactive = new Set(["button", "link", "textbox", "checkbox"]);
+  for (const page of document.manifest.pages) {
+    for (const node of page.nodes) {
+      if (!inNodeScope(scope, node.id.value)) continue;
+      if (!node.semantic_role || !interactive.has(node.semantic_role)) continue;
+      const name = node.text && "characters" in node.text ? node.text.characters : node.name;
+      if (!name || name.trim().length === 0) {
+        issues.push({
+          ruleId: "KEYBOARD_PATH_MISSING",
+          severity: "error",
+          nodeId: node.id,
+          message: `Interactive node ${node.id.value} (${node.semantic_role}) has no accessible name for keyboard path.`,
+          fix: { description: "Add visible text or an accessible name.", safe: true, kind: "manual" },
+          evidence,
+        });
+      }
+    }
+  }
+  return issues;
+}
+
+export interface DismissalRecord {
+  ruleId: QualityRuleId;
+  nodeKey: string;
+  reason: string;
+  actor: string;
+  dismissedAt: string;
+  snapshotHash: string;
+  revision: number;
+  /** Set for manual-review marks: valid while the judged inputs (text colour, layers under it) are unchanged. */
+  contentFingerprint?: string;
+}
+
+export class QualityDismissalRegistry {
+  private records = new Map<string, DismissalRecord>();
+
+  dismiss(issue: QualityIssue, reason: string, actor: string): DismissalRecord {
+    const nodeKey = issue.nodeId?.value ?? issue.nodeIds?.map((id) => id.value).join(",") ?? issue.tokenId?.value ?? "document";
+    const record: DismissalRecord = {
+      ruleId: issue.ruleId,
+      nodeKey,
+      reason,
+      actor,
+      dismissedAt: new Date().toISOString(),
+      snapshotHash: issue.evidence.snapshotHash,
+      revision: issue.evidence.revision,
+      ...(issue.manualReview ? { contentFingerprint: issue.manualReview.fingerprint } : {}),
+    };
+    this.records.set(`${issue.ruleId}:${nodeKey}`, record);
+    return record;
+  }
+
+  list(): DismissalRecord[] {
+    return Array.from(this.records.values());
+  }
+
+  /** The record that currently covers this finding, if any. */
+  recordFor(issue: QualityIssue): DismissalRecord | undefined {
+    const nodeKey = issue.nodeId?.value ?? issue.nodeIds?.map((id) => id.value).join(",") ?? issue.tokenId?.value ?? "document";
+    const record = this.records.get(`${issue.ruleId}:${nodeKey}`);
+    if (!record) return undefined;
+    if (issue.manualReview) {
+      return record.contentFingerprint === issue.manualReview.fingerprint ? record : undefined;
+    }
+    return snapshotHashesMatch(record.snapshotHash, issue.evidence.snapshotHash) ? record : undefined;
+  }
+
+  isDismissed(issue: QualityIssue): boolean {
+    return this.recordFor(issue) !== undefined;
+  }
+
+  /** Take a mark back (the finding is open again). */
+  revoke(issue: QualityIssue): boolean {
+    const nodeKey = issue.nodeId?.value ?? issue.nodeIds?.map((id) => id.value).join(",") ?? issue.tokenId?.value ?? "document";
+    return this.records.delete(`${issue.ruleId}:${nodeKey}`);
+  }
+
+  clear(): void {
+    this.records.clear();
+  }
+}
+
+function collectAuditIssues(
+  document: Document,
+  opts: ReturnType<typeof defaultOptions>,
+  evidence: { revision: number; snapshotHash: string },
+  scope?: RuleScopeFilter
+): QualityIssue[] {
+  const issues: QualityIssue[] = [];
+  if (opts.includeLayout) {
+    issues.push(...checkLayoutOverflow(document, evidence, scope, opts.layoutProjections));
+  }
+  if (opts.includeContrast) {
+    issues.push(...checkContrast(document, opts, evidence, scope));
+  }
+  if (opts.includeTokens) {
+    issues.push(...checkTokenValidity(document, evidence, scope));
+  }
+  if (opts.includeDimensions) {
+    issues.push(...checkDimensions(document, evidence, scope));
+  }
+  if (opts.includeTokens) {
+    issues.push(...checkUnresolvedBindings(document, evidence, scope));
+    issues.push(...checkThemeTokens(document, evidence, scope?.wholeDocumentFindings ? undefined : scope));
+  }
+  if (opts.includeAssets) {
+    issues.push(...checkAssets(document, opts, evidence, scope));
+  }
+  if (opts.includeTextChecks) {
+    issues.push(...checkFonts(document, evidence, scope?.wholeDocumentFindings ? undefined : scope));
+    issues.push(...checkTextOverlapAndClip(document, evidence, scope, opts.layoutProjections));
+  }
+  if (opts.includeStates) {
+    issues.push(...checkMissingStates(document, evidence, scope));
+  }
+  if (opts.includeKeyboard) {
+    issues.push(...checkKeyboardPath(document, evidence, scope));
+    issues.push(...checkTargetSize(document, evidence, scope, opts.layoutProjections));
+  }
+  return issues;
+}
+
+export function auditDocument(
+  document: Document,
+  options: QualityOptions = {}
+): QualityReport {
+  const opts = { ...defaultOptions(), ...options };
+  const evidence = makeEvidence({ revision: document.manifest.revision, document });
+  const issues = collectAuditIssues(document, opts, evidence);
+  const errors = issues.filter((i: QualityIssue) => i.severity === "error");
+  return {
+    documentId: document.manifest.document_id,
+    revision: document.manifest.revision,
+    ruleVersion: QUALITY_RULE_VERSION,
+    generatedAt: new Date().toISOString(),
+    issues,
+    passed: errors.length === 0,
+  };
+}
+
+/** Run only the rules relevant to a scope of changed frames and dependencies. */
+export function auditDocumentScoped(
+  document: Document,
+  options: QualityOptions = {},
+  scope?: RuleScopeFilter
+): QualityReport {
+  const opts = { ...defaultOptions(), ...options };
+  const evidence = makeEvidence({ revision: document.manifest.revision, document });
+  const issues = collectAuditIssues(document, opts, evidence, scope);
+  const errors = issues.filter((i: QualityIssue) => i.severity === "error");
+  return {
+    documentId: document.manifest.document_id,
+    revision: document.manifest.revision,
+    ruleVersion: QUALITY_RULE_VERSION,
+    generatedAt: new Date().toISOString(),
+    issues,
+    passed: errors.length === 0,
+  };
+}

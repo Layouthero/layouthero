@@ -1,0 +1,1036 @@
+{
+  "widths": {
+    "320": {
+      "nodes": {
+        "body-row": {
+          "id": "body-row",
+          "box_": {
+            "x": 0.0,
+            "y": 72.0,
+            "width": 320.0,
+            "height": 112.0
+          },
+          "overflow": "None"
+        },
+        "card-1": {
+          "id": "card-1",
+          "box_": {
+            "x": 144.0,
+            "y": 80.0,
+            "width": 168.0,
+            "height": 44.0
+          },
+          "overflow": "None"
+        },
+        "content-col": {
+          "id": "content-col",
+          "box_": {
+            "x": 144.0,
+            "y": 80.0,
+            "width": 168.0,
+            "height": 96.0
+          },
+          "overflow": "Horizontal"
+        },
+        "grid-card-1": {
+          "id": "grid-card-1",
+          "box_": {
+            "x": 8.0,
+            "y": 388.0,
+            "width": 144.0,
+            "height": 70.0
+          },
+          "overflow": "None"
+        },
+        "grid-card-1-tags": {
+          "id": "grid-card-1-tags",
+          "box_": {
+            "x": 16.0,
+            "y": 396.0,
+            "width": 128.0,
+            "height": 54.0
+          },
+          "overflow": "None"
+        },
+        "grid-card-2": {
+          "id": "grid-card-2",
+          "box_": {
+            "x": 168.0,
+            "y": 388.0,
+            "width": 144.0,
+            "height": 44.0
+          },
+          "overflow": "None"
+        },
+        "grid-card-3": {
+          "id": "grid-card-3",
+          "box_": {
+            "x": 8.0,
+            "y": 470.0,
+            "width": 144.0,
+            "height": 36.0
+          },
+          "overflow": "None"
+        },
+        "grid-section": {
+          "id": "grid-section",
+          "box_": {
+            "x": 0.0,
+            "y": 378.0,
+            "width": 320.0,
+            "height": 138.0
+          },
+          "overflow": "None"
+        },
+        "header-row": {
+          "id": "header-row",
+          "box_": {
+            "x": 0.0,
+            "y": 0.0,
+            "width": 320.0,
+            "height": 56.0
+          },
+          "overflow": "None"
+        },
+        "logo": {
+          "id": "logo",
+          "box_": {
+            "x": 12.0,
+            "y": 8.0,
+            "width": 80.0,
+            "height": 32.0
+          },
+          "overflow": "None"
+        },
+        "nav-fill": {
+          "id": "nav-fill",
+          "box_": {
+            "x": 104.0,
+            "y": 8.0,
+            "width": 204.0,
+            "height": 24.0
+          },
+          "overflow": "None"
+        },
+        "nav-item": {
+          "id": "nav-item",
+          "box_": {
+            "x": 260.0,
+            "y": 8.0,
+            "width": 48.0,
+            "height": 24.0
+          },
+          "overflow": "None"
+        },
+        "overflow-probe": {
+          "id": "overflow-probe",
+          "box_": {
+            "x": 144.0,
+            "y": 132.0,
+            "width": 260.0,
+            "height": 44.0
+          },
+          "overflow": "None"
+        },
+        "root": {
+          "id": "root",
+          "box_": {
+            "x": 0.0,
+            "y": 0.0,
+            "width": 320.0,
+            "height": 516.0
+          },
+          "overflow": "None"
+        },
+        "side-a": {
+          "id": "side-a",
+          "box_": {
+            "x": 28.0,
+            "y": 88.0,
+            "width": 80.0,
+            "height": 32.0
+          },
+          "overflow": "None"
+        },
+        "side-b": {
+          "id": "side-b",
+          "box_": {
+            "x": 28.0,
+            "y": 128.0,
+            "width": 80.0,
+            "height": 32.0
+          },
+          "overflow": "None"
+        },
+        "sidebar-col": {
+          "id": "sidebar-col",
+          "box_": {
+            "x": 8.0,
+            "y": 80.0,
+            "width": 120.0,
+            "height": 88.0
+          },
+          "overflow": "None"
+        },
+        "tag-a": {
+          "id": "tag-a",
+          "box_": {
+            "x": 20.0,
+            "y": 400.0,
+            "width": 70.0,
+            "height": 20.0
+          },
+          "overflow": "None"
+        },
+        "tag-b": {
+          "id": "tag-b",
+          "box_": {
+            "x": 20.0,
+            "y": 426.0,
+            "width": 70.0,
+            "height": 20.0
+          },
+          "overflow": "None"
+        },
+        "wrap-chip-1": {
+          "id": "wrap-chip-1",
+          "box_": {
+            "x": 12.0,
+            "y": 208.0,
+            "width": 160.0,
+            "height": 28.0
+          },
+          "overflow": "None"
+        },
+        "wrap-chip-2": {
+          "id": "wrap-chip-2",
+          "box_": {
+            "x": 12.0,
+            "y": 246.0,
+            "width": 160.0,
+            "height": 32.0
+          },
+          "overflow": "None"
+        },
+        "wrap-chip-3": {
+          "id": "wrap-chip-3",
+          "box_": {
+            "x": 12.0,
+            "y": 288.0,
+            "width": 160.0,
+            "height": 28.0
+          },
+          "overflow": "None"
+        },
+        "wrap-chip-4": {
+          "id": "wrap-chip-4",
+          "box_": {
+            "x": 12.0,
+            "y": 326.0,
+            "width": 296.0,
+            "height": 28.0
+          },
+          "overflow": "None"
+        },
+        "wrap-section": {
+          "id": "wrap-section",
+          "box_": {
+            "x": 0.0,
+            "y": 200.0,
+            "width": 320.0,
+            "height": 162.0
+          },
+          "overflow": "None"
+        }
+      },
+      "content_hash": 11477806267591873526,
+      "affected_count": 24
+    },
+    "390": {
+      "nodes": {
+        "body-row": {
+          "id": "body-row",
+          "box_": {
+            "x": 0.0,
+            "y": 72.0,
+            "width": 390.0,
+            "height": 112.0
+          },
+          "overflow": "None"
+        },
+        "card-1": {
+          "id": "card-1",
+          "box_": {
+            "x": 144.0,
+            "y": 80.0,
+            "width": 238.0,
+            "height": 44.0
+          },
+          "overflow": "None"
+        },
+        "content-col": {
+          "id": "content-col",
+          "box_": {
+            "x": 144.0,
+            "y": 80.0,
+            "width": 238.0,
+            "height": 96.0
+          },
+          "overflow": "Horizontal"
+        },
+        "grid-card-1": {
+          "id": "grid-card-1",
+          "box_": {
+            "x": 8.0,
+            "y": 312.0,
+            "width": 179.0,
+            "height": 44.0
+          },
+          "overflow": "None"
+        },
+        "grid-card-1-tags": {
+          "id": "grid-card-1-tags",
+          "box_": {
+            "x": 16.0,
+            "y": 320.0,
+            "width": 163.0,
+            "height": 28.0
+          },
+          "overflow": "None"
+        },
+        "grid-card-2": {
+          "id": "grid-card-2",
+          "box_": {
+            "x": 203.0,
+            "y": 312.0,
+            "width": 179.0,
+            "height": 44.0
+          },
+          "overflow": "None"
+        },
+        "grid-card-3": {
+          "id": "grid-card-3",
+          "box_": {
+            "x": 8.0,
+            "y": 368.0,
+            "width": 179.0,
+            "height": 36.0
+          },
+          "overflow": "None"
+        },
+        "grid-section": {
+          "id": "grid-section",
+          "box_": {
+            "x": 0.0,
+            "y": 302.0,
+            "width": 390.0,
+            "height": 112.0
+          },
+          "overflow": "None"
+        },
+        "header-row": {
+          "id": "header-row",
+          "box_": {
+            "x": 0.0,
+            "y": 0.0,
+            "width": 390.0,
+            "height": 56.0
+          },
+          "overflow": "None"
+        },
+        "logo": {
+          "id": "logo",
+          "box_": {
+            "x": 12.0,
+            "y": 8.0,
+            "width": 80.0,
+            "height": 32.0
+          },
+          "overflow": "None"
+        },
+        "nav-fill": {
+          "id": "nav-fill",
+          "box_": {
+            "x": 104.0,
+            "y": 8.0,
+            "width": 274.0,
+            "height": 24.0
+          },
+          "overflow": "None"
+        },
+        "nav-item": {
+          "id": "nav-item",
+          "box_": {
+            "x": 330.0,
+            "y": 8.0,
+            "width": 48.0,
+            "height": 24.0
+          },
+          "overflow": "None"
+        },
+        "overflow-probe": {
+          "id": "overflow-probe",
+          "box_": {
+            "x": 144.0,
+            "y": 132.0,
+            "width": 260.0,
+            "height": 44.0
+          },
+          "overflow": "None"
+        },
+        "root": {
+          "id": "root",
+          "box_": {
+            "x": 0.0,
+            "y": 0.0,
+            "width": 390.0,
+            "height": 414.0
+          },
+          "overflow": "None"
+        },
+        "side-a": {
+          "id": "side-a",
+          "box_": {
+            "x": 28.0,
+            "y": 88.0,
+            "width": 80.0,
+            "height": 32.0
+          },
+          "overflow": "None"
+        },
+        "side-b": {
+          "id": "side-b",
+          "box_": {
+            "x": 28.0,
+            "y": 128.0,
+            "width": 80.0,
+            "height": 32.0
+          },
+          "overflow": "None"
+        },
+        "sidebar-col": {
+          "id": "sidebar-col",
+          "box_": {
+            "x": 8.0,
+            "y": 80.0,
+            "width": 120.0,
+            "height": 88.0
+          },
+          "overflow": "None"
+        },
+        "tag-a": {
+          "id": "tag-a",
+          "box_": {
+            "x": 20.0,
+            "y": 324.0,
+            "width": 70.0,
+            "height": 20.0
+          },
+          "overflow": "None"
+        },
+        "tag-b": {
+          "id": "tag-b",
+          "box_": {
+            "x": 98.0,
+            "y": 324.0,
+            "width": 70.0,
+            "height": 20.0
+          },
+          "overflow": "None"
+        },
+        "wrap-chip-1": {
+          "id": "wrap-chip-1",
+          "box_": {
+            "x": 12.0,
+            "y": 208.0,
+            "width": 160.0,
+            "height": 28.0
+          },
+          "overflow": "None"
+        },
+        "wrap-chip-2": {
+          "id": "wrap-chip-2",
+          "box_": {
+            "x": 184.0,
+            "y": 208.0,
+            "width": 160.0,
+            "height": 32.0
+          },
+          "overflow": "None"
+        },
+        "wrap-chip-3": {
+          "id": "wrap-chip-3",
+          "box_": {
+            "x": 12.0,
+            "y": 250.0,
+            "width": 160.0,
+            "height": 28.0
+          },
+          "overflow": "None"
+        },
+        "wrap-chip-4": {
+          "id": "wrap-chip-4",
+          "box_": {
+            "x": 184.0,
+            "y": 250.0,
+            "width": 194.0,
+            "height": 28.0
+          },
+          "overflow": "None"
+        },
+        "wrap-section": {
+          "id": "wrap-section",
+          "box_": {
+            "x": 0.0,
+            "y": 200.0,
+            "width": 390.0,
+            "height": 86.0
+          },
+          "overflow": "None"
+        }
+      },
+      "content_hash": 2322030584051651574,
+      "affected_count": 24
+    },
+    "768": {
+      "nodes": {
+        "body-row": {
+          "id": "body-row",
+          "box_": {
+            "x": 0.0,
+            "y": 72.0,
+            "width": 768.0,
+            "height": 112.0
+          },
+          "overflow": "None"
+        },
+        "card-1": {
+          "id": "card-1",
+          "box_": {
+            "x": 144.0,
+            "y": 80.0,
+            "width": 616.0,
+            "height": 44.0
+          },
+          "overflow": "None"
+        },
+        "content-col": {
+          "id": "content-col",
+          "box_": {
+            "x": 144.0,
+            "y": 80.0,
+            "width": 616.0,
+            "height": 96.0
+          },
+          "overflow": "None"
+        },
+        "grid-card-1": {
+          "id": "grid-card-1",
+          "box_": {
+            "x": 8.0,
+            "y": 274.0,
+            "width": 368.0,
+            "height": 44.0
+          },
+          "overflow": "None"
+        },
+        "grid-card-1-tags": {
+          "id": "grid-card-1-tags",
+          "box_": {
+            "x": 16.0,
+            "y": 282.0,
+            "width": 352.0,
+            "height": 28.0
+          },
+          "overflow": "None"
+        },
+        "grid-card-2": {
+          "id": "grid-card-2",
+          "box_": {
+            "x": 392.0,
+            "y": 274.0,
+            "width": 250.0,
+            "height": 44.0
+          },
+          "overflow": "None"
+        },
+        "grid-card-3": {
+          "id": "grid-card-3",
+          "box_": {
+            "x": 8.0,
+            "y": 330.0,
+            "width": 368.0,
+            "height": 36.0
+          },
+          "overflow": "None"
+        },
+        "grid-section": {
+          "id": "grid-section",
+          "box_": {
+            "x": 0.0,
+            "y": 264.0,
+            "width": 768.0,
+            "height": 112.0
+          },
+          "overflow": "None"
+        },
+        "header-row": {
+          "id": "header-row",
+          "box_": {
+            "x": 0.0,
+            "y": 0.0,
+            "width": 768.0,
+            "height": 56.0
+          },
+          "overflow": "None"
+        },
+        "logo": {
+          "id": "logo",
+          "box_": {
+            "x": 12.0,
+            "y": 8.0,
+            "width": 80.0,
+            "height": 32.0
+          },
+          "overflow": "None"
+        },
+        "nav-fill": {
+          "id": "nav-fill",
+          "box_": {
+            "x": 156.0,
+            "y": 8.0,
+            "width": 600.0,
+            "height": 24.0
+          },
+          "overflow": "None"
+        },
+        "nav-item": {
+          "id": "nav-item",
+          "box_": {
+            "x": 708.0,
+            "y": 8.0,
+            "width": 48.0,
+            "height": 24.0
+          },
+          "overflow": "None"
+        },
+        "overflow-probe": {
+          "id": "overflow-probe",
+          "box_": {
+            "x": 144.0,
+            "y": 132.0,
+            "width": 260.0,
+            "height": 44.0
+          },
+          "overflow": "None"
+        },
+        "root": {
+          "id": "root",
+          "box_": {
+            "x": 0.0,
+            "y": 0.0,
+            "width": 768.0,
+            "height": 376.0
+          },
+          "overflow": "None"
+        },
+        "side-a": {
+          "id": "side-a",
+          "box_": {
+            "x": 28.0,
+            "y": 88.0,
+            "width": 80.0,
+            "height": 32.0
+          },
+          "overflow": "None"
+        },
+        "side-b": {
+          "id": "side-b",
+          "box_": {
+            "x": 28.0,
+            "y": 128.0,
+            "width": 80.0,
+            "height": 32.0
+          },
+          "overflow": "None"
+        },
+        "sidebar-col": {
+          "id": "sidebar-col",
+          "box_": {
+            "x": 8.0,
+            "y": 80.0,
+            "width": 120.0,
+            "height": 88.0
+          },
+          "overflow": "None"
+        },
+        "tag-a": {
+          "id": "tag-a",
+          "box_": {
+            "x": 20.0,
+            "y": 286.0,
+            "width": 70.0,
+            "height": 20.0
+          },
+          "overflow": "None"
+        },
+        "tag-b": {
+          "id": "tag-b",
+          "box_": {
+            "x": 98.0,
+            "y": 286.0,
+            "width": 70.0,
+            "height": 20.0
+          },
+          "overflow": "None"
+        },
+        "wrap-chip-1": {
+          "id": "wrap-chip-1",
+          "box_": {
+            "x": 12.0,
+            "y": 208.0,
+            "width": 160.0,
+            "height": 28.0
+          },
+          "overflow": "None"
+        },
+        "wrap-chip-2": {
+          "id": "wrap-chip-2",
+          "box_": {
+            "x": 184.0,
+            "y": 208.0,
+            "width": 160.0,
+            "height": 32.0
+          },
+          "overflow": "None"
+        },
+        "wrap-chip-3": {
+          "id": "wrap-chip-3",
+          "box_": {
+            "x": 356.0,
+            "y": 208.0,
+            "width": 160.0,
+            "height": 28.0
+          },
+          "overflow": "None"
+        },
+        "wrap-chip-4": {
+          "id": "wrap-chip-4",
+          "box_": {
+            "x": 528.0,
+            "y": 208.0,
+            "width": 228.0,
+            "height": 28.0
+          },
+          "overflow": "None"
+        },
+        "wrap-section": {
+          "id": "wrap-section",
+          "box_": {
+            "x": 0.0,
+            "y": 200.0,
+            "width": 768.0,
+            "height": 48.0
+          },
+          "overflow": "None"
+        }
+      },
+      "content_hash": 16460238524857373686,
+      "affected_count": 24
+    },
+    "1440": {
+      "nodes": {
+        "body-row": {
+          "id": "body-row",
+          "box_": {
+            "x": 0.0,
+            "y": 72.0,
+            "width": 1440.0,
+            "height": 112.0
+          },
+          "overflow": "None"
+        },
+        "card-1": {
+          "id": "card-1",
+          "box_": {
+            "x": 144.0,
+            "y": 80.0,
+            "width": 1288.0,
+            "height": 44.0
+          },
+          "overflow": "None"
+        },
+        "content-col": {
+          "id": "content-col",
+          "box_": {
+            "x": 144.0,
+            "y": 80.0,
+            "width": 1288.0,
+            "height": 96.0
+          },
+          "overflow": "None"
+        },
+        "grid-card-1": {
+          "id": "grid-card-1",
+          "box_": {
+            "x": 8.0,
+            "y": 274.0,
+            "width": 704.0,
+            "height": 44.0
+          },
+          "overflow": "None"
+        },
+        "grid-card-1-tags": {
+          "id": "grid-card-1-tags",
+          "box_": {
+            "x": 16.0,
+            "y": 282.0,
+            "width": 688.0,
+            "height": 28.0
+          },
+          "overflow": "None"
+        },
+        "grid-card-2": {
+          "id": "grid-card-2",
+          "box_": {
+            "x": 728.0,
+            "y": 274.0,
+            "width": 250.0,
+            "height": 44.0
+          },
+          "overflow": "None"
+        },
+        "grid-card-3": {
+          "id": "grid-card-3",
+          "box_": {
+            "x": 8.0,
+            "y": 330.0,
+            "width": 704.0,
+            "height": 36.0
+          },
+          "overflow": "None"
+        },
+        "grid-section": {
+          "id": "grid-section",
+          "box_": {
+            "x": 0.0,
+            "y": 264.0,
+            "width": 1440.0,
+            "height": 112.0
+          },
+          "overflow": "None"
+        },
+        "header-row": {
+          "id": "header-row",
+          "box_": {
+            "x": 0.0,
+            "y": 0.0,
+            "width": 1440.0,
+            "height": 56.0
+          },
+          "overflow": "None"
+        },
+        "logo": {
+          "id": "logo",
+          "box_": {
+            "x": 12.0,
+            "y": 8.0,
+            "width": 80.0,
+            "height": 32.0
+          },
+          "overflow": "None"
+        },
+        "nav-fill": {
+          "id": "nav-fill",
+          "box_": {
+            "x": 828.0,
+            "y": 8.0,
+            "width": 600.0,
+            "height": 24.0
+          },
+          "overflow": "None"
+        },
+        "nav-item": {
+          "id": "nav-item",
+          "box_": {
+            "x": 1380.0,
+            "y": 8.0,
+            "width": 48.0,
+            "height": 24.0
+          },
+          "overflow": "None"
+        },
+        "overflow-probe": {
+          "id": "overflow-probe",
+          "box_": {
+            "x": 144.0,
+            "y": 132.0,
+            "width": 260.0,
+            "height": 44.0
+          },
+          "overflow": "None"
+        },
+        "root": {
+          "id": "root",
+          "box_": {
+            "x": 0.0,
+            "y": 0.0,
+            "width": 1440.0,
+            "height": 376.0
+          },
+          "overflow": "None"
+        },
+        "side-a": {
+          "id": "side-a",
+          "box_": {
+            "x": 28.0,
+            "y": 88.0,
+            "width": 80.0,
+            "height": 32.0
+          },
+          "overflow": "None"
+        },
+        "side-b": {
+          "id": "side-b",
+          "box_": {
+            "x": 28.0,
+            "y": 128.0,
+            "width": 80.0,
+            "height": 32.0
+          },
+          "overflow": "None"
+        },
+        "sidebar-col": {
+          "id": "sidebar-col",
+          "box_": {
+            "x": 8.0,
+            "y": 80.0,
+            "width": 120.0,
+            "height": 88.0
+          },
+          "overflow": "None"
+        },
+        "tag-a": {
+          "id": "tag-a",
+          "box_": {
+            "x": 20.0,
+            "y": 286.0,
+            "width": 70.0,
+            "height": 20.0
+          },
+          "overflow": "None"
+        },
+        "tag-b": {
+          "id": "tag-b",
+          "box_": {
+            "x": 98.0,
+            "y": 286.0,
+            "width": 70.0,
+            "height": 20.0
+          },
+          "overflow": "None"
+        },
+        "wrap-chip-1": {
+          "id": "wrap-chip-1",
+          "box_": {
+            "x": 12.0,
+            "y": 208.0,
+            "width": 160.0,
+            "height": 28.0
+          },
+          "overflow": "None"
+        },
+        "wrap-chip-2": {
+          "id": "wrap-chip-2",
+          "box_": {
+            "x": 184.0,
+            "y": 208.0,
+            "width": 160.0,
+            "height": 32.0
+          },
+          "overflow": "None"
+        },
+        "wrap-chip-3": {
+          "id": "wrap-chip-3",
+          "box_": {
+            "x": 356.0,
+            "y": 208.0,
+            "width": 160.0,
+            "height": 28.0
+          },
+          "overflow": "None"
+        },
+        "wrap-chip-4": {
+          "id": "wrap-chip-4",
+          "box_": {
+            "x": 528.0,
+            "y": 208.0,
+            "width": 300.0,
+            "height": 28.0
+          },
+          "overflow": "None"
+        },
+        "wrap-section": {
+          "id": "wrap-section",
+          "box_": {
+            "x": 0.0,
+            "y": 200.0,
+            "width": 1440.0,
+            "height": 48.0
+          },
+          "overflow": "None"
+        }
+      },
+      "content_hash": 10032225954758480886,
+      "affected_count": 24
+    }
+  },
+  "overflow_summaries": {
+    "320": {
+      "horizontal": [
+        "content-col"
+      ],
+      "vertical": [],
+      "both": [],
+      "total_overflow_count": 1
+    },
+    "390": {
+      "horizontal": [
+        "content-col"
+      ],
+      "vertical": [],
+      "both": [],
+      "total_overflow_count": 1
+    },
+    "768": {
+      "horizontal": [],
+      "vertical": [],
+      "both": [],
+      "total_overflow_count": 0
+    },
+    "1440": {
+      "horizontal": [],
+      "vertical": [],
+      "both": [],
+      "total_overflow_count": 0
+    }
+  },
+  "content_hashes": {
+    "320": 11477806267591873526,
+    "390": 2322030584051651574,
+    "768": 16460238524857373686,
+    "1440": 10032225954758480886
+  },
+  "full_counts": {
+    "320": 24,
+    "390": 24,
+    "768": 24,
+    "1440": 24
+  },
+  "dirty_counts": {
+    "320": 0,
+    "390": 0,
+    "768": 0,
+    "1440": 0
+  }
+}

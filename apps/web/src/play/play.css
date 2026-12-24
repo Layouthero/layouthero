@@ -1,0 +1,472 @@
+/* The playing preview takes the window: only its own bar, the frame and the list of links are shown.
+   Warnings about unsaved work stay above it. Forma tokens only (light and dark). */
+.lh-shell:has(.lh-play--full) > .lh-header,
+.lh-shell:has(.lh-play--full) > .lh-statusbar,
+.lh-body:has(.lh-play--full) > .lh-sidebar,
+.lh-main:has(.lh-play--full) > .lh-tutorial,
+/* That the browser may clear its storage is said on every other screen; here it would cover the show. */
+.lh-shell:has(.lh-play--full) .lh-storage-notice,
+.lh-shell:has(.lh-play--full) .lh-notice-dock:not(:has(> :not(.lh-storage-notice))) {
+  display: none;
+}
+
+.lh-main:has(.lh-play--full) {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+.lh-route.lh-play--full {
+  flex: 1 1 0;
+  gap: 0;
+  width: 100%;
+  max-width: none;
+  min-height: 0;
+  margin: 0;
+  background: var(--canvas);
+}
+
+/* One row in every window. The name of the frame gives way first. */
+.lh-play--full > .lh-play-head {
+  flex-wrap: nowrap;
+  gap: var(--space-2);
+  min-height: 48px;
+  padding: 2px var(--space-3);
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+
+.lh-play-head .lh-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  min-width: 34px;
+  min-height: 34px;
+}
+
+.lh-play-head .lh-button > svg {
+  flex: none;
+}
+
+.lh-play-head .lh-button[aria-expanded="true"],
+.lh-play-head .lh-button[aria-pressed="true"] {
+  background: var(--selection);
+  color: var(--selected-ink);
+}
+
+/* The controls of the walk and of the view are quiet; the way out is the one with an edge. */
+.lh-play--full > .lh-play-head .lh-button--ghost:not(.lh-play-end) {
+  border-color: transparent;
+}
+
+/* A quiet control that is switched off stays quiet: "Back" has nowhere to go on the first screen. */
+.lh-play--full > .lh-play-head .lh-button--ghost:not(.lh-play-end):disabled {
+  background: transparent;
+}
+
+.lh-play--full > .lh-play-head .lh-play-end {
+  margin-inline-start: var(--space-1);
+  border-color: var(--control-border);
+  font-weight: 600;
+}
+
+.lh-play--full .lh-play-names {
+  display: flex;
+  flex: 1 1 0;
+  align-items: baseline;
+  gap: 0 var(--space-3);
+  min-width: 0;
+}
+
+.lh-play--full .lh-play-names h2,
+.lh-play--full .lh-play-names p {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lh-play--full .lh-play-names h2 {
+  padding-inline: 6px;
+  border-radius: 4px;
+  font-size: 14px;
+  line-height: 26px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+/* An overlay: a mark, its name, and the frame below it, which gives way first. */
+.lh-play--full .lh-play-names h2:has(> .lh-play-overlay-mark) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.lh-play-overlay-mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  padding-inline: 6px 8px;
+  border-radius: 999px;
+  background: var(--selection);
+  color: var(--selected-ink);
+  font-size: 12px;
+  line-height: 20px;
+}
+
+.lh-play-overlay-name,
+.lh-play-under {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lh-play-under {
+  flex: 0 100 auto;
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.lh-play--full .lh-play-actions {
+  flex: none;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.lh-play-size {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--muted);
+}
+
+/* One size of type in the bar, and one step above it for the name of the frame. */
+.lh-play-head :is(.lh-button, .lh-play-size, .lh-play-size select, .lh-play-names p) {
+  font-size: 13px;
+}
+
+.lh-play-size output {
+  min-width: 5ch;
+  font-variant-numeric: tabular-nums;
+}
+
+.lh-play--full > .lh-play-body {
+  flex: 1 1 0;
+  grid-template-columns: minmax(0, 1fr) minmax(240px, 320px);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 0;
+  align-items: stretch;
+  min-height: 0;
+}
+
+.lh-play--full > .lh-play-body[data-list="closed"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.lh-play--full .lh-play-stage {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+}
+
+.lh-play--full .lh-play-viewport {
+  display: flex;
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-gutter: stable;
+}
+
+.lh-play--full .lh-play-viewport:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* Auto margins centre a small frame and let a large one scroll to its first pixel. */
+.lh-play--full .lh-play-frame {
+  border: 0;
+  border-radius: 0;
+  box-shadow: 0 0 0 1px var(--frame-edge), 0 2px 10px rgba(20, 20, 45, 0.08);
+}
+
+.lh-play--full .lh-play-screen {
+  flex: none;
+  margin: auto;
+}
+
+.lh-play-side > .lh-plan-card > :last-child {
+  margin-bottom: 0;
+}
+
+/* The leaving picture of a dissolve is placed from the first pixel of the scroll area. */
+.lh-play-ghosts {
+  position: absolute;
+  inset: 0 auto auto 0;
+}
+
+/* An overlay lies in the visible part of a frame that scrolls. */
+.lh-play-overlay-slot {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.lh-play-overlay-slot > .lh-play-overlay-layer {
+  position: sticky;
+  inset: 0 auto auto 0;
+  width: min(100%, var(--play-window-width, 100%));
+  height: min(100%, var(--play-window-height, 100%));
+}
+
+.lh-play-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-height: 0;
+  padding: var(--space-3);
+  overflow: auto;
+  background: var(--panel);
+  border-inline-start: 1px solid var(--line);
+}
+
+.lh-play-more {
+  position: relative;
+}
+
+/* Why the preview begins here, and the way to settle it. */
+.lh-play-start {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  padding: 6px var(--space-3);
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+
+.lh-play-start > .lh-button {
+  flex: none;
+}
+
+.lh-play-start > p {
+  min-width: 0;
+  margin: 0 var(--space-2) 0 6px;
+  color: var(--muted);
+}
+
+.lh-play-count {
+  min-width: 18px;
+  padding-inline: 5px;
+  border-radius: 9px;
+  background: var(--raised);
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 18px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The same red as on the place itself: it is the same link. */
+.lh-play-count[data-problems] {
+  background: color-mix(in srgb, var(--danger) 10%, var(--panel));
+  color: var(--danger);
+  font-weight: 700;
+}
+
+.lh-play-help {
+  width: 340px;
+  max-width: 100%;
+  padding: var(--space-1) 9px;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.lh-play-help > p {
+  margin: 0;
+}
+
+.lh-play-help > p + p {
+  margin-top: var(--space-2);
+}
+
+.lh-play-more-panel {
+  position: absolute;
+  inset: calc(100% + 6px) 0 auto auto;
+  z-index: 30;
+  display: grid;
+  gap: var(--space-1);
+  width: max-content;
+  max-width: calc(100vw - 2 * var(--space-3));
+  padding: var(--space-2);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-float);
+}
+
+.lh-play-more-panel > .lh-button {
+  justify-content: flex-start;
+  gap: var(--space-2);
+  min-height: 40px;
+  border-color: transparent;
+  text-align: start;
+}
+
+.lh-play-more-panel > .lh-play-size {
+  padding: var(--space-1) 9px var(--space-2);
+}
+
+@media (max-width: 1200px) {
+  /* Known icons instead of words; the words stay for a screen reader and in the tooltip. The list keeps
+     its word as long as the bar has room for it: a number alone does not say what it counts. */
+  .lh-play--full .lh-play-actions > .lh-button:not(.lh-play-list-button) > .lh-play-label,
+  .lh-play-more > .lh-button > .lh-play-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 900px) {
+  .lh-play--full .lh-play-actions > .lh-button > .lh-play-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  /* A nought beside an icon says nothing; the open list says that there are no links. */
+  .lh-play-actions > .lh-button > .lh-play-count[data-none] {
+    display: none;
+  }
+
+  .lh-play--full > .lh-play-body,
+  .lh-play--full > .lh-play-body[data-list="closed"] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+  .lh-play-side {
+    max-height: 32dvh;
+    border-inline-start: 0;
+    border-block-start: 1px solid var(--line);
+  }
+}
+
+@media (max-width: 600px) {
+  /* One control over the whole width; the problem with keeping, if any, on its own line. */
+  .lh-play-start {
+    flex-wrap: wrap;
+    padding-block: 3px;
+  }
+
+  .lh-play-start > .lh-menu {
+    display: flex;
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+
+  .lh-play-start .lh-menu-pop {
+    inset-inline: 0;
+  }
+
+  .lh-play-start-menu {
+    flex: 1;
+    min-width: 0;
+    justify-content: space-between;
+  }
+
+  /* A long name of a frame has two lines. */
+  .lh-play-start-menu > span {
+    display: -webkit-box;
+    min-width: 0;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow-wrap: anywhere;
+    text-align: start;
+    white-space: normal;
+  }
+
+  /* The name of an overlay has two lines instead of a cut end. */
+  .lh-play--full .lh-play-names h2:has(> .lh-play-overlay-mark) {
+    padding-inline: 2px;
+    white-space: normal;
+  }
+
+  .lh-play-overlay-mark {
+    padding-inline: 4px;
+  }
+
+  .lh-play--full .lh-play-overlay-name {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    font-size: 13px;
+    line-height: 17px;
+    overflow-wrap: anywhere;
+  }
+
+  .lh-play--full > .lh-play-head {
+    position: relative;
+    gap: var(--space-1);
+    padding-inline: var(--space-2);
+  }
+
+  /* The panel hangs from the bar, not from its button: the button is not at the edge of the window. */
+  .lh-play-more {
+    position: static;
+  }
+
+  .lh-play-more-panel {
+    inset-inline-end: var(--space-2);
+  }
+
+  .lh-play-more-panel > .lh-play-help {
+    width: 280px;
+  }
+
+  .lh-play--full .lh-play-actions .lh-button,
+  .lh-play-more > .lh-button {
+    min-width: 40px;
+    min-height: 40px;
+  }
+
+  .lh-play--full .lh-play-names {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .lh-play--full .lh-play-names h2 {
+    font-size: 14px;
+    line-height: 20px;
+  }
+
+  .lh-play--full .lh-play-names p {
+    padding-inline: 6px;
+    font-size: 12px;
+    line-height: 16px;
+  }
+}
+
+/* After the sizes for a narrow window: a finger needs 44 px in every one of them. */
+@media (pointer: coarse) {
+  .lh-play-head .lh-button,
+  .lh-play--full .lh-play-actions .lh-button,
+  .lh-play-more > .lh-button,
+  .lh-play-more-panel > .lh-button {
+    min-width: var(--touch-target);
+    min-height: var(--touch-target);
+  }
+}

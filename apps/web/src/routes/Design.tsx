@@ -1,0 +1,1940 @@
+import * as React from "react";
+import { layerKindText } from "../i18n/layerKind.ts";
+import { createPortal } from "react-dom";
+import { Circle, Columns3, Command, Ellipsis, Eye, Frame, Hand, Layers, LibraryBig, Monitor, MonitorSmartphone, MousePointer2, PanelLeftOpen, PanelRightOpen, PenTool, SlidersHorizontal, Slash, Smartphone, Sparkles, Square, Type } from "lucide-react";
+import { translateNow, useI18n } from "../i18n/index.ts";
+import { commandErrorText } from "../i18n/commandErrors.ts";
+import {
+  effectiveArtworkTheme,
+  type ApplyResult,
+  type CommandResult,
+  type Document,
+  type Node,
+  type PreviewResult,
+  createId,
+  MAX_COORDINATE,
+  parseId,
+  sanitizeSvg,
+  svgImportRejection,
+  sha256Hex,
+  validateImage,
+  unpackArchiveBytes,
+  validateStrict,
+} from "@layouthero/core";
+import { Button } from "../components/Button";
+import { ColourSourceContext } from "../components/ColourField.tsx";
+import { LiveEditContext, type LiveEdit } from "../components/liveEdit.ts";
+import { createLivePicture, LivePictureContext } from "../canvas/livePicture.ts";
+import { Drawer } from "../components/Drawer";
+import { Menu, type MenuItem } from "../components/Menu.tsx";
+import { useMediaQuery } from "../components/useMediaQuery.ts";
+import { HeaderSlotsContext, StatusBarSlotContext } from "../components/shellSlots.ts";
+import { appItems, ExportMenu, HEADER_BAR_QUERY, ProjectNameMenu } from "../components/StageProjectBar.tsx";
+import { downloadProjectFile } from "../export/projectFile.ts";
+import { PanelResizer } from "../components/PanelResizer";
+import {
+  DEFAULT_LAYOUT,
+  PANEL_LIMITS,
+  getLayoutSnapshot as getLayoutSnapshotForActions,
+  clampPanelWidth,
+  resetLayout,
+  updateLayout,
+  useLayoutPreferences,
+} from "../layoutPreferences.ts";
+import { ImportWizard } from "../components/ImportWizard";
+import { readImportFile, type ImportDiagnostic, type ImportFileKind } from "../components/importFile.ts";
+import { AssetPanel, type Asset } from "../components/AssetPanel";
+import { assetUsages } from "../components/assetUsages.ts";
+import { insideBox, layerNameOf, layersOfSvg, placedSize } from "../components/svgImport.ts";
+import { CanvasViewport, type CanvasActions } from "../canvas/CanvasViewport.tsx";
+import { ComponentSourceContext, useComponentSource } from "../canvas/ComponentSource.tsx";
+import type { InsertOnCanvas } from "../canvas/newLayer.ts";
+import type { TextDraft } from "../canvas/newText.ts";
+import { previewDocument } from "../canvas/previewDocument.ts";
+import { LayerTree } from "../canvas/LayerTree.tsx";
+import { LibraryPanel } from "../canvas/LibraryPanel.tsx";
+import { LibraryInPlace } from "../canvas/LibraryAside.tsx";
+import { InspectorPanel } from "../canvas/InspectorPanel.tsx";
+import { SelectedLayerBar } from "../canvas/SelectedLayerBar.tsx";
+import { EditAuditPanel } from "../editor/EditAuditPanel.tsx";
+import { useEditAudit } from "../editor/useEditAudit.ts";
+import { WidthViews } from "../canvas/WidthViews.tsx";
+import { SYNC_WIDTHS, widthForRange } from "../canvas/widthViews.ts";
+import { BatchRenameDialog } from "../canvas/BatchRenameDialog.tsx";
+import { FindReplaceDialog } from "../canvas/FindReplaceDialog.tsx";
+import { setArtworkThemeCommand } from "../canvas/tokenCommand.ts";
+import { withFittedGroups } from "../canvas/groupFit.ts";
+import { updateNodeCommand } from "../canvas/nodeCommand.ts";
+import { createFrameCommand, nextFrameName } from "../canvas/frameCommand.ts";
+import type { RendererDiagnostic } from "@layouthero/renderer";
+import type { Camera, CanvasBatch, CanvasTool, SceneBox } from "../canvas/types.ts";
+import type { RustRenderer } from "@layouthero/renderer";
+import { EditorChrome } from "../editor/EditorChrome.tsx";
+import { windowCommand, defaultShortcutFor, formatShortcut, labelWithBinding } from "../editor/commands.ts";
+import { useViewMenu, ViewSwitch } from "../editor/ViewMenu.tsx";
+import { usePanelNames } from "../editor/usePanelNames.ts";
+import { resolveBinding } from "../editor/keymap.ts";
+import { useKeymap } from "../preferences.ts";
+import { ViewErrorBoundary, ViewFaultProbe } from "../components/ViewErrorBoundary";
+import { hasAnySafeMode } from "../components/viewSafeMode.ts";
+import type { OpenCanvasMenu } from "../editor/CanvasMenu.tsx";
+import { CommandIcon } from "../editor/commandIcons.tsx";
+import { useEditorClipboard } from "../editor/useClipboard.tsx";
+import { createComponentFromNodeCommand } from "../canvas/componentCommand.ts";
+import { useSelectionSurface } from "../canvas/useSelectionSurface.ts";
+import type { EditorSession } from "../editor/useEditorSession.ts";
+import {
+  StorageError,
+  type LoadedAsset,
+  type ProjectAssetDraft,
+  type ProjectAssetList,
+  type StorageResult,
+  type StoredBriefRecord,
+} from "../storage/index.ts";
+
+import { AiAssistDock, type AiDockMemory } from "../ai/AiAssistDock.tsx";
+
+const PANELS = {
+  layers: { title: "design.panel.layersTitle", description: "design.panel.layersEmpty" },
+  library: { title: "design.panel.libraryTitle", description: "design.panel.libraryEmpty" },
+  inspector: { title: "design.panel.inspectorTitle", description: "design.panel.inspectorEmpty" },
+} as const;
+
+type Panel = keyof typeof PANELS;
+type LeftTab = "layers" | "library";
+
+const PHONE_BAR_QUERY = "(max-width: 700px)";
+/** Buttons as large as a finger, in a row as narrow as this: a phone, and a tablet between its two panels. */
+const TOUCH_PHONE_QUERY = "(max-width: 600px) and (pointer: coarse)";
+/** Where the widths of the page and the zoom do not fit beside each other as rows of buttons. */
+const NARROW_CANVAS_QUERY = "(max-width: 600px), (min-width: 1000px) and (max-width: 1100px) and (pointer: coarse)";
+const TOUCH_TABLET_QUERY = "(min-width: 1000px) and (max-width: 1100px) and (pointer: coarse)";
+type ToolKey = "command.select" | "command.frame" | "command.rect" | "command.ellipse" | "command.line" | "command.text" | "command.hand" | "command.pen";
+/** The tools that draw one thing each; where the row is short they share one button. */
+const DRAWING_TOOLS = [
+  { id: "rect", key: "command.rect", Icon: Square },
+  { id: "ellipse", key: "command.ellipse", Icon: Circle },
+  { id: "line", key: "command.line", Icon: Slash },
+  { id: "pen", key: "command.pen", Icon: PenTool },
+] as const;
+/** Height of the canvas that the assistant of a narrow window leaves free, also under a notice: a layer with room around it. */
+const CANVAS_IN_SIGHT = 104;
+/** The least width of the column that the assistant takes from the inspector: its two pictures need it. */
+const ASSISTANT_WIDTH = 360;
+
+export interface DesignAssetPersistence {
+  load: () => Promise<StorageResult<ProjectAssetList>>;
+  save: (draft: ProjectAssetDraft) => Promise<StorageResult<LoadedAsset>>;
+  remove: (sha256: string) => Promise<StorageResult<{ sha256: string }>>;
+  /** D21: the project brief, packed into .lhproj next to the document. */
+  loadBrief?: () => Promise<StorageResult<StoredBriefRecord | null>>;
+}
+
+export interface LhprojImportSummary {
+  archiveBytes: Uint8Array;
+  title: string;
+  assetCount: number;
+  document: Document;
+}
+
+export interface DesignProps {
+  document?: Document;
+  pageId?: string;
+  initialSelection?: string[];
+  /** Restored camera (UX02). Disables the automatic fit for this page. */
+  initialCamera?: Camera;
+  /** Navigation-only view state for the device preference record; never touches the document. */
+  onCameraChange?: (camera: Camera) => void;
+  /** Receives the shown camera (see CanvasViewport). */
+  cameraRef?: React.MutableRefObject<Camera | null>;
+  onSelectionChange?: (selection: readonly string[]) => void;
+  onCommand?: (batch: CanvasBatch) => CommandResult<ApplyResult>;
+  onPreview?: (batch: CanvasBatch) => CommandResult<PreviewResult>;
+  loadRenderer?: (signal?: AbortSignal) => Promise<RustRenderer>;
+  editor?: EditorSession;
+  previewWidth?: number;
+  assetPersistence?: DesignAssetPersistence;
+  onImportLhproj?: (summary: LhprojImportSummary) => Promise<void> | void;
+  onOpenCopyProject?: (projectId: string, pageId: string) => void;
+  /** Leaves the editor for another view of the app; without it the project menu has no such entries. */
+  onNavigate?: (path: string) => void;
+  /** Opens a page of this project at a layer. */
+  onOpenLayer?: (pageId: string, nodeId: string) => void;
+  /** Opens the page where the files of the project are made; without it the export offers the project file only. */
+  onDeliver?: (part: "files" | "images") => void;
+  /** Asks for a new name of the project; without it the project menu does not offer one. */
+  onRenameProject?: () => void;
+  onDownloadRecovery?: () => Promise<boolean>;
+  /**
+   * Forma stage 5: the page list (PageBar) lives in the left panel. The host element is owned by the
+   * route (the route renders PageBar into it with a portal) so the list survives the per-page remount of
+   * Design: its notices, rename state and focus are kept. Design moves the host above the layer tree, or
+   * into the Layers drawer while that is open below 1000px. Omitted when Design runs without a project.
+   */
+  pagesHost?: HTMLElement | null;
+  /** Project actions of the bar. On a phone the save is an entry of its menu, so it comes as facts as well. */
+  saveAction?: { button: React.ReactNode; disabled: boolean; run: () => void };
+  previewButton?: React.ReactNode;
+  /** Set by the route when a page action navigates: Design puts focus back on the active page row. */
+  pagesFocusRequest?: React.MutableRefObject<boolean>;
+}
+
+type FramePreset = "frame" | "mobile" | "desktop";
+const FRAME_PRESET_SIZE: Record<FramePreset, { width: number; height: number }> = {
+  frame: { width: 400, height: 300 },
+  mobile: { width: 390, height: 844 },
+  desktop: { width: 1440, height: 960 },
+};
+
+export const Design: React.FC<DesignProps> = ({
+  document,
+  pageId,
+  initialSelection,
+  initialCamera,
+  onCameraChange,
+  cameraRef,
+  onSelectionChange,
+  onCommand: onEdit,
+  onPreview: onCheck,
+  loadRenderer,
+  editor,
+  previewWidth = 1440,
+  assetPersistence,
+  onImportLhproj,
+  onOpenCopyProject,
+  onRenameProject,
+  onNavigate,
+  onOpenLayer,
+  onDeliver,
+  onDownloadRecovery,
+  pagesHost,
+  saveAction,
+  previewButton,
+  pagesFocusRequest,
+}) => {
+  const [activePanel, setActivePanel] = React.useState<Panel | null>(null);
+  // UX14: optional AI assist dock. Closed by default; purely view state.
+  const [aiOpen, setAiOpen] = React.useState(false);
+  const assistantMemory = React.useRef<AiDockMemory | null>(null);
+  const toggleAiAssist = React.useCallback(() => setAiOpen((open) => !open), []);
+  const [safeMode, setSafeMode] = React.useState(() => hasAnySafeMode());
+  const handleSafeMode = React.useCallback(() => setSafeMode(true), []);
+  const handleExitSafeMode = React.useCallback(() => setSafeMode(hasAnySafeMode()), []);
+  const [leftTab, setLeftTab] = React.useState<LeftTab>("layers");
+  const [tool, setTool] = React.useState<CanvasTool>("select");
+  const [selection, setSelection] = React.useState<string[]>(() => {
+    if (!initialSelection || initialSelection.length === 0 || !document || !pageId) return [];
+    const page = document.manifest.pages.find((entry) => entry.id.value === pageId);
+    if (!page) return [];
+    const known = new Set(page.nodes.map((node) => node.id.value));
+    return initialSelection.filter((id) => known.has(id));
+  });
+  const selectionObserver = React.useRef(onSelectionChange);
+  selectionObserver.current = onSelectionChange;
+  React.useEffect(() => {
+    selectionObserver.current?.(selection);
+  }, [selection]);
+  const [importOpen, setImportOpen] = React.useState(false);
+  const [assetPanelOpen, setAssetPanelOpen] = React.useState(false);
+  const [renameOpen, setRenameOpen] = React.useState(false);
+  const [findOpen, setFindOpen] = React.useState(false);
+  const [editNotice, setEditNotice] = React.useState<string | null>(null);
+  const [previewWidthState, setPreviewWidthState] = React.useState(previewWidth);
+  // M2-05: which width range is being edited and what is shown over the canvas. View state only.
+  const [widthRangeId, setWidthRangeId] = React.useState<string | null>(null);
+  const [widthView, setWidthView] = React.useState<"range" | "sync" | null>(null);
+  const chooseWidthRange = React.useCallback((id: string | null) => {
+    setWidthRangeId(id);
+    setWidthView((view) => (id ? "range" : view === "range" ? null : view));
+  }, []);
+  React.useEffect(() => setWidthView(null), [pageId]);
+  const [assets, setAssets] = React.useState<Asset[]>([]);
+  const [assetBytes, setAssetBytes] = React.useState<Record<string, Uint8Array>>({});
+  const [assetsLoaded, setAssetsLoaded] = React.useState(assetPersistence === undefined);
+  const [projectedNodes, setProjectedNodes] = React.useState<readonly SceneBox[] | null>(null);
+  const [textDraft, setTextDraft] = React.useState<TextDraft | null>(null);
+  const canvasActions = React.useRef<CanvasActions | null>(null);
+  const openHistory = React.useRef<(() => void) | null>(null);
+  const openPalette = React.useRef<(() => void) | null>(null);
+  // Every edit made here keeps the groups as large as what lies in them.
+  const fitGroups = React.useRef({ document, projectedNodes });
+  fitGroups.current = { document, projectedNodes };
+  /** True while a field shows an edit that is not let go yet: its commands are only drawn (see LiveEditContext). */
+  const onlyShown = React.useRef(false);
+  const onCommand = React.useMemo(
+    () =>
+      onEdit &&
+      ((batch: CanvasBatch): CommandResult<ApplyResult> => {
+        const { document: before, projectedNodes: nodes } = fitGroups.current;
+        const fitted = before ? withFittedGroups(before, batch, nodes) : batch;
+        if (!onlyShown.current) return onEdit(fitted);
+        const { revision } = before!.manifest;
+        canvasActions.current?.live(fitted.operations);
+        return { ok: true, value: { revision, changed_ids: [], undo_ref: null } };
+      }),
+    [onEdit],
+  );
+  const onPreview = React.useMemo(
+    () =>
+      onCheck &&
+      ((batch: CanvasBatch): CommandResult<PreviewResult> => {
+        if (!onlyShown.current) return onCheck(batch);
+        const revision = batch.expected_revision;
+        return { ok: true, value: { base_revision: revision, revision, changed_ids: [], valid: true, diff: { added_ids: [], removed_ids: [], modified_ids: [] } } };
+      }),
+    [onCheck],
+  );
+  const [livePicture] = React.useState(createLivePicture);
+  const liveEdit = React.useMemo<LiveEdit>(
+    () => ({
+      show: (edit) => {
+        onlyShown.current = true;
+        try {
+          edit();
+        } finally {
+          onlyShown.current = false;
+        }
+      },
+      end: () => canvasActions.current?.live(null),
+    }),
+    [],
+  );
+  const [rendererDiagnostics, setRendererDiagnostics] = React.useState<readonly RendererDiagnostic[]>([]);
+  const assetEpoch = React.useRef(0);
+  const notifyAsset = React.useRef(editor?.notify);
+  notifyAsset.current = editor?.notify;
+  /** The document and its commands as they are now, for work that goes on after a file was read. */
+  const latest = React.useRef({ document, pageId, onCommand, onPreview });
+  latest.current = { document, pageId, onCommand, onPreview };
+
+  const rememberAsset = React.useCallback((entry: Asset, bytes: Uint8Array) => {
+    setAssetBytes((prev) => ({ ...prev, [entry.sha256]: bytes }));
+    setAssets((prev) => (prev.some((item) => item.sha256 === entry.sha256) ? prev : [...prev, entry]));
+  }, []);
+
+  function dataUrlFor(kind: ImportFileKind, data: Uint8Array): string {
+    let base64 = "";
+    for (let i = 0; i < data.length; i++) {
+      base64 += String.fromCharCode(data[i]!);
+    }
+    const encoded = btoa(base64);
+    switch (kind) {
+      case "svg":
+        return `data:image/svg+xml;base64,${encoded}`;
+      case "png":
+        return `data:image/png;base64,${encoded}`;
+      case "jpeg":
+        return `data:image/jpeg;base64,${encoded}`;
+      default:
+        return `data:application/octet-stream;base64,${encoded}`;
+    }
+  }
+
+  function panelAsset(asset: LoadedAsset): Asset {
+    const kind: ImportFileKind =
+      asset.mimeType === "image/svg+xml" ? "svg" : asset.mimeType === "image/png" ? "png" : "jpeg";
+    return {
+      id: `asset-${asset.sha256.slice(0, 8)}`,
+      sha256: asset.sha256,
+      mime_type: asset.mimeType,
+      byte_size: asset.byteSize,
+      width: asset.width ?? undefined,
+      height: asset.height ?? undefined,
+      license: asset.license ?? undefined,
+      source: asset.source ?? undefined,
+      url: dataUrlFor(kind, asset.bytes),
+    };
+  }
+
+  const imageLayer = (asset: Asset, fileName?: string): Node => {
+    // The browser keeps no file name with a picture; a layer that already shows it has one.
+    const usedAs = document?.manifest.pages.flatMap((page) => page.nodes).find((node) => node.asset_ref === asset.sha256)?.name;
+    return {
+      id: createId(),
+      kind: "image",
+      name: layerNameOf(fileName) || usedAs || t("layer.defaultName.image"),
+      parent_id: null,
+      children: [],
+      visible: true,
+      locked: false,
+      geometry: {
+        x: 20,
+        y: 20,
+        ...placedSize(asset),
+        rotation: 0,
+      },
+      layout: { kind: "none" },
+      size_mode: ["fixed", "fixed"],
+      min: [0, 0],
+      max: [MAX_COORDINATE, MAX_COORDINATE],
+      paint: { kind: "none" },
+      asset_ref: asset.sha256,
+      component_ref: null,
+      overrides: {},
+      semantic_role: null,
+    };
+  };
+
+  const placeAsset = (asset: Asset): void => placeNodes([imageLayer(asset)]);
+
+  /** Puts layers on the canvas in one step and selects the first; a parent comes before its children. */
+  const placeNodes = (nodes: readonly Node[]): void => {
+    if (!document || !pageId || !onCommand) return;
+    const [first] = nodes;
+    const batch: CanvasBatch = {
+      expected_revision: document.manifest.revision,
+      operations: nodes.map((node) => ({ kind: "CreateNode", node, page_id: parseId(pageId) })),
+    };
+    const fault = insertOnCanvas(batch, first!.geometry, first!.name);
+    if (fault !== null) return editor?.notify?.(translateNow("design.err.placeAsset", { message: fault }), "error");
+    setSelection([first!.id.value]);
+  };
+
+  /** A simple SVG becomes editable layers; every other picture, one image layer. The file stays in Assets either way. */
+  const importedLayers = (asset: Asset, kind: ImportFileKind, data: Uint8Array, fileName: string): readonly Node[] => {
+    const layers = kind === "svg" ? layersOfSvg(new TextDecoder().decode(data), fileName) : null;
+    return layers?.ok ? layers.nodes : [imageLayer(asset, fileName)];
+  };
+
+  /** Adds the new layer of `batch` where it can be seen (P1-B-05); without a canvas, for example in a list view, as it is. */
+  const insertOnCanvas: InsertOnCanvas = (batch, size, name) => {
+    if (canvasActions.current) return canvasActions.current.insert(batch, { width: size.width, height: size.height }, name);
+    const result = onCommand!(batch);
+    return result.ok ? null : commandErrorText(result.error);
+  };
+
+  // Reads every layer, so not on each edit while the panel is closed.
+  const usages = React.useMemo(() => (document && assetPanelOpen ? assetUsages(document) : new Map()), [document, assetPanelOpen]);
+
+  // AI13: audit after each edit. Asset hashes are part of the input, so wait until they are known.
+  const assetHashes = React.useMemo(
+    () => (assetPersistence ? assets.map((asset) => asset.sha256) : undefined),
+    [assetPersistence, assets],
+  );
+  const editAudit = useEditAudit({
+    document: onCommand ? document : undefined,
+    assetHashes,
+    enabled: assetsLoaded,
+  });
+
+  const assetUrls = React.useMemo(() => {
+    const urls: Record<string, string> = {};
+    for (const asset of assets) urls[asset.sha256] = asset.url;
+    return urls;
+  }, [assets]);
+
+  /**
+   * Gives the layer another picture from the computer. With `fit` the new one keeps its own proportions inside the
+   * place of the old one; a file that was missing goes back into the box the layer has.
+   */
+  const replacePicture = async (nodeId: string, file: File, fit: boolean): Promise<{ ok: boolean; error?: string }> => {
+    const { kind, data, diagnostics } = await readImportFile(file, locale);
+    const fault = diagnostics.find((entry) => entry.kind === "error")?.message ?? (kind === "lhproj" ? t("design.drop.project") : null);
+    if (fault !== null || kind === "lhproj" || kind === "unknown") return { ok: false, error: fault ?? undefined };
+    const kept = await keepPicture(kind, data);
+    if (!kept.ok) return kept;
+    // Reading and keeping the file took time: the change goes to the document as it is now.
+    const { document: current, pageId: onPage, onCommand: run, onPreview: preview } = latest.current;
+    const node = current?.manifest.pages.find((page) => page.id.value === onPage)?.nodes.find((item) => item.id.value === nodeId);
+    if (!current || !onPage || !run || !node) return { ok: false, error: translateNow("design.asset.noEditor") };
+    const free = node.size_mode[0] === "fixed" && node.size_mode[1] === "fixed";
+    const built = updateNodeCommand({
+      document: current,
+      pageId: onPage,
+      id: nodeId,
+      patch: { asset_ref: kept.asset.sha256, ...(fit && free ? { geometry: { ...node.geometry, ...insideBox(node.geometry, placedSize(kept.asset)) } } : {}) },
+    });
+    if (!built.ok) return { ok: false, error: built.message };
+    const seen = preview?.(built.batch);
+    if (seen && !seen.ok) return { ok: false, error: seen.error.message };
+    const applied = run(built.batch);
+    if (!applied.ok) return { ok: false, error: applied.error.message };
+    const lost = diagnostics.filter((entry) => entry.kind === "warning").map((entry) => `${file.name}: ${entry.message}`);
+    if (lost.length > 0) editor?.notify?.(lost.join(" "), "info");
+    setCanvasStatus(t("surface.image.replaced", { name: node.name, file: file.name }));
+    return { ok: true };
+  };
+
+  /** A new try begins without the message of the last one. */
+  const openImport = () => {
+    editor?.dismissNotice?.();
+    setImportOpen(true);
+  };
+
+  const handleImport = async (
+    kind: ImportFileKind,
+    rawData: Uint8Array,
+    diagnostics: ImportDiagnostic[],
+    fileName: string,
+  ): Promise<void> => {
+    if (diagnostics.some((d) => d.kind === "error")) return;
+    editor?.dismissNotice?.();
+    if (kind !== "svg" && kind !== "png" && kind !== "jpeg") {
+      if (kind !== "lhproj") return;
+      const unpacked = await unpackArchiveBytes(rawData);
+      if (!unpacked.ok || !unpacked.archive) {
+        if (unpacked.newerFormat) {
+          editor?.notify?.(translateNow("projectDesign.import.failed", { message: translateNow("projects.err.plikUtworzonyWNowszejWersji") }), "error");
+        } else {
+          editor?.notify?.(translateNow("projectDesign.import.failed", { message: translateNow("design.import.archiveInvalid") }), "error");
+        }
+        return;
+      }
+      if (!unpacked.archive.document || typeof unpacked.archive.document !== "object") {
+        editor?.notify?.(translateNow("projectDesign.import.failed", { message: translateNow("design.import.missingDocument") }), "error");
+        return;
+      }
+      const doc = unpacked.archive.document as Document;
+      const valid = validateStrict(doc);
+      if (!valid.ok) {
+        editor?.notify?.(translateNow("projectDesign.import.failed", { message: translateNow("design.import.invalidDocument") }), "error");
+        return;
+      }
+      if (!onImportLhproj) {
+        editor?.notify?.(translateNow("design.import.noTarget"), "error");
+        return;
+      }
+      await onImportLhproj({
+        archiveBytes: rawData,
+        title: valid.value.manifest.title,
+        assetCount: Object.keys(unpacked.archive.assets).length,
+        document: valid.value,
+      });
+      return;
+    }
+    const layers = await storedLayers(kind, rawData, fileName);
+    if (layers) placeNodes(layers);
+  };
+
+  /** Keeps a picture that passed the import checks with the project. */
+  const keepPicture = async (kind: "svg" | "png" | "jpeg", rawData: Uint8Array): Promise<{ ok: true; asset: Asset; data: Uint8Array } | { ok: false; error: string }> => {
+    let data = rawData;
+    if (kind === "svg") {
+      const sanitized = sanitizeSvg(new TextDecoder().decode(rawData));
+      const rejection = svgImportRejection(sanitized);
+      if (rejection) return { ok: false, error: `${t("import.svgRejected")} ${rejection}` };
+      data = new TextEncoder().encode(sanitized.svg);
+    }
+    const mimeType = kind === "svg" ? "image/svg+xml" : kind === "png" ? "image/png" : "image/jpeg";
+    const sha256 = await sha256Hex(data);
+    if (assetPersistence) {
+      assetEpoch.current += 1;
+      const saved = await assetPersistence.save({ bytes: data, sha256, mimeType });
+      if (!saved.ok) return { ok: false, error: assetErrorText(saved.error) };
+      const asset = panelAsset(saved.value);
+      rememberAsset(asset, saved.value.bytes);
+      return { ok: true, asset, data };
+    }
+    const known = assets.find((asset) => asset.sha256 === sha256);
+    if (known) return { ok: true, asset: known, data };
+    const size = kind === "svg" ? null : validateImage(data);
+    const asset: Asset = {
+      id: `asset-${sha256.slice(0, 8)}`,
+      sha256,
+      mime_type: mimeType,
+      byte_size: data.length,
+      width: size?.ok ? size.info?.width : undefined,
+      height: size?.ok ? size.info?.height : undefined,
+      url: dataUrlFor(kind, data),
+    };
+    rememberAsset(asset, data);
+    return { ok: true, asset, data };
+  };
+
+  /** Keeps the picture and makes its layers; null, after a message, when it was not kept. */
+  const storedLayers = async (kind: "svg" | "png" | "jpeg", rawData: Uint8Array, fileName: string): Promise<readonly Node[] | null> => {
+    const kept = await keepPicture(kind, rawData);
+    if (kept.ok) return importedLayers(kept.asset, kind, kept.data, fileName);
+    notifyAsset.current?.(kept.error, "error");
+    return null;
+  };
+
+  /** Files let go on the canvas: kept with the project and put there in one step, side by side. */
+  const dropFiles = async (files: readonly File[], at: { x: number; y: number }): Promise<void> => {
+    const layers: (readonly Node[])[] = [];
+    const faults: string[] = [];
+    const notes: string[] = [];
+    for (const file of files) {
+      const { kind, data, diagnostics } = await readImportFile(file, locale);
+      const fault = diagnostics.find((entry) => entry.kind === "error")?.message ?? (kind === "lhproj" ? t("design.drop.project") : null);
+      const made = fault === null && kind !== "lhproj" && kind !== "unknown" ? await storedLayers(kind, data, file.name) : null;
+      if (made) {
+        layers.push(made);
+        for (const entry of diagnostics) if (entry.kind === "warning") notes.push(`${file.name}: ${entry.message}`);
+      }
+      if (fault !== null) faults.push(`${file.name}: ${fault}`);
+    }
+    if (layers.length > 0) {
+      const fault = canvasActions.current?.drop(layers, at) ?? null;
+      if (fault !== null) faults.push(translateNow("design.err.placeAsset", { message: fault }));
+    }
+    // What was lost on the way is said too, after what did not come at all.
+    if (faults.length + notes.length > 0) editor?.notify?.([...faults, ...notes].join(" "), faults.length > 0 ? "error" : "info");
+  };
+
+  const handleExportLhproj = React.useCallback(async () => {
+    if (!document || !assetPersistence) return;
+    const done = await downloadProjectFile(document, assetPersistence);
+    editor?.notify?.(done.message, done.ok ? "done" : "error");
+  }, [document, assetPersistence, editor]);
+
+  const layersTrigger = React.useRef<HTMLButtonElement>(null);
+  const libraryTrigger = React.useRef<HTMLButtonElement>(null);
+  const inspectorTrigger = React.useRef<HTMLButtonElement>(null);
+  const layersTabRef = React.useRef<HTMLButtonElement>(null);
+  const libraryTabRef = React.useRef<HTMLButtonElement>(null);
+  const leftTabsId = React.useId();
+  const canvasMenu = React.useRef<OpenCanvasMenu | null>(null);
+  const [canvasReady, setCanvasReady] = React.useState(false);
+  const [pillSlot, setPillSlot] = React.useState<HTMLElement | null>(null);
+  const [pagesAsideSlot, setPagesAsideSlot] = React.useState<HTMLElement | null>(null);
+  const [pagesDrawerSlot, setPagesDrawerSlot] = React.useState<HTMLElement | null>(null);
+  React.useLayoutEffect(() => {
+    if (!pagesHost) return;
+    const target = pagesDrawerSlot ?? pagesAsideSlot;
+    if (target && pagesHost.parentElement !== target) target.appendChild(pagesHost);
+    if (target && pagesFocusRequest?.current) {
+      pagesFocusRequest.current = false;
+      pagesHost.querySelector<HTMLElement>('[aria-current="page"]')?.focus();
+    }
+  }, [pagesHost, pagesAsideSlot, pagesDrawerSlot, pagesFocusRequest]);
+  // Forma "Pusta strona" card: a non-modal callout (never role=dialog, so the canvas stays drawable
+  // and drawers keep being the only dialogs). Dismissal is view state, per page, not persisted.
+  const [emptyDismissedFor, setEmptyDismissedFor] = React.useState<string | null>(null);
+  const [emptyPreset, setEmptyPreset] = React.useState<FramePreset>("frame");
+  const emptyTitleId = React.useId();
+  const bindCommands = React.useCallback((actions: CanvasActions | null) => {
+    canvasActions.current = actions;
+    setCanvasReady(actions !== null);
+  }, []);
+  const { t, locale } = useI18n();
+  const keymap = useKeymap();
+  const shortcutOf = (id: string) => formatShortcut(resolveBinding(id, defaultShortcutFor(id), keymap));
+  const routeRef = React.useRef<HTMLDivElement>(null);
+  // The bar of this view is a part of the header, so the canvas gets the whole height below it.
+  const headerSlots = React.useContext(HeaderSlotsContext);
+  const statusSlot = React.useContext(StatusBarSlotContext);
+  const [canvasStatus, setCanvasStatus] = React.useState<string | null>(null);
+  /** UX09: toolbar tool labels show the ACTIVE binding from the registry. */
+  const toolLabel = (id: string, key: ToolKey) =>
+    labelWithBinding(t(key), resolveBinding(id, defaultShortcutFor(id), keymap));
+  const closePanel = React.useCallback(() => setActivePanel(null), []);
+  const drawerId = React.useId();
+  // UX04: panel layout is a per-device preference, never part of the document or history.
+  const layout = useLayoutPreferences();
+  const layoutIsDefault = Object.entries(DEFAULT_LAYOUT).every(([key, value]) => layout[key as keyof typeof layout] === value);
+  const [desktop, setDesktop] = React.useState(() => window.matchMedia?.(HEADER_BAR_QUERY).matches ?? true);
+  React.useEffect(() => {
+    const query = window.matchMedia?.(HEADER_BAR_QUERY);
+    if (!query) return undefined;
+    const sync = () => setDesktop(query.matches);
+    sync();
+    query.addEventListener("change", sync);
+    return () => query.removeEventListener("change", sync);
+  }, []);
+  // A phone has no room for every button of the bar: the panels, the preview and the export stay, the rest is one menu.
+  const phoneBar = useMediaQuery(PHONE_BAR_QUERY, false) && !desktop;
+  const panelNames = usePanelNames();
+  const touchPhone = useMediaQuery(TOUCH_PHONE_QUERY, false);
+  const touchTablet = useMediaQuery(TOUCH_TABLET_QUERY, false);
+  const narrowCanvas = useMediaQuery(NARROW_CANVAS_QUERY, false);
+  /** The shape drawn last stays on the shared button. */
+  const [lastShape, setLastShape] = React.useState<CanvasTool>("rect");
+  const barSlots = desktop && headerSlots.lead && headerSlots.actions ? { lead: headerSlots.lead, actions: headerSlots.actions } : null;
+  const focusMode = layout.focus && desktop;
+  const leftHidden = focusMode || layout.leftCollapsed;
+  const rightHidden = focusMode || layout.rightCollapsed;
+  const layoutActions = React.useMemo(
+    () => ({
+      toggleLeftPanel: () => {
+        const current = getLayoutSnapshotForActions();
+        updateLayout({ leftCollapsed: current.focus ? false : !current.leftCollapsed, focus: false });
+      },
+      toggleRightPanel: () => {
+        const current = getLayoutSnapshotForActions();
+        updateLayout({ rightCollapsed: current.focus ? false : !current.rightCollapsed, focus: false });
+      },
+      toggleFocus: () => updateLayout({ focus: !getLayoutSnapshotForActions().focus }),
+      resetLayout: () => {
+        resetLayout();
+      },
+    }),
+    [],
+  );
+  // Focus mode hides the header with the button that started it, and leaving it removes the exit button.
+  const wasFocused = React.useRef(focusMode);
+  React.useEffect(() => {
+    if (wasFocused.current === focusMode) return;
+    wasFocused.current = focusMode;
+    canvasActions.current?.focus();
+  }, [focusMode]);
+  React.useEffect(() => {
+    if (!focusMode) return undefined;
+    const root = window.document.documentElement;
+    root.dataset.lhFocus = "true";
+    // Esc leaves Focus only when nothing else wanted it: drafts, drawers, dialogs and drags
+    // call preventDefault/stopPropagation first or are open (modal/drawer).
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (event.isComposing || event.keyCode === 229) return;
+      if (window.document.querySelector('[role="dialog"], [aria-modal="true"]')) return;
+      const target = event.target;
+      if (
+        target instanceof HTMLElement &&
+        (target.closest("[data-inline-editor]") || target.isContentEditable ||
+          ((target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT") &&
+            !(target instanceof HTMLInputElement && target.type === "button")))
+      ) {
+        return;
+      }
+      event.preventDefault();
+      updateLayout({ focus: false });
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      delete root.dataset.lhFocus;
+    };
+  }, [focusMode]);
+  const focusLayersPanel = React.useCallback(() => {
+    const aside = window.document.querySelector<HTMLElement>('aside[data-panel="layers"]');
+    const snapshot = getLayoutSnapshotForActions();
+    const desktopNow = window.matchMedia?.(HEADER_BAR_QUERY).matches ?? true;
+    if (desktopNow && (snapshot.focus || snapshot.leftCollapsed)) {
+      updateLayout({ focus: false, leftCollapsed: false });
+      window.requestAnimationFrame(() => {
+        const next = window.document.querySelector<HTMLElement>('aside[data-panel="layers"]');
+        (next?.querySelector<HTMLElement>('[role="tree"]') ?? next)?.focus();
+      });
+      return;
+    }
+    const isVisible = aside && window.getComputedStyle(aside).display !== "none";
+    if (isVisible) {
+      const tree = aside.querySelector<HTMLElement>('[role="tree"]');
+      (tree ?? aside).focus();
+    } else {
+      setActivePanel("layers");
+    }
+  }, []);
+  const focusInspectorPanel = React.useCallback(() => {
+    const aside = window.document.querySelector<HTMLElement>('aside[data-panel="inspector"]');
+    const snapshot = getLayoutSnapshotForActions();
+    const desktopNow = window.matchMedia?.(HEADER_BAR_QUERY).matches ?? true;
+    const assistant = window.document.querySelector<HTMLElement>("#lh-ai-dock[data-side] textarea");
+    if (assistant) {
+      assistant.focus();
+      return;
+    }
+    if (desktopNow && (snapshot.focus || snapshot.rightCollapsed)) {
+      updateLayout({ focus: false, rightCollapsed: false });
+      window.requestAnimationFrame(() => {
+        const next = window.document.querySelector<HTMLElement>('aside[data-panel="inspector"]');
+        (next?.querySelector<HTMLElement>("textarea, input, button, select") ?? next)?.focus();
+      });
+      return;
+    }
+    const isVisible = aside && window.getComputedStyle(aside).display !== "none";
+    if (isVisible) {
+      const field = aside.querySelector<HTMLElement>("textarea, input, button, select");
+      (field ?? aside).focus();
+    } else {
+      setActivePanel("inspector");
+    }
+  }, []);
+  const panel = activePanel && PANELS[activePanel];
+  const page = document && pageId
+    ? document.manifest.pages.find((item) => item.id.value === pageId) ?? null
+    : null;
+  const hasPage = Boolean(document && pageId && page);
+  const canEdit = Boolean(hasPage && onCommand);
+  const artworkTheme = document ? effectiveArtworkTheme(document) : "light";
+
+  const createFirstFrame = (): void => {
+    if (!document || !pageId || !page || !onCommand) return;
+    const size = FRAME_PRESET_SIZE[emptyPreset];
+    const name =
+      emptyPreset === "mobile"
+        ? t("design.emptyCanvas.mobile")
+        : emptyPreset === "desktop"
+          ? t("design.emptyCanvas.desktop")
+          : nextFrameName(page);
+    const built = createFrameCommand({
+      document,
+      pageId,
+      name,
+      geometry: { x: 0, y: 0, width: size.width, height: size.height },
+    });
+    if (!built.ok) {
+      editor?.notify?.(built.message, "error");
+      return;
+    }
+    const result = onCommand(built.batch);
+    if (!result.ok) {
+      editor?.notify?.(result.error.message, "error");
+      return;
+    }
+    setSelection([built.nodeId]);
+    editor?.notify?.(t("design.emptyCanvas.created", { name }), "done");
+    window.requestAnimationFrame(() => canvasActions.current?.fitPage());
+  };
+
+  React.useEffect(() => {
+    if (!assetPersistence) {
+      setAssetsLoaded(true);
+      return;
+    }
+    setAssetsLoaded(false);
+    const ticket = ++assetEpoch.current;
+    let cancelled = false;
+    void assetPersistence.load().then((result) => {
+      if (cancelled || ticket !== assetEpoch.current) return;
+      setAssetsLoaded(true);
+      if (!result.ok) {
+        notifyAsset.current?.(assetErrorText(result.error));
+        return;
+      }
+      const next = result.value.assets.map((asset) => panelAsset(asset));
+      const bytes: Record<string, Uint8Array> = {};
+      for (const asset of result.value.assets) bytes[asset.sha256] = asset.bytes;
+      setAssets(next);
+      setAssetBytes(bytes);
+      if (result.value.rejected.length > 0) {
+        notifyAsset.current?.(
+          translateNow("design.asset.rejected", { count: result.value.rejected.length }),
+        );
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [assetPersistence]);
+
+  React.useEffect(() => {
+    const desktop = window.matchMedia?.(HEADER_BAR_QUERY);
+    const handleResize = (event: MediaQueryListEvent) => {
+      if (event.matches) closePanel();
+    };
+    desktop?.addEventListener("change", handleResize);
+    return () => desktop?.removeEventListener("change", handleResize);
+  }, [closePanel]);
+
+  React.useEffect(() => {
+    if (!page) return;
+    const ids = new Set(page.nodes.map((node) => node.id.value));
+    setSelection((current) => {
+      const next = current.filter((id) => ids.has(id));
+      return next.length === current.length ? current : next;
+    });
+  }, [page]);
+
+  const inspectorText = React.useMemo(() => {
+    if (!page || selection.length === 0) return t(PANELS.inspector.description);
+    if (selection.length > 1) return t("design.layersSelected", { count: selection.length });
+    const node = page.nodes.find((item) => item.id.value === selection[0]);
+    return node ? t("inspector.selected", { name: node.name, kind: layerKindText(t, node.kind) }) : t(PANELS.inspector.description);
+  }, [page, selection, t]);
+
+  const clipboard = useEditorClipboard({
+    document,
+    pageId,
+    selection,
+    setSelection,
+    onCommand,
+    canEdit,
+    notify: (message, level) => editor?.notify?.(message, level),
+    assets,
+    assetBytes,
+    assetPersistence,
+    rememberAsset,
+    canvas: canvasActions,
+  });
+
+  const surfaceActions = useSelectionSurface({
+    document: document ?? null,
+    pageId: pageId ?? null,
+    selection,
+    canEdit,
+    onCommand,
+    onPreview,
+    sceneNodes: projectedNodes,
+    onSelectionChange: setSelection,
+  });
+
+  const selectionHasGroup = React.useMemo(() => {
+    const activePage = document?.manifest.pages.find((item) => item.id.value === pageId);
+    if (!activePage) return false;
+    const selected = new Set(selection);
+    return activePage.nodes.some((node) => node.kind === "group" && selected.has(node.id.value));
+  }, [document, pageId, selection]);
+
+  const selectionIsInstance = React.useMemo(
+    () => selection.length === 1 && document?.manifest.pages.find((item) => item.id.value === pageId)?.nodes.find((node) => node.id.value === selection[0])?.kind === "instance",
+    [document, pageId, selection],
+  );
+  const createComponent = (nodeId: string) => {
+    const source = document?.manifest.pages.find((item) => item.id.value === pageId)?.nodes.find((node) => node.id.value === nodeId);
+    if (!document || !pageId || !source || !onCommand) return;
+    const built = createComponentFromNodeCommand({ document, pageId, sourceNodeId: nodeId, name: source.name });
+    const applied = built.ok ? onCommand(built.batch) : null;
+    const fault = built.ok ? (applied!.ok ? null : applied!.error.message) : built.message;
+    editor?.notify?.(fault ?? t("complib.msg.created", { name: source.name }), fault === null ? "done" : "error");
+  };
+
+  const { actions: sourceActions, dialog: sourceDialog } = useComponentSource({
+    document,
+    pageId,
+    sceneNodes: projectedNodes,
+    onCommand,
+    notify: (message, level) => editor?.notify?.(message, level),
+    show: (nodeId) => {
+      setSelection([nodeId]);
+      closePanel();
+      window.requestAnimationFrame(() => canvasActions.current?.revealSelection());
+    },
+    open: onOpenLayer,
+  });
+  const selectedSources = React.useMemo(() => (selection.length === 1 ? (sourceActions?.at(selection[0]!) ?? []) : []), [selection, sourceActions]);
+
+  // The same answer as `toggleFlag` of the canvas gives: one shown or unlocked layer is enough to hide or lock all.
+  const selectionFlags = React.useMemo(() => {
+    const nodes = document?.manifest.pages.find((item) => item.id.value === pageId)?.nodes.filter((node) => selection.includes(node.id.value)) ?? [];
+    return { hidden: nodes.length > 0 && !nodes.some((node) => node.visible), locked: nodes.length > 0 && nodes.every((node) => node.locked) };
+  }, [document, pageId, selection]);
+
+  /** Layer-tree context menu "Zaznacz na płótnie": frame the selection and hand focus to the canvas. */
+  const selectOnCanvas = React.useCallback(() => {
+    window.requestAnimationFrame(() => {
+      canvasActions.current?.fitSelection();
+      canvasActions.current?.focus();
+    });
+  }, []);
+
+  // While a new text is written, the list of layers and the inspector already show its layer as it will be; while one
+  // that is there gets other words, the inspector shows them.
+  const writing = React.useMemo(() => {
+    if (!textDraft || !document || !pageId || !page || page.nodes.some((node) => node.id.value === textDraft.nodeId) !== (textDraft.existing === true)) return null;
+    const drafted = previewDocument(document, pageId, textDraft.operations);
+    return drafted && { document: drafted, selection: [textDraft.nodeId] };
+  }, [document, page, pageId, textDraft]);
+  const listed = textDraft?.existing ? null : writing;
+  const tree = hasPage && document && pageId ? (
+    <LayerTree
+      document={listed?.document ?? document}
+      pageId={pageId}
+      selection={listed?.selection ?? selection}
+      onSelectionChange={setSelection}
+      onCommand={onCommand}
+      onPreview={onPreview}
+      sceneNodes={projectedNodes}
+      onSelectOnCanvas={selectOnCanvas}
+      clipboard={clipboard.actions}
+      onCreateComponent={createComponent}
+    />
+  ) : null;
+
+  const toolButton = (
+    id: CanvasTool,
+    commandId: string,
+    key: ToolKey,
+    Icon: typeof MousePointer2,
+  ) => {
+    const label = toolLabel(commandId, key);
+    return (
+      <Button
+        key={id}
+        variant="ghost"
+        size="compact"
+        className="lh-tool"
+        disabled={!canEdit}
+        aria-pressed={canEdit ? tool === id : undefined}
+        title={label}
+        onClick={() => setTool(id)}
+      >
+        <Icon size={16} aria-hidden="true" />
+        <span className="lh-sr-only">{label}</span>
+      </Button>
+    );
+  };
+
+  /** Forma floating tool pill: drawing tools, then undo/redo/history/palette (portalled in by EditorChrome). */
+  // With room for panels the assistant takes the place of the inspector, so it never hides the frame it works on.
+  // Below that it lies on the canvas, above the tool pill: both move with the language and the width.
+  const dockHost = React.useRef<HTMLDivElement>(null);
+  const [tokenEditorHost, setTokenEditorHost] = React.useState<HTMLElement | null>(null);
+  const dockOpen = aiOpen && Boolean(document);
+  const assistantBeside = dockOpen && desktop;
+  const assistantWidth = Math.max(layout.rightWidth, ASSISTANT_WIDTH);
+  React.useLayoutEffect(() => {
+    const host = dockHost.current;
+    const route = host?.parentElement;
+    if (!dockOpen || !host || !route || typeof ResizeObserver === "undefined") return;
+    const place = () => {
+      const canvas = (route.querySelector(".lh-canvas-stage") ?? route.querySelector(".lh-design-canvas"))?.getBoundingClientRect();
+      if (!canvas) return;
+      const outer = route.getBoundingClientRect();
+      host.toggleAttribute("data-side", desktop);
+      host.toggleAttribute("data-phone", phoneBar);
+      if (desktop) {
+        const column = route.querySelector(".lh-design-workspace")!.getBoundingClientRect();
+        host.style.setProperty("--dock-top", `${Math.round(column.top - outer.top)}px`);
+        host.style.setProperty("--dock-bottom", `${Math.round(outer.bottom - column.bottom)}px`);
+        host.style.setProperty("--dock-width", `${assistantWidth}px`);
+        return;
+      }
+      // On a phone nobody draws behind the assistant: the tools give it their place until it closes.
+      const floor = (phoneBar ? undefined : route.querySelector(".lh-tool-pill")?.getBoundingClientRect().top) ?? canvas.bottom;
+      host.style.setProperty("--dock-right", `${Math.round(outer.right - canvas.right) + 8}px`);
+      host.style.setProperty("--dock-bottom", `${Math.round(outer.bottom - floor) + 8}px`);
+      host.style.setProperty("--dock-width", `${Math.round(canvas.width) - 16}px`);
+      // Part of the canvas stays in sight, with the tools above it: the frame the assistant works on is shown there.
+      const ceiling = Math.max(canvas.top, ...[...route.querySelectorAll(".lh-canvas-topbar > *")].map((tool) => tool.getBoundingClientRect().bottom));
+      host.style.setProperty("--dock-height", `${Math.round(Math.min(Math.max(floor - ceiling - 16 - CANVAS_IN_SIGHT, 240), floor - ceiling - 16, window.innerHeight * (phoneBar ? 0.58 : 0.5)))}px`);
+    };
+    const observer = new ResizeObserver(place);
+    for (const element of [route, ...route.querySelectorAll(".lh-design-workspace, .lh-design-canvas, .lh-canvas-stage, .lh-tool-pill")]) observer.observe(element);
+    place();
+    return () => observer.disconnect();
+  }, [assistantWidth, desktop, dockOpen, pageId, phoneBar, widthView]);
+  const sheetOpen = phoneBar && activePanel !== null;
+  /** Another layer chosen in an open panel of a phone comes into sight above it. */
+  const shownAbove = sheetOpen ? selection.join() : "";
+  React.useEffect(() => {
+    if (!dockOpen && !sheetOpen) return;
+    // The canvas has its new size in the next frame, and the commands of the canvas know it one later.
+    let frame = 0;
+    const reveal = () => {
+      window.cancelAnimationFrame(frame);
+      frame = window.requestAnimationFrame(() => {
+        frame = window.requestAnimationFrame(() => (sheetOpen ? canvasActions.current?.showOverSheet() : canvasActions.current?.revealSelection()));
+      });
+    };
+    reveal();
+    // On a narrow window an answer makes the assistant taller, over the layer it is about.
+    const cover = desktop ? null : sheetOpen ? window.document.getElementById(drawerId) : dockHost.current?.firstElementChild;
+    const observer = cover && typeof ResizeObserver !== "undefined" ? new ResizeObserver(reveal) : null;
+    if (cover) observer?.observe(cover);
+    return () => {
+      observer?.disconnect();
+      window.cancelAnimationFrame(frame);
+    };
+  }, [desktop, dockOpen, sheetOpen, shownAbove, drawerId]);
+  React.useEffect(() => (sheetOpen ? () => canvasActions.current?.leaveSheet() : undefined), [sheetOpen]);
+
+  // In a short row the shapes share one button; on a phone the pen is one of them.
+  const sharedTools = DRAWING_TOOLS.slice(0, touchPhone ? 4 : 3);
+  const shownShape = sharedTools.find((item) => item.id === tool) ?? sharedTools.find((item) => item.id === lastShape) ?? sharedTools[0]!;
+  const shapeMenu = (
+    <Menu
+      label={t("design.tools.shapes")}
+      triggerLabel={shownShape.id === tool ? t("design.tools.shapesChosen", { name: labelWithBinding(t(shownShape.key), null) }) : t("design.tools.shapes")}
+      triggerClassName={`lh-button lh-button--ghost lh-button--compact lh-tool lh-tool-shapes${shownShape.id === tool ? " lh-tool--on" : ""}`}
+      triggerContent={<shownShape.Icon size={16} aria-hidden="true" />}
+      disabled={!canEdit}
+      items={sharedTools.map(({ id, key, Icon }) => ({
+        id,
+        label: labelWithBinding(t(key), null),
+        icon: <Icon size={16} aria-hidden="true" />,
+        onSelect: () => {
+          setLastShape(id);
+          setTool(id);
+        },
+      }))}
+    />
+  );
+
+  const toolPill = (
+    <div className="lh-tool-pill" role="group" aria-label={t("design.tools.aria")}>
+      {toolButton("select", "select", "command.select", MousePointer2)}
+      {toolButton("frame", "frame", "command.frame", Frame)}
+      {touchPhone || touchTablet ? shapeMenu : null}
+      {touchPhone || touchTablet
+        ? DRAWING_TOOLS.slice(sharedTools.length).map(({ id, key, Icon }) => toolButton(id, id, key, Icon))
+        : DRAWING_TOOLS.map(({ id, key, Icon }) => toolButton(id, id, key, Icon))}
+      {toolButton("text", "text", "command.text", Type)}
+      {toolButton("hand", "hand", "command.hand", Hand)}
+      <span className="lh-tool-pill-sep" aria-hidden="true" />
+      <span className="lh-tool-pill-slot" ref={setPillSlot} />
+    </div>
+  );
+
+  const showEmptyCard = canEdit && page !== null && page.nodes.length === 0 && emptyDismissedFor !== pageId;
+  const emptyCard = showEmptyCard ? (
+    <section className="lh-empty-canvas" aria-labelledby={emptyTitleId} data-testid="empty-canvas">
+      <h2 id={emptyTitleId}>{t("design.emptyCanvas.title")}</h2>
+      <p className="lh-empty-canvas-hint">{t("design.emptyCanvas.hint")}</p>
+      <div className="lh-empty-canvas-presets" role="radiogroup" aria-label={t("design.emptyCanvas.choose")}>
+        {(
+          [
+            ["frame", "design.emptyCanvas.frame", "design.emptyCanvas.frameDesc", Frame],
+            ["mobile", "design.emptyCanvas.mobile", "design.emptyCanvas.mobileDesc", Smartphone],
+            ["desktop", "design.emptyCanvas.desktop", "design.emptyCanvas.desktopDesc", Monitor],
+          ] as const
+        ).map(([id, titleKey, descKey, Icon]) => (
+          <button
+            key={id}
+            type="button"
+            role="radio"
+            aria-checked={emptyPreset === id}
+            className="lh-empty-canvas-preset"
+            onClick={() => setEmptyPreset(id)}
+          >
+            <Icon size={18} aria-hidden="true" />
+            <strong>{t(titleKey)}</strong>
+            <span>{t(descKey)}</span>
+          </button>
+        ))}
+      </div>
+      <div className="lh-empty-canvas-actions">
+        <Button variant="ghost" size="compact" onClick={() => setEmptyDismissedFor(pageId ?? null)}>
+          {t("design.emptyCanvas.dismiss")}
+        </Button>
+        <Button variant="primary" size="compact" data-autofocus onClick={createFirstFrame}>
+          {t("design.emptyCanvas.create")}
+        </Button>
+      </div>
+    </section>
+  ) : null;
+
+  const viewMenu = useViewMenu(
+    routeRef,
+    <>
+      <div className="lh-view-group" role="group" aria-label={t("layout.groupAria")}>
+        {desktop ? (
+          <>
+            <ViewSwitch
+              on={!leftHidden}
+              label={t(layout.leftCollapsed ? "layout.showLeft" : "layout.hideLeft")}
+              shortcut={shortcutOf("toggle-left-panel")}
+              onClick={layoutActions.toggleLeftPanel}
+            >
+              {t("layout.leftPanel")}
+            </ViewSwitch>
+            <ViewSwitch
+              on={!rightHidden}
+              label={t(layout.rightCollapsed ? "layout.showRight" : "layout.hideRight")}
+              shortcut={shortcutOf("toggle-right-panel")}
+              onClick={layoutActions.toggleRightPanel}
+            >
+              {t("layout.rightPanel")}
+            </ViewSwitch>
+            <ViewSwitch on={focusMode} shortcut={shortcutOf("toggle-focus")} onClick={layoutActions.toggleFocus}>
+              {t("layout.focusEnter")}
+            </ViewSwitch>
+            <ViewSwitch label={t("layout.resetAria")} disabled={layoutIsDefault} onClick={layoutActions.resetLayout}>
+              {t("layout.reset")}
+            </ViewSwitch>
+          </>
+        ) : null}
+        {canEdit && document ? (
+          <ViewSwitch
+            on={artworkTheme === "dark"}
+            onClick={() => {
+              const built = setArtworkThemeCommand({ document, theme: artworkTheme === "light" ? "dark" : "light" });
+              if (built.ok) onCommand?.(built.batch);
+            }}
+          >
+            {t("design.artwork.button")}
+          </ViewSwitch>
+        ) : null}
+      </div>
+      <details className="lh-view-hints">
+        <summary>{t("viewport.helpSummary")}</summary>
+        <p>{t("viewport.note")}</p>
+      </details>
+    </>,
+  );
+
+  const viewportPresets =
+    canEdit && document ? (
+      <>
+      {focusMode ? (
+        <Button variant="ghost" size="compact" className="lh-focus-exit" onClick={layoutActions.toggleFocus}>
+          {t("layout.focusExit")}
+        </Button>
+      ) : null}
+      {/* A panel that was put away leaves a button at its edge: the way back is in sight. */}
+      {desktop && !focusMode && layout.leftCollapsed ? (
+        <Button variant="ghost" size="compact" className="lh-focus-exit lh-panel-back" aria-label={t("layout.showLeft")} title={t("layout.showLeft")} onClick={layoutActions.toggleLeftPanel}>
+          <PanelLeftOpen size={16} aria-hidden="true" />
+        </Button>
+      ) : null}
+      {/* 1440 stands for the page as it was drawn: every frame in its own size. */}
+      {narrowCanvas ? (
+        <select
+          className="lh-width-select"
+          aria-label={t("design.viewport.aria")}
+          value={widthView === "sync" ? "all" : previewWidthState}
+          onChange={(event) => {
+            const all = event.target.value === "all";
+            setWidthView(all ? "sync" : null);
+            if (!all) setPreviewWidthState(Number(event.target.value) as typeof previewWidthState);
+          }}
+        >
+          <option value={1440}>{t("design.viewport.frames")}</option>
+          {[320, 390, 768].map((width) => <option key={width} value={width}>{`${width} px`}</option>)}
+          <option value="all">{t("widthViews.all")}</option>
+        </select>
+      ) : (
+      <div className="lh-segmented lh-viewport-presets" role="group" aria-label={t("design.viewport.aria")}>
+        {/* What the numbers are about. */}
+        <span className="lh-viewport-sign" title={t("design.viewport.aria")}><MonitorSmartphone size={15} aria-hidden="true" /></span>
+        {([1440, 320, 390, 768] as const).map((width) => (
+          <Button
+            key={width}
+            variant="ghost"
+            size="compact"
+            title={width === 1440 ? t("design.viewport.framesTitle") : t("design.viewport.widthTitle", { width })}
+            aria-pressed={previewWidthState === width}
+            onClick={() => setPreviewWidthState(width)}
+          >
+            {width === 1440 ? t("design.viewport.frames") : width}
+          </Button>
+        ))}
+        <Button
+          variant="ghost"
+          size="compact"
+          className="lh-width-all"
+          title={t("widthViews.all")}
+          aria-pressed={widthView === "sync"}
+          onClick={() => setWidthView((view) => (view === "sync" ? null : "sync"))}
+        >
+          <Columns3 size={15} aria-hidden="true" />
+          <span>{t("widthViews.all")}</span>
+        </Button>
+      </div>
+      )}
+      </>
+    ) : null;
+
+  const viewedRange = document?.manifest.breakpoints?.find((r) => r.id.value === widthRangeId) ?? null;
+  const viewedWidths =
+    widthView === "sync" ? SYNC_WIDTHS : widthView === "range" && viewedRange ? [widthForRange(viewedRange)] : null;
+  const widthTarget = {
+    widthRangeId,
+    onWidthRangeChange: chooseWidthRange,
+    rangeShown: widthView === "range",
+    onShowRange: () => setWidthView("range"),
+  };
+
+  // The windows of the project, once: its menu shows them and the command palette finds them. What is about the selected
+  // layers (names of several at once) stands in the menu of the layers.
+  const windowCommands =
+    canEdit && document
+      ? [
+          ...(onRenameProject ? [windowCommand("rename-project", t("design.renameProject"), onRenameProject)] : []),
+          windowCommand("import", t("design.import"), openImport),
+          windowCommand("assets", t("design.assets"), () => setAssetPanelOpen(true)),
+          windowCommand("batch-rename", t("design.renameText"), () => setRenameOpen(true)),
+          windowCommand("find-replace", t("design.findText"), () => setFindOpen(true)),
+          windowCommand("export-project", t("design.export"), handleExportLhproj),
+        ]
+      : [];
+  const menuItem = (id: string) => {
+    const { label, run } = windowCommands.find((command) => command.id === id)!;
+    return { id, label, icon: <CommandIcon id={id} />, shortcut: shortcutOf(id), onSelect: run };
+  };
+  // In the bar of the app the menu carries the name of the project; below it the name has a place of its own.
+  const projectName = barSlots ? document?.manifest.title.trim() : undefined;
+  const projectItems: MenuItem[] =
+    canEdit && document
+      ? [
+          ...(onRenameProject ? [menuItem("rename-project")] : []),
+          ...(saveAction ? [{ id: "save", label: t("projectDesign.save"), icon: <CommandIcon id="save" />, shortcut: shortcutOf("save"), disabled: saveAction.disabled, onSelect: saveAction.run }] : []),
+          { id: "history", label: t("design.menu.history"), icon: <CommandIcon id="history" />, shortcut: shortcutOf("history"), onSelect: () => openHistory.current?.() },
+          { ...menuItem("import"), separatorBefore: true },
+          menuItem("assets"),
+          menuItem("find-replace"),
+          ...(onNavigate ? appItems(t, onNavigate) : []),
+        ]
+      : [];
+  const barMenus = (
+    <>
+      {canEdit && document ? <ProjectNameMenu name={projectName || undefined} items={projectItems} /> : null}
+      {viewMenu.trigger}
+    </>
+  );
+  const exportButton = canEdit && document ? <ExportMenu onDeliver={onDeliver} onProjectFile={handleExportLhproj} /> : null;
+  const barActions = (
+    <>
+      {saveAction?.button}
+      {canEdit ? (
+        <Button variant="ghost" size="compact" className="lh-bar-assistant" aria-label={t("ai.dock.open")} aria-pressed={aiOpen} aria-controls={aiOpen ? "lh-ai-dock" : undefined} title={t("ai.dock.open")} onClick={toggleAiAssist}>
+          <Sparkles size={14} aria-hidden="true" />
+          <span className="lh-bar-text">{t("ai.dock.open")}</span>
+          <span className="lh-bar-short" aria-hidden="true">{t("ai.short")}</span>
+        </Button>
+      ) : null}
+      {previewButton}
+      {exportButton}
+    </>
+  );
+  const phoneActions = (
+    <>
+      {previewButton}
+      {exportButton}
+      <Menu
+        label={t("design.menu.more")}
+        triggerClassName="lh-button lh-button--ghost lh-button--compact lh-bar-more"
+        triggerContent={<Ellipsis size={18} aria-hidden="true" />}
+        items={[
+          { id: "view", label: t("design.menu.view"), icon: <Eye size={15} aria-hidden="true" />, onSelect: viewMenu.show },
+          ...(canEdit ? [{ id: "ai", label: t("ai.dock.open"), icon: <CommandIcon id="ai-assist" />, onSelect: toggleAiAssist }] : []),
+          ...(touchPhone && editor ? [{ id: "palette", label: t("design.menu.commands"), icon: <Command size={15} aria-hidden="true" />, onSelect: () => openPalette.current?.() }] : []),
+          ...projectItems.map((item, index) => (index === 0 ? { ...item, separatorBefore: true } : item)),
+        ]}
+      />
+    </>
+  );
+
+  return (
+    <LivePictureContext.Provider value={livePicture}>
+    <LiveEditContext.Provider value={liveEdit}>
+      <ColourSourceContext.Provider value={document ?? null}>
+      <ComponentSourceContext.Provider value={sourceActions}>
+    <div
+      ref={routeRef}
+      className={focusMode ? "lh-route lh-design lh-design--focus" : "lh-route lh-design"}
+      data-view-menu={viewMenu.open ? "open" : undefined}
+    >
+      <h1 className="lh-sr-only">{t("design.title")}</h1>
+      <p className="lh-sr-only">{t("design.subtitle")}</p>
+      {safeMode ? (
+        <p className="lh-projects-banner" role="status" data-testid="safe-mode-banner">
+          {t("design.safeModeBanner")}
+        </p>
+      ) : null}
+      {barSlots ? (
+        <>
+          {createPortal(<div className="lh-design-bar" role="group" aria-label={t("design.projectBar.aria")}>{barMenus}</div>, barSlots.lead)}
+          {createPortal(<div className="lh-design-bar">{barActions}</div>, barSlots.actions)}
+        </>
+      ) : (
+        <div className="lh-design-bar" role="group" aria-label={t("design.projectBar.aria")}>
+          <div ref={panelNames} className="lh-design-panel-controls">
+            {(
+              [
+                ["layers", layersTrigger, "design.controls.layers", Layers],
+                ["library", libraryTrigger, "design.controls.library", LibraryBig],
+                ["inspector", inspectorTrigger, "design.controls.inspector", SlidersHorizontal],
+              ] as const
+            ).map(([id, trigger, label, Icon]) => (
+              <Button
+                key={id}
+                ref={trigger}
+                variant="ghost"
+                size="compact"
+                aria-haspopup="dialog"
+                aria-expanded={activePanel === id}
+                aria-controls={activePanel === id ? drawerId : undefined}
+                onClick={() => setActivePanel(id)}
+              >
+                <Icon className="lh-bar-panel-icon" size={16} aria-hidden="true" />
+                <span className="lh-bar-panel-name">{t(label)}</span>
+              </Button>
+            ))}
+          </div>
+          {phoneBar ? null : barMenus}
+          <span className="lh-design-bar-spacer" />
+          {phoneBar ? phoneActions : barActions}
+        </div>
+      )}
+      {statusSlot && canvasStatus ? createPortal(<span className="lh-statusbar-hint" aria-hidden="true">{canvasStatus}</span>, statusSlot) : null}
+      <EditorChrome
+        editor={editor ?? null}
+        canEdit={canEdit}
+        selectionCount={selection.length}
+        canvasReady={canvasReady}
+        tool={tool}
+        onTool={setTool}
+        canvasActions={canvasActions}
+        onOpenCopyProject={onOpenCopyProject}
+        clipboard={clipboard.actions}
+        onFocusLayers={focusLayersPanel}
+        onFocusInspector={focusInspectorPanel}
+        surfaceActions={surfaceActions}
+        selectionHasGroup={selectionHasGroup}
+        selectionFlags={selectionFlags}
+        selectionIsInstance={selectionIsInstance}
+        componentSource={selectedSources.length === 0 ? null : selectedSources.some((item) => item.differs) ? "differs" : "same"}
+        onUpdateComponent={sourceActions ? () => sourceActions.update(selectedSources) : undefined}
+        onEditComponent={
+          sourceActions
+            ? () => {
+                const chosen = page?.nodes.find((node) => node.id.value === selection[0])?.component_ref?.value;
+                if (chosen) sourceActions.edit(chosen);
+              }
+            : undefined
+        }
+        onCreateComponent={() => (selection.length === 1 ? createComponent(selection[0]!) : undefined)}
+        pageId={pageId}
+        assetUrls={assetUrls}
+        layoutActions={layoutActions}
+        onToggleAiAssist={toggleAiAssist}
+        toolbarTarget={pillSlot}
+        canvasMenu={canvasMenu}
+        windowCommands={windowCommands}
+        openHistoryRef={openHistory}
+        openPaletteRef={openPalette}
+        shortToolbar={touchPhone && phoneBar}
+      />
+      {aiOpen && document ? (
+        <div
+          id="lh-ai-dock"
+          ref={dockHost}
+        >
+          <AiAssistDock
+            document={document}
+            selection={selection}
+            assetUrls={assetUrls}
+            canEdit={canEdit}
+            onCommand={onCommand}
+            onUndo={editor?.undo ? () => editor.undo() : undefined}
+            onClose={() => setAiOpen(false)}
+            loadBrief={assetPersistence?.loadBrief}
+            memory={assistantMemory}
+            onShowLayer={(id) => (page?.nodes.some((node) => node.id.value === id) ? () => setSelection([id]) : undefined)}
+          />
+        </div>
+      ) : null}
+      <div
+        className="lh-design-workspace"
+        data-left={leftHidden ? "hidden" : "shown"}
+        data-right={rightHidden && !assistantBeside ? "hidden" : "shown"}
+        style={
+          {
+            "--lh-left-w": `${layout.leftWidth}px`,
+            "--lh-right-w": `${assistantBeside ? assistantWidth : layout.rightWidth}px`,
+          } as React.CSSProperties
+        }
+      >
+        <aside
+          className="lh-design-panel"
+          data-panel="layers"
+          aria-label={t("design.panel.layersTitle")}
+          tabIndex={-1}
+          hidden={leftHidden}
+        >
+          {desktop && !leftHidden ? (
+            <PanelResizer
+              side="left"
+              value={layout.leftWidth}
+              min={PANEL_LIMITS.left.min}
+              max={PANEL_LIMITS.left.max}
+              label={t("layout.resizeLeft")}
+              valueText={t("layout.resizeValue", { width: layout.leftWidth })}
+              onChange={(width) => updateLayout({ leftWidth: clampPanelWidth("left", width) })}
+              onReset={() => updateLayout({ leftWidth: PANEL_LIMITS.left.default })}
+            />
+          ) : null}
+          {pagesHost ? <div className="lh-design-pages" ref={setPagesAsideSlot} /> : null}
+          <div
+            className="lh-design-panel-tabs"
+            role="tablist"
+            aria-label={t("design.panel.leftAria")}
+            onKeyDown={(event) => {
+              if (safeMode) return;
+              if (
+                event.key === "ArrowLeft" ||
+                event.key === "ArrowRight" ||
+                event.key === "Home" ||
+                event.key === "End"
+              ) {
+                event.preventDefault();
+                const next: LeftTab =
+                  event.key === "Home"
+                    ? "layers"
+                    : event.key === "End"
+                      ? "library"
+                      : leftTab === "layers"
+                        ? "library"
+                        : "layers";
+                setLeftTab(next);
+                (next === "layers" ? layersTabRef.current : libraryTabRef.current)?.focus();
+              }
+            }}
+          >
+            <button
+              ref={layersTabRef}
+              id={`${leftTabsId}-tab-layers`}
+              type="button"
+              role="tab"
+              aria-selected={leftTab === "layers" || safeMode}
+              aria-controls={leftTab === "layers" || safeMode ? `${leftTabsId}-panel-layers` : undefined}
+              tabIndex={leftTab === "layers" || safeMode ? 0 : -1}
+              className={`lh-design-panel-tab ${leftTab === "layers" || safeMode ? "lh-design-panel-tab--active" : ""}`}
+              onClick={() => setLeftTab("layers")}
+            >
+              {t("design.panel.layersTitle")}
+            </button>
+            {!safeMode ? (
+              <button
+                ref={libraryTabRef}
+                id={`${leftTabsId}-tab-library`}
+                type="button"
+                role="tab"
+                aria-selected={leftTab === "library"}
+                aria-controls={leftTab === "library" ? `${leftTabsId}-panel-library` : undefined}
+                tabIndex={leftTab === "library" ? 0 : -1}
+                className={`lh-design-panel-tab ${leftTab === "library" ? "lh-design-panel-tab--active" : ""}`}
+                onClick={() => setLeftTab("library")}
+              >
+                {t("design.panel.libraryTitle")}
+              </button>
+            ) : null}
+          </div>
+          {leftTab === "layers" || safeMode ? (
+            <div
+              className="lh-design-panel-scroll"
+              role="tabpanel"
+              id={`${leftTabsId}-panel-layers`}
+              aria-labelledby={`${leftTabsId}-tab-layers`}
+            >
+              <h2 className="lh-sr-only">{t(PANELS.layers.title)}</h2>
+              <ViewErrorBoundary
+                scope="panel"
+                label={t("design.panel.layersErrorLabel")}
+                onDownloadRecovery={onDownloadRecovery}
+                onSafeMode={handleSafeMode}
+                onExitSafeMode={handleExitSafeMode}
+              >
+                <ViewFaultProbe scope="panel" />
+                {tree ?? <p>{t(PANELS.layers.description)}</p>}
+              </ViewErrorBoundary>
+            </div>
+          ) : (
+            <div
+              className="lh-design-panel-scroll"
+              role="tabpanel"
+              id={`${leftTabsId}-panel-library`}
+              aria-labelledby={`${leftTabsId}-tab-library`}
+            >
+              <h2 className="lh-sr-only">{t(PANELS.library.title)}</h2>
+              <ViewErrorBoundary
+                scope="panel"
+                label={t("design.panel.libraryErrorLabel")}
+                onDownloadRecovery={onDownloadRecovery}
+                onSafeMode={handleSafeMode}
+                onExitSafeMode={handleExitSafeMode}
+              >
+                <ViewFaultProbe scope="panel" />
+                {hasPage && onCommand ? (
+                  <LibraryInPlace>
+                    {(ownHost) => (
+                      <LibraryPanel
+                        document={document!}
+                        pageId={pageId!}
+                        selection={selection}
+                        onCommand={onCommand}
+                        onPreview={onPreview}
+                        onSelectionChange={setSelection}
+                        onInsert={insertOnCanvas}
+                        loadRenderer={loadRenderer}
+                        assetUrls={assetUrls}
+                        editorHost={desktop && !rightHidden && !assistantBeside ? tokenEditorHost : ownHost}
+                      />
+                    )}
+                  </LibraryInPlace>
+                ) : (
+                  <p>{t(PANELS.library.description)}</p>
+                )}
+              </ViewErrorBoundary>
+            </div>
+          )}
+        </aside>
+        <section className="lh-design-canvas" aria-label={t("design.canvasAria")}>
+          {!document ? (
+            <>
+              <div className="lh-canvas-placeholder">
+                <p>{t("design.canvasEmpty")}</p>
+              </div>
+              {toolPill}
+            </>
+          ) : !pageId || !page ? (
+            <>
+              <p className="lh-canvas-alert" role="alert">
+                {t("design.canvasNeedsPage")}
+              </p>
+              {toolPill}
+            </>
+          ) : !onCommand ? (
+            <>
+              <p className="lh-canvas-alert" role="alert">
+                {t("design.canvasNotConnected")}
+              </p>
+              {toolPill}
+            </>
+          ) : (
+            <ViewErrorBoundary
+              scope="renderer"
+              label={t("design.panel.rendererLabel")}
+              onDownloadRecovery={onDownloadRecovery}
+              onSafeMode={handleSafeMode}
+                onExitSafeMode={handleExitSafeMode}
+            >
+              <ViewFaultProbe scope="renderer" />
+              <CanvasViewport
+                document={document}
+                pageId={pageId}
+                tool={tool}
+                onToolChange={setTool}
+                initialCamera={initialCamera}
+                onCameraChange={onCameraChange}
+                cameraRef={cameraRef}
+                selection={selection}
+                onSelectionChange={setSelection}
+                onCommand={onCommand}
+                onPreview={onPreview}
+                loadRenderer={loadRenderer}
+                bindCommands={bindCommands}
+                onMenu={(at) => canvasMenu.current?.(at)}
+                onSceneChange={setProjectedNodes}
+                onTextDraft={setTextDraft}
+                onDiagnosticsChange={setRendererDiagnostics}
+                panels={desktop ? `${leftHidden} ${rightHidden} ${dockOpen}` : undefined}
+                previewWidth={previewWidthState}
+                onPreviewWidthChange={setPreviewWidthState}
+                assetUrls={assetUrls}
+                assetsLoading={!assetsLoaded}
+                onReattachAsset={(nodeId, file) => replacePicture(nodeId, file, false)}
+                onDropFiles={(files, at) => void dropFiles(files, at)}
+                toolbarLead={viewportPresets}
+                toolbarEnd={
+                  desktop && !focusMode && layout.rightCollapsed && !dockOpen ? (
+                    <Button variant="ghost" size="compact" className="lh-focus-exit lh-panel-back" aria-label={t("layout.showRight")} title={t("layout.showRight")} onClick={layoutActions.toggleRightPanel}>
+                      <PanelRightOpen size={16} aria-hidden="true" />
+                    </Button>
+                  ) : null
+                }
+                onStatus={setCanvasStatus}
+                onRescueExport={onDownloadRecovery}
+                overlay={
+                  <>
+                    {phoneBar && !dockOpen ? (
+                      <SelectedLayerBar page={page} selection={selection} projectedNodes={projectedNodes} onOpen={() => setActivePanel("inspector")} />
+                    ) : null}
+                    {toolPill}
+                    {emptyCard}
+                  </>
+                }
+              />
+            </ViewErrorBoundary>
+          )}
+          {viewedWidths && hasPage ? (
+            <ViewErrorBoundary
+              scope="renderer"
+              label={t("design.panel.rendererLabel")}
+              onDownloadRecovery={onDownloadRecovery}
+              onSafeMode={handleSafeMode}
+              onExitSafeMode={handleExitSafeMode}
+            >
+              <WidthViews
+                document={document!}
+                pageId={pageId!}
+                widths={viewedWidths}
+                title={
+                  widthView === "range" && viewedRange
+                    ? t("widthViews.rangeTitle", { name: viewedRange.name })
+                    : t("widthViews.allTitle")
+                }
+                selection={selection}
+                onSelectionChange={setSelection}
+                onClose={() => setWidthView(null)}
+                loadRenderer={loadRenderer}
+                assetUrls={assetUrls}
+              />
+            </ViewErrorBoundary>
+          ) : null}
+          {viewMenu.panel}
+        </section>
+        <aside
+          className="lh-design-panel"
+          data-panel="inspector"
+          aria-label={t("design.panel.inspectorTitle")}
+          tabIndex={-1}
+          hidden={rightHidden || assistantBeside}
+        >
+          {desktop && !rightHidden ? (
+            <PanelResizer
+              side="right"
+              value={layout.rightWidth}
+              min={PANEL_LIMITS.right.min}
+              max={PANEL_LIMITS.right.max}
+              label={t("layout.resizeRight")}
+              valueText={t("layout.resizeValue", { width: layout.rightWidth })}
+              onChange={(width) => updateLayout({ rightWidth: clampPanelWidth("right", width) })}
+              onReset={() => updateLayout({ rightWidth: PANEL_LIMITS.right.default })}
+            />
+          ) : null}
+          {/* The form of a library token; while it is here, the properties of the layer wait under it (index.css). */}
+          <div className="lh-library-host" ref={setTokenEditorHost} />
+          <div className="lh-design-panel-scroll">
+          <h2>{t(PANELS.inspector.title)}</h2>
+          {hasPage && onCommand ? (
+            <ViewErrorBoundary
+              scope="inspector"
+              label={t("design.panel.inspectorErrorLabel")}
+              onDownloadRecovery={onDownloadRecovery}
+              onSafeMode={handleSafeMode}
+                onExitSafeMode={handleExitSafeMode}
+            >
+              <ViewFaultProbe scope="inspector" />
+              <InspectorPanel
+                document={writing?.document ?? document!}
+                pageId={pageId!}
+                selection={writing?.selection ?? selection}
+                onCommand={onCommand}
+                onPreview={onPreview}
+                onSelectionChange={setSelection}
+                onArrange={(action) => canvasActions.current?.arrange(action)}
+                projectedNodes={projectedNodes}
+                rendererDiagnostics={rendererDiagnostics}
+                assets={assets}
+                onReplacePicture={(nodeId, file) => replacePicture(nodeId, file, true)}
+                {...widthTarget}
+              />
+              <EditAuditPanel
+                store={editAudit}
+                document={document!}
+                pageId={pageId!}
+                onSelect={setSelection}
+                onCommand={onCommand}
+                loadRenderer={loadRenderer}
+              />
+            </ViewErrorBoundary>
+          ) : (
+            <p>{inspectorText}</p>
+          )}
+          </div>
+        </aside>
+      </div>
+      {panel && (
+        <Drawer
+          isOpen
+          sheet={phoneBar}
+          title={t(panel.title)}
+          drawerId={drawerId}
+          onClose={closePanel}
+          triggerRef={
+            activePanel === "layers"
+              ? layersTrigger
+              : activePanel === "library"
+                ? libraryTrigger
+                : inspectorTrigger
+          }
+        >
+          {activePanel === "layers" && hasPage ? (
+            <ViewErrorBoundary
+              scope="panel"
+              label={t("design.panel.layersErrorLabel")}
+              onDownloadRecovery={onDownloadRecovery}
+              onSafeMode={handleSafeMode}
+                onExitSafeMode={handleExitSafeMode}
+            >
+              <ViewFaultProbe scope="panel" />
+              {pagesHost ? <div className="lh-design-pages" ref={setPagesDrawerSlot} /> : null}
+              <LayerTree
+                document={document!}
+                pageId={pageId!}
+                selection={selection}
+                onSelectionChange={setSelection}
+                onCommand={onCommand}
+                onPreview={onPreview}
+                sceneNodes={projectedNodes}
+                onSelectOnCanvas={selectOnCanvas}
+                clipboard={clipboard.actions}
+                onCreateComponent={createComponent}
+              />
+            </ViewErrorBoundary>
+          ) : activePanel === "library" && hasPage && onCommand ? (
+            safeMode ? (
+              <p role="status">{t("design.libraryDisabledSafeMode")}</p>
+            ) : (
+              <ViewErrorBoundary
+                scope="panel"
+                label={t("design.panel.libraryErrorLabel")}
+                onDownloadRecovery={onDownloadRecovery}
+                onSafeMode={handleSafeMode}
+                onExitSafeMode={handleExitSafeMode}
+              >
+                <ViewFaultProbe scope="panel" />
+                <LibraryInPlace>
+                  {(ownHost) => (
+                    <LibraryPanel
+                      document={document!}
+                      pageId={pageId!}
+                      selection={selection}
+                      onCommand={onCommand}
+                      onPreview={onPreview}
+                      onSelectionChange={setSelection}
+                      onInsert={(...layer) => {
+                        const fault = insertOnCanvas(...layer);
+                        // The drawer lies over the place where the layer went.
+                        if (fault === null) closePanel();
+                        return fault;
+                      }}
+                      loadRenderer={loadRenderer}
+                      assetUrls={assetUrls}
+                      editorHost={ownHost}
+                    />
+                  )}
+                </LibraryInPlace>
+              </ViewErrorBoundary>
+            )
+          ) : activePanel === "inspector" && hasPage && onCommand ? (
+            <ViewErrorBoundary
+              scope="inspector"
+              label={t("design.panel.inspectorErrorLabel")}
+              onDownloadRecovery={onDownloadRecovery}
+              onSafeMode={handleSafeMode}
+                onExitSafeMode={handleExitSafeMode}
+            >
+              <ViewFaultProbe scope="inspector" />
+              <InspectorPanel
+                document={document!}
+                pageId={pageId!}
+                selection={selection}
+                onCommand={onCommand}
+                onPreview={onPreview}
+                onSelectionChange={setSelection}
+                onArrange={(action) => canvasActions.current?.arrange(action)}
+                projectedNodes={projectedNodes}
+                rendererDiagnostics={rendererDiagnostics}
+                assets={assets}
+                onReplacePicture={(nodeId, file) => replacePicture(nodeId, file, true)}
+                {...widthTarget}
+              />
+              <EditAuditPanel
+                store={editAudit}
+                document={document!}
+                pageId={pageId!}
+                onSelect={setSelection}
+                onCommand={onCommand}
+                loadRenderer={loadRenderer}
+              />
+            </ViewErrorBoundary>
+          ) : (
+            <p>{activePanel === "inspector" ? inspectorText : t(panel.description)}</p>
+          )}
+        </Drawer>
+      )}
+      {canEdit && document && pageId ? (
+        <>
+          <BatchRenameDialog
+            open={renameOpen}
+            document={document}
+            pageId={pageId}
+            selection={selection}
+            onCommand={onCommand!}
+            onPreview={onPreview}
+            onClose={() => setRenameOpen(false)}
+            onStatus={(message) => {
+              setEditNotice(message);
+              editor?.notify?.(message);
+            }}
+          />
+          <FindReplaceDialog
+            open={findOpen}
+            document={document}
+            pageId={pageId}
+            selection={selection}
+            onCommand={onCommand!}
+            onPreview={onPreview}
+            onClose={() => setFindOpen(false)}
+            onStatus={(message) => {
+              setEditNotice(message);
+              editor?.notify?.(message);
+            }}
+          />
+        </>
+      ) : null}
+      {editNotice ? <p className="lh-editor-note" role="status">{editNotice}</p> : null}
+      {clipboard.dialog}
+      {sourceDialog}
+      <ImportWizard
+        isOpen={importOpen}
+        onClose={() => setImportOpen(false)}
+        onImport={handleImport}
+      />
+      <AssetPanel
+        isOpen={assetPanelOpen}
+        onClose={() => setAssetPanelOpen(false)}
+        assets={assets}
+        usages={usages}
+        currentPageId={pageId}
+        onShowUsage={(nodeId) => {
+          setSelection([nodeId]);
+          setAssetPanelOpen(false);
+        }}
+        onPlace={(asset) => placeAsset(asset)}
+        versions={
+          assetPersistence && document && onCommand
+            ? {
+                document,
+                bytesOf: (sha256) => assetBytes[sha256],
+                save: async (draft) => {
+                  assetEpoch.current += 1;
+                  const saved = await assetPersistence.save(draft);
+                  if (!saved.ok) throw new Error(assetErrorText(saved.error));
+                  const entry = panelAsset(saved.value);
+                  rememberAsset(entry, saved.value.bytes);
+                  return entry;
+                },
+                apply: (change) => {
+                  const result = onCommand({ expected_revision: document.manifest.revision, operations: change.operations });
+                  return result.ok ? null : commandErrorText(result.error);
+                },
+              }
+            : undefined
+        }
+        onImport={() => {
+          // Both are modal drawers at the same z-level: close the browser so the wizard is
+          // on top and focus returns to the Assets button when the wizard closes.
+          setAssetPanelOpen(false);
+          openImport();
+        }}
+        onRemove={(sha256) => {
+          void (async () => {
+            if (assetPersistence) {
+              assetEpoch.current += 1;
+              const removed = await assetPersistence.remove(sha256);
+              if (!removed.ok) {
+                notifyAsset.current?.(assetErrorText(removed.error));
+                return;
+              }
+            }
+            setAssetBytes((prev) => {
+              const next = { ...prev };
+              delete next[sha256];
+              return next;
+            });
+            setAssets((prev) => prev.filter((item) => item.sha256 !== sha256));
+          })();
+        }}
+      />
+    </div>
+      </ComponentSourceContext.Provider>
+      </ColourSourceContext.Provider>
+    </LiveEditContext.Provider>
+    </LivePictureContext.Provider>
+  );
+};
+
+function assetErrorText(error: StorageError): string {
+  switch (error.code) {
+    case "VALIDATION":
+    case "SECURITY_VIOLATION":
+      return translateNow("design.asset.err.invalid");
+    case "QUOTA_EXCEEDED":
+      return translateNow("design.asset.err.quota");
+    case "TAB_CONFLICT":
+      return translateNow("design.asset.err.tabConflict");
+    case "REVISION_CONFLICT":
+      return translateNow("design.asset.err.revision");
+    case "NOT_FOUND":
+      return translateNow("design.asset.err.notFound");
+    case "TRANSACTION_ABORTED":
+      return translateNow("design.asset.err.aborted");
+    default:
+      return translateNow("design.asset.err.other");
+  }
+}
