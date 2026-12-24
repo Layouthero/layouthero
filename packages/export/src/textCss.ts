@@ -1,7 +1,7 @@
 // Text layers as CSS, following the engine's text rules (benchmarks/native/text): the glyphs take the
 // layer's paint, lines are as high as the typography token, the layer or the font's own metrics say, and break at
 // spaces, words wider than the box break anywhere, and nothing is drawn outside the box.
-import { PINNED_FONT_ID, bundledFace, drawnFace, isInter, textAlignOf, textLineHeightOf, type Node, type TypographyValue } from "@layouthero/core";
+import { PINNED_FONT_ID, bundledFace, drawnFace, isInter, textAlignOf, textLetterSpacingOf, textLineHeightOf, type Node, type TypographyValue } from "@layouthero/core";
 
 /** The families the engine ships, in its fallback order, with the line height of their own metrics. */
 const FAMILIES = [
@@ -56,7 +56,8 @@ export function textCss(node: Node, typography: TypographyValue | null, color: s
     overflowWrap: "anywhere",
     textAlign: textAlignOf(node.text) ?? "start",
   });
-  if (typography?.letter_spacing) style.letterSpacing = `${num(typography.letter_spacing)}px`;
+  const spacing = typography?.letter_spacing ?? textLetterSpacingOf(node.text);
+  if (spacing) style.letterSpacing = `${num(spacing)}px`;
   if (composition?.direction === "ltr" || composition?.direction === "rtl") style.direction = composition.direction;
   else style.unicodeBidi = "plaintext"; // the direction follows the text itself
   if (composition?.ligatures === false) style.fontVariantLigatures = "no-common-ligatures";

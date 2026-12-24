@@ -210,7 +210,7 @@ describe("prototype preview in Chromium", () => {
       await seedBrief(page, projectId, "Podgląd testowy");
       await page.reload();
 
-      // Design: select frame A, then "Podgląd prototypu" starts on exactly that frame.
+      // Design: select frame A, then "Prototype preview" starts on exactly that frame.
       const designUrl = new URL(page.url()).pathname + new URL(page.url()).search;
       await page.getByRole("treeitem", { name: /Ekran A/ }).first().click();
       await page.getByTestId("open-prototype-preview").click();
@@ -248,7 +248,7 @@ describe("prototype preview in Chromium", () => {
       expectSolid(await samplePixels(page), RED);
       expect(await page.getByTestId("play-back").isDisabled()).toBe(true);
 
-      // "Od początku" after a walk returns to the start frame of this session.
+      // "Restart" after a walk returns to the start frame of this session.
       await page.getByRole("button", { name: "Otwórz szczegóły → Szczegóły" }).click();
       await waitForFrame(page, "frame-b");
       await page.getByTestId("play-restart").click();
@@ -329,7 +329,7 @@ describe("prototype preview in Chromium", () => {
     expect(externalRequests).toBe(0);
   }, 300_000);
 
-  it("Plan opens a chooser of linked frames; 'Zakończ podgląd' returns to Plan; the frame fits at 390 and 1440 px, light and dark", async (ctx) => {
+  it("Plan opens a chooser of linked frames; 'End preview' returns to Plan; the frame fits at 390 and 1440 px, light and dark", async (ctx) => {
     if (skipReason) {
       if (process.env.CI) throw new Error(`required in CI: ${skipReason}`);
       ctx.skip();

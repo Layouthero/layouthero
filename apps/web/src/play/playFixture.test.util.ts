@@ -38,7 +38,7 @@ export function playBrief(frames: { home: string | null; detail: string | null; 
       action("act-back", "scr-detail-ready", "scr-home-ready", "Wróć do listy"),
       action("act-ghost", "scr-home-ready", "scr-ghost-ready", "Idź do usuniętego"),
       action("act-none", "scr-home-ready", "scr-none-ready", "Idź do ekranu bez ramki"),
-      action("act-dangling", "scr-home-ready", "st-nie-ma", "Przejście w próżnię"),
+      action("act-dangling", "scr-home-ready", "st-nie-ma", "Transition into nothing"),
     ],
   };
 }

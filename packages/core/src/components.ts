@@ -37,7 +37,8 @@ import {
   type TypographyValue,
 } from "./tokens";
 import { distributionError, distributionField } from "./distribution";
-import { textAlignError, textAlignOf, textLineHeightError, textLineHeightOf } from "./textParagraph";
+import { combinedOpacity, opacityError } from "./opacity";
+import { textAlignError, textAlignOf, textLetterSpacingError, textLetterSpacingOf, textLineHeightError, textLineHeightOf } from "./textParagraph";
 import { interFace, isInter } from "./textWeight";
 
 export interface VariantAxis {
@@ -204,12 +205,14 @@ const ROOT_PROPERTY_NAMES = new Set([
   "geometry",
   "typography",
   "radius",
+  "opacity",
   "text",
   "text.characters",
   "text.font_size",
   "text.font_id",
   "text.align",
   "text.line_height",
+  "text.letter_spacing",
   "token_bindings.fill",
   "token_bindings.typography",
   "token_bindings.gap",
@@ -477,17 +480,26 @@ function parseTextBodyOverride(
   };
 }
 
-/** The usable alignment and line height of a text body. */
-function paragraphOf(body: Record<string, unknown> | null | undefined): Pick<TextBody, "align" | "line_height"> {
+type ParagraphKey = "align" | "line_height" | "letter_spacing";
+const PARAGRAPH_ERRORS = {
+  "text.align": textAlignError,
+  "text.line_height": textLineHeightError,
+  "text.letter_spacing": textLetterSpacingError,
+} as const;
+
+/** The usable alignment, line height and letter spacing of a text body. */
+function paragraphOf(body: Record<string, unknown> | null | undefined): Pick<TextBody, ParagraphKey> {
   const align = textAlignOf(body);
   const lineHeight = textLineHeightOf(body);
+  const spacing = textLetterSpacingOf(body);
   return {
     ...(align !== undefined ? { align } : {}),
     ...(lineHeight !== undefined ? { line_height: lineHeight } : {}),
+    ...(spacing !== undefined ? { letter_spacing: spacing } : {}),
   };
 }
 
-function setParagraphValue(node: Node, key: "align" | "line_height", value: unknown): void {
+function setParagraphValue(node: Node, key: ParagraphKey, value: unknown): void {
   const body: TextBody = node.text ?? { characters: "", font_size: 16, font_id: PINNED_FONT_ID };
   if (value === null) delete body[key];
   else body[key] = value as never;
@@ -575,6 +587,10 @@ export function validatePropertyValue(
       const res = parseNonNegativeScalar(value, "radius");
       return res.ok ? { ok: true } : res;
     }
+    case "opacity": {
+      const issue = opacityError(value);
+      return issue ? { ok: false, error: issue } : { ok: true };
+    }
     case "text": {
       const res = parseTextBodyOverride(value);
       return res.ok ? { ok: true } : res;
@@ -595,8 +611,9 @@ export function validatePropertyValue(
         ? { ok: true }
         : { ok: false, error: "text.font_id must be a non-empty string" };
     case "text.align":
-    case "text.line_height": {
-      const issue = prop === "text.align" ? textAlignError(value) : textLineHeightError(value);
+    case "text.line_height":
+    case "text.letter_spacing": {
+      const issue = PARAGRAPH_ERRORS[prop](value);
       return issue ? { ok: false, error: issue } : { ok: true };
     }
     default:
@@ -649,6 +666,13 @@ export function applyPropertyToNode(
       node.overrides.typography = deepClone(value);
       return { ok: true };
     }
+    case "opacity": {
+      const issue = opacityError(value);
+      if (issue) return { ok: false, error: issue };
+      if (value === null) delete node.opacity;
+      else node.opacity = value as number;
+      return { ok: true };
+    }
     case "radius": {
       const res = parseNonNegativeScalar(value, "radius");
       if (!res.ok) return res;
@@ -664,14 +688,16 @@ export function applyPropertyToNode(
       const inherited = paragraphOf(node.text);
       if (given.align === null) delete inherited.align;
       if (given.line_height === null) delete inherited.line_height;
+      if (given.letter_spacing === null) delete inherited.letter_spacing;
       node.text = { ...inherited, ...res.value };
       return { ok: true };
     }
     case "text.align":
-    case "text.line_height": {
-      const issue = prop === "text.align" ? textAlignError(value) : textLineHeightError(value);
+    case "text.line_height":
+    case "text.letter_spacing": {
+      const issue = PARAGRAPH_ERRORS[prop](value);
       if (issue) return { ok: false, error: issue };
-      setParagraphValue(node, prop === "text.align" ? "align" : "line_height", value);
+      setParagraphValue(node, prop.slice("text.".length) as ParagraphKey, value);
       return { ok: true };
     }
     case "text.characters": {
@@ -2618,6 +2644,10 @@ export function buildDetachedSubtree(
       if (textLineHeightError(item.effective_typography.line_height) === null) {
         concrete.text.line_height = item.effective_typography.line_height;
       }
+      // A style that states no letter spacing leaves the layer's own.
+      if (item.effective_typography.letter_spacing !== undefined) {
+        concrete.text.letter_spacing = item.effective_typography.letter_spacing;
+      }
       const { font_family, font_weight } = item.effective_typography;
       concrete.text.font_id = isInter(font_family) ? interFace(font_weight).id : font_family;
     }
@@ -2638,6 +2668,10 @@ export function buildDetachedSubtree(
       concrete.visible = instanceNode.visible;
       concrete.locked = instanceNode.locked;
       concrete.geometry = deepClone(instanceNode.geometry);
+      // The instance fades its component: the layer that stays carries both.
+      const opacity = combinedOpacity(instanceNode, concrete);
+      if (opacity === undefined) delete concrete.opacity;
+      else concrete.opacity = opacity;
       detachedRoot = concrete;
     } else {
       const newId = idMap.get(item.template_node_id.value);

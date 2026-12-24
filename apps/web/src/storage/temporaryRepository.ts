@@ -1,3 +1,4 @@
+import { translateNow } from "../i18n/index.ts";
 import { createId, parseId, type Document, type DocumentHistorySnapshot } from "@layouthero/core";
 import { prepareProjectAsset } from "./assets.ts";
 import {
@@ -80,7 +81,7 @@ export interface TemporaryRepositoryOptions {
 function unavailable(operation: string): StorageResult<never> {
   return storageErr(
     "VALIDATION",
-    `Operacja „${operation}” nie jest dostępna w trybie tymczasowym (dane tylko w pamięci karty).`,
+    translateNow("storage.temporary.refused", { operation }),
   );
 }
 
@@ -553,7 +554,7 @@ export class TemporaryCheckpointRepository {
   async importRecovery(): Promise<StorageResult<never>> {
     return storageErr(
       "INDEXEDDB_UNAVAILABLE",
-      "Odtwarzanie kopii nie jest dostępne w trybie tymczasowym. Wyłącz tryb tymczasowy po odblokowaniu IndexedDB.",
+      translateNow("storage.temporary.noRestore"),
     );
   }
 

@@ -38,11 +38,11 @@ export const OPENAI_CHAT_MAX_RESPONSE_BYTES = 1_048_576;
 
 /** Polish, shown to the user as is. */
 export const OPENAI_TOKEN_UNSUPPORTED_MESSAGE =
-  "token wymagany — nieobsługiwane: serwer odpowiedział 401/403. Dodaj klucz API w Ustawienia → Połączenia (magazyn kluczy) albo wyłącz uwierzytelnianie lokalnego serwera.";
+  "token required — not supported: the server answered 401/403. Add an API key in Settings → Connections (key vault) or turn off authentication on the local server.";
 
 /** Polish, shown when the server rejected the key that was sent. The key itself is never included. */
 export const OPENAI_KEY_REJECTED_MESSAGE =
-  "serwer odrzucił klucz API (401/403). Sprawdź klucz zapisany w magazynie kluczy.";
+  "the server rejected the API key (401/403). Check the key saved in the key vault.";
 
 function nowMs(): number {
   return typeof performance !== "undefined" && typeof performance.now === "function"

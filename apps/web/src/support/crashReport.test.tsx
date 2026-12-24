@@ -23,7 +23,7 @@ vi.mock("./downloadText", () => ({
 }));
 
 const CLIENT = "Jan Kowalski Clinic";
-const LAYER = "Cennik dla pacjentów";
+const LAYER = "Price list for patients";
 const SECRET = "sk-test-FAKEFAKEFAKEFAKE1234";
 const PATH = "/Users/anna.example/Clients/secret-plan.lhproj";
 const MESSAGE = `Cannot paint ${LAYER} of ${CLIENT}: key ${SECRET} at ${PATH} "pasted paragraph" anna@example.com`;

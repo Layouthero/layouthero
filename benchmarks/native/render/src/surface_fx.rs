@@ -304,6 +304,11 @@ fn paint_node(
     );
 }
 
+/// [`composite`] of pixels that need no clip any more.
+pub(crate) fn composite_row(dst: &mut [u8], layer: &[u8], mode: &str) {
+    composite(dst, layer, (dst.len() / 4) as u32, mode, Clip::default());
+}
+
 /// Mix `layer` over `dst` (both straight-alpha RGBA, same size) where the clip lets it through.
 ///
 /// A separable blend mode follows the W3C compositing order: the backdrop alpha mixes the blended

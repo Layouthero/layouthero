@@ -16,12 +16,12 @@ export function validateExportAreaName(
 ): { ok: true; name: string } | { ok: false; message: string } {
   const name = raw.trim();
   if (name.length === 0) {
-    return { ok: false, message: "Nazwa obszaru eksportu nie może być pusta." };
+    return { ok: false, message: "The name of an export area cannot be empty." };
   }
   if (name.length > MAX_EXPORT_AREA_NAME_LENGTH) {
     return {
       ok: false,
-      message: `Nazwa obszaru eksportu może mieć najwyżej ${MAX_EXPORT_AREA_NAME_LENGTH} znaków.`,
+      message: `The name of an export area can have at most ${MAX_EXPORT_AREA_NAME_LENGTH} characters.`,
     };
   }
   return { ok: true, name };
@@ -31,22 +31,22 @@ export function validateExportAreaRect(
   raw: unknown,
 ): { ok: true; rect: ExportAreaRect } | { ok: false; message: string } {
   if (!raw || typeof raw !== "object") {
-    return { ok: false, message: "Prostokąt obszaru eksportu jest nieprawidłowy." };
+    return { ok: false, message: "The rectangle of the export area is not valid." };
   }
   const value = raw as Record<string, unknown>;
   const rect: ExportAreaRect = { x: 0, y: 0, width: 0, height: 0 };
   for (const field of ["x", "y", "width", "height"] as const) {
     const num = value[field];
     if (typeof num !== "number" || !Number.isFinite(num)) {
-      return { ok: false, message: `Pole ${field} obszaru eksportu musi być liczbą skończoną.` };
+      return { ok: false, message: `The field ${field} of the export area must be a finite number.` };
     }
     if (Math.abs(num) > 1_000_000_000) {
-      return { ok: false, message: `Pole ${field} obszaru eksportu przekracza limit współrzędnych.` };
+      return { ok: false, message: `The field ${field} of the export area is past the coordinate limit.` };
     }
     rect[field] = num;
   }
   if (rect.width <= 0 || rect.height <= 0) {
-    return { ok: false, message: "Szerokość i wysokość obszaru eksportu muszą być większe od zera." };
+    return { ok: false, message: "The width and height of an export area must be greater than zero." };
   }
   return { ok: true, rect };
 }
@@ -80,12 +80,13 @@ export function findPage(document: Document, pageId: string) {
   return document.manifest.pages.find((page) => page.id.value === pageId) ?? null;
 }
 
-export function nextExportAreaName(document: Document, pageId: string): string {
+/** `label` is the word the caller uses for an area, in the language of its interface. */
+export function nextExportAreaName(document: Document, pageId: string, label = "Area"): string {
   const page = findPage(document, pageId);
   const used = new Set((page?.export_areas ?? []).map((area) => area.name));
   let index = 1;
-  while (used.has(`Obszar ${index}`)) index += 1;
-  return `Obszar ${index}`;
+  while (used.has(`${label} ${index}`)) index += 1;
+  return `${label} ${index}`;
 }
 
 export function createExportAreaCommand(input: {
@@ -96,14 +97,14 @@ export function createExportAreaCommand(input: {
   id?: Id;
 }): ExportAreaCommandResult {
   const page = findPage(input.document, input.pageId);
-  if (!page) return { ok: false, message: `Strona ${input.pageId} nie należy do tego dokumentu.` };
+  if (!page) return { ok: false, message: `Page ${input.pageId} is not part of this document.` };
   const validatedName = validateExportAreaName(input.name ?? nextExportAreaName(input.document, input.pageId));
   if (!validatedName.ok) return validatedName;
   const validatedRect = validateExportAreaRect(input.rect);
   if (!validatedRect.ok) return validatedRect;
   let id = input.id ?? createId();
   if (input.id && idInUse(input.document, id)) {
-    return { ok: false, message: `ID obszaru eksportu ${id.value} już istnieje.` };
+    return { ok: false, message: `The export area ID ${id.value} already exists.` };
   }
   if (!input.id) {
     while (idInUse(input.document, id)) id = createId();
@@ -135,11 +136,11 @@ export function updateExportAreaCommand(input: {
   rect?: ExportAreaRect;
 }): ExportAreaCommandResult {
   const page = findPage(input.document, input.pageId);
-  if (!page) return { ok: false, message: `Strona ${input.pageId} nie należy do tego dokumentu.` };
+  if (!page) return { ok: false, message: `Page ${input.pageId} is not part of this document.` };
   const area = page.export_areas?.find((item) => item.id.value === input.areaId);
-  if (!area) return { ok: false, message: `Obszar eksportu ${input.areaId} nie należy do tej strony.` };
+  if (!area) return { ok: false, message: `Export area ${input.areaId} is not on this page.` };
   if (input.name === undefined && input.rect === undefined) {
-    return { ok: false, message: "Brak zmian obszaru eksportu." };
+    return { ok: false, message: "No change to the export area." };
   }
   const patch: { name?: string; rect?: ExportAreaRect } = {};
   if (input.name !== undefined) {
@@ -171,9 +172,9 @@ export function deleteExportAreaCommand(input: {
   areaId: string;
 }): ExportAreaCommandResult {
   const page = findPage(input.document, input.pageId);
-  if (!page) return { ok: false, message: `Strona ${input.pageId} nie należy do tego dokumentu.` };
+  if (!page) return { ok: false, message: `Page ${input.pageId} is not part of this document.` };
   const area = page.export_areas?.find((item) => item.id.value === input.areaId);
-  if (!area) return { ok: false, message: `Obszar eksportu ${input.areaId} nie należy do tej strony.` };
+  if (!area) return { ok: false, message: `Export area ${input.areaId} is not on this page.` };
   return {
     ok: true,
     areaId: area.id.value,
@@ -192,7 +193,7 @@ export function sanitizeExportAreaFileBase(rawName: string): string {
     .replace(/[^\p{L}\p{M}\p{N}_-]+/gu, "_")
     .replace(/_+/g, "_");
   // Cut first: the cut must not leave a dash at the end, nor half of a letter.
-  return Array.from(cleaned).slice(0, 60).join("").replace(/^[_-]+|[_-]+$/g, "") || "obszar";
+  return Array.from(cleaned).slice(0, 60).join("").replace(/^[_-]+|[_-]+$/g, "") || "area";
 }
 
 /**
@@ -236,10 +237,10 @@ export function planExportAreaTargets(input: {
   areaIds?: readonly string[];
 }): ExportAreaTargetsResult {
   if (!EXPORT_AREA_SCALES.includes(input.scale)) {
-    return { ok: false, message: "Skala eksportu obszaru musi wynosić 0,5×, 1×, 2×, 3× lub 4×." };
+    return { ok: false, message: "The scale of an area export must be 0.5×, 1×, 2×, 3× or 4×." };
   }
   const page = findPage(input.document, input.pageId);
-  if (!page) return { ok: false, message: `Strona ${input.pageId} nie należy do tego dokumentu.` };
+  if (!page) return { ok: false, message: `Page ${input.pageId} is not part of this document.` };
   const allAreas: ExportArea[] = page.export_areas ?? [];
   let areas = allAreas;
   if (input.areaIds && input.areaIds.length > 0) {
@@ -248,7 +249,7 @@ export function planExportAreaTargets(input: {
     for (const areaId of input.areaIds) {
       const area = allAreas.find((item) => item.id.value === areaId);
       if (!area) {
-        return { ok: false, message: `Nie znaleziono obszaru eksportu ${areaId} na stronie ${page.name}.` };
+        return { ok: false, message: `Export area ${areaId} was not found on page ${page.name}.` };
       }
       if (wanted.delete(areaId)) areas.push(area);
     }

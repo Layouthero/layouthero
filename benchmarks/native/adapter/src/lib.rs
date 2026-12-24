@@ -424,6 +424,7 @@ mod tests {
                 placement: None,
                 grid_span: None,
                 width_overrides: Vec::new(),
+                opacity: None,
             });
         }
 
@@ -544,6 +545,7 @@ mod tests {
                     placement: None,
                     grid_span: None,
                     width_overrides: Vec::new(),
+                    opacity: None,
                 }
             };
 
@@ -689,9 +691,9 @@ mod tests {
     #[test]
     fn c2_01_fixture_matches_independent_expected_oracle_incremental_and_overflow() {
         let fixture_raw =
-            include_str!("../../../../docs/competitive/evidence/C2-01/layout-oracle-fixture.json");
+            include_str!("../../../../docs/acceptance/evidence/C2-01/layout-oracle-fixture.json");
         let expected_raw =
-            include_str!("../../../../docs/competitive/evidence/C2-01/layout-oracle.expected.json");
+            include_str!("../../../../docs/acceptance/evidence/C2-01/layout-oracle.expected.json");
         let doc: Document = lh_core::from_json(fixture_raw).unwrap();
         lh_core::validate(&doc).unwrap();
         let expected: serde_json::Value = serde_json::from_str(expected_raw).unwrap();

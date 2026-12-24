@@ -93,6 +93,21 @@ describe("text alignment and line height in the browser", () => {
     await page.close();
   }, 120_000);
 
+  it("sets the letter spacing from the keyboard and the drawn text follows", async () => {
+    const page = await open([text("alpha", 20)]);
+    await row(page, "alpha").click();
+    const before = await ink(page);
+    const spacing = page.getByLabel("Odstęp między literami", { exact: true });
+    await spacing.fill("4");
+    await spacing.press("Enter");
+    await expect.poll(async () => (await ink(page)).right).toBeGreaterThan(before.right + 20);
+    await spacing.fill("-1");
+    await spacing.press("Enter");
+    await expect.poll(async () => (await ink(page)).right).toBeLessThan(before.right - 4);
+    await shot(page, "spacing");
+    await page.close();
+  }, 120_000);
+
   it("shows mixed values of two layers and sets both", async () => {
     const page = await open([text("alpha", 20, { align: "left" }), text("beta", 120, { align: "right", line_height: 32 })]);
     await row(page, "alpha").click();

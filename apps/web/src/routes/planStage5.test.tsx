@@ -26,7 +26,7 @@ describe("an empty plan", () => {
     const page = screen.getByTestId("plan-read");
     expect(within(page).getAllByRole("textbox")).toHaveLength(1);
     expect(within(page).getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent)).toEqual(["Zacznij od jednego wymagania", "Ekrany", "Odbiorcy", "Scenariusze", "Decyzje"]);
-    expect(page).not.toHaveTextContent("Brak wpisów");
+    expect(page).not.toHaveTextContent("No entries");
 
     // Without a title nothing is written.
     fireEvent.click(screen.getByTestId("plan-first-add"));
@@ -41,7 +41,7 @@ describe("an empty plan", () => {
     expect(screen.getByTestId("requirement-acceptance-req-1")).toHaveFocus();
   });
 
-  it("\"Podgląd\" is only the prototype: the plan itself is read or edited", async () => {
+  it("\"Preview\" is only the prototype: the plan itself is read or edited", async () => {
     await kit.render("proj-names", { storedBrief: filled() });
     expect(within(screen.getByTestId("plan-mode")).getAllByRole("button").map((button) => button.textContent)).toEqual(["Czytanie", "Edycja"]);
     const named = [...screen.getByTestId("stage-plan").querySelectorAll("a, button, h1, h2")].filter((element) => element.textContent!.includes("Podgląd"));
@@ -85,6 +85,22 @@ describe("an empty plan", () => {
     fireEvent.click(screen.getByRole("button", { name: "Dodaj scenariusz" }));
     expect(screen.getByRole("heading", { name: "Scenariusze" })).toHaveFocus();
     expect(screen.getByTestId("scenario-needs-audience")).toBeInTheDocument();
+  });
+
+  it("a press right after the plan has loaded, before React has run its effects, still leads to the field", async () => {
+    const pressed = new Promise<void>((resolve) => {
+      const seen = new MutationObserver(() => {
+        const button = screen.queryByRole("button", { name: "Dodaj odbiorcę" });
+        if (!button) return;
+        seen.disconnect();
+        button.click();
+        resolve();
+      });
+      seen.observe(window.document.body, { childList: true, subtree: true });
+    });
+    await kit.render("proj-fast");
+    await pressed;
+    await waitFor(() => expect(screen.getByTestId("audience-new-name")).toHaveFocus());
   });
 
   it("does not ask to start a plan that only a newer version can read", async () => {

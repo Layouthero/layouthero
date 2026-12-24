@@ -24,7 +24,7 @@ committed copy, whether or not the write variable is set.
 
 | Variable | Test(s) | Evidence |
 | --- | --- | --- |
-| `C3_03_WRITE` | `packages/proposal/src/c3-03.test.ts` | `docs/competitive/evidence/C3-03` |
+| `C3_03_WRITE` | `packages/proposal/src/c3-03.test.ts` | `docs/acceptance/evidence/C3-03` |
 | `C3_06_WRITE` | `apps/web/src/routes/reviewAi.test.tsx`, `packages/mcp-slice/src/c3-06.test.ts` | `C3-06` (the web test writes `ui-edit.json`, which the mcp-slice test reads) |
 | `C4_01_WRITE` | `packages/quality/src/c4-01.test.ts` | `C4-01` |
 | `C4_02_WRITE` | `apps/web/src/export/c4-02.test.ts` | `C4-02` |
@@ -33,7 +33,7 @@ committed copy, whether or not the write variable is set.
 | `C5_02_WRITE` | `scripts/c5-02/cost-sample.test.ts`, `restore-drill.test.ts` | `C5-02` |
 | `C6_WRITE` | `core/src/c6-01`, `proposal/src/exploration` (C6-02), `quality/src/c6-03`, `quality/src/c6-07`, `handoff/src/c6-04`, `permissions/src/c6-05`, `renderer/src/precision` and `precision.interaction` (C6-06) | `C6-01` … `C6-07` |
 | `C7_01_WRITE`, `C7_02_WRITE`, `C7_03_WRITE` | `packages/platform/src/c7-0{1,2,3}.test.ts` | `C7-01`, `C7-02`, `C7-03` |
-| `M1_04_WRITE`, `M1_09_WRITE`, `C1_04_WRITE` | `packages/renderer/src/parity.test.ts` | `docs/production-plan/evidence/M1-04`, `M1-09`, `docs/competitive/evidence/C1-04` |
+| `M1_04_WRITE`, `M1_09_WRITE`, `C1_04_WRITE` | `packages/renderer/src/parity.test.ts` | `docs/production-plan/evidence/M1-04`, `M1-09`, `docs/acceptance/evidence/C1-04` |
 | `M1_12_WRITE` | `apps/web/src/test/headless-render.test.ts`, `docs/production-plan/evidence/M1-12/playwright.mjs` | `M1-12` (PNGs and reports; the browser script also writes `recovery-export.json`, which the render test reads) |
 | `M7_WRITE`, `M8_WRITE`, `M9_WRITE` | `packages/platform/src/m{7,8,9}.test.ts` | `M7-01/02`, `M8-01/02`, `M9-01/02` |
 | `SE12_WRITE` | `scripts/se12/scan-release.test.ts`, `release-gate.test.ts` | `SE12` |
@@ -54,6 +54,6 @@ New tests that write evidence follow the same pattern:
 // temp dir, because timestamps, durations and fixture commit ids differ on every run.
 const evidenceDir =
   process.env.C9_99_WRITE === "1"
-    ? path.join(repo, "docs/competitive/evidence/C9-99")
+    ? path.join(repo, "docs/acceptance/evidence/C9-99")
     : path.join(os.tmpdir(), "layouthero-c9-99");
 ```

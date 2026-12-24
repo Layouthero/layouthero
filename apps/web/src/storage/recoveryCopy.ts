@@ -6,7 +6,7 @@ import {
   type Document, type DocumentHistorySnapshot,
 } from "@layouthero/core";
 import { compareConflictDocuments } from "./conflict.ts";
-import { assertNoSecretLeakage, deserializeAndValidateDocument, findNewerFormatDocument } from "./serialization.ts";
+import { assertNoSecretLeakage, deserializeAndValidateDocument, findNewerFormatDocument, missingFeatures } from "./serialization.ts";
 import type { JournalBatchInput } from "./types.ts";
 
 /**
@@ -225,7 +225,7 @@ export function clearRecoveryCopies(
       const text = storage.getItem(key);
       const record = text === null ? null : parseRecord(text, projectId);
       // A newer build's copy survives "discard": this build cannot show what it would delete.
-      if (record !== null && typeof record !== "string" && needsNewerBuild(record)) continue;
+      if (record !== null && typeof record !== "string" && newerBuildFeatures(record)) continue;
       safeRemove(storage, key);
     }
     safeRemove(storage, skipKey(projectId));
@@ -251,7 +251,7 @@ export type RecoveryInspection =
   | RecoveryOffer
   | { status: "corrupt"; reason: string }
   /** A copy written by a newer build; left in storage. */
-  | { status: "newer-format" }
+  | { status: "newer-format"; features: string[] }
   | { status: "skipped"; at: string; reason: RecoverySkipReason };
 
 export interface DurableProjectView {
@@ -294,13 +294,15 @@ function parseRecord(text: string, projectId: string): RecoveryRecord | string {
   return raw as unknown as RecoveryRecord;
 }
 
-function needsNewerBuild(record: RecoveryRecord): boolean {
+/** The features a copy needs and this build lacks; `null` when this build can judge the copy. */
+function newerBuildFeatures(record: RecoveryRecord): string[] | null {
   const declared = Array.isArray(record.requiredFeatures)
     ? record.requiredFeatures.filter((feature): feature is string => typeof feature === "string")
     : [];
-  if (listUnsupportedFeatures(declared).length > 0) return true;
-  if (record.kind !== "document") return false;
-  return findNewerFormatDocument([record.documentJson]) !== null;
+  const lacking = listUnsupportedFeatures(declared);
+  const refusal = record.kind === "document" ? findNewerFormatDocument([record.documentJson]) : null;
+  if (lacking.length === 0 && !refusal) return null;
+  return [...new Set([...lacking, ...missingFeatures(refusal?.details)])].sort();
 }
 
 function materialize(
@@ -353,7 +355,7 @@ export function inspectRecovery(
   try {
     let best: RecoveryOffer | null = null;
     let corrupt: string | null = null;
-    let newer = false;
+    let newer: string[] | null = null;
     for (const key of keysWithPrefix(storage, projectKeyPrefix(durable.projectId))) {
       const text = storage.getItem(key);
       if (text === null) continue;
@@ -364,8 +366,9 @@ export function inspectRecovery(
         continue;
       }
       // Checked before any removal: only a newer build may judge or drop this copy.
-      if (needsNewerBuild(record)) {
-        newer = true;
+      const lacking = newerBuildFeatures(record);
+      if (lacking) {
+        newer = [...new Set([...(newer ?? []), ...lacking])].sort();
         continue;
       }
       if (
@@ -412,7 +415,7 @@ export function inspectRecovery(
       };
     }
     if (best) return best;
-    if (newer) return { status: "newer-format" };
+    if (newer) return { status: "newer-format", features: newer };
     if (corrupt !== null) return { status: "corrupt", reason: corrupt };
 
     const flagText = storage.getItem(skipKey(durable.projectId));

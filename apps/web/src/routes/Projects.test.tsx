@@ -47,7 +47,7 @@ function createTestRepository(): IndexedDbCheckpointRepository {
   });
 }
 
-/** Stage 3: Duplicate / Rename / Recovery export / Delete live in the row's "Więcej" menu. */
+/** Stage 3: Duplicate / Rename / Recovery export / Delete live in the row's "More" menu. */
 function openProjectMenu(scope: HTMLElement | Document = document.body) {
   fireEvent.click(within(scope as HTMLElement).getByTestId("project-menu-button"));
 }

@@ -116,7 +116,7 @@ export function folderCounts(
 /**
  * What the grid shows. A non-empty query searches the names of ALL projects, whatever section is
  * selected (the section is a view, the search box is global). Otherwise the section decides:
- * "Ostatnie" keeps last-opened order, every other section uses the chosen sort.
+ * "Recent" keeps last-opened order, every other section uses the chosen sort.
  */
 export function visibleProjects(
   projects: readonly LibraryProject[],

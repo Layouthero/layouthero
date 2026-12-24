@@ -63,7 +63,7 @@ describe("mergeLibrary", () => {
   });
 });
 
-describe("Ostatnie", () => {
+describe("Recent", () => {
   it("sorts by last opened, newest first, and keeps at most 8", () => {
     const many = Array.from({ length: 12 }, (_, i) => summary(`p${i}`, `Projekt ${i}`, "2026-12-01T00:00:00.000Z"));
     const rows = Object.fromEntries(many.map((p, i) => [p.projectId, { lastOpenedAt: `2026-12-${String(10 + i).padStart(2, "0")}T00:00:00.000Z` }]));

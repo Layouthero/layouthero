@@ -455,7 +455,7 @@ async function run() {
     await page.goto(`${baseUrl}/projects/new`, { waitUntil: "networkidle" });
     await page.getByRole("heading", { name: "Nowy projekt", level: 1 }).waitFor();
 
-    // Capture NewProject audit (includes a real disabled "Utwórz projekt" button for contrast false-alarm evidence)
+    // Capture NewProject audit (includes a real disabled "Create project" button for contrast false-alarm evidence)
     const newProjectLight = await auditCurrentScreenInBrowser(page, "NewProject", "light");
     const newProjectDark = await auditCurrentScreenInBrowser(page, "NewProject", "dark");
     report.desktopAudits.push(newProjectLight, newProjectDark);

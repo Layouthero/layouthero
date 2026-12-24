@@ -201,8 +201,8 @@ export function nextSectionName(document: Document, pageId: string): string {
   const page = document.manifest.pages.find((item) => item.id.value === pageId);
   const used = new Set((page?.sections ?? []).map((sec) => sec.name));
   let index = 1;
-  while (used.has(`Sekcja ${index}`)) index += 1;
-  return `Sekcja ${index}`;
+  while (used.has(translateNow("sections.defaultName", { index }))) index += 1;
+  return translateNow("sections.defaultName", { index });
 }
 
 export function createSectionCommand(input: {

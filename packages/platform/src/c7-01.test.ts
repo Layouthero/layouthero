@@ -1,6 +1,6 @@
 // C7-01 evidence generator: native host SDK contract, signed update/rollback,
 // offline local edit + local MCP loop, keychain, and per-OS release gates.
-// Writes docs/competitive/evidence/C7-01/native-host-report.json from real assertions.
+// Writes docs/acceptance/evidence/C7-01/native-host-report.json from real assertions.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -44,7 +44,7 @@ const repoDir = path.resolve("../..");
 // temp dir, because timestamps, durations and fixture commit ids differ on every run.
 const evidenceDir =
   process.env.C7_01_WRITE === "1"
-    ? path.join(repoDir, "docs/competitive/evidence/C7-01")
+    ? path.join(repoDir, "docs/acceptance/evidence/C7-01")
     : path.join(os.tmpdir(), "layouthero-c7-01");
 
 function id(value: string): Id {

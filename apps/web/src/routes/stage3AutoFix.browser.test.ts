@@ -1,7 +1,7 @@
 /**
  * @vitest-environment node
  *
- * Review auto-fix (Napraw) in real headless Chromium (production build, loopback only, no network).
+ * Review auto-fix (Fix) in real headless Chromium (production build, loopback only, no network).
  * A project with two frames (solid red and solid blue) is imported through the real `.lhproj` import,
  * the brief links them through its legacy-key move into the project (as Plan does), and the preview
  * is opened from Design. The pixels of the rendered frames are read back from the page.
@@ -172,7 +172,7 @@ async function panelContrast(page: Page, testId: string): Promise<number> {
 
 describe("Review auto-fix in Chromium (X.05)", () => {
   for (const scheme of ["light", "dark"] as const) {
-    it(`finding -> Napraw -> diff -> apply -> re-audit -> undo (${scheme})`, async (ctx) => {
+    it(`finding -> Fix -> diff -> apply -> re-audit -> undo (${scheme})`, async (ctx) => {
       if (skipReason) {
         if (process.env.CI) throw new Error(`required in CI: ${skipReason}`);
         ctx.skip();
@@ -185,7 +185,7 @@ describe("Review auto-fix in Chromium (X.05)", () => {
         const projectId = await importProject(page, `Poprawki ${scheme}`);
         await page.goto(`${base}/p/${projectId}/review`);
 
-        // The audit ran; the grey caption has Napraw, the locked one does not.
+        // The audit ran; the grey caption has Fix, the locked one does not.
         await page.getByTestId("fix-open-all").waitFor();
         const grey = page.locator('[data-testid="finding"][data-rule="CONTRAST_LOW"]', { hasText: "Szary podpis" });
         const locked = page.locator('[data-testid="finding"][data-rule="CONTRAST_LOW"]', { hasText: "Zablokowany podpis" });
@@ -207,7 +207,7 @@ describe("Review auto-fix in Chromium (X.05)", () => {
         expect(await panelContrast(page, "fix-preview")).toBeGreaterThanOrEqual(4.5);
         await shot(page, `fix-diff-${scheme}`);
 
-        // Escape closes without changing anything, Napraw opens it again, then add the name fix and apply both.
+        // Escape closes without changing anything, Fix opens it again, then add the name fix and apply both.
         await page.keyboard.press("Escape");
         expect(await preview.count()).toBe(0);
         await page.getByTestId("fix-open-all").click();

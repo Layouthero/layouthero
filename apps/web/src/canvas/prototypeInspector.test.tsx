@@ -1,4 +1,4 @@
-// Prototyp inspector section and canvas overlay.
+// Prototype inspector section and canvas overlay.
 import { describe, expect, it, vi } from "vitest";
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -176,7 +176,7 @@ describe("PrototypeInspector", () => {
     expect(apply).toHaveBeenCalledTimes(1);
   });
 
-  it("offers 'Ustaw jako ekran startowy' only on a frame and toggles it", async () => {
+  it("offers 'Set as start screen' only on a frame and toggles it", async () => {
     const user = userEvent.setup();
     const { store, refresh } = setup("fa");
     await user.click(screen.getByTestId("prototype-start-toggle"));
@@ -222,7 +222,7 @@ describe("PrototypeOverlay", () => {
   };
   const boxForNode = (id: string) => boxes[id] ?? null;
 
-  it("draws only while the Prototyp section is open, with an arrow per live link and a dangling mark", () => {
+  it("draws only while the Prototype section is open, with an arrow per live link and a dangling mark", () => {
     const camera = { x: 0, y: 0, zoom: 2 };
     render(<PrototypeOverlay page={page()} camera={camera} boxForNode={boxForNode} selection={["btn"]} />);
     expect(screen.queryByTestId("prototype-overlay")).not.toBeInTheDocument();

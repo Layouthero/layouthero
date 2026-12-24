@@ -1505,7 +1505,7 @@ describe("project route history, shortcuts and conflicts", () => {
     }
   });
 
-  it("UX13: stale tab offers Zapisz jako kopię and Wczytaj najnowszą without overwriting or dropping local edits", async () => {
+  it("UX13: stale tab offers Save as copy and Load latest without overwriting or dropping local edits", async () => {
     const harness = await renderProject(undefined, null);
     try {
       const winnerStore = new DocumentStore({
@@ -1531,7 +1531,7 @@ describe("project route history, shortcuts and conflicts", () => {
       fireEvent.click(screen.getByRole("button", { name: "Zapisz" }));
       await screen.findByTestId("save-failed");
 
-      // "Wczytaj najnowszą" never discards silently: it warns first and can be cancelled.
+      // "Load latest" never discards silently: it warns first and can be cancelled.
       fireEvent.click(screen.getByRole("button", { name: "Wczytaj najnowszą" }));
       expect(screen.getByText(/odrzuci lokalne niezapisane zmiany/)).toBeInTheDocument();
       fireEvent.click(screen.getByRole("button", { name: "Zostaw moje zmiany" }));
@@ -1722,7 +1722,7 @@ describe("project route history, shortcuts and conflicts", () => {
     }
   });
 
-  it("validates page renames in the page bar and cancels with Escape or Anuluj", async () => {
+  it("validates page renames in the page bar and cancels with Escape or Cancel", async () => {
     const harness = await renderProject();
     try {
       fireEvent.click(screen.getByRole("button", { name: "Zmień nazwę" }));

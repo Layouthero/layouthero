@@ -35,7 +35,7 @@ export interface SafeFixPreview {
 }
 
 /** Why contrast cannot be decided from the model: the pixels under the text are not exactly known. */
-export type ManualReviewReason = "image_background" | "gradient_background";
+export type ManualReviewReason = "image_background" | "gradient_background" | "layer_opacity";
 
 /**
  * "Manual review required" state (M4-01.03): neither pass nor fail. The finding stays in the report

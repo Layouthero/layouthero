@@ -90,6 +90,14 @@ pub fn lift_preview_limits(items: &mut [DisplayItem]) {
                 }
             }
             DisplayItem::Clipped { item, .. } => lift_preview_limits(std::slice::from_mut(item)),
+            DisplayItem::Faded {
+                items, backdrop, ..
+            } => {
+                lift_preview_limits(items);
+                if let Some(item) = backdrop {
+                    lift_preview_limits(std::slice::from_mut(item));
+                }
+            }
             _ => {}
         }
     }
@@ -151,6 +159,16 @@ fn place(item: &mut DisplayItem, view: &View, clips: &mut Placed) {
             }
         }
         DisplayItem::Clip { rect, .. } => *rect = view.rect(rect),
+        DisplayItem::Faded {
+            items, backdrop, ..
+        } => {
+            for item in items {
+                place(item, view, clips);
+            }
+            if let Some(item) = backdrop {
+                place(item, view, clips);
+            }
+        }
         DisplayItem::Clipped { item, shapes } => {
             place(item, view, clips);
             *shapes = clips

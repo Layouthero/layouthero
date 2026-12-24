@@ -7,7 +7,7 @@ use lh_core::{Alignment, Geometry, Id, Layout, Padding, SizeMode, from_json};
 #[test]
 fn c2_01_wrap_grid_mutations_overflow_and_undo_restore_exact_oracle() {
     let fixture_raw =
-        include_str!("../../../../docs/competitive/evidence/C2-01/layout-oracle-fixture.json");
+        include_str!("../../../../docs/acceptance/evidence/C2-01/layout-oracle-fixture.json");
     let base_doc = from_json(fixture_raw).unwrap();
     let baseline_oracle = run_responsive_oracle(&base_doc).unwrap();
     let mut store = DocumentStore::new(base_doc).unwrap();

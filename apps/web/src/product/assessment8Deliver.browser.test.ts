@@ -77,19 +77,16 @@ describe("export notes", () => {
 });
 
 describe("single files", () => {
-  it("are shown and saved under the name of the project, the pair of HTML and CSS with one name", async () => {
+  it("of a project with one page are index.html and index.css: a web server opens the page by itself", async () => {
     await deliver({ acceptDownloads: true }, {}, "export", async (page) => {
       // The files are listed when the export is ready; until then the first such list is that of another part.
       await page.getByTestId("export-files").waitFor();
       await page.locator("details.lh-export-single > summary").first().click();
       const names = await page.locator(".lh-export-single").first().getByRole("button", { name: /^Pobierz .*\.(html|css)$/ }).evaluateAll((all) => all.map((it) => it.getAttribute("title")!));
-      expect(names.length).toBeGreaterThanOrEqual(2);
-      expect(names.filter((name) => /^document-/.test(name))).toEqual([]);
-      const html = names.find((name) => name.endsWith(".html"))!;
-      expect(names).toContain(html.replace(/\.html$/, ".css"));
+      expect(names.filter((name) => !name.startsWith("Document-"))).toEqual(["index.html", "index.css"]);
       const waiting = page.waitForEvent("download");
-      await page.locator(".lh-export-single").first().getByRole("button", { name: `Pobierz ${html}` }).click();
-      expect((await waiting).suggestedFilename()).toBe(html);
+      await page.locator(".lh-export-single").first().getByRole("button", { name: "Pobierz index.html" }).click();
+      expect((await waiting).suggestedFilename()).toBe("index.html");
     });
   }, 90_000);
 });

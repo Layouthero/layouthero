@@ -67,6 +67,8 @@ describe("Deliver", () => {
       const id = await importDocument(page, base(), pair());
       await page.goto(`${base()}/p/${id}/deliver`);
       await openDeliverPart(page, "export-areas");
+      // While the files are made, a line that says so stands above the images.
+      await page.getByRole("button", { name: "Odśwież pliki" }).waitFor();
       await quiet(page);
       await page.locator("main").evaluate((main) => main.scrollTo(0, 0));
       const button = await box(page.getByTestId("export-area-take"));

@@ -74,8 +74,8 @@ const authorAlice: ModerationActor = { id: "author-alice", role: "author" };
 const appealReviewer: ModerationActor = { id: "review-carol", role: "appeal_reviewer" };
 const publicView: ModerationActor = { id: "public", role: "public" };
 
-describe("GO20 — Moderacja i odwołania", () => {
-  it("Odbiór: hide from search and direct link, restore after appeal", async () => {
+describe("GO20 — Moderation and appeals", () => {
+  it("Acceptance: hide from search and direct link, restore after appeal", async () => {
     const hub = createCommunityModerationHub();
     const publication = await fixturePublication();
     hub.registerPublication({
@@ -144,7 +144,7 @@ describe("GO20 — Moderacja i odwołania", () => {
     }
   });
 
-  it("Próba negatywna: reporter identity is not exposed to the author", async () => {
+  it("Negative test: reporter identity is not exposed to the author", async () => {
     const hub = createCommunityModerationHub();
     const publication = await fixturePublication();
     hub.registerPublication({
@@ -171,7 +171,7 @@ describe("GO20 — Moderacja i odwołania", () => {
     expect(blob).not.toContain(report.value.reporterToken);
   });
 
-  it("Próba negatywna: author cannot moderate own publication", async () => {
+  it("Negative test: author cannot moderate own publication", async () => {
     const hub = createCommunityModerationHub();
     const publication = await fixturePublication();
     hub.registerPublication({

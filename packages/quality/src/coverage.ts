@@ -537,7 +537,7 @@ export function buildCoverageReport(
   return {
     schema: COVERAGE_REPORT_SCHEMA,
     generatedAt: options.generatedAt ?? new Date().toISOString(),
-    source: options.source ?? "docs/competitive/evidence/C6-01/fixtures/F01-1.brief.json..F06-1.brief.json",
+    source: options.source ?? "docs/acceptance/evidence/C6-01/fixtures/F01-1.brief.json..F06-1.brief.json",
     summary: {
       pilotCount: inputs.length,
       allFrozenIdsPreserved: tasks.every((task) => task.frozenIds.ok),

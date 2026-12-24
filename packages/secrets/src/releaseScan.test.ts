@@ -38,7 +38,7 @@ describe("SE12 release artifact secret scan", () => {
     expect(result.findings).toEqual([]);
   });
 
-  it("Próba negatywna: embedded credentials are found and block the gate", () => {
+  it("Negative test: embedded credentials are found and block the gate", () => {
     const result = scanReleaseArtifacts([
       { path: "dist/assets/app.js", content: `const apiKey = "${FAKE_KEY}";` },
       { path: "dist/config.json", content: '{"password": "hunter2-synthetic-long-value"}' },
@@ -87,7 +87,7 @@ describe("SE12 test-key rotation and revocation", () => {
     localStorage.clear();
   });
 
-  it("Odbiór: after rotation the previous test key value no longer works", async () => {
+  it("Acceptance: after rotation the previous test key value no longer works", async () => {
     const stored = await store.store({ name: "release-test-key", kind: "api_key", scope: "global", value: FAKE_KEY });
     expect(stored.ok).toBe(true);
     if (!stored.ok) return;
@@ -104,7 +104,7 @@ describe("SE12 test-key rotation and revocation", () => {
     }
   });
 
-  it("Odbiór: revoking the test key makes it unusable", async () => {
+  it("Acceptance: revoking the test key makes it unusable", async () => {
     const stored = await store.store({ name: "release-test-key", kind: "api_key", scope: "global", value: FAKE_KEY });
     expect(stored.ok).toBe(true);
     if (!stored.ok) return;

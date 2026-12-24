@@ -202,7 +202,7 @@ function ProjectCanvas({ project }: { project: LocalProject }) {
     }, 500);
   };
 
-  // "Podgląd prototypu": start from the selected frame (or the frame around the selection); without
+  // "Prototype preview": start from the selected frame (or the frame around the selection); without
   // one, the preview asks which linked frame to start from.
   const openPrototypePreview = () => {
     const frameId = frameForSelection(snapshotView(commands.getSnapshot()), page.id.value, currentSelection.current);

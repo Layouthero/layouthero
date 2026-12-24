@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cmdAudit, cmdBundle, cmdExport } from "./index";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const fixture = path.join(path.resolve(here, "../../.."), "docs/competitive/evidence/C3-05/fixture-document.json");
+const fixture = path.join(path.resolve(here, "../../.."), "docs/acceptance/evidence/C3-05/fixture-document.json");
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function capture(run: () => Promise<number>): Promise<{ code: number; out: string }> {

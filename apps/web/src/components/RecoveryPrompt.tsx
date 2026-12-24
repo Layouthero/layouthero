@@ -87,6 +87,9 @@ export function RecoveryPrompt({
         }
       >
         <p>{t(newer ? "recovery.newer.body" : corrupt ? "recovery.corrupt.body" : "recovery.skipped.body")}</p>
+        {inspection.status === "newer-format" && inspection.features.length > 0 ? (
+          <p>{t("projects.err.missingFeatures", { features: inspection.features.join(", ") })}</p>
+        ) : null}
       </StatePanel>
     </div>
   );

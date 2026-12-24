@@ -479,7 +479,7 @@ describe("brief in .lhproj archives (D21)", () => {
     const env = new MockIndexedDbEnvironment();
     const repo = createRepo(env);
     await createProject(repo, "proj-future");
-    const future = { schema: "layouthero-brief-v9", sections: [{ id: "s1", body: "z przyszłości" }] };
+    const future = { schema: "layouthero-brief-v9", sections: [{ id: "s1", body: "from the future" }] };
     const bytes = await archiveOf(repo, "proj-future", future);
 
     const imported = await repo.importProjectArchive({ bytes });

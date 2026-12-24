@@ -688,7 +688,7 @@ describe("DS15 code consistency", () => {
     const closed = compareLibraryToCode(after, null);
     expect(closed.ok).toBe(true);
     if (!closed.ok) return;
-    expect(closed.value.message).toBe("brak weryfikacji");
+    expect(closed.value.message).toBe("not verified");
     expect(closed.value.kept_previous_mapping).toBe(true);
     expect(closed.value.mapping).toEqual(stored);
     const opened = fromJson(toJson(after));

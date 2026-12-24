@@ -14,7 +14,7 @@ const { on, base } = useApp();
 type Doc = ReturnType<typeof makeDocument>;
 const OVERLAY = "Szczegóły (nakładka)";
 
-/** Two frames with long names; "Zapłać" opens an overlay as large as the screen and "Dalej" leads to a frame that is gone. */
+/** Two frames with long names; "Pay" opens an overlay as large as the screen and "Next" leads to a frame that is gone. */
 function shop(): Doc {
   const document = makeDocument();
   const page = document.manifest.pages[0]!;

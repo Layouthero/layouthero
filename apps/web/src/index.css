@@ -613,7 +613,7 @@ input[type="file"]::file-selector-button:hover { background: var(--raised); bord
   font-weight: 650;
 }
 
-/* UX03 project library: sidebar sections (Ostatnie, Ulubione, Foldery), stars and the move list. */
+/* UX03 project library: sidebar sections (Recent, Favorites, Folders), stars and the move list. */
 .lh-sidebar--project .lh-sidebar-item:first-child { gap: 9px; }
 .lh-sidebar--project .lh-sidebar-sections:empty { display: none; }
 .lh-sidebar--project .lh-sidebar-sections { margin-block: var(--space-1); padding-block: var(--space-3); border-block: 1px solid var(--line); }
@@ -3374,7 +3374,7 @@ body.dark .lh-editor-dialog { box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55); }
 .lh-settings-nav > a:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 @media (pointer: coarse) { .lh-settings-nav > a { min-height: var(--touch-target); } }
 
-/* The pages about the app stand just before "Ustawienia" and take its place at the foot of the bar. */
+/* The pages about the app stand just before "Settings" and take its place at the foot of the bar. */
 .lh-info-pages { display: grid; gap: var(--space-1); margin-top: auto; }
 
 /* The same two pages in the left bar, in line with the name of "Settings" above them; the page that is open carries the colour. */
@@ -5843,6 +5843,9 @@ summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; 
 .lh-surface-cell[data-unit]::after { flex: none; padding-inline-end: 7px; }
 .lh-surface-cell[data-unit] > .lh-inspector-input.lh-surface-number { padding-inline-end: 3px; }
 .lh-inspector-panel .lh-inspector-grid > .lh-inspector-field:only-child { grid-column: 1 / -1; }
+/* Size, line height and letter spacing of a text stand in one row. */
+.lh-inspector-panel .lh-inspector-grid--three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.lh-inspector-panel .lh-inspector-grid--three .lh-inspector-field[data-short] > .lh-inspector-input:not(textarea) { padding-inline-end: 3px; }
 
 /* The name of a group of numbers before them: gap, padding. */
 .lh-inspector-row--parts { align-items: start; }

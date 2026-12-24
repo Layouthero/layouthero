@@ -89,7 +89,7 @@ afterEach(() => {
 
 describe("SAVE-RACE — stage switch right after a change", () => {
   it("Design edit -> Review: the change is stored on the switch, not after the debounce", async () => {
-    const { projectId, pageId } = await seedProject("Wyścig");
+    const { projectId, pageId } = await seedProject("Race");
     window.history.pushState({}, "", `/p/${projectId}/design/${pageId}`);
     render(<App />);
     await renameLayer("Po zmianie");

@@ -15,13 +15,13 @@ const exists = (path: string) => fs.existsSync(resolve(REPO_ROOT, path));
 const doc = (): FirstIssueDocument => JSON.parse(fs.readFileSync(resolve(REPO_ROOT, "docs/contributing/good-first-issues.json"), "utf8"));
 
 describe("GO10 good first issue drafts", () => {
-  it("Odbiór: the committed set has three issues that pass every check against the real tree", () => {
+  it("Acceptance: the committed set has three issues that pass every check against the real tree", () => {
     const d = doc();
     expect(d.issues).toHaveLength(3);
     expect(validateFirstIssues(d, exists)).toEqual({ ok: true, problems: [] });
   });
 
-  it("Próba negatywna: an issue that needs a paid key, is missing a test or touches legal files is rejected", () => {
+  it("Negative test: an issue that needs a paid key, is missing a test or touches legal files is rejected", () => {
     const base = doc();
     const mutate = (patch: (i: FirstIssueDocument["issues"][number]) => void) => {
       const copy = JSON.parse(JSON.stringify(base)) as FirstIssueDocument;

@@ -114,7 +114,7 @@ export function evaluateSourcePublicationGate(
 /** Visible link markup for the deployed version's sources. */
 export function sourceLinkMarkup(offer: SourceOffer): string {
   const shortSha = offer.sourceCommit.slice(0, 12);
-  return `<a href="${escapeHtmlAttribute(offer.sourceTreeUrl)}" rel="noopener noreferrer" target="_blank">Kod źródłowy tej wersji (AGPL-3.0-only): ${shortSha}</a>`;
+  return `<a href="${escapeHtmlAttribute(offer.sourceTreeUrl)}" rel="noopener noreferrer" target="_blank">Source code of this version (AGPL-3.0-only): ${shortSha}</a>`;
 }
 
 export interface DeploymentHistory {

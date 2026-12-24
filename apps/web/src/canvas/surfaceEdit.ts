@@ -1,4 +1,4 @@
-// Pure helpers for the inspector "Wygląd" section (ED21–ED27, ED33).
+// Pure helpers for the inspector "Appearance" section (ED21–ED27, ED33).
 // Every edit builds a complete next `NodeSurface` and goes through
 // `setNodeSurfaceCommand`, so validation, revision checks and undo stay in core.
 

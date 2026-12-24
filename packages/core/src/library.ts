@@ -388,7 +388,7 @@ export function compareLibraryToCode(
       value: {
         verified: false,
         status: "unverified",
-        message: "brak weryfikacji",
+        message: "not verified",
         mapping: previous,
         kept_previous_mapping: true,
       },

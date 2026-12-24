@@ -26,12 +26,12 @@ afterEach(() => {
 });
 
 describe("GO09 starter materials", () => {
-  it("validates in-app links (Odbiór)", () => {
+  it("validates in-app links (acceptance)", () => {
     expect(validateStarterMaterialLinks()).toEqual([]);
     expect(STARTER_MATERIAL_DOCS.length).toBeGreaterThanOrEqual(4);
   });
 
-  it("says by name what does not work yet, only while the feature map says so (Próba negatywna)", () => {
+  it("says by name what does not work yet, only while the feature map says so (negative test)", () => {
     const guide = STARTER_MATERIAL_DOCS.find((d) => d.id === "przewodnik")!;
     expect(guide.deferredFeatures).toContain("deliver-publish-hosted");
     for (const id of STARTER_MATERIAL_DOCS.flatMap((doc) => doc.deferredFeatures)) expect(findWorkspaceAction(id)?.rollout).toBe("planned");

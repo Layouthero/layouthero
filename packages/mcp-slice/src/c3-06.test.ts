@@ -29,12 +29,12 @@ import { McpClientImpl } from "@layouthero/mcp-client";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(here, "../../..");
-const fixturePath = path.join(repo, "docs/competitive/evidence/C3-05/fixture-document.json");
+const fixturePath = path.join(repo, "docs/acceptance/evidence/C3-05/fixture-document.json");
 // Committed C3-06 evidence is regenerated only on request (C3_06_WRITE=1): a normal run writes to a
 // temp dir, because timestamps, durations and fixture commit ids differ on every run.
 // ui-edit.json is produced by apps/web reviewAi.test.tsx (same C3_06_WRITE gate) and is always read
 // from the committed copy, never from the temp dir.
-const committedEvidenceDir = path.join(repo, "docs/competitive/evidence/C3-06");
+const committedEvidenceDir = path.join(repo, "docs/acceptance/evidence/C3-06");
 const evidenceDir = process.env.C3_06_WRITE === "1" ? committedEvidenceDir : path.join(os.tmpdir(), "layouthero-c3-06");
 // Every test writes here; create it once up front so test order and a fresh machine (CI) don't matter.
 fs.mkdirSync(evidenceDir, { recursive: true });

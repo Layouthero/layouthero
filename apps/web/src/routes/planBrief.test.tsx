@@ -9,7 +9,7 @@ let kit: PlanTestKit;
 
 async function renderPlan(projectId = "proj-c601", storedBrief: unknown = createStarterBrief("Projekt")) {
   const rendered = await kit.render(projectId, { storedBrief });
-  fireEvent.click(screen.getByTestId("plan-mode-edit")); // Plan opens on Podgląd; these tests work in Edycja
+  fireEvent.click(screen.getByTestId("plan-mode-edit")); // Plan opens on Read; these tests work in Edit
   return rendered;
 }
 

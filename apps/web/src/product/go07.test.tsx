@@ -174,7 +174,7 @@ describe("GO07 workspace feature map", () => {
     }
   });
 
-  it("Próba negatywna: planned actions never report success", () => {
+  it("Negative test: planned actions never report success", () => {
     const planned = WORKSPACE_ACTION_INVENTORY.filter((entry) => entry.rollout === "planned");
     expect(planned.length).toBeGreaterThan(0);
     for (const entry of planned) {
@@ -185,7 +185,7 @@ describe("GO07 workspace feature map", () => {
     }
   });
 
-  it("Odbiór Plan: active controls change brief state", async () => {
+  it("Acceptance, Plan: active controls change brief state", async () => {
     // New projects start empty (D20); this test edits a stored, populated brief (D21: stored in the project).
     const stored = await briefKit.project("proj-go07", { storedBrief: createStarterBrief("GO07") });
     const project = makeProject(makeHarnessDocument());
@@ -198,7 +198,7 @@ describe("GO07 workspace feature map", () => {
         <Plan />
       </StageShell>,
     );
-    fireEvent.click(await screen.findByTestId("plan-mode-edit")); // Plan opens on Podgląd
+    fireEvent.click(await screen.findByTestId("plan-mode-edit")); // Plan opens on Read
     await screen.findByTestId("requirement-title-req-1");
     fireEvent.change(screen.getByTestId("requirement-title-req-1"), {
       target: { value: "GO07 tytuł" },
@@ -230,7 +230,7 @@ describe("GO07 workspace feature map", () => {
       "plan-edit-requirement": async (testId) => {
         await briefKit.project("d65-edit", { storedBrief: createStarterBrief("D65") });
         await briefKit.render("d65-edit");
-        fireEvent.click(screen.getByTestId("plan-mode-edit")); // Plan opens on Podgląd
+        fireEvent.click(screen.getByTestId("plan-mode-edit")); // Plan opens on Read
         fireEvent.change(screen.getByTestId(testId), { target: { value: "Tytuł D65" } });
         fireEvent.blur(screen.getByTestId(testId));
         await waitFor(() => expect(screen.getByTestId("brief-version")).toHaveTextContent("Wersja briefu: 2"));
@@ -241,7 +241,7 @@ describe("GO07 workspace feature map", () => {
       "plan-record-decision": async (testId) => {
         await briefKit.project("d65-decision", { storedBrief: createStarterBrief("D65") });
         await briefKit.render("d65-decision");
-        fireEvent.click(screen.getByTestId("plan-mode-edit")); // Plan opens on Podgląd
+        fireEvent.click(screen.getByTestId("plan-mode-edit")); // Plan opens on Read
         const before = (await storedBriefOf(briefKit, "d65-decision")).decisions.length;
         fireEvent.change(screen.getByTestId("decision-decision"), { target: { value: "Decyzja D65." } });
         fireEvent.change(screen.getByTestId("decision-rationale"), { target: { value: "Uzasadnienie D65." } });
@@ -255,7 +255,7 @@ describe("GO07 workspace feature map", () => {
       "plan-resolve-review": async (testId) => {
         await briefKit.project("d65-resolve", { storedBrief: createStarterBrief("D65") });
         await briefKit.render("d65-resolve");
-        fireEvent.click(screen.getByTestId("plan-mode-edit")); // Plan opens on Podgląd
+        fireEvent.click(screen.getByTestId("plan-mode-edit")); // Plan opens on Read
         fireEvent.change(screen.getByTestId("decision-decision"), { target: { value: "Decyzja D65." } });
         fireEvent.change(screen.getByTestId("decision-rationale"), { target: { value: "Uzasadnienie D65." } });
         fireEvent.click(screen.getByTestId("decision-submit"));
@@ -267,7 +267,7 @@ describe("GO07 workspace feature map", () => {
       "plan-add-flow-action": async (testId) => {
         await briefKit.project("d65-action", { storedBrief: createStarterBrief("D65") });
         await briefKit.render("d65-action");
-        fireEvent.click(screen.getByTestId("plan-mode-edit")); // Plan opens on Podgląd
+        fireEvent.click(screen.getByTestId("plan-mode-edit")); // Plan opens on Read
         const before = (await storedBriefOf(briefKit, "d65-action")).actions.length;
         fireEvent.change(screen.getByTestId("action-name"), { target: { value: "Akcja D65" } });
         fireEvent.click(screen.getByTestId(testId));
@@ -282,7 +282,7 @@ describe("GO07 workspace feature map", () => {
         broken.screens[0]!.frameId = "deleted-frame";
         await briefKit.project("d65-frame", { storedBrief: broken });
         await briefKit.render("d65-frame");
-        fireEvent.click(screen.getByTestId("plan-mode-edit")); // Plan opens on Podgląd
+        fireEvent.click(screen.getByTestId("plan-mode-edit")); // Plan opens on Read
         expect(screen.getByTestId("missing-frame-screen-1")).toBeInTheDocument();
         fireEvent.click(screen.getByTestId(testId));
         expect(screen.queryByTestId("missing-frame-screen-1")).not.toBeInTheDocument();
@@ -308,7 +308,7 @@ describe("GO07 workspace feature map", () => {
   });
 
   // Directions work with a local AI model (exploreDirections.test.tsx); without one Explore offers no control that cannot work.
-  it("Odbiór Explore: without a model no control pretends to work", () => {
+  it("Acceptance, Explore: without a model no control pretends to work", () => {
     render(
       <StageShell stage="explore" project={makeProject(makeHarnessDocument())}>
         <Explore />
@@ -320,7 +320,7 @@ describe("GO07 workspace feature map", () => {
     expect(screen.queryByTestId("explore-apply")).toBeNull();
   });
 
-  it("Odbiór Review: quality audit runs; planned cloud/MCP stay disabled", async () => {
+  it("Acceptance, Review: quality audit runs; planned cloud/MCP stay disabled", async () => {
     render(
       <StageShell stage="review" project={makeProject(makeHarnessDocument())}>
         <Review />
@@ -335,7 +335,7 @@ describe("GO07 workspace feature map", () => {
     });
   });
 
-  it("Odbiór Review connections: the planned provider says it is unavailable and offers no button", () => {
+  it("Acceptance, Review connections: the planned provider says it is unavailable and offers no button", () => {
     render(<SettingsConnections />);
     const cloud = screen.getByRole("article", { name: "Dostawca AI w chmurze" });
     expect(cloud).toHaveTextContent("Niedostępne");
@@ -345,7 +345,7 @@ describe("GO07 workspace feature map", () => {
     expect(attemptWorkspaceAction("review-cloud-provider-configure").ok).toBe(false);
   });
 
-  it("Odbiór Deliver: regenerate export shows ready status", async () => {
+  it("Acceptance, Deliver: regenerate export shows ready status", async () => {
     const document = makeHarnessDocument();
     const project = makeProject(document);
   vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:go07-test");

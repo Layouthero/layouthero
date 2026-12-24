@@ -24,7 +24,7 @@ function EditorWithSibling({ onRender }: { onRender?: () => void }) {
       <label htmlFor="draft">Szkic</label>
       <input id="draft" value={text} onChange={(event) => setText(event.target.value)} />
       <ViewErrorBoundary scope="inspector" label="Inspektor">
-        <Throwing message="inspektor padł" onRender={onRender} />
+        <Throwing message="the inspector failed" onRender={onRender} />
       </ViewErrorBoundary>
     </div>
   );
@@ -47,7 +47,7 @@ describe("RS16 view error boundaries", () => {
     const fallback = screen.getByTestId("view-error-inspector");
     expect(fallback).toHaveAttribute("role", "alert");
     expect(fallback).toHaveTextContent("Widok „Inspektor” napotkał błąd.");
-    expect(fallback).toHaveTextContent("inspektor padł");
+    expect(fallback).toHaveTextContent("the inspector failed");
     expect(fallback).toHaveTextContent("Dokument i niezapisane zmiany pozostają w edytorze");
     const input = screen.getByLabelText("Szkic") as HTMLInputElement;
     expect(input.value).toBe("unsaved draft");
@@ -65,7 +65,7 @@ describe("RS16 view error boundaries", () => {
         label="Inspektor"
         onDownloadRecovery={onDownloadRecovery}
       >
-        <Throwing message="inspektor padł" />
+        <Throwing message="the inspector failed" />
       </ViewErrorBoundary>,
     );
     fireEvent.click(screen.getByRole("button", { name: "Pobierz kopię odzyskiwania" }));
@@ -81,7 +81,7 @@ describe("RS16 view error boundaries", () => {
         label="Renderer"
         onDownloadRecovery={failing}
       >
-        <Throwing message="renderer padł" />
+        <Throwing message="the renderer failed" />
       </ViewErrorBoundary>,
     );
     const buttons = screen.getAllByRole("button", { name: "Pobierz kopię odzyskiwania" });
@@ -157,11 +157,11 @@ describe("RS16 view error boundaries", () => {
   it("shell fallback points to the projects page for recovery when no session callback exists", () => {
     render(
       <ViewErrorBoundary scope="shell" label="Powłoka aplikacji">
-        <Throwing message="powłoka padła" />
+        <Throwing message="the shell failed" />
       </ViewErrorBoundary>,
     );
     const fallback = screen.getByTestId("view-error-shell");
-    expect(fallback).toHaveTextContent("powłoka padła");
+    expect(fallback).toHaveTextContent("the shell failed");
     const link = screen.getByRole("link", { name: /Przejdź do projektów/ });
     expect(link).toHaveAttribute("href", "/projects");
   });

@@ -14,7 +14,7 @@ const repo = path.resolve(here, "../../../..");
 // writes to a temp dir so it never dirties the tree with new per-run document files.
 const evidenceDir =
   process.env.C4_02_WRITE === "1"
-    ? path.join(repo, "docs/competitive/evidence/C4-02")
+    ? path.join(repo, "docs/acceptance/evidence/C4-02")
     : path.join(os.tmpdir(), "layouthero-c4-02");
 
 describe("C4-02 semantic export on 3 original starter kits", () => {
@@ -30,8 +30,8 @@ describe("C4-02 semantic export on 3 original starter kits", () => {
       expect(html.supported).toBe(true);
       expect(react.supported).toBe(true);
       expect(html.files.map((f) => f.path).sort()).toEqual([
-        `document-${doc.manifest.document_id.value}.css`,
-        `document-${doc.manifest.document_id.value}.html`,
+        "index.css",
+        "index.html",
       ]);
       expect(react.files[0]!.path).toBe(`Document-${doc.manifest.document_id.value}.tsx`);
       const htmlFile = html.files.find((f) => f.path.endsWith(".html"))!;

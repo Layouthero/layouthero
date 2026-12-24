@@ -1,0 +1,221 @@
+{
+  "made_with": "96403091",
+  "files": [
+    {
+      "name": "text",
+      "file": "packages/core/src/__fixtures__/v4-baseline/text.lhproj",
+      "origin": "scripts/v5-f01/make-baseline.ts",
+      "stored": "text.json",
+      "pictures": [
+        "text.png"
+      ],
+      "features": [
+        "document.format.1",
+        "text.body",
+        "text.composition",
+        "text.paragraph.1",
+        "text.weight.1"
+      ]
+    },
+    {
+      "name": "tokens",
+      "file": "packages/core/src/__fixtures__/v4-baseline/tokens.lhproj",
+      "origin": "scripts/v5-f01/make-baseline.ts",
+      "stored": "tokens.json",
+      "pictures": [
+        "tokens.png"
+      ],
+      "features": [
+        "document.format.1",
+        "text.body",
+        "tokens.modes"
+      ]
+    },
+    {
+      "name": "components",
+      "file": "packages/core/src/__fixtures__/v4-baseline/components.lhproj",
+      "origin": "scripts/v5-f01/make-baseline.ts",
+      "stored": "components.json",
+      "pictures": [
+        "components.png"
+      ],
+      "features": [
+        "components.properties",
+        "components.slots",
+        "components.variants",
+        "document.format.1",
+        "text.body"
+      ]
+    },
+    {
+      "name": "surfaces",
+      "file": "packages/core/src/__fixtures__/v4-baseline/surfaces.lhproj",
+      "origin": "scripts/v5-f01/make-baseline.ts",
+      "stored": "surfaces.json",
+      "pictures": [
+        "surfaces.png"
+      ],
+      "features": [
+        "document.format.1",
+        "paint.angular",
+        "paint.blend",
+        "paint.blur",
+        "paint.boolean",
+        "paint.corners",
+        "paint.curves",
+        "paint.fills",
+        "paint.gradients",
+        "paint.image-adjust",
+        "paint.masks",
+        "paint.network",
+        "paint.shadows",
+        "paint.strokes"
+      ]
+    },
+    {
+      "name": "images",
+      "file": "packages/core/src/__fixtures__/v4-baseline/images.lhproj",
+      "origin": "scripts/v5-f01/make-baseline.ts",
+      "stored": "images.json",
+      "pictures": [
+        "images.png"
+      ],
+      "features": [
+        "document.format.1",
+        "paint.fills",
+        "paint.image-scale"
+      ]
+    },
+    {
+      "name": "layout",
+      "file": "packages/core/src/__fixtures__/v4-baseline/layout.lhproj",
+      "origin": "scripts/v5-f01/make-baseline.ts",
+      "stored": "layout.json",
+      "pictures": [
+        "layout.png"
+      ],
+      "features": [
+        "document.format.1",
+        "layout.distribute.1",
+        "layout.grid-span.1",
+        "layout.out-of-flow.1",
+        "layout.width-overrides.1"
+      ]
+    },
+    {
+      "name": "prototype",
+      "file": "packages/core/src/__fixtures__/v4-baseline/prototype.lhproj",
+      "origin": "scripts/v5-f01/make-baseline.ts",
+      "stored": "prototype.json",
+      "pictures": [
+        "prototype-1.png",
+        "prototype-2.png",
+        "prototype-3.png"
+      ],
+      "features": [
+        "components.properties",
+        "components.variants",
+        "document.format.1",
+        "prototype.1",
+        "prototype.2",
+        "prototype.3",
+        "text.body"
+      ]
+    },
+    {
+      "name": "brief",
+      "file": "packages/core/src/__fixtures__/v4-baseline/brief.lhproj",
+      "origin": "scripts/v5-f01/make-baseline.ts",
+      "stored": "brief.json",
+      "pictures": [
+        "brief.png"
+      ],
+      "features": [
+        "document.format.1",
+        "document.quality-reviews",
+        "text.body"
+      ]
+    },
+    {
+      "name": "reused-design-check",
+      "file": "examples/design-check/design.json",
+      "origin": "the design check example",
+      "stored": "reused-design-check.json",
+      "pictures": [
+        "reused-design-check-1.png",
+        "reused-design-check-2.png",
+        "reused-design-check-3.png"
+      ],
+      "features": [
+        "document.format.1",
+        "text.body"
+      ]
+    },
+    {
+      "name": "reused-archive-v0",
+      "file": "packages/core/src/__fixtures__/archive-v0-doc-v0.lhproj",
+      "origin": "core fixture, archive 0 and document 0",
+      "stored": "reused-archive-v0.json",
+      "pictures": [
+        "reused-archive-v0.png"
+      ],
+      "features": [
+        "document.format.1"
+      ]
+    },
+    {
+      "name": "reused-archive-v1",
+      "file": "packages/core/src/__fixtures__/archive-v1-doc-v1.lhproj",
+      "origin": "core fixture, archive 1",
+      "stored": "reused-archive-v1.json",
+      "pictures": [
+        "reused-archive-v1.png"
+      ],
+      "features": [
+        "document.format.1"
+      ]
+    },
+    {
+      "name": "reused-pf21-mobile",
+      "file": "docs/production-plan/evidence/PF21/archives/pf21-kit-mobile.lhproj",
+      "origin": "PF21 starter kit, written before archives listed required_features",
+      "stored": "reused-pf21-mobile.json",
+      "pictures": [
+        "reused-pf21-mobile.png"
+      ],
+      "features": [
+        "components.variants",
+        "document.format.1",
+        "text.body",
+        "text.paragraph.1",
+        "tokens.modes"
+      ]
+    },
+    {
+      "name": "reused-p1-b-01",
+      "file": "docs/production-plan/evidence/P1-B-01/after/scene.lhproj",
+      "origin": "P1-B-01 scene with rounded corners",
+      "stored": "reused-p1-b-01.json",
+      "pictures": [
+        "reused-p1-b-01-1.png",
+        "reused-p1-b-01-2.png",
+        "reused-p1-b-01-3.png"
+      ],
+      "features": [
+        "document.format.1",
+        "paint.corners",
+        "text.body"
+      ]
+    },
+    {
+      "name": "reused-d21-brief",
+      "file": "docs/production-plan/evidence/D21-BRIEF/browser/exported.lhproj",
+      "origin": "D21 export with a brief",
+      "stored": "reused-d21-brief.json",
+      "pictures": [],
+      "features": [
+        "document.format.1"
+      ]
+    }
+  ]
+}

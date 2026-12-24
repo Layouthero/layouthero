@@ -57,7 +57,7 @@ function fixture(overrides: Partial<K14Record> = {}): K14Record {
 }
 
 describe("GO12 K14 partner pilot", () => {
-  it("Odbiór: returns and concrete paid use are counted separately; declarations are not paid use", () => {
+  it("Acceptance: returns and concrete paid use are counted separately; declarations are not paid use", () => {
     const report = evaluateK14(fixture());
     expect(report.counts.returning_partners).toBe(3);
     expect(report.counts.concrete_paid_use_partners).toBe(3);
@@ -73,7 +73,7 @@ describe("GO12 K14 partner pilot", () => {
     expect(K14_CONTRACT.min_returning_partners).toBe(3);
   });
 
-  it("Próba negatywna: a declaration without a named workflow/partner confirmation is not a paid use case", () => {
+  it("Negative test: a declaration without a named workflow/partner confirmation is not a paid use case", () => {
     const record = fixture({
       paid_use_cases: [
         { partner_id: "FIXTURE-P1", workflow: "", payer_role: "r", replaces: "x", partner_confirmation_ref: "c" },
@@ -84,7 +84,7 @@ describe("GO12 K14 partner pilot", () => {
     expect(report.counts.concrete_paid_use_partners).toBe(0);
   });
 
-  it("Próba negatywna: revenue extrapolation fields and projection-like pricing text are refused", () => {
+  it("Negative test: revenue extrapolation fields and projection-like pricing text are refused", () => {
     const withRevenue = evaluateK14({ ...fixture(), revenue_projection: 1 });
     expect(withRevenue.refusals.some((r) => r.startsWith("REVENUE_EXTRAPOLATION_REJECTED"))).toBe(true);
     const withArr = evaluateK14({ ...fixture(), arr: 1 });
@@ -161,7 +161,7 @@ describe("GO12 K14 partner pilot", () => {
 
   it("writes evidence artifacts (GO12_WRITE=1)", () => {
     const protocol = renderPilotProtocol();
-    expect(protocol).toContain("Brak prawdziwych partnerów");
+    expect(protocol).toContain("There are no real partners");
     if (process.env.GO12_WRITE === "1") {
       const dir = resolve(process.cwd(), "../../docs/production-plan/evidence/GO12");
       mkdirSync(dir, { recursive: true });

@@ -10,7 +10,7 @@ import {
 } from "./dataFlows";
 
 describe("SE06 data-flow register", () => {
-  it("Odbiór: every category has recipient, verifiable basis and deletion path", () => {
+  it("Acceptance: every category has recipient, verifiable basis and deletion path", () => {
     const gate = createDataFlowGate();
     const report = gate.reviewReport();
     const categories = report.map((row) => row.category).sort();
@@ -38,7 +38,7 @@ describe("SE06 data-flow register", () => {
     }
   });
 
-  it("Odbiór: local flows stay local; provider requests and diagnostics are opt-in", () => {
+  it("Acceptance: local flows stay local; provider requests and diagnostics are opt-in", () => {
     const gate = createDataFlowGate();
     expect(gate.canShare("local-project")).toBe(true);
     expect(gate.canShare("provider-request")).toBe(false);
@@ -50,7 +50,7 @@ describe("SE06 data-flow register", () => {
     expect(provider.recipient).toContain("User-configured");
   });
 
-  it("Próba negatywna: unknown flow is disabled before sharing", () => {
+  it("Negative test: unknown flow is disabled before sharing", () => {
     const gate = createDataFlowGate();
     expect(gate.canShare("unknown-exfiltration")).toBe(false);
     const decision = gate.share("unknown-exfiltration");
@@ -59,7 +59,7 @@ describe("SE06 data-flow register", () => {
     expect(gate.setEnabled("unknown-exfiltration", true).ok).toBe(false);
   });
 
-  it("Próba negatywna: disabling a flow blocks sharing; re-enabling restores it", () => {
+  it("Negative test: disabling a flow blocks sharing; re-enabling restores it", () => {
     const gate = createDataFlowGate();
     expect(gate.share("local-project").allowed).toBe(true);
     expect(gate.setEnabled("local-project", false).ok).toBe(true);
@@ -69,7 +69,7 @@ describe("SE06 data-flow register", () => {
     expect(gate.share("local-project").allowed).toBe(true);
   });
 
-  it("Próba negatywna: incomplete record (no deletion path) cannot be registered", () => {
+  it("Negative test: incomplete record (no deletion path) cannot be registered", () => {
     const gate = createDataFlowGate();
     const incomplete: DataFlowRecord = {
       id: "new-flow",

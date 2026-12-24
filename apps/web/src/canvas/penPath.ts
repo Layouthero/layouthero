@@ -140,7 +140,7 @@ export function isClosedRun(curves: readonly CubicCurve[]): boolean {
   return curves.length >= 2 && isSingleRun(curves) && same(curves[curves.length - 1]!.p1, curves[0]!.p0);
 }
 
-/** A single run with two free ends (not closed): "Połącz końce" can join them. */
+/** A single run with two free ends (not closed): "Join ends" can join them. */
 export function canJoinEnds(curves: readonly CubicCurve[]): boolean {
   return isSingleRun(curves) && !same(curves[curves.length - 1]!.p1, curves[0]!.p0);
 }

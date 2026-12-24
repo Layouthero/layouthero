@@ -197,7 +197,7 @@ export async function rasterizeFrame(input: {
       ...input.document.manifest,
       pages: input.document.manifest.pages.map((entry) =>
         entry.id.value === found.pageId
-          ? { ...entry, export_areas: [{ id: parseId(PLAY_AREA_ID), name: found.name || "Ramka", rect }] }
+          ? { ...entry, export_areas: [{ id: parseId(PLAY_AREA_ID), name: found.name || "Frame", rect }] }
           : entry,
       ),
     },

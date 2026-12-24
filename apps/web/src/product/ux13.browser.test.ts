@@ -4,8 +4,8 @@
  * UX13 browser check (real headless Chromium, production build, real IndexedDB, loopback only):
  * edit A→B, save (Ctrl+S), reload, undo/redo from the durable history, two named versions,
  * compare, restore (new revision, nothing rewritten), stale second tab (no silent overwrite,
- * "Zapisz jako kopię" / "Wczytaj najnowszą") and an injected QuotaExceededError on save
- * (work retained, visible error, "Ponów zapis" succeeds once quota frees).
+ * "Save as copy" / "Load latest") and an injected QuotaExceededError on save
+ * (work retained, visible error, "Retry save" succeeds once quota frees).
  * Skips with a reason when WASM/Chromium/build are missing. Output goes to an OS temp dir,
  * or to docs/production-plan/evidence/UX13/browser with UX13_BROWSER_WRITE=1.
  */
@@ -179,7 +179,7 @@ describe("UX13 browser: save, reopen, history, restore, stale tab, quota", () =>
         } as typeof original;
       }
     });
-    // Record every header save-status text, so a short-lived state (e.g. "Niezapisane zmiany" lasts
+    // Record every header save-status text, so a short-lived state (e.g. "Unsaved changes" lasts
     // only until the 500 ms autosave) is not missed by polling on a loaded machine.
     await context.addInitScript(() => {
       const w = window as unknown as { __lhStatusLog: string[] };

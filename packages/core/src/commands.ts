@@ -39,6 +39,7 @@ import {
 } from "./index";
 import { normalizedPlacement, sizeModesForPlacement, type Placement } from "./placement";
 import { gridSpanError, normalizedGridSpan, type GridSpan } from "./gridSpan";
+import { opacityOperationIssue } from "./opacity";
 import { dropAbsentTextValues, textOperationIssue } from "./textParagraph";
 import {
   MAX_BREAKPOINTS,
@@ -220,6 +221,8 @@ export interface NodePatch {
   layout_grids?: FrameLayoutGrid[] | null;
   baseline_grid?: BaselineGrid | null;
   surface?: NodeSurface | null;
+  /** `null` and 1 remove the field (`paint.opacity.1`). */
+  opacity?: number | null;
 }
 
 export interface ComponentNodePatch {
@@ -777,7 +780,8 @@ function isUnlockOnlyPatch(patch: NodePatch): boolean {
     patch.token_bindings === undefined &&
     patch.variant === undefined &&
     patch.layout_grids === undefined &&
-    patch.baseline_grid === undefined
+    patch.baseline_grid === undefined &&
+    patch.opacity === undefined
   );
 }
 
@@ -2118,7 +2122,7 @@ export class DocumentStore {
     changedIds: Id[],
     batchDeleted: Set<string>
   ): CommandError | null {
-    const textIssue = textOperationIssue(doc, op);
+    const textIssue = textOperationIssue(doc, op) ?? opacityOperationIssue(doc, op);
     if (textIssue) {
       return op.kind === "SetOverride"
         ? commandError("INVALID_OVERRIDE", textIssue, { instanceId: op.instance_id.value, key: op.key })
@@ -3888,6 +3892,11 @@ function applyNodePatchFields(node: Node, patch: NodePatch): void {
     } else {
       node.baseline_grid = cloned.baseline_grid;
     }
+  }
+  if (cloned.opacity !== undefined) {
+    // 1 is what a layer without the field has.
+    if (cloned.opacity === null || cloned.opacity === 1) delete node.opacity;
+    else node.opacity = cloned.opacity;
   }
   if (cloned.surface !== undefined) {
     if (cloned.surface === null) {

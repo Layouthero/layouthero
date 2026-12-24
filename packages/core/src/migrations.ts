@@ -2,6 +2,7 @@
 // Framework-free: no DOM, React or storage imports.
 
 import { LAYOUT_DISTRIBUTE_FEATURE, componentUsesDistribution, nodeUsesDistribution } from "./distribution";
+import { addedFeaturesOf } from "./addedFeatures";
 import { GRID_SPAN_FEATURE, normalizedGridSpan, type GridSpan } from "./gridSpan";
 import { OUT_OF_FLOW_FEATURE } from "./placement";
 import { surfaceFeatureFlags } from "./surface";
@@ -77,6 +78,9 @@ export const SUPPORTED_FORMAT_FEATURES = [
   // TextBody.font_id that names a heavier face of Inter. format_version stays 1; an older build has no such
   // face and would leave the text out, so it refuses the document.
   "text.weight.1",
+  // TextBody.letter_spacing. format_version stays 1; an older build refuses a document that uses it.
+  "text.spacing.1",
+  "paint.opacity.1",
 ] as const;
 
 export interface ArchiveMigrationOptions {
@@ -205,7 +209,57 @@ export function computeRequiredFeatures(document: unknown): string[] {
       for (const node of component.nodes) inspectNode(node);
     }
   }
+  for (const name of addedFeaturesOf(document)) features.add(name);
   return Array.from(features).sort();
+}
+
+/**
+ * Names that builds write only in the archive manifest, never in the document itself, so that the
+ * stored bytes of old documents stay the same. Never add to this set: every name that is not here is
+ * declared in the document, and every load path of a build without it then refuses the document.
+ */
+const ARCHIVE_ONLY_FEATURES: ReadonlySet<string> = new Set([
+  "document.format.1",
+  "text.body",
+  "text.composition",
+  "tokens.modes",
+  "components.variants",
+  "components.properties",
+  "components.slots",
+  "paint.corners",
+  "paint.fills",
+  "paint.gradients",
+  "paint.angular",
+  "paint.strokes",
+  "paint.shadows",
+  "paint.blur",
+  "paint.blend",
+  "paint.masks",
+  "paint.boolean",
+  "paint.curves",
+  "paint.network",
+  "paint.image-adjust",
+  "paint.image-scale",
+  "brief.1",
+  "brief.state-exceptions",
+  "prototype.1",
+  "document.quality-reviews",
+]);
+
+/** The part of `features` that the document itself lists in `manifest.required_features`. */
+export function declaredInDocument(features: readonly string[]): string[] {
+  return features.filter((feature) => !ARCHIVE_ONLY_FEATURES.has(feature));
+}
+
+/**
+ * The in-memory form of a document, ready to be written as a file of its own (`toJson` declares by
+ * itself): `manifest.required_features` says what the content needs now, and is absent for nothing.
+ */
+export function withRequiredFeatures<T extends { manifest: object }>(document: T): T {
+  const features = declaredInDocument(computeRequiredFeatures(document));
+  if (features.length > 0) return { ...document, manifest: { ...document.manifest, required_features: features } };
+  const { required_features: _stale, ...manifest } = document.manifest as T["manifest"] & { required_features?: unknown };
+  return { ...document, manifest };
 }
 
 export function createNewerFormatNotice(params: {

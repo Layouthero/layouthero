@@ -2,8 +2,8 @@
  * @vitest-environment node
  *
  * D05 browser check (real headless Chromium, production build, loopback only): a frame moved to
- * x=20000 (and then to x=-3000) through the inspector is brought into view with "Dopasuj
- * zaznaczenie" and is drawn on the canvas, with no scene error. Canvas pixels are read back from
+ * x=20000 (and then to x=-3000) through the inspector is brought into view with "Fit
+ * selection" and is drawn on the canvas, with no scene error. Canvas pixels are read back from
  * a canvas screenshot. Output goes to an OS temp dir, or to
  * docs/production-plan/evidence/D05-LARGE-PAGES with D05_BROWSER_WRITE=1.
  * Set D05_DEV_URL to drive an already running dev server instead of building (iteration only).
@@ -101,7 +101,7 @@ const near = (a: Rgb, b: Rgb) => a.every((v, i) => Math.abs(v - b[i]!) <= 6);
 const hex = (c: Rgb) => `#${c.map((v) => v.toString(16).padStart(2, "0")).join("")}`;
 
 describe("D05 browser: frames far from the origin are drawn", () => {
-  it("a frame at x=20000 and at x=-3000 is drawn after Dopasuj zaznaczenie, with no scene error", async (ctx) => {
+  it("a frame at x=20000 and at x=-3000 is drawn after Fit selection, with no scene error", async (ctx) => {
     if (skipReason) {
       if (process.env.CI) throw new Error(`required in CI: ${skipReason}`);
       ctx.skip();

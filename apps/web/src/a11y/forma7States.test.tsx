@@ -69,7 +69,7 @@ describe("Forma stage 7 state screens: DOM accessibility scan", () => {
   it("view error state has no findings", () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     function Boom(): React.ReactElement {
-      throw new Error("widok padł");
+      throw new Error("the view failed");
     }
     // a panel boundary lives inside a route that owns the h1 (Design)
     const { container } = render(

@@ -43,7 +43,7 @@ function renderNew(repository: IndexedDbCheckpointRepository, initialEntry = "/p
 }
 
 describe("/projects/new in the shell", () => {
-  it("keeps the row layout through Nowy projekt, Anuluj and Wszystkie projekty", async () => {
+  it("keeps the row layout through New project, Cancel and All projects", async () => {
     const repository = createTestRepository();
     const created = await repository.createProject({ title: "Cennik" });
     if (!created.ok) throw new Error(created.error.message);

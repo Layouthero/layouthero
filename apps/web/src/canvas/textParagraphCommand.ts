@@ -1,4 +1,4 @@
-// Font, alignment and own line height of text layers as one atomic batch.
+// Font, alignment, own line height and letter spacing of text layers as one atomic batch.
 import {
   MAX_COORDINATE,
   MIN_LINE_HEIGHT,
@@ -9,6 +9,8 @@ import {
   resolveNodeTypography,
   textAlignError,
   textAlignOf,
+  textLetterSpacingError,
+  textLetterSpacingOf,
   textLineHeightError,
   textLineHeightOf,
   type Component,
@@ -32,6 +34,9 @@ export type TextParagraphChange =
   | { line_height: number | null }
   /** Every layer from its own value; one without starts at the height of its font. */
   | { line_height_delta: number }
+  /** 0 takes the value of the layer away. */
+  | { letter_spacing: number | null }
+  | { letter_spacing_delta: number }
   | { font_size: number }
   /** Every layer from its own size. */
   | { font_size_delta: number }
@@ -51,7 +56,7 @@ export function drawnText(
     fontId: face?.id,
     fontWeight: face?.weight,
     lineHeight: style?.line_height ?? textLineHeightOf(node.text) ?? fontSize * FONT_LINE_RATIO,
-    letterSpacing: style?.letter_spacing ?? 0,
+    letterSpacing: style?.letter_spacing ?? textLetterSpacingOf(node.text) ?? 0,
     align: textAlignOf(node.text),
   };
 }
@@ -59,6 +64,11 @@ export function drawnText(
 /** The line height a text style sets for the layer, or null when the layer's own value counts. */
 export function styleLineHeight(document: Document, node: Node): number | null {
   return resolveNodeTypography(document, node, effectiveArtworkTheme(document))?.line_height ?? null;
+}
+
+/** The letter spacing a text style sets for the layer, or null when the layer's own value counts. */
+export function styleLetterSpacing(document: Document, node: Node): number | null {
+  return resolveNodeTypography(document, node, effectiveArtworkTheme(document))?.letter_spacing ?? null;
 }
 
 function changedText(node: Node, change: TextParagraphChange): TextBody {
@@ -80,6 +90,15 @@ function changedText(node: Node, change: TextParagraphChange): TextBody {
   if ("font_size" in change || "font_size_delta" in change) {
     const size = "font_size" in change ? change.font_size : next.font_size + change.font_size_delta;
     next.font_size = Math.min(MAX_COORDINATE, Math.max(1, Math.round(size * 1e6) / 1e6));
+    return next;
+  }
+  if ("letter_spacing" in change || "letter_spacing_delta" in change) {
+    const moved =
+      "letter_spacing" in change
+        ? (change.letter_spacing ?? 0)
+        : Math.round(((textLetterSpacingOf(next) ?? 0) + change.letter_spacing_delta) * 1e6) / 1e6;
+    if (moved === 0) delete next.letter_spacing;
+    else next.letter_spacing = Math.min(MAX_COORDINATE, Math.max(-MAX_COORDINATE, moved));
     return next;
   }
   let height = "line_height" in change ? change.line_height : null;
@@ -110,6 +129,9 @@ export function updateNodesTextCommand(input: {
   if ("line_height" in change && textLineHeightError(change.line_height) !== null) {
     return { ok: false, message: translateNow("inspector.error.lineHeight", { min: MIN_LINE_HEIGHT }) };
   }
+  if ("letter_spacing" in change && textLetterSpacingError(change.letter_spacing) !== null) {
+    return { ok: false, message: translateNow("inspector.error.letterSpacing") };
+  }
   if ("font_size" in change && !(change.font_size > 0)) return { ok: false, message: translateNow("inspector.error.fontSize") };
   const operations: Operation[] = [];
   for (const id of new Set(input.ids)) {
@@ -120,29 +142,29 @@ export function updateNodesTextCommand(input: {
     const block = selectionBlock(page, id);
     if (!block.ok) return { ok: false, message: describeSelectionBlock(page, id, block.reason) };
     const text = changedText(node, change);
-    if (text.align === node.text?.align && text.line_height === node.text?.line_height && text.font_size === node.text?.font_size && text.font_id === node.text?.font_id) continue;
+    if (text.align === node.text?.align && text.line_height === node.text?.line_height && text.letter_spacing === node.text?.letter_spacing && text.font_size === node.text?.font_size && text.font_id === node.text?.font_id) continue;
     operations.push({ kind: "UpdateNode", id: { value: id }, patch: { text } });
   }
   return { ok: true, batch: { expected_revision: document.manifest.revision, operations } };
 }
 
-/** The override keys that let an instance set alignment and line height, for every text layer. */
+/** The override keys that let an instance set alignment, line height and letter spacing, for every text layer. */
 function paragraphKeys(component: Component): string[] {
   return component.nodes
     .filter((node) => node.kind === "text")
     .flatMap((node) => {
       const prefix = node.id.value === component.root_node_id.value ? "" : `${node.id.value}.`;
-      return [`${prefix}text.align`, `${prefix}text.line_height`];
+      return [`${prefix}text.align`, `${prefix}text.line_height`, `${prefix}text.letter_spacing`];
     });
 }
 
-/** Null when the component has no text; otherwise whether its instances may set both values. */
+/** Null when the component has no text; otherwise whether its instances may set all three values. */
 export function instancesMaySetParagraph(component: Component): boolean | null {
   const keys = paragraphKeys(component);
   return keys.length === 0 ? null : keys.every((key) => component.overrides_whitelist.includes(key));
 }
 
-/** Let the instances of a component set alignment and line height of its text layers. */
+/** Let the instances of a component set alignment, line height and letter spacing of its text layers. */
 export function allowInstanceParagraphCommand(document: Document, component: Component): ComponentCommandResult {
   return updateComponentCommand({
     document,

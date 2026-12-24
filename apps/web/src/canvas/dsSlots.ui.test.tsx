@@ -33,8 +33,8 @@ const slotsOf = (api: ReturnType<typeof createApi>) => {
   return resolveInstanceSlots(d, n).slots[0]!;
 };
 
-describe("DS06 UI: sloty treści", () => {
-  it("wypełnia slot, usuwa treść i przywraca przykład (z undo)", () => {
+describe("DS06 UI: content slots", () => {
+  it("fills a slot, removes the content and restores the example (with undo)", () => {
     const api = createApi(makeDsDoc());
     mount(api, "inst-card-1");
     const panel = within(screen.getByTestId("instance-slots"));
@@ -62,7 +62,7 @@ describe("DS06 UI: sloty treści", () => {
     expect(api.errors).toEqual([]);
   });
 
-  it("limit slotu blokuje dodanie trzeciej treści; niedozwolone rodzaje nie są oferowane; dokument bez zmian", () => {
+  it("the slot limit blocks a third item; kinds that are not allowed are not offered; the document stays", () => {
     const api = createApi(makeDsDoc());
     mount(api, "inst-card-1");
     const panel = within(screen.getByTestId("instance-slots"));
@@ -72,7 +72,7 @@ describe("DS06 UI: sloty treści", () => {
     expect(values).toContain("kind:text");
     expect(values).toContain("comp:comp-btn");
     expect(values).not.toContain("kind:image");
-    expect(values).not.toContain("comp:comp-link"); // poza allowed_components
+    expect(values).not.toContain("comp:comp-link"); // outside allowed_components
     expect(values).not.toContain("comp:comp-card");
 
     fireEvent.click(panel.getByRole("button", { name: "Dodaj do slotu content" }));

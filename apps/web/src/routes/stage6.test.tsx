@@ -318,7 +318,7 @@ describe("Plan read / edit (Forma stage 6)", () => {
     await kit.render("proj-s6", { storedBrief: createStarterBrief("Projekt") });
     const edit = screen.getByTestId("plan-mode-edit");
     const read = screen.getByTestId("plan-mode-read");
-    // A fresh visit opens on Podgląd (read); the edit view is one click away.
+    // A fresh visit opens on Read; the edit view is one click away.
     expect(read).toHaveAttribute("aria-pressed", "true");
     expect(edit).toHaveAttribute("aria-pressed", "false");
     expect(screen.queryByTestId("requirement-title-req-1")).toBeNull();

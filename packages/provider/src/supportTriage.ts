@@ -63,8 +63,8 @@ const PRIVATE_PROJECT_MARKERS = [
 ];
 
 const PRIVATE_PROJECT_WARNING =
-  "Nie umieszczaj treści prywatnego projektu, plików .lhproj ani kopii odzyskiwania w opisie. " +
-  "Dla awarii użyj raportu za zgodą (SE07); dla luk bezpieczeństwa wyłącznie prywatnego kanału (SECURITY.md).";
+  "Do not put private project content, .lhproj files or recovery copies in the description. " +
+  "For a crash use the report with consent (SE07); for security holes use only the private channel (SECURITY.md).";
 
 export function privateProjectWarning(body: string, category: SupportCategory): string | null {
   if (category === "security_private") return null;
@@ -88,7 +88,7 @@ export function validateSupportSubmission(
 
   if (input.category === "security_private") {
     if (input.body.trim().length < 10) {
-      return { ok: false, warnings: [...warnings, "Opis zgłoszenia bezpieczeństwa jest zbyt krótki."], blocked: true };
+      return { ok: false, warnings: [...warnings, "The description of a security report is too short."], blocked: true };
     }
     return { ok: true, warnings };
   }
@@ -98,12 +98,12 @@ export function validateSupportSubmission(
   }
 
   if (input.body.trim().length === 0) {
-    return { ok: false, warnings: [...warnings, "Opis nie może być pusty."], blocked: true };
+    return { ok: false, warnings: [...warnings, "The description must not be empty."], blocked: true };
   }
 
   const redacted = redactCrashText(input.body, options?.sensitiveNames ?? []);
   if (redacted !== input.body) {
-    warnings.push("Opis zawierał wrażliwe fragmenty — zostaną zredagowane przed eksportem triage.");
+    warnings.push("The description had sensitive parts; they will be redacted before the triage export.");
   }
   return { ok: true, warnings };
 }

@@ -592,7 +592,7 @@ const scenarios: Record<string, Scenario> = {
     await page.goto(`${base}/projects`);
     const card = page.getByTestId("project-card").filter({ hasText: "Probe Settings" });
     await card.waitFor();
-    // Stage 4: Ustawienia projektu is the first item of the card's "Więcej akcji" menu.
+    // Stage 4: Project settings is the first item of the card's "More actions" menu.
     const trigger = card.getByTestId("project-menu-button");
     const focus = await tabTo(page, trigger);
     await page.keyboard.press("Enter");
@@ -628,7 +628,7 @@ const scenarios: Record<string, Scenario> = {
     const id = await createProject(page, "Probe Brief", "blank");
     await seedStarterBrief(page, id, "Probe Brief");
     await page.goto(`${base}/p/${id}/plan`);
-    await page.getByTestId("plan-mode-edit").click(); // Plan opens on Podgląd
+    await page.getByTestId("plan-mode-edit").click(); // Plan opens on Read
     const title = page.getByTestId("requirement-title-req-1");
     const focus = await tabTo(page, title);
     await expectText(page.getByTestId("brief-version"), "Wersja briefu: 1");
@@ -640,7 +640,7 @@ const scenarios: Record<string, Scenario> = {
     await expectText(page.getByTestId("brief-version"), /Wersja briefu: 2 /);
     const versionText = ((await page.getByTestId("brief-version").textContent()) ?? "").trim();
     await page.reload();
-    await page.getByTestId("plan-mode-edit").click(); // Plan opens on Podgląd
+    await page.getByTestId("plan-mode-edit").click(); // Plan opens on Read
     await poll(() => page.getByTestId("requirement-title-req-1").inputValue()).toBe("Wymaganie z przegladarki");
     const after = ((await page.getByTestId("brief-version").textContent()) ?? "").trim();
     expect(after).toContain(versionText.split("·")[0]!.trim());
@@ -914,7 +914,7 @@ const scenarios: Record<string, Scenario> = {
     await page.goto(`${base}/p/${id}/plan`);
     await page.getByTestId("brief-version").waitFor();
     await page.reload();
-    await page.getByTestId("plan-mode-edit").click(); // Plan opens on Podgląd
+    await page.getByTestId("plan-mode-edit").click(); // Plan opens on Read
     const issues = page.getByTestId("brief-issue-list");
     await issues.locator('[data-code="MISSING_FRAME"]').waitFor();
     const repair = page.getByTestId("repair-frame-screen-1");
@@ -935,7 +935,7 @@ const scenarios: Record<string, Scenario> = {
     await poll(versionNow).notToBe(afterRepair);
     const listed = ((await issues.textContent()) ?? "").replace(/\s+/g, " ").trim();
     await page.reload();
-    await page.getByTestId("plan-mode-edit").click(); // Plan opens on Podgląd
+    await page.getByTestId("plan-mode-edit").click(); // Plan opens on Read
     await page.getByTestId("brief-issue-list").locator('[data-code="EMPTY_ACCEPTANCE"]').waitFor();
     return {
       focus,
@@ -954,7 +954,7 @@ const scenarios: Record<string, Scenario> = {
     // Decisions need a populated brief: new projects start empty (D20).
     await seedStarterBrief(page, id, "Probe Decisions");
     await page.goto(`${base}/p/${id}/plan`);
-    await page.getByTestId("plan-mode-edit").click(); // Plan opens on Podgląd
+    await page.getByTestId("plan-mode-edit").click(); // Plan opens on Read
     const decision = page.getByTestId("decision-decision");
     // The form that replaces a decision is closed until it is asked for.
     await tabTo(page, page.locator("details.lh-plan-add", { has: decision }).locator("summary"));
@@ -969,7 +969,7 @@ const scenarios: Record<string, Scenario> = {
     const row = ((await page.getByTestId("decision-dec-2").textContent()) ?? "").replace(/\s+/g, " ").trim();
     const screenshot = await shot(page, "17", width, theme);
     await page.reload();
-    await page.getByTestId("plan-mode-edit").click(); // Plan opens on Podgląd
+    await page.getByTestId("plan-mode-edit").click(); // Plan opens on Read
     await poll(() => page.getByTestId("decision-dec-2").getAttribute("data-decision-status")).toBe("accepted");
     expect(await page.getByTestId("decision-dec-1").getAttribute("data-decision-status")).toBe("superseded");
     return {
@@ -1160,7 +1160,7 @@ const scenarios: Record<string, Scenario> = {
     const placeButtons = () => panel.getByRole("button", { name: /Umieść/ }).count();
     const starter = await placeButtons();
     expect(starter).toBeGreaterThan(0);
-    // The cards carry the id as data; people see the name of a layer or "Obraz 1".
+    // The cards carry the id as data; people see the name of a layer or "Image 1".
     const assetIds = async (scope: Locator) =>
       scope.locator("[data-asset]").evaluateAll((cards) => cards.map((card) => (card as HTMLElement).dataset.asset!));
     const starterIds = await assetIds(panel);
@@ -1282,7 +1282,7 @@ const scenarios: Record<string, Scenario> = {
     };
   },
 
-  // 29 Command palette: Polecenia → search ctrl+z → run Cofnij; focus returns.
+  // 29 Command palette: Commands → search ctrl+z → run Undo; focus returns.
   "29": async ({ page, width, theme }) => {
     const id = await createProject(page, "Probe Palette", "blank");
     await openDesign(page, id);
@@ -1993,7 +1993,7 @@ const keyboardScenarios: Record<string, Scenario> = {
     await card.waitFor();
     const tabs = await tabForward(page, card.getByTestId("project-menu-button"));
     await page.keyboard.press("Enter");
-    await page.keyboard.press("Enter"); // menu opens on its first item, Ustawienia projektu
+    await page.keyboard.press("Enter"); // menu opens on its first item, Project settings
     const dialog = page.getByRole("dialog", { name: "Ustawienia projektu" });
     await dialog.waitFor();
     // The dialog moves focus to its first field asynchronously; wait for that before tabbing on.
@@ -2022,7 +2022,7 @@ const keyboardScenarios: Record<string, Scenario> = {
     const { id } = await createProjectKeyboard(page, "Kbd Brief", "blank");
     await seedStarterBrief(page, id, "Kbd Brief"); // storage setup, not a pointer event
     await page.goto(`${base}/p/${id}/plan`); // UX01: create lands in Design; the brief lives on Plan
-    // Plan opens on Podgląd; switch to Edycja with the keyboard only (Tab to the toggle, Enter).
+    // Plan opens on Read; switch to Edit with the keyboard only (Tab to the toggle, Enter).
     await tabForward(page, page.getByTestId("plan-mode-edit"));
     await page.keyboard.press("Enter");
     const title = page.getByTestId("requirement-title-req-1");
@@ -2032,7 +2032,7 @@ const keyboardScenarios: Record<string, Scenario> = {
     await page.keyboard.press("Enter");
     await expectText(page.getByTestId("brief-version"), /Wersja briefu: 2 /);
     await page.goto(`${base}/p/${id}/plan`);
-    await tabForward(page, page.getByTestId("plan-mode-edit")); // Plan opens on Podgląd; keyboard only
+    await tabForward(page, page.getByTestId("plan-mode-edit")); // Plan opens on Read; keyboard only
     await page.keyboard.press("Enter");
     await poll(() => page.getByTestId("requirement-title-req-1").inputValue()).toBe("Wymaganie z klawiatury");
     return {

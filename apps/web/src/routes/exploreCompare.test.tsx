@@ -146,7 +146,7 @@ describe("the same command to two models", () => {
     const a = await model("a", 100);
     const b = await model("b", 200);
     const setup = await frozen(task(a.profile, b.profile));
-    const outcome = await runComparison(setup, { onAttempt: () => void approveDecision({ document: setup.document, text: "Tło zostaje białe" }) });
+    const outcome = await runComparison(setup, { onAttempt: () => void approveDecision({ document: setup.document, text: "The background stays white" }) });
     expect(outcome).toMatchObject({ stopped: "request_changed", attempts: [{ profileId: "a" }] });
     expect(b.stub.requests).toHaveLength(0);
     const { api: _api, ...other } = b.profile;

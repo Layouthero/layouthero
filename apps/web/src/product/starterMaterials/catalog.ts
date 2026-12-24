@@ -121,18 +121,18 @@ export function validateStarterMaterialLinks(): StarterLinkIssue[] {
   for (const doc of STARTER_MATERIAL_DOCS) {
     for (const link of doc.links) {
       if (!link.href.startsWith("/")) {
-        issues.push({ docId: doc.id, href: link.href, message: "Dozwolone są wyłącznie ścieżki względne aplikacji." });
+        issues.push({ docId: doc.id, href: link.href, message: "Only relative paths of the app are allowed." });
         continue;
       }
       if (link.href.includes("://")) {
-        issues.push({ docId: doc.id, href: link.href, message: "Zewnętrzne URL są niedozwolone w materiałach startowych." });
+        issues.push({ docId: doc.id, href: link.href, message: "External URLs are not allowed in the starting materials." });
         continue;
       }
       const allowed = ALLOWED_ROUTE_PREFIXES.some(
         (prefix) => link.href === prefix || link.href.startsWith(prefix),
       );
       if (!allowed) {
-        issues.push({ docId: doc.id, href: link.href, message: "Odnośnik poza opublikowanym routingiem kandydata." });
+        issues.push({ docId: doc.id, href: link.href, message: "A link outside the published routes of the candidate." });
       }
     }
   }

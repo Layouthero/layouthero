@@ -1,6 +1,6 @@
 // C7-03 evidence generator: extension SDK permissions/revocation, untrusted
 // sandbox boundary and authorized synthetic website adaptation + visual diff.
-// Writes docs/competitive/evidence/C7-03/{extension-evidence,adaptation-report}.json.
+// Writes docs/acceptance/evidence/C7-03/{extension-evidence,adaptation-report}.json.
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import os from "node:os";
@@ -45,7 +45,7 @@ const repoDir = path.resolve("../..");
 // temp dir, because timestamps, durations and fixture commit ids differ on every run.
 const evidenceDir =
   process.env.C7_03_WRITE === "1"
-    ? path.join(repoDir, "docs/competitive/evidence/C7-03")
+    ? path.join(repoDir, "docs/acceptance/evidence/C7-03")
     : path.join(os.tmpdir(), "layouthero-c7-03");
 const fixtureDir = path.join(repoDir, "packages/platform/fixtures/authorized-site");
 const wasmPath = path.join(repoDir, "target/wasm32-unknown-unknown/release/lh_adapter.wasm");

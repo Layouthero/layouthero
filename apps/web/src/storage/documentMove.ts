@@ -1,4 +1,4 @@
-// ED19 — przenoszenie sekcji między dokumentami.
+// ED19 — moving sections between documents.
 // Flow: copy used assets and section subtree with deterministic ids, write and
 // confirm the durable target copy, then delete the section from the source with
 // validated commands. A failed or interrupted target write leaves the source
@@ -192,17 +192,17 @@ function verifyTargetCopy(input: {
   expectedFrameIds?: readonly Id[];
 }): string | null {
   const page = input.document.manifest.pages.find((item) => item.id.value === input.pageId);
-  if (!page) return `Nie znaleziono strony docelowej ${input.pageId}.`;
+  if (!page) return `Target page ${input.pageId} was not found.`;
   const section = findSection(page, input.sectionId);
-  if (!section) return `Brak sekcji ${input.sectionId} w potwierdzonym odczycie celu.`;
+  if (!section) return `Section ${input.sectionId} is missing when the target is read back.`;
   if (section.frame_ids.length !== input.sourceSection.frame_ids.length) {
-    return "Sekcja w celu ma inną liczbę ramek niż źródło.";
+    return "The section in the target has another number of frames than the source.";
   }
   if (input.expectedFrameIds) {
     const expected = new Set(input.expectedFrameIds.map((id) => id.value));
     const actual = new Set(section.frame_ids.map((id) => id.value));
     if (expected.size !== actual.size || [...expected].some((id) => !actual.has(id))) {
-      return "Ramki sekcji w celu nie zgadzają się z zaplanowanym mapowaniem ID.";
+      return "The section frames in the target do not match the planned ID mapping.";
     }
   }
   const pageNodeIds = collectPageNodeIds(page);
@@ -211,11 +211,11 @@ function verifyTargetCopy(input: {
   const targetAssetRefs = new Set<string>();
   for (const frameId of section.frame_ids) {
     if (!pageNodeIds.has(frameId.value)) {
-      return `Brak ramki ${frameId.value} na stronie docelowej.`;
+      return `Frame ${frameId.value} is missing on the target page.`;
     }
     const frame = byId.get(frameId.value);
     if (!frame || frame.kind !== "frame") {
-      return `Węzeł ${frameId.value} w celu nie jest ramką.`;
+      return `Node ${frameId.value} in the target is not a frame.`;
     }
     for (const nodeId of collectSubtreeIds(page, frameId.value)) {
       const node = byId.get(nodeId);
@@ -236,17 +236,17 @@ function verifyTargetCopy(input: {
     }
   }
   if (sourceNodeNames.length !== targetNodeNames.length) {
-    return "Kopia w celu ma inną liczbę warstw niż sekcja źródłowa.";
+    return "The copy in the target has another number of layers than the source section.";
   }
   for (const hash of sourceAssetRefs) {
     if (!targetAssetRefs.has(hash)) {
-      return `Brak odwołania do zasobu ${hash.slice(0, 8)} w kopii celu.`;
+      return `The copy in the target does not refer to asset ${hash.slice(0, 8)}.`;
     }
     if (!input.targetAssetHashes.has(hash)) {
-      return `Brak pliku zasobu ${hash.slice(0, 8)} w projekcie docelowym.`;
+      return `The file of asset ${hash.slice(0, 8)} is missing in the target project.`;
     }
     if (!input.sourceAssets[hash]) {
-      return `Brak manifestu zasobu ${hash.slice(0, 8)} w źródle.`;
+      return `The manifest of asset ${hash.slice(0, 8)} is missing in the source.`;
     }
   }
   return null;
@@ -259,22 +259,22 @@ function verifyExistingTargetCopy(input: {
   targetAssetHashes: ReadonlySet<string>;
 }): { ok: true; assetHashes: string[] } | { ok: false; message: string } {
   const page = input.document.manifest.pages.find((item) => item.id.value === input.pageId);
-  if (!page) return { ok: false, message: `Nie znaleziono strony docelowej ${input.pageId}.` };
+  if (!page) return { ok: false, message: `Target page ${input.pageId} was not found.` };
   const section = findSection(page, input.sectionId);
-  if (!section) return { ok: false, message: `Brak sekcji ${input.sectionId} w celu.` };
+  if (!section) return { ok: false, message: `Section ${input.sectionId} is missing in the target.` };
   const byId = new Map(page.nodes.map((node) => [node.id.value, node]));
   const assetHashes = new Set<string>();
   for (const frameId of section.frame_ids) {
     const frame = byId.get(frameId.value);
     if (!frame || frame.kind !== "frame") {
-      return { ok: false, message: `Brak ramki ${frameId.value} w celu.` };
+      return { ok: false, message: `Frame ${frameId.value} is missing in the target.` };
     }
     for (const nodeId of collectSubtreeIds(page, frameId.value)) {
       const node = byId.get(nodeId);
       if (!node) continue;
       if (node.asset_ref) {
         if (!input.targetAssetHashes.has(node.asset_ref)) {
-          return { ok: false, message: `Brak pliku zasobu ${node.asset_ref.slice(0, 8)} w celu.` };
+          return { ok: false, message: `The file of asset ${node.asset_ref.slice(0, 8)} is missing in the target.` };
         }
         assetHashes.add(node.asset_ref);
       }
@@ -291,7 +291,7 @@ export async function moveSectionBetweenDocuments(
     return {
       ok: false,
       stage: "validation",
-      message: "Projekt źródłowy i docelowy muszą być różne.",
+      message: "The source and target projects must differ.",
       originalPreserved: true,
       targetCopyConfirmed: false,
     };
@@ -302,7 +302,7 @@ export async function moveSectionBetweenDocuments(
     return {
       ok: false,
       stage: "source-read",
-      message: `Nie udało się odczytać projektu źródłowego: ${sourceOpened.error.message}`,
+      message: `Could not read the source project: ${sourceOpened.error.message}`,
       originalPreserved: true,
       targetCopyConfirmed: false,
     };
@@ -316,7 +316,7 @@ export async function moveSectionBetweenDocuments(
     return {
       ok: false,
       stage: "validation",
-      message: `Nie znaleziono strony źródłowej ${input.sourcePageId}.`,
+      message: `Source page ${input.sourcePageId} was not found.`,
       originalPreserved: true,
       targetCopyConfirmed: false,
     };
@@ -331,7 +331,7 @@ export async function moveSectionBetweenDocuments(
     return {
       ok: false,
       stage: "target-read",
-      message: `Nie udało się odczytać projektu docelowego: ${targetOpened.error.message}`,
+      message: `Could not read the target project: ${targetOpened.error.message}`,
       originalPreserved: true,
       targetCopyConfirmed: false,
     };
@@ -345,7 +345,7 @@ export async function moveSectionBetweenDocuments(
     return {
       ok: false,
       stage: "validation",
-      message: `Nie znaleziono strony docelowej ${input.targetPageId}.`,
+      message: `Target page ${input.targetPageId} was not found.`,
       originalPreserved: true,
       targetCopyConfirmed: false,
     };
@@ -356,7 +356,7 @@ export async function moveSectionBetweenDocuments(
     return {
       ok: false,
       stage: "target-assets",
-      message: `Nie udało się odczytać zasobów źródła: ${sourceAssets.message}`,
+      message: `Could not read the assets of the source: ${sourceAssets.message}`,
       originalPreserved: true,
       targetCopyConfirmed: false,
     };
@@ -366,7 +366,7 @@ export async function moveSectionBetweenDocuments(
     return {
       ok: false,
       stage: "target-assets",
-      message: `Nie udało się odczytać zasobów celu: ${targetAssets.message}`,
+      message: `Could not read the assets of the target: ${targetAssets.message}`,
       originalPreserved: true,
       targetCopyConfirmed: false,
     };
@@ -413,7 +413,7 @@ export async function moveSectionBetweenDocuments(
       return {
         ok: false,
         stage: "validation",
-        message: `Nie znaleziono sekcji ${input.sectionId} w źródle.`,
+        message: `Section ${input.sectionId} was not found in the source.`,
         originalPreserved: false,
         targetCopyConfirmed: Boolean(existingTargetSection),
       };
@@ -422,7 +422,7 @@ export async function moveSectionBetweenDocuments(
       return {
         ok: false,
         stage: "validation",
-        message: `ID kopii ${targetSectionId} jest już zajęte w projekcie docelowym.`,
+        message: `The copy ID ${targetSectionId} is already taken in the target project.`,
         originalPreserved: true,
         targetCopyConfirmed: false,
       };
@@ -447,7 +447,7 @@ export async function moveSectionBetweenDocuments(
         return {
           ok: false,
           stage: "target-assets",
-          message: `Brak pliku zasobu ${hash.slice(0, 8)} w projekcie docelowym.`,
+          message: `The file of asset ${hash.slice(0, 8)} is missing in the target project.`,
           originalPreserved: true,
           targetCopyConfirmed: false,
         };
@@ -480,7 +480,7 @@ export async function moveSectionBetweenDocuments(
         return {
           ok: false,
           stage: "validation",
-          message: `ID ${collision.id.value} jest już zajęte w projekcie docelowym.`,
+          message: `ID ${collision.id.value} is already taken in the target project.`,
           originalPreserved: true,
           targetCopyConfirmed: false,
         };
@@ -502,7 +502,7 @@ export async function moveSectionBetweenDocuments(
         return {
           ok: false,
           stage: "validation",
-          message: cause instanceof Error ? cause.message : "Nie udało się przygotować kopii sekcji.",
+          message: cause instanceof Error ? cause.message : "Could not prepare the copy of the section.",
           originalPreserved: true,
           targetCopyConfirmed: false,
         };
@@ -545,7 +545,7 @@ export async function moveSectionBetweenDocuments(
           return {
             ok: false,
             stage: "validation",
-            message: `Brak mapowania ramki ${frameId.value} w planie wklejenia.`,
+            message: `The paste plan has no mapping for frame ${frameId.value}.`,
             originalPreserved: true,
             targetCopyConfirmed: false,
           };
@@ -564,7 +564,7 @@ export async function moveSectionBetweenDocuments(
         return {
           ok: false,
           stage: "target-assets",
-          message: `Brak bajtów zasobu ${hash.slice(0, 8)} w źródle.`,
+          message: `The content of asset ${hash.slice(0, 8)} is missing in the source.`,
           originalPreserved: true,
           targetCopyConfirmed: false,
         };
@@ -578,7 +578,7 @@ export async function moveSectionBetweenDocuments(
         return {
           ok: false,
           stage: "target-assets",
-          message: `Nie udało się zapisać zasobu w celu: ${saved.error.message}`,
+          message: `Could not save an asset in the target: ${saved.error.message}`,
           originalPreserved: true,
           targetCopyConfirmed: false,
         };
@@ -626,7 +626,7 @@ export async function moveSectionBetweenDocuments(
       return {
         ok: false,
         stage: "target-write",
-        message: `Nie udało się trwale zapisać celu: ${committed.error.message}`,
+        message: `Could not store the target: ${committed.error.message}`,
         originalPreserved: true,
         targetCopyConfirmed: false,
       };
@@ -638,7 +638,7 @@ export async function moveSectionBetweenDocuments(
       return {
         ok: false,
         stage: "target-verify",
-        message: `Nie udało się potwierdzić odczytu celu: ${confirmed.error.message}`,
+        message: `Could not read the target back: ${confirmed.error.message}`,
         originalPreserved: true,
         targetCopyConfirmed: false,
       };
@@ -648,7 +648,7 @@ export async function moveSectionBetweenDocuments(
       return {
         ok: false,
         stage: "target-verify",
-        message: `Nie udało się potwierdzić zasobów celu: ${confirmedAssets.error.message}`,
+        message: `Could not confirm the assets of the target: ${confirmedAssets.error.message}`,
         originalPreserved: true,
         targetCopyConfirmed: false,
       };
@@ -685,7 +685,7 @@ export async function moveSectionBetweenDocuments(
     return {
       ok: false,
       stage: "source-write",
-      message: `Nie udało się ponownie odczytać źródła: ${sourceFresh.error.message}`,
+      message: `Could not read the source again: ${sourceFresh.error.message}`,
       originalPreserved: true,
       targetCopyConfirmed: true,
     };
@@ -698,7 +698,7 @@ export async function moveSectionBetweenDocuments(
     return {
       ok: false,
       stage: "source-write",
-      message: `Nie znaleziono strony źródłowej ${input.sourcePageId}.`,
+      message: `Source page ${input.sourcePageId} was not found.`,
       originalPreserved: true,
       targetCopyConfirmed: true,
     };
@@ -715,7 +715,7 @@ export async function moveSectionBetweenDocuments(
     return {
       ok: false,
       stage: "source-write",
-      message: "Sekcja zniknęła ze źródła, ale jej ramki nadal istnieją. Przerwano bez usuwania.",
+      message: "The section is gone from the source but its frames remain. Stopped without removing anything.",
       originalPreserved: true,
       targetCopyConfirmed: true,
     };
@@ -742,7 +742,7 @@ export async function moveSectionBetweenDocuments(
       return {
         ok: false,
         stage: "source-write",
-        message: `Nie udało się usunąć sekcji ze źródła: ${applied.error.message}`,
+        message: `Could not remove the section from the source: ${applied.error.message}`,
         originalPreserved: true,
         targetCopyConfirmed: true,
       };
@@ -758,7 +758,7 @@ export async function moveSectionBetweenDocuments(
       return {
         ok: false,
         stage: "source-write",
-        message: `Nie udało się trwale zapisać zmiany źródła: ${committed.error.message}`,
+        message: `Could not store the change of the source: ${committed.error.message}`,
         originalPreserved: true,
         targetCopyConfirmed: true,
       };
@@ -768,7 +768,7 @@ export async function moveSectionBetweenDocuments(
       return {
         ok: false,
         stage: "source-verify",
-        message: `Nie udało się potwierdzić odczytu źródła: ${sourceConfirmed.error.message}`,
+        message: `Could not read the source back: ${sourceConfirmed.error.message}`,
         originalPreserved: false,
         targetCopyConfirmed: true,
       };
@@ -784,7 +784,7 @@ export async function moveSectionBetweenDocuments(
       return {
         ok: false,
         stage: "source-verify",
-        message: "Po zapisie źródło nadal zawiera sekcję lub jej ramki.",
+        message: "After saving, the source still holds the section or its frames.",
         originalPreserved: false,
         targetCopyConfirmed: true,
       };

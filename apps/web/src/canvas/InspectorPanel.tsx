@@ -110,6 +110,7 @@ import type { AssetPixelDecoder } from "./assetPixels.ts";
 import { VectorInspector } from "./VectorInspector.tsx";
 import type { RendererDiagnostic } from "@layouthero/renderer";
 import { TextParagraphFields } from "./TextParagraphFields.tsx";
+import { OpacityField } from "./OpacityField.tsx";
 import { TextCompositionInspector } from "./TextCompositionInspector.tsx";
 import { selectionBlock } from "./selection.ts";
 import { nextLayoutGridId, validateLayoutGridForFrame } from "./layoutGrid.ts";
@@ -121,6 +122,7 @@ import {
 import { graphemeDeletionForKey } from "../editor/grapheme.ts";
 import { useI18n, type MessageKey } from "../i18n/index.ts";
 import { layoutDiagnosticText } from "../i18n/engineMessages.ts";
+import { coreMessageText } from "../i18n/coreMessages.ts";
 import { ColourField } from "../components/ColourField.tsx";
 import { NumberField } from "../components/NumberField.tsx";
 import { GeometryNumberField } from "./GeometryNumberField.tsx";
@@ -1419,6 +1421,9 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
           {order}
         </>
       )}
+      <InspectorSection id="appearance" title={t("inspector.heading.appearance")} open>
+        <OpacityField document={document} pageId={pageId} nodes={[node]} disabled={disabled} apply={apply} onError={reportError} />
+      </InspectorSection>
       {isShapely && (node.kind === "frame" || node.kind === "group" || node.layout.kind !== "none") ? (
         <InspectorSection
           id="layout"
@@ -1890,7 +1895,7 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
                           gutter,
                         });
                         if (!checked.ok) {
-                          setGridDraft((prev) => ({ ...prev, error: checked.message }));
+                          setGridDraft((prev) => ({ ...prev, error: coreMessageText(checked.message) }));
                           return;
                         }
                         const nextGrid: FrameLayoutGrid = {

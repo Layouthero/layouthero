@@ -27,7 +27,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
-const OUT = path.join(REPO, "docs/competitive/evidence/C5-03");
+const OUT = path.join(REPO, "docs/acceptance/evidence/C5-03");
 const BENCH = path.join(REPO, "target/release/lh-bench");
 const GPU = path.join(REPO, "target/release/lh-gpu");
 const DIST = path.join(REPO, "apps/web/dist");
@@ -687,7 +687,7 @@ function k07(table) {
   const by = Object.fromEntries(table.map((row) => [row.requestedNodes, row]));
   const judge = (actual, limit) => (actual == null ? "not-measured" : actual <= limit ? "within-published-threshold" : "above-published-threshold");
   return {
-    note: "K07 thresholds from docs/competitive/BENCHMARKS.md, compared on this host only. Not a cross-machine claim and not a statement that this CPU is the reference machine.",
+    note: "K07 thresholds from docs/acceptance/BENCHMARKS.md, compared on this host only. Not a cross-machine claim and not a statement that this CPU is the reference machine.",
     rows: [
       { metric: "500 full layout p95", actualMs: by[500]?.fullP95Ms ?? null, thresholdMs: 2.5, comparison: judge(by[500]?.fullP95Ms, 2.5) },
       { metric: "5000 full layout p95", actualMs: by[5000]?.fullP95Ms ?? null, thresholdMs: 30, comparison: judge(by[5000]?.fullP95Ms, 30) },

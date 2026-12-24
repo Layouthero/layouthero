@@ -1,5 +1,5 @@
-// The two pages of the settings, on both of them: what the app says as "Ustawienia → Połączenia" is one click here.
-// On a wide screen they stand in the left bar, under "Ustawienia"; without room for the bar they are a switch beside the title.
+// The two pages of the settings, on both of them: what the app says as "Settings → Connections" is one click here.
+// On a wide screen they stand in the left bar, under "Settings"; without room for the bar they are a switch beside the title.
 import * as React from "react";
 import { createPortal } from "react-dom";
 import { NavLink, useInRouterContext } from "react-router-dom";
@@ -10,7 +10,7 @@ import { useI18n } from "../i18n/index.ts";
 export function SettingsNav(): React.ReactElement | null {
   const { t } = useI18n();
   const wide = useMediaQuery("(min-width: 1025px)", false);
-  // The slot of the bar comes before "Ustawienia"; the pages belong after it, at the end of the menu.
+  // The slot of the bar comes before "Settings"; the pages belong after it, at the end of the menu.
   const menu = React.useContext(SidebarSectionsContext).desktop?.closest("nav") ?? null;
   if (!useInRouterContext()) return null;
   const inBar = wide && menu !== null;

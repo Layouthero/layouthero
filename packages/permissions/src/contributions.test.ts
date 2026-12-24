@@ -27,7 +27,7 @@ const DUAL_PR: ContributionRecord = {
 };
 
 describe("SE03 contribution classification", () => {
-  it("Odbiór: sample PRs distinguish AGPL-only from separate-permission contributions", () => {
+  it("Acceptance: sample PRs distinguish AGPL-only from separate-permission contributions", () => {
     const agpl = classifyContribution(AGPL_PR);
     expect(agpl.agplOnly).toBe(true);
     expect(agpl.alternativeOfferEligible).toBe(false);
@@ -39,7 +39,7 @@ describe("SE03 contribution classification", () => {
     expect(dual.reason).toContain("employer-authorized");
   });
 
-  it("Próba negatywna: unverified rights exclude the contribution from the alternative offer", () => {
+  it("Negative test: unverified rights exclude the contribution from the alternative offer", () => {
     const unverified = classifyContribution({
       ...DUAL_PR,
       contributionId: "PR#103",
@@ -49,7 +49,7 @@ describe("SE03 contribution classification", () => {
     expect(unverified.reason).toContain("unverified");
   });
 
-  it("Próba negatywna: claimed separate permission without a signed reference is not eligible", () => {
+  it("Negative test: claimed separate permission without a signed reference is not eligible", () => {
     const noRef = classifyContribution({
       ...DUAL_PR,
       contributionId: "PR#104",
@@ -66,7 +66,7 @@ describe("SE03 contribution classification", () => {
     expect(emptyRef.alternativeOfferEligible).toBe(false);
   });
 
-  it("Próba negatywna: AGPL-only contribution is never eligible even with verified rights", () => {
+  it("Negative test: AGPL-only contribution is never eligible even with verified rights", () => {
     const result = classifyContribution({
       ...AGPL_PR,
       rightsVerification: "employer-authorized",
@@ -78,7 +78,7 @@ describe("SE03 contribution classification", () => {
 });
 
 describe("SE03 anonymized consent matrix", () => {
-  it("Odbiór: public matrix carries grant class and eligibility per contribution", () => {
+  it("Acceptance: public matrix carries grant class and eligibility per contribution", () => {
     const matrix = buildPublicConsentMatrix([AGPL_PR, DUAL_PR]);
     expect(matrix).toEqual([
       {
@@ -98,7 +98,7 @@ describe("SE03 anonymized consent matrix", () => {
     ]);
   });
 
-  it("Próba negatywna: identity and signature data never appear in public output", () => {
+  it("Negative test: identity and signature data never appear in public output", () => {
     const store = createContributionRightsStore();
     expect(store.record(AGPL_PR).ok).toBe(true);
     expect(store.record(DUAL_PR).ok).toBe(true);

@@ -27,7 +27,7 @@ function makeGateway() {
 }
 
 describe("SE11 service access gateway", () => {
-  it("Odbiór: allowed local model works only for the proper profile", () => {
+  it("Acceptance: allowed local model works only for the proper profile", () => {
     const gateway = makeGateway();
     const local = gateway.authorize("editor-local", "http://127.0.0.1:11434/v1");
     expect(local.allowed).toBe(true);
@@ -46,7 +46,7 @@ describe("SE11 service access gateway", () => {
     expect(gateway.authorize("stranger", "https://api.provider.example/v1").allowed).toBe(false);
   });
 
-  it("Odbiór: revocation ends the session", () => {
+  it("Acceptance: revocation ends the session", () => {
     const gateway = makeGateway();
     expect(gateway.isActive("editor-remote")).toBe(true);
     expect(gateway.authorize("editor-remote", "https://api.provider.example/v1").allowed).toBe(true);
@@ -67,7 +67,7 @@ describe("SE11 service access gateway", () => {
     expect(redirect.haltData).toBe(true);
   });
 
-  it("Próba negatywna: out-of-scope redirect halts data and strips Authorization", () => {
+  it("Negative test: out-of-scope redirect halts data and strips Authorization", () => {
     const gateway = makeGateway();
     const decision = gateway.authorizeRedirect(
       "editor-remote",
@@ -80,7 +80,7 @@ describe("SE11 service access gateway", () => {
     expect(decision.haltData).toBe(true);
   });
 
-  it("Próba negatywna: redirect to metadata or private addresses is halted", () => {
+  it("Negative test: redirect to metadata or private addresses is halted", () => {
     const gateway = makeGateway();
     for (const target of [
       "http://169.254.169.254/latest/meta-data/",

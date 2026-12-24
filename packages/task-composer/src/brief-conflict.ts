@@ -254,8 +254,8 @@ export function checkRequestAgainstBrief(input: BriefConflictCheckInput): BriefC
       ? `Keep what requirement ${requirement.id} "${requirement.title}" asks for. Change how it looks or where it is instead of removing it. Acceptance: ${requirement.acceptance}`
       : `Keep the required CTA from requirement ${requirement.id} "${requirement.title}". Do not remove it; change its label or style or add a secondary action instead. Acceptance: ${requirement.acceptance}`;
     const proposedRequest = !cta
-      ? `Zachowaj to, czego wymaga ${requirement.id} (${requirement.title}). Zamiast usuwać, zmień wygląd lub położenie.`
-      : `Zachowaj wymagane CTA z wymagania ${requirement.id} (${requirement.title}). Zamiast usuwać, zmień etykietę lub styl CTA i dodaj akcję drugorzędną.`;
+      ? `Keep what ${requirement.id} (${requirement.title}) asks for. Change how it looks or where it is instead of removing it.`
+      : `Keep the required CTA of requirement ${requirement.id} (${requirement.title}). Change its label or style and add a secondary action instead of removing it.`;
     return {
       ...base,
       decision_available: activeDecisions.length > 0,

@@ -16,7 +16,7 @@ export type PlayBlockReason =
   | "DANGLING_TRANSITION"
   /** `MISSING_FRAME`: the target screen is linked to a frame that no longer exists. */
   | "MISSING_FRAME"
-  /** The target screen is not linked to any frame (the brief has no issue for it; Plan shows "Brak powiązanej ramki"). */
+  /** The target screen is not linked to any frame (the brief has no issue for it; Plan shows "No linked frame"). */
   | "NO_FRAME";
 
 export interface PlayTransition {
@@ -142,7 +142,7 @@ export interface PlayOverlay extends PrototypeOverlay {
 }
 
 export interface PlaySession {
-  /** Frame the session was opened on; "Od początku" returns here. */
+  /** Frame the session was opened on; "Restart" returns here. */
   start: string;
   current: string;
   /** Frames left behind, oldest first. */
@@ -248,7 +248,7 @@ export function playPath(projectId: string, frameId?: string | null): string {
 }
 
 /**
- * Where "Zakończ podgląd" and Escape go: the place the preview was opened from, passed in the router
+ * Where "End preview" and Escape go: the place the preview was opened from, passed in the router
  * state. Only a path inside the same project is accepted; anything else falls back to Plan.
  */
 export function safeReturnPath(state: unknown, projectId: string): string {

@@ -9,17 +9,18 @@ import {
   facesOf,
   resolveNodeTypography,
   textAlignOf,
+  textLetterSpacingOf,
   textLineHeightOf,
   type Document,
   type Node,
   type TextAlign,
 } from "@layouthero/core";
-import { ALargeSmall, AlignCenter, AlignLeft, AlignRight, UnfoldVertical } from "lucide-react";
+import { ALargeSmall, AlignCenter, AlignLeft, AlignRight, UnfoldHorizontal, UnfoldVertical } from "lucide-react";
 import { NumberField } from "../components/NumberField.tsx";
 import { useI18n } from "../i18n/index.ts";
 import { IconChoice } from "./IconChoice.tsx";
 import type { NodeCommandResult } from "./nodeCommand.ts";
-import { drawnText, styleLineHeight, updateNodesTextCommand, type TextParagraphChange } from "./textParagraphCommand.ts";
+import { drawnText, styleLetterSpacing, styleLineHeight, updateNodesTextCommand, type TextParagraphChange } from "./textParagraphCommand.ts";
 
 const ALIGN_LABEL_KEYS = {
   left: "inspector.textAlign.left",
@@ -132,7 +133,7 @@ const FontFields: React.FC<{
   );
 };
 
-/** Font, size, alignment and line height of one text layer or of several at once; every change is one undo step. */
+/** Font, size, alignment, line height and letter spacing of one text layer or of several at once; every change is one undo step. */
 export const TextParagraphFields: React.FC<{
   document: Document;
   pageId: string;
@@ -152,8 +153,15 @@ export const TextParagraphFields: React.FC<{
   const styles = nodes.map((node) => styleLineHeight(document, node));
   const styled = styles.filter((height) => height !== null);
   const fromStyle = styled.length > 0 ? common(styles) : null;
+  const ownSpacing = common(nodes.map((node) => textLetterSpacingOf(node.text) ?? 0));
+  const styleSpacings = nodes.map((node) => styleLetterSpacing(document, node));
+  const spaced = styleSpacings.filter((value) => value !== null);
+  // Every layer as it is drawn, when a text style sets the spacing of any of them.
+  const spacingFromStyle =
+    spaced.length > 0 ? common(nodes.map((node) => drawnText(document, node).letterSpacing)) : null;
   const unusable = nodes.some(
     ({ text }) =>
+      (text?.letter_spacing != null && textLetterSpacingOf(text) === undefined) ||
       (text?.align != null && textAlignOf(text) === undefined) ||
       (text?.line_height != null && textLineHeightOf(text) === undefined),
   );
@@ -164,12 +172,14 @@ export const TextParagraphFields: React.FC<{
   const alignLabel = t("inspector.textAlign");
   const heightLabel = t("inspector.lineHeight");
   const height = fromStyle ?? own;
+  const spacingLabel = t("inspector.letterSpacing");
+  const spacing = spacingFromStyle ?? ownSpacing;
   const sizeLabel = t("inspector.fontSize");
   const size = common(nodes.map((node) => drawnText(document, node).fontSize));
   return (
     <div className="lh-inspector-rows" data-text-paragraph="true">
       <FontFields document={document} nodes={nodes} disabled={disabled} run={run} />
-      <div className="lh-inspector-grid">
+      <div className="lh-inspector-grid lh-inspector-grid--three">
         {sizeField ?? (
           <div className="lh-inspector-field" data-short="" title={sizeLabel}>
             <ALargeSmall size={15} aria-hidden="true" />
@@ -206,6 +216,23 @@ export const TextParagraphFields: React.FC<{
             onInvalid={() => onError(t("inspector.error.lineHeight", { min: MIN_LINE_HEIGHT }))}
           />
         </div>
+        <div className="lh-inspector-field" data-short="" title={spacingLabel}>
+          <UnfoldHorizontal size={14} aria-hidden="true" />
+          <NumberField
+            id={`${idPrefix}-letter-spacing`}
+            label={spacingLabel}
+            value={typeof spacing === "number" ? spacing : null}
+            min={-MAX_COORDINATE}
+            max={MAX_COORDINATE}
+            mixedPlaceholder={t("multi.mixed")}
+            disabled={disabled}
+            readOnly={spacingFromStyle !== null}
+            describedBy={spacingFromStyle !== null ? `${idPrefix}-style-spacing` : undefined}
+            onCommit={(value) => run({ letter_spacing: value }, spacingLabel)}
+            onDelta={(delta) => run({ letter_spacing_delta: delta }, spacingLabel)}
+            onInvalid={() => onError(t("inspector.error.letterSpacing"))}
+          />
+        </div>
       </div>
       <IconChoice
         label={alignLabel}
@@ -233,6 +260,11 @@ export const TextParagraphFields: React.FC<{
         >
           {t("inspector.lineHeight.reset")}
         </button>
+      ) : null}
+      {spacingFromStyle !== null ? (
+        <p id={`${idPrefix}-style-spacing`} className="lh-inspector-hint">
+          {t(spaced.length === nodes.length ? "inspector.letterSpacing.fromStyle" : "inspector.letterSpacing.someFromStyle")}
+        </p>
       ) : null}
       {unusable ? <p className="lh-inspector-hint">{t("inspector.textParagraphUnusable")}</p> : null}
     </div>

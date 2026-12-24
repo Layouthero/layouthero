@@ -150,7 +150,7 @@ describe("D16 browser: passphrase vault and AI profile key", () => {
       await page.getByRole("button", { name: "Utwórz magazyn" }).click();
       await page.waitForFunction(() => document.querySelector('[data-testid="vault-state"]')?.getAttribute("data-state") === "unlocked");
 
-      await page.getByLabel("Nazwa klucza").fill("Klucz ręczny");
+      await page.getByLabel("Nazwa klucza").fill("Hand key");
       await page.getByLabel("Wartość klucza").fill(FAKE_KEY);
       await page.getByRole("button", { name: "Dodaj klucz" }).click();
       await page.getByTestId("vault-secret").waitFor();
@@ -189,7 +189,7 @@ describe("D16 browser: passphrase vault and AI profile key", () => {
         db.close();
         return dump.join("\n");
       });
-      expect(stored).toContain("Klucz ręczny"); // labels are the only readable field
+      expect(stored).toContain("Hand key"); // labels are the only readable field
       expect(stored).not.toContain(FAKE_KEY);
       expect(stored).not.toContain(PASS);
 

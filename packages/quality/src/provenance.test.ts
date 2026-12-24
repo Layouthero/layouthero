@@ -199,7 +199,7 @@ describe("SE01 license policy", () => {
 });
 
 describe("SE01 provenance register", () => {
-  it("Odbiór: every release component has a record with author, version, license and distribution", () => {
+  it("Acceptance: every release component has a record with author, version, license and distribution", () => {
     const entries = buildProvenanceRegister(baseInputs());
     const gate = evaluateProvenance(entries);
     expect(gate.ok).toBe(true);
@@ -240,7 +240,7 @@ describe("SE01 provenance register", () => {
     expect(manifest.excluded).toEqual([]);
   });
 
-  it("Próba negatywna: component with unresolved rights is excluded from distribution and fails the gate", () => {
+  it("Negative test: component with unresolved rights is excluded from distribution and fails the gate", () => {
     const inputs = baseInputs();
     inputs.npmMeta["clsx@2.1.1"] = { license: null, author: null, distribution: "npm registry" };
     const entries = buildProvenanceRegister(inputs);
@@ -252,7 +252,7 @@ describe("SE01 provenance register", () => {
     expect(manifest.excluded.some((c) => c.name === "clsx")).toBe(true);
   });
 
-  it("Próba negatywna: incompatible license on a shipping crate blocks the gate", () => {
+  it("Negative test: incompatible license on a shipping crate blocks the gate", () => {
     const inputs = baseInputs();
     inputs.crateMeta["serde@1.0.230"] = {
       license: "GPL-2.0-only",
@@ -264,7 +264,7 @@ describe("SE01 provenance register", () => {
     expect(gate.unresolvedShipping.map((e) => e.id)).toEqual(["pkg:cargo/serde@1.0.230"]);
   });
 
-  it("Próba negatywna: unregistered asset file is unresolved until a material record exists", () => {
+  it("Negative test: unregistered asset file is unresolved until a material record exists", () => {
     const inputs = baseInputs();
     inputs.assetFiles.push("apps/web/public/third-party-font.woff2");
     const entries = buildProvenanceRegister(inputs);

@@ -94,8 +94,8 @@ function baseInput(overrides: Partial<CommunityPublishInput> = {}): CommunityPub
   };
 }
 
-describe("GO19 — Publikacja społecznościowa", () => {
-  it("Odbiór: remix keeps attribution and license, strips private comments and secrets", async () => {
+describe("GO19 — Community publication", () => {
+  it("Acceptance: remix keeps attribution and license, strips private comments and secrets", async () => {
     const input = baseInput({
       remix: {
         sourcePublicationId: "pub-parent",
@@ -124,7 +124,7 @@ describe("GO19 — Publikacja społecznościowa", () => {
     }
   });
 
-  it("Próba negatywna: asset without redistribution rights blocks publication", async () => {
+  it("Negative test: asset without redistribution rights blocks publication", async () => {
     const input = baseInput();
     const sha = Object.keys(input.manifest.assets)[0]!;
     input.assetRights[sha] = { rightsGranted: false, license: "MIT" };
@@ -134,7 +134,7 @@ describe("GO19 — Publikacja społecznościowa", () => {
     expect(blocked.code).toBe("ASSET_RIGHTS_DENIED");
   });
 
-  it("Próba negatywna: prohibited license on asset blocks publication", async () => {
+  it("Negative test: prohibited license on asset blocks publication", async () => {
     const input = baseInput();
     const sha = Object.keys(input.manifest.assets)[0]!;
     input.assetRights[sha] = { rightsGranted: true, license: "GPL-2.0-only" };
@@ -144,7 +144,7 @@ describe("GO19 — Publikacja społecznościowa", () => {
     expect(blocked.code).toBe("ASSET_LICENSE_UNRESOLVED");
   });
 
-  it("Próba negatywna: embedded secret in sidecar blocks publication", async () => {
+  it("Negative test: embedded secret in sidecar blocks publication", async () => {
     const input = baseInput({
       extraTextArtifacts: [
         {

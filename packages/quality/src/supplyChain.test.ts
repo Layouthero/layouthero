@@ -51,13 +51,13 @@ version = "0.1.0"
 const CARGO_MISSING_PIN = CARGO_OK.replace('checksum = "abc123"', "");
 
 describe("SE13 lockfile pins", () => {
-  it("Odbiór: fully pinned lockfiles pass", () => {
+  it("Acceptance: fully pinned lockfiles pass", () => {
     const result = verifyLockfilePins(parsePnpmLock(LOCK_OK), parseCargoLock(CARGO_OK));
     expect(result.ok).toBe(true);
     expect(result.issues).toEqual([]);
   });
 
-  it("Próba negatywna: missing integrity/checksum is reported", () => {
+  it("Negative test: missing integrity/checksum is reported", () => {
     const npm = verifyLockfilePins(parsePnpmLock(LOCK_MISSING_PIN), parseCargoLock(CARGO_OK));
     expect(npm.ok).toBe(false);
     expect(npm.issues[0]).toMatchObject({ component: "clsx@2.1.1", kind: "npm" });
@@ -76,7 +76,7 @@ describe("SE13 artifact checksums", () => {
     { path: "dist/app.js", sha256: "bbb" },
   ];
 
-  it("Odbiór: matching checksums pass", () => {
+  it("Acceptance: matching checksums pass", () => {
     const result = verifyArtifactChecksums(expected, [
       { path: "dist/index.html", sha256: "aaa" },
       { path: "dist/app.js", sha256: "bbb" },
@@ -84,7 +84,7 @@ describe("SE13 artifact checksums", () => {
     expect(result.ok).toBe(true);
   });
 
-  it("Próba negatywna: a mismatched checksum blocks publication", () => {
+  it("Negative test: a mismatched checksum blocks publication", () => {
     const result = verifyArtifactChecksums(expected, [
       { path: "dist/index.html", sha256: "aaa" },
       { path: "dist/app.js", sha256: "TAMPERED" },
@@ -116,7 +116,7 @@ describe("SE13 inventory drift", () => {
     { id: "pkg:cargo/serde@1.0.230", version: "1.0.230" },
   ];
 
-  it("Odbiór: identical inventory reproduces with zero drift", () => {
+  it("Acceptance: identical inventory reproduces with zero drift", () => {
     expect(diffInventory(baseline, [...baseline])).toEqual([]);
     const gate = evaluateSupplyChainGate({ pinsOk: true, checksumsOk: true, toolsPinned: true, drift: [] });
     expect(gate.gate).toBe("OPEN");
@@ -137,7 +137,7 @@ describe("SE13 inventory drift", () => {
     expect(drift[0]!.to).toBe("1.0.231");
   });
 
-  it("Próba negatywna: unexplained drift blocks; reason+owner opens the gate", () => {
+  it("Negative test: unexplained drift blocks; reason+owner opens the gate", () => {
     const current = [...baseline, { id: "pkg:npm/new-dep@1.0.0", version: "1.0.0" }];
     const drift = diffInventory(baseline, current);
 
@@ -160,13 +160,13 @@ describe("SE13 inventory drift", () => {
 });
 
 describe("SE13 release tool pins", () => {
-  it("Odbiór: pinned toolchain passes", () => {
+  it("Acceptance: pinned toolchain passes", () => {
     const result = verifyReleaseToolPins({ pnpm: "9.15.0", node: "22", cargoAudit: "0.23.0" });
     expect(result.ok).toBe(true);
     expect(RELEASE_TOOL_PINS.pnpm).toBe("9.15.0");
   });
 
-  it("Próba negatywna: drifted tool versions are reported", () => {
+  it("Negative test: drifted tool versions are reported", () => {
     const result = verifyReleaseToolPins({ pnpm: "9.14.0", node: "22", cargoAudit: "0.23.0" });
     expect(result.ok).toBe(false);
     expect(result.issues[0]).toContain("pnpm");

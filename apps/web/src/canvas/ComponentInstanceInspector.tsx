@@ -10,6 +10,7 @@ import {
   type CommandResult,
   type Document,
   MAX_COORDINATE,
+  layerOpacity,
   MIN_LINE_HEIGHT,
   TEXT_ALIGNS,
   type Node,
@@ -420,8 +421,10 @@ export const ComponentInstanceInspector: React.FC<ComponentInstanceInspectorProp
               const isRadius = key === "radius" || key.endsWith(".radius");
               const isTextAlign = key === "text.align" || key.endsWith(".text.align");
               const isLineHeight = key === "text.line_height" || key.endsWith(".text.line_height");
+              const isLetterSpacing = key === "text.letter_spacing" || key.endsWith(".text.letter_spacing");
+              const isOpacity = key === "opacity" || key.endsWith(".opacity");
               // The component also allows values this panel has no control for (a whole layout, a font id).
-              const hasControl = isTextChars || isPaint || isFillToken || isVisible || isRadius || isTextAlign || isLineHeight;
+              const hasControl = isTextChars || isPaint || isFillToken || isVisible || isRadius || isTextAlign || isLineHeight || isLetterSpacing || isOpacity;
               if (!hasControl && !isOverridden) return null;
 
               return (
@@ -501,6 +504,18 @@ export const ComponentInstanceInspector: React.FC<ComponentInstanceInspectorProp
                       onCommit={(n) => handleSetOverride(key, n)}
                     />
                   )}
+                  {isOpacity && (
+                    <NumberField
+                      id={`${idPrefix}-ov-${key}`}
+                      ariaLabel={overrideKeyLabel(sourceComp, key)}
+                      min={0}
+                      max={100}
+                      value={Math.round(layerOpacity({ opacity: currentVal ?? drawn?.node.opacity }) * 10000) / 100}
+                      disabled={disabled}
+                      onCommit={(n) => handleSetOverride(key, Math.round(n * 100) / 10000)}
+                      onInvalid={() => onError(t("inspector.error.layerOpacity"))}
+                    />
+                  )}
                   {isTextAlign && (
                     <TextAlignSelect
                       id={`${idPrefix}-ov-${key}`}
@@ -521,6 +536,19 @@ export const ComponentInstanceInspector: React.FC<ComponentInstanceInspectorProp
                       disabled={disabled}
                       onCommit={(n) => handleSetOverride(key, n)}
                       onInvalid={() => onError(t("inspector.error.lineHeight", { min: MIN_LINE_HEIGHT }))}
+                    />
+                  )}
+                  {isLetterSpacing && (
+                    <NumberField
+                      id={`${idPrefix}-ov-${key}`}
+                      ariaLabel={overrideKeyLabel(sourceComp, key)}
+                      min={-MAX_COORDINATE}
+                      max={MAX_COORDINATE}
+                      value={typeof currentVal === "number" ? currentVal : null}
+                      mixedPlaceholder={t(isOverridden ? "inspector.lineHeight.auto" : "instInsp.inheritedFromDefinition")}
+                      disabled={disabled}
+                      onCommit={(n) => handleSetOverride(key, n)}
+                      onInvalid={() => onError(t("inspector.error.letterSpacing"))}
                     />
                   )}
                 </OverrideRow>

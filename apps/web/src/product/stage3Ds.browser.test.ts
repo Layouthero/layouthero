@@ -4,7 +4,7 @@
  * Stage 3 design-system browser check (real headless Chromium, production build, real IndexedDB,
  * real WASM renderer, loopback only):
  *   tokens: create colour token → bind to a layer (canvas pixels) → edit token (layer follows)
- *     → Artwork Dark shows the dark value → edit only the dark mode in "System tokenów"
+ *     → Artwork Dark shows the dark value → edit only the dark mode in "Token system"
  *     → export an exchange package.
  *   components + DS14: create component → matrix cells are decoded renderer images (light red,
  *     dark green), not CSS stand-ins.

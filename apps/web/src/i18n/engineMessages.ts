@@ -28,8 +28,8 @@ export function layoutDiagnosticText(diag: Pick<LayoutConstraintDiagnostic, "cod
     case "GRID_SPAN_CLAMPED":
       return t("layoutDiag.spanClamped", { span: a, columns: b });
     case "FILL_IN_HUG_PARENT": {
-      const axis = diag.message.includes("(wysokość)") ? "Height" : "Width";
-      return t(diag.message.includes("łańcuchu") ? `layoutDiag.fillChain${axis}` : `layoutDiag.fill${axis}`);
+      const axis = diag.message.includes("(height)") ? "Height" : "Width";
+      return t(diag.message.includes("chain") ? `layoutDiag.fillChain${axis}` : `layoutDiag.fill${axis}`);
     }
     case "PADDING_EXCEEDS_SIZE":
       return t("layoutDiag.padding", { padW: a, padH: b, width: c, height: d });

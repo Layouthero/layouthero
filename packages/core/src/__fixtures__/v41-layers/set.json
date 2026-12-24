@@ -1,0 +1,28 @@
+{
+  "files": [
+    {
+      "name": "text-spacing",
+      "file": "packages/core/src/__fixtures__/v41-layers/text-spacing.lhproj",
+      "origin": "scripts/v41-layers/make-set.ts",
+      "stored": "text-spacing.json",
+      "pictures": [],
+      "features": [
+        "document.format.1",
+        "text.body",
+        "text.spacing.1"
+      ]
+    },
+    {
+      "name": "layer-opacity",
+      "file": "packages/core/src/__fixtures__/v41-layers/layer-opacity.lhproj",
+      "origin": "scripts/v41-layers/make-set.ts",
+      "stored": "layer-opacity.json",
+      "pictures": [],
+      "features": [
+        "document.format.1",
+        "paint.opacity.1",
+        "text.body"
+      ]
+    }
+  ]
+}

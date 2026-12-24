@@ -10,7 +10,7 @@ import { DeliverInspectCss } from "./DeliverInspectCss";
 import { COLORED_LINES_MAX, colorLines } from "../export/codeColors";
 import { isCodeFile, locateNodeInFiles, segmentLine } from "../export/codeLocations";
 
-/** Lines shown before "Pokaż całość"; the copy action always copies the whole file. */
+/** Lines shown before "Show all"; the copy action always copies the whole file. */
 export const CODE_LINE_CAP = 300;
 export interface CodeInspectorLayer {
   id: string;

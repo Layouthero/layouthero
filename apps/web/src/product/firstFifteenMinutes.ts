@@ -9,13 +9,13 @@ import { findWorkspaceAction } from "./workspaceFeatureMap";
 /** Example used for the GO08 walkthrough. */
 export const GO08_STARTER_KIT_ID = "example-first" as const;
 
-export const GO08_DEFAULT_PROJECT_TITLE = "Pierwsze 15 minut" as const;
+export const GO08_DEFAULT_PROJECT_TITLE = "First 15 minutes" as const;
 
 export type FirstFifteenRouteKind = "projects" | "workspace" | "design";
 
 export interface FirstFifteenHelpPoint {
   id: string;
-  /** Where the tester can get guidance (Polish, for facilitator notes). */
+  /** Where the tester can get guidance (for facilitator notes). */
   location: string;
   detail: string;
 }
@@ -44,28 +44,28 @@ function step(def: StepDef): FirstFifteenStep {
 export const FIRST_FIFTEEN_HELP_POINTS: readonly FirstFifteenHelpPoint[] = [
   {
     id: "help-projects",
-    location: "/projects — Podpowiedzi startowe",
-    detail: "Wybór zestawu Forma (GO08) i utworzenie lokalnego projektu bez konta.",
+    location: "/projects — starting hints",
+    detail: "Pick the Forma starter (GO08) and create a local project without an account.",
   },
   {
     id: "help-design-edit",
-    location: "Design — Pomoc (?) → skróty narzędzi",
-    detail: "Edycja tytułu na płótnie; zmiany zapisują się lokalnie.",
+    location: "Design — Help (?) → tool shortcuts",
+    detail: "Edit the headline on the canvas; changes are saved locally.",
   },
   {
     id: "help-design-widths",
-    location: "Design — pasek podglądu szerokości",
-    detail: "Przełącz 320 / 390 / 768 / 1440 px; dokument bazowy nie zmienia wersji.",
+    location: "Design — width preview bar",
+    detail: "Switch 320 / 390 / 768 / 1440 px; the base document keeps its revision.",
   },
   {
     id: "help-review-audit",
-    location: "Review — Uruchom audyt",
-    detail: "Audyt jakości bez konfiguracji dostawcy chmury ani MCP.",
+    location: "Review — Run audit",
+    detail: "A quality audit without setting up a cloud provider or MCP.",
   },
   {
     id: "help-deliver-export",
-    location: "Deliver — Pobierz",
-    detail: "Lokalny eksport HTML/CSS/TSX bez publikacji na hostingu.",
+    location: "Deliver — Download",
+    detail: "A local HTML/CSS/TSX export without publishing to hosting.",
   },
 ] as const;
 
@@ -128,14 +128,14 @@ export function validateFirstFifteenHonesty(): FirstFifteenValidationIssue[] {
     for (const actionId of step.actionIds) {
       const action = findWorkspaceAction(actionId);
       if (!action) {
-        issues.push({ stepId: step.id, actionId, message: "Brak wpisu w mapie funkcji (GO07)." });
+        issues.push({ stepId: step.id, actionId, message: "No entry in the feature map (GO07)." });
         continue;
       }
       if (!action.active) {
         issues.push({
           stepId: step.id,
           actionId,
-          message: `Akcja ma rollout ${action.rollout}; nie może być w ścieżce GO08.`,
+          message: `The action has rollout ${action.rollout}; it cannot be on the GO08 path.`,
         });
       }
     }
@@ -143,7 +143,7 @@ export function validateFirstFifteenHonesty(): FirstFifteenValidationIssue[] {
   return issues;
 }
 
-/** Steps reachable without hosted AI (Próba negatywna GO08). */
+/** Steps reachable without hosted AI (the GO08 negative test). */
 export function firstFifteenManualSteps(): readonly FirstFifteenStep[] {
   return FIRST_FIFTEEN_STEPS.filter((step) => !step.requiresHostedAi);
 }

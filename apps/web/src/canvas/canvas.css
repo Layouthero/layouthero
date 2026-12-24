@@ -1965,7 +1965,7 @@
   background: var(--panel, #fff);
 }
 
-/* ED21–ED33 "Wygląd" inspector section */
+/* ED21–ED33 "Appearance" inspector section */
 .lh-surface {
   display: flex;
   flex-direction: column;

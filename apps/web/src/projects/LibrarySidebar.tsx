@@ -101,7 +101,7 @@ export const LibraryPlaces: React.FC<{ view: ProjectView; layout: ProjectLayout;
 };
 
 /**
- * Sidebar sections of /projects (UX03): Ostatnie, Ulubione, Kosz and a flat list of folders.
+ * Sidebar sections of /projects (UX03): Recent, Favorites, Trash and a flat list of folders.
  * Folder name entry and rename happen inline; rename and delete live in the folder's menu
  * (button, right click, Shift+F10 or the Menu key).
  */

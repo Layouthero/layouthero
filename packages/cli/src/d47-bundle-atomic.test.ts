@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cmdBundle } from "./index";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const fixture = path.resolve(here, "../../..", "docs/competitive/evidence/C3-05/fixture-document.json");
+const fixture = path.resolve(here, "../../..", "docs/acceptance/evidence/C3-05/fixture-document.json");
 const PNG_1X1 = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
   "base64",

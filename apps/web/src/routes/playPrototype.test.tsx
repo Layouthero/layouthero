@@ -108,7 +108,7 @@ describe("Play with prototype links", () => {
     const user = userEvent.setup();
     await renderPlay(doc({ start: "fa", links: [link("l1", "click", "fb")] }));
     const hotspot = await screen.findByTestId("play-hotspot-l1");
-    // Rozmiar, Lista łączy, Co pokazuje podgląd, Zakończ podgląd (Wstecz i Od początku są wyłączone)
+    // Size, the list switch, What the preview shows, End preview (Back and Restart are disabled)
     for (let i = 0; i < 5; i += 1) await user.tab();
     expect(document.activeElement).toBe(hotspot);
     expect(hotspot).toHaveAccessibleName("Przejdź do: Ramka B (Przycisk)");

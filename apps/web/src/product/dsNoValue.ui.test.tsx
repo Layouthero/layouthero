@@ -1,4 +1,4 @@
-// D54: the `brak wartości` state of the colour token list (LibraryPanel) has a UI test.
+// D54: the `no value` state of the colour token list (LibraryPanel) has a UI test.
 // Kept outside canvas/ so it does not collide with concurrent work there.
 import * as React from "react";
 import { describe, expect, it } from "vitest";
@@ -35,8 +35,8 @@ function mount(tokens: Token[]) {
   );
 }
 
-describe("LibraryPanel colour list: brak wartości (DS02, D54)", () => {
-  it("shows 'brak wartości' and a resolution-error swatch title for a mode without a value", () => {
+describe("LibraryPanel colour list: no value (DS02, D54)", () => {
+  it("shows 'no value' ('brak wartości') and a resolution-error swatch title for a mode without a value", () => {
     mount([
       color("m2", "surface.dark_only", 0, { value: null, modes: { dark: { r: 10, g: 20, b: 30, a: 255 } } }),
       color("m3", "surface.plain", 200),

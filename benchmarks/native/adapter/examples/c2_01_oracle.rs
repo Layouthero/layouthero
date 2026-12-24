@@ -56,6 +56,7 @@ fn make_node(
         placement: None,
         grid_span: None,
         width_overrides: Vec::new(),
+        opacity: None,
     }
 }
 
@@ -583,7 +584,7 @@ fn main() {
     validate(&doc).expect("C2-01 oracle document must pass strict lh_core validation");
 
     let out_dir =
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../docs/competitive/evidence/C2-01");
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../docs/acceptance/evidence/C2-01");
     let expected_path = out_dir.join("layout-oracle.expected.json");
     let expected_raw = fs::read_to_string(&expected_path)
         .unwrap_or_else(|e| panic!("failed to read {}: {e}", expected_path.display()));

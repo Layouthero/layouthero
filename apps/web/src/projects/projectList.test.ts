@@ -73,9 +73,9 @@ describe("project list search and sorting", () => {
       "title-desc",
     ]);
     expect(PROJECT_SORT_OPTIONS.map((option) => option.label)).toEqual([
-      "Ostatnio zmienione",
-      "Nazwa: A–Z",
-      "Nazwa: Z–A",
+      "Recently updated",
+      "Name: A–Z",
+      "Name: Z–A",
     ]);
   });
 });

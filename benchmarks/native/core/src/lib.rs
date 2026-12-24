@@ -9,11 +9,13 @@
 #![warn(clippy::all, clippy::pedantic)]
 #![allow(clippy::module_name_repetitions)]
 
+mod added_features;
 pub mod components;
 pub mod distribution;
 pub mod dtcg;
 pub mod grid_span;
 pub mod library;
+pub mod opacity;
 pub mod placement;
 pub mod prototype;
 pub mod surface;
@@ -40,9 +42,13 @@ pub use dtcg::{
     DtcgDiagnostic, DtcgExportOptions, DtcgExportResult, DtcgImportResult, export_tokens_to_dtcg,
     import_tokens_from_dtcg,
 };
+pub use opacity::{
+    PAINT_OPACITY_FEATURE, combined_opacity, is_opacity, parse_opacity, unusable_opacity,
+    unusable_opacity_in_properties,
+};
 pub use text_paragraph::{
-    MIN_LINE_HEIGHT, TEXT_PARAGRAPH_FEATURE, TextAlign, is_line_height, parse_text_align,
-    parse_text_line_height,
+    MIN_LINE_HEIGHT, TEXT_PARAGRAPH_FEATURE, TEXT_SPACING_FEATURE, TextAlign, is_letter_spacing,
+    is_line_height, parse_text_align, parse_text_letter_spacing, parse_text_line_height,
 };
 pub use text_weight::{
     INTER_BOLD_FONT_ID, INTER_FACES, INTER_MEDIUM_FONT_ID, INTER_SEMIBOLD_FONT_ID,
@@ -284,6 +290,10 @@ pub struct Node {
     /// Layout values per breakpoint range (`layout.width-overrides.1`). Omitted when unused.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub width_overrides: Vec<width_overrides::WidthOverride>,
+    /// Opacity of the layer and what is in it, 0 to 1 (`paint.opacity.1`). Omitted: 1.
+    /// A value that is not such a number is kept as written and has no effect.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub opacity: Option<serde_json::Value>,
 }
 
 /// Unpublished text body carried on [`Node::text`] and on the wire.
@@ -305,7 +315,10 @@ pub struct TextBody {
     /// Own line height in CSS px (`text.paragraph.1`). Omitted: the font's own. A text style wins.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub line_height: Option<f32>,
-    /// Keys this build does not use, including an `align` or `line_height` that is not valid.
+    /// Own letter spacing in CSS px (`text.spacing.1`). Omitted: none. A text style that states one wins.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub letter_spacing: Option<f32>,
+    /// Keys this build does not use, including an optional value that is not valid.
     /// Kept as written and without effect.
     #[serde(flatten)]
     pub extra: BTreeMap<String, serde_json::Value>,
@@ -319,6 +332,7 @@ impl Default for TextBody {
             font_id: PINNED_FONT_ID.to_string(),
             align: None,
             line_height: None,
+            letter_spacing: None,
             extra: BTreeMap::new(),
         }
     }
@@ -328,7 +342,14 @@ impl Default for TextBody {
 pub const PINNED_FONT_ID: &str = "inter-regular-4.0";
 
 /// Canonical wire keys accepted inside a `text` object.
-pub const TEXT_BODY_KEYS: &[&str] = &["characters", "font_size", "font_id", "align", "line_height"];
+pub const TEXT_BODY_KEYS: &[&str] = &[
+    "characters",
+    "font_size",
+    "font_id",
+    "align",
+    "line_height",
+    "letter_spacing",
+];
 
 /// Validate canonical invariants on a [`TextBody`].
 ///
@@ -347,6 +368,13 @@ pub fn validate_text_body(body: &TextBody) -> std::result::Result<(), String> {
     {
         return Err(format!(
             "text.line_height must be a number of px from {MIN_LINE_HEIGHT} to {MAX_COORDINATE}"
+        ));
+    }
+    if let Some(spacing) = body.letter_spacing
+        && !is_letter_spacing(spacing)
+    {
+        return Err(format!(
+            "text.letter_spacing must be a number of px from -{MAX_COORDINATE} to {MAX_COORDINATE}"
         ));
     }
     Ok(())
@@ -403,6 +431,12 @@ pub fn text_body_value_issues(text: &serde_json::Value) -> Vec<String> {
     {
         issues.push(".line_height".to_string());
     }
+    if obj
+        .get("letter_spacing")
+        .is_some_and(|spacing| parse_text_letter_spacing(spacing).is_err())
+    {
+        issues.push(".letter_spacing".to_string());
+    }
     issues
 }
 
@@ -458,6 +492,9 @@ fn parse_text_body(text: &serde_json::Value) -> std::result::Result<TextBody, St
         line_height: obj
             .get("line_height")
             .map_or(Ok(None), text_paragraph::parse_text_line_height)?,
+        letter_spacing: obj
+            .get("letter_spacing")
+            .map_or(Ok(None), text_paragraph::parse_text_letter_spacing)?,
         extra: BTreeMap::new(),
     };
     validate_text_body(&body)?;
@@ -1239,6 +1276,11 @@ fn gated_features(document: &Document) -> Vec<&'static str> {
     if text_weight::uses_text_weight(document) {
         features.push(TEXT_WEIGHT_FEATURE);
     }
+    features.extend(added_features::features_of(
+        document,
+        added_features::ADDED_FEATURES,
+    ));
+    features.sort_unstable();
     features
 }
 
@@ -1378,6 +1420,8 @@ pub const SUPPORTED_FORMAT_FEATURES: &[&str] = &[
     "layout.width-overrides.1",
     "text.paragraph.1",
     "text.weight.1",
+    "text.spacing.1",
+    "paint.opacity.1",
 ];
 
 /// Refuse a document that declares a feature this build does not have, instead of dropping what
@@ -2180,6 +2224,7 @@ mod tests {
             placement: None,
             grid_span: None,
             width_overrides: Vec::new(),
+            opacity: None,
         }
     }
 
@@ -2901,7 +2946,7 @@ mod tests {
         assert!(matches!(legacy, Layout::Row { gap, .. } if (gap - 4.0).abs() < f32::EPSILON));
 
         let fixture =
-            include_str!("../../../../docs/competitive/evidence/C2-01/layout-oracle-fixture.json");
+            include_str!("../../../../docs/acceptance/evidence/C2-01/layout-oracle-fixture.json");
         let doc: Document = serde_json::from_str(fixture).unwrap();
         assert!(validate(&doc).is_ok());
 

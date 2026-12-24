@@ -1,0 +1,105 @@
+//! The required features added since V4.0, one entry each. Their detection looks at page layers,
+//! component layers and library release snapshots. The names of V4.0 are not here: release
+//! snapshots were never looked at for them, and doing it now would change the bytes of old documents.
+//! Mirrors `addedFeatures.ts`.
+
+use crate::{Component, Document, Node};
+
+pub(crate) struct AddedFeature {
+    pub(crate) name: &'static str,
+    /// Whether a layer needs the name.
+    pub(crate) node: fn(&Node) -> bool,
+    /// Whether a component needs the name, apart from its layers.
+    pub(crate) component: fn(&Component) -> bool,
+}
+
+pub(crate) const ADDED_FEATURES: &[AddedFeature] = &[
+    AddedFeature {
+        name: crate::TEXT_SPACING_FEATURE,
+        node: crate::text_paragraph::node_uses_text_spacing,
+        component: crate::text_paragraph::component_uses_text_spacing,
+    },
+    AddedFeature {
+        name: crate::PAINT_OPACITY_FEATURE,
+        node: crate::opacity::node_uses_opacity,
+        component: crate::opacity::component_uses_opacity,
+    },
+];
+
+/// The names of `added` that the content of `document` needs.
+pub(crate) fn features_of(document: &Document, added: &[AddedFeature]) -> Vec<&'static str> {
+    let components = || {
+        document.components.iter().chain(
+            document
+                .library
+                .iter()
+                .flat_map(|library| library.releases.iter())
+                .flat_map(|release| release.components.iter()),
+        )
+    };
+    let nodes = || {
+        document
+            .manifest
+            .pages
+            .iter()
+            .flat_map(|page| page.nodes.iter())
+            .chain(components().flat_map(|component| component.nodes.iter()))
+    };
+    added
+        .iter()
+        .filter(|feature| {
+            nodes().any(|node| (feature.node)(node))
+                || components().any(|component| (feature.component)(component))
+        })
+        .map(|feature| feature.name)
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::from_json;
+    use serde_json::{Value, json};
+
+    const PROBE: &[AddedFeature] = &[AddedFeature {
+        name: "probe.1",
+        node: |node| node.name == "probe",
+        component: |component| component.name == "probe",
+    }];
+
+    fn minimal() -> Value {
+        serde_json::from_str(include_str!("../fixtures/minimal.json")).unwrap()
+    }
+
+    fn found(doc: &Value) -> Vec<&'static str> {
+        features_of(&from_json(&doc.to_string()).unwrap(), PROBE)
+    }
+
+    /// The minimal document with a component in a release snapshot only.
+    fn with_release(component_name: &str, node_name: &str) -> Value {
+        let mut doc = minimal();
+        let mut node = doc["manifest"]["pages"][0]["nodes"][0].clone();
+        node["name"] = json!(node_name);
+        let component = json!({
+            "id": "component-1", "name": component_name, "root_node_id": node["id"],
+            "nodes": [node], "overrides_whitelist": []
+        });
+        doc["library"] = json!({"releases": [{
+            "version": "1.0.0", "content_hash": "0",
+            "manifest": {"version": "1.0.0", "content_hash": "0", "components": [], "contract_changes": []},
+            "components": [component]
+        }]});
+        doc
+    }
+
+    #[test]
+    fn page_layers_and_release_snapshots_are_looked_at() {
+        assert_eq!(found(&minimal()), [""; 0]);
+        let mut page = minimal();
+        page["manifest"]["pages"][0]["nodes"][0]["name"] = json!("probe");
+        assert_eq!(found(&page), ["probe.1"]);
+        assert_eq!(found(&with_release("card", "probe")), ["probe.1"]);
+        assert_eq!(found(&with_release("probe", "card")), ["probe.1"]);
+        assert_eq!(found(&with_release("card", "card")), [""; 0]);
+    }
+}

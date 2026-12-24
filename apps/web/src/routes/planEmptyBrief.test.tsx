@@ -28,7 +28,7 @@ describe("Plan empty brief (D20)", () => {
 
   it("a new project has an empty brief with an inviting empty state and no LayoutHero starter content", () => {
     renderPlan();
-    fireEvent.click(screen.getByTestId("plan-mode-edit")); // Plan opens on Podgląd; this test works in Edycja
+    fireEvent.click(screen.getByTestId("plan-mode-edit")); // Plan opens on Read; this test works in Edit
     expect(screen.getByTestId("brief-empty")).toHaveTextContent("Dodaj cele");
     expect(screen.queryByTestId("brief-starter-notice")).not.toBeInTheDocument();
     expect(screen.queryByTestId("requirement-req-1")).not.toBeInTheDocument();
@@ -38,7 +38,7 @@ describe("Plan empty brief (D20)", () => {
 
   it("adds, edits and removes audience, scenarios and requirements", () => {
     renderPlan();
-    fireEvent.click(screen.getByTestId("plan-mode-edit")); // Plan opens on Podgląd; this test works in Edycja
+    fireEvent.click(screen.getByTestId("plan-mode-edit")); // Plan opens on Read; this test works in Edit
     fireEvent.change(screen.getByTestId("audience-new-name"), { target: { value: "Freelancerzy" } });
     fireEvent.click(screen.getByTestId("audience-add"));
     expect(screen.getByTestId("audience-name-aud-1")).toHaveValue("Freelancerzy");
@@ -47,9 +47,9 @@ describe("Plan empty brief (D20)", () => {
     fireEvent.blur(name);
     expect(screen.getByTestId("audience-name-aud-1")).toHaveValue("Freelancerzy UI");
 
-    fireEvent.change(screen.getByTestId("scenario-new-title"), { target: { value: "Wysyła ofertę" } });
+    fireEvent.change(screen.getByTestId("scenario-new-title"), { target: { value: "Sends an offer" } });
     fireEvent.click(screen.getByTestId("scenario-add"));
-    expect(screen.getByTestId("scenario-title-sc-1")).toHaveValue("Wysyła ofertę");
+    expect(screen.getByTestId("scenario-title-sc-1")).toHaveValue("Sends an offer");
 
     fireEvent.change(screen.getByTestId("requirement-new-title"), { target: { value: "Eksport PDF" } });
     fireEvent.change(screen.getByTestId("requirement-new-acceptance"), { target: { value: "PDF się pobiera" } });
@@ -68,19 +68,19 @@ describe("Plan empty brief (D20)", () => {
 
   it("keeps added content in the project across remounts", async () => {
     const first = await kit.render("proj-d20-persist");
-    fireEvent.click(screen.getByTestId("plan-mode-edit")); // Plan opens on Podgląd; this test works in Edycja
+    fireEvent.click(screen.getByTestId("plan-mode-edit")); // Plan opens on Read; this test works in Edit
     fireEvent.change(screen.getByTestId("requirement-new-title"), { target: { value: "Zapis lokalny" } });
     fireEvent.click(screen.getByTestId("requirement-add"));
     await waitForStoredBrief(kit.repository, "proj-d20-persist", (brief) => (brief as BriefDocument).requirements.length === 1);
     first.unmount();
     await kit.render("proj-d20-persist");
-    fireEvent.click(screen.getByTestId("plan-mode-edit")); // Plan opens on Podgląd; this test works in Edycja
+    fireEvent.click(screen.getByTestId("plan-mode-edit")); // Plan opens on Read; this test works in Edit
     expect(screen.getByTestId("requirement-title-req-1")).toHaveValue("Zapis lokalny");
   });
 
   it("shows a sample-brief notice for an untouched stored starter brief, leaves it stored, and clears on click", async () => {
     await kit.render("proj-d20-starter", { storedBrief: createStarterBrief("Stary projekt") });
-    fireEvent.click(screen.getByTestId("plan-mode-edit")); // Plan opens on Podgląd; this test works in Edycja
+    fireEvent.click(screen.getByTestId("plan-mode-edit")); // Plan opens on Read; this test works in Edit
     expect(screen.getByTestId("brief-starter-notice")).toHaveTextContent("To przykładowy brief — wyczyść lub edytuj");
     expect(screen.getByTestId("requirement-req-1")).toBeInTheDocument();
     fireEvent.click(screen.getByTestId("brief-clear"));
@@ -91,7 +91,7 @@ describe("Plan empty brief (D20)", () => {
 
   it("shows no sample notice once the starter brief was edited", async () => {
     await kit.render("proj-d20-edit2", { storedBrief: createStarterBrief("X") });
-    fireEvent.click(screen.getByTestId("plan-mode-edit")); // Plan opens on Podgląd; this test works in Edycja
+    fireEvent.click(screen.getByTestId("plan-mode-edit")); // Plan opens on Read; this test works in Edit
     const title = screen.getByTestId("requirement-title-req-1");
     fireEvent.change(title, { target: { value: "Moje wymaganie" } });
     fireEvent.blur(title);
@@ -104,7 +104,7 @@ describe("Plan decisions on an empty brief", () => {
 
   it("records the first decision, then supersedes it with the next one", () => {
     renderPlan("proj-first-decision");
-    fireEvent.click(screen.getByTestId("plan-mode-edit")); // Plan opens on Podgląd; this test works in Edycja
+    fireEvent.click(screen.getByTestId("plan-mode-edit")); // Plan opens on Read; this test works in Edit
     expect(screen.getByText("Co już ustalono i dlaczego.")).toBeInTheDocument();
     fireEvent.change(screen.getByTestId("decision-decision"), { target: { value: "Eksport po zatwierdzeniu." } });
     fireEvent.change(screen.getByTestId("decision-rationale"), { target: { value: "Audyt zmian." } });

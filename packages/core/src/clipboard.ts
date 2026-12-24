@@ -27,6 +27,7 @@ import {
   type Token,
 } from "./index";
 import type { NodePatch, Operation } from "./commands";
+import { componentWithUsableOpacity, withUsableOpacity } from "./opacity";
 import { componentWithUsableText, usableTextBody, withUsableText } from "./textParagraph";
 import {
   expectedKindForBindingProperty,
@@ -665,6 +666,15 @@ export interface PasteParentChoice {
 
 export type PastePlanMode = "default" | "in-place";
 
+export interface PasteLabels {
+  /** Added to the name of a token or component that is kept beside one of the same name. */
+  copy: string;
+  text: string;
+  image: string;
+}
+
+const DEFAULT_PASTE_LABELS: PasteLabels = { copy: "copy", text: "Text", image: "Image" };
+
 export interface PastePlanOptions {
   document: Document;
   pageId: string | Id;
@@ -680,6 +690,8 @@ export interface PastePlanOptions {
   zoom?: number;
   /** Optional translation for regular (not in-place) paste. Defaults to 0,0. */
   offset?: { x: number; y: number };
+  /** Words for the names this writes into the document; English when left out. */
+  labels?: Partial<PasteLabels>;
 }
 
 export interface PastePlanSuccess {
@@ -756,7 +768,7 @@ function buildParentChoices(
       current = ancestor.parent_id?.value ?? null;
     }
   }
-  choices.push({ id: null, name: "Strona" });
+  choices.push({ id: null, name: "Page" });
   return choices;
 }
 
@@ -875,13 +887,14 @@ export function planClipboardPaste(options: PastePlanOptions): PastePlanResult {
     !Array.isArray(payload.subtrees) ||
     payload.subtrees.length === 0
   ) {
-    return { ok: false, code: "INVALID_PAYLOAD", message: "Nieprawidłowy schowek strukturalny." };
+    return { ok: false, code: "INVALID_PAYLOAD", message: "The structured clipboard is not valid." };
   }
+  const labels = { ...DEFAULT_PASTE_LABELS, ...options.labels };
   const document = options.document;
   const pageId = idString(options.pageId);
   const page = document.manifest.pages.find((item) => item.id.value === pageId);
   if (!page) {
-    return { ok: false, code: "PAGE_NOT_FOUND", message: `Nie znaleziono strony ${pageId}.` };
+    return { ok: false, code: "PAGE_NOT_FOUND", message: `Page ${pageId} was not found.` };
   }
   const pageNodes = new Map(page.nodes.map((node) => [node.id.value, node]));
   const targetParentId =
@@ -893,14 +906,14 @@ export function planClipboardPaste(options: PastePlanOptions): PastePlanResult {
       return {
         ok: false,
         code: "TARGET_NOT_FOUND",
-        message: `Nie znaleziono ramki docelowej ${targetParentId}.`,
+        message: `Target frame ${targetParentId} was not found.`,
       };
     }
     if (isNodeBlocked(pageNodes, targetParentId)) {
       return {
         ok: false,
         code: "LOCKED_TARGET",
-        message: "Cel jest zablokowany. Wybierz innego rodzica.",
+        message: "The target is locked. Choose another parent.",
         parent_choices: buildParentChoices(document, pageId, pageNodes, targetParentId),
       };
     }
@@ -961,7 +974,7 @@ export function planClipboardPaste(options: PastePlanOptions): PastePlanResult {
         continue;
       }
       const targetId = nextFreshId();
-      const name = uniqueName(`${token.name} (kopia)`, new Set(document.tokens.map((t) => t.name)));
+      const name = uniqueName(`${token.name} (${labels.copy})`, new Set(document.tokens.map((t) => t.name)));
       tokenIdMap[token.id.value] = targetId.value;
       tokensToCreate.push({ source: token, targetId, name });
       continue;
@@ -977,7 +990,7 @@ export function planClipboardPaste(options: PastePlanOptions): PastePlanResult {
       : cloneId(token.id.value);
     reserved.add(targetId.value);
     const name = sameName.length > 0
-      ? uniqueName(`${token.name} (kopia)`, new Set(document.tokens.map((t) => t.name)))
+      ? uniqueName(`${token.name} (${labels.copy})`, new Set(document.tokens.map((t) => t.name)))
       : token.name;
     tokenIdMap[token.id.value] = targetId.value;
     tokensToCreate.push({ source: token, targetId, name });
@@ -1029,12 +1042,12 @@ export function planClipboardPaste(options: PastePlanOptions): PastePlanResult {
       }
       if (choice === "keep-both") {
         const targetComponentId = nextFreshId();
-        const name = uniqueName(`${component.name} (kopia)`, componentNames);
+        const name = uniqueName(`${component.name} (${labels.copy})`, componentNames);
         componentNames.add(name);
         const cloned = remapComponentDefinition(component, targetComponentId, name, nextFreshId, tokenIdMap);
       for (const node of cloned.nodes) keepKnownRanges(node, document);
         componentIdMap[component.id.value] = targetComponentId.value;
-        componentOps.push({ kind: "CreateComponent", component: componentWithUsableText(cloned) });
+        componentOps.push({ kind: "CreateComponent", component: componentWithUsableOpacity(componentWithUsableText(cloned)) });
         continue;
       }
       conflicts.push({
@@ -1056,13 +1069,13 @@ export function planClipboardPaste(options: PastePlanOptions): PastePlanResult {
     const cloned = remapComponentDefinition(component, targetComponentId, name, nextFreshId, tokenIdMap);
       for (const node of cloned.nodes) keepKnownRanges(node, document);
     componentIdMap[component.id.value] = targetComponentId.value;
-    componentOps.push({ kind: "CreateComponent", component: componentWithUsableText(cloned) });
+    componentOps.push({ kind: "CreateComponent", component: componentWithUsableOpacity(componentWithUsableText(cloned)) });
   }
   if (conflicts.length > 0) {
     return {
       ok: false,
       code: "COMPONENT_CONFLICT",
-      message: "Kolizja nazw komponentów. Wybierz, co wkleić, bez nadpisywania obcego komponentu.",
+      message: "Component names collide. Choose what to paste without overwriting the other component.",
       conflicts,
     };
   }
@@ -1078,7 +1091,7 @@ export function planClipboardPaste(options: PastePlanOptions): PastePlanResult {
   const rootIds: Id[] = [];
   const zoom = options.zoom;
   if (zoom !== undefined && (!Number.isFinite(zoom) || zoom <= 0)) {
-    return { ok: false, code: "INVALID_PAYLOAD", message: "Nieprawidłowy zoom." };
+    return { ok: false, code: "INVALID_PAYLOAD", message: "The zoom is not valid." };
   }
   const defaultOffset = options.offset ?? { x: 0, y: 0 };
 
@@ -1095,7 +1108,7 @@ export function planClipboardPaste(options: PastePlanOptions): PastePlanResult {
             return {
               ok: false,
               code: "MISSING_COMPONENT",
-              message: `Brak komponentu ${node.component_ref.value} w dokumencie docelowym.`,
+              message: `Component ${node.component_ref.value} is missing from the target document.`,
             };
           }
         } else {
@@ -1113,7 +1126,7 @@ export function planClipboardPaste(options: PastePlanOptions): PastePlanResult {
             return {
               ok: false,
               code: "MISSING_TOKEN",
-              message: `Brak tokenu ${ref.value} w dokumencie docelowym.`,
+              message: `Token ${ref.value} is missing from the target document.`,
             };
           }
           nextBindings[prop] = { value: mapped };
@@ -1129,7 +1142,7 @@ export function planClipboardPaste(options: PastePlanOptions): PastePlanResult {
           y: node.geometry.y + defaultOffset.y,
         };
         if (Math.abs(geometry.x) > MAX_COORDINATE || Math.abs(geometry.y) > MAX_COORDINATE) {
-          return { ok: false, code: "INVALID_PAYLOAD", message: "Wklejenie przekracza granicę współrzędnych." };
+          return { ok: false, code: "INVALID_PAYLOAD", message: "The paste goes past the coordinate limit." };
         }
         node.geometry = geometry;
       }
@@ -1139,7 +1152,7 @@ export function planClipboardPaste(options: PastePlanOptions): PastePlanResult {
       }
       operations.push({
         kind: "CreateNode",
-        node: withUsableText(deepClone(node)),
+        node: withUsableOpacity(withUsableText(deepClone(node))),
         page_id: cloneId(page.id),
       });
     }
@@ -1155,7 +1168,7 @@ export function planClipboardPaste(options: PastePlanOptions): PastePlanResult {
       return {
         ok: false,
         code: "MISSING_ASSET",
-        message: `Brak manifestu zasobu ${hash} w schowku.`,
+        message: `The clipboard has no manifest for asset ${hash}.`,
       };
     }
     assets[hash] = deepClone(entry);
@@ -1313,9 +1326,10 @@ export function applyNodeStyle(
         font_size: typo.font_size,
         font_id: typo.font_id,
       };
-      // A source without an alignment or line height of its own gives the defaults.
+      // A source without an alignment, line height or letter spacing of its own gives the defaults.
       delete next.align;
       delete next.line_height;
+      delete next.letter_spacing;
       for (const [key, value] of Object.entries(typo.extras ?? {})) {
         if (key === "characters" || key === "font_size" || key === "font_id") continue;
         next[key] = deepClone(value);
@@ -1384,13 +1398,13 @@ export function buildApplyStyleOperations(
     }
     return undefined;
   };
-  if (targetIds.length === 0) return { ok: false, message: "Zaznacz warstwę do wklejenia stylu." };
+  if (targetIds.length === 0) return { ok: false, message: "Select a layer to paste the style onto." };
   const operations: Operation[] = [];
   const applications: ApplyStylePlan["applications"] = [];
   for (const rawTarget of targetIds) {
     const targetKey = idString(rawTarget);
     const target = findNode(targetKey);
-    if (!target) return { ok: false, message: `Nie znaleziono celu stylu ${targetKey}.` };
+    if (!target) return { ok: false, message: `Style target ${targetKey} was not found.` };
     const application = applyNodeStyle(document, style, target);
     applications.push({
       id: cloneId(target.id),
@@ -1428,7 +1442,7 @@ export function buildCopyStyleOperations(
   };
   const sourceKey = idString(sourceId);
   const source = findNode(sourceKey);
-  if (!source) return { ok: false, message: `Nie znaleziono źródła stylu ${sourceKey}.` };
+  if (!source) return { ok: false, message: `Style source ${sourceKey} was not found.` };
   const style = copyNodeStyle(source);
   const applied = buildApplyStyleOperations(document, style, targetIds);
   if (!applied.ok) return applied;
@@ -1475,29 +1489,29 @@ export type SvgClipboardValidation =
 /** Validate an SVG from the system clipboard. Disallowed markup is rejected as a whole. */
 export function validateClipboardSvg(input: string): SvgClipboardValidation {
   const trimmed = input.trim();
-  if (trimmed.length === 0) return { ok: false, reason: "Puste dane SVG." };
+  if (trimmed.length === 0) return { ok: false, reason: "The SVG data is empty." };
   const sanitized = sanitizeSvg(trimmed);
   if (sanitized.diagnostics.some((diagnostic) => diagnostic.severity === "unsupported")) {
-    return { ok: false, reason: "SVG nie ma korzenia <svg>." };
+    return { ok: false, reason: "The SVG has no <svg> root." };
   }
   // A network reference gets its own, specific reason even though the sanitizer also reports it.
   if (EXTERNAL_SVG_REF_RE.test(trimmed)) {
-    return { ok: false, reason: "SVG zawiera zewnętrzne odwołanie sieciowe." };
+    return { ok: false, reason: "The SVG refers to something on the network." };
   }
   if (sanitized.diagnostics.length > 0) {
     return {
       ok: false,
-      reason: `SVG zawiera niedozwolone elementy: ${sanitized.diagnostics
+      reason: `The SVG has elements that are not allowed: ${sanitized.diagnostics
         .map((diagnostic) => diagnostic.message)
         .join("; ")}`,
     };
   }
-  if (!sanitized.svg) return { ok: false, reason: "Nie udało się zabezpieczyć SVG." };
+  if (!sanitized.svg) return { ok: false, reason: "The SVG could not be made safe." };
   if (EXTERNAL_SVG_REF_RE.test(sanitized.svg)) {
-    return { ok: false, reason: "SVG zawiera zewnętrzne odwołanie sieciowe." };
+    return { ok: false, reason: "The SVG refers to something on the network." };
   }
   if (!validateSvgXml(sanitized.svg)) {
-    return { ok: false, reason: "SVG nie przeszedł walidacji XML." };
+    return { ok: false, reason: "The SVG did not pass the XML check." };
   }
   const { width, height } = svgSize(sanitized.svg);
   return { ok: true, svg: sanitized.svg, width, height };
@@ -1518,7 +1532,9 @@ function textDimensions(text: string): { width: number; height: number } {
  */
 export async function importSystemClipboard(
   items: readonly SystemClipboardRawItem[],
+  options: { labels?: Partial<PasteLabels> } = {},
 ): Promise<SystemClipboardImportResult> {
+  const labels = { ...DEFAULT_PASTE_LABELS, ...options.labels };
   const accepted: ImportedClipboardEntry[] = [];
   const rejected: RejectedClipboardEntry[] = [];
   for (const item of items) {
@@ -1526,7 +1542,7 @@ export async function importSystemClipboard(
       const mime = item.mime.toLowerCase();
       const trimmed = item.text.trim();
       if (trimmed.length === 0) {
-        rejected.push({ kind: "text", mime: item.mime, reason: "Puste dane tekstowe." });
+        rejected.push({ kind: "text", mime: item.mime, reason: "The text data is empty." });
         continue;
       }
       if (
@@ -1541,7 +1557,7 @@ export async function importSystemClipboard(
         }
         const bytes = new TextEncoder().encode(validation.svg);
         if (bytes.byteLength > MAX_ASSET_BYTES) {
-          rejected.push({ kind: "svg", mime: "image/svg+xml", reason: "SVG przekracza limit zasobu." });
+          rejected.push({ kind: "svg", mime: "image/svg+xml", reason: "The SVG is over the asset size limit." });
           continue;
         }
         const sha256 = await sha256Hex(bytes);
@@ -1561,7 +1577,7 @@ export async function importSystemClipboard(
       accepted.push({
         kind: "text",
         mime_type: "text/plain",
-        name: "Tekst",
+        name: labels.text,
         text: item.text,
         width: dims.width,
         height: dims.height,
@@ -1579,7 +1595,7 @@ export async function importSystemClipboard(
       }
       const bytes = new TextEncoder().encode(validation.svg);
       if (bytes.byteLength > MAX_ASSET_BYTES) {
-        rejected.push({ kind: "svg", mime: "image/svg+xml", reason: "SVG przekracza limit zasobu." });
+        rejected.push({ kind: "svg", mime: "image/svg+xml", reason: "The SVG is over the asset size limit." });
         continue;
       }
       const sha256 = await sha256Hex(bytes);
@@ -1597,23 +1613,23 @@ export async function importSystemClipboard(
     }
     if (mime === "image/png" || mime === "image/jpeg" || mime === "image/jpg") {
       if (item.bytes.byteLength > MAX_ASSET_BYTES) {
-        rejected.push({ kind: "bitmap", mime, reason: "Obraz przekracza limit zasobu." });
+        rejected.push({ kind: "bitmap", mime, reason: "The image is over the asset size limit." });
         continue;
       }
       const checked = validateImage(item.bytes);
       if (!checked.ok || !checked.info) {
-        rejected.push({ kind: "bitmap", mime, reason: checked.errors.join(" ") || "Nieprawidłowy obraz." });
+        rejected.push({ kind: "bitmap", mime, reason: checked.errors.join(" ") || "The image is not valid." });
         continue;
       }
       if (mime !== "image/jpg" && checked.info.mime_type !== mime) {
-        rejected.push({ kind: "bitmap", mime, reason: "Deklarowany typ obrazu nie zgadza się z zawartością." });
+        rejected.push({ kind: "bitmap", mime, reason: "The declared image type does not match its content." });
         continue;
       }
       const sha256 = await sha256Hex(item.bytes);
       accepted.push({
         kind: "bitmap",
         mime_type: checked.info.mime_type,
-        name: item.name?.trim() || "Obraz",
+        name: item.name?.trim() || labels.image,
         bytes: deepClone(item.bytes),
         sha256,
         width: checked.info.width,
@@ -1624,7 +1640,7 @@ export async function importSystemClipboard(
     rejected.push({
       kind: "unsupported",
       mime: item.mime,
-      reason: `Nieobsługiwany typ schowka: ${item.mime || "(brak)"}.`,
+      reason: `Unsupported clipboard type: ${item.mime || "(none)"}.`,
     });
   }
   return { accepted, rejected };
@@ -1638,6 +1654,8 @@ export interface SystemClipboardPasteOptions {
   position?: { x: number; y: number };
   idFactory?: () => Id;
   targetAssetHashes?: readonly string[];
+  /** Words for the names this writes into the document; English when left out. */
+  labels?: Partial<PasteLabels>;
 }
 
 export interface SystemClipboardPasteSuccess {
@@ -1664,10 +1682,11 @@ export type SystemClipboardPasteResult =
 export function planSystemClipboardPaste(
   options: SystemClipboardPasteOptions,
 ): SystemClipboardPasteResult {
+  const labels = { ...DEFAULT_PASTE_LABELS, ...options.labels };
   const document = options.document;
   const pageId = idString(options.pageId);
   const page = document.manifest.pages.find((item) => item.id.value === pageId);
-  if (!page) return { ok: false, code: "PAGE_NOT_FOUND", message: `Nie znaleziono strony ${pageId}.` };
+  if (!page) return { ok: false, code: "PAGE_NOT_FOUND", message: `Page ${pageId} was not found.` };
   const pageNodes = new Map(page.nodes.map((node) => [node.id.value, node]));
   const targetParentId =
     options.parentId === undefined || options.parentId === null ? null : idString(options.parentId);
@@ -1675,19 +1694,19 @@ export function planSystemClipboardPaste(
   if (targetParentId !== null) {
     targetParentNode = pageNodes.get(targetParentId) ?? null;
     if (!targetParentNode) {
-      return { ok: false, code: "TARGET_NOT_FOUND", message: `Nie znaleziono rodzica ${targetParentId}.` };
+      return { ok: false, code: "TARGET_NOT_FOUND", message: `Parent ${targetParentId} was not found.` };
     }
     if (isNodeBlocked(pageNodes, targetParentId)) {
       return {
         ok: false,
         code: "LOCKED_TARGET",
-        message: "Cel jest zablokowany. Wybierz innego rodzica.",
+        message: "The target is locked. Choose another parent.",
         parent_choices: buildParentChoices(document, pageId, pageNodes, targetParentId),
       };
     }
   }
   if (options.entries.length === 0) {
-    return { ok: false, code: "INVALID_ENTRY", message: "Brak danych do wklejenia." };
+    return { ok: false, code: "INVALID_ENTRY", message: "There is nothing to paste." };
   }
   const reserved = new Set<string>();
   for (const p of document.manifest.pages) {
@@ -1725,13 +1744,13 @@ export function planSystemClipboardPaste(
   for (let index = 0; index < options.entries.length; index += 1) {
     const entry = options.entries[index]!;
     if (!Number.isFinite(entry.width) || !Number.isFinite(entry.height) || entry.width < 0 || entry.height < 0) {
-      return { ok: false, code: "INVALID_ENTRY", message: "Nieprawidłowe wymiary wpisu schowka." };
+      return { ok: false, code: "INVALID_ENTRY", message: "The size of a clipboard entry is not valid." };
     }
     const id = nextId();
     const offset = index * 16;
     if (entry.kind === "text") {
       if (typeof entry.text !== "string" || entry.text.length === 0) {
-        return { ok: false, code: "INVALID_ENTRY", message: "Pusty tekst w schowku." };
+        return { ok: false, code: "INVALID_ENTRY", message: "The text in the clipboard is empty." };
       }
       textCount += 1;
       const textBody: TextBody = {
@@ -1744,7 +1763,7 @@ export function planSystemClipboardPaste(
       const node: Node = {
         id,
         kind: "text",
-        name: entry.name || `Tekst ${textCount}`,
+        name: entry.name || `${labels.text} ${textCount}`,
         parent_id: targetParentId === null ? null : cloneId(targetParentId),
         children: [],
         visible: true,
@@ -1773,13 +1792,13 @@ export function planSystemClipboardPaste(
       continue;
     }
     if (!entry.sha256 || !entry.bytes) {
-      return { ok: false, code: "INVALID_ENTRY", message: "Brak bajtów albo skrótu zasobu." };
+      return { ok: false, code: "INVALID_ENTRY", message: "The content of the asset is missing." };
     }
     imageCount += 1;
     const node: Node = {
       id,
       kind: "image",
-      name: entry.name || (entry.kind === "svg" ? `SVG ${imageCount}` : `Obraz ${imageCount}`),
+      name: entry.name || (entry.kind === "svg" ? `SVG ${imageCount}` : `${labels.image} ${imageCount}`),
       parent_id: targetParentId === null ? null : cloneId(targetParentId),
       children: [],
       visible: true,

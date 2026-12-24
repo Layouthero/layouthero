@@ -32,7 +32,7 @@ const repoRoot = path.resolve(here, "../../..");
 // temp dir, because timestamps, durations and fixture commit ids differ on every run.
 const evidenceDir =
   process.env.C6_WRITE === "1"
-    ? path.join(repoRoot, "docs/competitive/evidence/C6-04")
+    ? path.join(repoRoot, "docs/acceptance/evidence/C6-04")
     : path.join(os.tmpdir(), "layouthero-c6-04");
 
 const BUTTON_BASE = `export interface ButtonProps {
@@ -1144,9 +1144,9 @@ Generated into \`patch-and-ci-proof.json\` from the temp fixture repository and 
 
 ## Evidence files
 
-- \`docs/competitive/evidence/C6-04/mapping-manifest.json\`
-- \`docs/competitive/evidence/C6-04/patch-and-ci-proof.json\`
-- \`docs/competitive/evidence/C6-04/README.md\`
+- \`docs/acceptance/evidence/C6-04/mapping-manifest.json\`
+- \`docs/acceptance/evidence/C6-04/patch-and-ci-proof.json\`
+- \`docs/acceptance/evidence/C6-04/README.md\`
 
 ## Commands
 

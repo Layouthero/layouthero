@@ -233,9 +233,6 @@ export async function buildExportBundle(
     // Files whose name is made of an id: with several pages the only one is the React file, which holds them all.
     const { pages } = document.manifest;
     const plainName = projectFileName(pages.length === 1 ? pages[0]!.name : document.manifest.title);
-    // The web page and its style sheet are saved under the name of the project. Windows keeps a few names for its
-    // devices, whatever stands after the dot.
-    const savedName = /^(con|prn|aux|nul|com\d|lpt\d)(\..*)?$/i.test(safeTitle) ? `${safeTitle}-` : safeTitle;
     const files: ExportFileEntry[] = [];
     for (const file of [...html.files, ...react.files]) {
       const kind = kindForPath(file.path);
@@ -246,10 +243,7 @@ export async function buildExportBundle(
         size: encoder.encode(file.content).byteLength,
         text: file.content,
         ...(kind === "html" ? { pageName: document.manifest.pages[files.filter((other) => other.kind === "html").length]?.name.trim() } : {}),
-        ...(/^document-/i.test(file.path) ? { label: `${plainName}${file.path.slice(file.path.lastIndexOf("."))}` } : {}),
-        // The web page carries its style sheet in itself, so both can be saved under a plain name, and their tabs say
-        // that name. The React file imports its style sheet by name: that pair keeps the names it has.
-        ...(/^document-.*\.(html|css)$/.test(file.path) ? { saveAs: `${savedName}${file.path.slice(file.path.lastIndexOf("."))}`, label: `${savedName}${file.path.slice(file.path.lastIndexOf("."))}` } : {}),
+        ...(file.path.startsWith("Document-") ? { label: `${plainName}${file.path.slice(file.path.lastIndexOf("."))}` } : {}),
       });
     }
     // Angular gradients drawn by the engine: the CSS above points at these files.

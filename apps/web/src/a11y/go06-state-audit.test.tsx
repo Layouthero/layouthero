@@ -116,7 +116,7 @@ async function setupProjectHarness() {
   };
 }
 
-describe("GO06 — Audyt stanów (WCAG 2.2 AA & K10)", () => {
+describe("GO06 — State audit (WCAG 2.2 AA & K10)", () => {
   beforeEach(() => {
     window.localStorage.clear();
   });
@@ -126,7 +126,7 @@ describe("GO06 — Audyt stanów (WCAG 2.2 AA & K10)", () => {
     document.body.classList.remove("dark");
   });
 
-  it("Odbiór: scans release screens with 0 critical and 0 high findings", async () => {
+  it("Acceptance: scans release screens with 0 critical and 0 high findings", async () => {
     const harness = await setupProjectHarness();
     const shellProject = { name: "GO06 Audit Project", branch: "main" };
     const screens: Array<{ name: string; path: string; node: React.ReactElement }> = [
@@ -388,7 +388,7 @@ describe("GO06 — Audyt stanów (WCAG 2.2 AA & K10)", () => {
     cleanup();
   }, 30000);
 
-  it("Odbiór: verifies light & dark CSS token contrast >= AA and reduced-motion rule in index.css", () => {
+  it("Acceptance: verifies light & dark CSS token contrast >= AA and reduced-motion rule in index.css", () => {
     const cssPath = path.resolve(import.meta.dirname, "../index.css");
     const css = readFileSync(cssPath, "utf8");
 
@@ -502,7 +502,7 @@ describe("GO06 — Audyt stanów (WCAG 2.2 AA & K10)", () => {
     expect(css).toMatch(/transition-duration:\s*0\.01ms\s*!important/);
   });
 
-  it("Próba negatywna: detects injected critical/high defects and rejects failing contrast", () => {
+  it("Negative test: detects injected critical/high defects and rejects failing contrast", () => {
     const defective = document.createElement("div");
     defective.innerHTML = `
       <main>
@@ -528,7 +528,7 @@ describe("GO06 — Audyt stanów (WCAG 2.2 AA & K10)", () => {
     );
   });
 
-  it("Próba negatywna: reproduces and justifies false alarms (canvas 2D alternative + disabled UI contrast)", () => {
+  it("Negative test: reproduces and justifies false alarms (canvas 2D alternative + disabled UI contrast)", () => {
     const dom = document.createElement("div");
     dom.innerHTML = `
       <main>
@@ -573,7 +573,7 @@ describe("GO06 — Audyt stanów (WCAG 2.2 AA & K10)", () => {
     );
   });
 
-  it("Próba negatywna: every suppressed contrast result of the browser audit is an inactive control with a measured value", () => {
+  it("Negative test: every suppressed contrast result of the browser audit is an inactive control with a measured value", () => {
     const report = JSON.parse(
       readFileSync(path.resolve(__dirname, "../../../../docs/production-plan/evidence/GO06/state-audit-report.json"), "utf8"),
     ) as Record<"desktopAudits" | "zoomAndResponsiveAudits", Array<{ suppressedFindings: Array<Record<string, unknown>> }>>;

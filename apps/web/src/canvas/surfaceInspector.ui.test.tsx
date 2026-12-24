@@ -1,4 +1,4 @@
-// ED21–ED27, ED33 UI: inspector "Wygląd" section on the real DocumentStore.
+// ED21–ED27, ED33 UI: inspector "Appearance" section on the real DocumentStore.
 import { beforeEach, describe, expect, it } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import * as React from "react";
@@ -293,7 +293,7 @@ describe("D06 turning a fill into an image fill", () => {
     paint: { kind: "solid" as const, color: { r: 0, g: 0, b: 255, a: 255 } },
   };
 
-  it("offers Obraz on a colour fill and starts from the first stored image, as one undo step", () => {
+  it("offers Image on a colour fill and starts from the first stored image, as one undo step", () => {
     const store = setup(makeSurfaceNode("r1", { surface: { fills: [solid] } }), [], [font, png]);
     const revision = store.getRevision();
     fireEvent.change(screen.getByLabelText("Wypełnienie 1: rodzaj"), { target: { value: "image" } });
@@ -644,7 +644,7 @@ describe("surface section visibility", () => {
   });
 });
 
-describe("GO05/GO06 rules for the Wygląd section", () => {
+describe("GO05/GO06 rules for the Appearance section", () => {
   it("has no critical or high scanner findings with every group populated", () => {
     const store = setup();
     fireEvent.click(screen.getByRole("button", { name: "Dodaj wypełnienie" }));

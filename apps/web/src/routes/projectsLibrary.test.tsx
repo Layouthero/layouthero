@@ -79,7 +79,7 @@ async function createFolderInline(name: string) {
 afterEach(() => vi.restoreAllMocks());
 
 describe("stars", () => {
-  it("toggles with aria-pressed, counts under Ulubione, filters the section and persists", async () => {
+  it("toggles with aria-pressed, counts under Favorites, filters the section and persists", async () => {
     const repository = createTestRepository();
     await seed(repository, "Baner wiosna", "Cennik");
     renderProjects(repository);
@@ -154,7 +154,7 @@ describe("folders", () => {
     fireEvent.submit(input.closest("form")!);
     expect(await within(sidebar()).findByTestId("folder-name-error")).toHaveTextContent("najwyżej 64 znaków");
 
-    // Esc cancels and returns focus to "Nowy folder".
+    // Esc cancels and returns focus to "New folder".
     fireEvent.keyDown(input, { key: "Escape" });
     await waitFor(() => expect(within(sidebar()).getByTestId("folder-new")).toHaveFocus());
     expect(within(sidebar()).queryByTestId("folder-name-input")).not.toBeInTheDocument();
@@ -253,7 +253,7 @@ describe("moving a project", () => {
     await screen.findByTestId("projects-empty-folder");
     expect(screen.getByText("Ten folder jest pusty.")).toBeInTheDocument();
 
-    // Back out of the folder: "Bez folderu" is the first target and Escape cancels without moving.
+    // Back out of the folder: "No folder" is the first target and Escape cancels without moving.
     fireEvent.click(within(sidebar()).getByRole("link", { name: /^Wewnętrzne/ }));
     await waitFor(() => expect(titles()).toEqual(["Cennik"]));
     fireEvent.click(within(cardFor("Cennik")).getByTestId("project-menu-button"));
@@ -366,7 +366,7 @@ describe("search and URL state", () => {
   });
 });
 
-describe("Ostatnie", () => {
+describe("Recent", () => {
   it("lists the 8 most recently opened projects, newest first", async () => {
     const repository = createTestRepository();
     const ids = await seed(repository, ...Array.from({ length: 10 }, (_, i) => `Projekt ${i}`));
@@ -399,7 +399,7 @@ describe("sidebar on a narrow screen", () => {
   });
 });
 
-describe("Kosz in the left bar (OCENA1 no. 25)", () => {
+describe("Trash in the left bar (OCENA1 no. 25)", () => {
   const trashRow = () => within(sidebar()).getByTestId("library-trash");
 
   it("the notice about a moved project takes it back at once; the bin has its own title and a picture of each project", async () => {

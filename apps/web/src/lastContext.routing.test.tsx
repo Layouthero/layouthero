@@ -147,7 +147,7 @@ describe("UX02 — generic project URL", () => {
   });
 
   it("the short address of Design opens the page that was open last, or the first one", async () => {
-    const seeded = await seedProject("Krótki adres");
+    const seeded = await seedProject("Short address");
     const first = boot(`/p/${seeded.projectId}/design`);
     await designReady();
     expect(window.location.pathname).toMatch(new RegExp(`^/p/${seeded.projectId}/design/`));

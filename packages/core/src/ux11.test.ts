@@ -19,10 +19,10 @@ function button(): Component {
     root_node_id: parseId("b-root"),
     nodes: [root, label],
     overrides_whitelist: ["b-label.text.characters", "token_bindings.fill", "visible"],
-    variant_axes: [{ name: "Wariant", values: ["Podstawowy", "Drugorzędny"], default_value: "Podstawowy" }],
+    variant_axes: [{ name: "Variant", values: ["Primary", "Secondary"], default_value: "Primary" }],
     variants: [
-      { combination: { Wariant: "Podstawowy" }, properties: {} },
-      { combination: { Wariant: "Drugorzędny" }, properties: { "token_bindings.fill": { token_id: "tok-accent" } } },
+      { combination: { Variant: "Primary" }, properties: {} },
+      { combination: { Variant: "Secondary" }, properties: { "token_bindings.fill": { token_id: "tok-accent" } } },
     ],
   };
 }
@@ -31,7 +31,7 @@ function instance(id: string, extra: Partial<Node> = {}): Node {
   return makeNode(id, "instance", null, {
     paint: { kind: "none" },
     component_ref: parseId("comp-btn"),
-    variant: { Wariant: "Podstawowy" },
+    variant: { Variant: "Primary" },
     ...extra,
   });
 }
@@ -63,13 +63,13 @@ describe("UX11 core: overrides, variants and shared colour", () => {
   it("keeps overrides when the variant changes and resets exactly one override", () => {
     const store = new DocumentStore({ document: doc() });
     const iid = parseId("i1");
-    expect(apply(store, { kind: "SetOverride", instance_id: iid, key: "b-label.text.characters", value: "Zapłać" }).ok).toBe(true);
+    expect(apply(store, { kind: "SetOverride", instance_id: iid, key: "b-label.text.characters", value: "Pay" }).ok).toBe(true);
     expect(apply(store, { kind: "SetOverride", instance_id: iid, key: "visible", value: true }).ok).toBe(true);
-    expect(apply(store, { kind: "SetInstanceVariant", instance_id: iid, variant: { Wariant: "Drugorzędny" } }).ok).toBe(true);
-    expect(instanceNode(store).variant).toEqual({ Wariant: "Drugorzędny" });
-    expect(instanceNode(store).overrides).toEqual({ "b-label.text.characters": "Zapłać", visible: true });
+    expect(apply(store, { kind: "SetInstanceVariant", instance_id: iid, variant: { Variant: "Secondary" } }).ok).toBe(true);
+    expect(instanceNode(store).variant).toEqual({ Variant: "Secondary" });
+    expect(instanceNode(store).overrides).toEqual({ "b-label.text.characters": "Pay", visible: true });
     const label = resolveInstance(store.getDocument(), instanceNode(store), "light").resolved_nodes.find((n) => n.template_node_id.value === "b-label")!;
-    expect(label.node.text?.characters).toBe("Zapłać");
+    expect(label.node.text?.characters).toBe("Pay");
 
     const before = content(store);
     const revision = store.getRevision();
@@ -81,7 +81,7 @@ describe("UX11 core: overrides, variants and shared colour", () => {
   });
 
   it("a shared colour token reaches the default and the switched variant on every page", () => {
-    const d = doc([], [instance("i1"), instance("i2", { variant: { Wariant: "Drugorzędny" } })]);
+    const d = doc([], [instance("i1"), instance("i2", { variant: { Variant: "Secondary" } })]);
     const store = new DocumentStore({ document: d });
     const paint = (id: string) =>
       resolveInstance(store.getDocument(), instanceNode(store, id), "light").resolved_nodes[0]!.effective_paint;
@@ -95,12 +95,12 @@ describe("UX11 core: overrides, variants and shared colour", () => {
   });
 
   it("an undefined variant is a diagnostic, not a detach: overrides stay and the default can be restored", () => {
-    const d = doc([], [instance("i1", { variant: { Wariant: "Usunięty" }, overrides: { visible: true } })]);
+    const d = doc([], [instance("i1", { variant: { Variant: "Removed" }, overrides: { visible: true } })]);
     const store = new DocumentStore({ document: d });
     const resolved = resolveInstance(store.getDocument(), instanceNode(store), "light");
     expect(resolved.diagnostics.map((x) => x.code)).toContain("invalid_variant");
     expect(instanceNode(store).kind).toBe("instance");
-    expect(apply(store, { kind: "SetInstanceVariant", instance_id: parseId("i1"), variant: { Wariant: "Podstawowy" } }).ok).toBe(true);
+    expect(apply(store, { kind: "SetInstanceVariant", instance_id: parseId("i1"), variant: { Variant: "Primary" } }).ok).toBe(true);
     expect(instanceNode(store).overrides).toEqual({ visible: true });
     expect(resolveInstance(store.getDocument(), instanceNode(store), "light").diagnostics).toEqual([]);
   });

@@ -76,10 +76,10 @@ it("a link that is already in the folder is refused before anything is written",
   const [out, other] = [path.join(dir, "work", "out"), path.join(dir, "other.css")];
   fs.mkdirSync(out, { recursive: true });
   fs.writeFileSync(other, "mine");
-  fs.symlinkSync(other, path.join(out, "document-doc-1.css"));
+  fs.symlinkSync(other, path.join(out, "index.css"));
   expect(await cmdExport([input, "--target", "html", "--out", out])).toBe(1);
   expect(fs.readFileSync(other, "utf-8")).toBe("mine");
-  expect(fs.readdirSync(out)).toEqual(["document-doc-1.css"]);
+  expect(fs.readdirSync(out)).toEqual(["index.css"]);
 
   const folder = path.join(dir, "elsewhere");
   fs.mkdirSync(folder);
@@ -97,5 +97,5 @@ it("an --out that is itself a link chosen by the person works, and a second run 
   const out = path.join(dir, "work", "out");
   fs.symlinkSync(real, out);
   for (let run = 0; run < 2; run += 1) expect(await cmdExport([input, "--target", "html", "--out", out])).toBe(0);
-  expect(fs.readdirSync(real).sort()).toEqual(["document-doc-1.css", "document-doc-1.html"]);
+  expect(fs.readdirSync(real).sort()).toEqual(["index.css", "index.html"]);
 });

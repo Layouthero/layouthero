@@ -21,7 +21,7 @@ import {
 
 describe("empty brief and starter detection (D20)", () => {
   it("empty brief has no content and is not the starter", () => {
-    const empty = createEmptyBrief("Mój projekt");
+    const empty = createEmptyBrief("My project");
     expect(empty.requirements).toEqual([]);
     expect(empty.audience).toEqual([]);
     expect(empty.scenarios).toEqual([]);
@@ -48,12 +48,12 @@ describe("audience / scenario / requirement editing (D20)", () => {
   });
 
   it("adds, edits and removes audience and scenarios; removing audience drops its scenarios", () => {
-    let brief = addAudience(createEmptyBrief("P"), { name: "Freelancerzy", jobs: "Wysyłają oferty" });
-    expect(brief.audience[0]).toMatchObject({ id: "aud-1", name: "Freelancerzy", assumption: false });
+    let brief = addAudience(createEmptyBrief("P"), { name: "Freelancers", jobs: "Send offers" });
+    expect(brief.audience[0]).toMatchObject({ id: "aud-1", name: "Freelancers", assumption: false });
     brief = updateAudience(brief, "aud-1", { name: "Freelancerzy UI" });
-    brief = addScenario(brief, { personaId: "aud-1", title: "Wysyła ofertę" });
-    brief = updateScenario(brief, "sc-1", { title: "Wysyła ofertę klientowi" });
-    expect(brief.scenarios[0]!.title).toBe("Wysyła ofertę klientowi");
+    brief = addScenario(brief, { personaId: "aud-1", title: "Sends an offer" });
+    brief = updateScenario(brief, "sc-1", { title: "Sends an offer to a client" });
+    expect(brief.scenarios[0]!.title).toBe("Sends an offer to a client");
     expect(() => addScenario(brief, { personaId: "nope", title: "x" })).toThrow();
     expect(removeScenario(brief, "sc-1").scenarios).toEqual([]);
     const afterAudience = removeAudience(brief, "aud-1");
@@ -63,8 +63,8 @@ describe("audience / scenario / requirement editing (D20)", () => {
   });
 
   it("adds a requirement with stable id and removes it with its dependants, leaving a valid graph", () => {
-    const added = addRequirement(createEmptyBrief("P"), { title: "Eksport PDF", acceptance: "PDF się pobiera" });
-    expect(added.requirements[0]).toMatchObject({ id: "req-1", title: "Eksport PDF", priority: "should" });
+    const added = addRequirement(createEmptyBrief("P"), { title: "PDF export", acceptance: "The PDF downloads" });
+    expect(added.requirements[0]).toMatchObject({ id: "req-1", title: "PDF export", priority: "should" });
     const starter = createStarterBrief("S");
     const removed = removeRequirement(starter, "req-1");
     expect(removed.requirements.map((r) => r.id)).toEqual(["req-2"]);

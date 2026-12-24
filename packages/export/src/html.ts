@@ -3,6 +3,7 @@
 import {
   effectiveArtworkTheme,
   fileNamePart,
+  layerOpacity,
   resolveNodeCorners,
   resolveNodeLayout,
   resolveNodePaint,
@@ -145,6 +146,9 @@ function nodeStyle(
   }
   // The document and the engine use degrees. An idle transform would cut off the blending of child layers.
   if (node.geometry.rotation !== 0) style.transform = `rotate(${node.geometry.rotation}deg)`;
+  // The layer and what is in it fade as one picture, which is what CSS opacity does.
+  const opacity = layerOpacity(node);
+  if (opacity < 1) style.opacity = `${Number(opacity.toFixed(4))}`;
   // A hidden layer is not drawn and takes no auto-layout space (the engine skips it in flow).
   if (!node.visible) style.display = "none";
   dropLimitsWithoutEffect(node, style);
@@ -610,7 +614,7 @@ export function htmlPage({ title, lang }: { title: string; lang: string }, head:
   ].join("\n");
 }
 
-/** One HTML file and one CSS file per page, first page first. */
+/** One HTML file and one CSS file per page, first page first. The first page is `index.html`: a web server opens it by itself. */
 export function exportHtml(source: Document, options: ExportOptions): ExportResult {
   const pages = exportPages(source);
   const files: ExportResult["files"] = [];
@@ -618,9 +622,8 @@ export function exportHtml(source: Document, options: ExportOptions): ExportResu
   for (const page of pages) {
     const { bodies, fontCss, tokenCss, boxCss, nodeCss, responsiveCss, diagnostics } = htmlParts(page.document, options);
     const css = fontCss + tokenCss + boxCss + nodeCss + responsiveCss;
-    const name = pages.length === 1 ? `document-${fileNamePart(source.manifest.document_id.value)}` : page.slug;
     // Document text (a font or token name) must not end the style element; in CSS "\/" means "/".
-    files.push({ path: `${name}.html`, content: htmlPage(page, ["<style>", css.replaceAll("</", "<\\/"), "</style>"], bodies[0] ?? "") }, { path: `${name}.css`, content: css });
+    files.push({ path: `${page.slug}.html`, content: htmlPage(page, ["<style>", css.replaceAll("</", "<\\/"), "</style>"], bodies[0] ?? "") }, { path: `${page.slug}.css`, content: css });
     found.push(...diagnostics);
   }
   const diagnostics = uniqueDiagnostics(found);
@@ -718,7 +721,6 @@ export function exportReact(source: Document, options: ExportOptions): ExportRes
 
   const responsive = reactResponsiveCss(document, context);
   diagnostics.push(...responsive.diagnostics);
-  // Not `Document-….css`: beside the `document-….css` of the HTML page it would be the same file on a Mac or on Windows.
   const stylesheet = `Document-${fileNamePart(document.manifest.document_id.value)}.react.css`;
   const css = fontFaceCss(expanded, options) + responsive.css;
 

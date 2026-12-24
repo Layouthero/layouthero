@@ -209,3 +209,33 @@ describe("M4-01.03 measured pair and unrecognised backgrounds", () => {
     expect(issues.map((i) => [i.ruleId, i.nodeId?.value])).toEqual([["CONTRAST_MANUAL_REVIEW", "btn"]]);
   });
 });
+
+describe("checkContrast with a see-through layer (paint.opacity.1)", () => {
+  const black = solid(0, 0, 0);
+  const reasons = (issues: ReturnType<typeof run>) => issues.map((issue) => [issue.ruleId, issue.manualReview?.reason]);
+  const review = [["CONTRAST_MANUAL_REVIEW", "layer_opacity"]];
+  const frame = (over: Partial<Node>, ...children: string[]) => node("f", { kind: "frame", children: children.map(parseId), ...over });
+  const label = (over: Partial<Node> = {}) => node("t", { kind: "text", paint: black, parent_id: parseId("f"), ...over });
+
+  it("never passes a faded text silently, whether the layer itself or a layer around it is faded", () => {
+    expect(run([frame({}, "t"), label()], ["f"])).toEqual([]);
+    expect(run([frame({ opacity: 1 }, "t"), label({ opacity: 1 })], ["f"])).toEqual([]);
+    for (const opacity of [0.9, 0]) {
+      expect(reasons(run([frame({}, "t"), label({ opacity })], ["f"]))).toEqual(review);
+      expect(reasons(run([frame({ opacity }, "t"), label()], ["f"]))).toEqual(review);
+    }
+  });
+
+  it("asks for a review of text over a faded layer and of a faded control", () => {
+    const back = node("b", { paint: solid(255, 255, 255), opacity: 0.5 });
+    const over = node("t", { kind: "text", paint: black });
+    expect(reasons(run([back, over], ["b", "t"]))).toEqual(review);
+    const button = node("k", { paint: solid(0, 0, 0), semantic_role: "button", opacity: 0.2 });
+    expect(reasons(run([button]))).toEqual(review);
+  });
+
+  it("changes the fingerprint of the review with the opacity", () => {
+    const fingerprint = (opacity: number) => run([node("t", { kind: "text", paint: black, opacity })])[0]!.manualReview!.fingerprint;
+    expect(fingerprint(0.5)).not.toBe(fingerprint(0.6));
+  });
+});

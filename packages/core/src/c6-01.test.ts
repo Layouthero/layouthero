@@ -14,8 +14,8 @@ import {
 
 // Package tests run from packages/core (pnpm --filter ... / pnpm -r test).
 const repoDir = path.resolve("../..");
-const corpusPath = path.join(repoDir, "docs/competitive/benchmark-corpus.json");
-const evidenceDir = path.join(repoDir, "docs/competitive/evidence/C6-01");
+const corpusPath = path.join(repoDir, "docs/acceptance/benchmark-corpus.json");
+const evidenceDir = path.join(repoDir, "docs/acceptance/evidence/C6-01");
 const fixturesDir = path.join(evidenceDir, "fixtures");
 
 interface CorpusState {
@@ -104,7 +104,7 @@ function buildPilotBrief(task: CorpusTask): BriefDocument {
       stateIds: screen.states.map((state) => state.id),
       actionIds: reqActions,
       dependsOn: index > 0 ? [requirementByPrefix.get(prefixes[index - 1]!)!] : [],
-      evidenceIds: [`docs/competitive/benchmark-corpus.json#${task.id}`, `constraints:${task.constraints}`],
+      evidenceIds: [`docs/acceptance/benchmark-corpus.json#${task.id}`, `constraints:${task.constraints}`],
     };
   });
 
@@ -119,7 +119,7 @@ function buildPilotBrief(task: CorpusTask): BriefDocument {
         id: `aud-${task.slug}`,
         name: `Użytkownik ${task.label}`,
         jobs: task.brief,
-        source: `docs/competitive/benchmark-corpus.json#${task.id}`,
+        source: `docs/acceptance/benchmark-corpus.json#${task.id}`,
         assumption: false,
       },
     ],
@@ -128,7 +128,7 @@ function buildPilotBrief(task: CorpusTask): BriefDocument {
         id: `${task.id}-sc-1`,
         personaId: `aud-${task.slug}`,
         title: `${task.label}: przepływ główny`,
-        source: `docs/competitive/benchmark-corpus.json#${task.id}`,
+        source: `docs/acceptance/benchmark-corpus.json#${task.id}`,
         assumption: false,
       },
     ],
@@ -137,7 +137,7 @@ function buildPilotBrief(task: CorpusTask): BriefDocument {
         id: `${task.id}-dec-1`,
         decision: "Ekrany wynikają z prefiksów identyfikatorów stanów w korpusie pilotowym.",
         rationale: `Zachowuje identyfikatory stanów i akcji z ${task.id}; mapowanie ekranów jest jawne.`,
-        source: "docs/competitive/benchmark-corpus.json",
+        source: "docs/acceptance/benchmark-corpus.json",
         status: "accepted",
       },
     ],
@@ -211,7 +211,7 @@ describe("C6-01 pilot brief comparison", () => {
     const comparison = {
       schema: "layouthero-c6-01-comparison-v1",
       generatedAt: new Date().toISOString(),
-      corpus: "docs/competitive/benchmark-corpus.json",
+      corpus: "docs/acceptance/benchmark-corpus.json",
       pilotCount: briefs.length,
       comparisonPurpose: "Compare six own original pilot brief graphs for stable IDs, traceability and K01 critical-pair coverage.",
       summary: {

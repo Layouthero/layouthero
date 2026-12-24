@@ -22,6 +22,7 @@ import {
 } from "@layouthero/core";
 import {
   contrastRatio,
+  layerOpacity,
   resolveNodePaint,
   resolveNodeTypography,
   explainTokenResolution,
@@ -217,6 +218,8 @@ interface PaintedBox {
   rect: TurnedBox | null;
   ancestors: Set<string>;
   hidden: boolean;
+  /** How opaque the layer shows: its own opacity times that of the layers around it. */
+  opacity: number;
 }
 
 function paintOrder(page: Document["manifest"]["pages"][number]): PaintedBox[] {
@@ -228,23 +231,25 @@ function paintOrder(page: Document["manifest"]["pages"][number]): PaintedBox[] {
     parent: TurnedBox | null,
     ancestors: string[],
     hidden: boolean,
+    around: number,
   ) => {
     if (seen.has(node.id.value)) return;
     seen.add(node.id.value);
     const g = node.geometry;
     const rect = parent ? placedInParent(g, parent) : null;
     const isHidden = hidden || !node.visible;
-    out.push({ node, rect, ancestors: new Set(ancestors), hidden: isHidden });
+    const opacity = around * layerOpacity(node);
+    out.push({ node, rect, ancestors: new Set(ancestors), hidden: isHidden, opacity });
     // Children of an auto-layout parent have no stored box; children of a free frame do.
     const childParent = node.layout.kind === "none" ? rect : null;
     for (const childId of node.children) {
       const child = byId.get(childId.value);
-      if (child) walk(child, childParent, [...ancestors, node.id.value], isHidden);
+      if (child) walk(child, childParent, [...ancestors, node.id.value], isHidden, opacity);
     }
   };
   for (const rootId of page.ordered_root_ids) {
     const root = byId.get(rootId.value);
-    if (root) walk(root, { x: 0, y: 0, width: 0, height: 0 }, [], false);
+    if (root) walk(root, { x: 0, y: 0, width: 0, height: 0 }, [], false, 1);
   }
   return out;
 }
@@ -344,6 +349,11 @@ function backdropOf(
     }
     const result = paintedLayers(document, below.node, below.rect, at);
     trace.push([below.node.id.value, result.trace]);
+    // A faded layer shows as one picture with what is in it: only a person can judge the colours.
+    if (below.opacity < 1 && result.layers.length > 0) {
+      manual ??= "layer_opacity";
+      trace.push(["opacity", below.opacity]);
+    }
     positional ||= result.positional;
     for (const layer of result.layers) {
       if (layer === "image") manual ??= "image_background";
@@ -382,6 +392,9 @@ function judgeText(
   const points = box.rect ? samplePoints(box.rect) : [null];
   const first = backdropOf(document, boxes, index, points[0] ?? null);
   const fingerprintOf = (trace: unknown[]) => hashCanonicalValue({ text: foreground, large, trace });
+  if (box.opacity < 1) {
+    return { status: "manual", reason: "layer_opacity", fingerprint: fingerprintOf([...first.trace, ["opacity", box.opacity]]), foreground };
+  }
   if (first.kind === "manual") {
     return { status: "manual", reason: first.reason, fingerprint: fingerprintOf(first.trace), foreground };
   }
@@ -404,6 +417,12 @@ function judgeText(
   const ratio = Math.min(...ratios);
   return { status: failing > 0 ? "fail" : "pass", ratio, min, large, foreground, backgrounds };
 }
+
+const TEXT_REVIEW_MESSAGES: Record<ManualReviewReason, string> = {
+  image_background: "Text sits over an image: contrast cannot be computed. Manual review required.",
+  gradient_background: "Text sits over a gradient whose color under the text cannot be decided exactly. Manual review required.",
+  layer_opacity: "Text or what is behind it is see-through: judge its contrast by eye. Manual review required.",
+};
 
 /** Public: judge one text node of a document (used by the auto-fix to know what a fix must beat). */
 export function evaluateTextContrast(
@@ -471,10 +490,7 @@ export function checkContrast(
             ruleId: "CONTRAST_MANUAL_REVIEW",
             severity: "info",
             nodeId: node.id,
-            message:
-              verdict.reason === "image_background"
-                ? "Text sits over an image: contrast cannot be computed. Manual review required."
-                : "Text sits over a gradient whose color under the text cannot be decided exactly. Manual review required.",
+            message: TEXT_REVIEW_MESSAGES[verdict.reason],
             manualReview: { reason: verdict.reason, fingerprint: verdict.fingerprint },
             evidence,
           });
@@ -501,13 +517,18 @@ export function checkContrast(
       if ((node.surface?.strokes ?? []).some((stroke) => stroke.visible)) return;
       const centre = box.rect ? { x: box.rect.x + box.rect.width / 2, y: box.rect.y + box.rect.height / 2 } : null;
       const backdrop = backdropOf(document, boxes, index, centre);
-      if (backdrop.kind === "manual") {
+      if (box.opacity < 1 || backdrop.kind === "manual") {
+        const reason = box.opacity < 1 || backdrop.kind !== "manual" ? "layer_opacity" : backdrop.reason;
+        const trace = box.opacity < 1 ? [...backdrop.trace, ["opacity", box.opacity]] : backdrop.trace;
         issues.push({
           ruleId: "CONTRAST_MANUAL_REVIEW",
           severity: "info",
           nodeId: node.id,
-          message: "Control sits over an image or gradient: contrast cannot be computed. Manual review required.",
-          manualReview: { reason: backdrop.reason, fingerprint: hashCanonicalValue({ control: paint, trace: backdrop.trace }) },
+          message:
+            reason === "layer_opacity"
+              ? "Control or what is behind it is see-through: judge its contrast by eye. Manual review required."
+              : "Control sits over an image or gradient: contrast cannot be computed. Manual review required.",
+          manualReview: { reason, fingerprint: hashCanonicalValue({ control: paint, trace }) },
           evidence,
         });
         return;

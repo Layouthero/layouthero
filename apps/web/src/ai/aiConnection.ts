@@ -54,7 +54,7 @@ export function aiConnectionFailure(cause: unknown, api: AiProfileApi, withKey: 
   const error = cause instanceof ProviderError ? cause : undefined;
   const status = typeof error?.details?.["status"] === "number" ? error.details["status"] : undefined;
   const reason = reasonOf(error?.code, status, api, withKey);
-  // The provider words a refused key in Polish only: the code and the status say the same in every language.
+  // The provider's own sentence is for developers: the code and the status are enough for the details.
   const said = status !== undefined ? `HTTP ${status}` : cause instanceof Error ? cause.message : String(cause);
   return { reason, ...(status !== undefined ? { status } : {}), detail: `[${error?.code ?? "UNKNOWN_ERROR"}] ${said}` };
 }

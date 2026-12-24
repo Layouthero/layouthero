@@ -26,14 +26,14 @@ import {
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoDir = path.resolve(here, "../../..");
-const corpusPath = path.join(repoDir, "docs/competitive/benchmark-corpus.json");
+const corpusPath = path.join(repoDir, "docs/acceptance/benchmark-corpus.json");
 // Committed C6-07 evidence is regenerated only on request (C6_WRITE=1): a normal run writes to a
 // temp dir, because timestamps, durations and fixture commit ids differ on every run.
 const evidenceDir =
   process.env.C6_WRITE === "1"
-    ? path.join(repoDir, "docs/competitive/evidence/C6-07")
+    ? path.join(repoDir, "docs/acceptance/evidence/C6-07")
     : path.join(os.tmpdir(), "layouthero-c6-07");
-const c601FixturesDir = path.join(repoDir, "docs/competitive/evidence/C6-01/fixtures");
+const c601FixturesDir = path.join(repoDir, "docs/acceptance/evidence/C6-01/fixtures");
 
 const SCHEMA_PREFIX = "layouthero-c6-07";
 
@@ -141,7 +141,7 @@ function buildBrief(task: CorpusTask): BriefDocument {
       stateIds: screen.states.map((state) => state.id),
       actionIds: reqActions,
       dependsOn: index > 0 ? [requirementByPrefix.get(prefixes[index - 1]!)!] : [],
-      evidenceIds: [`docs/competitive/benchmark-corpus.json#${task.id}`, `constraints:${task.constraints}`],
+      evidenceIds: [`docs/acceptance/benchmark-corpus.json#${task.id}`, `constraints:${task.constraints}`],
     };
   });
 
@@ -156,7 +156,7 @@ function buildBrief(task: CorpusTask): BriefDocument {
         id: `aud-${task.slug}`,
         name: `Użytkownik ${task.label}`,
         jobs: task.brief,
-        source: `docs/competitive/benchmark-corpus.json#${task.id}`,
+        source: `docs/acceptance/benchmark-corpus.json#${task.id}`,
         assumption: false,
       },
     ],
@@ -165,7 +165,7 @@ function buildBrief(task: CorpusTask): BriefDocument {
         id: `${task.id}-sc-1`,
         personaId: `aud-${task.slug}`,
         title: `${task.label}: przepływ główny`,
-        source: `docs/competitive/benchmark-corpus.json#${task.id}`,
+        source: `docs/acceptance/benchmark-corpus.json#${task.id}`,
         assumption: false,
       },
     ],
@@ -174,7 +174,7 @@ function buildBrief(task: CorpusTask): BriefDocument {
         id: `${task.id}-dec-1`,
         decision: "Ekrany wynikają z prefiksów identyfikatorów stanów w korpusie pilotowym.",
         rationale: `Zachowuje identyfikatory stanów i akcji z ${task.id}; mapowanie ekranów jest jawne.`,
-        source: "docs/competitive/benchmark-corpus.json",
+        source: "docs/acceptance/benchmark-corpus.json",
         status: "accepted",
       },
     ],
@@ -211,16 +211,16 @@ function wilsonInterval(successes: number, total: number, z = 1.959963984540054)
 }
 
 const DEPENDENCY_EVIDENCE = [
-  "docs/competitive/evidence/C6-02/diff-report.json",
-  "docs/competitive/evidence/C6-03/coverage-report.json",
-  "docs/competitive/evidence/C6-03/interaction-report.json",
-  "docs/competitive/evidence/C6-04/mapping-manifest.json",
-  "docs/competitive/evidence/C6-04/patch-and-ci-proof.json",
-  "docs/competitive/evidence/C6-05/concurrency-traces.json",
-  "docs/competitive/evidence/C6-05/threat-tests.json",
-  "docs/competitive/evidence/C6-05/ADR-collaboration.md",
-  "docs/competitive/evidence/C6-06/geometry-report.json",
-  "docs/competitive/evidence/C6-06/interaction-report.json",
+  "docs/acceptance/evidence/C6-02/diff-report.json",
+  "docs/acceptance/evidence/C6-03/coverage-report.json",
+  "docs/acceptance/evidence/C6-03/interaction-report.json",
+  "docs/acceptance/evidence/C6-04/mapping-manifest.json",
+  "docs/acceptance/evidence/C6-04/patch-and-ci-proof.json",
+  "docs/acceptance/evidence/C6-05/concurrency-traces.json",
+  "docs/acceptance/evidence/C6-05/threat-tests.json",
+  "docs/acceptance/evidence/C6-05/ADR-collaboration.md",
+  "docs/acceptance/evidence/C6-06/geometry-report.json",
+  "docs/acceptance/evidence/C6-06/interaction-report.json",
 ] as const;
 
 describe("C6-07 blind competitive benchmark and partner trial", () => {
@@ -245,7 +245,7 @@ describe("C6-07 blind competitive benchmark and partner trial", () => {
     const freeze = {
       schema: `${SCHEMA_PREFIX}-corpus-freeze-v1`,
       generatedAt: new Date().toISOString(),
-      corpus: "docs/competitive/benchmark-corpus.json",
+      corpus: "docs/acceptance/benchmark-corpus.json",
       corpusSha256: sha256Text(corpusRaw),
       corpusStatus: corpus.status,
       freezePolicy: corpus.freezePolicy,
@@ -419,7 +419,7 @@ describe("C6-07 blind competitive benchmark and partner trial", () => {
       schema: `${SCHEMA_PREFIX}-raw-trials-v1`,
       generatedAt: new Date().toISOString(),
       corpusSha256: freeze.corpusSha256,
-      protocol: "docs/competitive/evidence/C6-07/protocol.md",
+      protocol: "docs/acceptance/evidence/C6-07/protocol.md",
       status: "PARTIAL — objective preflight complete; human ratings, full artifacts, competitor lanes and partner interviews pending",
       summary: {
         tasks: 24,
@@ -541,9 +541,9 @@ describe("C6-07 blind competitive benchmark and partner trial", () => {
           "Only the candidate objective preflight (brief graph, coverage, prototype graph) was run. No full artifacts, no blinded human ratings, no competitor lanes and no partner interviews exist. Missing values are null, not zero.",
       },
       predeclaredProtocol: {
-        path: "docs/competitive/evidence/C6-07/protocol.md",
-        source: "docs/competitive/BENCHMARKS.md",
-        corpus: "docs/competitive/benchmark-corpus.json",
+        path: "docs/acceptance/evidence/C6-07/protocol.md",
+        source: "docs/acceptance/BENCHMARKS.md",
+        corpus: "docs/acceptance/benchmark-corpus.json",
         primaryOutcomeSplit: "holdout",
         holdoutTasks: 18,
         runsPerTask: 3,

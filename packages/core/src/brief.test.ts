@@ -55,7 +55,7 @@ describe("brief graph", () => {
     expect(invalid.coverage.mappedCriticalPairs).toBe(1);
     expect(invalid.coverage.criticalCoveragePct).toBe(33.33);
 
-    const restored = updateRequirementAcceptance(empty, "req-1", "Projekt da się utworzyć i otworzyć.");
+    const restored = updateRequirementAcceptance(empty, "req-1", "A project can be created and opened.");
     expect(validateBriefGraph(restored).ok).toBe(true);
   });
 
@@ -90,7 +90,7 @@ describe("brief graph", () => {
       id: "act-cycle",
       from: "screen-1:empty",
       to: "screen-1:default",
-      action: "Pętla",
+      action: "Loop",
       requirementId: "req-1",
     });
     // Self-loop on the same state is a cycle too.
@@ -98,7 +98,7 @@ describe("brief graph", () => {
       id: "act-self",
       from: "screen-1:empty",
       to: "screen-1:empty",
-      action: "Samonapęd",
+      action: "Self-loop",
       requirementId: "req-1",
     });
     const withActionCycle = validateBriefGraph(selfLoop);
@@ -158,7 +158,7 @@ describe("brief graph", () => {
       id: "act-3",
       from: "screen-1:default",
       to: "screen-1:empty",
-      action: "Wróć",
+      action: "Back",
       requirementId: "req-1",
       critical: false,
     });

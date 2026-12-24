@@ -249,7 +249,7 @@ describe("ED17 baseline grids UI, zoom scaling, font fallback, and export isolat
     );
     expect(screenY12 - screenY4).toBeCloseTo(screenY20 - screenY12, 1);
 
-    // Negative check: link a style referencing a missing/non-bundled font -> marked as "Pomiar zastępczy".
+    // Negative check: link a style referencing a missing/non-bundled font -> marked as "Fallback measurement".
     fireEvent.change(within(baselineSection).getByLabelText("Styl tekstu dla linii bazowych"), {
       target: { value: "tok-missing-font" },
     });

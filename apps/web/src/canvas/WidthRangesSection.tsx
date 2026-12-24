@@ -190,7 +190,8 @@ export const WidthRangesSection: React.FC<WidthRangesSectionProps> = ({
   const [editing, setEditing] = React.useState<string | null>(ranges.length === 0 ? "" : null);
   const listRef = React.useRef<HTMLDivElement>(null);
   const focusNext = React.useRef<string | null>(null);
-  React.useEffect(() => {
+  // A layout effect: a plain one of the last render may still wait when the press comes, and would use the target up.
+  React.useLayoutEffect(() => {
     const wanted = focusNext.current;
     focusNext.current = null;
     if (wanted) listRef.current?.querySelector<HTMLElement>(wanted)?.focus();

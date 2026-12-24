@@ -188,10 +188,10 @@ function scaleSurface(surface: NodeSurface, factor: number): NodeSurface {
   };
 }
 
-/** Font size and own line height of a text body; other values stay as they are. */
+/** Font size, own line height and letter spacing of a text body; other values stay as they are. */
 function scaleTextBody<T extends Record<string, unknown>>(body: T, factor: number): T {
   const next: Record<string, unknown> = { ...body };
-  for (const key of ["font_size", "line_height"]) {
+  for (const key of ["font_size", "line_height", "letter_spacing"]) {
     if (typeof next[key] === "number") next[key] = scaleBound(next[key], factor);
   }
   return next as T;
@@ -201,7 +201,7 @@ function scaleTextBody<T extends Record<string, unknown>>(body: T, factor: numbe
 function scaleTextProperties(properties: Record<string, unknown>, factor: number): Record<string, unknown> {
   return Object.fromEntries(
     Object.entries(properties).map(([key, value]) => {
-      if (typeof value === "number" && /(^|[./])text\.(font_size|line_height)$/.test(key)) return [key, scaleBound(value, factor)];
+      if (typeof value === "number" && /(^|[./])text\.(font_size|line_height|letter_spacing)$/.test(key)) return [key, scaleBound(value, factor)];
       if (/(^|[./])text$/.test(key) && typeof value === "object" && value !== null && !Array.isArray(value)) {
         return [key, scaleTextBody(value as Record<string, unknown>, factor)];
       }

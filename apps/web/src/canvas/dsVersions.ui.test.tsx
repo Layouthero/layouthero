@@ -170,7 +170,7 @@ describe("DS15 UI: consistency with a code contract", () => {
     expect(api.store.getDocument().library?.code_consistency ?? null).toBeNull();
   });
 
-  it("an unreadable repository is saved as 'brak weryfikacji' and keeps the previous mapping", () => {
+  it("an unreadable repository is saved as 'not verified' ('brak weryfikacji') and keeps the previous mapping", () => {
     const { api } = mount();
     publish("v1");
     paste(contract([{ tone: "primary", state: "default" }]));

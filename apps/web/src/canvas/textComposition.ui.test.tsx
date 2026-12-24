@@ -68,7 +68,7 @@ describe("ED35 text composition UI", () => {
     expect(surfaceOf(store)).toBeUndefined();
   });
 
-  it("picks the fallback font from the engine's list, one undo step per change, null for Domyślny", async () => {
+  it("picks the fallback font from the engine's list, one undo step per change, null for Default", async () => {
     setFallbackFontsForTests([
       { id: "noto-sans-hebrew-3.001", name: "Noto Sans Hebrew Regular" },
       { id: "amiri-regular-1.001", name: "Amiri Regular" },

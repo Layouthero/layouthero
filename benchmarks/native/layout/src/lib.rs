@@ -158,6 +158,7 @@ pub fn text_style(node: &Node) -> lh_text::TextStyleOptions {
         .with_fallback_font_id(fallback_font_id)
         .with_line_height(node.text.as_ref().and_then(|body| body.line_height))
         .with_align(node.text.as_ref().and_then(|body| body.align))
+        .with_own_letter_spacing(node.text.as_ref().and_then(|body| body.letter_spacing))
 }
 
 /// Layout engine: deterministic, immutable-input, dirty-aware.
@@ -257,9 +258,14 @@ impl LayoutEngine {
     fn style_for(&self, node: &Node) -> lh_text::TextStyleOptions {
         let style = text_style(node);
         match self.token_texts.get(&node.id) {
-            Some((height, spacing)) => style
-                .with_line_height(Some(*height))
-                .with_letter_spacing(*spacing),
+            Some((height, spacing)) => {
+                let style = style.with_line_height(Some(*height));
+                // A style that states no letter spacing leaves the layer's own.
+                match spacing {
+                    Some(px) => style.with_letter_spacing(Some(*px)),
+                    None => style,
+                }
+            }
             None => style,
         }
     }
@@ -1755,6 +1761,7 @@ mod tests {
             placement: None,
             grid_span: None,
             width_overrides: Vec::new(),
+            opacity: None,
         }
     }
 
@@ -3278,6 +3285,7 @@ mod tests {
             placement: None,
             grid_span: None,
             width_overrides: Vec::new(),
+            opacity: None,
         };
         let mut engine1 = LayoutEngine::new(390.0, 400.0);
         engine1.add_node(&text_node, None);

@@ -107,7 +107,7 @@ describe("the files of the code", () => {
   it("have whole names in every width, in one row of tabs or in a list", async () => {
     await code(1440, async (page) => {
       const list = page.getByTestId("code-file-select");
-      for (const width of [1440, 1024, 760]) {
+      for (const width of [1440, 1024, 760, 390]) {
         await page.setViewportSize({ width, height: 900 });
         await page.waitForTimeout(150);
         if (await list.isVisible()) {
@@ -121,7 +121,7 @@ describe("the files of the code", () => {
           expect(await page.locator(".lh-code-tabs").evaluate((it) => it.scrollWidth <= it.clientWidth), `${width}px`).toBe(true);
         }
       }
-      // At the narrowest of these the long names have no row to stand in.
+      // On a phone the names have no row to stand in.
       expect(await list.isVisible()).toBe(true);
       await list.selectOption({ index: 1 });
       expect(await list.evaluate((it: HTMLSelectElement) => it.selectedIndex)).toBe(1);

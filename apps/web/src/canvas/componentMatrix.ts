@@ -1,6 +1,8 @@
+import { translateNow } from "../i18n/index.ts";
 import { validateVariantSelection, type Component, type Document } from "@layouthero/core";
 
-export const LONG_LABEL_TEXT = "Potwierdź i wyślij formularz do zespołu";
+/** The sample that shows how a long label wraps, in the language of the interface. */
+export const longLabelText = (): string => translateNow("matrix.longLabelSample");
 
 export interface ComponentMatrixCell {
   combination: Record<string, string>;
@@ -60,7 +62,7 @@ export function longLabelOverrideKey(component: Component): string | null {
 
 export function buildLongLabelOverride(
   component: Component,
-  longLabel: string = LONG_LABEL_TEXT,
+  longLabel: string = longLabelText(),
 ): Record<string, unknown> | null {
   const key = longLabelOverrideKey(component);
   if (!key) return null;
@@ -95,7 +97,7 @@ export function buildComponentMatrix(
       supported,
       error: validation.ok ? null : validation.error,
       standardLabel,
-      longLabel: LONG_LABEL_TEXT,
+      longLabel: longLabelText(),
       hasLongLabelOverride: longLabelOverrideKey(component) !== null,
     };
   });

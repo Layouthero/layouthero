@@ -73,7 +73,7 @@ describe("export: width overrides", () => {
     const react = exportReact(doc("fill"), { format: "react" });
     expect(react.files.map((f) => f.path)).toEqual(["Document-doc.tsx", "Document-doc.react.css"]);
     expect(react.files[1]!.content).toContain("flex-direction: column !important;");
-    // The package has both exports in one folder; a Mac and Windows do not tell `document-doc.css` from `Document-doc.css`.
+    // The package has both exports in one folder; a Mac and Windows do not tell names apart by capitals.
     const together = [...html(doc("fill")).files, ...react.files].map((f) => f.path.toLowerCase());
     expect(new Set(together).size).toBe(together.length);
     const project = exportReactProject(doc("fill"));

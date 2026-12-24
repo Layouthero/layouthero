@@ -43,8 +43,8 @@ function openMigration() {
   return panel;
 }
 
-describe("DS13 UI: przegląd i zbiorcza migracja instancji", () => {
-  it("pokazuje plan 20 instancji, zatwierdza jednym kliknięciem; jedno undo cofa całość", () => {
+describe("DS13 UI: review and batch migration of instances", () => {
+  it("shows the plan for 20 instances and applies it with one click; one undo reverts all", () => {
     const api = createApi(migrationDoc(false));
     const reports: Array<{ m: string; err: boolean }> = [];
     mount(api, reports);
@@ -53,12 +53,12 @@ describe("DS13 UI: przegląd i zbiorcza migracja instancji", () => {
 
     expect(screen.getAllByTestId("migration-item")).toHaveLength(20);
     expect(screen.queryByTestId("migration-blocked")).not.toBeInTheDocument();
-    // podgląd nic nie zapisał
+    // the preview saved nothing
     expect(nodes(api).every((n) => n.component_ref?.value === "comp-old")).toBe(true);
 
     const revision = api.store.getDocument().manifest.revision;
     fireEvent.click(panel.getByRole("button", { name: "Zatwierdź przeniesienie instancji (20)" }));
-    expect(api.store.getDocument().manifest.revision).toBe(revision + 1); // jedna operacja
+    expect(api.store.getDocument().manifest.revision).toBe(revision + 1); // one operation
     for (let i = 0; i < 20; i++) {
       const n = nodes(api).find((x) => x.id.value === `inst-${String(i).padStart(2, "0")}`)!;
       expect(n.kind).toBe("instance");
@@ -72,7 +72,7 @@ describe("DS13 UI: przegląd i zbiorcza migracja instancji", () => {
     expect(nodes(api)[0]!.overrides).toEqual({ label: "Item 0" });
   });
 
-  it("nierozwiązany konflikt blokuje całą partię; dokument bez zmian; odrzucenie pola odblokowuje", () => {
+  it("an unresolved conflict blocks the whole batch and the document stays; dropping the field unblocks", () => {
     const api = createApi(migrationDoc(true));
     const reports: Array<{ m: string; err: boolean }> = [];
     mount(api, reports);
@@ -90,7 +90,7 @@ describe("DS13 UI: przegląd i zbiorcza migracja instancji", () => {
     expect(api.store.getDocument().manifest.revision).toBe(revision);
     expect(nodes(api).every((n) => n.component_ref?.value === "comp-old")).toBe(true);
 
-    // świadome odrzucenie pola rozwiązuje konflikt
+    // dropping the field on purpose resolves the conflict
     fireEvent.change(panel.getByLabelText("Pole legacyFlag"), { target: { value: "__drop__" } });
     expect(screen.queryByTestId("migration-blocked")).not.toBeInTheDocument();
     fireEvent.click(panel.getByRole("button", { name: "Zatwierdź przeniesienie instancji (20)" }));
@@ -99,7 +99,7 @@ describe("DS13 UI: przegląd i zbiorcza migracja instancji", () => {
     expect(last.overrides).toEqual({ caption: "Item 19" });
   });
 
-  it("wyłączenie instancji z konfliktem pozwala zmigrować pozostałe", () => {
+  it("leaving out the conflicting instance lets the others migrate", () => {
     const api = createApi(migrationDoc(true));
     mount(api, []);
     const panel = openMigration();

@@ -26,8 +26,6 @@ const ALLOWED: Record<string, [number, string]> = {
   "product/workspaceFeatureMap.ts": [2, "accessible names probed by tests"],
   "projects/projectList.ts": [1, "search normalisation"],
   "secrets/vault.ts": [1, "typed confirmation word"],
-  "storage/documentMove.ts": [28, "technical details, closed by default behind a translated message"],
-  "storage/temporaryRepository.ts": [2, "raw messages behind translated error codes"],
 };
 
 function files(dir: string, out: string[] = []): string[] {

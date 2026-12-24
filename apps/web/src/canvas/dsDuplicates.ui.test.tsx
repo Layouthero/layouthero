@@ -45,8 +45,8 @@ const comp = (api: ReturnType<typeof createApi>, id: string) =>
 const node = (api: ReturnType<typeof createApi>, id: string) =>
   api.store.getDocument().manifest.pages[0]!.nodes.find((n) => n.id.value === id)!;
 
-describe("DS10 UI: duplikaty biblioteki", () => {
-  it("scala identyczny duplikat po potwierdzeniu (instancje przeniesione), undo przywraca", () => {
+describe("DS10 UI: library duplicates", () => {
+  it("merges an identical duplicate after confirmation (instances moved), undo restores", () => {
     const api = createApi(
       makeDsDoc({
         components: [card("card-a", "Card A", "Hello"), card("card-b", "Card B", "Hello")],
@@ -61,7 +61,7 @@ describe("DS10 UI: duplikaty biblioteki", () => {
     fireEvent.click(panel.getByRole("button", { name: "Scal Card B do Card A…" }));
     const dialog = within(screen.getByRole("alertdialog"));
     expect(dialog.getByRole("button", { name: "Potwierdź scalenie" })).toHaveFocus();
-    expect(comp(api, "card-b")).toBeDefined(); // nic przed potwierdzeniem
+    expect(comp(api, "card-b")).toBeDefined(); // nothing before confirmation
 
     fireEvent.click(dialog.getByRole("button", { name: "Potwierdź scalenie" }));
     expect(comp(api, "card-b")).toBeUndefined();
@@ -76,7 +76,7 @@ describe("DS10 UI: duplikaty biblioteki", () => {
     expect(node(api, "inst-b").component_ref?.value).toBe("card-b");
   });
 
-  it("Anuluj nie zmienia dokumentu; inny kontrakt blokuje scalenie; podobne nazwy nie są scalane", () => {
+  it("Cancel does not change the document; another contract blocks the merge; similar names are not merged", () => {
     const api = createApi(
       makeDsDoc({
         components: [
@@ -96,14 +96,14 @@ describe("DS10 UI: duplikaty biblioteki", () => {
     const before = canonicalJson(api.store.getDocument());
     const revision = api.store.getDocument().manifest.revision;
 
-    // kontrakt różni się (wzorzec przy remisie wybiera rdzeń) -> przycisk wyłączony z wyjaśnieniem
+    // the contract differs (on a tie the core picks the pattern) -> the button is disabled, with an explanation
     const mergeC = panel.getByRole("button", { name: /^Scal Card (A|C) do Card (A|C)…$/ });
     expect(mergeC).toBeDisabled();
     expect(panel.getByTestId("merge-blocked")).toHaveTextContent("Kontrakt właściwości różni się");
     fireEvent.click(mergeC);
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
 
-    // podobne nazwy bez zgodnego poddrzewa: tylko informacja, brak przycisku scalania
+    // similar names without a matching subtree: only a note, no merge button
     expect(panel.getByTestId("rejected-name-matches")).toHaveTextContent("Card 2 ↔ Card kopia");
     expect(panel.queryByRole("button", { name: /Card 2/ })).not.toBeInTheDocument();
 
@@ -111,7 +111,7 @@ describe("DS10 UI: duplikaty biblioteki", () => {
     expect(api.store.getDocument().manifest.revision).toBe(revision);
   });
 
-  it("Anuluj w oknie potwierdzenia zostawia dokument bez zmian", () => {
+  it("Cancel in the confirmation window leaves the document unchanged", () => {
     const api = createApi(
       makeDsDoc({
         components: [card("card-a", "Card A", "Hello"), card("card-b", "Card B", "Hello")],
@@ -126,7 +126,7 @@ describe("DS10 UI: duplikaty biblioteki", () => {
     expect(canonicalJson(api.store.getDocument())).toBe(before);
   });
 
-  it("scalenie zablokowane, gdy duplikat jest zagnieżdżony w innym komponencie", () => {
+  it("the merge is blocked while the duplicate is nested in another component", () => {
     const wrapper = plainComponent(
       "comp-wrap",
       "Wrapper",

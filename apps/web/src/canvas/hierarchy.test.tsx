@@ -88,7 +88,7 @@ function fixtureDocument(): Document {
     makeNode("lc", "LF", [], { name: "W zablokowanej", geometry: geo(5, 5, 20, 20) }),
     makeNode("lr", null, [], { name: "Zablokowany", locked: true, geometry: geo(800, 800, 20, 20) }),
     makeNode("nest", null, ["inner"], { kind: "frame", name: "Gniazdo", geometry: geo(900, 0, 300, 300) }),
-    makeNode("inner", "nest", [], { kind: "frame", name: "Wnętrze", geometry: geo(10, 10, 100, 100) }),
+    makeNode("inner", "nest", [], { kind: "frame", name: "Interior", geometry: geo(10, 10, 100, 100) }),
   ];
   page.id = { value: "page-1" };
   page.nodes = nodes;

@@ -657,7 +657,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   const [dropHint, setDropHint] = React.useState<{ target: string | null; line: PageLine | null } | null>(null);
   const [status, setStatus] = React.useState(() => translateNow("viewport.statusInitial"));
   const [rendererError, setRendererError] = React.useState<string | null>(null);
-  /** Bumped by "Spróbuj ponownie": the effect below then loads a fresh renderer (and so a fresh RendererSync). */
+  /** Bumped by "Try again": the effect below then loads a fresh renderer (and so a fresh RendererSync). */
   const [rendererAttempt, setRendererAttempt] = React.useState(0);
   const [sceneError, setSceneError] = React.useState<string | null>(null);
   const [renderer, setRenderer] = React.useState<RustRenderer | null>(null);

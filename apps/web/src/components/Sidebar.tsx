@@ -8,15 +8,15 @@ import { ALL_VIEW, parseLayout } from "../projects/projectLibrary";
 type SlotRef = (element: HTMLElement | null) => void;
 
 /**
- * Sidebar navigation. `sectionsRef` receives the element between "Wszystkie projekty" and
- * "Ustawienia": the project list portals its sections (Ostatnie, Ulubione, Foldery) there while
+ * Sidebar navigation. `sectionsRef` receives the element between "All projects" and
+ * "Settings": the project list portals its sections (Recent, Favorites, Folders) there while
  * /projects is shown, so the desktop sidebar and the mobile drawer carry the same sections. In an
  * open project the desktop slot holds the sections of the current stage (StageLayout).
  */
 export function ProjectNavigation({ onNavigate, sectionsRef, inProject = false }: { onNavigate?: () => void; sectionsRef?: SlotRef; inProject?: boolean }) {
   const { t } = useI18n();
   const location = useLocation();
-  // "Wszystkie projekty" is the current item only while no section (?view=) is selected.
+  // "All projects" is the current item only while no section (?view=) is selected.
   const allCurrent = location.pathname === "/projects" && !new URLSearchParams(location.search).has("view");
   // The list layout (?layout=rows) is kept while moving within /projects and the wizard.
   const layout = location.pathname.startsWith("/projects")

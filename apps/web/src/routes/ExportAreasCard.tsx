@@ -1,5 +1,6 @@
 import { saveFile } from "../support/saveFile.ts";
 import { commandErrorText, unexpectedErrorText } from "../i18n/commandErrors.ts";
+import { coreMessageText } from "../i18n/coreMessages.ts";
 import { formatBytes } from "../components/formatBytes.ts";
 import { formatLocaleNumber } from "../i18n/format.ts";
 import { LocaleNumberInput, numberDraft } from "../components/LocaleNumberInput.tsx";
@@ -8,6 +9,7 @@ import { storageErrorMessage } from "../i18n/storageErrors.ts";
 import * as React from "react";
 import {
   createExportAreaCommand,
+  nextExportAreaName,
   deleteExportAreaCommand,
   updateExportAreaCommand,
   EXPORT_AREA_SCALES,
@@ -120,9 +122,14 @@ export const ExportAreasCard: React.FC<ExportAreasCardProps> = ({ project, loadR
 
   const createArea = (areaName: string, rect: { x: number; y: number; width: number; height: number }): boolean => {
     if (!page) return false;
-    const created = createExportAreaCommand({ document, pageId: page.id.value, ...(areaName ? { name: areaName } : {}), rect });
+    const created = createExportAreaCommand({
+      document,
+      pageId: page.id.value,
+      name: areaName || nextExportAreaName(document, page.id.value, t("exportAreas.defaultName")),
+      rect,
+    });
     if (!created.ok) {
-      setStatus({ text: created.message, isError: true });
+      setStatus({ text: coreMessageText(created.message), isError: true });
       return false;
     }
     const applied = project.commands.applyBatch(created.batch);
@@ -162,7 +169,7 @@ export const ExportAreasCard: React.FC<ExportAreasCardProps> = ({ project, loadR
     setStatus(null);
     const built = deleteExportAreaCommand({ document, pageId: page.id.value, areaId });
     if (!built.ok) {
-      setStatus({ text: built.message, isError: true });
+      setStatus({ text: coreMessageText(built.message), isError: true });
       return;
     }
     const applied = project.commands.applyBatch(built.batch);
@@ -186,7 +193,7 @@ export const ExportAreasCard: React.FC<ExportAreasCardProps> = ({ project, loadR
       rect: { x: rect.x - cut.left, y: rect.y - cut.top, width: rect.width + cut.left + cut.right, height: rect.height + cut.top + cut.bottom },
     });
     if (!built.ok) {
-      setStatus({ text: built.message, isError: true });
+      setStatus({ text: coreMessageText(built.message), isError: true });
       return;
     }
     const applied = project.commands.applyBatch(built.batch);

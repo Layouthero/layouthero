@@ -197,12 +197,12 @@ describe("M8-01.01 phone/tablet offline review copy, draft comment and reconnect
     expect(m801.offlineReview.cacheStatus.offline).toBe(true);
     expect(m801.offlineReview.cacheStatus.networkRequired).toBe(false);
 
-    const draft = workspace.addCommentDraft("Sprawdź odstęp w stopce");
+    const draft = workspace.addCommentDraft("Check the spacing in the footer");
     m801.offlineReview.commentDrafts = workspace.commentDrafts().map((entry) => entry.text);
     m801.offlineReview.draftCount = workspace.commentDrafts().length;
     expect(draft.revision).toBe(3);
     expect(workspace.commentDrafts()).toHaveLength(1);
-    expect(workspace.commentDrafts()[0]!.text).toBe("Sprawdź odstęp w stopce");
+    expect(workspace.commentDrafts()[0]!.text).toBe("Check the spacing in the footer");
 
     const reconnect = workspace.connect({ currentRevision: 3, actor: owner });
     expect(reconnect.code).toBeNull();

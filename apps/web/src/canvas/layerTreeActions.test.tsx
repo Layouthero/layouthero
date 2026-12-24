@@ -191,7 +191,7 @@ describe("D38 layer tree context menu", () => {
     expect(screen.getByRole("menu")).toBeInTheDocument();
   });
 
-  it("Ukryj / Zablokuj go through UpdateNode and the menu offers the opposite afterwards", () => {
+  it("Hide / Lock go through UpdateNode and the menu offers the opposite afterwards", () => {
     const { byId, onCommand } = harness();
     fireEvent.contextMenu(row("r2"));
     fireEvent.click(screen.getByTestId("layer-menu-visibility"));
@@ -248,7 +248,7 @@ describe("D38 layer tree context menu", () => {
     expect(page().nodes.some((node) => node.id.value === "r2" || node.id.value === "r3")).toBe(false);
   });
 
-  it("Zaznacz na płótnie selects the targets and calls the canvas hook", () => {
+  it("Select on canvas selects the targets and calls the canvas hook", () => {
     const onSelectOnCanvas = vi.fn();
     harness({ onSelectOnCanvas });
     fireEvent.contextMenu(row("bg"));
@@ -384,7 +384,7 @@ describe("D38 delete and duplicate", () => {
     expect(store.getRevision()).toBe(revision);
   });
 
-  it("menu Duplikuj and Usuń use the same commands", () => {
+  it("menu Duplicate and Delete use the same commands", () => {
     const { page } = harness();
     fireEvent.contextMenu(row("r2"));
     fireEvent.click(screen.getByTestId("layer-menu-duplicate"));
@@ -404,7 +404,7 @@ const lock = () => screen.getByTestId("layer-menu-lock");
 describe("H4 layer menu on a multi-selection follows the Figma rule", () => {
   afterEach(() => vi.restoreAllMocks());
 
-  it("mixed visibility: any visible layer -> Ukryj for all; all hidden -> Pokaż for all", () => {
+  it("mixed visibility: any visible layer -> Hide for all; all hidden -> Show for all", () => {
     const { byId } = harness();
     fireEvent.click(row("r2"));
     fireEvent.contextMenu(row("r2"));
@@ -412,7 +412,7 @@ describe("H4 layer menu on a multi-selection follows the Figma rule", () => {
     expect(byId("r2")!.visible).toBe(false);
     fireEvent.click(row("r3"), { ctrlKey: true });
     expect(selected()).toEqual(["r3", "r2"]);
-    // Right click on the HIDDEN row: the old rule would offer "Pokaż" because of the clicked row.
+    // Right click on the HIDDEN row: the old rule would offer "Show" because of the clicked row.
     fireEvent.contextMenu(row("r2"));
     expect(visibility().textContent).toContain("Ukryj");
     fireEvent.click(visibility());
@@ -425,9 +425,9 @@ describe("H4 layer menu on a multi-selection follows the Figma rule", () => {
     expect(byId("r3")!.visible).toBe(true);
   });
 
-  it("mixed lock: any unlocked layer -> Zablokuj for all; all locked -> Odblokuj for all", () => {
+  it("mixed lock: any unlocked layer -> Lock for all; all locked -> Unlock for all", () => {
     const { byId } = harness({ initialSelection: ["r2", "lr"] });
-    // Right click on the LOCKED row: the old rule would offer "Odblokuj" because of the clicked row.
+    // Right click on the LOCKED row: the old rule would offer "Unlock" because of the clicked row.
     fireEvent.contextMenu(row("lr"));
     expect(lock().textContent).toContain("Zablokuj");
     fireEvent.click(lock());
@@ -440,7 +440,7 @@ describe("H4 layer menu on a multi-selection follows the Figma rule", () => {
     expect(byId("lr")!.locked).toBe(false);
   });
 
-  it("a single row keeps its own state: hidden -> Pokaż, locked -> Odblokuj", () => {
+  it("a single row keeps its own state: hidden -> Show, locked -> Unlock", () => {
     harness();
     fireEvent.contextMenu(row("lr"));
     expect(lock().textContent).toContain("Odblokuj");

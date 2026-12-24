@@ -168,7 +168,7 @@ describe("GO17 expansion decisions", () => {
   });
 });
 
-describe("GO17 Odbiór: rollback after a save regression", () => {
+describe("GO17 acceptance: rollback after a save regression", () => {
   it("halts on a real failed save, keeps the user's file, rolls back to the rescue build and checks file compatibility", async () => {
     const r = createRollout(plan(), clock);
     const ev = { rc: OPEN_RC, observedArtifactSetSha256: rcManifest.artifactSetSha256 };
@@ -203,7 +203,7 @@ describe("GO17 Odbiór: rollback after a save regression", () => {
     protocols["save-regression-rollback"] = r.protocol();
   });
 
-  it("Próba negatywna: a candidate file the rescue build cannot open keeps the rollout halted and is named", async () => {
+  it("Negative test: a candidate file the rescue build cannot open keeps the rollout halted and is named", async () => {
     const r = createRollout(plan(), clock);
     r.recordSave("participant-i1", false, "synthetic torn write");
     const files = [...goodFiles(), { name: "uses-network-paint.lhproj", json: withFeature(makeRsDocumentJson("Newer", 5), "paint.network") }];
@@ -239,7 +239,7 @@ describe("GO17 Odbiór: rollback after a save regression", () => {
   });
 });
 
-describe("GO17 Próba negatywna: confirmed data loss stops expansion; publication needs separate consent", () => {
+describe("GO17 negative test: confirmed data loss stops expansion; publication needs separate consent", () => {
   it("confirmed loss halts, blocks every later expansion even with an OPEN RC, and is not cleared by a dismissed triage", () => {
     const r = createRollout(plan(), clock);
     const ev = { rc: OPEN_RC, observedArtifactSetSha256: rcManifest.artifactSetSha256 };

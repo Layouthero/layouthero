@@ -19,12 +19,12 @@ import { saveAiProfile } from "../ai/aiProfiles.ts";
 import { ProviderError, ProviderErrorCode } from "@layouthero/provider";
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../..");
-const fixturePath = path.join(repo, "docs/competitive/evidence/C3-05/fixture-document.json");
+const fixturePath = path.join(repo, "docs/acceptance/evidence/C3-05/fixture-document.json");
 // The committed C3-06 evidence is regenerated only on request (C3_06_WRITE=1); a normal test run
 // writes to a temp dir so it never dirties the tree (packages/mcp-slice c3-06.test.ts reads the committed file).
 const evidenceDir =
   process.env.C3_06_WRITE === "1"
-    ? path.join(repo, "docs/competitive/evidence/C3-06")
+    ? path.join(repo, "docs/acceptance/evidence/C3-06")
     : path.join(os.tmpdir(), "layouthero-c3-06");
 
 function loadFixture(): Document {
@@ -54,7 +54,7 @@ describe("Review AI status during a 429/503 wait", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Zaproponuj zmianę" }));
     await waitFor(() => expect(screen.getByTestId("ai-status").textContent).toContain("Ponowna próba 2 z 3 za 5 s"));
-    // The form holds "Anuluj", so it stays open while the request runs.
+    // The form holds "Cancel", so it stays open while the request runs.
     expect(screen.getByTestId("ai-request")).toHaveAttribute("open");
     fireEvent.click(screen.getByRole("button", { name: "Anuluj" }));
     await waitFor(() => expect(screen.getByTestId("ai-status").textContent).toContain("Anulowano"));

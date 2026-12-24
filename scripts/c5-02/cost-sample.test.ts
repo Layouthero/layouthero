@@ -20,7 +20,7 @@ import {
 // temp dir, because timestamps and durations differ on every run.
 const EVIDENCE_DIR =
   process.env.C5_02_WRITE === "1"
-    ? fileURLToPath(new URL("../../docs/competitive/evidence/C5-02/", import.meta.url))
+    ? fileURLToPath(new URL("../../docs/acceptance/evidence/C5-02/", import.meta.url))
     : join(tmpdir(), "layouthero-c5-02");
 
 const SYNTHETIC = {

@@ -29,7 +29,7 @@ const repo = path.resolve(here, "../../..");
 // temp dir, because timestamps, durations and fixture commit ids differ on every run.
 const evidenceDir =
   process.env.C6_WRITE === "1"
-    ? path.join(repo, "docs/competitive/evidence/C6-02")
+    ? path.join(repo, "docs/acceptance/evidence/C6-02")
     : path.join(os.tmpdir(), "layouthero-c6-02");
 
 function makeNode(
@@ -832,8 +832,8 @@ Status: automated gate complete. No UI claim, no tag, no release, no beta claim.
 - \`packages/proposal/src/exploration.ts\` — \`ExplorationBoard\` (immutable base snapshot, branch creation/editing/rejection/approval/archival, direction comparison, merge preview, selected merge).
 - \`packages/proposal/src/exploration.test.ts\` — C6-02 gate tests and evidence writer.
 - \`packages/proposal/src/index.ts\` — exports for the exploration API and types.
-- \`docs/competitive/evidence/C6-02/branch-fixtures.json\` — generated from real branches: base revision/hash, 3 direction operations/rationale/tradeoffs/requirement links/derived diffs.
-- \`docs/competitive/evidence/C6-02/diff-report.json\` — generated from actual comparisons, conflict preview, rejection proof and selected merge.
+- \`docs/acceptance/evidence/C6-02/branch-fixtures.json\` — generated from real branches: base revision/hash, 3 direction operations/rationale/tradeoffs/requirement links/derived diffs.
+- \`docs/acceptance/evidence/C6-02/diff-report.json\` — generated from actual comparisons, conflict preview, rejection proof and selected merge.
 
 ## Acceptance results (from the tests)
 

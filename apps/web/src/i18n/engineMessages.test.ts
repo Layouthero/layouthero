@@ -59,9 +59,9 @@ describe("GO02 audit findings in the chosen language", () => {
     node.max = [10, 10];
     page.nodes[0] = node;
     const [diag] = analyzeNodeLayoutDiagnostics(document, page.id.value, node.id.value, null);
-    // The same sentence; the app writes sizes with spaces that do not break.
-    expect(layoutDiagnosticText(diag!, "pl")).toBe(diag!.message.replaceAll("×", "\u00a0×\u00a0"));
-    expect(layoutDiagnosticText({ code: "OVERFLOW_VERTICAL", message: "Przepełnienie (overflow) pionowe" }, "pl")).toBe(pl["layoutDiag.overflowY"]);
+    // The engine says it in English; the app writes its own sentence, with sizes on spaces that do not break.
+    expect(layoutDiagnosticText(diag!, "pl")).toBe("min (500\u00a0×\u00a0500) przekracza max (10\u00a0×\u00a010).");
+    expect(layoutDiagnosticText({ code: "OVERFLOW_VERTICAL", message: "Vertical overflow" }, "pl")).toBe(pl["layoutDiag.overflowY"]);
     const english = layoutDiagnosticText(diag!, "en");
     expect(english).toContain("min (500\u00a0×\u00a0500) is larger than max (10\u00a0×\u00a010)");
     expect(english).not.toMatch(POLISH);

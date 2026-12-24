@@ -29,7 +29,7 @@ function makeBuilder() {
 }
 
 describe("SE07 crash report redaction", () => {
-  it("Odbiór: secret, path and client name in the error never appear in the report", () => {
+  it("Acceptance: secret, path and client name in the error never appear in the report", () => {
     const builder = makeBuilder();
     const report = builder.capture(ERROR_INPUT);
     const serialized = JSON.stringify(report);
@@ -50,7 +50,7 @@ describe("SE07 crash report redaction", () => {
     expect(report.appVersion).toBe("0.1.0-test");
   });
 
-  it("Odbiór: user sees the scope and redacted content before sending", () => {
+  it("Acceptance: user sees the scope and redacted content before sending", () => {
     const builder = makeBuilder();
     const report = builder.capture(ERROR_INPUT);
     const preview = builder.preview(report.id);
@@ -95,7 +95,7 @@ describe("SE07 consent and pending sends", () => {
     expect(sent.reason).toContain("consent");
   });
 
-  it("Odbiór: with consent and explicit approval the intercepted payload is fully redacted", async () => {
+  it("Acceptance: with consent and explicit approval the intercepted payload is fully redacted", async () => {
     const builder = makeBuilder();
     builder.grantConsent();
     const report = builder.capture(ERROR_INPUT);
@@ -117,7 +117,7 @@ describe("SE07 consent and pending sends", () => {
     console.log(`[se07-sample] ${JSON.stringify(intercepted[0])}`);
   });
 
-  it("Próba negatywna: cancelling removes the pending send", async () => {
+  it("Negative test: cancelling removes the pending send", async () => {
     const builder = makeBuilder();
     builder.grantConsent();
     const report = builder.capture(ERROR_INPUT);
@@ -131,7 +131,7 @@ describe("SE07 consent and pending sends", () => {
     expect(builder.localDiagnostics()).toHaveLength(1);
   });
 
-  it("Próba negatywna: withdrawing consent deletes all pending sends and blocks sending", async () => {
+  it("Negative test: withdrawing consent deletes all pending sends and blocks sending", async () => {
     const builder = makeBuilder();
     builder.grantConsent();
     builder.capture(ERROR_INPUT);

@@ -145,7 +145,7 @@ export const Plan: React.FC = () => {
   const project = useContext(LocalProjectContext);
   const session: BriefStorage | null =
     project && typeof project.session?.loadBrief === "function" ? project.session : null;
-  const title = project?.opened.title ?? "Nowy projekt";
+  const title = project?.opened.title ?? t("projects.new.title");
   const [loaded, setLoaded] = useState<{ key: string; result: StorageResult<LoadedBrief> } | null>(null);
   const loadKey = `${projectId ?? "default"}`;
   const [loadAttempt, setLoadAttempt] = useState(0);
@@ -224,7 +224,7 @@ const PlanEditor: React.FC<PlanEditorProps> = ({ session, initial }) => {
   const [brief, setBrief] = useState<BriefDocument>(initial.brief);
   const [saveError, setSaveError] = useState<StorageError | null>(null);
   // What is durably stored. The version label shows this, never the unsaved edit, so it cannot
-  // claim "Wersja briefu: 2" before the write has committed (a reload right then would lose it).
+  // claim "Brief version: 2" before the write has committed (a reload right then would lose it).
   const [stored, setStored] = useState<{ version: number; title: string }>({
     version: initial.brief.version,
     title: initial.brief.title,
@@ -478,8 +478,9 @@ const PlanEditor: React.FC<PlanEditorProps> = ({ session, initial }) => {
     setNewReqAcceptance("");
   };
   // From the read view into the edit view, straight to the field that comes next.
+  // A layout effect: a plain one of the first render may still wait when the press comes, and would use the target up.
   const focusNext = React.useRef<string | null>(null);
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
     const target = focusNext.current && window.document.getElementById(focusNext.current);
     focusNext.current = null;
     if (!target) return;
