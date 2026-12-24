@@ -1,8 +1,6 @@
 # Changelog
 
-There is no release yet.
-
-## Unreleased
+## 0.1.0, pre-alpha, 2026-12-24
 
 The first public version.
 

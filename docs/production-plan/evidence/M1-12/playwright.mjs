@@ -95,8 +95,8 @@ function recordStep(name, detail) {
 }
 
 async function revision(page) {
-  const text = await page.getByText(/^Rewizja \d+$/).textContent();
-  return Number(String(text).replace("Rewizja ", ""));
+  const text = await page.getByText(/^Wersja \d+$/).first().textContent();
+  return Number(String(text).replace("Wersja ", ""));
 }
 
 async function waitSaved(page) {
@@ -118,7 +118,8 @@ async function run() {
   try {
     browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH, headless: true });
     report.chromium = browser.version();
-    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    // The app starts in the language of the browser; this script reads the Polish interface.
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: "pl-PL" });
     const page = await context.newPage();
     const consoleErrors = [];
     const pageErrors = [];
@@ -136,7 +137,7 @@ async function run() {
     await page.goto(`${server.url}/projects`, { waitUntil: "networkidle" });
     await page.getByRole("link", { name: "Utwórz projekt" }).click();
     await page.getByLabel("Nazwa projektu").fill("M1-12 Badanie");
-    await page.getByRole("button", { name: "Utwórz projekt" }).click();
+    await page.getByRole("button", { name: /^Utwórz (pusty )?projekt/i }).click();
     // UX01: nowy projekt otwiera się od razu w Design na utworzonej stronie (bez kroku Plan).
     await page.waitForURL(/\/p\/[^/]+\/design\/[^/]+$/);
     recordStep("new-project-no-account", { ok: true });
@@ -152,7 +153,7 @@ async function run() {
     await page.getByRole("button", { name: "Ramka (F)", exact: true }).click();
     await canvas.focus();
     await page.keyboard.press("Enter");
-    await page.getByRole("treeitem", { name: /Frame 1, ramka/i }).waitFor();
+    await page.getByRole("treeitem", { name: /^(Ramka|Frame) 1, / }).waitFor();
     assert.equal(await revision(page), 2);
     recordStep("edit-create-frame", { ok: true, revision: 2 });
 
@@ -164,18 +165,18 @@ async function run() {
     // --- cofnięcie w aktywnej sesji (usunąć ramkę) ---
     await canvas.focus();
     await page.keyboard.press("Control+Z");
-    await page.getByText("Cofnięto. Nowa rewizja 3.").waitFor();
+    await page.getByText("Cofnięto. Nowa wersja 3.").waitFor();
     await page.getByText("Na tej stronie nie ma warstw.").waitFor();
     await waitSaved(page);
     assert.equal(await revision(page), 3);
-    assert.equal(await page.getByRole("treeitem", { name: /Frame 1, ramka/i }).count(), 0);
+    assert.equal(await page.getByRole("treeitem", { name: /^(Ramka|Frame) 1, / }).count(), 0);
     recordStep("undo-active-session", { ok: true, revision: 3 });
 
     // --- edycja przed przeładowaniem, którą cofniemy i ponowimy po reload ---
     await page.getByRole("button", { name: "Ramka (F)", exact: true }).click();
     await canvas.focus();
     await page.keyboard.press("Enter");
-    await page.getByRole("treeitem", { name: /Frame 1, ramka/i }).waitFor();
+    await page.getByRole("treeitem", { name: /^(Ramka|Frame) 1, / }).waitFor();
     await waitSaved(page);
     const revBeforeReload = await revision(page);
     assert.equal(revBeforeReload, 4);
@@ -184,7 +185,7 @@ async function run() {
     // --- ponowne otwarcie (reload) i sprawdzenie dokumentu oraz trwałej historii ---
     await page.reload({ waitUntil: "networkidle" });
     await page.getByRole("application", { name: "Płótno projektu" }).waitFor();
-    assert.equal(await page.getByRole("treeitem", { name: /Frame 1, ramka/i }).count(), 1);
+    assert.equal(await page.getByRole("treeitem", { name: /^(Ramka|Frame) 1, / }).count(), 1);
     assert.equal(await page.getByText("Na tej stronie nie ma warstw.").count(), 0);
     assert.equal(await revision(page), revBeforeReload);
     const undoAfterReload = page.getByRole("button", { name: "Cofnij", exact: true });
@@ -207,16 +208,16 @@ async function run() {
 
     // --- cofnięcie i ponowienie edycji sprzed reload w nowej sesji ---
     await undoAfterReload.click();
-    await page.getByText(`Cofnięto. Nowa rewizja ${revBeforeReload + 1}.`).waitFor();
+    await page.getByText(`Cofnięto. Nowa wersja ${revBeforeReload + 1}.`).waitFor();
     await page.getByText("Na tej stronie nie ma warstw.").waitFor();
     await waitSaved(page);
     assert.equal(await revision(page), revBeforeReload + 1);
-    assert.equal(await page.getByRole("treeitem", { name: /Frame 1, ramka/i }).count(), 0);
+    assert.equal(await page.getByRole("treeitem", { name: /^(Ramka|Frame) 1, / }).count(), 0);
     recordStep("undo-after-reload", { ok: true, revision: revBeforeReload + 1 });
 
     await page.getByRole("button", { name: "Ponów", exact: true }).click();
-    await page.getByText(`Ponowiono. Nowa rewizja ${revBeforeReload + 2}.`).waitFor();
-    await page.getByRole("treeitem", { name: /Frame 1, ramka/i }).waitFor();
+    await page.getByText(`Ponowiono. Nowa wersja ${revBeforeReload + 2}.`).waitFor();
+    await page.getByRole("treeitem", { name: /^(Ramka|Frame) 1, / }).waitFor();
     await waitSaved(page);
     const recoveryRevision = await revision(page);
     assert.equal(recoveryRevision, revBeforeReload + 2);
@@ -231,7 +232,7 @@ async function run() {
     const [download] = await Promise.all([
       page.waitForEvent("download"),
       original.getByTestId("project-menu-button").click().then(() =>
-        page.getByRole("menuitem", { name: "Eksport odzyskiwania" }).click()),
+        page.getByRole("menuitem", { name: "Pobierz kopię odzyskiwania" }).click()),
     ]);
     assert.equal(download.suggestedFilename(), `layouthero-recovery-${originalId}.json`);
     await download.saveAs(recoveryPath);
@@ -248,7 +249,7 @@ async function run() {
     assert.equal(recoveryJson.projectId, originalId);
     assert.equal(docJson.manifest.project_id, originalId);
     assert.equal(docJson.manifest.title, "M1-12 Badanie");
-    assert.ok(docJson.manifest.pages[0].nodes.some(n => n.kind === "frame" && n.name === "Frame 1"));
+    assert.ok(docJson.manifest.pages[0].nodes.some(n => n.kind === "frame" && /^(Ramka|Frame) 1$/.test(n.name)));
     const chooseRecovery = async () => {
       const [chooser] = await Promise.all([
         page.waitForEvent("filechooser"),
@@ -270,7 +271,7 @@ async function run() {
     const [copyDownload] = await Promise.all([
       page.waitForEvent("download"),
       copy.getByTestId("project-menu-button").click().then(() =>
-        page.getByRole("menuitem", { name: "Eksport odzyskiwania" }).click()),
+        page.getByRole("menuitem", { name: "Pobierz kopię odzyskiwania" }).click()),
     ]);
     const copyBundle = JSON.parse(fs.readFileSync(await copyDownload.path(), "utf8"));
     const restored = JSON.parse(copyBundle.activeSnapshot.documentJson);
@@ -289,7 +290,7 @@ async function run() {
     });
     await copy.locator('a[href^="/p/"]').first().click();
     await page.getByRole("navigation", { name: "Etapy pracy" }).getByRole("link", { name: "Design", exact: true }).click();
-    await page.getByRole("treeitem", { name: /Frame 1, ramka/i }).waitFor();
+    await page.getByRole("treeitem", { name: /^(Ramka|Frame) 1, / }).waitFor();
     assert.notEqual(new URL(page.url()).pathname, new URL(designUrl).pathname);
     assert.equal(await revision(page), recoveryRevision);
     recordStep("restore-copy-after-reload", { ok: true, revision: recoveryRevision });

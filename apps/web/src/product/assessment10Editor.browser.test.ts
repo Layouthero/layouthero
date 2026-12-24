@@ -133,7 +133,7 @@ describe("the library", () => {
       await library(page, "Kolory");
       const preview = page.getByTestId("color-contrast-preview");
       await page.locator(".lh-library-row", { hasText: "strona" }).click();
-      expect(await preview.locator("option").first().textContent()).toBe("Tło pod tekst: tekst/główny");
+      expect(await preview.locator("option").first().textContent()).toBe("Tło tekstu: tekst/główny");
       expect(await preview.locator("li[data-low]").count()).toBe(0);
       await page.locator(".lh-library-row", { hasText: "główny" }).click();
       expect(await preview.locator("option").first().textContent()).toBe("Domyślne tło płótna");

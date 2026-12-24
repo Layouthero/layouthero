@@ -180,6 +180,8 @@ describe("Plan", () => {
         const strip = page.locator(".lh-tutorial");
         await strip.waitFor();
         const title = page.getByRole("heading", { level: 1 });
+        // On a slow computer the page draws its parts again after the strip came: measure it when it stands.
+        await expect.poll(() => strip.boundingBox()).not.toBeNull();
         const at = await box(strip);
         // In the flow of the page: under its title (ninth assessment), as wide as the page, and low.
         expect(await strip.evaluate((node) => getComputedStyle(node).position)).toBe("static");

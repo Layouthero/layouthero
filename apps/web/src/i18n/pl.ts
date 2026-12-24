@@ -1461,7 +1461,7 @@ export const pl = {
   "library.noDarkMode": "Bez wartości dla ciemnego motywu. W ciemnym motywie będzie użyta wartość z jasnego.",
   "library.contrast.label": "Sprawdź kontrast",
   "library.contrast.default": "Domyślne tło płótna",
-  "library.contrast.ground": "Tło pod tekst: {name}",
+  "library.contrast.ground": "Tło tekstu: {name}",
   "library.contrast.groundResults": "Kontrast tekstu na tym tle",
   "library.contrast.groundWarning": "Tekst na tym tle czyta się dobrze od 4,5:1. Zmień kod koloru albo dodaj ciemniejszy kolor tekstu.",
   "library.contrast.warning": "Tekst w tym kolorze czyta się dobrze od 4,5:1. Zmień kod koloru albo wybierz inne tło.",

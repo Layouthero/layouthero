@@ -4,6 +4,8 @@
 
 [![License: AGPL-3.0-only](https://img.shields.io/badge/License-AGPL--3.0--only-blue.svg)](LICENSE)
 
+**[Open the editor](https://app.layouthero.app)**, free and without an account.
+[Website](https://layouthero.app) with a guide, examples and the changelog.
 
 ![The Design step: layers on the left, a page for desktop and phone on the canvas, exact values on the right](docs/images/editor.webp)
 

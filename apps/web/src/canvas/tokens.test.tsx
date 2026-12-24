@@ -251,7 +251,7 @@ describe("M2-03 UI: Library screens 43-46, separate artwork theme, and Inspector
     fireEvent.change(screen.getByTestId("library-section"), { target: { value: "colors" } });
     fireEvent.click(screen.getByRole("button", { name: /surface\.card/i }));
     // A card is a background: what is measured is the best text color of the document on it.
-    expect(screen.getByTestId("color-contrast-preview")).toHaveTextContent(/Tło pod tekst: palette\.indigo.*Jasny motyw6,31:1wystarcza/);
+    expect(screen.getByTestId("color-contrast-preview")).toHaveTextContent(/Tło tekstu: palette\.indigo.*Jasny motyw6,31:1wystarcza/);
 
     // Alias cycle prevention: editing palette.indigo disables self-cycle; selecting cyclic option rejected
     fireEvent.click(screen.getByRole("button", { name: /palette\.indigo/i }));

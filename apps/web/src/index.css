@@ -4367,7 +4367,11 @@ h2.lh-page-bar-label {
   .lh-library-places > * { flex: 1 0 auto; }
   .lh-library-places > a, .lh-library-places > .lh-menu > button { flex: 1 0 auto; padding-inline: 5px; }
 }
-@media (max-width: 350px) { .lh-library-places > a, .lh-library-places > .lh-menu > button { padding-inline: 1px; font-size: var(--type-label-size); } }
+/* Letters are up to 4% wider on Linux at 1x: the row keeps that much free. */
+@media (max-width: 350px) {
+  .lh-segmented.lh-library-places { gap: 0; }
+  .lh-library-places > a, .lh-library-places > .lh-menu > button { gap: 1px; padding-inline: 0; font-size: var(--type-label-size); letter-spacing: -0.01em; }
+}
 @media (pointer: coarse) { .lh-library-places > a, .lh-library-places > .lh-menu > button { min-width: var(--touch-target); min-height: var(--touch-target); } }
 
 /* Segmented control (view widths, list layout, Plan read/edit). Selected = fill + outline + weight, never colour alone. */
@@ -6341,7 +6345,7 @@ summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; 
 .lh-connections { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); max-width: 1240px; }
 .lh-connection-list { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; margin: 0; padding: 3px; list-style: none; border-radius: 10px; background: var(--raised); }
 .lh-connection-list > li { display: grid; min-width: 0; }
-.lh-connection-entry { display: grid; grid-template-columns: 16px minmax(0, 1fr); align-content: center; align-items: center; column-gap: 8px; padding: 7px 12px; border: 1px solid transparent; border-radius: 8px; color: var(--text); text-decoration: none; }
+.lh-connection-entry { display: grid; grid-template-columns: 16px minmax(0, 1fr); align-content: center; align-items: center; column-gap: 7px; padding: 7px 9px; border: 1px solid transparent; border-radius: 8px; color: var(--text); text-decoration: none; }
 .lh-connection-entry > svg { color: var(--muted); }
 .lh-connection-entry:hover { background: var(--hover); text-decoration: none; }
 /* Chosen as in every other switch: the ground of the card and an edge. */

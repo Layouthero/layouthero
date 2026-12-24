@@ -60,6 +60,8 @@ describe("the steps of the first project", () => {
       for (const stage of ["plan", "explore", "review", "deliver"]) {
         await page.goto(`${project}/${stage}`);
         await strip.waitFor();
+        // On a busy computer the page draws its parts again after the strip came: measure it when it stands.
+        await expect.poll(() => strip.boundingBox()).not.toBeNull();
         const [title, steps] = [await box(page.getByRole("heading", { level: 1 })), await box(strip)];
         expect(steps.y).toBeGreaterThanOrEqual(title.y + title.height);
         expect(await strip.count()).toBe(1);

@@ -64,7 +64,8 @@ describe("UX recheck", () => {
       expect(await stages(page).count()).toBe(1);
       await page.goto(`${app.base}/p/00000000-0000-4000-8000-000000000000/plan`);
       await page.locator("main h1").first().waitFor();
-      expect(await stages(page).count(), "a project that does not exist").toBe(0);
+      // The first heading is that of the page that still loads; the stages go when the project turns out not to exist.
+      await expect.poll(() => stages(page).count(), { message: "a project that does not exist" }).toBe(0);
     });
   }, 120_000);
 

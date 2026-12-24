@@ -207,6 +207,11 @@ export function StageLayout({ name, title, subtitle, actions, nav, stageLabel, o
   const listRef = React.useRef<HTMLUListElement>(null);
   // One row on every stage. On a phone the names that have no room in it wait in a list at its end.
   const [inRow, setInRow] = React.useState<number | null>(null);
+  const rest = inRow === null ? [] : items.slice(inRow);
+  const openRest = rest.find((item) => item.targetId === current);
+  const nameOf = (item: StageNavItem) => (phone && item.short ? item.short : item.label);
+  const at = items.findIndex((item) => item.targetId === current);
+  const hereName = at < 0 ? "" : nameOf(items[at]!);
   React.useLayoutEffect(() => {
     const list = listRef.current;
     if (!list || !phone) {
@@ -220,30 +225,42 @@ export function StageLayout({ name, title, subtitle, actions, nav, stageLabel, o
       // Measured as they are by themselves: nothing hidden, nothing stretched.
       list.dataset.measured = "true";
       const widths = names.map((name) => name.getBoundingClientRect().width);
-      const moreWidth = more.getBoundingClientRect().width;
+      // The button of the list is named after the open part when that part is in the list. Both widths are
+      // measured whatever it says now, so the answer never depends on the answer before it.
+      const button = more.querySelector<HTMLElement>(".lh-subnav-item")!;
+      const text = button.querySelector("span")!.firstChild as Text;
+      const [said, marked] = [text.data, button.classList.contains("lh-subnav-item--here")];
+      const widthAs = (name: string, here: boolean) => {
+        text.data = name;
+        button.classList.toggle("lh-subnav-item--here", here);
+        return more.getBoundingClientRect().width;
+      };
+      const [plain, here] = [widthAs(t("stage.more"), false), widthAs(hereName, true)];
+      widthAs(said, marked);
       delete list.dataset.measured;
       // The padding of the row, and what the marked name takes more than when it was measured.
       const room = list.clientWidth - 16;
       const all = widths.reduce((sum, width) => sum + width, 0);
       if (all <= room) return setInRow(null);
-      let taken = moreWidth;
-      let count = 0;
-      while (count < widths.length && taken + widths[count]! <= room) taken += widths[count++]!;
-      setInRow(Math.max(1, count));
+      const fit = (taken: number) => {
+        let count = 0;
+        while (count < widths.length && taken + widths[count]! <= room) taken += widths[count++]!;
+        return Math.max(1, count);
+      };
+      const count = fit(plain);
+      // The open part stays in the list even when its name would leave room for it in the row.
+      setInRow(at < count ? count : Math.min(at, fit(here)));
     };
     arrange();
     // The names get their real width when the font is there.
-    let here = true;
-    void window.document.fonts?.ready.then(() => here && arrange());
+    let mounted = true;
+    void window.document.fonts?.ready.then(() => mounted && arrange());
     window.addEventListener("resize", arrange);
     return () => {
-      here = false;
+      mounted = false;
       window.removeEventListener("resize", arrange);
     };
-  }, [phone, key, t]);
-  const rest = inRow === null ? [] : items.slice(inRow);
-  const nameOf = (item: StageNavItem) => (phone && item.short ? item.short : item.label);
-  const openRest = rest.find((item) => item.targetId === current);
+  }, [phone, key, t, at, hereName]);
   const subnav = (
     <nav
       ref={navRef}

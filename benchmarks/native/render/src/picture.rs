@@ -156,6 +156,55 @@ fn texel(sum: [f32; 4]) -> [u8; 4] {
     ]
 }
 
+// A browser runs a WebAssembly function in quickly made code first and changes to the optimised code at
+// the next call. So the work of one row is a call of its own: as one loop over the whole picture, the
+// first large picture of a session was drawn in the slow code to its end.
+
+/// One source row reduced or grown to the output columns: colour weighted by alpha, and alpha.
+#[inline(never)]
+fn reduce_row(line: &[u8], columns: &[(u32, Vec<f32>)]) -> Vec<[f32; 4]> {
+    columns
+        .iter()
+        .map(|(first, weights)| {
+            let mut sum = [0.0_f32; 4];
+            let texels = line[*first as usize * 4..].chunks_exact(4);
+            for (texel, weight) in texels.zip(weights) {
+                let alpha = f32::from(texel[3]) * weight;
+                sum[0] += f32::from(texel[0]) * alpha;
+                sum[1] += f32::from(texel[1]) * alpha;
+                sum[2] += f32::from(texel[2]) * alpha;
+                sum[3] += alpha;
+            }
+            sum
+        })
+        .collect()
+}
+
+/// An output row between two source rows, all of it opaque: nothing to divide by.
+#[inline(never)]
+fn mix_opaque_rows(
+    above: &[[f32; 4]],
+    below: &[[f32; 4]],
+    (near, far): (f32, f32),
+    out: &mut Vec<u8>,
+) {
+    let (near, far) = (near / 255.0, far / 255.0);
+    for (above, below) in above.iter().zip(below) {
+        let channel = |c: usize| (above[c] * near + below[c] * far + 0.5) as u8;
+        out.extend_from_slice(&[channel(0), channel(1), channel(2), 255]);
+    }
+}
+
+/// An output row between two source rows with see-through parts.
+#[inline(never)]
+fn mix_rows(above: &[[f32; 4]], below: &[[f32; 4]], (near, far): (f32, f32), out: &mut Vec<u8>) {
+    for (above, below) in above.iter().zip(below) {
+        out.extend_from_slice(&texel(std::array::from_fn(|c| {
+            above[c] * near + below[c] * far
+        })));
+    }
+}
+
 /// `source` at another size. Colour is weighted by alpha, so a see-through edge keeps its colour.
 fn resample(source: &Bitmap, (width, height): (u32, u32)) -> Bitmap {
     // Only an output row made of two source rows asks, and a much smaller picture has none.
@@ -163,23 +212,9 @@ fn resample(source: &Bitmap, (width, height): (u32, u32)) -> Bitmap {
     let columns = taps(source.width, width);
     let rows = taps(source.height, height);
     let stride = source.width as usize * 4;
-    let across = |row: u32| -> Vec<[f32; 4]> {
+    let across = |row: u32| {
         let line = &source.rgba[row as usize * stride..][..stride];
-        columns
-            .iter()
-            .map(|(first, weights)| {
-                let mut sum = [0.0_f32; 4];
-                let texels = line[*first as usize * 4..].chunks_exact(4);
-                for (texel, weight) in texels.zip(weights) {
-                    let alpha = f32::from(texel[3]) * weight;
-                    sum[0] += f32::from(texel[0]) * alpha;
-                    sum[1] += f32::from(texel[1]) * alpha;
-                    sum[2] += f32::from(texel[2]) * alpha;
-                    sum[3] += alpha;
-                }
-                sum
-            })
-            .collect()
+        reduce_row(line, &columns)
     };
     // Source rows already reduced; an output row needs only the few it covers.
     let mut ready: VecDeque<(u32, Vec<[f32; 4]>)> = VecDeque::new();
@@ -200,18 +235,11 @@ fn resample(source: &Bitmap, (width, height): (u32, u32)) -> Bitmap {
         // Growing mixes two rows at most: one pass, without a sum kept in memory. Without alpha there
         // is nothing to divide by.
         if let [near, far] = weights[..] {
+            let (above, below) = (line(*first), line(first + 1));
             if *opaque {
-                let (near, far) = (near / 255.0, far / 255.0);
-                for (above, below) in line(*first).iter().zip(line(first + 1)) {
-                    let channel = |c: usize| (above[c] * near + below[c] * far + 0.5) as u8;
-                    out.extend_from_slice(&[channel(0), channel(1), channel(2), 255]);
-                }
-                continue;
-            }
-            for (above, below) in line(*first).iter().zip(line(first + 1)) {
-                out.extend_from_slice(&texel(std::array::from_fn(|c| {
-                    above[c] * near + below[c] * far
-                })));
+                mix_opaque_rows(above, below, (near, far), &mut out);
+            } else {
+                mix_rows(above, below, (near, far), &mut out);
             }
             continue;
         }
