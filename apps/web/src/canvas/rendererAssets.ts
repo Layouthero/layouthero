@@ -1,7 +1,7 @@
 // D06: hand project asset bytes to the Rust renderer so image fills draw real pixels. Pictures made
 // outside the canvas (thumbnails, exports, width views) hand over their image layers the same way.
 import type { Document } from "@layouthero/core";
-import type { RustRenderer } from "@layouthero/renderer";
+import { keepFontFile, type RustRenderer } from "@layouthero/renderer";
 import { imageLayerEdges } from "./assetLayers.ts";
 import { documentImageFillAssets } from "./imageFills.ts";
 
@@ -32,6 +32,13 @@ interface Registered {
 }
 
 const perRenderer = new WeakMap<RustRenderer, Map<string, Registered>>();
+/** The project fonts each renderer has. A font stays: the engine draws it only where a document names it. */
+const fontsOf = new WeakMap<RustRenderer, Map<string, RendererAssetEntry>>();
+
+/** The files of the project fonts a document lists. */
+export function documentFontAssets(document: Document): string[] {
+  return (document.fonts ?? []).map((font) => font.sha256);
+}
 
 /** Longest edge, in px, an SVG is rasterised to for use as an image fill. */
 export const SVG_FILL_EDGE = 2048;
@@ -116,6 +123,11 @@ export function syncRendererAssets(
     perRenderer.set(renderer, known);
   }
   let changed = false;
+  let fonts = fontsOf.get(renderer);
+  if (!fonts) {
+    fonts = new Map();
+    fontsOf.set(renderer, fonts);
+  }
   for (const sha of [...known.keys()]) {
     if (needed.has(sha) && urls[sha]) continue;
     known.delete(sha);
@@ -127,6 +139,19 @@ export function syncRendererAssets(
   for (const sha of needed) {
     const url = urls[sha];
     if (!url) continue;
+    if (url.startsWith("data:font/")) {
+      let entry = fonts.get(sha);
+      if (!entry) {
+        const decoded = decodeDataUrl(url);
+        const result = decoded ? renderer.registerAsset(sha, decoded.bytes) : { ok: false as const, error: "unreadable data" };
+        if (decoded && result.ok) keepFontFile(sha, decoded.bytes);
+        entry = result.ok ? { status: "ready" } : { status: "undecodable", reason: result.error };
+        fonts.set(sha, entry);
+        changed = true;
+      }
+      entries.set(sha, entry);
+      continue;
+    }
     const existing = known.get(sha);
     const shown = layerEdges?.get(sha);
     const layerEdge = shown === undefined ? 0 : Math.min(SVG_LAYER_EDGES[1], Math.max(SVG_LAYER_EDGES[0], Math.ceil(shown * 2)));
@@ -192,5 +217,5 @@ export function syncDocumentAssets(
   scale = 1,
 ): RendererAssetSyncResult {
   const edges = new Map([...imageLayerEdges(document)].map(([sha, edge]) => [sha, edge * scale]));
-  return syncRendererAssets(renderer, urls, new Set([...documentImageFillAssets(document), ...edges.keys()]), edges);
+  return syncRendererAssets(renderer, urls, new Set([...documentImageFillAssets(document), ...edges.keys(), ...documentFontAssets(document)]), edges);
 }

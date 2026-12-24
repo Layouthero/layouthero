@@ -1,12 +1,12 @@
 import * as React from "react";
 import {
-  BUNDLED_FACES,
   MAX_COORDINATE,
   MIN_LINE_HEIGHT,
   TEXT_ALIGNS,
+  allFamilies,
   drawnFace,
   effectiveArtworkTheme,
-  facesOf,
+  familyFaces,
   resolveNodeTypography,
   textAlignOf,
   textLetterSpacingOf,
@@ -19,6 +19,7 @@ import { ALargeSmall, AlignCenter, AlignLeft, AlignRight, UnfoldHorizontal, Unfo
 import { NumberField } from "../components/NumberField.tsx";
 import { useI18n } from "../i18n/index.ts";
 import { IconChoice } from "./IconChoice.tsx";
+import { ProjectFontsContext } from "./projectFontsContext.ts";
 import type { NodeCommandResult } from "./nodeCommand.ts";
 import { drawnText, styleLetterSpacing, styleLineHeight, updateNodesTextCommand, type TextParagraphChange } from "./textParagraphCommand.ts";
 
@@ -67,9 +68,7 @@ export const TextAlignSelect: React.FC<{
   );
 };
 
-const FAMILIES = [...new Set(BUNDLED_FACES.map((face) => face.family))];
-
-/** Family and weight of one text layer or of several: the faces the engine draws, not a list of the computer. */
+/** Family and weight of one text layer or of several: the faces the engine and the project have, not a list of the computer. */
 const FontFields: React.FC<{
   document: Document;
   nodes: readonly Node[];
@@ -79,13 +78,14 @@ const FontFields: React.FC<{
   const { t } = useI18n();
   const theme = effectiveArtworkTheme(document);
   const styles = nodes.map((node) => resolveNodeTypography(document, node, theme));
-  const faces = nodes.map((node, index) => drawnFace(node.text, styles[index]));
+  const faces = nodes.map((node, index) => drawnFace(node.text, styles[index], document.fonts));
   const family = common(faces.map((face) => face?.family ?? null));
   const weight = common(faces.map((face) => face?.weight ?? null));
-  const weights = facesOf(family === "mixed" || family === null ? "Inter" : family);
+  const weights = familyFaces(family === "mixed" || family === null ? "Inter" : family, document.fonts);
   const styled = styles.some((style) => style !== null);
   const familyLabel = t("inspector.fontFamily");
   const weightLabel = t("inspector.fontWeight");
+  const manageFonts = React.useContext(ProjectFontsContext);
   const mixed = (
     <option value="mixed" disabled>
       {t("multi.mixed")}
@@ -107,7 +107,7 @@ const FontFields: React.FC<{
             {nodes[0]?.text?.font_id}
           </option>
         ) : null}
-        {FAMILIES.map((name) => (
+        {allFamilies(document.fonts).map((name) => (
           <option key={name} value={name}>
             {name}
           </option>
@@ -129,6 +129,11 @@ const FontFields: React.FC<{
           </option>
         ))}
       </select>
+      {manageFonts ? (
+        <button type="button" className="lh-inspector-button lh-fonts-manage" onClick={manageFonts}>
+          {t("fonts.manage")}
+        </button>
+      ) : null}
     </div>
   );
 };

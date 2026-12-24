@@ -1,4 +1,5 @@
 import * as React from "react";
+import { assetDataUrl } from "../canvas/assetLayers.ts";
 import { layerKindText } from "../i18n/layerKind.ts";
 import { createPortal } from "react-dom";
 import { Circle, Columns3, Command, Ellipsis, Eye, Frame, Hand, Layers, LibraryBig, Monitor, MonitorSmartphone, MousePointer2, PanelLeftOpen, PanelRightOpen, PenTool, SlidersHorizontal, Slash, Smartphone, Sparkles, Square, Type } from "lucide-react";
@@ -45,6 +46,10 @@ import {
 import { ImportWizard } from "../components/ImportWizard";
 import { readImportFile, type ImportDiagnostic, type ImportFileKind } from "../components/importFile.ts";
 import { AssetPanel, type Asset } from "../components/AssetPanel";
+import { useProjectFonts } from "../components/useProjectFonts.tsx";
+import { ProjectFontsContext } from "../canvas/projectFontsContext.ts";
+import { FONT_FILE_NAME, type PreparedFont } from "../canvas/projectFontFile.ts";
+import { keepFontFile } from "@layouthero/renderer";
 import { assetUsages } from "../components/assetUsages.ts";
 import { insideBox, layerNameOf, layersOfSvg, placedSize } from "../components/svgImport.ts";
 import { CanvasViewport, type CanvasActions } from "../canvas/CanvasViewport.tsx";
@@ -343,7 +348,8 @@ export const Design: React.FC<DesignProps> = ({
       height: asset.height ?? undefined,
       license: asset.license ?? undefined,
       source: asset.source ?? undefined,
-      url: dataUrlFor(kind, asset.bytes),
+      // A font file is an asset too; its URL says so, and the renderer loads it as a font.
+      url: asset.mimeType.startsWith("font/") ? assetDataUrl(asset.mimeType, asset.bytes) : dataUrlFor(kind, asset.bytes),
     };
   }
 
@@ -417,6 +423,9 @@ export const Design: React.FC<DesignProps> = ({
     assetHashes,
     enabled: assetsLoaded,
   });
+
+  /** What the picture lists and pickers show: the font files have a section of their own. */
+  const pictureAssets = React.useMemo(() => assets.filter((asset) => !asset.mime_type.startsWith("font/")), [assets]);
 
   const assetUrls = React.useMemo(() => {
     const urls: Record<string, string> = {};
@@ -542,6 +551,32 @@ export const Design: React.FC<DesignProps> = ({
     return { ok: true, asset, data };
   };
 
+  /** Keeps a font file that passed the checks with the project, and lets the renderer have it. */
+  const keepProjectFont = async ({ font, bytes, mimeType }: PreparedFont): Promise<string | null> => {
+    let data = bytes;
+    let asset: Asset;
+    if (assetPersistence) {
+      assetEpoch.current += 1;
+      const saved = await assetPersistence.save({ bytes, sha256: font.sha256, mimeType });
+      if (!saved.ok) return assetErrorText(saved.error);
+      data = saved.value.bytes;
+      asset = panelAsset(saved.value);
+    } else {
+      asset = { id: `asset-${font.sha256.slice(0, 8)}`, sha256: font.sha256, mime_type: mimeType, byte_size: bytes.length, url: assetDataUrl(mimeType, bytes) };
+    }
+    keepFontFile(font.sha256, data);
+    rememberAsset(asset, data);
+    return null;
+  };
+
+  const fontSizes = React.useMemo(() => Object.fromEntries(assets.map((asset) => [asset.sha256, asset.byte_size])), [assets]);
+  const { openFonts, fontsDialog } = useProjectFonts({
+    document: onCommand ? (document ?? null) : null,
+    run: onCommand,
+    sizes: fontSizes,
+    keep: keepProjectFont,
+  });
+
   /** Keeps the picture and makes its layers; null, after a message, when it was not kept. */
   const storedLayers = async (kind: "svg" | "png" | "jpeg", rawData: Uint8Array, fileName: string): Promise<readonly Node[] | null> => {
     const kept = await keepPicture(kind, rawData);
@@ -556,6 +591,8 @@ export const Design: React.FC<DesignProps> = ({
     const faults: string[] = [];
     const notes: string[] = [];
     for (const file of files) {
+      // Font files of the drop are taken by the dialog of project fonts.
+      if (openFonts && FONT_FILE_NAME.test(file.name)) continue;
       const { kind, data, diagnostics } = await readImportFile(file, locale);
       const fault = diagnostics.find((entry) => entry.kind === "error")?.message ?? (kind === "lhproj" ? t("design.drop.project") : null);
       const made = fault === null && kind !== "lhproj" && kind !== "unknown" ? await storedLayers(kind, data, file.name) : null;
@@ -1292,6 +1329,7 @@ export const Design: React.FC<DesignProps> = ({
     <LiveEditContext.Provider value={liveEdit}>
       <ColourSourceContext.Provider value={document ?? null}>
       <ComponentSourceContext.Provider value={sourceActions}>
+      <ProjectFontsContext.Provider value={openFonts}>
     <div
       ref={routeRef}
       className={focusMode ? "lh-route lh-design lh-design--focus" : "lh-route lh-design"}
@@ -1689,7 +1727,7 @@ export const Design: React.FC<DesignProps> = ({
                 onArrange={(action) => canvasActions.current?.arrange(action)}
                 projectedNodes={projectedNodes}
                 rendererDiagnostics={rendererDiagnostics}
-                assets={assets}
+                assets={pictureAssets}
                 onReplacePicture={(nodeId, file) => replacePicture(nodeId, file, true)}
                 {...widthTarget}
               />
@@ -1800,7 +1838,7 @@ export const Design: React.FC<DesignProps> = ({
                 onArrange={(action) => canvasActions.current?.arrange(action)}
                 projectedNodes={projectedNodes}
                 rendererDiagnostics={rendererDiagnostics}
-                assets={assets}
+                assets={pictureAssets}
                 onReplacePicture={(nodeId, file) => replacePicture(nodeId, file, true)}
                 {...widthTarget}
               />
@@ -1850,6 +1888,7 @@ export const Design: React.FC<DesignProps> = ({
       ) : null}
       {editNotice ? <p className="lh-editor-note" role="status">{editNotice}</p> : null}
       {clipboard.dialog}
+      {fontsDialog}
       {sourceDialog}
       <ImportWizard
         isOpen={importOpen}
@@ -1859,7 +1898,15 @@ export const Design: React.FC<DesignProps> = ({
       <AssetPanel
         isOpen={assetPanelOpen}
         onClose={() => setAssetPanelOpen(false)}
-        assets={assets}
+        assets={pictureAssets}
+        onManageFonts={
+          openFonts
+            ? () => {
+                setAssetPanelOpen(false);
+                openFonts();
+              }
+            : undefined
+        }
         usages={usages}
         currentPageId={pageId}
         onShowUsage={(nodeId) => {
@@ -1913,6 +1960,7 @@ export const Design: React.FC<DesignProps> = ({
         }}
       />
     </div>
+      </ProjectFontsContext.Provider>
       </ComponentSourceContext.Provider>
       </ColourSourceContext.Provider>
     </LiveEditContext.Provider>

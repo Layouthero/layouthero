@@ -1141,6 +1141,7 @@ mod tests {
             components,
             library: None,
             quality_reviews: None,
+            fonts: Vec::new(),
         }
     }
 

@@ -1,7 +1,7 @@
 // What an exported page loads beside its own files: the pictures of the design and the fonts its texts are drawn with.
 // Without them the page has holes, and its lines break in other places than in the design.
 import type { Document } from "@layouthero/core";
-import { assetFileName, exportFaces, fontFilePath, fontNotice, withAssetFileNames, type ExportDiagnostic, type ExportOptions } from "@layouthero/export";
+import { assetFileName, exportFaces, exportProjectFonts, fontFilePath, fontNotice, withAssetFileNames, type ExportDiagnostic, type ExportOptions } from "@layouthero/export";
 import { imageType } from "./images";
 
 export interface PageFile {
@@ -13,7 +13,7 @@ export interface PageFiles {
   /** The document whose pictures have the names of the written files. Export this one. */
   document: Document;
   /** The fonts the written files bring, for the options of the exporters. */
-  options: Pick<ExportOptions, "fonts">;
+  options: Pick<ExportOptions, "fonts" | "projectFonts">;
   /** The files of an export together with the pictures and fonts they ask for. */
   with(files: ReadonlyArray<{ path: string; content: string }>): PageFile[];
   /** The findings of an export without those about a picture that is written. */
@@ -29,14 +29,18 @@ export async function pageFiles(
   assets: Record<string, Uint8Array> = {},
   readFonts: (ids: readonly string[]) => Promise<ReadonlyMap<string, Uint8Array> | null>,
 ): Promise<PageFiles> {
-  const pictures = new Map(Object.entries(assets).map(([hash, bytes]) => [assetFileName(hash, imageType(bytes) ?? ""), bytes]));
-  const names = new Map(Object.keys(assets).map((hash, index) => [hash, [...pictures.keys()][index]!]));
+  const fontHashes = new Set((document.fonts ?? []).map((font) => font.sha256));
+  const images = Object.entries(assets).filter(([hash]) => !fontHashes.has(hash));
+  const pictures = new Map(images.map(([hash, bytes]) => [assetFileName(hash, imageType(bytes) ?? ""), bytes]));
+  const names = new Map(images.map(([hash], index) => [hash, [...pictures.keys()][index]!]));
   const faces = exportFaces(document);
   const files = faces.length > 0 ? await readFonts(faces.map((face) => face.id)) : null;
   const brought = faces.filter((face) => files?.has(face.id));
+  // The files of project fonts are assets of the project, under their SHA-256.
+  const own = exportProjectFonts(document).filter((font) => assets[font.sha256] !== undefined);
   return {
     document: withAssetFileNames(document, names),
-    options: brought.length > 0 ? { fonts: brought } : {},
+    options: { ...(brought.length > 0 ? { fonts: brought } : {}), ...(own.length > 0 ? { projectFonts: own } : {}) },
     with(written) {
       const out: PageFile[] = [...written];
       for (const [name, bytes] of pictures) {
@@ -44,7 +48,8 @@ export async function pageFiles(
         if (written.some((file) => file.content.includes(path))) out.push({ path, content: bytes });
       }
       for (const face of brought) out.push({ path: fontFilePath(face), content: files!.get(face.id)! });
-      if (brought.length > 0) out.push({ path: "fonts/LICENSE.txt", content: fontNotice(brought) });
+      for (const font of own) out.push({ path: fontFilePath(font), content: assets[font.sha256]! });
+      if (brought.length + own.length > 0) out.push({ path: "fonts/LICENSE.txt", content: fontNotice(brought, own) });
       return out;
     },
     findings(diagnostics) {

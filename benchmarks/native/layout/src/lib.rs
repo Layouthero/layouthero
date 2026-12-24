@@ -158,7 +158,7 @@ pub fn text_style(node: &Node) -> lh_text::TextStyleOptions {
         .with_fallback_font_id(fallback_font_id)
         .with_line_height(node.text.as_ref().and_then(|body| body.line_height))
         .with_align(node.text.as_ref().and_then(|body| body.align))
-        .with_own_letter_spacing(node.text.as_ref().and_then(|body| body.letter_spacing))
+        .with_letter_spacing(node.text.as_ref().and_then(|body| body.letter_spacing))
 }
 
 /// Layout engine: deterministic, immutable-input, dirty-aware.

@@ -4,7 +4,7 @@ import { unexpectedErrorText } from "../i18n/commandErrors.ts";
 import { storageErrorMessage } from "../i18n/storageErrors.ts";
 import { documentInUse, type BundledFace, type Document, type Node } from "@layouthero/core";
 import { packProject } from "./packProject.ts";
-import { angularRasterTargets, ASSET_KEY, assetFileName, exportFaces, exportFittedWebsite, exportHtml, exportNodeCss, exportReact, exportReactProject, exportTailwind, FONT_LICENSE, fontFilePath, fontNotice, imageFillUrl, withAssetFileNames, type ExportOptions, type FittedScreen, type NodeCssExport } from "@layouthero/export";
+import { angularRasterTargets, ASSET_KEY, assetFileName, exportFaces, exportFittedWebsite, exportProjectFonts, exportHtml, exportNodeCss, exportReact, exportReactProject, exportTailwind, FONT_LICENSE, fontFilePath, fontNotice, imageFillUrl, withAssetFileNames, type ExportOptions, type FittedScreen, type NodeCssExport } from "@layouthero/export";
 import type { RustRenderer } from "@layouthero/renderer";
 import { collectAuditOptions } from "../canvas/auditInputs.ts";
 import { rasterizeAngularFills, type AngularRasterResult } from "./angularRaster.ts";
@@ -186,7 +186,16 @@ export async function buildExportBundle(
     const embedded = faces.filter((face) => fontFiles?.has(face.id));
     /** The fonts and their notice, as they lie beside the style sheet that loads them. */
     const fonts = embedded.map((face) => ({ path: fontFilePath(face), bytes: fontFiles!.get(face.id)!, mimeType: "font/ttf" }));
-    if (fonts.length > 0) fonts.push({ path: "fonts/LICENSE.txt", bytes: encoder.encode(fontNotice(embedded)), mimeType: "text/plain;charset=utf-8" });
+    // The files of project fonts are assets of the project: they need no engine.
+    const own = exportProjectFonts(document).flatMap((font) => {
+      const asset = assets?.value.assets.find((entry) => entry.sha256 === font.sha256);
+      return asset ? [{ font, asset }] : [];
+    });
+    for (const { font, asset } of own) fonts.push({ path: fontFilePath(font), bytes: new Uint8Array(asset.bytes), mimeType: asset.mimeType });
+    /** The licence each font file travels with: of a project font, what was stated. */
+    const fontLicenses = new Map(own.map((entry) => [fontFilePath(entry.font), entry.font.license]));
+    const ownFonts = own.map((entry) => entry.font);
+    if (fonts.length > 0) fonts.push({ path: "fonts/LICENSE.txt", bytes: encoder.encode(fontNotice(embedded, ownFonts)), mimeType: "text/plain;charset=utf-8" });
     const base: Omit<ExportOptions, "format"> = {
       width: 1440,
       includeTokens: true,
@@ -194,6 +203,7 @@ export async function buildExportBundle(
       prettyPrint: true,
       ...(Object.keys(raster.refs).length > 0 ? { rasterFills: raster.refs } : {}),
       ...(embedded.length > 0 ? { fonts: embedded } : {}),
+      ...(ownFonts.length > 0 ? { projectFonts: ownFonts } : {}),
     };
     const storedNames = new Map((assets?.value.assets ?? []).map((asset) => [asset.sha256, assetFileName(asset.sha256, asset.mimeType)]));
     const source = withAssetFileNames(document, storedNames);
@@ -219,6 +229,8 @@ export async function buildExportBundle(
       };
     }
     const loadedAssets = assets?.value.assets ?? [];
+    // Font files lie under fonts/; the .lhproj alone keeps them with the other assets.
+    const pictures = loadedAssets.filter((asset) => !asset.mimeType.startsWith("font/"));
     const packed = await packProject(document, loadedAssets, storedBrief?.ok ? storedBrief.value?.brief : undefined);
     if (!packed.ok) {
       return {
@@ -274,7 +286,7 @@ export async function buildExportBundle(
       if (file.kind === "lhproj" || file.kind === "zip") continue;
       bundleInputs.push({ path: file.path, bytes: file.bytes ?? encoder.encode(file.text ?? ""), mimeType: file.mimeType });
     }
-    for (const asset of loadedAssets) {
+    for (const asset of pictures) {
       bundleInputs.push({
         path: `assets/${storedNames.get(asset.sha256)!}`,
         bytes: asset.bytes,
@@ -283,7 +295,7 @@ export async function buildExportBundle(
         ...(asset.source ? { source: asset.source } : {}),
       });
     }
-    for (const font of fonts) bundleInputs.push({ ...font, license: FONT_LICENSE });
+    for (const font of fonts) bundleInputs.push({ ...font, license: fontLicenses.get(font.path) ?? FONT_LICENSE });
     const bundleManifest = buildBundleManifest(
       { documentId: document.manifest.document_id.value, revision: document.manifest.revision, title: document.manifest.title },
       bundleInputs,
@@ -300,7 +312,7 @@ export async function buildExportBundle(
       const entries: ZipEntry[] = project.map((file) => ({ path: file.path, bytes: encoder.encode(file.content) }));
       for (const font of fonts) entries.push({ path: `${styles}${font.path}`, bytes: font.bytes });
       for (const image of raster.files) entries.push({ path: `${root}${image.path}`, bytes: image.bytes });
-      for (const asset of loadedAssets) {
+      for (const asset of pictures) {
         const path = `assets/${storedNames.get(asset.sha256)!}`;
         if (project.some((file) => file.content.includes(path))) entries.push({ path: `${root}${path}`, bytes: asset.bytes });
       }
@@ -391,7 +403,7 @@ export async function buildExportBundle(
         generatedAt: handoff.generatedAt,
         // The state of the files is what the list beside it says, not what one report knows of fonts and widths.
         handoffStatus: diagnostics.some((entry) => entry.severity === "error") ? "blocked" : diagnostics.some((entry) => entry.severity === "warning") ? "partial" : "complete",
-        assetCount: loadedAssets.length,
+        assetCount: pictures.length,
         files,
         diagnostics,
         manifest: bundleManifest,
@@ -402,8 +414,8 @@ export async function buildExportBundle(
         },
         images: [
           ...raster.files.map((image) => ({ path: image.path, mimeType: mimeForKind("png"), bytes: image.bytes })),
-          ...loadedAssets.map((asset) => ({ path: imageFillUrl(storedNames.get(asset.sha256)!), mimeType: asset.mimeType, bytes: asset.bytes })),
-          ...fonts.filter((font) => font.mimeType === "font/ttf"),
+          ...pictures.map((asset) => ({ path: imageFillUrl(storedNames.get(asset.sha256)!), mimeType: asset.mimeType, bytes: asset.bytes })),
+          ...fonts.filter((font) => font.mimeType.startsWith("font/")),
         ],
       },
     };

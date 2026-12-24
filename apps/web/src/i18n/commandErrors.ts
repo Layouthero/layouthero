@@ -24,6 +24,7 @@ const COMMAND_ERROR_KEYS: Record<string, MessageKey> = {
   LOCKED: "cmdErr.LOCKED",
   SLOT_VIOLATION: "cmdErr.SLOT_VIOLATION",
   INVALID_SWAP: "cmdErr.INVALID_SWAP",
+  FONT_IN_USE: "cmdErr.FONT_IN_USE",
 };
 
 export function commandErrorText(error: { code?: string; details?: unknown }): string {

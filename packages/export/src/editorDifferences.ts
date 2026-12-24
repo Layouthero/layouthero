@@ -7,7 +7,6 @@ import {
   drawnFace,
   effectiveArtworkTheme,
   resolveNodeTypography,
-  type BundledFace,
   type Node,
 } from "@layouthero/core";
 import type { ExpandedDocument } from "./expandInstances";
@@ -24,7 +23,7 @@ interface Ancestors {
 }
 
 /** @param brought the faces whose files travel with the export. */
-export function editorDifferences({ document, templateLayers }: ExpandedDocument, brought: readonly BundledFace[] = []): ExportDiagnostic[] {
+export function editorDifferences({ document, templateLayers }: ExpandedDocument, brought: readonly { family: string }[] = []): ExportDiagnostic[] {
   const out: ExportDiagnostic[] = [];
   const theme = effectiveArtworkTheme(document);
   const fonts = new Map<string, Node>();
@@ -60,8 +59,8 @@ export function editorDifferences({ document, templateLayers }: ExpandedDocument
 
       if (text && node.text) {
         const typography = resolveNodeTypography(document, node, theme);
-        const font = textFont(node, typography);
-        const drawn = drawnFace(node.text, typography)?.weight ?? 400;
+        const font = textFont(node, typography, document.fonts);
+        const drawn = drawnFace(node.text, typography, document.fonts)?.weight ?? 400;
         if (typography && typography.font_weight !== drawn) {
           report("TYPOGRAPHY_NOT_EXPORTED", `The weight ${typography.font_weight} of the text style on ${id} is drawn as ${drawn}, the nearest there is, in the export as in the editor.`);
         }

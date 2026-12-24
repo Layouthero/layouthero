@@ -1,0 +1,322 @@
+/**
+ * @vitest-environment node
+ *
+ * V5-E02, the acceptance line on the built app: a font file of one's own is added with its licence, used in a
+ * layer and a text style, saved, opened in another browser and exported; refused files say why. The typeface
+ * of the walkthrough is Amiri, which the repository already holds (SIL OFL 1.1). LH_SHOTS=<folder> keeps pictures.
+ */
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { BrowserContext, Page } from "playwright";
+import { FONT_LIMITS, FORMAT_VERSION, parseId, sha256Hex, type Document, type Node } from "@layouthero/core";
+import { readZip } from "../export/zip.ts";
+import { downloadOf, exportProject, importFile, nodesOf, pack, saved, select, startRealApp, storedWhen, withScreen, type RealApp, coloursOf, takePictures } from "../test/realApp.ts";
+import { openDeliverPart } from "../test/browserApp.ts";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const AMIRI = path.resolve(here, "../../../../benchmarks/native/text/fonts/Amiri-Regular.ttf");
+const boxFont = (name: string) => path.resolve(here, "../../../../packages/core/src/__fixtures__/fonts", name);
+const SHOTS = process.env.LH_SHOTS;
+const SAID = "Zażółć gęślą jaźń — Quick brown fox";
+
+let app: RealApp;
+beforeAll(async () => {
+  app = await startRealApp();
+  if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
+}, 300_000);
+afterAll(async () => {
+  await app?.close();
+  expect(app?.outside ?? []).toEqual([]);
+});
+
+function design(): Document {
+  const node = (id: string, kind: Node["kind"], parent: string | null, box: [number, number, number, number], extra: Partial<Node>): Node => ({
+    id: parseId(id), kind, name: id, parent_id: parent ? parseId(parent) : null, children: [], visible: true, locked: false,
+    geometry: { x: box[0], y: box[1], width: box[2], height: box[3], rotation: 0 }, layout: { kind: "none" }, size_mode: ["fixed", "fixed"],
+    min: [0, 0], max: [4000, 4000], paint: { kind: "solid", r: 24, g: 27, b: 42, a: 255 }, asset_ref: null, component_ref: null,
+    overrides: {}, semantic_role: null, ...extra,
+  });
+  const text = (id: string, top: number) => node(id, "text", "Card", [24, top, 432, 48], { text: { characters: SAID, font_size: 26, font_id: "inter-regular-4.0" } });
+  const card = node("Card", "frame", null, [0, 0, 480, 180], { paint: { kind: "solid", r: 255, g: 255, b: 255, a: 255 } });
+  const title = text("Title", 24);
+  const styled = text("Styled", 96);
+  card.children = [title.id, styled.id];
+  styled.token_bindings = { typography: parseId("heading") };
+  return {
+    manifest: {
+      format_version: FORMAT_VERSION, document_id: parseId("doc-fonts"), project_id: parseId("proj-fonts"), title: "Own font",
+      created_at: "2026-12-24T00:00:00Z", updated_at: "2026-12-24T00:00:00Z", active_branch: null, revision: 1,
+      pages: [{ id: parseId("page-1"), name: "Page 1", nodes: [card, title, styled], ordered_root_ids: [card.id], prototype: { start_frame_id: card.id, links: [] } }],
+    },
+    tokens: [{ id: parseId("heading"), name: "text.heading", kind: { kind: "typography" }, alias: null, value: { font_family: "Inter", font_size: 26, line_height: 34, font_weight: 400 } }],
+    components: [],
+  } as Document;
+}
+
+async function inContext(options: Parameters<RealApp["context"]>[0], run: (page: Page, context: BrowserContext) => Promise<void>): Promise<void> {
+  const context = await app.context(options);
+  const page = await context.newPage();
+  try {
+    await run(page, context);
+  } catch (error) {
+    throw await withScreen(page, error);
+  } finally {
+    await context.close();
+  }
+}
+
+const shot = async (page: Page, name: string): Promise<void> => {
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `${name}.png`) });
+};
+const dialog = (page: Page) => page.getByRole("dialog");
+const addFile = (page: Page, file: string | { name: string; mimeType: string; buffer: Buffer }) => page.getByTestId("project-font-input").setInputFiles(file);
+
+/**
+ * The picture Play shows of the only frame: drawn by the engine, the same on every computer. Its own pixels are
+ * read, not a part of the screen: a frame centred on half a pixel lands one pixel aside in a screenshot.
+ */
+async function playPicture(page: Page, id: string): Promise<Buffer> {
+  await page.goto(`${app.base}/p/${id}/play`);
+  const picture = page.getByTestId("play-frame-img").first();
+  await picture.waitFor();
+  // Play shows a quick picture first and then one for exactly these pixels; only the second is the same every time.
+  await page.waitForFunction(() => {
+    const image = document.querySelector<HTMLImageElement>('[data-testid="play-frame-img"]');
+    return image?.complete === true && Math.abs(image.naturalWidth - image.getBoundingClientRect().width * devicePixelRatio) < 1;
+  });
+  const png = await picture.evaluate((element) => {
+    const image = element as HTMLImageElement;
+    const canvas = document.createElement("canvas");
+    [canvas.width, canvas.height] = [image.naturalWidth, image.naturalHeight];
+    canvas.getContext("2d")!.drawImage(image, 0, 0);
+    return canvas.toDataURL("image/png");
+  });
+  return Buffer.from(png.slice(png.indexOf(",") + 1), "base64");
+}
+
+async function openFonts(page: Page): Promise<void> {
+  await select(page, "Title");
+  await page.getByRole("button", { name: "Project fonts…" }).click();
+  await dialog(page).waitFor();
+}
+
+describe("a font of one's own", () => {
+  it("is added, used in a layer and a text style, saved, opened in another browser and exported", { timeout: 300_000 }, async () => {
+    let project: Buffer;
+    let drawn: Buffer;
+    let before: Buffer;
+    const font = fs.readFileSync(AMIRI);
+    const sha = await sha256Hex(new Uint8Array(font));
+
+    await inContext({}, async (page) => {
+      const id = await importFile(page, app.base, await pack(design()));
+      before = await playPicture(page, id);
+      await page.goto(`${app.base}/p/${id}/design/page-1`);
+      await openFonts(page);
+      await shot(page, "1440-dialog-empty");
+      await addFile(page, AMIRI);
+      await dialog(page).getByLabel("License").fill("SIL OFL 1.1");
+      await shot(page, "1440-dialog-add");
+      await dialog(page).getByRole("button", { name: "Add to project" }).click();
+      // A family that would read as a bundled one says that it is the project's.
+      await expect.poll(() => dialog(page).getByRole("list", { name: "Project fonts" }).innerText()).toContain("Amiri (project)");
+      await shot(page, "1440-dialog-list");
+      await dialog(page).getByRole("button", { name: "Close" }).click();
+
+      await page.getByLabel("Font family").selectOption("Amiri (project)");
+      await storedWhen(page, id, (nodes) => (nodes.find((node) => node.name === "Title") as { text?: { font_id?: string } } | undefined)?.text?.font_id === `font:${sha}@400`, "the layer has the font");
+      // The text style takes the family by its name.
+      await page.getByRole("tab", { name: "Library", exact: true }).click();
+      await page.getByTestId("library-section").selectOption("typography");
+      await page.getByRole("button", { name: /text\.heading/ }).first().click();
+      const styleFamily = page.locator('input[list$="-typo-families"]');
+      expect(await page.locator('datalist[id$="-typo-families"] option').evaluateAll((options) => options.map((option) => (option as HTMLOptionElement).value))).toContain("Amiri (project)");
+      await styleFamily.fill("Amiri (project)");
+      await page.getByRole("button", { name: "Save typography" }).click();
+      await storedWhen(page, id, (_nodes, document) => (document as unknown as { tokens: Array<{ value: { font_family?: string } }> }).tokens[0]?.value.font_family === "Amiri (project)", "the text style has the family");
+      await page.getByRole("tab", { name: "Layers", exact: true }).click();
+      await saved(page);
+      await shot(page, "1440-editor");
+
+      // Writing on the canvas uses the same file, so the text does not change its letters.
+      const canvas = page.getByRole("application", { name: "Design canvas" });
+      await select(page, "Title");
+      await canvas.focus();
+      await page.keyboard.press("Enter");
+      const field = page.locator(".lh-canvas-inline-textarea");
+      await field.waitFor();
+      expect(await field.evaluate((element) => getComputedStyle(element).fontFamily)).toContain(`LayoutHero font-${sha.slice(0, 16)}`);
+      await expect.poll(() => page.evaluate((prefix) => [...document.fonts].some((face) => face.family.includes(prefix) && face.status !== "error"), sha.slice(0, 16))).toBe(true);
+      await shot(page, "1440-writing");
+      await page.keyboard.press("Escape");
+
+      project = (await exportProject(page)).bytes;
+      drawn = await playPicture(page, id);
+      await shot(page, "1440-play");
+      expect(drawn.equals(before)).toBe(false);
+
+      // The exported page brings the file and the stated licence, and loads nothing from outside.
+      await page.goto(`${app.base}/p/${id}/deliver`);
+      await page.getByTestId("export-files").waitFor();
+      const zip = await downloadOf(page, () => page.getByRole("button", { name: /^Download .*web-bundle\.zip$/ }).click());
+      const folder = fs.mkdtempSync(path.join(os.tmpdir(), "lh-fonts-"));
+      for (const entry of readZip(new Uint8Array(zip.bytes))) {
+        fs.mkdirSync(path.dirname(path.join(folder, entry.path)), { recursive: true });
+        fs.writeFileSync(path.join(folder, entry.path), entry.bytes);
+      }
+      const written = `fonts/project-${sha.slice(0, 16)}.ttf`;
+      expect(fs.readFileSync(path.join(folder, written)).equals(font)).toBe(true);
+      expect(fs.readFileSync(path.join(folder, "fonts/LICENSE.txt"), "utf8")).toContain("license SIL OFL 1.1");
+      // The PNG comes from the export worker, which has a thread and an engine of its own: the same letters as in Play.
+      await openDeliverPart(page, "export-areas");
+      const card = page.getByTestId("export-areas-card");
+      await card.getByRole("button", { name: "Add the frame Card" }).click();
+      await card.getByLabel("Scale").selectOption("1");
+      await takePictures(page, card, 1);
+      const png = await downloadOf(page, () => card.getByRole("button", { name: "Download Card.png" }).click());
+      expect([png.bytes.readUInt32BE(16), png.bytes.readUInt32BE(20)]).toEqual([480, 180]);
+      const every = Array.from({ length: 480 * 180 }, (_, i): [number, number] => [i % 480, Math.floor(i / 480)]);
+      const dark = async (picture: Buffer) => (await coloursOf(page, picture, every)).map((colour) => colour[0]! < 128);
+      const [exported, inPlay, inInter] = [await dark(png.bytes), await dark(drawn), await dark(before)];
+      const ink = exported.filter(Boolean).length;
+      expect(ink).toBeGreaterThan(500);
+      expect(exported.filter((value, i) => value !== inPlay[i]).length / ink).toBeLessThan(0.05);
+      expect(exported.filter((value, i) => value !== inInter[i]).length / ink).toBeGreaterThan(0.5);
+
+      const viewer = await app.browser.newContext({ viewport: { width: 640, height: 300 } });
+      try {
+        const site = await viewer.newPage();
+        const asked: string[] = [];
+        site.on("request", (request) => asked.push(request.url()));
+        const pageFile = fs.readdirSync(folder).find((name) => name.endsWith(".html"))!;
+        await site.goto(pathToFileURL(path.join(folder, pageFile)).href);
+        await site.evaluate(() => document.fonts.ready);
+        expect(await site.evaluate(() => [...document.fonts].filter((face) => face.status === "loaded").map((face) => face.family.replaceAll('"', "")))).toContain("Amiri (project)");
+        expect(asked.filter((url) => !url.startsWith("file:") && !url.startsWith("data:"))).toEqual([]);
+        await shot(site, "export-html");
+      } finally {
+        await viewer.close();
+        fs.rmSync(folder, { recursive: true, force: true });
+      }
+    });
+
+    // Another browser with nothing stored: the project file is all it has.
+    await inContext({}, async (page) => {
+      const id = await importFile(page, app.base, project);
+      expect((await playPicture(page, id)).equals(drawn)).toBe(true);
+      await page.goto(`${app.base}/p/${id}/design/page-1`);
+      await select(page, "Title");
+      await expect.poll(() => page.getByLabel("Font family").inputValue()).toBe("Amiri (project)");
+      expect(await page.getByTestId("project-font-notice").count()).toBe(0);
+      await shot(page, "1440-reopened");
+    });
+  });
+
+  it("is refused with a message of its own for each fault, and stays while a layer uses it", { timeout: 240_000 }, async () => {
+    await inContext({}, async (page) => {
+      const id = await importFile(page, app.base, await pack(design()));
+      await openFonts(page);
+      const refusals = dialog(page).getByRole("alert").first();
+      const regular = fs.readFileSync(boxFont("box-regular.ttf"));
+      const file = (name: string, buffer: Buffer) => ({ name, mimeType: "font/ttf", buffer });
+      for (const [given, said] of [
+        [file("cut.ttf", regular.subarray(0, 40)), "cut.ttf: The file is damaged or is not a font."],
+        [file("huge.ttf", Buffer.concat([regular, Buffer.alloc(FONT_LIMITS.maxFileBytes)])), "huge.ttf: The file is too large."],
+        [boxFont("box-restricted.ttf"), "box-restricted.ttf: This font does not permit embedding"],
+        [file("web.woff2", Buffer.from("wOF2 and the rest of a web font")), "web.woff2: This format does not work."],
+      ] as const) {
+        await addFile(page, given);
+        await expect.poll(() => refusals.innerText()).toContain(said);
+      }
+      await shot(page, "1440-dialog-refused");
+
+      await addFile(page, boxFont("box-regular.ttf"));
+      // In the English interface the file is offered without a word about Polish.
+      await dialog(page).getByRole("button", { name: "Add to project" }).waitFor();
+      expect(await dialog(page).getByText(/Polish/).count()).toBe(0);
+      await dialog(page).getByRole("button", { name: "Add to project" }).click();
+      await dialog(page).getByRole("button", { name: "Close" }).click();
+      await page.getByLabel("Font family").selectOption("Box Sans");
+      const notice = page.getByTestId("project-font-notice");
+      await expect.poll(async () => ((await notice.count()) ? notice.innerText() : "")).toContain("The font of this layer lacks");
+      expect(await notice.innerText()).not.toContain("Polish");
+      await shot(page, "1440-inspector-polish");
+
+      await page.getByRole("button", { name: "Project fonts…" }).click();
+      await dialog(page).getByRole("button", { name: /^Remove Box Sans/ }).click();
+      await expect.poll(() => dialog(page).getByRole("alert").innerText()).toContain("Box Sans stays, because it is in use. Layers: Title.");
+      await shot(page, "1440-dialog-in-use");
+      const listed = (document: unknown) => (document as { fonts?: unknown[] }).fonts?.length ?? 0;
+      const stored = await storedWhen(page, id, (_nodes, document) => listed(document) === 1, "the font stays listed");
+      expect(nodesOf(stored).length).toBe(3);
+    });
+  });
+
+  it("says in the Polish interface which Polish letters a file lacks, before it is added", { timeout: 120_000 }, async () => {
+    await inContext({}, async (page) => {
+      await importFile(page, app.base, await pack(design()));
+      await page.evaluate(() => window.localStorage.setItem("layouthero:locale-v1", "pl"));
+      await page.reload();
+      await page.getByRole("application").first().waitFor();
+      const transfer = await page.evaluateHandle((base64) => {
+        const bytes = Uint8Array.from(atob(base64), (letter) => letter.charCodeAt(0));
+        const data = new DataTransfer();
+        data.items.add(new File([bytes], "box-regular.ttf", { type: "font/ttf" }));
+        return data;
+      }, fs.readFileSync(boxFont("box-regular.ttf")).toString("base64"));
+      await page.locator("header").first().dispatchEvent("drop", { dataTransfer: transfer });
+      await dialog(page).getByRole("button", { name: "Dodaj do projektu" }).waitFor();
+      await expect.poll(() => dialog(page).getByRole("status").innerText()).toContain("nie ma polskich liter Ą Ć Ę");
+      await shot(page, "1440-dialog-polish");
+    });
+  });
+
+  it("is added by dropping the file on the window", { timeout: 120_000 }, async () => {
+    await inContext({}, async (page) => {
+      await importFile(page, app.base, await pack(design()));
+      const transfer = await page.evaluateHandle((base64) => {
+        const bytes = Uint8Array.from(atob(base64), (letter) => letter.charCodeAt(0));
+        const data = new DataTransfer();
+        data.items.add(new File([bytes], "box-polish.ttf", { type: "font/ttf" }));
+        return data;
+      }, fs.readFileSync(boxFont("box-polish.ttf")).toString("base64"));
+      await page.locator("header").first().dispatchEvent("dragover", { dataTransfer: transfer });
+      await page.locator("header").first().dispatchEvent("drop", { dataTransfer: transfer });
+      await dialog(page).getByRole("button", { name: "Add to project" }).waitFor();
+    });
+  });
+
+  it("has a dialog that fits narrower windows, light and dark", { timeout: 240_000 }, async () => {
+    for (const [width, height] of [[1440, 1000], [1100, 800], [390, 844]] as const) {
+      for (const colorScheme of ["light", "dark"] as const) {
+        await inContext({ colorScheme }, async (page) => {
+          // The project is brought in at full width: the project list of a phone has no drop target for this helper.
+          const id = await importFile(page, app.base, await pack(design()));
+          await page.setViewportSize({ width, height });
+          await page.goto(`${app.base}/p/${id}/design/page-1`);
+          // Dropped on the window: the same at every width.
+          const transfer = await page.evaluateHandle((base64) => {
+            const bytes = Uint8Array.from(atob(base64), (letter) => letter.charCodeAt(0));
+            const data = new DataTransfer();
+            data.items.add(new File([bytes], "a-font-file-with-quite-a-long-name-Regular.ttf", { type: "font/ttf" }));
+            return data;
+          }, fs.readFileSync(boxFont("box-regular.ttf")).toString("base64"));
+          await page.getByRole("application", { name: "Design canvas" }).waitFor();
+          await page.locator("header").first().dispatchEvent("drop", { dataTransfer: transfer });
+          await dialog(page).getByRole("button", { name: "Add to project" }).waitFor();
+          await shot(page, `${width}-${colorScheme}-add`);
+          await dialog(page).getByRole("button", { name: "Add to project" }).click();
+          await dialog(page).getByRole("list", { name: "Project fonts" }).waitFor();
+          await shot(page, `${width}-${colorScheme}-list`);
+          const box = (await dialog(page).boundingBox())!;
+          expect(box.x).toBeGreaterThanOrEqual(0);
+          expect(box.x + box.width).toBeLessThanOrEqual(width);
+          expect(await dialog(page).evaluate((element) => [...element.querySelectorAll("*")].filter((child) => child.scrollWidth > child.clientWidth + 1 && getComputedStyle(child).overflowX === "visible").length)).toBe(0);
+        });
+      }
+    }
+  });
+});

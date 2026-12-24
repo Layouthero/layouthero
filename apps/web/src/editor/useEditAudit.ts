@@ -3,6 +3,7 @@
  * progress. One run is in flight; only the newest revision waits behind it. Without a worker the
  * audit is unavailable; it never runs on the main thread.
  */
+import { keptFontFile } from "@layouthero/renderer";
 import * as React from "react";
 import type { Document } from "@layouthero/core";
 import type { QualityIssue } from "@layouthero/quality";
@@ -54,6 +55,8 @@ interface Input {
 class AuditClient implements EditAuditStore {
   private worker: AuditWorker | null = null;
   private sent: Document | null = null;
+  /** The project fonts the worker has. */
+  private readonly fonts = new Set<string>();
   private run = 0;
   private busy = false;
   private dead = false;
@@ -91,6 +94,7 @@ class AuditClient implements EditAuditStore {
     this.worker?.terminate();
     this.worker = null;
     this.sent = null;
+    this.fonts.clear();
     this.waiting = null;
     this.busy = false;
     this.dead = false;
@@ -120,7 +124,15 @@ class AuditClient implements EditAuditStore {
     try {
       if (!this.worker) this.open();
       performance.mark("lh:edit-audit-diff-start");
-      const messages = auditMessages(this.sent, document, (this.run += 1), assetHashes);
+      const fonts: AuditRequest[] = [];
+      for (const { sha256 } of document.fonts ?? []) {
+        const bytes = this.fonts.has(sha256) ? undefined : keptFontFile(sha256);
+        if (!bytes) continue;
+        this.fonts.add(sha256);
+        fonts.push({ type: "font", sha256, bytes });
+      }
+      // What was laid out without a font cannot be reused once the worker has it.
+      const messages = [...fonts, ...auditMessages(fonts.length > 0 ? null : this.sent, document, (this.run += 1), assetHashes)];
       performance.measure("lh:edit-audit-diff", "lh:edit-audit-diff-start");
       this.sent = document;
       this.busy = true;

@@ -389,6 +389,19 @@ pub enum Operation {
     RecordCodeConsistency {
         code_contracts: Option<serde_json::Value>,
     },
+    /// Keep a font file in the project. The host stores its bytes as the asset of the same SHA-256.
+    AddProjectFont {
+        font: lh_core::ProjectFont,
+    },
+    /// Refused while a layer or a text style is drawn with the file.
+    RemoveProjectFont {
+        sha256: String,
+    },
+    /// What the user states; empty is stored as "not stated".
+    SetProjectFontLicense {
+        sha256: String,
+        license: String,
+    },
 }
 
 /// Target node patch inside [`ComponentPatch::node_patches`].
@@ -605,6 +618,8 @@ pub enum CommandError {
     IdempotencyMismatch,
     #[error("forbidden: {0}")]
     Forbidden(String),
+    #[error("the font is used by: {0}")]
+    FontInUse(String),
     #[error("node is locked or under a locked ancestor: {0}")]
     Locked(Id),
 }
@@ -1957,8 +1972,49 @@ impl DocumentStore {
                 )?;
                 Ok(())
             }
+            Operation::AddProjectFont { font } => {
+                let mut fonts = doc.fonts.clone();
+                fonts.push(font.clone());
+                if let Some(error) = lh_core::project_fonts_error(&fonts) {
+                    return Err(invalid_command(error));
+                }
+                doc.fonts = fonts;
+                changed_ids.extend(Id::parse("fonts").ok());
+                Ok(())
+            }
+            Operation::RemoveProjectFont { sha256 } => {
+                let index = project_font_index(doc, sha256)?;
+                let uses = lh_core::font_uses(doc, sha256);
+                if !uses.is_empty() {
+                    return Err(CommandError::FontInUse(uses.join(", ")));
+                }
+                doc.fonts.remove(index);
+                changed_ids.extend(Id::parse("fonts").ok());
+                Ok(())
+            }
+            Operation::SetProjectFontLicense { sha256, license } => {
+                let index = project_font_index(doc, sha256)?;
+                let mut fonts = doc.fonts.clone();
+                fonts[index].license = match license.trim() {
+                    "" => lh_core::LICENSE_NOT_STATED.to_string(),
+                    stated => stated.to_string(),
+                };
+                if let Some(error) = lh_core::project_fonts_error(&fonts) {
+                    return Err(invalid_command(error));
+                }
+                doc.fonts = fonts;
+                changed_ids.extend(Id::parse("fonts").ok());
+                Ok(())
+            }
         }
     }
+}
+
+fn project_font_index(doc: &lh_core::Document, sha256: &str) -> CommandResult<usize> {
+    doc.fonts
+        .iter()
+        .position(|font| font.sha256 == sha256)
+        .ok_or_else(|| invalid_command(format!("the project has no font {sha256}")))
 }
 
 /// An operation may not write an alignment or line height outside the allowed values
@@ -2330,6 +2386,9 @@ fn collect_target_ids(operations: &[Operation]) -> Vec<Id> {
             | Operation::PinLibraryRelease { .. }
             | Operation::MigrateInstances { .. }
             | Operation::RecordCodeConsistency { .. } => Id::parse("library").ok(),
+            Operation::AddProjectFont { .. }
+            | Operation::RemoveProjectFont { .. }
+            | Operation::SetProjectFontLicense { .. } => Id::parse("fonts").ok(),
         })
         .collect()
 }
@@ -2735,6 +2794,7 @@ mod tests {
             components: vec![],
             library: None,
             quality_reviews: None,
+            fonts: Vec::new(),
         };
         DocumentStore::new(doc).unwrap()
     }
@@ -5779,5 +5839,64 @@ mod tests {
                 .iter()
                 .any(|n| n.id == root_id)
         );
+    }
+}
+
+#[cfg(test)]
+mod project_font_tests {
+    use super::*;
+
+    #[test]
+    fn a_used_font_stays_and_the_others_can_be_edited_and_undone() {
+        let document =
+            lh_core::from_json(include_str!("../../adapter/fixtures/m1-04-rects.json")).unwrap();
+        let mut store = DocumentStore::new(document).unwrap();
+        let font = |byte: &str, family: &str| -> Operation {
+            serde_json::from_value(serde_json::json!({"AddProjectFont": {"font": {
+                "sha256": byte.repeat(32), "family": family, "name": "box.ttf", "weight": 400,
+                "license": "not stated", "source": {"kind": "file"}
+            }}}))
+            .unwrap()
+        };
+        let run = |store: &mut DocumentStore, operation: Operation| {
+            let batch = Batch {
+                expected_revision: store.revision(),
+                idempotency_key: None,
+                operations: vec![operation],
+            };
+            store.apply_batch(&batch).map(|_| ())
+        };
+        run(&mut store, font("aa", "Box Sans")).unwrap();
+        let styled: Operation = serde_json::from_value(serde_json::json!({"CreateToken": {"token": {
+            "id": "ty", "name": "Heading", "kind": "typography", "alias": null,
+            "value": {"font_family": "Box Sans", "font_size": 20.0, "line_height": 24.0, "font_weight": 700}
+        }}}))
+        .unwrap();
+        run(&mut store, styled).unwrap();
+        let remove = Operation::RemoveProjectFont {
+            sha256: "aa".repeat(32),
+        };
+        let refused = run(&mut store, remove.clone()).unwrap_err();
+        assert!(
+            matches!(&refused, CommandError::FontInUse(by) if by == "Heading"),
+            "{refused}"
+        );
+        let license = Operation::SetProjectFontLicense {
+            sha256: "aa".repeat(32),
+            license: "  SIL OFL 1.1 ".to_string(),
+        };
+        run(&mut store, license).unwrap();
+        assert_eq!(store.current.fonts[0].license, "SIL OFL 1.1");
+        run(
+            &mut store,
+            Operation::DeleteToken {
+                id: Id::parse("ty").unwrap(),
+            },
+        )
+        .unwrap();
+        run(&mut store, remove).unwrap();
+        assert!(store.current.fonts.is_empty());
+        store.undo().unwrap();
+        assert_eq!(store.current.fonts.len(), 1);
     }
 }

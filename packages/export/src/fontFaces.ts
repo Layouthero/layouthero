@@ -1,7 +1,18 @@
 // The font files that travel with an export. The texts are drawn with the faces of the engine, and a page that only
-// names them looks different on every computer that does not have them. The caller has the files (see `exportFaces`)
-// and says so in `ExportOptions.fonts`; the exporters then write the rules that load them.
-import { BUNDLED_FACES, drawnFace, effectiveArtworkTheme, resolveNodeTypography, type BundledFace, type Document } from "@layouthero/core";
+// names them looks different on every computer that does not have them. The caller has the files (see `exportFaces`
+// and `exportProjectFonts`) and says so in `ExportOptions`; the exporters then write the rules that load them.
+import {
+  BUNDLED_FACES,
+  bundledFace,
+  drawnFace,
+  effectiveArtworkTheme,
+  interFace,
+  parseProjectFace,
+  resolveNodeTypography,
+  type BundledFace,
+  type Document,
+  type ProjectFont,
+} from "@layouthero/core";
 import { expandInstances, type ExpandedDocument } from "./expandInstances";
 import type { ExportOptions } from "./types";
 
@@ -12,15 +23,17 @@ const LETTERS: Partial<Record<BundledFace["family"], RegExp>> = {
 };
 
 /** Where a face lies, as seen from the style sheet or the page that loads it. */
-export function fontFilePath(face: BundledFace): string {
-  return `fonts/${face.file}`;
+export function fontFilePath(face: BundledFace | ProjectFont): string {
+  if ("file" in face) return `fonts/${face.file}`;
+  const kind = face.name.toLowerCase().endsWith(".otf") ? "otf" : "ttf";
+  return `fonts/project-${face.sha256.slice(0, 16)}.${kind}`;
 }
 
-/** The licence of every face; the full notice is inside each file, and `fontNotice` goes beside them. */
+/** The licence of every bundled face; the full notice is inside each file, and `fontNotice` goes beside them. */
 export const FONT_LICENSE = "OFL-1.1";
 
-export function fontNotice(faces: readonly BundledFace[]): string {
-  return [
+export function fontNotice(faces: readonly BundledFace[], project: readonly ProjectFont[] = []): string {
+  const bundled = faces.length === 0 ? [] : [
     "Fonts used by this design:",
     ...faces.map((face) => `- ${face.file} (${face.family} ${face.style})`),
     "",
@@ -28,34 +41,68 @@ export function fontNotice(faces: readonly BundledFace[]): string {
     "The names of the authors and the notice are inside each file. You may use and pass on the files with this page;",
     "they may not be sold on their own.",
     "",
-  ].join("\n");
+  ];
+  const added = project.length === 0 ? [] : [
+    "Fonts added to the project. The license is what was stated in the project; LayoutHero did not check it.",
+    ...project.map((font) => {
+      const source = font.source.kind === "google_fonts" ? `; from github.com/google/fonts at ${font.source.commit}, ${font.source.path}` : "";
+      return `- ${fontFilePath(font).slice("fonts/".length)} (${font.family}, file ${font.name}): license ${font.license}${source}`;
+    }),
+    "",
+  ];
+  return [...bundled, ...added].join("\n");
 }
 
-function facesIn({ document }: Pick<ExpandedDocument, "document">): BundledFace[] {
+function facesIn({ document }: Pick<ExpandedDocument, "document">): { bundled: BundledFace[]; project: ProjectFont[] } {
   const theme = effectiveArtworkTheme(document);
   const used = new Set<BundledFace>();
+  const files = new Set<string>();
   for (const page of document.manifest.pages) {
     for (const node of page.nodes) {
       if (node.kind !== "text" || !node.text) continue;
-      const own = drawnFace(node.text, resolveNodeTypography(document, node, theme));
-      if (own) used.add(own);
+      const own = drawnFace(node.text, resolveNodeTypography(document, node, theme), document.fonts);
+      const bundled = bundledFace(own?.id);
+      if (bundled) used.add(bundled);
+      else if (own) {
+        files.add(parseProjectFace(own.id)!.sha256);
+        // What the file lacks is drawn with Inter of the nearest weight.
+        used.add(interFace(own.weight));
+      }
       for (const face of BUNDLED_FACES) if (LETTERS[face.family]?.test(node.text.characters)) used.add(face);
     }
   }
-  return BUNDLED_FACES.filter((face) => used.has(face));
+  return {
+    bundled: BUNDLED_FACES.filter((face) => used.has(face)),
+    project: (document.fonts ?? []).filter((font) => files.has(font.sha256)),
+  };
 }
 
-/** The faces the texts of a document are drawn with, instances of components included. */
+/** The bundled faces the texts of a document are drawn with, instances of components included. */
 export function exportFaces(source: Document): BundledFace[] {
-  return facesIn(expandInstances(source));
+  return facesIn(expandInstances(source)).bundled;
 }
+
+/** The project fonts the texts of a document are drawn with. */
+export function exportProjectFonts(source: Document): ProjectFont[] {
+  return facesIn(expandInstances(source)).project;
+}
+
+const rule = (family: string, weight: string, path: string): string =>
+  `@font-face { font-family: ${JSON.stringify(family)}; font-weight: ${weight}; font-display: swap; src: url("${path}") format("${path.endsWith(".otf") ? "opentype" : "truetype"}"); }\n`;
 
 /** The rules that load the files a document needs and the caller has; empty when there are none. */
-export function fontFaceCss(expanded: Pick<ExpandedDocument, "document">, options: Pick<ExportOptions, "fonts">): string {
-  if (!options.fonts?.length) return "";
-  const had = new Set(options.fonts.map((face) => face.id));
-  return facesIn(expanded)
-    .filter((face) => had.has(face.id))
-    .map((face) => `@font-face { font-family: "${face.family}"; font-weight: ${face.weight}; font-display: swap; src: url("${fontFilePath(face)}") format("truetype"); }\n`)
-    .join("");
+export function fontFaceCss(
+  expanded: Pick<ExpandedDocument, "document">,
+  options: Pick<ExportOptions, "fonts" | "projectFonts">,
+): string {
+  if (!options.fonts?.length && !options.projectFonts?.length) return "";
+  const had = new Set((options.fonts ?? []).map((face) => face.id));
+  const kept = new Set((options.projectFonts ?? []).map((font) => font.sha256));
+  const { bundled, project } = facesIn(expanded);
+  return [
+    ...bundled.filter((face) => had.has(face.id)).map((face) => rule(face.family, String(face.weight), fontFilePath(face))),
+    ...project
+      .filter((font) => kept.has(font.sha256))
+      .map((font) => rule(font.family, font.weight_range ? font.weight_range.join(" ") : String(font.weight), fontFilePath(font))),
+  ].join("");
 }

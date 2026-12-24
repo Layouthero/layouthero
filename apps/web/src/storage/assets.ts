@@ -7,6 +7,7 @@ import {
   MAX_ARCHIVE_NAME_BYTES,
   MAX_ASSET_BYTES,
   MAX_COORDINATE,
+  inspectFontFile,
   isValidId,
   sanitizeSvg,
   sha256Hex,
@@ -31,7 +32,7 @@ import {
 export const MAX_ARCHIVE_FILE_BYTES = MAX_ARCHIVE_BYTES + MAX_ARCHIVE_ENTRIES * (8 + MAX_ARCHIVE_NAME_BYTES);
 
 const SHA256_HEX = /^[0-9a-f]{64}$/;
-const ALLOWED_MIME = new Set(["image/svg+xml", "image/png", "image/jpeg"]);
+const ALLOWED_MIME = new Set(["image/svg+xml", "image/png", "image/jpeg", "font/ttf", "font/otf"]);
 
 export function assetStorageKey(projectId: string, sha256: string): string {
   return `${projectId}:${sha256}`;
@@ -159,7 +160,7 @@ export function inspectStoredAsset(
     return reject("Asset key does not match project and SHA-256");
   }
   if (typeof record.mimeType !== "string" || !ALLOWED_MIME.has(record.mimeType)) {
-    return reject("Asset MIME type is not an allowed image type");
+    return reject("Asset MIME type is not an allowed type");
   }
   if (!Number.isInteger(record.byteSize) || (record.byteSize ?? 0) < 1) {
     return reject("Asset byte size is invalid");
@@ -265,6 +266,12 @@ function normalizeBytes(draft: ProjectAssetDraft): StorageResult<{
   const mime = draft.mimeType?.trim().toLowerCase() ?? null;
   if (mime !== null && !ALLOWED_MIME.has(mime)) {
     return storageErr("VALIDATION", `Unsupported asset MIME type "${draft.mimeType}"`);
+  }
+
+  if (mime?.startsWith("font/")) {
+    const font = inspectFontFile(draft.bytes);
+    if (!font.ok) return storageErr("VALIDATION", `${font.code}: ${font.detail}`);
+    return storageOk({ bytes: draft.bytes, mimeType: font.info.outlines === "cff" ? "font/otf" : "font/ttf", width: null, height: null });
   }
 
   const head = new TextDecoder()

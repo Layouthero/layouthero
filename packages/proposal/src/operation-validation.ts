@@ -46,7 +46,10 @@ export type OperationKind =
   | "SetOverride"
   | "ResetOverride"
   | "SetInstanceVariant"
-  | "DetachInstance";
+  | "DetachInstance"
+  | "AddProjectFont"
+  | "RemoveProjectFont"
+  | "SetProjectFontLicense";
 
 export const OPERATION_COMMAND_LIST: Record<SupportedSchemaVersion, readonly OperationKind[]> = {
   "1": [
@@ -76,6 +79,9 @@ export const OPERATION_COMMAND_LIST: Record<SupportedSchemaVersion, readonly Ope
     "ResetOverride",
     "SetInstanceVariant",
     "DetachInstance",
+    "AddProjectFont",
+    "RemoveProjectFont",
+    "SetProjectFontLicense",
   ],
 };
 
@@ -106,6 +112,9 @@ const REQUIRED_FIELDS: Record<OperationKind, readonly string[]> = {
   ResetOverride: ["instance_id"],
   SetInstanceVariant: ["instance_id", "variant"],
   DetachInstance: ["instance_id"],
+  AddProjectFont: ["font"],
+  RemoveProjectFont: ["sha256"],
+  SetProjectFontLicense: ["sha256", "license"],
 };
 
 export interface OperationValidationLimits {

@@ -173,6 +173,7 @@ export function diffDocuments(prev: Document, next: Document, options: { sameRev
   if (!sameJson(prev.tokens, next.tokens)) return full("tokens changed");
   if (!sameJson(prev.components, next.components)) return full("components changed");
   if (!sameJson(prev.library, next.library)) return full("library changed");
+  if (!sameJson(prev.fonts, next.fonts)) return full("fonts changed");
   if (!sameFields(prev.manifest, next.manifest, IGNORED_MANIFEST_FIELDS)) return full("document metadata changed");
 
   const changes: NodeFieldChange[] = [];

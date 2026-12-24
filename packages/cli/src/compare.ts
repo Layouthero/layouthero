@@ -131,7 +131,8 @@ interface FontFile {
   body: Buffer;
 }
 
-function fontFiles(args: string[], defaults: string): FontFile[] {
+/** The fonts the design is drawn with in the browser: bundled ones, the project's own, then those named with `--font`. */
+export function fontFiles(args: string[], defaults: string, { document, assets }: Pick<CompareInput, "document" | "assets">): FontFile[] {
   let files: FontFile[] = [];
   for (const { family, weight, file } of BUNDLED_FACES) {
     try {
@@ -139,6 +140,11 @@ function fontFiles(args: string[], defaults: string): FontFile[] {
     } catch {
       // Not a checkout: the font is then named with --font, or the comparison says it is missing.
     }
+  }
+  for (const font of document.fonts ?? []) {
+    const bytes = assets[font.sha256];
+    const weight = font.weight_range ? font.weight_range.join(" ") : String(font.weight);
+    if (bytes) files.push({ family: font.family, weight, body: Buffer.from(bytes) });
   }
   for (const entry of many(args, "--font")) {
     const split = entry.indexOf("=");
@@ -194,7 +200,7 @@ export async function runCompare({ document, assets, fontDir }: CompareInput, ar
     url = new URL(file.split("/").map(encodeURIComponent).join("/"), `${PAGE}/`).href;
   }
 
-  const fonts = fontFiles(args, fontDir);
+  const fonts = fontFiles(args, fontDir, { document, assets });
   const designFiles: Record<string, { type: string; body: Buffer }> = {};
   const fontCss = fonts.map(({ family, weight, body }, index) => {
     designFiles[`/font-${index}`] = { type: "font/ttf", body };

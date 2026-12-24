@@ -4,6 +4,8 @@
 // `format_version` stays 1. A build without the faces would leave the text out of the picture, so a
 // document that names one declares the feature (see migrations.ts). Mirrors `text_weight.rs`.
 
+import { projectFace, projectFaceOfId, projectFamilies, type ProjectFont } from "./projectFonts";
+
 export const TEXT_WEIGHT_FEATURE = "text.weight.1";
 
 /**
@@ -42,20 +44,63 @@ export function interFace(weight: number): BundledFace {
   return weight < 450 ? regular : weight < 550 ? medium : weight < 650 ? semibold : bold;
 }
 
-/** What a text style is drawn with; undefined: a family the engine does not have. */
-export function styleFace(style: { font_family: string; font_weight: number }): BundledFace | undefined {
-  return isInter(style.font_family) ? interFace(style.font_weight) : bundledFace(style.font_family.trim());
+/** A face the engine draws: a bundled one, or one of a project font (its `font_id` names the file and weight). */
+export interface DrawnFace {
+  id: string;
+  family: string;
+  weight: number;
+}
+
+/** What a text style is drawn with; undefined: a family neither the engine nor the project has. */
+export function styleFace(
+  style: { font_family: string; font_weight: number },
+  fonts?: readonly ProjectFont[],
+): DrawnFace | undefined {
+  if (isInter(style.font_family)) return interFace(style.font_weight);
+  return bundledFace(style.font_family.trim()) ?? projectFace(fonts, style.font_family, style.font_weight);
 }
 
 /**
- * The face a text is drawn with: the one of its text style, else its own. A style with a family the engine
- * does not have keeps the layer's own face. Undefined: no face of the engine, nothing is drawn.
+ * The face a text is drawn with: the one of its text style, else its own. A style with a family that is not
+ * there keeps the layer's own face. Undefined: no such face, nothing is drawn.
  */
 export function drawnFace(
   text: { font_id?: string } | null | undefined,
   style: { font_family: string; font_weight: number } | null | undefined,
-): BundledFace | undefined {
-  return (style ? styleFace(style) : undefined) ?? bundledFace(text?.font_id || BUNDLED_FACES[0].id);
+  fonts?: readonly ProjectFont[],
+): DrawnFace | undefined {
+  const own = text?.font_id || BUNDLED_FACES[0].id;
+  return (style ? styleFace(style, fonts) : undefined) ?? bundledFace(own) ?? projectFaceOfId(fonts, own);
+}
+
+const WEIGHT_NAMES: Record<number, string> = {
+  100: "Thin", 200: "ExtraLight", 300: "Light", 400: "Regular", 500: "Medium",
+  600: "SemiBold", 700: "Bold", 800: "ExtraBold", 900: "Black",
+};
+
+/** Every family a text can be set in: the bundled ones, then those of the project. */
+export function allFamilies(fonts?: readonly ProjectFont[]): string[] {
+  return [...new Set([...BUNDLED_FACES.map((face) => face.family), ...projectFamilies(fonts).map((entry) => entry.family)])];
+}
+
+/** The faces a family offers, from the lightest, with the weights it really has. */
+export function familyFaces(family: string, fonts?: readonly ProjectFont[]): (DrawnFace & { style: string })[] {
+  const bundled = facesOf(family);
+  if (bundled.length > 0) return bundled;
+  const weights = new Set<number>();
+  for (const font of fonts ?? []) {
+    if (font.family.toLowerCase() !== family.trim().toLowerCase()) continue;
+    const range = font.weight_range;
+    if (!range) weights.add(font.weight);
+    else {
+      // A variable file: its ends, its default and every hundred between them.
+      for (const weight of [range[0], font.weight, range[1]]) weights.add(weight);
+      for (let weight = Math.ceil(range[0] / 100) * 100; weight <= range[1]; weight += 100) weights.add(weight);
+    }
+  }
+  return [...weights]
+    .sort((a, b) => a - b)
+    .map((weight) => ({ ...projectFace(fonts, family, weight)!, style: WEIGHT_NAMES[weight] ?? String(weight) }));
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>

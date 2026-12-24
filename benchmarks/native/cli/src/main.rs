@@ -98,6 +98,7 @@ fn command_error_code(err: &CommandError) -> &'static str {
         CommandError::IdempotencyMismatch => "INVALID_INPUT",
         CommandError::Forbidden(_) => "FORBIDDEN",
         CommandError::Locked(_) => "LOCKED",
+        CommandError::FontInUse(_) => "FONT_IN_USE",
     }
 }
 
@@ -433,6 +434,7 @@ fn blank_document() -> lh_core::Document {
         components: vec![],
         library: None,
         quality_reviews: None,
+        fonts: Vec::new(),
     }
 }
 
@@ -899,6 +901,13 @@ fn cmd_render(
         })
         .map(|d| (d.node_id.clone(), d.message.clone()))
         .collect();
+    // Nor the files of project fonts: their texts are left out, never drawn with another face.
+    let texts_not_drawn: Vec<(Option<String>, String)> = scene_now
+        .diagnostics
+        .iter()
+        .filter(|d| d.code == "FONT_FILE_MISSING")
+        .map(|d| (d.node_id.clone(), d.message.clone()))
+        .collect();
     let mut outputs = Vec::new();
     for (kind, path) in [("png", &png), ("rgba", &rgba), ("scene", &scene)] {
         if let Some(path) = path {
@@ -964,6 +973,12 @@ fn cmd_render(
                 .map(|(node_id, message)| json!({"node_id": node_id, "message": message}))
                 .collect();
         }
+        if !texts_not_drawn.is_empty() {
+            render["texts_not_drawn"] = texts_not_drawn
+                .iter()
+                .map(|(node_id, message)| json!({"node_id": node_id, "message": message}))
+                .collect();
+        }
         let out = json!({"ok": true, "render": render});
         println!("{}", serde_json::to_string(&out).expect("json"));
     } else {
@@ -989,6 +1004,9 @@ fn cmd_render(
         println!("{}", parts.join(" "));
         for (_, message) in &images_not_drawn {
             eprintln!("image not in the picture: {message}");
+        }
+        for (_, message) in &texts_not_drawn {
+            eprintln!("text not in the picture: {message}");
         }
     }
     Ok(())

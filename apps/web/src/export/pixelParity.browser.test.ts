@@ -8,6 +8,7 @@ import { chromium } from "playwright";
 import {
   fromJson,
   parseId,
+  sha256Hex,
   toJson,
   type Component,
   type CubicCurve,
@@ -263,6 +264,10 @@ const SAME: Case[] = [
     [token("ty", "typography", { font_family: "Inter", font_size: 16, line_height: 20, font_weight: 400 })],
   ), FONT],
   ...[-1, 4].map((px): Case => [`Arabic with the letter spacing ${px}`, words("مرحبا بالعالم", {}, { letter_spacing: px }), FONT]),
+  ...[-1, 4].map((px): Case => [`Arabic with the letter spacing ${px} of a text style token`, withTokens(
+    words("مرحبا بالعالم", { token_bindings: { typography: parseId("ty") } }),
+    [token("ty", "typography", { font_family: "Inter", font_size: 24, line_height: 32, font_weight: 400, letter_spacing: px })],
+  ), FONT]),
   ["a heavier weight of the layer's own", words("Bold 57", {}, { font_id: "inter-bold-4.0" }), FONT],
   ["the weight of a text style token, which the engine has", withTokens(
     nested({}, { kind: "text", text: { characters: "One two three", font_id: "inter-regular-4.0", font_size: 12 }, geometry: box(0, 0, 90, 80), token_bindings: { typography: parseId("ty") } }),
@@ -388,6 +393,28 @@ withWasm("export vs engine, pixel by pixel", () => {
       expect(shift).toBeGreaterThanOrEqual(-1);
       expect(shift).toBeLessThanOrEqual(2);
     }
+  });
+
+  it("draws a project font where the engine does, and the check notices another typeface", async () => {
+    const bytes = new Uint8Array(fs.readFileSync(new URL("../../../../benchmarks/native/text/fonts/Amiri-Regular.ttf", import.meta.url)));
+    const sha256 = await sha256Hex(bytes);
+    const said = "Zażółć gęślą jaźń\nQuick brown fox";
+    const own: Document = {
+      ...words(said, { geometry: box(10, 10, 220, 140) }, { font_id: `font:${sha256}@400` }),
+      fonts: [{ sha256, family: "Own (project)", name: "own.ttf", weight: 400, license: "SIL OFL 1.1", source: { kind: "file" } }],
+    };
+    const result = await bench.paint(own, W, H, { [sha256]: bytes });
+    expect(result.engineCodes).toEqual([]);
+    // The one finding says that the file travels with the export.
+    expect(result.htmlDiagnostics.map((d) => d.ruleId)).toEqual(["FONT_EMBEDDED"]);
+    expect(wrongPixels(result.html, result.react, W, 0)).toEqual([]);
+    expect(wrongPixels(result.html, result.tailwind, W, 0)).toEqual([]);
+    const inked = Array.from({ length: W * H }, (_, i) => i * 4).filter((i) => result.engine[i]! < 128).length;
+    expect(inked, "the engine drew something").toBeGreaterThan(100);
+    expect(strayPixels(result.engine, result.html, W).length / inked).toBeLessThan(MAX_STRAY_INK);
+    // The same words in Inter, as a page would show them if the file were left behind.
+    const other = await bench.paint(words(said, { geometry: box(10, 10, 220, 140) }), W, H);
+    expect(strayPixels(result.engine, other.html, W).length / inked).toBeGreaterThan(MAX_STRAY_INK);
   });
 
   it("the text check notices text in the wrong place", async () => {

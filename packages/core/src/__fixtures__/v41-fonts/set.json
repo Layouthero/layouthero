@@ -1,0 +1,18 @@
+{
+  "files": [
+    {
+      "name": "fonts",
+      "file": "packages/core/src/__fixtures__/v41-fonts/fonts.lhproj",
+      "origin": "scripts/v5-e02/make-fonts-set.ts",
+      "stored": "fonts.json",
+      "pictures": [
+        "fonts.png"
+      ],
+      "features": [
+        "document.format.1",
+        "fonts.project.1",
+        "text.body"
+      ]
+    }
+  ]
+}

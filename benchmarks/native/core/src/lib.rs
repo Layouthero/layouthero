@@ -17,6 +17,7 @@ pub mod grid_span;
 pub mod library;
 pub mod opacity;
 pub mod placement;
+pub mod project_fonts;
 pub mod prototype;
 pub mod surface;
 pub mod text_paragraph;
@@ -45,6 +46,12 @@ pub use dtcg::{
 pub use opacity::{
     PAINT_OPACITY_FEATURE, combined_opacity, is_opacity, parse_opacity, unusable_opacity,
     unusable_opacity_in_properties,
+};
+pub use project_fonts::{
+    FontSource, LICENSE_NOT_STATED, MAX_PROJECT_FONTS, PROJECT_FACE_PREFIX, PROJECT_FONTS_FEATURE,
+    ProjectFont, component_names_project_face, document_has_fonts, font_uses,
+    node_names_project_face, parse_project_face, project_face, project_face_id,
+    project_fonts_error,
 };
 pub use text_paragraph::{
     MIN_LINE_HEIGHT, TEXT_PARAGRAPH_FEATURE, TEXT_SPACING_FEATURE, TextAlign, is_letter_spacing,
@@ -593,6 +600,9 @@ pub struct Document {
     /// re-serialization keeps them; the web core owns their rules.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub quality_reviews: Option<Vec<QualityReview>>,
+    /// Font files kept in the project (feature `fonts.project.1`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fonts: Vec<ProjectFont>,
 }
 
 /// One manual-review mark; `fingerprint` is the judged content of `node_id` at marking time.
@@ -790,6 +800,9 @@ pub fn validate_sized(document: &Document) -> Result<usize> {
     components::validate_components(&document.components, &document.tokens)?;
     // Slot references and instance slot fill constraints.
     components::validate_slots_for_document(document)?;
+    if let Some(message) = project_fonts_error(&document.fonts) {
+        return Err(ValidationError::InvalidFormat(message));
+    }
 
     Ok(json_len)
 }
@@ -1422,6 +1435,7 @@ pub const SUPPORTED_FORMAT_FEATURES: &[&str] = &[
     "text.weight.1",
     "text.spacing.1",
     "paint.opacity.1",
+    "fonts.project.1",
 ];
 
 /// Refuse a document that declares a feature this build does not have, instead of dropping what
@@ -2254,6 +2268,7 @@ mod tests {
             components: vec![],
             library: None,
             quality_reviews: None,
+            fonts: Vec::new(),
         }
     }
 

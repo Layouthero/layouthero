@@ -14,7 +14,6 @@ export interface PlannedFeature {
 }
 
 export const PLANNED_FORMAT_FEATURES: readonly PlannedFeature[] = [
-  { name: "fonts.project.1", card: "V5-E02", fields: "fonts kept in the project (file hash, name, licence, source) and text or text styles that name them" },
   { name: "text.runs.1", card: "V5-F02", fields: "several styles in one text and links; italic, underline, strikethrough, case, superscript and subscript" },
   { name: "text.lists.1", card: "V5-F03", fields: "bulleted and numbered lists with levels" },
   { name: "text.paragraph.2", card: "V5-F03", fields: "paragraph spacing of a layer, justified text, vertical alignment, a line limit with an ellipsis" },

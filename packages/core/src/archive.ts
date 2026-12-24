@@ -164,6 +164,10 @@ function readDocumentStructure(document: unknown): {
     if (!isPlainObject(page) || !Array.isArray(page.nodes)) continue;
     for (const node of page.nodes) collectNodeDependencies(node, dependencies);
   }
+  // Files of project fonts are assets too: an archive without one is incomplete.
+  for (const font of Array.isArray(doc.fonts) ? doc.fonts : []) {
+    if (isPlainObject(font) && typeof font.sha256 === "string") dependencies.assets.add(font.sha256);
+  }
   const formatVersion =
     typeof manifest.format_version === "number" && Number.isFinite(manifest.format_version)
       ? manifest.format_version

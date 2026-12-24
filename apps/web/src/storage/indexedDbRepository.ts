@@ -153,7 +153,7 @@ const STORE_ASSET_BLOBS = "assetBlobs";
 const STORE_ASSET_REFS = "assetRefs";
 const STORE_BRIEFS = "briefs";
 const ASSET_SHA256_PATTERN = /^[0-9a-f]{64}$/;
-const ASSET_REF_MARKER_PATTERN = /"asset_ref"\s*:\s*"[^"]+"/;
+const ASSET_REF_MARKER_PATTERN = /"asset_ref"\s*:\s*"[^"]+"|"fonts?"\s*:\s*[[{]/;
 const INDEX_PROJECTS_UPDATED_AT = "updatedAt";
 const INDEX_CHECKPOINTS_PROJECT_ID = "projectId";
 
@@ -4177,6 +4177,12 @@ function collectAssetRefsFromUnknown(value: unknown, refs: Set<string>, depth = 
   for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
     if (key === "asset_ref" && typeof child === "string" && child.length > 0) {
       refs.add(child);
+    } else if (key === "fonts" || key === "font") {
+      // The files of project fonts: the list of a document, or the font an edit adds.
+      for (const font of Array.isArray(child) ? child : [child]) {
+        const sha256 = (font as { sha256?: unknown } | null)?.sha256;
+        if (typeof sha256 === "string" && sha256.length > 0) refs.add(sha256);
+      }
     } else {
       collectAssetRefsFromUnknown(child, refs, depth + 1);
     }
@@ -4184,7 +4190,7 @@ function collectAssetRefsFromUnknown(value: unknown, refs: Set<string>, depth = 
 }
 
 function collectAssetRefsFromJsonText(json: string): string[] {
-  if (!json.includes("asset_ref")) return [];
+  if (!ASSET_REF_MARKER_PATTERN.test(json)) return [];
   let parsed: unknown;
   try {
     parsed = JSON.parse(json);
@@ -4217,7 +4223,9 @@ function extractSharedBlobSource(raw: unknown): SharedBlobSource | null {
   if (
     record.mimeType !== "image/svg+xml" &&
     record.mimeType !== "image/png" &&
-    record.mimeType !== "image/jpeg"
+    record.mimeType !== "image/jpeg" &&
+    record.mimeType !== "font/ttf" &&
+    record.mimeType !== "font/otf"
   ) {
     return null;
   }
@@ -4487,6 +4495,7 @@ function collectAssetRefs(document: Document): string[] {
   for (const component of document.components) {
     addNodes(component.nodes);
   }
+  for (const font of document.fonts ?? []) refs.add(font.sha256);
   return [...refs].sort();
 }
 

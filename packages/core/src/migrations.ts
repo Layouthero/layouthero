@@ -81,6 +81,8 @@ export const SUPPORTED_FORMAT_FEATURES = [
   // TextBody.letter_spacing. format_version stays 1; an older build refuses a document that uses it.
   "text.spacing.1",
   "paint.opacity.1",
+  // Document.fonts and `font:` faces. An older build would drop the list and draw no such text, so it refuses.
+  "fonts.project.1",
 ] as const;
 
 export interface ArchiveMigrationOptions {

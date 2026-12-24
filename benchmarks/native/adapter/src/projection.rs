@@ -991,7 +991,7 @@ fn layout_input(
     if profile == ProjectionProfile::Shapes {
         input.layout = resolve_node_layout(document, node, theme);
         if let Some(typography) = resolve_node_typography(document, node, theme) {
-            use_typography(&mut input, &typography, font_catalog);
+            use_typography(&mut input, &typography, font_catalog, &document.fonts);
         }
     }
     input
@@ -1002,12 +1002,13 @@ fn use_typography(
     node: &mut Node,
     typography: &lh_core::TypographyValue,
     font_catalog: &lh_text::FontCatalog,
+    fonts: &[lh_core::ProjectFont],
 ) {
     if let Some(body) = node.text.as_mut() {
         body.font_size = typography.font_size;
-        body.font_id = typography_font(font_catalog, typography, &body.font_id)
+        body.font_id = typography_font(font_catalog, fonts, typography, &body.font_id)
             .0
-            .to_string();
+            .into_owned();
     }
 }
 
@@ -1466,7 +1467,12 @@ impl ProjectionSession {
                                     .and_then(|look| look.typography.as_ref());
                                 let mut input = layer.clone();
                                 if let Some(typography) = typography {
-                                    use_typography(&mut input, typography, font_catalog);
+                                    use_typography(
+                                        &mut input,
+                                        typography,
+                                        font_catalog,
+                                        &document.fonts,
+                                    );
                                 }
                                 engine.set_token_text(
                                     &layer.id,
@@ -1684,6 +1690,7 @@ impl ProjectionSession {
                                 layer,
                                 expansion,
                                 node,
+                                &document.fonts,
                                 font_catalog,
                                 texts,
                                 &mut diagnostics,
@@ -1709,6 +1716,7 @@ impl ProjectionSession {
                         node,
                         resolved_typo.as_ref(),
                         (placed.x, placed.y, placed.width),
+                        &document.fonts,
                         font_catalog,
                         texts,
                         &mut diagnostics,
@@ -3472,11 +3480,13 @@ fn expand_nested(
 }
 
 /// Give one layer of an expanded instance its paint and glyphs. True when the layer has ink.
+#[allow(clippy::too_many_arguments)]
 fn attach_template_layer(
     tree: &mut PaintTree<'_>,
     layer: &Node,
     expansion: &InstanceExpansion,
     instance: &Node,
+    fonts: &[lh_core::ProjectFont],
     font_catalog: &lh_text::FontCatalog,
     texts: &mut TextStore,
     diagnostics: &mut Vec<Diagnostic>,
@@ -3503,6 +3513,7 @@ fn attach_template_layer(
             layer,
             look.typography.as_ref(),
             (placed.x, placed.y, placed.width),
+            fonts,
             font_catalog,
             texts,
             diagnostics,
@@ -3519,22 +3530,25 @@ fn attach_template_layer(
 
 /// The face a typography token is drawn with, and whether it is a substitute: a family with no
 /// registered face keeps the layer's own font, so the text stays visible. The token keeps the
-/// family name and the weight it was given; Inter takes the nearest weight the engine has.
+/// family name and the weight it was given; Inter and a family of the project take the nearest
+/// weight they have.
 fn typography_font<'a>(
     font_catalog: &lh_text::FontCatalog,
+    fonts: &[lh_core::ProjectFont],
     typography: &'a lh_core::TypographyValue,
     own_font_id: &'a str,
-) -> (&'a str, bool) {
+) -> (Cow<'a, str>, bool) {
     let family = typography.font_family.as_str();
-    let wanted = if lh_core::is_inter(family) {
-        lh_core::inter_face(typography.font_weight)
+    let wanted: Cow<'a, str> = if lh_core::is_inter(family) {
+        lh_core::inter_face(typography.font_weight).into()
     } else if family.trim().is_empty() {
-        own_font_id
+        own_font_id.into()
     } else {
-        family
+        lh_core::project_face(fonts, family, typography.font_weight)
+            .map_or_else(|| family.into(), Cow::Owned)
     };
-    if wanted != own_font_id && font_catalog.resolve(wanted).is_none() {
-        (own_font_id, true)
+    if wanted != own_font_id && font_catalog.resolve(&wanted).is_none() {
+        (own_font_id.into(), true)
     } else {
         (wanted, false)
     }
@@ -3545,6 +3559,7 @@ fn attach_text(
     node: &Node,
     resolved_typography: Option<&lh_core::TypographyValue>,
     origin: (f32, f32, f32),
+    fonts: &[lh_core::ProjectFont],
     font_catalog: &lh_text::FontCatalog,
     texts: &mut TextStore,
     diagnostics: &mut Vec<Diagnostic>,
@@ -3564,19 +3579,32 @@ fn attach_text(
     };
     let effective_font_size = resolved_typography.map_or(body.font_size, |t| t.font_size);
     let (effective_font_id, substituted) = resolved_typography
-        .map_or((body.font_id.as_str(), false), |t| {
-            typography_font(font_catalog, t, &body.font_id)
+        .map_or((Cow::from(body.font_id.as_str()), false), |t| {
+            typography_font(font_catalog, fonts, t, &body.font_id)
         });
+    let effective_font_id: &str = &effective_font_id;
     if font_catalog.resolve(effective_font_id).is_none() {
         *paint_node = false;
+        let (code, message) = if effective_font_id.starts_with(lh_core::PROJECT_FACE_PREFIX) {
+            (
+                "FONT_FILE_MISSING",
+                format!(
+                    "node {id}: the file of its project font is not loaded; the text is not drawn"
+                ),
+            )
+        } else {
+            (
+                "UNSUPPORTED_FONT",
+                format!(
+                    "node {id} font {effective_font_id} is not a registered pinned face ({})",
+                    lh_text::PINNED_FONT_ID
+                ),
+            )
+        };
         diagnostics.push(Diagnostic {
-            code: "UNSUPPORTED_FONT".to_string(),
+            code: code.to_string(),
             node_id: Some(id.to_string()),
-            message: format!(
-                "node {id} font {} is not a registered pinned face ({})",
-                effective_font_id,
-                lh_text::PINNED_FONT_ID
-            ),
+            message,
             ranges: None,
         });
         return Outlines::default();
@@ -3643,7 +3671,25 @@ fn attach_text(
  ranges: Some(missing_char_ranges(&body.characters, &missing.codepoints)),
 });
             }
-            report.contours.clone()
+            let contours = report.contours.clone();
+            let lacking = lh_text::letters_not_in_project_face(effective_font_id, &body.characters);
+            if !lacking.is_empty() {
+                let listed: Vec<String> = lacking.iter().map(char::to_string).collect();
+                let codes: Vec<String> = lacking
+                    .iter()
+                    .map(|letter| format!("U+{:04X}", u32::from(*letter)))
+                    .collect();
+                diagnostics.push(Diagnostic {
+                    code: "FONT_LETTERS_MISSING".to_string(),
+                    node_id: Some(id.to_string()),
+                    message: format!(
+                        "node {id}: the font of the text lacks {}; they are drawn with a bundled font",
+                        listed.join(" ")
+                    ),
+                    ranges: Some(missing_char_ranges(&body.characters, &codes)),
+                });
+            }
+            contours
         }
         Err(err) => {
             *paint_node = false;
@@ -3701,6 +3747,7 @@ fn scan_fields(value: &Value, profile: ProjectionProfile) -> FieldScan {
             "components",
             "quality_reviews",
             "library",
+            "fonts",
         ],
         "",
         &mut scan.document_extra,

@@ -40,6 +40,7 @@ import { distributionError, distributionField } from "./distribution";
 import { combinedOpacity, opacityError } from "./opacity";
 import { textAlignError, textAlignOf, textLetterSpacingError, textLetterSpacingOf, textLineHeightError, textLineHeightOf } from "./textParagraph";
 import { interFace, isInter } from "./textWeight";
+import { projectFace } from "./projectFonts";
 
 export interface VariantAxis {
   name: string;
@@ -2649,7 +2650,9 @@ export function buildDetachedSubtree(
         concrete.text.letter_spacing = item.effective_typography.letter_spacing;
       }
       const { font_family, font_weight } = item.effective_typography;
-      concrete.text.font_id = isInter(font_family) ? interFace(font_weight).id : font_family;
+      concrete.text.font_id = isInter(font_family)
+        ? interFace(font_weight).id
+        : (projectFace(document.fonts, font_family, font_weight)?.id ?? font_family);
     }
     concrete.overrides = {};
     concrete.component_ref = null;

@@ -463,6 +463,9 @@ function requiredToolForOperation(op: Operation): AgentTool {
       return "write_pages";
     case "SetQualityReview":
     case "ClearQualityReview":
+    case "AddProjectFont":
+    case "RemoveProjectFont":
+    case "SetProjectFontLicense":
       return "write_pages";
   }
 }
@@ -564,6 +567,9 @@ function operationTargets(op: Operation): {
     case "SetArtworkTheme":
     case "SetQualityReview":
     case "ClearQualityReview":
+    case "AddProjectFont":
+    case "RemoveProjectFont":
+    case "SetProjectFontLicense":
       return { nodeIds: [], tokenIds: [], documentLevel: true };
   }
 }

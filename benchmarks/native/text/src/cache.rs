@@ -47,13 +47,9 @@ pub struct TextStyleOptions {
     #[serde(default)]
     pub line_height: Option<f32>,
     /// Space added after every character in CSS px, from the text style or the layer; negative brings
-    /// them closer.
+    /// them closer. Joined scripts (Arabic) are left alone, as browsers do.
     #[serde(default)]
     pub letter_spacing: Option<f32>,
-    /// The spacing leaves joined scripts (Arabic) alone, as browsers do. Set for a layer's own
-    /// letter spacing; a text style's is applied to every character, as before.
-    #[serde(default)]
-    pub spacing_keeps_joined: bool,
     /// Side of the box the lines are placed at. `None`: where each paragraph starts. It moves
     /// drawn lines only, so it is no part of the measuring key.
     #[serde(default)]
@@ -74,7 +70,6 @@ impl Default for TextStyleOptions {
             fallback_font_id: None,
             line_height: None,
             letter_spacing: None,
-            spacing_keeps_joined: false,
             align: None,
         }
     }
@@ -114,15 +109,6 @@ impl TextStyleOptions {
     #[must_use]
     pub fn with_letter_spacing(mut self, letter_spacing: Option<f32>) -> Self {
         self.letter_spacing = letter_spacing.filter(|px| *px != 0.0);
-        self.spacing_keeps_joined = false;
-        self
-    }
-
-    /// [`Self::with_letter_spacing`] for a layer's own value, which leaves joined scripts alone.
-    #[must_use]
-    pub fn with_own_letter_spacing(mut self, letter_spacing: Option<f32>) -> Self {
-        self = self.with_letter_spacing(letter_spacing);
-        self.spacing_keeps_joined = self.letter_spacing.is_some();
         self
     }
 
@@ -389,7 +375,6 @@ pub struct TextCacheKey {
     pub fallback_font_id: Option<String>,
     pub line_height_bits: Option<u32>,
     pub letter_spacing_bits: Option<u32>,
-    pub spacing_keeps_joined: bool,
     pub font_size_bits: u32,
     pub max_width_bits: u32,
     pub text: String,
@@ -605,7 +590,6 @@ impl TextCache {
             ),
             line_height_bits: style.line_height.map(canonical_f32_bits),
             letter_spacing_bits: style.letter_spacing.map(canonical_f32_bits),
-            spacing_keeps_joined: style.spacing_keeps_joined,
             font_size_bits: canonical_f32_bits(font_size),
             max_width_bits: canonical_f32_bits(max_width),
             text: text.to_string(),

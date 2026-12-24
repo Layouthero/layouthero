@@ -41,6 +41,7 @@ import { normalizedPlacement, sizeModesForPlacement, type Placement } from "./pl
 import { gridSpanError, normalizedGridSpan, type GridSpan } from "./gridSpan";
 import { opacityOperationIssue } from "./opacity";
 import { dropAbsentTextValues, textOperationIssue } from "./textParagraph";
+import { LICENSE_NOT_STATED, fontUses, projectFontsError, type ProjectFont } from "./projectFonts";
 import {
   MAX_BREAKPOINTS,
   breakpointsError,
@@ -498,6 +499,25 @@ export interface OperationClearQualityReview {
   node_id: Id;
 }
 
+/** Keep a font file in the project. Its bytes are stored by the host as the asset of the same SHA-256. */
+export interface OperationAddProjectFont {
+  kind: "AddProjectFont";
+  font: ProjectFont;
+}
+
+/** Refused while a layer or a text style is drawn with the file. */
+export interface OperationRemoveProjectFont {
+  kind: "RemoveProjectFont";
+  sha256: string;
+}
+
+export interface OperationSetProjectFontLicense {
+  kind: "SetProjectFontLicense";
+  sha256: string;
+  /** What the user states; empty is stored as "not stated". */
+  license: string;
+}
+
 export interface OperationCreateNode {
   kind: "CreateNode";
   node: Node;
@@ -607,6 +627,9 @@ export type Operation =
   | OperationDeletePrototypeLink
   | OperationSetQualityReview
   | OperationClearQualityReview
+  | OperationAddProjectFont
+  | OperationRemoveProjectFont
+  | OperationSetProjectFontLicense
   | OperationCreateNode
   | OperationUpdateNode
   | OperationMoveNode
@@ -684,6 +707,7 @@ export class CommandError extends Error {
     | "INVALID_SWAP"
     | "LIBRARY_VERSION"
     | "MIGRATION_BLOCKED"
+    | "FONT_IN_USE"
     | "SLOT_VIOLATION"
     | "IDEMPOTENCY_MISMATCH"
     | "NOTHING_TO_UNDO"
@@ -1173,6 +1197,8 @@ function computePreviewDiff(prev: Document, next: Document): PreviewDiff {
     !sameCanonicalJson(prev.manifest.breakpoints ?? [], next.manifest.breakpoints ?? [])
   ) {
     modified_ids.push(next.manifest.document_id);
+  } else if (!sameCanonicalJson(prev.fonts ?? [], next.fonts ?? [])) {
+    modified_ids.push(next.manifest.document_id);
   }
   const prevComps = new Map(prev.components.map((c) => [c.id.value, c]));
   const nextComps = new Map(next.components.map((c) => [c.id.value, c]));
@@ -1253,6 +1279,10 @@ function collectTargetIds(operations: Operation[]): Id[] {
       case "SetQualityReview":
       case "ClearQualityReview":
         return { value: "quality-reviews" };
+      case "AddProjectFont":
+      case "RemoveProjectFont":
+      case "SetProjectFontLicense":
+        return { value: "fonts" };
       case "PublishLibraryRelease":
       case "PinLibraryRelease":
       case "MigrateInstances":
@@ -2673,6 +2703,39 @@ export class DocumentStore {
         if (next.length > 0) doc.quality_reviews = next;
         else delete doc.quality_reviews;
         changedIds.push({ value: "quality-reviews" });
+        return null;
+      }
+      case "AddProjectFont": {
+        const next = [...(doc.fonts ?? []), deepClone(op.font)];
+        const error = projectFontsError(next);
+        if (error) return commandError("VALIDATION", error, { field: "font" });
+        doc.fonts = next;
+        changedIds.push({ value: "fonts" });
+        return null;
+      }
+      case "RemoveProjectFont":
+      case "SetProjectFontLicense": {
+        const font = doc.fonts?.find((entry) => entry.sha256 === op.sha256);
+        if (!font) return commandError("VALIDATION", `The project has no font ${op.sha256}`, { field: "sha256" });
+        if (op.kind === "SetProjectFontLicense") {
+          if (typeof op.license !== "string") return commandError("VALIDATION", "The licence must be a text", { field: "license" });
+          const next = (doc.fonts ?? []).map((entry) =>
+            entry === font ? { ...entry, license: op.license.trim() || LICENSE_NOT_STATED } : entry,
+          );
+          const error = projectFontsError(next);
+          if (error) return commandError("VALIDATION", error, { field: "license" });
+          doc.fonts = next;
+        } else {
+          const uses = fontUses(doc, op.sha256);
+          if (uses.layers.length > 0 || uses.styles.length > 0) {
+            const names = [...uses.layers, ...uses.styles].map((entry) => entry.name).join(", ");
+            return commandError("FONT_IN_USE", `"${font.family}" is used by: ${names}`, uses);
+          }
+          const next = doc.fonts!.filter((entry) => entry !== font);
+          if (next.length > 0) doc.fonts = next;
+          else delete doc.fonts;
+        }
+        changedIds.push({ value: "fonts" });
         return null;
       }
       case "CreateNode": {

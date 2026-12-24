@@ -12,6 +12,7 @@ import {
   type Document,
   type Node,
   type Operation,
+  type ProjectFont,
 } from "@layouthero/core";
 import type { TaskContext } from "@layouthero/task-composer";
 import {
@@ -59,6 +60,10 @@ function component(compId: string, rootId: string, labelId: string): Component {
   };
 }
 
+function font(byte: string, family: string): ProjectFont {
+  return { sha256: byte.repeat(32), family, name: "box.ttf", weight: 400, license: "not stated", source: { kind: "file" } };
+}
+
 function makeDoc(): Document {
   const frame = node("frame-1", "frame", null, {
     children: [id("rect-1")], token_bindings: { fill: id("tok-primary") },
@@ -85,6 +90,7 @@ function makeDoc(): Document {
     },
     tokens: [color("brand.primary", "tok-primary", 88), color("brand.secondary", "tok-secondary", 226), color("brand.spare", "tok-spare", 5)],
     components: [component("comp-btn", "btn-root", "btn-label"), component("comp-spare", "spare-root", "spare-label")],
+    fonts: [font("aa", "Box Sans")],
   };
 }
 
@@ -118,6 +124,9 @@ const CASES: Record<OperationKind, Operation[]> = {
   ResetOverride: [{ kind: "ResetOverride", instance_id: id("inst-1"), key: "btn-label.text.characters" }],
   SetInstanceVariant: [{ kind: "SetInstanceVariant", instance_id: id("inst-1"), variant: { tone: "secondary", state: "default" } }],
   DetachInstance: [{ kind: "DetachInstance", instance_id: id("inst-1") }],
+  AddProjectFont: [{ kind: "AddProjectFont", font: font("bb", "Box Two") }],
+  RemoveProjectFont: [{ kind: "RemoveProjectFont", sha256: "aa".repeat(32) }],
+  SetProjectFontLicense: [{ kind: "SetProjectFontLicense", sha256: "aa".repeat(32), license: "SIL OFL 1.1" }],
 };
 
 /** Commit stamp differs by design; everything else must match. */

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { bundledFace, parseId, type BundledFace, type Document, type Node } from "@layouthero/core";
+import { bundledFace, parseId, projectFaceId, type BundledFace, type Document, type Node, type ProjectFont } from "@layouthero/core";
 import { exportFittedWebsite } from "./byWidth";
-import { exportFaces } from "./fontFaces";
+import { exportFaces, exportProjectFonts, fontNotice } from "./fontFaces";
 import { exportHtml, exportReact } from "./html";
 import { exportReactProject } from "./reactProject";
 import { exportTailwind } from "./tailwind";
@@ -43,6 +43,19 @@ describe("the fonts of an export", () => {
     expect(diagnostics.map((item) => item.ruleId)).toEqual(["FONT_EMBEDDED"]);
   });
 
+  // A browser picks the optical size of a variable file by the size of the text; the engine draws the default one.
+  // A file can have that axis and no weight axis, so it cannot be told from the list of fonts: every project font says it.
+  it("keeps the browser to the shapes of a project font that the engine draws", () => {
+    const own = (sha256: string, over: Partial<ProjectFont> = {}): ProjectFont => ({ sha256, family: `Own ${sha256[0]}`, name: "own.ttf", weight: 400, license: "OFL", source: { kind: "file" }, ...over });
+    const fonts = [own("a".repeat(64), { weight_range: [100, 900] }), own("b".repeat(64))];
+    const source = { ...documentOf([text("v", "Kawa", projectFaceId(fonts[0]!.sha256, 700)), text("s", "Kawa", projectFaceId(fonts[1]!.sha256, 400)), text("i", "Kawa")]), fonts };
+    const css = content(exportHtml(source, { format: "html", projectFonts: fonts }).files, "index.css");
+    // Not the layer in the bundled face.
+    expect(css.match(/font-optical-sizing: none;/g)).toHaveLength(2);
+    expect(css).toMatch(/font-family: "Own a"[^}]*font-optical-sizing: none;/);
+    expect(css).toMatch(/font-family: "Own b"[^}]*font-optical-sizing: none;/);
+  });
+
   it("every other form of the export loads them too", () => {
     const source = documentOf([text("a", "Kawa")]);
     const fonts = exportFaces(source);
@@ -71,5 +84,31 @@ describe("the fonts of an export", () => {
     const styled = documentOf([{ ...text("a", "Kawa"), token_bindings: { typography: parseId("t") } } as unknown as Node]);
     styled.tokens = [{ id: parseId("t"), name: "Body", kind: { kind: "typography" }, alias: null, value: { font_family: "Georgia", font_size: 16, line_height: 20, font_weight: 400 } }] as unknown as Document["tokens"];
     expect(exportHtml(styled, { format: "html", fonts: [REGULAR] }).diagnostics.map((item) => item.ruleId)).toEqual(["FONT_NOT_EMBEDDED"]);
+  });
+});
+
+describe("the fonts of a project in an export", () => {
+  const box: ProjectFont = { sha256: "ab".repeat(32), family: "Box Sans", name: "box.ttf", weight: 400, license: "Bought from Box Type", source: { kind: "file" } };
+  const source = { ...documentOf([text("a", "Kawa", projectFaceId(box.sha256, 400))]), fonts: [box] };
+  const file = "fonts/project-abababababababab.ttf";
+
+  it("travel with the page, with Inter behind them for letters the file lacks", () => {
+    expect(exportProjectFonts(source)).toEqual([box]);
+    expect(exportFaces(source)).toEqual([REGULAR]);
+    const { files, diagnostics } = exportHtml(source, { format: "html", fonts: exportFaces(source), projectFonts: [box] });
+    const css = files.find((entry) => entry.path.endsWith(".css"))!.content;
+    expect(rules(css)).toEqual(["Inter 400 fonts/Inter-Regular.ttf", `Box Sans 400 ${file}`]);
+    expect(css).toContain('"Box Sans"');
+    expect(diagnostics.map((item) => item.ruleId)).toEqual(["FONT_EMBEDDED"]);
+  });
+
+  it("are reported as missing when the caller does not have the file", () => {
+    const { diagnostics } = exportHtml(source, { format: "html", fonts: exportFaces(source) });
+    expect(diagnostics.map((item) => item.ruleId)).toEqual(["FONT_NOT_EMBEDDED"]);
+  });
+
+  it("carry the stated licence, or say that none was stated", () => {
+    expect(fontNotice([], [box])).toContain("project-abababababababab.ttf (Box Sans, file box.ttf): license Bought from Box Type");
+    expect(fontNotice([], [{ ...box, license: "not stated" }])).toContain("license not stated");
   });
 });

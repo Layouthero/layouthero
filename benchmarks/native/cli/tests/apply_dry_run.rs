@@ -463,6 +463,7 @@ fn limit_exceeded_is_uniform_across_inspect_apply_and_render() {
         components: vec![],
         library: None,
         quality_reviews: None,
+        fonts: Vec::new(),
     };
     let deep_path = root.join("deep.json");
     write_text(&deep_path, &lh_core::to_json(&deep_doc).unwrap());

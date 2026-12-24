@@ -1816,6 +1816,10 @@ input[type="radio"]:checked { border: 5px solid var(--primary); }
 /* Asset browser: the same card in two shapes. */
 .lh-assets-tools { display: grid; gap: var(--space-3); }
 .lh-assets-tools .lh-segmented { justify-self: start; }
+.lh-fonts { display: grid; gap: var(--space-2); }
+.lh-fonts p { margin: 0; }
+.lh-fonts-row { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); }
+.lh-fonts-name { min-width: 0; overflow-wrap: anywhere; }
 .lh-asset-list { display: grid; align-items: start; gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
 .lh-asset-list[data-view="grid"] { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
 .lh-asset-card { display: grid; gap: var(--space-2); min-width: 0; padding: 8px; border: 1px solid var(--line); border-radius: 10px; }
