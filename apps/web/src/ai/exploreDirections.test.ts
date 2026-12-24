@@ -64,7 +64,7 @@ function doc(): Document {
 const fill = (shade: number): Operation[] => [
   { kind: "SetStyle", id: parseId("frame-1"), paint: { kind: "solid", r: shade, g: 40, b: 40, a: 255 } },
 ];
-const variantOf = (prompt: string): number => Number(/Wariant (\d) z/.exec(prompt)?.[1] ?? "0");
+const variantOf = (prompt: string): number => Number(/Variant (\d) of/.exec(prompt)?.[1] ?? "0");
 const tick = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 function use(handler: FakePropose): FakeProvider {
@@ -115,14 +115,14 @@ describe("generateExploreDirections", () => {
     const provider = use((req) => ({ proposal_id: "p", summary: "", operations: fill(variantOf(req.prompt) * 30) }));
     await generateExploreDirections(input());
     const prompts = provider.calls.map((c) => c.prompt);
-    expect(prompts.some((p) => p.includes("zachowawczy"))).toBe(true);
-    expect(prompts.some((p) => p.includes("wyrazisty"))).toBe(true);
-    expect(prompts.some((p) => p.includes("spokojny"))).toBe(true);
+    expect(prompts.some((p) => p.includes("conservative"))).toBe(true);
+    expect(prompts.some((p) => p.includes("bold"))).toBe(true);
+    expect(prompts.some((p) => p.includes("calm"))).toBe(true);
     for (const prompt of prompts) {
       expect(prompt).toContain("Przeprojektuj hero");
       expect(prompt).not.toContain("frame-secret");
     }
-    expect(buildDirectionBrief("A", 0, 3)).toContain("Wariant 1 z 3");
+    expect(buildDirectionBrief("A", 0, 3)).toContain("Variant 1 of 3");
   });
 
   it("runs directions in parallel but never more than the bound at once", async () => {

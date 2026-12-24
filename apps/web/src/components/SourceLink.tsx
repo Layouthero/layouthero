@@ -6,7 +6,7 @@ import { useI18n } from "../i18n/index.ts";
 // to the public repository. The release source offer record
 // (@layouthero/platform sourceOffer) carries the exact SHA, archive and build
 // instructions for the deployed version.
-const REPOSITORY_URL = "https://github.com/whereapp/layouthero";
+const REPOSITORY_URL = "https://github.com/layouthero/layouthero";
 
 export function sourceOfferUrl(): string {
   const configured = import.meta.env.VITE_SOURCE_OFFER_URL;

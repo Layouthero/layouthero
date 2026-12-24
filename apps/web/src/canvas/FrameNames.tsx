@@ -212,14 +212,12 @@ export const FrameNames: React.FC<FrameNamesProps> = ({ page, camera, grid, boxF
   const ids = [...(pinned ? [pinned.node] : []), ...names.map(({ node }) => node)].map((node) => node.id.value);
   const stop = current !== null && ids.includes(current) ? current : ids[0];
 
+  const canvas = () => group.current?.closest<HTMLElement>(".lh-canvas-root")?.querySelector<HTMLElement>("[role=application]");
   const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>): void => {
-    const canvas = () => group.current?.closest<HTMLElement>(".lh-canvas-root")?.querySelector<HTMLElement>("[role=application]");
     if (event.key === "Enter" || event.key === " ") {
-      // The button selects; the canvas gets the focus back, so that its keys work on the frame at once.
       event.preventDefault();
       event.stopPropagation();
       (event.target as HTMLElement).click();
-      canvas()?.focus();
       return;
     }
     const step = event.key === "ArrowRight" || event.key === "ArrowDown" ? 1 : event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : 0;
@@ -248,6 +246,8 @@ export const FrameNames: React.FC<FrameNamesProps> = ({ page, camera, grid, boxF
       event.stopPropagation();
       const several = event.shiftKey || event.metaKey || event.ctrlKey;
       onSelectionChange(!several ? [id] : selection.includes(id) ? selection.filter((item) => item !== id) : [...selection, id]);
+      // The button selects; the canvas gets the focus back, so that its keys and handles work on the frame at once.
+      canvas()?.focus();
     },
   });
 

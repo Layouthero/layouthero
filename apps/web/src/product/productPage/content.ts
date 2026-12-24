@@ -12,7 +12,7 @@ import { FIRST_FIFTEEN_STEPS, type FirstFifteenStep } from "../firstFifteenMinut
 import { localizedFields, translateNow } from "../../i18n/index.ts";
 import type { MessageKey } from "../../i18n/pl.ts";
 
-export const REPOSITORY_URL = "https://github.com/whereapp/layouthero";
+export const REPOSITORY_URL = "https://github.com/layouthero/layouthero";
 
 /** Status line shown at the top of the page. Changing it needs matching evidence. */
 export const PRODUCT_STATUS = localizedFields(
@@ -189,7 +189,7 @@ export function featureCounts(): { total: number; active: number; planned: numbe
  * A test compares these numbers with the committed matrix so the page cannot drift.
  */
 export const ROUTE_MATRIX_SNAPSHOT = {
-  revision: "e29b261f",
+  revision: "afea98a2",
   routes: { total: 65, pass: 0, partial: 58, fail: 0, unverified: 3, unavailable: 4 },
 } as const;
 

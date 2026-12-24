@@ -58,7 +58,7 @@ describe("GO16 link test (Dowód)", () => {
       ...PRODUCT_PAGE_LINKS,
       { id: "x1", kind: "internal" as const, href: "/no-such-page", label: "x", purpose: "docs" as const },
       { id: "x2", kind: "external" as const, href: "https://example.invalid/download", label: "x", purpose: "docs" as const },
-      { id: "x3", kind: "external" as const, href: "http://github.com/whereapp/layouthero", label: "x", purpose: "docs" as const },
+      { id: "x3", kind: "external" as const, href: "http://github.com/layouthero/layouthero", label: "x", purpose: "docs" as const },
     ];
     const problems = validatePageLinks(bad, appRoutes());
     expect(problems.some((p) => p.startsWith("x1:"))).toBe(true);

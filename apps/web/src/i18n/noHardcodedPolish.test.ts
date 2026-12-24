@@ -12,12 +12,6 @@ const POLISH = /[ąćęłńóśźżĄĆĘŁŃÓŚŹŻ]/;
 /** file → [largest number of such lines, why they are allowed]. Lowering a number is always fine. */
 const ALLOWED: Record<string, [number, string]> = {
   "a11y/screenReaderGate.ts": [2, "developer tool, not product UI"],
-  "ai/aiContext.ts": [3, "instructions sent to the model"],
-  "ai/aiPipeline.ts": [2, "instructions sent to the model"],
-  "ai/aiProfiles.ts": [2, "raw messages; the UI translates by error code"],
-  "ai/aiSystemPrompt.ts": [12, "instructions sent to the model"],
-  "ai/aiTasks.ts": [1, "instructions sent to the model"],
-  "ai/exploreDirections.ts": [5, "instructions sent to the model and the stored branch text"],
   "canvas/MultiSelectionInspector.tsx": [1, "comment inside JSX"],
   "canvas/arrangeCommands.ts": [10, "search keywords in both languages"],
   "canvas/componentMatrix.ts": [1, "sample content of the state matrix"],

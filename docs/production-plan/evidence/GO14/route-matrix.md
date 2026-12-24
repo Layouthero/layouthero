@@ -1,4 +1,4 @@
-# Macierz odbioru GO14 (wersja e29b261f)
+# Macierz odbioru GO14 (wersja afea98a2)
 
 Trasy 01–65: {"total":65,"pass":0,"partial":58,"fail":0,"unverified":3,"unavailable":4}
 

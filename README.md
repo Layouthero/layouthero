@@ -1,37 +1,63 @@
-# LayoutHero
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/logo-dark.svg">
+    <img src="docs/images/logo-light.svg" alt="LayoutHero" height="48">
+  </picture>
+</p>
 
-**An open-source design tool for interfaces. It runs in the browser and keeps your projects on your own device.**
+<p align="center">
+  <strong>Design interfaces in your browser. See the real layout, and take the real code.</strong><br>
+  Open source, no account, and your projects stay on your own device.
+</p>
 
-[![License: AGPL-3.0-only](https://img.shields.io/badge/License-AGPL--3.0--only-blue.svg)](LICENSE)
+<p align="center">
+  <a href="https://app.layouthero.app"><strong>Open the editor</strong></a> ·
+  <a href="https://layouthero.app">Website</a> ·
+  <a href="ROADMAP.md">Roadmap</a> ·
+  <a href="CHANGELOG.md">Changelog</a>
+</p>
 
-**[Open the editor](https://app.layouthero.app)**, free and without an account.
-[Website](https://layouthero.app) with a guide, examples and the changelog.
+![A heading is edited, then the edge of a desktop page is dragged and its layout follows down to the width of a phone; the page is shown at three widths, and then its CSS](docs/images/demo.webp)
 
-![The Design step: layers on the left, a page for desktop and phone on the canvas, exact values on the right](docs/images/editor.webp)
+> **Pre-alpha.** The editor works and is covered by tests, but the file format may still gain fields. Keep copies of your projects as `.lhproj` files, and use a recent Chrome or Edge on a computer.
 
-> **Status: pre-alpha.** The editor works and is covered by tests. The file format may still gain fields, so keep copies of your projects as `.lhproj` files. Use a recent Chrome or Edge on a computer; other browsers and phones are tested less.
+## Why LayoutHero
 
-## What it does
+- **The canvas behaves like a page.** Drag the edge of a frame and the layout follows. One screen can be seen on a phone, a tablet and a desktop side by side.
+- **The design ends as code.** Export HTML and CSS, React or Tailwind. The export tells you what it could not carry over.
+- **You stay in control.** There is no account and no telemetry. AI is optional, can run on your own computer, and changes nothing until you approve it.
 
-- **Canvas** drawn by an own engine in Rust and WebAssembly: frames, text, shapes, paths, pictures, auto layout, sizes for different screen widths.
-- **Design system**: components with variants and slots, tokens with modes, text styles.
-- **Five stages of a project**: Plan (brief and list of screens), Explore (directions side by side), Design, Review (checks of contrast, layout and texts) and Deliver.
-- **Prototype**: links between screens, transitions, preview at the size of a device.
-- **Export**: HTML and CSS, React, Tailwind, pictures and tokens. The export says what it could not carry over.
-- **Command line and MCP server**: an agent may read a design and propose a change; a person approves it.
-- **AI is optional**: bring a model that runs on your own computer. Nothing is sent without your consent, and everything else works without a model.
-- The interface speaks Polish and English and works with the keyboard.
+## What works today
 
-Not in this version: shared editing, cloud storage and import of Figma files.
+| Area | What you get |
+|---|---|
+| **Canvas** | frames, text, shapes, paths, pictures and auto layout, drawn by our own engine in Rust and WebAssembly |
+| **Design system** | components with variants and slots, tokens with modes, text styles |
+| **Prototype** | links between screens, transitions, preview at the size of a device |
+| **Review** | checks of contrast, layout and texts before you hand the design over |
+| **Export** | HTML and CSS, React, Tailwind, pictures and tokens |
+| **For agents** | a command line and an MCP server: an agent reads the design and proposes a change, a person approves it |
 
-There is no account, no telemetry and no server. A hosted version with accounts and teams is planned as a separate product; this editor does not need it.
+The interface speaks English and Polish and works with the keyboard.
 
-## Run it
+**Not here yet:** shared editing, cloud storage and import of Figma files. The [roadmap](ROADMAP.md) says what comes next.
+
+## Take part
+
+You do not have to write code to help.
+
+- **Try it and tell us where it hurts.** [Report a problem](https://github.com/layouthero/layouthero/issues/new/choose) or describe what you missed.
+- **Show us your design.** Real projects find the faults that tests do not.
+- **Write code.** Read [CONTRIBUTING.md](CONTRIBUTING.md) first: code from outside is merged only after a contributor agreement, and its text is not final yet.
+
+Report a security problem as [SECURITY.md](SECURITY.md) says, not in an issue.
+
+## Run it yourself
 
 You need Node.js 22, pnpm 9.15 and Rust (the version is pinned in `rust-toolchain.toml`).
 
 ```sh
-git clone https://github.com/whereapp/layouthero.git
+git clone https://github.com/layouthero/layouthero.git
 cd layouthero
 pnpm install --frozen-lockfile
 rustup target add wasm32-unknown-unknown
@@ -39,9 +65,10 @@ cargo build --locked --release -p lh-adapter --target wasm32-unknown-unknown
 pnpm --filter web run dev
 ```
 
-To serve the built app yourself, use `docker compose -f docker/docker-compose.yml up -d`. The container holds static files only.
+To serve the built app, use `docker compose -f docker/docker-compose.yml up -d`. The container holds static files only.
 
-## Where things are
+<details>
+<summary><strong>Where things are, and how to check a change</strong></summary>
 
 | Folder | Content |
 |---|---|
@@ -53,10 +80,6 @@ To serve the built app yourself, use `docker compose -f docker/docker-compose.ym
 | `packages/quality`, `packages/proposal`, `packages/provider` | checks, proposals of changes, connections to models |
 | `benchmarks/native` | the engine (Rust) |
 
-[Architecture](ARCHITECTURE.md) explains how they work together. [Integrations](docs/integrations.md) describes the command line and MCP.
-
-## Check a change
-
 ```sh
 pnpm run typecheck
 pnpm test
@@ -66,10 +89,10 @@ cargo test --locked --workspace --all-targets
 
 Tests in a browser need `pnpm exec playwright install chromium` once.
 
-## Take part
+</details>
 
-Read [CONTRIBUTING.md](CONTRIBUTING.md) first: code from outside is merged only after a contributor agreement, and the text of that agreement is not final yet. Reports of errors and ideas are welcome now in [Issues](https://github.com/whereapp/layouthero/issues). Report a security problem as [SECURITY.md](SECURITY.md) says, not in an issue.
+[Architecture](ARCHITECTURE.md) explains how the parts work together. [Integrations](docs/integrations.md) describes the command line and MCP.
 
 ## License
 
-Copyright (c) 2026 whereapp. [GNU Affero General Public License v3.0 only](LICENSE), see [LICENSING.md](LICENSING.md). Third-party parts keep their own licenses, listed in the app and in `apps/web/public/THIRD-PARTY-NOTICES.txt`. LayoutHero is independent and not affiliated with Figma, Penpot, Sketch or Adobe.
+Copyright (c) 2026 whereapp. [GNU Affero General Public License v3.0 only](LICENSE), see [LICENSING.md](LICENSING.md). Third-party parts keep their own licenses, listed in the app and in `apps/web/public/THIRD-PARTY-NOTICES.txt`. LayoutHero is an independent project.

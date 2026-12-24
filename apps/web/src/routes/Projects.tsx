@@ -525,6 +525,8 @@ export const Projects: React.FC<{
 
   const narrow = useMediaQuery("(max-width: 1024px)", false);
   const phone = useMediaQuery("(max-width: 600px)", false);
+  // Without projects the two buttons stand in the middle of the page. Until the list is read Import only keeps its
+  // place in the header: a menu opened there would close when it moves.
   const showActionsInHeader = loading || summaries.length > 0;
   const createAndImport = (
     <div className="lh-projects-actions">
@@ -546,16 +548,18 @@ export const Projects: React.FC<{
           {t("projects.create")}
         </button>
       )}
-      <Menu
-        label={t("projects.import")}
-        triggerTestId="projects-import"
-        disabled={status === "saving"}
-        triggerContent={<><Upload size={14} aria-hidden="true" />{t("projects.import")}</>}
-        items={[
-          { id: "archive", icon: <FileArchive size={15} aria-hidden="true" />, label: t("projects.importArchive"), testId: "projects-import-archive", onSelect: () => chooseFile("archive") },
-          { id: "copy", icon: <RotateCcw size={15} aria-hidden="true" />, label: t("projects.restoreCopy"), testId: "projects-import-copy", onSelect: () => chooseFile("copy") },
-        ]}
-      />
+      <span style={loading && summaries.length === 0 ? { visibility: "hidden" } : undefined}>
+        <Menu
+          label={t("projects.import")}
+          triggerTestId="projects-import"
+          disabled={status === "saving"}
+          triggerContent={<><Upload size={14} aria-hidden="true" />{t("projects.import")}</>}
+          items={[
+            { id: "archive", icon: <FileArchive size={15} aria-hidden="true" />, label: t("projects.importArchive"), testId: "projects-import-archive", onSelect: () => chooseFile("archive") },
+            { id: "copy", icon: <RotateCcw size={15} aria-hidden="true" />, label: t("projects.restoreCopy"), testId: "projects-import-copy", onSelect: () => chooseFile("copy") },
+          ]}
+        />
+      </span>
     </div>
   );
 

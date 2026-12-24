@@ -15,6 +15,7 @@ import { runAiProposal, setAiProviderFactoryForTests } from "../ai/aiPipeline.ts
 import { getAiProfilesSnapshot, saveAiProfile } from "../ai/aiProfiles.ts";
 import { FakeProvider, greenFrameOperations } from "../ai/aiTest.fixture.ts";
 import { PREFERENCES_STORAGE_KEY, resetPreferencesCacheForTests } from "../preferences.ts";
+import { resetLocaleCacheForTests, setLocale } from "../i18n/index.ts";
 import { ProposalEngine } from "@layouthero/proposal";
 import { VAULT_DB_NAME, VAULT_META_STORE, VAULT_SECRETS_STORE, SecretVault, getSecretVault, resetSecretVaultForTests, setVaultEnvForTests } from "./vault.ts";
 
@@ -27,6 +28,7 @@ let env: MockIndexedDbEnvironment;
 beforeEach(() => {
   window.localStorage.clear();
   resetPreferencesCacheForTests();
+  resetLocaleCacheForTests();
   env = new MockIndexedDbEnvironment();
   setVaultEnvForTests({ indexedDB: env.factory, iterations: 1000 });
   resetSecretVaultForTests(new SecretVault());
@@ -159,11 +161,38 @@ describe("vault settings", () => {
     expect(state()).toBe("locked");
     expect(rawDump()).not.toBe("[]");
 
+    // The word of the other language is not the word on the screen.
+    fireEvent.change(screen.getByLabelText("Potwierdzenie usunięcia"), { target: { value: "DELETE" } });
+    fireEvent.click(screen.getAllByRole("button", { name: "Usuń magazyn" }).at(-1)!);
+    await waitFor(() => expect(screen.getByTestId("vault-notice").textContent).toMatch(/Wpisz dokładnie USUŃ/));
+    expect(rawDump()).not.toBe("[]");
+
     fireEvent.change(screen.getByLabelText("Potwierdzenie usunięcia"), { target: { value: "USUŃ" } });
     fireEvent.click(screen.getAllByRole("button", { name: "Usuń magazyn" }).at(-1)!);
     await waitFor(() => expect(state()).toBe("absent"));
     expect(rawDump()).toBe("[]");
     expect(await screen.findByTestId("vault-create")).toBeInTheDocument();
+  });
+
+  it("in English asks for DELETE, shows it, and accepts no other word", async () => {
+    setLocale("en");
+    await getSecretVault().create(PASS, PASS);
+    getSecretVault().lock();
+    render(<SettingsConnections />);
+    openConnection("keys");
+    const section = await screen.findByTestId("vault-delete");
+    expect(section.textContent).toContain("Type DELETE to confirm.");
+    expect(section.textContent).not.toContain("USUŃ");
+    fireEvent.click(within(section).getByRole("button", { name: "Delete vault" }));
+    for (const wrong of ["USUŃ", "delete", "yes"]) {
+      fireEvent.change(screen.getByLabelText("Deletion confirmation"), { target: { value: wrong } });
+      fireEvent.click(screen.getAllByRole("button", { name: "Delete vault" }).at(-1)!);
+      await waitFor(() => expect(screen.getByTestId("vault-notice").textContent).toContain("Type exactly DELETE"));
+      expect(rawDump()).not.toBe("[]");
+    }
+    fireEvent.change(screen.getByLabelText("Deletion confirmation"), { target: { value: "DELETE" } });
+    fireEvent.click(screen.getAllByRole("button", { name: "Delete vault" }).at(-1)!);
+    await waitFor(() => expect(rawDump()).toBe("[]"));
   });
 });
 

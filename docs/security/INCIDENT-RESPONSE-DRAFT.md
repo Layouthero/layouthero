@@ -9,7 +9,7 @@
 ## Private reporting channel
 
 - Intake follows [SECURITY.md](../../SECURITY.md): GitHub private vulnerability
-  reporting (`https://github.com/whereapp/layouthero/security/advisories/new`)
+  reporting (`https://github.com/layouthero/layouthero/security/advisories/new`)
   or the maintainer's private contact. No public issue with exploit details,
   credentials or private project data.
 - Reports stay private; public advisories use redacted descriptions only

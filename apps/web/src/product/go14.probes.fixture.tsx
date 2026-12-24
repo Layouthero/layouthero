@@ -533,7 +533,7 @@ probe("errorRecovery", () =>
 
 // --- exploration
 
-const variantOf = (prompt: string): number => Number(/Wariant (\d) z/.exec(prompt)?.[1] ?? "0");
+const variantOf = (prompt: string): number => Number(/Variant (\d) of/.exec(prompt)?.[1] ?? "0");
 async function explore(stage: Stage, operations: (variant: number) => Operation[]) {
   const provider = installFakeAi((request) => ({ proposal_id: "p", summary: `Wariant ${variantOf(request.prompt)}`, operations: operations(variantOf(request.prompt)) }));
   stage.show("/explore", { loadRenderer: paperRenderer });

@@ -28,7 +28,7 @@ export type AiTaskStatus = "queued" | "waiting_for_budget" | "running";
 
 /** What the model is told about its area; operations outside it are refused whatever it does. */
 export function buildTaskBrief({ command, frameId }: Pick<AiTaskInput, "command" | "frameId">): string {
-  return `${command.trim()}\n\nZmieniaj tylko warstwy w ramce ${frameId}. Nie zmieniaj tokenów, komponentów ani stron.`;
+  return `${command.trim()}\n\nChange only layers in the frame ${frameId}. Do not change tokens, components or pages.`;
 }
 
 /** The most tokens a task can use: no tokenizer makes more tokens than there are bytes. Null: it cannot be sent. */

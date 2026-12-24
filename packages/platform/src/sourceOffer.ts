@@ -12,7 +12,7 @@ export interface SourceOfferInput {
   imageDigest: string;
   /** Exact git commit SHA of the deployed source, including modifications. */
   sourceCommit: string;
-  /** Public repository base URL, e.g. https://github.com/whereapp/layouthero */
+  /** Public repository base URL, e.g. https://github.com/layouthero/layouthero */
   sourceBaseUrl: string;
   /** Optional patch carrying local modifications relative to the commit. */
   localChangesPatchUrl?: string;

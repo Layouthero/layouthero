@@ -16,7 +16,7 @@ const OFFER_A = createSourceOffer({
   version: "0.1.0",
   imageDigest: "sha256:aaa111",
   sourceCommit: "65236f3a1b2c3d4e5f60718293a4b5c6d7e8f901",
-  sourceBaseUrl: "https://github.com/whereapp/layouthero",
+  sourceBaseUrl: "https://github.com/layouthero/layouthero",
 });
 
 const OFFER_B = createSourceOffer({
@@ -24,18 +24,18 @@ const OFFER_B = createSourceOffer({
   version: "0.2.0",
   imageDigest: "sha256:bbb222",
   sourceCommit: "7ac24e5b2c3d4e5f60718293a4b5c6d7e8f90123",
-  sourceBaseUrl: "https://github.com/whereapp/layouthero",
-  localChangesPatchUrl: "https://github.com/whereapp/layouthero/releases/download/v0.2.0/local-changes.patch",
+  sourceBaseUrl: "https://github.com/layouthero/layouthero",
+  localChangesPatchUrl: "https://github.com/layouthero/layouthero/releases/download/v0.2.0/local-changes.patch",
 });
 
 describe("SE02 source offer", () => {
   it("Odbiór: offer links image digest to exact source, build script and instructions, public-free", () => {
     expect(OFFER_A.sourceCommit).toBe("65236f3a1b2c3d4e5f60718293a4b5c6d7e8f901");
     expect(OFFER_A.sourceTreeUrl).toBe(
-      "https://github.com/whereapp/layouthero/tree/65236f3a1b2c3d4e5f60718293a4b5c6d7e8f901",
+      "https://github.com/layouthero/layouthero/tree/65236f3a1b2c3d4e5f60718293a4b5c6d7e8f901",
     );
     expect(OFFER_A.sourceArchiveUrl).toBe(
-      "https://github.com/whereapp/layouthero/archive/65236f3a1b2c3d4e5f60718293a4b5c6d7e8f901.tar.gz",
+      "https://github.com/layouthero/layouthero/archive/65236f3a1b2c3d4e5f60718293a4b5c6d7e8f901.tar.gz",
     );
     expect(OFFER_A.access).toBe("public-free");
     expect(OFFER_A.buildScriptPath).toBe("scripts/se02/source-build-drill.mjs");
@@ -114,16 +114,16 @@ describe("SE02 regression (was gfi-01): source offer accepts only a plain public
   const input = { deploymentId: "d1", version: "0.0.0", imageDigest: "sha256:aa", sourceCommit: "a".repeat(40) };
 
   it("keeps the real repository URL working", () => {
-    const offer = createSourceOffer({ ...input, sourceBaseUrl: "https://github.com/whereapp/layouthero/" });
-    expect(offer.sourceArchiveUrl).toBe(`https://github.com/whereapp/layouthero/archive/${"a".repeat(40)}.tar.gz`);
+    const offer = createSourceOffer({ ...input, sourceBaseUrl: "https://github.com/layouthero/layouthero/" });
+    expect(offer.sourceArchiveUrl).toBe(`https://github.com/layouthero/layouthero/archive/${"a".repeat(40)}.tar.gz`);
     expect(evaluateSourcePublicationGate(offer, new Set(REQUIRED_SOURCE_FILES)).gate).toBe("OPEN");
   });
 
   it.each([
-    "https://github.com/whereapp/layouthero?token=abc",
-    "https://github.com/whereapp/layouthero#frag",
-    "https://user:secret@github.com/whereapp/layouthero",
-    "http://github.com/whereapp/layouthero",
+    "https://github.com/layouthero/layouthero?token=abc",
+    "https://github.com/layouthero/layouthero#frag",
+    "https://user:secret@github.com/layouthero/layouthero",
+    "http://github.com/layouthero/layouthero",
     "javascript:alert(1)//",
     'https://x.invalid/"onmouseover="alert(1)',
     "not a url",
@@ -132,7 +132,7 @@ describe("SE02 regression (was gfi-01): source offer accepts only a plain public
   });
 
   it("escapes the link markup attribute", () => {
-    const offer = { ...createSourceOffer({ ...input, sourceBaseUrl: "https://github.com/whereapp/layouthero" }) };
+    const offer = { ...createSourceOffer({ ...input, sourceBaseUrl: "https://github.com/layouthero/layouthero" }) };
     offer.sourceTreeUrl = 'https://x.invalid/"><script>';
     expect(sourceLinkMarkup(offer)).not.toContain('"><script>');
     expect(sourceLinkMarkup(offer)).toContain("&quot;&gt;&lt;script&gt;");

@@ -6,7 +6,7 @@ const SHA = "4609ee88e4c8d3a8a8a0f0b6a1c2d3e4f5a6b7c8";
 describe("resolveSourceOfferUrl (SE02/D32)", () => {
   it("links the exact commit of a clean tree", () => {
     expect(resolveSourceOfferUrl({ configured: undefined, sha: SHA, dirty: false })).toBe(
-      `https://github.com/whereapp/layouthero/tree/${SHA}`,
+      `https://github.com/layouthero/layouthero/tree/${SHA}`,
     );
   });
   it("an explicit https override wins over the commit", () => {

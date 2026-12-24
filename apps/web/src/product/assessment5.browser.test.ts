@@ -70,7 +70,7 @@ async function withStub(options: BrowserContextOptions, visit: (page: Page, id: 
   // The second answer is a frame as dark as its headline.
   const stub = await startStub({
     propose: ({ prompt }) => {
-      const n = Number(/(?:Wariant|Variant) (\d)/.exec(prompt)?.[1] ?? 2);
+      const n = Number(/Variant (\d)/.exec(prompt)?.[1] ?? 2);
       const tone = [240, 30, 225][(n - 1) % 3]!;
       return { proposal_id: `p${n}`, summary: `Wariant ${n}`, operations: [{ kind: "UpdateNode", id, patch: { paint: { kind: "solid", r: tone, g: tone, b: tone, a: 255 } } }] };
     },

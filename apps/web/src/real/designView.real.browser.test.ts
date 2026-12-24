@@ -545,7 +545,17 @@ describe("P1-B-17 on the built app", () => {
       await until(() => inspector(page).getByTestId("inspect-css-code").innerText(), (text) => /width: 520px;/.test(text), "the code of the next layer");
       // Back in the first tab the place is the one that was left.
       await inspector(page).getByRole("tab", { name: "Properties" }).click();
-      expect(await scroller.evaluate((element, kept) => element.scrollTop - Math.min(kept, element.scrollHeight - element.clientHeight), place)).toBeCloseTo(0, 0);
+      const away = () => scroller.evaluate((element, kept) => Math.abs(element.scrollTop - Math.min(kept, element.scrollHeight - element.clientHeight)), place);
+      await until(away, (distance) => distance < 1, "the place that was left");
+
+      // Also when the parts of the panel come a moment after the tab.
+      await inspector(page).getByRole("tab", { name: "Code" }).click();
+      const late = await page.addStyleTag({ content: ".lh-design-panel-scroll details[data-section] { display: none; }" });
+      await inspector(page).getByRole("tab", { name: "Properties" }).click();
+      await page.waitForTimeout(100);
+      expect(await scroller.evaluate((element) => element.scrollTop)).toBeLessThan(place);
+      await late.evaluate((element) => element.remove());
+      await until(away, (distance) => distance < 1, "the place, when the late parts are there");
     });
   });
 
@@ -608,6 +618,35 @@ describe("P2-B-09 on the built app", () => {
       await page.keyboard.press("Enter");
       await until(selected, (names) => names.join() === "Landing / Desktop", "the first frame is selected with four keys");
       expect(await page.evaluate(() => document.activeElement?.getAttribute("role"))).toBe("application");
+    }, undefined, named());
+  });
+
+  it("after a click on the name of a frame, or with the focus on it, the first drag and the first key work", { timeout: 90_000 }, async () => {
+    await open(async (page) => {
+      await settle(page);
+      const id = projectIdOf(page);
+      const name = page.getByRole("group", { name: "Frame names on the canvas" }).getByRole("button", { name: "Landing / Mobile" });
+      const pull = async (side: "e" | "s") => {
+        const at = (await page.locator(`.lh-canvas-stage [data-handle="${side}"]`).first().boundingBox())!;
+        const [x, y] = [at.x + at.width / 2, at.y + at.height / 2];
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        await page.mouse.move(x - 20, y - 20, { steps: 4 });
+        await page.mouse.move(x - 40, y - 40, { steps: 4 });
+        await page.mouse.up();
+      };
+      const phone = (nodes: { name: string; geometry: { x: number; width: number; height: number } }[]) => nodes.find((node) => node.name === "Landing / Mobile")!.geometry;
+      await name.click();
+      await pull("e");
+      await storedWhen(page, id, (nodes) => phone(nodes).width < 390, "narrower with the first drag");
+      // The keys belong to the frame, not to the list of names.
+      await name.click();
+      await page.keyboard.press("ArrowRight");
+      await storedWhen(page, id, (nodes) => phone(nodes).x === 1521, "one px to the right");
+      // The focus can stand on the name without a click.
+      await name.focus();
+      await pull("s");
+      await storedWhen(page, id, (nodes) => phone(nodes).height < 844, "lower with the first drag");
     }, undefined, named());
   });
 

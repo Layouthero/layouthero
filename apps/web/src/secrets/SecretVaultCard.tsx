@@ -54,7 +54,7 @@ function Field({
 }
 
 export const SecretVaultCard: React.FC = () => {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const { vault, state, ready, unavailable } = useSecretVault();
   const [notice, setNotice] = React.useState<Notice>(null);
   const [busy, setBusy] = React.useState(false);
@@ -325,7 +325,7 @@ export const SecretVaultCard: React.FC = () => {
       {(state === "locked" || state === "unlocked") && (
         <section className="lh-local-section" data-testid="vault-delete">
           <h3>{t("vault.delete.title")}</h3>
-          <p className="lh-hint">{t("vault.delete.body", { word: VAULT_DELETE_CONFIRMATION })}</p>
+          <p className="lh-hint">{t("vault.delete.body", { word: VAULT_DELETE_CONFIRMATION[locale] })}</p>
           {!deleteOpen ? (
             <Button variant="danger" size="compact" onClick={() => setDeleteOpen(true)}>
               {t("vault.delete.title")}
@@ -337,12 +337,12 @@ export const SecretVaultCard: React.FC = () => {
                 event.preventDefault();
                 void run(
                   async () => {
-                    await vault.destroy(deleteWord);
+                    await vault.destroy(deleteWord, locale);
                     setDeleteWord("");
                     setDeleteOpen(false);
                   },
                   t("vault.delete.done"),
-                  VAULT_DELETE_CONFIRMATION,
+                  VAULT_DELETE_CONFIRMATION[locale],
                 );
               }}
             >

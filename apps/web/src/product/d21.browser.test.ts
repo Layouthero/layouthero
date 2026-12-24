@@ -181,6 +181,8 @@ describe("D21 browser: brief edit → .lhproj → fresh offline context", () => 
       archiveAfter = await exportLhproj(pageA);
       // The export of the editor packs the brief too (it used to export the document and assets only).
       await goToStage(pageA, "Design");
+      // Deliver has the same export button in the same place: until Design stands, a press opens the menu of the page that goes.
+      await pageA.locator(".lh-design").waitFor();
       archiveFromDesign = new Uint8Array((await exportProject(pageA)).bytes);
       expect(projectId.length).toBeGreaterThan(0);
     } finally {

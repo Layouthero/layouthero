@@ -96,7 +96,7 @@ async function shot(page: Page, name: string): Promise<void> {
  * frame (the starter's other frames have token-bound fills). The id comes from the context the app sent.
  */
 function directionModel(input: { prompt: string }) {
-  const variant = Number(/Wariant (\d) z/.exec(input.prompt)?.[1] ?? "1");
+  const variant = Number(/Variant (\d) of/.exec(input.prompt)?.[1] ?? "1");
   const id = /"([0-9a-f-]{36})":\{"kind":"frame","name":"KPI Row"/.exec(input.prompt)?.[1] ?? "none";
   const palette = [
     { r: 30, g: 90, b: 200 },
@@ -188,7 +188,7 @@ describe("Stage 3 browser: Explore directions (stub model, real WASM previews)",
         expect(stub.peakInflight()).toBeGreaterThan(1);
         expect(stub.peakInflight()).toBeLessThanOrEqual(3);
         for (const request of posted) expect(JSON.stringify(request.body)).toContain("Przeprojektuj pierwszą ramkę");
-        expect(posted.map((r) => /Wariant (\d) z 3/.exec(JSON.stringify(r.body))?.[1]).sort()).toEqual(["1", "2", "3"]);
+        expect(posted.map((r) => /Variant (\d) of 3/.exec(JSON.stringify(r.body))?.[1]).sort()).toEqual(["1", "2", "3"]);
 
         // Real previews of the base and the three directions, each a different render.
         const images = page.getByTestId("explore-preview-image");

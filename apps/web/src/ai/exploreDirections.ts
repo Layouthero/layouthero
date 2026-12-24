@@ -27,15 +27,15 @@ export const EXPLORE_MAX_DIRECTIONS = 4;
 export const EXPLORE_DEFAULT_DIRECTIONS = 3;
 
 /**
- * Design lenses. The `prompt` goes to the model (Polish, like buildAiPrompt); the label shown to the
+ * Design lenses. The `prompt` goes to the model (English, like buildAiPrompt); the label shown to the
  * user is `explore.lens.<n>.name`. A lens only asks for a different emphasis: what comes back is the
  * model's own proposal, validated like any other.
  */
 export const EXPLORE_LENSES = [
-  { id: "conservative", prompt: "zachowawczy: popraw hierarchię i odstępy, zachowaj obecną kolorystykę i układ" },
-  { id: "bold", prompt: "wyrazisty: mocniejszy kontrast, wyraźny kolor akcentu, większe różnice rozmiarów" },
-  { id: "calm", prompt: "spokojny: mniej elementów, większe odstępy, stonowana paleta" },
-  { id: "dense", prompt: "zwarty: ciaśniejszy układ, więcej treści widocznej naraz" },
+  { id: "conservative", prompt: "conservative: improve hierarchy and spacing, keep the current colours and layout" },
+  { id: "bold", prompt: "bold: stronger contrast, a clear accent colour, larger differences in size" },
+  { id: "calm", prompt: "calm: fewer elements, larger spacing, a muted palette" },
+  { id: "dense", prompt: "dense: a tighter layout, more content visible at once" },
 ] as const;
 
 export type ExploreLensId = (typeof EXPLORE_LENSES)[number]["id"];
@@ -45,8 +45,8 @@ export function buildDirectionBrief(brief: string, lensIndex: number, count: num
   return [
     brief.trim(),
     "",
-    `Wariant ${lensIndex + 1} z ${count}, kierunek ${lens.prompt}.`,
-    "Ten wariant ma wyraźnie różnić się od pozostałych; zaproponuj własny zestaw zmian.",
+    `Variant ${lensIndex + 1} of ${count}, direction ${lens.prompt}.`,
+    "This variant must differ clearly from the others; propose your own set of changes.",
   ].join("\n");
 }
 
@@ -138,7 +138,7 @@ function directionTokens(result: AiProposalSuccess): DirectionTokens {
  */
 function branchText(index: number, summary: string): { rationale: string; tradeoffs: string } {
   const lens = EXPLORE_LENSES[index % EXPLORE_LENSES.length]!;
-  return { rationale: summary || `Zlecony kierunek: ${lens.prompt}`, tradeoffs: lens.prompt };
+  return { rationale: summary || `Requested direction: ${lens.prompt}`, tradeoffs: lens.prompt };
 }
 
 export async function generateExploreDirections(input: ExploreDirectionsInput): Promise<ExploreResult> {

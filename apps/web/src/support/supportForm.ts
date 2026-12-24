@@ -4,7 +4,7 @@ import { privateProjectWarning, type SupportCategory } from "@layouthero/provide
 import { keptCrashReports, redactTyped, sensitiveNames, type CrashReportFile } from "./crashDiagnostics";
 
 export const SUPPORT_CATEGORIES: readonly SupportCategory[] = ["crash", "file_loss", "suggestion", "security_private"];
-export const SECURITY_POLICY_URL = "https://github.com/whereapp/layouthero/security/policy";
+export const SECURITY_POLICY_URL = "https://github.com/layouthero/layouthero/security/policy";
 
 export interface SupportFile {
   format: "layouthero-support-form";

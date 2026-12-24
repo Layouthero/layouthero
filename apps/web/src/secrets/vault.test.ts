@@ -286,13 +286,16 @@ describe("replace, remove, destroy", () => {
     expect((env.readRawRecord(VAULT_DB_NAME, VAULT_SECRETS_STORE, id) as { iv: string }).iv).not.toBe(ivBefore);
     expect(await code(vault.replace("missing", "x"))).toBe("NOT_FOUND");
 
-    expect(await code(vault.destroy("tak"))).toBe("CONFIRMATION");
+    expect(await code(vault.destroy("tak", "pl"))).toBe("CONFIRMATION");
+    // Only the word of the language on the screen counts.
+    expect(await code(vault.destroy(VAULT_DELETE_CONFIRMATION.en, "pl"))).toBe("CONFIRMATION");
+    expect(await code(vault.destroy(VAULT_DELETE_CONFIRMATION.pl, "en"))).toBe("CONFIRMATION");
     expect(vault.getState()).toBe("unlocked");
 
     await vault.remove(id);
     expect(await vault.list()).toEqual([]);
     await vault.add("B", FAKE_SECRET);
-    await vault.destroy(VAULT_DELETE_CONFIRMATION);
+    await vault.destroy(VAULT_DELETE_CONFIRMATION.pl, "pl");
     expect(vault.getState()).toBe("absent");
     expect(env.readRawStoreKeys(VAULT_DB_NAME, VAULT_SECRETS_STORE)).toEqual([]);
     expect(env.readRawStoreKeys(VAULT_DB_NAME, VAULT_META_STORE)).toEqual([]);

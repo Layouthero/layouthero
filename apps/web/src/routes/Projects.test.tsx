@@ -1240,3 +1240,21 @@ describe("D36 Home .lhproj import lands in Design (UX01)", () => {
     expect(summaries.ok && summaries.value.length).toBe(0);
   });
 });
+
+it("opens no menu that would close by itself: until the list is read, Import cannot be pressed", async () => {
+  const repository = createTestRepository();
+  const list = repository.listProjects.bind(repository);
+  let read = (): void => undefined;
+  const asked = new Promise<void>((done) => (read = done));
+  repository.listProjects = async () => {
+    await asked;
+    return list();
+  };
+  renderApp(repository);
+  expect(await screen.findByTestId("projects-loading")).toBeVisible();
+  // It keeps its place in the header, unseen.
+  expect(screen.getByTestId("projects-import")).not.toBeVisible();
+  await act(async () => read());
+  await waitFor(() => expect(screen.getByTestId("projects-import")).toBeVisible());
+  expect(screen.getByTestId("projects-import").closest(".lh-projects-empty")).not.toBeNull();
+});

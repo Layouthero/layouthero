@@ -94,7 +94,7 @@ function fakeRenderer(): { loader: () => Promise<RustRenderer>; drawn: string[] 
   return { loader: async () => renderer, drawn };
 }
 
-const variantOf = (prompt: string): number => Number(/Wariant (\d) z/.exec(prompt)?.[1] ?? "0");
+const variantOf = (prompt: string): number => Number(/Variant (\d) of/.exec(prompt)?.[1] ?? "0");
 const paintOps = (frameId: string, shade: number) => [
   { kind: "SetStyle", id: { value: frameId }, paint: { kind: "solid", r: shade, g: 60, b: 90, a: 255 } },
 ];

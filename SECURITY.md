@@ -8,7 +8,7 @@ LayoutHero is pre-alpha. Fixes go to the `main` branch and to the hosted editor;
 
 Do not open a public issue containing exploit details, credentials or private project data.
 
-Use GitHub's [private vulnerability reporting page](https://github.com/whereapp/layouthero/security/advisories/new) if enabled. If unavailable, contact the repository maintainer via a private contact method listed on the maintainer's GitHub profile. If no private channel is available, a public issue may request a secure contact method without disclosing vulnerability details.
+Use GitHub's [private vulnerability reporting page](https://github.com/layouthero/layouthero/security/advisories/new) if enabled. If unavailable, contact the repository maintainer via a private contact method listed on the maintainer's GitHub profile. If no private channel is available, a public issue may request a secure contact method without disclosing vulnerability details.
 
 Include the affected revision, impact, minimal reproduction, relevant environment and suggested mitigation if known. Redact secrets and personal information. Coordinate disclosure with maintainers; no fixed response or remediation SLA is promised at this stage.
 

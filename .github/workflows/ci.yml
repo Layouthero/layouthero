@@ -42,7 +42,8 @@ jobs:
           cargo build --locked --release -p lh-adapter --target wasm32-unknown-unknown
       - run: cargo build --locked --release --workspace
       - run: pnpm exec playwright install --with-deps chromium
-      - run: pnpm test
+      # The tests of the web app go on computers of their own, see web-tests.
+      - run: pnpm -r --filter '!web' run test
       # Normal test runs must not rewrite committed evidence (see docs/testing-evidence.md).
       - run: node scripts/check-clean-tree.mjs
       - run: pnpm run build
@@ -81,6 +82,48 @@ jobs:
       - run: node scripts/se12/scan-release.mjs
       - run: node scripts/se13/verify-supply-chain.mjs
       - run: node scripts/check-clean-tree.mjs
+
+  # The browser tests of the app take most of the time: four computers share them.
+  web-tests-part:
+    name: Web app tests, part ${{ matrix.part }}
+    runs-on: ubuntu-24.04 # Same reason as above.
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: rustup show
+      - run: rustup target add wasm32-unknown-unknown
+      # PF25 (D70): test-only slowed wasm, then the production wasm again, so tests see both.
+      - run: |
+          mkdir -p target/pf25-slowdown
+          cargo build --locked --release -p lh-adapter --target wasm32-unknown-unknown --features perf-slowdown
+          cp target/wasm32-unknown-unknown/release/lh_adapter.wasm target/pf25-slowdown/lh_adapter_slow.wasm
+          cargo build --locked --release -p lh-adapter --target wasm32-unknown-unknown
+      - run: cargo build --locked --release --workspace
+      - run: pnpm exec playwright install --with-deps chromium
+      # The limit of 50 ms for one task says something about the app only when no other browser is at work.
+      - name: Time limits, with nothing beside them
+        if: matrix.part == 1
+        run: pnpm --filter web exec vitest run src/canvas/imageDecode.browser.test.ts
+      - run: pnpm --filter web exec vitest run --shard=${{ matrix.part }}/4 --exclude '**/imageDecode.browser.test.ts'
+      # Normal test runs must not rewrite committed evidence (see docs/testing-evidence.md).
+      - run: node scripts/check-clean-tree.mjs
+
+  web-tests:
+    name: Web app tests
+    runs-on: ubuntu-latest
+    needs: web-tests-part
+    if: always()
+    steps:
+      - run: test "${{ needs.web-tests-part.result }}" = success
 
   fmt:
     name: rustfmt check

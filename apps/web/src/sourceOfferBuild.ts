@@ -1,7 +1,7 @@
 // SE02 / D32 — build-time value for VITE_SOURCE_OFFER_URL (used by vite.config.ts).
 // Precedence: an explicit https:// value from the environment wins; otherwise a link to the
 // exact commit of a clean tree; otherwise nothing (SourceLink then falls back to the repository).
-export const SOURCE_REPOSITORY_URL = "https://github.com/whereapp/layouthero";
+export const SOURCE_REPOSITORY_URL = "https://github.com/layouthero/layouthero";
 
 export interface SourceOfferBuildInput {
   /** process.env.VITE_SOURCE_OFFER_URL */

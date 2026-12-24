@@ -98,7 +98,7 @@ describe("project decisions", () => {
     await run(["frame-1"]);
     expect(lastPrompt()).not.toContain("Tylko druga ramka");
     await run(["frame-2"]);
-    expect(lastPrompt()).toContain("Tylko druga ramka (tylko warstwy: frame-2)");
+    expect(lastPrompt()).toContain("Tylko druga ramka (only layers: frame-2)");
     await run([], doc("other"));
     expect(lastPrompt()).not.toContain("Tylko druga ramka");
   });

@@ -157,7 +157,7 @@ describe("what the journal holds", () => {
     expect(screen.queryByTestId("ai-unfinished")).toBeNull();
     const stored = window.localStorage.getItem(AI_MEMORY_KEY)!;
     expect(stored).toContain("Zielona ramka");
-    for (const leak of ["frame-secret", "Odpowiedz wyłącznie", "name-frame-1"]) expect(stored, leak).not.toContain(leak);
+    for (const leak of ["frame-secret", "Answer only with a list", "name-frame-1"]) expect(stored, leak).not.toContain(leak);
     act(() => deleteAiRun(readAiMemory().runs[0]!.journal.run_id));
     await screen.findByTestId("ai-dock-error");
     expect(window.localStorage.getItem(AI_MEMORY_KEY)).toBeNull();

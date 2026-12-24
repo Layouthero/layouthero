@@ -152,7 +152,7 @@ export function validateAiProfileDraft(
     url = null;
   }
   if (!url || (url.protocol !== "http:" && url.protocol !== "https:") || url.username || url.password) {
-    return { ok: false, error: { code: "ENDPOINT_INVALID", message: "Adres endpointu jest nieprawidłowy (http/https, bez danych logowania)." } };
+    return { ok: false, error: { code: "ENDPOINT_INVALID", message: "The endpoint address is invalid (http/https, without sign-in data)." } };
   }
   if (!LOOPBACK.has(url.hostname.toLowerCase())) {
     return { ok: false, error: { code: "ENDPOINT_NOT_LOOPBACK", message: `LOCAL_ENDPOINT_NOT_LOOPBACK: Local endpoint host "${url.hostname}" is not a loopback address.` } };
@@ -167,7 +167,7 @@ export function validateAiProfileDraft(
       error: { code: "ENDPOINT_NOT_ALLOWED", message: `${verdict.code ?? "LOCAL_ENDPOINT_NOT_ALLOWED"}: ${verdict.message ?? ""}` },
     };
   }
-  if (!model) return { ok: false, error: { code: "MODEL_REQUIRED", message: "Podaj nazwę modelu lokalnego." } };
+  if (!model) return { ok: false, error: { code: "MODEL_REQUIRED", message: "Enter the name of the local model." } };
   return { ok: true, profile: candidate };
 }
 

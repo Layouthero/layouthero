@@ -11,6 +11,7 @@
 //  - Errors never carry a passphrase, a secret value or key material.
 //
 // Nothing here touches the project / .lhproj format.
+import type { LocaleId } from "../i18n/format.ts";
 
 export const VAULT_DB_NAME = "layouthero-secret-vault";
 export const VAULT_DB_VERSION = 1;
@@ -36,8 +37,8 @@ export const VAULT_MIN_PASSPHRASE_LENGTH = 12;
 export const VAULT_MAX_SECRETS = 100;
 export const VAULT_MAX_LABEL_LENGTH = 80;
 export const VAULT_MAX_VALUE_LENGTH = 4096;
-/** The user must type this to delete the vault. */
-export const VAULT_DELETE_CONFIRMATION = "USUŃ";
+/** The word the user must type to delete the vault, in the language the vault screen is shown in. */
+export const VAULT_DELETE_CONFIRMATION: Record<LocaleId, string> = { en: "DELETE", pl: "USUŃ" };
 
 const VERIFIER_PLAINTEXT = "layouthero-vault-verifier-v1";
 
@@ -558,9 +559,9 @@ export class SecretVault {
     this.unlockWith(newKey);
   }
 
-  /** Delete every secret and the vault itself, after the typed confirmation. */
-  async destroy(confirmation: string): Promise<void> {
-    if (confirmation.trim() !== VAULT_DELETE_CONFIRMATION) throw new VaultError("CONFIRMATION");
+  /** Delete every secret and the vault itself. `locale` is the language whose word the screen asked for. */
+  async destroy(confirmation: string, locale: LocaleId): Promise<void> {
+    if (confirmation.trim() !== VAULT_DELETE_CONFIRMATION[locale]) throw new VaultError("CONFIRMATION");
     await withDb(async (db) => {
       const tx = db.transaction([VAULT_META_STORE, VAULT_SECRETS_STORE], "readwrite");
       const done = txDone(tx);

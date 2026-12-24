@@ -98,7 +98,7 @@ describe("secret isolation", () => {
       () => vault.reveal("missing"),
       () => vault.add("", SECRETS[1]!),
       () => vault.changePassphrase(`${SECRETS[1]}`, "x", "x"),
-      () => vault.destroy(SECRETS[1]!),
+      () => vault.destroy(SECRETS[1]!, "en"),
     ]) {
       try {
         await attempt();

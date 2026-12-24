@@ -2115,12 +2115,31 @@ function useKeptScroll(tab: InspectorTab, selection: readonly string[]): React.R
   React.useLayoutEffect(() => {
     const scroller = ref.current?.closest<HTMLElement>(".lh-design-panel-scroll, .lh-drawer-content");
     if (!scroller || empty) return;
-    scroller.scrollTop = kept.current[tab] ?? 0;
+    const place = kept.current[tab] ?? 0;
+    scroller.scrollTop = place;
+    // A part of the panel can come a moment later. Until then it is too short for the place: the place waits for it,
+    // unless the user does something in the panel first.
+    let waiting = scroller.scrollTop < place - 1;
     const remember = () => {
-      kept.current[tab] = scroller.scrollTop;
+      if (!waiting) kept.current[tab] = scroller.scrollTop;
     };
+    const taken = () => {
+      waiting = false;
+    };
+    const grown = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => {
+      if (!waiting) return;
+      scroller.scrollTop = place;
+      waiting = scroller.scrollTop < place - 1;
+    });
+    grown?.observe(ref.current!);
     scroller.addEventListener("scroll", remember, { passive: true });
-    return () => scroller.removeEventListener("scroll", remember);
+    const acts = ["wheel", "pointerdown", "keydown"] as const;
+    for (const act of acts) scroller.addEventListener(act, taken, { passive: true, capture: true });
+    return () => {
+      grown?.disconnect();
+      scroller.removeEventListener("scroll", remember);
+      for (const act of acts) scroller.removeEventListener(act, taken, { capture: true });
+    };
   }, [tab, empty]);
   return ref;
 }

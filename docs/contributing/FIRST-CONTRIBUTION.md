@@ -7,7 +7,7 @@ You need no account with a paid service, no AI provider key and no network acces
 ## 1. Get a local copy that works
 
 ```sh
-git clone https://github.com/whereapp/layouthero.git
+git clone https://github.com/layouthero/layouthero.git
 cd layouthero
 pnpm install --frozen-lockfile        # Node.js 22, pnpm 9.15.0
 ```

@@ -3800,6 +3800,8 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
         }}
         onBlur={(event) => {
           delete event.currentTarget.dataset.byTab;
+          // A press on the canvas takes the focus back from the name of a frame: the gesture of that press goes on.
+          if (event.relatedTarget === event.currentTarget && (event.target as Element).matches("[data-frame-name]")) return;
           spaceRef.current = false;
           setSpaceDown(false);
           setAltHeld(false);
