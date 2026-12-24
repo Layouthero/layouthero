@@ -2,8 +2,6 @@
 // Framework-independent: no DOM, React, SDK, or network imports.
 
 import {
-  PROTOTYPE_OVERLAY_FEATURE,
-  PROTOTYPE_STATE_FEATURE,
   checkLinkAction,
   checkTriggerAndDelay,
   linkActionFields,
@@ -13,8 +11,7 @@ import {
 import { normalizedPlacement, placementError, type Placement } from "./placement";
 import { distributionError, distributionField, type Distribution } from "./distribution";
 import { gridSpanError, normalizedGridSpan, type GridSpan } from "./gridSpan";
-import { TEXT_PARAGRAPH_FEATURE, type TextAlign } from "./textParagraph";
-import { TEXT_WEIGHT_FEATURE } from "./textWeight";
+import type { TextAlign } from "./textParagraph";
 import {
   applyWidthOverride,
   breakpointsError,
@@ -48,6 +45,7 @@ import {
 import {
   computeRequiredFeatures,
   createNewerFormatNotice,
+  declaredInDocument,
   inspectRawDocumentForNewerFormat,
   listUnsupportedFeatures,
   normalizeLegacyV0DocumentRaw,
@@ -187,6 +185,8 @@ export interface TextBody {
   align?: TextAlign | null;
   /** Own line height in px; absent: the font's own. Read it with `textLineHeightOf`. */
   line_height?: number | null;
+  /** Own letter spacing in px; absent: none. Read it with `textLetterSpacingOf`. */
+  letter_spacing?: number | null;
   [extra: string]: unknown;
 }
 
@@ -247,6 +247,8 @@ export interface Node {
   grid_span?: GridSpan | null;
   /** Layout values per breakpoint range (`layout.width-overrides.1`). Omitted when unused. */
   width_overrides?: WidthOverride[] | null;
+  /** Opacity of the layer and what is in it, 0 to 1 (`paint.opacity.1`). Omitted: 1. */
+  opacity?: number | null;
 }
 
 export interface TokenKindColor {
@@ -754,28 +756,28 @@ export function computeColumnGridMetrics(
     return {
       ok: false,
       columnWidth: 0,
-      error: "Szerokość ramki musi być dodatnia, aby obliczyć siatkę kolumnową.",
+      error: "The frame width must be positive to compute a column grid.",
     };
   }
   if (!Number.isInteger(grid.count) || grid.count < 1 || grid.count > MAX_LAYOUT_GRID_COLUMNS) {
     return {
       ok: false,
       columnWidth: 0,
-      error: `Liczba kolumn musi być liczbą całkowitą z zakresu 1..${MAX_LAYOUT_GRID_COLUMNS}.`,
+      error: `The number of columns must be a whole number from 1 to ${MAX_LAYOUT_GRID_COLUMNS}.`,
     };
   }
   if (!Number.isFinite(grid.margin) || grid.margin < 0 || grid.margin > MAX_COORDINATE) {
     return {
       ok: false,
       columnWidth: 0,
-      error: "Margines siatki musi być liczbą nieujemną.",
+      error: "The grid margin must not be negative.",
     };
   }
   if (!Number.isFinite(grid.gutter) || grid.gutter < 0 || grid.gutter > MAX_COORDINATE) {
     return {
       ok: false,
       columnWidth: 0,
-      error: "Odstęp (gutter) siatki musi być liczbą nieujemną.",
+      error: "The grid gutter must not be negative.",
     };
   }
   const innerWidth = frameWidth - 2 * grid.margin;
@@ -785,7 +787,7 @@ export function computeColumnGridMetrics(
     return {
       ok: false,
       columnWidth,
-      error: `Szerokość kolumny wynosi ${Math.round(columnWidth * 100) / 100} px (zbyt mała szerokość ramki lub zbyt duże marginesy/odstępy).`,
+      error: `The column width is ${Math.round(columnWidth * 100) / 100} px (the frame is too narrow or the margins and gutters are too large).`,
     };
   }
   return { ok: true, columnWidth, innerWidth };
@@ -2092,6 +2094,7 @@ export function nodeToRustWire(node: DeepReadonly<Node>): Record<string, unknown
       set: o.set.layout ? { ...o.set, layout: layoutToRustWire(o.set.layout) } : o.set,
     }));
   }
+  if (node.opacity != null) wire.opacity = node.opacity;
   return wire;
 }
 
@@ -2172,17 +2175,10 @@ function documentToRustWire(document: DocumentSnapshot): Record<string, unknown>
       max_width: range.max_width,
     }));
   }
-  // Layout features, `prototype.2`, `prototype.3`, `text.paragraph.1` and `text.weight.1` travel inside document.json so that every load path (storage
-  // records, history, recovery) refuses them in a build that cannot keep the fields. Documents
-  // without those fields keep their previous bytes.
-  const gatedFeatures = computeRequiredFeatures(document).filter(
-    (feature) =>
-      feature.startsWith("layout.") ||
-      feature === PROTOTYPE_OVERLAY_FEATURE ||
-      feature === PROTOTYPE_STATE_FEATURE ||
-      feature === TEXT_PARAGRAPH_FEATURE ||
-      feature === TEXT_WEIGHT_FEATURE,
-  );
+  // Required features travel inside the document so that every load path (storage records, history,
+  // recovery, sync) refuses it in a build that cannot keep the fields. Documents without such fields
+  // keep their previous bytes.
+  const gatedFeatures = declaredInDocument(computeRequiredFeatures(document));
   if (gatedFeatures.length > 0) manifestWire.required_features = gatedFeatures;
   const wire: Record<string, unknown> = {
     manifest: manifestWire,
@@ -2640,6 +2636,8 @@ function readRustNode(raw: unknown, context: string): ValidationResult<Node> {
     ...(placement !== undefined ? { placement } : {}),
     ...(gridSpan !== undefined ? { grid_span: gridSpan } : {}),
     ...(widthOverrides.value !== undefined ? { width_overrides: widthOverrides.value } : {}),
+    // Kept as written: a value that is not valid has no effect (see opacity.ts).
+    ...(raw.opacity !== undefined && raw.opacity !== null ? { opacity: raw.opacity as number } : {}),
   });
 }
 
@@ -3904,6 +3902,7 @@ export * from "./placement";
 export * from "./distribution";
 export * from "./gridSpan";
 export * from "./textParagraph";
+export * from "./opacity";
 export * from "./textWeight";
 export * from "./widthOverrides";
 export * from "./bidiCaret";
@@ -3986,10 +3985,13 @@ export {
   SUPPORTED_FORMAT_FEATURES,
   computeRequiredFeatures,
   createNewerFormatNotice,
+  declaredInDocument,
   inspectRawDocumentForNewerFormat,
   listUnsupportedFeatures,
   readRequiredFeatures,
+  withRequiredFeatures,
 } from "./migrations";
+export { PLANNED_FORMAT_FEATURES, type PlannedFeature } from "./plannedFeatures";
 
 export { sha256Hex, sha256HexSync } from "./hash";
 export { fileNamePart } from "./fileName";

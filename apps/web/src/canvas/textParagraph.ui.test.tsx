@@ -1,6 +1,6 @@
 // text.paragraph.1 in the inspector: alignment and own line height of one layer, several layers and an instance.
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { PINNED_FONT_ID, parseId, resolveInstance, type Document, type Node, type TextBody, type Token } from "@layouthero/core";
 import { ComponentInstanceInspector } from "./ComponentInstanceInspector.tsx";
@@ -39,6 +39,56 @@ const align = () => screen.getAllByRole<HTMLInputElement>("radio").find((radio) 
 const choose = (user: ReturnType<typeof userEvent.setup>, name: string) => user.click(screen.getByRole("radio", { name }));
 const height = () => screen.getByLabelText("Wysokość wiersza");
 const reset = () => screen.queryByRole("button", { name: "Użyj wysokości wiersza z fontu" });
+
+const spacing = () => screen.getByLabelText("Odstęp między literami");
+
+describe("letter spacing of text layers", () => {
+  it("is set with the keyboard, may be negative, and 0 takes the key away", async () => {
+    const user = userEvent.setup();
+    const { api, text, revision } = mount(page(layer("a")), ["a"]);
+    const before = text("a");
+    expect(spacing()).toHaveValue("0");
+    spacing().focus();
+    await user.keyboard("{Control>}a{/Control}-1,5{Enter}");
+    expect(text("a")).toEqual({ ...before, letter_spacing: -1.5 });
+    await user.keyboard("{ArrowUp}");
+    expect(text("a").letter_spacing).toBe(-0.5);
+    await user.keyboard("{Control>}a{/Control}0{Enter}");
+    expect(text("a")).toEqual(before);
+    expect(revision()).toBe(4);
+    for (let i = 0; i < 3; i += 1) expect(api.store.undo().ok).toBe(true);
+    expect(text("a")).toEqual(before);
+  });
+
+  it("shows mixed layers as mixed and steps each from its own value", () => {
+    const { text, revision } = mount(page(layer("a", { letter_spacing: 2 }), layer("b")), ["a", "b"]);
+    expect(spacing()).toHaveValue("");
+    fireEvent.keyDown(spacing(), { key: "ArrowUp" });
+    fireEvent.keyUp(spacing(), { key: "ArrowUp" });
+    expect([text("a").letter_spacing, text("b").letter_spacing]).toEqual([3, 1]);
+    expect(revision()).toBe(2);
+  });
+
+  it("is set by a text style that states one, and stays the layer's own with a style that states none", () => {
+    const style = (value: Record<string, unknown>) =>
+      ({
+        id: parseId("body"), name: "Body", kind: { kind: "typography" }, alias: null,
+        value: { font_family: "Inter", font_size: 18, line_height: 30, font_weight: 400, ...value },
+      }) as unknown as Token;
+    const styled = page(layer("a", { letter_spacing: 3 }, { token_bindings: { typography: parseId("body") } }));
+    mount({ ...styled, tokens: [style({ letter_spacing: -1 })] }, ["a"]);
+    expect(spacing()).toHaveValue("-1");
+    expect(spacing()).toHaveAttribute("readonly");
+    cleanup();
+    const { text } = mount({ ...styled, tokens: [style({})] }, ["a"]);
+    expect(spacing()).toHaveValue("3");
+    expect(spacing()).not.toHaveAttribute("readonly");
+    fireEvent.keyDown(spacing(), { key: "ArrowUp" });
+    fireEvent.keyUp(spacing(), { key: "ArrowUp" });
+    expect(text("a").letter_spacing).toBe(4);
+    expect(drawnText({ ...styled, tokens: [style({})] }, styled.manifest.pages[0]!.nodes[0]!).letterSpacing).toBe(3);
+  });
+});
 
 describe("alignment and line height of one text layer", () => {
   it("sets, clears and undoes both, one step each, from the keyboard", async () => {
@@ -173,9 +223,9 @@ describe("components", () => {
     );
     await user.selectOptions(screen.getByTestId("library-section"), "components");
     if (!screen.queryByTestId("component-detail-panel")) await user.click(screen.getAllByText(/^Card/)[0]!);
-    await user.click(screen.getByRole("button", { name: "Pozwól instancjom ustawiać wyrównanie i wysokość wiersza" }));
+    await user.click(screen.getByRole("button", { name: "Pozwól instancjom ustawiać wyrównanie, wysokość wiersza i odstęp między literami" }));
     expect(api.store.getDocument().components[0]!.overrides_whitelist).toEqual([
-      "card-text.text.characters", "card-text.text.align", "card-text.text.line_height",
+      "card-text.text.characters", "card-text.text.align", "card-text.text.line_height", "card-text.text.letter_spacing",
     ]);
     expect(screen.queryByRole("button", { name: /Pozwól instancjom/ })).toBeNull();
     library.unmount();
@@ -193,6 +243,8 @@ describe("components", () => {
     await user.selectOptions(screen.getByLabelText(/wyrównanie/), "right");
     await user.type(screen.getByRole("spinbutton", { name: /wysokość wiersza/ }), "22{Enter}");
     expect(drawn()).toMatchObject({ align: "right", line_height: 22, characters: "Hi" });
+    await user.type(screen.getByRole("spinbutton", { name: /odstęp między literami/ }), "-2{Enter}");
+    expect(drawn()).toMatchObject({ letter_spacing: -2 });
     await user.selectOptions(screen.getByLabelText(/wyrównanie/), "");
     expect(drawn().align).toBeUndefined();
     expect(api.store.undo().ok).toBe(true);

@@ -4,6 +4,7 @@ import { createPortal } from "react-dom";
 import { Circle, Columns3, Command, Ellipsis, Eye, Frame, Hand, Layers, LibraryBig, Monitor, MonitorSmartphone, MousePointer2, PanelLeftOpen, PanelRightOpen, PenTool, SlidersHorizontal, Slash, Smartphone, Sparkles, Square, Type } from "lucide-react";
 import { translateNow, useI18n } from "../i18n/index.ts";
 import { commandErrorText } from "../i18n/commandErrors.ts";
+import { storageErrorMessage } from "../i18n/storageErrors.ts";
 import {
   effectiveArtworkTheme,
   type ApplyResult,
@@ -474,7 +475,7 @@ export const Design: React.FC<DesignProps> = ({
       const unpacked = await unpackArchiveBytes(rawData);
       if (!unpacked.ok || !unpacked.archive) {
         if (unpacked.newerFormat) {
-          editor?.notify?.(translateNow("projectDesign.import.failed", { message: translateNow("projects.err.plikUtworzonyWNowszejWersji") }), "error");
+          editor?.notify?.(translateNow("projectDesign.import.failed", { message: storageErrorMessage({ code: "UNSUPPORTED_NEWER_FORMAT", details: unpacked }) }), "error");
         } else {
           editor?.notify?.(translateNow("projectDesign.import.failed", { message: translateNow("design.import.archiveInvalid") }), "error");
         }
@@ -598,7 +599,7 @@ export const Design: React.FC<DesignProps> = ({
       pagesHost.querySelector<HTMLElement>('[aria-current="page"]')?.focus();
     }
   }, [pagesHost, pagesAsideSlot, pagesDrawerSlot, pagesFocusRequest]);
-  // Forma "Pusta strona" card: a non-modal callout (never role=dialog, so the canvas stays drawable
+  // Forma "Empty page" card: a non-modal callout (never role=dialog, so the canvas stays drawable
   // and drawers keep being the only dialogs). Dismissal is view state, per page, not persisted.
   const [emptyDismissedFor, setEmptyDismissedFor] = React.useState<string | null>(null);
   const [emptyPreset, setEmptyPreset] = React.useState<FramePreset>("frame");
@@ -901,7 +902,7 @@ export const Design: React.FC<DesignProps> = ({
     return { hidden: nodes.length > 0 && !nodes.some((node) => node.visible), locked: nodes.length > 0 && nodes.every((node) => node.locked) };
   }, [document, pageId, selection]);
 
-  /** Layer-tree context menu "Zaznacz na płótnie": frame the selection and hand focus to the canvas. */
+  /** Layer-tree context menu "Select on canvas": frame the selection and hand focus to the canvas. */
   const selectOnCanvas = React.useCallback(() => {
     window.requestAnimationFrame(() => {
       canvasActions.current?.fitSelection();

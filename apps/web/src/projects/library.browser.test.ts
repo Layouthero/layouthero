@@ -3,7 +3,7 @@
  *
  * UX03 project library, production build in real headless Chromium with real IndexedDB (loopback only):
  * create two projects, star one, create a folder and drag the other into it (real HTML5 drag),
- * reload and find everything persisted, search by name with the query in the URL, check "Ostatnie"
+ * reload and find everything persisted, search by name with the query in the URL, check "Recent"
  * follows opening a project, and confirm that a .lhproj export and a recovery export carry no
  * folder, star or last-opened data. Screenshots only with UX03_WRITE=1.
  *
@@ -188,7 +188,7 @@ describe("UX03 project library (browser)", () => {
       expect(await page.getByTestId("projects-search").inputValue()).toBe("alf");
       expect(await visibleTitles(page)).toEqual(["Alfa"]);
 
-      // "Ostatnie" follows opening: Alfa was opened last, so it leads.
+      // "Recent" follows opening: Alfa was opened last, so it leads.
       // Opening is recorded once the project is loaded, so wait for the stage to render before leaving.
       const betaBefore = await lastOpenedAt(page, betaId);
       await page.goto(`${base}/p/${encodeURIComponent(betaId)}/plan`);

@@ -1,3 +1,4 @@
+import { missingFeatures } from "../storage/serialization.ts";
 import { translateNow } from "./index.ts";
 import type { MessageKey } from "./index.ts";
 
@@ -23,6 +24,9 @@ const STORAGE_ERROR_KEYS: Record<string, MessageKey> = {
   UNSUPPORTED_NEWER_FORMAT: "projects.err.plikUtworzonyWNowszejWersji",
 };
 
-export function storageErrorMessage(error: { code: string }): string {
-  return translateNow(STORAGE_ERROR_KEYS[error.code] ?? "projects.err.wystapilBladMagazynuLokalnego");
+export function storageErrorMessage(error: { code: string; details?: unknown }): string {
+  const message = translateNow(STORAGE_ERROR_KEYS[error.code] ?? "projects.err.wystapilBladMagazynuLokalnego");
+  const features = error.code === "UNSUPPORTED_NEWER_FORMAT" ? missingFeatures(error.details) : [];
+  if (features.length === 0) return message;
+  return `${message} ${translateNow("projects.err.missingFeatures", { features: features.join(", ") })}`;
 }

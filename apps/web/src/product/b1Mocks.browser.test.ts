@@ -120,7 +120,7 @@ describe("B1-MOCKS browser: honest Plan, Explore and community cards", () => {
         const projectId = /\/p\/([^/]+)\//.exec(page.url())![1]!;
 
         await page.goto(`${base}/p/${projectId}/plan`);
-        await page.getByTestId("plan-mode-edit").click(); // Plan opens on Podgląd
+        await page.getByTestId("plan-mode-edit").click(); // Plan opens on Read
         await page.getByTestId("brief-empty").waitFor();
         expect(await page.getByTestId("brief-starter-notice").count()).toBe(0);
         expect(await page.locator("body").innerText()).not.toContain("apps/web/src/routes");

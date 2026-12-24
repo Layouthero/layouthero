@@ -66,7 +66,7 @@ describe("the AI and the brief", () => {
   });
 
   it("a result against the brief is not applied without a choice; the variant keeps the rest", async () => {
-    const onCommand = mount("Uprość ekran");
+    const onCommand = mount("Simplify the screen");
     const conflict = await screen.findByTestId("ai-brief-result");
     expect([...conflict.querySelectorAll("li")].map((row) => [row.dataset.requirement, row.dataset.kind])).toEqual([["req-buy", "CONTENT_LOST"], ["req-buy", "CTA_LOST"]]);
     expect(button("Zastosuj zmianę").disabled).toBe(true);
@@ -80,7 +80,7 @@ describe("the AI and the brief", () => {
   });
 
   it("the person can apply it knowingly", async () => {
-    const onCommand = mount("Uprość ekran");
+    const onCommand = mount("Simplify the screen");
     fireEvent.click(await screen.findByRole("checkbox", { name: /Wiem, że to sprzeczne z briefem/ }));
     fireEvent.click(button("Zastosuj zmianę"));
     expect(onCommand).toHaveBeenCalledOnce();
@@ -96,7 +96,7 @@ describe("the AI and the brief", () => {
     const input = { profile: stub.profile, document: doc(), selectionIds: [], count: 2, loadBrief: loader(brief) };
     expect(await generateExploreDirections({ ...input, brief: "Usuń przycisk Kup teraz" })).toMatchObject({ ok: false, failure: { kind: "brief_conflict", briefConflict: { requirement: { id: "req-buy" } } } });
     expect(stub.requests).toHaveLength(0);
-    const run = await generateExploreDirections({ ...input, brief: "Uprość ekran" });
+    const run = await generateExploreDirections({ ...input, brief: "Simplify the screen" });
     if (!run.ok) throw new Error(run.failure.message);
     const [first, second] = run.directions;
     const narrowed = await narrowExploreDirection(run, first!, first!.branch.operations.slice(1));

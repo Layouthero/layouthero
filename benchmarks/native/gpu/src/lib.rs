@@ -122,6 +122,7 @@ fn cpu_benchmark(width: f32, height: f32, samples: usize) -> f64 {
         placement: None,
         grid_span: None,
         width_overrides: Vec::new(),
+        opacity: None,
     };
     let mut doc = lh_core::Document {
         manifest: lh_core::Manifest {
@@ -190,6 +191,7 @@ fn cpu_benchmark(width: f32, height: f32, samples: usize) -> f64 {
                 placement: None,
                 grid_span: None,
                 width_overrides: Vec::new(),
+                opacity: None,
             });
         }
         let frame_node = Node {
@@ -238,6 +240,7 @@ fn cpu_benchmark(width: f32, height: f32, samples: usize) -> f64 {
             placement: None,
             grid_span: None,
             width_overrides: Vec::new(),
+            opacity: None,
         };
         leaves
             .iter()

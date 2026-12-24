@@ -1461,7 +1461,7 @@ export const Projects: React.FC<{
 const noop = () => undefined;
 const noopAsync = async () => null;
 
-/** "Nowy projekt" keeps the list layout, so leaving the wizard returns to the same view. */
+/** "New project" keeps the list layout, so leaving the wizard returns to the same view. */
 function newProjectHref(layout: ProjectLayout): string {
   const value = serializeLayout(layout);
   return value === null ? "/projects/new" : `/projects/new?layout=${encodeURIComponent(value)}`;

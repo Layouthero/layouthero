@@ -9,8 +9,8 @@ use crate::tokens::{
 };
 use crate::{
     Alignment, Component, Document, Geometry, Id, Layout, MAX_COORDINATE, MAX_GRID_COLUMNS, Node,
-    NodeKind, Padding, Paint, TextBody, Token, ValidationError, parse_text_align,
-    parse_text_line_height,
+    NodeKind, Padding, Paint, TextBody, Token, ValidationError, parse_opacity, parse_text_align,
+    parse_text_letter_spacing, parse_text_line_height,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -163,12 +163,14 @@ const ROOT_PROPERTY_NAMES: &[&str] = &[
     "geometry",
     "typography",
     "radius",
+    "opacity",
     "text",
     "text.characters",
     "text.font_size",
     "text.font_id",
     "text.align",
     "text.line_height",
+    "text.letter_spacing",
     "token_bindings.fill",
     "token_bindings.typography",
     "token_bindings.gap",
@@ -463,6 +465,9 @@ fn parse_text_body_override(value: &Value) -> std::result::Result<TextBody, Stri
         line_height: obj
             .get("line_height")
             .and_then(|height| parse_text_line_height(height).ok().flatten()),
+        letter_spacing: obj
+            .get("letter_spacing")
+            .and_then(|spacing| parse_text_letter_spacing(spacing).ok().flatten()),
         extra: BTreeMap::new(),
     })
 }
@@ -543,6 +548,7 @@ pub fn validate_property_value(
         "geometry" => parse_geometry_value(value).map(|_| ()),
         "typography" => parse_typography_value(value).map(|_| ()),
         "radius" => parse_non_negative_scalar(value, "radius").map(|_| ()),
+        "opacity" => parse_opacity(value).map(|_| ()),
         "text" => parse_text_body_override(value).map(|_| ()),
         "text.characters" => {
             if value.is_string() {
@@ -566,6 +572,7 @@ pub fn validate_property_value(
         },
         "text.align" => parse_text_align(value).map(|_| ()),
         "text.line_height" => parse_text_line_height(value).map(|_| ()),
+        "text.letter_spacing" => parse_text_letter_spacing(value).map(|_| ()),
         p if p.starts_with("token_bindings.") => {
             parse_token_binding_override(p, value, tokens, check_tokens).map(|_| ())
         }
@@ -616,6 +623,10 @@ pub fn apply_property_to_node(
                 .insert("typography".to_string(), value.clone());
             Ok(())
         }
+        "opacity" => {
+            node.opacity = parse_opacity(value)?.map(|_| value.clone());
+            Ok(())
+        }
         "radius" => {
             let _ = parse_non_negative_scalar(value, "radius")?;
             node.overrides.insert("radius".to_string(), value.clone());
@@ -638,6 +649,12 @@ pub fn apply_property_to_node(
                 {
                     body.line_height = inherited.line_height;
                 }
+                if value
+                    .get("letter_spacing")
+                    .is_none_or(|spacing| parse_text_letter_spacing(spacing).is_err())
+                {
+                    body.letter_spacing = inherited.letter_spacing;
+                }
             }
             node.text = Some(body);
             Ok(())
@@ -654,6 +671,13 @@ pub fn apply_property_to_node(
             let body = node.text.get_or_insert_default();
             body.line_height = height;
             body.extra.remove("line_height");
+            Ok(())
+        }
+        "text.letter_spacing" => {
+            let spacing = parse_text_letter_spacing(value)?;
+            let body = node.text.get_or_insert_default();
+            body.letter_spacing = spacing;
+            body.extra.remove("letter_spacing");
             Ok(())
         }
         "text.characters" => {
@@ -2400,6 +2424,10 @@ pub fn build_detached_subtree(
             if crate::is_line_height(typo.line_height) {
                 text.line_height = Some(typo.line_height);
             }
+            // A style that states no letter spacing leaves the layer's own.
+            if let Some(spacing) = typo.letter_spacing {
+                text.letter_spacing = Some(spacing);
+            }
             text.font_id = if crate::is_inter(&typo.font_family) {
                 crate::inter_face(typo.font_weight).to_string()
             } else {
@@ -2425,6 +2453,8 @@ pub fn build_detached_subtree(
             concrete.visible = instance_node.visible;
             concrete.locked = instance_node.locked;
             concrete.geometry = instance_node.geometry;
+            // The instance fades its component: the layer that stays carries both.
+            concrete.opacity = crate::combined_opacity(instance_node, &concrete);
             detached_root = Some(concrete);
         } else {
             let new_id = id_map
@@ -2489,6 +2519,7 @@ mod tests {
             placement: None,
             grid_span: None,
             width_overrides: Vec::new(),
+            opacity: None,
         }
     }
 

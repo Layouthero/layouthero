@@ -74,7 +74,7 @@ function makeStore(): DocumentStore {
 const HOST_SECRET = "sk-test-se10-synthetic-host-token-987654";
 
 describe("SE10 preview isolation", () => {
-  it("Odbiór: preview shows the project markup without working data or tokens", () => {
+  it("Acceptance: preview shows the project markup without working data or tokens", () => {
     const store = makeStore();
     const exported = exportHtml(store.getDocument(), { format: "html", width: 1440 });
     const projectHtml = exported.files.find((file) => file.path.endsWith(".html"))!.content;
@@ -103,7 +103,7 @@ describe("SE10 preview isolation", () => {
     expect(serialized).not.toContain("active_branch");
   });
 
-  it("Odbiór: handshake from the allowed origin with the session token is handled", () => {
+  it("Acceptance: handshake from the allowed origin with the session token is handled", () => {
     const store = makeStore();
     const session = createPreviewSession({ store, html: "<p>project</p>", bridgeToken: "tok" });
     const result = session.handleMessage({
@@ -114,7 +114,7 @@ describe("SE10 preview isolation", () => {
     expect(result.revision).toBe(store.getRevision());
   });
 
-  it("Próba negatywna: unknown origin is ignored and the document is unchanged", () => {
+  it("Negative test: unknown origin is ignored and the document is unchanged", () => {
     const store = makeStore();
     const before = store.getRevision();
     const session = createPreviewSession({ store, html: "<p>project</p>", bridgeToken: "tok" });
@@ -133,7 +133,7 @@ describe("SE10 preview isolation", () => {
     expect(store.getRevision()).toBe(before);
   });
 
-  it("Próba negatywna: invalid token or unknown message type is ignored", () => {
+  it("Negative test: invalid token or unknown message type is ignored", () => {
     const store = makeStore();
     const before = store.getRevision();
     const session = createPreviewSession({ store, html: "<p>x</p>", bridgeToken: "tok" });
@@ -144,7 +144,7 @@ describe("SE10 preview isolation", () => {
     expect(store.getRevision()).toBe(before);
   });
 
-  it("Próba negatywna: mutations are denied by default even from the allowed origin", () => {
+  it("Negative test: mutations are denied by default even from the allowed origin", () => {
     const store = makeStore();
     const before = store.getRevision();
     const session = createPreviewSession({ store, html: "<p>x</p>", bridgeToken: "tok" });

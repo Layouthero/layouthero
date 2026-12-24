@@ -1,4 +1,4 @@
-// X.05 — auto-fix for review findings: "Napraw" shows a before/after diff, applies the chosen fixes
+// X.05 — auto-fix for review findings: "Fix" shows a before/after diff, applies the chosen fixes
 // as ONE revision through the proposal engine (one undo restores everything), re-runs the audit and
 // shows which findings were resolved and which remain. Findings without a safe fix get no button.
 import { ruleName } from "../i18n/ruleName.ts";

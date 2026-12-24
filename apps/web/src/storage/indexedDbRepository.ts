@@ -1865,7 +1865,7 @@ export class IndexedDbCheckpointRepository {
     );
   }
 
-  /** Moves a project into a folder, or back to "Bez folderu" with null. */
+  /** Moves a project into a folder, or back to "No folder" with null. */
   async setProjectFolder(projectId: string, folderId: string | null): Promise<StorageResult<StoredProjectMetaRecord>> {
     return this.updateProjectMeta(
       projectId,
@@ -1910,7 +1910,7 @@ export class IndexedDbCheckpointRepository {
     });
   }
 
-  /** Deletes the folder only. Its projects return to "Bez folderu" in the same transaction; none is deleted. */
+  /** Deletes the folder only. Its projects return to "No folder" in the same transaction; none is deleted. */
   async deleteFolder(folderId: string): Promise<StorageResult<DeleteFolderResult>> {
     return this.withTransaction<DeleteFolderResult>(
       [STORE_FOLDERS, STORE_PROJECT_META],
@@ -2283,7 +2283,7 @@ export class IndexedDbCheckpointRepository {
         );
         if (!decoded.ok) return decoded;
         const sourceDoc = decoded.value.document;
-        const sourceTitle = sourceDoc.manifest.title.trim() || rawSource.title.trim() || "Projekt";
+        const sourceTitle = sourceDoc.manifest.title.trim() || rawSource.title.trim() || translateNow("projects.fallbackName");
         const referencedRefs = collectAssetRefs(sourceDoc);
 
         const assetIndex = assetsStore.index(INDEX_ASSETS_PROJECT_ID);
@@ -2868,7 +2868,7 @@ export class IndexedDbCheckpointRepository {
         const requestedTitle =
           input.newTitle !== undefined
             ? input.newTitle.trim()
-            : rawTrash.title.trim() || storedDoc.manifest.title.trim() || "Projekt";
+            : rawTrash.title.trim() || storedDoc.manifest.title.trim() || translateNow("projects.fallbackName");
         const restoredTitle = uniqueProjectTitle(
           requestedTitle,
           occupiedTitles,
@@ -3656,7 +3656,7 @@ export class IndexedDbCheckpointRepository {
       );
     }
 
-    const sourceTitle = input.sourceTitle.trim() || "Projekt";
+    const sourceTitle = input.sourceTitle.trim() || translateNow("projects.fallbackName");
     const requestedTitle = input.newTitle === undefined ? null : input.newTitle.trim();
     if (requestedTitle !== null && requestedTitle.length === 0) {
       return storageErr("VALIDATION", "newTitle cannot be empty");

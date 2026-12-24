@@ -15,7 +15,7 @@ import { fileURLToPath } from "node:url";
 import { TELEMETRY_PATTERNS, BILLING_PATTERNS, scanText } from "./telemetry-scan.mjs";
 
 const ROOT = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
-const OUT_DIR = join(ROOT, "docs/competitive/evidence/C5-02");
+const OUT_DIR = join(ROOT, "docs/acceptance/evidence/C5-02");
 const redactRoot = (text) => String(text).split(ROOT).join("<repo>");
 
 function isTestFile(name) {

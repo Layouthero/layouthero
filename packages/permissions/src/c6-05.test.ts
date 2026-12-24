@@ -1,5 +1,5 @@
 // C6-05 evidence generator: concurrency traces and threat tests from real calls.
-// Writes docs/competitive/evidence/C6-05/{concurrency-traces,threat-tests}.json and README.md.
+// Writes docs/acceptance/evidence/C6-05/{concurrency-traces,threat-tests}.json and README.md.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -16,7 +16,7 @@ const repoDir = path.resolve("../..");
 // temp dir, because timestamps, durations and fixture commit ids differ on every run.
 const evidenceDir =
   process.env.C6_WRITE === "1"
-    ? path.join(repoDir, "docs/competitive/evidence/C6-05")
+    ? path.join(repoDir, "docs/acceptance/evidence/C6-05")
     : path.join(os.tmpdir(), "layouthero-c6-05");
 
 interface TraceStep {

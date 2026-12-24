@@ -1014,6 +1014,7 @@ mod tests {
             placement: None,
             grid_span: None,
             width_overrides: Vec::new(),
+            opacity: None,
         }
     }
 

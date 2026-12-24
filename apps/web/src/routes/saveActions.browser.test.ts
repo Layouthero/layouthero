@@ -113,15 +113,15 @@ async function editLayer(page: import("playwright").Page) {
   await hide.waitFor();
   await hide.click();
   // Autosave fires 500 ms after an edit. On a loaded machine it can persist (or reject) the edit before
-  // this explicit save is clicked; the button is then disabled because the session is saving or clean, and
-  // the caller's own wait (saved text / conflict alert) observes the outcome. Any other reason it stays
-  // unclickable is a real failure.
+  // this explicit save is clicked; the button is then disabled because the session is saving, clean or in
+  // conflict, and the caller's own wait (saved text / conflict alert) observes the outcome. Any other
+  // reason it stays unclickable is a real failure.
   const save = page.getByRole("button", { name: "Zapisz", exact: true });
   try {
     await save.click({ timeout: 3_000 });
   } catch (error) {
     const reason = (await save.isDisabled()) ? ((await save.getAttribute("title")) ?? "") : "";
-    if (!/Trwa zapisywanie zmian|Brak niezapisanych zmian/.test(reason)) throw error;
+    if (!/Trwa zapisywanie zmian|Brak niezapisanych zmian|Inna karta zapisała ten projekt/.test(reason)) throw error;
   }
 }
 

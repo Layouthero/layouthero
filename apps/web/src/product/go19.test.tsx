@@ -95,7 +95,7 @@ describe("GO19 community publication UI", () => {
     expect(screen.getByTestId("community").querySelector("summary")).toHaveTextContent(/^Sprawdź licencję i prawa do grafik$/);
   });
 
-  it("Odbiór: local check runs on the real document, shows comparison and no staged upload/comment rows", async () => {
+  it("Acceptance: local check runs on the real document, shows comparison and no staged upload/comment rows", async () => {
     renderCards();
     fireEvent.click(screen.getByTestId("community-rights-confirm"));
     fireEvent.click(screen.getByTestId("community-prepare"));
@@ -128,7 +128,7 @@ describe("GO19 community publication UI", () => {
     expect(screen.queryByTestId("community-ready")).not.toBeInTheDocument();
   });
 
-  it("Próba negatywna: incompatible license shows block reason", async () => {
+  it("Negative test: incompatible license shows block reason", async () => {
     renderCards();
     fireEvent.change(screen.getByTestId("community-license"), { target: { value: "GPL-2.0-only" } });
     fireEvent.click(screen.getByTestId("community-rights-confirm"));

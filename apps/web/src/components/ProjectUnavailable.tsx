@@ -110,7 +110,7 @@ export function ProjectNotFound({ projectId, repository }: { projectId: string; 
 }
 
 /** The stored project needs a newer build; nothing was read into the editor or written. */
-export function ProjectNewerFormat() {
+export function ProjectNewerFormat({ features = [] }: { features?: readonly string[] }) {
   const { t } = useI18n();
   return (
     <div className="lh-route">
@@ -126,6 +126,7 @@ export function ProjectNewerFormat() {
         }
       >
         <p>{t("projects.err.plikUtworzonyWNowszejWersji")}</p>
+        {features.length > 0 ? <p>{t("projects.err.missingFeatures", { features: features.join(", ") })}</p> : null}
       </StatePanel>
     </div>
   );

@@ -2,7 +2,7 @@
  * @vitest-environment node
  *
  * D39 browser check (real headless Chromium, production build, loopback only): pick the
- * "Zgodny z Figma" keymap profile on /settings/preferences, reload (device preference persists),
+ * "Figma-compatible" keymap profile on /settings/preferences, reload (device preference persists),
  * open the editor and press a key that differs between profiles. In Default F selects the Frame
  * tool; in the Figma profile A does and F does not, and dragging with it creates a frame layer.
  * Output goes to an OS temp dir. Skips with a reason when WASM/Chromium/build are missing.

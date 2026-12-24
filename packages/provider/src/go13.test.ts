@@ -108,7 +108,7 @@ async function frozen(overrides: Partial<FreezePrelaunchInput> = {}) {
 }
 
 describe("GO13 pre-launch comparison protocol", () => {
-  it("Odbiór: freezes pinned versions, identical briefs, blind set and K01–K06 limits; compares score, execution, time and cost with contract thresholds", async () => {
+  it("Acceptance: freezes pinned versions, identical briefs, blind set and K01–K06 limits; compares score, execution, time and cost with contract thresholds", async () => {
     const protocol = await frozen();
     expect(protocol.schema).toBe("layouthero.prelaunch-comparison-protocol.v1");
     expect(protocol.frozen_digest).toMatch(/^[0-9a-f]{64}$/);
@@ -165,7 +165,7 @@ describe("GO13 pre-launch comparison protocol", () => {
     const table = renderComparisonTable(report);
     expect(table).toContain("Fixture Candidate");
     expect(table).toContain("K06");
-    expect(renderProtocol(protocol)).toContain("Zestaw ślepy");
+    expect(renderProtocol(protocol)).toContain("Blind set");
 
     if (process.env.GO13_WRITE === "1") {
       const dir = resolve(process.cwd(), "../../docs/production-plan/evidence/GO13");
@@ -176,7 +176,7 @@ describe("GO13 pre-launch comparison protocol", () => {
     }
   });
 
-  it("Próba negatywna: unequal feature access must be described before the run, and stays a thesis blocker until published", async () => {
+  it("Negative test: unequal feature access must be described before the run, and stays a thesis blocker until published", async () => {
     const unequal = [
       { feature_id: "code-export", access: { "fx-cand": "full" as const, "fx-comp1": "limited" as const, "fx-comp2": "none" as const } },
     ];
@@ -208,7 +208,7 @@ describe("GO13 pre-launch comparison protocol", () => {
     expect(published.report.thesis.open_gates.length).toBeGreaterThan(0);
   });
 
-  it("Próba negatywna: missing results stay in the denominator and block the thesis until described", async () => {
+  it("Negative test: missing results stay in the denominator and block the thesis until described", async () => {
     const protocol = await frozen();
     const attempts = fixtureAttempts();
     attempts["brief-2"] = attempts["brief-2"]!.filter((a) => a.attempt_id !== "b2-a2" && a.attempt_id !== "b2-a1");
@@ -228,7 +228,7 @@ describe("GO13 pre-launch comparison protocol", () => {
       { brief_id: "brief-2", product_id: "fx-comp1", missing_attempts: 2, note: null },
     ]);
     expect(silent.report.thesis.blockers).toContain("MISSING_RESULTS_UNDESCRIBED");
-    expect(renderComparisonTable(silent.report)).toContain("BEZ OPISU");
+    expect(renderComparisonTable(silent.report)).toContain("NOT DESCRIBED");
 
     const described = await evaluatePrelaunchComparison({
       ...base,
@@ -239,7 +239,7 @@ describe("GO13 pre-launch comparison protocol", () => {
     expect(described.report.metrics.find((m) => m.metric === "K02")?.detail).toContain("4/4");
   });
 
-  it("Próba negatywna: speed is not claimed when the candidate acceptance drops below a comparator", async () => {
+  it("Negative test: speed is not claimed when the candidate acceptance drops below a comparator", async () => {
     const protocol = await frozen();
     const attempts = fixtureAttempts();
     attempts["brief-1"] = attempts["brief-1"]!.map((a) => (a.attempt_id === "b1-c2" ? attempt("fx-cand", "b1-c2", "rejected", 650, null) : a));
@@ -258,7 +258,7 @@ describe("GO13 pre-launch comparison protocol", () => {
     expect(outcome.report.metrics.find((m) => m.metric === "K02")!.verdict).toBe("not_met");
   });
 
-  it("Próba negatywna: protocol rejects floating versions, a single product, and tampering after freeze", async () => {
+  it("Negative test: protocol rejects floating versions, a single product, and tampering after freeze", async () => {
     expect(await freezePrelaunchProtocol(baseInput({ products: [PRODUCTS[0]!] }))).toMatchObject({ ok: false, error: { code: "TOO_FEW_PRODUCTS" } });
     for (const floating of ["latest", "Stable", "main", ""]) {
       const products = PRODUCTS.map((p, i) => (i === 1 ? { ...p, version: floating } : p));
@@ -275,7 +275,7 @@ describe("GO13 pre-launch comparison protocol", () => {
     expect(await evaluatePrelaunchComparison({ protocol: retargeted, attempts: {}, blind_scores: [], results_origin: "measured", disclosures_published: true })).toMatchObject({ ok: false, error: { code: "PROTOCOL_DIGEST_MISMATCH" } });
   });
 
-  it("Próba negatywna: blind scores keyed by product identity, unknown evaluators or out-of-range values are refused", async () => {
+  it("Negative test: blind scores keyed by product identity, unknown evaluators or out-of-range values are refused", async () => {
     const protocol = await frozen();
     const run = (blind_scores: BlindScore[]) =>
       evaluatePrelaunchComparison({ protocol, attempts: {}, blind_scores, results_origin: "measured", disclosures_published: true });
@@ -287,7 +287,7 @@ describe("GO13 pre-launch comparison protocol", () => {
     expect(await run([{ ...ok, score: 7 }])).toMatchObject({ ok: false, error: { code: "INVALID_SCORE" } });
   });
 
-  it("Próba negatywna: with a single comparator K03/K04 are insufficient and small samples are inconclusive, never met", async () => {
+  it("Negative test: with a single comparator K03/K04 are insufficient and small samples are inconclusive, never met", async () => {
     const two = PRODUCTS.slice(0, 2);
     const protocol = await frozen({ products: two });
     const label = (id: string) => protocol.blind_key[id]!;

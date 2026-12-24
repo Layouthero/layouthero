@@ -4,7 +4,7 @@
  * Forma stage 8, production build in real headless Chromium:
  *  - the header at 390 px is one row of actions plus the stage switcher (height budget), every control keeps its
  *    accessible name and stays inside the viewport;
- *  - a failed renderer load shows a Polish alert; "Spróbuj ponownie" loads the renderer and the canvas renders.
+ *  - a failed renderer load shows a Polish alert; "Try again" loads the renderer and the canvas renders.
  *
  * Skips with a reason when the WASM artifact, the production build or Chromium is unavailable. Loopback only.
  */
@@ -236,7 +236,7 @@ describe("Forma stage 8: compact header at 390 px (browser)", () => {
 });
 
 describe("Forma stage 8: renderer failure retry (browser)", () => {
-  it("failed load -> Polish alert -> Spróbuj ponownie -> the renderer opens and the canvas renders", async (ctx) => {
+  it("failed load -> Polish alert -> Try again -> the renderer opens and the canvas renders", async (ctx) => {
     // the service worker would answer the wasm request from its cache and bypass the route
     await withPage({ viewport: { width: 1440, height: 900 }, serviceWorkers: "block" }, ctx, async (page, context) => {
       await context.route(/lh_adapter\.wasm/, (route) => route.abort());

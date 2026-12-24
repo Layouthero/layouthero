@@ -154,8 +154,8 @@ describe("Deliver export wiring (M4-02 / M4-03 / M4-06)", () => {
         "Deliver-Test-tailwind.zip",
         "Deliver-Test-handoff-rev1.json",
         "Deliver-Test.lhproj",
-        "Deliver-Test.html",
-        "Deliver-Test.css",
+        "index.html",
+        "index.css",
         "Document-doc-deliver-test.tsx",
         "manifest.json",
       ]);
@@ -166,10 +166,10 @@ describe("Deliver export wiring (M4-02 / M4-03 / M4-06)", () => {
       expect(findings[0]!.dataset.severity).toBe("info");
 
       fireEvent.click(
-        screen.getByRole("button", { name: "Pobierz Deliver-Test.html" }),
+        screen.getByRole("button", { name: "Pobierz index.html" }),
       );
       expect(clicks).toHaveLength(1);
-      expect(clicks[0]!.download).toBe("Deliver-Test.html");
+      expect(clicks[0]!.download).toBe("index.html");
       expect(clicks[0]!.href).toBe("blob:deliver-1");
       expect(blobs[0]).toBeInstanceOf(Blob);
       expect(blobs[0]!.type).toBe("text/html;charset=utf-8");
@@ -193,11 +193,11 @@ describe("Deliver export wiring (M4-02 / M4-03 / M4-06)", () => {
         },
       });
       fireEvent.click(
-        screen.getByRole("button", { name: "Pobierz Deliver-Test.css" }),
+        screen.getByRole("button", { name: "Pobierz index.css" }),
       );
       await waitFor(() =>
         expect(screen.getByTestId("deliver-download-error").textContent).toContain(
-          "Nie udało się pobrać pliku Deliver-Test.css: blob URL blocked",
+          "Nie udało się pobrać pliku index.css: blob URL blocked",
         ),
       );
       expect(screen.getByTestId("export-files")).toBeInTheDocument();

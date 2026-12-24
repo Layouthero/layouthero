@@ -65,8 +65,8 @@ describe("Play route (prototype preview)", () => {
     expect(screen.getByTestId("play-restart")).toBeDisabled();
 
     const open = screen.getByRole("button", { name: "Otwórz szczegóły → Szczegóły" });
-    // Keyboard: it starts at the frame's name. Back and "Od początku" are disabled, so Tab goes through the
-    // size, the list switch, the help and "Zakończ podgląd", the choice of the start frame, then to the first transition.
+    // Keyboard: it starts at the frame's name. Back and "Restart" are disabled, so Tab goes through the
+    // size, the list switch, the help and "End preview", the choice of the start frame, then to the first transition.
     expect(document.activeElement).toBe(name);
     for (const control of ["play-size", "play-list-toggle", "play-help", "play-end", "play-start-keep", "play-start-choose"]) {
       await user.tab();

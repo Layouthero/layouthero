@@ -1,15 +1,15 @@
 {
   "schema": "layouthero-provenance-register/1",
-  "generatedAt": "2026-12-24T13:50:21.216Z",
+  "generatedAt": "2026-12-24T17:29:22.910Z",
   "baseCommit": "0000000000000000000000000000000000000000",
   "method": "pnpm-lock.yaml + Cargo.lock pins; licenses from installed package.json manifests and cached crate Cargo.toml; shipping crate graph from cargo tree -e normal (wasm32 lh-adapter + host lh-cli); materials from repo asset scan",
   "counts": {
-    "entries": 501,
-    "shipping": 155,
-    "approvedShipping": 155,
+    "entries": 502,
+    "shipping": 156,
+    "approvedShipping": 156,
     "excluded": 93,
     "unresolvedShipping": 0,
-    "assetFilesScanned": 23
+    "assetFilesScanned": 42
   },
   "gate": {
     "ok": true,
@@ -125,14 +125,14 @@
       "shipping": true
     },
     {
-      "id": "material:docs/competitive/evidence",
+      "id": "material:docs/acceptance/evidence",
       "kind": "material",
-      "name": "Competitive evidence screenshots (original)",
+      "name": "Acceptance evidence screenshots (original)",
       "version": null,
       "author": "whereapp",
       "license": "AGPL-3.0-only",
       "licenseStatus": "approved",
-      "distribution": "this repository (docs/competitive/evidence)",
+      "distribution": "this repository (docs/acceptance/evidence)",
       "integrity": null,
       "shipping": true
     },
@@ -181,6 +181,18 @@
       "license": "MIT",
       "licenseStatus": "approved",
       "distribution": "this repository (LICENSES/)",
+      "integrity": null,
+      "shipping": true
+    },
+    {
+      "id": "material:packages/core/src/__fixtures__/v4-baseline",
+      "kind": "material",
+      "name": "Format baseline set: invented designs and their rendered pictures (original)",
+      "version": null,
+      "author": "whereapp",
+      "license": "AGPL-3.0-only",
+      "licenseStatus": "approved",
+      "distribution": "this repository (packages/core/src/__fixtures__/v4-baseline)",
       "integrity": null,
       "shipping": true
     },

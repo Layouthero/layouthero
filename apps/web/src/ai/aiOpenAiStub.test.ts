@@ -211,7 +211,7 @@ describe("openai-chat stub: failures", () => {
     stub = await startOpenAiStub({ requireToken: true });
     const result = await runAiProposal(input(stub.profile));
     expect(result).toMatchObject({ ok: false, failure: { kind: "auth_failed" } });
-    if (!result.ok) expect(result.failure.message).toContain("token wymagany — nieobsługiwane");
+    if (!result.ok) expect(result.failure.message).toContain("token required — not supported");
     for (const request of stub.requests) expect(request.headers.authorization).toBeUndefined();
   });
 

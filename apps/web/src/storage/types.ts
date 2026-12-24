@@ -745,6 +745,6 @@ export interface ProjectLibrarySnapshot {
 
 export interface DeleteFolderResult {
   folderId: string;
-  /** Projects that were returned to "Bez folderu". Never deleted. */
+  /** Projects that were returned to "No folder". Never deleted. */
   movedProjects: number;
 }

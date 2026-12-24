@@ -17,15 +17,15 @@ describe("Plan brief storage (D21)", () => {
 
   it("edit → reload: the brief comes back from the project", async () => {
     const first = await kit.render("proj-reload");
-    fireEvent.click(screen.getByTestId("plan-mode-edit")); // Plan opens on Podgląd
-    fireEvent.change(screen.getByTestId("requirement-new-title"), { target: { value: "Zostaje po odświeżeniu" } });
+    fireEvent.click(screen.getByTestId("plan-mode-edit")); // Plan opens on Read
+    fireEvent.change(screen.getByTestId("requirement-new-title"), { target: { value: "Stays after a reload" } });
     fireEvent.click(screen.getByTestId("requirement-add"));
     await waitForStoredBrief(kit.repository, "proj-reload", (brief) => (brief as BriefDocument).requirements.length === 1);
     first.unmount();
 
     await kit.render("proj-reload");
-    fireEvent.click(screen.getByTestId("plan-mode-edit")); // Plan opens on Podgląd
-    expect(screen.getByTestId("requirement-title-req-1")).toHaveValue("Zostaje po odświeżeniu");
+    fireEvent.click(screen.getByTestId("plan-mode-edit")); // Plan opens on Read
+    expect(screen.getByTestId("requirement-title-req-1")).toHaveValue("Stays after a reload");
     expect(window.localStorage.length).toBe(0);
   });
 
@@ -35,7 +35,7 @@ describe("Plan brief storage (D21)", () => {
     window.localStorage.setItem("layouthero.brief.proj-legacy", JSON.stringify(legacy));
     await kit.render("proj-legacy");
     expect(screen.getByTestId("brief-version")).toHaveTextContent("Wersja briefu: 4");
-    fireEvent.click(screen.getByTestId("plan-mode-edit")); // Plan opens on Podgląd
+    fireEvent.click(screen.getByTestId("plan-mode-edit")); // Plan opens on Read
     expect(screen.getByTestId("requirement-req-1")).toBeInTheDocument();
     expect(window.localStorage.getItem("layouthero.brief.proj-legacy")).toBeNull();
     const stored = await kit.repository.getProjectBrief("proj-legacy");
@@ -45,7 +45,7 @@ describe("Plan brief storage (D21)", () => {
   it("keeps an unreadable localStorage brief and tells the user, without blocking", async () => {
     window.localStorage.setItem("layouthero.brief.proj-bad", "{broken");
     await kit.render("proj-bad");
-    fireEvent.click(screen.getByTestId("plan-mode-edit")); // Plan opens on Podgląd
+    fireEvent.click(screen.getByTestId("plan-mode-edit")); // Plan opens on Read
     expect(screen.getByTestId("brief-notice-legacy-invalid")).toHaveTextContent("nieczytelny");
     expect(screen.getByTestId("brief-empty")).toBeInTheDocument();
     expect(window.localStorage.getItem("layouthero.brief.proj-bad")).toBe("{broken");
@@ -59,7 +59,7 @@ describe("Plan brief storage (D21)", () => {
 
   it("shows a visible error with retry when the brief cannot be written, and clears it on success", async () => {
     await kit.render("proj-err");
-    fireEvent.click(screen.getByTestId("plan-mode-edit")); // Plan opens on Podgląd
+    fireEvent.click(screen.getByTestId("plan-mode-edit")); // Plan opens on Read
     kit.env.failNextPutWithQuota = true;
     fireEvent.change(screen.getByTestId("requirement-new-title"), { target: { value: "Nie zapisze się" } });
     fireEvent.click(screen.getByTestId("requirement-add"));
@@ -77,7 +77,7 @@ describe("Plan brief storage (D21)", () => {
 
   it("shows no new version and warns on tab close until the brief write commits (SAVE-RACE)", async () => {
     await kit.render("proj-label", { storedBrief: createStarterBrief("Projekt") });
-    fireEvent.click(screen.getByTestId("plan-mode-edit")); // Plan opens on Podgląd
+    fireEvent.click(screen.getByTestId("plan-mode-edit")); // Plan opens on Read
     expect(screen.getByTestId("brief-version")).toHaveTextContent("Wersja briefu: 1");
     kit.env.failNextPutWithQuota = true;
     const title = screen.getByTestId("requirement-title-req-1");
@@ -100,7 +100,7 @@ describe("Plan brief storage (D21)", () => {
   it("opens a brief of a newer schema read-only and never overwrites it", async () => {
     const future = { schema: "layouthero-brief-v9", sections: ["x"] };
     await kit.render("proj-future", { storedBrief: future });
-    fireEvent.click(screen.getByTestId("plan-mode-edit")); // Plan opens on Podgląd
+    fireEvent.click(screen.getByTestId("plan-mode-edit")); // Plan opens on Read
     expect(screen.getByTestId("brief-notice-unsupported")).toHaveTextContent("layouthero-brief-v9");
     expect(screen.getByTestId("requirement-new-title")).toBeDisabled();
     await new Promise((resolve) => setTimeout(resolve, 50));

@@ -1,4 +1,4 @@
-// ED19 — przenoszenie sekcji między dokumentami (M2-02).
+// ED19 — moving sections between documents (M2-02).
 import { describe, expect, it } from "vitest";
 import {
   FORMAT_VERSION,

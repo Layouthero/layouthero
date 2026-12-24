@@ -3394,7 +3394,7 @@ describe("M1-09.03 inline text editing on canvas", () => {
 
   it("a layer locked meanwhile: the text is refused, kept through a change of the stage, and goes back into the editor", async () => {
     let locked = true;
-    const { store, textId, commands } = await openLeavable("Szkic pod kłódką", (into, id) => {
+    const { store, textId, commands } = await openLeavable("Sketch under lock", (into, id) => {
       update({ locked })(into, id);
       locked = !locked;
     });
@@ -3404,7 +3404,7 @@ describe("M1-09.03 inline text editing on canvas", () => {
     expect(storeNode(store, textId).text?.characters).toBe("Start");
     const notice = screen.getByTestId("refused-text");
     expect(notice).toHaveTextContent("Nie zapisano tekstu warstwy Nagłówek. Nagłówek jest zablokowana.");
-    expect(within(notice).getByLabelText("Niezapisany tekst")).toHaveValue("Szkic pod kłódką");
+    expect(within(notice).getByLabelText("Niezapisany tekst")).toHaveValue("Sketch under lock");
     expect(within(notice).queryByRole("button", { name: "Wróć do edycji" })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Stage" }));
@@ -3413,10 +3413,10 @@ describe("M1-09.03 inline text editing on canvas", () => {
     fireEvent.click(screen.getByRole("button", { name: "Change" }));
     fireEvent.click(within(screen.getByTestId("refused-text")).getByRole("button", { name: "Wróć do edycji" }));
     expect(screen.queryByTestId("refused-text")).not.toBeInTheDocument();
-    expect(await screen.findByLabelText(/Edytuj tekst: Nagłówek/)).toHaveValue("Szkic pod kłódką");
+    expect(await screen.findByLabelText(/Edytuj tekst: Nagłówek/)).toHaveValue("Sketch under lock");
     fireEvent.pointerDown(screen.getByRole("button", { name: "Elsewhere" }));
     expect(commands).toHaveBeenCalledTimes(1);
-    expect(storeNode(store, textId).text?.characters).toBe("Szkic pod kłódką");
+    expect(storeNode(store, textId).text?.characters).toBe("Sketch under lock");
   });
 
   it("a layer deleted meanwhile: the text is offered for copying and goes to no other layer", async () => {

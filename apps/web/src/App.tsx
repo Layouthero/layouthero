@@ -38,6 +38,7 @@ import { designStagePath, readLastContext, resolveGenericTarget, saveLastContext
 import { resolveTheme, updatePreferences, usePreferences } from "./preferences";
 import { useMarkProjectOpened } from "./projects/useMarkProjectOpened.ts";
 import { translateNow, useI18n } from "./i18n/index.ts";
+import { missingFeatures } from "./storage/serialization";
 import {
   TUTORIAL_STEPS,
   advanceTutorialRecord,
@@ -59,7 +60,7 @@ interface RecoveryDecision {
 type ProjectLoad =
   | { id: string; value: LocalProject }
   | { id: string; recovery: RecoveryDecision }
-  | { id: string; error: "not-found" | "open-failed" | "newer-format" | "damaged" };
+  | { id: string; error: "not-found" | "open-failed" | "newer-format" | "damaged"; features?: string[] };
 
 /**
  * Generic `/p/:projectId` (UX02): restore the last valid stage/page for this device, or open Design
@@ -122,7 +123,7 @@ function Workspace({ theme, onThemeToggle, onOpenHelp, helpButtonRef, isHelpOpen
   const capability = useStorageCapabilityState();
   const gate = editingGate(capability);
   const [load, setLoad] = React.useState<ProjectLoad | null>(null);
-  // Bumped by "Spróbuj ponownie" on the open-failed state: re-runs the open below.
+  // Bumped by "Try again" on the open-failed state: re-runs the open below.
   const [openAttempt, setOpenAttempt] = React.useState(0);
   // Bumped when the open project gets another store, so every view starts from it.
   const [viewGeneration, setViewGeneration] = React.useState(0);
@@ -158,6 +159,7 @@ function Workspace({ theme, onThemeToggle, onOpenHelp, helpButtonRef, isHelpOpen
       if (!result.ok) {
         setLoad({
           id,
+          features: missingFeatures(result.error.details),
           error:
             result.error.code === "NOT_FOUND"
               ? "not-found"
@@ -353,7 +355,7 @@ function Workspace({ theme, onThemeToggle, onOpenHelp, helpButtonRef, isHelpOpen
             current.error === "not-found" ? (
               <ProjectNotFound projectId={id} />
             ) : current.error === "newer-format" ? (
-              <ProjectNewerFormat />
+              <ProjectNewerFormat features={current.features} />
             ) : current.error === "damaged" ? (
               <ProjectDamaged projectId={id} />
             ) : (

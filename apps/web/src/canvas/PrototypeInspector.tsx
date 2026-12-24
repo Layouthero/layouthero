@@ -47,7 +47,7 @@ export interface PrototypeInspectorProps {
   apply: (built: NodeCommandResult) => boolean;
 }
 
-/** Links of the selected layer, "Ustaw jako ekran startowy" on a frame. Every edit is one validated command. */
+/** Links of the selected layer, "Set as start screen" on a frame. Every edit is one validated command. */
 export const PrototypeInspector: React.FC<PrototypeInspectorProps> = ({ document, page, node, disabled, apply }) => {
   const { t, locale } = useI18n();
   const idPrefix = React.useId();

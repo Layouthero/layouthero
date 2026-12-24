@@ -1,4 +1,4 @@
-import { getLocaleSnapshot, localizedFields, type MessageKey } from "../i18n/index.ts";
+import { getLocaleSnapshot, localizedFields, translateNow, type MessageKey } from "../i18n/index.ts";
 import {
   FORMAT_VERSION,
   MAX_COORDINATE,
@@ -1004,7 +1004,7 @@ export function inspectKitAssetsAndRecovery(
   if (document.manifest.format_version !== FORMAT_VERSION) {
     diagnostics.push({
       code: "INCOMPATIBLE_VERSION",
-      message: `Niekompatybilna wersja szablonu (${document.manifest.format_version}); wymagana wersja ${FORMAT_VERSION}.`,
+      message: translateNow("kits.diag.incompatible", { found: document.manifest.format_version, wanted: FORMAT_VERSION }),
       recoverable: false,
     });
     return { ok: false, diagnostics, dependencies };
@@ -1028,7 +1028,7 @@ export function inspectKitAssetsAndRecovery(
           code: "MISSING_ASSET",
           nodeId: node.id.value,
           assetSha256: node.asset_ref,
-          message: `Brakujący zasób ${node.asset_ref.slice(0, 12)}… dla warstwy "${node.name}". Odzyskano zastępczy wypełniacz (możesz ponownie zaimportować plik w panelu Assets).`,
+          message: translateNow("kits.diag.missingAsset", { hash: node.asset_ref.slice(0, 12), name: node.name }),
           recoverable: true,
         });
         node.asset_ref = null;

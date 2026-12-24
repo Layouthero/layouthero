@@ -11,7 +11,7 @@ const repo = path.resolve(here, "../../..");
 // temp dir, because timestamps, durations and fixture commit ids differ on every run.
 const evidenceDir =
   process.env.C4_04_WRITE === "1"
-    ? path.join(repo, "docs/competitive/evidence/C4-04")
+    ? path.join(repo, "docs/acceptance/evidence/C4-04")
     : path.join(os.tmpdir(), "layouthero-c4-04");
 
 const figmaFixture = {

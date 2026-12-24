@@ -58,7 +58,7 @@ export interface LayerTreeProps {
   onStatus?: (message: string) => void;
   /** Engine scene boxes (world space). Used to keep world position when reparenting. */
   sceneNodes?: readonly SceneBox[] | null;
-  /** Context menu "Zaznacz na płótnie": reveal the selected layers on the canvas. Omitted = item hidden. */
+  /** Context menu "Select on canvas": reveal the selected layers on the canvas. Omitted = item hidden. */
   onSelectOnCanvas?: (ids: string[]) => void;
   /** Cut, copy and paste of the editor, for the menu of a row. They work on the selection, which the row is part of. */
   clipboard?: { cut?: () => void; copy?: () => void; paste?: () => void };

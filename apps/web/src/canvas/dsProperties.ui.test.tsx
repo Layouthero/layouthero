@@ -31,8 +31,8 @@ function mount(api: ReturnType<typeof createApi>, instanceId: string, disabled =
 const inst = (api: ReturnType<typeof createApi>, id: string) =>
   api.store.getDocument().manifest.pages[0]!.nodes.find((n) => n.id.value === id)!;
 
-describe("DS05 UI: właściwości instancji", () => {
-  it("edytuje boolean/text/select przez SetOverride, resetuje i cofa", () => {
+describe("DS05 UI: instance properties", () => {
+  it("edits boolean/text/select through SetOverride, resets and undoes", () => {
     const api = createApi(makeDsDoc());
     mount(api, "inst-btn-1");
     const group = within(screen.getByTestId("instance-properties"));
@@ -63,7 +63,7 @@ describe("DS05 UI: właściwości instancji", () => {
     expect(api.errors).toEqual([]);
   });
 
-  it("odrzucona zmiana (zablokowana instancja) nie zmienia dokumentu i pokazuje błąd", () => {
+  it("a refused change (locked instance) leaves the document and shows an error", () => {
     const doc = makeDsDoc({
       components: [buttonComponent(), linkComponent(), cardComponent()],
       nodes: [
@@ -88,7 +88,7 @@ describe("DS05 UI: właściwości instancji", () => {
     expect(api.store.getDocument().manifest.revision).toBe(revision);
   });
 
-  it("tryb disabled blokuje kontrolki właściwości", () => {
+  it("disabled mode blocks the property controls", () => {
     const api = createApi(makeDsDoc());
     mount(api, "inst-btn-1", true);
     const group = within(screen.getByTestId("instance-properties"));

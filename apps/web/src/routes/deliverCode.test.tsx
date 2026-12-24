@@ -1,5 +1,5 @@
 // D40: Deliver shows the generated code (same files as the download) with a file switcher,
-// layer → code jump, copy, a line cap with "Pokaż całość", and keyboard access.
+// layer → code jump, copy, a line cap with "Show all", and keyboard access.
 import * as React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -174,7 +174,7 @@ describe("D40 Deliver code inspection", () => {
     expect(alert.textContent).toContain("Nie udało się skopiować do schowka");
   });
 
-  it("caps a large file, shows the rest on 'Pokaż całość', and copies the whole file either way", async () => {
+  it("caps a large file, shows the rest on 'Show all', and copies the whole file either way", async () => {
     const writeText = vi.fn(async () => undefined);
     stubClipboard(writeText);
     const project = makeProject(80);
@@ -205,7 +205,7 @@ describe("D40 Deliver code inspection", () => {
     expect(screen.getByTestId("code-viewer").querySelectorAll(".lh-code-line")).toHaveLength(total);
   });
 
-  it("'Pokaż całość' is a real button that reveals every line", async () => {
+  it("'Show all' is a real button that reveals every line", async () => {
     await renderDeliver(makeProject(80));
     fireEvent.click(screen.getByTestId("code-tab-css"));
     const button = within(screen.getByTestId("code-viewer")).getByRole("button", { name: /Pokaż całość/ });

@@ -84,9 +84,9 @@ describe("Design asset persistence", () => {
   it("shows starter SVG bytes in Assets after a repository reload", async () => {
     const env = new MockIndexedDbEnvironment();
     const repo = createRepo(env, "tab-design");
-    const initialDocument = instantiateStarterKit("kit-saas", "Trwały SaaS");
+    const initialDocument = instantiateStarterKit("kit-saas", "Lasting SaaS");
     const created = await repo.createProject({
-      title: "Trwały SaaS",
+      title: "Lasting SaaS",
       initialDocument,
       initialAssets: starterKitAssetDrafts("kit-saas"),
     });

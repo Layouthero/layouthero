@@ -248,7 +248,7 @@ const c104ExpectedPath = path.join(repo, "benchmarks/native/adapter/fixtures/c1-
 // Committed C1-04 evidence is regenerated only on request (C1_04_WRITE=1); a normal run writes to a temp dir.
 const c104EvidenceDir =
   process.env.C1_04_WRITE === "1"
-    ? path.join(repo, "docs/competitive/evidence/C1-04")
+    ? path.join(repo, "docs/acceptance/evidence/C1-04")
     : path.join(os.tmpdir(), "layouthero-c1-04");
 
 parity("native and wasm text parity (M1-09 and C1-04)", () => {

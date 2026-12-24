@@ -263,11 +263,19 @@ const allMaterials: MaterialRecord[] = [
     version: null,
   },
   {
-    path: "docs/competitive/evidence",
-    name: "Competitive evidence screenshots (original)",
+    path: "docs/acceptance/evidence",
+    name: "Acceptance evidence screenshots (original)",
     author: "whereapp",
     license: "AGPL-3.0-only",
-    distribution: "this repository (docs/competitive/evidence)",
+    distribution: "this repository (docs/acceptance/evidence)",
+    version: null,
+  },
+  {
+    path: "packages/core/src/__fixtures__/v4-baseline",
+    name: "Format baseline set: invented designs and their rendered pictures (original)",
+    author: "whereapp",
+    license: "AGPL-3.0-only",
+    distribution: "this repository (packages/core/src/__fixtures__/v4-baseline)",
     version: null,
   },
   {

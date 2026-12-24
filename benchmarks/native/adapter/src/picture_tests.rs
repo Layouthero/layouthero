@@ -404,6 +404,53 @@ fn the_letter_spacing_of_a_text_style_is_drawn_and_measured() {
 }
 
 #[test]
+fn a_layers_own_letter_spacing_is_drawn_and_a_text_style_that_states_one_wins() {
+    let width = |doc: &Value| {
+        let session = open(doc);
+        assert!(codes(&session).is_empty(), "{:?}", codes(&session));
+        let (left, right, ..) = ink(&session, 0..100);
+        right - left
+    };
+    let own = |spacing: Value| page(vec![text("HHH", &spacing)]);
+    let plain = width(&own(json!({})));
+    assert_eq!(width(&own(json!({"letter_spacing": 4}))), plain + 8);
+    assert_eq!(width(&own(json!({"letter_spacing": -2}))), plain - 4);
+    assert_eq!(width(&own(json!({"letter_spacing": 0}))), plain);
+    let styled = |of_style: Option<f32>| {
+        let mut layer = text("HHH", &json!({"letter_spacing": 4}));
+        layer["token_bindings"] = json!({"typography": "ty"});
+        let mut doc = page(vec![layer]);
+        doc["tokens"] = typography(16.0, 20.0);
+        if let Some(px) = of_style {
+            doc["tokens"][0]["value"]["letter_spacing"] = json!(px);
+        }
+        doc
+    };
+    assert_eq!(width(&styled(Some(-2.0))), plain - 4);
+    assert_eq!(width(&styled(Some(0.0))), plain);
+    // A style that states no letter spacing leaves the layer's own in force.
+    assert_eq!(width(&styled(None)), plain + 8);
+}
+
+#[test]
+fn a_layers_own_letter_spacing_leaves_arabic_joined() {
+    // As wide as without any, at both signs; the letters of the other scripts move.
+    let draw = |spacing: i32| {
+        open(&page(vec![text(
+            "\u{645}\u{631}\u{62d}\u{628}\u{627} \u{628}\u{643}",
+            &json!({"letter_spacing": spacing}),
+        )]))
+    };
+    for spacing in [-1, 4] {
+        assert_eq!(
+            draw(spacing).rgba().unwrap(),
+            draw(0).rgba().unwrap(),
+            "{spacing}"
+        );
+    }
+}
+
+#[test]
 fn an_alignment_or_line_height_that_is_not_valid_is_reported_and_the_text_drawn() {
     let draw = |extra: Value| open(&page(vec![text("HHH", &extra)]));
     let plain = draw(json!({}));
@@ -414,6 +461,7 @@ fn an_alignment_or_line_height_that_is_not_valid_is_reported_and_the_text_drawn(
         json!({"line_height": "24px"}),
         json!({"line_height": 1e30}),
         json!({"line_height": -20}),
+        json!({"letter_spacing": "2px"}),
     ] {
         let session = draw(extra.clone());
         assert_eq!(codes(&session), ["UNSUPPORTED_FIELD"], "{extra}");
@@ -421,7 +469,7 @@ fn an_alignment_or_line_height_that_is_not_valid_is_reported_and_the_text_drawn(
         assert_eq!(session.rgba().unwrap(), plain.rgba().unwrap(), "{extra}");
     }
     // Any other unknown field still leaves the text out.
-    let other = draw(json!({"align": "left", "letter_spacing": 2}));
+    let other = draw(json!({"align": "left", "word_spacing": 2}));
     assert_eq!(codes(&other), ["UNSUPPORTED_FIELD"]);
     assert!(!scene_node(&other, "t").painted);
 }
@@ -1287,4 +1335,238 @@ fn a_region_has_a_usable_scale_and_size() {
     }
     assert!(scaled(1.0, 4097.0).is_err());
     assert!(scaled(1.0, 10.5).is_err());
+}
+
+// Opacity of a layer (`paint.opacity.1`): the layer and what is in it fade as one picture.
+
+fn faded(layer: Value, opacity: f64) -> Value {
+    with(layer, "opacity", json!(opacity))
+}
+
+/// Red and blue overlapping in the group `g` over the white page.
+fn pair(opacity: f64) -> Vec<Value> {
+    vec![
+        faded(
+            node(
+                "g",
+                "group",
+                "root",
+                [10.0, 10.0, 80.0, 80.0],
+                json!("none"),
+            ),
+            opacity,
+        ),
+        node("a", "rect", "g", [0.0, 0.0, 50.0, 50.0], paint(RED)),
+        node("b", "rect", "g", [30.0, 30.0, 50.0, 50.0], paint(BLUE)),
+    ]
+}
+
+const HALF_RED: [u8; 4] = [227, 127, 127, 255];
+const HALF_BLUE: [u8; 4] = [127, 127, 227, 255];
+
+#[test]
+fn a_faded_group_is_one_picture() {
+    let session = open(&page(pair(0.5)));
+    assert!(codes(&session).is_empty(), "{:?}", codes(&session));
+    // Where the two overlap, only the upper one shows: at half over the white page.
+    expect(
+        &session,
+        &[
+            ((20, 20), HALF_RED),
+            ((80, 80), HALF_BLUE),
+            ((50, 50), HALF_BLUE),
+            ((80, 20), WHITE),
+        ],
+    );
+}
+
+#[test]
+fn nested_opacities_multiply() {
+    let mut layers = pair(0.5);
+    layers[0]["parent_id"] = json!("outer");
+    layers.push(faded(
+        node(
+            "outer",
+            "frame",
+            "root",
+            [0.0, 0.0, 100.0, 100.0],
+            json!("none"),
+        ),
+        0.5,
+    ));
+    let quarter = [241, 191, 191, 255];
+    expect(&open(&page(layers)), &[((20, 20), quarter)]);
+}
+
+#[test]
+fn a_faded_layer_of_one_shape_or_one_text_shows_what_is_below() {
+    for kind in ["rect", "ellipse", "frame"] {
+        let layer = node("s", kind, "root", [10.0, 10.0, 80.0, 80.0], paint(RED));
+        expect(
+            &open(&page(vec![faded(layer, 0.5)])),
+            &[((50, 50), HALF_RED)],
+        );
+    }
+    let words = faded(text("HHHH", &json!({})), 0.5);
+    let session = open(&page(vec![words]));
+    let darkest = session
+        .rgba()
+        .unwrap()
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|pixel| pixel[1])
+        .min()
+        .unwrap();
+    assert!((125..=130).contains(&darkest), "{darkest}");
+}
+
+#[test]
+fn a_layer_at_zero_is_not_drawn_and_keeps_its_place_and_its_clicks() {
+    let session = open(&page(pair(0.0)));
+    expect(&session, &[((20, 20), WHITE), ((50, 50), WHITE)]);
+    assert_eq!(scene_node(&session, "a").width, 50.0);
+    expect_hits(&session, &[((20.0, 20.0), "a"), ((50.0, 50.0), "b")]);
+    expect_hits(&open(&page(pair(0.5))), &[((50.0, 50.0), "b")]);
+}
+
+#[test]
+fn an_opacity_of_one_changes_no_pixel() {
+    let without = {
+        let mut layers = pair(1.0);
+        layers[0].as_object_mut().unwrap().remove("opacity");
+        open(&page(layers))
+    };
+    assert_same(&open(&page(pair(1.0))), &without, "opacity 1");
+}
+
+#[test]
+fn a_faded_layer_keeps_stroke_shadow_blend_corners_and_mask_together() {
+    let at = [20.0, 20.0, 40.0, 40.0];
+    let styled = |surface: Value| {
+        faded(
+            with(
+                node("s", "rect", "root", at, paint(RED)),
+                "surface",
+                surface,
+            ),
+            0.5,
+        )
+    };
+    // The stroke covers the fill; neither shows through the other.
+    let edged = open(&page(vec![styled(stroke(
+        6.0,
+        "inner",
+        "miter",
+        &[],
+        BLUE,
+    ))]));
+    expect(&edged, &[((23, 40), HALF_BLUE), ((40, 40), HALF_RED)]);
+    let shaded = open(&page(vec![styled(shadow(
+        "outer",
+        0.0,
+        [10.0, 10.0],
+        BLUE,
+    ))]));
+    expect(&shaded, &[((65, 50), HALF_BLUE), ((40, 40), HALF_RED)]);
+    let multiplied = open(&page(vec![
+        node(
+            "under",
+            "rect",
+            "root",
+            [0.0, 0.0, 100.0, 100.0],
+            paint(BLUE),
+        ),
+        styled(json!({"blend": {"mode": "multiply", "isolated": false}})),
+    ]));
+    expect(
+        &multiplied,
+        &[((40, 40), [0, 0, 100, 255]), ((90, 90), BLUE)],
+    );
+    let round = open(&page(vec![
+        faded(
+            with(
+                node("f", "frame", "root", [10.0, 10.0, 80.0, 80.0], paint(GREY)),
+                "surface",
+                json!({"corners": corners(40.0)}),
+            ),
+            0.5,
+        ),
+        node("s", "rect", "f", [0.0, 0.0, 80.0, 80.0], paint(RED)),
+    ]));
+    expect(&round, &[((13, 13), WHITE), ((50, 50), HALF_RED)]);
+    let masked = open(&page(vec![
+        styled(json!({"mask": {"mask_id": "m", "kind": "alpha"}})),
+        node("m", "ellipse", "root", at, paint(WHITE)),
+    ]));
+    expect(&masked, &[((22, 22), WHITE), ((40, 40), HALF_RED)]);
+}
+
+#[test]
+fn a_faded_frame_blurs_what_is_behind_it_half_as_much() {
+    let doc = |opacity: f64| {
+        page(vec![
+            node(
+                "under",
+                "rect",
+                "root",
+                [0.0, 0.0, 50.0, 100.0],
+                paint(BLUE),
+            ),
+            faded(
+                with(
+                    node(
+                        "glass",
+                        "frame",
+                        "root",
+                        [20.0, 20.0, 60.0, 60.0],
+                        json!("none"),
+                    ),
+                    "surface",
+                    json!({"blur": {"kind": "background", "radius": 8.0}}),
+                ),
+                opacity,
+            ),
+        ])
+    };
+    let pixel = |session: &ProjectionSession| session.rgba().unwrap()[(50 * 100 + 52) * 4];
+    let (sharp, full, half) = (
+        pixel(&open(&doc(0.0))),
+        pixel(&open(&doc(1.0))),
+        pixel(&open(&doc(0.5))),
+    );
+    assert!(full.abs_diff(sharp) > 20, "{sharp} {full}");
+    let mean = (u16::from(sharp) + u16::from(full)) / 2;
+    assert!(u16::from(half).abs_diff(mean) <= 2, "{sharp} {half} {full}");
+}
+
+#[test]
+fn a_changed_opacity_is_redrawn() {
+    let doc = page(pair(0.5));
+    for opacity in [0.0, 0.25, 0.8] {
+        patched_like_fresh(&doc, "g", "opacity", &json!(opacity));
+        patched_like_fresh(&doc, "a", "opacity", &json!(opacity));
+    }
+    // And a change below a faded layer.
+    patched_like_fresh(&doc, "a", "paint", &paint(GREY));
+}
+
+#[test]
+fn an_instance_fades_its_component_and_its_own_opacity_multiplies() {
+    let layers = vec![
+        faded(
+            node("k0", "frame", "", [0.0, 0.0, 60.0, 60.0], json!("none")),
+            0.5,
+        ),
+        node("k1", "rect", "k0", [0.0, 0.0, 40.0, 40.0], paint(RED)),
+        node("k2", "rect", "k0", [20.0, 20.0, 40.0, 40.0], paint(BLUE)),
+    ];
+    let mut doc = instance(layers);
+    let session = open(&doc);
+    assert!(codes(&session).is_empty(), "{:?}", codes(&session));
+    expect(&session, &[((30, 30), HALF_RED), ((50, 50), HALF_BLUE)]);
+    let layer = &mut doc["manifest"]["pages"][0]["nodes"][1];
+    assert_eq!(layer["id"], "i");
+    layer["opacity"] = json!(0.5);
+    expect(&open(&doc), &[((30, 30), [241, 191, 191, 255])]);
 }

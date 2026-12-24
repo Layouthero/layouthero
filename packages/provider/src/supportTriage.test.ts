@@ -17,9 +17,9 @@ const OWNERS = {
 };
 
 describe("GO11 support submission validation", () => {
-  it("Próba negatywna: warns when private project content appears in a public category", () => {
+  it("Negative test: warns when private project content appears in a public category", () => {
     const body = 'Export failed for file "design.lhproj" with manifest "format_version": 2';
-    expect(privateProjectWarning(body, "suggestion")).toContain("Nie umieszczaj");
+    expect(privateProjectWarning(body, "suggestion")).toContain("Do not put private project content");
     const blocked = validateSupportSubmission({
       id: "s-1",
       category: "suggestion",
@@ -56,7 +56,7 @@ describe("GO11 support submission validation", () => {
 });
 
 describe("GO11 triage drill", () => {
-  it("Odbiór: assigns owner, priority and verification per category; links SE07 crash id", () => {
+  it("Acceptance: assigns owner, priority and verification per category; links SE07 crash id", () => {
     const crashBuilder = createCrashReportBuilder({
       appVersion: "0.1.0-go11",
       sensitiveNames: ["ACME Studio"],

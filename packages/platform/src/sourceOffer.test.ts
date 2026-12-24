@@ -29,7 +29,7 @@ const OFFER_B = createSourceOffer({
 });
 
 describe("SE02 source offer", () => {
-  it("Odbiór: offer links image digest to exact source, build script and instructions, public-free", () => {
+  it("Acceptance: offer links image digest to exact source, build script and instructions, public-free", () => {
     expect(OFFER_A.sourceCommit).toBe("65236f3a1b2c3d4e5f60718293a4b5c6d7e8f901");
     expect(OFFER_A.sourceTreeUrl).toBe(
       "https://github.com/layouthero/layouthero/tree/65236f3a1b2c3d4e5f60718293a4b5c6d7e8f901",
@@ -47,21 +47,22 @@ describe("SE02 source offer", () => {
     expect(OFFER_A.localChangesPatchUrl).toBeNull();
   });
 
-  it("Odbiór: visible link markup points at the deployed revision and names the license", () => {
+  it("Acceptance: visible link markup points at the deployed revision and names the license", () => {
     const markup = sourceLinkMarkup(OFFER_A);
+    expect(markup).toContain("Source code of this version (AGPL-3.0-only)");
     expect(markup).toContain(`href="${OFFER_A.sourceTreeUrl}"`);
     expect(markup).toContain("AGPL-3.0-only");
     expect(markup).toContain("65236f3a1b2c");
   });
 
-  it("Odbiór: publication gate opens when all required source files are present", () => {
+  it("Acceptance: publication gate opens when all required source files are present", () => {
     const present = new Set(REQUIRED_SOURCE_FILES);
     const gate = evaluateSourcePublicationGate(OFFER_A, present);
     expect(gate.gate).toBe("OPEN");
     expect(gate.missing).toEqual([]);
   });
 
-  it("Próba negatywna: missing source file blocks publication", () => {
+  it("Negative test: missing source file blocks publication", () => {
     const present = new Set(REQUIRED_SOURCE_FILES.filter((file) => file !== "LICENSE"));
     const gate = evaluateSourcePublicationGate(OFFER_A, present);
     expect(gate.gate).toBe("BLOCKED");
@@ -71,7 +72,7 @@ describe("SE02 source offer", () => {
     expect(evaluateSourcePublicationGate(OFFER_A, noInstructions).gate).toBe("BLOCKED");
   });
 
-  it("Próba negatywna: invalid commit SHA or missing digest blocks publication", () => {
+  it("Negative test: invalid commit SHA or missing digest blocks publication", () => {
     const present = new Set(REQUIRED_SOURCE_FILES);
     const badSha = evaluateSourcePublicationGate(
       { ...OFFER_A, sourceCommit: "not-a-sha" },
@@ -84,7 +85,7 @@ describe("SE02 source offer", () => {
     expect(noDigest.missing).toContain("imageDigest");
   });
 
-  it("Próba negatywna: after rollback the link points to the previous artifact", () => {
+  it("Negative test: after rollback the link points to the previous artifact", () => {
     const history = createDeploymentHistory();
     history.deploy(OFFER_A);
     history.deploy(OFFER_B);

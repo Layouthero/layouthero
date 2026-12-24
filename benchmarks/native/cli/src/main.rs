@@ -419,6 +419,7 @@ fn blank_document() -> lh_core::Document {
                     placement: None,
                     grid_span: None,
                     width_overrides: Vec::new(),
+                    opacity: None,
                 }],
                 prototype: None,
                 ordered_root_ids: vec![root],

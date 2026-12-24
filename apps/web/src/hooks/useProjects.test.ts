@@ -100,7 +100,7 @@ describe("useProjects (M1-07)", () => {
       now,
     });
     await act(async () => {
-      await repoA.createProject({ title: "Przeżyje przeładowanie" });
+      await repoA.createProject({ title: "Survives a reload" });
     });
 
     const repoB = createCheckpointRepository({
@@ -115,7 +115,7 @@ describe("useProjects (M1-07)", () => {
       await result.current.refresh();
     });
     expect(result.current.summaries).toHaveLength(1);
-    expect(result.current.summaries[0].title).toBe("Przeżyje przeładowanie");
+    expect(result.current.summaries[0].title).toBe("Survives a reload");
   });
 
   it("renames a project and refreshes the list", async () => {
@@ -201,7 +201,7 @@ describe("useProjects (M1-07)", () => {
 
   it("forgets the AI memory of a project that is deleted for good, and only of that one (AI20)", async () => {
     const { result } = renderUseProjects();
-    const id = await act(async () => await result.current.createProject("Z pamięcią AI"));
+    const id = await act(async () => await result.current.createProject("With AI memory"));
     const decision = (project_id: string) => ({ id: `dec-${project_id}`, decision: "d", rationale: "", source: "person", approved_by: "owner-1", approved_at: "", project_revision: 1, status: "accepted" as const, scope: { document_id: "doc", project_id, targets: ["project"] } });
     writeAiMemory({ runs: [], decisions: [decision(id!), decision("inny")] });
     await act(async () => await result.current.moveProjectToTrash(id!, result.current.summaries[0]!.revision));

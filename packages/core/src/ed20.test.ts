@@ -236,7 +236,7 @@ describe("ED20 export areas in document commands", () => {
     // The same name written with combining characters is the same file.
     expect(sanitizeExportAreaFileBase("Zażółć gęślą".normalize("NFD"))).toBe("Zażółć_gęślą");
     expect(uniqueExportAreaFileName("ŁÓDŹ", new Set(["łódź.png"]))).toBe("ŁÓDŹ-2.png");
-    expect(sanitizeExportAreaFileBase("!!!")).toBe("obszar");
+    expect(sanitizeExportAreaFileBase("!!!")).toBe("area");
   });
 
   it("removes export areas when their page is deleted", () => {

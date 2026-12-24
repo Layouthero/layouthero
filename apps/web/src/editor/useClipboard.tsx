@@ -38,6 +38,7 @@ import { loadSharedAsset, shareClipboardAssets } from "./clipboardAssetShare.ts"
 import { formatShortcut } from "./commands.ts";
 import type { NoticeLevel } from "./useEditorSession.ts";
 import { EditorDialog } from "./EditorDialog.tsx";
+import { coreMessageText } from "../i18n/coreMessages.ts";
 import { commandErrorText } from "../i18n/commandErrors.ts";
 import { isTextEntry } from "./inputGuard.ts";
 import { getLocaleSnapshot, pluralLayers, translate, useI18n, type MessageKey, type MessageParams } from "../i18n/index.ts";
@@ -256,6 +257,9 @@ async function resolveAssetBytes(
   return { ok: true, bytes };
 }
 
+/** The names a paste writes into the document, in the words of the person. */
+const pasteLabels = () => ({ copy: tr("clip.name.copy"), text: tr("clip.name.text"), image: tr("clip.name.image") });
+
 /** The browser kept the clipboard to itself; the paste key goes past that. */
 const refusedText = (): string => tr("clip.refused", { keys: formatShortcut("Mod+V") ?? "" });
 
@@ -402,6 +406,7 @@ export function useEditorClipboard(options: EditorClipboardOptions): EditorClipb
       });
       const parentId = place ? place.parentId : parentWithoutCanvas(page, opts.selection, sources, pasteOptions.parentId);
       const plan = planClipboardPaste({
+        labels: pasteLabels(),
         document: opts.document,
         pageId: opts.pageId,
         payload,
@@ -436,7 +441,7 @@ export function useEditorClipboard(options: EditorClipboardOptions): EditorClipb
           });
           return;
         }
-        opts.notify(plan.message, "error");
+        opts.notify(coreMessageText(plan.message), "error");
         return;
       }
       const storedHashes = new Set(opts.assets.map((asset) => asset.sha256));
@@ -494,7 +499,7 @@ export function useEditorClipboard(options: EditorClipboardOptions): EditorClipb
       if (!opts.canEdit || !opts.document || !opts.pageId) return;
       if (await tryStructuralItems(items)) return;
       const read = await Promise.all(items.map(readPasted));
-      const imported = await importSystemClipboard(read.flatMap(({ item }) => item ?? []));
+      const imported = await importSystemClipboard(read.flatMap(({ item }) => item ?? []), { labels: pasteLabels() });
       const reasons = [
         // One of several files is named, so that it is clear which one did not come in.
         ...read.flatMap(({ refused }, index) => {
@@ -523,6 +528,7 @@ export function useEditorClipboard(options: EditorClipboardOptions): EditorClipb
       });
       const parentId = place ? place.parentId : parentWithoutCanvas(target, opts.selection, [], undefined);
       const plan = planSystemClipboardPaste({
+        labels: pasteLabels(),
         document: opts.document,
         pageId: opts.pageId,
         entries: named,
@@ -531,7 +537,7 @@ export function useEditorClipboard(options: EditorClipboardOptions): EditorClipb
         targetAssetHashes: opts.assets.map((asset) => asset.sha256),
       });
       if (!plan.ok) {
-        opts.notify(plan.message, "error");
+        opts.notify(coreMessageText(plan.message), "error");
         return;
       }
       const storedHashes = new Set(opts.assets.map((asset) => asset.sha256));
@@ -762,7 +768,7 @@ export function useEditorClipboard(options: EditorClipboardOptions): EditorClipb
       }
       const plan = buildApplyStyleOperations(opts.document, style, opts.selection);
       if (!plan.ok) {
-        opts.notify(plan.message, "error");
+        opts.notify(coreMessageText(plan.message), "error");
         return;
       }
       if (plan.operations.length === 0) {

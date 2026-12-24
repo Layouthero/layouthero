@@ -463,8 +463,8 @@ describe("ED05 paste in place", () => {
     expect(planned.ok).toBe(false);
     if (planned.ok) return;
     expect(planned.code).toBe("LOCKED_TARGET");
-    expect(planned.message).toMatch(/zablokowany/i);
-    expect(planned.parent_choices?.some((choice) => choice.id === null && choice.name === "Strona")).toBe(true);
+    expect(planned.message).toMatch(/locked/i);
+    expect(planned.parent_choices?.some((choice) => choice.id === null && choice.name === "Page")).toBe(true);
 
     // Locked ancestor of a nested target: only an unlocked ancestor above it is offered.
     const inner = makeNode("frame-inner", {
@@ -608,8 +608,8 @@ describe("ED03 system clipboard import", () => {
       expect(imported.accepted).toEqual([]);
       expect(imported.rejected).toHaveLength(3);
       expect(imported.rejected.every((entry) => entry.kind === "svg")).toBe(true);
-      expect(imported.rejected[0]!.reason).toMatch(/niedozwolone|script/i);
-      expect(imported.rejected[1]!.reason).toMatch(/zewnętrzne/i);
+      expect(imported.rejected[0]!.reason).toMatch(/not allowed|script/i);
+      expect(imported.rejected[1]!.reason).toMatch(/network/i);
       expect(fetchSpy).not.toHaveBeenCalled();
       expect(validateClipboardSvg(scriptSvg).ok).toBe(false);
       expect(validateClipboardSvg(externalSvg).ok).toBe(false);
@@ -973,7 +973,7 @@ describe("ED02 paste between documents", () => {
     expect(createComponent?.kind).toBe("CreateComponent");
     if (createComponent?.kind === "CreateComponent") {
       expect(createComponent.component.id.value).not.toBe("comp-foreign");
-      expect(createComponent.component.name).toBe("Card (kopia)");
+      expect(createComponent.component.name).toBe("Card (copy)");
       expect(createComponent.component.nodes[0]!.id.value).not.toBe("comp-src-root");
     }
     const storeBoth = new DocumentStore({ document: targetDoc });

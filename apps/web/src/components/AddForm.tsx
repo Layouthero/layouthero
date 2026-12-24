@@ -38,7 +38,8 @@ export function useAddForm(count: number): AddFormState {
     setWanted(false);
     setAsked((times) => times + 1);
   }, []);
-  React.useEffect(() => {
+  // A layout effect: a plain one of the first render may still wait when the press comes, and would use the target up.
+  React.useLayoutEffect(() => {
     const target = focus.current;
     focus.current = null;
     if (target === "form") form.current?.querySelector<HTMLElement>("input, select, textarea")?.focus();

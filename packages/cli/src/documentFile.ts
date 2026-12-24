@@ -2,7 +2,7 @@
 // proves that the file still holds what this server read or wrote last, and refuses when it does not.
 import { createHash } from "node:crypto";
 import { closeSync, linkSync, openSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { DocumentStore, createOwnerActor, packArchiveSync, type Document, type ImportArchive } from "@layouthero/core";
+import { DocumentStore, createOwnerActor, packArchiveSync, withRequiredFeatures, type Document, type ImportArchive } from "@layouthero/core";
 import { designPath, parseDesign } from "./designFile";
 
 const sha256 = (bytes: Uint8Array | string): string => createHash("sha256").update(bytes).digest("hex");
@@ -76,7 +76,7 @@ export class DocumentFile {
 
   /** The file in the form it was read: a .lhproj keeps its images and its brief. */
   private pack(document: Document): Uint8Array {
-    if (!this.archive) return Buffer.from(JSON.stringify(document, null, 2) + "\n", "utf-8");
+    if (!this.archive) return Buffer.from(JSON.stringify(withRequiredFeatures(document), null, 2) + "\n", "utf-8");
     const { assets, manifest, brief } = this.archive;
     const packed = packArchiveSync({ document, assets, manifest, brief }, sha256);
     if (!packed.ok || !packed.bytes) throw new Error(`the project could not be packed; nothing was written: ${packed.errors.join("; ")}`);

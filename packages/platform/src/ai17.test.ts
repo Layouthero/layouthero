@@ -69,7 +69,7 @@ function makeDocument(fontId = PINNED_FONT_ID): Document {
     parent_id: parseId("screen"),
     geometry: { x: 24, y: 312, width: 400, height: 32, rotation: 0 },
     paint: { kind: "solid", r: 15, g: 23, b: 42, a: 255 },
-    text: { characters: "Tytuł strony", font_size: 16, font_id: fontId },
+    text: { characters: "Page title", font_size: 16, font_id: fontId },
   });
   const page: Page = {
     id: parseId("page-1"),

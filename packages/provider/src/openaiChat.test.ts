@@ -87,7 +87,7 @@ describe("probeOpenAiModels", () => {
       code: "AUTHENTICATION_REQUIRED",
       message: OPENAI_TOKEN_UNSUPPORTED_MESSAGE,
     });
-    expect(OPENAI_TOKEN_UNSUPPORTED_MESSAGE).toContain("token wymagany — nieobsługiwane");
+    expect(OPENAI_TOKEN_UNSUPPORTED_MESSAGE).toContain("token required — not supported");
   });
 
   it("blocks a non-loopback or non-allowlisted endpoint before any request", async () => {

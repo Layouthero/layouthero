@@ -135,6 +135,6 @@ describe("secret isolation", () => {
     // TechnicalDetails (the only free-text sink next to errors) and the whole page stay clean.
     render(<TechnicalDetails text={aiFailureDetail(result.failure) ?? ""} />);
     expect(leaks(document.body.innerHTML)).toEqual([]);
-    expect(screen.getByText(/odrzucił klucz API/)).toBeInTheDocument();
+    expect(screen.getByText(/rejected the API key/)).toBeInTheDocument();
   });
 });

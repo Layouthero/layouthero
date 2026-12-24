@@ -211,7 +211,7 @@ withWasm("real lh_adapter.wasm hit testing", () => {
   }, 60_000);
 
   it("projects C2-03 component instances with variants, overrides, and hit testing via lh_adapter.wasm", async () => {
-    const c203Path = path.join(repoDir, "docs/competitive/evidence/C2-03/component-fixtures.json");
+    const c203Path = path.join(repoDir, "docs/acceptance/evidence/C2-03/component-fixtures.json");
     const doc = fromJson(fs.readFileSync(c203Path, "utf8"));
     doc.manifest.pages = [doc.manifest.pages[0]!];
     const page = doc.manifest.pages[0]!;
@@ -295,8 +295,8 @@ withWasm("real lh_adapter.wasm hit testing", () => {
   }, 60_000);
 
   it("projects C2-01 wrap/grid oracle fixture against independent expected geometry, overflow, and undo across 4 widths", async () => {
-    const c2FixturePath = path.join(repoDir, "docs/competitive/evidence/C2-01/layout-oracle-fixture.json");
-    const c2ExpectedPath = path.join(repoDir, "docs/competitive/evidence/C2-01/layout-oracle.expected.json");
+    const c2FixturePath = path.join(repoDir, "docs/acceptance/evidence/C2-01/layout-oracle-fixture.json");
+    const c2ExpectedPath = path.join(repoDir, "docs/acceptance/evidence/C2-01/layout-oracle.expected.json");
     const doc = fromJson(fs.readFileSync(c2FixturePath, "utf8"));
     const expected = JSON.parse(fs.readFileSync(c2ExpectedPath, "utf8")) as {
       toleranceCssPx: number;
@@ -410,8 +410,8 @@ withWasm("real lh_adapter.wasm hit testing", () => {
   }, 60_000);
 
   it("matches hand-derived PF02 gap-change geometry for all 24 nodes across 4 widths and after undo", async () => {
-    const c2FixturePath = path.join(repoDir, "docs/competitive/evidence/C2-01/layout-oracle-fixture.json");
-    const baselinePath = path.join(repoDir, "docs/competitive/evidence/C2-01/layout-oracle.expected.json");
+    const c2FixturePath = path.join(repoDir, "docs/acceptance/evidence/C2-01/layout-oracle-fixture.json");
+    const baselinePath = path.join(repoDir, "docs/acceptance/evidence/C2-01/layout-oracle.expected.json");
     const changedPath = path.join(repoDir, "docs/production-plan/evidence/M2-01-PF02/gap-change.expected.json");
     type ExpectedNode = { x: number; y: number; width: number; height: number };
     type ExpectedFile = {

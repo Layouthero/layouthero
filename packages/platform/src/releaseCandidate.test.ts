@@ -66,7 +66,7 @@ function manifest(overrides: Partial<RcManifest> = {}): RcManifest {
 }
 
 describe("GO15 release candidate manifest", () => {
-  it("Odbiór: a complete manifest with all checks passing is OPEN", () => {
+  it("Acceptance: a complete manifest with all checks passing is OPEN", () => {
     expect(evaluateRcGate(manifest(), sha)).toEqual({ gate: "OPEN", blockers: [] });
   });
 
@@ -107,7 +107,7 @@ describe("GO15 release candidate manifest", () => {
     expect(evaluateRcGate(partial, sha).blockers).toContain("lastSafeRelease record incomplete (commit or artifact digest)");
   });
 
-  it("Próba negatywna: a mismatching artifact hash blocks distribution", () => {
+  it("Negative test: a mismatching artifact hash blocks distribution", () => {
     const tampered = artifacts().map((a) => (a.path.endsWith("app.js") ? { ...a, sha256: sha("evil") } : a));
     const accepted = manifest({
       acceptance: { testerRef: "tester-synthetic", acceptedAt: "2026-12-20T00:00:00.000Z", sourceTreeSha256: TREE, artifactSetSha256: manifest().artifactSetSha256 },
@@ -125,7 +125,7 @@ describe("GO15 release candidate manifest", () => {
     expect(result.blockers).toContain("unexpected artifact: apps/web/dist/extra.js");
   });
 
-  it("Odbiór: a later source change invalidates acceptance of the binaries", () => {
+  it("Acceptance: a later source change invalidates acceptance of the binaries", () => {
     const m = manifest({
       acceptance: { testerRef: "tester-synthetic", acceptedAt: "2026-12-20T00:00:00.000Z", sourceTreeSha256: TREE, artifactSetSha256: manifest().artifactSetSha256 },
     });

@@ -366,7 +366,7 @@ describe("UX10 browser: responsive card", () => {
       const findings = await review();
       const clip = findings.filter((f) => f.rule === "TEXT_CLIPPED");
       expect(clip).toHaveLength(1);
-      // The finding and its "Pokaż w Design" button name the layer instead of printing its id.
+      // The finding and its "Show in Design" button name the layer instead of printing its id.
       expect(clip[0]!.message).toContain("Przycisk");
       expect(clip[0]!.message).toContain("320, 390 px");
       expect(clip.some((f) => f.message.includes("Tytuł"))).toBe(false);

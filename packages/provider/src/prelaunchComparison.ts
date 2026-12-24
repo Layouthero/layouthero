@@ -64,7 +64,7 @@ export interface FreezePrelaunchInput {
 
 export type MetricId = "K01" | "K02" | "K03" | "K04" | "K05" | "K06";
 
-/** Contract thresholds copied from docs/competitive/BENCHMARKS.md §4 (targets, not results). */
+/** Contract thresholds copied from docs/acceptance/BENCHMARKS.md §4 (targets, not results). */
 export const CONTRACT_THRESHOLDS = {
   K01: { in_scope_pairs: 1, all_frozen_pairs: 0.9, text: "100% in-scope pairs; >=90% of all frozen pairs" },
   K02: { min_acceptance: 0.9, text: ">=90% accepted trials, denominator reported" },
@@ -578,11 +578,11 @@ export async function evaluatePrelaunchComparison(
   };
 }
 
-const cell = (value: unknown) => (value === null || value === undefined ? "n/d" : String(value));
+const cell = (value: unknown) => (value === null || value === undefined ? "n/a" : String(value));
 
 export function renderComparisonTable(report: PrelaunchReport): string {
   const head =
-    "| Produkt | Wersja | Rola | Ocena ślepa (K04) | Min. wymiar | Wykonanie K02 (przyjęte/zaplanowane) | Odrzucone / limit / niedokończone | Czas mediana ms (K03) | Naprawa min (K05) | Koszt/przyjęty (K06) |\n|---|---|---|---:|---:|---|---|---:|---:|---:|";
+    "| Product | Version | Role | Blind score (K04) | Min. dimension | K02 completion (accepted/planned) | Rejected / limit / unfinished | Median time ms (K03) | Correction min (K05) | Cost/accepted (K06) |\n|---|---|---|---:|---:|---|---|---:|---:|---:|";
   const rows = report.products.map(
     (p) =>
       `| ${p.name} (${p.blind_label}) | ${p.version} | ${p.role} | ${cell(p.blind_score_mean)} | ${cell(p.min_dimension_mean)} | ${p.accepted_attempts}/${p.planned_attempts} | ${p.rejected} / ${p.limit_exceeded} / ${p.unfinished_or_unrun} | ${cell(p.median_accepted_duration_ms)} | ${cell(p.median_correction_minutes)} | ${cell(p.cost_per_accepted)} ${p.currency} |`,
@@ -590,50 +590,50 @@ export function renderComparisonTable(report: PrelaunchReport): string {
   const verdicts = report.metrics.map((m) => `| ${m.metric} | ${m.verdict} | ${m.detail} |`);
   return [
     ...(report.results_origin === "synthetic_fixture"
-      ? ["> **DANE SYNTETYCZNE (fixture testowy).** To nie są pomiary żadnego realnego produktu ani użytkownika.", ""]
+      ? ["> **SYNTHETIC DATA (test fixture).** These are not measurements of any real product or user.", ""]
       : []),
-    `Pochodzenie wyników: **${report.results_origin}**. Protokół ${report.protocol_id}, digest \`${report.frozen_digest.slice(0, 12)}…\``,
+    `Origin of the results: **${report.results_origin}**. Protocol ${report.protocol_id}, digest \`${report.frozen_digest.slice(0, 12)}…\``,
     "",
     head,
     ...rows,
     "",
-    "| Metryka | Werdykt względem progu kontraktu (kandydat) | Szczegóły |",
+    "| Metric | Verdict against the contract threshold (candidate) | Details |",
     "|---|---|---|",
     ...verdicts,
     "",
-    `Teza publiczna: **${report.thesis.status}** (claim_allowed=false). Blokady: ${report.thesis.blockers.join("; ") || "brak"}. Otwarte bramki: ${report.thesis.open_gates.join("; ")}.`,
+    `Public thesis: **${report.thesis.status}** (claim_allowed=false). Blockers: ${report.thesis.blockers.join("; ") || "none"}. Open gates: ${report.thesis.open_gates.join("; ")}.`,
     report.unequal_access.length
-      ? `Nierówny dostęp: ${report.unequal_access.map((u) => `${u.feature_id} — ${u.disclosure}`).join("; ")}.`
-      : "Nierówny dostęp: brak zadeklarowanych różnic.",
+      ? `Unequal access: ${report.unequal_access.map((u) => `${u.feature_id} — ${u.disclosure}`).join("; ")}.`
+      : "Unequal access: no differences declared.",
     report.missing_results.length
-      ? `Brakujące wyniki: ${report.missing_results.map((m) => `${m.brief_id}/${m.product_id}×${m.missing_attempts} (${m.note ?? "BEZ OPISU"})`).join("; ")}.`
-      : "Brakujące wyniki: brak.",
+      ? `Missing results: ${report.missing_results.map((m) => `${m.brief_id}/${m.product_id}×${m.missing_attempts} (${m.note ?? "NOT DESCRIBED"})`).join("; ")}.`
+      : "Missing results: none.",
   ].join("\n");
 }
 
 export function renderProtocol(protocol: FrozenPrelaunchProtocol): string {
   return [
-    `# Protokół porównania ${protocol.protocol_id}`,
-    `Zamrożono: ${protocol.frozen_at} · digest ${protocol.frozen_digest}`,
+    `# Comparison protocol ${protocol.protocol_id}`,
+    `Frozen: ${protocol.frozen_at} · digest ${protocol.frozen_digest}`,
     "",
-    "## Produkty (przypięte wersje)",
+    "## Products (pinned versions)",
     ...protocol.products.map((p) => `- ${p.role}: ${p.name} (${p.vendor}) @ ${p.version}`),
     "",
-    `## Próby identyczne dla wszystkich produktów (${protocol.briefs.length} briefów × ${protocol.attempts_per_product} prób)`,
-    ...protocol.briefs.map((b) => `- ${b.brief_id}: kontekst ${b.context_fingerprint}, ${b.input_tokens} tokenów`),
-    `Limity: ${protocol.limits.max_duration_ms} ms na próbę, koszt/próba ${protocol.limits.max_cost_per_attempt ?? "bez limitu"}.`,
+    `## Trials identical for all products (${protocol.briefs.length} briefs × ${protocol.attempts_per_product} attempts)`,
+    ...protocol.briefs.map((b) => `- ${b.brief_id}: context ${b.context_fingerprint}, ${b.input_tokens} tokens`),
+    `Limits: ${protocol.limits.max_duration_ms} ms per attempt, cost/attempt ${protocol.limits.max_cost_per_attempt ?? "no limit"}.`,
     "",
-    "## Zestaw ślepy",
-    `Oceniający: ${protocol.blind.evaluator_ids.join(", ")}; wymiary: ${protocol.blind.dimensions.join(", ")}; etykiety: ${Object.values(protocol.blind_key).sort().join(", ")} (klucz odsłaniany po zablokowaniu ocen).`,
+    "## Blind set",
+    `Evaluators: ${protocol.blind.evaluator_ids.join(", ")}; dimensions: ${protocol.blind.dimensions.join(", ")}; labels: ${Object.values(protocol.blind_key).sort().join(", ")} (the key is revealed after the scores are locked).`,
     "",
-    "## Progi K01–K06 (BENCHMARKS.md §4)",
+    "## K01–K06 thresholds (BENCHMARKS.md §4)",
     ...Object.entries(protocol.thresholds).map(([id, t]) => `- ${id}: ${t.text}`),
     "",
-    "## Dostęp do funkcji",
+    "## Access to features",
     protocol.unequal_access.length
       ? protocol.unequal_access.map((u) => `- ${u.feature_id}: ${JSON.stringify(u.access)} — ${u.disclosure}`).join("\n")
-      : "- brak zadeklarowanych różnic",
+      : "- no differences declared",
     "",
-    `Minimalna liczba briefów dla przeglądu tezy: ${protocol.min_briefs_for_thesis}.`,
+    `Minimum number of briefs for a review of the thesis: ${protocol.min_briefs_for_thesis}.`,
   ].join("\n");
 }

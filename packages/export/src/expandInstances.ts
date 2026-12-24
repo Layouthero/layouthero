@@ -1,6 +1,7 @@
 // Component instances as ordinary layers, the tree the engine renders (DS07). Mirrors the instance
 // expansion in benchmarks/native/adapter/src/projection.rs. Export-only: the document is not changed.
 import {
+  combinedOpacity,
   clearOverrideValues,
   documentInUse,
   effectiveArtworkTheme,
@@ -150,6 +151,9 @@ function expand(document: Document, instance: Node, resolved: ResolvedInstance, 
       // Slot fill layers placed inside the instance on the page stay its children.
       const own = new Set(layer.children.map((c) => c.value));
       layer.children = [...layer.children, ...instance.children.filter((c) => !own.has(c.value))];
+      // The instance fades its component's picture, whatever the component says itself.
+      const opacity = combinedOpacity(instance, item.node);
+      if (opacity !== undefined) layer.opacity = opacity;
       // A hidden template root draws nothing, but the instance still takes its space.
       if (!item.node.visible) Object.assign(layer, { paint: { kind: "none" }, token_bindings: null, surface: null, text: null, children: [] });
     } else if (layer.kind === "instance" && expandNested(document, component, instance, resolved, template, layer, state)) {

@@ -1,19 +1,20 @@
-// Alignment and own line height of a text layer (`text.paragraph.1`).
+// Alignment, own line height (`text.paragraph.1`) and letter spacing (`text.spacing.1`) of a text layer.
 //
-// Storage is the optional `TextBody.align` and `TextBody.line_height`. `format_version` stays 1 and
-// a document that uses one declares the feature (see migrations.ts). Older files may carry a value
+// Storage is the optional `TextBody.align`, `line_height` and `letter_spacing`. `format_version` stays 1
+// and a document that uses one declares the feature (see migrations.ts and addedFeatures.ts). Older files may carry a value
 // nobody checked: it stays in the file without an effect, and commands refuse to write one.
 // Rules: docs/production-plan/proposals/TEXT-ALIGN-AND-LINE-HEIGHT.md. Mirrors `text_paragraph.rs`.
 import type { Operation } from "./commands";
 import { MAX_COORDINATE, type Component, type Document, type Node, type TextBody } from "./index";
 
 export const TEXT_PARAGRAPH_FEATURE = "text.paragraph.1";
+export const TEXT_SPACING_FEATURE = "text.spacing.1";
 export const TEXT_ALIGNS = ["left", "center", "right"] as const;
 export type TextAlign = (typeof TEXT_ALIGNS)[number];
 /** Smallest own line height in CSS px. Keeps out CSS multiples such as `1.4`. */
 export const MIN_LINE_HEIGHT = 4;
 
-type RawText = { align?: unknown; line_height?: unknown };
+type RawText = { align?: unknown; line_height?: unknown; letter_spacing?: unknown };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -33,9 +34,17 @@ export function textLineHeightError(value: unknown): string | null {
     : `text.line_height must be a number of px from ${MIN_LINE_HEIGHT} to ${MAX_COORDINATE}`;
 }
 
+/** Null when `value` may be a `text.letter_spacing`; `null` is the absent value. The limits of a text style. */
+export function textLetterSpacingError(value: unknown): string | null {
+  return value === null || (typeof value === "number" && Math.abs(value) <= MAX_COORDINATE)
+    ? null
+    : `text.letter_spacing must be a number of px from -${MAX_COORDINATE} to ${MAX_COORDINATE}`;
+}
+
 const PARAGRAPH_KEYS = [
   ["align", textAlignError],
   ["line_height", textLineHeightError],
+  ["letter_spacing", textLetterSpacingError],
 ] as const;
 
 /** The alignment the layer is drawn with; undefined: where its text starts. */
@@ -50,12 +59,19 @@ export function textLineHeightOf(body: RawText | null | undefined): number | und
   return value != null && textLineHeightError(value) === null ? (value as number) : undefined;
 }
 
+/** The layer's own letter spacing in px; undefined: none. A text style that states one replaces it. */
+export function textLetterSpacingOf(body: RawText | null | undefined): number | undefined {
+  const value = body?.letter_spacing;
+  return value != null && textLetterSpacingError(value) === null ? (value as number) : undefined;
+}
+
 /** A copy of `body` with only usable values: no `null` and nothing outside the limits. */
 export function usableTextBody<T extends TextBody | null | undefined>(body: T): T {
   if (!isRecord(body)) return body;
   const next = { ...body } as TextBody;
   if (textAlignOf(next) === undefined) delete next.align;
   if (textLineHeightOf(next) === undefined) delete next.line_height;
+  if (textLetterSpacingOf(next) === undefined) delete next.letter_spacing;
   return next as T;
 }
 
@@ -89,6 +105,7 @@ export function componentWithUsableText(component: Component): Component {
 export function dropAbsentTextValues(node: Pick<Node, "text">): void {
   if (node.text?.align === null) delete node.text.align;
   if (node.text?.line_height === null) delete node.text.line_height;
+  if (node.text?.letter_spacing === null) delete node.text.letter_spacing;
 }
 
 /** Why `next` must not be written. A value the layer already had is left alone. */
@@ -106,12 +123,13 @@ function textIssue(next: unknown, before?: unknown): string | null {
 /** Whether an override or variant key names the whole text body of a layer. */
 const isTextKey = (key: string) => /(^|[./])text$/.test(key);
 const isParagraphKey = (key: unknown) => typeof key === "string" && /(^|[./])text\.(align|line_height)$/.test(key);
+const isSpacingKey = (key: unknown) => typeof key === "string" && /(^|[./])text\.letter_spacing$/.test(key);
 
-/** Why an instance override or a variant must not carry this text, alignment or line height. */
+/** Why an instance override or a variant must not carry this text or one of its paragraph values. */
 export function textOverrideIssue(key: string, value: unknown): string | null {
   if (isTextKey(key)) return textIssue(value);
-  if (!isParagraphKey(key)) return null;
-  return key.endsWith("align") ? textAlignError(value) : textLineHeightError(value);
+  const found = PARAGRAPH_KEYS.find(([name]) => key === `text.${name}` || key.endsWith(`.text.${name}`) || key.endsWith(`/text.${name}`));
+  return found ? found[1](value) : null;
 }
 
 function propertiesIssue(next: unknown, before?: unknown): string | null {
@@ -195,28 +213,46 @@ export function textOperationIssue(document: Document | null, operation: Operati
   }
 }
 
-function usedInProperties(properties: unknown): boolean {
+/** Whether a layer's own text or an override on it has a value that `ownKey` or `usable` finds. */
+function layerUses(node: Record<string, unknown>, ownKey: (key: unknown) => boolean, usable: (text: RawText) => boolean): boolean {
+  const inText = (text: unknown) => isRecord(text) && usable(text);
+  return inText(node.text) || propertiesUse(node.overrides, ownKey, inText);
+}
+
+function propertiesUse(properties: unknown, ownKey: (key: unknown) => boolean, inText: (text: unknown) => boolean): boolean {
   if (!isRecord(properties)) return false;
-  return Object.entries(properties).some(
-    ([key, value]) => isParagraphKey(key) || (isTextKey(key) && isRecord(value) && usedInText(value)),
+  return Object.entries(properties).some(([key, value]) => ownKey(key) || (isTextKey(key) && inText(value)));
+}
+
+/** The same for a component apart from its layers: variants, allowed keys and property targets. */
+function componentUses(component: Record<string, unknown>, ownKey: (key: unknown) => boolean, usable: (text: RawText) => boolean): boolean {
+  const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
+  const inText = (text: unknown) => isRecord(text) && usable(text);
+  return (
+    list(component.variants).some((variant) => isRecord(variant) && propertiesUse(variant.properties, ownKey, inText)) ||
+    list(component.overrides_whitelist).some(ownKey) ||
+    list(component.properties).some((property) => isRecord(property) && ownKey(property.target))
   );
 }
 
-function usedInText(text: unknown): boolean {
-  return isRecord(text) && (textAlignOf(text) !== undefined || textLineHeightOf(text) !== undefined);
-}
+const hasParagraph = (text: RawText) => textAlignOf(text) !== undefined || textLineHeightOf(text) !== undefined;
+const hasSpacing = (text: RawText) => textLetterSpacingOf(text) !== undefined;
 
 /** Whether a raw layer needs the feature: its own text or an override on it uses the fields. */
 export function nodeUsesTextParagraph(node: Record<string, unknown>): boolean {
-  return usedInText(node.text) || usedInProperties(node.overrides);
+  return layerUses(node, isParagraphKey, hasParagraph);
 }
 
 /** Whether a raw component needs the feature, apart from its layers. */
 export function componentUsesTextParagraph(component: Record<string, unknown>): boolean {
-  const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
-  return (
-    list(component.variants).some((variant) => isRecord(variant) && usedInProperties(variant.properties)) ||
-    list(component.overrides_whitelist).some(isParagraphKey) ||
-    list(component.properties).some((property) => isRecord(property) && isParagraphKey(property.target))
-  );
+  return componentUses(component, isParagraphKey, hasParagraph);
+}
+
+/** `nodeUsesTextParagraph` for `text.spacing.1`. */
+export function nodeUsesTextSpacing(node: Record<string, unknown>): boolean {
+  return layerUses(node, isSpacingKey, hasSpacing);
+}
+
+export function componentUsesTextSpacing(component: Record<string, unknown>): boolean {
+  return componentUses(component, isSpacingKey, hasSpacing);
 }

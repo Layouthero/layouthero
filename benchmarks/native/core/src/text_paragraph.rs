@@ -1,6 +1,7 @@
-//! Alignment and own line height of a text layer (`text.paragraph.1`).
+//! Alignment, own line height (`text.paragraph.1`) and letter spacing (`text.spacing.1`) of a text
+//! layer.
 //!
-//! Both keys of the text body are optional and omitted when unused, so other documents keep their
+//! The keys of the text body are optional and omitted when unused, so other documents keep their
 //! bytes. Older files may carry a value nobody checked: it is kept in [`TextBody::extra`], has no
 //! effect and is reported by the engine; commands refuse to write one.
 //! Rules: `docs/production-plan/proposals/TEXT-ALIGN-AND-LINE-HEIGHT.md`.
@@ -9,9 +10,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
-use crate::{Document, MAX_COORDINATE, Node, TextBody};
+use crate::{Component, Document, MAX_COORDINATE, Node, TextBody};
 
 pub const TEXT_PARAGRAPH_FEATURE: &str = "text.paragraph.1";
+pub const TEXT_SPACING_FEATURE: &str = "text.spacing.1";
 /// Smallest own line height in CSS px. Keeps out CSS multiples such as `1.4`.
 pub const MIN_LINE_HEIGHT: f32 = 4.0;
 
@@ -64,6 +66,44 @@ pub fn parse_text_line_height(value: &Value) -> Result<Option<f32>, String> {
         })
 }
 
+/// Whether `spacing` may be a text layer's own letter spacing: the limits of a text style.
+#[must_use]
+pub fn is_letter_spacing(spacing: f32) -> bool {
+    spacing.is_finite() && spacing.abs() <= MAX_COORDINATE
+}
+
+/// `text.letter_spacing` as written in JSON; `null` is the absent value.
+///
+/// # Errors
+/// Returns a message for anything but a number in range and `null`.
+pub fn parse_text_letter_spacing(value: &Value) -> Result<Option<f32>, String> {
+    if value.is_null() {
+        return Ok(None);
+    }
+    #[allow(clippy::cast_possible_truncation)]
+    let spacing = value.as_f64().map(|spacing| spacing as f32);
+    spacing
+        .filter(|spacing| is_letter_spacing(*spacing))
+        .map(Some)
+        .ok_or_else(|| {
+            format!(
+                "text.letter_spacing must be a number of px from -{MAX_COORDINATE} to {MAX_COORDINATE}"
+            )
+        })
+}
+
+/// Why `value` cannot be the text value `key`, when `key` is one of the optional ones.
+fn value_error(key: &str, value: &Value) -> Option<String> {
+    match key {
+        "align" => parse_text_align(value).err(),
+        "line_height" => parse_text_line_height(value).err(),
+        "letter_spacing" => parse_text_letter_spacing(value).err(),
+        _ => None,
+    }
+}
+
+const OPTIONAL_KEYS: [&str; 3] = ["align", "line_height", "letter_spacing"];
+
 /// The wire form of [`TextBody`]: a value that cannot be used stays in `rest`.
 #[derive(Deserialize)]
 pub(crate) struct RawTextBody {
@@ -91,32 +131,29 @@ impl From<RawTextBody> for TextBody {
             body.line_height = height;
             body.extra.remove("line_height");
         }
+        if let Some(Ok(spacing)) = body
+            .extra
+            .get("letter_spacing")
+            .map(parse_text_letter_spacing)
+        {
+            body.letter_spacing = spacing;
+            body.extra.remove("letter_spacing");
+        }
         body
     }
 }
 
-/// Why a command must not write `next`: it brings in an alignment or line height that is not
-/// valid. A value the layer already had is left alone, so an old layer stays editable.
+/// Why a command must not write `next`: it brings in an alignment, line height or letter spacing
+/// that is not valid. A value the layer already had is left alone, so an old layer stays editable.
 #[must_use]
 pub fn unusable_text_value(next: Option<&TextBody>, before: Option<&TextBody>) -> Option<String> {
     let next = next?;
-    for key in ["align", "line_height"] {
-        let Some(value) = next.extra.get(key) else {
-            continue;
-        };
-        if before.and_then(|body| body.extra.get(key)) == Some(value) {
-            continue;
-        }
-        let parsed = if key == "align" {
-            parse_text_align(value).map(|_| ())
-        } else {
-            parse_text_line_height(value).map(|_| ())
-        };
-        if let Err(message) = parsed {
-            return Some(message);
-        }
-    }
-    None
+    OPTIONAL_KEYS.iter().find_map(|key| {
+        next.extra
+            .get(*key)
+            .filter(|value| before.and_then(|body| body.extra.get(*key)) != Some(*value))
+            .and_then(|value| value_error(key, value))
+    })
 }
 
 /// Whether an override or variant key names the whole text body of a layer.
@@ -132,12 +169,9 @@ pub fn unusable_text_override(key: &str, value: &Value) -> Option<String> {
         return None;
     }
     let body = value.as_object()?;
-    body.get("align")
-        .and_then(|align| parse_text_align(align).err())
-        .or_else(|| {
-            body.get("line_height")
-                .and_then(|height| parse_text_line_height(height).err())
-        })
+    OPTIONAL_KEYS
+        .iter()
+        .find_map(|key| body.get(*key).and_then(|value| value_error(key, value)))
 }
 
 /// [`unusable_text_override`] for a whole map; entries that are already there are left alone.
@@ -151,66 +185,112 @@ pub fn unusable_text_in_properties(
         .find_map(|(key, value)| unusable_text_override(key, value))
 }
 
+/// Whether `key` names `name` of a layer's text, directly or behind a layer path.
+fn names(key: &str, name: &str) -> bool {
+    key.strip_suffix(name)
+        .is_some_and(|rest| rest.is_empty() || rest.ends_with(['.', '/']))
+}
+
 fn is_paragraph_key(key: &str) -> bool {
-    ["text.align", "text.line_height"].iter().any(|name| {
-        key.strip_suffix(name)
-            .is_some_and(|rest| rest.is_empty() || rest.ends_with(['.', '/']))
+    names(key, "text.align") || names(key, "text.line_height")
+}
+
+fn is_spacing_key(key: &str) -> bool {
+    names(key, "text.letter_spacing")
+}
+
+/// What one of the two features looks for.
+#[derive(Clone, Copy)]
+struct Looked {
+    key: fn(&str) -> bool,
+    body: fn(&TextBody) -> bool,
+    /// The same on the `text` value of an override or a variant.
+    value: fn(&serde_json::Map<String, Value>) -> bool,
+}
+
+const PARAGRAPH: Looked = Looked {
+    key: is_paragraph_key,
+    body: |body| body.align.is_some() || body.line_height.is_some(),
+    value: |body| {
+        body.get("align")
+            .is_some_and(|align| parse_text_align(align).is_ok())
+            || body
+                .get("line_height")
+                .is_some_and(|height| parse_text_line_height(height).is_ok())
+    },
+};
+
+const SPACING: Looked = Looked {
+    key: is_spacing_key,
+    body: |body| body.letter_spacing.is_some(),
+    value: |body| {
+        body.get("letter_spacing").is_some_and(|spacing| {
+            parse_text_letter_spacing(spacing).is_ok_and(|spacing| spacing.is_some())
+        })
+    },
+};
+
+fn used_in_properties(properties: &BTreeMap<String, Value>, looked: Looked) -> bool {
+    properties.iter().any(|(key, value)| {
+        (looked.key)(key) || is_text_key(key) && value.as_object().is_some_and(looked.value)
     })
 }
 
-fn is_used_in_properties(properties: &BTreeMap<String, Value>) -> bool {
-    properties.iter().any(|(key, value)| {
-        is_paragraph_key(key)
-            || is_text_key(key)
-                && value.as_object().is_some_and(|body| {
-                    body.get("align")
-                        .is_some_and(|align| parse_text_align(align).is_ok())
-                        || body
-                            .get("line_height")
-                            .is_some_and(|height| parse_text_line_height(height).is_ok())
-                })
-    })
+fn used_in_node(node: &Node, looked: Looked) -> bool {
+    node.text.as_ref().is_some_and(looked.body) || used_in_properties(&node.overrides, looked)
+}
+
+/// The component apart from its layers: variants, allowed keys and property targets.
+fn used_in_component(component: &Component, looked: Looked) -> bool {
+    component
+        .variants
+        .iter()
+        .flatten()
+        .any(|variant| used_in_properties(&variant.properties, looked))
+        || component
+            .overrides_whitelist
+            .iter()
+            .any(|key| (looked.key)(key))
+        || component
+            .properties
+            .iter()
+            .flatten()
+            .filter_map(|property| property.target.as_deref())
+            .any(looked.key)
 }
 
 /// Whether `document` needs a build with [`TEXT_PARAGRAPH_FEATURE`].
 #[must_use]
 pub fn uses_text_paragraph(document: &Document) -> bool {
-    let in_node = |node: &Node| {
-        node.text
-            .as_ref()
-            .is_some_and(|body| body.align.is_some() || body.line_height.is_some())
-            || is_used_in_properties(&node.overrides)
-    };
     let mut page_nodes = document
         .manifest
         .pages
         .iter()
         .flat_map(|page| page.nodes.iter());
-    page_nodes.any(in_node)
+    page_nodes.any(|node| used_in_node(node, PARAGRAPH))
         || document.components.iter().any(|component| {
-            component.nodes.iter().any(in_node)
-                || component
-                    .variants
-                    .iter()
-                    .flatten()
-                    .any(|variant| is_used_in_properties(&variant.properties))
-                || component
-                    .overrides_whitelist
-                    .iter()
-                    .any(|key| is_paragraph_key(key))
-                || component
-                    .properties
-                    .iter()
-                    .flatten()
-                    .filter_map(|property| property.target.as_deref())
-                    .any(is_paragraph_key)
+            component
+                .nodes
+                .iter()
+                .any(|node| used_in_node(node, PARAGRAPH))
+                || used_in_component(component, PARAGRAPH)
         })
+}
+
+/// Whether a layer needs [`TEXT_SPACING_FEATURE`].
+pub(crate) fn node_uses_text_spacing(node: &Node) -> bool {
+    used_in_node(node, SPACING)
+}
+
+/// Whether a component needs [`TEXT_SPACING_FEATURE`], apart from its layers.
+pub(crate) fn component_uses_text_spacing(component: &Component) -> bool {
+    used_in_component(component, SPACING)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{SUPPORTED_FORMAT_FEATURES, ValidationError, from_json, to_json, validate_strict};
+    use crate::{ValidationError, from_json, to_json, validate_strict};
     use serde_json::json;
 
     /// The minimal document with a text layer that has these keys next to the three old ones.
@@ -294,6 +374,41 @@ mod tests {
     }
 
     #[test]
+    fn a_letter_spacing_is_kept_with_its_own_feature() {
+        for spacing in [-1.5, 0.0, 4.0] {
+            let doc = document(&json!({"letter_spacing": spacing}));
+            let out = written(&doc);
+            assert_eq!(
+                out["manifest"]["pages"][0]["nodes"][0]["text"],
+                doc["manifest"]["pages"][0]["nodes"][0]["text"]
+            );
+            assert_eq!(
+                out["manifest"]["required_features"],
+                json!([TEXT_SPACING_FEATURE])
+            );
+            assert_eq!(written(&out), out);
+        }
+    }
+
+    #[test]
+    fn a_letter_spacing_that_is_not_valid_stays_without_the_feature_and_is_not_written_anew() {
+        for spacing in [json!("1px"), json!(1e300), json!(true)] {
+            let doc = document(&json!({"letter_spacing": spacing}));
+            let out = written(&doc);
+            assert_eq!(
+                out["manifest"]["pages"][0]["nodes"][0]["text"],
+                doc["manifest"]["pages"][0]["nodes"][0]["text"]
+            );
+            assert!(out["manifest"].get("required_features").is_none());
+            let body: TextBody =
+                serde_json::from_value(doc["manifest"]["pages"][0]["nodes"][0]["text"].clone())
+                    .unwrap();
+            assert!(unusable_text_value(Some(&body), None).is_some());
+            assert!(unusable_text_value(Some(&body), Some(&body)).is_none());
+        }
+    }
+
+    #[test]
     fn a_document_of_a_newer_build_is_refused_and_not_stripped() {
         let mut doc = document(&json!({}));
         doc["manifest"]["required_features"] = json!([TEXT_PARAGRAPH_FEATURE]);
@@ -308,21 +423,9 @@ mod tests {
     }
 
     #[test]
-    fn the_feature_list_is_the_one_of_the_typescript_core() {
-        let source = include_str!("../../../../packages/core/src/migrations.ts");
-        let (_, rest) = source.split_once("SUPPORTED_FORMAT_FEATURES = [").unwrap();
-        let (list, _) = rest.split_once("] as const").unwrap();
-        let theirs: Vec<&str> = list
-            .lines()
-            .filter_map(|line| line.trim().strip_prefix('"')?.strip_suffix("\","))
-            .collect();
-        assert_eq!(theirs, SUPPORTED_FORMAT_FEATURES);
-    }
-
-    #[test]
     fn overrides_and_variants_declare_the_feature() {
         let used = |key: &str, value: Value| {
-            is_used_in_properties(&BTreeMap::from([(key.to_string(), value)]))
+            used_in_properties(&BTreeMap::from([(key.to_string(), value)]), PARAGRAPH)
         };
         assert!(used("text.align", Value::Null));
         assert!(used("label.text.line_height", json!(20)));

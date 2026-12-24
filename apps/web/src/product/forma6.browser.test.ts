@@ -218,7 +218,7 @@ describe("Forma stage 6 stage routes (browser)", () => {
       const id = await projectId(page);
       await page.goto(`${base}/p/${id}/review`);
       await page.getByTestId("quality-summary").waitFor();
-      // Stage 3.3 inserted "Test języka i RTL" after the audit section, so it is the second section now.
+      // Stage 3.3 inserted "Language and RTL test" after the audit section, so it is the second section now.
       const second = page.getByRole("navigation", { name: "Sekcje etapu Review" }).getByRole("button", { name: "Test języka i RTL" });
       let reached = false;
       for (let i = 0; i < 40 && !reached; i += 1) {

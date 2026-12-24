@@ -59,7 +59,7 @@ describe("request preview", () => {
         <AiAssistDock document={doc()} selection={["frame-a"]} canEdit onClose={() => {}} loadRenderer={async () => renderer} />
       </MemoryRouter>,
     );
-    fireEvent.change(screen.getByRole("textbox", { name: pl["ai.dock.brief"] }), { target: { value: "Uporządkuj" } });
+    fireEvent.change(screen.getByRole("textbox", { name: pl["ai.dock.brief"] }), { target: { value: "Tidy up" } });
     const details = screen.getByTestId("ai-request-preview") as HTMLDetailsElement;
     details.open = true;
     fireEvent(details, new Event("toggle"));
@@ -90,7 +90,7 @@ describe("request preview", () => {
     details.open = true;
     fireEvent(details, new Event("toggle"));
     expect((await screen.findByTestId("ai-request-tokens")).textContent).toBe("brand.accent · color · #10B981");
-    fireEvent.change(screen.getByRole("textbox", { name: pl["ai.dock.brief"] }), { target: { value: "Uporządkuj" } });
+    fireEvent.change(screen.getByRole("textbox", { name: pl["ai.dock.brief"] }), { target: { value: "Tidy up" } });
     fireEvent.click(screen.getByRole("button", { name: /Zaproponuj|Propose|Uruchom|Run/ }));
     await waitFor(() => expect(provider.calls).toHaveLength(1));
     expect(provider.calls[0]!.prompt).toContain('{"id":"accent","name":"brand.accent","type":"color","value":{"r":16,"g":185,"b":129,"a":255}}');

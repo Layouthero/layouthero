@@ -2,7 +2,7 @@
  * @vitest-environment node
  *
  * Forma stage 3 browser check (real headless Chromium, production build, real IndexedDB, loopback only):
- * the storage notice's "Eksportuj .lhproj" is clicked for real, the download is caught and unpacked with
+ * the storage notice's "Export .lhproj" is clicked for real, the download is caught and unpacked with
  * unpackArchiveBytes. The document is present; brief.json is present once the project has a brief.
  * Also: on Design at 1440 px the notice does not overlap the inspector, and it collapses to the
  * status bar indicator after 8 s, which re-opens it. Skips with a reason when WASM/Chromium/build are missing.
@@ -165,7 +165,7 @@ describe("Forma stage 3 browser: storage notice", () => {
 
       // Add a brief in Plan, then export from the notice again.
       await page.getByRole("navigation", { name: "Etapy pracy" }).getByRole("link", { name: /Plan/ }).click();
-      await page.getByTestId("plan-mode-edit").click(); // Plan opens on Podgląd
+      await page.getByTestId("plan-mode-edit").click(); // Plan opens on Read
       await page.getByTestId("brief-empty").waitFor();
       await page.getByTestId("audience-new-name").fill("Freelancerzy");
       await page.getByTestId("audience-add").click();

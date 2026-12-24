@@ -14,6 +14,7 @@ pub use surface_paint::{has_paint_effects, ink_margin};
 pub mod assets;
 mod box_shape;
 mod coverage;
+mod faded;
 mod picture;
 pub mod surface_fx;
 mod surface_paint;
@@ -218,6 +219,16 @@ pub enum DisplayItem {
     Clipped {
         item: Box<DisplayItem>,
         shapes: std::sync::Arc<[ClipShape]>,
+    },
+    /// A layer below full opacity with everything in it (`paint.opacity.1`). The items carry
+    /// their own clips; `opacity` does not change what a click lands on.
+    Faded {
+        opacity: f32,
+        /// How the faded picture is mixed with what is below.
+        mode: String,
+        items: Vec<DisplayItem>,
+        /// The layer's blur of what is behind it, which fades with the layer.
+        backdrop: Option<Box<DisplayItem>>,
     },
     TransformItem {
         id: Id,
@@ -632,6 +643,24 @@ pub fn item_bounds(item: &DisplayItem) -> Option<Geometry> {
             (local, transform)
         }
         DisplayItem::Clipped { item, .. } => return item_bounds(item),
+        DisplayItem::Faded {
+            items, backdrop, ..
+        } => {
+            return items
+                .iter()
+                .chain(backdrop.as_deref())
+                .filter_map(item_bounds)
+                .reduce(|a, b| {
+                    let (x, y) = (a.x.min(b.x), a.y.min(b.y));
+                    Geometry {
+                        x,
+                        y,
+                        width: (a.x + a.width).max(b.x + b.width) - x,
+                        height: (a.y + a.height).max(b.y + b.height) - y,
+                        rotation: 0.0,
+                    }
+                });
+        }
         DisplayItem::Clip { .. } | DisplayItem::TransformItem { .. } => return None,
     };
     Some(placed_bounds(&local_rect, transform))
@@ -796,6 +825,12 @@ impl Rasterizer {
             DisplayItem::Clip { rect, .. } => {
                 self.push_clip(*rect);
             }
+            DisplayItem::Faded {
+                opacity,
+                mode,
+                items,
+                backdrop,
+            } => self.draw_faded(*opacity, mode, items, backdrop.as_deref()),
             DisplayItem::Clipped { item, shapes } => {
                 let outer = std::mem::replace(&mut self.clip_shapes, shapes.clone());
                 self.draw_single_item(item, cache);
@@ -992,6 +1027,7 @@ fn hit_item(item: &DisplayItem, px: f32, py: f32) -> Option<Id> {
                 .then(|| hit_item(item, px, py))
                 .flatten();
         }
+        DisplayItem::Faded { items, .. } => return hit_test(items, px, py),
         DisplayItem::Clip { .. } | DisplayItem::TransformItem { .. } => return None,
     };
     (inside && clip_contains(*clip, px, py)).then(|| id.clone())

@@ -116,7 +116,7 @@ describe("migrated hard-coded strings follow the locale", () => {
     const kit = createPlanTestKit("layouthero-i18n-plan");
     planKits.push(kit);
     const rendered = await kit.render("i18n", { storedBrief: createStarterBrief("i18n") });
-    fireEvent.click(screen.getByTestId("plan-mode-edit")); // Plan opens on Podgląd; these labels are in Edycja
+    fireEvent.click(screen.getByTestId("plan-mode-edit")); // Plan opens on Read; these labels are in Edit
     return rendered;
   }
 

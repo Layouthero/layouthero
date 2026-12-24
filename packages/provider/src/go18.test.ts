@@ -25,7 +25,7 @@ function cell(cells: CohortCell[], week: string, windowDays: number, metric: str
 describe("GO18 return measurement", () => {
   const report = evaluateReturns(buildSyntheticReturnDataset());
 
-  it("Odbiór: unique people and per-cohort denominators on the synthetic sample", () => {
+  it("Acceptance: unique people and per-cohort denominators on the synthetic sample", () => {
     expect(report.people).toEqual({ unique_with_consent_record: 27, opted_in: 26, opted_out_excluded: 1, in_cohort: 25, without_first_edit: 1 });
     // cohort 2000-01-03: 12 fixture people + 2 edge-case people
     expect(cell(report.cells, "2000-01-03", 7, "next_open")).toMatchObject({ cohort_size: 14, denominator: 14, returned: 8, rate: 0.571 });
@@ -39,7 +39,7 @@ describe("GO18 return measurement", () => {
     expect(cell(report.cells, "2000-01-03", 30, "export").returned).toBeGreaterThan(0);
   });
 
-  it("Próba negatywna: unobserved, opted-out and unknown people are not counted as abandonment", () => {
+  it("Negative test: unobserved, opted-out and unknown people are not counted as abandonment", () => {
     const d30 = cell(report.cells, "2000-01-03", 30, "next_open");
     expect(d30.denominator + d30.not_observable).toBe(d30.cohort_size);
     expect(d30.denominator).toBeLessThan(d30.cohort_size);

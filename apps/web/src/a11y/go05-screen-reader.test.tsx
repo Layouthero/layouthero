@@ -89,7 +89,7 @@ async function setupProjectHarness() {
   };
 }
 
-describe("GO05 — Czytniki ekranu K10", () => {
+describe("GO05 — Screen readers K10", () => {
   beforeEach(() => {
     window.localStorage.clear();
   });
@@ -98,7 +98,7 @@ describe("GO05 — Czytniki ekranu K10", () => {
     vi.restoreAllMocks();
   });
 
-  it("Odbiór: executes Create -> Move -> Undo -> Export via keyboard without a mouse and announces selection", async () => {
+  it("Acceptance: executes Create -> Move -> Undo -> Export via keyboard without a mouse and announces selection", async () => {
     const { project, commands, pageId, session, repository } = await setupProjectHarness();
     const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
     const originalCreateObjectURL = URL.createObjectURL;
@@ -175,7 +175,7 @@ describe("GO05 — Czytniki ekranu K10", () => {
     }
   }, 15_000);
 
-  it("Odbiór: LayerTree keyboard alternative updates canvas selection description and flags locked/hidden nodes", () => {
+  it("Acceptance: LayerTree keyboard alternative updates canvas selection description and flags locked/hidden nodes", () => {
     const unlocked = makeTestNode("n-1", "Hero Card", "rect", { x: 10, y: 20 });
     const locked = makeTestNode("n-2", "Locked Badge", "rect", { locked: true });
     const hidden = makeTestNode("n-3", "Hidden Note", "text", { visible: false });
@@ -242,7 +242,7 @@ describe("GO05 — Czytniki ekranu K10", () => {
     );
   });
 
-  it("Odbiór: regression checks for skip link, document title, CommandPalette activedescendant, tablists, radiogroup, and AssetPanel", () => {
+  it("Acceptance: regression checks for skip link, document title, CommandPalette activedescendant, tablists, radiogroup, and AssetPanel", () => {
     // 1. Skip link in Shell
     render(
       <MemoryRouter initialEntries={["/p/proj-1/plan"]}>
@@ -336,7 +336,7 @@ describe("GO05 — Czytniki ekranu K10", () => {
     expect(screen.getByRole("button", { name: "Usuń Obraz 2" })).toBeInTheDocument();
   });
 
-  it("Odbiór: Design and LibraryPanel tablists support arrow-key navigation and aria-controls/aria-labelledby", () => {
+  it("Acceptance: Design and LibraryPanel tablists support arrow-key navigation and aria-controls/aria-labelledby", () => {
     const doc: Document = {
       manifest: {
         format_version: FORMAT_VERSION,
@@ -402,7 +402,7 @@ describe("GO05 — Czytniki ekranu K10", () => {
     expect(nextPanel.id).toBe(sections.getAttribute("aria-controls"));
   });
 
-  it("Odbiór: App updates document.title for route context", async () => {
+  it("Acceptance: App updates document.title for route context", async () => {
     window.history.pushState({}, "", "/projects");
     render(<App />);
     await waitFor(() => {
@@ -410,7 +410,7 @@ describe("GO05 — Czytniki ekranu K10", () => {
     });
   });
 
-  it("Próba negatywna: unavailable VoiceOver+Safari or NVDA+Firefox keeps GO05 OPEN / NOT_MEASURED even when Chromium passes", () => {
+  it("Negative test: unavailable VoiceOver+Safari or NVDA+Firefox keeps GO05 OPEN / NOT_MEASURED even when Chromium passes", () => {
     const result = evaluateGo05Readiness([
       {
         id: "chromium-a11y-tree",
@@ -426,7 +426,7 @@ describe("GO05 — Czytniki ekranu K10", () => {
         browser: "Safari",
         assistiveTech: "VoiceOver",
         status: "NOT_MEASURED",
-        reason: "Brak macOS/Safari/VoiceOver na hoście Linux.",
+        reason: "No macOS/Safari/VoiceOver on a Linux host.",
       },
       {
         id: "nvda-firefox",
@@ -434,7 +434,7 @@ describe("GO05 — Czytniki ekranu K10", () => {
         browser: "Firefox",
         assistiveTech: "NVDA",
         status: "NOT_MEASURED",
-        reason: "Brak Windows/NVDA na hoście Linux.",
+        reason: "No Windows/NVDA on a Linux host.",
       },
     ]);
 
@@ -446,7 +446,7 @@ describe("GO05 — Czytniki ekranu K10", () => {
     expect(result.openReasons[1]).toContain("NVDA");
   });
 
-  it("Próba negatywna: unavailable command in CommandPalette stays inert on Enter and exposes disabled reason", () => {
+  it("Negative test: unavailable command in CommandPalette stays inert on Enter and exposes disabled reason", () => {
     const undoFn = vi.fn();
     const commands = buildEditorCommands(
       {
@@ -485,7 +485,7 @@ describe("GO05 — Czytniki ekranu K10", () => {
     expect(undoFn).not.toHaveBeenCalled();
   });
 
-  it("Odbiór: CanvasViewport exposes selection summary even when standalone", () => {
+  it("Acceptance: CanvasViewport exposes selection summary even when standalone", () => {
     const rect = makeTestNode("n-standalone", "Hero Banner", "rect", { x: 40, y: 50 });
     const doc: Document = {
       manifest: {

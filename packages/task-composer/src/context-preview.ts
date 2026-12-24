@@ -10,6 +10,7 @@ import {
   resolveToken,
   sha256Hex,
   textAlignOf,
+  textLetterSpacingOf,
   textLineHeightOf,
   type Document,
   type Node,
@@ -46,6 +47,7 @@ export interface ContextTextItem extends ContextItemBase {
   font_id?: string;
   align?: TextAlign;
   line_height?: number;
+  letter_spacing?: number;
 }
 
 export interface ContextThumbnailItem extends ContextItemBase {
@@ -139,6 +141,7 @@ const NODE_FIELDS = [
   "layout",
   "size_mode",
   "paint",
+  "opacity",
   "semantic_role",
   "component_ref",
   "token_bindings",
@@ -365,9 +368,11 @@ export async function buildContextPreview(input: ContextPreviewInput): Promise<C
       const fontId = typeof node.text.font_id === "string" ? node.text.font_id : undefined;
       const align = textAlignOf(node.text);
       const lineHeight = textLineHeightOf(node.text);
+      const letterSpacing = textLetterSpacingOf(node.text);
       const paragraph = {
         ...(align !== undefined ? { align } : {}),
         ...(lineHeight !== undefined ? { line_height: lineHeight } : {}),
+        ...(letterSpacing !== undefined ? { letter_spacing: letterSpacing } : {}),
       };
       items.push({
         id: itemId,

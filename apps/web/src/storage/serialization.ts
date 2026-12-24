@@ -297,6 +297,17 @@ export function validateAndSerializeDocument(
   });
 }
 
+/**
+ * The names of the required features this build lacks, from what a refusal carries: a document refusal
+ * holds the list itself, an archive refusal inside its notice. Empty for any other refusal.
+ */
+export function missingFeatures(details: unknown): string[] {
+  const held = details as { unsupportedFeatures?: unknown; newerFormat?: { unsupportedFeatures?: unknown } } | null | undefined;
+  const list = held?.newerFormat?.unsupportedFeatures ?? held?.unsupportedFeatures;
+  // A name in angle brackets stands for a list that could not be read; it is not a feature.
+  return Array.isArray(list) ? list.filter((name): name is string => typeof name === "string" && !name.startsWith("<")) : [];
+}
+
 function isNewerFormatError(error: { code: string; details?: unknown }): boolean {
   return (
     error.code === "UNSUPPORTED_VERSION" &&

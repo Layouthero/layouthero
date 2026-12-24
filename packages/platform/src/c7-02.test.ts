@@ -1,6 +1,6 @@
 // C7-02 evidence generator: tablet review approval, touch/pen editing, phone
 // simple edits, IME composition, accessibility model and offline recovery.
-// Writes docs/competitive/evidence/C7-02/device-test-report.json.
+// Writes docs/acceptance/evidence/C7-02/device-test-report.json.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -38,7 +38,7 @@ const repoDir = path.resolve("../..");
 // temp dir, because timestamps, durations and fixture commit ids differ on every run.
 const evidenceDir =
   process.env.C7_02_WRITE === "1"
-    ? path.join(repoDir, "docs/competitive/evidence/C7-02")
+    ? path.join(repoDir, "docs/acceptance/evidence/C7-02")
     : path.join(os.tmpdir(), "layouthero-c7-02");
 
 function id(value: string): Id {

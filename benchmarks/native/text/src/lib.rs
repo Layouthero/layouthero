@@ -739,9 +739,31 @@ struct ShapeOpts<'a> {
     language: Option<&'a str>,
     ligatures: bool,
     letter_spacing: f32,
+    keeps_joined: bool,
+}
+
+/// Whether the text at `range` is written joined (Arabic, Syriac, N'Ko). Spaces, digits and marks
+/// alone take the script of the text before them.
+fn is_joined_script(text: &str, range: &Range<usize>) -> bool {
+    let joined = |c: char| matches!(u32::from(c), 0x0600..=0x07FF | 0x0860..=0x08FF | 0xFB50..=0xFDFF | 0xFE70..=0xFEFF);
+    let decides = |c: &char| joined(*c) || c.is_alphabetic();
+    text[range.clone()]
+        .chars()
+        .find(decides)
+        .or_else(|| text[..range.start].chars().rev().find(decides))
+        .is_some_and(joined)
 }
 
 impl<'a> ShapeOpts<'a> {
+    /// The options for the characters at `range`: without spacing where joined letters keep
+    /// their shapes.
+    fn for_range(mut self, text: &str, range: &Range<usize>) -> Self {
+        if self.keeps_joined && self.letter_spacing != 0.0 && is_joined_script(text, range) {
+            self.letter_spacing = 0.0;
+        }
+        self
+    }
+
     fn from_style(style: &'a TextStyleOptions) -> Self {
         let letter_spacing = style.letter_spacing.filter(|px| px.is_finite());
         let letter_spacing = letter_spacing.unwrap_or(0.0);
@@ -749,6 +771,7 @@ impl<'a> ShapeOpts<'a> {
             language: style.language.as_deref(),
             ligatures: style.ligatures,
             letter_spacing,
+            keeps_joined: style.spacing_keeps_joined,
         }
     }
 
@@ -1025,6 +1048,7 @@ fn shape_visual_line(
         }
         for (sub_range, font_idx) in sub_runs {
             let entry = &fonts[font_idx];
+            let opts = opts.for_range(text, &sub_range);
             let sub_run = BidiRun {
                 range: sub_range,
                 level: run.level,
@@ -1112,6 +1136,7 @@ fn measure_logical_slice(
         };
         for (sub_range, font_idx) in segment_run_by_font(text, &clipped, fonts, None) {
             let entry = &fonts[font_idx];
+            let opts = opts.for_range(text, &sub_range);
             let shaped = bidi
                 .shape_run(
                     &entry.font,
@@ -2202,6 +2227,7 @@ mod tests {
             align: None,
             line_height: None,
             letter_spacing: None,
+            spacing_keeps_joined: false,
         };
 
         let m_base = cache

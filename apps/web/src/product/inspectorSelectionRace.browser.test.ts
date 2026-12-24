@@ -124,7 +124,7 @@ describe("Inspector selection race (browser)", () => {
       await nameField.fill("Pierwsza");
       await nameField.press("Enter");
 
-      // Hot loop: click the other layer's row, then edit the Nazwa field 0..3 frames later, with no wait for the
+      // Hot loop: click the other layer's row, then edit the Name field 0..3 frames later, with no wait for the
       // inspector to show the new name first (that wait is exactly what hid the bug). Whatever the inspector
       // showed at the moment of typing is the layer that must receive the edit, and no other layer may change.
       for (let round = 0; round < 8; round += 1) {

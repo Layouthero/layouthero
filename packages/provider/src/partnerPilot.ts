@@ -11,7 +11,7 @@
 
 import { validateFlowRecord, type DataFlowRecord } from "@layouthero/secrets";
 
-/** K14 contract copied from docs/competitive/BENCHMARKS.md §4 (targets, not results). */
+/** K14 contract copied from docs/acceptance/BENCHMARKS.md §4 (targets, not results). */
 export const K14_CONTRACT = {
   partners: 5,
   weekly_trials: 4,
@@ -316,37 +316,37 @@ export function emptyK14Record(protocolId: string): K14Record {
 
 export function renderPilotProtocol(): string {
   const lines = [
-    "# GO12 — Protokół próby partnerów K14",
+    "# GO12 — K14 partner trial protocol",
     "",
-    "> Protokół i lista kontrolna. **Brak prawdziwych partnerów, zgód ani wyników.** Nic tu nie jest wynikiem K14.",
+    "> A protocol and a checklist. **There are no real partners, consents or results.** Nothing here is a K14 result.",
     "",
-    `Kontrakt K14 (BENCHMARKS.md §4): ${K14_CONTRACT.text}.`,
+    `K14 contract (BENCHMARKS.md §4): ${K14_CONTRACT.text}.`,
     "",
-    "## Układ próby",
+    "## Trial design",
     "",
-    `- ${K14_CONTRACT.partners} partnerów, ${K14_CONTRACT.weekly_trials} cotygodniowe sesje (tygodnie 1–4), jedna sesja na tydzień, stały zestaw zadań ustalony przed tygodniem 1.`,
-    `- Powrót: ${TRIAL_PROTOCOL.return_definition}`,
-    `- Konkretne płatne zastosowanie: ${TRIAL_PROTOCOL.paid_use_case_definition}`,
-    "- Powroty i płatne zastosowania liczone osobno; cele: ≥3 powroty w cyklu, ≥3 wskazania zastosowania.",
-    "- Brak deklaracji nie jest chęcią zakupu; deklaracja zakupu jest zapisywana osobno i liczona jako 0 płatnych zastosowań.",
-    "- Hipotezy cenowe wyłącznie z etykietą `hypothesis`; brak pól przychodu, ekstrapolacji i prognoz (ewaluator odmawia).",
+    `- ${K14_CONTRACT.partners} partners, ${K14_CONTRACT.weekly_trials} weekly sessions (weeks 1–4), one session a week, a fixed set of tasks agreed before week 1.`,
+    `- Return: ${TRIAL_PROTOCOL.return_definition}`,
+    `- Concrete paid use: ${TRIAL_PROTOCOL.paid_use_case_definition}`,
+    "- Returns and paid uses are counted separately; targets: ≥3 returns in a cycle, ≥3 named uses.",
+    "- No declaration is not a wish to buy; a declared purchase is recorded separately and counted as 0 paid uses.",
+    "- Price hypotheses only under the label `hypothesis`; no revenue, extrapolation or forecast fields (the evaluator refuses them).",
     "",
-    "## Lista zgody i obsługi danych (każda pozycja per partner)",
+    "## Consent and data handling checklist (every item, per partner)",
     "",
     ...CONSENT_CHECKLIST.map((c) => `- [ ] \`${c.id}\` — ${c.text}`),
     "",
-    "## Przepływ danych (rejestr SE06, domyślnie wyłączony)",
+    "## Data flow (SE06 register, off by default)",
     "",
     ...Object.entries(partnerPilotDataFlow()).map(([k, v]) => `- **${k}**: ${String(v)}`),
     "",
-    "## Zasady ewaluatora",
+    "## Rules of the evaluator",
     "",
     "- `origin=synthetic_fixture` → `refused` (SYNTHETIC_DATA).",
-    "- Zgoda bez wskazania podpisanego dokumentu, z niepotwierdzoną pozycją listy, wycofana lub bez skasowanych danych → partner nie jest liczony.",
-    "- Dane bez rekordu zgody → odmowa. Poniżej 5 partnerów z ważną zgodą → odmowa/niewystarczające.",
-    "- `claim_allowed` i `k14_done` zawsze `false`.",
+    "- A consent that names no signed document, has an unconfirmed checklist item, or was withdrawn with or without the data deleted → the partner is not counted.",
+    "- Data without a consent record → refused. Fewer than 5 partners with a valid consent → refused/insufficient.",
+    "- `claim_allowed` and `k14_done` are always `false`.",
     "",
-    "## Otwarte bramki",
+    "## Open gates",
     "",
     ...PERMANENT_OPEN_GATES.map((g) => `- ${g}`),
   ];

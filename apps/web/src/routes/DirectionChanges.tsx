@@ -1,4 +1,4 @@
-// Explore: what a direction changes, in words: "Tło ramki Hero: #F5F3EE na #FFF4E5", with the colors beside their codes.
+// Explore: what a direction changes, in words: "Background of the frame Hero: #F5F3EE to #FFF4E5", with the colors beside their codes.
 // Everything here is read from the two documents; nothing is taken from what the model says about itself.
 import * as React from "react";
 import type { Document, Node } from "@layouthero/core";

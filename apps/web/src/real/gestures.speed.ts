@@ -109,6 +109,12 @@ async function pictures(): Promise<{ document: Document; images: Uint8Array[] }>
   return { document: documentOf([...roots, grip()]), images };
 }
 
+/** The same page with the first frame, which is in view, and one more at half opacity (`paint.opacity.1`). */
+function faded(document: Document): Document {
+  for (const node of document.manifest.pages[0]!.nodes) if (node.name === "frame-0" || node.name === "frame-4") node.opacity = 0.5;
+  return document;
+}
+
 interface Summary { n: number; p50: number; p95: number; max: number }
 function summary(values: number[]): Summary {
   const sorted = [...values].sort((a, b) => a - b);
@@ -204,6 +210,7 @@ it("pan, zoom, drag and commit", { timeout: 3_600_000 }, async () => {
     const image = await pictures();
     const scenes: Array<[string, Document, Uint8Array[]]> = [
       ["500 layers", boxes(5, 3), []],
+      ["500 faded layers", faded(boxes(5, 3)), []],
       ["5200 layers", boxes(52, 13), []],
       ["60 pictures", image.document, image.images],
     ];

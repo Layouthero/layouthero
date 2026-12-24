@@ -80,9 +80,9 @@ fn find_node<'a>(doc: &'a lh_core::Document, id: &str) -> &'a lh_core::Node {
 #[test]
 fn m2_01_pf02_compares_every_rectangle_after_gap_change_and_undo() {
     let fixture_raw =
-        include_str!("../../../../docs/competitive/evidence/C2-01/layout-oracle-fixture.json");
+        include_str!("../../../../docs/acceptance/evidence/C2-01/layout-oracle-fixture.json");
     let baseline_raw =
-        include_str!("../../../../docs/competitive/evidence/C2-01/layout-oracle.expected.json");
+        include_str!("../../../../docs/acceptance/evidence/C2-01/layout-oracle.expected.json");
     let changed_raw = include_str!(
         "../../../../docs/production-plan/evidence/M2-01-PF02/gap-change.expected.json"
     );

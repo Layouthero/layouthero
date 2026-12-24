@@ -1,4 +1,4 @@
-// Stage 3 — X.05 auto-fix UI (finding -> Napraw -> diff -> apply -> re-audit -> undo),
+// Stage 3 — X.05 auto-fix UI (finding -> Fix -> diff -> apply -> re-audit -> undo),
 // M4-01.03 manual-review marks and the X.06 test panel, in jsdom against a real DocumentStore.
 import * as React from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -136,7 +136,7 @@ describe("X.05 auto-fix in Review", () => {
   });
   afterEach(() => cleanup());
 
-  it("offers Napraw only on findings with a safe fix; a locked layer and a manual-review finding get none", async () => {
+  it("offers Fix only on findings with a safe fix; a locked layer and a manual-review finding get none", async () => {
     const { project } = makeProject();
     renderReview(project);
     await screen.findByTestId("quality-summary");
@@ -165,7 +165,7 @@ describe("X.05 auto-fix in Review", () => {
     expect(button).toHaveAccessibleName(pl["review.fix.offerAria"].replace("{rule}", pl["rule.CONTRAST_LOW"]).replace("{name}", "Grey caption"));
   });
 
-  it("per-finding Napraw opens a diff with before/after for that layer only; Escape closes without changes", async () => {
+  it("per-finding Fix opens a diff with before/after for that layer only; Escape closes without changes", async () => {
     const h = makeProject();
     renderReview(h.project);
     await waitFor(() => expect(screen.getByTestId("fix-open-all")).toBeInTheDocument());
@@ -225,7 +225,7 @@ describe("X.05 auto-fix in Review", () => {
     expect(screen.queryByTestId("fix-undo")).toBeNull();
   });
 
-  it("is keyboard operable: Tab reaches Napraw, Space on a checkbox toggles it, Enter applies", async () => {
+  it("is keyboard operable: Tab reaches Fix, Space on a checkbox toggles it, Enter applies", async () => {
     const h = makeProject();
     renderReview(h.project);
     await waitFor(() => expect(screen.getByTestId("fix-open-all")).toBeInTheDocument());
@@ -244,7 +244,7 @@ describe("X.05 auto-fix in Review", () => {
     expect(within(panel).getByTestId("fix-apply")).toBeDisabled(); // nothing chosen: nothing to apply
   });
 
-  it("is stale-safe: after the document changed elsewhere, Napraw disappears until the audit is re-run", async () => {
+  it("is stale-safe: after the document changed elsewhere, Fix disappears until the audit is re-run", async () => {
     const h = makeProject();
     renderReview(h.project);
     await waitFor(() => expect(screen.getByTestId("fix-open-all")).toBeInTheDocument());

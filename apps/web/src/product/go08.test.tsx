@@ -123,7 +123,7 @@ describe("GO08 first fifteen minutes", () => {
     }
   });
 
-  it("Próba negatywna: manual path omits hosted AI and still reaches export actions", () => {
+  it("Negative test: manual path omits hosted AI and still reaches export actions", () => {
     const manual = firstFifteenManualSteps();
     expect(manual.length).toBe(FIRST_FIFTEEN_STEPS.length);
     expect(manual.every((step) => !step.requiresHostedAi)).toBe(true);
@@ -137,7 +137,7 @@ describe("GO08 first fifteen minutes", () => {
   });
 
   it(
-    "Odbiór: responsive preview widths do not change base revision",
+    "Acceptance: responsive preview widths do not change base revision",
     async () => {
     const initialDocument = instantiateStarterKit(GO08_STARTER_KIT_ID, "GO08 Harness");
     const pageId = initialDocument.manifest.pages[0]!.id.value;
@@ -176,7 +176,7 @@ describe("GO08 first fifteen minutes", () => {
     20_000,
   );
 
-  it("Odbiór: quality audit runs without cloud AI", async () => {
+  it("Acceptance: quality audit runs without cloud AI", async () => {
     const document = instantiateStarterKit(GO08_STARTER_KIT_ID, "GO08 Flow");
   const project = makeProject(document);
 
@@ -188,7 +188,7 @@ describe("GO08 first fifteen minutes", () => {
     });
   });
 
-  it("Odbiór: local export generates files", async () => {
+  it("Acceptance: local export generates files", async () => {
     const document = instantiateStarterKit(GO08_STARTER_KIT_ID, "GO08 Flow");
     const project = makeProject(document);
     vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:go08-test");

@@ -64,8 +64,8 @@ const select = (name: string) => {
   fireEvent.click(within(list).getByText(name).closest("button")!);
 };
 
-describe("DS09 UI: lista wpływu przed zmianą komponentu", () => {
-  it("pokazuje zależności Icon → Button → Card i ramki; zapis po potwierdzeniu, undo", () => {
+describe("DS09 UI: impact list before a component change", () => {
+  it("shows the Icon → Button → Card dependencies and the frames; saves after confirmation, undo", () => {
     const api = createApi(iconDoc());
     const reports: Array<{ m: string; err: boolean }> = [];
     mount(api, reports);
@@ -91,7 +91,7 @@ describe("DS09 UI: lista wpływu przed zmianą komponentu", () => {
     expect(api.store.getDocument().components.find((c) => c.id.value === "comp-icon")!.name).toBe("Icon");
   });
 
-  it("zapis bez potwierdzenia wpływu jest zablokowany, dokument bez zmian; komponent bez zależności zapisuje się od razu", () => {
+  it("saving without confirming the impact is blocked and the document stays; a component nothing depends on saves at once", () => {
     const api = createApi(iconDoc());
     const reports: Array<{ m: string; err: boolean }> = [];
     mount(api, reports);

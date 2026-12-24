@@ -245,7 +245,7 @@ const SEG = (id: string, x0: number, y0: number, x1: number, y1: number) => ({
 });
 const OPEN_PATH = [SEG("curve-1", 0, 0, 100, 0), SEG("curve-2", 100, 0, 100, 100), SEG("curve-3", 100, 100, 0, 100)];
 
-describe("D64 Połącz końce and point delete", () => {
+describe("D64 Join ends and point delete", () => {
   it("joins the two open ends with one command, closes the path (path_open dropped), and undoes in one step", () => {
     const store = setup({ curves: OPEN_PATH, path_open: true });
     const revision = store.getRevision();
@@ -290,7 +290,7 @@ describe("D64 Połącz końce and point delete", () => {
   });
 });
 
-describe("Corner <-> smooth toggle in the Punkty list", () => {
+describe("Corner <-> smooth toggle in the Points list", () => {
   it("makes an inner corner point smooth with symmetric handles and undoes in one step; a second press collapses it", () => {
     const store = setup({ curves: OPEN_PATH, path_open: true });
     const revision = store.getRevision();

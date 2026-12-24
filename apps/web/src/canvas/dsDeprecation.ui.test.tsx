@@ -62,8 +62,8 @@ function fillDeprecation(msg: string, date: string, replacement: string) {
   return panel;
 }
 
-describe("DS12 UI: wycofanie komponentu", () => {
-  it("oznacza komponent jako wycofany, pokazuje badge i zamiennik, nie usuwa instancji; nowy wybór sugeruje zamiennik", () => {
+describe("DS12 UI: deprecating a component", () => {
+  it("marks a component deprecated, shows the badge and the replacement, keeps instances; a new pick suggests the replacement", () => {
     const api = createApi(docOld());
     const reports: Array<{ m: string; err: boolean }> = [];
     mountLibrary(api, reports);
@@ -90,13 +90,13 @@ describe("DS12 UI: wycofanie komponentu", () => {
     expect(inserted).toHaveLength(1);
     expect(nodes(api).some((n) => n.id.value === "inst-old")).toBe(true);
 
-    api.store.undo(); // wstawienie
-    api.store.undo(); // wycofanie
+    api.store.undo(); // the insert
+    api.store.undo(); // the deprecation
     expect(comp(api, "comp-old").deprecation).toBeUndefined();
     expect(reports.every((r) => !r.err)).toBe(true);
   });
 
-  it("niepoprawna data lub pusty komunikat są odrzucone, dokument bez zmian; brak zamiennika zachowuje instancje", () => {
+  it("an invalid date or an empty message is refused and the document stays; without a replacement the instances stay", () => {
     const api = createApi(docOld());
     const reports: Array<{ m: string; err: boolean }> = [];
     mountLibrary(api, reports);
@@ -124,7 +124,7 @@ describe("DS12 UI: wycofanie komponentu", () => {
     expect(comp(api, "comp-old")).toBeDefined();
   });
 
-  it("inspektor instancji wycofanego komponentu sugeruje zamiennik bez automatycznej zamiany", () => {
+  it("the inspector of a deprecated instance suggests the replacement without swapping on its own", () => {
     const base = docOld();
     base.components[0]!.deprecation = {
       message: "Use the replacement card.",
@@ -137,7 +137,7 @@ describe("DS12 UI: wycofanie komponentu", () => {
     expect(screen.getByTestId("instance-replacement")).toHaveTextContent("New card");
     const select = screen.getByLabelText("Zamień na") as HTMLSelectElement;
     expect(select.value).toBe("comp-new");
-    // nic nie zostało zamienione bez zatwierdzenia
+    // nothing was replaced without confirmation
     expect(nodes(api)[0]!.component_ref?.value).toBe("comp-old");
     fireEvent.click(screen.getByRole("button", { name: "Zamień instancję" }));
     expect(nodes(api)[0]!.component_ref?.value).toBe("comp-new");

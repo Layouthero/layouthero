@@ -384,11 +384,12 @@ fn union(a: Option<Geometry>, b: Geometry) -> Option<Geometry> {
     })
 }
 
-/// Whether the item draws other layers too (mask, boolean, group) or what is under it.
+/// Whether the item draws other layers too (mask, boolean, group, a faded layer) or what is under it.
 fn has_fx(item: &DisplayItem) -> bool {
     match item {
         DisplayItem::Clipped { item, .. } => has_fx(item),
         DisplayItem::Surface { fx, .. } => fx.is_some(),
+        DisplayItem::Faded { .. } => true,
         _ => false,
     }
 }
@@ -404,6 +405,8 @@ fn item_id(item: &DisplayItem) -> &str {
         | DisplayItem::Clip { id, .. }
         | DisplayItem::TransformItem { id, .. }
         | DisplayItem::Surface { id, .. } => id.as_str(),
+        // Never asked: a page with a faded layer is not moved this way, see `has_fx`.
+        DisplayItem::Faded { .. } => "",
     }
 }
 
@@ -428,7 +431,8 @@ fn moved_item(item: DisplayItem, along: &Along) -> DisplayItem {
         }
         DisplayItem::Clip { .. }
         | DisplayItem::TransformItem { .. }
-        | DisplayItem::Clipped { .. } => {}
+        | DisplayItem::Clipped { .. }
+        | DisplayItem::Faded { .. } => {}
     }
     if let DisplayItem::GlyphInk { contours, .. } = &mut item {
         let shifted = contours

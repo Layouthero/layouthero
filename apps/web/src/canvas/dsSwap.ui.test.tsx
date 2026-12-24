@@ -39,8 +39,8 @@ const btnInstance = (overrides: Record<string, unknown>) =>
 const get = (api: ReturnType<typeof createApi>, id: string) =>
   api.store.getDocument().manifest.pages[0]!.nodes.find((n) => n.id.value === id)!;
 
-describe("DS08 UI: zamiana instancji", () => {
-  it("zamienia zgodną instancję bez potwierdzenia, zachowuje podpis i wariant; undo/redo", () => {
+describe("DS08 UI: swapping an instance", () => {
+  it("swaps a compatible instance without confirmation and keeps the label and the variant; undo/redo", () => {
     const api = createApi(makeDsDoc({ nodes: [btnInstance({ label: "Open docs" })] }));
     mount(api, "inst-btn-swap");
     const panel = within(screen.getByTestId("instance-swap"));
@@ -62,7 +62,7 @@ describe("DS08 UI: zamiana instancji", () => {
     expect(api.errors).toEqual([]);
   });
 
-  it("niezgodny stan wymaga potwierdzenia; Anuluj i brak kliknięcia nie zmieniają dokumentu", () => {
+  it("an incompatible state needs confirmation; Cancel and no click leave the document", () => {
     const api = createApi(makeDsDoc({ nodes: [btnInstance({ label: "Open docs", showIcon: false })] }));
     mount(api, "inst-btn-swap");
     const panel = within(screen.getByTestId("instance-swap"));
@@ -91,7 +91,7 @@ describe("DS08 UI: zamiana instancji", () => {
     expect(api.errors).toEqual([]);
   });
 
-  it("odrzucona przez rdzeń zamiana instancji z treścią slotu na komponent bez slotu nie zmienia dokumentu", () => {
+  it("a swap of an instance with slot content to a component without the slot is refused by the core and leaves the document", () => {
     const card = makeNode("inst-card-swap", "instance", null, {
       name: "Card swap",
       paint: { kind: "none" },

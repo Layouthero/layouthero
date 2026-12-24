@@ -43,7 +43,7 @@ const INPUT = {
 };
 
 describe("SE14 incident drill", () => {
-  it("Odbiór: sample leak drill records decision times and completes containment", async () => {
+  it("Acceptance: sample leak drill records decision times and completes containment", async () => {
     const revoker = fakeRevoker();
     const result = await runIncidentDrill(INPUT, {
       owner: "maintainer-oncall",
@@ -80,7 +80,7 @@ describe("SE14 incident drill", () => {
     expect(times[0]).toBe("2026-12-19T10:05:00.000Z");
   });
 
-  it("Próba negatywna: owner unavailable activates the deputy", async () => {
+  it("Negative test: owner unavailable activates the deputy", async () => {
     const revoker = fakeRevoker();
     const result = await runIncidentDrill(INPUT, {
       owner: "maintainer-oncall",
@@ -97,7 +97,7 @@ describe("SE14 incident drill", () => {
     expect(result.reverified).toBe(true);
   });
 
-  it("Próba negatywna: public description carries no user data", async () => {
+  it("Negative test: public description carries no user data", async () => {
     const revoker = fakeRevoker();
     const result = await runIncidentDrill(INPUT, {
       owner: "maintainer-oncall",

@@ -23,25 +23,25 @@ const FULL_EVIDENCE: ReleaseGateEvidence = {
 };
 
 describe("SE12 release secrets gate", () => {
-  it("Odbiór: complete evidence in the release environment opens the gate", () => {
+  it("Acceptance: complete evidence in the release environment opens the gate", () => {
     const result = evaluateReleaseSecretsGate(FULL_EVIDENCE);
     expect(result.gate).toBe("OPEN");
     expect(result.missing).toEqual([]);
   });
 
-  it("Odbiór: fork PR policy provides no secrets", () => {
+  it("Acceptance: fork PR policy provides no secrets", () => {
     const policy = forkPrSecretPolicy();
     expect(policy.secretsAvailable).toBe(false);
     expect(policy.reason).toContain("no repository secrets");
   });
 
-  it("Próba negatywna: missing signature blocks the release stage", () => {
+  it("Negative test: missing signature blocks the release stage", () => {
     const result = evaluateReleaseSecretsGate({ ...FULL_EVIDENCE, signatureValid: false });
     expect(result.gate).toBe("BLOCKED");
     expect(result.missing).toContain("valid package signature");
   });
 
-  it("Próba negatywna: wrong environment blocks the release stage", () => {
+  it("Negative test: wrong environment blocks the release stage", () => {
     for (const environment of ["fork-pr", "main-ci"] as const) {
       const result = evaluateReleaseSecretsGate({ ...FULL_EVIDENCE, environment });
       expect(result.gate).toBe("BLOCKED");
@@ -49,7 +49,7 @@ describe("SE12 release secrets gate", () => {
     }
   });
 
-  it("Próba negatywna: failed secret scan / provenance / source offer / supply chain block", () => {
+  it("Negative test: failed secret scan / provenance / source offer / supply chain block", () => {
     const cases: Array<Partial<ReleaseGateEvidence>> = [
       { secretScanPassed: false },
       { provenancePassed: false },
@@ -63,7 +63,7 @@ describe("SE12 release secrets gate", () => {
     }
   });
 
-  it("Odbiór: after signing-key rotation the previous test key no longer verifies", () => {
+  it("Acceptance: after signing-key rotation the previous test key no longer verifies", () => {
     const oldKey = generateEphemeralSigningKey();
     const newKey = generateEphemeralSigningKey();
     const payload = JSON.stringify({ version: "0.1.0", target: "linux-x64" });

@@ -705,13 +705,13 @@ export function annotateShortcutConflicts<T extends { shortcut: string | null; a
   return commands.map((command) => ({ ...command, shortcutConflict: blocked.has(command) }));
 }
 
-/** Tool labels carry a built-in hint such as "Ramka (F)". The active binding is shown separately. */
+/** Tool labels carry a built-in hint such as "Frame (F)". The active binding is shown separately. */
 export function stripBindingHint(label: string): string {
   // The dots are what the test of long texts adds at the end.
   return label.replace(/\s*\([^()]{1,12}\)(?=·*$)/, "");
 }
 
-/** Label with the ACTIVE binding, e.g. "Ramka (F)" by default or "Ramka (Ctrl+F)" after a rebind. */
+/** Label with the ACTIVE binding, e.g. "Frame (F)" by default or "Frame (Ctrl+F)" after a rebind. */
 export function labelWithBinding(label: string, shortcut: string | null, platform?: string): string {
   const base = stripBindingHint(label);
   const shown = formatShortcut(shortcut, platform);

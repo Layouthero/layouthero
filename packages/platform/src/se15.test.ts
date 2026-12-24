@@ -1,8 +1,8 @@
-// SE15 — Extension revocation (Odwołanie rozszerzenia) tests.
+// SE15 — Extension revocation tests.
 // Covers:
-// - Zakres: version-bound capability scope, Ed25519 signed package + signed revocation list, safe disable.
-// - Odbiór: revoke test version, launch/reopen project without plugin, preserve its nodes' data (and undo/redo/export).
-// - Próba negatywna: offline mode shows trust-rule age and denies new permissions; tampered/rollback/revoked checks.
+// - Scope: version-bound capability scope, Ed25519 signed package + signed revocation list, safe disable.
+// - Acceptance: revoke test version, launch/reopen project without plugin, preserve its nodes' data (and undo/redo/export).
+// - Negative test: offline mode shows trust-rule age and denies new permissions; tampered/rollback/revoked checks.
 import { describe, expect, it } from "vitest";
 import {
   DocumentStore,
@@ -147,7 +147,7 @@ describe("SE15 — Extension revocation format, trust rules, safe disable and no
     if (!rollback.ok) expect(rollback.code).toBe("REVOCATION_LIST_ROLLBACK");
   });
 
-  it("Odbiór: revokes test version, safely disables plugin, reopens project without plugin and preserves node data", () => {
+  it("Acceptance: revokes test version, safely disables plugin, reopens project without plugin and preserves node data", () => {
     let nowMs = Date.parse("2026-12-19T12:00:00.000Z");
     const extKeys = generateEphemeralSigningKey();
     const trustKeys = generateEphemeralSigningKey();
@@ -440,7 +440,7 @@ describe("SE15 — Extension revocation format, trust rules, safe disable and no
     expect(sandbox.extensionState(manifestC.id)!.status).toBe("disabled-version-revoked");
   });
 
-  it("Próba negatywna: revoked extension holding a retained API handle cannot act and the document is unchanged", () => {
+  it("Negative test: revoked extension holding a retained API handle cannot act and the document is unchanged", () => {
     let nowMs = Date.parse("2026-12-19T16:00:00.000Z");
     const manifest = makeManifest({ id: "acme.revoked-actor", version: "2.0.0" });
     const trustManager = createExtensionTrustManager({ clock: () => nowMs });
@@ -485,7 +485,7 @@ describe("SE15 — Extension revocation format, trust rules, safe disable and no
     expect(toJson(sandbox.documentSnapshot())).toBe(before);
   });
 
-  it("Próba negatywna: offline mode displays trust-rule age and denies new permissions while keeping existing read-only access", () => {
+  it("Negative test: offline mode displays trust-rule age and denies new permissions while keeping existing read-only access", () => {
     const t0 = Date.parse("2026-12-19T00:00:00.000Z");
     let nowMs = t0;
     const trustKeys = generateEphemeralSigningKey();

@@ -159,7 +159,7 @@ describe("D21 browser: brief edit → .lhproj → fresh offline context", () => 
       expect(before.archive!.manifest.brief).toBeUndefined();
 
       await goToStage(pageA, "Plan");
-      await pageA.getByTestId("plan-mode-edit").click(); // Plan opens on Podgląd
+      await pageA.getByTestId("plan-mode-edit").click(); // Plan opens on Read
       await pageA.getByTestId("brief-empty").waitFor();
       await pageA.getByTestId("audience-new-name").fill("Freelancerzy");
       await pageA.getByTestId("audience-add").click();

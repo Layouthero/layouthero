@@ -1,5 +1,5 @@
 // Canvas overlay for prototype links: a hotspot outline on every link source and an arrow to its
-// target frame. Drawn only while the inspector's "Prototyp" section is open. Pointer-transparent;
+// target frame. Drawn only while the inspector's "Prototype" section is open. Pointer-transparent;
 // CanvasViewport only mounts it.
 import * as React from "react";
 import type { Page } from "@layouthero/core";

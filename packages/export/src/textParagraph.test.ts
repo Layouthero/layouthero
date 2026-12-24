@@ -52,6 +52,21 @@ describe("text.paragraph.1 in the export", () => {
     expect(exportHtml(spaced(2), { format: "html" }).diagnostics.map((entry) => entry.ruleId)).not.toContain("TYPOGRAPHY_NOT_EXPORTED");
   });
 
+  it("writes the layer's own letter spacing; a text style that states one wins, one that states none leaves it", () => {
+    const spacingOf = (document: Document) =>
+      [exportHtml(document, { format: "html" }), exportHtml(document, { format: "react" }), exportTailwind(document)].map((out) => {
+        const all = out.files.map((file) => file.content).join("\n");
+        return /(?:letter-?spacing"?:\s*"?|tracking-\[)(-?[\d.]+)px/i.exec(all)?.[1];
+      });
+    for (const px of [-1, 4]) expect(spacingOf(doc({ letter_spacing: px }))).toEqual([`${px}`, `${px}`, `${px}`]);
+    for (const none of [{}, { letter_spacing: 0 }, { letter_spacing: "2px" }]) expect(spacingOf(doc(none))).toEqual([undefined, undefined, undefined]);
+    const styled = doc({ letter_spacing: 4 }, { token_bindings: { typography: parseId("ty") } });
+    const withStyle = (letter_spacing: number): Document => ({ ...styled, tokens: styled.tokens.map((token) => ({ ...token, value: { ...(token.value as object), letter_spacing } })) as Document["tokens"] });
+    expect(spacingOf(styled)).toEqual(["4", "4", "4"]);
+    expect(spacingOf(withStyle(-2))).toEqual(["-2", "-2", "-2"]);
+    expect(spacingOf(withStyle(0))).toEqual([undefined, undefined, undefined]);
+  });
+
   it("leaves out a value nothing can use, as the engine does", () => {
     expect(cssOf(doc({ align: "justify", line_height: 1.4 }))).toEqual(cssOf(doc({})));
   });

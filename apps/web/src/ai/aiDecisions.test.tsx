@@ -71,7 +71,7 @@ describe("project decisions", () => {
 
     fireEvent.click(button("Usuń decyzję: Kolor marki to #AA0055"));
     await run();
-    expect(lastPrompt()).not.toContain("Obowiązujące decyzje");
+    expect(lastPrompt()).not.toContain("Current decisions");
     expect(window.localStorage.getItem(AI_MEMORY_KEY)).not.toMatch(/AA0055|0055AA/);
   });
 

@@ -662,7 +662,7 @@ export function validateBriefGraph(
   const registerId = (kind: string, id: string) => {
     const previous = seenIds.get(id);
     if (previous) {
-      add("DUPLICATE_ID", `Identyfikator ${id} występuje więcej niż raz (${previous} i ${kind}).`, id);
+      add("DUPLICATE_ID", `ID ${id} appears more than once (${previous} and ${kind}).`, id);
     } else {
       seenIds.set(id, kind);
     }
@@ -682,7 +682,7 @@ export function validateBriefGraph(
     if (!audienceIds.has(scenario.personaId)) {
       add(
         "ORPHAN_REFERENCE",
-        `Scenariusz ${scenario.id} wskazuje nieistniejącego odbiorcę ${scenario.personaId}.`,
+        `Scenario ${scenario.id} points to audience ${scenario.personaId}, which does not exist.`,
         scenario.id,
         `scenarios.${scenario.id}.personaId`,
       );
@@ -694,13 +694,13 @@ export function validateBriefGraph(
     if (!stateIds.has(exception.stateId)) {
       add(
         "ORPHAN_REFERENCE",
-        `Wyjątek stanu wskazuje nieistniejący stan ${exception.stateId}.`,
+        `A state exception points to state ${exception.stateId}, which does not exist.`,
         exception.stateId,
         `stateExceptions.${exception.stateId}`,
       );
     }
     if (seenExceptions.has(exception.stateId)) {
-      add("DUPLICATE_ID", `Stan ${exception.stateId} ma więcej niż jeden wyjątek.`, exception.stateId);
+      add("DUPLICATE_ID", `State ${exception.stateId} has more than one exception.`, exception.stateId);
     }
     seenExceptions.add(exception.stateId);
   }
@@ -709,7 +709,7 @@ export function validateBriefGraph(
     if (decision.status === "superseded" && decision.supersededBy && !decisionIds.has(decision.supersededBy)) {
       add(
         "ORPHAN_REFERENCE",
-        `Decyzja ${decision.id} wskazuje nieistniejącą decyzję zastępującą ${decision.supersededBy}.`,
+        `Decision ${decision.id} is superseded by ${decision.supersededBy}, which does not exist.`,
         decision.id,
         `decisions.${decision.id}.supersededBy`,
       );
@@ -720,7 +720,7 @@ export function validateBriefGraph(
     if (!requirement.acceptance.trim()) {
       add(
         "EMPTY_ACCEPTANCE",
-        `Wymaganie ${requirement.id} ma puste kryteria akceptacji.`,
+        `Requirement ${requirement.id} has empty acceptance criteria.`,
         requirement.id,
         `requirements.${requirement.id}.acceptance`,
       );
@@ -728,7 +728,7 @@ export function validateBriefGraph(
     if (requirement.screenIds.length === 0 && requirement.flowIds.length === 0) {
       add(
         "UNMAPPED_REQUIREMENT",
-        `Wymaganie ${requirement.id} nie ma powiązanego ekranu ani przepływu.`,
+        `Requirement ${requirement.id} has no linked screen or flow.`,
         requirement.id,
         `requirements.${requirement.id}`,
       );
@@ -747,7 +747,7 @@ export function validateBriefGraph(
         if (!target.has(id)) {
           add(
             "ORPHAN_REFERENCE",
-            `Wymaganie ${requirement.id} wskazuje nieistniejący element ${label}: ${id}.`,
+            `Requirement ${requirement.id} lists an id under ${label} that does not exist: ${id}.`,
             requirement.id,
             `requirements.${requirement.id}.${label}`,
           );
@@ -759,7 +759,7 @@ export function validateBriefGraph(
       if (screen && screen.requirementId !== requirement.id) {
         add(
           "TRACEABILITY_MISMATCH",
-          `Ekran ${screen.id} wskazuje inne wymaganie niż ${requirement.id} w swojej liście.`,
+          `Screen ${screen.id} points to another requirement than ${requirement.id}, which lists it.`,
           screen.id,
           `screens.${screen.id}.requirementId`,
         );
@@ -770,7 +770,7 @@ export function validateBriefGraph(
       if (flow && !flow.requirementIds.includes(requirement.id)) {
         add(
           "TRACEABILITY_MISMATCH",
-          `Przepływ ${flow.id} nie zawiera wymagania ${requirement.id} w swojej liście.`,
+          `Flow ${flow.id} does not list requirement ${requirement.id}.`,
           flow.id,
           `flows.${flow.id}.requirementIds`,
         );
@@ -781,7 +781,7 @@ export function validateBriefGraph(
       if (action && action.requirementId !== requirement.id) {
         add(
           "TRACEABILITY_MISMATCH",
-          `Akcja ${action.id} wskazuje inne wymaganie niż ${requirement.id}.`,
+          `Action ${action.id} points to another requirement than ${requirement.id}.`,
           action.id,
           `actions.${action.id}.requirementId`,
         );
@@ -792,7 +792,7 @@ export function validateBriefGraph(
       if (owner && !requirement.screenIds.includes(owner.id)) {
         add(
           "TRACEABILITY_MISMATCH",
-          `Stan ${stateId} należy do ekranu ${owner.id}, którego nie ma na liście wymagania ${requirement.id}.`,
+          `State ${stateId} belongs to screen ${owner.id}, which requirement ${requirement.id} does not list.`,
           requirement.id,
           `requirements.${requirement.id}.stateIds`,
         );
@@ -805,7 +805,7 @@ export function validateBriefGraph(
       if (!requirementIds.has(requirementId)) {
         add(
           "ORPHAN_REFERENCE",
-          `Przepływ ${flow.id} wskazuje nieistniejące wymaganie ${requirementId}.`,
+          `Flow ${flow.id} points to requirement ${requirementId}, which does not exist.`,
           flow.id,
           `flows.${flow.id}.requirementIds`,
         );
@@ -814,7 +814,7 @@ export function validateBriefGraph(
         if (requirement && !requirement.flowIds.includes(flow.id)) {
           add(
             "TRACEABILITY_MISMATCH",
-            `Wymaganie ${requirement.id} nie wskazuje przepływu ${flow.id} w swojej liście.`,
+            `Requirement ${requirement.id} does not list flow ${flow.id}.`,
             flow.id,
             `flows.${flow.id}.requirementIds`,
           );
@@ -825,7 +825,7 @@ export function validateBriefGraph(
       if (!screenIds.has(screenId)) {
         add(
           "ORPHAN_REFERENCE",
-          `Przepływ ${flow.id} wskazuje nieistniejący ekran ${screenId}.`,
+          `Flow ${flow.id} points to screen ${screenId}, which does not exist.`,
           flow.id,
           `flows.${flow.id}.screenIds`,
         );
@@ -834,7 +834,7 @@ export function validateBriefGraph(
         if (screen && screen.flowId !== flow.id) {
           add(
             "TRACEABILITY_MISMATCH",
-            `Ekran ${screen.id} wskazuje inny przepływ niż ${flow.id}.`,
+            `Screen ${screen.id} points to another flow than ${flow.id}.`,
             screen.id,
             `screens.${screen.id}.flowId`,
           );
@@ -847,7 +847,7 @@ export function validateBriefGraph(
     if (!requirementIds.has(screen.requirementId)) {
       add(
         "ORPHAN_REFERENCE",
-        `Ekran ${screen.id} wskazuje nieistniejące wymaganie ${screen.requirementId}.`,
+        `Screen ${screen.id} points to requirement ${screen.requirementId}, which does not exist.`,
         screen.id,
         `screens.${screen.id}.requirementId`,
       );
@@ -856,7 +856,7 @@ export function validateBriefGraph(
       if (requirement && !requirement.screenIds.includes(screen.id)) {
         add(
           "TRACEABILITY_MISMATCH",
-          `Wymaganie ${requirement.id} nie wskazuje ekranu ${screen.id} w swojej liście.`,
+          `Requirement ${requirement.id} does not list screen ${screen.id}.`,
           screen.id,
           `screens.${screen.id}.requirementId`,
         );
@@ -866,7 +866,7 @@ export function validateBriefGraph(
           if (!requirement.stateIds.includes(state.id)) {
             add(
               "TRACEABILITY_MISMATCH",
-              `Stan ${state.id} nie jest przypisany do wymagania ${requirement.id}.`,
+              `State ${state.id} is not assigned to requirement ${requirement.id}.`,
               state.id,
               `screens.${screen.id}.states`,
             );
@@ -877,7 +877,7 @@ export function validateBriefGraph(
     if (!flowIds.has(screen.flowId)) {
       add(
         "ORPHAN_REFERENCE",
-        `Ekran ${screen.id} wskazuje nieistniejący przepływ ${screen.flowId}.`,
+        `Screen ${screen.id} points to flow ${screen.flowId}, which does not exist.`,
         screen.id,
         `screens.${screen.id}.flowId`,
       );
@@ -886,7 +886,7 @@ export function validateBriefGraph(
       if (flow && !flow.screenIds.includes(screen.id)) {
         add(
           "TRACEABILITY_MISMATCH",
-          `Przepływ ${flow.id} nie wskazuje ekranu ${screen.id} w swojej liście.`,
+          `Flow ${flow.id} does not list screen ${screen.id}.`,
           screen.id,
           `screens.${screen.id}.flowId`,
         );
@@ -895,7 +895,7 @@ export function validateBriefGraph(
     if (screen.frameId && knownFrames && !knownFrames.has(screen.frameId)) {
       add(
         "MISSING_FRAME",
-        `Ramka ${screen.frameId} powiązana z ekranem ${screen.name} nie istnieje w projekcie.`,
+        `Frame ${screen.frameId} linked to screen ${screen.name} does not exist in the project.`,
         screen.id,
         `screens.${screen.id}.frameId`,
       );
@@ -906,7 +906,7 @@ export function validateBriefGraph(
     if (!stateIds.has(action.from)) {
       add(
         "DANGLING_TRANSITION",
-        `Akcja ${action.id} wychodzi z nieistniejącego stanu ${action.from}.`,
+        `Action ${action.id} starts from state ${action.from}, which does not exist.`,
         action.id,
         `actions.${action.id}.from`,
       );
@@ -914,7 +914,7 @@ export function validateBriefGraph(
     if (!stateIds.has(action.to)) {
       add(
         "DANGLING_TRANSITION",
-        `Akcja ${action.id} prowadzi do nieistniejącego stanu ${action.to}.`,
+        `Action ${action.id} leads to state ${action.to}, which does not exist.`,
         action.id,
         `actions.${action.id}.to`,
       );
@@ -922,7 +922,7 @@ export function validateBriefGraph(
     if (!requirementIds.has(action.requirementId)) {
       add(
         "ORPHAN_REFERENCE",
-        `Akcja ${action.id} wskazuje nieistniejące wymaganie ${action.requirementId}.`,
+        `Action ${action.id} points to requirement ${action.requirementId}, which does not exist.`,
         action.id,
         `actions.${action.id}.requirementId`,
       );
@@ -931,7 +931,7 @@ export function validateBriefGraph(
       if (requirement && !requirement.actionIds.includes(action.id)) {
         add(
           "TRACEABILITY_MISMATCH",
-          `Wymaganie ${requirement.id} nie wskazuje akcji ${action.id} w swojej liście.`,
+          `Requirement ${requirement.id} does not list action ${action.id}.`,
           action.id,
           `actions.${action.id}.requirementId`,
         );
@@ -947,7 +947,7 @@ export function validateBriefGraph(
   }
   const actionCycles = detectCycles(actionEdges);
   for (const cycle of actionCycles) {
-    add("ACTION_CYCLE", `Cykl przejść: ${cycle.join(" -> ")}.`, cycle[0]);
+    add("ACTION_CYCLE", `Cycle of transitions: ${cycle.join(" -> ")}.`, cycle[0]);
   }
 
   const requirementEdges = new Map<string, string[]>();
@@ -956,7 +956,7 @@ export function validateBriefGraph(
   }
   const requirementCycles = detectCycles(requirementEdges);
   for (const cycle of requirementCycles) {
-    add("REQUIREMENT_CYCLE", `Cykl zależności wymagań: ${cycle.join(" -> ")}.`, cycle[0]);
+    add("REQUIREMENT_CYCLE", `Cycle of requirement dependencies: ${cycle.join(" -> ")}.`, cycle[0]);
   }
 
   let totalCriticalPairs = 0;
@@ -1034,7 +1034,7 @@ export function createEmptyBrief(title: string): BriefDocument {
     schema: BRIEF_SCHEMA,
     version: 1,
     updatedAt: new Date().toISOString(),
-    title: title.trim() || "Nowy projekt",
+    title: title.trim() || "New project",
     summary: "",
     audience: [],
     scenarios: [],

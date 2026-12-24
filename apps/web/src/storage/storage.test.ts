@@ -1757,7 +1757,7 @@ describe("ProjectStorageSession autosave boundary (RS01)", () => {
         expect(backup.value.bundle.committedFallback?.documentRevision).toBe(3);
       }
 
-      // UX13: "Zapisz jako kopię" keeps the stale tab's edits as a separate project and
+      // UX13: "Save as copy" keeps the stale tab's edits as a separate project and
       // never overwrites the newer durable revision of the original project.
       const copy = await session.saveLocalAsCopy("kopia lokalnych zmian");
       expect(copy.ok).toBe(true);

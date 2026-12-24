@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.0, pre-alpha, 2026-12-24
+
+- **Layer opacity**: any layer, group or component instance can be see-through. A group fades as one picture, so its parts do not show through each other. The canvas and every export draw it, and the design check asks you to judge the contrast of see-through text yourself.
+- **Letter spacing of one text**: set it on a layer, without making a text style. A text style that has its own letter spacing still wins.
+- **Export**: a project with one page is now `index.html` and `index.css`, so a web server opens it by itself. Before, the name was `document-<id>.html`. A script that looks for the old name needs the new one.
+- **English**: messages, warnings and generated names that were still Polish in the English interface, the command line and the MCP server are in English.
+- **Keyboard**: a button in Plan, Connections or the width ranges, pressed in the moment the page appears, no longer loses the focus on the way to its field.
+- A project from a newer version is refused with the names of the features this version lacks.
+
+Projects from 0.1.0 open as before. A project that uses layer opacity or the letter spacing of a layer needs 0.2.0 or later.
+
 ## 0.1.0, pre-alpha, 2026-12-24
 
 The first public version.

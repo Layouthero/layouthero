@@ -249,14 +249,14 @@ describe("SAVE-RACE: change, then switch stage inside the autosave debounce", ()
       await newProjectWithFrame(page);
       await page.getByRole("navigation", { name: /etap/i }).getByRole("link", { name: "Plan" }).click();
       await page.waitForURL(/\/plan$/);
-      await page.getByTestId("plan-mode-edit").click(); // Plan opens on Podgląd
+      await page.getByTestId("plan-mode-edit").click(); // Plan opens on Read
       await page.getByTestId("requirement-new-title").fill("Wymaganie z wyścigu");
       await page.getByTestId("requirement-add").click();
       // Brief version label = stored version; reload straight after it appears.
       await page.getByTestId("brief-version").filter({ hasText: /Wersja briefu: 2/ }).waitFor();
       await page.reload();
       await page.getByTestId("brief-version").waitFor();
-      await page.getByTestId("plan-mode-edit").click(); // Plan opens on Podgląd
+      await page.getByTestId("plan-mode-edit").click(); // Plan opens on Read
       expect(await page.getByTestId("requirement-title-req-1").inputValue()).toBe("Wymaganie z wyścigu");
     } finally {
       await context.close();

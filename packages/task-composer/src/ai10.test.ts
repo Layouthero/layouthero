@@ -196,6 +196,7 @@ describe("AI10 — conflict with the brief", () => {
     );
     expect(check.compliant_variant?.proposed_request).toContain("req-cta");
     expect(check.compliant_variant?.proposed_request).toContain("CTA");
+    expect(check.compliant_variant?.proposed_request).toMatch(/^Keep the required CTA of requirement/);
 
     expect(check.decision_trace).toEqual([
       {

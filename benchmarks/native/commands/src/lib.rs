@@ -503,6 +503,13 @@ pub struct NodePatch {
         deserialize_with = "deserialize_double_option"
     )]
     pub surface: Option<Option<lh_core::surface::NodeSurface>>,
+    /// Opacity of the layer (`paint.opacity.1`); `null` or 1 removes the field.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_double_option"
+    )]
+    pub opacity: Option<Option<serde_json::Value>>,
 }
 
 impl NodePatch {
@@ -524,6 +531,7 @@ impl NodePatch {
             && self.token_bindings.is_none()
             && self.variant.is_none()
             && self.surface.is_none()
+            && self.opacity.is_none()
     }
 }
 
@@ -1771,6 +1779,7 @@ impl DocumentStore {
                     placement: None,
                     grid_span: None,
                     width_overrides: Vec::new(),
+                    opacity: None,
                 };
                 if let Some(pid) = parent_id {
                     let container = find_node_container(doc, pid)
@@ -1958,16 +1967,24 @@ fn refuse_unusable_text(doc: &lh_core::Document, op: &Operation) -> CommandResul
     use lh_core::text_paragraph::{
         unusable_text_in_properties, unusable_text_override, unusable_text_value,
     };
+    use lh_core::{unusable_opacity, unusable_opacity_in_properties};
     let in_node = |next: &Node| {
         unusable_text_value(next.text.as_ref(), None)
             .or_else(|| unusable_text_in_properties(&next.overrides, None))
+            .or_else(|| unusable_opacity(next.opacity.as_ref(), None))
+            .or_else(|| unusable_opacity_in_properties(&next.overrides, None))
     };
     let in_patch = |patch: &NodePatch, before: Option<&Node>| {
         let text = patch.text.as_ref().and_then(Option::as_ref);
-        unusable_text_value(text, before.and_then(|node| node.text.as_ref())).or_else(|| {
-            let next = patch.overrides.as_ref()?;
-            unusable_text_in_properties(next, before.map(|node| &node.overrides))
-        })
+        let opacity = patch.opacity.as_ref().and_then(Option::as_ref);
+        unusable_text_value(text, before.and_then(|node| node.text.as_ref()))
+            .or_else(|| unusable_opacity(opacity, before.and_then(|node| node.opacity.as_ref())))
+            .or_else(|| {
+                let next = patch.overrides.as_ref()?;
+                let before = before.map(|node| &node.overrides);
+                unusable_text_in_properties(next, before)
+                    .or_else(|| unusable_opacity_in_properties(next, before))
+            })
     };
     let in_variants = |next: Option<&Vec<ComponentVariant>>, before: Option<&Component>| {
         next.into_iter().flatten().find_map(|variant| {
@@ -1976,7 +1993,9 @@ fn refuse_unusable_text(doc: &lh_core::Document, op: &Operation) -> CommandResul
                 .into_iter()
                 .flatten()
                 .find(|old| old.combination == variant.combination);
-            unusable_text_in_properties(&variant.properties, known.map(|old| &old.properties))
+            let known = known.map(|old| &old.properties);
+            unusable_text_in_properties(&variant.properties, known)
+                .or_else(|| unusable_opacity_in_properties(&variant.properties, known))
         })
     };
     let message = match op {
@@ -1986,7 +2005,14 @@ fn refuse_unusable_text(doc: &lh_core::Document, op: &Operation) -> CommandResul
                 .and_then(|container| find_node_in_container(doc, container, id));
             in_patch(patch, before)
         }
-        Operation::SetOverride { key, value, .. } => unusable_text_override(key, value),
+        Operation::SetOverride { key, value, .. } => {
+            unusable_text_override(key, value).or_else(|| {
+                unusable_opacity_in_properties(
+                    &BTreeMap::from([(key.clone(), value.clone())]),
+                    None,
+                )
+            })
+        }
         Operation::CreateComponent { component } => component
             .nodes
             .iter()
@@ -2064,6 +2090,12 @@ fn apply_node_patch_fields(node: &mut Node, patch: &NodePatch) {
     }
     if let Some(surface) = &patch.surface {
         node.surface = surface.clone();
+    }
+    if let Some(opacity) = &patch.opacity {
+        // 1 is what a layer without the field has.
+        node.opacity = opacity
+            .clone()
+            .filter(|value| !value.is_null() && value.as_f64() != Some(1.0));
     }
 }
 
@@ -2671,6 +2703,7 @@ mod tests {
             placement: None,
             grid_span: None,
             width_overrides: Vec::new(),
+            opacity: None,
         }
     }
 
@@ -3528,6 +3561,7 @@ mod tests {
                         token_bindings: None,
                         variant: None,
                         surface: None,
+                        opacity: None,
                     },
                 }],
             })
@@ -3570,6 +3604,7 @@ mod tests {
                         token_bindings: None,
                         variant: None,
                         surface: None,
+                        opacity: None,
                     },
                 }],
             })
@@ -3781,6 +3816,7 @@ mod tests {
                                     token_bindings: None,
                                     variant: None,
                                     surface: None,
+                                    opacity: None,
                                 },
                             });
                         }
@@ -3960,6 +3996,7 @@ mod tests {
                                 token_bindings: None,
                                 variant: None,
                                 surface: None,
+                                opacity: None,
                             },
                         },
                         Operation::CreateNode {
@@ -3990,6 +4027,7 @@ mod tests {
                                 token_bindings: None,
                                 variant: None,
                                 surface: None,
+                                opacity: None,
                             },
                         },
                     ],
@@ -4167,6 +4205,7 @@ mod tests {
                 token_bindings: None,
                 variant: None,
                 surface: None,
+                opacity: None,
             },
         }];
         let owner_batch = Batch {

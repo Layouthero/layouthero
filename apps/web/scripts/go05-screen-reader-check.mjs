@@ -176,7 +176,7 @@ async function run() {
       if (msg.type() === "error") report.consoleErrors.push(msg.text());
     });
 
-    // 1. Projects page -> keyboard Tab to "Utwórz projekt"
+    // 1. Projects page -> keyboard Tab to "Create project"
     await page.goto(`${baseUrl}/projects`, { waitUntil: "networkidle" });
     await page.getByRole("heading", { name: "Projekty", exact: true }).waitFor();
     const projectsTitle = await page.title();

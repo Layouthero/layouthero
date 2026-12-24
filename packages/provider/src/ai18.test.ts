@@ -37,7 +37,7 @@ function basePlanInput(overrides: Partial<FreezeComparisonPlanInput> = {}): Free
     task_id: "brief-landing-page",
     frozen_at: "2026-12-19T10:00:00.000Z",
     input: {
-      prompt: "Przygotuj układ strony docelowej",
+      prompt: "Prepare the layout of a landing page",
       context_fingerprint: "ctx-sha256:demo-ai18",
       input_tokens: 1200,
       output_limit_tokens: 800,
@@ -69,7 +69,7 @@ describe("AI18 — frozen model comparison", () => {
     expect(plan.schema).toBe("layouthero.model-comparison-plan.v1");
     expect(plan.frozen_digest).toMatch(/^[0-9a-f]{64}$/);
     expect(plan.input).toEqual({
-      prompt: "Przygotuj układ strony docelowej",
+      prompt: "Prepare the layout of a landing page",
       context_fingerprint: "ctx-sha256:demo-ai18",
       input_tokens: 1200,
       output_limit_tokens: 800,
@@ -88,7 +88,7 @@ describe("AI18 — frozen model comparison", () => {
     input.limits.max_duration_ms = 999999;
     input.models[0]!.version = "mutated";
     input.price_table.models[0]!.rates.input_per_million = 999;
-    expect(plan.input.prompt).toBe("Przygotuj układ strony docelowej");
+    expect(plan.input.prompt).toBe("Prepare the layout of a landing page");
     expect(plan.limits.max_duration_ms).toBe(30000);
     expect(plan.models[0]!.version).toBe("2026-12-01");
     expect(plan.price_table.models[0]!.rates.input_per_million).toBe(2);

@@ -10,7 +10,7 @@ export const StatusBarSlotContext = React.createContext<HTMLElement | null>(null
 export const NoticeDockContext = React.createContext<HTMLElement | null>(null);
 
 /**
- * Where the project list puts its sidebar sections (Ostatnie, Ulubione, Foldery): the desktop
+ * Where the project list puts its sidebar sections (Recent, Favorites, Folders): the desktop
  * sidebar and the mobile drawer each own one slot. A slot is null while its container is not
  * mounted (the drawer only exists when open). Missing outside the Shell.
  */

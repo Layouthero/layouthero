@@ -156,7 +156,7 @@ describe("DS02 UI: resolution table and mode-only edit", () => {
     expect(tokenNamed(api, "surface.card").modes?.dark).toEqual({ r: 30, g: 30, b: 30, a: 255 });
   });
 
-  it("shows 'brak wartości' for a mode without a value, then a mode-only save fixes it", () => {
+  it("shows 'no value' ('brak wartości') for a mode without a value, then a mode-only save fixes it", () => {
     const modeOnly = color("m1", "surface.light_only", 0, {
       value: null,
       modes: { light: { r: 250, g: 250, b: 250, a: 255 } },

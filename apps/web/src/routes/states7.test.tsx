@@ -53,7 +53,7 @@ describe("Forma stage 7: Plan states", () => {
 
   it("a brief of a newer schema is announced as a warning alert and its form stays disabled", async () => {
     await kit.render("proj-future", { storedBrief: { schema: "layouthero-brief-v9", sections: ["x"] } });
-    fireEvent.click(screen.getByTestId("plan-mode-edit")); // Plan opens on Podgląd; this test works in Edycja
+    fireEvent.click(screen.getByTestId("plan-mode-edit")); // Plan opens on Read; this test works in Edit
     const notice = screen.getByTestId("brief-notice-unsupported");
     expect(notice).toHaveAttribute("role", "status");
     expect(notice).toHaveClass("lh-alert", "lh-alert--warning");
@@ -69,7 +69,7 @@ describe("Forma stage 7: Plan states", () => {
 
 describe("Forma stage 7: view error boundary", () => {
   function Boom(): React.ReactElement {
-    throw new Error("widok padł");
+    throw new Error("the view failed");
   }
 
   beforeEach(() => {
@@ -91,7 +91,7 @@ describe("Forma stage 7: view error boundary", () => {
     expect(screen.getAllByRole("alert")).toHaveLength(1);
     expect(panel).toHaveAttribute("role", "alert");
     expect(screen.getByRole("heading", { level: 2, name: /Widok „Warstwy” napotkał błąd/ })).toBeInTheDocument();
-    expect(panel).toHaveTextContent("widok padł");
+    expect(panel).toHaveTextContent("the view failed");
     expect(panel.querySelector(".lh-state__mark")).toHaveAttribute("aria-hidden", "true");
     expect(screen.getByRole("button", { name: pl["viewError.download"] })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: pl["viewError.retry"] })).toBeInTheDocument();

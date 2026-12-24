@@ -208,7 +208,7 @@ export function analyzeNodeLayoutDiagnostics(
     diagnostics.push({
       code: "INVALID_CONSTRAINT",
       nodeId,
-      message: `min (${node.min[0]}×${node.min[1]}) przekracza max (${node.max[0]}×${node.max[1]}).`,
+      message: `min (${node.min[0]}×${node.min[1]}) is larger than max (${node.max[0]}×${node.max[1]}).`,
     });
   }
 
@@ -220,13 +220,13 @@ export function analyzeNodeLayoutDiagnostics(
       diagnostics.push({
         code: "GRID_SPAN_IGNORED",
         nodeId,
-        message: `Warstwa zajmuje ${span} kol., ale nie jest ułożona w siatce, więc to ustawienie nie działa.`,
+        message: `The layer spans ${span} columns but is not placed in a grid, so this setting has no effect.`,
       });
     } else if (span > containerLayout.columns) {
       diagnostics.push({
         code: "GRID_SPAN_CLAMPED",
         nodeId,
-        message: `Warstwa zajmuje ${span} kol., a siatka ma ${containerLayout.columns}; użyto ${containerLayout.columns}.`,
+        message: `The layer spans ${span} columns and the grid has ${containerLayout.columns}; ${containerLayout.columns} are used.`,
       });
     }
   }
@@ -239,14 +239,14 @@ export function analyzeNodeLayoutDiagnostics(
         diagnostics.push({
           code: "FILL_IN_HUG_PARENT",
           nodeId,
-          message: "Tryb Fill (szerokość) wewnątrz rodzica Hug może skurczyć warstwę do 0 px bez Min W.",
+          message: "Fill mode (width) inside a Hug parent can shrink the layer to 0 px without Min W.",
         });
       }
       if (node.size_mode[1] === "fill" && parent.size_mode[1] === "hug" && node.min[1] === 0) {
         diagnostics.push({
           code: "FILL_IN_HUG_PARENT",
           nodeId,
-          message: "Tryb Fill (wysokość) wewnątrz rodzica Hug może skurczyć warstwę do 0 px bez Min H.",
+          message: "Fill mode (height) inside a Hug parent can shrink the layer to 0 px without Min H.",
         });
       }
       // Transitive: fill inside fill inside hug collapses to 0 at the hug boundary.
@@ -254,14 +254,14 @@ export function analyzeNodeLayoutDiagnostics(
         diagnostics.push({
           code: "FILL_IN_HUG_PARENT",
           nodeId,
-          message: "Tryb Fill (szerokość) w łańcuchu Fill wewnątrz przodka Hug może skurczyć warstwę do 0 px bez Min W.",
+          message: "Fill mode (width) in a Fill chain inside a Hug ancestor can shrink the layer to 0 px without Min W.",
         });
       }
       if (node.size_mode[1] === "fill" && node.min[1] === 0 && hasHugAncestorWithFillChain(byId, node.parent_id.value, 1)) {
         diagnostics.push({
           code: "FILL_IN_HUG_PARENT",
           nodeId,
-          message: "Tryb Fill (wysokość) w łańcuchu Fill wewnątrz przodka Hug może skurczyć warstwę do 0 px bez Min H.",
+          message: "Fill mode (height) in a Fill chain inside a Hug ancestor can shrink the layer to 0 px without Min H.",
         });
       }
     }
@@ -298,7 +298,7 @@ export function analyzeNodeLayoutDiagnostics(
     diagnostics.push({
       code: "PADDING_EXCEEDS_SIZE",
       nodeId,
-      message: `Padding (${padH}×${padV} px) przekracza rozmiar kontenera (${Math.round(nodeBox.width)}×${Math.round(nodeBox.height)} px).`,
+      message: `Padding (${padH}×${padV} px) is larger than the container (${Math.round(nodeBox.width)}×${Math.round(nodeBox.height)} px).`,
     });
   }
 
@@ -314,7 +314,7 @@ export function analyzeNodeLayoutDiagnostics(
       diagnostics.push({
         code: "CHILD_MIN_EXCEEDS_CONTAINER",
         nodeId,
-        message: `Suma minimalnych szerokości dzieci i odstępów (${Math.round(minMain + padH)} px) przekracza Max W (${node.max[0]} px).`,
+        message: `The sum of the minimum widths of the children and the gaps (${Math.round(minMain + padH)} px) exceeds Max W (${node.max[0]} px).`,
       });
     }
     const contentW = children.reduce((acc, c) => acc + boxOf(c).width, 0) + gapTotal;
@@ -328,7 +328,7 @@ export function analyzeNodeLayoutDiagnostics(
       diagnostics.push({
         code: "CHILD_MIN_EXCEEDS_CONTAINER",
         nodeId,
-        message: `Suma minimalnych wysokości dzieci i odstępów (${Math.round(minMain + padV)} px) przekracza Max H (${node.max[1]} px).`,
+        message: `The sum of the minimum heights of the children and the gaps (${Math.round(minMain + padV)} px) exceeds Max H (${node.max[1]} px).`,
       });
     }
     const maxChildW = children.reduce((acc, c) => Math.max(acc, boxOf(c).width), 0);
@@ -346,7 +346,7 @@ export function analyzeNodeLayoutDiagnostics(
         diagnostics.push({
           code: "CHILD_MIN_EXCEEDS_CONTAINER",
           nodeId,
-          message: `Minimalna szerokość dziecka (${Math.round(maxChildMinW + padH)} px) przekracza Max W (${node.max[0]} px).`,
+          message: `The minimum width of a child (${Math.round(maxChildMinW + padH)} px) exceeds Max W (${node.max[0]} px).`,
         });
       }
     } else {
@@ -355,13 +355,13 @@ export function analyzeNodeLayoutDiagnostics(
         diagnostics.push({
           code: "CHILD_MIN_EXCEEDS_CONTAINER",
           nodeId,
-          message: `Suma odstępów kolumn i paddingu (${Math.round(padH + gridMinColsGap)} px) przekracza Max W (${node.max[0]} px).`,
+          message: `The sum of the column gaps and padding (${Math.round(padH + gridMinColsGap)} px) exceeds Max W (${node.max[0]} px).`,
         });
       } else if (maxChildMinW + padH > node.max[0] + 0.01) {
         diagnostics.push({
           code: "CHILD_MIN_EXCEEDS_CONTAINER",
           nodeId,
-          message: `Minimalna szerokość dziecka (${Math.round(maxChildMinW + padH)} px) przekracza Max W (${node.max[0]} px).`,
+          message: `The minimum width of a child (${Math.round(maxChildMinW + padH)} px) exceeds Max W (${node.max[0]} px).`,
         });
       }
     }
@@ -448,19 +448,19 @@ function pushOverflowDiagnostic(
     diagnostics.push({
       code: "OVERFLOW_BOTH",
       nodeId,
-      message: "Przepełnienie (overflow) poziome i pionowe: zawartość przekracza granice kontenera.",
+      message: "Overflow in both directions: the content goes past the edges of the container.",
     });
   } else if (horizontal) {
     diagnostics.push({
       code: "OVERFLOW_HORIZONTAL",
       nodeId,
-      message: "Przepełnienie (overflow) poziome: zawartość przekracza dostępną szerokość.",
+      message: "Horizontal overflow: the content is wider than the available width.",
     });
   } else if (vertical) {
     diagnostics.push({
       code: "OVERFLOW_VERTICAL",
       nodeId,
-      message: "Przepełnienie (overflow) pionowe: zawartość przekracza dostępną wysokość.",
+      message: "Vertical overflow: the content is taller than the available height.",
     });
   }
 }

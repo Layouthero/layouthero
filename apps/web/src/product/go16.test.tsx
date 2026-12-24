@@ -47,7 +47,7 @@ const VALID: InstallerCandidate = {
   independentAcceptance: true,
 };
 
-describe("GO16 link test (Dowód)", () => {
+describe("GO16 link test (evidence)", () => {
   it("every link goes to an existing app route or stays inside the project repository", () => {
     expect(appRoutes()).toContain("/product");
     expect(validatePageLinks(PRODUCT_PAGE_LINKS, appRoutes())).toEqual([]);
@@ -191,7 +191,7 @@ describe("GO16 truthful content", () => {
   });
 });
 
-describe("GO16 Próba negatywna: no ready installer", () => {
+describe("GO16 negative test: no ready installer", () => {
   it("the current state has no installer and the page says so honestly, offering the source build", () => {
     expect(CURRENT_INSTALLER).toBeNull();
     renderPage();

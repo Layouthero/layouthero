@@ -6,7 +6,7 @@ import { NavLink } from "react-router-dom";
 import { useI18n } from "../i18n/index.ts";
 import { SidebarSectionsContext } from "./shellSlots.ts";
 
-/** A place in the menu just before "Ustawienia", so the pages of the settings stay under their own entry. */
+/** A place in the menu just before "Settings", so the pages of the settings stay under their own entry. */
 function useMenuPlace(slot: HTMLElement | null): HTMLElement | null {
   const [place, setPlace] = React.useState<HTMLElement | null>(null);
   React.useLayoutEffect(() => {

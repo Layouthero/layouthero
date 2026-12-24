@@ -10,7 +10,7 @@ export interface MoveToFolderDialogProps {
   folders: readonly ProjectFolder[];
   busy: boolean;
   onClose: () => void;
-  /** Target folder id, or null for "Bez folderu". */
+  /** Target folder id, or null for "No folder". */
   onMove: (projectId: string, folderId: string | null) => void;
 }
 

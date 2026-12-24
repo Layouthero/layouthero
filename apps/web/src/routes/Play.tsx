@@ -88,7 +88,7 @@ export const Play: React.FC<PlayProps> = ({ rasterize }) => {
 
   const session: BriefStorage | null =
     project && typeof project.session?.loadBrief === "function" ? project.session : null;
-  const title = project?.opened.title ?? "Nowy projekt";
+  const title = project?.opened.title ?? t("projects.new.title");
   const [loaded, setLoaded] = React.useState<StorageResult<LoadedBrief> | null>(null);
   React.useEffect(() => {
     if (!session) return;

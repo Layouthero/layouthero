@@ -15,6 +15,7 @@ import type { RendererScene, RustRenderer } from "@layouthero/renderer";
 import { buildPixelPreviewDocument } from "../canvas/pixelPreview.ts";
 import { MAX_RENDER_SURFACE } from "../canvas/surface.ts";
 import { translateNow } from "../i18n/index.ts";
+import { coreMessageText } from "../i18n/coreMessages.ts";
 import {
   assetDataUrl,
   collectImageLayers,
@@ -312,7 +313,7 @@ export async function exportAreasToPng(input: {
     scale: input.scale,
     ...(input.areaIds ? { areaIds: input.areaIds } : {}),
   });
-  if (!plan.ok) return { ok: false, error: plan.message };
+  if (!plan.ok) return { ok: false, error: coreMessageText(plan.message) };
 
   const files: ExportAreaRasterFile[] = [];
   const warnings: ExportAreaWarning[] = [];

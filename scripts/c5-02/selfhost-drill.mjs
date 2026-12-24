@@ -12,7 +12,7 @@
 // It also checks readiness (docker/ready.sh) against a container without the engine, and draws a
 // frame in the served editor with Playwright's Chromium.
 // Run on a Linux host with Docker: node scripts/c5-02/selfhost-drill.mjs
-// The report goes to a temp dir; C5_02_WRITE=1 writes it into docs/competitive/evidence/C5-02.
+// The report goes to a temp dir; C5_02_WRITE=1 writes it into docs/acceptance/evidence/C5-02.
 import { spawnSync } from "node:child_process";
 import { writeFileSync, mkdirSync, mkdtempSync, rmSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -21,7 +21,7 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
 const OUT_DIR = process.env.C5_02_WRITE === "1"
-  ? join(ROOT, "docs/competitive/evidence/C5-02")
+  ? join(ROOT, "docs/acceptance/evidence/C5-02")
   : mkdtempSync(join(tmpdir(), "lh-c5-02-report-"));
 const IMAGE = "layouthero/web:c5-02";
 const PORT = 18080;

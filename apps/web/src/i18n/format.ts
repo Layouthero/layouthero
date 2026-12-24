@@ -35,7 +35,7 @@ export function pluralCategory(count: number, locale: LocaleId): Intl.LDMLPlural
 }
 
 /**
- * When something changed, as a person says it: "dzisiaj, 14:37", "wczoraj, 9:05", "19 grudnia", "19 grudnia 2025".
+ * When something changed, as a person says it: "today, 14:37", "yesterday, 9:05", "19 December", "19 December 2025".
  * In the time of the device. The exact instant stays in the ISO text.
  */
 export function formatWhen(iso: string, locale: LocaleId, now: Date = new Date()): string {

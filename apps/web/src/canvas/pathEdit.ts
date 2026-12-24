@@ -277,7 +277,7 @@ export function hitSegment(curves: readonly CubicCurve[], point: Vec2, tolerance
 }
 
 /**
- * Insert a point on `segment` at `t` with the existing split ("Podziel"): `splitCubic` keeps the
+ * Insert a point on `segment` at `t` with the existing split ("Split"): `splitCubic` keeps the
  * shape exactly. The two halves get fresh unique ids. Returns the curves and the index of the new
  * anchor (anchor `segment + 1`), or `null` when `t` is not inside the segment.
  */

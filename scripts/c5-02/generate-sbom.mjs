@@ -12,7 +12,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
-const OUT_DIR = join(ROOT, "docs/competitive/evidence/C5-02");
+const OUT_DIR = join(ROOT, "docs/acceptance/evidence/C5-02");
 const OUT_FILE = join(OUT_DIR, "sbom.json");
 
 function fail(message) {

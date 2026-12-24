@@ -36,7 +36,7 @@ function makeButtonInstance(id: string): Node {
   });
 }
 
-describe("DS05 — Właściwości komponentów", () => {
+describe("DS05 — Component properties", () => {
   it("schema validates boolean, text and select properties with defaults and rejects malformed definitions", () => {
     const doc = baseDoc([buttonTemplate()], [makeButtonInstance("inst-btn-1")]);
     const valid = validateStrict(doc);
@@ -95,7 +95,7 @@ describe("DS05 — Właściwości komponentów", () => {
     }
   });
 
-  it("Odbiór: hides the icon and changes the label without detaching from the source", () => {
+  it("Acceptance: hides the icon and changes the label without detaching from the source", () => {
     const doc = baseDoc([buttonTemplate()], [makeButtonInstance("inst-btn-1")]);
     expect(validateStrict(doc).ok).toBe(true);
     const store = new DocumentStore({ document: doc });
@@ -148,7 +148,7 @@ describe("DS05 — Właściwości komponentów", () => {
     expect(store.getDocument().manifest.pages[0]!.nodes[0]!.component_ref?.value).toBe("comp-btn");
   });
 
-  it("Próba negatywna: an invalid type does not overwrite an existing valid value", () => {
+  it("Negative test: an invalid type does not overwrite an existing valid value", () => {
     const doc = baseDoc([buttonTemplate()], [makeButtonInstance("inst-btn-1")]);
     const store = new DocumentStore({ document: doc });
     const first = store.applyBatch({
@@ -213,7 +213,7 @@ describe("DS05 — Właściwości komponentów", () => {
 });
 
 
-describe("DS06 — Sloty", () => {
+describe("DS06 — Slots", () => {
   it("validates slot definitions (host node, allowed kinds, count limits)", () => {
     const good = cardTemplate();
     expect(validateComponents([good], []).ok).toBe(true);
@@ -240,7 +240,7 @@ describe("DS06 — Sloty", () => {
     if (!boundsRes.ok) expect(boundsRes.message).toContain("min cannot exceed max");
   });
 
-  it("Odbiór: replaces card content with a form, resets to the fallback example, keeps tree and undo/redo", () => {
+  it("Acceptance: replaces card content with a form, resets to the fallback example, keeps tree and undo/redo", () => {
     const cardInst = makeNode("inst-card-1", "instance", null, {
       name: "Card Instance",
       paint: { kind: "none" },
@@ -344,7 +344,7 @@ describe("DS06 — Sloty", () => {
     expect(validateStrict(store.getDocument()).ok).toBe(true);
   });
 
-  it("Próba negatywna: inserting its own parent is rejected before save with the full chain", () => {
+  it("Negative test: inserting its own parent is rejected before save with the full chain", () => {
     const inst = makeNode("inst-card-1", "instance", "card-host", {
       name: "Card Instance",
       paint: { kind: "none" },
@@ -385,7 +385,7 @@ describe("DS06 — Sloty", () => {
     expect(preview.ok).toBe(false);
   });
 
-  it("Próba negatywna: disallowed kind, too many children and disallowed component are rejected", () => {
+  it("Negative test: disallowed kind, too many children and disallowed component are rejected", () => {
     const cardInst = makeNode("inst-card-1", "instance", null, {
       name: "Card Instance",
       paint: { kind: "none" },
@@ -469,7 +469,7 @@ describe("DS06 — Sloty", () => {
 });
 
 
-describe("DS07 — Zagnieżdżone instancje", () => {
+describe("DS07 — Nested instances", () => {
   function nestedDoc() {
     const card1 = makeNode("inst-card-1", "instance", null, {
       name: "Card 1",
@@ -502,7 +502,7 @@ describe("DS07 — Zagnieżdżone instancje", () => {
     return labelNode?.node.text?.characters ?? null;
   }
 
-  it("Odbiór: duplicate names use stable-ID paths and only the second card's second button changes", () => {
+  it("Acceptance: duplicate names use stable-ID paths and only the second card's second button changes", () => {
     const doc = nestedDoc();
     expect(validateStrict(doc).ok).toBe(true);
     const store = new DocumentStore({ document: doc });
@@ -598,7 +598,7 @@ describe("DS07 — Zagnieżdżone instancje", () => {
     ).toBe("Pay invoice");
   });
 
-  it("Próba negatywna: after a source change the nested override is reported as orphaned with its path", () => {
+  it("Negative test: after a source change the nested override is reported as orphaned with its path", () => {
     const doc = nestedDoc();
     const store = new DocumentStore({ document: doc });
     expect(
@@ -697,7 +697,7 @@ describe("DS08 — Instance swap", () => {
     return baseDoc([buttonTemplate(), linkTemplate()], [inst]);
   }
 
-  it("Odbiór: switches Button to Link, keeps label and compatible variant, returns diff before confirmation", () => {
+  it("Acceptance: switches Button to Link, keeps label and compatible variant, returns diff before confirmation", () => {
     const doc = swapDoc();
     expect(validateStrict(doc).ok).toBe(true);
     const store = new DocumentStore({ document: doc });
@@ -759,7 +759,7 @@ describe("DS08 — Instance swap", () => {
     expect(store.getDocument().manifest.pages[0]!.nodes[0]!.component_ref?.value).toBe("comp-link");
   });
 
-  it("Próba negatywna: incompatible state is not transferred without confirmation", () => {
+  it("Negative test: incompatible state is not transferred without confirmation", () => {
     const inst = makeNode("inst-btn-swap", "instance", null, {
       name: "CTA",
       paint: { kind: "none" },
@@ -868,8 +868,8 @@ describe("DS08 — Instance swap", () => {
   });
 });
 
-describe("DS09 — Graf zależności", () => {
-  it("Odbiór: changing the icon points at the button, the card and every frame that uses them", () => {
+describe("DS09 — Dependency graph", () => {
+  it("Acceptance: changing the icon points at the button, the card and every frame that uses them", () => {
     const doc = iconDependencyDocument();
     expect(validateStrict(doc).ok).toBe(true);
     const store = new DocumentStore({ document: doc });
@@ -948,7 +948,7 @@ describe("DS09 — Graf zależności", () => {
     expect(JSON.stringify(store.getDocument()) === before).toBe(false);
   });
 
-  it("Próba negatywna: a cycle through a slot is rejected with the full ID chain and does not save", () => {
+  it("Negative test: a cycle through a slot is rejected with the full ID chain and does not save", () => {
     const doc = slotCycleDocument();
     expect(validateStrict(doc).ok).toBe(true);
     const store = new DocumentStore({ document: doc });

@@ -29,7 +29,7 @@ const wasmPath = path.join(repo, "target/wasm32-unknown-unknown/release/lh_adapt
 // temp dir, because timestamps, durations and fixture commit ids differ on every run.
 const evidenceDir =
   process.env.C3_03_WRITE === "1"
-    ? path.join(repo, "docs/competitive/evidence/C3-03")
+    ? path.join(repo, "docs/acceptance/evidence/C3-03")
     : path.join(os.tmpdir(), "layouthero-c3-03");
 
 const ctx: TaskContext = {

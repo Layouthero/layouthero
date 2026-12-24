@@ -1,6 +1,6 @@
 // Chromium E2E: an edit made right before the tab closes (inside the 500 ms autosave debounce, with
 // IndexedDB not completing the write) survives through the synchronous localStorage recovery copy.
-//   edit -> close the page with runBeforeUnload -> reopen -> "Przywróć niezapisane zmiany"
+//   edit -> close the page with runBeforeUnload -> reopen -> "Restore unsaved changes"
 //   -> the edit is in the editor and the stored revision advanced through the normal save path.
 // Run: node apps/web/src/storage/__tests__/recovery.chromium.e2e.mjs
 // Env: PLAYWRIGHT_PATH / CHROMIUM_PATH as in chromium.e2e.mjs. Writes no tracked evidence.

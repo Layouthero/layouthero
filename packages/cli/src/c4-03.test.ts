@@ -8,12 +8,12 @@ import { cmdBundle } from "./index";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(here, "../../..");
-const fixture = path.join(repo, "docs/competitive/evidence/C3-05/fixture-document.json");
+const fixture = path.join(repo, "docs/acceptance/evidence/C3-05/fixture-document.json");
 // Committed C4-03 evidence is regenerated only on request (C4_03_WRITE=1): a normal run writes to a
 // temp dir, because timestamps, durations and fixture commit ids differ on every run.
 const evidenceDir =
   process.env.C4_03_WRITE === "1"
-    ? path.join(repo, "docs/competitive/evidence/C4-03")
+    ? path.join(repo, "docs/acceptance/evidence/C4-03")
     : path.join(os.tmpdir(), "layouthero-c4-03");
 const PNG_1X1 = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",

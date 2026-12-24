@@ -1,6 +1,6 @@
 // Restore prompt on project open, driven through the real App over the mock IndexedDB:
-// a close-time copy newer than the durable revision is offered; "Przywróć" applies it through the
-// normal command + save path, "Odrzuć" and a corrupt copy keep the durable version.
+// a close-time copy newer than the durable revision is offered; "Restore" applies it through the
+// normal command + save path, "Discard" and a corrupt copy keep the durable version.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { DocumentStore } from "@layouthero/core";
@@ -109,7 +109,7 @@ describe("restore prompt for a close-time recovery copy", () => {
     expect(copyKeys()).toHaveLength(1);
   });
 
-  it("Przywróć applies the edit through the normal path: editor shows it and the stored revision advances", async () => {
+  it("Restore applies the edit through the normal path: editor shows it and the stored revision advances", async () => {
     const durable = await seed("Przywróć");
     const edit = plantCopy(durable);
     boot(durable.projectId, edit.pageId);
@@ -127,7 +127,7 @@ describe("restore prompt for a close-time recovery copy", () => {
     expect(screen.queryByTestId("recovery-prompt")).not.toBeInTheDocument();
   });
 
-  it("Odrzuć keeps the durable version, drops the copy and opens the editor", async () => {
+  it("Discard keeps the durable version, drops the copy and opens the editor", async () => {
     const durable = await seed("Odrzuć");
     const edit = plantCopy(durable);
     boot(durable.projectId, edit.pageId);

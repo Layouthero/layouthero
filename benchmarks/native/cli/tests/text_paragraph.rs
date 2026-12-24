@@ -1,5 +1,5 @@
-//! `text.paragraph.1` through the real binary: `lh-cli apply` writes alignment and line height and
-//! declares the feature, refuses values outside the format, and refuses a file of a newer build.
+//! `text.paragraph.1` and `text.spacing.1` through the real binary: `lh-cli apply` writes alignment,
+//! line height and letter spacing and declares the features, refuses values outside the format, and refuses a file of a newer build.
 
 use std::fs;
 use std::process::{Command, Output};
@@ -54,6 +54,26 @@ fn apply_writes_the_fields_and_refuses_invalid_ones() {
         assert!(!apply(2, extra).status.success());
         assert_eq!(read(), written);
     }
+
+    let out = apply(2, serde_json::json!({"letter_spacing": -1.5}));
+    assert!(out.status.success(), "{out:?}");
+    let spaced: serde_json::Value = serde_json::from_str(&read()).unwrap();
+    assert_eq!(
+        spaced["manifest"]["pages"][0]["nodes"][0]["text"]["letter_spacing"],
+        -1.5
+    );
+    assert_eq!(
+        spaced["manifest"]["required_features"],
+        serde_json::json!(["text.spacing.1"])
+    );
+    let before = read();
+    assert!(
+        !apply(3, serde_json::json!({"letter_spacing": "1px"}))
+            .status
+            .success()
+    );
+    assert_eq!(read(), before);
+    fs::write(&doc, &written).unwrap();
 
     // What a build without the feature does with this file: this one, with a feature it lacks.
     let newer = written.replace("text.paragraph.1", "text.paragraph.9");

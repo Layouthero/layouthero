@@ -67,6 +67,7 @@ const NODE_KEYS_SHAPES: &[&str] = &[
     "token_bindings",
     "variant",
     "surface",
+    "opacity",
     "placement",
     "grid_span",
     "width_overrides",
@@ -278,6 +279,7 @@ const NODE_KEYS: &[&str] = &[
     "overrides",
     "semantic_role",
     "surface",
+    "opacity",
     "placement",
     "grid_span",
     "width_overrides",
@@ -435,6 +437,7 @@ const PATCHABLE_NODE_FIELDS: &[&str] = &[
     "max",
     "layout",
     "surface",
+    "opacity",
 ];
 
 /// Apply field diffs to a cloned document. Rejects unsupported fields and
@@ -712,18 +715,25 @@ fn ink_rect(upright: Geometry, margin: f32, view: &View) -> Option<Geometry> {
         })
 }
 
-/// The asset an item paints as an image layer, with the box it covers in raster px.
-fn image_layer(item: &DisplayItem) -> Option<(&Arc<str>, Geometry)> {
-    match item {
-        DisplayItem::Clipped { item, .. } => image_layer(item),
-        DisplayItem::Surface {
-            image: Some(asset),
-            rect,
-            transform,
-            ..
-        } => Some((asset, placed_bounds(rect, transform))),
-        _ => None,
+/// The assets the items paint as image layers, faded ones included, with the box each covers in
+/// raster px.
+fn image_layers(items: &[DisplayItem]) -> Vec<(&Arc<str>, Geometry)> {
+    fn collect<'a>(item: &'a DisplayItem, out: &mut Vec<(&'a Arc<str>, Geometry)>) {
+        match item {
+            DisplayItem::Clipped { item, .. } => collect(item, out),
+            DisplayItem::Faded { items, .. } => items.iter().for_each(|item| collect(item, out)),
+            DisplayItem::Surface {
+                image: Some(asset),
+                rect,
+                transform,
+                ..
+            } => out.push((asset, placed_bounds(rect, transform))),
+            _ => {}
+        }
     }
+    let mut out = Vec::new();
+    items.iter().for_each(|item| collect(item, &mut out));
+    out
 }
 
 /// Raster regions of the image layers whose asset was registered, replaced or removed since `drawn`.
@@ -743,7 +753,7 @@ fn changed_image_regions(
         height: height as f32,
         rotation: 0.0,
     };
-    let changed = items.iter().filter_map(image_layer).filter(|(asset, _)| {
+    let changed = image_layers(items).into_iter().filter(|(asset, _)| {
         drawn.get(*asset).copied() != Some(lh_render::assets::layer_version(asset))
     });
     changed
@@ -1047,6 +1057,10 @@ fn cull_for_frame(
                 DisplayItem::Clipped { item, .. } => item.as_ref(),
                 other => other,
             };
+            // What is inside a faded layer says itself where it paints.
+            if matches!(item, DisplayItem::Faded { .. }) {
+                return EffectExtent::Unknown;
+            }
             EffectExtent::Margin(match item {
                 // The margin is measured along the sides; a turned corner reaches further.
                 DisplayItem::Surface { surface, rect, .. } if rect.rotation != 0.0 => {
@@ -2143,10 +2157,8 @@ impl ProjectionSession {
             return;
         };
         let (width, height) = (scene.width, scene.height);
-        self.drawn_images = self
-            .items
-            .iter()
-            .filter_map(image_layer)
+        self.drawn_images = image_layers(&self.items)
+            .into_iter()
             .map(|(asset, _)| (asset.clone(), lh_render::assets::layer_version(asset)))
             .collect();
         let view = self.view();
@@ -2584,9 +2596,12 @@ fn push_node_diagnostics(
         // An older file may carry a value that is not valid. Without it the text still reads, so it
         // is drawn at the start of its box with the font's own line height, as the export draws it.
         let drawn = fields.iter().all(|field| {
-            field
-                .strip_prefix(id)
-                .is_some_and(|rest| matches!(rest, ".text.align" | ".text.line_height"))
+            field.strip_prefix(id).is_some_and(|rest| {
+                matches!(
+                    rest,
+                    ".text.align" | ".text.line_height" | ".text.letter_spacing"
+                )
+            })
         });
         if !drawn {
             *paint_node = false;
@@ -2682,6 +2697,61 @@ struct PaintLayer<'a> {
     /// Resolved paint; `None` when the layer paints nothing of its own.
     paint: Option<Paint>,
     contours: Outlines,
+}
+
+/// The blend mode and the blur of what is behind, taken off a faded layer's own item.
+#[derive(Default)]
+struct Lifted {
+    mode: Option<String>,
+    backdrop: Option<DisplayItem>,
+}
+
+/// Move the blend mode of a surface item into `mode` and return its blur of what is behind as an
+/// item of its own.
+fn lift(item: &mut DisplayItem, mode: &mut Option<String>) -> Option<DisplayItem> {
+    let DisplayItem::Surface {
+        id,
+        rect,
+        kind,
+        surface,
+        transform,
+        clip,
+        fx: Some(fx),
+        ..
+    } = item
+    else {
+        return None;
+    };
+    if let Some(blend) = &mut fx.blend {
+        *mode = Some(std::mem::replace(&mut blend.mode, "normal".to_string()));
+    }
+    let blur = fx.blur.take_if(|blur| blur.kind == "background")?;
+    Some(DisplayItem::Surface {
+        id: id.clone(),
+        rect: *rect,
+        paint: Paint::Solid {
+            r: 0,
+            g: 0,
+            b: 0,
+            a: 0,
+        },
+        kind: *kind,
+        // Only what shapes the blur.
+        surface: NodeSurface {
+            corners: surface.corners.clone(),
+            curves: surface.curves.clone(),
+            network: surface.network.clone(),
+            path_open: surface.path_open,
+            ..NodeSurface::default()
+        },
+        transform: *transform,
+        clip: *clip,
+        image: None,
+        fx: Some(Box::new(SurfaceFx {
+            blur: Some(blur),
+            ..SurfaceFx::default()
+        })),
+    })
 }
 
 /// The layers of one page as they are painted: every instance is replaced by its layers.
@@ -2892,12 +2962,46 @@ impl<'a> PaintTree<'a> {
         }
     }
 
+    /// The display items of a layer, as one faded picture when the layer is not fully opaque.
     fn push_layer(
         &self,
         fx_sources: &BTreeSet<String>,
         depth: u8,
         id: &str,
         clip: &ClipChain,
+        items: &mut Vec<DisplayItem>,
+    ) {
+        let opacity = self
+            .layers
+            .get(id)
+            .map_or(1.0, |layer| layer.node.layer_opacity());
+        if opacity >= 1.0 {
+            self.push_content(fx_sources, depth, id, clip, None, items);
+            return;
+        }
+        let mut lifted = Lifted::default();
+        let mut inside = Vec::new();
+        self.push_content(fx_sources, depth, id, clip, Some(&mut lifted), &mut inside);
+        if !inside.is_empty() {
+            items.push(DisplayItem::Faded {
+                #[allow(clippy::cast_possible_truncation)]
+                opacity: opacity as f32,
+                mode: lifted.mode.unwrap_or_else(|| "normal".to_string()),
+                items: inside,
+                backdrop: lifted.backdrop.map(Box::new),
+            });
+        }
+    }
+
+    /// The layer's own item and what is in it. For a faded layer, `lifted` receives what has to
+    /// meet the pixels below and not the empty picture the layer is drawn on.
+    fn push_content(
+        &self,
+        fx_sources: &BTreeSet<String>,
+        depth: u8,
+        id: &str,
+        clip: &ClipChain,
+        lifted: Option<&mut Lifted>,
         items: &mut Vec<DisplayItem>,
     ) {
         let Some(layer) = self.layers.get(id) else {
@@ -3047,14 +3151,18 @@ impl<'a> PaintTree<'a> {
                     }),
                 }
             };
-            if let Some(item) = item {
-                items.push(match own_clip.shapes {
+            if let Some(mut item) = item {
+                let clipped = |item: DisplayItem| match &own_clip.shapes {
                     Some(shapes) => DisplayItem::Clipped {
                         item: Box::new(item),
-                        shapes,
+                        shapes: shapes.clone(),
                     },
                     None => item,
-                });
+                };
+                if let Some(lifted) = lifted {
+                    lifted.backdrop = lift(&mut item, &mut lifted.mode).map(clipped);
+                }
+                items.push(clipped(item));
             }
         }
         if children_painted || node.children.is_empty() {
@@ -3249,6 +3357,8 @@ fn expand_instance(
             }
             lnode.parent_id = inst_node.parent_id.clone();
             lnode.visible = inst_node.visible;
+            // The instance fades its component's picture, whatever the component says itself.
+            lnode.opacity = lh_core::combined_opacity(inst_node, &lnode);
             // The instance, not the template root, is the layer placed in its parent.
             lnode.placement = inst_node.placement;
             lnode.grid_span = inst_node.grid_span;
@@ -3487,9 +3597,11 @@ fn attach_text(
     }
     let mut style = text_style(node);
     if let Some(typography) = resolved_typography {
-        style = style
-            .with_line_height(Some(typography.line_height))
-            .with_letter_spacing(typography.letter_spacing);
+        style = style.with_line_height(Some(typography.line_height));
+        // A style that states no letter spacing leaves the layer's own.
+        if typography.letter_spacing.is_some() {
+            style = style.with_letter_spacing(typography.letter_spacing);
+        }
     }
     match texts.shape(
         id,
@@ -3742,6 +3854,13 @@ fn scan_node(node: &Value, profile: ProjectionProfile, scan: &mut FieldScan) {
     }
     scan_layout(obj.get("layout"), id, &mut fields);
     scan_paint(obj.get("paint"), id, &mut fields);
+    // A value that cannot fade the layer is reported, as before the field existed.
+    if obj
+        .get("opacity")
+        .is_some_and(|value| lh_core::parse_opacity(value).is_err())
+    {
+        fields.push(format!("{id}.opacity"));
+    }
     if !fields.is_empty() && !id.is_empty() {
         scan.node_extra.insert(id.to_string(), fields);
     }

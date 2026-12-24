@@ -29,6 +29,7 @@ import { ColourField } from "../components/ColourField.tsx";
 import { hexOf } from "../components/colour.ts";
 import { GeometryNumberField } from "./GeometryNumberField.tsx";
 import { InspectorSection } from "./InspectorSection.tsx";
+import { OpacityField } from "./OpacityField.tsx";
 import { shownGeometry } from "./shownGeometry.ts";
 
 export interface MultiSelectionInspectorProps {
@@ -330,6 +331,18 @@ export const MultiSelectionInspector: React.FC<MultiSelectionInspectorProps> = (
             nodes={texts}
             disabled={false}
             apply={applyBuilt}
+            onError={reportError}
+          />
+        </InspectorSection>
+      ) : null}
+      {usable ? (
+        <InspectorSection id="appearance" title={t("inspector.heading.appearance")} open>
+          <OpacityField
+            document={document}
+            pageId={pageId}
+            nodes={nodes}
+            disabled={false}
+            apply={(built) => applyBuilt(built, t("inspector.layerOpacity"))}
             onError={reportError}
           />
         </InspectorSection>

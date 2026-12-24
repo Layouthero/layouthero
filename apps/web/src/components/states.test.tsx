@@ -46,14 +46,14 @@ function renderAt(element: React.ReactElement) {
 describe("Forma stage 7: StatePanel", () => {
   it("names the section by its heading, hides the decorative mark and honours the live role", () => {
     render(
-      <StatePanel kind="error" role="alert" title="Coś poszło nie tak" actions={<button type="button">Spróbuj</button>} testId="panel">
+      <StatePanel kind="error" role="alert" title="Something went wrong" actions={<button type="button">Spróbuj</button>} testId="panel">
         <p>Przyczyna.</p>
       </StatePanel>,
     );
     const panel = screen.getByTestId("panel");
     expect(panel).toHaveAttribute("role", "alert");
-    expect(screen.getByRole("heading", { level: 1, name: "Coś poszło nie tak" })).toBeInTheDocument();
-    expect(panel).toHaveAccessibleName("Coś poszło nie tak");
+    expect(screen.getByRole("heading", { level: 1, name: "Something went wrong" })).toBeInTheDocument();
+    expect(panel).toHaveAccessibleName("Something went wrong");
     expect(panel.querySelector(".lh-state__mark")).toHaveAttribute("aria-hidden", "true");
     expect(screen.getByRole("button", { name: "Spróbuj" })).toBeInTheDocument();
   });

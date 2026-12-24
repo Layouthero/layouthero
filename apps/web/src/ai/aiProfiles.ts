@@ -279,7 +279,7 @@ export function saveAiProfile(profile: SavedAiProfile, { choose = true }: { choo
   const previous = current.profiles.find((entry) => entry.id === profile.id);
   const others = current.profiles.filter((entry) => entry.id !== profile.id);
   if (others.length >= MAX_PROFILES) {
-    return { ok: false, error: { code: "TOO_MANY", message: `Maksymalnie ${MAX_PROFILES} profili.` } };
+    return { ok: false, error: { code: "TOO_MANY", message: `At most ${MAX_PROFILES} profiles.` } };
   }
   // A test belongs to what was tested: another address, model, API or key has not been tested yet.
   const same = previous && (["endpoint", "model", "api", "keyRef"] as const).every((key) => previous[key] === profile[key]);

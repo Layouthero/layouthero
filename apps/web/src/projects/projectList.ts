@@ -3,11 +3,11 @@ import type { ProjectSummary } from "../storage/index.ts";
 
 export type ProjectSortMode = "updated-desc" | "title-asc" | "title-desc";
 
-/** `label` is the Polish default; the UI renders `labelKey` through the catalog. Stored values stay `value`. */
+/** `label` is the English default; the UI renders `labelKey` through the catalog. Stored values stay `value`. */
 export const PROJECT_SORT_OPTIONS: readonly { value: ProjectSortMode; label: string; labelKey: MessageKey }[] = [
-  { value: "updated-desc", label: "Ostatnio zmienione", labelKey: "projects.sort.updatedDesc" },
-  { value: "title-asc", label: "Nazwa: A–Z", labelKey: "projects.sort.titleAsc" },
-  { value: "title-desc", label: "Nazwa: Z–A", labelKey: "projects.sort.titleDesc" },
+  { value: "updated-desc", label: "Recently updated", labelKey: "projects.sort.updatedDesc" },
+  { value: "title-asc", label: "Name: A–Z", labelKey: "projects.sort.titleAsc" },
+  { value: "title-desc", label: "Name: Z–A", labelKey: "projects.sort.titleDesc" },
 ];
 
 function normalizeText(value: string): string {

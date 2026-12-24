@@ -188,7 +188,7 @@ describe("UX08 inspector number fields", () => {
 });
 
 describe("UX08 multi-selection number fields", () => {
-  it("shows Różne for mixed width and a relative step keeps the difference; one undo restores both", () => {
+  it("shows Mixed ('Różne') for mixed width and a relative step keeps the difference; one undo restores both", () => {
     const { store, nodeOf } = setup([rect("a", 10, 80), rect("b", 50, 140)], ["a", "b"]);
     const before = store.getDocument().manifest.revision;
     const width = screen.getByLabelText("Szerokość");

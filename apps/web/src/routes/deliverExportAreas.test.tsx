@@ -14,6 +14,7 @@ import type { RustRenderer } from "@layouthero/renderer";
 import { LocalProjectContext, type LocalProject } from "../components/LocalProjectContext";
 import { Deliver } from "./Deliver";
 import { openDeliverPart } from "../test/deliverView.ts";
+import { resetLocaleCacheForTests, setLocale } from "../i18n/index.ts";
 
 function makeRect(): Node {
   return {
@@ -156,6 +157,32 @@ describe("ED20 Deliver export areas card", () => {
       ["Hero.png", 240, 160],
     ]);
     expect(screen.getByTestId("export-area-status").textContent).toContain("Pobrano 1 plik PNG");
+  });
+
+  it("an area added without a name is named in the language of the interface", () => {
+    const names = () => {
+      const project = makeProject(makeDoc());
+      const view = renderWithProject(project, mockRenderer().renderer);
+      const added = () => project.commands.getDocument().manifest.pages[0]!.export_areas!.map((area) => area.name);
+      return { added, view };
+    };
+    const polish = names();
+    addArea("", "0", "0", "10", "10");
+    expect(polish.added()).toEqual(["Obszar 1"]);
+    polish.view.unmount();
+
+    setLocale("en");
+    try {
+      const english = names();
+      for (const [label, value] of [["X", "0"], ["Y", "0"], ["Width", "10"], ["Height", "10"]] as const) {
+        fireEvent.change(screen.getByLabelText(label), { target: { value } });
+      }
+      fireEvent.click(screen.getByRole("button", { name: "Add area" }));
+      expect(english.added()).toEqual(["Area 1"]);
+    } finally {
+      localStorage.clear();
+      resetLocaleCacheForTests();
+    }
   });
 
   it("negative: rejects an invalid area without applying a command, and duplicate names export to distinct files", async () => {

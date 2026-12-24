@@ -60,10 +60,10 @@ describe("one file per page", () => {
     expect(text(tailwind, "tailwind.css")).toContain('@source "./index.html";\n@source "./o-nas.html";');
   });
 
-  it("a document with one page keeps its file names", () => {
+  it("a document with one page is saved as index.html, which a web server opens by itself", () => {
     const one = documentOf([["Oferta", two.manifest.pages[0]!.nodes]]);
-    expect(exportHtml(one, { format: "html" }).files.map((file) => file.path)).toEqual(["document-doc-p.html", "document-doc-p.css"]);
-    expect(text(exportHtml(one, { format: "html" }).files, "document-doc-p.html")).toContain("<title>Shop</title>");
+    expect(exportHtml(one, { format: "html" }).files.map((file) => file.path)).toEqual(["index.html", "index.css"]);
+    expect(text(exportHtml(one, { format: "html" }).files, "index.html")).toContain("<title>Shop</title>");
     expect(text(exportReactProject(one).files, "src/App.tsx")).not.toContain("lh-page-");
     expect(text(exportTailwind(one).files, "index.html")).not.toContain("lh-page-");
   });

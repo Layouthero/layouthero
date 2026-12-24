@@ -56,7 +56,7 @@ describe("SE09 default limits (production contract)", () => {
 });
 
 describe("SE09 archive boundaries", () => {
-  it("Odbiór: valid archive exactly at the size limit passes; one byte above fails before write", async () => {
+  it("Acceptance: valid archive exactly at the size limit passes; one byte above fails before write", async () => {
     const { packed, totalDataBytes } = await buildValidArchive(2048);
 
     const atLimit = await unpackArchiveBytes(packed.bytes!, {
@@ -73,7 +73,7 @@ describe("SE09 archive boundaries", () => {
     expect(above.entries).toBeUndefined();
   });
 
-  it("Odbiór: entry count exactly at the limit passes; one above fails", async () => {
+  it("Acceptance: entry count exactly at the limit passes; one above fails", async () => {
     const { packed } = await buildValidArchive(64);
     const entryCount = packed.entries!.length; // manifest + document + 1 asset
 
@@ -87,7 +87,7 @@ describe("SE09 archive boundaries", () => {
     expect(above.entries).toEqual([]);
   });
 
-  it("Odbiór: depth exactly at the limit passes; one level above fails", () => {
+  it("Acceptance: depth exactly at the limit passes; one level above fails", () => {
     const atLimitName = `${Array.from({ length: 15 }, (_, i) => `d${i}`).join("/")}/file`;
     const atLimit = decodeArchiveBytes(
       encodeArchiveBytes([{ name: atLimitName, data: enc.encode("x") }]),
@@ -100,7 +100,7 @@ describe("SE09 archive boundaries", () => {
     expect(above.errors.some((e) => e.includes("maximum depth"))).toBe(true);
   });
 
-  it("Odbiór: entry name exactly at the byte limit passes; one byte above fails", () => {
+  it("Acceptance: entry name exactly at the byte limit passes; one byte above fails", () => {
     const atLimitName = `assets/${"n".repeat(1024 - "assets/".length)}`;
     const atLimit = decodeArchiveBytes(encodeArchiveBytes([{ name: atLimitName, data: enc.encode("x") }]));
     expect(atLimit.ok).toBe(true);
@@ -111,7 +111,7 @@ describe("SE09 archive boundaries", () => {
     expect(above.errors.some((e) => e.includes("maximum length"))).toBe(true);
   });
 
-  it("Próba negatywna: path conflict after NFC normalization invalidates the whole package", async () => {
+  it("Negative test: path conflict after NFC normalization invalidates the whole package", async () => {
     const nfc = "assets/caf\u00e9"; // é as one code point
     const nfd = "assets/cafe\u0301"; // e + combining acute
     expect(nfc).not.toBe(nfd);
@@ -135,7 +135,7 @@ describe("SE09 archive boundaries", () => {
     expect(viaBytes.errors.some((e) => e.includes("Path conflict after normalization"))).toBe(true);
   });
 
-  it("Próba negatywna: traversal entries still invalidate the package", async () => {
+  it("Negative test: traversal entries still invalidate the package", async () => {
     const entries: ArchiveEntry[] = [
       { name: "manifest.json", data: enc.encode(JSON.stringify({ assets: {} })) },
       { name: "document.json", data: enc.encode(JSON.stringify({})) },
@@ -146,7 +146,7 @@ describe("SE09 archive boundaries", () => {
     expect(result.errors.some((e) => e.includes("traversal") || e.includes("Unsafe"))).toBe(true);
   });
 
-  it("Odbiór: parse time budget stops runaway input deterministically", async () => {
+  it("Acceptance: parse time budget stops runaway input deterministically", async () => {
     const { packed } = await buildValidArchive(64);
     let clock = 0;
     const budget = { budgetMs: 10, now: () => (clock += 20) };
@@ -159,7 +159,7 @@ describe("SE09 archive boundaries", () => {
     expect(decoded.errors.some((e) => e.includes("time budget"))).toBe(true);
   });
 
-  it("Odbiór: rejected archive never reaches the write step (import guard)", async () => {
+  it("Acceptance: rejected archive never reaches the write step (import guard)", async () => {
     const { packed, totalDataBytes } = await buildValidArchive(512);
     const writes: string[] = [];
     const importGuard = async (bytes: Uint8Array, maxTotalBytes: number) => {
@@ -196,7 +196,7 @@ describe("SE09 SVG boundaries", () => {
     return svg;
   }
 
-  it("Odbiór: SVG exactly at the size limit passes; one byte above is rejected", () => {
+  it("Acceptance: SVG exactly at the size limit passes; one byte above is rejected", () => {
     const limit = 200;
     const atLimit = sanitizeSvg(svgOfSize(limit), { limits: { maxBytes: limit } });
     expect(atLimit.svg.length).toBeGreaterThan(0);
@@ -207,7 +207,7 @@ describe("SE09 SVG boundaries", () => {
     expect(above.diagnostics.some((d) => d.severity === "unsupported" && d.message.includes("maximum size"))).toBe(true);
   });
 
-  it("Odbiór: nesting exactly at the depth limit passes; one level above is rejected", () => {
+  it("Acceptance: nesting exactly at the depth limit passes; one level above is rejected", () => {
     const limit = 4; // svg root counts as depth 1
     const atLimit = `${SVG_OPEN}${"<g>".repeat(limit - 1)}<rect/>${"</g>".repeat(limit - 1)}${SVG_CLOSE}`;
     const ok = sanitizeSvg(atLimit, { limits: { maxDepth: limit } });
@@ -220,7 +220,7 @@ describe("SE09 SVG boundaries", () => {
     expect(rejected.diagnostics.some((d) => d.severity === "unsupported" && d.message.includes("nesting depth"))).toBe(true);
   });
 
-  it("Odbiór: element count exactly at the limit passes; one above is rejected", () => {
+  it("Acceptance: element count exactly at the limit passes; one above is rejected", () => {
     const limit = 5; // svg + 4 rects
     const atLimit = `${SVG_OPEN}${"<rect/>".repeat(limit - 1)}${SVG_CLOSE}`;
     const ok = sanitizeSvg(atLimit, { limits: { maxElements: limit } });
@@ -232,7 +232,7 @@ describe("SE09 SVG boundaries", () => {
     expect(rejected.diagnostics.some((d) => d.message.includes("element count"))).toBe(true);
   });
 
-  it("Próba negatywna: billion-laughs entity corpus is neutralized, never expanded", () => {
+  it("Negative test: billion-laughs entity corpus is neutralized, never expanded", () => {
     const corpus =
       '<?xml version="1.0"?>\n' +
       '<!DOCTYPE svg [\n' +

@@ -65,7 +65,7 @@ const repo = path.resolve(here, "../../..");
 // temp dir, because timestamps, durations and fixture commit ids differ on every run.
 const evidenceDir =
   process.env.C6_WRITE === "1"
-    ? path.join(repo, "docs/competitive/evidence/C6-06")
+    ? path.join(repo, "docs/acceptance/evidence/C6-06")
     : path.join(os.tmpdir(), "layouthero-c6-06");
 
 function anchor(

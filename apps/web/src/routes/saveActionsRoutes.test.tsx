@@ -139,7 +139,7 @@ describe("H2 quota actions on every route", () => {
 
 describe("H2 conflict actions on every route", () => {
   for (const [stage] of ROUTES) {
-    it(`${stage}: conflict offers the comparison and "Zapisz jako kopię" really creates a copy`, async () => {
+    it(`${stage}: conflict offers the comparison and "Save as copy" really creates a copy`, async () => {
       const kit = createPlanTestKit(`layouthero-h2-copy-${stage}`);
       const { entry } = await mountOn(kit, stage);
       await makeConflict(kit, entry);
@@ -155,7 +155,7 @@ describe("H2 conflict actions on every route", () => {
       await kit.dispose();
     });
 
-    it(`${stage}: conflict "Wczytaj najnowszą" asks first, then discards local changes and reloads`, async () => {
+    it(`${stage}: conflict "Load latest" asks first, then discards local changes and reloads`, async () => {
       const kit = createPlanTestKit(`layouthero-h2-load-${stage}`);
       const { entry } = await mountOn(kit, stage);
       await makeConflict(kit, entry);

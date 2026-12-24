@@ -35,7 +35,7 @@ export function evaluateGo05Readiness(
     browser: "Safari",
     assistiveTech: "VoiceOver",
     status: "NOT_MEASURED" as const,
-    reason: "Urządzenie Apple z Safari i VoiceOver nie jest dostępne w bieżącym środowisku.",
+    reason: "An Apple device with Safari and VoiceOver is not available in this environment.",
   };
   const nvda = byId.get("nvda-firefox") ?? {
     id: "nvda-firefox" as const,
@@ -43,7 +43,7 @@ export function evaluateGo05Readiness(
     browser: "Firefox",
     assistiveTech: "NVDA",
     status: "NOT_MEASURED" as const,
-    reason: "Środowisko Windows z Firefox i NVDA nie jest dostępne w bieżącym środowisku.",
+    reason: "A Windows environment with Firefox and NVDA is not available in this environment.",
   };
   const chromium = byId.get("chromium-a11y-tree");
 

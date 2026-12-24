@@ -224,7 +224,7 @@ describe("UX11 scenario in the real Design route", () => {
     expect(store.getRevision()).toBe(rev + 2);
     expect(Object.keys(ov()).sort()).toEqual([labelKey, "token_bindings.fill"].sort());
     expect(inspector.getByTestId("instance-override-report")).toHaveTextContent(/token koloru/);
-    // The fill override (Marka) wins over the variant colour; clearing it shows the shared "Akcent".
+    // The fill override (Marka) wins over the variant colour; clearing it shows the shared "Akcent" token.
     expect(paintOf(store, "page-2", p2Instance.id.value)).toMatchObject({ r: 0x11, g: 0x22, b: 0x33 });
 
     // 7. Reset exactly ONE override: the fill override goes, the label override stays, one transaction.
@@ -323,7 +323,7 @@ describe("UX11 negatives", () => {
       ],
     };
     const inst = node("inst-v", "instance", null, {
-      name: "Wystąpienie",
+      name: "Appearance",
       paint: { kind: "none" },
       component_ref: parseId("comp-v"),
       variant: { Wariant: "Usunięty" },
@@ -332,7 +332,7 @@ describe("UX11 negatives", () => {
     const store = new DocumentStore({ document: makeDoc({ components: [comp], page1: [inst] }) });
     const { container } = render(<Harness store={store} />);
     await act(async () => {});
-    fireEvent.click(openLayers(container).getByRole("treeitem", { name: /Wystąpienie/ }));
+    fireEvent.click(openLayers(container).getByRole("treeitem", { name: /Appearance/ }));
     const inspector = inspectorOf(container);
     expect(inspector.getByTestId("instance-variant-recovery")).toHaveTextContent(/nie jest już zdefiniowany/);
     expect(inspector.getByTestId("instance-diagnostics")).toHaveTextContent("Wybranego wariantu nie ma już w komponencie.");

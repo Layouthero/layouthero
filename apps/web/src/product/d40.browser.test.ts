@@ -175,7 +175,6 @@ describe("D40 Deliver code inspection (browser)", () => {
         await openDeliverPart(page, "export");
         const [download] = await Promise.all([
           page.waitForEvent("download"),
-          // A file made for one project is saved under the name of that project, so the button is found by its place in the package.
           page.locator(`button[data-download="${path}"]`).click(),
         ]);
         const stream = await download.createReadStream();

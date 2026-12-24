@@ -43,6 +43,22 @@ Detaching an instance writes the values it was drawn with. Per-width overrides (
 - A box that hugs its width is as wide as its longest line. A single line looks the same with every alignment; shorter lines move within that width.
 - Clicking works on the box of the layer, so alignment does not change it. The text editor on the canvas shows the same alignment, size and line height, so the caret and the selection are next to the text they belong to. It is a browser text field: while a person types a space at the end of a centered or right-aligned line, that space still counts there.
 
+## 3a. Letter spacing of a layer (`text.spacing.1`)
+
+Approved by the owner on 2026-12-24 (decision D11). One more optional key of the text body:
+
+| Key | Values | Absent (default) |
+|---|---|---|
+| `letter_spacing` | CSS px, a finite number from -1 000 000 000 to 1 000 000 000 (the limits of a text style); negative brings letters closer | No extra space. |
+
+- **Precedence**, first match wins: a text style that states a letter spacing (also `0`); the layer's own value; none. A text style that states no letter spacing leaves the layer's own value in force. While the style's value counts, the layer's stays in the file and counts again once the style is detached; the inspector shows the field as set by the style.
+- It can be changed for one instance or one variant with the key `text.letter_spacing`, when the component allows it; `null` returns to none. A replaced `text` keeps what it does not name. Detaching writes the value the instance was drawn with. Per-width overrides do not carry it, as they carry no text.
+- The engine, the editor on the canvas, PNG, PDF and the HTML, React and Tailwind exports draw it. SVG export writes vector layers only and has no text.
+- **Arabic** (and Syriac, N'Ko) is written joined, so the layer's own letter spacing is not applied to it, as browsers do not apply it. A text style's letter spacing is still applied by the engine to every character, as before this key, and then differs from the export for such text.
+- The inspector takes the key away when `0` is typed. A file or a command may hold `0`.
+- A document that uses it declares `text.spacing.1`. Without the key its bytes do not change. Commands refuse other values and the whole batch with them; a file that already holds one keeps it without an effect and without the feature. An older file whose text already held a usable `letter_spacing` had it reported as an unknown field and its text left out of the engine's picture; it is drawn now.
+- Import from HTML/CSS does not read `letter-spacing` yet.
+
 ## 4. Files
 
 - A document that uses a valid value on a page layer, a component layer, an instance override or a variant declares `text.paragraph.1` in `manifest.required_features`. A build without it refuses the file and asks for an update; it does not drop the values.
