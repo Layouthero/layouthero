@@ -5,11 +5,12 @@
 //! to paint them on their own.
 
 use crate::box_shape::{BoxShape, Clip};
+use crate::glyph_paint::{Letters, paint_letters};
 use crate::surface_paint::{blend_over, faded};
 use crate::{
     DisplayItem, Geometry, NodeKind, Paint, Rasterizer, Transform, placed_bounds, placement,
 };
-use lh_core::surface::{NodeSurface, Rgba};
+use lh_core::surface::{NodeSurface, ProgressiveBlur, Rgba};
 
 /// Mask source: the items of the mask node, painted off-screen.
 #[derive(Debug, Clone)]
@@ -42,15 +43,44 @@ pub struct BlurSpec {
     /// `background` blurs what is behind the node; `layer` blurs the node itself.
     pub kind: String,
     pub radius: f32,
+    /// The radius changes across the layer (`paint.effects.2`).
+    pub progressive: Option<ProgressiveBlur>,
     pub preview_budget: Option<f32>,
 }
 
 impl BlurSpec {
+    /// The largest radius anywhere on the layer.
+    #[must_use]
+    pub fn reach(&self) -> f32 {
+        self.progressive
+            .map_or(self.radius, |p| self.radius.max(p.start))
+    }
+
     /// True when a preview must skip this blur for a node of `area` px².
     #[must_use]
     pub fn reduced(&self, area: f32) -> bool {
         self.preview_budget
-            .is_some_and(|budget| self.radius * area.max(0.0) > budget)
+            .is_some_and(|budget| self.reach() * area.max(0.0) > budget)
+    }
+
+    /// The blur with its lengths times `scale`.
+    fn scaled(&self, scale: f32) -> Self {
+        let mut blur = self.clone();
+        blur.radius *= scale;
+        if let Some(progressive) = &mut blur.progressive {
+            progressive.start *= scale;
+        }
+        blur
+    }
+
+    /// The radius at a point given in fractions of the box.
+    fn radius_at(&self, u: f32, v: f32) -> f32 {
+        let Some(p) = self.progressive else {
+            return self.radius;
+        };
+        let (dx, dy) = (p.x1 - p.x0, p.y1 - p.y0);
+        let t = ((u - p.x0) * dx + (v - p.y0) * dy) / (dx * dx + dy * dy);
+        p.start + (self.radius - p.start) * t.clamp(0.0, 1.0)
     }
 }
 
@@ -65,7 +95,8 @@ pub struct BlendSpec {
 /// Effects applied to the layer a surface item paints.
 #[derive(Debug, Clone, Default)]
 pub struct SurfaceFx {
-    pub blur: Option<BlurSpec>,
+    /// The blurs in the order they apply.
+    pub blurs: Vec<BlurSpec>,
     pub blend: Option<BlendSpec>,
     pub mask: Option<MaskSpec>,
     pub boolean: Option<BooleanSpec>,
@@ -117,6 +148,51 @@ impl Rasterizer {
         layer.buf
     }
 
+    /// Paint the letters of a text, with the layer blurs and the blend mode it has.
+    pub(crate) fn draw_letters(
+        &mut self,
+        letters: &Letters<'_>,
+        paint: &Paint,
+        surface: &NodeSurface,
+        fx: Option<&SurfaceFx>,
+    ) {
+        let size = (self.width, self.height);
+        let clip_shapes = self.clip_shapes.clone();
+        let clip = Clip {
+            rect: self.clip_rect(),
+            shapes: &clip_shapes,
+            outline: self.outline,
+        };
+        let Some(fx) = fx.filter(|fx| fx.blend.is_some() || !fx.blurs.is_empty()) else {
+            paint_letters(&mut self.buf, size, letters, paint, surface, clip);
+            return;
+        };
+        let whole = Clip {
+            outline: self.outline,
+            ..Clip::default()
+        };
+        let mut layer = vec![0; self.buf.len()];
+        paint_letters(&mut layer, size, letters, paint, surface, whole);
+        // The radii are lengths of the page; `scale` takes them to the canvas.
+        let scale = letters.matrix.map_or(1.0, Transform::length_scale);
+        let rect = letters.rect;
+        let to_local = letters.matrix.and_then(Transform::inverse);
+        let radius_at = |blur: &BlurSpec, cx: f32, cy: f32| {
+            let (x, y) = to_local.as_ref().map_or((cx, cy), |m| m.point(cx, cy));
+            blur.radius_at((x - rect.x) / rect.width, (y - rect.y) / rect.height)
+        };
+        let area = rect.width * rect.height;
+        for blur in &fx.blurs {
+            if blur.kind == "layer" && blur.reach() > 0.0 && !blur.reduced(area) {
+                let placed = blur.scaled(scale);
+                let at = |_: &BlurSpec, cx, cy| radius_at(blur, cx, cy) * scale;
+                blur_layer(&mut layer, size, &placed, &at);
+            }
+        }
+        let mode = fx.blend.as_ref().map_or("normal", |b| b.mode.as_str());
+        composite(&mut self.buf, &layer, self.width, mode, clip);
+    }
+
     /// Paint one surface item, applying its mask and boolean effects.
     ///
     /// A layer with an effect is painted off-screen without the clip of its ancestors; the clip
@@ -140,7 +216,7 @@ impl Rasterizer {
             outline: self.outline,
         };
         let Some(fx) = fx.filter(|fx| {
-            fx.mask.is_some() || fx.boolean.is_some() || fx.blend.is_some() || fx.blur.is_some()
+            fx.mask.is_some() || fx.boolean.is_some() || fx.blend.is_some() || !fx.blurs.is_empty()
         }) else {
             paint_node(
                 &mut self.buf,
@@ -160,27 +236,38 @@ impl Rasterizer {
             ..Clip::default()
         };
         let bounds = placed_bounds(rect, transform);
-        let blur = fx
-            .blur
-            .as_ref()
-            .filter(|b| b.radius > 0.0 && !b.reduced(rect.width * rect.height));
-        if let Some(blur) = blur.filter(|b| b.kind == "background") {
-            let to_local = placement(rect, transform).and_then(|m| m.inverse());
-            let upright = if to_local.is_some() { rect } else { &bounds };
+        let area = rect.width * rect.height;
+        let blurs = |kind: &'static str| {
+            fx.blurs
+                .iter()
+                .filter(move |b| b.kind == kind && b.reach() > 0.0 && !b.reduced(area))
+        };
+        // Where a point of the canvas is on the box, and the box in that frame.
+        let to_local = placement(rect, transform).and_then(|m| m.inverse());
+        let upright = if to_local.is_some() { *rect } else { bounds };
+        let local = |cx: f32, cy: f32| to_local.as_ref().map_or((cx, cy), |m| m.point(cx, cy));
+        let radius_at = |blur: &BlurSpec, cx: f32, cy: f32| {
+            let (x, y) = local(cx, cy);
+            blur.radius_at(
+                (x - upright.x) / upright.width,
+                (y - upright.y) / upright.height,
+            )
+        };
+        for blur in blurs("background") {
             let shape = BoxShape::of(
                 kind,
                 surface,
                 (upright.x, upright.y, upright.width, upright.height),
             )
             .cover(to_local.as_ref().map_or(1.0, Transform::length_scale));
-            blur_region(
+            blur_with(
                 &mut self.buf,
-                self.width,
-                self.height,
+                (self.width, self.height),
                 (bounds.x, bounds.y, bounds.width, bounds.height),
-                blur.radius,
+                blur,
+                &radius_at,
                 &|cx, cy| {
-                    let (x, y) = to_local.as_ref().map_or((cx, cy), |m| m.point(cx, cy));
+                    let (x, y) = local(cx, cy);
                     clip.cover(cx, cy).min(shape.at(x, y))
                 },
             );
@@ -234,19 +321,8 @@ impl Rasterizer {
         if let Some(group) = fx.blend.as_ref().and_then(|b| b.group.as_deref()) {
             layer.draw_items(group);
         }
-        if let Some(blur) = blur.filter(|b| b.kind == "layer")
-            && let Some((x, y, w, h)) = painted_box(&layer.buf, self.width)
-        {
-            // Everything the layer painted blurs, so ink spreads past the painted pixels.
-            let r = blur.radius.floor();
-            blur_region(
-                &mut layer.buf,
-                self.width,
-                self.height,
-                (x - r, y - r, w + 2.0 * r, h + 2.0 * r),
-                blur.radius,
-                &|_, _| 1.0,
-            );
+        for blur in blurs("layer") {
+            blur_layer(&mut layer.buf, (self.width, self.height), blur, &radius_at);
         }
         if let Some(mask) = &fx.mask {
             let coverage = self.render_items_layer(&mask.items, !mask.use_alpha);
@@ -256,6 +332,20 @@ impl Rasterizer {
         }
         let mode = fx.blend.as_ref().map_or("normal", |b| b.mode.as_str());
         composite(&mut self.buf, &layer.buf, self.width, mode, clip);
+    }
+}
+
+/// Blur everything `layer` painted, so ink spreads past the painted pixels.
+fn blur_layer(
+    layer: &mut [u8],
+    size: (u32, u32),
+    blur: &BlurSpec,
+    radius_at: &dyn Fn(&BlurSpec, f32, f32) -> f32,
+) {
+    if let Some((x, y, w, h)) = painted_box(layer, size.0) {
+        let r = blur.reach().ceil();
+        let region = (x - r, y - r, w + 2.0 * r, h + 2.0 * r);
+        blur_with(layer, size, region, blur, radius_at, &|_, _| 1.0);
     }
 }
 
@@ -334,10 +424,12 @@ fn composite(dst: &mut [u8], layer: &[u8], width: u32, mode: &str, clip: Clip<'_
             }
         }
         let mut color = [s[0], s[1], s[2]];
-        if blends {
+        if blends
+            && let Some(mixed) = lh_core::surface::blend_color(mode, color, [d[0], d[1], d[2]])
+        {
             let backdrop_alpha = f32::from(d[3]) / 255.0;
             for c in 0..3 {
-                let blended = lh_core::surface::blend_channel(mode, s[c], d[c]).unwrap_or(s[c]);
+                let blended = mixed[c];
                 let value =
                     f32::from(s[c]) + (f32::from(blended) - f32::from(s[c])) * backdrop_alpha;
                 color[c] = value.round().clamp(0.0, 255.0) as u8;
@@ -414,6 +506,155 @@ fn combine_boolean(op: &str, args: &[Source], own: &Source, out: &mut [u8]) {
     }
 }
 
+/// One blur of `buf` inside `region`: the box blur, or the one whose radius changes.
+fn blur_with(
+    buf: &mut [u8],
+    (width, height): (u32, u32),
+    region: (f32, f32, f32, f32),
+    blur: &BlurSpec,
+    radius_at: &dyn Fn(&BlurSpec, f32, f32) -> f32,
+    inside: &dyn Fn(f32, f32) -> f32,
+) {
+    if blur.progressive.is_none() {
+        blur_region(buf, width, height, region, blur.radius, inside);
+    } else {
+        let at = |cx, cy| radius_at(blur, cx, cy);
+        blur_varying(buf, (width, height), region, blur.reach(), &at, inside);
+    }
+}
+
+/// The pixels of `region` that lie on the buffer, `(x0, y0, x1, y1)`.
+fn on_buffer(
+    (x, y, w, h): (f32, f32, f32, f32),
+    width: u32,
+    height: u32,
+) -> Option<(i32, i32, i32, i32)> {
+    let x0 = (x.floor().max(0.0) as i32).min(width as i32);
+    let y0 = (y.floor().max(0.0) as i32).min(height as i32);
+    let x1 = ((x + w).ceil().max(0.0) as i32).min(width as i32);
+    let y1 = ((y + h).ceil().max(0.0) as i32).min(height as i32);
+    (x1 > x0 && y1 > y0).then_some((x0, y0, x1, y1))
+}
+
+/// The colour times alpha, and the alpha, of the pixel at `i`.
+fn premultiplied(buf: &[u8], i: usize) -> [u64; 4] {
+    let a = u64::from(buf[i + 3]);
+    [
+        u64::from(buf[i]) * a,
+        u64::from(buf[i + 1]) * a,
+        u64::from(buf[i + 2]) * a,
+        a,
+    ]
+}
+
+/// Put the blurred pixel into the one at `pixel`, as far as `part` of it is inside the blur.
+/// `sum` holds `kernel` pixels, premultiplied.
+fn put_blurred(pixel: &mut [u8], sum: [u64; 4], kernel: u64, part: f32) {
+    let alpha = ((sum[3] + kernel / 2) / kernel).min(255) as u8;
+    let channel = |c: usize| {
+        let straight = (sum[c] + sum[3] / 2).checked_div(sum[3]).unwrap_or(0);
+        straight.min(255) as u8
+    };
+    let blurred = [channel(0), channel(1), channel(2), alpha];
+    if part >= 1.0 {
+        pixel.copy_from_slice(&blurred);
+        return;
+    }
+    // On the edge of the glass the pixel holds the sharp picture and the blurred one.
+    let (sharp, soft) = (f32::from(pixel[3]) * (1.0 - part), f32::from(alpha) * part);
+    if sharp + soft > 0.0 {
+        for c in 0..3 {
+            let mixed = f32::from(pixel[c]) * sharp + f32::from(blurred[c]) * soft;
+            pixel[c] = (mixed / (sharp + soft) + 0.5) as u8;
+        }
+    }
+    pixel[3] = (sharp + soft + 0.5) as u8;
+}
+
+/// The fraction bits a mean is kept with between the two passes of [`blur_varying`].
+const MEAN_ONE: u64 = 256;
+
+/// The mean of a box of radius `r` around `at`, from the running sums of a line, the value `k` of
+/// which starts at `sums[k]`. A radius between two whole ones takes that part of the next pixel on
+/// each side, so the blur grows smoothly. Past the ends of the line its last pixels repeat.
+fn mean_around(sums: &dyn Fn(i64) -> [u64; 4], at: i64, r: f32) -> [u64; 4] {
+    let whole = r.max(0.0).floor() as i64;
+    let part = (f64::from(r.max(0.0)) - whole as f64).clamp(0.0, 1.0);
+    let part = (part * MEAN_ONE as f64) as u64;
+    let span = |from: i64, to: i64| {
+        let (a, b) = (sums(from), sums(to + 1));
+        [b[0] - a[0], b[1] - a[1], b[2] - a[2], b[3] - a[3]]
+    };
+    let inner = span(at - whole, at + whole);
+    let (left, right) = (
+        span(at - whole - 1, at - whole - 1),
+        span(at + whole + 1, at + whole + 1),
+    );
+    let kernel = (2 * whole + 1) as u64 * MEAN_ONE + 2 * part;
+    std::array::from_fn(|c| {
+        (inner[c] * MEAN_ONE + (left[c] + right[c]) * part + kernel / 2) / kernel
+    })
+}
+
+/// A blur whose radius `radius_at` each point says, `reach` at most (`paint.effects.2`). Rows
+/// then columns are averaged from their running sums, so the work does not grow with the radius.
+fn blur_varying(
+    buf: &mut [u8],
+    (width, height): (u32, u32),
+    region: (f32, f32, f32, f32),
+    reach: f32,
+    radius_at: &dyn Fn(f32, f32) -> f32,
+    inside: &dyn Fn(f32, f32) -> f32,
+) {
+    let Some((x0, y0, x1, y1)) = on_buffer(region, width, height) else {
+        return;
+    };
+    let (w, h) = (width as i32, height as i32);
+    let out = reach.ceil().max(0.0) as i32 + 1;
+    let ry0 = (y0 - out).max(0);
+    let ry1 = (y1 + out).min(h);
+    let (rows, cols) = ((ry1 - ry0) as usize, (x1 - x0) as usize);
+    let mut horizontal = vec![[0_u64; 4]; rows * cols];
+    let mut sums = vec![[0_u64; 4]; (x1 - x0 + 2 * out + 1) as usize];
+    for (row, y) in (ry0..ry1).enumerate() {
+        for (k, x) in (x0 - out..x1 + out).enumerate() {
+            let pixel = premultiplied(buf, ((y * w + x.clamp(0, w - 1)) * 4) as usize);
+            sums[k + 1] = std::array::from_fn(|c| sums[k][c] + pixel[c] * MEAN_ONE);
+        }
+        let line = |k: i64| sums[k.clamp(0, sums.len() as i64 - 1) as usize];
+        for x in x0..x1 {
+            let r = radius_at(x as f32 + 0.5, y as f32 + 0.5).min(reach);
+            horizontal[row * cols + (x - x0) as usize] =
+                mean_around(&line, i64::from(x - x0 + out), r);
+        }
+    }
+    let mut sums = vec![[0_u64; 4]; (y1 - y0 + 2 * out + 1) as usize];
+    for col in 0..cols {
+        for (k, y) in (y0 - out..y1 + out).enumerate() {
+            let row = y.clamp(0, h - 1).clamp(ry0, ry1 - 1) - ry0;
+            let mean = horizontal[row as usize * cols + col];
+            sums[k + 1] = std::array::from_fn(|c| sums[k][c] + mean[c]);
+        }
+        let line = |k: i64| sums[k.clamp(0, sums.len() as i64 - 1) as usize];
+        let x = x0 + col as i32;
+        for y in y0..y1 {
+            let (cx, cy) = (x as f32 + 0.5, y as f32 + 0.5);
+            let part = inside(cx, cy);
+            if part <= 0.0 {
+                continue;
+            }
+            let r = radius_at(cx, cy).min(reach);
+            // A radius of 0 leaves the pixel as it is.
+            if r <= 0.0 {
+                continue;
+            }
+            let mean = mean_around(&line, i64::from(y - y0 + out), r);
+            let i = ((y * w + x) * 4) as usize;
+            put_blurred(&mut buf[i..i + 4], mean, MEAN_ONE, part);
+        }
+    }
+}
+
 /// Box-blur `buf` (premultiplied internally) inside `region`, mixing the result in by what `inside`
 /// says for each pixel, `0..=1`. Edge pixels clamp to the
 /// buffer, so the result equals blurring the whole image and cropping.
@@ -429,27 +670,14 @@ fn blur_region(
     inside: &dyn Fn(f32, f32) -> f32,
 ) {
     let r = radius.floor() as i32;
-    if r <= 0 || width == 0 || height == 0 {
+    let Some((x0, y0, x1, y1)) = on_buffer(region, width, height) else {
         return;
-    }
-    let x0 = (region.0.floor().max(0.0) as i32).min(width as i32);
-    let y0 = (region.1.floor().max(0.0) as i32).min(height as i32);
-    let x1 = ((region.0 + region.2).ceil().max(0.0) as i32).min(width as i32);
-    let y1 = ((region.1 + region.3).ceil().max(0.0) as i32).min(height as i32);
-    if x1 <= x0 || y1 <= y0 {
+    };
+    if r <= 0 {
         return;
     }
     let (w, h) = (width as i32, height as i32);
-    // Colour times alpha, and alpha, of one pixel.
-    let premult = |i: usize| -> [u64; 4] {
-        let a = u64::from(buf[i + 3]);
-        [
-            u64::from(buf[i]) * a,
-            u64::from(buf[i + 1]) * a,
-            u64::from(buf[i + 2]) * a,
-            a,
-        ]
-    };
+    let premult = |i: usize| premultiplied(buf, i);
     let slide = |sum: &mut [u64; 4], enters: [u64; 4], leaves: [u64; 4]| {
         for c in 0..4 {
             sum[c] = sum[c] + enters[c] - leaves[c];
@@ -495,29 +723,8 @@ fn blur_region(
                 continue;
             }
             let sum = out[(y - y0) as usize * cols + (x - x0) as usize];
-            let alpha = ((sum[3] + kernel / 2) / kernel).min(255) as u8;
-            let channel = |c: usize| {
-                let straight = (sum[c] + sum[3] / 2).checked_div(sum[3]).unwrap_or(0);
-                straight.min(255) as u8
-            };
-            let blurred = [channel(0), channel(1), channel(2), alpha];
             let i = ((y * w + x) * 4) as usize;
-            if part >= 1.0 {
-                buf[i..i + 4].copy_from_slice(&blurred);
-                continue;
-            }
-            // On the edge of the glass the pixel holds the sharp picture and the blurred one.
-            let (sharp, soft) = (
-                f32::from(buf[i + 3]) * (1.0 - part),
-                f32::from(alpha) * part,
-            );
-            if sharp + soft > 0.0 {
-                for c in 0..3 {
-                    let mixed = f32::from(buf[i + c]) * sharp + f32::from(blurred[c]) * soft;
-                    buf[i + c] = (mixed / (sharp + soft) + 0.5) as u8;
-                }
-            }
-            buf[i + 3] = (sharp + soft + 0.5) as u8;
+            put_blurred(&mut buf[i..i + 4], sum, kernel, part);
         }
     }
 }
@@ -526,6 +733,17 @@ fn blur_region(
 mod tests {
     use super::*;
     use lh_core::Id;
+
+    #[test]
+    fn a_layer_mixes_with_what_is_below_by_every_mode() {
+        let (below, above) = ([40_u8, 160, 220], [230_u8, 25, 100]);
+        for mode in lh_core::surface::BLEND_MODES {
+            let mut dst = [below[0], below[1], below[2], 255];
+            composite_row(&mut dst, &[above[0], above[1], above[2], 255], mode);
+            let mixed = lh_core::surface::blend_color(mode, above, below).unwrap();
+            assert_eq!(dst, [mixed[0], mixed[1], mixed[2], 255], "{mode}");
+        }
+    }
 
     /// 8x8 black/white checkerboard of 1 px rectangles.
     fn checkerboard() -> Rasterizer {
@@ -572,6 +790,7 @@ mod tests {
             kind: NodeKind::Rect,
             surface: NodeSurface {
                 blur: Some(lh_core::surface::BlurEffect {
+                    progressive: None,
                     kind: kind.into(),
                     radius,
                 }),
@@ -581,11 +800,12 @@ mod tests {
             clip: None,
             image: None,
             fx: Some(Box::new(SurfaceFx {
-                blur: Some(BlurSpec {
+                blurs: vec![BlurSpec {
                     kind: kind.into(),
                     radius,
+                    progressive: None,
                     preview_budget: budget,
-                }),
+                }],
                 ..SurfaceFx::default()
             })),
         }
@@ -636,5 +856,74 @@ mod tests {
         let mut zero = checkerboard();
         zero.draw_items(&[glass(1.0, 1.0, 0.0, "background", None)]);
         assert_eq!(zero.buf, source.buf);
+    }
+
+    fn blurred(blurs: Vec<BlurSpec>, side: f32) -> Rasterizer {
+        let mut item = glass(0.0, 0.0, 1.0, "background", None);
+        if let DisplayItem::Surface { rect, fx, .. } = &mut item {
+            (rect.width, rect.height) = (side, side);
+            fx.as_mut().unwrap().blurs = blurs;
+        }
+        let mut r = checkerboard();
+        r.draw_items(&[item]);
+        r
+    }
+
+    fn spec(radius: f32, progressive: Option<ProgressiveBlur>) -> BlurSpec {
+        BlurSpec {
+            kind: "background".into(),
+            radius,
+            progressive,
+            preview_budget: None,
+        }
+    }
+
+    #[test]
+    fn several_blurs_apply_one_after_another() {
+        let once = blurred(vec![spec(1.0, None)], 8.0);
+        let twice = blurred(vec![spec(1.0, None), spec(1.0, None)], 8.0);
+        assert_ne!(once.buf, twice.buf);
+        let mut again = once;
+        let mut item = glass(0.0, 0.0, 1.0, "background", None);
+        if let DisplayItem::Surface { rect, .. } = &mut item {
+            (rect.width, rect.height) = (8.0, 8.0);
+        }
+        again.draw_items(&[item]);
+        assert_eq!(again.buf, twice.buf);
+    }
+
+    #[test]
+    fn a_progressive_blur_goes_from_its_start_to_its_radius() {
+        let along = |start| {
+            Some(ProgressiveBlur {
+                x0: 0.25,
+                y0: 0.0,
+                x1: 0.75,
+                y1: 0.0,
+                start,
+            })
+        };
+        let source = checkerboard();
+        let soft = blurred(vec![spec(2.0, along(0.0))], 8.0);
+        for y in 0..8 {
+            // Up to the first point the radius is 0, so the pixels stay.
+            for x in 0..2 {
+                assert_eq!(px(&soft, x, y), px(&source, x, y), "{x},{y}");
+            }
+        }
+        // Past the second point it is the blur of the whole radius, to the rounding.
+        let whole = blurred(vec![spec(2.0, None)], 8.0);
+        for y in 2..6 {
+            let (a, b) = (px(&soft, 6, y)[0], px(&whole, 6, y)[0]);
+            assert!(a.abs_diff(b) <= 2, "{a} {b}");
+        }
+        // Between them it is in between.
+        let contrast = |r: &Rasterizer, x| px(r, x, 3)[0].abs_diff(px(r, x, 4)[0]);
+        assert!(contrast(&soft, 2) > contrast(&soft, 5));
+        // A radius that is the same at both ends is the plain blur, to the rounding.
+        let flat = blurred(vec![spec(2.0, along(2.0))], 8.0);
+        for (a, b) in flat.buf.iter().zip(&whole.buf) {
+            assert!(a.abs_diff(*b) <= 1, "{a} {b}");
+        }
     }
 }

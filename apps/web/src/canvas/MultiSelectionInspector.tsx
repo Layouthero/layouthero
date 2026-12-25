@@ -14,6 +14,8 @@ import { fillColourOf, fillOperations } from "./fillCommand.ts";
 import { hasSides, strokeOf, strokeOperations, type StrokeChange } from "./strokeCommand.ts";
 import { StrokeSides } from "./StrokeSides.tsx";
 import { ClipContentField } from "./ClipContentField.tsx";
+import { MultiEffects } from "./MultiEffects.tsx";
+import { effectOperations } from "./effectsCommand.ts";
 import { Cell, Tool } from "./SurfaceInspector.tsx";
 import { NumberField } from "../components/NumberField.tsx";
 import type { CanvasBatch, SceneBox } from "./types.ts";
@@ -435,6 +437,16 @@ export const MultiSelectionInspector: React.FC<MultiSelectionInspectorProps> = (
             </div>
           ) : null}
         </InspectorSection>
+      ) : null}
+      {usable ? (
+        <MultiEffects
+          nodes={nodes}
+          some={some}
+          onChange={(change, label) =>
+            applyBuilt({ ok: true, batch: { expected_revision: document.manifest.revision, operations: effectOperations(document, nodes, change) } }, label)
+          }
+          onInvalid={() => reportError(t("surface.error.number"))}
+        />
       ) : null}
       {status ? (
         <p

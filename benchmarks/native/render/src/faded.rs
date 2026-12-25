@@ -49,10 +49,10 @@ fn ink(item: &DisplayItem) -> Result<Option<Geometry>, ()> {
             ..
         } => {
             let fx = fx.as_deref();
-            let blur = fx.and_then(|fx| fx.blur.as_ref());
+            let blurs = fx.map_or(&[][..], |fx| fx.blurs.as_slice());
             let unbounded = crate::surface_path::has_path_geometry(surface)
                 || fx.is_some_and(|fx| fx.boolean.is_some())
-                || blur.is_some_and(|blur| blur.kind == "layer");
+                || blurs.iter().any(|blur| blur.kind == "layer");
             if unbounded {
                 return cut(Err(()), clip);
             }
@@ -61,8 +61,9 @@ fn ink(item: &DisplayItem) -> Result<Option<Geometry>, ()> {
             } else {
                 std::f32::consts::SQRT_2
             };
-            // A blur of what is behind reads this far around the box.
-            let margin = crate::ink_margin(surface) * turn + blur.map_or(0.0, |blur| blur.radius);
+            // Each blur of what is behind reads this far around the box.
+            let reads: f32 = blurs.iter().map(crate::surface_fx::BlurSpec::reach).sum();
+            let margin = crate::ink_margin(surface) * turn + reads;
             let mut bounds = grown(placed_bounds(rect, transform), margin + 1.0);
             let group = fx
                 .and_then(|fx| fx.blend.as_ref())

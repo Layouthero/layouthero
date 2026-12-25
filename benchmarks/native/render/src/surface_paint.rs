@@ -23,7 +23,7 @@ pub fn has_paint_effects(surface: &NodeSurface) -> bool {
         || crate::surface_path::has_path_geometry(surface)
         || surface.mask.is_some()
         || surface.boolean_op.is_some()
-        || surface.blur.as_ref().is_some_and(|b| b.radius > 0.0)
+        || surface.blurs().any(lh_core::surface::BlurEffect::draws)
         || surface
             .blend
             .as_ref()
@@ -39,13 +39,14 @@ pub fn has_paint_effects(surface: &NodeSurface) -> bool {
 /// How far the shadows and strokes of a box reach beyond it, in px.
 #[must_use]
 pub fn ink_margin(surface: &NodeSurface) -> f32 {
-    let mut margin = 0.0_f32;
+    let mut shadows = 0.0_f32;
     for shadow in surface.shadows.iter().flatten() {
         if shadow.visible && shadow.kind == "outer" {
             let offset = shadow.offset_x.abs().max(shadow.offset_y.abs());
-            margin = margin.max(shadow.spread + blur_reach(shadow.blur) + offset);
+            shadows = shadows.max(shadow.spread + blur_reach(shadow.blur) + offset);
         }
     }
+    let mut margin = 0.0_f32;
     for stroke in surface.strokes.iter().flatten() {
         if stroke.visible {
             // Around the letters of a text a sharp join stands out further than the width.
@@ -58,7 +59,12 @@ pub fn ink_margin(surface: &NodeSurface) -> f32 {
             margin = margin.max(outside(stroke) * reach);
         }
     }
-    margin
+    // A shadow of letters is cast by their strokes too, so it reaches beyond them.
+    if surface.on_content == Some(true) {
+        margin + shadows
+    } else {
+        margin.max(shadows)
+    }
 }
 
 /// Coverage of one shadow at a point of the node's upright frame.
@@ -257,7 +263,7 @@ impl StrokeInk {
     }
 }
 
-const NO_INK: Rgba = Rgba {
+pub(crate) const NO_INK: Rgba = Rgba {
     r: 0,
     g: 0,
     b: 0,
@@ -406,6 +412,8 @@ pub(crate) fn paint_box(
         }
     };
     let (mut outer_shadows, mut inner_shadows) = (Vec::new(), Vec::new());
+    // Which of the outer shadows are also drawn under the box (`paint.effects.2`).
+    let mut behind = Vec::new();
     for shadow in surface.shadows.iter().flatten() {
         if !shadow.visible || shadow.color.a == 0 {
             continue;
@@ -416,7 +424,10 @@ pub(crate) fn paint_box(
             (clip.ink(shadow.color), ink)
         };
         match shadow.kind.as_str() {
-            "outer" => outer_shadows.push(cast(shadow.spread)),
+            "outer" => {
+                behind.push(shadow.behind == Some(true));
+                outer_shadows.push(cast(shadow.spread));
+            }
             "inner" => inner_shadows.push(cast(-shadow.spread)),
             _ => {}
         }
@@ -457,8 +468,10 @@ pub(crate) fn paint_box(
         }
     };
     // What the box shows inside its edge and its strokes, where no other layer of it has ink.
+    let under_box = behind.contains(&true);
     let flat = to_local.is_none()
         && !over
+        && !under_box
         && inner_shadows.is_empty()
         && strokes
             .iter()
@@ -539,6 +552,24 @@ pub(crate) fn paint_box(
                     pictured(filled(lx, ly), (lx, ly), (px, py))
                 };
                 split.inside = color.map(|color| clip.ink(color));
+                if under_box {
+                    let mut shade = None;
+                    for ((shadow, cast), _) in
+                        outer_shadows.iter().zip(&behind).filter(|(_, b)| **b)
+                    {
+                        let covered = cast.at(lx, ly, upright);
+                        if covered > 0.0 {
+                            let under = shade.unwrap_or(NO_INK);
+                            shade = Some(source_over(under, faded(*shadow, covered)));
+                        }
+                    }
+                    if let Some(shade) = shade {
+                        split.inside = Some(match split.inside {
+                            Some(color) => source_over(shade, color),
+                            None => shade,
+                        });
+                    }
+                }
                 for (shadow, hole) in &inner_shadows {
                     let covered = 1.0 - hole.at(lx, ly, upright);
                     if covered > 0.0 {
@@ -622,37 +653,49 @@ pub(crate) fn apply_fills(
         if !fill.visible || fill.opacity <= 0.0 {
             continue;
         }
-        if fill.blend != "normal" && lh_core::surface::blend_channel(&fill.blend, 0, 0).is_none() {
+        if !lh_core::surface::is_blend_mode(&fill.blend) {
             continue;
         }
         let src = paint_color(&fill.paint, surface.image_adjust.as_ref(), u, v, size);
         if let Some(mut src) = src {
             src.a = (f32::from(src.a) * fill.opacity).round().clamp(0.0, 255.0) as u8;
-            if fill.blend != "normal" {
-                if let Some(dst) = color
-                    && let (Some(r), Some(g), Some(b)) = (
-                        lh_core::surface::blend_channel(&fill.blend, src.r, dst.r),
-                        lh_core::surface::blend_channel(&fill.blend, src.g, dst.g),
-                        lh_core::surface::blend_channel(&fill.blend, src.b, dst.b),
-                    )
-                {
-                    // The colours below show through a see-through blended fill.
-                    color = Some(source_over(dst, Rgba { r, g, b, a: src.a }));
-                }
-            } else {
-                color = Some(source_over(
-                    color.unwrap_or(Rgba {
-                        r: 0,
-                        g: 0,
-                        b: 0,
-                        a: 0,
-                    }),
-                    src,
-                ));
-            }
+            color = lay_fill(color, src, &fill.blend);
         }
     }
     color
+}
+
+/// One fill over what the fills below it left.
+///
+/// multiply and screen keep what they always did: without a colour below they draw nothing, and the
+/// colours below show through a see-through one. The newer modes follow the W3C order, as CSS does:
+/// the opacity below says how much of the mixed colour is taken.
+fn lay_fill(below: Option<Rgba>, src: Rgba, mode: &str) -> Option<Rgba> {
+    if mode == "normal" {
+        return Some(source_over(below.unwrap_or(NO_INK), src));
+    }
+    let kept = matches!(mode, "multiply" | "screen");
+    let Some(dst) = below else {
+        return (!kept).then_some(src);
+    };
+    let Some([r, g, b]) =
+        lh_core::surface::blend_color(mode, [src.r, src.g, src.b], [dst.r, dst.g, dst.b])
+    else {
+        return Some(dst);
+    };
+    let share = if kept { 1.0 } else { f32::from(dst.a) / 255.0 };
+    let mix = |from: u8, to: u8| {
+        (f32::from(from) + (f32::from(to) - f32::from(from)) * share)
+            .round()
+            .clamp(0.0, 255.0) as u8
+    };
+    let mixed = Rgba {
+        r: mix(src.r, r),
+        g: mix(src.g, g),
+        b: mix(src.b, b),
+        a: src.a,
+    };
+    Some(source_over(dst, mixed))
 }
 
 /// Stripe colours of the "asset missing" and "asset cannot be decoded" placeholders (D06).
@@ -947,6 +990,64 @@ mod tests {
     }
 
     #[test]
+    fn a_shadow_behind_shows_through_the_box() {
+        let inside = |behind: Option<bool>, fill_alpha: u8| {
+            let mut buf = vec![0_u8; 20 * 20 * 4];
+            let surface = NodeSurface {
+                shadows: Some(vec![ShadowEffect {
+                    id: "s".into(),
+                    kind: "outer".into(),
+                    color: Rgba {
+                        r: 200,
+                        g: 0,
+                        b: 0,
+                        a: 255,
+                    },
+                    offset_x: 2.0,
+                    offset_y: 2.0,
+                    blur: 0.0,
+                    spread: 0.0,
+                    visible: true,
+                    behind,
+                }]),
+                ..Default::default()
+            };
+            let paint = Paint::Solid {
+                r: 0,
+                g: 0,
+                b: 200,
+                a: fill_alpha,
+            };
+            paint_into(
+                &mut buf,
+                20,
+                20,
+                4.0,
+                4.0,
+                10.0,
+                10.0,
+                NodeKind::Rect,
+                &paint,
+                &surface,
+                None,
+            );
+            (
+                pixel(&buf, 20, 10, 10),
+                pixel(&buf, 20, 5, 5),
+                pixel(&buf, 20, 15, 10),
+            )
+        };
+        let shadow = [200, 0, 0, 255];
+        assert_eq!(inside(None, 0), ([0; 4], [0; 4], shadow));
+        // The shadow is moved by 2, so the corner it left stays clear.
+        assert_eq!(inside(Some(true), 0), (shadow, [0; 4], shadow));
+        // A see-through fill lies over it; an opaque one hides it.
+        let half = inside(Some(true), 128).0;
+        assert_eq!(half, [100, 0, 100, 255]);
+        assert_eq!(inside(Some(true), 255).0, [0, 0, 200, 255]);
+    }
+
+    #[test]
     fn ed33_clamped_corners_leave_the_outer_pixel_empty() {
         let mut buf = vec![0_u8; 100 * 40 * 4];
         let surface = NodeSurface {
@@ -1154,11 +1255,50 @@ mod tests {
     }
 
     #[test]
+    fn a_fill_mixes_with_the_fills_below_by_every_mode() {
+        let (below, above) = ([40_u8, 160, 220], [230_u8, 25, 100]);
+        let fill = |id: &str, [r, g, b]: [u8; 3], blend: &str| FillLayer {
+            id: id.into(),
+            visible: true,
+            opacity: 1.0,
+            blend: blend.into(),
+            paint: FillPaint::Solid {
+                color: lh_core::surface::Rgba { r, g, b, a: 255 },
+            },
+        };
+        let stacked = |fills: Vec<FillLayer>| {
+            let surface = NodeSurface {
+                fills: Some(fills),
+                ..NodeSurface::default()
+            };
+            apply_fills(None, &surface, 0.5, 0.5, (1.0, 1.0)).map(|c| [c.r, c.g, c.b, c.a])
+        };
+        for mode in lh_core::surface::BLEND_MODES {
+            let mixed = lh_core::surface::blend_color(mode, above, below).unwrap();
+            assert_eq!(
+                stacked(vec![fill("a", below, "normal"), fill("b", above, mode)]),
+                Some([mixed[0], mixed[1], mixed[2], 255]),
+                "{mode}"
+            );
+            // Over nothing, multiply and screen draw nothing as they always did; the newer modes
+            // draw the fill as it is, as CSS does.
+            let alone = stacked(vec![fill("b", above, mode)]);
+            let kept = !matches!(mode, "multiply" | "screen");
+            assert_eq!(
+                alone,
+                kept.then_some([above[0], above[1], above[2], 255]),
+                "{mode} alone"
+            );
+        }
+    }
+
+    #[test]
     fn ed25_outer_shadow_is_outside_and_inner_shadow_stays_inside() {
         let mut buf = vec![0_u8; 20 * 10 * 4];
         let surface = NodeSurface {
             shadows: Some(vec![
                 ShadowEffect {
+                    behind: None,
                     id: "out".into(),
                     visible: true,
                     kind: "outer".into(),
@@ -1174,6 +1314,7 @@ mod tests {
                     },
                 },
                 ShadowEffect {
+                    behind: None,
                     id: "in".into(),
                     visible: true,
                     kind: "inner".into(),

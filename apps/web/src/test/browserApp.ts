@@ -82,6 +82,15 @@ export async function importDocument(page: Page, base: string, document: Documen
   return /\/p\/([^/]+)\//.exec(page.url())![1]!;
 }
 
+/**
+ * Closes the notice about storage, if it is up. It also closes by itself, so it is found and pressed in one step:
+ * a click sent from here after a look can find it gone and wait until the test times out.
+ */
+export async function closeStorageNotice(page: Page): Promise<void> {
+  await page.evaluate(() => document.querySelector<HTMLButtonElement>(".lh-storage-notice-close")?.click());
+  await page.locator(".lh-storage-notice-close").waitFor({ state: "hidden" });
+}
+
 /** Deliver shows one part at a time: opens the one with this heading from the menu, as a person does. */
 export async function openDeliverPart(page: Page, part: "export" | "diagnostics" | "preview" | "code" | "export-areas"): Promise<void> {
   const target = `deliver-${part}-heading`;

@@ -3,6 +3,7 @@ import {
   MAX_TILE_SCALE,
   MIN_TILE_SCALE,
   type AxisAnchor,
+  type BlurEffect,
   type Document,
   type FillLayer,
   type Layout,
@@ -167,6 +168,8 @@ function scaleToken(token: Token, factor: number): Token {
 function scaleSurface(surface: NodeSurface, factor: number): NodeSurface {
   const f = (v: number) => scaleBound(v, factor);
   const vec = (v: { x: number; y: number }) => ({ x: f(v.x), y: f(v.y) });
+  // The two points of a progressive blur are fractions of the box; its two radii are lengths.
+  const blurred = (blur: BlurEffect): BlurEffect => ({ ...blur, radius: f(blur.radius), ...(blur.progressive ? { progressive: { ...blur.progressive, start: f(blur.progressive.start) } } : {}) });
   return {
     ...surface,
     ...(surface.corners
@@ -178,7 +181,8 @@ function scaleSurface(surface: NodeSurface, factor: number): NodeSurface {
     ...(surface.strokes
       ? { strokes: surface.strokes.map((s) => ({ ...s, thickness: f(s.thickness), dash: s.dash.map(f) })) }
       : {}),
-    ...(surface.blur ? { blur: { ...surface.blur, radius: f(surface.blur.radius) } } : {}),
+    ...(surface.blur ? { blur: blurred(surface.blur) } : {}),
+    ...(surface.more_blur ? { more_blur: surface.more_blur.map(blurred) } : {}),
     ...(surface.curves
       ? { curves: surface.curves.map((c) => ({ ...c, p0: vec(c.p0), c1: vec(c.c1), c2: vec(c.c2), p1: vec(c.p1) })) }
       : {}),

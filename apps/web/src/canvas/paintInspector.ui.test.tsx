@@ -97,7 +97,6 @@ describe("paint on text and pictures", () => {
     expect(nodeOf(store).surface?.on_content).toBe(true);
     expect(nodeOf(store).surface?.fills).toHaveLength(1);
     expect(nodeOf(store).surface).not.toHaveProperty("strokes");
-    expect(screen.queryByLabelText("Wypełnienie 1: tryb mieszania")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Wypełnienie 1: usuń" }));
     expect(nodeOf(store).surface).toBeUndefined();
   });

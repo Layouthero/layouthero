@@ -3,13 +3,16 @@
 //! own (`paint.strokes.2`), and a surface drawn on the letters of a text or over a picture
 //! (`paint.on-content.1`). Mirrors `paintFields.ts`.
 
-use crate::surface::{NodeSurface, Rgba};
+use crate::surface::{BLEND_MODES, BlurEffect, NodeSurface, Rgba};
 use crate::{Component, Document, Node, NodeKind, ValidationError};
 
 pub const PAINT_STROKES_FEATURE: &str = "paint.strokes.2";
 pub const PAINT_CLIP_FEATURE: &str = "paint.clip.1";
 pub const PAINT_ON_CONTENT_FEATURE: &str = "paint.on-content.1";
 pub const PAGE_CANVAS_FEATURE: &str = "page.canvas.1";
+pub const PAINT_TEXT_EFFECTS_FEATURE: &str = "paint.on-content.2";
+pub const PAINT_BLEND_FEATURE: &str = "paint.blend.2";
+pub const PAINT_EFFECTS_FEATURE: &str = "paint.effects.2";
 
 /// `skip_serializing_if` of [`Node::clip_content`]: clipping is never written.
 #[must_use]
@@ -61,11 +64,30 @@ pub fn validate_paint_fields(node: &Node) -> Result<(), ValidationError> {
             );
         }
     }
+    let shadows = surface.shadows.as_deref().unwrap_or_default();
+    if node.kind != NodeKind::Image
+        && follows_path(surface)
+        && shadows.iter().any(|s| s.behind == Some(true))
+    {
+        return refuse("only a box casts a shadow behind itself");
+    }
     if surface.on_content.is_none() {
         return Ok(());
     }
-    if !matches!(node.kind, NodeKind::Text | NodeKind::Image) {
-        return refuse("surface.on_content is only for a text or image layer");
+    if !matches!(
+        node.kind,
+        NodeKind::Text | NodeKind::Image | NodeKind::Instance
+    ) {
+        return refuse("surface.on_content is only for a text, image or instance layer");
+    }
+    if node.kind == NodeKind::Instance {
+        let drawn = surface.fills.as_ref().is_some_and(|f| !f.is_empty())
+            || surface.strokes.as_ref().is_some_and(|s| !s.is_empty())
+            || shadows.iter().any(|s| s.visible)
+            || surface.blurs().any(BlurEffect::draws);
+        if drawn {
+            return refuse("an instance takes only a blend mode");
+        }
     }
     if node.kind != NodeKind::Text {
         return Ok(());
@@ -73,16 +95,48 @@ pub fn validate_paint_fields(node: &Node) -> Result<(), ValidationError> {
     if surface.strokes.iter().flatten().any(|s| !s.dash.is_empty()) {
         return refuse("letters have no dashed outline");
     }
-    if surface.shadows.iter().flatten().any(|s| s.visible) {
-        return refuse("a shadow is not drawn on letters");
+    // Neither has a counterpart for letters in CSS.
+    let mut seen = shadows.iter().filter(|s| s.visible);
+    if seen.clone().any(|s| s.spread != 0.0) {
+        return refuse("a shadow of letters has no spread");
     }
-    if surface.blur.as_ref().is_some_and(|blur| blur.radius != 0.0) {
-        return refuse("a blur is not drawn on letters");
+    if seen.any(|s| s.behind == Some(true)) {
+        return refuse("a shadow of letters lies behind them already");
     }
-    if surface.blend.as_ref().is_some_and(|b| b.mode != "normal") {
-        return refuse("a blend mode is not drawn on letters");
+    if surface
+        .blurs()
+        .any(|blur| blur.kind == "background" && blur.draws())
+    {
+        return refuse("letters cannot blur what is behind them");
     }
     Ok(())
+}
+
+/// The surface of the layer that stands for an instance: that of its component's root, with the blend
+/// mode the instance means (`on_content`). An older file may hold one on an instance that nothing drew;
+/// it stays without an effect.
+#[must_use]
+pub fn instance_surface(instance: &Node, root: &Node) -> Option<NodeSurface> {
+    let Some(blend) = instance
+        .surface
+        .as_ref()
+        .filter(|s| s.on_content == Some(true))
+        .and_then(|s| s.blend.clone())
+    else {
+        return root.surface.clone();
+    };
+    let mut surface = root.surface.clone().unwrap_or_default();
+    // Letters mix once they are marked; what an unmarked text holds was never drawn and stays out.
+    if root.kind == NodeKind::Text && surface.on_content != Some(true) {
+        surface.fills = None;
+        surface.strokes = None;
+        surface.shadows = None;
+        surface.blur = None;
+        surface.more_blur = None;
+        surface.on_content = Some(true);
+    }
+    surface.blend = Some(blend);
+    Some(surface)
 }
 
 pub(crate) fn node_uses_stroke_fields(node: &Node) -> bool {
@@ -93,6 +147,44 @@ pub(crate) fn node_uses_stroke_fields(node: &Node) -> bool {
                 || stroke.paint.is_some()
         })
     })
+}
+
+/// Whether the layer blends with one of the modes of `paint.blend.2`.
+pub(crate) fn node_uses_added_blend(node: &Node) -> bool {
+    let added = |mode: &str| !matches!(mode, "multiply" | "screen") && BLEND_MODES.contains(&mode);
+    node.surface.as_ref().is_some_and(|surface| {
+        surface.fills.iter().flatten().any(|f| added(&f.blend))
+            || surface.blend.as_ref().is_some_and(|b| added(&b.mode))
+    })
+}
+
+pub(crate) fn node_uses_added_effects(node: &Node) -> bool {
+    node.surface.as_ref().is_some_and(|surface| {
+        surface
+            .shadows
+            .iter()
+            .flatten()
+            .any(|s| s.behind == Some(true))
+            || surface.more_blur.as_ref().is_some_and(|m| !m.is_empty())
+            || surface.blurs().any(|blur| blur.progressive.is_some())
+    })
+}
+
+/// A text whose letters cast a shadow, blur or blend, or an instance that blends.
+pub(crate) fn node_uses_text_effects(node: &Node) -> bool {
+    if node.kind == NodeKind::Instance {
+        return node
+            .surface
+            .as_ref()
+            .is_some_and(|surface| surface.on_content == Some(true));
+    }
+    node.kind == NodeKind::Text
+        && node.surface.as_ref().is_some_and(|surface| {
+            surface.on_content == Some(true)
+                && (surface.shadows.iter().flatten().any(|s| s.visible)
+                    || surface.blurs().any(BlurEffect::draws)
+                    || surface.blend.as_ref().is_some_and(|b| b.mode != "normal"))
+        })
 }
 
 pub(crate) fn node_uses_clip_off(node: &Node) -> bool {
@@ -142,9 +234,20 @@ impl NodeSurface {
                 stroke.sides = None;
             }
         }
+        for shadow in self.shadows.iter_mut().flatten() {
+            if shadow.behind == Some(false) {
+                shadow.behind = None;
+            }
+        }
+        if self.more_blur.as_ref().is_some_and(Vec::is_empty) {
+            self.more_blur = None;
+        }
         if self.on_content == Some(true)
             && self.fills.as_ref().is_none_or(Vec::is_empty)
             && self.strokes.as_ref().is_none_or(Vec::is_empty)
+            && self.shadows.as_ref().is_none_or(Vec::is_empty)
+            && self.blur.is_none()
+            && self.blend.is_none()
         {
             self.on_content = None;
         }
@@ -291,8 +394,16 @@ mod tests {
                 sided(json!({"paint": {"kind": "video"}})),
                 "variant",
             ),
-            ("rect", on(json!({"fills": fills()})), "text or image"),
-            ("frame", on(json!({"fills": fills()})), "text or image"),
+            (
+                "rect",
+                on(json!({"fills": fills()})),
+                "text, image or instance",
+            ),
+            (
+                "frame",
+                on(json!({"fills": fills()})),
+                "text, image or instance",
+            ),
             (
                 "text",
                 on(json!({"strokes": [stroke(&json!({"dash": [2.0, 2.0]}))]})),
@@ -302,19 +413,14 @@ mod tests {
                 "text",
                 on(
                     json!({"fills": fills(), "shadows": [{"id": "a", "visible": true, "kind": "outer", "blur": 4.0,
-                    "spread": 0.0, "offset_x": 0.0, "offset_y": 2.0, "color": {"r": 0, "g": 0, "b": 0, "a": 255}}]}),
+                    "spread": 2.0, "offset_x": 0.0, "offset_y": 2.0, "color": {"r": 0, "g": 0, "b": 0, "a": 255}}]}),
                 ),
-                "shadow",
+                "spread",
             ),
             (
                 "text",
-                on(json!({"fills": fills(), "blur": {"kind": "layer", "radius": 4.0}})),
-                "blur",
-            ),
-            (
-                "text",
-                on(json!({"fills": fills(), "blend": {"mode": "multiply", "isolated": false}})),
-                "blend",
+                on(json!({"fills": fills(), "blur": {"kind": "background", "radius": 4.0}})),
+                "behind",
             ),
             (
                 "text",

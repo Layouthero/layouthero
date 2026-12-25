@@ -7,6 +7,8 @@
  * non-destructive adjustment) and 8 areas at 2x. No assets are external; nothing is mocked.
  *
  * `PF23_WRITE=1` writes the measurements to docs/production-plan/evidence/PF23/measurements.json.
+ * `LH_HARD_LONGTASKS=1` also requires that no task of the page takes more than 50 ms with the worker. Off by default:
+ * run it on a quiet Mac before a release.
  */
 import fs from "node:fs";
 import os from "node:os";
@@ -93,6 +95,7 @@ describe("PF23 worker export in Chromium", () => {
 
       // The export does not block the page.
       expectOffThePage(worker, main);
+      expectNoLongTask(worker);
       expect(worker.maxFrameGapMs).toBeLessThan(main.maxFrameGapMs);
 
       // PDF: identical bytes on both runners.
@@ -147,6 +150,7 @@ describe("PF23 worker export in Chromium", () => {
       // This page costs the main thread no long task either way, so the old way here is handing it over in one piece:
       // the long tasks of the page add up to less than one copy of all of it, timed in this run.
       expect(held(worker), `long tasks with the worker ${JSON.stringify(worker.longTasks)}, one copy of the page ${worker.wholeCopyMs.toFixed(0)} ms`).toBeLessThanOrEqual(worker.wholeCopyMs);
+      expectNoLongTask(worker);
       console.log(`PF23 large ${JSON.stringify({ longTasks: worker.longTasks, startMs: round(worker.startMs), maxFrameGapMs: round(worker.maxFrameGapMs) })}`);
     } finally {
       await page.close();
@@ -195,6 +199,11 @@ const held = (run: { longTasks: number[] }) => run.longTasks.reduce((sum, ms) =>
  */
 function expectOffThePage(worker: { longTasks: number[] }, main: { longTasks: number[] }): void {
   expect(held(worker), `long tasks with the worker ${JSON.stringify(worker.longTasks)}, on the main thread ${JSON.stringify(main.longTasks)}`).toBeLessThanOrEqual(held(main) / 2);
+}
+
+/** The requirement itself: no task of the page over 50 ms. A measurement for a quiet Mac, not for a shared runner. */
+function expectNoLongTask(worker: { maxLongTaskMs: number; longTasks: number[] }): void {
+  if (process.env.LH_HARD_LONGTASKS === "1") expect(worker.maxLongTaskMs, `long tasks with the worker ${JSON.stringify(worker.longTasks)}`).toBeLessThanOrEqual(50);
 }
 
 function round(value: number): number {

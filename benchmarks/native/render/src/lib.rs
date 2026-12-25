@@ -209,6 +209,8 @@ pub enum DisplayItem {
         outline: std::sync::Arc<Vec<Vec<(f32, f32)>>>,
         transform: Transform,
         clip: Option<Geometry>,
+        /// The layer blurs and the blend mode of the text (`paint.on-content.2`).
+        fx: Option<Box<SurfaceFx>>,
     },
     Text {
         id: Id,
@@ -804,13 +806,13 @@ impl Rasterizer {
                 outline,
                 transform,
                 clip,
+                fx,
                 ..
             } => {
                 if let Some(c) = clip {
                     self.push_clip(*c);
                 }
                 let matrix = placement(rect, transform).unwrap_or(*transform);
-                let shapes = self.clip_shapes.clone();
                 let letters = glyph_paint::Letters {
                     fill,
                     outline,
@@ -818,9 +820,7 @@ impl Rasterizer {
                     cut,
                     matrix: (matrix != Transform::identity()).then_some(&matrix),
                 };
-                let clipped = self.clip(&shapes);
-                let size = (self.width, self.height);
-                glyph_paint::paint_letters(&mut self.buf, size, &letters, paint, surface, clipped);
+                self.draw_letters(&letters, paint, surface, fx.as_deref());
                 if clip.is_some() {
                     self.pop_clip();
                 }
@@ -1447,6 +1447,7 @@ mod tests {
                 sides: None,
             }]),
             shadows: Some(vec![ShadowEffect {
+                behind: None,
                 id: "d".into(),
                 visible: true,
                 kind: "outer".into(),

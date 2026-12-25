@@ -11,7 +11,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { serveApp } from "../test/browserApp.ts";
+import { closeStorageNotice, serveApp } from "../test/browserApp.ts";
 import { importKit } from "../test/kitProject.ts";
 import { measureFocus, measurePage } from "../test/pageConditions.ts";
 
@@ -147,8 +147,7 @@ async function each(run: Run, visit: (page: Page, state: string) => Promise<void
       if (await skip.isVisible().catch(() => false)) await skip.click();
       await until(page);
       // The notice about the memory of the browser goes away by itself; it is measured once, where it is the most in the way.
-      const notice = page.getByTestId("storage-warning").locator(".lh-storage-notice-close");
-      if (state !== "opened" && (await notice.isVisible().catch(() => false))) await notice.click();
+      if (state !== "opened") await closeStorageNotice(page);
       try {
         await reach(page);
       } catch (error) {

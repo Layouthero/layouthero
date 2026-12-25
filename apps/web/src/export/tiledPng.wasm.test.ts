@@ -70,6 +70,52 @@ describeWasm("P2-B-12 tiled pictures on the real engine", () => {
     }
   });
 
+  // 0.2.6: further blurs and a progressive one reach as far as they say, so a tile needs that much around it too.
+  it.each(["layer", "background"])("tiles give the same pixels with several %s blurs and with a progressive one", { timeout: 60_000 }, async (kind) => {
+    const renderer = await open();
+    try {
+      const blur = (radius: number) => ({ kind, radius });
+      const progressive = { ...blur(0), progressive: { x0: 0, y0: 0, x1: 1, y1: 1, start: 30 } };
+      const glass = { fills: [{ id: "g", visible: true, opacity: 0.3, blend: "normal", paint: { kind: "solid", color: colour(255, 255, 255) } }] };
+      for (const [what, value] of [["several", { blur: blur(14), more_blur: [blur(14), blur(14)] }], ["progressive", { blur: progressive }]] as const) {
+        const document = documentOf("Blurs", [[
+          // Ends 18 px above the tile edge at 256: a tile that is drawn with too little around it misses the stripe.
+          layer("rect", "Stripe", [90, 214, 420, 24], { rgb: [20, 40, 200] }),
+          // A background blur shows through glass only; a box with a color of its own would hide it.
+          layer("rect", "Box", [150, 120, 260, 180], kind === "layer" ? { rgb: [200, 20, 30], ...surface(value) } : surface({ ...value, ...glass })),
+        ]]);
+        const region = { x: 0, y: 0, width: 600, height: 420 };
+        const whole = decodePng(renderer.projectShapesRegion!(document, 600, 420, region).png);
+        const tiled = decodePng(await tiledPng({ renderer, document, width: 600, height: 420, region, tileSide: 128 }));
+        const worst = whole.rgba.reduce((most, value, at) => Math.max(most, Math.abs(value - tiled.rgba[at]!)), 0);
+        expect.soft(worst, what).toBeLessThanOrEqual(1);
+      }
+    } finally {
+      renderer.dispose();
+    }
+  });
+
+  // Letters are blurred as a picture of their own, so a tile needs the letters around it too.
+  it("tiles give the same pixels with several blurs on letters and with a progressive one", { timeout: 60_000 }, async () => {
+    const renderer = await open();
+    try {
+      const blur = { kind: "layer", radius: 12 };
+      const progressive = { kind: "layer", radius: 0, progressive: { x0: 0, y0: 0, x1: 1, y1: 0, start: 24 } };
+      for (const [what, value] of [["several", { blur, more_blur: [blur] }], ["progressive", { blur: progressive }]] as const) {
+        const document = documentOf("Letters", [[
+          layer("text", "Words", [20, 90, 560, 90], { rgb: [20, 20, 20], ...words("Blur of letters", 56), ...surface({ on_content: true, ...value }) }),
+        ]]);
+        const region = { x: 0, y: 0, width: 600, height: 320 };
+        const whole = decodePng(renderer.projectShapesRegion!(document, 600, 320, region).png);
+        const tiled = decodePng(await tiledPng({ renderer, document, width: 600, height: 320, region, tileSide: 97 }));
+        const worst = whole.rgba.reduce((most, value, at) => Math.max(most, Math.abs(value - tiled.rgba[at]!)), 0);
+        expect.soft(worst, what).toBeLessThanOrEqual(1);
+      }
+    } finally {
+      renderer.dispose();
+    }
+  });
+
   it("a root that fills the viewport is as wide as the picture, not as wide as one surface", { timeout: 60_000 }, async () => {
     const renderer = await open();
     try {

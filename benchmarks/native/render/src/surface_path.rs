@@ -1988,6 +1988,7 @@ mod tests {
 
     fn shadow(kind: &str, visible: bool, spread: f32, (dx, dy): (f32, f32)) -> ShadowEffect {
         ShadowEffect {
+            behind: None,
             id: "sh".into(),
             visible,
             kind: kind.into(),

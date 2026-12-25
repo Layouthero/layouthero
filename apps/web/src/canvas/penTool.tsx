@@ -42,6 +42,8 @@ export interface PenToolOptions {
   page: Page | null;
   camera: Camera;
   onCommand: (batch: CanvasBatch) => CommandResult<ApplyResult>;
+  /** A path was drawn and is in the document. */
+  onDrawn?: (nodeId: string) => void;
   onPreview?: (batch: CanvasBatch) => CommandResult<PreviewResult>;
   onSelectionChange: (ids: string[]) => void;
   report: (message: string) => void;
@@ -225,6 +227,7 @@ export function usePenTool(options: PenToolOptions): PenTool {
         return;
       }
       setBoth([]);
+      o.onDrawn?.(created.nodeId);
       o.onSelectionChange([created.nodeId]);
       if (o.line) {
         o.report(say("pen.report.lineDone", { revision: applied.value.revision }));

@@ -278,3 +278,19 @@ describe("Out-of-flow children (layout.out-of-flow.1)", () => {
     expect(analyzeNodeLayoutDiagnostics(doc, "p1", "badge").map((d) => d.code)).not.toContain("FILL_IN_HUG_PARENT");
   });
 });
+
+describe("a frame with \"Clip content\" off", () => {
+  it("is not reported for content that goes past its edges, which is what the setting is for", () => {
+    const codes = (over: Partial<Node>) => {
+      // The helper above passes on only the fields it knows.
+      const frame = { ...makeRect("f", { children: [parseId("big")], ...over }), kind: "frame" as const, max: [10_000, 10_000] as [number, number], ...over };
+      const big = makeRect("big", { parent_id: parseId("f"), geometry: { x: 0, y: 0, width: 500, height: 400, rotation: 0 } });
+      frame.geometry = { x: 0, y: 0, width: 100, height: 80, rotation: 0 };
+      return analyzeNodeLayoutDiagnostics(makeDocument([makePage("pg", [frame, big], ["f"])]), "pg", "f").map((d) => d.code);
+    };
+    for (const layout of [{ kind: "none" }, { kind: "row", gap: 0, row_gap: 0, columns: 1, padding: { top: 0, right: 0, bottom: 0, left: 0 }, align: "start", justify: "start", wrap: false }] as const) {
+      expect(codes({ layout } as Partial<Node>)).toContain("OVERFLOW_BOTH");
+      expect(codes({ layout, clip_content: false } as Partial<Node>)).toEqual([]);
+    }
+  });
+});

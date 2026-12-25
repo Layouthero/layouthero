@@ -72,6 +72,47 @@
         "document.format.1",
         "page.canvas.1"
       ]
+    },
+    {
+      "name": "paint-letter-effects",
+      "file": "packages/core/src/__fixtures__/v41-layers/paint-letter-effects.lhproj",
+      "origin": "scripts/v41-layers/make-set.ts",
+      "stored": "paint-letter-effects.json",
+      "pictures": [],
+      "features": [
+        "document.format.1",
+        "paint.blur",
+        "paint.on-content.2",
+        "paint.shadows",
+        "text.body"
+      ]
+    },
+    {
+      "name": "paint-blends",
+      "file": "packages/core/src/__fixtures__/v41-layers/paint-blends.lhproj",
+      "origin": "scripts/v41-layers/make-set.ts",
+      "stored": "paint-blends.json",
+      "pictures": [],
+      "features": [
+        "document.format.1",
+        "paint.blend",
+        "paint.blend.2",
+        "paint.fills",
+        "paint.gradients"
+      ]
+    },
+    {
+      "name": "paint-effects",
+      "file": "packages/core/src/__fixtures__/v41-layers/paint-effects.lhproj",
+      "origin": "scripts/v41-layers/make-set.ts",
+      "stored": "paint-effects.json",
+      "pictures": [],
+      "features": [
+        "document.format.1",
+        "paint.blur",
+        "paint.effects.2",
+        "paint.shadows"
+      ]
     }
   ]
 }

@@ -14,9 +14,6 @@ export interface PlannedFeature {
 }
 
 export const PLANNED_FORMAT_FEATURES: readonly PlannedFeature[] = [
-  { name: "paint.on-content.2", card: "V5-F04", fields: "shadows and blur drawn on the letters of a text" },
-  { name: "paint.blend.2", card: "V5-F04", fields: "further blend modes of fills and layers" },
-  { name: "paint.effects.2", card: "V5-F04", fields: "a shadow behind a see-through fill, several layer blurs, a progressive blur" },
   { name: "tokens.types.1", card: "V5-F05", fields: "number, text, boolean, shadow, opacity and stroke tokens" },
   { name: "tokens.modes.2", card: "V5-F05", fields: "mode axes of the project's own and a mode set on a frame" },
   { name: "tokens.bindings.2", card: "V5-F05", fields: "a token bound to size, text, stroke, shadow or visibility" },

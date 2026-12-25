@@ -199,6 +199,17 @@ describe("ED30 network export", () => {
     expect(rich.content).toContain('transform="rotate(90 100 50)"');
     expect(rich.diagnostics).toMatchObject([{ ruleId: "SVG_FILE_NOT_EXPORTED", message: "Not part of the SVG file of n1: blur, mask." }]);
   });
+
+  it("the SVG file says that a progressive blur and a further blur are left out", () => {
+    const progressive = { x0: 0, y0: 0, x1: 1, y1: 1, start: 12 };
+    for (const surface of [
+      { blur: { kind: "layer" as const, radius: 0, progressive } },
+      { blur: { kind: "layer" as const, radius: 0 }, more_blur: [{ kind: "layer" as const, radius: 6 }] },
+    ]) {
+      const made = networkSvgFile(node({ network: network(), strokes: [stroke()], ...surface }), url);
+      expect(made.diagnostics).toMatchObject([{ ruleId: "SVG_FILE_NOT_EXPORTED", message: "Not part of the SVG file of n1: blur." }]);
+    }
+  });
 });
 
 describe("V5-F04 painted strokes on a network", () => {

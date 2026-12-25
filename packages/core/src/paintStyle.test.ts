@@ -52,3 +52,42 @@ describe("a copied style and the paint fields", () => {
     expect(paste(open, node("rect")).patch).not.toHaveProperty("clip_content");
   });
 });
+
+const shadow = (over: Record<string, unknown> = {}) => ({ id: "d", visible: true, kind: "outer" as const, blur: 4, spread: 2, offset_x: 0, offset_y: 3, color: { r: 0, g: 0, b: 0, a: 90 }, ...over });
+const blur = { kind: "layer" as const, radius: 3 };
+const behindToo = { kind: "background" as const, radius: 6 };
+
+describe("a copied style and the shadows, blur and blend mode", () => {
+  it("leaves them alone for a layer without a new field, as before", () => {
+    const style = copyNodeStyle(node("rect", { surface: { shadows: [shadow()], blur, blend: { mode: "multiply", isolated: false } } }));
+    expect(style.fields).not.toHaveProperty("effects");
+  });
+
+  it("carries all of them once the layer uses one of 0.2.6", () => {
+    const source = node("rect", { surface: { shadows: [shadow({ behind: true })], blur, more_blur: [behindToo], blend: { mode: "overlay", isolated: false } } });
+    const pasted = paste(source, node("rect", { surface: { fills: [fill] } }));
+    expect(pasted.patch.surface).toEqual({ fills: [fill], ...source.surface });
+    expect(pasted.applied).toContain("surface.effects");
+    expect(pasted.skipped).toEqual([]);
+  });
+
+  it("gives letters only what they can have", () => {
+    const source = node("rect", { surface: { shadows: [shadow({ behind: true })], blur, more_blur: [behindToo], blend: { mode: "overlay", isolated: false } } });
+    const pasted = paste(source, node("text", { surface: { strokes: [stroke({ id: "old" })] } }));
+    expect(pasted.patch.surface).toEqual({ on_content: true, shadows: [shadow({ spread: 0 })], blur, blend: { mode: "overlay", isolated: false } });
+    expect(pasted.skipped).toEqual(["surface.shadows.spread", "surface.shadows.behind", "surface.blur.background"]);
+  });
+
+  it("takes them from letters that show them, and from no other letters", () => {
+    const marked = node("text", { surface: { on_content: true, shadows: [shadow({ spread: 0 })] } });
+    expect(paste(marked, node("image")).patch.surface).toEqual({ shadows: [shadow({ spread: 0 })] });
+    expect(copyNodeStyle(node("text", { surface: { shadows: [shadow()] } })).fields).not.toHaveProperty("effects");
+  });
+
+  it("gives a group and an instance the blend mode alone, as one picture", () => {
+    const source = node("rect", { surface: { shadows: [shadow({ behind: true })], blend: { mode: "hue", isolated: false } } });
+    expect(paste(source, node("group")).patch.surface).toEqual({ blend: { mode: "hue", isolated: true } });
+    expect(paste(source, node("instance")).patch.surface).toEqual({ on_content: true, blend: { mode: "hue", isolated: true } });
+    expect(paste(source, node("group")).skipped).toEqual(["surface.shadows"]);
+  });
+});

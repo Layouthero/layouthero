@@ -115,3 +115,47 @@ describe("a page with layers left of or above the canvas corner", () => {
     expect(sizeOf(document)).toEqual([{ width: 350, height: 120 }]);
   });
 });
+
+describe("what a layer of the page paints outside itself at the top and left", () => {
+  const stroke = (align: "inner" | "center" | "outer", more: object = {}) => ({ id: "s", visible: true, thickness: 8, align, cap: "butt", join: "miter", dash: [], color: { r: 0, g: 0, b: 0, a: 255 }, ...more });
+  const shadow = (more: object = {}) => ({ id: "h", visible: true, kind: "outer", blur: 10, spread: 2, offset_x: 0, offset_y: 4, color: { r: 0, g: 0, b: 0, a: 80 }, ...more });
+  const loose = (surface: object, x = 0, y = 0, rotation = 0) => documentWith([{ id: "a", kind: "rect", box: [x, y, 200, 100], rotation, surface } as Layer]);
+  const pageRule = (document: Document) => exportHtml(document, { format: "html" }).files.find((file) => file.path.endsWith(".css"))!.content.match(/^\.lh-document \{[^}]*\}/m)![0];
+  const room = (document: Document) => pageRule(document).match(/margin: [^;]*;/)?.[0] ?? "";
+
+  it("has its room on the exported page, so that it is not cut off", () => {
+    expect(room(loose({ strokes: [stroke("center")] }))).toBe("margin: 4px 0 0 4px;");
+    expect(room(loose({ strokes: [stroke("outer")] }))).toBe("margin: 8px 0 0 8px;");
+    expect(room(loose({ shadows: [shadow()] }))).toBe("margin: 8px 0 0 12px;");
+    // Away from the corner the page already has the room.
+    expect(room(loose({ strokes: [stroke("outer")] }, 3, 20))).toBe("margin: 0px 0 0 5px;");
+    // Above and left of the corner of the canvas the page begins at the layer, and the room comes on top.
+    expect(room(loose({ strokes: [stroke("outer")] }, -50, -30))).toBe("margin: 8px 0 0 8px;");
+    // A page that is narrower than the window keeps its width; in a narrow one it gives the room up.
+    expect(pageRule(loose({ strokes: [stroke("outer")] }))).toContain("width: 200px; height: 100px; max-width: calc(100% - 8px);");
+  });
+
+  it("is turned with the layer, so room is made only on the sides it really leaves by", () => {
+    const below = { shadows: [shadow({ blur: 0, spread: 0, offset_y: 12 })] };
+    // At 30 degrees the box itself and its shadow stay right of and below the corner: no room at (50, 50).
+    expect(room(loose(below, 50, 50, 30))).toBe("");
+    // Turned half way round the shadow lies above the layer, a quarter left of it.
+    expect(room(loose(below, 0, 0, 180))).toBe("margin: 12px 0 0 0px;");
+    expect(room(loose(below, -50, 0, 90))).toBe("margin: 0px 0 0 12px;");
+  });
+
+  it("is not made for a page that is one frame: its edge is the edge of the page, as in Play", () => {
+    const surface = { strokes: [stroke("outer")], shadows: [shadow()] };
+    const frame = (id: string, x: number) => ({ id, box: [x, 0, 200, 100], surface } as Layer);
+    expect(pageRule(documentWith([frame("a", 0)]))).toBe(".lh-document { position: relative; width: 200px; height: 100px; max-width: 100%; }");
+    // A second layer that is shown makes it a page with things on it; a hidden one does not count.
+    expect(room(documentWith([frame("a", 0), frame("b", 300)]))).toBe("margin: 8px 0 0 12px;");
+    expect(room(documentWith([frame("a", 0), { ...frame("b", 300), visible: false } as Layer]))).toBe("");
+  });
+
+  it("changes nothing where nothing reaches out", () => {
+    for (const surface of [{}, { strokes: [stroke("inner")] }, { strokes: [stroke("outer", { visible: false })] }, { strokes: [stroke("outer", { sides: ["right", "bottom"] })] }, { shadows: [shadow({ kind: "inner" })] }]) {
+      expect(pageRule(loose(surface))).toBe(".lh-document { position: relative; width: 200px; height: 100px; max-width: 100%; }");
+    }
+  });
+});

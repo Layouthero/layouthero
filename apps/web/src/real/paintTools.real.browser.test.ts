@@ -283,4 +283,65 @@ describe("tools of color in the built app", () => {
       await context.close();
     }
   });
+
+  it("shows all digits of a stroke width beside the order arrows, at 1440 and 1100 px, in both languages", { timeout: 300_000 }, async () => {
+    const outline = (id: string, thickness: number) => ({ ...line(thickness, BLUE), id });
+    const base = makeInspectDocument();
+    const model = base.manifest.pages[0]!.nodes.find((node) => node.kind === "text")!;
+    base.manifest.pages[0]!.nodes = [{
+      ...model, id: { value: "card" }, name: "Card", kind: "rect", parent_id: null, children: [], semantic_role: null, text: null,
+      geometry: { x: 0, y: 0, width: 200, height: 120, rotation: 0 }, size_mode: ["fixed", "fixed"], paint: solid(240, 240, 240),
+      // "Outside" is the longest choice beside the width, in both languages.
+      surface: { strokes: [outline("s1", 10), { ...outline("s2", 100), align: "outer" as const }] },
+    }];
+    base.manifest.pages[0]!.ordered_root_ids = [{ value: "card" }];
+    delete (base.manifest.pages[0] as { prototype?: unknown }).prototype;
+    const cut: string[] = [];
+    for (const [locale, label] of [["en", /^Stroke \d: thickness$/], ["pl", /^Obrys \d: grubość$/]] as const) {
+      for (const width of [1440, 1100]) {
+        const context = await app.context({ viewport: { width, height: 900 } });
+        const page = await context.newPage();
+        try {
+          await importFile(page, app.base, await pack(base));
+          // The file is chosen in English; the editor then opens in the language that is measured.
+          await page.evaluate((value) => window.localStorage.setItem("layouthero:locale-v1", value), locale);
+          await page.reload();
+          await page.getByRole("tree", { name: /^(Layers|Warstwy)$/ }).getByRole("treeitem", { name: /^Card,/ }).click();
+          const fields = page.getByLabel(label);
+          await fields.first().waitFor();
+          expect(await fields.count()).toBe(2);
+          for (const field of await fields.all()) {
+            await field.scrollIntoViewIfNeeded();
+            // The room for the number against what the number takes in the field's own letters.
+            const [value, room, needs] = await field.evaluate((element) => {
+              const input = element as HTMLInputElement;
+              const style = getComputedStyle(input);
+              const pen = document.createElement("canvas").getContext("2d")!;
+              pen.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+              return [input.value, input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight), pen.measureText(input.value).width] as const;
+            });
+            if (needs > room) cut.push(`${locale} ${width}: "${value}" needs ${needs.toFixed(1)} px of ${room.toFixed(1)}`);
+          }
+          for (const choice of await page.locator(".lh-surface-cell--fixed ~ select").all()) {
+            // The select is as wide as its row allows; its own width for the chosen word is the measure.
+            const [word, has, wants] = await choice.evaluate((element) => {
+              const select = element as HTMLSelectElement;
+              const alone = select.cloneNode(false) as HTMLSelectElement;
+              alone.append(select.selectedOptions[0]!.cloneNode(true));
+              alone.style.cssText = "width: auto; flex: none; min-width: 0; position: absolute; visibility: hidden";
+              select.after(alone);
+              const wants = alone.getBoundingClientRect().width;
+              alone.remove();
+              return [select.selectedOptions[0]!.text, select.getBoundingClientRect().width, wants] as const;
+            });
+            if (wants > has + 0.5) cut.push(`${locale} ${width}: "${word}" wants ${wants.toFixed(1)} px of ${has.toFixed(1)}`);
+          }
+          if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `stroke-width-${locale}-${width}.png`) });
+        } finally {
+          await context.close();
+        }
+      }
+    }
+    expect(cut).toEqual([]);
+  });
 });

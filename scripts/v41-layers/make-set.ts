@@ -112,6 +112,37 @@ const BUILDERS: Array<[string, () => Document]> = [
       create(node("card", "rect", "frame", [16, 16, 160, 120], { paint: INK })),
       { kind: "SetPageCanvas", id: parseId("page-1"), color: { r: 32, g: 34, b: 44, a: 255 } },
     ])],
+  ["paint-letter-effects", () =>
+    document("paint-letter-effects", [
+      create(node("headline", "text", "frame", [16, 16, 328, 48], {
+        text: { characters: "Shadow: zażółć gęślą jaźń", font_size: 24, font_id: PINNED_FONT_ID },
+        surface: {
+          on_content: true,
+          shadows: [
+            { id: "drop", visible: true, kind: "outer", blur: 4, spread: 0, offset_x: 2, offset_y: 3, color: { r: 0, g: 0, b: 0, a: 128 } },
+            { id: "inner", visible: true, kind: "inner", blur: 0, spread: 0, offset_x: 1, offset_y: 1, color: { r: 255, g: 255, b: 255, a: 200 } },
+          ],
+          blur: { kind: "layer", radius: 1 },
+        },
+      })),
+    ])],
+  ["paint-blends", () =>
+    document("paint-blends", [
+      create(node("below", "rect", "frame", [16, 16, 160, 120], { paint: { kind: "solid", r: 40, g: 160, b: 220, a: 255 } })),
+      create(node("layer", "rect", "frame", [96, 64, 160, 120], { paint: { kind: "solid", r: 230, g: 25, b: 100, a: 255 }, surface: { blend: { mode: "color-dodge", isolated: false } } })),
+      create(node("fills", "rect", "frame", [200, 16, 120, 40], { surface: { fills: [{ id: "a", visible: true, opacity: 1, blend: "normal", paint: RAMP }, { id: "b", visible: true, opacity: 1, blend: "luminosity", paint: { kind: "solid", color: { r: 128, g: 128, b: 128, a: 255 } } }] } })),
+    ])],
+  ["paint-effects", () =>
+    document("paint-effects", [
+      create(node("glass", "rect", "frame", [16, 16, 160, 120], {
+        paint: { kind: "solid", r: 255, g: 255, b: 255, a: 80 },
+        surface: { shadows: [{ id: "a", visible: true, kind: "outer", behind: true, blur: 16, spread: 0, offset_x: 0, offset_y: 8, color: { r: 0, g: 0, b: 0, a: 128 } }] },
+      })),
+      create(node("soft", "rect", "frame", [200, 16, 120, 120], {
+        paint: INK,
+        surface: { blur: { kind: "layer", radius: 8, progressive: { x0: 0, y0: 0, x1: 0, y1: 1, start: 0 } }, more_blur: [{ kind: "background", radius: 6 }] },
+      })),
+    ])],
 ];
 
 async function run(): Promise<void> {

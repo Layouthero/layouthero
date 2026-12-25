@@ -24,6 +24,7 @@
     "strokes": [],
     "shadows": [],
     "blur": { "kind": "layer", "radius": 4 },
+    "more_blur": [{ "kind": "background", "radius": 2 }],
     "blend": { "mode": "multiply", "isolated": true },
     "mask": { "kind": "alpha", "mask_id": "m" },
     "boolean": { "op": "union", "argument_ids": ["a", "b"] },
@@ -62,6 +63,8 @@
     "spread": 1,
     "offset_x": 2,
     "offset_y": 3,
-    "color": { "r": 1, "g": 2, "b": 3, "a": 128 }
-  }
+    "color": { "r": 1, "g": 2, "b": 3, "a": 128 },
+    "behind": true
+  },
+  "blur": { "kind": "layer", "radius": 4, "progressive": { "x0": 0, "y0": 0, "x1": 0, "y1": 1, "start": 0 } }
 }

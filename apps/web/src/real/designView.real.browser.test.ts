@@ -9,6 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Page } from "playwright";
 import { documentOf, layer, words } from "../test/realDoc.ts";
 import { canvasOf, importFile, pack, pointAt, projectIdOf, select, startRealApp, storedProject, storedWhen, until, withScreen, type RealApp } from "../test/realApp.ts";
+import { closeStorageNotice } from "../test/browserApp.ts";
 
 let app: RealApp;
 beforeAll(async () => {
@@ -114,8 +115,7 @@ const heightOf = (page: Page, selector: string) => page.locator(selector).evalua
 async function settle(page: Page): Promise<void> {
   const skip = page.getByRole("button", { name: "Skip tutorial" });
   if (await skip.isVisible()) await skip.click();
-  const note = page.locator(".lh-storage-notice-close");
-  if (await note.isVisible()) await note.click();
+  await closeStorageNotice(page);
   await page.waitForTimeout(200);
 }
 
@@ -448,7 +448,8 @@ describe("the menu of a layer", () => {
   });
 
   it("on a phone comes from the lower edge, whole on the screen, with room for a finger", { timeout: 90_000 }, async () => {
-    const context = await app.context({ viewport: { width: 1200, height: 780 }, hasTouch: true, isMobile: true });
+    // Firefox has no mobile mode; touch and the narrow window are what the menu answers to.
+    const context = await app.context({ viewport: { width: 1200, height: 780 }, hasTouch: true, ...(app.engine === "firefox" ? {} : { isMobile: true }) });
     const page = await context.newPage();
     try {
       await importFile(page, app.base, await pack(landing()));

@@ -15,7 +15,7 @@ import { openDeliverPart, serveApp, type ServedApp } from "../test/browserApp.ts
 import { fromProjectMenu } from "../test/designBarPage.ts";
 import { encodePng, gridRgba } from "../test/pngFixture.ts";
 import { documentOf, layer, words } from "../test/realDoc.ts";
-import { canvasOf, close, coloursAt, coloursOf, createBlank, downloadOf, exportProject, importFile, isInstalled, layerNames, nodesOf, pack, pointAt, projectIdOf, saved, select, startRealApp, storedProject, storedWhen, takePictures, until, withScreen, type Engine, type RealApp, type StoredNode } from "../test/realApp.ts";
+import { canvasOf, close, coloursAt, coloursOf, createBlank, downloadOf, exportProject, cutOffByNextPage, importFile, isInstalled, layerNames, nodesOf, pack, pointAt, projectIdOf, saved, select, startRealApp, storedProject, storedWhen, takePictures, until, withScreen, type Engine, type RealApp, type StoredNode } from "../test/realApp.ts";
 
 const RED: [number, number, number] = [210, 20, 30];
 const BLUE: [number, number, number] = [20, 40, 200];
@@ -94,9 +94,7 @@ for (const engine of ["chromium", "webkit", "firefox"] satisfies Engine[]) {
       const context = await app.context(options);
       const page = await context.newPage();
       const problems: string[] = [];
-      // WebKit reports a file of the app whose loading was cut off by the next page in these words.
-      const cutOff = (text: string) => engine === "webkit" && text.includes(`/${new URL(app.base).host}/`) && text.endsWith("due to access control checks.");
-      context.on("weberror", (error) => { if (!cutOff(String(error.error()))) problems.push(String(error.error())); });
+      context.on("weberror", (error) => { if (!cutOffByNextPage(engine, app.base, String(error.error()))) problems.push(String(error.error())); });
       try {
         await run(page, context);
         expect(problems).toEqual([]);

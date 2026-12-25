@@ -1865,6 +1865,7 @@ mod tests {
         let mut shadowed = child;
         shadowed.surface = Some(lh_core::surface::NodeSurface {
             shadows: Some(vec![lh_core::surface::ShadowEffect {
+                behind: None,
                 id: "sh".to_string(),
                 visible: true,
                 kind: "outer".to_string(),

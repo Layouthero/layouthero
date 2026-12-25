@@ -1,20 +1,6 @@
 // node.surface -> CSS (D09). Everything CSS can express faithfully is written; anything it
 // cannot express exactly gets an explicit diagnostic so a loss is never silent.
-import {
-  blendDiagnostic,
-  fileNamePart,
-  isKnownBlend,
-  resolveCornerRadii,
-  sampleGradient,
-  type FillImage,
-  type FillLayer,
-  type Document,
-  type Gradient,
-  type GradientStop,
-  type Node,
-  type Rgba,
-  type StrokeLayer,
-} from "@layouthero/core";
+import { blendDiagnostic, blurDraws, compositeFills, fileNamePart, isKnownBlend, resolveCornerRadii, sampleGradient, type FillImage, type FillLayer, type Document, type Gradient, type GradientStop, type Node, type Rgba, type StrokeLayer, grownRadius, type BlurEffect, type ShadowEffect } from "@layouthero/core";
 import { expandInstances } from "./expandInstances";
 import { imageLayerAsset, isNetworkNode, surfaceWithoutNetwork } from "./networkSvg";
 import { needsOwnBox, ownStrokeBoxes, type ExtraRule } from "./strokeBox";
@@ -23,6 +9,8 @@ import type { ExportDiagnostic, ExportFormat, RasterFillRef } from "./types";
 export interface SurfaceCss {
   /** Rules beside the one of the layer: a stroke on its own box, the selection of painted text. */
   rules?: ExtraRule[];
+  /** A `<filter>` the layer refers to, to be written inside its element (`paint.on-content.2`). */
+  filter?: string;
   /** camelCase property -> value, same shape as the other style maps of the exporter. */
   style: Record<string, string>;
   diagnostics: ExportDiagnostic[];
@@ -151,6 +139,18 @@ export interface AngularRasterTarget {
 
 function rasterFileName(nodeId: string, fillId: string): string {
   return `assets/lh-angular-${fileNamePart(nodeId)}-${fileNamePart(fillId)}.png`;
+}
+
+/**
+ * The one color that single colors over an opaque one make, by the editor's own arithmetic; null for any
+ * other stack. The browser would mix at the edge of a letter, after cutting each color to it.
+ */
+function mixedColour(fills: readonly FillLayer[]): FillLayer | null {
+  const [bottom] = fills;
+  if (!bottom || bottom.paint.kind !== "solid" || bottom.paint.color.a < 255 || bottom.opacity < 1) return null;
+  if (!fills.every((fill) => fill.paint.kind === "solid" && (fill.blend === "normal" || isKnownBlend(fill.blend)))) return null;
+  const { color } = compositeFills(fills, 0, 0, () => null);
+  return { id: "text-mix", visible: true, opacity: 1, blend: "normal", paint: { kind: "solid", color } };
 }
 
 /** Visible, non-exact angular gradient fills of the exported layers (instances expanded), in document order. */
@@ -619,6 +619,9 @@ export function surfaceToCss(node: Node, rasters?: Record<string, RasterFillRef>
     }
   }
 
+  const behind = (surface.shadows ?? []).filter((shadow) => shadow.visible && shadow.behind === true && shadow.color.a > 0);
+  if (behind.length > 0) behindStyle(node, surface, size, behind, style, diagnostics);
+
   const own = ownBoxes(node, surface, size, diagnostics, assetRefs, rasters);
   const stroke = strokeLayers(node, own.rest, diagnostics);
   if (stroke.outline) {
@@ -641,50 +644,205 @@ export function surfaceToCss(node: Node, rasters?: Record<string, RasterFillRef>
     ].join(", ");
   }
 
-  if (surface.blur && surface.blur.radius > 0) {
-    // Radius is the blur extent; CSS blur() takes the Gaussian standard deviation, half of it.
-    const value = `blur(${num(surface.blur.radius / 2)}px)`;
-    if (surface.blur.kind === "layer") style.filter = value;
-    else style.backdropFilter = value;
-    diagnostics.push({
-      ruleId: "SURFACE_BLUR_KERNEL",
-      severity: "info",
-      nodeId: node.id,
-      message: `${surface.blur.kind === "layer" ? "Layer" : "Background"} blur ${surface.blur.radius} on ${node.id.value} is exported as a Gaussian blur (CSS blur(${num(surface.blur.radius / 2)}px)); the editor preview uses a box blur, so softness differs slightly.`,
-    });
-  }
-
-  if (surface.blend) {
-    const { mode, isolated } = surface.blend;
-    if (mode !== "normal") {
-      if (!isKnownBlend(mode)) {
-        diagnostics.push({
-          ruleId: "SURFACE_BLEND_UNKNOWN",
-          severity: "warning",
-          nodeId: node.id,
-          message: `${blendDiagnostic(mode) ?? "Unknown blend mode"} (${node.id.value}); it is not exported.`,
-        });
-      } else {
-        style.mixBlendMode = mode;
-        if (isolated) style.isolation = "isolate";
-        if (!isolated && node.children.length > 0) {
-          diagnostics.push({
-            ruleId: "SURFACE_BLEND_GROUP",
-            severity: "warning",
-            nodeId: node.id,
-            message: `Group ${node.id.value} blends each child separately with the backdrop (not isolated). CSS blends the whole group at once, so overlapping children can look different.`,
-            suggestion: "Mark the group as isolated, or blend the children themselves.",
-          });
-        }
-      }
-    } else if (isolated) {
-      style.isolation = "isolate";
-    }
-  }
+  blurStyle(node, surface, style, diagnostics);
+  blendStyle(node, surface, style, diagnostics);
 
   if (own.rules.length > 0) style.isolation = "isolate";
   notExported(node, surface, diagnostics);
   return { style, diagnostics, assetRefs, rules: own.rules };
+}
+
+/** The blurs of a surface that change something, `blur` first. */
+function drawnBlurs(surface: NonNullable<Node["surface"]>): BlurEffect[] {
+  return [surface.blur, ...(surface.more_blur ?? [])].filter(
+    (blur): blur is BlurEffect => !!blur && (blur.radius > 0 || (blur.progressive?.start ?? 0) > 0),
+  );
+}
+
+/**
+ * What CSS `blur()` takes for a blur of this radius. The editor blurs with a box of half-width floor(radius), and CSS
+ * blurs with a Gaussian: the one of the same spread has the deviation sqrt(r * (r + 1) / 3).
+ */
+const blurDeviation = (radius: number): number => {
+  const half = Math.floor(radius);
+  return Math.sqrt((half * (half + 1)) / 3);
+};
+
+/** The blurs as CSS filters: one list for the layer itself, one for what is behind it. */
+function blurStyle(node: Node, surface: NonNullable<Node["surface"]>, style: Record<string, string>, diagnostics: ExportDiagnostic[]): void {
+  const own: string[] = [];
+  const behind: string[] = [];
+  for (const blur of drawnBlurs(surface)) {
+    const layer = blur.kind === "layer";
+    const what = `${layer ? "Layer" : "Background"} blur ${blur.radius} on ${node.id.value}`;
+    // CSS has no radius that changes, so the middle of the two stands for both.
+    const radius = blur.progressive ? (blur.progressive.start + blur.radius) / 2 : blur.radius;
+    const value = `blur(${num(blurDeviation(radius))}px)`;
+    (layer ? own : behind).push(value);
+    diagnostics.push({
+      ruleId: "SURFACE_BLUR_KERNEL",
+      severity: "info",
+      nodeId: node.id,
+      message: `${what} is exported as a Gaussian blur (CSS ${value}); the editor preview uses a box blur, so softness differs slightly.`,
+    });
+    if (blur.progressive) {
+      diagnostics.push({
+        ruleId: "SURFACE_BLUR_PROGRESSIVE",
+        severity: "warning",
+        nodeId: node.id,
+        message: `${what} changes from ${blur.progressive.start} to ${blur.radius} across the layer; CSS has one radius for all of it, so it is exported as ${num(radius)} everywhere.`,
+        suggestion: "Export the object as an image to keep the progression.",
+      });
+    }
+  }
+  if (own.length > 0) style.filter = [style.filter, ...own].filter(Boolean).join(" ");
+  if (behind.length > 0) style.backdropFilter = behind.join(" ");
+}
+
+function blendStyle(node: Node, surface: NonNullable<Node["surface"]>, style: Record<string, string>, diagnostics: ExportDiagnostic[]): void {
+  if (!surface.blend) return;
+  const { mode, isolated } = surface.blend;
+  if (mode === "normal") {
+    if (isolated) style.isolation = "isolate";
+    return;
+  }
+  if (!isKnownBlend(mode)) {
+    diagnostics.push({
+      ruleId: "SURFACE_BLEND_UNKNOWN",
+      severity: "warning",
+      nodeId: node.id,
+      message: `${blendDiagnostic(mode) ?? "Unknown blend mode"} (${node.id.value}); it is not exported.`,
+    });
+    return;
+  }
+  style.mixBlendMode = mode;
+  if (isolated) style.isolation = "isolate";
+  if (!isolated && node.children.length > 0) {
+    diagnostics.push({
+      ruleId: "SURFACE_BLEND_GROUP",
+      severity: "warning",
+      nodeId: node.id,
+      message: `Group ${node.id.value} blends each child separately with the backdrop (not isolated). CSS blends the whole group at once, so overlapping children can look different.`,
+      suggestion: "Mark the group as isolated, or blend the children themselves.",
+    });
+  }
+}
+
+/**
+ * A shadow behind the box (`paint.effects.2`): the box shadow outside it stays, and what lies inside
+ * is a background under the color and the fills of the layer, which the box and its corners cut.
+ */
+function behindStyle(
+  node: Node,
+  surface: NonNullable<Node["surface"]>,
+  size: { w: number; h: number } | null,
+  shadows: ShadowEffect[],
+  style: Record<string, string>,
+  diagnostics: ExportDiagnostic[],
+): void {
+  const { w, h } = size ?? { w: node.geometry.width, h: node.geometry.height };
+  if (!size) {
+    diagnostics.push({
+      ruleId: "SURFACE_SHADOW_BEHIND_SIZE",
+      severity: "warning",
+      nodeId: node.id,
+      message: `The shadow behind ${node.id.value} is drawn for a box of ${num(w)} by ${num(h)} px and stretches with the layer, which has no fixed size.`,
+      suggestion: "Give the layer a fixed size.",
+    });
+  }
+  const layers: Array<[string, string]> = [];
+  if (node.paint.kind === "solid" && node.paint.a > 0) {
+    const color = rgba(node.paint);
+    layers.push([`linear-gradient(${color}, ${color})`, "100% 100%"]);
+  }
+  layers.push([`url("data:image/svg+xml,${encodeURIComponent(shadowSvg(node, surface, w, h, shadows))}")`, "100% 100%"]);
+  const append = (key: string, values: string[], empty: string | null) => {
+    const list = [style[key] ?? empty, ...values].filter(Boolean);
+    style[key] = list.join(", ");
+  };
+  append("backgroundImage", layers.map(([image]) => image), null);
+  append("backgroundSize", layers.map(([, size]) => size), null);
+  append("backgroundPosition", layers.map(() => "center"), null);
+  append("backgroundRepeat", layers.map(() => "no-repeat"), null);
+  if (style.backgroundBlendMode) append("backgroundBlendMode", layers.map(() => "normal"), null);
+  // The color of the layer is one of the images now, so that it lies over the shadow.
+  style.backgroundColor = "transparent";
+}
+
+/** The shadows as the box of `w` by `h` casts them, later ones on top. */
+function shadowSvg(node: Node, surface: NonNullable<Node["surface"]>, w: number, h: number, shadows: ShadowEffect[]): string {
+  const corners = surface.corners && node.kind !== "ellipse" ? resolveCornerRadii(w, h, surface.corners).radii : [0, 0, 0, 0];
+  const shapes = shadows.map((shadow, index) => {
+    const { spread } = shadow;
+    const x = shadow.offset_x - spread;
+    const y = shadow.offset_y - spread;
+    const width = Math.max(0, w + 2 * spread);
+    const height = Math.max(0, h + 2 * spread);
+    const paint = `fill='rgb(${shadow.color.r},${shadow.color.g},${shadow.color.b})'${shadow.color.a < 255 ? ` fill-opacity='${num(shadow.color.a / 255)}'` : ""}`;
+    const blurred = shadow.blur > 0 ? ` filter='url(#b${index})'` : "";
+    // Room for the blur around the shape and the box.
+    const room = num(shadow.blur * 2 + Math.abs(shadow.offset_x) + Math.abs(shadow.offset_y) + Math.abs(spread));
+    const filter =
+      shadow.blur > 0
+        ? `<filter id='b${index}' filterUnits='userSpaceOnUse' x='-${room}' y='-${room}' width='${num(w + 2 * Number(room))}' height='${num(h + 2 * Number(room))}' color-interpolation-filters='sRGB'><feGaussianBlur stdDeviation='${num(shadow.blur / 2)}'/></filter>`
+        : "";
+    if (node.kind === "ellipse") {
+      return `${filter}<ellipse cx='${num(x + width / 2)}' cy='${num(y + height / 2)}' rx='${num(width / 2)}' ry='${num(height / 2)}' ${paint}${blurred}/>`;
+    }
+    const [tl, tr, br, bl] = corners.map((r) => (spread >= 0 ? grownRadius(r, spread) : Math.max(0, r + spread))) as [number, number, number, number];
+    if (tl + tr + br + bl === 0) {
+      return `${filter}<rect x='${num(x)}' y='${num(y)}' width='${num(width)}' height='${num(height)}' ${paint}${blurred}/>`;
+    }
+    const arc = (r: number, toX: number, toY: number) => (r > 0 ? `A${num(r)} ${num(r)} 0 0 1 ${num(toX)} ${num(toY)}` : "");
+    const d = [
+      `M${num(x + tl)} ${num(y)}H${num(x + width - tr)}`,
+      arc(tr, x + width, y + tr),
+      `V${num(y + height - br)}`,
+      arc(br, x + width - br, y + height),
+      `H${num(x + bl)}`,
+      arc(bl, x, y + height - bl),
+      `V${num(y + tl)}`,
+      arc(tl, x + tl, y),
+      "Z",
+    ].join("");
+    return `${filter}<path d='${d}' ${paint}${blurred}/>`;
+  });
+  return `<svg xmlns='http://www.w3.org/2000/svg' width='${num(w)}' height='${num(h)}' viewBox='0 0 ${num(w)} ${num(h)}' preserveAspectRatio='none'>${shapes.join("")}</svg>`;
+}
+
+/** The id of the filter of a layer's letters; every character of the layer's id stays apart. */
+const filterId = (node: Node): string => `lh-fx-${node.id.value.replace(/[^A-Za-z0-9-]/g, (c) => `_${c.charCodeAt(0).toString(16)}`)}`;
+
+/**
+ * The shadows of letters (`paint.on-content.2`) as one SVG filter, composed as the editor composes
+ * them: drop shadows under the letters, inner shadows on them. The letters are clipped to their box
+ * before the filter, and the shadows are not.
+ */
+function letterFilter(node: Node, shadows: ShadowEffect[], stroke: number): string {
+  const reach = stroke + Math.max(...shadows.map((s) => Math.max(Math.abs(s.offset_x), Math.abs(s.offset_y)) + s.blur * 1.5));
+  const side = Math.max(1, Math.min(node.geometry.width, node.geometry.height));
+  const room = Math.max(50, Math.ceil((reach / side) * 100) + 10);
+  const flood = (s: ShadowEffect, result: string) =>
+    `<feFlood flood-color="rgb(${s.color.r},${s.color.g},${s.color.b})" flood-opacity="${num(s.color.a / 255)}" result="${result}"/>`;
+  const moved = (s: ShadowEffect, result: string) =>
+    `<feOffset in="SourceAlpha" dx="${num(s.offset_x)}" dy="${num(s.offset_y)}" result="${result}o"/><feGaussianBlur in="${result}o" stdDeviation="${num(s.blur / 2)}" result="${result}b"/>`;
+  const steps: string[] = [];
+  const under: string[] = [];
+  let letters = "SourceGraphic";
+  shadows.forEach((s, i) => {
+    const name = `s${i}`;
+    if (s.kind === "inner") {
+      // The color where the moved letters are not, laid on the ink that is there.
+      steps.push(moved(s, name), flood(s, `${name}f`), `<feComposite in="${name}f" in2="${name}b" operator="out" result="${name}c"/>`);
+      steps.push(`<feComposite in="${name}c" in2="${letters}" operator="atop" result="${name}"/>`);
+      letters = name;
+    } else {
+      steps.push(moved(s, name), flood(s, `${name}f`), `<feComposite in="${name}f" in2="${name}b" operator="in" result="${name}"/>`);
+      under.push(name);
+    }
+  });
+  steps.push(`<feMerge>${[...under, letters].map((name) => `<feMergeNode in="${name}"/>`).join("")}</feMerge>`);
+  return `<filter id="${filterId(node)}" x="-${room}%" y="-${room}%" width="${100 + 2 * room}%" height="${100 + 2 * room}%" color-interpolation-filters="sRGB">${steps.join("")}</filter>`;
 }
 
 /** The strokes that need a box of their own, and the surface without them. */
@@ -761,7 +919,7 @@ function textSurface(node: Node, surface: NonNullable<Node["surface"]>, reach?: 
   }
   const lost = [
     surface.fills?.some((fill) => fill.visible && fill.opacity > 0) ? "fill layers" : null,
-    surface.blur && surface.blur.radius > 0 ? "blur" : null,
+    [surface.blur, ...(surface.more_blur ?? [])].some((blur) => blur && blurDraws(blur)) ? "blur" : null,
     surface.blend && surface.blend.mode !== "normal" ? "blend mode" : null,
   ].filter((item) => item !== null);
   if (lost.length > 0) {
@@ -796,8 +954,20 @@ function letterSurface(node: Node, surface: NonNullable<Node["surface"]>, reach?
       node.paint.kind === "solid" && node.paint.a > 0
         ? [{ id: "text-color", visible: true, opacity: 1, blend: "normal", paint: { kind: "solid", color: { r: node.paint.r, g: node.paint.g, b: node.paint.b, a: node.paint.a } } }]
         : [];
+    // Clipped to letters, WebKit mixes a background with the background color only, not with the one under it.
+    // Single colors are mixed here; a mix with a gradient or a picture is left to the browser.
+    const stack = [...base, ...fills];
+    const mixes = stack.some((fill, index) => index > 0 && fill.blend !== "normal");
+    const oneColour = mixes ? mixedColour(stack) : null;
+    if (mixes && !oneColour) {
+      warn(
+        "SURFACE_TEXT_FILL_BLEND",
+        `Text ${id} mixes its fills; Safari and other WebKit browsers show the top one instead.`,
+        "Use one color where the mix has to be the same everywhere.",
+      );
+    }
     const painted = {
-      ...fillLayers(node, [...base, ...fills], diagnostics, assetRefs, undefined, reach),
+      ...fillLayers(node, oneColour ? [oneColour] : stack, diagnostics, assetRefs, undefined, reach),
       WebkitBackgroundClip: "text",
       backgroundClip: "text",
     };
@@ -841,6 +1011,27 @@ function letterSurface(node: Node, surface: NonNullable<Node["surface"]>, reach?
       line(stroke.thickness);
     }
   }
+  const shadows = (surface.shadows ?? []).filter((shadow) => shadow.visible && shadow.color.a > 0);
+  let filter: string | undefined;
+  if (shadows.length > 0) {
+    filter = letterFilter(node, shadows, stroke && stroke.align !== "inner" ? stroke.thickness : 0);
+    style.filter = `url("#${filterId(node)}")`;
+    // The editor casts the shadow from the shape of the letters, however see-through they are.
+    const faint =
+      (node.paint.kind === "solid" && node.paint.a < 255 && fills.length === 0) ||
+      (stroke !== undefined && !stroke.paint && stroke.color.a < 255) ||
+      fills.some((fill) => fill.opacity < 1 || (fill.paint.kind === "solid" && fill.paint.color.a < 255));
+    if (faint) {
+      diagnostics.push({
+        ruleId: "SURFACE_SHADOW_TEXT_ALPHA",
+        severity: "info",
+        nodeId: node.id,
+        message: `The letters of text ${id} are see-through; in CSS their shadows are as see-through as they are, weaker than in the editor.`,
+      });
+    }
+  }
+  blurStyle(node, surface, style, diagnostics);
+  blendStyle(node, surface, style, diagnostics);
   notExported(node, surface, diagnostics);
-  return { style, diagnostics, assetRefs, rules, ...(paintBox ? { paintBox } : {}) };
+  return { style, diagnostics, assetRefs, rules, ...(filter ? { filter } : {}), ...(paintBox ? { paintBox } : {}) };
 }

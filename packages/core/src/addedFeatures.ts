@@ -3,7 +3,15 @@
 // looked at for them, and doing it now would change the bytes of old documents.
 // Mirrors `added_features.rs`.
 import { componentUsesOpacity, nodeUsesOpacity } from "./opacity";
-import { documentUsesCanvasColor, nodeUsesClipOff, nodeUsesOnContent, nodeUsesStrokeFields } from "./paintFields";
+import {
+  documentUsesCanvasColor,
+  nodeUsesAddedBlend,
+  nodeUsesAddedEffects,
+  nodeUsesClipOff,
+  nodeUsesOnContent,
+  nodeUsesStrokeFields,
+  nodeUsesTextEffects,
+} from "./paintFields";
 import {
   componentUsesTextLayout,
   componentUsesTextLists,
@@ -44,6 +52,9 @@ export const ADDED_FEATURES: readonly AddedFeature[] = [
   { name: "paint.clip.1", node: (node) => nodeUsesClipOff(node) },
   { name: "paint.on-content.1", node: (node) => nodeUsesOnContent(node) },
   { name: "page.canvas.1", document: (document) => documentUsesCanvasColor(document) },
+  { name: "paint.on-content.2", node: (node) => nodeUsesTextEffects(node) },
+  { name: "paint.blend.2", node: (node) => nodeUsesAddedBlend(node) },
+  { name: "paint.effects.2", node: (node) => nodeUsesAddedEffects(node) },
 ];
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>

@@ -4,6 +4,7 @@
 // is silent. `apps/web/src/export/pixelParity.browser.test.ts` compares the pictures and fails when a
 // difference has no finding here. When the engine learns one of these, its rule goes.
 import {
+  blurDraws,
   drawnFace,
   effectiveArtworkTheme,
   resolveNodeTypography,
@@ -71,7 +72,7 @@ export function editorDifferences({ document, templateLayers }: ExpandedDocument
       }
 
       // A blurred layer is painted together with the layers inside it, here and in the engine.
-      const blurred = !text && surface?.blur?.kind === "layer" && surface.blur.radius > 0;
+      const blurred = !text && [surface?.blur, ...(surface?.more_blur ?? [])].some((blur) => blur?.kind === "layer" && blurDraws(blur));
       const isolating = rotation !== 0 ? node : blurred ? null : ancestors.isolating;
       for (const child of children) visit(child, { isolating });
     };

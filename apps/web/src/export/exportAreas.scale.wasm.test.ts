@@ -9,6 +9,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { FORMAT_VERSION, parseId, type Document, type ExportAreaScale, type Node } from "@layouthero/core";
 import { openCanvasRenderer } from "../canvas/wasmArtifact.ts";
+import { documentOf, layer } from "../test/realDoc.ts";
 import { exportAreasToPng } from "./exportAreas.ts";
 import { decodePng, pixelAt } from "./png.test.util.ts";
 import { buildPdf } from "./pdf.ts";
@@ -38,6 +39,18 @@ function documentWith(width: number, height: number): Document {
   } as Document;
 }
 
+/** A layer with blurs, written at `times` its size: what an export at that scale has to show. */
+function blurred(kind: "two blurs" | "a progressive blur", times: number): Document {
+  const blur = (radius: number) => ({ kind: "layer", radius: radius * times });
+  const surface =
+    kind === "two blurs"
+      ? { blur: blur(4), more_blur: [blur(6)] }
+      : { blur: { ...blur(0), progressive: { x0: 0, y0: 0, x1: 1, y1: 1, start: 12 * times } } };
+  const document = documentOf("Blurs", [[layer("rect", "Box", [40 * times, 30 * times, 60 * times, 40 * times], { rgb: [200, 20, 30], surface } as unknown as Partial<Node>)]]);
+  document.manifest.pages[0]!.export_areas = [{ id: parseId("a"), name: "Area", rect: { x: 0, y: 0, width: 140 * times, height: 100 * times } }];
+  return document;
+}
+
 describeWasm("export area scales on the real renderer", () => {
   it.each([[0.5], [1], [3], [4]] as Array<[ExportAreaScale]>)("%sx: size, rect position and stroke width follow the scale", async (scale) => {
     const renderer = await openCanvasRenderer(new Uint8Array(fs.readFileSync(wasmPath)));
@@ -55,6 +68,26 @@ describeWasm("export area scales on the real renderer", () => {
       expect(px(10.5 + 0, 15)).toEqual([0, 0, 255, 255]);
       expect(px(12.5, 15)).toEqual([255, 0, 0, 255]);
       expect(px(5, 5)[3]).toBe(0);
+    } finally {
+      renderer.dispose();
+    }
+  });
+
+  // 0.2.6: further blurs and a progressive one are lengths too. The reference is the engine's own picture of the
+  // design drawn at that size by hand, so nothing of the export's scaling is in it.
+  it.each([
+    ["two blurs", 2], ["two blurs", 0.5], ["a progressive blur", 2], ["a progressive blur", 0.5],
+  ] as const)("%s are as strong at %sx as in the design drawn that large", async (kind, scale) => {
+    const renderer = await openCanvasRenderer(new Uint8Array(fs.readFileSync(wasmPath)));
+    try {
+      const result = await exportAreasToPng({ document: blurred(kind, 1), pageId: "page-1", scale, renderer });
+      if (!result.ok) throw new Error(result.error);
+      const [width, height] = [140 * scale, 100 * scale];
+      const got = decodePng(result.files[0]!.bytes);
+      expect([got.width, got.height]).toEqual([width, height]);
+      const wanted = decodePng(renderer.projectShapesRegion!(blurred(kind, scale), width, height, { x: 0, y: 0, width, height }).png);
+      const worst = wanted.rgba.reduce((most, value, at) => Math.max(most, Math.abs(value - got.rgba[at]!)), 0);
+      expect(worst).toBeLessThanOrEqual(1);
     } finally {
       renderer.dispose();
     }

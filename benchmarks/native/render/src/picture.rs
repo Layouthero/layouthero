@@ -508,6 +508,7 @@ mod tests {
                 proportion_lock: true,
             }),
             shadows: Some(vec![ShadowEffect {
+                behind: None,
                 id: "s".to_string(),
                 visible: true,
                 kind: "inner".to_string(),

@@ -4,6 +4,7 @@
 // of its own with its own caps, inner/outer alignment applies to closed runs only. Whatever SVG
 // cannot repeat is reported, never dropped without a word.
 import {
+  blurDraws,
   collapseGradientToSolid,
   isKnownBlend,
   sampleGradient,
@@ -490,7 +491,7 @@ export function networkSvgFile(node: Node, imageUrl: (assetRef: string) => strin
   for (const ref of new Set(assetRefs)) warn("ASSET_NOT_EMBEDDED", `Asset ${ref} is referenced but not embedded in this export.`);
   const surface = node.surface ?? {};
   const lost = [
-    surface.blur && surface.blur.radius > 0 ? "blur" : null,
+    [surface.blur, ...(surface.more_blur ?? [])].some((blur) => blur && blurDraws(blur)) ? "blur" : null,
     surface.blend && surface.blend.mode !== "normal" ? "layer blend mode" : null,
     surface.mask ? "mask" : null,
     surface.boolean ? "boolean operation" : null,

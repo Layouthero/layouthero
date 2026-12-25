@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.2.6, pre-alpha, 2026-12-26
+
+- **Blend modes**: sixteen modes for fills, for text too, and for every kind of layer: shapes, paths, pictures, text, groups, frames and instances. A group, frame or instance mixes with what is below it as one picture.
+- **Shadows on text and pictures**: drop and inner shadows follow the letters of a text and the box of a picture.
+- **Shadow behind a layer**: a drop shadow can also lie under its box, so a see-through fill shows it.
+- **Blur**: blur text and pictures, and give one layer up to four blurs.
+- **Progressive blur**: a blur whose strength changes along a line.
+- **Several layers**: set the blend mode, a shadow and the first blur of all selected layers at once.
+- **Copy style**: shadows, blur and blend mode go along when the copied layer uses one of the new settings.
+- **Blur in exports**: layer and background blur are now as strong on an exported page as in Play. Before, they were weaker, also in projects made before; their exported CSS changes with this.
+- **Exports**: a stroke or a drop shadow at the top or left edge of an exported page is no longer cut off. A page that is one frame still begins at the frame's edge.
+- **Steady view**: the first layer drawn on an empty page stays where you drew it.
+- **Clip content off**: no warning that the content is wider or taller than the frame.
+- **Stroke width**: a width of three digits shows all of them.
+
+Known limits: letters cast a shadow without spread and cannot blur what is behind them. Paths and vector shapes have no inner shadow, and their drop shadow stays sharp. CSS has no changing blur, so an exported page gets a progressive blur as one blur of the middle strength. On an exported page, see-through letters cast a weaker shadow than in the editor, see-through fills can mix differently, and Safari shows only the top fill where a text mixes a gradient or a picture; the export says so in these cases. A blur can also look somewhat weaker in Safari than in Play. When a page is one frame, an outside stroke or a shadow of that frame shows at the right and bottom of the exported page in a window larger than the frame; Play cuts it on every side. A blend mode that an earlier version kept without drawing it, set from the command line or over MCP, is now drawn.
+
+Projects from 0.2.5 and older open as before. A project that uses these settings needs 0.2.6 or later: older versions refuse to open it and leave the file as it is.
+
 ## 0.2.5, pre-alpha, 2026-12-25
 
 - **Strokes on chosen sides**: draw a stroke on the top, right, bottom or left side of a frame, rectangle or image, and fit dashes to the corners.

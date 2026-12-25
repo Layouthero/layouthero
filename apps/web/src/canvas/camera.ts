@@ -210,7 +210,8 @@ export interface AutoFitView {
 
 /**
  * Whether to fit the page automatically (owner decision 2026-12-21): when a page is opened and when
- * an empty page gets its first content. Until the user touches the app, the first measured scene
+ * an empty page gets its first content from elsewhere (a template, an import, a paste). A first layer
+ * that the person drew stays where they drew it (`byHand`). Until the user touches the app, the first measured scene
  * and a new view size still refit, because panels are settling. After that they do not: selecting a
  * layer resizes the canvas, and that must not move the camera.
  */
@@ -218,9 +219,10 @@ export function autoFitReason(
   previous: AutoFitView | null,
   next: AutoFitView,
   interacted: boolean,
+  byHand = false,
 ): "open" | "first-content" | "settling" | null {
   if (!previous || previous.pageId !== next.pageId) return "open";
-  if (!previous.hasContent && next.hasContent) return "first-content";
+  if (!previous.hasContent && next.hasContent) return byHand ? null : "first-content";
   if (interacted) return null;
   const changed =
     previous.measured !== next.measured || previous.width !== next.width || previous.height !== next.height;

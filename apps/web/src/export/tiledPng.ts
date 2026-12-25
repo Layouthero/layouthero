@@ -43,16 +43,24 @@ export function withoutViewportFill(document: Document, width: number, height: n
 
 /**
  * A blur mixes in pixels from around it, so a tile is drawn with that much of its surroundings, or its edge
- * would show. Blurs can lie on top of each other: their radii add up.
+ * would show. Blurs can lie on top of each other: their radii add up, the further blurs of a layer too.
  */
 function blurReach(value: unknown): number {
   if (typeof value !== "object" || value === null) return 0;
   let reach = 0;
   for (const [key, item] of Object.entries(value)) {
-    const radius = key === "blur" ? (item as { radius?: unknown } | null)?.radius : undefined;
-    reach += typeof radius === "number" ? Math.floor(radius) : blurReach(item);
+    if (key === "blur") reach += widest(item);
+    else if (key === "more_blur" && Array.isArray(item)) reach += item.reduce<number>((sum, blur) => sum + widest(blur), 0);
+    else reach += blurReach(item);
   }
   return reach;
+}
+
+/** The largest radius of one blur: a progressive one changes from `start` to `radius`. A shadow's `blur` is a number: none. */
+function widest(value: unknown): number {
+  const { radius, progressive } = (value ?? {}) as { radius?: unknown; progressive?: { start?: unknown } };
+  if (typeof radius !== "number") return 0;
+  return Math.floor(typeof progressive?.start === "number" ? Math.max(radius, progressive.start) : radius);
 }
 
 /** Boxes and diagnostics of the scene, in document pixels, without drawing it. */

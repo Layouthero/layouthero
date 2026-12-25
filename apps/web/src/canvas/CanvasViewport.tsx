@@ -602,6 +602,8 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   const interactedRef = React.useRef(false);
   /** Pressed on the canvas or selected a layer since the page was opened, or since it was last asked to fit. */
   const workedRef = React.useRef(false);
+  /** Layers the person drew with a tool: a page that begins with one of them is not fitted to it. */
+  const drawnByHandRef = React.useRef(new Set<string>());
   /** Last pointer position while over the canvas (null when outside): centres key zoom. */
   const pointerOverRef = React.useRef<{ clientX: number; clientY: number } | null>(null);
   const spaceRef = React.useRef(false);
@@ -1831,7 +1833,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       height: viewSize.height,
     };
     autoFitViewRef.current = next;
-    const reason = autoFitReason(previous, next, interactedRef.current);
+    const reason = autoFitReason(previous, next, interactedRef.current, page.ordered_root_ids.every((id) => drawnByHandRef.current.has(id.value)));
     if (!reason) return;
     // An empty page or a small first layer must not blow the canvas up: what the user adds next would land off screen.
     const maxZoom = reason === "first-content" || !next.hasContent ? 1 : undefined;
@@ -1978,6 +1980,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       const built = newLayer(kind, geometry, place);
       if (!built) return;
       const batch: CanvasBatch = { ...built.batch, idempotency_key: `create-${kind}:${built.nodeId}` };
+      drawnByHandRef.current.add(built.nodeId);
       if (onPreview) {
         const preview = onPreview(batch);
         if (!preview.ok) {
@@ -2006,6 +2009,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       const [create] = built?.batch.operations ?? [];
       if (!built || create?.kind !== "CreateNode") return;
       const node: Node = { ...create.node, size_mode: [wraps ? "fixed" : "hug", "hug"] };
+      drawnByHandRef.current.add(built.nodeId);
       cancelInteractions();
       const session: InlineEditSession = {
         key: (inlineEditCount.current += 1),
@@ -2064,6 +2068,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     onCommand,
     onPreview,
     onSelectionChange,
+    onDrawn: (nodeId: string) => void drawnByHandRef.current.add(nodeId),
     report,
     sceneNodes: activeScene?.nodes ?? null,
     snapEnabled,

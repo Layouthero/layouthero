@@ -12,7 +12,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Page } from "playwright";
 import type { Document, Node, NodeSurface } from "@layouthero/core";
 import { makeInspectDocument } from "../test/exportDocFixture.ts";
-import { importFile, pack, startRealApp, unknownSettings, withScreen, type RealApp } from "../test/realApp.ts";
+import { cutOffByNextPage, importFile, pack, startRealApp, unknownSettings, withScreen, type RealApp } from "../test/realApp.ts";
 import { endsInEllipsis, exportedPage, inkOf, playPicture, unmatched } from "../test/textWalk.ts";
 
 const OUT = process.env.V5F04_WRITE === "1" ? path.resolve("../../docs/production-plan/evidence/V5-F04") : null;
@@ -135,7 +135,7 @@ describe("a gradient on the letters of trimmed, limited, listed and paragraph te
     const context = await app.context();
     const page = await context.newPage();
     const errors: string[] = [];
-    page.on("pageerror", (error) => errors.push(String(error)));
+    page.on("pageerror", (error) => void (cutOffByNextPage(app.engine, app.base, String(error)) || errors.push(String(error))));
     try {
       const id = await importFile(page, app.base, await pack(design()));
       expect(await unknownSettings(page)).toBe("");

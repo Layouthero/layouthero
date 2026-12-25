@@ -3,7 +3,7 @@
 // types: the type checker makes this file name each one, and the engine's test reads the same sample.
 import { describe, expect, it } from "vitest";
 import type { TextBody } from "./index";
-import type { FillLayer, NodeSurface, ShadowEffect, StrokeLayer } from "./surface";
+import type { BlurEffect, FillLayer, NodeSurface, ShadowEffect, StrokeLayer } from "./surface";
 import sample from "./__fixtures__/known-keys.json";
 
 /** The keys a type names, without those of an index signature. */
@@ -16,7 +16,7 @@ const TEXT: Every<TextBody> = {
   list_spacing: true, hanging_bullets: true, line_limit: true, wrap: true, runs: true,
 };
 const SURFACE: Every<NodeSurface> = {
-  corners: true, fills: true, strokes: true, shadows: true, blur: true, blend: true, mask: true, boolean: true,
+  corners: true, fills: true, strokes: true, shadows: true, blur: true, more_blur: true, blend: true, mask: true, boolean: true,
   curves: true, network: true, image_adjust: true, text_composition: true, path_open: true, on_content: true,
 };
 const STROKE: Every<StrokeLayer> = {
@@ -25,8 +25,9 @@ const STROKE: Every<StrokeLayer> = {
 };
 const FILL: Every<FillLayer> = { id: true, visible: true, opacity: true, blend: true, paint: true };
 const SHADOW: Every<ShadowEffect> = {
-  id: true, visible: true, kind: true, blur: true, spread: true, offset_x: true, offset_y: true, color: true,
+  id: true, visible: true, kind: true, blur: true, spread: true, offset_x: true, offset_y: true, color: true, behind: true,
 };
+const BLUR: Every<BlurEffect> = { kind: true, radius: true, progressive: true };
 
 describe("the keys the engine has to know", () => {
   it.each([
@@ -35,6 +36,7 @@ describe("the keys the engine has to know", () => {
     ["stroke", STROKE],
     ["fill", FILL],
     ["shadow", SHADOW],
+    ["blur", BLUR],
   ] as const)("are all in the sample of a %s", (name, keys) => {
     expect(Object.keys(sample[name]).sort()).toEqual(Object.keys(keys).sort());
   });

@@ -3527,10 +3527,12 @@ describe("M1-09.04 create tools and pointer draft cancellation", () => {
         "true",
       );
       const dragId = pointerId++;
-      fireEvent.pointerDown(canvas, { button: 0, clientX: 20 + index * 5, clientY: 20, pointerId: dragId });
-      fireEvent.pointerMove(canvas, { clientX: 130 + index * 5, clientY: 100, pointerId: dragId });
+      // Each beside the one before: the view does not move after a draw, and a drag that starts in a frame draws into it.
+      const left = 20 + index * 130;
+      fireEvent.pointerDown(canvas, { button: 0, clientX: left, clientY: 20, pointerId: dragId });
+      fireEvent.pointerMove(canvas, { clientX: left + 110, clientY: 100, pointerId: dragId });
       expect(document.querySelector(".lh-canvas-draft")).not.toBeNull();
-      fireEvent.pointerUp(canvas, { clientX: 130 + index * 5, clientY: 100, pointerId: dragId });
+      fireEvent.pointerUp(canvas, { clientX: left + 110, clientY: 100, pointerId: dragId });
       if (tool.kind === "text") {
         const inline = screen.getByLabelText(/Edytuj tekst/);
         fireEvent.change(inline, { target: { value: "Ala" } });

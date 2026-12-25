@@ -101,3 +101,44 @@ describe("paint fields over MCP", () => {
     expect(store.getRevision()).toBe(1);
   });
 });
+
+const shadow = { id: "d", visible: true, kind: "outer", blur: 4, spread: 0, offset_x: 0, offset_y: 2, color: black };
+
+describe("shadows, blur and blend modes over MCP (0.2.6)", () => {
+  it("proposes, applies and undoes them on a box and on text", async () => {
+    const { server, store, node } = setup();
+    const operations = [
+      { kind: "UpdateNode", id: parseId("r"), patch: { surface: {
+        shadows: [{ ...shadow, behind: true }],
+        blur: { kind: "layer", radius: 2, progressive: { x0: 0.5, y0: 0, x1: 0.5, y1: 1, start: 0 } },
+        more_blur: [{ kind: "background", radius: 6 }],
+        blend: { mode: "soft-light", isolated: false },
+      } } },
+      { kind: "UpdateNode", id: parseId("t"), patch: { surface: { on_content: true, shadows: [shadow], blend: { mode: "difference", isolated: false } } } },
+    ];
+    const proposal = body(await call(server, "propose", { operations }));
+    await call(server, "apply", { proposal_id: proposal.proposal_id, actor_id: "owner-1" });
+    expect(node("r").surface).toEqual(operations[0]!.patch.surface);
+    expect(node("t").surface).toEqual(operations[1]!.patch.surface);
+    expect(store.undo().ok).toBe(true);
+    expect(store.getDocument().manifest.pages[0]!.nodes).toEqual(nodes);
+  });
+
+  it("refuses the whole batch for what cannot be drawn", async () => {
+    const { server, store, node } = setup();
+    for (const [surface, why] of [
+      [{ blur: { kind: "layer", radius: 1 }, more_blur: Array(4).fill({ kind: "layer", radius: 1 }) }, /more_blur/],
+      [{ shadows: [{ ...shadow, kind: "inner", behind: true }] }, /behind/],
+      [{ blur: { kind: "layer", radius: 1, progressive: { x0: 0, y0: 0, x1: 0, y1: 0, start: 0 } } }, /progressive/],
+    ] as const) {
+      const response = await call(server, "propose", { operations: [
+        { kind: "UpdateNode", id: parseId("f"), patch: { clip_content: false } },
+        { kind: "UpdateNode", id: parseId("r"), patch: { surface } },
+      ] });
+      expect(JSON.stringify(response)).toMatch(why);
+      expect(JSON.stringify(response)).not.toContain("proposal_id");
+    }
+    expect(node("f").clip_content).toBeUndefined();
+    expect(store.getRevision()).toBe(1);
+  });
+});

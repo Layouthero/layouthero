@@ -95,6 +95,11 @@ export const SUPPORTED_FORMAT_FEATURES = [
   "paint.on-content.1",
   // Page.canvas_color (V5-F04). Only the editor paints it; an older build refuses the document instead of dropping it.
   "page.canvas.1",
+  // ShadowEffect.behind, NodeSurface.more_blur, BlurEffect.progressive, the further blend modes and the
+  // shadows, blur and blend of letters (V5-F04). An older build refuses a document that uses them.
+  "paint.on-content.2",
+  "paint.blend.2",
+  "paint.effects.2",
 ] as const;
 
 export interface ArchiveMigrationOptions {

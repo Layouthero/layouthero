@@ -41,3 +41,21 @@ describe("paint.opacity.1 in the export", () => {
     expect(written(doc(layers, [component(0.3)]))).toEqual([["0.15"], ["0.15"], ["0.15"]]);
   });
 });
+
+describe("the blend mode of an instance in the export", () => {
+  const component = {
+    id: parseId("k"), name: "K", root_node_id: parseId("k0"),
+    nodes: [node("k0", null, ["k1"]), node("k1", "k0", [])], overrides_whitelist: [],
+  };
+  const made = (surface: Node["surface"]) =>
+    doc([node("root", null, ["i"]), node("i", "root", [], { kind: "instance", component_ref: parseId("k"), paint: { kind: "none" }, surface })], [component]);
+  const written = (document: Document) =>
+    [exportHtml(document, { format: "html" }), exportHtml(document, { format: "react" }), exportTailwind(document)].map((out) =>
+      /mix-blend-mode|mixBlendMode|mix-blend-difference/.test(out.files.map((file) => file.content).join("\n")));
+
+  it("mixes the picture of its component when the instance means it", () => {
+    const blend = { mode: "difference" as const, isolated: true };
+    expect(written(made({ on_content: true, blend }))).toEqual([true, true, true]);
+    expect(written(made({ blend }))).toEqual([false, false, false]);
+  });
+});

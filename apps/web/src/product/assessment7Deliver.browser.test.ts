@@ -23,11 +23,14 @@ const frames = (page: Page) => page.getByTestId("export-area-frames").locator("b
 describe("pictures", () => {
   it.each([["1440", {}, {}], ["1024", { viewport: { width: 1024, height: 768 } }, { theme: "dark", locale: "en" }], ["390", PHONE, {}]] as [string, object, Look][])("at %s px the format is first, then the scale and the shadows, the button is last; all names of fields look the same", async (_, options, look) => {
     await images(options, look, async (page) => {
-      const parts = [page.getByTestId("export-area-format"), page.locator("#export-area-scale"), page.getByTestId("export-area-shadows"), page.getByTestId("export-area-take")];
-      const order = await Promise.all(parts.map(async (part) => { const at = await box(part); return at.y * 10_000 + at.x; }));
+      for (const part of ["format", "shadows", "take"]) await page.getByTestId(`export-area-${part}`).waitFor();
+      // All four in one read: what stands above them can still change its height, and boxes asked for one by one
+      // then come from different moments.
+      const parts = await page.evaluate(() => ['[data-testid="export-area-format"]', "#export-area-scale", '[data-testid="export-area-shadows"]', '[data-testid="export-area-take"]'].map((part) => { const { x, y, height } = document.querySelector(part)!.getBoundingClientRect(); return { x, y, height }; }));
+      const order = parts.map((at) => at.y * 10_000 + at.x);
       expect(order).toEqual([...order].sort((a, b) => a - b));
       // The two choices are of one height and their names have one look.
-      expect(Math.abs((await box(parts[0]!)).height - (await box(parts[1]!)).height)).toBeLessThanOrEqual(options === PHONE ? 6 : 0.5);
+      expect(Math.abs(parts[0]!.height - parts[1]!.height)).toBeLessThanOrEqual(options === PHONE ? 6 : 0.5);
       const looks = await page.locator("#export-area-format, label[for='export-area-scale']").evaluateAll((all) => all.map((it) => { const look = getComputedStyle(it); return `${look.fontWeight} ${look.color} ${Math.max(12, parseFloat(look.fontSize))}`; }));
       expect(looks).toHaveLength(2);
       expect(new Set(looks).size).toBe(1);

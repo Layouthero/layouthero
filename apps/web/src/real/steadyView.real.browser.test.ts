@@ -89,6 +89,18 @@ describe("the view when the notice under the canvas closes", () => {
     );
   });
 
+  it("stays when the first layer of an empty page is drawn", { timeout: 90_000 }, async () => {
+    await open(
+      async (page) => {
+        const before = await settled(page);
+        await draw(page, "r", [200, 200], [280, 260]);
+        await until(() => layerNames(page), (names) => names.length === 1, "one rectangle");
+        expect(await settled(page)).toBe(before);
+      },
+      (page) => createBlank(page, app.base, "Steady"),
+    );
+  });
+
   it("stays while a marquee is dragged", { timeout: 90_000 }, async () => {
     await open(async (page) => {
       const [before, height] = [await settled(page), await heightOf(page)];

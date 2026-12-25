@@ -33,8 +33,8 @@ export async function playPicture(app: RealApp, page: Page, id: string): Promise
   return Buffer.from(png.slice(png.indexOf(",") + 1), "base64");
 }
 
-/** A screenshot of the exported page at the size of the frame. */
-export async function exportedPicture(app: RealApp, page: Page, id: string, size: Size): Promise<Buffer> {
+/** A screenshot of the exported page at the size of the frame; `change` alters the page first, for a control. */
+export async function exportedPicture(app: RealApp, page: Page, id: string, size: Size, change?: (site: Page) => Promise<unknown>): Promise<Buffer> {
   await page.goto(`${app.base}/p/${id}/deliver`);
   await page.getByTestId("export-files").waitFor();
   const zip = await downloadOf(page, () => page.getByRole("button", { name: /^Download .*web-bundle\.zip$/ }).click());
@@ -48,6 +48,7 @@ export async function exportedPicture(app: RealApp, page: Page, id: string, size
     const site = await viewer.newPage();
     await site.goto(pathToFileURL(path.join(folder, fs.readdirSync(folder).find((name) => name.endsWith(".html"))!)).href);
     await site.evaluate(() => document.fonts.ready);
+    await change?.(site);
     return await site.screenshot({ clip: { x: 0, y: 0, ...size } });
   } finally {
     await viewer.close();
@@ -116,6 +117,24 @@ export async function differences<Name extends string>(page: Page, a: Buffer, b:
   };
   return Object.fromEntries(
     Object.entries<readonly number[]>(parts).map(([name, box]) => [name, Math.round(Math.max(lacking(first, second, box), lacking(second, first, box)) * 1000) / 1000]),
+  ) as Record<Name, number>;
+}
+
+/**
+ * For every part, how far apart two pictures are: the mean difference of a channel over all its pixels. A blur that is
+ * weaker or lost moves no pixel by much, so `differences` does not see it.
+ */
+export async function meanApart<Name extends string>(page: Page, a: Buffer, b: Buffer, parts: Record<Name, readonly number[]>, size: Size): Promise<Record<Name, number>> {
+  const [first, second] = [await pixelsOf(page, a, size), await pixelsOf(page, b, size)];
+  return Object.fromEntries(
+    Object.entries<readonly number[]>(parts).map(([name, box]) => {
+      const [left, top, width, height] = box as [number, number, number, number];
+      let sum = 0;
+      for (let y = top; y < top + height; y += 1) {
+        for (let x = left; x < left + width; x += 1) for (let c = 0; c < 3; c += 1) sum += Math.abs(first[y * size.width + x]![c]! - second[y * size.width + x]![c]!);
+      }
+      return [name, Math.round((sum / (width * height * 3)) * 100) / 100];
+    }),
   ) as Record<Name, number>;
 }
 

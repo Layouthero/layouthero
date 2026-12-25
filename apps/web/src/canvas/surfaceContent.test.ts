@@ -8,6 +8,9 @@ const stroke = newStroke([]);
 describe("paint on the content of a layer", () => {
   it("does not show what an old file holds on a text that is not painted", () => {
     expect(shownSurface({ kind: "text", surface: { fills: [fill], strokes: [stroke] } })).toEqual({});
+    // A further blur goes with the first one; left alone it would make the next edit of the layer invalid.
+    const blur = { kind: "layer" as const, radius: 4 };
+    expect(shownSurface({ kind: "text", surface: { blur, more_blur: [blur] } })).toEqual({});
     expect(shownSurface({ kind: "text", surface: { fills: [fill], on_content: true } }).fills).toEqual([fill]);
     expect(shownSurface({ kind: "rect", surface: { fills: [fill] } }).fills).toEqual([fill]);
   });

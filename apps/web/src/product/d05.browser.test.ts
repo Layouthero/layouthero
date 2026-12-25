@@ -17,6 +17,7 @@ import type { AddressInfo } from "node:net";
 import { fileURLToPath } from "node:url";
 import { build } from "vite";
 import { chromium, type Browser } from "playwright";
+import { closeStorageNotice } from "../test/browserApp.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const webDir = path.resolve(here, "../..");
@@ -209,9 +210,7 @@ describe("D05 browser: frames far from the origin are drawn", () => {
       await settle();
       // The tutorial and the storage notice, which goes by itself, take height from the canvas as well.
       await page.getByRole("button", { name: "Pomiń samouczek" }).click();
-      const notice = page.locator(".lh-storage-notice-close");
-      if (await notice.isVisible()) await notice.click();
-      await notice.waitFor({ state: "hidden" });
+      await closeStorageNotice(page);
       await settle();
       const size = await canvas.getAttribute("data-view-size");
       const area = (await canvas.boundingBox())!;
