@@ -12,7 +12,7 @@ export type OpenCanvasMenu = (at: { x: number; y: number }) => void;
  */
 const GROUPS: ReadonlyArray<readonly string[]> = [
   ["cut", "copy", "paste", "paste-in-place", "duplicate"],
-  ["copy-style", "paste-style"],
+  ["copy-style", "paste-style", "swap-paint"],
   ["select-all", "fit-selection", "fit-page"],
   ["stack-front", "stack-forward", "stack-backward", "stack-back"],
   ["group", "ungroup", "frame-selection", "auto-layout", "create-component", "update-component", "edit-component"],

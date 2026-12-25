@@ -3,7 +3,7 @@ import { BookOpen, Info, MessageSquareWarning, RotateCcw } from "lucide-react";
 import { Link } from "react-router-dom";
 import { Drawer } from "./Drawer";
 import { Button } from "./Button";
-import { formatShortcut, KEYMAP_ENTRIES, stripBindingHint } from "../editor/commands";
+import { formatShortcut, KEYMAP_ENTRIES, needsNoSelection, stripBindingHint } from "../editor/commands";
 import { CANVAS_GESTURES, heldKeys } from "../editor/helpShortcuts.ts";
 import { resolveBinding } from "../editor/keymap.ts";
 import { keymapGroup } from "../editor/keymapGroups.ts";
@@ -64,8 +64,11 @@ export const HelpDrawer: React.FC<HelpDrawerProps> = ({ isOpen, onClose, trigger
   /** Every command with a key, with the keys this person has. The arrows are one row, with the mouse. */
   const commands = (group: ReturnType<typeof keymapGroup>) =>
     KEYMAP_ENTRIES.filter((entry) => keymapGroup(entry.id) === group && !entry.id.startsWith("nudge-")).flatMap((entry) => {
-      const keys = formatShortcut(resolveBinding(entry.id, entry.defaultShortcut, keymap));
-      return keys ? [{ id: entry.id, name: stripBindingHint(t(entry.label)), keys }] : [];
+      const binding = resolveBinding(entry.id, entry.defaultShortcut, keymap);
+      const keys = formatShortcut(binding);
+      const label = stripBindingHint(t(entry.label));
+      const name = needsNoSelection(entry.id, binding) ? t("help.keys.nothingSelected", { name: label }) : label;
+      return keys ? [{ id: entry.id, name, keys }] : [];
     });
   const held = heldKeys();
   const groups = [

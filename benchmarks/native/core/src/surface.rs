@@ -118,6 +118,16 @@ pub enum StrokeAlign {
     Outer,
 }
 
+/// A side of a box a stroke can be limited to, in the order they are written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StrokeSide {
+    Top,
+    Right,
+    Bottom,
+    Left,
+}
+
 /// A stroke in the stack.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct StrokeLayer {
@@ -129,6 +139,36 @@ pub struct StrokeLayer {
     pub join: String,
     pub dash: Vec<f32>,
     pub color: Rgba,
+    /// Chosen sides of a box; absent: all four (`paint.strokes.2`).
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub sides: Option<Vec<StrokeSide>>,
+    /// `corners`: a whole dash stands on every corner (`paint.strokes.2`).
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub dash_fit: Option<String>,
+    /// A gradient or image painted in place of `color` (`paint.strokes.2`).
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub paint: Option<FillPaint>,
+}
+
+/// A key that is written has a value: `null` is refused, as in the TypeScript core.
+pub(crate) fn present<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    T::deserialize(deserializer).map(Some)
 }
 
 /// Inner or outer shadow. Layout size ignores it.
@@ -270,6 +310,10 @@ pub struct NodeSurface {
     pub text_composition: Option<TextComposition>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub path_open: Option<bool>,
+    /// Fills and strokes are drawn on the letters of a text, fills over an image
+    /// (`paint.on-content.1`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on_content: Option<bool>,
 }
 
 /// sRGB channel blend. Multiply and screen use truncating integer division.
@@ -836,48 +880,16 @@ pub fn validate_surface(
             ));
         }
     }
-    if let Some(fills) = &surface.fills {
-        for fill in fills {
-            if let FillPaint::Gradient { gradient } = &fill.paint {
-                let count = match gradient {
-                    Gradient::Linear { stops, .. }
-                    | Gradient::Radial { stops, .. }
-                    | Gradient::Angular { stops, .. } => stops.len(),
-                };
-                if count < 2 {
-                    return Err(ValidationError::InvalidFormat(
-                        "Removing a stop below two requires an explicit change to a solid color"
-                            .to_string(),
-                    ));
-                }
-            }
-            if let FillPaint::Image {
-                status,
-                repair_ref,
-                scale_mode,
-                tile_scale,
-                ..
-            } = &fill.paint
-            {
-                if status == "broken" && repair_ref.as_ref().is_none_or(String::is_empty) {
-                    return Err(ValidationError::InvalidFormat(
-                        "A broken image fill must keep a repair reference".to_string(),
-                    ));
-                }
-                if let Some(scale) = tile_scale {
-                    if *scale_mode != Some(ImageScaleMode::Tile) {
-                        return Err(ValidationError::InvalidFormat(
-                            "image fill tile_scale needs scale_mode tile".to_string(),
-                        ));
-                    }
-                    if !scale.is_finite() || !(MIN_TILE_SCALE..=MAX_TILE_SCALE).contains(scale) {
-                        return Err(ValidationError::InvalidFormat(format!(
-                            "image fill tile_scale must be between {MIN_TILE_SCALE} and {MAX_TILE_SCALE}"
-                        )));
-                    }
-                }
-            }
-        }
+    for fill in surface.fills.iter().flatten() {
+        validate_paint(&fill.paint)?;
+    }
+    for stroke in surface.strokes.iter().flatten() {
+        validate_stroke_fields(stroke)?;
+    }
+    if surface.on_content == Some(false) {
+        return Err(ValidationError::InvalidFormat(
+            "surface.on_content must be true".to_string(),
+        ));
     }
     if surface.path_open == Some(true) {
         if let Some(strokes) = &surface.strokes {
@@ -918,6 +930,72 @@ pub fn validate_surface(
         }
     }
     Ok(())
+}
+
+fn validate_paint(paint: &FillPaint) -> Result<(), ValidationError> {
+    let invalid = |message: String| Err(ValidationError::InvalidFormat(message));
+    match paint {
+        FillPaint::Solid { .. } => Ok(()),
+        FillPaint::Gradient { gradient } => {
+            let count = match gradient {
+                Gradient::Linear { stops, .. }
+                | Gradient::Radial { stops, .. }
+                | Gradient::Angular { stops, .. } => stops.len(),
+            };
+            if count < 2 {
+                return invalid(
+                    "Removing a stop below two requires an explicit change to a solid color"
+                        .to_string(),
+                );
+            }
+            Ok(())
+        }
+        FillPaint::Image {
+            status,
+            repair_ref,
+            scale_mode,
+            tile_scale,
+            ..
+        } => {
+            if status == "broken" && repair_ref.as_ref().is_none_or(String::is_empty) {
+                return invalid("A broken image fill must keep a repair reference".to_string());
+            }
+            if let Some(scale) = tile_scale {
+                if *scale_mode != Some(ImageScaleMode::Tile) {
+                    return invalid("image fill tile_scale needs scale_mode tile".to_string());
+                }
+                if !scale.is_finite() || !(MIN_TILE_SCALE..=MAX_TILE_SCALE).contains(scale) {
+                    return invalid(format!(
+                        "image fill tile_scale must be between {MIN_TILE_SCALE} and {MAX_TILE_SCALE}"
+                    ));
+                }
+            }
+            Ok(())
+        }
+    }
+}
+
+fn validate_stroke_fields(stroke: &StrokeLayer) -> Result<(), ValidationError> {
+    let invalid = |message: &str| Err(ValidationError::InvalidFormat(message.to_string()));
+    if let Some(sides) = &stroke.sides
+        && (sides.is_empty() || sides.windows(2).any(|pair| pair[0] >= pair[1]))
+    {
+        return invalid(
+            "stroke sides must name some of top, right, bottom and left, each once and in that order",
+        );
+    }
+    if let Some(fit) = &stroke.dash_fit
+        && (fit != "corners" || !stroke.dash.iter().any(|d| *d > 0.0))
+    {
+        return invalid("stroke dash_fit must be \"corners\", on a stroke with dashes");
+    }
+    match &stroke.paint {
+        Some(FillPaint::Solid { .. }) => {
+            invalid("stroke paint is a gradient or an image; one color is `color`")
+        }
+        Some(paint) => validate_paint(paint),
+        None => Ok(()),
+    }
 }
 
 fn is_ancestor(nodes_by_id: &HashMap<&str, &Node>, start_id: &str, ancestor_id: &str) -> bool {

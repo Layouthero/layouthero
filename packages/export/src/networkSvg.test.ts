@@ -200,3 +200,34 @@ describe("ED30 network export", () => {
     expect(rich.diagnostics).toMatchObject([{ ruleId: "SVG_FILE_NOT_EXPORTED", message: "Not part of the SVG file of n1: blur, mask." }]);
   });
 });
+
+describe("V5-F04 painted strokes on a network", () => {
+  const ramp = { kind: "gradient" as const, gradient: { kind: "linear" as const, x0: 0, y0: 0, x1: 1, y1: 0, stops: [{ id: "a", offset: 0, color: red }, { id: "b", offset: 1, color: blue }] } };
+  const picture = { kind: "image" as const, asset_ref: "a".repeat(64), status: "ok" as const };
+
+  it("lays a gradient over the box grown by the part of the stroke outside it", () => {
+    const out = draw({ strokes: [stroke({ paint: ramp, color: { r: 0, g: 0, b: 0, a: 0 } })] });
+    // A centered stroke of 4 px reaches 2 px out of the 200 x 100 box.
+    expect(out.inner).toContain('gradientUnits="userSpaceOnUse" gradientTransform="translate(-2 -2) scale(204 104)"');
+    expect(out.inner).toContain('stroke="url(#lh-net-n1-stroke-s)"');
+    expect(out.inner).not.toContain("rgb(0,0,0)");
+    expect(out.rules).toEqual([]);
+  });
+
+  it("fills the stroke with a picture and names its file", () => {
+    const out = draw({ strokes: [stroke({ paint: picture, align: "inner" })] });
+    expect(out.inner).toContain(`<pattern id="lh-net-n1-stroke-s" patternUnits="userSpaceOnUse" x="0" y="0" width="200" height="100">`);
+    expect(out.inner).toContain(`<image href="assets/${picture.asset_ref}" x="0" y="0" width="200" height="100" preserveAspectRatio="xMidYMid slice"/>`);
+    expect(out.assetRefs).toEqual([picture.asset_ref]);
+  });
+
+  it("says when it cannot: an angular gradient takes its first color, a broken picture draws nothing", () => {
+    const sweep = { kind: "gradient" as const, gradient: { kind: "angular" as const, cx: 0.5, cy: 0.5, rotation: 0, stops: ramp.gradient.stops } };
+    const angular = draw({ strokes: [stroke({ paint: sweep })] });
+    expect(angular.inner).toContain('stroke="rgb(255,0,0)"');
+    expect(angular.rules).toEqual(["SURFACE_NETWORK_ANGULAR"]);
+    const broken = draw({ strokes: [stroke({ paint: { ...picture, status: "broken" } })] });
+    expect(broken.inner).not.toContain("stroke=");
+    expect(broken.rules).toEqual(["SURFACE_FILL_IMAGE_BROKEN"]);
+  });
+});

@@ -391,7 +391,7 @@ export const ComponentInstanceInspector: React.FC<ComponentInstanceInspectorProp
         <div className="lh-inspector-rows" data-testid="instance-overrides-controls">
           <div className="lh-inspector-token-row lh-inspector-subhead">
             <span className="lh-inspector-group-label">
-              {t("instInsp.overrides", { active: activeOverrideCount, total: sourceComp.overrides_whitelist.length })}
+              {t("instInsp.overrides", { active: activeOverrideCount, total: new Set([...sourceComp.overrides_whitelist, ...Object.keys(node.overrides)]).size })}
             </span>
             {activeOverrideCount > 0 && (
               <button

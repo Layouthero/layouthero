@@ -132,4 +132,50 @@ describe("the colour field", () => {
     await user.type(code, "#123456{Enter}");
     expect(onChange).toHaveBeenCalledWith({ r: 18, g: 52, b: 86, a: 255 });
   });
+
+  it("takes rgb, hsl and oklch written in the code field, and says when a color lies outside sRGB", async () => {
+    const { code, onChange, user } = setup();
+    const type = async (text: string) => {
+      await user.clear(code);
+      await user.type(code, `${text}{Enter}`);
+    };
+    await type("hsl(0, 100%, 50%)");
+    expect(onChange).toHaveBeenLastCalledWith({ r: 255, g: 0, b: 0, a: 128 });
+    await type("oklch(1 0 0 / 0.5)");
+    expect(onChange).toHaveBeenLastCalledWith({ r: 255, g: 255, b: 255, a: 128 });
+    expect(screen.queryByRole("status")).toBeNull();
+    await type("oklch(0.7 0.35 150)");
+    const taken = onChange.mock.lastCall![0];
+    expect(screen.getByRole("status").textContent).toContain(code.value);
+    expect(taken.g).toBeGreaterThan(150);
+    await type("oklch(2 0 0)");
+    expect(screen.getByRole("alert")).toBeTruthy();
+    expect(onChange.mock.lastCall![0]).toEqual(taken);
+  });
+
+  it("shows and takes the value in the chosen form, keeps the form, and typing back what is shown changes nothing", async () => {
+    localStorage.removeItem("layouthero:colour-format-v1");
+    const first = setup();
+    await first.user.click(swatch());
+    const format = () => screen.getByRole<HTMLSelectElement>("combobox", { name: /Color format|Format koloru/ });
+    const value = () => screen.getByRole<HTMLInputElement>("textbox", { name: /Fill: (value in|wartość w)/ });
+    expect(value().value).toBe("#1428C8");
+    await first.user.selectOptions(format(), "rgb");
+    expect(value().value).toBe("20, 40, 200");
+    await first.user.selectOptions(format(), "oklch");
+    const shown = value().value;
+    expect(shown.split(" ")).toHaveLength(3);
+    await first.user.clear(value());
+    await first.user.type(value(), `${shown}{Enter}`);
+    expect(first.onChange).not.toHaveBeenCalled();
+    await first.user.clear(value());
+    await first.user.type(value(), "1 0 0{Enter}");
+    expect(first.onChange.mock.calls).toEqual([[{ r: 255, g: 255, b: 255, a: 128 }]]);
+    expect(value().value).toBe("1 0 0");
+    expect(localStorage.getItem("layouthero:colour-format-v1")).toBe("oklch");
+    await first.user.clear(value());
+    await first.user.type(value(), "1 9 0{Enter}");
+    expect(screen.getByRole("alert")).toBeTruthy();
+    expect(first.onChange).toHaveBeenCalledTimes(1);
+  });
 });

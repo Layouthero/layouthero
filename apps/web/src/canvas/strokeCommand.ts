@@ -1,13 +1,20 @@
 /** The stroke of all selected layers, as one undo step. */
-import type { Document, Node, Operation, Rgba, StrokeLayer } from "@layouthero/core";
-import { buildSurfaceCommand, cloneSurface, newStroke } from "./surfaceEdit.ts";
+import type { Document, Node, Operation, Rgba, StrokeLayer, StrokeSide } from "@layouthero/core";
+import { buildSurfaceCommand, cloneSurface, newStroke, shownSurface, withContentPaint } from "./surfaceEdit.ts";
+import { toggledSide } from "./StrokeSides.tsx";
 
-const WITH_STROKE: ReadonlySet<string> = new Set(["frame", "rect", "ellipse"]);
+const WITH_STROKE: ReadonlySet<string> = new Set(["frame", "rect", "ellipse", "text", "image"]);
+
+/** Has sides a stroke can be limited to (`paint.strokes.2`). */
+export function hasSides(node: Node): boolean {
+  if (node.kind !== "frame" && node.kind !== "rect" && node.kind !== "image") return false;
+  return !node.surface?.network && (node.surface?.curves?.length ?? 0) === 0;
+}
 
 /** The one stroke of a layer; null without a stroke, undefined when it has more of them or cannot have any. */
 export function strokeOf(node: Node): StrokeLayer | null | undefined {
   if (!WITH_STROKE.has(node.kind)) return undefined;
-  const strokes = node.surface?.strokes ?? [];
+  const strokes = shownSurface(node).strokes ?? [];
   return strokes.length > 1 ? undefined : (strokes[0] ?? null);
 }
 
@@ -17,6 +24,7 @@ export type StrokeChange =
   /** Only layers that have a stroke. */
   | { kind: "thickness"; thickness: number }
   | { kind: "thicknessBy"; delta: number }
+  | { kind: "side"; side: StrokeSide; on: boolean }
   | { kind: "add" }
   | { kind: "remove" };
 
@@ -27,8 +35,15 @@ function changed(stroke: StrokeLayer | null, change: StrokeChange): StrokeLayer 
     case "remove":
       return null;
     case "color": {
-      const base = stroke ?? newStroke([]);
+      // One color takes the place of a gradient or a picture.
+      const { paint: _paint, ...base } = stroke ?? newStroke([]);
       return { ...base, color: { ...change.color, a: base.color.a } };
+    }
+    case "side": {
+      if (!stroke) return stroke;
+      const { sides: _sides, ...rest } = stroke;
+      const sides = toggledSide(stroke.sides, change.side, change.on);
+      return sides ? { ...rest, sides } : rest;
     }
     case "thickness":
       return stroke && { ...stroke, thickness: change.thickness };
@@ -41,10 +56,11 @@ function changed(stroke: StrokeLayer | null, change: StrokeChange): StrokeLayer 
 export function strokeOperations(document: Document, nodes: readonly Node[], change: StrokeChange): Operation[] {
   return nodes.flatMap((node): Operation[] => {
     const before = strokeOf(node);
-    if (before === undefined) return [];
+    if (before === undefined || (change.kind === "side" && !hasSides(node))) return [];
     const after = changed(before, change);
     if (JSON.stringify(after) === JSON.stringify(before)) return [];
-    const built = buildSurfaceCommand(document, node.id.value, { ...cloneSurface(node.surface), strokes: after ? [after] : [] });
+    const next = withContentPaint(node, { ...cloneSurface(shownSurface(node)), strokes: after ? [after] : [] });
+    const built = buildSurfaceCommand(document, node.id.value, next);
     return built.ok ? built.batch.operations : [];
   });
 }

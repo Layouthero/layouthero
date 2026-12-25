@@ -8,9 +8,12 @@ import type {
   Node,
   Page,
   PreviewResult,
+  StrokeSide,
 } from "@layouthero/core";
 import { fillColourOf, fillOperations } from "./fillCommand.ts";
-import { strokeOf, strokeOperations, type StrokeChange } from "./strokeCommand.ts";
+import { hasSides, strokeOf, strokeOperations, type StrokeChange } from "./strokeCommand.ts";
+import { StrokeSides } from "./StrokeSides.tsx";
+import { ClipContentField } from "./ClipContentField.tsx";
 import { Cell, Tool } from "./SurfaceInspector.tsx";
 import { NumberField } from "../components/NumberField.tsx";
 import type { CanvasBatch, SceneBox } from "./types.ts";
@@ -24,7 +27,7 @@ import {
 } from "./nodeCommand.ts";
 import { describeSelectionBlock, selectionBlock, type SelectBlockReason } from "./selection.ts";
 import { TextParagraphFields } from "./TextParagraphFields.tsx";
-import { useI18n } from "../i18n/index.ts";
+import { useI18n, type MessageKey } from "../i18n/index.ts";
 import { ColourField } from "../components/ColourField.tsx";
 import { hexOf } from "../components/colour.ts";
 import { GeometryNumberField } from "./GeometryNumberField.tsx";
@@ -222,6 +225,12 @@ export const MultiSelectionInspector: React.FC<MultiSelectionInspectorProps> = (
   const [firstStroke] = drawn;
   const oneColour = firstStroke && drawn.every((stroke) => hexOf(stroke.color) === hexOf(firstStroke.color)) ? firstStroke.color : null;
   const oneWidth = firstStroke && drawn.every((stroke) => stroke.thickness === firstStroke.thickness) ? firstStroke.thickness : null;
+  const sided = nodes.filter((node) => hasSides(node) && strokeOf(node));
+  const sideState = (side: StrokeSide): boolean | "mixed" => {
+    const on = sided.filter((node) => strokeOf(node)!.sides?.includes(side) ?? true).length;
+    return on === sided.length ? true : on === 0 ? false : "mixed";
+  };
+  const frames = nodes.filter((node) => node.kind === "frame");
   const texts = nodes.filter((node) => node.kind === "text");
   const setStrokes = (change: StrokeChange, label: string) =>
     applyBuilt({ ok: true, batch: { expected_revision: document.manifest.revision, operations: strokeOperations(document, nodes, change) } }, label);
@@ -345,6 +354,9 @@ export const MultiSelectionInspector: React.FC<MultiSelectionInspectorProps> = (
             apply={(built) => applyBuilt(built, t("inspector.layerOpacity"))}
             onError={reportError}
           />
+          {frames.length > 0 ? (
+            <ClipContentField document={document} frames={frames} disabled={false} apply={(built) => applyBuilt(built, t("inspector.clipContent"))} />
+          ) : null}
         </InspectorSection>
       ) : null}
       {usable && own.length > 0 ? (
@@ -371,9 +383,14 @@ export const MultiSelectionInspector: React.FC<MultiSelectionInspectorProps> = (
         <InspectorSection
           id="strokes"
           title={t("surface.strokes.heading")}
-          open={drawn.length > 0}
-          add={{ label: t("multi.strokeAdd"), disabled: drawn.length === strokes.length, onAdd: () => setStrokes({ kind: "add" }, t("surface.strokes.heading")) }}
+          open
         >
+          {/* In the part, not as the plus of its heading: with several layers every control stands in a headed part. */}
+          {drawn.length < strokes.length ? (
+            <button type="button" className="lh-inspector-button" onClick={() => setStrokes({ kind: "add" }, t("surface.strokes.heading"))}>
+              {t("multi.strokeAdd")}
+            </button>
+          ) : null}
           {drawn.length > 0 ? (
             <div data-multi-stroke="true" className="lh-surface-item">
               <div className="lh-surface-row">
@@ -405,6 +422,16 @@ export const MultiSelectionInspector: React.FC<MultiSelectionInspectorProps> = (
                 </Cell>
                 {some(drawn.length) ? <span className="lh-inspector-note">{some(drawn.length)}</span> : null}
               </div>
+              {sided.length > 0 ? (
+                <StrokeSides
+                  label={t("multi.strokeSides")}
+                  short={t("multi.strokeSides")}
+                  sideLabel={(side) => t(`multi.strokeSide.${side}` as MessageKey)}
+                  state={sideState}
+                  disabled={(side) => sided.every((node) => strokeOf(node)!.sides?.length === 1 && strokeOf(node)!.sides![0] === side)}
+                  onToggle={(side, on) => setStrokes({ kind: "side", side, on }, t("multi.strokeSides"))}
+                />
+              ) : null}
             </div>
           ) : null}
         </InspectorSection>

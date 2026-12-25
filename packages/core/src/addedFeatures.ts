@@ -3,6 +3,7 @@
 // looked at for them, and doing it now would change the bytes of old documents.
 // Mirrors `added_features.rs`.
 import { componentUsesOpacity, nodeUsesOpacity } from "./opacity";
+import { documentUsesCanvasColor, nodeUsesClipOff, nodeUsesOnContent, nodeUsesStrokeFields } from "./paintFields";
 import {
   componentUsesTextLayout,
   componentUsesTextLists,
@@ -39,6 +40,10 @@ export const ADDED_FEATURES: readonly AddedFeature[] = [
   { name: "text.runs.1", node: (node) => nodeUsesTextRuns(node), component: (component) => componentUsesTextRuns(component) },
   { name: "text.paragraph.2", node: (node) => nodeUsesTextLayout(node), component: (component) => componentUsesTextLayout(component) },
   { name: "text.lists.1", node: (node) => nodeUsesTextLists(node), component: (component) => componentUsesTextLists(component) },
+  { name: "paint.strokes.2", node: (node) => nodeUsesStrokeFields(node) },
+  { name: "paint.clip.1", node: (node) => nodeUsesClipOff(node) },
+  { name: "paint.on-content.1", node: (node) => nodeUsesOnContent(node) },
+  { name: "page.canvas.1", document: (document) => documentUsesCanvasColor(document) },
 ];
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>

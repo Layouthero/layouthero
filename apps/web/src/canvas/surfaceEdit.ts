@@ -211,3 +211,27 @@ export function moveItem<T>(items: readonly T[], index: number, delta: number): 
   copy.splice(target, 0, moved!);
   return copy;
 }
+
+type Painted = Pick<Node, "kind" | "surface">;
+
+/** The surface as it is drawn: a text that is not painted shows none of the entries an old file may hold. */
+export function shownSurface(node: Painted): NodeSurface {
+  if (node.kind !== "text" || node.surface?.on_content === true) return node.surface ?? {};
+  const { fills: _fills, strokes: _strokes, shadows: _shadows, blur: _blur, blend: _blend, ...rest } = node.surface ?? {};
+  return rest;
+}
+
+/**
+ * Marks fills and strokes drawn on the content of a layer (`paint.on-content.1`). `next` is an edit of
+ * `shownSurface`. The fills of a picture lie over it when the first one is added here; fills that an
+ * old file has under it stay where they are.
+ */
+export function withContentPaint(node: Painted, next: NodeSurface): NodeSurface {
+  if (node.kind === "text") return { ...next, on_content: true };
+  if (node.kind !== "image") return next;
+  const has = (next.fills?.length ?? 0) > 0;
+  if (has && (node.surface?.fills?.length ?? 0) === 0) return { ...next, on_content: true };
+  if (has) return next;
+  const { on_content: _on, ...rest } = next;
+  return rest;
+}

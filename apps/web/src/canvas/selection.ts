@@ -1,3 +1,4 @@
+import { clipsContent } from "@layouthero/core";
 import type { Page } from "@layouthero/core";
 import { getLocaleSnapshot, translate, type Locale, type MessageKey } from "../i18n/index.ts";
 import { unionBounds } from "./camera.ts";
@@ -146,7 +147,7 @@ export function topmostSelectable(
     const parentBox = byScene.get(parentId);
     if (
       clipped.has(parentId) ||
-      (byId.get(parentId)?.kind === "frame" && parentBox && !boxShowsAt(byId.get(parentId), parentBox, x, y))
+      (clipsContent(byId.get(parentId)) && parentBox && !boxShowsAt(byId.get(parentId), parentBox, x, y))
     ) {
       clipped.add(id);
     }
@@ -261,13 +262,13 @@ export function marqueeSelectable(
       const parentClip = clipByNode.get(parentId) ?? null;
       const parentNode = byId.get(parentId);
       const parentBox = byScene.get(parentId) ?? parentNode?.geometry ?? null;
-      if (parentNode?.kind === "frame" && parentBox) {
+      if (clipsContent(parentNode) && parentBox) {
         const bounds = turnedBounds(parentBox);
         activeClip = parentClip ? intersectRects(parentClip, bounds) : bounds;
       } else {
         activeClip = parentClip;
       }
-      if (parentNode?.kind === "frame" && !activeClip) {
+      if (clipsContent(parentNode) && !activeClip) {
         clipByNode.set(id, { x: 0, y: 0, width: 0, height: 0 });
         continue;
       }

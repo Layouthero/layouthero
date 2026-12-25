@@ -436,6 +436,7 @@ fn limit_exceeded_is_uniform_across_inspect_apply_and_render() {
             grid_span: None,
             width_overrides: Vec::new(),
             opacity: None,
+            clip_content: None,
         });
         prev_id = Some(id);
     }
@@ -450,6 +451,7 @@ fn limit_exceeded_is_uniform_across_inspect_apply_and_render() {
             pages: vec![lh_core::Page {
                 id: lh_core::Id::new(),
                 name: "Page 1".to_string(),
+                canvas_color: None,
                 nodes,
                 prototype: None,
                 ordered_root_ids: vec![root_id_opt.unwrap()],

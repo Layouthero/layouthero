@@ -309,13 +309,25 @@ describe("UX10 browser: responsive card", () => {
       const afterSweep = await probe();
       expect(afterSweep.docRevision).toBe(before.docRevision);
       expect(sha(afterSweep.docWire)).toBe(sha(before.docWire));
-      // Keys 1–4 on the canvas switch width the same way.
+      // Keys 1–4 on the canvas switch width the same way while nothing is selected.
       await canvas.focus();
+      const nameField = page.getByLabel("Nazwa", { exact: true });
+      for (let step = 0; step < 4 && (await nameField.count()) > 0; step += 1) await page.keyboard.press("Escape");
+      expect(await nameField.count()).toBe(0);
       await page.keyboard.press("2");
       expect((await read(390)).probe.docRevision).toBe(before.docRevision);
       await page.keyboard.press("4");
       const afterKeys = (await read(1440)).probe;
       expect(sha(afterKeys.docWire)).toBe(sha(before.docWire));
+      // With a layer selected the same key sets its opacity, and the width stays.
+      await select(/^Karta,/);
+      await canvas.focus();
+      await page.keyboard.press("2");
+      const opacityOfCard = async () => JSON.parse((await probe()).docWire).manifest.pages[0].nodes.find((n: { name: string }) => n.name === "Karta").opacity;
+      await expect.poll(opacityOfCard).toBe(0.2);
+      expect((await probe()).previewWidth).toBe(1440);
+      await page.keyboard.press("ControlOrMeta+z");
+      await expect.poll(opacityOfCard).toBeUndefined();
       expect(base0[320]!.body.height).toBeGreaterThan(base0[1440]!.body.height); // body wraps at 320
 
       // 5. Long heading: wraps, pushes siblings down, still no collision.

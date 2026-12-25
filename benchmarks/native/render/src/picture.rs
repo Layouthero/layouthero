@@ -526,6 +526,9 @@ mod tests {
                 join: "miter".to_string(),
                 dash: Vec::new(),
                 color: ink(200, 180),
+                dash_fit: None,
+                paint: None,
+                sides: None,
             }]),
             ..NodeSurface::default()
         };

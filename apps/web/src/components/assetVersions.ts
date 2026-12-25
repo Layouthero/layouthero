@@ -2,7 +2,7 @@
 // it was made from stay stored under their own SHA-256. The link between them is kept in the asset
 // record's existing provenance field (`source`), so no document or storage format changes, and
 // switching a layer between versions is an ordinary command (one undo step).
-import type { Document, Node, NodeSurface, Operation } from "@layouthero/core";
+import { imagePaints, type Document, type FillPaint, type Node, type NodeSurface, type Operation } from "@layouthero/core";
 
 export const VERSION_SOURCE_PREFIX = "derived-from:sha256:";
 const MARKER = /^derived-from:sha256:([0-9a-f]{64})(?: \| ([\s\S]*))?$/;
@@ -55,11 +55,8 @@ const allNodes = (document: Document): Node[] => [
  */
 export function drawnAtNaturalSize(document: Document, shas: ReadonlySet<string>): boolean {
   return allNodes(document).some((node) =>
-    (node.surface?.fills ?? []).some(
-      (fill) =>
-        fill.paint.kind === "image" &&
-        shas.has(fill.paint.asset_ref) &&
-        (fill.paint.scale_mode === "crop" || fill.paint.scale_mode === "tile"),
+    imagePaints(node.surface).some(
+      (paint) => shas.has(paint.asset_ref) && (paint.scale_mode === "crop" || paint.scale_mode === "tile"),
     ),
   );
 }
@@ -77,7 +74,7 @@ export function switchVersion(document: Document, from: ReadonlySet<string>, to:
   const result: VersionSwitch = { operations: [], changed: 0, kept: 0 };
   const uses = (node: Node) =>
     (node.asset_ref != null && from.has(node.asset_ref)) ||
-    (node.surface?.fills ?? []).some((fill) => fill.paint.kind === "image" && from.has(fill.paint.asset_ref));
+    imagePaints(node.surface).some((paint) => from.has(paint.asset_ref));
   for (const page of document.manifest.pages) {
     const byId = new Map(page.nodes.map((node) => [node.id.value, node]));
     const locked = (node: Node): boolean => {
@@ -98,15 +95,13 @@ export function switchVersion(document: Document, from: ReadonlySet<string>, to:
       }
       const patch: { asset_ref?: string; surface?: NodeSurface } = {};
       if (node.asset_ref != null && from.has(node.asset_ref)) patch.asset_ref = to;
-      const fills = node.surface?.fills;
-      if (fills?.some((fill) => fill.paint.kind === "image" && from.has(fill.paint.asset_ref))) {
+      if (imagePaints(node.surface).some((paint) => from.has(paint.asset_ref))) {
+        const moved = <T extends FillPaint>(paint: T): T => (paint.kind === "image" && from.has(paint.asset_ref) ? { ...paint, asset_ref: to } : paint);
+        const { fills, strokes } = node.surface!;
         patch.surface = {
           ...node.surface,
-          fills: fills.map((fill) =>
-            fill.paint.kind === "image" && from.has(fill.paint.asset_ref)
-              ? { ...fill, paint: { ...fill.paint, asset_ref: to } }
-              : fill,
-          ),
+          ...(fills ? { fills: fills.map((fill) => ({ ...fill, paint: moved(fill.paint) })) } : {}),
+          ...(strokes ? { strokes: strokes.map((stroke) => (stroke.paint ? { ...stroke, paint: moved(stroke.paint) } : stroke)) } : {}),
         };
       }
       result.operations.push({ kind: "UpdateNode", id: node.id, patch } as Operation);

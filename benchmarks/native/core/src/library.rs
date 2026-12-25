@@ -1015,6 +1015,7 @@ mod tests {
             grid_span: None,
             width_overrides: Vec::new(),
             opacity: None,
+            clip_content: None,
         }
     }
 
@@ -1130,6 +1131,7 @@ mod tests {
                     name: "Page".to_string(),
                     nodes: Vec::new(),
                     prototype: None,
+                    canvas_color: None,
                     ordered_root_ids: Vec::new(),
                 }],
                 active_branch: None,

@@ -31,6 +31,26 @@ describe("images a picture cannot contain", () => {
     expect(found[0]).toEqual({ page: "Page", frame: "Screen", layer: "Logo", reason: "why" });
   });
 
+  it("names the picture of a stroke, and the fills of a text only when they paint its letters", () => {
+    const paint = { kind: "image", asset_ref: "bad", status: "ok" };
+    const stroke = (visible: boolean) => ({ surface: { strokes: [{ id: "s", visible, color: { r: 0, g: 0, b: 0, a: 255 }, thickness: 2, align: "inner", cap: "butt", join: "miter", dash: [], paint }] } });
+    const painted = (on: boolean) => ({ text: { characters: "A", font_id: "inter", font_size: 12, font_weight: 400, line_height: 16, letter_spacing: 0, align: "left" }, surface: { ...fill("bad").surface, ...(on ? { on_content: true } : {}) } });
+    const document = fromJson(JSON.stringify({
+      manifest: {
+        format_version: 1, document_id: "d", project_id: "p", title: "T", created_at: "0", updated_at: "0", artwork_theme: "light", active_branch: null, revision: 1,
+        pages: [{ id: "page", name: "Page", ordered_root_ids: ["Screen"], nodes: [
+          node("Screen", "frame", { children: ["Edge", "Gone", "Letters", "Quiet"] }),
+          node("Edge", "rect", { parent_id: "Screen", ...stroke(true) }),
+          node("Gone", "rect", { parent_id: "Screen", ...stroke(false) }),
+          node("Letters", "text", { parent_id: "Screen", ...painted(true) }),
+          node("Quiet", "text", { parent_id: "Screen", ...painted(false) }),
+        ] }],
+      },
+      tokens: [], components: [],
+    }));
+    expect(imagesNotDrawn(document, () => "why").map((image) => image.layer)).toEqual(["Edge", "Letters"]);
+  });
+
   it("tells the type of an image from its bytes", () => {
     const text = (value: string) => new TextEncoder().encode(value);
     expect(imageType(text('\ufeff<?xml version="1.0"?>\n<!-- a --><svg xmlns="x"/>'))).toBe("image/svg+xml");

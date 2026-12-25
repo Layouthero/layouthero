@@ -78,6 +78,20 @@ describe("asset versions", () => {
     expect(drawnAtNaturalSize(documentWith([layer("r", { surface: fill(C, "crop") })]), new Set([A]))).toBe(false);
   });
 
+  it("treats the picture of a stroke like the picture of a fill", () => {
+    const stroke = (assetRef: string, scale?: "crop" | "fit") => ({
+      strokes: [{ id: "s", visible: true, color: { r: 0, g: 0, b: 0, a: 255 }, thickness: 4, align: "inner" as const, cap: "butt" as const, join: "miter" as const, dash: [], paint: { kind: "image" as const, asset_ref: assetRef, status: "ok" as const, ...(scale ? { scale_mode: scale } : {}) } }],
+    });
+    const document = documentWith([layer("edged", { kind: "rect", surface: stroke(A) })]);
+    const change = switchVersion(document, new Set([A]), B);
+    expect(change).toMatchObject({ changed: 1, kept: 0 });
+    const store = new DocumentStore({ document, defaultActor: createOwnerActor("o") });
+    expect(store.applyBatch({ expected_revision: 1, operations: change.operations, actor: createOwnerActor("o") })).toMatchObject({ ok: true });
+    expect(store.getDocument().manifest.pages[0]!.nodes[0]!.surface?.strokes?.[0]?.paint).toMatchObject({ asset_ref: B });
+    expect(drawnAtNaturalSize(documentWith([layer("r", { surface: stroke(A, "crop") })]), new Set([A]))).toBe(true);
+    expect(drawnAtNaturalSize(documentWith([layer("r", { surface: stroke(A, "fit") })]), new Set([A]))).toBe(false);
+  });
+
   it("reads the rotation stored in a JPEG's metadata", () => {
     const exif = (orientation: number) =>
       new Uint8Array([

@@ -16,6 +16,7 @@ pub mod dtcg;
 pub mod grid_span;
 pub mod library;
 pub mod opacity;
+pub mod paint_fields;
 pub mod placement;
 pub mod project_fonts;
 pub mod prototype;
@@ -52,6 +53,9 @@ pub use dtcg::{
 pub use opacity::{
     PAINT_OPACITY_FEATURE, combined_opacity, is_opacity, parse_opacity, unusable_opacity,
     unusable_opacity_in_properties,
+};
+pub use paint_fields::{
+    PAGE_CANVAS_FEATURE, PAINT_CLIP_FEATURE, PAINT_ON_CONTENT_FEATURE, PAINT_STROKES_FEATURE,
 };
 pub use project_fonts::{
     FontSource, LICENSE_NOT_STATED, MAX_PROJECT_FONTS, PROJECT_FACE_PREFIX, PROJECT_FONTS_FEATURE,
@@ -307,6 +311,9 @@ pub struct Node {
     /// A value that is not such a number is kept as written and has no effect.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub opacity: Option<serde_json::Value>,
+    /// `false`: a frame does not cut what is inside it (`paint.clip.1`). Omitted: it does.
+    #[serde(default, skip_serializing_if = "paint_fields::clips_by_default")]
+    pub clip_content: Option<bool>,
 }
 
 /// Unpublished text body carried on [`Node::text`] and on the wire.
@@ -624,6 +631,13 @@ pub struct Page {
     /// Optional start frame and hotspot links. Omitted by documents without prototype data.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prototype: Option<prototype::PagePrototype>,
+    /// Opaque color behind the frames in the editor (`page.canvas.1`). In no export.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "surface::present"
+    )]
+    pub canvas_color: Option<surface::Rgba>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -840,6 +854,7 @@ pub fn validate_sized(document: &Document) -> Result<usize> {
     for page in &manifest.pages {
         validate_node_graph(&page.nodes, &page.ordered_root_ids, &component_ids)?;
         prototype::validate_page_prototype(page, &mut seen_ids)?;
+        paint_fields::validate_canvas_color(page.canvas_color)?;
     }
 
     for component in &document.components {
@@ -1026,6 +1041,7 @@ fn validate_node_fields(
     if let Some(surface) = &node.surface {
         surface::validate_surface(surface, nodes_by_id, node)?;
     }
+    paint_fields::validate_paint_fields(node)?;
     placement::validate_placement(node)?;
     grid_span::validate_grid_span(node)?;
     width_overrides::validate_width_override_shape(node)?;
@@ -1520,6 +1536,10 @@ pub const SUPPORTED_FORMAT_FEATURES: &[&str] = &[
     "text.runs.1",
     "text.paragraph.2",
     "text.lists.1",
+    "paint.strokes.2",
+    "paint.clip.1",
+    "paint.on-content.1",
+    "page.canvas.1",
 ];
 
 /// Refuse a document that declares a feature this build does not have, instead of dropping what
@@ -2323,6 +2343,7 @@ mod tests {
             grid_span: None,
             width_overrides: Vec::new(),
             opacity: None,
+            clip_content: None,
         }
     }
 
@@ -2341,6 +2362,7 @@ mod tests {
                     name: "Page 1".to_string(),
                     nodes: vec![rect_node(root.clone())],
                     prototype: None,
+                    canvas_color: None,
                     ordered_root_ids: vec![root],
                 }],
                 active_branch: None,
@@ -2555,6 +2577,7 @@ mod tests {
             name: "Page 2".to_string(),
             nodes: vec![],
             prototype: None,
+            canvas_color: None,
             ordered_root_ids: vec![],
         });
         assert!(matches!(

@@ -3,7 +3,7 @@
 //! snapshots were never looked at for them, and doing it now would change the bytes of old documents.
 //! Mirrors `addedFeatures.ts`.
 
-use crate::{Component, Document, Node, project_fonts};
+use crate::{Component, Document, Node, paint_fields, project_fonts};
 
 pub(crate) struct AddedFeature {
     pub(crate) name: &'static str,
@@ -52,6 +52,30 @@ pub(crate) const ADDED_FEATURES: &[AddedFeature] = &[
         node: crate::text_lists::node_uses_text_lists,
         component: crate::text_lists::component_uses_text_lists,
         document: |_| false,
+    },
+    AddedFeature {
+        name: crate::PAINT_STROKES_FEATURE,
+        node: paint_fields::node_uses_stroke_fields,
+        component: paint_fields::no_component_field,
+        document: |_| false,
+    },
+    AddedFeature {
+        name: crate::PAINT_CLIP_FEATURE,
+        node: paint_fields::node_uses_clip_off,
+        component: paint_fields::no_component_field,
+        document: |_| false,
+    },
+    AddedFeature {
+        name: crate::PAINT_ON_CONTENT_FEATURE,
+        node: paint_fields::node_uses_on_content,
+        component: paint_fields::no_component_field,
+        document: |_| false,
+    },
+    AddedFeature {
+        name: crate::PAGE_CANVAS_FEATURE,
+        node: |_| false,
+        component: paint_fields::no_component_field,
+        document: paint_fields::document_uses_canvas_color,
     },
 ];
 

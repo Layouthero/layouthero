@@ -629,7 +629,7 @@ describe("ED26/ED27 blur and blend UI", () => {
 });
 
 describe("surface section visibility", () => {
-  it("is hidden for text layers and disabled for locked layers", () => {
+  it("offers a text only fills and strokes, and is disabled for locked layers", () => {
     const store = new DocumentStore({
       document: makeSurfaceDocument([
         makeSurfaceNode("t1", { kind: "text", text: { characters: "Hi", font_size: 14, font_id: "x" } } as Partial<Node>),
@@ -637,7 +637,10 @@ describe("surface section visibility", () => {
       ]),
     });
     const { unmount } = render(<Harness store={store} selection={["t1"]} />);
-    expect(screen.queryByRole("region", { name: "Wygląd" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Dodaj obrys" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Dodaj cień wewnętrzny" })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Promień: lewy górny")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Rodzaj rozmycia")).not.toBeInTheDocument();
     unmount();
     render(<Harness store={store} selection={["r1"]} />);
     expect(screen.getByRole("button", { name: "Dodaj wypełnienie" })).toBeDisabled();

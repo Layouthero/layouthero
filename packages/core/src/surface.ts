@@ -4,6 +4,7 @@
 
 import type { Batch } from "./commands";
 import type { Document, Id, Node } from "./index";
+import { normalizedPaintFields } from "./paintFields";
 import { moveVisualCaret, type BidiResolver } from "./bidiCaret";
 
 export interface Rgba {
@@ -103,6 +104,13 @@ export type StrokeAlign = "inner" | "center" | "outer";
 export type StrokeCap = "butt" | "round" | "square";
 export type StrokeJoin = "miter" | "round" | "bevel";
 
+export type StrokeSide = "top" | "right" | "bottom" | "left";
+/** The order chosen sides are written in. */
+export const STROKE_SIDES: readonly StrokeSide[] = ["top", "right", "bottom", "left"];
+
+/** A paint of a stroke beside its color. */
+export type StrokePaint = FillGradient | FillImage;
+
 export interface StrokeLayer {
   id: string;
   visible: boolean;
@@ -112,6 +120,12 @@ export interface StrokeLayer {
   join: StrokeJoin;
   dash: number[];
   color: Rgba;
+  /** Chosen sides of a box, in the order of `STROKE_SIDES`; absent: all four (`paint.strokes.2`). */
+  sides?: StrokeSide[];
+  /** Dashes placed so that a whole one stands on every corner (`paint.strokes.2`). */
+  dash_fit?: "corners";
+  /** Painted in place of `color`, over the outer edge of the stroke (`paint.strokes.2`). */
+  paint?: StrokePaint;
 }
 
 export interface ShadowEffect {
@@ -213,6 +227,8 @@ export interface NodeSurface {
   text_composition?: TextComposition | null;
   /** Open path: inner/outer stroke alignment is rejected. */
   path_open?: boolean | null;
+  /** Fills and strokes are drawn on the letters of a text, fills over an image (`paint.on-content.1`). */
+  on_content?: true | null;
 }
 
 export const KNOWN_BLEND_MODES = ["normal", "multiply", "screen"] as const;
@@ -266,7 +282,7 @@ function finite(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value);
 }
 
-function rgbaError(color: unknown, path: string): string | null {
+export function rgbaError(color: unknown, path: string): string | null {
   if (!color || typeof color !== "object") return `${path} must be an RGBA object`;
   const c = color as Record<string, unknown>;
   for (const channel of ["r", "g", "b", "a"] as const) {
@@ -348,8 +364,11 @@ export function validateSurfaceRaw(raw: unknown, context: string): string | null
       }
       const colorErr = rgbaError(stroke.color, `${context}.surface.strokes[${i}].color`);
       if (colorErr) return colorErr;
+      const fieldErr = strokeFieldsError(stroke, `${context}.surface.strokes[${i}]`);
+      if (fieldErr) return fieldErr;
     }
   }
+  if (surface.on_content != null && surface.on_content !== true) return `${context}.surface.on_content must be true`;
   if (surface.shadows != null) {
     if (!Array.isArray(surface.shadows)) return `${context}.surface.shadows must be an array`;
     for (let i = 0; i < surface.shadows.length; i += 1) {
@@ -439,46 +458,68 @@ function fillsError(fills: unknown[], path: string): string | null {
     if (typeof fill.visible !== "boolean") return `${path}[${i}].visible must be a boolean`;
     if (!finite(fill.opacity) || fill.opacity < 0 || fill.opacity > 1) return `${path}[${i}].opacity must be 0..1`;
     if (typeof fill.blend !== "string" || fill.blend.length === 0) return `${path}[${i}].blend must be a string`;
-    const paint = fill.paint as Record<string, unknown> | undefined;
-    if (!paint || typeof paint !== "object") return `${path}[${i}].paint is required`;
-    if (paint.kind === "solid") {
-      const colorErr = rgbaError(paint.color, `${path}[${i}].paint.color`);
-      if (colorErr) return colorErr;
-    } else if (paint.kind === "image") {
-      if (typeof paint.asset_ref !== "string" || paint.asset_ref.length === 0) {
-        return `${path}[${i}].paint.asset_ref is required`;
-      }
-      if (paint.status !== "ok" && paint.status !== "broken") return `${path}[${i}].paint.status is invalid`;
-      if (paint.status === "broken" && (typeof paint.repair_ref !== "string" || paint.repair_ref.length === 0)) {
-        return `${path}[${i}].paint.repair_ref is required when the image is broken`;
-      }
-      if (paint.scale_mode !== undefined && !(IMAGE_SCALE_MODES as readonly unknown[]).includes(paint.scale_mode)) {
-        return `${path}[${i}].paint.scale_mode must be fill, fit, crop or tile`;
-      }
-      if (paint.tile_scale !== undefined) {
-        if (paint.scale_mode !== "tile") return `${path}[${i}].paint.tile_scale needs scale_mode tile`;
-        if (!finite(paint.tile_scale) || paint.tile_scale < MIN_TILE_SCALE || paint.tile_scale > MAX_TILE_SCALE) {
-          return `${path}[${i}].paint.tile_scale must be between ${MIN_TILE_SCALE} and ${MAX_TILE_SCALE}`;
-        }
-      }
-    } else if (paint.kind === "gradient") {
-      const gradient = paint.gradient as Record<string, unknown> | undefined;
-      if (!gradient) return `${path}[${i}].paint.gradient is required`;
-      const stopErr = stopsError(gradient.stops, `${path}[${i}].paint.gradient.stops`);
-      if (stopErr) return stopErr;
-      if (gradient.kind === "linear" || gradient.kind === "radial" || gradient.kind === "angular") {
-        for (const key of Object.keys(gradient)) {
-          if (key === "kind" || key === "stops") continue;
-          if (!finite(gradient[key])) return `${path}[${i}].paint.gradient.${key} must be finite`;
-        }
-      } else {
-        return `${path}[${i}].paint.gradient.kind is invalid`;
-      }
-    } else {
-      return `${path}[${i}].paint.kind is invalid`;
-    }
+    const paintErr = paintError(fill.paint, `${path}[${i}].paint`);
+    if (paintErr) return paintErr;
   }
   return null;
+}
+
+function paintError(value: unknown, path: string): string | null {
+  const paint = value as Record<string, unknown> | undefined;
+  if (!paint || typeof paint !== "object") return `${path} is required`;
+  if (paint.kind === "solid") return rgbaError(paint.color, `${path}.color`);
+  if (paint.kind === "image") {
+    if (typeof paint.asset_ref !== "string" || paint.asset_ref.length === 0) return `${path}.asset_ref is required`;
+    if (paint.status !== "ok" && paint.status !== "broken") return `${path}.status is invalid`;
+    if (paint.status === "broken" && (typeof paint.repair_ref !== "string" || paint.repair_ref.length === 0)) {
+      return `${path}.repair_ref is required when the image is broken`;
+    }
+    if (paint.scale_mode !== undefined && !(IMAGE_SCALE_MODES as readonly unknown[]).includes(paint.scale_mode)) {
+      return `${path}.scale_mode must be fill, fit, crop or tile`;
+    }
+    if (paint.tile_scale !== undefined) {
+      if (paint.scale_mode !== "tile") return `${path}.tile_scale needs scale_mode tile`;
+      if (!finite(paint.tile_scale) || paint.tile_scale < MIN_TILE_SCALE || paint.tile_scale > MAX_TILE_SCALE) {
+        return `${path}.tile_scale must be between ${MIN_TILE_SCALE} and ${MAX_TILE_SCALE}`;
+      }
+    }
+    return null;
+  }
+  if (paint.kind !== "gradient") return `${path}.kind is invalid`;
+  const gradient = paint.gradient as Record<string, unknown> | undefined;
+  if (!gradient) return `${path}.gradient is required`;
+  const stopErr = stopsError(gradient.stops, `${path}.gradient.stops`);
+  if (stopErr) return stopErr;
+  if (gradient.kind !== "linear" && gradient.kind !== "radial" && gradient.kind !== "angular") return `${path}.gradient.kind is invalid`;
+  for (const key of Object.keys(gradient)) {
+    if (key === "kind" || key === "stops") continue;
+    if (!finite(gradient[key])) return `${path}.gradient.${key} must be finite`;
+  }
+  return null;
+}
+
+function strokeFieldsError(stroke: Record<string, unknown>, path: string): string | null {
+  const { sides, dash_fit: fit, paint } = stroke;
+  if (sides !== undefined) {
+    // Each side once, in the order of STROKE_SIDES.
+    const places = Array.isArray(sides) ? sides.map((side) => (STROKE_SIDES as readonly unknown[]).indexOf(side)) : [];
+    if (places.length === 0 || places.some((place, i) => place < 0 || (i > 0 && place <= places[i - 1]!))) {
+      return `${path}.sides must name some of top, right, bottom and left, each once and in that order`;
+    }
+  }
+  if (fit !== undefined && (fit !== "corners" || !(stroke.dash as number[]).some((n) => n > 0))) {
+    return `${path}.dash_fit must be "corners", on a stroke with dashes`;
+  }
+  if (paint !== undefined) {
+    if ((paint as { kind?: unknown } | null)?.kind === "solid") return `${path}.paint is a gradient or an image; one color is \`color\``;
+    return paintError(paint, `${path}.paint`);
+  }
+  return null;
+}
+
+/** Whether a blur of the surface changes any pixel. */
+export function blurDraws(blur: unknown): boolean {
+  return (blur as { radius?: unknown } | null)?.radius !== 0;
 }
 
 export function surfaceGraphError(nodes: readonly Node[]): string | null {
@@ -540,6 +581,12 @@ function isAncestor(byId: Map<string, Node>, startId: string, ancestorId: string
     current = byId.get(current)?.parent_id?.value ?? null;
   }
   return false;
+}
+
+/** A corner radius moved outwards by `spread`, as the editor grows a stroke (and CSS a box shadow): a sharp corner stays sharp. */
+export function grownRadius(radius: number, spread: number): number {
+  if (radius <= 0) return 0;
+  return radius >= spread ? radius + spread : radius + spread * (1 + (radius / spread - 1) ** 3);
 }
 
 export function resolveCornerRadii(
@@ -1294,5 +1341,7 @@ export function normalizedSurface(surface: NodeSurface | null | undefined): Node
   if (surface.image_adjust) out.image_adjust = surface.image_adjust;
   if (surface.text_composition) out.text_composition = surface.text_composition;
   if (surface.path_open) out.path_open = true;
-  return Object.keys(out).length > 0 ? out : undefined;
+  if (surface.on_content) out.on_content = true;
+  const written = normalizedPaintFields(out);
+  return Object.keys(written).length > 0 ? written : undefined;
 }

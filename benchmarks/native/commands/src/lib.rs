@@ -246,6 +246,13 @@ pub enum Operation {
         id: Id,
         name: String,
     },
+    /// The color behind the frames of a page in the editor (`page.canvas.1`); `null` takes it away.
+    SetPageCanvas {
+        id: Id,
+        /// Written always: a command without it says nothing.
+        #[serde(deserialize_with = "Deserialize::deserialize")]
+        color: Option<lh_core::surface::Rgba>,
+    },
     CreateNode {
         node: Node,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -545,6 +552,13 @@ pub struct NodePatch {
         deserialize_with = "deserialize_double_option"
     )]
     pub opacity: Option<Option<serde_json::Value>>,
+    /// `false`: the frame does not clip (`paint.clip.1`); `null` or `true` removes the field.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_double_option"
+    )]
+    pub clip_content: Option<Option<bool>>,
 }
 
 impl NodePatch {
@@ -567,6 +581,7 @@ impl NodePatch {
             && self.variant.is_none()
             && self.surface.is_none()
             && self.opacity.is_none()
+            && self.clip_content.is_none()
     }
 }
 
@@ -1146,6 +1161,7 @@ impl DocumentStore {
                     name: trimmed,
                     nodes: Vec::new(),
                     prototype: None,
+                    canvas_color: None,
                     ordered_root_ids: Vec::new(),
                 });
                 changed_ids.push(id.clone());
@@ -1160,6 +1176,19 @@ impl DocumentStore {
                     .find(|page| &page.id == id)
                     .ok_or_else(|| CommandError::NodeNotFound(id.clone()))?;
                 page.name = trimmed;
+                changed_ids.push(id.clone());
+                Ok(())
+            }
+            Operation::SetPageCanvas { id, color } => {
+                lh_core::paint_fields::validate_canvas_color(*color)
+                    .map_err(CommandError::Validation)?;
+                let page = doc
+                    .manifest
+                    .pages
+                    .iter_mut()
+                    .find(|page| &page.id == id)
+                    .ok_or_else(|| CommandError::NodeNotFound(id.clone()))?;
+                page.canvas_color = *color;
                 changed_ids.push(id.clone());
                 Ok(())
             }
@@ -1853,6 +1882,7 @@ impl DocumentStore {
                     grid_span: None,
                     width_overrides: Vec::new(),
                     opacity: None,
+                    clip_content: None,
                 };
                 if let Some(pid) = parent_id {
                     let container = find_node_container(doc, pid)
@@ -2204,6 +2234,13 @@ fn apply_node_patch_fields(node: &mut Node, patch: &NodePatch) {
     }
     if let Some(surface) = &patch.surface {
         node.surface = surface.clone();
+        if let Some(surface) = &mut node.surface {
+            surface.normalize_paint_fields();
+        }
+    }
+    if let Some(clip) = patch.clip_content {
+        // Clipping is what a frame without the field does.
+        node.clip_content = clip.filter(|clip| !clip);
     }
     if let Some(opacity) = &patch.opacity {
         // 1 is what a layer without the field has.
@@ -2420,6 +2457,7 @@ fn collect_target_ids(operations: &[Operation]) -> Vec<Id> {
             Operation::SetArtworkTheme { .. } => Id::parse("artwork-theme").ok(),
             Operation::CreatePage { id, .. }
             | Operation::RenamePage { id, .. }
+            | Operation::SetPageCanvas { id, .. }
             | Operation::UpdateNode { id, .. }
             | Operation::FormatText { id, .. }
             | Operation::SetTextRuns { id, .. }
@@ -2529,7 +2567,10 @@ fn compute_preview_diff(prev: &lh_core::Document, next: &lh_core::Document) -> P
     for (id, next_page) in &next_pages {
         match prev_pages.get(id) {
             None => added_ids.push((*id).clone()),
-            Some(prev_page) if prev_page.name != next_page.name => {
+            Some(prev_page)
+                if prev_page.name != next_page.name
+                    || prev_page.canvas_color != next_page.canvas_color =>
+            {
                 modified_ids.push((*id).clone());
             }
             Some(_) => {}
@@ -2824,6 +2865,7 @@ mod tests {
             grid_span: None,
             width_overrides: Vec::new(),
             opacity: None,
+            clip_content: None,
         }
     }
 
@@ -2844,6 +2886,7 @@ mod tests {
                     name: "Page 1".to_string(),
                     nodes: vec![root_node],
                     prototype: None,
+                    canvas_color: None,
                     ordered_root_ids: vec![root],
                 }],
                 active_branch: None,
@@ -3841,6 +3884,7 @@ mod tests {
                         variant: None,
                         surface: None,
                         opacity: None,
+                        clip_content: None,
                     },
                 }],
             })
@@ -3884,6 +3928,7 @@ mod tests {
                         variant: None,
                         surface: None,
                         opacity: None,
+                        clip_content: None,
                     },
                 }],
             })
@@ -4096,6 +4141,7 @@ mod tests {
                                     variant: None,
                                     surface: None,
                                     opacity: None,
+                                    clip_content: None,
                                 },
                             });
                         }
@@ -4276,6 +4322,7 @@ mod tests {
                                 variant: None,
                                 surface: None,
                                 opacity: None,
+                                clip_content: None,
                             },
                         },
                         Operation::CreateNode {
@@ -4307,6 +4354,7 @@ mod tests {
                                 variant: None,
                                 surface: None,
                                 opacity: None,
+                                clip_content: None,
                             },
                         },
                     ],
@@ -4485,6 +4533,7 @@ mod tests {
                 variant: None,
                 surface: None,
                 opacity: None,
+                clip_content: None,
             },
         }];
         let owner_batch = Batch {
@@ -6117,5 +6166,111 @@ mod project_font_tests {
         assert!(store.current.fonts.is_empty());
         store.undo().unwrap();
         assert_eq!(store.current.fonts.len(), 1);
+    }
+}
+
+#[cfg(test)]
+mod paint_field_tests {
+    use super::*;
+    use serde_json::{Value, json};
+
+    fn store() -> DocumentStore {
+        let document =
+            lh_core::from_json(include_str!("../../core/fixtures/minimal.json")).unwrap();
+        DocumentStore::new(document).unwrap()
+    }
+
+    fn run(store: &mut DocumentStore, patches: &[Value]) -> Result<(), String> {
+        let operations = patches
+            .iter()
+            .map(|patch| json!({"UpdateNode": {"id": "root", "patch": patch}}))
+            .map(|op| serde_json::from_value(op).map_err(|error| error.to_string()))
+            .collect::<Result<Vec<Operation>, _>>()?;
+        let batch = Batch {
+            expected_revision: store.revision(),
+            idempotency_key: None,
+            operations,
+        };
+        store
+            .apply_batch(&batch)
+            .map(|_| ())
+            .map_err(|error| error.to_string())
+    }
+
+    fn root(store: &DocumentStore) -> Value {
+        serde_json::to_value(&store.current.manifest.pages[0].nodes[0]).unwrap()
+    }
+
+    #[test]
+    fn a_page_takes_a_canvas_color_and_loses_it_again() {
+        let mut store = store();
+        let page = store.current.manifest.pages[0].id.to_string();
+        let set = |color: Value| {
+            serde_json::from_value::<Operation>(
+                json!({"SetPageCanvas": {"id": page, "color": color}}),
+            )
+        };
+        let apply = |store: &mut DocumentStore, operation| {
+            let batch = Batch {
+                expected_revision: store.revision(),
+                idempotency_key: None,
+                operations: vec![operation],
+            };
+            store.apply_batch(&batch).map(|_| ())
+        };
+        let color = |store: &DocumentStore| {
+            serde_json::to_value(&store.current.manifest.pages[0]).unwrap()["canvas_color"].clone()
+        };
+        let grey = json!({"r": 30, "g": 31, "b": 36, "a": 255});
+        apply(&mut store, set(grey.clone()).unwrap()).unwrap();
+        assert_eq!(color(&store), grey);
+        let see_through = json!({"r": 30, "g": 31, "b": 36, "a": 0});
+        assert!(apply(&mut store, set(see_through).unwrap()).is_err());
+        assert_eq!(color(&store), grey);
+        apply(&mut store, set(Value::Null).unwrap()).unwrap();
+        assert_eq!(color(&store), Value::Null);
+        store.undo().unwrap();
+        assert_eq!(color(&store), grey);
+        // A command that does not say which color is no command.
+        assert!(
+            serde_json::from_value::<Operation>(json!({"SetPageCanvas": {"id": page}})).is_err()
+        );
+    }
+
+    #[test]
+    fn a_frame_stops_clipping_and_clips_again() {
+        let mut store = store();
+        run(&mut store, &[json!({"clip_content": false})]).unwrap();
+        assert_eq!(root(&store)["clip_content"], json!(false));
+        for back in [json!(true), Value::Null] {
+            run(&mut store, &[json!({ "clip_content": back })]).unwrap();
+            assert!(root(&store).get("clip_content").is_none());
+            store.undo().unwrap();
+            assert_eq!(root(&store)["clip_content"], json!(false));
+        }
+    }
+
+    #[test]
+    fn four_sides_are_written_as_none_and_a_refused_batch_changes_nothing() {
+        let mut store = store();
+        let stroke = |sides: Value| {
+            json!({"surface": {"strokes": [{"id": "s1", "visible": true, "thickness": 2.0,
+                "align": "inner", "cap": "butt", "join": "miter", "dash": [],
+                "color": {"r": 0, "g": 0, "b": 0, "a": 255}, "sides": sides}]}})
+        };
+        run(
+            &mut store,
+            &[stroke(json!(["top", "right", "bottom", "left"]))],
+        )
+        .unwrap();
+        assert!(root(&store)["surface"]["strokes"][0].get("sides").is_none());
+        let before = store.current.clone();
+        let error = run(
+            &mut store,
+            &[json!({"name": "kept out"}), stroke(json!(["left", "top"]))],
+        )
+        .unwrap_err();
+        assert!(error.contains("sides"), "{error}");
+        assert_eq!(store.current, before);
     }
 }

@@ -32,6 +32,20 @@ A field added after version 1 is optional, `format_version` stays `1`, and a doc
 - Each supported name has a project file in `packages/core/src/__fixtures__/v4-baseline/`, or in a later set beside it. The tests fail when a supported name has none, when the two lists differ, or when the two sides derive different names for a file. Add a file; do not write an old one again. A file of the set outside `packages` and `examples` also has to stand in `open-source/split.json`, or the public repository lacks it.
 - Not held by the engine yet: page `sections` and `export_areas`, frame `layout_grids` and `baseline_grid`. `lh-cli apply` drops them.
 
+## Strokes, clipping and paint on content (`paint.strokes.2`, `paint.clip.1`, `paint.on-content.1`)
+Optional fields. Without them a layer keeps its bytes, its drawing and its exported markup.
+
+- `surface.strokes[].sides`: some of `top`, `right`, `bottom`, `left`, each once and in that order. All four is written as no key; an empty list is refused. Frames, rectangles and images only.
+- `surface.strokes[].dash_fit: "corners"`: a whole dash on every corner. Only on a stroke with dashes, on the same kinds.
+- `surface.strokes[].paint`: a `gradient` or `image` paint, as in a fill, on every outline. `color` stays and is what the stroke has without the paint.
+- `surface.on_content: true`: fills and strokes are drawn on the letters of a `text`, fills over the picture of an `image`. Its own key, because a file may already hold a surface on such a layer that nothing draws. A text with it takes no dashed stroke, visible shadow, blur or blend mode.
+- `clip_content: false` on a `frame`: what is inside is not cut at its edge. `true` and `null` in a patch remove the key.
+
+A key with `null` is refused for `sides`, `dash_fit` and `paint`. A value out of range refuses the whole batch. `NodePatch` of `UpdateNode` takes `clip_content`; the other fields travel in `surface` of the existing commands. Cases both cores must answer the same way: `packages/core/src/__fixtures__/paint-field-cases.json`. What an export cannot draw the same way is reported.
+
+## Canvas color of a page (`page.canvas.1`)
+Optional `Page.canvas_color` = `{ r, g, b, a }` with `a` 255, the color the editor paints behind the frames. No export, Play, PNG or PDF shows it. `SetPageCanvas {id, color}` sets it, `color: null` removes it, one undo step. A color that is not opaque, or a key with `null` in a file, is refused.
+
 ## Project fonts (`fonts.project.1`)
 Optional `Document.fonts` = `[{ sha256, family, name, weight, weight_range?, license, source }]`, omitted when empty. The file is the asset `assets/<sha256>` of the project. `license` is what the user states, `not stated` when empty. `source` is `{ "kind": "file" }` or `{ "kind": "google_fonts", "commit", "path" }`. A layer names a face in `text.font_id` as `font:<sha256>@<weight>`; a text style names a family and a weight and takes the nearest weight of the family. A family may not take the name of a bundled one. A document that lists a font, or names a `font:` face on a layer, in a component or in a library release snapshot, lists the required feature `fonts.project.1`. `format_version` stays `1`.
 

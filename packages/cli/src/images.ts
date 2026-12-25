@@ -1,6 +1,6 @@
 // Which layers of a design show an image that a picture cannot contain, and why. A picture with a
 // placeholder in it is still written; the report names the layer, so the gap is never silent.
-import type { Document } from "@layouthero/core";
+import { imagePaints, type Document } from "@layouthero/core";
 import { expandInstances } from "@layouthero/export";
 import { safeText } from "./changePreview";
 
@@ -38,7 +38,12 @@ export function imagesNotDrawn(document: Document, problem: (ref: string) => str
       const layer = holder && instance.value !== id ? `${holder.name} / ${node.name}` : node.name;
       const refs = new Set<string>();
       if (node.kind === "image" && node.asset_ref) refs.add(node.asset_ref);
-      if (node.kind !== "text") for (const fill of node.surface?.fills ?? []) if (fill.visible && fill.opacity > 0 && fill.paint.kind === "image") refs.add(fill.paint.asset_ref);
+      // A text draws its fills and outlines only when they are meant for its letters.
+      if (node.kind !== "text" || node.surface?.on_content === true) {
+        const fills = (node.surface?.fills ?? []).filter((fill) => fill.visible && fill.opacity > 0);
+        const strokes = (node.surface?.strokes ?? []).filter((stroke) => stroke.visible && stroke.thickness > 0);
+        for (const paint of imagePaints({ fills, strokes })) refs.add(paint.asset_ref);
+      }
       for (const ref of refs) {
         const reason = problem(ref);
         if (reason) out.push({ page: page.name, frame, layer, reason });

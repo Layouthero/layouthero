@@ -1105,6 +1105,23 @@
   padding-inline: 7px;
 }
 
+/* The form above the value: an OKLCH value is longer than half of the picker. */
+.lh-colour-value {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+
+.lh-colour-value > .lh-inspector-input {
+  width: 100%;
+  min-width: 0;
+}
+
+/* A note under the row of a color, or in the picker. */
+.lh-colour-taken {
+  flex-basis: 100%;
+}
+
 .lh-colour-dropper {
   display: grid;
   place-items: center;
@@ -1156,6 +1173,10 @@
 }
 
 @media (pointer: coarse) {
+  .lh-colour-value > .lh-inspector-input {
+    min-height: var(--touch-target, 44px);
+  }
+
   .lh-colour-swatch,
   .lh-colour-list .lh-colour-swatch,
   .lh-colour-dropper {
@@ -2401,7 +2422,7 @@
 }
 
 .lh-surface-row:has(> .lh-inspector-flag) > .lh-surface-cell {
-  flex: 0 0 54px;
+  flex: 0 0 62px;
   padding-inline-start: 6px;
 }
 
@@ -2440,11 +2461,22 @@
 }
 
 .lh-surface-stop {
-  flex: 0 0 46px;
+  flex: 0 0 44px;
 }
 
 .lh-surface-stop > .lh-surface-number {
   width: 100%;
+}
+
+/* Three decimals of a position fit. */
+.lh-surface-stop > .lh-inspector-input.lh-surface-number {
+  padding-inline: 2px;
+  text-align: center;
+}
+
+/* A stop has its position before the color: the code still shows in full. */
+.lh-surface-row > .lh-surface-stop ~ .lh-colour .lh-colour-code {
+  padding-inline: 4px;
 }
 
 .lh-inspector-button.lh-surface-tool {
@@ -2459,6 +2491,19 @@
   border-color: transparent;
   background: var(--hover, #eceefa);
   color: var(--text, #20243b);
+}
+
+/* A switch that is on: the chosen sides of a stroke. */
+.lh-inspector-button.lh-surface-tool[aria-pressed="true"],
+.lh-inspector-button.lh-surface-tool[aria-pressed="true"]:hover:not(:disabled) {
+  background: var(--chosen);
+  border-color: var(--primary-edge);
+  color: var(--selected-ink);
+}
+
+/* Several layers that differ. */
+.lh-inspector-button.lh-surface-tool[aria-pressed="mixed"] {
+  border: 1px dashed var(--primary-edge);
 }
 
 .lh-inspector-button.lh-surface-quiet {
@@ -2659,3 +2704,20 @@
     min-height: var(--touch-target, 44px);
   }
 }
+
+/* The handles of a gradient over its layer (A064). Lines are drawn twice, dark under light, to stand on any color. */
+.lh-gradient-overlay { position: absolute; inset: 0; z-index: 3; overflow: hidden; pointer-events: none; }
+.lh-gradient-overlay > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.lh-gradient-guide-under, .lh-gradient-guide { fill: none; }
+.lh-gradient-guide-under { stroke: rgb(0 0 0 / 0.55); stroke-width: 3; }
+.lh-gradient-guide { stroke: #fff; stroke-width: 1; }
+.lh-gradient-handle { position: absolute; display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; margin: -12px 0 0 -12px; padding: 0; border: 0; border-radius: 50%; background: none; cursor: grab; pointer-events: auto; touch-action: none; }
+.lh-gradient-handle::before { content: ""; width: 12px; height: 12px; border: 2px solid #fff; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 1px rgb(0 0 0 / 0.55); }
+.lh-gradient-handle--stop::before { width: 16px; height: 16px; border-radius: 4px; background: var(--stop); }
+.lh-gradient-handle:active { cursor: grabbing; }
+.lh-gradient-handle:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
+@media (pointer: coarse) { .lh-gradient-handle { width: var(--touch-target, 44px); height: var(--touch-target, 44px); margin: calc(var(--touch-target, 44px) / -2) 0 0 calc(var(--touch-target, 44px) / -2); } }
+.lh-surface-actions { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.lh-surface-actions > button { flex: none; white-space: nowrap; }
+.lh-surface-actions > button[aria-pressed="true"], .lh-surface-actions > button[aria-pressed="true"]:hover:not(:disabled) { border-color: var(--primary-edge); background: var(--chosen); color: var(--selected-ink); }
+@media (pointer: coarse) { .lh-surface-actions > button { min-height: var(--touch-target, 44px); } }

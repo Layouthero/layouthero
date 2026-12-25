@@ -151,6 +151,8 @@ function contrastFix(document: Document, issue: QualityIssue, options: AutoFixOp
   const node = findNode(document, nodeId);
   // Only text; a button fill and anything that comes from a component are judged by a person.
   if (!node || node.kind !== "text" || node.component_ref || lockedChain(document, node)) return null;
+  // The fills of a painted text decide its colors; a new text color under them would change nothing.
+  if (node.surface?.on_content === true) return null;
   const min = options.contrastMinRatio ?? defaultOptions().contrastMinRatio;
   const verdict = evaluateTextContrast(document, nodeId, min);
   if (!verdict || verdict.status !== "fail") return null; // already passes, or undecidable

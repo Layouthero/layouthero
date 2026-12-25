@@ -110,6 +110,8 @@ async function measure<T>(start: (onProgress: (done: number, total: number) => v
   const wallMs = performance.now() - t0;
   await new Promise((r) => requestAnimationFrame(r));
   running = false;
+  // A task that ended just now may not be delivered yet; without this the one long task of a short run is lost.
+  for (const entry of observer.takeRecords()) longTasks.push(entry.duration);
   observer.disconnect();
   return {
     value, longTasks, maxLongTaskMs: longTasks.reduce((a, b) => Math.max(a, b), 0), maxFrameGapMs: maxGap, wallMs,
@@ -143,6 +145,16 @@ async function exportOnce(mode: "worker" | "main", areas = DOC_AREAS, scale: 1 |
   return { ...measured, value: await digest(measured.value) };
 }
 
+/** What one copy of `value` costs on this machine, the median of five. */
+function copyMs(value: unknown): number {
+  const times = [0, 1, 2, 3, 4].map(() => {
+    const from = performance.now();
+    structuredClone(value);
+    return performance.now() - from;
+  });
+  return times.sort((a, b) => a - b)[2]!;
+}
+
 /**
  * One small area of a page with many layers, in a project that stores many more files than the page
  * shows. Also reports what was posted to the worker, message by message.
@@ -173,7 +185,7 @@ async function exportLarge(mode: "worker" | "main", layers: number, unusedFiles:
       ),
     );
     const usedBytes = used.reduce((sum, file) => sum + file.bytes.byteLength, 0);
-    return { ...measured, value: await digest(measured.value), posted, usedBytes, detached: [...unused, ...used].filter((file) => file.bytes.byteLength === 0).length };
+    return { ...measured, value: await digest(measured.value), posted, usedBytes, wholeCopyMs: copyMs(large), detached: [...unused, ...used].filter((file) => file.bytes.byteLength === 0).length };
   } finally {
     Worker.prototype.postMessage = original;
   }

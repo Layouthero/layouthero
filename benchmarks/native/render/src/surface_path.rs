@@ -12,12 +12,14 @@
 use crate::Transform;
 use crate::box_shape::{BoxShape, Clip};
 use crate::coverage::{Mask, Piece, PixelArea, bounds};
-use crate::surface_paint::{Split, apply_fills, blend_over, faded, paint_rgba, source_over};
+use crate::surface_paint::{
+    Split, StrokeColor, apply_fills, blend_over, faded, paint_rgba, source_over,
+};
 use lh_core::Geometry;
 use lh_core::Paint;
 use lh_core::surface::{
-    CubicCurve, FillPaint, NodeSurface, Rgba, StrokeAlign, StrokeLayer, Vec2, VectorNetwork,
-    VectorRegion, cubic_at,
+    CubicCurve, FillPaint, NodeSurface, Rgba, StrokeAlign, StrokeLayer, StrokeSide, Vec2,
+    VectorNetwork, VectorRegion, cubic_at,
 };
 use std::collections::{HashMap, HashSet};
 
@@ -29,7 +31,7 @@ const FLATNESS: f32 = 0.1;
 /// Endpoint distance below which two curve ends count as joined.
 const JOIN_EPSILON: f32 = 1.0e-3;
 /// Miter joins longer than this multiple of the half width fall back to bevel.
-const MITER_LIMIT: f32 = 4.0;
+pub(crate) const MITER_LIMIT: f32 = 4.0;
 /// Dash pieces per subpath above which the dash pattern is ignored (solid).
 const MAX_DASH_PIECES: usize = 20_000;
 
@@ -590,7 +592,7 @@ pub fn paint_path(
 }
 
 /// Pixels touched by `bounds` (left, right, top, bottom), grown by `grow`.
-fn pixel_range(
+pub(crate) fn pixel_range(
     (min_x, max_x, min_y, max_y): (f32, f32, f32, f32),
     grow: f32,
     (width, height): (u32, u32),
@@ -676,7 +678,7 @@ pub fn paint_path_placed(
         .strokes
         .iter()
         .flatten()
-        .filter(|s| s.visible && s.thickness > 0.0 && s.color.a > 0)
+        .filter(|s| s.visible && s.thickness > 0.0 && (s.color.a > 0 || s.paint.is_some()))
         .collect();
     let rings = if has_visible_fill(paint, surface) {
         regions((0.0, 0.0))
@@ -743,14 +745,19 @@ pub fn paint_path_placed(
         );
         shadows.push((clip.ink(shadow.color), silhouette));
     }
-    let strokes: Vec<(Rgba, StrokeAlign, Mask)> = strokes
+    let strokes: Vec<(std::rc::Rc<StrokeColor>, StrokeAlign, Mask)> = strokes
         .into_iter()
-        .flat_map(|stroke| {
+        .filter_map(|stroke| {
+            // Like the fills of a path, the paint of its stroke is laid over its box on the canvas.
+            let color = StrokeColor::of(stroke, surface, fill_box, scale, &clip)?;
             let masks = stroke_masks(&runs, stroke, scale, around(reach(widest), (0.0, 0.0)));
-            let color = clip.ink(stroke.color);
+            Some((color, masks))
+        })
+        .flat_map(|(color, masks)| {
+            let color = std::rc::Rc::new(color);
             masks
                 .into_iter()
-                .map(move |(align, mask)| (color, align, mask))
+                .map(move |(align, mask)| (color.clone(), align, mask))
         })
         .collect();
 
@@ -784,7 +791,7 @@ pub fn paint_path_placed(
             for (color, align, mask) in &strokes {
                 let covered = mask.at(px, py);
                 if covered > 0.0 {
-                    split.stroke(*color, covered, *align);
+                    split.stroke(color.at(cx, cy, &clip), covered, *align);
                 }
             }
             let i = ((py * width + px) * 4) as usize;
@@ -846,9 +853,67 @@ fn stroke_masks(
     masks
 }
 
+/// The pieces of a line of half width `half` around every closed outline.
+pub(crate) fn outline_pieces(outlines: &[Points], half: f32, join: &str) -> Vec<Piece> {
+    let join = parse_join(join);
+    outlines
+        .iter()
+        .flat_map(|outline| stroke_shapes(outline, true, half, Cap::Butt, join))
+        .collect()
+}
+
 /// Points per rounded corner of a box outline, more for a large one; an ellipse has four such
 /// corners.
 const CORNER_SEGMENTS: usize = 24;
+
+/// The four corners of a rounded box as polylines, clockwise: top left, top right, bottom right,
+/// bottom left. A corner has a horizontal and a vertical radius; a sharp one is a single point. With
+/// `halves`, a curve has an even number of steps, so that its middle is one of its points, and a
+/// corner with one radius of nothing is sharp.
+fn corner_arcs(
+    (x, y, w, h): (f32, f32, f32, f32),
+    radii: [(f32, f32); 4],
+    halves: bool,
+) -> [Points; 4] {
+    let [tl, tr, br, bl] = radii;
+    // (arc centre, radii, angle at which the arc starts in quarter turns from the top, the corner)
+    [
+        ((x + tl.0, y + tl.1), tl, 3.0_f32, (x, y)),
+        ((x + w - tr.0, y + tr.1), tr, 0.0, (x + w, y)),
+        ((x + w - br.0, y + h - br.1), br, 1.0, (x + w, y + h)),
+        ((x + bl.0, y + h - bl.1), bl, 2.0, (x, y + h)),
+    ]
+    .map(|(centre, radius, quarter, corner)| {
+        if radius.0 <= 0.0 || (halves && radius.1 <= 0.0) {
+            return vec![if halves { corner } else { centre }];
+        }
+        // An arc of `a` lies `r * a * a / 8` from its chord.
+        let turn = (8.0 * FLATNESS / radius.0.max(radius.1)).sqrt();
+        let mut steps = ((std::f32::consts::FRAC_PI_2 / turn).ceil() as usize)
+            .clamp(CORNER_SEGMENTS, MAX_CURVE_SEGMENTS);
+        if halves {
+            steps = steps.next_multiple_of(2);
+        }
+        (0..=steps)
+            .map(|i| {
+                let part = i as f32 / steps as f32;
+                let angle = (quarter + part) * std::f32::consts::FRAC_PI_2;
+                (
+                    centre.0 + radius.0 * angle.sin(),
+                    centre.1 - radius.1 * angle.cos(),
+                )
+            })
+            .collect()
+    })
+}
+
+fn without_repeats(mut points: Points) -> Points {
+    points.dedup_by(|a, b| same_point(*a, *b));
+    if points.len() > 1 && same_point(points[0], points[points.len() - 1]) {
+        points.pop();
+    }
+    points
+}
 
 /// Outline of a box shape, clockwise from the top edge's left end.
 fn box_outline(shape: &BoxShape) -> Vec<(f32, f32)> {
@@ -858,37 +923,254 @@ fn box_outline(shape: &BoxShape) -> Vec<(f32, f32)> {
     } else {
         shape.radii.map(|r| (r, r))
     };
-    let [tl, tr, br, bl] = radii;
-    let mut points = vec![(x + tl.0, y)];
-    // (arc centre, radii, angle at which the arc starts in quarter turns from the top)
-    for (centre, radius, quarter) in [
-        ((x + w - tr.0, y + tr.1), tr, 0.0_f32),
-        ((x + w - br.0, y + h - br.1), br, 1.0),
-        ((x + bl.0, y + h - bl.1), bl, 2.0),
-        ((x + tl.0, y + tl.1), tl, 3.0),
-    ] {
-        let steps = if radius.0 > 0.0 {
-            // An arc of `a` lies `r * a * a / 8` from its chord.
-            let turn = (8.0 * FLATNESS / radius.0.max(radius.1)).sqrt();
-            ((std::f32::consts::FRAC_PI_2 / turn).ceil() as usize)
-                .clamp(CORNER_SEGMENTS, MAX_CURVE_SEGMENTS)
+    let [tl, tr, br, bl] = corner_arcs((x, y, w, h), radii, false);
+    let mut points = vec![(x + radii[0].0, y)];
+    for arc in [tr, br, bl, tl] {
+        points.extend(arc);
+    }
+    without_repeats(points)
+}
+
+/// The corners of a box whose sides are moved outwards by `by` px each (top, right, bottom, left;
+/// inwards when negative), as CSS draws the edges of a border: a corner between sides moved by
+/// different amounts is elliptical. `None` when nothing is left of the box.
+fn moved_sides(shape: &BoxShape, by: [f32; 4]) -> Option<[Points; 4]> {
+    let [top, right, bottom, left] = by;
+    let (x, y) = (shape.x - left, shape.y - top);
+    let (w, h) = (shape.w + left + right, shape.h + top + bottom);
+    if w <= 0.0 || h <= 0.0 {
+        return None;
+    }
+    let radius = |r: f32, by: f32| {
+        if r <= 0.0 {
+            0.0
+        } else if by >= 0.0 {
+            r + by
         } else {
-            0
-        };
-        for i in 0..=steps {
-            let part = i as f32 / steps.max(1) as f32;
-            let angle = (quarter + part) * std::f32::consts::FRAC_PI_2;
-            points.push((
-                centre.0 + radius.0 * angle.sin(),
-                centre.1 - radius.1 * angle.cos(),
-            ));
+            (r + by).max(0.0)
+        }
+    };
+    let [tl, tr, br, bl] = shape.radii;
+    let radii = [
+        (radius(tl, left), radius(tl, top)),
+        (radius(tr, right), radius(tr, top)),
+        (radius(br, right), radius(br, bottom)),
+        (radius(bl, left), radius(bl, bottom)),
+    ];
+    Some(corner_arcs((x, y, w, h), radii, true))
+}
+
+fn length_of(points: &[(f32, f32)]) -> f32 {
+    points
+        .windows(2)
+        .map(|w| (w[1].0 - w[0].0).hypot(w[1].1 - w[0].1))
+        .sum()
+}
+
+/// The stretch of a polyline between two lengths along it; one point when they are the same.
+fn slice(points: &[(f32, f32)], from: f32, to: f32) -> Points {
+    let mut out = Points::new();
+    let mut at = 0.0;
+    for w in points.windows(2) {
+        let (a, b) = (w[0], w[1]);
+        let length = (b.0 - a.0).hypot(b.1 - a.1);
+        let end = at + length;
+        if end >= from && at <= to && length > 0.0 {
+            let on = |s: f32| {
+                let t = ((s - at) / length).clamp(0.0, 1.0);
+                (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t)
+            };
+            if out.is_empty() {
+                out.push(on(from));
+            }
+            out.push(on(to.min(end)));
+        }
+        at = end;
+    }
+    out.dedup_by(|a, b| same_point(*a, *b));
+    out
+}
+
+/// The dashes of a side `length` long: half a dash at each end, a whole number of periods between,
+/// the gaps stretched to fit. `None` when the side is too short for a gap: it is then solid.
+fn fitted_dashes(length: f32, dash: &[f32]) -> Option<Vec<(f32, f32)>> {
+    let mut pattern: Vec<f32> = dash.to_vec();
+    if pattern.len() % 2 == 1 {
+        pattern.extend_from_slice(dash);
+    }
+    let on: f32 = pattern.iter().step_by(2).sum();
+    let off: f32 = pattern.iter().skip(1).step_by(2).sum();
+    if !(on.is_finite() && off.is_finite()) || off <= 0.0 || pattern.iter().any(|d| *d < 0.0) {
+        return None;
+    }
+    let mut count = (length / (on + off)).round().max(1.0);
+    while length / count <= on && count > 1.0 {
+        count -= 1.0;
+    }
+    let stretch = (length / count - on) / off;
+    if stretch <= 0.0 || count * pattern.len() as f32 / 2.0 > MAX_DASH_PIECES as f32 {
+        return None;
+    }
+    let mut dashes = Vec::new();
+    let mut at = -pattern[0] / 2.0;
+    for _ in 0..count as usize {
+        for pair in pattern.chunks(2) {
+            dashes.push((at.max(0.0), (at + pair[0]).min(length)));
+            at += pair[0] + pair[1] * stretch;
         }
     }
-    points.dedup_by(|a, b| same_point(*a, *b));
-    if points.len() > 1 && same_point(points[0], points[points.len() - 1]) {
-        points.pop();
+    dashes.push((length - pattern[0] / 2.0, length));
+    Some(dashes)
+}
+
+/// The dash lines of the chosen sides (top, right, bottom, left) along the middle line `arcs`.
+fn side_dashes(
+    arcs: &[Points; 4],
+    chosen: [bool; 4],
+    dash: &[f32],
+    fit: bool,
+) -> Vec<(Points, bool)> {
+    // Side `k` runs from the middle of corner `k` to the middle of the next one.
+    let side = |k: usize| -> Points {
+        let (from, to) = (&arcs[k], &arcs[(k + 1) % 4]);
+        let mut points: Points = from[from.len() / 2..].to_vec();
+        points.extend_from_slice(&to[..=to.len() / 2]);
+        points.dedup_by(|a, b| same_point(*a, *b));
+        points
+    };
+    if !fit {
+        // Every unbroken run of chosen sides is one line.
+        let mut lines = Vec::new();
+        if chosen.iter().all(|c| *c) {
+            let all = (0..4).flat_map(side).collect::<Points>();
+            lines.push((without_repeats(all), true));
+        } else {
+            for start in (0..4).filter(|k| chosen[*k] && !chosen[(k + 3) % 4]) {
+                let mut run: Points = (start..start + 4)
+                    .take_while(|k| chosen[k % 4])
+                    .flat_map(|k| side(k % 4))
+                    .collect();
+                run.dedup_by(|a, b| same_point(*a, *b));
+                lines.push((run, false));
+            }
+        }
+        return lines
+            .into_iter()
+            .flat_map(
+                |(points, closed)| match dash_pieces(&points, closed, dash) {
+                    Some(pieces) => pieces.into_iter().map(|p| (p, false)).collect(),
+                    None => vec![(points, closed)],
+                },
+            )
+            .collect();
     }
-    points
+    // The dashes of each side by itself; two half dashes that meet in a corner are one line.
+    let mut lines: Vec<(Points, bool)> = Vec::new();
+    let mut ends: [Option<usize>; 4] = [None; 4];
+    let mut starts: [Option<usize>; 4] = [None; 4];
+    for k in (0..4).filter(|k| chosen[*k]) {
+        let points = side(k);
+        let length = length_of(&points);
+        let dashes = fitted_dashes(length, dash).unwrap_or_else(|| vec![(0.0, length)]);
+        let first = lines.len();
+        lines.extend(
+            dashes
+                .iter()
+                .map(|(from, to)| (slice(&points, *from, *to), false)),
+        );
+        if lines.len() > first {
+            starts[k] = Some(first);
+            ends[k] = Some(lines.len() - 1);
+        }
+    }
+    let mut joined: Vec<usize> = Vec::new();
+    for (k, end) in ends.into_iter().enumerate() {
+        let (Some(last), Some(first)) = (end, starts[(k + 1) % 4]) else {
+            continue;
+        };
+        if last == first {
+            continue;
+        }
+        let tail = lines[first].0.clone();
+        // The corner before this side may have been joined onto its only dash already.
+        lines[last].0.extend(tail);
+        lines[last].0.dedup_by(|a, b| same_point(*a, *b));
+        joined.push(first);
+    }
+    lines
+        .into_iter()
+        .enumerate()
+        .filter(|(i, _)| !joined.contains(i))
+        .map(|(_, line)| line)
+        .collect()
+}
+
+/// Coverage of a stroke of chosen sides or with dashes on the corners (`paint.strokes.2`), or
+/// `None` for any other stroke. The band is what lies between the box moved out and the box moved
+/// in on the chosen sides only, so it is the border CSS draws.
+pub(crate) fn box_sides(
+    shape: &BoxShape,
+    matrix: Option<&Transform>,
+    stroke: &StrokeLayer,
+    (width, height): (u32, u32),
+    clip: Clip<'_>,
+) -> Option<Mask> {
+    let fit = stroke.dash_fit.as_deref() == Some("corners") && stroke.dash.iter().any(|d| *d > 0.0);
+    if shape.ellipse || (stroke.sides.is_none() && !fit) {
+        return None;
+    }
+    let chosen = [
+        StrokeSide::Top,
+        StrokeSide::Right,
+        StrokeSide::Bottom,
+        StrokeSide::Left,
+    ]
+    .map(|side| {
+        stroke
+            .sides
+            .as_ref()
+            .is_none_or(|sides| sides.contains(&side))
+    });
+    let (inward, outward) = match stroke.align {
+        StrokeAlign::Inner => (stroke.thickness, 0.0),
+        StrokeAlign::Outer => (0.0, stroke.thickness),
+        StrokeAlign::Center => (stroke.thickness / 2.0, stroke.thickness / 2.0),
+    };
+    let by = |amount: f32| chosen.map(|c| if c { amount } else { 0.0 });
+    let place = |points: Points| -> Points {
+        match matrix {
+            Some(m) => points.iter().map(|p| m.point(p.0, p.1)).collect(),
+            None => points,
+        }
+    };
+    let ring = |amount: f32| -> Option<Points> {
+        let arcs = moved_sides(shape, by(amount))?;
+        Some(place(without_repeats(arcs.into_iter().flatten().collect())))
+    };
+    let scale = matrix.map_or(1.0, Transform::length_scale);
+    let outer = ring(outward)?;
+    let area = clip.limit(pixel_range(
+        bounds(&outer),
+        1.0 + stroke.thickness * scale,
+        (width, height),
+    ));
+    let mut band = Mask::of_rings(std::slice::from_ref(&outer), area);
+    if let Some(inner) = ring(-inward) {
+        let inner = Mask::of_rings(std::slice::from_ref(&inner), area);
+        band = band.combine(&inner, u8::saturating_sub);
+    }
+    if stroke.dash.iter().all(|d| *d <= 0.0) {
+        return Some(band);
+    }
+    let middle = moved_sides(shape, by((outward - inward) / 2.0))?;
+    let cap = parse_cap(&stroke.cap);
+    let half = stroke.thickness * scale / 2.0;
+    let pieces: Vec<Piece> = side_dashes(&middle, chosen, &stroke.dash, fit)
+        .into_iter()
+        .flat_map(|(line, closed)| stroke_shapes(&place(line), closed, half, cap, Join::Miter))
+        .collect();
+    let dashes = Mask::of_pieces(&pieces, area);
+    Some(band.combine(&dashes, |band, dash| band.min(dash)))
 }
 
 /// Coverage of a dashed stroke on a box, or `None` when the stroke is a solid line. Dashes start at
@@ -953,6 +1235,9 @@ mod tests {
                 b: 0,
                 a: 255,
             },
+            dash_fit: None,
+            paint: None,
+            sides: None,
         }
     }
 

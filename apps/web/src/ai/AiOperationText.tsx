@@ -10,6 +10,7 @@ const FIELDS = {
   asset_ref: "ai.field.asset_ref",
   baseline_grid: "ai.field.baseline_grid",
   children: "ai.field.children",
+  clip_content: "ai.field.clip_content",
   component_ref: "ai.field.component_ref",
   geometry: "ai.field.geometry",
   grid_span: "ai.field.grid_span",

@@ -15,6 +15,7 @@ pub mod assets;
 mod box_shape;
 mod coverage;
 mod faded;
+mod glyph_paint;
 mod picture;
 pub mod surface_fx;
 mod surface_paint;
@@ -190,6 +191,22 @@ pub enum DisplayItem {
         rect: Geometry,
         paint: Paint,
         contours: std::sync::Arc<Vec<Vec<(f32, f32)>>>,
+        transform: Transform,
+        clip: Option<Geometry>,
+    },
+    /// The fills and strokes on the letters of a text (`paint.on-content.1`), drawn in place of
+    /// the glyphs in the colour of the layer. `rect` is the box of the layer, which the paint is
+    /// laid over, and `cut` the box the letters are cut to: larger where letters reach out of it.
+    GlyphPaint {
+        id: Id,
+        rect: Geometry,
+        cut: Geometry,
+        paint: Paint,
+        surface: NodeSurface,
+        /// The letters in the colour of the layer, which the fills paint.
+        fill: std::sync::Arc<Vec<Vec<(f32, f32)>>>,
+        /// Every letter, which the strokes go around.
+        outline: std::sync::Arc<Vec<Vec<(f32, f32)>>>,
         transform: Transform,
         clip: Option<Geometry>,
     },
@@ -628,6 +645,11 @@ pub fn item_bounds(item: &DisplayItem) -> Option<Geometry> {
         }
         | DisplayItem::GlyphInk {
             rect, transform, ..
+        }
+        | DisplayItem::GlyphPaint {
+            cut: rect,
+            transform,
+            ..
         } => (*rect, transform),
         DisplayItem::Path {
             rect,
@@ -769,6 +791,36 @@ impl Rasterizer {
                 let matrix = placement(rect, transform).unwrap_or(*transform);
                 let moved = matrix != Transform::identity();
                 self.fill_contours(contours, moved.then_some(&matrix), paint);
+                if clip.is_some() {
+                    self.pop_clip();
+                }
+            }
+            DisplayItem::GlyphPaint {
+                rect,
+                cut,
+                paint,
+                surface,
+                fill,
+                outline,
+                transform,
+                clip,
+                ..
+            } => {
+                if let Some(c) = clip {
+                    self.push_clip(*c);
+                }
+                let matrix = placement(rect, transform).unwrap_or(*transform);
+                let shapes = self.clip_shapes.clone();
+                let letters = glyph_paint::Letters {
+                    fill,
+                    outline,
+                    rect,
+                    cut,
+                    matrix: (matrix != Transform::identity()).then_some(&matrix),
+                };
+                let clipped = self.clip(&shapes);
+                let size = (self.width, self.height);
+                glyph_paint::paint_letters(&mut self.buf, size, &letters, paint, surface, clipped);
                 if clip.is_some() {
                     self.pop_clip();
                 }
@@ -978,6 +1030,13 @@ fn hit_item(item: &DisplayItem, px: f32, py: f32) -> Option<Id> {
             id,
             clip,
             ..
+        }
+        | DisplayItem::GlyphPaint {
+            rect,
+            transform,
+            id,
+            clip,
+            ..
         } => (id, clip, in_box(NodeKind::Rect, rect, transform, &plain)),
         DisplayItem::Ellipse {
             rect,
@@ -1041,6 +1100,9 @@ pub fn to_png(r: Rasterizer) -> Vec<u8> {
     img.write_to(&mut cursor, image::ImageFormat::Png).unwrap();
     buf
 }
+
+#[cfg(test)]
+mod paint_fields_tests;
 
 #[cfg(test)]
 mod tests {
@@ -1380,6 +1442,9 @@ mod tests {
                 join: "miter".into(),
                 dash: Vec::new(),
                 color: color(20, 20, 90, 255),
+                dash_fit: None,
+                paint: None,
+                sides: None,
             }]),
             shadows: Some(vec![ShadowEffect {
                 id: "d".into(),

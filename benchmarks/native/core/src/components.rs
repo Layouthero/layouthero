@@ -2556,6 +2556,7 @@ mod tests {
             grid_span: None,
             width_overrides: Vec::new(),
             opacity: None,
+            clip_content: None,
         }
     }
 
@@ -2664,6 +2665,7 @@ mod tests {
                     name: "Main".to_string(),
                     nodes: vec![inst1, inst2],
                     prototype: None,
+                    canvas_color: None,
                     ordered_root_ids: vec![
                         Id::parse("inst-1").unwrap(),
                         Id::parse("inst-2").unwrap(),
@@ -3298,6 +3300,7 @@ mod tests {
                         section, hero, inst_card, toolbar, inst_btn, icons, inst_icon, unused,
                     ],
                     prototype: None,
+                    canvas_color: None,
                     ordered_root_ids: vec![
                         Id::parse("frame-section").unwrap(),
                         Id::parse("frame-toolbar").unwrap(),

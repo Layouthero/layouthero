@@ -59,6 +59,16 @@ describe("the style of several layers", () => {
     expect(strokeOf(node("a"))?.thickness).toBe(3);
   });
 
+  it("outlines the letters of a text, which keeps none of the entries an old file held there", () => {
+    const words = { ...text("t", 20), surface: { strokes: [stroke(9, 9)] } };
+    const store = new DocumentStore({ document: page(words, text("u", 20)) });
+    const stored = store.getDocument();
+    const all = stored.manifest.pages[0]!.nodes;
+    expect(all.map(strokeOf)).toEqual([null, null]);
+    const [first] = strokeOperations(stored, all, { kind: "add" });
+    expect(first).toMatchObject({ patch: { surface: { on_content: true, strokes: [{ thickness: 1 }] } } });
+  });
+
   it("has the text and the fill of the layers that have them, and says how many these are", async () => {
     const user = userEvent.setup();
     const { api, node, revision } = mount([text("t", 20), text("u", 30), box("r"), makeNode("g", "group")]);
@@ -74,7 +84,7 @@ describe("the style of several layers", () => {
   });
 
   it("leaves a layer with more strokes, and one that cannot have any, as it is", () => {
-    const nodes = [box("a", [stroke(1, 1, "s1"), stroke(2, 2, "s2")]), text("t", 20), box("b", [stroke(2, 5)])];
+    const nodes = [box("a", [stroke(1, 1, "s1"), stroke(2, 2, "s2")]), makeNode("g", "group"), box("b", [stroke(2, 5)])];
     const store = new DocumentStore({ document: page(...nodes) });
     const stored = store.getDocument();
     const all = stored.manifest.pages[0]!.nodes;

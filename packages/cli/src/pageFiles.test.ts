@@ -135,3 +135,17 @@ it("export writes the file of a project font with what was stated about it, and 
     engine.dispose();
   }
 });
+
+it("export begins the page at the layers that stand left of or above the canvas corner", async () => {
+  const file = path.join(dir, "Corner.lhproj");
+  const card = node("card", { kind: "frame", geometry: { x: -162, y: -129, width: 80, height: 60, rotation: 0 } });
+  const packed = await packArchive({ document: makeDoc([card]) as never, assets: {}, manifest: { assets: {} } });
+  expect(packed.errors).toEqual([]);
+  fs.writeFileSync(file, packed.bytes!);
+  for (const target of ["html", "react", "tailwind"]) {
+    const folder = path.join(dir, `corner-${target}`);
+    await run(["export", file, "--target", target, "--out", folder]);
+    const written = read(folder).filter((name) => /\.(html|css|tsx)$/.test(name)).map((name) => fs.readFileSync(path.join(folder, name), "utf8")).join("\n");
+    expect(written, target).not.toMatch(/-162|-129/);
+  }
+});

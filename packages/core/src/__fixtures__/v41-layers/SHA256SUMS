@@ -1,5 +1,13 @@
 50352b5d45eff07d8d1188b8dde43ae2026f9f8c1d42c8c619f3c5db375f6914  packages/core/src/__fixtures__/v41-layers/layer-opacity.json
 9a6504848f1ddce630b944d5758503621a8c86d69d60f499d44e1e1acefbc941  packages/core/src/__fixtures__/v41-layers/layer-opacity.lhproj
-5ac18362610351b54daa95ce6dc47b20484af56229233dccdde2afc0b54c6f70  packages/core/src/__fixtures__/v41-layers/set.json
+764d9667ca2476a947f47f7a32f0314c48dcbe2724a78169aa5663f08f914eda  packages/core/src/__fixtures__/v41-layers/page-canvas.json
+a04d342b0efc1864f6b7958136445ce907c9cbbc323388e5d75c06827fb1307e  packages/core/src/__fixtures__/v41-layers/page-canvas.lhproj
+d97d7c4b89c90996ae886ff3de73a243a7efbc7806f6cbf42bccd34bfae8b313  packages/core/src/__fixtures__/v41-layers/paint-clip.json
+cc33e58c9b6087ba39de5d6eab02be0587681e43c1b4b98d22314d27a5bd9776  packages/core/src/__fixtures__/v41-layers/paint-clip.lhproj
+3413af706a209420b7ec41ee5df4f981f59e880a11cc651abab2d85e50cee0ab  packages/core/src/__fixtures__/v41-layers/paint-on-content.json
+c91a2d38b5eed056c4e4c32b1352304262a648cff57f3e55b4bb8c9636b29c22  packages/core/src/__fixtures__/v41-layers/paint-on-content.lhproj
+ca70d7a117227870ea695486b95a4b0380f816e5931c3f959065bd0506e2e41a  packages/core/src/__fixtures__/v41-layers/paint-strokes.json
+bcc8d17e62acbc2c9c3aa16d35d6829912dd8fc4bb0431ca7381586c4d5be690  packages/core/src/__fixtures__/v41-layers/paint-strokes.lhproj
+6a343f5fd793ac2fcfce8995eb0aa32f1b0e2a18bd141384dbf6bb88c00f2ebc  packages/core/src/__fixtures__/v41-layers/set.json
 9fe4c8e3c70808eb4d086678d1cebe3b5a4ec42ef95f9bd98c29fc798d1b575f  packages/core/src/__fixtures__/v41-layers/text-spacing.json
 aee758835f580b8f09faa2f28ea31994f789317100bd34a9d7e3cc1266fa5409  packages/core/src/__fixtures__/v41-layers/text-spacing.lhproj

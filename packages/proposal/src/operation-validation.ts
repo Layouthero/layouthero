@@ -23,6 +23,7 @@ export type SupportedSchemaVersion = typeof OPERATION_COMMAND_SCHEMA_VERSION;
 export type OperationKind =
   | "CreatePage"
   | "RenamePage"
+  | "SetPageCanvas"
   | "CreateNode"
   | "UpdateNode"
   | "FormatText"
@@ -58,6 +59,7 @@ export const OPERATION_COMMAND_LIST: Record<SupportedSchemaVersion, readonly Ope
   "1": [
     "CreatePage",
     "RenamePage",
+    "SetPageCanvas",
     "CreateNode",
     "UpdateNode",
     "FormatText",
@@ -94,6 +96,7 @@ export const OPERATION_COMMAND_LIST: Record<SupportedSchemaVersion, readonly Ope
 const REQUIRED_FIELDS: Record<OperationKind, readonly string[]> = {
   CreatePage: ["id", "name"],
   RenamePage: ["id", "name"],
+  SetPageCanvas: ["id", "color"],
   CreateNode: ["node"],
   UpdateNode: ["id", "patch"],
   FormatText: ["id", "start", "end", "format"],

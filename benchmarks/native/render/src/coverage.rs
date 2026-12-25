@@ -191,6 +191,20 @@ impl Mask {
         }
     }
 
+    /// The closed `contours` in `area` as one shape by the nonzero rule, so that the inner outline
+    /// of a letter is a hole in it.
+    pub(crate) fn of_contours(contours: &[Vec<(f32, f32)>], area: PixelArea) -> Self {
+        let mut mask = Self::empty(area);
+        let cols = (mask.area.2 - mask.area.0) as usize;
+        fill_rows(contours, None, mask.area, |y, row| {
+            let start = (y - area.1) as usize * cols;
+            for (out, cover) in mask.cover[start..start + cols].iter_mut().zip(row) {
+                *out = (part(*cover) * 255.0 + 0.5) as u8;
+            }
+        });
+        mask
+    }
+
     /// Coverage `0..=1` of a pixel.
     #[inline]
     pub(crate) fn at(&self, px: u32, py: u32) -> f32 {

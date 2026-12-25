@@ -3,7 +3,8 @@ import { createPortal } from "react-dom";
 import { Pipette } from "lucide-react";
 import type { Document, Rgba } from "@layouthero/core";
 import { useI18n } from "../i18n/index.ts";
-import { coloursOf, fromHsv, hexOf, parseColour, sameColour, toHsv, type Hsv, type UsedColour } from "./colour.ts";
+import { COLOR_FORMATS, formatColor, parseColor, type ColorFormat } from "../canvas/colorSpaces.ts";
+import { coloursOf, fromHsv, hexOf, parseColour, readColour, sameColour, toHsv, type Hsv, type UsedColour } from "./colour.ts";
 import { LiveEditContext } from "./liveEdit.ts";
 import { NumberField } from "./NumberField.tsx";
 import { canPickFromCanvas, pickFromCanvas } from "./pickFromCanvas.ts";
@@ -49,6 +50,8 @@ export const ColourField: React.FC<ColourFieldProps> = ({ id, ariaLabel, name, v
   const [open, setOpen] = React.useState(false);
   const [draft, setDraft] = React.useState<string | null>(null);
   const [invalid, setInvalid] = React.useState(false);
+  /** The code of a colour that was taken for a value outside sRGB; the person is told until the colour changes. */
+  const [taken, setTaken] = React.useState<string | null>(null);
   /** The colour under a slider that is held; it is not stored yet. */
   const [held, setHeld] = React.useState<Rgba | null>(null);
   const alphaId = React.useId();
@@ -73,11 +76,12 @@ export const ColourField: React.FC<ColourFieldProps> = ({ id, ariaLabel, name, v
       setInvalid(false);
       return;
     }
-    const next = parseColour(draft, value?.a ?? 255);
-    setInvalid(!next);
-    if (!next) return;
+    const read = readColour(draft, value?.a ?? 255);
+    setInvalid(!read);
+    if (!read) return;
     setDraft(null);
-    if (!sameColour(next, value)) onChange(next);
+    setTaken(read.taken ? codeOf(read.colour) : null);
+    if (!sameColour(read.colour, value)) onChange(read.colour);
   };
 
   return (
@@ -144,6 +148,11 @@ export const ColourField: React.FC<ColourFieldProps> = ({ id, ariaLabel, name, v
       {invalid ? (
         <span id={errorId} className="lh-colour-error" role="alert">
           {t("colour.invalid")}
+        </span>
+      ) : null}
+      {taken !== null && taken === code && !invalid ? (
+        <span className="lh-inspector-hint lh-colour-taken" role="status">
+          {t("colour.taken", { code: taken })}
         </span>
       ) : null}
       {open ? (
@@ -374,10 +383,101 @@ const ColourPicker: React.FC<{
           </button>
         ) : null}
       </div>
+      <ColourValue name={name} colour={colour} onChoose={choose} />
       {swatches(t("colour.tokens"), lists.tokens)}
       {swatches(t("colour.used"), lists.used)}
     </div>,
     document.body,
+  );
+};
+
+const FORMAT_KEY = "layouthero:colour-format-v1";
+const FORMAT_NAMES: Record<ColorFormat, string> = { hex: "HEX", rgb: "RGB", hsl: "HSL", oklch: "OKLCH", oklab: "OKLab" };
+const EXAMPLES: Record<ColorFormat, string> = { hex: "#1428C8", rgb: "20, 40, 200", hsl: "233, 82%, 43%", oklch: "0.45 0.24 266", oklab: "0.45 -0.02 -0.24" };
+
+/** The form a person last chose to read colors in; only this browser remembers it. */
+function keptFormat(): ColorFormat {
+  const kept = localStorage.getItem(FORMAT_KEY) as ColorFormat | null;
+  return kept && COLOR_FORMATS.includes(kept) ? kept : "hex";
+}
+
+/** The colour as HEX, RGB, HSL, OKLCH or OKLab, to read and to type. The opacity has its own slider. */
+const ColourValue: React.FC<{ name: string; colour: Rgba; onChoose: (colour: Rgba) => void }> = ({ name, colour, onChoose }) => {
+  const { t } = useI18n();
+  const [format, setFormat] = React.useState<ColorFormat>(keptFormat);
+  const [draft, setDraft] = React.useState<string | null>(null);
+  const [problem, setProblem] = React.useState<"invalid" | { taken: string } | null>(null);
+  const noteId = React.useId();
+  const code = format === "hex" ? hexOf(colour) : formatColor(colour, format);
+  // A note about what was typed goes when the colour is another one.
+  const shownFor = React.useRef(code);
+  React.useEffect(() => {
+    if (shownFor.current === code) return;
+    shownFor.current = code;
+    setDraft(null);
+    setProblem((now) => (now && now !== "invalid" && now.taken === hexOf(colour) ? now : null));
+  }, [code, colour]);
+
+  const commit = () => {
+    // What is shown, typed back, is the same colour: nothing is rounded again.
+    if (draft === null || draft.trim() === "" || draft.trim() === code) {
+      setDraft(null);
+      setProblem(null);
+      return;
+    }
+    const read = parseColor(draft, format);
+    if (!read) return setProblem("invalid");
+    const next = { ...read.rgb, a: colour.a };
+    setDraft(null);
+    setProblem(read.taken ? { taken: hexOf(next) } : null);
+    if (!sameColour(next, colour)) onChoose(next);
+  };
+
+  return (
+    <div className="lh-colour-value">
+      <select
+        className="lh-inspector-input"
+        aria-label={t("colour.format")}
+        value={format}
+        onChange={(event) => {
+          const next = event.currentTarget.value as ColorFormat;
+          localStorage.setItem(FORMAT_KEY, next);
+          setFormat(next);
+          setDraft(null);
+          setProblem(null);
+        }}
+      >
+        {COLOR_FORMATS.map((item) => (
+          <option key={item} value={item}>
+            {FORMAT_NAMES[item]}
+          </option>
+        ))}
+      </select>
+      <input
+        className="lh-inspector-input"
+        type="text"
+        dir="ltr"
+        spellCheck={false}
+        autoComplete="off"
+        aria-label={t("colour.value", { name, format: FORMAT_NAMES[format] })}
+        aria-invalid={problem === "invalid" || undefined}
+        aria-describedby={problem ? noteId : undefined}
+        value={draft ?? code}
+        onFocus={(event) => event.currentTarget.select()}
+        onChange={(event) => setDraft(event.currentTarget.value)}
+        onBlur={commit}
+        onKeyDown={(event) => {
+          if (event.key !== "Enter") return;
+          event.preventDefault();
+          commit();
+        }}
+      />
+      {problem ? (
+        <span id={noteId} className={problem === "invalid" ? "lh-colour-error" : "lh-inspector-hint lh-colour-taken"} role={problem === "invalid" ? "alert" : "status"}>
+          {problem === "invalid" ? t("colour.invalidValue", { example: EXAMPLES[format] }) : t("colour.taken", { code: problem.taken })}
+        </span>
+      ) : null}
+    </div>
   );
 };
 

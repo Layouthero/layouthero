@@ -78,6 +78,8 @@ export interface EditorCommandActions {
   pasteInPlace?: () => void;
   copyStyle?: () => void;
   pasteStyle?: () => void;
+  /** A087: the top fill and the top stroke of the selected layers change paints. */
+  swapPaint?: () => void;
   /** UX05: group / ungroup the selection as one undoable transaction. */
   group?: () => void;
   ungroup?: () => void;
@@ -361,6 +363,14 @@ const SEEDS: readonly CommandSeed[] = [
       return null;
     },
     run: (actions) => actions.pasteStyle?.(),
+  },
+  {
+    id: "swap-paint",
+    label: "command.swapPaint",
+    shortcut: "Shift+X",
+    keywords: "swap fill stroke zamień wypełnienie obrys",
+    unavailable: selectionMutation,
+    run: (actions) => actions.swapPaint?.(),
   },
   {
     id: "group",
@@ -709,6 +719,14 @@ export function annotateShortcutConflicts<T extends { shortcut: string | null; a
 export function stripBindingHint(label: string): string {
   // The dots are what the test of long texts adds at the end.
   return label.replace(/\s*\([^()]{1,12}\)(?=·*$)/, "");
+}
+
+/**
+ * A preview width bound to a digit alone: with layers selected the digit sets their opacity, so a list of shortcuts says
+ * that this one is for when nothing is selected.
+ */
+export function needsNoSelection(id: string, binding: string | null): boolean {
+  return id.startsWith("preview-") && /^\d$/.test(binding ?? "");
 }
 
 /** Label with the ACTIVE binding, e.g. "Frame (F)" by default or "Frame (Ctrl+F)" after a rebind. */

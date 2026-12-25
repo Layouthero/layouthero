@@ -113,7 +113,8 @@ describe("UX09 registry dispatch without canvas focus", () => {
     ["Shift+ArrowRight x10", { key: "ArrowRight", shiftKey: true }, "nudge", [10, 0]],
     ["Shift+ArrowUp x10", { key: "ArrowUp", shiftKey: true }, "nudge", [0, -10]],
   ] as const)("%s runs the registry command", (_name, init, action, args) => {
-    const { actions } = mountChrome();
+    // The digits are the opacity of a selection (A110); with nothing selected they choose the preview width.
+    const { actions } = mountChrome(action === "setPreviewWidth" ? { selectionCount: 0 } : {});
     press(document.body, init);
     expect(actions[action]).toHaveBeenCalledTimes(1);
     expect(actions[action]).toHaveBeenCalledWith(...args);
