@@ -38,9 +38,11 @@ import {
 } from "./tokens";
 import { distributionError, distributionField } from "./distribution";
 import { combinedOpacity, opacityError } from "./opacity";
+import { textLayoutOf, type TextLayoutKey } from "./textLayout";
 import { textAlignError, textAlignOf, textLetterSpacingError, textLetterSpacingOf, textLineHeightError, textLineHeightOf } from "./textParagraph";
 import { interFace, isInter } from "./textWeight";
 import { runsOf, textRunsIssue } from "./textRuns";
+import { keepListItems, listItemsOf } from "./textLists";
 import { projectFace } from "./projectFonts";
 
 export interface VariantAxis {
@@ -474,6 +476,7 @@ function parseTextBodyOverride(
   const runsIssue = textRunsIssue(value);
   if (runsIssue) return { ok: false, error: runsIssue };
   const runs = runsOf(value);
+  const items = listItemsOf(value);
   return {
     ok: true,
     value: {
@@ -481,19 +484,20 @@ function parseTextBodyOverride(
       font_size: value.font_size,
       font_id: value.font_id,
       ...paragraphOf(value),
+      ...(items.length > 0 ? { list_items: structuredClone(items) } : {}),
       ...(runs.length > 0 ? { runs: structuredClone(runs) } : {}),
     },
   };
 }
 
-type ParagraphKey = "align" | "line_height" | "letter_spacing";
+type ParagraphKey = "align" | "line_height" | "letter_spacing" | TextLayoutKey;
 const PARAGRAPH_ERRORS = {
   "text.align": textAlignError,
   "text.line_height": textLineHeightError,
   "text.letter_spacing": textLetterSpacingError,
 } as const;
 
-/** The usable alignment, line height and letter spacing of a text body. */
+/** The usable paragraph values of a text body. */
 function paragraphOf(body: Record<string, unknown> | null | undefined): Pick<TextBody, ParagraphKey> {
   const align = textAlignOf(body);
   const lineHeight = textLineHeightOf(body);
@@ -502,6 +506,7 @@ function paragraphOf(body: Record<string, unknown> | null | undefined): Pick<Tex
     ...(align !== undefined ? { align } : {}),
     ...(lineHeight !== undefined ? { line_height: lineHeight } : {}),
     ...(spacing !== undefined ? { letter_spacing: spacing } : {}),
+    ...textLayoutOf(body),
   };
 }
 
@@ -692,12 +697,16 @@ export function applyPropertyToNode(
       // stays as in the component, and `null` clears it.
       const given = value as Record<string, unknown>;
       const inherited = paragraphOf(node.text);
-      if (given.align === null) delete inherited.align;
-      if (given.line_height === null) delete inherited.line_height;
-      if (given.letter_spacing === null) delete inherited.letter_spacing;
+      for (const key of Object.keys(inherited) as ParagraphKey[]) {
+        if (given[key] === null) delete inherited[key];
+      }
       // The ranges of the component fit the same characters only. An override may bring its own.
       const kept = given.runs === undefined && node.text?.characters === res.value.characters ? node.text.runs : undefined;
+      // A list stays a list with other words; the override may bring its own items or take them away.
+      const before = node.text;
+      const clears = given.list_items === null || (Array.isArray(given.list_items) && given.list_items.length === 0);
       node.text = { ...inherited, ...res.value, ...(kept !== undefined ? { runs: kept } : {}) };
+      if (!clears && node.text.list_items === undefined) keepListItems(before, node.text);
       return { ok: true };
     }
     case "text.align":
@@ -715,9 +724,12 @@ export function applyPropertyToNode(
         font_size: 16,
         font_id: PINNED_FONT_ID,
       };
-      // Other characters: the ranges of the component may not fit them.
+      // Other characters: the ranges of the component may not fit them. Its list stays.
+      const before = { ...node.text };
       if (node.text.characters !== value) delete node.text.runs;
       node.text.characters = value;
+      delete node.text.list_items;
+      keepListItems(before, node.text);
       return { ok: true };
     }
     case "text.font_size": {

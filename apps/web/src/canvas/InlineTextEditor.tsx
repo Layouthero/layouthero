@@ -1,6 +1,7 @@
 import * as React from "react";
 import { useI18n } from "../i18n/index.ts";
 import {
+  LINE_BREAK,
   baseFace,
   charLength,
   charToUtf16,
@@ -14,6 +15,7 @@ import {
   type BidiResolver,
   type StyledRange,
   type TextFormat,
+  type TextListItem,
   type TextRunStyle,
 } from "@layouthero/core";
 import { graphemeDeletionForKey } from "../editor/grapheme.ts";
@@ -26,6 +28,11 @@ import { readStyled, writeStyled } from "./textClipboard.ts";
 import {
   CLEAR_FORMAT,
   DraftHistory,
+  autoList,
+  backspaceInList,
+  enterInList,
+  pasteItems,
+  tabInList,
   caretStyle,
   changedCharacters,
   formatDraft,
@@ -55,6 +62,18 @@ export interface InlineTextEditorProps {
   /** Of the text style, in px of the document. */
   letterSpacing?: number;
   align?: "left" | "center" | "right";
+  justify?: boolean;
+  /** Lines of a paragraph are of much the same length. The line limit and "pretty" are not applied while writing. */
+  balance?: boolean;
+  /** Where the lines stand in a box higher than they are. */
+  verticalAlign?: "middle" | "bottom";
+  /** Paragraphs are blocks: the space between them and the indent of their first lines, in document px. */
+  blocks?: { spacing: number; indent: number };
+  /** The list items of the text (`text.lists.1`), the space between them (document px) and whether bullets hang. */
+  listItems?: readonly TextListItem[] | undefined;
+  list?: { spacing?: number; hanging?: boolean } | undefined;
+  /** What the box leaves out above the first line and below the last one, in document px. */
+  trim?: { top: number; bottom: number };
   /** The faces the engine draws the text with. */
   fontFamily?: string;
   fontWeight?: number;
@@ -73,13 +92,13 @@ export interface InlineTextEditorProps {
   lineChosen?: boolean;
   /**
    * The user said "done": the button or Control/Cmd+Enter. A refusal leaves the editor open. `runs` is there
-   * when the text has or had styles of its parts; the same for the other two.
+   * when the text has or had styles of its parts, `items` when it has or had lists; the same for the other two.
    */
-  onCommit: (characters: string, runs?: StyledRange[]) => void;
+  onCommit: (characters: string, runs?: StyledRange[], items?: TextListItem[]) => void;
   /** The user went on to something else. The text is written and the editor goes away. */
-  onLeave: (characters: string, runs?: StyledRange[]) => void;
+  onLeave: (characters: string, runs?: StyledRange[], items?: TextListItem[]) => void;
   /** The window lost the focus or is closing. The text is written and the editor stays. */
-  onPause: (characters: string, runs?: StyledRange[]) => void;
+  onPause: (characters: string, runs?: StyledRange[], items?: TextListItem[]) => void;
   /** Escape or the button: the only way to drop the text. */
   onCancel: () => void;
   /** What is typed so far and how big it is, in document px, for whoever shows the layer beside the canvas. */
@@ -87,6 +106,7 @@ export interface InlineTextEditorProps {
   /** A text the document refused before, offered again. */
   draftText?: string;
   draftRuns?: readonly StyledRange[] | undefined;
+  draftItems?: readonly TextListItem[] | undefined;
   /**
    * Bidi levels from the Rust text engine, used for visual ArrowLeft/ArrowRight in mixed LTR/RTL text.
    * Omitted: loaded from the renderer WASM when the text has right-to-left characters. `null`: off.
@@ -112,6 +132,14 @@ export const InlineTextEditor: React.FC<InlineTextEditorProps> = ({
   ownLine = false,
   letterSpacing = 0,
   align,
+  justify = false,
+  balance = false,
+  verticalAlign,
+  blocks: blockFields,
+  listItems,
+  list,
+  draftItems,
+  trim,
   fontFamily,
   fontWeight,
   rect,
@@ -132,7 +160,10 @@ export const InlineTextEditor: React.FC<InlineTextEditorProps> = ({
   bidi,
 }) => {
   const { t } = useI18n();
-  const [opening] = React.useState<TextDraft>(() => ({ characters: draftText ?? initialText, runs: [...(draftRuns ?? runs ?? [])] }));
+  const [opening] = React.useState<TextDraft>(() => {
+    const items = draftItems ?? listItems ?? [];
+    return { characters: draftText ?? initialText, runs: [...(draftRuns ?? runs ?? [])], ...(items.length > 0 ? { items: [...items] } : {}) };
+  });
   const [draft, setDraftState] = React.useState(opening);
   // What the user typed, also after the field is gone from the page.
   const typedRef = React.useRef(draft);
@@ -140,8 +171,15 @@ export const InlineTextEditor: React.FC<InlineTextEditorProps> = ({
     typedRef.current = value;
     setDraftState(value);
   };
-  // A text with styles is written in a field that shows them; once there, it stays there until the editing ends.
-  const [rich, setRich] = React.useState(opening.runs.length > 0);
+  // A list makes blocks of the paragraphs, also one that was begun a moment ago.
+  const blocks = blockFields ?? (draft.items ? { spacing: 0, indent: 0 } : undefined);
+  // A text with styles or with paragraphs as blocks is written in a field that shows them; once there, it stays
+  // there until the editing ends.
+  const [rich, setRich] = React.useState(opening.runs.length > 0 || blocks !== undefined);
+  /** Whether list items are part of what is written: the text has or had some. */
+  const hadItems = React.useRef(opening.items !== undefined);
+  /** Whether the ranges are part of what is written: the text has or had some. */
+  const hadRuns = React.useRef(opening.runs.length > 0);
   const richRef = React.useRef(rich);
   const [selection, setSelectionState] = React.useState<TextSelection>(() => {
     const end = charLength(opening.characters);
@@ -163,7 +201,8 @@ export const InlineTextEditor: React.FC<InlineTextEditorProps> = ({
   const [inBar, setInBar] = React.useState(false);
   /** The plain field is being replaced by the one with styles: its blur is not the user leaving. */
   const swappingRef = React.useRef(false);
-  const takeFocusRef = React.useRef(false);
+  // A text that opens with its styles takes the focus like the plain field: without it typing would press canvas shortcuts.
+  const takeFocusRef = React.useRef(rich);
   const [refusal, setRefusal] = React.useState<FormatRefusal | null>(null);
   const [composing, setComposing] = React.useState(false);
   const composingRef = React.useRef(false);
@@ -246,13 +285,17 @@ export const InlineTextEditor: React.FC<InlineTextEditorProps> = ({
 
   const currentDraft = (): TextDraft =>
     richRef.current ? typedRef.current : { characters: textareaRef.current?.value ?? typedRef.current.characters, runs: [] };
-  /** Tells `to` what is written now; the ranges only when the text has or had any. */
-  const give = (to: (characters: string, runs?: StyledRange[]) => void, written: TextDraft = currentDraft()) => {
-    if (richRef.current) to(written.characters, written.runs);
+  /** Tells `to` what is written now; the ranges and the list items only when the text has or had any. */
+  const give = (to: InlineTextEditorProps["onCommit"], written: TextDraft = currentDraft()) => {
+    if (written.runs.length > 0) hadRuns.current = true;
+    if (written.items) hadItems.current = true;
+    if (hadItems.current) to(written.characters, hadRuns.current ? written.runs : undefined, written.items ?? []);
+    else if (hadRuns.current) to(written.characters, written.runs);
     else to(written.characters);
   };
 
-  const live = { onType, give, onLeaveNow: onLeave, leave: () => give(onLeave), pause: () => give(onPause), zoom: camera.zoom };
+  const trimmed = trim ? trim.top + trim.bottom : 0;
+  const live = { onType, give, onLeaveNow: onLeave, leave: () => give(onLeave), pause: () => give(onPause), zoom: camera.zoom, trimmed };
   const liveRef = React.useRef(live);
   React.useLayoutEffect(() => {
     liveRef.current = live;
@@ -260,10 +303,10 @@ export const InlineTextEditor: React.FC<InlineTextEditorProps> = ({
 
   React.useEffect(() => {
     const box = (surfaceRef.current ?? textareaRef.current)?.getBoundingClientRect();
-    const { onType: tell, zoom } = liveRef.current;
+    const { onType: tell, zoom, trimmed: cut } = liveRef.current;
     if (!box) return;
-    const size = { width: box.width / zoom, height: box.height / zoom };
-    if (richRef.current) tell?.(draft.characters, size, draft.runs);
+    const size = { width: box.width / zoom, height: box.height / zoom - cut };
+    if (draft.runs.length > 0 || hadRuns.current) tell?.(draft.characters, size, draft.runs);
     else tell?.(draft.characters, size);
   }, [draft]);
 
@@ -301,7 +344,8 @@ export const InlineTextEditor: React.FC<InlineTextEditorProps> = ({
   React.useLayoutEffect(
     () => () => {
       const typed = typedRef.current;
-      if (typed.characters !== opening.characters || JSON.stringify(typed.runs) !== JSON.stringify(opening.runs)) {
+      const changed = (of: (draft: TextDraft) => unknown) => JSON.stringify(of(typed)) !== JSON.stringify(of(opening));
+      if (typed.characters !== opening.characters || changed((text) => text.runs) || changed((text) => text.items)) {
         liveRef.current.give(liveRef.current.onLeaveNow, typed);
       }
     },
@@ -326,6 +370,27 @@ export const InlineTextEditor: React.FC<InlineTextEditorProps> = ({
     pendingFormatRef.current = null;
     setRefusal(null);
     show({ draft: next, selection: { start: caret, end: caret } });
+    if (text === " " && kind === "other") makeList();
+  };
+
+  /** A sign and a space at the start of a line start a list: a step of its own, so one undo gives the signs back. */
+  const makeList = () => {
+    const typed = state();
+    const made = autoList(typed.draft, typed.selection);
+    if (!made) return;
+    history.record(typed);
+    hadItems.current = true;
+    show(made);
+  };
+
+  /** Enter or Backspace where a list has a rule of its own. */
+  const listKey = (key: "enter" | "backspace", at: TextSelection): boolean => {
+    const next = (key === "enter" ? enterInList : backspaceInList)(typedRef.current, at);
+    if (!next) return false;
+    history.record({ draft: typedRef.current, selection: at });
+    pendingFormatRef.current = null;
+    show({ draft: next, selection: at });
+    return true;
   };
 
   const format = (change: TextFormat, merge?: string) => {
@@ -337,8 +402,22 @@ export const InlineTextEditor: React.FC<InlineTextEditorProps> = ({
     show({ draft: next, selection: before.selection });
   };
 
+  /** A list button of the bar. */
+  const listed = (next: TextDraft) => {
+    history.record({ draft: currentDraft(), selection: selectionRef.current });
+    hadItems.current = true;
+    showRich();
+    show({ draft: next, selection: selectionRef.current });
+  };
+
   /** From now on the text is written in the field that shows styles. */
   const showStyles = () => {
+    hadRuns.current = true;
+    showRich();
+  };
+
+  /** From now on the text is written in the field that shows styles and lists. */
+  const showRich = () => {
     if (richRef.current) return;
     typedRef.current = currentDraft();
     // The focus goes on to the new field only when it was in the old one.
@@ -384,12 +463,22 @@ export const InlineTextEditor: React.FC<InlineTextEditorProps> = ({
     const plain = plainPasteRef.current;
     plainPasteRef.current = false;
     if (composingRef.current) return;
-    const pasted = readStyled(event.clipboardData, plain);
+    const read = readStyled(event.clipboardData, plain);
+    // Where paragraphs are not blocks, a forced break is a line feed.
+    const pasted = read && !blocks && !read.items ? { ...read, text: read.text.replaceAll(LINE_BREAK, "\n") } : read;
     // A plain field takes plain letters itself.
-    if (!pasted || (!richRef.current && (pasted.runs.length === 0 || !faces))) return;
+    if (!pasted || (!richRef.current && !pasted.items && (pasted.runs.length === 0 || !faces))) return;
     event.preventDefault();
-    if (pasted.runs.length > 0) insertStyled(pasted.text, pasted.runs, fieldSelection());
-    else replace(pasted.text, fieldSelection(), "other");
+    const range = fieldSelection();
+    // A list is written in the field that shows lists; it takes what a plain field holds before anything is added.
+    if (pasted.items) {
+      hadItems.current = true;
+      showRich();
+    }
+    if (pasted.runs.length > 0 && faces) insertStyled(pasted.text, pasted.runs, range);
+    else replace(pasted.text, range, "other");
+    // One step of undo with the letters.
+    if (pasted.items) show({ draft: pasteItems(typedRef.current, range.start, pasted.text, pasted.items), selection: selectionRef.current });
   };
 
   const handleCopy = (event: React.ClipboardEvent<HTMLElement>, cut: boolean) => {
@@ -485,6 +574,20 @@ export const InlineTextEditor: React.FC<InlineTextEditorProps> = ({
     if (commonKey(event)) return;
     if (event.key.startsWith("Arrow")) history.settle();
     const { start, end } = selectionRef.current;
+    const plain = !mod && !event.shiftKey && !event.altKey;
+    if (plain && (event.key === "Enter" || event.key === "Backspace") && listKey(event.key === "Enter" ? "enter" : "backspace", { start, end })) {
+      event.preventDefault();
+      return;
+    }
+    if (event.key === "Tab" && !mod && !event.altKey) {
+      // Outside a list, and out of its outermost level, Tab goes on to the next control as ever.
+      const next = tabInList(typedRef.current, { start, end }, event.shiftKey);
+      if (!next) return;
+      event.preventDefault();
+      history.record(state());
+      show({ draft: next, selection: { start, end } });
+      return;
+    }
     const text = typedRef.current.characters;
     if (start !== end) return;
     const root = event.currentTarget;
@@ -546,9 +649,15 @@ export const InlineTextEditor: React.FC<InlineTextEditorProps> = ({
     lineHeight: ownLine ? "normal" : `${scaledLine}px`,
     // As the engine draws a variable font: its default optical size, whatever the size of the text.
     fontOpticalSizing: "none",
-    ...(letterSpacing ? { letterSpacing: `${letterSpacing * camera.zoom}px` } : {}),
-    textAlign: align,
-    minHeight: scaledHeight,
+    // Always said: the app around the canvas has a letter spacing of its own, which would move the line breaks.
+    letterSpacing: letterSpacing ? `${letterSpacing * camera.zoom}px` : "normal",
+    textAlign: justify ? "justify" : align,
+    ...(justify ? { textAlignLast: align ?? "start" } : {}),
+    ...(balance ? { textWrap: "balance" } : {}),
+    // A field placed in its box, or trimmed, is as high as its lines.
+    ...(verticalAlign || trim ? { flex: "0 0 auto" } : { minHeight: scaledHeight }),
+    ...(trim ? { marginTop: -trim.top * camera.zoom, marginBottom: -trim.bottom * camera.zoom } : {}),
+    ...(blocks?.indent ? { textIndent: `${blocks.indent * camera.zoom}px` } : {}),
     fieldSizing: "content",
     ...(colours ? { color: colours.colour, caretColor: colours.colour, background: colours.ground } : {}),
     ...(grows ? { width: "auto", minWidth: Math.max(scaledWidth, scaledFont), whiteSpace: "pre" } : {}),
@@ -598,11 +707,16 @@ export const InlineTextEditor: React.FC<InlineTextEditorProps> = ({
       elementRef={surfaceRef}
       takeFocus={takeFocusRef.current}
       scale={camera.zoom}
+      paragraphGap={blocks ? blocks.spacing * camera.zoom : undefined}
+      lists={{ em: scaledFont, gap: (list?.spacing ?? blocks?.spacing ?? 0) * camera.zoom, hanging: list?.hanging ?? false }}
+      onListKey={listKey}
       draft={draft}
       selection={selection}
       styleOf={styleOf}
       style={{
         ...look,
+        // Hanging markers stand outside the field.
+        ...(list?.hanging && draft.items ? { overflow: "visible" } : {}),
         // Each part is as high as its own face says, unless the text states a height.
         ...(lineChosen ? {} : { lineHeight: "normal" }),
         fontSynthesis: "none",
@@ -647,7 +761,19 @@ export const InlineTextEditor: React.FC<InlineTextEditorProps> = ({
       value={draft.characters}
       rows={Math.max(1, Math.round(scaledHeight / scaledLine))}
       style={SIZES_ITSELF ? look : { ...look, minWidth: 0, width: "100%" }}
-      onChange={(event) => setDraft({ characters: event.currentTarget.value, runs: [] })}
+      onChange={(event) => {
+        const { value, selectionStart } = event.currentTarget;
+        const typed = typedRef.current.characters;
+        setDraft({ characters: value, runs: [] });
+        // A space just typed may start a list; the field with the list then takes over.
+        const spaced = value.length === typed.length + 1 && value[selectionStart - 1] === " " && !composingRef.current;
+        if (!spaced) return;
+        const caret = utf16ToChar(value, selectionStart);
+        if (!autoList({ characters: value, runs: [] }, { start: caret, end: caret })) return;
+        setSelection({ start: caret, end: caret });
+        showRich();
+        makeList();
+      }}
       onPaste={handlePaste}
       onSelect={(event) => {
         const { value, selectionStart, selectionEnd } = event.currentTarget;
@@ -694,6 +820,8 @@ export const InlineTextEditor: React.FC<InlineTextEditorProps> = ({
         top: origin.y,
         width: grows ? "max-content" : scaledWidth,
         minHeight: scaledHeight,
+        // Lines higher than the box start at its top.
+        ...(verticalAlign ? { flexDirection: "column" as const, justifyContent: verticalAlign === "middle" ? "safe center" : "safe flex-end", height: scaledHeight } : {}),
       }}
       onPointerDown={(event) => event.stopPropagation()}
       // A press on a button or the label keeps the focus in the text. Safari does not give the focus to a
@@ -742,6 +870,7 @@ export const InlineTextEditor: React.FC<InlineTextEditorProps> = ({
           refusal={refusal}
           onRefuse={setRefusal}
           onFormat={format}
+          onList={listed}
           onDone={() => (surfaceRef.current ?? textareaRef.current)?.focus()}
         />
       ) : null}

@@ -41,6 +41,18 @@ pub(crate) const ADDED_FEATURES: &[AddedFeature] = &[
         component: crate::text_runs::component_uses_text_runs,
         document: |_| false,
     },
+    AddedFeature {
+        name: crate::TEXT_LAYOUT_FEATURE,
+        node: crate::text_layout::node_uses_text_layout,
+        component: crate::text_layout::component_uses_text_layout,
+        document: |_| false,
+    },
+    AddedFeature {
+        name: crate::TEXT_LISTS_FEATURE,
+        node: crate::text_lists::node_uses_text_lists,
+        component: crate::text_lists::component_uses_text_lists,
+        document: |_| false,
+    },
 ];
 
 /// The names of `added` that the content of `document` needs.

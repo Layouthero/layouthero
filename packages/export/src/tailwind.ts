@@ -33,6 +33,7 @@ const KEYWORDS: Record<string, string> = {
   "flex-wrap:wrap": "flex-wrap",
   "overflow:hidden": "overflow-hidden",
   "white-space:pre-wrap": "whitespace-pre-wrap",
+  "white-space:pre-line": "whitespace-pre-line",
   "text-align:start": "text-start",
   "text-align:left": "text-left",
   "text-align:center": "text-center",

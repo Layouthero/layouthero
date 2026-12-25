@@ -105,6 +105,8 @@ const FORMS: Record<string, Form[]> = {
     form(String.raw`Layer (?<layer>\S+): "(?<family>.*)" has no upright face;`, "exportDiag.uprightMissing"),
   ],
   FONT_SUBSTITUTED: [form(String.raw`Layer (?<layer>\S+): there is no typeface named "(?<family>.*)" in the project;`, "exportDiag.typefaceMissing")],
+  TEXT_TRIM_UNAVAILABLE: [form(String.raw`Layer (?<layer>\S+): the cap height of its font is not known,`, "exportDiag.trimUnavailable")],
+  TEXT_LIST_INTERACTIVE: [form(String.raw`Layer (?<layer>\S+): a link or a button cannot hold a list,`, "exportDiag.listInteractive")],
   TEXT_LINK_NESTED: [form(String.raw`A link in the text of layer (?<layer>\S+) lies inside`, "exportDiag.linkNested")],
 
   WIDTH_OVERRIDES_ROOT_NOT_FILL: [form('Frame "(?<name>.*)" does not fill the width', "exportDiag.widthRoot")],

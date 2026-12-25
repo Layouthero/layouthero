@@ -1,0 +1,1086 @@
+{
+ "normalize": [
+  {
+   "name": "sorted, inside the text, one per paragraph: the last wins",
+   "paragraphs": 3,
+   "items": [
+    {
+     "paragraph": 2,
+     "kind": "bullet"
+    },
+    {
+     "paragraph": 0,
+     "kind": "bullet"
+    },
+    {
+     "paragraph": 9,
+     "kind": "bullet"
+    },
+    {
+     "paragraph": 2,
+     "kind": "number"
+    }
+   ],
+   "expected": [
+    {
+     "paragraph": 0,
+     "kind": "bullet"
+    },
+    {
+     "paragraph": 2,
+     "kind": "number"
+    }
+   ]
+  },
+  {
+   "name": "at most one level deeper than the item above, none after a plain paragraph",
+   "paragraphs": 4,
+   "items": [
+    {
+     "paragraph": 0,
+     "kind": "bullet",
+     "level": 3
+    },
+    {
+     "paragraph": 1,
+     "kind": "bullet",
+     "level": 4
+    },
+    {
+     "paragraph": 3,
+     "kind": "bullet",
+     "level": 2
+    }
+   ],
+   "expected": [
+    {
+     "paragraph": 0,
+     "kind": "bullet"
+    },
+    {
+     "paragraph": 1,
+     "kind": "bullet",
+     "level": 1
+    },
+    {
+     "paragraph": 3,
+     "kind": "bullet"
+    }
+   ]
+  },
+  {
+   "name": "defaults are left out",
+   "paragraphs": 2,
+   "items": [
+    {
+     "paragraph": 0,
+     "kind": "number",
+     "start": 1,
+     "prefix": "",
+     "suffix": ".",
+     "level": 0
+    },
+    {
+     "paragraph": 1,
+     "kind": "bullet",
+     "level": 1,
+     "bullet": "◦"
+    }
+   ],
+   "expected": [
+    {
+     "paragraph": 0,
+     "kind": "number"
+    },
+    {
+     "paragraph": 1,
+     "kind": "bullet",
+     "level": 1
+    }
+   ]
+  },
+  {
+   "name": "one list takes what its first item says",
+   "paragraphs": 4,
+   "items": [
+    {
+     "paragraph": 0,
+     "kind": "number",
+     "start": 3,
+     "prefix": "(",
+     "suffix": ")"
+    },
+    {
+     "paragraph": 1,
+     "kind": "bullet",
+     "level": 1,
+     "bullet": "-"
+    },
+    {
+     "paragraph": 2,
+     "kind": "number"
+    },
+    {
+     "paragraph": 3,
+     "kind": "bullet",
+     "level": 1
+    }
+   ],
+   "expected": [
+    {
+     "paragraph": 0,
+     "kind": "number",
+     "start": 3,
+     "prefix": "(",
+     "suffix": ")"
+    },
+    {
+     "paragraph": 1,
+     "kind": "bullet",
+     "level": 1,
+     "bullet": "-"
+    },
+    {
+     "paragraph": 2,
+     "kind": "number",
+     "start": 3,
+     "prefix": "(",
+     "suffix": ")"
+    },
+    {
+     "paragraph": 3,
+     "kind": "bullet",
+     "level": 1
+    }
+   ]
+  },
+  {
+   "name": "another kind is another list",
+   "paragraphs": 3,
+   "items": [
+    {
+     "paragraph": 0,
+     "kind": "bullet",
+     "bullet": "→"
+    },
+    {
+     "paragraph": 1,
+     "kind": "number"
+    },
+    {
+     "paragraph": 2,
+     "kind": "bullet"
+    }
+   ],
+   "expected": [
+    {
+     "paragraph": 0,
+     "kind": "bullet",
+     "bullet": "→"
+    },
+    {
+     "paragraph": 1,
+     "kind": "number"
+    },
+    {
+     "paragraph": 2,
+     "kind": "bullet"
+    }
+   ]
+  },
+  {
+   "name": "what belongs to the other kind is dropped",
+   "paragraphs": 2,
+   "items": [
+    {
+     "paragraph": 0,
+     "kind": "bullet",
+     "start": 4,
+     "suffix": ")"
+    },
+    {
+     "paragraph": 1,
+     "kind": "number",
+     "bullet": "x"
+    }
+   ],
+   "expected": [
+    {
+     "paragraph": 0,
+     "kind": "bullet"
+    },
+    {
+     "paragraph": 1,
+     "kind": "number"
+    }
+   ]
+  }
+ ],
+ "carry": [
+  {
+   "name": "Enter at the end of an item",
+   "before": "a\nb",
+   "after": "a\n\nb",
+   "items": [
+    {
+     "paragraph": 0,
+     "kind": "bullet"
+    },
+    {
+     "paragraph": 1,
+     "kind": "number"
+    }
+   ],
+   "expected": [
+    {
+     "paragraph": 0,
+     "kind": "bullet"
+    },
+    {
+     "paragraph": 1,
+     "kind": "bullet"
+    },
+    {
+     "paragraph": 2,
+     "kind": "number"
+    }
+   ]
+  },
+  {
+   "name": "as many lines as before keep their items",
+   "before": "a\nb",
+   "after": "xyz\nq",
+   "items": [
+    {
+     "paragraph": 1,
+     "kind": "number"
+    }
+   ],
+   "expected": [
+    {
+     "paragraph": 1,
+     "kind": "number"
+    }
+   ]
+  },
+  {
+   "name": "an item cut in two",
+   "before": "ab",
+   "after": "a\nb",
+   "items": [
+    {
+     "paragraph": 0,
+     "kind": "bullet"
+    }
+   ],
+   "expected": [
+    {
+     "paragraph": 0,
+     "kind": "bullet"
+    },
+    {
+     "paragraph": 1,
+     "kind": "bullet"
+    }
+   ]
+  },
+  {
+   "name": "two joined keep the first",
+   "before": "a\nb\nc",
+   "after": "ab\nc",
+   "items": [
+    {
+     "paragraph": 0,
+     "kind": "number"
+    },
+    {
+     "paragraph": 1,
+     "kind": "bullet"
+    },
+    {
+     "paragraph": 2,
+     "kind": "bullet",
+     "level": 1
+    }
+   ],
+   "expected": [
+    {
+     "paragraph": 0,
+     "kind": "number"
+    },
+    {
+     "paragraph": 1,
+     "kind": "bullet",
+     "level": 1
+    }
+   ]
+  },
+  {
+   "name": "a whole line removed: the next keeps its own",
+   "before": "a\nb\nc",
+   "after": "a\nc",
+   "items": [
+    {
+     "paragraph": 0,
+     "kind": "bullet"
+    },
+    {
+     "paragraph": 1,
+     "kind": "bullet",
+     "level": 1
+    },
+    {
+     "paragraph": 2,
+     "kind": "number"
+    }
+   ],
+   "expected": [
+    {
+     "paragraph": 0,
+     "kind": "bullet"
+    },
+    {
+     "paragraph": 1,
+     "kind": "number"
+    }
+   ]
+  },
+  {
+   "name": "an empty line removed among others",
+   "before": "a\n\nb",
+   "after": "a\nb",
+   "items": [
+    {
+     "paragraph": 0,
+     "kind": "bullet"
+    },
+    {
+     "paragraph": 1,
+     "kind": "number"
+    },
+    {
+     "paragraph": 2,
+     "kind": "bullet"
+    }
+   ],
+   "expected": [
+    {
+     "paragraph": 0,
+     "kind": "bullet"
+    },
+    {
+     "paragraph": 1,
+     "kind": "bullet"
+    }
+   ]
+  },
+  {
+   "name": "the first line removed",
+   "before": "a\nb",
+   "after": "b",
+   "items": [
+    {
+     "paragraph": 0,
+     "kind": "number"
+    },
+    {
+     "paragraph": 1,
+     "kind": "bullet"
+    }
+   ],
+   "expected": [
+    {
+     "paragraph": 0,
+     "kind": "bullet"
+    }
+   ]
+  },
+  {
+   "name": "lines pasted before another copy the one above",
+   "before": "a\nz",
+   "after": "a\nb\nc\nz",
+   "items": [
+    {
+     "paragraph": 0,
+     "kind": "bullet"
+    },
+    {
+     "paragraph": 1,
+     "kind": "number"
+    }
+   ],
+   "expected": [
+    {
+     "paragraph": 0,
+     "kind": "bullet"
+    },
+    {
+     "paragraph": 1,
+     "kind": "bullet"
+    },
+    {
+     "paragraph": 2,
+     "kind": "bullet"
+    },
+    {
+     "paragraph": 3,
+     "kind": "number"
+    }
+   ]
+  },
+  {
+   "name": "everything removed",
+   "before": "a\nb",
+   "after": "",
+   "items": [
+    {
+     "paragraph": 0,
+     "kind": "bullet"
+    },
+    {
+     "paragraph": 1,
+     "kind": "bullet"
+    }
+   ],
+   "expected": [
+    {
+     "paragraph": 0,
+     "kind": "bullet"
+    }
+   ]
+  },
+  {
+   "name": "the empty last item removed",
+   "before": "a\n",
+   "after": "a",
+   "items": [
+    {
+     "paragraph": 0,
+     "kind": "bullet"
+    },
+    {
+     "paragraph": 1,
+     "kind": "number"
+    }
+   ],
+   "expected": [
+    {
+     "paragraph": 0,
+     "kind": "bullet"
+    }
+   ]
+  },
+  {
+   "name": "one of equal lines removed",
+   "before": "x\nx\nx",
+   "after": "x\nx",
+   "items": [
+    {
+     "paragraph": 0,
+     "kind": "bullet"
+    },
+    {
+     "paragraph": 1,
+     "kind": "number"
+    },
+    {
+     "paragraph": 2,
+     "kind": "bullet"
+    }
+   ],
+   "expected": [
+    {
+     "paragraph": 0,
+     "kind": "bullet"
+    },
+    {
+     "paragraph": 1,
+     "kind": "bullet"
+    }
+   ]
+  },
+  {
+   "name": "letters beyond the basic plane",
+   "before": "😀\n😁",
+   "after": "😀\n\n😁",
+   "items": [
+    {
+     "paragraph": 0,
+     "kind": "number"
+    },
+    {
+     "paragraph": 1,
+     "kind": "bullet"
+    }
+   ],
+   "expected": [
+    {
+     "paragraph": 0,
+     "kind": "number"
+    },
+    {
+     "paragraph": 1,
+     "kind": "number"
+    },
+    {
+     "paragraph": 2,
+     "kind": "bullet"
+    }
+   ]
+  }
+ ],
+ "format": [
+    { "name": "a level the item cannot take changes nothing", "characters": "a\nb", "items": [{ "paragraph": 0, "kind": "number", "start": 5 }, { "paragraph": 1, "kind": "number", "start": 5 }], "from": 0, "to": 1, "list": { "level": 1 }, "expected": [{ "paragraph": 0, "kind": "number", "start": 5 }, { "paragraph": 1, "kind": "number", "start": 5 }] },
+  {
+   "name": "plain lines become a list",
+   "characters": "a\nb\nc",
+   "items": [],
+   "from": 0,
+   "to": 3,
+   "list": {
+    "kind": "number"
+   },
+   "expected": [
+    {
+     "paragraph": 0,
+     "kind": "number"
+    },
+    {
+     "paragraph": 1,
+     "kind": "number"
+    },
+    {
+     "paragraph": 2,
+     "kind": "number"
+    }
+   ]
+  },
+  {
+   "name": "a start reaches the whole list",
+   "characters": "a\nb\nc",
+   "items": [
+    {
+     "paragraph": 0,
+     "kind": "number"
+    },
+    {
+     "paragraph": 1,
+     "kind": "number"
+    },
+    {
+     "paragraph": 2,
+     "kind": "number"
+    }
+   ],
+   "from": 1,
+   "to": 2,
+   "list": {
+    "start": 5
+   },
+   "expected": [
+    {
+     "paragraph": 0,
+     "kind": "number",
+     "start": 5
+    },
+    {
+     "paragraph": 1,
+     "kind": "number",
+     "start": 5
+    },
+    {
+     "paragraph": 2,
+     "kind": "number",
+     "start": 5
+    }
+   ]
+  },
+  {
+   "name": "a level is of the items named",
+   "characters": "a\nb\nc",
+   "items": [
+    {
+     "paragraph": 0,
+     "kind": "number"
+    },
+    {
+     "paragraph": 1,
+     "kind": "number"
+    },
+    {
+     "paragraph": 2,
+     "kind": "number"
+    }
+   ],
+   "from": 1,
+   "to": 3,
+   "list": {
+    "level": 1
+   },
+   "expected": [
+    {
+     "paragraph": 0,
+     "kind": "number"
+    },
+    {
+     "paragraph": 1,
+     "kind": "number",
+     "level": 1
+    },
+    {
+     "paragraph": 2,
+     "kind": "number",
+     "level": 1
+    }
+   ]
+  },
+  {
+   "name": "an item taken to another level leaves what its list said",
+   "characters": "a\nb",
+   "items": [
+    {
+     "paragraph": 0,
+     "kind": "number",
+     "start": 5
+    },
+    {
+     "paragraph": 1,
+     "kind": "number",
+     "start": 5
+    }
+   ],
+   "from": 1,
+   "to": 2,
+   "list": {
+    "level": 1
+   },
+   "expected": [
+    {
+     "paragraph": 0,
+     "kind": "number",
+     "start": 5
+    },
+    {
+     "paragraph": 1,
+     "kind": "number",
+     "level": 1
+    }
+   ]
+  },
+  {
+   "name": "plain again, and what hung under it moves up",
+   "characters": "a\nb",
+   "items": [
+    {
+     "paragraph": 0,
+     "kind": "bullet"
+    },
+    {
+     "paragraph": 1,
+     "kind": "bullet",
+     "level": 1
+    }
+   ],
+   "from": 0,
+   "to": 1,
+   "list": null,
+   "expected": [
+    {
+     "paragraph": 1,
+     "kind": "bullet"
+    }
+   ]
+  },
+  {
+   "name": "another kind drops what the old one had",
+   "characters": "a\nb",
+   "items": [
+    {
+     "paragraph": 0,
+     "kind": "number",
+     "start": 5,
+     "suffix": ")"
+    },
+    {
+     "paragraph": 1,
+     "kind": "number",
+     "start": 5,
+     "suffix": ")"
+    }
+   ],
+   "from": 0,
+   "to": 2,
+   "list": {
+    "kind": "bullet"
+   },
+   "expected": [
+    {
+     "paragraph": 0,
+     "kind": "bullet"
+    },
+    {
+     "paragraph": 1,
+     "kind": "bullet"
+    }
+   ]
+  },
+  {
+   "name": "an empty text is one paragraph",
+   "characters": "",
+   "items": [],
+   "from": 0,
+   "to": 1,
+   "list": {
+    "kind": "bullet",
+    "bullet": "–"
+   },
+   "expected": [
+    {
+     "paragraph": 0,
+     "kind": "bullet",
+     "bullet": "–"
+    }
+   ]
+  },
+  {
+   "name": "a last line feed leaves an empty item",
+   "characters": "a\n",
+   "items": [
+    {
+     "paragraph": 0,
+     "kind": "bullet"
+    }
+   ],
+   "from": 1,
+   "to": 2,
+   "list": {
+    "kind": "bullet"
+   },
+   "expected": [
+    {
+     "paragraph": 0,
+     "kind": "bullet"
+    },
+    {
+     "paragraph": 1,
+     "kind": "bullet"
+    }
+   ]
+  },
+  {
+   "name": "null puts a default back",
+   "characters": "a\nb",
+   "items": [
+    {
+     "paragraph": 0,
+     "kind": "number",
+     "prefix": "§"
+    },
+    {
+     "paragraph": 1,
+     "kind": "number",
+     "prefix": "§"
+    }
+   ],
+   "from": 0,
+   "to": 1,
+   "list": {
+    "prefix": null
+   },
+   "expected": [
+    {
+     "paragraph": 0,
+     "kind": "number"
+    },
+    {
+     "paragraph": 1,
+     "kind": "number"
+    }
+   ]
+  }
+ ],
+ "markers": [
+  {
+   "name": "numbers go on past a deeper list",
+   "paragraphs": 5,
+   "items": [
+    {
+     "paragraph": 0,
+     "kind": "number",
+     "start": 9
+    },
+    {
+     "paragraph": 1,
+     "kind": "number",
+     "start": 9
+    },
+    {
+     "paragraph": 2,
+     "kind": "bullet",
+     "level": 1
+    },
+    {
+     "paragraph": 3,
+     "kind": "number",
+     "start": 9
+    }
+   ],
+   "expected": [
+    [
+     "9.",
+     0,
+     2.2
+    ],
+    [
+     "10.",
+     0,
+     2.2
+    ],
+    [
+     "◦",
+     1,
+     1.5
+    ],
+    [
+     "11.",
+     0,
+     2.2
+    ],
+    null
+   ]
+  },
+  {
+   "name": "prefix, suffix and the bullet of each level",
+   "paragraphs": 5,
+   "items": [
+    {
+     "paragraph": 0,
+     "kind": "number",
+     "prefix": "(",
+     "suffix": ")"
+    },
+    {
+     "paragraph": 2,
+     "kind": "bullet"
+    },
+    {
+     "paragraph": 3,
+     "kind": "bullet",
+     "level": 1
+    },
+    {
+     "paragraph": 4,
+     "kind": "bullet",
+     "level": 2
+    }
+   ],
+   "expected": [
+    [
+     "(1)",
+     0,
+     2.2
+    ],
+    null,
+    [
+     "•",
+     0,
+     1.5
+    ],
+    [
+     "◦",
+     1,
+     1.5
+    ],
+    [
+     "▪",
+     2,
+     1.5
+    ]
+   ]
+  },
+  {
+   "name": "a number without a sign, from zero",
+   "paragraphs": 2,
+   "items": [
+    {
+     "paragraph": 0,
+     "kind": "number",
+     "start": 0,
+     "suffix": ""
+    },
+    {
+     "paragraph": 1,
+     "kind": "number",
+     "start": 0,
+     "suffix": ""
+    }
+   ],
+   "expected": [
+    [
+     "0",
+     0,
+     1.5
+    ],
+    [
+     "1",
+     0,
+     1.5
+    ]
+   ]
+  }
+ ],
+ "refused": [
+  {
+   "name": "not sorted",
+   "characters": "a\nb",
+   "items": [
+    {
+     "paragraph": 1,
+     "kind": "bullet"
+    },
+    {
+     "paragraph": 0,
+     "kind": "bullet"
+    }
+   ]
+  },
+  {
+   "name": "outside the text",
+   "characters": "a",
+   "items": [
+    {
+     "paragraph": 1,
+     "kind": "bullet"
+    }
+   ]
+  },
+  {
+   "name": "a default written out",
+   "characters": "a",
+   "items": [
+    {
+     "paragraph": 0,
+     "kind": "bullet",
+     "level": 0
+    }
+   ]
+  },
+  {
+   "name": "too deep",
+   "characters": "a",
+   "items": [
+    {
+     "paragraph": 0,
+     "kind": "bullet",
+     "level": 1
+    }
+   ]
+  },
+  {
+   "name": "a list with two starts",
+   "characters": "a\nb",
+   "items": [
+    {
+     "paragraph": 0,
+     "kind": "number",
+     "start": 2
+    },
+    {
+     "paragraph": 1,
+     "kind": "number"
+    }
+   ]
+  },
+  {
+   "name": "an unknown field",
+   "characters": "a",
+   "items": [
+    {
+     "paragraph": 0,
+     "kind": "bullet",
+     "colour": "red"
+    }
+   ]
+  },
+  {
+   "name": "a field of the other kind",
+   "characters": "a",
+   "items": [
+    {
+     "paragraph": 0,
+     "kind": "bullet",
+     "start": 2
+    }
+   ]
+  },
+  {
+   "name": "a long bullet",
+   "characters": "a",
+   "items": [
+    {
+     "paragraph": 0,
+     "kind": "bullet",
+     "bullet": "12345"
+    }
+   ]
+  },
+  {
+   "name": "an empty bullet",
+   "characters": "a",
+   "items": [
+    {
+     "paragraph": 0,
+     "kind": "bullet",
+     "bullet": ""
+    }
+   ]
+  },
+  {
+   "name": "a long suffix",
+   "characters": "a",
+   "items": [
+    {
+     "paragraph": 0,
+     "kind": "number",
+     "suffix": "123456789"
+    }
+   ]
+  },
+  {
+   "name": "a line break in a prefix",
+   "characters": "a",
+   "items": [
+    {
+     "paragraph": 0,
+     "kind": "number",
+     "prefix": " "
+    }
+   ]
+  },
+  {
+   "name": "a start out of range",
+   "characters": "a",
+   "items": [
+    {
+     "paragraph": 0,
+     "kind": "number",
+     "start": 100001
+    }
+   ]
+  },
+  {
+   "name": "no kind",
+   "characters": "a",
+   "items": [
+    {
+     "paragraph": 0
+    }
+   ]
+  },
+  {
+   "name": "an empty list",
+   "characters": "a",
+   "items": []
+  }
+ ]
+}

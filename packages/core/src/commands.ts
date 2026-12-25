@@ -40,6 +40,8 @@ import {
 import { normalizedPlacement, sizeModesForPlacement, type Placement } from "./placement";
 import { gridSpanError, normalizedGridSpan, type GridSpan } from "./gridSpan";
 import { opacityOperationIssue } from "./opacity";
+import { closeTextBlocks } from "./textLayout";
+import { MAX_LIST_ITEMS_PER_TEXT, formatList, keepListItems, listFormatError, listItemsOf, paragraphCount, type TextListFormat } from "./textLists";
 import { dropAbsentTextValues, textOperationIssue } from "./textParagraph";
 import { charLength, formatRuns, reconcileRuns, runFaceIssue, runsOf, sameStyle, textFormatError, tidyRuns, runsError, type TextFormat, type StyledRange } from "./textRuns";
 import { resolveNodeTypography, effectiveArtworkTheme } from "./tokens";
@@ -535,6 +537,18 @@ export interface OperationFormatText {
   format: TextFormat;
 }
 
+/**
+ * Make the paragraphs `from` to `to` (not included) of a text items of a list as `list` says, or plain again
+ * (`null`). Paragraphs are what stands between line feeds, counted from 0.
+ */
+export interface OperationFormatList {
+  kind: "FormatList";
+  id: Id;
+  from: number;
+  to: number;
+  list: TextListFormat | null;
+}
+
 /** Replace all ranges of a text. */
 export interface OperationSetTextRuns {
   kind: "SetTextRuns";
@@ -646,6 +660,7 @@ export type Operation =
   | OperationSetQualityReview
   | OperationClearQualityReview
   | OperationFormatText
+  | OperationFormatList
   | OperationSetTextRuns
   | OperationAddProjectFont
   | OperationRemoveProjectFont
@@ -2850,6 +2865,19 @@ export class DocumentStore {
         changedIds.push(deepClone(op.id));
         return null;
       }
+      case "FormatList": {
+        const loc = findNodeContainer(doc, op.id);
+        if (!loc) {
+          return commandError("NODE_NOT_FOUND", `Node ${op.id.value} not found`, { id: op.id.value });
+        }
+        const lockErr = ensureUnlocked(doc, loc, op.id);
+        if (lockErr) return lockErr;
+        const node = findNodeInContainer(doc, loc, op.id)!;
+        const issue = applyFormatList(node, op);
+        if (issue) return commandError("VALIDATION", issue, { id: op.id.value });
+        changedIds.push(deepClone(op.id));
+        return null;
+      }
       case "MoveNode": {
         if (op.index !== undefined && (!Number.isInteger(op.index) || op.index < 0)) {
           return commandError("VALIDATION", `Invalid move index ${op.index}`, { index: op.index });
@@ -3947,6 +3975,25 @@ function componentLayersShapeError(nodes: unknown): string | null {
   return null;
 }
 
+/** Applies `FormatList` to the text of `node`, or says why it is refused. */
+function applyFormatList(node: Node, op: OperationFormatList): string | null {
+  if (node.kind !== "text" || !node.text) return "only a text layer has lists";
+  const paragraphs = paragraphCount(node.text.characters);
+  const { from, to } = op;
+  if (!Number.isInteger(from) || !Number.isInteger(to) || from < 0 || to <= from || to > paragraphs) {
+    return `from and to must name paragraphs of the text, which has ${paragraphs}`;
+  }
+  const issue = listFormatError(op.list);
+  if (issue) return issue;
+  const before = structuredClone(node.text);
+  const items = formatList(node.text.characters, listItemsOf(node.text), from, to, op.list);
+  if (items.length > MAX_LIST_ITEMS_PER_TEXT) return `a text has at most ${MAX_LIST_ITEMS_PER_TEXT} list items`;
+  if (items.length === 0) delete node.text.list_items;
+  else node.text.list_items = items;
+  closeTextBlocks(before, node);
+  return null;
+}
+
 /** The ranges of `node` with `format` applied, or why it is refused. */
 function formattedRuns(doc: Document, node: Node, op: OperationFormatText): StyledRange[] | string {
   if (node.kind !== "text" || !node.text) return "only a text layer has styles for a part of its text";
@@ -4024,6 +4071,8 @@ function applyNodePatchFields(node: Node, patch: NodePatch): void {
   if (cloned.text !== undefined) {
     node.text = cloned.text;
     carryRuns(textBefore, node);
+    if (node.text) keepListItems(textBefore, node.text);
+    closeTextBlocks(textBefore, node);
   }
   dropAbsentTextValues(node);
   if (cloned.overrides !== undefined) node.overrides = cloned.overrides;

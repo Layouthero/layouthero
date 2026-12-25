@@ -1,5 +1,5 @@
 /** P1-B-07: a text that is written on the canvas before its layer exists. */
-import type { Node, Operation, Page } from "@layouthero/core";
+import type { Node, Operation, Page, TextListItem } from "@layouthero/core";
 import { textLineHeightOf } from "@layouthero/core";
 import { DEFAULT_TEXT_FONT_SIZE } from "./frameCommand.ts";
 import { FONT_LINE_RATIO } from "./textParagraphCommand.ts";
@@ -32,6 +32,7 @@ export function newTextOperations(
   page: Page,
   characters: string,
   measure: (operations: Operation[]) => { width: number; height: number } | null,
+  items?: readonly TextListItem[] | undefined,
 ): { operations: Operation[] } {
   const parentId = text.node.parent_id?.value;
   const orphan = parentId !== undefined && !page.nodes.some((node) => node.id.value === parentId);
@@ -49,7 +50,7 @@ export function newTextOperations(
       return [
         {
           ...operation,
-          node: { ...node, parent_id: orphan ? null : node.parent_id, geometry: { ...node.geometry, ...at, width, height }, text: { ...node.text!, characters } },
+          node: { ...node, parent_id: orphan ? null : node.parent_id, geometry: { ...node.geometry, ...at, width, height }, text: { ...node.text!, characters, ...(items?.length ? { list_items: [...items] } : {}) } },
         },
       ];
     });

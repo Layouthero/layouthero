@@ -135,6 +135,16 @@ tokens.tokens = [
   { id: parseId("token-lost"), name: "lost", kind: { kind: "color" }, value: { alias: parseId("token-gone") } },
 ] as unknown as Document["tokens"];
 
+// A font of the project whose letter heights the caller did not give.
+const ownFont = { sha256: "c".repeat(64), family: "Own", name: "own.ttf", weight: 400, license: "OFL-1.1", source: { kind: "file" } };
+const trimmed = documentOf([layer("trimmed", { kind: "text", text: { ...text("Bold").text, trim: "cap", font_id: `font:${ownFont.sha256}@400` } as unknown as Node["text"] })]);
+trimmed.fonts = [ownFont] as unknown as Document["fonts"];
+
+// A button whose text is a list.
+const listed = documentOf([
+  layer("listed", { kind: "text", semantic_role: "button", text: { ...text("Buy").text, list_items: [{ paragraph: 0, kind: "bullet" }] } as unknown as Node["text"] }),
+]);
+
 function exported(document: Document): ExportDiagnostic[] {
   return [
     ...exportHtml(document, { format: "html" }).diagnostics,
@@ -160,7 +170,7 @@ const names: LayerNames = { layer: (id) => `L-${id}`, readable: (value) => value
 
 const isChild = (node: Node) => surfaces.some((other) => other.children.some((id) => id.value === node.id.value));
 const root = layer("root", { kind: "frame", children: surfaces.filter((node) => !isChild(node)).map((node) => node.id) });
-const real = [...[documentOf([root, ...surfaces]), instances, ranges, tokens].flatMap(exported), ...exportHtml(documentOf([layer("plain", text("Kawa"))]), { format: "html", fonts: BUNDLED_FACES }).diagnostics, ...(await angularFills())];
+const real = [...[documentOf([root, ...surfaces]), instances, ranges, tokens, trimmed, listed].flatMap(exported), ...exportHtml(documentOf([layer("plain", text("Kawa"))]), { format: "html", fonts: BUNDLED_FACES }).diagnostics, ...(await angularFills())];
 
 describe("the export's diagnostics in the chosen language", () => {
   it("says every sentence of real exports in Polish and in English, with the layer's name", () => {

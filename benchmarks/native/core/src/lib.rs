@@ -20,7 +20,11 @@ pub mod placement;
 pub mod project_fonts;
 pub mod prototype;
 pub mod surface;
+mod text_layout;
+mod text_lists;
 pub mod text_paragraph;
+pub use text_layout::*;
+pub use text_lists::*;
 mod text_runs;
 pub use text_runs::*;
 pub mod text_weight;
@@ -327,6 +331,12 @@ pub struct TextBody {
     /// Own letter spacing in CSS px (`text.spacing.1`). Omitted: none. A text style that states one wins.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub letter_spacing: Option<f32>,
+    /// Paragraph spacing, indent, justification, vertical alignment and trim (`text.paragraph.2`).
+    #[serde(flatten)]
+    pub layout: TextLayout,
+    /// Which paragraphs are items of a list (`text.lists.1`), in normal form. Omitted: none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub list_items: Vec<TextListItem>,
     /// Styles of parts of the text and its links (`text.runs.1`), in normal form. Omitted: one style.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub runs: Vec<StyledRange>,
@@ -345,6 +355,8 @@ impl Default for TextBody {
             align: None,
             line_height: None,
             letter_spacing: None,
+            layout: TextLayout::default(),
+            list_items: Vec::new(),
             runs: Vec::new(),
             extra: BTreeMap::new(),
         }
@@ -362,6 +374,16 @@ pub const TEXT_BODY_KEYS: &[&str] = &[
     "align",
     "line_height",
     "letter_spacing",
+    "paragraph_spacing",
+    "paragraph_indent",
+    "justify",
+    "vertical_align",
+    "trim",
+    "list_items",
+    "list_spacing",
+    "hanging_bullets",
+    "line_limit",
+    "wrap",
     "runs",
 ];
 
@@ -391,7 +413,9 @@ pub fn validate_text_body(body: &TextBody) -> std::result::Result<(), String> {
             "text.letter_spacing must be a number of px from -{MAX_COORDINATE} to {MAX_COORDINATE}"
         ));
     }
-    if let Some(error) = text_runs::kept_runs_error(&body.extra, &body.characters) {
+    if let Some(error) = text_runs::kept_runs_error(&body.extra, &body.characters)
+        .or_else(|| text_lists::kept_lists_error(&body.extra, &body.characters))
+    {
         return Err(error);
     }
     Ok(())
@@ -518,6 +542,19 @@ fn parse_text_body(text: &serde_json::Value) -> std::result::Result<TextBody, St
         letter_spacing: obj
             .get("letter_spacing")
             .map_or(Ok(None), text_paragraph::parse_text_letter_spacing)?,
+        layout: {
+            let error = obj
+                .iter()
+                .find_map(|(key, value)| layout_value_error(key, value));
+            if let Some(error) = error {
+                return Err(error);
+            }
+            TextLayout::read(obj)
+        },
+        list_items: match obj.get("list_items") {
+            Some(items) if list_items_shaped(items) => parse_list_items(items, characters)?,
+            _ => Vec::new(),
+        },
         runs: obj
             .get("runs")
             .map_or_else(|| Ok(Vec::new()), |runs| parse_runs(runs, characters))?,
@@ -828,6 +865,12 @@ pub fn validate_sized(document: &Document) -> Result<usize> {
         )));
     }
 
+    if count_list_items(document) > MAX_LIST_ITEMS_PER_DOCUMENT {
+        return Err(ValidationError::InvalidFormat(format!(
+            "the texts of a document have at most {MAX_LIST_ITEMS_PER_DOCUMENT} list items together"
+        )));
+    }
+
     Ok(json_len)
 }
 
@@ -970,7 +1013,10 @@ fn validate_node_fields(
         .overrides
         .values()
         .filter_map(serde_json::Value::as_object)
-        .find_map(text_runs::text_value_runs_error)
+        .find_map(|text| {
+            text_runs::text_value_runs_error(text)
+                .or_else(|| text_lists::text_value_lists_error(text))
+        })
     {
         return Err(ValidationError::InvalidFormat(format!(
             "node {}: {msg}",
@@ -1472,6 +1518,8 @@ pub const SUPPORTED_FORMAT_FEATURES: &[&str] = &[
     "paint.opacity.1",
     "fonts.project.1",
     "text.runs.1",
+    "text.paragraph.2",
+    "text.lists.1",
 ];
 
 /// Refuse a document that declares a feature this build does not have, instead of dropping what

@@ -47,6 +47,7 @@ const OPERATION_LABELS: Record<Operation["kind"], MessageKey> = {
   RemoveProjectFont: "history.op.RemoveProjectFont",
   SetProjectFontLicense: "history.op.SetProjectFontLicense",
   FormatText: "history.op.FormatText",
+  FormatList: "history.op.FormatList",
   SetTextRuns: "history.op.SetTextRuns",
   CreateNode: "history.op.CreateNode",
   UpdateNode: "history.op.UpdateNode",

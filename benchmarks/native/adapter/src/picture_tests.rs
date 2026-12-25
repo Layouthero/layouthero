@@ -1802,3 +1802,125 @@ fn a_link_reports_where_it_stands_and_moves_with_its_layer() {
     low["geometry"]["height"] = json!(40.0);
     assert!(links(low).is_empty());
 }
+
+// Paragraphs of a text (`text.paragraph.2`).
+
+#[test]
+fn lines_stand_at_the_top_in_the_middle_or_at_the_bottom_of_the_box() {
+    let draw = |characters: &str, extra: Value| open(&page(vec![text(characters, &extra)]));
+    let top = draw("H", json!({"line_height": 20}));
+    let middle = draw("H", json!({"line_height": 20, "vertical_align": "middle"}));
+    let bottom = draw("H", json!({"line_height": 20, "vertical_align": "bottom"}));
+    for session in [&top, &middle, &bottom] {
+        assert!(codes(session).is_empty(), "{:?}", codes(session));
+    }
+    // The box is 80 px high and the line 20: 60 px are free.
+    let rows = |session: &ProjectionSession| ink(session, 0..100).2;
+    assert_eq!(rows(&middle) - rows(&top), 30);
+    assert_eq!(rows(&bottom) - rows(&top), 60);
+    // Lines higher than the box start at its top whatever the alignment says.
+    let many = "H\nH\nH\nH\nH";
+    assert_eq!(
+        draw(many, json!({"line_height": 20, "vertical_align": "bottom"}))
+            .rgba()
+            .unwrap(),
+        draw(many, json!({"line_height": 20})).rgba().unwrap()
+    );
+    // An empty text draws nothing and has no fault.
+    let empty = draw("", json!({"vertical_align": "bottom", "trim": "cap"}));
+    assert!(codes(&empty).is_empty(), "{:?}", codes(&empty));
+}
+
+#[test]
+fn a_trimmed_text_runs_from_the_cap_height_to_the_baseline_and_keeps_its_tails() {
+    let draw = |characters: &str, extra: Value| {
+        let mut layer = text(characters, &extra);
+        layer["size_mode"] = json!(["fixed", "hug"]);
+        open(&page(vec![layer]))
+    };
+    let trimmed = draw("H", json!({"line_height": 40, "trim": "cap"}));
+    assert!(codes(&trimmed).is_empty(), "{:?}", codes(&trimmed));
+    // The cap height of Inter at 16 px.
+    let height = scene_node(&trimmed, "t").height;
+    assert!((height - 11.64).abs() < 0.05, "{height}");
+    let (_, _, first, last) = ink(&trimmed, 0..100);
+    assert!(
+        (10..=11).contains(&first) && (20..=22).contains(&last),
+        "{first} {last}"
+    );
+    // The tail of a "p" hangs below the box and is not cut.
+    let tail = draw("p", json!({"line_height": 16, "trim": "cap"}));
+    assert!(ink(&tail, 0..100).3 >= 23, "{:?}", ink(&tail, 0..100));
+}
+
+#[test]
+fn a_changed_paragraph_field_is_redrawn_like_a_fresh_picture() {
+    const TWO: &str = "Hp H H H H H\nHp";
+    let doc = page(vec![text(TWO, &json!({"trim": "cap", "line_height": 14}))]);
+    for extra in [
+        json!({"paragraph_spacing": 12}),
+        json!({"paragraph_indent": 20}),
+        json!({"justify": true}),
+        json!({"vertical_align": "bottom"}),
+        json!({"trim": "cap", "paragraph_spacing": 4}),
+        json!({"trim": null}),
+    ] {
+        let next = text(TWO, &extra)["text"].clone();
+        patched_like_fresh(&doc, "t", "text", &next);
+    }
+}
+
+#[test]
+fn an_instance_draws_the_paragraph_fields_of_its_component() {
+    let draw = |extra: Value| {
+        let mut frame = node("c", "frame", "", [0.0, 0.0, 60.0, 60.0], paint(WHITE));
+        frame["id"] = json!("c");
+        let mut layer = text("H\nH", &extra);
+        layer["parent_id"] = json!("c");
+        layer["geometry"] = at(0.0, 0.0, 60.0, 60.0, 0.0);
+        let session = open(&instance(vec![frame, layer]));
+        assert!(codes(&session).is_empty(), "{:?}", codes(&session));
+        ink(&session, 0..100)
+    };
+    let plain = draw(json!({"line_height": 16}));
+    let spaced = draw(json!({"line_height": 16, "paragraph_spacing": 20}));
+    let bottom =
+        draw(json!({"line_height": 16, "paragraph_spacing": 20, "vertical_align": "bottom"}));
+    // Two lines of 16 px with 20 px between them end 8 px higher than the box of 60 px.
+    assert_eq!(spaced.3 - plain.3, 20);
+    assert_eq!((bottom.2 - spaced.2, bottom.3 - spaced.3), (8, 8));
+}
+
+// Lists of a text (`text.lists.1`).
+
+#[test]
+fn list_items_are_drawn_with_their_markers_and_hanging_ones_are_not_cut_off() {
+    let draw = |extra: Value| {
+        let mut layer = text("H\nH", &extra);
+        layer["geometry"] = at(30.0, 0.0, 60.0, 60.0, 0.0);
+        let session = open(&page(vec![layer]));
+        assert!(codes(&session).is_empty(), "{:?}", codes(&session));
+        session
+    };
+    let items = json!([{"paragraph": 0, "kind": "bullet"}, {"paragraph": 1, "kind": "number"}]);
+    let plain = draw(json!({"line_height": 20}));
+    let listed = draw(json!({"line_height": 20, "list_items": items}));
+    let hanging = draw(json!({"line_height": 20, "list_items": items, "hanging_bullets": true}));
+    // Inside the box the words move 1.5 em further in, the markers stand where the words were.
+    let left = |session: &ProjectionSession| ink(session, 0..100).0;
+    assert!(left(&listed) >= left(&plain), "{}", left(&listed));
+    assert!(ink(&listed, 0..100).1 - ink(&plain, 0..100).1 >= 23);
+    // Hanging markers leave the words in place and are drawn left of the box.
+    assert!(left(&hanging) < 30, "{}", left(&hanging));
+    assert_eq!(ink(&hanging, 0..100).1, ink(&plain, 0..100).1);
+    // A patch draws what a fresh picture draws.
+    let doc = page(vec![text("H\nH", &json!({"line_height": 20}))]);
+    for extra in [
+        json!({"list_items": items}),
+        json!({"list_items": items, "list_spacing": 12}),
+        json!({"list_items": items, "hanging_bullets": true}),
+    ] {
+        let next = text("H\nH", &extra)["text"].clone();
+        patched_like_fresh(&doc, "t", "text", &next);
+    }
+}

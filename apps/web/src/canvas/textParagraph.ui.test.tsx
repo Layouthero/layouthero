@@ -1,6 +1,6 @@
 // text.paragraph.1 in the inspector: alignment and own line height of one layer, several layers and an instance.
 import { describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { PINNED_FONT_ID, parseId, resolveInstance, type Document, type Node, type TextBody, type Token } from "@layouthero/core";
 import { ComponentInstanceInspector } from "./ComponentInstanceInspector.tsx";
@@ -35,7 +35,8 @@ function mount(document: Document, selection: string[]) {
   return { api, node, text: (id: string) => node(id).text!, revision: () => api.store.getDocument().manifest.revision };
 }
 /** The chosen side, or null when the layers differ. */
-const align = () => screen.getAllByRole<HTMLInputElement>("radio").find((radio) => radio.checked)?.value ?? null;
+const align = () =>
+  within(screen.getByRole("radiogroup", { name: /^Wyrównanie($|:)/ })).getAllByRole<HTMLInputElement>("radio").find((radio) => radio.checked)?.value ?? null;
 const choose = (user: ReturnType<typeof userEvent.setup>, name: string) => user.click(screen.getByRole("radio", { name }));
 const height = () => screen.getByLabelText("Wysokość wiersza");
 const reset = () => screen.queryByRole("button", { name: "Użyj wysokości wiersza z fontu" });
@@ -99,8 +100,8 @@ describe("alignment and line height of one text layer", () => {
     expect(height()).toHaveValue("");
     expect(height()).toHaveAttribute("placeholder", "Auto");
 
-    screen.getByRole("radio", { name: "Auto" }).focus();
-    await user.keyboard("{ArrowLeft}");
+    screen.getByRole("radio", { name: "Do środka" }).focus();
+    await user.keyboard("{ArrowRight}");
     expect(text("a")).toEqual({ ...before, align: "right" });
     height().focus();
     await user.keyboard("32{Enter}");
@@ -296,5 +297,75 @@ describe("the editor on the canvas", () => {
       />,
     );
     expect(screen.getByLabelText("Edytuj tekst: A")).toHaveStyle({ letterSpacing: "3px" });
+  });
+});
+
+describe("paragraphs of text layers", () => {
+  it("justifies from the row of alignments and ends it with a side, keeping where the last line goes", async () => {
+    const user = userEvent.setup();
+    const { api, text, revision } = mount(page(layer("a", { align: "center" })), ["a"]);
+    await choose(user, "Wyjustowany");
+    expect(text("a")).toEqual(body({ align: "center", justify: true }));
+    await choose(user, "Do prawej");
+    expect(text("a")).toEqual(body({ align: "right" }));
+    expect(revision()).toBe(3);
+    expect(api.store.undo().ok).toBe(true);
+    expect(text("a")).toEqual(body({ align: "center", justify: true }));
+  });
+
+  it("places the text at the middle, the bottom and back at the top, which takes the key away", async () => {
+    const user = userEvent.setup();
+    const { text } = mount(page(layer("a")), ["a"]);
+    await choose(user, "Do dołu");
+    expect(text("a").vertical_align).toBe("bottom");
+    await choose(user, "Do góry");
+    expect(text("a")).toEqual(body());
+  });
+
+  it("keeps spacing, indent and trim folded until a layer has one, and writes each in one step", async () => {
+    const user = userEvent.setup();
+    const { api, text, revision } = mount(page(layer("a")), ["a"]);
+    const fold = () => document.querySelector<HTMLDetailsElement>("[data-text-paragraph-more]")!;
+    expect(fold().open).toBe(false);
+    await user.click(screen.getByText("Akapit"));
+    await user.type(screen.getByLabelText("Odstęp między akapitami"), "{Control>}a{/Control}12{Enter}");
+    await user.type(screen.getByLabelText("Wcięcie pierwszego wiersza"), "{Control>}a{/Control}24{Enter}");
+    await user.click(screen.getByRole("checkbox", { name: "Przytnij do wysokości wielkich liter" }));
+    expect(text("a")).toEqual(body({ paragraph_spacing: 12, paragraph_indent: 24, trim: "cap" }));
+    expect(revision()).toBe(4);
+    await user.type(screen.getByLabelText("Odstęp między akapitami"), "{Control>}a{/Control}0{Enter}");
+    expect(text("a").paragraph_spacing).toBeUndefined();
+    expect(api.store.undo().ok).toBe(true);
+    cleanup();
+    mount(page(layer("b", { trim: "cap" })), ["b"]);
+    expect(fold().open).toBe(true);
+  });
+
+  it("refuses a number outside the limits and changes nothing", async () => {
+    const user = userEvent.setup();
+    const { revision } = mount(page(layer("a")), ["a"]);
+    await user.click(screen.getByText("Akapit"));
+    await user.type(screen.getByLabelText("Odstęp między akapitami"), "{Control>}a{/Control}1001{Enter}");
+    expect(revision()).toBe(1);
+  });
+
+  it("sets one value on several layers in one step and shows mixed ones as mixed", async () => {
+    const user = userEvent.setup();
+    const { text, revision } = mount(page(layer("a", { vertical_align: "middle", trim: "cap" }), layer("b")), ["a", "b"]);
+    const box = () => screen.getByRole<HTMLInputElement>("checkbox", { name: "Przytnij do wysokości wielkich liter" });
+    expect(box().indeterminate).toBe(true);
+    expect(screen.getByText("Wyrównanie w pionie: Różne")).toBeInTheDocument();
+    await choose(user, "Wyjustowany");
+    expect([text("a").justify, text("b").justify]).toEqual([true, true]);
+    expect(revision()).toBe(2);
+    await user.click(box());
+    expect([text("a").trim, text("b").trim]).toEqual(["cap", "cap"]);
+  });
+
+  it("turns forced breaks into line feeds when the last block field goes", async () => {
+    const user = userEvent.setup();
+    const { text } = mount(page(layer("a", { characters: "a\u2028b", paragraph_spacing: 4 })), ["a"]);
+    await user.type(screen.getByLabelText("Odstęp między akapitami"), "{Control>}a{/Control}0{Enter}");
+    expect(text("a").characters).toBe("a\nb");
   });
 });

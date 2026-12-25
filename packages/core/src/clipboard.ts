@@ -28,6 +28,7 @@ import {
 } from "./index";
 import type { NodePatch, Operation } from "./commands";
 import { componentWithUsableOpacity, withUsableOpacity } from "./opacity";
+import { TEXT_LAYOUT_KEYS } from "./textLayout";
 import { componentWithUsableText, usableTextBody, withUsableText } from "./textParagraph";
 import {
   expectedKindForBindingProperty,
@@ -1372,10 +1373,11 @@ export function applyNodeStyle(
         font_size: typo.font_size,
         font_id: typo.font_id,
       };
-      // A source without an alignment, line height or letter spacing of its own gives the defaults.
+      // A source without paragraph values of its own gives the defaults.
       delete next.align;
       delete next.line_height;
       delete next.letter_spacing;
+      for (const key of TEXT_LAYOUT_KEYS) delete next[key];
       for (const [key, value] of Object.entries(typo.extras ?? {})) {
         if (key === "characters" || key === "font_size" || key === "font_id" || key === "runs") continue;
         next[key] = deepClone(value);

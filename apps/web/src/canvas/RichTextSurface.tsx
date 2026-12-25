@@ -2,16 +2,25 @@
 // input method composes. Every other edit is read from `beforeinput` and made on the draft, and the field is
 // written again from the draft with the selection put back.
 import * as React from "react";
-import { charToUtf16, drawnRuns, textSegments, utf16ToChar, type TextRunStyle } from "@layouthero/core";
+import { LINE_BREAK, charToUtf16, drawnRuns, listPlaces, paragraphCount, textSegments, utf16ToChar, type TextRunStyle } from "@layouthero/core";
 import type { TextDraft, TextSelection } from "./textDraft.ts";
+
+/** The line break a forced break of a paragraph is (`Shift+Enter` where paragraphs are blocks). */
+const forced = (node: Node): node is HTMLBRElement => node instanceof HTMLBRElement && node.dataset.break !== undefined;
+const isParagraph = (node: Node): node is HTMLDivElement => node instanceof HTMLDivElement && node.dataset.paragraph !== undefined;
 
 /** The characters written in `root`, or in a copy of a part of it. */
 function writtenText(root: Node): string {
   let text = "";
+  let paragraphs = 0;
   for (const child of root.childNodes) {
     if (child.nodeType === Node.TEXT_NODE) text += (child as Text).data;
-    else if (child instanceof HTMLBRElement) text += child.dataset.end === undefined ? "\n" : "";
-    else {
+    else if (child instanceof HTMLBRElement) text += child.dataset.end !== undefined ? "" : forced(child) ? LINE_BREAK : "\n";
+    else if (isParagraph(child)) {
+      // Every paragraph after the first begins with the line feed before it, also after an empty one.
+      text += `${paragraphs > 0 ? "\n" : ""}${writtenText(child)}`;
+      paragraphs += 1;
+    } else {
       // Some browsers wrap a line they made themselves in a block of its own.
       if (text && child instanceof HTMLDivElement && !text.endsWith("\n")) text += "\n";
       text += writtenText(child);
@@ -30,15 +39,34 @@ function positionOf(root: HTMLElement, node: Node, offset: number, characters: s
 
 /** The point of the DOM at a UTF-16 offset of the written text. */
 function pointAt(root: HTMLElement, offset: number): [Node, number] {
-  const walker = root.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   let left = offset;
-  let last: Text | null = null;
-  for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
-    if (left <= node.length) return [node, left];
-    left -= node.length;
-    last = node;
+  const paragraphs = [...root.children].filter(isParagraph);
+  let scope: HTMLElement = root;
+  for (const paragraph of paragraphs) {
+    scope = paragraph;
+    const length = writtenText(paragraph).length;
+    if (left <= length) break;
+    left -= length + 1;
   }
-  return last ? [last, last.length] : [root, 0];
+  const walker = scope.ownerDocument.createTreeWalker(scope, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+  let last: Text | null = null;
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (node.nodeType === Node.TEXT_NODE) {
+      const text = node as Text;
+      if (left <= text.length) return [text, left];
+      left -= text.length;
+      last = text;
+    } else if (forced(node)) {
+      const parent = node.parentNode!;
+      const index = [...parent.childNodes].indexOf(node);
+      if (left === 0) return [parent, index];
+      left -= 1;
+      // Just after the break: before whatever follows it.
+      if (left === 0) return [parent, index + 1];
+      last = null;
+    }
+  }
+  return last ? [last, last.length] : [scope, 0];
 }
 
 export function readSelection(root: HTMLElement, characters: string): TextSelection | null {
@@ -68,11 +96,45 @@ export interface PartStyle {
   under?: React.CSSProperties;
 }
 
+/** How the items of lists stand in the field, in px of the screen but for `em`, the size of the text. */
+export interface SurfaceLists {
+  em: number;
+  /** Between two items. */
+  gap: number;
+  hanging: boolean;
+}
+
+/** What one paragraph of the field looks like. */
+interface Block {
+  gap: number;
+  marker?: string;
+  /** Px its text starts further in, as an item. */
+  indent?: number;
+}
+
+/** The blocks of the paragraphs of a draft: the space above each and what it is as a list item. */
+function blocksOf(draft: TextDraft, paragraphGap: number, lists: SurfaceLists): Block[] {
+  const count = paragraphCount(draft.characters);
+  const places = listPlaces(draft.items ?? [], count, lists.hanging);
+  return places.map((place, index) => {
+    const gap = index === 0 ? 0 : place && places[index - 1] ? lists.gap : paragraphGap;
+    return place ? { gap, marker: place.marker, indent: place.indent * lists.em } : { gap };
+  });
+}
+
 /**
  * Writes the draft into the field, a `span` for each piece with a style. `marked` is shown as a selection while the
  * focus is elsewhere, for example in the field of a link address.
  */
-function writeDraft(root: HTMLElement, draft: TextDraft, styleOf: (style: TextRunStyle) => PartStyle, marked: TextSelection | null): void {
+function writeDraft(
+  root: HTMLElement,
+  draft: TextDraft,
+  styleOf: (style: TextRunStyle) => PartStyle,
+  marked: TextSelection | null,
+  /** Px between two paragraphs; undefined: paragraphs are not blocks. */
+  paragraphGap: number | undefined,
+  lists: SurfaceLists,
+): void {
   const document = root.ownerDocument;
   const children: Node[] = [];
   for (const segment of textSegments(draft.characters, drawnRuns(draft.characters, draft.runs))) {
@@ -104,13 +166,67 @@ function writeDraft(root: HTMLElement, draft: TextDraft, styleOf: (style: TextRu
       children.push(span);
     }
   }
-  // The caret needs a line to stand on after a last line break, and in an empty field.
-  if (draft.characters === "" || draft.characters.endsWith("\n")) {
-    const end = document.createElement("br");
-    end.dataset.end = "";
-    children.push(end);
+  if (paragraphGap !== undefined) {
+    root.replaceChildren(...paragraphsOf(document, children, blocksOf(draft, paragraphGap, lists)));
+    return;
   }
+  // The caret needs a line to stand on after a last line break, and in an empty field.
+  if (draft.characters === "" || draft.characters.endsWith("\n")) children.push(endBreak(document));
   root.replaceChildren(...children);
+}
+
+function endBreak(document: Document): HTMLBRElement {
+  const end = document.createElement("br");
+  end.dataset.end = "";
+  return end;
+}
+
+/** The written pieces as one block per paragraph, with its forced breaks. */
+function paragraphsOf(document: Document, pieces: readonly Node[], blocks: readonly Block[]): HTMLDivElement[] {
+  const paragraphs: HTMLDivElement[] = [];
+  const open = () => {
+    const paragraph = document.createElement("div");
+    paragraph.dataset.paragraph = "";
+    paragraph.dir = "auto";
+    const block = blocks[paragraphs.length];
+    if (block && block.gap > 0) paragraph.style.marginTop = `${block.gap}px`;
+    if (block?.marker !== undefined) {
+      // The marker is drawn by the style sheet: it is not a letter of the text.
+      paragraph.dataset.marker = block.marker;
+      paragraph.style.setProperty("--lh-item-indent", `${block.indent}px`);
+    }
+    paragraphs.push(paragraph);
+    return paragraph;
+  };
+  let paragraph = open();
+  for (const piece of pieces) {
+    const element = piece instanceof HTMLElement ? piece : null;
+    const text = piece.textContent ?? "";
+    text.split("\n").forEach((line, index) => {
+      if (index > 0) paragraph = open();
+      line.split(LINE_BREAK).forEach((part, at) => {
+        if (at > 0) {
+          const broken = document.createElement("br");
+          broken.dataset.break = "";
+          paragraph.append(broken);
+        }
+        if (!part) return;
+        if (!element) {
+          paragraph.append(document.createTextNode(part));
+          return;
+        }
+        // The same styles around this part of the piece.
+        const copy = element.cloneNode(true) as HTMLElement;
+        (copy.firstElementChild ?? copy).textContent = part;
+        paragraph.append(copy);
+      });
+    });
+  }
+  // An empty paragraph and a last forced break each need a line to stand on.
+  for (const item of paragraphs) {
+    if (!item.lastChild || forced(item.lastChild)) item.append(endBreak(document));
+  }
+  return paragraphs;
 }
 
 /** What an edit is, for undo: letters typed in a row are one step. */
@@ -124,6 +240,11 @@ export interface RichTextSurfaceProps {
   styleOf: (style: TextRunStyle) => PartStyle;
   style: React.CSSProperties;
   elementRef: React.RefObject<HTMLDivElement | null>;
+  /** Px between two paragraphs where paragraphs are blocks; Shift+Enter then breaks a line inside one. */
+  paragraphGap?: number | undefined;
+  lists: SurfaceLists;
+  /** Enter or Backspace from a keyboard that sends no key; true: a list took it. */
+  onListKey: (key: "enter" | "backspace", at: TextSelection) => boolean;
   /** Changes when `styleOf` gives other CSS for the same style, as when the zoom changes. */
   scale: number;
   /** Whether the field takes the focus when it appears; false: the focus is in the style bar and stays there. */
@@ -182,10 +303,10 @@ export const RichTextSurface: React.FC<RichTextSurfaceProps> = (props) => {
   React.useLayoutEffect(() => {
     const root = elementRef.current;
     if (!root || composingRef.current) return;
-    const { selection: now, styleOf } = live.current;
-    writeDraft(root, draft, styleOf, markedKey ? now : null);
+    const { selection: now, styleOf, paragraphGap, lists } = live.current;
+    writeDraft(root, draft, styleOf, markedKey ? now : null, paragraphGap, lists);
     if (root.ownerDocument.activeElement === root) writeSelection(root, draft.characters, now);
-  }, [draft, markedKey, props.scale, drawing, elementRef]);
+  }, [draft, markedKey, props.scale, props.paragraphGap, props.lists.gap, props.lists.hanging, drawing, elementRef]);
 
   // The first time the field has the focus, with the selection the editor had before.
   React.useLayoutEffect(() => {
@@ -220,7 +341,10 @@ export const RichTextSurface: React.FC<RichTextSurfaceProps> = (props) => {
       else if (type === "formatBold") live.current.onFormatCommand("bold");
       else if (type === "formatItalic") live.current.onFormatCommand("italic");
       else if (type === "formatUnderline") live.current.onFormatCommand("underline");
+      else if (type === "deleteContentBackward" && live.current.onListKey("backspace", at)) return;
+      else if (type === "insertParagraph" && live.current.onListKey("enter", at)) return;
       else if (type.startsWith("delete")) onReplace("", deletion(root, event, current.characters, at), "other");
+      else if (type === "insertLineBreak" && live.current.paragraphGap !== undefined) onReplace(LINE_BREAK, at, "other");
       else if (type === "insertParagraph" || type === "insertLineBreak") onReplace("\n", at, "other");
       else if (type.startsWith("insert")) {
         const text = (event.data ?? event.dataTransfer?.getData("text/plain") ?? "").replace(/\r\n?/g, "\n");
@@ -284,7 +408,15 @@ export const RichTextSurface: React.FC<RichTextSurfaceProps> = (props) => {
       onCopy={props.onCopy}
       onCut={props.onCut}
       onPaste={props.onPaste}
-      onKeyDown={props.onKeyDown}
+      onKeyDown={(event) => {
+        // Shift+Enter breaks a line inside a paragraph. WebKit calls that edit a new paragraph, so the key decides.
+        const root = elementRef.current;
+        const breaks = event.key === "Enter" && event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey;
+        if (!root || !breaks || props.paragraphGap === undefined || event.nativeEvent.isComposing) return props.onKeyDown(event);
+        event.preventDefault();
+        event.stopPropagation();
+        props.onReplace(LINE_BREAK, readSelection(root, draft.characters) ?? selection, "other");
+      }}
       onKeyUp={(event) => {
         event.stopPropagation();
         selected();

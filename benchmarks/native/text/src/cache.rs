@@ -1,10 +1,10 @@
 //! Deterministic LRU caches and font catalog for paragraph measurement and glyph shaping (PF09).
 
 use crate::{
-    FontFace, ParagraphMetrics, ShapedInkReport, TextError, measure_paragraph_with_chain_opts,
-    order_chain, pinned_font_chain, shape_ink_with_chain_opts,
+    FontFace, ParagraphMetrics, ParagraphOptions, ShapedInkReport, TextError,
+    measure_paragraph_with_chain_opts, order_chain, pinned_font_chain, shape_ink_with_chain_opts,
 };
-use lh_core::{Id, TextAlign};
+use lh_core::{Id, TextAlign, TextVerticalAlign, TextWrap};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 
@@ -60,6 +60,13 @@ pub struct TextStyleOptions {
     /// The letters to draw where the case of a part changes them; the bytes of `spans` are in these.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shown: Option<String>,
+    /// Paragraph spacing, indent, justification, vertical alignment and trim (`text.paragraph.2`).
+    #[serde(default, skip_serializing_if = "is_default_paragraph")]
+    pub paragraph: ParagraphOptions,
+}
+
+fn is_default_paragraph(paragraph: &ParagraphOptions) -> bool {
+    *paragraph == ParagraphOptions::default()
 }
 
 fn default_ligatures() -> bool {
@@ -79,6 +86,7 @@ impl Default for TextStyleOptions {
             align: None,
             spans: Vec::new(),
             shown: None,
+            paragraph: ParagraphOptions::default(),
         }
     }
 }
@@ -135,6 +143,12 @@ impl TextStyleOptions {
     #[must_use]
     pub fn with_shown(mut self, shown: Option<String>) -> Self {
         self.shown = shown;
+        self
+    }
+
+    #[must_use]
+    pub fn with_paragraph(mut self, paragraph: ParagraphOptions) -> Self {
+        self.paragraph = paragraph;
         self
     }
 
@@ -399,6 +413,12 @@ pub struct TextCacheKey {
     pub max_width_bits: u32,
     pub text: String,
     spans: Vec<crate::spans::SpanKey>,
+    /// What of the paragraph options changes a measure: blocks, trim, spacing and indent.
+    paragraph: (bool, bool, u32, u32),
+    /// The line limit and the way lines wrap.
+    lines: (Option<u32>, Option<TextWrap>),
+    /// The list items with their indents, and the space between items.
+    list: (Vec<Option<(String, u32)>>, Option<u32>),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -407,6 +427,8 @@ struct ShapeCacheKey {
     origin_x_bits: u32,
     origin_y_bits: u32,
     align: Option<TextAlign>,
+    justify: bool,
+    vertical: Option<(TextVerticalAlign, u32)>,
 }
 
 /// Counters tracking cache efficiency and invalidation behavior (PF09 evidence).
@@ -597,6 +619,21 @@ impl TextCache {
             .first()
             .map(|(f, _)| f.variation_axes.as_slice())
             .unwrap_or(&[]);
+        // Named one by one: a new option does not compile until it is in the key or known not to measure.
+        let ParagraphOptions {
+            blocks,
+            spacing,
+            indent,
+            trim,
+            ref items,
+            list_spacing,
+            line_limit,
+            wrap,
+            // These place what is measured, and are part of the key of the shapes.
+            justify: _,
+            vertical_align: _,
+            box_height: _,
+        } = style.paragraph;
         let key = TextCacheKey {
             font_id: font_id.to_string(),
             font_version: resolved.version,
@@ -616,6 +653,23 @@ impl TextCache {
             max_width_bits: canonical_f32_bits(max_width),
             text: text.to_string(),
             spans: crate::spans::span_keys(&style.spans),
+            paragraph: (
+                blocks,
+                trim,
+                canonical_f32_bits(spacing),
+                canonical_f32_bits(indent),
+            ),
+            lines: (line_limit, wrap),
+            list: (
+                items
+                    .iter()
+                    .map(|item| {
+                        item.as_ref()
+                            .map(|item| (item.marker.clone(), canonical_f32_bits(item.indent)))
+                    })
+                    .collect(),
+                list_spacing.map(canonical_f32_bits),
+            ),
         };
         Ok((resolved, key))
     }
@@ -694,6 +748,11 @@ impl TextCache {
             origin_x_bits: canonical_f32_bits(origin_x),
             origin_y_bits: canonical_f32_bits(origin_y),
             align: style.align,
+            justify: style.paragraph.justify,
+            vertical: style.paragraph.vertical_align.map(|align| {
+                let height = style.paragraph.box_height.unwrap_or(0.0);
+                (align, canonical_f32_bits(height))
+            }),
         };
         if let Some(hit) = self.shapes.get(&key) {
             self.stats.shape_hits += 1;

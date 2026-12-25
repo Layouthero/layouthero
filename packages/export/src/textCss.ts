@@ -11,10 +11,13 @@ import {
   textAlignOf,
   textLetterSpacingOf,
   textLineHeightOf,
+  usesTextBlocks,
+  type TextTrimBox,
   type Node,
   type ProjectFont,
   type TypographyValue,
 } from "@layouthero/core";
+import { paragraphElementCss, textTrimBox, type FontMetricsMap } from "./textBlocks";
 
 /** The families the engine ships, in its fallback order, with the line height of their own metrics. */
 const FAMILIES = [
@@ -65,7 +68,27 @@ export function textFont(
  */
 export function textCharacters(text: NonNullable<Node["text"]>): string {
   if (textAlignOf(text) === undefined) return text.characters;
-  return text.characters.split("\n").map((line) => line.trimEnd()).join("\n");
+  return textLines(text).map((line, index) => (index % 2 === 0 ? line.trimEnd() : line)).join("");
+}
+
+/**
+ * The lines of a text and what ends each, in turns. A forced break inside a paragraph ends a line only where
+ * paragraphs are blocks; elsewhere it stays in its line, as before.
+ */
+export function textLines(text: NonNullable<Node["text"]>): string[] {
+  return text.characters.split(usesTextBlocks(text) ? /([\n\u2028])/ : /(\n)/);
+}
+
+/** What the trim of a layer leaves out; see `textTrimBox`. */
+export function layerTrim(
+  node: Node,
+  typography: TypographyValue | null,
+  fonts?: readonly ProjectFont[],
+  metrics?: FontMetricsMap,
+): TextTrimBox | null | undefined {
+  const font = textFont(node, typography, fonts);
+  if (!font) return undefined;
+  return textTrimBox(node, typography, font, typography?.line_height ?? textLineHeightOf(node.text), fonts, metrics);
 }
 
 /** @param color the layer's paint; null draws nothing, as in the engine. */
@@ -74,6 +97,7 @@ export function textCss(
   typography: TypographyValue | null,
   color: string | null,
   fonts?: readonly ProjectFont[],
+  metrics?: FontMetricsMap,
 ): Record<string, string> {
   const font = textFont(node, typography, fonts);
   const style: Record<string, string> = { color: color ?? "transparent", overflow: "hidden" };
@@ -104,5 +128,9 @@ export function textCss(
   if (runsOf(node.text).length > 0) style.fontSynthesis = "none";
   // A <button> centres its content vertically; the engine starts at the top.
   if (node.semantic_role === "button") Object.assign(style, { display: "flex", flexDirection: "column" });
+  const trim = layerTrim(node, typography, fonts, metrics);
+  // The lines the trim is counted with; a font of the project states its own as "normal".
+  if (trim && px === undefined) style.lineHeight = `${num(trim.lineHeight)}px`;
+  Object.assign(style, paragraphElementCss(node, trim));
   return style;
 }

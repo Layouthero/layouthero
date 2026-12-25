@@ -27,6 +27,7 @@ export type OperationKind =
   | "UpdateNode"
   | "FormatText"
   | "SetTextRuns"
+  | "FormatList"
   | "MoveNode"
   | "DeleteNode"
   | "SetLayout"
@@ -61,6 +62,7 @@ export const OPERATION_COMMAND_LIST: Record<SupportedSchemaVersion, readonly Ope
     "UpdateNode",
     "FormatText",
     "SetTextRuns",
+    "FormatList",
     "MoveNode",
     "DeleteNode",
     "SetLayout",
@@ -96,6 +98,7 @@ const REQUIRED_FIELDS: Record<OperationKind, readonly string[]> = {
   UpdateNode: ["id", "patch"],
   FormatText: ["id", "start", "end", "format"],
   SetTextRuns: ["id", "runs"],
+  FormatList: ["id", "from", "to", "list"],
   MoveNode: ["id", "parent_id"],
   DeleteNode: ["id"],
   SetLayout: ["id", "layout"],

@@ -10,7 +10,7 @@ A design can look like the brand it is for. One small version after another, in 
 - [x] Your own font file (0.2.1)
 - [x] Google Fonts (0.2.2)
 - [x] Styles inside a sentence (0.2.3)
-- [ ] **Lists and paragraphs.** Bulleted and numbered lists, space between paragraphs, and long text cut off with an ellipsis.
+- [x] Lists and paragraphs (0.2.4)
 - [ ] **Colors, gradients and strokes.** Gradient handles on the canvas, strokes on chosen sides, and OKLCH colors.
 - [ ] **Shadows, blur and blend modes.** Set them on a layer and keep them in the export.
 - [ ] **Icons.** A built-in library with search. Swap or recolor an icon after you insert it.

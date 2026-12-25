@@ -14,8 +14,6 @@ export interface PlannedFeature {
 }
 
 export const PLANNED_FORMAT_FEATURES: readonly PlannedFeature[] = [
-  { name: "text.lists.1", card: "V5-F03", fields: "bulleted and numbered lists with levels" },
-  { name: "text.paragraph.2", card: "V5-F03", fields: "paragraph spacing of a layer, justified text, vertical alignment, a line limit with an ellipsis" },
   { name: "paint.layer.1", card: "V5-F04", fields: "further blend modes, stroke of chosen sides, clipping of frame content" },
   { name: "paint.on-content.1", card: "V5-F04", fields: "stroke, shadow, blur and gradient drawn on text and images" },
   { name: "tokens.types.1", card: "V5-F05", fields: "number, text, boolean, shadow, opacity and stroke tokens" },

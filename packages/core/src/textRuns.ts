@@ -4,6 +4,7 @@
 // Unicode scalar values, as the engine does, not UTF-16 units. Normal form: sorted, no overlaps, no empty ranges,
 // every range says something, equal neighbours merged. `format_version` stays 1.
 // Design: docs/production-plan/evidence/V5-F02/DESIGN.md. Mirrors `text_runs.rs`.
+import { textListsIssue } from "./textLists";
 import type { TextBody } from "./index";
 import type { ProjectFont } from "./projectFonts";
 import { BUNDLED_FACES, bundledFace, drawnFace, isInter, styleFace, type DrawnFace } from "./textWeight";
@@ -619,8 +620,12 @@ export function componentUsesTextRuns(component: Record<string, unknown>): boole
   );
 }
 
-/** Why the ranges of a raw `text` value must not be loaded or written; null: they may. */
+/**
+ * Why a raw `text` value must not be loaded or written, by its ranges or its list items; null: it may.
+ */
 export function textRunsIssue(text: unknown): string | null {
+  const other = textListsIssue(text);
+  if (other) return other;
   if (!isRecord(text) || !runsShaped(text["runs"]) || typeof text["characters"] !== "string") return null;
   return runsError(text["runs"], text["characters"]);
 }

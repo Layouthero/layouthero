@@ -349,6 +349,7 @@ function splitChanges(operations: readonly Operation[], base: Document): BranchC
       // Positions are counted in the characters, so these meet an edit of the text.
       case "FormatText":
       case "SetTextRuns":
+      case "FormatList":
         add(op.id.value, "text", op);
         break;
       case "SetStyle":

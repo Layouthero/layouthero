@@ -2,7 +2,7 @@
 // All generation is local; nothing is uploaded and the document is never mutated.
 import { unexpectedErrorText } from "../i18n/commandErrors.ts";
 import { storageErrorMessage } from "../i18n/storageErrors.ts";
-import { documentInUse, type BundledFace, type Document, type Node } from "@layouthero/core";
+import { documentInUse, type BundledFace, type Document, type Node, fontVerticalMetrics } from "@layouthero/core";
 import { packProject } from "./packProject.ts";
 import { angularRasterTargets, ASSET_KEY, assetFileName, exportFaces, exportFittedWebsite, exportProjectFonts, exportHtml, exportNodeCss, exportReact, exportReactProject, exportTailwind, FONT_LICENSE, fontFilePath, fontNotice, imageFillUrl, withAssetFileNames, type ExportOptions, type FittedScreen, type NodeCssExport } from "@layouthero/export";
 import type { RustRenderer } from "@layouthero/renderer";
@@ -195,6 +195,12 @@ export async function buildExportBundle(
     /** The licence each font file travels with: of a project font, what was stated. */
     const fontLicenses = new Map(own.map((entry) => [fontFilePath(entry.font), entry.font.license]));
     const ownFonts = own.map((entry) => entry.font);
+    const fontMetrics = Object.fromEntries(
+      own.flatMap(({ font, asset }) => {
+        const metrics = fontVerticalMetrics(new Uint8Array(asset.bytes));
+        return metrics ? [[font.sha256, metrics] as const] : [];
+      }),
+    );
     if (fonts.length > 0) fonts.push({ path: "fonts/LICENSE.txt", bytes: encoder.encode(fontNotice(embedded, ownFonts)), mimeType: "text/plain;charset=utf-8" });
     const base: Omit<ExportOptions, "format"> = {
       width: 1440,
@@ -203,7 +209,7 @@ export async function buildExportBundle(
       prettyPrint: true,
       ...(Object.keys(raster.refs).length > 0 ? { rasterFills: raster.refs } : {}),
       ...(embedded.length > 0 ? { fonts: embedded } : {}),
-      ...(ownFonts.length > 0 ? { projectFonts: ownFonts } : {}),
+      ...(ownFonts.length > 0 ? { projectFonts: ownFonts, fontMetrics } : {}),
     };
     const storedNames = new Map((assets?.value.assets ?? []).map((asset) => [asset.sha256, assetFileName(asset.sha256, asset.mimeType)]));
     const source = withAssetFileNames(document, storedNames);

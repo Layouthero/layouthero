@@ -562,13 +562,20 @@ fn merge_regions(regions: Vec<Geometry>) -> Vec<Geometry> {
 }
 
 /// How far a node's own ink can reach beyond its box, in CSS px, or `None` when that cannot be
-/// bounded here (instance expansion). Text is always clipped to its own box, so its ink ends there.
+/// bounded here (instance expansion, a text trimmed to its cap height). Other text is clipped to its
+/// own box, so its ink ends there.
 /// Includes a 2 px antialiasing pad.
 /// Effects of unknown extent (blur, mask, path geometry...) never reach this: they force a full
 /// redraw earlier through `unknown_effect`.
 fn ink_margin(node: &Node) -> Option<f32> {
     const AA_PAD: f32 = 2.0;
-    if node.kind == NodeKind::Instance {
+    // The letters of a trimmed text and the markers of a list, hanging ones above all, reach out of
+    // the box by an amount that only shaping knows.
+    let reaches_out = node
+        .text
+        .as_ref()
+        .is_some_and(|b| b.layout.trim.is_some() || !b.list_items.is_empty());
+    if node.kind == NodeKind::Instance || reaches_out {
         return None;
     }
     let mut margin = 0.0_f32;
@@ -872,6 +879,9 @@ struct DrawnText {
     colours: ColourRuns,
     /// The links with their address, in canvas px before the layer is turned or cut.
     links: Vec<(String, lh_text::LinkBox)>,
+    /// Px the ink reaches past the box on each side and above and below it: hanging bullets, and the
+    /// letters of a trimmed text.
+    bleed: [f32; 2],
 }
 
 /// Cut `contours` where their paint changes. `paints` is parallel to them.
@@ -947,6 +957,7 @@ struct ShapedText {
     paints: Vec<u16>,
     /// Where the links of the text stand.
     links: Vec<lh_text::LinkBox>,
+    bleed: [f32; 2],
     fallbacks: Vec<lh_text::FallbackUsage>,
     missing_glyphs: Option<lh_text::MissingGlyphReport>,
 }
@@ -1021,6 +1032,7 @@ impl TextStore {
                 contours: Arc::new(report.contours),
                 paints: report.paints,
                 links: report.links,
+                bleed: [report.bleed_x, report.bleed],
                 fallbacks: report.fallbacks,
                 missing_glyphs: report.missing_glyphs,
             }
@@ -1863,7 +1875,7 @@ impl ProjectionSession {
                     contours = attach_text(
                         node,
                         resolved_typo.as_ref(),
-                        (placed.x, placed.y, placed.width),
+                        placed,
                         &document.fonts,
                         font_catalog,
                         texts,
@@ -2760,7 +2772,9 @@ fn push_node_diagnostics(
                 matches!(
                     rest,
                     ".text.align" | ".text.line_height" | ".text.letter_spacing" | ".text.runs"
-                )
+                ) || rest
+                    .strip_prefix(".text.")
+                    .is_some_and(|key| lh_core::LAYOUT_KEYS.contains(&key))
             })
         });
         if !drawn {
@@ -2865,6 +2879,8 @@ struct PaintLayer<'a> {
     paint: Option<Paint>,
     contours: Outlines,
     colours: ColourRuns,
+    /// How far the clip of the text reaches past the box; see [`DrawnText::bleed`].
+    bleed: [f32; 2],
 }
 
 /// The blend mode and the blur of what is behind, taken off a faded layer's own item.
@@ -2973,6 +2989,7 @@ impl<'a> PaintTree<'a> {
                     paint: None,
                     contours: Outlines::default(),
                     colours: ColourRuns::default(),
+                    bleed: [0.0; 2],
                 },
             );
         };
@@ -3062,6 +3079,7 @@ impl<'a> PaintTree<'a> {
             layer.paint = Some(paint);
             layer.contours = drawn.contours;
             layer.colours = drawn.colours;
+            layer.bleed = drawn.bleed;
         }
     }
 
@@ -3296,6 +3314,7 @@ impl<'a> PaintTree<'a> {
             } else {
                 match node.kind {
                     NodeKind::Text if !layer.colours.is_empty() => {
+                        let rect = with_bleed(rect, layer.bleed);
                         own_clip = clip.inside(rect, None);
                         earlier.extend(layer.colours.iter().filter_map(|(colour, contours)| {
                             let paint = colour.as_ref().unwrap_or(paint);
@@ -3319,6 +3338,7 @@ impl<'a> PaintTree<'a> {
                         clip: clip.rect,
                     }),
                     NodeKind::Text => {
+                        let rect = with_bleed(rect, layer.bleed);
                         own_clip = clip.inside(rect, None);
                         Some(DisplayItem::GlyphInk {
                             id,
@@ -3659,6 +3679,18 @@ fn expand_nested(
     Some(child)
 }
 
+/// The box a text is cut to: the layer's own, larger by what reaches out of it. Its centre, about which
+/// the layer turns, stays.
+fn with_bleed(rect: Geometry, [x, y]: [f32; 2]) -> Geometry {
+    Geometry {
+        x: rect.x - x,
+        y: rect.y - y,
+        width: rect.width + 2.0 * x,
+        height: rect.height + 2.0 * y,
+        rotation: rect.rotation,
+    }
+}
+
 /// Give one layer of an expanded instance its paint and glyphs. True when the layer has ink.
 #[allow(clippy::too_many_arguments)]
 fn attach_template_layer(
@@ -3693,7 +3725,7 @@ fn attach_template_layer(
         attach_text(
             layer,
             look.typography.as_ref(),
-            (placed.x, placed.y, placed.width),
+            placed,
             fonts,
             font_catalog,
             texts,
@@ -3740,14 +3772,14 @@ fn typography_font<'a>(
 fn attach_text(
     node: &Node,
     resolved_typography: Option<&lh_core::TypographyValue>,
-    origin: (f32, f32, f32),
+    placed: Geometry,
     fonts: &[lh_core::ProjectFont],
     font_catalog: &lh_text::FontCatalog,
     texts: &mut TextStore,
     diagnostics: &mut Vec<Diagnostic>,
     paint_node: &mut bool,
 ) -> DrawnText {
-    let (x, y, width) = origin;
+    let Geometry { x, y, width, .. } = placed;
     let id = node.id.as_str();
     let Some(body) = node.text.as_ref() else {
         *paint_node = false;
@@ -3806,6 +3838,10 @@ fn attach_text(
         return DrawnText::default();
     }
     let mut style = text_style(node);
+    // Lines aligned in the box need its height; other texts keep their shaped result when it changes.
+    if style.paragraph.vertical_align.is_some() {
+        style.paragraph.box_height = Some(placed.height);
+    }
     if let Some(typography) = resolved_typography {
         style = style.with_line_height(Some(typography.line_height));
         // A style that states no letter spacing leaves the layer's own.
@@ -3869,6 +3905,7 @@ fn attach_text(
                         Some((runs.links.get(at)?.clone(), *link))
                     })
                     .collect(),
+                bleed: report.bleed,
             };
             let shown = runs.shown.as_deref().unwrap_or(&body.characters);
             let lacking = letters_lacking(effective_font_id, shown, &runs.spans);

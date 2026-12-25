@@ -411,3 +411,27 @@ export function fontLetters(bytes: Uint8Array): FontLetters {
 export function lettersMissing(letters: FontLetters, text: string): string[] {
   return [...new Set(text)].filter((letter) => !/[\s\p{Cc}\p{Cf}]/u.test(letter) && !letters(letter.codePointAt(0)!));
 }
+
+/** The vertical metrics of a file, as multiples of the font size; what a trimmed text is cut by. */
+export interface FontVerticalMetrics {
+  ascender: number;
+  /** Below the baseline, as a positive number. */
+  descender: number;
+  lineGap: number;
+  capHeight: number;
+}
+
+/** The metrics the engine reads (`hhea`, and the cap height of `OS/2`); undefined: the file states no cap height. */
+export function fontVerticalMetrics(bytes: Uint8Array): FontVerticalMetrics | undefined {
+  try {
+    const { tables } = directory(bytes);
+    const units = required(tables, "head").u16(18);
+    const hhea = required(tables, "hhea");
+    const os2 = required(tables, "OS/2");
+    const cap = os2.u16(0) >= 2 ? os2.i16(88) : 0;
+    if (units < 16 || cap <= 0) return undefined;
+    return { ascender: hhea.i16(4) / units, descender: -hhea.i16(6) / units, lineGap: hhea.i16(8) / units, capHeight: cap / units };
+  } catch {
+    return undefined;
+  }
+}

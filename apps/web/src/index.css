@@ -5093,6 +5093,13 @@ h2.lh-page-bar-label {
   white-space: normal;
 }
 
+.lh-play-weblink {
+  display: flex;
+  align-items: center;
+  min-height: var(--touch-target, 44px);
+  overflow-wrap: anywhere;
+}
+
 .lh-play-limits {
   font-size: var(--type-label-size);
   line-height: var(--type-label-lh);
@@ -5824,6 +5831,13 @@ summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; 
 .lh-inspector-row > .lh-inspector-token-row { gap: 2px; min-width: 0; justify-content: flex-end; }
 .lh-inspector-row > .lh-inspector-token-row > :first-child:not([type="checkbox"]) { flex: 1 1 0; min-width: 0; }
 .lh-inspector-rows { display: flex; flex-direction: column; gap: 6px; }
+/* A short name over its field, for what has no picture: the signs of a list. */
+.lh-inspector-list { display: flex; flex-direction: column; gap: 6px; }
+.lh-inspector-list-row { display: flex; align-items: center; gap: var(--space-2); }
+.lh-inspector-list-row > .lh-inspector-field { flex: 1 1 0; min-width: 0; }
+.lh-inspector-list > .lh-inspector-grid { align-items: end; }
+.lh-inspector-sign { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.lh-inspector-sign > span:first-child { font-size: 12px; font-weight: 550; color: var(--muted); overflow-wrap: anywhere; }
 .lh-inspector-subhead { justify-content: space-between; min-height: 28px; }
 /* A value that is the instance's own has a dot before its name and the way back after it: the fields keep their edges. */
 .lh-override-row { position: relative; }
@@ -5931,6 +5945,7 @@ summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; 
   .lh-slider { height: var(--touch-target); }
   .lh-inspector-row--choice { grid-template-columns: minmax(0, 1fr); }
   .lh-icon-choice > label { height: var(--touch-target); }
+  .lh-inspector-panel .lh-surface-more > summary { min-height: var(--touch-target); }
   /* Two sets of three fit beside each other on a phone; on a tablet each has a row, and no set is torn apart. */
   .lh-inspector-panel .lh-arrange-buttons { flex-wrap: wrap; gap: 0 var(--space-1); }
   .lh-inspector-panel .lh-arrange-buttons .lh-button,
