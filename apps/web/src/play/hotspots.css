@@ -80,6 +80,18 @@
   box-shadow: none;
 }
 
+/* A link of a text: the letters in the picture are its look, so it only takes the press and the focus. */
+.lh-play-textlink {
+  position: absolute;
+  border-radius: 2px;
+  pointer-events: auto;
+}
+
+.lh-play-textlink:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
 .lh-play-broken {
   position: absolute;
   z-index: 1;

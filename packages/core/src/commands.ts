@@ -41,6 +41,8 @@ import { normalizedPlacement, sizeModesForPlacement, type Placement } from "./pl
 import { gridSpanError, normalizedGridSpan, type GridSpan } from "./gridSpan";
 import { opacityOperationIssue } from "./opacity";
 import { dropAbsentTextValues, textOperationIssue } from "./textParagraph";
+import { charLength, formatRuns, reconcileRuns, runFaceIssue, runsOf, sameStyle, textFormatError, tidyRuns, runsError, type TextFormat, type StyledRange } from "./textRuns";
+import { resolveNodeTypography, effectiveArtworkTheme } from "./tokens";
 import { LICENSE_NOT_STATED, fontUses, projectFontsError, type ProjectFont } from "./projectFonts";
 import {
   MAX_BREAKPOINTS,
@@ -524,6 +526,22 @@ export interface OperationCreateNode {
   page_id?: Id | null;
 }
 
+/** Style a part of a text. Positions count characters; the selection is widened to whole characters. */
+export interface OperationFormatText {
+  kind: "FormatText";
+  id: Id;
+  start: number;
+  end: number;
+  format: TextFormat;
+}
+
+/** Replace all ranges of a text. */
+export interface OperationSetTextRuns {
+  kind: "SetTextRuns";
+  id: Id;
+  runs: StyledRange[];
+}
+
 export interface OperationUpdateNode {
   kind: "UpdateNode";
   id: Id;
@@ -627,6 +645,8 @@ export type Operation =
   | OperationDeletePrototypeLink
   | OperationSetQualityReview
   | OperationClearQualityReview
+  | OperationFormatText
+  | OperationSetTextRuns
   | OperationAddProjectFont
   | OperationRemoveProjectFont
   | OperationSetProjectFontLicense
@@ -2814,6 +2834,22 @@ export class DocumentStore {
         changedIds.push(deepClone(op.id));
         return null;
       }
+      case "FormatText":
+      case "SetTextRuns": {
+        const loc = findNodeContainer(doc, op.id);
+        if (!loc) {
+          return commandError("NODE_NOT_FOUND", `Node ${op.id.value} not found`, { id: op.id.value });
+        }
+        const lockErr = ensureUnlocked(doc, loc, op.id);
+        if (lockErr) return lockErr;
+        const node = findNodeInContainer(doc, loc, op.id)!;
+        const next = op.kind === "FormatText" ? formattedRuns(doc, node, op) : replacedRuns(doc, node, op.runs);
+        if (typeof next === "string") return commandError("VALIDATION", next, { id: op.id.value });
+        if (next.length === 0) delete node.text!.runs;
+        else node.text!.runs = next;
+        changedIds.push(deepClone(op.id));
+        return null;
+      }
       case "MoveNode": {
         if (op.index !== undefined && (!Number.isInteger(op.index) || op.index < 0)) {
           return commandError("VALIDATION", `Invalid move index ${op.index}`, { index: op.index });
@@ -3911,8 +3947,68 @@ function componentLayersShapeError(nodes: unknown): string | null {
   return null;
 }
 
+/** The ranges of `node` with `format` applied, or why it is refused. */
+function formattedRuns(doc: Document, node: Node, op: OperationFormatText): StyledRange[] | string {
+  if (node.kind !== "text" || !node.text) return "only a text layer has styles for a part of its text";
+  const { characters } = node.text;
+  const { start, end } = op;
+  if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end <= start || end > charLength(characters)) {
+    return "the selection must be a range inside the text";
+  }
+  const issue = textFormatError(op.format);
+  if (issue) return issue;
+  const before = runsOf(node.text);
+  return checkedFaces(doc, node, formatRuns(characters, before, start, end, op.format), before);
+}
+
+/** The new list of ranges of `node` in normal form, or why it is refused. */
+function replacedRuns(doc: Document, node: Node, runs: unknown): StyledRange[] | string {
+  if (node.kind !== "text" || !node.text) return "only a text layer has styles for a part of its text";
+  if (!Array.isArray(runs) || !runs.every((run) => typeof run === "object" && run !== null)) return "runs must be a list of ranges";
+  const { characters } = node.text;
+  // Every range by itself must be a range; `tidyRuns` then settles overlaps with whole characters.
+  for (const run of runs as StyledRange[]) {
+    const issue = runsError([run], characters);
+    if (issue) return issue;
+  }
+  const sorted = [...(runs as StyledRange[])].sort((a, b) => a.start - b.start);
+  if (sorted.some((run, index) => index > 0 && run.start < sorted[index - 1]!.end)) return "ranges must not overlap";
+  return checkedFaces(doc, node, tidyRuns(characters, sorted), runsOf(node.text));
+}
+
+/** Refuses a style new to the text that asks for an italic or a typeface that is not there. */
+function checkedFaces(doc: Document, node: Node, next: StyledRange[], before: readonly StyledRange[]): StyledRange[] | string {
+  const typography = resolveNodeTypography(doc, node, effectiveArtworkTheme(doc));
+  for (const run of next) {
+    if (before.some((old) => sameStyle(old, run))) continue;
+    const issue = runFaceIssue(run, node.text!, typography, doc.fonts);
+    if (issue) return issue;
+  }
+  return next;
+}
+
+/**
+ * The ranges after an edit that replaced a text body. An edit that changes the characters and brings no ranges of
+ * its own moves those of the layer with it; `runs: []` removes them.
+ */
+function carryRuns(before: TextBody | null | undefined, node: Node): void {
+  const next = node.text;
+  if (!next) return;
+  if (Array.isArray(next.runs) && next.runs.length === 0) {
+    delete next.runs;
+    return;
+  }
+  const old = runsOf(before);
+  if (!before || old.length === 0) return;
+  if (next.runs !== undefined && JSON.stringify(next.runs) !== JSON.stringify(before.runs)) return;
+  const moved = reconcileRuns(before.characters, next.characters, old);
+  if (moved.length === 0) delete next.runs;
+  else next.runs = moved;
+}
+
 function applyNodePatchFields(node: Node, patch: NodePatch): void {
   const cloned = deepClone(patch);
+  const textBefore = node.text;
   if (cloned.name !== undefined) node.name = cloned.name;
   if (cloned.visible !== undefined) node.visible = cloned.visible;
   if (cloned.locked !== undefined) node.locked = cloned.locked;
@@ -3925,7 +4021,10 @@ function applyNodePatchFields(node: Node, patch: NodePatch): void {
   if (cloned.asset_ref !== undefined) node.asset_ref = cloned.asset_ref;
   if (cloned.component_ref !== undefined) node.component_ref = cloned.component_ref;
   if (cloned.semantic_role !== undefined) node.semantic_role = cloned.semantic_role;
-  if (cloned.text !== undefined) node.text = cloned.text;
+  if (cloned.text !== undefined) {
+    node.text = cloned.text;
+    carryRuns(textBefore, node);
+  }
   dropAbsentTextValues(node);
   if (cloned.overrides !== undefined) node.overrides = cloned.overrides;
   if (cloned.token_bindings !== undefined) {

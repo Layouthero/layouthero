@@ -8,6 +8,8 @@
 //! checks, actor/permission hooks, locked-node protection, undo/redo as new
 //! monotonic revisions, and atomic disk persistence. EXPERIMENTAL, NOT FOR PRODUCTION.
 
+mod text_runs;
+
 use lh_core::placement::{AxisAnchor, Placement};
 use lh_core::width_overrides::{
     BreakpointRange, WidthOverrideSet, clear_override_values, set_override_values,
@@ -251,6 +253,18 @@ pub enum Operation {
     UpdateNode {
         id: Id,
         patch: NodePatch,
+    },
+    /// Set or remove styles on the letters `start..end` of a text layer (`text.runs.1`).
+    FormatText {
+        id: Id,
+        start: usize,
+        end: usize,
+        format: serde_json::Value,
+    },
+    /// Give a text layer this whole list of ranges; an empty list removes them.
+    SetTextRuns {
+        id: Id,
+        runs: serde_json::Value,
     },
     MoveNode {
         id: Id,
@@ -1192,7 +1206,24 @@ impl DocumentStore {
                 }
                 let node = find_node_in_container_mut(doc, container, id)
                     .ok_or_else(|| CommandError::NodeNotFound(id.clone()))?;
+                let text_before = node.text.clone();
                 apply_node_patch_fields(node, patch);
+                text_runs::carry(text_before.as_ref(), node);
+                changed_ids.push(id.clone());
+                Ok(())
+            }
+            Operation::FormatText { id, .. } | Operation::SetTextRuns { id, .. } => {
+                let container = find_node_container(doc, id)
+                    .ok_or_else(|| CommandError::NodeNotFound(id.clone()))?;
+                ensure_unlocked(doc, container, id)?;
+                let node = find_node_in_container(doc, container, id)
+                    .ok_or_else(|| CommandError::NodeNotFound(id.clone()))?;
+                let runs = text_runs::next(doc, node, op).map_err(invalid_command)?;
+                let body = find_node_in_container_mut(doc, container, id)
+                    .and_then(|node| node.text.as_mut())
+                    .ok_or_else(|| CommandError::NodeNotFound(id.clone()))?;
+                body.runs = runs;
+                body.extra.remove("runs");
                 changed_ids.push(id.clone());
                 Ok(())
             }
@@ -2363,6 +2394,8 @@ fn collect_target_ids(operations: &[Operation]) -> Vec<Id> {
             Operation::CreatePage { id, .. }
             | Operation::RenamePage { id, .. }
             | Operation::UpdateNode { id, .. }
+            | Operation::FormatText { id, .. }
+            | Operation::SetTextRuns { id, .. }
             | Operation::MoveNode { id, .. }
             | Operation::DeleteNode { id }
             | Operation::SetLayout { id, .. }
@@ -2806,6 +2839,86 @@ mod tests {
             idempotency_key: None,
             operations: vec![serde_json::from_value(operation).unwrap()],
         })
+    }
+
+    #[test]
+    fn styles_of_a_part_of_a_text_are_commands_with_undo() {
+        use serde_json::json;
+        let mut store = make_store();
+        let root = store.current.manifest.pages[0].ordered_root_ids[0].clone();
+        run(&mut store, json!({"UpdateNode": {"id": root, "patch": {}}})).unwrap();
+        let mut node = store.current.manifest.pages[0].nodes[0].clone();
+        node.id = Id::new();
+        node.kind = NodeKind::Text;
+        node.text = Some(lh_core::TextBody {
+            characters: "one two three".to_string(),
+            ..lh_core::TextBody::default()
+        });
+        let id = node.id.clone();
+        run(&mut store, json!({"CreateNode": {"node": node}})).unwrap();
+        let runs = |store: &DocumentStore| {
+            let nodes = &store.current.manifest.pages[0].nodes;
+            let body = nodes.iter().find(|node| node.id == id).unwrap();
+            serde_json::to_value(&body.text.as_ref().unwrap().runs).unwrap()
+        };
+        let format = |start: u64, end: u64, format: serde_json::Value| json!({"FormatText": {"id": id, "start": start, "end": end, "format": format}});
+
+        run(&mut store, format(4, 7, json!({"font_weight": 700}))).unwrap();
+        assert_eq!(
+            runs(&store),
+            json!([{"start": 4, "end": 7, "font_weight": 700}])
+        );
+        store.undo().unwrap();
+        assert_eq!(runs(&store), json!([]));
+        store.redo().unwrap();
+
+        // No face is slanted, a selection stays inside the text, a link is checked.
+        for refused in [
+            format(0, 3, json!({"italic": true})),
+            format(0, 3, json!({"font_family": "Nowhere"})),
+            format(0, 99, json!({"underline": true})),
+            format(3, 3, json!({"underline": true})),
+            format(0, 3, json!({"link": "javascript:alert(1)"})),
+            format(0, 3, json!({"glow": true})),
+            json!({"SetTextRuns": {"id": id, "runs": [
+                {"start": 0, "end": 5, "underline": true},
+                {"start": 3, "end": 8, "strikethrough": true}
+            ]}}),
+            json!({"FormatText": {"id": root, "start": 0, "end": 1, "format": {"underline": true}}}),
+        ] {
+            assert!(run(&mut store, refused.clone()).is_err(), "{refused}");
+        }
+
+        // Changed characters move the ranges with them.
+        let patch = json!({"text": {
+            "characters": "Now one two three", "font_size": 16.0, "font_id": "inter-regular-4.0"
+        }});
+        run(
+            &mut store,
+            json!({"UpdateNode": {"id": id, "patch": patch}}),
+        )
+        .unwrap();
+        assert_eq!(
+            runs(&store),
+            json!([{"start": 8, "end": 11, "font_weight": 700}])
+        );
+        let cleared = json!({"text": {
+            "characters": "Now one two three", "font_size": 16.0, "font_id": "inter-regular-4.0",
+            "runs": []
+        }});
+        run(
+            &mut store,
+            json!({"UpdateNode": {"id": id, "patch": cleared}}),
+        )
+        .unwrap();
+        assert_eq!(runs(&store), json!([]));
+        run(
+            &mut store,
+            json!({"SetTextRuns": {"id": id, "runs": [{"start": 0, "end": 3, "underline": true}]}}),
+        )
+        .unwrap();
+        run(&mut store, format(0, 3, json!({"underline": false}))).unwrap();
+        assert_eq!(runs(&store), json!([]));
     }
 
     #[test]

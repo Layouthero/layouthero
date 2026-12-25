@@ -9,7 +9,7 @@ import { decodeArchiveBytes, encodeArchiveBytes, unpackArchiveBytes } from "@lay
 import { buildMcpServeServer, cmdAudit, cmdBundle, cmdExport, cmdInspect, DocumentFile } from "./index";
 
 const SET = fileURLToPath(new URL("../../core/src/__fixtures__/v4-baseline/", import.meta.url));
-const FUTURE = "text.runs.1";
+const FUTURE = "text.lists.1";
 
 let dir: string;
 let said: string[];
@@ -108,7 +108,7 @@ describe("what the MCP server writes", () => {
   });
 
   it("keeps the bytes of a project of the last build when nothing changed", async () => {
-    const names = [SET, path.join(SET, "../v41-layers"), path.join(SET, "../v41-fonts")].flatMap((from) =>
+    const names = [SET, path.join(SET, "../v41-layers"), path.join(SET, "../v41-fonts"), path.join(SET, "../v41-text-runs")].flatMap((from) =>
       fs.readdirSync(from).filter((entry) => entry.endsWith(".lhproj") && !entry.startsWith("reused-")).map((entry) => path.join(from, entry)),
     );
     expect(names.length).toBeGreaterThanOrEqual(9);

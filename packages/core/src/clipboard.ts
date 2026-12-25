@@ -1202,7 +1202,7 @@ export function planClipboardPaste(options: PastePlanOptions): PastePlanResult {
   const copiedFonts = payload.fonts ?? [];
   const writtenTokens = operations.flatMap((operation) => (operation.kind === "CreateToken" ? [operation.token] : []));
   let fontBytes = options.targetFontBytes ?? 0;
-  for (const hash of namedFontFiles(copiedFonts, operations, writtenTokens).sort()) {
+  for (const hash of namedFontFiles(copiedFonts, operations, writtenTokens, [...writtenTokens, ...document.tokens]).sort()) {
     if (listed.some((font) => font.sha256 === hash)) continue;
     const font = copiedFonts.find((entry) => entry.sha256 === hash);
     const entry = payloadAssets[hash];
@@ -1277,7 +1277,8 @@ export function copyNodeStyle(node: Node): ClipboardStyle {
     };
     const extras: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(body)) {
-      if (key === "characters" || key === "font_size" || key === "font_id") continue;
+      // Ranges belong to the letters of their text, not to the look of a layer.
+      if (key === "characters" || key === "font_size" || key === "font_id" || key === "runs") continue;
       extras[key] = deepClone(value);
     }
     fields.typography = {
@@ -1376,7 +1377,7 @@ export function applyNodeStyle(
       delete next.line_height;
       delete next.letter_spacing;
       for (const [key, value] of Object.entries(typo.extras ?? {})) {
-        if (key === "characters" || key === "font_size" || key === "font_id") continue;
+        if (key === "characters" || key === "font_size" || key === "font_id" || key === "runs") continue;
         next[key] = deepClone(value);
       }
       patch.text = usableTextBody(next);

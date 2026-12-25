@@ -1642,3 +1642,163 @@ fn an_instance_fades_its_component_and_its_own_opacity_multiplies() {
     layer["opacity"] = json!(0.5);
     expect(&open(&doc), &[((30, 30), [241, 191, 191, 255])]);
 }
+
+/// Whether some pixel within `rows` is (nearly) of this colour.
+fn has_colour(session: &ProjectionSession, rows: std::ops::Range<usize>, want: [u8; 4]) -> bool {
+    let rgba = session.rgba().unwrap();
+    rows.flat_map(|y| (0..100).map(move |x| (y * 100 + x) * 4))
+        .any(|at| {
+            rgba[at..at + 4]
+                .iter()
+                .zip(want)
+                .all(|(a, b)| a.abs_diff(b) <= 8)
+        })
+}
+
+#[test]
+fn the_colour_of_a_range_is_on_its_letters_only() {
+    let runs = json!({"runs": [{"start": 2, "end": 4, "color": colour(BLUE)}]});
+    let session = open(&page(vec![text("HH\u{a0}H", &runs)]));
+    assert!(codes(&session).is_empty(), "{:?}", codes(&session));
+    assert!(has_colour(&session, 0..100, RED) && has_colour(&session, 0..100, BLUE));
+    // The outlines are those of the plain text.
+    let plain = open(&page(vec![text("HH\u{a0}H", &json!({}))]));
+    assert_eq!(ink_box(&session), ink_box(&plain));
+    // A range paints even where the layer has no fill.
+    let mut layer = text("HH\u{a0}H", &runs);
+    layer["paint"] = json!("none");
+    let session = open(&page(vec![layer]));
+    assert!(has_colour(&session, 0..100, BLUE) && !has_colour(&session, 0..100, RED));
+}
+
+fn ink_box(session: &ProjectionSession) -> (usize, usize, usize, usize) {
+    let rgba = session.rgba().unwrap();
+    let inked = |x: usize, y: usize| rgba[(y * 100 + x) * 4..][..3] != WHITE[..3];
+    let columns: Vec<usize> = (0..100)
+        .filter(|x| (0..100).any(|y| inked(*x, y)))
+        .collect();
+    let rows: Vec<usize> = (0..100)
+        .filter(|y| (0..100).any(|x| inked(x, *y)))
+        .collect();
+    (
+        columns[0],
+        columns[columns.len() - 1],
+        rows[0],
+        rows[rows.len() - 1],
+    )
+}
+
+#[test]
+fn a_bold_or_larger_range_is_measured_as_it_is_drawn() {
+    let hugging = |extra: Value| {
+        let layer = with(text("iiii", &extra), "size_mode", json!(["hug", "hug"]));
+        let session = open(&page(vec![layer]));
+        let hit = session
+            .scene()
+            .unwrap()
+            .nodes
+            .iter()
+            .find(|n| n.id == "t")
+            .cloned();
+        (ink_box(&session), format!("{:?}", hit.unwrap()))
+    };
+    let plain = hugging(json!({}));
+    let bold = hugging(json!({"runs": [{"start": 0, "end": 4, "font_weight": 700}]}));
+    let large = hugging(json!({"runs": [{"start": 0, "end": 1, "font_size": 32.0}]}));
+    assert!(bold.0.1 > plain.0.1, "{bold:?} {plain:?}");
+    assert_ne!(bold.1, plain.1);
+    assert!(large.0.3 > plain.0.3, "{large:?} {plain:?}");
+    assert_ne!(large.1, plain.1);
+}
+
+#[test]
+fn a_case_is_measured_and_drawn_as_if_the_letters_were_typed_so() {
+    let hugging = |characters: &str, extra: Value| {
+        let layer = with(text(characters, &extra), "size_mode", json!(["hug", "hug"]));
+        let session = open(&page(vec![layer]));
+        let box_ = format!("{:?}", scene_node(&session, "t"));
+        let pixels = session.rgba().unwrap().to_vec();
+        (pixels, box_)
+    };
+    let capitals = hugging(
+        "ab ab",
+        json!({"runs": [{"start": 0, "end": 5, "case": "upper"}]}),
+    );
+    assert_eq!(capitals, hugging("AB AB", json!({})));
+    let words = hugging(
+        "ab ab",
+        json!({"runs": [{"start": 0, "end": 5, "case": "title"}]}),
+    );
+    assert_eq!(words, hugging("Ab Ab", json!({})));
+}
+
+#[test]
+fn superscript_and_the_look_of_an_underline_are_redrawn() {
+    let doc = page(vec![with(
+        text("H H H H H H", &json!({})),
+        "size_mode",
+        json!(["fixed", "hug"]),
+    )]);
+    for extra in [
+        json!({"runs": [{"start": 2, "end": 5, "position": "super"}]}),
+        json!({"runs": [{"start": 2, "end": 5, "position": "sub"}]}),
+        json!({"runs": [{"start": 0, "end": 5, "underline": true, "underline_thickness": 4,
+            "underline_offset": -6, "underline_color": colour(BLUE)}]}),
+    ] {
+        let next = text("H H H H H H", &extra)["text"].clone();
+        patched_like_fresh(&doc, "t", "text", &next);
+    }
+}
+
+#[test]
+fn an_italic_the_typeface_does_not_have_is_named_and_not_slanted() {
+    let italic = json!({"runs": [{"start": 0, "end": 2, "italic": true}]});
+    let session = open(&page(vec![text("HH", &italic)]));
+    assert_eq!(codes(&session), ["FONT_ITALIC_MISSING"]);
+    let plain = open(&page(vec![text("HH", &json!({}))]));
+    assert_eq!(session.rgba().unwrap(), plain.rgba().unwrap());
+}
+
+#[test]
+fn a_changed_range_is_redrawn() {
+    let doc = page(vec![with(
+        text("H H H H H H", &json!({})),
+        "size_mode",
+        json!(["fixed", "hug"]),
+    )]);
+    for extra in [
+        json!({"runs": [{"start": 0, "end": 3, "color": colour(BLUE)}]}),
+        json!({"runs": [{"start": 0, "end": 3, "font_size": 24.0, "underline": true}]}),
+        json!({"runs": [{"start": 2, "end": 5, "strikethrough": true}]}),
+    ] {
+        let next = text("H H H H H H", &extra)["text"].clone();
+        patched_like_fresh(&doc, "t", "text", &next);
+    }
+}
+
+#[test]
+fn a_link_reports_where_it_stands_and_moves_with_its_layer() {
+    let runs = json!({"runs": [{"start": 3, "end": 5, "link": "https://example.com/"}]});
+    let links = |layer: Value| scene_node(&open(&page(vec![layer])), "t").links;
+    let one = links(text("go to it", &runs));
+    assert_eq!(one.len(), 1);
+    assert_eq!(one[0].url, "https://example.com/");
+    assert!(
+        one[0].x > 20.0 && one[0].width > 5.0 && one[0].height > 15.0,
+        "{one:?}"
+    );
+    assert!(links(text("go to it", &json!({}))).is_empty());
+    // A turned layer turns its links about its own centre.
+    let turned_one = links(turned(text("go to it", &runs), 90.0));
+    assert!((turned_one[0].rotation - 90.0).abs() < f32::EPSILON);
+    assert!((turned_one[0].y - one[0].y).abs() > 5.0, "{turned_one:?}");
+    // A link below the box of the layer is cut off with its letters.
+    let mut low = text(
+        "\n\n\n\n\n\n\ngo",
+        &json!({"runs": [
+            {"start": 7, "end": 9, "link": "https://example.com/"}
+        ]}),
+    );
+    low["geometry"]["height"] = json!(40.0);
+    assert!(links(low).is_empty());
+}

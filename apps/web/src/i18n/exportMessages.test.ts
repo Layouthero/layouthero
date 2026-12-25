@@ -98,6 +98,9 @@ const surfaces: Node[] = [
   layer("grid", { kind: "frame", layout: { kind: "grid", columns: 2, gap: 0, row_gap: 0, padding: { top: 0, right: 0, bottom: 0, left: 0 }, align: "start" } as Node["layout"], children: [parseId("wide")] }),
   layer("wide", { grid_span: { columns: 5 } } as Partial<Node>),
   layer("photo", { kind: "image", asset_ref: "b".repeat(64) }),
+  // Parts of a text that ask for what cannot be written.
+  layer("italics", { kind: "text", text: { characters: "Kawa", font_size: 16, font_id: "inter-regular-4.0", runs: [{ start: 0, end: 2, italic: true }, { start: 2, end: 4, font_family: "Nowhere" }] } as Node["text"] }),
+  layer("linked-button", { kind: "text", semantic_role: "button", text: { characters: "Kawa", font_size: 16, font_id: "inter-regular-4.0", runs: [{ start: 0, end: 4, link: "https://example.org/" }] } as Node["text"] }),
   layer("odd-kind", { kind: "hologram" as Node["kind"] }),
   layer("odd-layout", { kind: "frame", layout: { kind: "spiral" } as unknown as Node["layout"] }),
 ];

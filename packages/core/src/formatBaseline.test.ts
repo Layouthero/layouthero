@@ -33,7 +33,7 @@ interface Entry {
   features: string[];
 }
 /** The set before V4.1 and one later set beside it for each feature added since. */
-const SETS = [SET, "packages/core/src/__fixtures__/v41-layers/", "packages/core/src/__fixtures__/v41-fonts/"];
+const SETS = [SET, "packages/core/src/__fixtures__/v41-layers/", "packages/core/src/__fixtures__/v41-fonts/", "packages/core/src/__fixtures__/v41-text-runs/"];
 const set = {
   files: SETS.flatMap((dir) => (JSON.parse(text(`${dir}set.json`)) as { files: Entry[] }).files.map((entry) => ({ ...entry, dir }))),
 };
@@ -164,7 +164,7 @@ describe("what document.json declares", () => {
   it("is everything except the names older builds wrote only in the archive manifest", () => {
     // These keep the stored bytes of old documents. Never add to this list.
     const archiveOnly = SUPPORTED_FORMAT_FEATURES.filter(
-      (name) => !(name.startsWith("layout.") || ["prototype.2", "prototype.3", "text.paragraph.1", "text.weight.1", "text.spacing.1", "paint.opacity.1", "fonts.project.1"].includes(name)),
+      (name) => !(name.startsWith("layout.") || ["prototype.2", "prototype.3", "text.paragraph.1", "text.weight.1", "text.spacing.1", "paint.opacity.1", "fonts.project.1", "text.runs.1"].includes(name)),
     );
     expect(declaredInDocument([...SUPPORTED_FORMAT_FEATURES])).toEqual(
       SUPPORTED_FORMAT_FEATURES.filter((name) => !archiveOnly.includes(name)),

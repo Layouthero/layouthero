@@ -20,6 +20,7 @@ import { NumberField } from "../components/NumberField.tsx";
 import { useI18n } from "../i18n/index.ts";
 import { IconChoice } from "./IconChoice.tsx";
 import { ProjectFontsContext } from "./projectFontsContext.ts";
+import { TextRunFields } from "./TextRunFields.tsx";
 import type { NodeCommandResult } from "./nodeCommand.ts";
 import { drawnText, styleLetterSpacing, styleLineHeight, updateNodesTextCommand, type TextParagraphChange } from "./textParagraphCommand.ts";
 
@@ -252,6 +253,8 @@ export const TextParagraphFields: React.FC<{
           { value: "right", label: t("inspector.textAlign.right"), icon: AlignRight },
         ]}
       />
+      {/* One layer has its letters styled on the canvas. */}
+      {nodes.length > 1 ? <TextRunFields document={document} pageId={pageId} nodes={nodes} disabled={disabled} apply={apply} onError={onError} /> : null}
       {fromStyle !== null ? (
         <p id={`${idPrefix}-style`} className="lh-inspector-hint">
           {t(styled.length === nodes.length ? "inspector.lineHeight.fromStyle" : "inspector.lineHeight.someFromStyle")}

@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.3, pre-alpha, 2026-12-25
+
+- **Styles inside a sentence**: select letters and give them their own typeface, weight, italic, size, color, underline, strikethrough, letter case, superscript or subscript, and a link. Set the thickness, offset and color of an underline. The canvas, Play and every export draw them.
+- **Links**: a link on a part of a text is a real link in Play and in the HTML and React exports. Only web, mail and phone addresses are accepted.
+- **Paste**: text pasted inside a layer keeps its basic formatting and safe links. Hold Shift to paste the letters only.
+- **Many layers at once**: italic, lines, superscript, subscript, letter case and link for all selected texts. Changing the size, typeface, weight or color of a layer now also changes letters that had their own.
+- **Google Fonts**: when GitHub limits downloads for a while, the message says so and no longer blames your connection.
+
+Known limits: italic needs an italic font file in the project; the bundled fonts have none. PNG and PDF have no links. A part of the text of a component instance cannot be styled on its own: do it in the component. Emoji show as empty boxes on the canvas, in PNG and in PDF, as before.
+
+Projects from 0.2.2 and older open as before. A project with styles inside a sentence needs 0.2.3 or later: 0.2.2 and older refuse to open it and leave the file as it is.
+
 ## 0.2.2, pre-alpha, 2026-12-25
 
 - **Google Fonts**: find a typeface by name in the dialog of project fonts and add the files you choose. Nothing is asked of any host until you allow downloads. Then only the chosen file is downloaded from raw.githubusercontent.com (GitHub), which sees the address of your computer. The file is kept in the project with its source and license, and nothing is loaded from the network afterwards.

@@ -12,6 +12,7 @@ import { storageErrorMessage } from "../i18n/storageErrors.ts";
 import { collectDocumentFrames, nearestStartFrame, startFrameChoices, type DocumentFrame, type FrameRasterResult } from "../play/framePreview.ts";
 import { FrameChooser } from "../play/FrameChooser.tsx";
 import { HotspotOverlay } from "../play/HotspotOverlay.tsx";
+import { TextLinkOverlay } from "../play/TextLinkOverlay.tsx";
 import {
   applyPlayVariants,
   documentHasLinks,
@@ -729,7 +730,7 @@ export const Play: React.FC<PlayProps> = ({ rasterize }) => {
               // A modal overlay handles its own backdrop; this is "outside" for a non-modal one.
               const target = event.target as Element;
               if (!topOverlay || topOverlay.modal || !topOverlay.close_on_outside_click) return;
-              if (target.closest("[data-overlay-depth], .lh-play-hotspot")) return;
+              if (target.closest("[data-overlay-depth], .lh-play-hotspot, .lh-play-textlink")) return;
               closeTop();
             }}
           >
@@ -760,6 +761,7 @@ export const Play: React.FC<PlayProps> = ({ rasterize }) => {
                   canClose={overlays.length > 0}
                   pointed={pointed}
                 />
+                <TextLinkOverlay links={shown.raster.textLinks ?? []} frameWidth={shown.raster.width} frameHeight={shown.raster.height} />
               </div>
             ) : shown ? (
               <p className="lh-brief-error" role="alert" data-testid="play-render-error">

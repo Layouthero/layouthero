@@ -110,6 +110,7 @@ import type { AssetPixelDecoder } from "./assetPixels.ts";
 import { VectorInspector } from "./VectorInspector.tsx";
 import type { RendererDiagnostic } from "@layouthero/renderer";
 import { TextParagraphFields } from "./TextParagraphFields.tsx";
+import { withoutRunStyles } from "./textParagraphCommand.ts";
 import { ProjectFontNotice } from "./ProjectFontNotice.tsx";
 import { OpacityField } from "./OpacityField.tsx";
 import { TextCompositionInspector } from "./TextCompositionInspector.tsx";
@@ -447,7 +448,11 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
           document,
           pageId,
           id: nodeId,
-          patch: { text: buildTextBody(charsToUse, parsed) },
+          // The size of the layer is then the size of all its letters.
+          // Ranges move with an edit of the characters only when the body brings them unchanged.
+          patch: {
+            text: charsToUse === node.text?.characters ? withoutRunStyles(buildTextBody(charsToUse, parsed), ["font_size"]) : buildTextBody(charsToUse, parsed),
+          },
         }),
       );
       if (ok) {
@@ -670,16 +675,14 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
 
   const commitPaint = React.useCallback(
     (paint: Paint): boolean => {
-      if (node?.token_bindings?.fill) {
-        const detachBatch: CanvasBatch = {
-          expected_revision: document.manifest.revision,
-          operations: [
-            { kind: "BindToken", node_id: { value: nodeId! }, property: "fill", token_id: null },
-            { kind: "SetStyle", id: { value: nodeId! }, paint },
-          ],
-        };
-        const ok = apply({ ok: true, batch: detachBatch });
-        if (ok) reportInfo(t("inspector.detachedToken"));
+      // Letters with a color of their own take the new one of the layer too.
+      const letters = node?.kind === "text" && node.text && paint.kind === "solid" ? withoutRunStyles(node.text, ["color"]) : node?.text;
+      const recolour: CanvasBatch["operations"] = letters && letters !== node?.text ? [{ kind: "UpdateNode", id: { value: nodeId! }, patch: { text: letters } }] : [];
+      const detach: CanvasBatch["operations"] = node?.token_bindings?.fill ? [{ kind: "BindToken", node_id: { value: nodeId! }, property: "fill", token_id: null }] : [];
+      if (recolour.length > 0 || detach.length > 0) {
+        const operations: CanvasBatch["operations"] = [...recolour, ...detach, { kind: "SetStyle", id: { value: nodeId! }, paint }];
+        const ok = apply({ ok: true, batch: { expected_revision: document.manifest.revision, operations } });
+        if (ok && detach.length > 0) reportInfo(t("inspector.detachedToken"));
         return ok;
       }
       return apply(setStyleCommand({ document, id: nodeId!, paint }));

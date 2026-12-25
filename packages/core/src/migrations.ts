@@ -83,6 +83,8 @@ export const SUPPORTED_FORMAT_FEATURES = [
   "paint.opacity.1",
   // Document.fonts and `font:` faces. An older build would drop the list and draw no such text, so it refuses.
   "fonts.project.1",
+  // TextBody.runs: several styles in one text and links. An older build would draw such a text plain, so it refuses.
+  "text.runs.1",
 ] as const;
 
 export interface ArchiveMigrationOptions {

@@ -172,6 +172,9 @@ pub struct LayoutEngine {
     text_cache: lh_text::TextCache,
     /// Line heights and letter spacings of bound typography tokens, by node; the node itself carries none.
     token_texts: HashMap<Id, (f32, Option<f32>)>,
+    /// Parts with a style of their own (`text.runs.1`), by node, as the caller resolved them, with the letters
+    /// to measure where the case of a part changes them.
+    text_spans: HashMap<Id, (Vec<lh_text::TextSpan>, Option<String>)>,
     /// Structural edit whose sibling dependencies are not locally provable.
     uncertain_pending: bool,
     uncertain_full_total: u64,
@@ -192,6 +195,7 @@ impl LayoutEngine {
             font_catalog: lh_text::FontCatalog::new(),
             text_cache: lh_text::TextCache::default(),
             token_texts: HashMap::new(),
+            text_spans: HashMap::new(),
             uncertain_pending: false,
             uncertain_full_total: 0,
             visit_scope: None,
@@ -255,8 +259,24 @@ impl LayoutEngine {
         };
     }
 
+    /// The parts of the text of `id` that have a face or a size of their own, so a box that hugs
+    /// is as large as the text is drawn. Call it before `add_node` / `update_node`.
+    pub fn set_text_spans(
+        &mut self,
+        id: &Id,
+        spans: Vec<lh_text::TextSpan>,
+        shown: Option<String>,
+    ) {
+        if spans.is_empty() {
+            self.text_spans.remove(id);
+        } else {
+            self.text_spans.insert(id.clone(), (spans, shown));
+        }
+    }
+
     fn style_for(&self, node: &Node) -> lh_text::TextStyleOptions {
-        let style = text_style(node);
+        let (spans, shown) = self.text_spans.get(&node.id).cloned().unwrap_or_default();
+        let style = text_style(node).with_spans(spans).with_shown(shown);
         match self.token_texts.get(&node.id) {
             Some((height, spacing)) => {
                 let style = style.with_line_height(Some(*height));

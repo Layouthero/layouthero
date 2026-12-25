@@ -139,6 +139,17 @@ impl From<RawTextBody> for TextBody {
             body.letter_spacing = spacing;
             body.extra.remove("letter_spacing");
         }
+        // A list of ranges that cannot be used stays in `extra`; validation refuses one that looks
+        // like ranges, anything else is without effect.
+        if let Some(Ok(runs)) = body
+            .extra
+            .get("runs")
+            .map(|runs| crate::parse_runs(runs, &body.characters))
+            && !runs.is_empty()
+        {
+            body.runs = runs;
+            body.extra.remove("runs");
+        }
         body
     }
 }

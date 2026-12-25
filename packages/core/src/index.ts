@@ -12,6 +12,7 @@ import { normalizedPlacement, placementError, type Placement } from "./placement
 import { distributionError, distributionField, type Distribution } from "./distribution";
 import { gridSpanError, normalizedGridSpan, type GridSpan } from "./gridSpan";
 import type { TextAlign } from "./textParagraph";
+import { MAX_RUNS_PER_DOCUMENT, componentRunsIssue, nodeRunsIssue, runsOf, textRunsIssue, type StyledRange } from "./textRuns";
 import {
   applyWidthOverride,
   breakpointsError,
@@ -188,6 +189,8 @@ export interface TextBody {
   line_height?: number | null;
   /** Own letter spacing in px; absent: none. Read it with `textLetterSpacingOf`. */
   letter_spacing?: number | null;
+  /** Styles of parts of the text and links (`text.runs.1`). Read them with `runsOf`. */
+  runs?: StyledRange[];
   [extra: string]: unknown;
 }
 
@@ -692,6 +695,8 @@ function validateNodeStructure(raw: unknown, context: string): ValidationError |
     const textErr = validateTextBody(raw.text, context);
     if (textErr) return textErr;
   }
+  const runsIssue = nodeRunsIssue(raw);
+  if (runsIssue) return fail("INVALID_FORMAT", `${context}.${runsIssue}`, { context });
   if (raw.token_bindings != null) {
     if (!isPlainObject(raw.token_bindings)) {
       return fail("INVALID_TYPE", `Expected object at ${context}.token_bindings`, { context });
@@ -908,7 +913,21 @@ export function validateTextBody(raw: unknown, context = "node"): ValidationErro
       context,
     });
   }
+  const runsIssue = textRunsIssue(raw);
+  if (runsIssue) return fail("INVALID_FORMAT", `${context}.${runsIssue}`, { context });
   return null;
+}
+
+/** Ranges in the texts of the pages and components of a raw document. */
+function countRawRuns(pages: unknown, components: unknown): number {
+  let count = 0;
+  for (const owners of [pages, components]) {
+    for (const owner of Array.isArray(owners) ? owners : []) {
+      const nodes = isPlainObject(owner) && Array.isArray(owner.nodes) ? owner.nodes : [];
+      for (const node of nodes) if (isPlainObject(node)) count += runsOf(node.text as TextBody | undefined).length;
+    }
+  }
+  return count;
 }
 
 function validateDocumentStructure(raw: unknown): ValidationError | null {
@@ -1158,6 +1177,8 @@ function validateDocumentStructure(raw: unknown): ValidationError | null {
       const nodeErr = validateNodeStructure(c.nodes[ni], `components[${ci}].nodes[${ni}]`);
       if (nodeErr) return nodeErr;
     }
+    const componentRuns = componentRunsIssue(c);
+    if (componentRuns) return fail("INVALID_FORMAT", `components[${ci}].${componentRuns}`);
     if (
       !Array.isArray(c.overrides_whitelist) ||
       !c.overrides_whitelist.every((item) => typeof item === "string")
@@ -1299,6 +1320,10 @@ function validateDocumentStructure(raw: unknown): ValidationError | null {
   if (libraryError) return libraryError;
   const fontsError = projectFontsError(raw.fonts);
   if (fontsError) return fail("INVALID_FORMAT", fontsError, { context: "document.fonts" });
+  const runsTotal = countRawRuns(m.pages, raw.components);
+  if (runsTotal > MAX_RUNS_PER_DOCUMENT) {
+    return fail("INVALID_FORMAT", `the texts of a document have at most ${MAX_RUNS_PER_DOCUMENT} ranges together`);
+  }
   return validateQualityReviewsField(raw.quality_reviews);
 }
 
@@ -3932,6 +3957,7 @@ export * from "./gridSpan";
 export * from "./textParagraph";
 export * from "./opacity";
 export * from "./textWeight";
+export * from "./textRuns";
 export * from "./widthOverrides";
 export * from "./bidiCaret";
 export * from "./commands";

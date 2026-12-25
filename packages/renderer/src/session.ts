@@ -24,6 +24,16 @@ export interface NodeHitShape {
   discs: Array<[number, number, number]>;
 }
 
+/** One stretch of a link on one line: an upright box, turned by `rotation` degrees about its own centre. */
+export interface ProjectedLink {
+  url: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  rotation?: number;
+}
+
 /** The box is upright; the picture shows it turned by `rotation` degrees about its centre. */
 export interface ProjectedNode {
   id: string;
@@ -36,6 +46,8 @@ export interface ProjectedNode {
   rotation?: number;
   painted: boolean;
   hit?: NodeHitShape;
+  /** Where the links of a text stand (`text.runs.1`), in the px of this box. */
+  links?: ProjectedLink[];
 }
 
 /** Characters a diagnostic points at: scalar indexes `[start, end)` into the node's logical text. */

@@ -4,6 +4,7 @@
 // Mirrors `added_features.rs`.
 import { componentUsesOpacity, nodeUsesOpacity } from "./opacity";
 import { componentUsesTextSpacing, nodeUsesTextSpacing } from "./textParagraph";
+import { componentUsesTextRuns, nodeUsesTextRuns } from "./textRuns";
 
 import { PROJECT_FONTS_FEATURE, componentNamesProjectFace, nodeNamesProjectFace } from "./projectFonts";
 
@@ -28,6 +29,7 @@ export const ADDED_FEATURES: readonly AddedFeature[] = [
     // Text styles name a family of this list, so they need no look of their own.
     document: (document) => Array.isArray(document.fonts) && document.fonts.length > 0,
   },
+  { name: "text.runs.1", node: (node) => nodeUsesTextRuns(node), component: (component) => componentUsesTextRuns(component) },
 ];
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>

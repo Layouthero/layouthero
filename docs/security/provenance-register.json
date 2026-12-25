@@ -1,15 +1,15 @@
 {
   "schema": "layouthero-provenance-register/1",
-  "generatedAt": "2026-12-25T00:27:45.483Z",
+  "generatedAt": "2026-12-25T01:25:22.575Z",
   "baseCommit": "0000000000000000000000000000000000000000",
   "method": "pnpm-lock.yaml + Cargo.lock pins; licenses from installed package.json manifests and cached crate Cargo.toml; shipping crate graph from cargo tree -e normal (wasm32 lh-adapter + host lh-cli); materials from repo asset scan",
   "counts": {
-    "entries": 504,
-    "shipping": 158,
-    "approvedShipping": 158,
+    "entries": 505,
+    "shipping": 159,
+    "approvedShipping": 159,
     "excluded": 51,
     "unresolvedShipping": 0,
-    "assetFilesScanned": 49
+    "assetFilesScanned": 50
   },
   "gate": {
     "ok": true,
@@ -217,6 +217,18 @@
       "license": "AGPL-3.0-only",
       "licenseStatus": "approved",
       "distribution": "this repository (packages/core/src/__fixtures__/v41-fonts)",
+      "integrity": null,
+      "shipping": true
+    },
+    {
+      "id": "material:packages/core/src/__fixtures__/v41-text-runs",
+      "kind": "material",
+      "name": "Text styles baseline: an invented design and its rendered picture (original)",
+      "version": null,
+      "author": "whereapp",
+      "license": "AGPL-3.0-only",
+      "licenseStatus": "approved",
+      "distribution": "this repository (packages/core/src/__fixtures__/v41-text-runs)",
       "integrity": null,
       "shipping": true
     },

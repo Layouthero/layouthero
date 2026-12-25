@@ -97,6 +97,12 @@ describe("the download of a file", () => {
     expect(await downloadGoogleFont(COMMIT, PATH)).toEqual({ ok: false, reason: "too_large" });
   });
 
+  it("says that the host limits the downloads, not that the connection is broken", async () => {
+    setGoogleFontsAgreed(true);
+    answer("429: Too Many Requests", { status: 429 });
+    expect(await downloadGoogleFont(COMMIT, PATH)).toEqual({ ok: false, reason: "busy" });
+  });
+
   it("says that the file did not come for an error answer and for a broken connection", async () => {
     setGoogleFontsAgreed(true);
     answer("not found", { status: 404 });

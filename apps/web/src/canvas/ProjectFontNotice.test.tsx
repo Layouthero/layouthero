@@ -32,6 +32,12 @@ describe("the notice about the project font of a layer", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Brakuje pliku czcionki tej warstwy");
   });
 
+  it("says that a part asks for an italic its typeface does not have", () => {
+    const found = { ...item("FONT_ITALIC_MISSING"), message: 'node t: "Inter" has no italic; the text is drawn upright' } as RendererDiagnostic;
+    render(<ProjectFontNotice node={node} diagnostics={[found]} />);
+    expect(screen.getByRole("status").textContent).toBe("Krój Inter nie ma kursywy, więc ta część tekstu jest narysowana prosto.");
+  });
+
   it("is silent about other layers and other findings", () => {
     render(<ProjectFontNotice node={node} diagnostics={[item("FONT_FILE_MISSING", [], "u"), item("MISSING_GLYPH")]} />);
     expect(screen.queryByRole("status")).toBeNull();

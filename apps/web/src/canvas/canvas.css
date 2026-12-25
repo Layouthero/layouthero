@@ -398,6 +398,138 @@
   outline: none;
 }
 
+/* A text with styles of its parts, written in a field that shows them. */
+.lh-canvas-inline-rich {
+  overflow-wrap: break-word;
+  white-space: pre-wrap;
+  min-width: 1px;
+}
+
+/* The selected letters, shown while the focus is in the style bar. */
+.lh-canvas-inline-rich [data-marked] {
+  background: color-mix(in srgb, var(--accent, #5849d5) 30%, transparent);
+}
+
+/* The selection of a plain field, drawn over it while a field of the style bar has the focus. */
+.lh-canvas-inline-marks {
+  position: absolute;
+  top: 0;
+  left: 0;
+  box-sizing: border-box;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  pointer-events: none;
+}
+
+.lh-canvas-inline-marks > mark {
+  color: transparent;
+  background: color-mix(in srgb, var(--accent, #5849d5) 30%, transparent);
+}
+
+.lh-text-bar {
+  position: absolute;
+  left: -4px;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(420px, calc(100vw - 32px));
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--panel);
+  box-shadow: var(--shadow);
+  color: var(--text);
+  font: 13px/1.4 var(--font-ui, system-ui, sans-serif);
+  letter-spacing: normal;
+  text-align: start;
+  white-space: nowrap;
+}
+
+.lh-text-bar select,
+.lh-text-bar input {
+  height: 28px;
+  box-sizing: border-box;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--panel);
+  color: inherit;
+  font: inherit;
+}
+
+.lh-text-bar-family { width: 140px; }
+.lh-text-bar-weight { width: 104px; }
+.lh-text-bar-size { width: 64px; }
+.lh-text-bar-case { width: 112px; }
+.lh-text-bar input.lh-text-bar-colour { width: 32px; padding: 2px; }
+
+.lh-text-bar-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  min-height: 0;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: inherit;
+}
+
+.lh-text-bar-button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+
+.lh-text-bar-link,
+.lh-text-bar-under {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+}
+
+.lh-text-bar-link input { flex: 1 1 160px; }
+
+.lh-text-bar-line { display: inline-flex; align-items: center; gap: 4px; }
+.lh-text-bar .lh-text-bar-line input { width: 72px; }
+
+.lh-text-bar-message {
+  width: 100%;
+  margin: 0;
+  color: var(--danger);
+  white-space: normal;
+}
+
+.lh-text-bar-message:empty { display: none; }
+
+@media (pointer: coarse) {
+  .lh-text-bar-button,
+  .lh-text-bar select,
+  .lh-text-bar input { min-height: var(--touch-target, 44px); }
+  .lh-text-bar-button { min-width: var(--touch-target, 44px); }
+}
+
+/* The styles of the letters of several layers. */
+.lh-inspector-text-runs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.lh-inspector-text-runs select { flex: 1 1 120px; width: auto; }
+
+@media (pointer: coarse) {
+  .lh-inspector-text-runs .lh-text-bar-button { min-width: var(--touch-target, 44px); min-height: var(--touch-target, 44px); }
+}
+
 /* The copy of the text gives the size and the field lies over it. One px is left for the caret at the end. */
 .lh-canvas-inline-sized {
   position: relative;

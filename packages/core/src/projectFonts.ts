@@ -5,6 +5,7 @@
 // `format_version` stays 1 and the key is absent when there are no fonts.
 
 import type { Component, Document, Node, Token } from "./index";
+import { baseFace, runFace, runsOf, type BaseFace, type StyledRange } from "./textRuns";
 import type { DeepReadonly } from "./snapshot";
 
 export const PROJECT_FONTS_FEATURE = "fonts.project.1";
@@ -214,9 +215,76 @@ function holdsFace(value: unknown, sha256: string): boolean {
   return isRecord(value) && Object.values(value).some((entry) => holdsFace(entry, sha256));
 }
 
-/** The files something in `values` names by a face id, and those the text styles among `tokens` are drawn with. */
-export function namedFontFiles(fonts: readonly ProjectFont[] | undefined, values: unknown, tokens: DeepReadonly<Token[]>): string[] {
+type StyleFace = { font_family: string; font_weight: number };
+
+const styleFaceOf = (value: unknown): StyleFace | null =>
+  isRecord(value) && typeof value.font_family === "string" && typeof value.font_weight === "number"
+    ? { font_family: value.font_family, font_weight: value.font_weight }
+    : null;
+
+/** The family and weight the text style of a layer gives, in every mode; `[null]` when it has none. */
+function layerStyles(node: Record<string, unknown>, tokens: DeepReadonly<Token[]>): (StyleFace | null)[] {
+  const overrides = isRecord(node.overrides) ? node.overrides : {};
+  const local = styleFaceOf(overrides.typography);
+  if (local) return [local];
+  const bound = overrides["token_bindings.typography"];
+  const binding = isRecord(node.token_bindings) ? node.token_bindings.typography : null;
+  let id = isRecord(bound) && typeof bound.token_id === "string" ? bound.token_id : isRecord(binding) ? binding.value : undefined;
+  let token = tokens.find((entry) => entry.id.value === id);
+  for (let hops = 0; token?.alias && hops < tokens.length; hops += 1) {
+    id = token.alias.value;
+    token = tokens.find((entry) => entry.id.value === id);
+  }
+  const styles = token ? [token.value, ...Object.values(token.modes ?? {})].flatMap((value) => styleFaceOf(value) ?? []) : [];
+  return styles.length > 0 ? styles : [null];
+}
+
+/**
+ * The files the ranges in `values` are drawn with. A range names a family, a weight or an italic, so it is read
+ * against the text of its layer. A range that an override or a property writes lies in no layer of its own and is
+ * read against every layer seen.
+ */
+function rangeFiles(fonts: readonly ProjectFont[] | undefined, values: unknown, tokens: DeepReadonly<Token[]>): Set<string> {
   const found = new Set<string>();
+  const bases: BaseFace[] = [baseFace({}, null, fonts)];
+  const loose: StyledRange[] = [];
+  const read = (runs: StyledRange[], base: BaseFace): void => {
+    for (const run of runs) {
+      const face = parseProjectFace(runFace(run, base, fonts).face?.id);
+      if (face) found.add(face.sha256);
+    }
+  };
+  const walk = (value: unknown): void => {
+    if (Array.isArray(value)) return value.forEach(walk);
+    if (!isRecord(value)) return;
+    if (isRecord(value.overrides) && isRecord(value.text)) {
+      for (const style of layerStyles(value, tokens)) {
+        const base = baseFace(value.text as { font_id?: string }, style, fonts);
+        bases.push(base);
+        read(runsOf(value.text), base);
+      }
+      for (const [key, entry] of Object.entries(value)) if (key !== "text") walk(entry);
+      return;
+    }
+    if (typeof value.characters === "string") loose.push(...runsOf(value));
+    Object.values(value).forEach(walk);
+  };
+  walk(values);
+  for (const base of bases) read(loose, base);
+  return found;
+}
+
+/**
+ * The files something in `values` names, by a face id or by a range of a text, and those the text styles among
+ * `tokens` are drawn with. `known` are the text styles a layer of `values` may be bound to.
+ */
+export function namedFontFiles(
+  fonts: readonly ProjectFont[] | undefined,
+  values: unknown,
+  tokens: DeepReadonly<Token[]>,
+  known: DeepReadonly<Token[]> = tokens,
+): string[] {
+  const found = rangeFiles(fonts, values, known);
   const walk = (value: unknown): void => {
     const face = typeof value === "string" ? parseProjectFace(value) : undefined;
     if (face) found.add(face.sha256);
@@ -243,9 +311,10 @@ function styleFaces(fonts: readonly ProjectFont[] | undefined, token: DeepReadon
 export function fontUses(document: DeepReadonly<Document>, sha256: string): FontUses {
   const layers = new Map<string, string>();
   const styles = new Map<string, string>();
+  const fonts = document.fonts as ProjectFont[] | undefined;
   const nodes = (list: DeepReadonly<Node[]>): void => {
     for (const node of list) {
-      if (holdsFace(node.text?.font_id, sha256) || holdsFace(node.overrides, sha256) || holdsFace(node.width_overrides, sha256)) {
+      if (holdsFace(node.text?.font_id, sha256) || holdsFace(node.overrides, sha256) || holdsFace(node.width_overrides, sha256) || rangeFiles(fonts, node, document.tokens).has(sha256)) {
         layers.set(node.id.value, node.name);
       }
     }
@@ -253,8 +322,10 @@ export function fontUses(document: DeepReadonly<Document>, sha256: string): Font
   const components = (list: DeepReadonly<Component[]>): void => {
     for (const component of list) {
       nodes(component.nodes);
-      // A variant or a property default names a face for the whole component.
-      if (holdsFace(component.variants, sha256) || holdsFace(component.properties, sha256)) {
+      // A variant or a property default names a face for the whole component, its ranges against its layers.
+      const layersUnderneath = component.nodes.map((node) => ({ ...node, text: node.text ? { ...node.text, runs: undefined } : node.text }));
+      const written = [layersUnderneath, component.variants, component.properties];
+      if (holdsFace(component.variants, sha256) || holdsFace(component.properties, sha256) || rangeFiles(fonts, written, document.tokens).has(sha256)) {
         layers.set(component.id.value, component.name);
       }
     }

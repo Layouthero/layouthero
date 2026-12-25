@@ -3,16 +3,20 @@ import {
   MAX_COORDINATE,
   MIN_LINE_HEIGHT,
   PINNED_FONT_ID,
+  charLength,
   drawnFace,
   effectiveArtworkTheme,
   familyFaces,
+  formatRuns,
   resolveNodeTypography,
+  runsOf,
   textAlignError,
   textAlignOf,
   textLetterSpacingError,
   textLetterSpacingOf,
   textLineHeightError,
   textLineHeightOf,
+  tidyRuns,
   parseProjectFace,
   type Component,
   type Document,
@@ -20,6 +24,7 @@ import {
   type Operation,
   type TextAlign,
   type TextBody,
+  type TextRunStyle,
 } from "@layouthero/core";
 import { translateNow } from "../i18n/index.ts";
 import { updateComponentCommand, type ComponentCommandResult } from "./componentCommand.ts";
@@ -75,6 +80,19 @@ export function styleLetterSpacing(document: Document, node: Node): number | nul
   return resolveNodeTypography(document, node, effectiveArtworkTheme(document))?.letter_spacing ?? null;
 }
 
+const clampedSize = (size: number): number => Math.min(MAX_COORDINATE, Math.max(1, Math.round(size * 1e6) / 1e6));
+
+/**
+ * The body without these styles of single letters: what is set for the whole layer is then seen on all of them.
+ * An empty list removes the ranges; the same object is returned when no range states any of the keys.
+ */
+export function withoutRunStyles(text: TextBody, keys: readonly (keyof TextRunStyle)[]): TextBody {
+  const runs = runsOf(text);
+  if (!runs.some((run) => keys.some((key) => run[key] !== undefined))) return text;
+  const format = Object.fromEntries(keys.map((key) => [key, null]));
+  return { ...text, runs: formatRuns(text.characters, runs, 0, charLength(text.characters), format) };
+}
+
 function changedText(node: Node, change: TextParagraphChange, fonts: Document["fonts"]): TextBody {
   const next: TextBody = node.text
     ? { ...node.text }
@@ -90,12 +108,17 @@ function changedText(node: Node, change: TextParagraphChange, fonts: Document["f
     const weight = change.weight ?? own?.weight ?? 400;
     if (faces.length === 0) return next;
     next.font_id = faces.reduce((best, face) => (Math.abs(face.weight - weight) < Math.abs(best.weight - weight) ? face : best), faces[0]!).id;
-    return next;
+    return withoutRunStyles(next, [...(change.family === undefined ? [] : ["font_family" as const]), ...(change.weight === undefined ? [] : ["font_weight" as const])]);
   }
   if ("font_size" in change || "font_size_delta" in change) {
     const size = "font_size" in change ? change.font_size : next.font_size + change.font_size_delta;
-    next.font_size = Math.min(MAX_COORDINATE, Math.max(1, Math.round(size * 1e6) / 1e6));
-    return next;
+    next.font_size = clampedSize(size);
+    if ("font_size" in change) return withoutRunStyles(next, ["font_size"]);
+    // A step moves every size there is, each from its own.
+    const runs = runsOf(next);
+    if (!runs.some((run) => run.font_size !== undefined)) return next;
+    const moved = runs.map((run) => (run.font_size === undefined ? run : { ...run, font_size: clampedSize(run.font_size + change.font_size_delta) }));
+    return { ...next, runs: tidyRuns(next.characters, moved) };
   }
   if ("letter_spacing" in change || "letter_spacing_delta" in change) {
     const moved =
@@ -147,7 +170,7 @@ export function updateNodesTextCommand(input: {
     const block = selectionBlock(page, id);
     if (!block.ok) return { ok: false, message: describeSelectionBlock(page, id, block.reason) };
     const text = changedText(node, change, document.fonts);
-    if (text.align === node.text?.align && text.line_height === node.text?.line_height && text.letter_spacing === node.text?.letter_spacing && text.font_size === node.text?.font_size && text.font_id === node.text?.font_id) continue;
+    if (text.align === node.text?.align && text.line_height === node.text?.line_height && text.letter_spacing === node.text?.letter_spacing && text.font_size === node.text?.font_size && text.font_id === node.text?.font_id && text.runs === node.text?.runs) continue;
     operations.push({ kind: "UpdateNode", id: { value: id }, patch: { text } });
   }
   return { ok: true, batch: { expected_revision: document.manifest.revision, operations } };

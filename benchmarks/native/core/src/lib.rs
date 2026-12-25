@@ -21,6 +21,8 @@ pub mod project_fonts;
 pub mod prototype;
 pub mod surface;
 pub mod text_paragraph;
+mod text_runs;
+pub use text_runs::*;
 pub mod text_weight;
 pub mod tokens;
 pub mod width_overrides;
@@ -325,6 +327,9 @@ pub struct TextBody {
     /// Own letter spacing in CSS px (`text.spacing.1`). Omitted: none. A text style that states one wins.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub letter_spacing: Option<f32>,
+    /// Styles of parts of the text and its links (`text.runs.1`), in normal form. Omitted: one style.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub runs: Vec<StyledRange>,
     /// Keys this build does not use, including an optional value that is not valid.
     /// Kept as written and without effect.
     #[serde(flatten)]
@@ -340,6 +345,7 @@ impl Default for TextBody {
             align: None,
             line_height: None,
             letter_spacing: None,
+            runs: Vec::new(),
             extra: BTreeMap::new(),
         }
     }
@@ -356,6 +362,7 @@ pub const TEXT_BODY_KEYS: &[&str] = &[
     "align",
     "line_height",
     "letter_spacing",
+    "runs",
 ];
 
 /// Validate canonical invariants on a [`TextBody`].
@@ -383,6 +390,9 @@ pub fn validate_text_body(body: &TextBody) -> std::result::Result<(), String> {
         return Err(format!(
             "text.letter_spacing must be a number of px from -{MAX_COORDINATE} to {MAX_COORDINATE}"
         ));
+    }
+    if let Some(error) = text_runs::kept_runs_error(&body.extra, &body.characters) {
+        return Err(error);
     }
     Ok(())
 }
@@ -444,6 +454,12 @@ pub fn text_body_value_issues(text: &serde_json::Value) -> Vec<String> {
     {
         issues.push(".letter_spacing".to_string());
     }
+    if obj.get("runs").is_some_and(|runs| {
+        let characters = obj.get("characters").and_then(serde_json::Value::as_str);
+        parse_runs(runs, characters.unwrap_or_default()).is_err()
+    }) {
+        issues.push(".runs".to_string());
+    }
     issues
 }
 
@@ -502,6 +518,9 @@ fn parse_text_body(text: &serde_json::Value) -> std::result::Result<TextBody, St
         letter_spacing: obj
             .get("letter_spacing")
             .map_or(Ok(None), text_paragraph::parse_text_letter_spacing)?,
+        runs: obj
+            .get("runs")
+            .map_or_else(|| Ok(Vec::new()), |runs| parse_runs(runs, characters))?,
         extra: BTreeMap::new(),
     };
     validate_text_body(&body)?;
@@ -803,6 +822,11 @@ pub fn validate_sized(document: &Document) -> Result<usize> {
     if let Some(message) = project_fonts_error(&document.fonts) {
         return Err(ValidationError::InvalidFormat(message));
     }
+    if count_runs(document) > MAX_RUNS_PER_DOCUMENT {
+        return Err(ValidationError::InvalidFormat(format!(
+            "the texts of a document have at most {MAX_RUNS_PER_DOCUMENT} ranges together"
+        )));
+    }
 
     Ok(json_len)
 }
@@ -941,6 +965,17 @@ fn validate_node_fields(
     if let Some(text) = &node.text {
         validate_text_body(text)
             .map_err(|msg| ValidationError::InvalidFormat(format!("node {}: {msg}", node.id)))?;
+    }
+    if let Some(msg) = node
+        .overrides
+        .values()
+        .filter_map(serde_json::Value::as_object)
+        .find_map(text_runs::text_value_runs_error)
+    {
+        return Err(ValidationError::InvalidFormat(format!(
+            "node {}: {msg}",
+            node.id
+        )));
     }
     if let Some(surface) = &node.surface {
         surface::validate_surface(surface, nodes_by_id, node)?;
@@ -1436,6 +1471,7 @@ pub const SUPPORTED_FORMAT_FEATURES: &[&str] = &[
     "text.spacing.1",
     "paint.opacity.1",
     "fonts.project.1",
+    "text.runs.1",
 ];
 
 /// Refuse a document that declares a feature this build does not have, instead of dropping what
