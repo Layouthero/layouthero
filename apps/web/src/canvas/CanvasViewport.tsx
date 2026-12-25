@@ -41,6 +41,11 @@ import { InlineTextEditor } from "./InlineTextEditor.tsx";
 import { CanvasNotes } from "./CanvasNotes.tsx";
 import { MissingGlyphNotice } from "./MissingGlyphNotice.tsx";
 import { useMediaQuery } from "../components/useMediaQuery.ts";
+import { hexOf } from "../components/colour.ts";
+import { GradientHandles } from "./GradientHandles.tsx";
+import { readOpacityKey, type FirstDigit } from "./opacityKeys.ts";
+import { opacityCommand } from "./opacityCommand.ts";
+import { swapPaintOperations } from "./swapPaint.ts";
 import { RefusedTextNotice, useRefusedText, type InlineEditSession } from "./RefusedTextNotice.tsx";
 import { updateNodeCommand } from "./nodeCommand.ts";
 import {
@@ -408,6 +413,13 @@ export interface CanvasActions {
   toggleOutline: () => void;
   togglePixelSnap: () => void;
   setPreviewWidth: (width: number) => void;
+  /**
+   * A110: a number key with layers selected sets their opacity; two quick digits the exact percent, as one undo step
+   * (`undo` takes the first one back). False when there is nothing to set.
+   */
+  typeOpacity: (digit: number, undo: () => void) => boolean;
+  /** A087: the top fill and the top stroke of the selected layers change paints, as one undo step. */
+  swapPaint: () => void;
   focus: () => void;
   /** M6-10.04: align, distribute or rotate the selection as one undo step. */
   arrange: (action: ArrangeAction) => { ok: boolean; message: string };
@@ -500,7 +512,7 @@ const sameItems = (a: readonly TextListItem[], b: readonly TextListItem[]): bool
 /** Registry commands a chrome-less viewport handles itself. */
 const VIEWPORT_COMMAND_IDS: ReadonlySet<string> = new Set([
   "select", "frame", "rect", "ellipse", "line", "text", "hand", "pen",
-  "duplicate", "delete", "outline", "pixel-snap",
+  "duplicate", "delete", "outline", "pixel-snap", "swap-paint",
   "preview-320", "preview-390", "preview-768", "preview-1440",
   "zoom-in", "zoom-out", "fit-page", "fit-selection",
   "nudge-left", "nudge-right", "nudge-up", "nudge-down",
@@ -588,6 +600,8 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   const viewMovedByUser = React.useCallback(() => userMovedRef.current, []);
   /** Any pointer or key press since the page was opened. */
   const interactedRef = React.useRef(false);
+  /** Pressed on the canvas or selected a layer since the page was opened, or since it was last asked to fit. */
+  const workedRef = React.useRef(false);
   /** Last pointer position while over the canvas (null when outside): centres key zoom. */
   const pointerOverRef = React.useRef<{ clientX: number; clientY: number } | null>(null);
   const spaceRef = React.useRef(false);
@@ -1126,9 +1140,18 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     return viewSize.width >= 2 && viewSize.height >= 2 ? viewSize : viewSizeRef.current;
   }, [viewSize]);
 
+  const selectionKey = selection.join(" ");
+  const seenSelectionRef = React.useRef({ pageId, selectionKey });
+  React.useEffect(() => {
+    const seen = seenSelectionRef.current;
+    seenSelectionRef.current = { pageId, selectionKey };
+    if (seen.pageId === pageId && seen.selectionKey !== selectionKey && selectionKey) workedRef.current = true;
+  }, [pageId, selectionKey]);
+
   React.useEffect(() => {
     userMovedRef.current = false;
     interactedRef.current = false;
+    workedRef.current = false;
     cancelInteractions();
     // The editor of the old page has written its text while it was taken away.
     inlineEditRef.current = null;
@@ -1822,14 +1845,17 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     if (last.panels !== panels && last.viewSize === viewSize) return;
     panelsFitRef.current = { panels, viewSize };
     if (last.panels === panels || !page || fittedCameraRef.current !== freeCamera) return;
+    // Nothing moves the view under a gesture that is under way.
+    if (gestureRef.current || draftRef.current || panRef.current) return;
     showFitted(viewSize);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- a new camera or a new scene is no reason to fit
   }, [panels, viewSize]);
-  // So it does when a bar over or under the canvas goes away and leaves more room. Less room is no reason: on a phone
-  // the keyboard takes it for a while, and the text that is being written must not move.
+  // So it does when a bar over or under the canvas goes away and leaves more room, on a page that was not worked on:
+  // one that was drawn on, selected on or dragged on stays under the hand. Less room is no reason: on a phone the
+  // keyboard takes it for a while, and the text that is being written must not move.
   React.useEffect(() => {
     const { width, height } = fittedSizeRef.current;
-    if (!page || inlineEdit || dragPreview || fittedCameraRef.current === null || fittedCameraRef.current !== freeCamera) return;
+    if (!page || workedRef.current || inlineEdit || dragPreview || fittedCameraRef.current === null || fittedCameraRef.current !== freeCamera) return;
     if (viewSize.width > width + 1 || viewSize.height > height + 1) showFitted(viewSize, fittedMaxZoomRef.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only the size of the view is a reason here
   }, [viewSize]);
@@ -2136,6 +2162,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     tool === "ellipse" && !panning ? "lh-canvas-view--ellipse" : "",
     tool === "text" && !panning ? "lh-canvas-view--text" : "",
     pathTool && !panning ? "lh-canvas-view--pen" : "",
+    page.canvas_color ? "lh-canvas-view--colored" : "",
   ]
     .filter(Boolean)
     .join(" ");
@@ -3287,6 +3314,12 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     showFitted(live, undefined, true);
   };
 
+  /** The person asks to see the whole page: it is fitted, and may take the room of a bar again. */
+  const fitPageAsked = () => {
+    workedRef.current = false;
+    fitPage();
+  };
+
   const fitSelection = () => {
     const bounds = boundsForIds(page, activeScene?.nodes ?? null, selection);
     if (!bounds) {
@@ -3470,6 +3503,62 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     onPreviewWidthChange?.(width);
   };
 
+  const firstDigitRef = React.useRef<{ first: FirstDigit; base: Document; layers: string; changed: boolean } | null>(null);
+  const typeOpacity = (digit: number, undo: () => void): boolean => {
+    if (!page || selection.length === 0 || editLocked) return false;
+    const layers = selection.join(" ");
+    const held = firstDigitRef.current?.layers === layers ? firstDigitRef.current : null;
+    const key = readOpacityKey(held?.first ?? null, digit, performance.now(), document.manifest.revision);
+    let base = document;
+    let expected = document.manifest.revision;
+    // The two digits are one value: the first one is taken back, and the value is made from what was there before it.
+    if (key.replaces && held?.changed) {
+      undo();
+      base = held.base;
+      expected += 1;
+    }
+    firstDigitRef.current = null;
+    const built = opacityCommand(base, pageId, selection, { set: key.percent });
+    if (!built.ok) {
+      report(built.message);
+      return true;
+    }
+    const changed = built.batch.operations.length > 0;
+    let revision = expected;
+    if (changed) {
+      const applied = onCommand({ ...built.batch, expected_revision: expected });
+      if (!applied.ok) {
+        report(applied.error.message);
+        return true;
+      }
+      revision = applied.value.revision;
+    }
+    if (key.next) firstDigitRef.current = { first: { ...key.next, revision }, base: document, layers, changed };
+    report(t("viewport.report.opacity", { percent: key.percent }));
+    return true;
+  };
+
+  const swapPaint = () => {
+    if (!page || selection.length === 0 || editLocked) return;
+    const nodes: Node[] = [];
+    for (const id of selection) {
+      const block = selectionBlock(page, id);
+      if (!block.ok) {
+        report(describeSelectionBlock(page, id, block.reason));
+        return;
+      }
+      const node = page.nodes.find((item) => item.id.value === id);
+      if (node) nodes.push(node);
+    }
+    const operations = swapPaintOperations(document, nodes, effectiveArtworkTheme(document));
+    if (operations.length === 0) {
+      report(t("viewport.report.swapNothing"));
+      return;
+    }
+    const applied = onCommand({ expected_revision: document.manifest.revision, operations });
+    report(applied.ok ? t("viewport.report.swapped") : applied.error.message);
+  };
+
   const nudgeSelection = (dx: number, dy: number) => {
     if (!page || selection.length === 0 || (dx === 0 && dy === 0)) return;
     const targets = topmostIds(page, selection);
@@ -3539,13 +3628,14 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
         deleteSelection,
         zoomIn: () => zoomStep("in", true),
         zoomOut: () => zoomStep("out", true),
-        fitPage,
+        fitPage: fitPageAsked,
         fitSelection,
         duplicate: duplicateSelection,
         nudge: nudgeSelection,
         toggleOutline: toggleOutlineMode,
         togglePixelSnap,
         setPreviewWidth: setPreviewWidthTo,
+        swapPaint,
         arrange: arrangeSelection,
         focusLayers: () => undefined,
         focusInspector: () => undefined,
@@ -3573,7 +3663,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   canvasActionsRef.current = {
     zoomIn: () => zoomStep("in", true),
     zoomOut: () => zoomStep("out", true),
-    fitPage,
+    fitPage: fitPageAsked,
     fitSelection,
     deleteSelection,
     groupSelection,
@@ -3592,6 +3682,8 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     toggleOutline: toggleOutlineMode,
     togglePixelSnap,
     setPreviewWidth: setPreviewWidthTo,
+    typeOpacity,
+    swapPaint,
     focus: () => viewRef.current?.focus(),
     arrange: arrangeSelection,
     insert: insertLayer,
@@ -3644,6 +3736,8 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       toggleOutline: () => canvasActionsRef.current?.toggleOutline(),
       togglePixelSnap: () => canvasActionsRef.current?.togglePixelSnap(),
       setPreviewWidth: (width) => canvasActionsRef.current?.setPreviewWidth(width),
+      typeOpacity: (digit, undo) => canvasActionsRef.current?.typeOpacity(digit, undo) ?? false,
+      swapPaint: () => canvasActionsRef.current?.swapPaint(),
       focus: () => canvasActionsRef.current?.focus(),
       selectAll: () => canvasActionsRef.current?.selectAll(),
       pagePlaces: (ids) => canvasActionsRef.current!.pagePlaces(ids),
@@ -3727,7 +3821,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
             <Plus size={15} aria-hidden="true" />
             <span className="lh-sr-only">{t("viewport.zoomIn")}</span>
           </button>
-          <button type="button" className="lh-button lh-button--ghost lh-button--compact lh-tool" title={t("viewport.fitPage")} onClick={fitPage}>
+          <button type="button" className="lh-button lh-button--ghost lh-button--compact lh-tool" title={t("viewport.fitPage")} onClick={fitPageAsked}>
             <Maximize size={15} aria-hidden="true" />
             <span className="lh-sr-only">{t("viewport.fitPage")}</span>
           </button>
@@ -3798,9 +3892,10 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       <div
         ref={viewRef}
         className={viewClass}
+        style={page.canvas_color ? { backgroundColor: hexOf(page.canvas_color) } : undefined}
         role="application"
         aria-label={t("viewport.canvasAria")}
-        aria-keyshortcuts="1 2 3 4 V F R O L Shift+O T H P + - ArrowUp ArrowDown ArrowLeft ArrowRight Delete Backspace Escape"
+        aria-keyshortcuts="1 2 3 4 5 6 7 8 9 0 V F R O L Shift+O Shift+X T H P + - ArrowUp ArrowDown ArrowLeft ArrowRight Delete Backspace Escape"
         aria-describedby={`${selectionSummaryId} ${statusId}`}
         tabIndex={0}
         data-camera={`${camera.x.toFixed(1)},${camera.y.toFixed(1)},${camera.zoom.toFixed(3)}`}
@@ -3823,6 +3918,10 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
         data-outline-mode={outlineMode ? "on" : "off"}
         data-alt-duplicate={altDuplicating ? "on" : "off"}
         data-artwork-theme={effectiveArtworkTheme(document)}
+        // Before the handles and the tools, which may keep the press to themselves.
+        onPointerDownCapture={() => {
+          workedRef.current = true;
+        }}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
@@ -4319,6 +4418,21 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
           {line.overlay}
           {pathEdit.overlay}
           {networkEdit.overlay}
+          <GradientHandles
+            enabled={tool === "select" && !editLocked}
+            document={document}
+            pageId={pageId}
+            selection={selection}
+            camera={camera}
+            boxOf={boxForNode}
+            rotationOf={rotationForNode}
+            snap={snapEnabled}
+            touch={touch}
+            viewRef={viewRef}
+            onCommand={onCommand}
+            onPreview={onPreview}
+            report={report}
+          />
           {marqueeRect ? (
             <div
               className={`lh-canvas-marquee lh-canvas-marquee--${marqueeMode}`}

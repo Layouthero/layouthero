@@ -270,6 +270,10 @@ async function run(mode: "queue" | "legacy", layers: HarnessLayer[]): Promise<Ha
   const paints = stage.paints();
   stage.close();
   running = false;
+  for (const entry of observer.takeRecords()) {
+    longTasks.push(entry.duration);
+    longTaskAt.push({ start: entry.startTime, duration: entry.duration });
+  }
   observer.disconnect();
   const heap = (performance as unknown as { memory?: { usedJSHeapSize: number } }).memory?.usedJSHeapSize ?? null;
   const result: HarnessResult = {

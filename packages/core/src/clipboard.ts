@@ -43,7 +43,7 @@ import { sanitizeSvg } from "./svg";
 import { svgSize } from "./svgSize";
 import { validateSvgXml } from "./image";
 import { sha256Hex } from "./hash";
-import { pointToCopies } from "./surface";
+import { pointToCopies, type FillLayer, type NodeSurface, type StrokeLayer } from "./surface";
 import { FONT_LIMITS } from "./fontFile";
 import { namedFontFiles, projectFontsError, type ProjectFont } from "./projectFonts";
 
@@ -1249,6 +1249,12 @@ export interface ClipboardStyleFields {
   max?: [number, number];
   typography?: ClipboardTypography;
   token_bindings?: TokenBindings;
+  /** Strokes, when one has chosen sides, fitted dashes or a paint, or they lie on letters. */
+  strokes?: StrokeLayer[];
+  /** Fills drawn on the letters of a text or over a picture (`paint.on-content.1`). */
+  content_fills?: FillLayer[];
+  /** Of a frame: whether it cuts what is outside it (`paint.clip.1`). */
+  clip_content?: boolean;
 }
 
 export interface ClipboardStyle {
@@ -1256,6 +1262,79 @@ export interface ClipboardStyle {
   format_version: typeof CLIPBOARD_FORMAT_VERSION;
   source_kind: NodeKind;
   fields: ClipboardStyleFields;
+}
+
+/**
+ * The paint fields of a layer that a style takes along. Strokes and fills were never part of a style, so
+ * they go only with a layer that uses one of the newer ones. A picture stays behind: the project that the
+ * style is pasted into may not have it.
+ */
+function copiedPaintFields(node: Node): Pick<ClipboardStyleFields, "strokes" | "content_fills" | "clip_content"> {
+  const out: Pick<ClipboardStyleFields, "strokes" | "content_fills" | "clip_content"> = {};
+  if (node.kind === "frame") out.clip_content = node.clip_content !== false;
+  const surface = node.surface;
+  if (!surface) return out;
+  const onContent = surface.on_content === true;
+  if (node.kind === "text" && !onContent) return out;
+  const strokes = surface.strokes ?? [];
+  if (strokes.length > 0 && (onContent || strokes.some((stroke) => stroke.sides !== undefined || stroke.dash_fit !== undefined || stroke.paint !== undefined))) {
+    out.strokes = deepClone(strokes).map((stroke) => {
+      if (stroke.paint?.kind === "image") delete stroke.paint;
+      return stroke;
+    });
+  }
+  const fills = onContent ? (surface.fills ?? []).filter((fill) => fill.paint.kind !== "image") : [];
+  if (fills.length > 0) out.content_fills = deepClone(fills);
+  return out;
+}
+
+/** Puts the copied paint fields on `target`, each without what a layer of its kind cannot hold. */
+function applyPaintFields(fields: ClipboardStyleFields, target: Node, patch: NodePatch, applied: string[], skipped: string[]): void {
+  // A style that says nothing about clipping is that of a layer which is not a frame.
+  if (fields.clip_content !== undefined && target.kind === "frame" && fields.clip_content !== (target.clip_content !== false)) {
+    patch.clip_content = fields.clip_content ? null : false;
+    applied.push("clip_content");
+  }
+  const { strokes, content_fills: fills } = fields;
+  if (!strokes && !fills) return;
+  const text = target.kind === "text";
+  const takesStrokes = text || target.kind === "frame" || target.kind === "rect" || target.kind === "ellipse" || target.kind === "image";
+  const takesFills = text || target.kind === "image";
+  // A text that is not painted keeps entries that nothing draws; painting it starts without them.
+  const dormant = text && target.surface?.on_content !== true;
+  const { fills: oldFills, strokes: oldStrokes, shadows, blur, blend, ...rest } = target.surface ?? {};
+  const surface: NodeSurface = dormant
+    ? rest
+    : { ...rest, ...(oldFills ? { fills: oldFills } : {}), ...(oldStrokes ? { strokes: oldStrokes } : {}), ...(shadows ? { shadows } : {}), ...(blur ? { blur } : {}), ...(blend ? { blend } : {}) };
+  let changed = false;
+  if (strokes && !takesStrokes) skipped.push("surface.strokes");
+  else if (strokes) {
+    const path = surface.path_open === true || (surface.curves?.length ?? 0) > 0 || surface.network != null;
+    const sided = !path && (target.kind === "frame" || target.kind === "rect" || target.kind === "image");
+    surface.strokes = deepClone(strokes).map((stroke) => {
+      if (!sided && (stroke.sides !== undefined || stroke.dash_fit !== undefined)) {
+        delete stroke.sides;
+        delete stroke.dash_fit;
+        if (!skipped.includes("surface.strokes.sides")) skipped.push("surface.strokes.sides");
+      }
+      if (text && stroke.dash.length > 0) {
+        stroke.dash = [];
+        if (!skipped.includes("surface.strokes.dash")) skipped.push("surface.strokes.dash");
+      }
+      return stroke;
+    });
+    applied.push("surface.strokes");
+    changed = true;
+  }
+  if (fills && !takesFills) skipped.push("surface.fills");
+  else if (fills) {
+    surface.fills = deepClone(fills);
+    applied.push("surface.fills");
+    changed = true;
+  }
+  if (!changed) return;
+  if (text || (target.kind === "image" && fills)) surface.on_content = true;
+  patch.surface = surface;
 }
 
 /** Extract appearance only: no position, content, name, id or bindings to assets. */
@@ -1288,6 +1367,7 @@ export function copyNodeStyle(node: Node): ClipboardStyle {
       extras,
     };
   }
+  Object.assign(fields, copiedPaintFields(node));
   return {
     kind: STYLE_CLIPBOARD_KIND,
     format_version: CLIPBOARD_FORMAT_VERSION,
@@ -1408,6 +1488,8 @@ export function applyNodeStyle(
     }
     patch.token_bindings = Object.keys(nextBindings).length > 0 ? nextBindings : null;
   }
+
+  applyPaintFields(fields, target, patch, applied, skipped);
 
   return { patch, applied, skipped };
 }

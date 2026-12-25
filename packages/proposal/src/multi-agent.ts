@@ -450,6 +450,7 @@ function requiredToolForOperation(op: Operation): AgentTool {
       return "write_components";
     case "CreatePage":
     case "RenamePage":
+    case "SetPageCanvas":
     case "ReorderPage":
     case "DeletePage":
     case "CreateSection":
@@ -558,6 +559,7 @@ function operationTargets(op: Operation): {
       return { nodeIds: [], tokenIds: [], documentLevel: true };
     case "CreatePage":
     case "RenamePage":
+    case "SetPageCanvas":
     case "ReorderPage":
     case "DeletePage":
     case "CreateSection":

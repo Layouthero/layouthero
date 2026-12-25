@@ -100,6 +100,7 @@ const SOLID = { kind: "solid" as const, r: 9, g: 99, b: 199, a: 255 };
 const CASES: Record<OperationKind, Operation[]> = {
   CreatePage: [{ kind: "CreatePage", id: id("page-2"), name: "Landing" }],
   RenamePage: [{ kind: "RenamePage", id: id("page-1"), name: "Home" }],
+  SetPageCanvas: [{ kind: "SetPageCanvas", id: id("page-1"), color: { r: 30, g: 31, b: 36, a: 255 } }],
   CreateNode: [{ kind: "CreateNode", node: node("rect-new", "rect") }],
   UpdateNode: [{ kind: "UpdateNode", id: id("rect-1"), patch: { name: "Renamed", visible: false } }],
   FormatText: [{ kind: "FormatText", id: id("btn-label"), start: 0, end: 4, format: { font_weight: 700, color: { r: 9, g: 99, b: 199, a: 255 } } }],

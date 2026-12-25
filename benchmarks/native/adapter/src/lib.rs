@@ -354,6 +354,7 @@ mod tests {
                     name: "Empty".to_string(),
                     nodes: vec![],
                     prototype: None,
+                    canvas_color: None,
                     ordered_root_ids: vec![],
                 }],
                 active_branch: None,
@@ -426,6 +427,7 @@ mod tests {
                 grid_span: None,
                 width_overrides: Vec::new(),
                 opacity: None,
+                clip_content: None,
             });
         }
 
@@ -547,6 +549,7 @@ mod tests {
                     grid_span: None,
                     width_overrides: Vec::new(),
                     opacity: None,
+                    clip_content: None,
                 }
             };
 

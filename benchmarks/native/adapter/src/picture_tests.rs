@@ -193,6 +193,8 @@ fn a_document_with_a_library_or_a_prototype_is_painted() {
     )]);
     doc["library"] = json!({"releases": []});
     doc["manifest"]["pages"][0]["prototype"] = json!({"start_frame_id": "root", "links": []});
+    // The editor paints this behind the frames; a picture of a frame has no use for it and says nothing.
+    doc["manifest"]["pages"][0]["canvas_color"] = json!({"r": 32, "g": 48, "b": 64, "a": 255});
     let session = open(&doc);
     expect(&session, &[((50, 50), RED)]);
     assert!(codes(&session).is_empty(), "{:?}", codes(&session));
@@ -1803,6 +1805,107 @@ fn a_link_reports_where_it_stands_and_moves_with_its_layer() {
     assert!(links(low).is_empty());
 }
 
+/// A frame 20 x 20 at (10,10) holding a red box that reaches beyond its right edge.
+fn small_frame(clip: Option<bool>) -> Vec<Value> {
+    let mut frame = node(
+        "f",
+        "frame",
+        "root",
+        [10.0, 10.0, 20.0, 20.0],
+        json!("none"),
+    );
+    if let Some(clip) = clip {
+        frame["clip_content"] = clip.into();
+    }
+    vec![
+        frame,
+        node("r", "rect", "f", [10.0, 5.0, 40.0, 10.0], paint(RED)),
+    ]
+}
+
+#[test]
+fn a_frame_that_does_not_clip_shows_what_is_outside_it() {
+    let clipped = open(&page(small_frame(None)));
+    expect(&clipped, &[((25, 20), RED), ((45, 20), WHITE)]);
+    assert!(codes(&clipped).is_empty());
+    let open_frame = open(&page(small_frame(Some(false))));
+    expect(&open_frame, &[((25, 20), RED), ((45, 20), RED)]);
+    assert!(codes(&open_frame).is_empty());
+}
+
+#[test]
+fn an_outer_frame_still_clips_and_an_instance_takes_the_choice_of_its_component() {
+    let mut layers = small_frame(Some(false));
+    let mut outer = node("o", "frame", "root", [0.0, 0.0, 40.0, 100.0], json!("none"));
+    outer["clip_content"] = Value::Null;
+    layers[0]["parent_id"] = "o".into();
+    layers.insert(0, outer);
+    expect(&open(&page(layers)), &[((35, 20), RED), ((45, 20), WHITE)]);
+    let mut frame = small_frame(Some(false));
+    frame[0]["parent_id"] = Value::Null;
+    // The instance is at (20,20), its box starts at (10,5) in it.
+    expect(&open(&instance(frame)), &[((55, 30), RED)]);
+}
+
+fn across(from: [u8; 4], to: [u8; 4]) -> Value {
+    json!([{"id": "g", "visible": true, "opacity": 1.0, "blend": "normal", "paint": {"kind": "gradient",
+        "gradient": {"kind": "linear", "x0": 0.0, "y0": 0.0, "x1": 1.0, "y1": 0.0, "stops": [
+            {"id": "a", "offset": 0.0, "color": colour(from)},
+            {"id": "b", "offset": 1.0, "color": colour(to)}]}}}])
+}
+
+/// The colours of the pixels of `session` that are far from white.
+fn inked(session: &ProjectionSession) -> Vec<(usize, [u8; 4])> {
+    let rgba = session.rgba().unwrap();
+    (0..100 * 100)
+        .filter(|at| rgba[at * 4 + 1] < 128)
+        .map(|at| (at % 100, rgba[at * 4..at * 4 + 4].try_into().unwrap()))
+        .collect()
+}
+
+#[test]
+fn a_surface_on_a_text_is_drawn_only_when_it_is_meant_for_its_letters() {
+    let words = |surface: Value| {
+        let layer = text("HHHHHHH", &json!({"font_size": 16.0}));
+        open(&page(vec![with(layer, "surface", surface)]))
+    };
+    let plain = open(&page(vec![text("HHHHHHH", &json!({"font_size": 16.0}))]));
+    // A surface an old file holds on a text stays unseen.
+    let dormant = words(json!({"fills": across(BLUE, BLUE)}));
+    assert_eq!(dormant.rgba().unwrap(), plain.rgba().unwrap());
+
+    let painted = words(json!({"on_content": true, "fills": across([0, 0, 0, 255], BLUE)}));
+    assert!(codes(&painted).is_empty());
+    let pixels = inked(&painted);
+    // Red ink would be redder than it is green; a smoothed edge over white is not.
+    assert!(pixels.iter().all(|(_, p)| p[0] <= p[1]), "no red is left");
+    let shade = |column: fn(usize) -> bool| {
+        let blues: Vec<u32> = pixels
+            .iter()
+            .filter(|(x, _)| column(*x))
+            .map(|(_, p)| u32::from(p[2]))
+            .collect();
+        // The darkest pixel is one inside a letter, not on its smoothed edge.
+        blues.iter().min().copied().unwrap()
+    };
+    // The box runs from 10 to 90, and the gradient with it.
+    assert!(shade(|x| x < 20) < 40);
+    assert!(shade(|x| x > 60) > 110);
+
+    let outlined = words(
+        json!({"on_content": true, "strokes": [{"id": "s", "visible": true,
+        "thickness": 2.0, "align": "outer", "cap": "butt", "join": "round", "dash": [],
+        "color": colour(BLUE)}]}),
+    );
+    let (left, right, top, bottom) = ink(&plain, 0..100);
+    let (wider_left, wider_right, higher, lower) = ink(&outlined, 0..100);
+    assert!(
+        wider_left < left && wider_right > right,
+        "{wider_left} {wider_right}"
+    );
+    assert!(higher < top && lower > bottom, "{higher} {lower}");
+}
+
 // Paragraphs of a text (`text.paragraph.2`).
 
 #[test]
@@ -1922,5 +2025,75 @@ fn list_items_are_drawn_with_their_markers_and_hanging_ones_are_not_cut_off() {
     ] {
         let next = text("H\nH", &extra)["text"].clone();
         patched_like_fresh(&doc, "t", "text", &next);
+    }
+}
+
+/// Letters that stand outside their box take the paint of the letters like the others.
+#[test]
+fn painted_letters_outside_the_box_of_a_text_are_drawn() {
+    let draw = |characters: &str, extra: &Value, surface: Option<Value>| {
+        let mut layer = text(characters, extra);
+        layer["size_mode"] = json!(["fixed", "hug"]);
+        if let Some(surface) = surface {
+            layer = with(layer, "surface", surface);
+        }
+        open(&page(vec![layer]))
+    };
+    let painted = json!({"on_content": true, "fills": across(BLUE, BLUE)});
+    let outlined = json!({"on_content": true, "strokes": [{"id": "s", "visible": true,
+        "thickness": 2.0, "align": "outer", "cap": "butt", "join": "round", "dash": [],
+        "color": colour(BLUE)}]});
+    let items = json!([{"kind": "bullet", "level": 0}, {"kind": "bullet", "level": 0}]);
+    let listed = json!({"line_height": 20, "list_items": items, "hanging_bullets": true});
+    let trimmed = json!({"line_height": 16, "trim": "cap"});
+    // A range with a colour of its own keeps it, outside the box as well.
+    let ranged = json!({"line_height": 16, "trim": "cap", "runs": [
+        {"start": 0, "end": 1, "color": colour(BLUE)}]});
+    for (characters, extra) in [("p", &trimmed), ("H\nH", &listed), ("pp", &ranged)] {
+        let plain = ink(&draw(characters, extra, None), 0..100);
+        assert_eq!(
+            ink(&draw(characters, extra, Some(painted.clone())), 0..100),
+            plain,
+            "{characters:?} filled"
+        );
+        let around = ink(&draw(characters, extra, Some(outlined.clone())), 0..100);
+        assert!(
+            around.0 < plain.0 && around.3 > plain.3,
+            "{characters:?} outlined {around:?} {plain:?}"
+        );
+    }
+}
+
+/// The keys of `packages/core` against what this engine knows, by one sample that holds them all. A key
+/// that is missing here is dropped by the engine, or warned about as a setting that changes no drawing.
+#[test]
+fn every_key_of_the_core_types_is_known_to_the_engine() {
+    let sample: Value = serde_json::from_str(include_str!(
+        "../../../../packages/core/src/__fixtures__/known-keys.json"
+    ))
+    .unwrap();
+    let keys = |value: &Value| {
+        let mut keys: Vec<String> = value.as_object().unwrap().keys().cloned().collect();
+        keys.sort();
+        keys
+    };
+    let mut body: Vec<String> = lh_core::TEXT_BODY_KEYS
+        .iter()
+        .map(|key| (*key).to_string())
+        .collect();
+    body.sort();
+    assert_eq!(body, keys(&sample["text"]), "text");
+    // What the engine reads and writes again holds every key it was given.
+    fn kept<T: serde::de::DeserializeOwned + serde::Serialize>(value: &Value) -> Value {
+        serde_json::to_value(serde_json::from_value::<T>(value.clone()).unwrap()).unwrap()
+    }
+    use lh_core::surface::{FillLayer, NodeSurface, ShadowEffect, StrokeLayer};
+    for (name, read) in [
+        ("surface", kept::<NodeSurface>(&sample["surface"])),
+        ("stroke", kept::<StrokeLayer>(&sample["stroke"])),
+        ("fill", kept::<FillLayer>(&sample["fill"])),
+        ("shadow", kept::<ShadowEffect>(&sample["shadow"])),
+    ] {
+        assert_eq!(keys(&read), keys(&sample[name]), "{name}");
     }
 }

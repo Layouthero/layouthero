@@ -24,6 +24,7 @@ import {
   contrastRatio,
   layerOpacity,
   resolveNodePaint,
+  type Paint,
   resolveNodeTypography,
   explainTokenResolution,
   bundledFace,
@@ -366,6 +367,49 @@ function backdropOf(
   return { kind: "color", color: acc, positional, trace };
 }
 
+/** Colors of a gradient between two neighbouring stops that are looked at. */
+const GRADIENT_STEPS = 16;
+
+/** Every color a gradient passes through, its stops and what lies between them. */
+function gradientColors(stops: ReadonlyArray<{ offset: number; color: ColorValue }>): ColorValue[] {
+  const ordered = [...stops].sort((a, b) => a.offset - b.offset);
+  return ordered.flatMap(({ color }, index) => {
+    const next = ordered[index + 1]?.color;
+    if (!next) return [color];
+    return Array.from({ length: GRADIENT_STEPS }, (_, step) => {
+      const mix = (a: number, b: number) => Math.round(a + ((b - a) * step) / GRADIENT_STEPS);
+      return { r: mix(color.r, next.r), g: mix(color.g, next.g), b: mix(color.b, next.b), a: mix(color.a, next.a) };
+    });
+  });
+}
+
+/**
+ * The colors the letters of a painted text show (`paint.on-content.1`): the color of the text under
+ * its fills. "manual" when they cannot be listed from the model (a picture, a blend, a see-through
+ * paint over nothing, an outline); null when the text is not painted.
+ */
+function letterColors(node: Node, paint: Paint): ColorValue[] | "manual" | null {
+  const surface = node.kind === "text" ? node.surface : null;
+  if (surface?.on_content !== true) return null;
+  if ((surface.strokes ?? []).some((stroke) => stroke.visible && stroke.thickness > 0)) return "manual";
+  const fills = (surface.fills ?? []).filter((fill) => fill.visible && fill.opacity > 0);
+  if (fills.length === 0) return null;
+  let colors: ColorValue[] = paint.kind === "solid" && paint.a > 0 ? [{ r: paint.r, g: paint.g, b: paint.b, a: paint.a }] : [];
+  for (const fill of fills) {
+    if (fill.blend !== "normal" || fill.paint.kind === "image") return "manual";
+    const own = fill.paint.kind === "solid" ? [fill.paint.color] : gradientColors(fill.paint.gradient.stops);
+    const laid = own.map((color) => ({ ...color, a: Math.round(color.a * fill.opacity) }));
+    if (laid.every((color) => color.a === 255)) {
+      colors = laid;
+      continue;
+    }
+    if (colors.length === 0 || colors.some((color) => color.a < 255)) return "manual";
+    const mixed = laid.flatMap((top) => colors.map((below) => compositeOver(top, below)));
+    colors = [...new Map(mixed.map((color) => [hex(color), color])).values()];
+  }
+  return colors;
+}
+
 /** Sample points across a text box: the centre first, then the four corners. */
 function samplePoints(rect: NonNullable<PaintedBox["rect"]>): Array<{ x: number; y: number }> {
   const [topLeft, topRight, bottomRight, bottomLeft] = turnedCorners(rect);
@@ -386,18 +430,25 @@ function judgeText(
   const box = boxes[index]!;
   const { node } = box;
   const paint = resolveNodePaint(document, node, "light");
-  if (paint.kind !== "solid") return null;
-  const foreground: ColorValue = { r: paint.r, g: paint.g, b: paint.b, a: paint.a };
+  const letters = letterColors(node, paint);
+  if (letters === null && paint.kind !== "solid") return null;
+  const own: ColorValue = paint.kind === "solid" ? { r: paint.r, g: paint.g, b: paint.b, a: paint.a } : { r: 0, g: 0, b: 0, a: 0 };
+  const colors = Array.isArray(letters) ? letters : [own];
+  let foreground = colors[0]!;
   const large = isLargeText(document, node);
   const min = large ? Math.min(normalMin, LARGE_TEXT_MIN_RATIO) : normalMin;
   const points = box.rect ? samplePoints(box.rect) : [null];
   const first = backdropOf(document, boxes, index, points[0] ?? null);
-  const fingerprintOf = (trace: unknown[]) => hashCanonicalValue({ text: foreground, large, trace });
+  const fingerprintOf = (trace: unknown[]) =>
+    hashCanonicalValue({ text: own, large, trace, ...(letters === null ? {} : { fills: node.surface?.fills ?? [], strokes: node.surface?.strokes ?? [] }) });
   if (box.opacity < 1) {
     return { status: "manual", reason: "layer_opacity", fingerprint: fingerprintOf([...first.trace, ["opacity", box.opacity]]), foreground };
   }
   if (first.kind === "manual") {
     return { status: "manual", reason: first.reason, fingerprint: fingerprintOf(first.trace), foreground };
+  }
+  if (letters === "manual") {
+    return { status: "manual", reason: "painted_text", fingerprint: fingerprintOf(first.trace), foreground };
   }
   const backgrounds: ColorValue[] = [first.color];
   if (first.positional) {
@@ -409,13 +460,19 @@ function judgeText(
       backgrounds.push(next.color);
     }
   }
-  const ratios = backgrounds.map((bg) => contrastRatio(foreground, bg));
-  const failing = ratios.filter((r) => r < min).length;
+  // A painted text is judged by its worst color.
+  const ratios = backgrounds.map((bg) => {
+    const worst = colors.reduce((a, b) => (contrastRatio(b, bg) < contrastRatio(a, bg) ? b : a));
+    return { worst, ratio: contrastRatio(worst, bg) };
+  });
+  const failing = ratios.filter((r) => r.ratio < min).length;
   if (failing > 0 && failing < ratios.length) {
     // The gradient crosses the threshold under this text: only a person can say if it reads.
     return { status: "manual", reason: "gradient_background", fingerprint: fingerprintOf(first.trace), foreground };
   }
-  const ratio = Math.min(...ratios);
+  const lowest = ratios.reduce((a, b) => (b.ratio < a.ratio ? b : a));
+  const ratio = lowest.ratio;
+  foreground = lowest.worst;
   return { status: failing > 0 ? "fail" : "pass", ratio, min, large, foreground, backgrounds };
 }
 
@@ -423,6 +480,7 @@ const TEXT_REVIEW_MESSAGES: Record<ManualReviewReason, string> = {
   image_background: "Text sits over an image: contrast cannot be computed. Manual review required.",
   gradient_background: "Text sits over a gradient whose color under the text cannot be decided exactly. Manual review required.",
   layer_opacity: "Text or what is behind it is see-through: judge its contrast by eye. Manual review required.",
+  painted_text: "The text is painted with a picture, a see-through paint or an outline: judge its contrast by eye. Manual review required.",
 };
 
 /** Public: judge one text node of a document (used by the auto-fix to know what a fix must beat). */
@@ -481,8 +539,6 @@ export function checkContrast(
       const { node } = box;
       if (box.hidden || !inNodeScope(scope, node.id.value)) return;
       const paint = resolveNodePaint(document, node, "light");
-      if (paint.kind !== "solid") return;
-
       if (node.kind === "text") {
         const verdict = judgeText(document, boxes, index, normalMin);
         if (!verdict) return;
@@ -510,6 +566,7 @@ export function checkContrast(
         return;
       }
 
+      if (paint.kind !== "solid") return;
       // Non-text: only a control the model marks as button/link whose fill alone identifies it
       // (no label, no stroke) must stand out from what is behind it.
       const meaningful = node.semantic_role === "button" || node.semantic_role === "link";

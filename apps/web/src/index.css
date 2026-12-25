@@ -4064,6 +4064,9 @@ h2.lh-page-bar-label {
 .lh-inspector-empty p { margin: 0; }
 .lh-inspector-empty p:first-child { color: var(--text); font-weight: 650; }
 .lh-inspector-empty-hint { color: var(--muted); }
+.lh-page-canvas { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); padding-top: var(--space-3); border-top: 1px solid var(--line); }
+.lh-page-canvas > .lh-colour { align-self: stretch; }
+.lh-page-canvas > p { margin: 0; }
 
 /* Layer rows: fixed height, one line, ellipsis; lock/hide appear on hover, focus and in the active row, and stay
    visible whenever they carry state. Touch (hover: none) always shows them at 44px. */
@@ -5977,6 +5980,9 @@ summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; 
 .lh-frame-name[aria-pressed="true"] { font-weight: 600; }
 .lh-frame-name:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
 /* Close up, the name of the frame stands between the widths and the zoom, on a ground of its own. */
+/* A page with its own canvas color has no dots, and the names of its frames stand on a chip that any color keeps readable. */
+.lh-canvas-stage > .lh-canvas-view.lh-canvas-view--colored { background-image: none; }
+.lh-canvas-view--colored .lh-frame-name { padding-inline: 6px; background: var(--panel); }
 .lh-frame-name-box--pinned { z-index: 4; display: flex; justify-content: center; }
 .lh-frame-name-box--pinned > .lh-frame-name { position: static; height: 34px; padding-inline: 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); box-shadow: var(--shadow-float); }
 @media (pointer: coarse) { .lh-frame-name-box--pinned > .lh-frame-name { height: var(--touch-target); } }

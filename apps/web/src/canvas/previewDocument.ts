@@ -62,7 +62,8 @@ export function previewDocument(document: Document, pageId: string, operations: 
     } else if (operation.kind === "UpdateNode") {
       const { patch } = operation;
       if (Object.keys(patch).some((field) => !SHOWN_FIELDS.has(field))) return null;
-      change(operation.id.value, patch);
+      // Every field left is one of the shown ones, and none of those is removed with null.
+      change(operation.id.value, patch as Partial<Node>);
     } else if (operation.kind === "SetStyle") {
       change(operation.id.value, { paint: operation.paint });
     } else if (operation.kind === "SetLayout") {

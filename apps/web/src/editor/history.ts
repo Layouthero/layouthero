@@ -29,6 +29,7 @@ export function historyTitle({ kind, label, change }: Pick<SessionHistoryEntry, 
 const OPERATION_LABELS: Record<Operation["kind"], MessageKey> = {
   CreatePage: "history.op.CreatePage",
   RenamePage: "history.op.RenamePage",
+  SetPageCanvas: "history.op.SetPageCanvas",
   ReorderPage: "history.op.ReorderPage",
   DeletePage: "history.op.DeletePage",
   CreateSection: "history.op.CreateSection",

@@ -2,7 +2,7 @@ import * as React from "react";
 import {
   AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical,
   AlignHorizontalSpaceAround, AlignStartHorizontal, AlignStartVertical, AlignVerticalSpaceAround,
-  Component, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Eye, Focus, LayoutGrid, Lock, Magnet, Paintbrush, PaintRoller, PanelLeft, PanelRight, Scan, Scissors, Search,
+  Component, ArrowDown, ArrowLeft, ArrowLeftRight, ArrowRight, ArrowUp, Eye, Focus, LayoutGrid, Lock, Magnet, Paintbrush, PaintRoller, PanelLeft, PanelRight, Scan, Scissors, Search,
   SquareDashed, SquareDashedMousePointer, SquaresExclude, SquaresIntersect, SquaresSubtract, SquaresUnite, VenetianMask,
   RotateCcw, RotateCw, ClipboardPaste, Command, Copy, CopyPlus, Frame, Group, Hand, History, Layers, Maximize, Circle,
   MousePointer2, Pencil, PenTool, Redo2, RefreshCw, Save, SlidersHorizontal, Download, FileDown, Images, Replace, TextCursorInput, Sparkles, Slash, Square, Trash2, Type, Undo2,
@@ -61,6 +61,7 @@ const COMMAND_ICONS: Readonly<Record<string, LucideIcon>> = {
   cut: Scissors,
   "copy-style": Paintbrush,
   "paste-style": PaintRoller,
+  "swap-paint": ArrowLeftRight,
   "select-all": SquareDashedMousePointer,
   "frame-selection": Frame,
   "auto-layout": LayoutGrid,

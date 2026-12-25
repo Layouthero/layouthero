@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.2.5, pre-alpha, 2026-12-25
+
+- **Strokes on chosen sides**: draw a stroke on the top, right, bottom or left side of a frame, rectangle or image, and fit dashes to the corners.
+- **Painted strokes**: a gradient or a picture as the color of a stroke, on every shape.
+- **Text and pictures**: gradients and strokes on text, and fills over a picture. Text stays selectable and readable by a screen reader.
+- **Clip content**: switch it off on a frame to see what is outside it.
+- **Gradient handles**: move the ends, center, radius, angle and color stops of a gradient on the canvas, and reverse or turn it in one click.
+- **Color formats**: read and type a color as HEX, RGB, HSL, OKLCH or OKLab.
+- **Canvas color**: give a page its own canvas color in the editor.
+- **Opacity from the keyboard**: with layers selected, press 1–9 for 10–90% and 0 for 100%, or two digits for an exact value. With nothing selected, 1–4 choose the preview width as before.
+- **Swap fill and stroke**: press `Shift+X`.
+- **Exports**: a frame that starts above or to the left of the zero point of the canvas is no longer cut off on an exported page.
+- **Steady view**: the canvas no longer jumps when the notice under it closes while you are working.
+- **Instances**: the count of changes is right when a change was made through a component property.
+
+Known limits: letters take one solid-line outline. CSS has no inside outline for text and no gradient outline, and has room for two strokes of chosen sides on a layer; the export says so where this matters. On an exported page in Firefox, the ellipsis of a painted text with a line limit takes one color of the paint. The stroke of a frame is drawn below the layers inside it. On an exported page, the part of a stroke that lies outside a frame at the top or left edge of the page is cut off.
+
+Projects from 0.2.4 and older open as before. A project that uses one of the new stroke, paint, clipping or canvas color settings needs 0.2.5 or later: older versions refuse to open it and leave the file as it is.
+
 ## 0.2.4, pre-alpha, 2026-12-25
 
 - **Lists**: bulleted and numbered lists with levels, your own start number and bullet sign, space between items and hanging bullets. Start one by typing "- " or "1. ". HTML, React and Tailwind exports write real lists.

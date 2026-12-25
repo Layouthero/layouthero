@@ -1,7 +1,10 @@
 // HTML/CSS semantic export — M4-02.
 // Converts LayoutHero Document to semantic HTML + CSS with tokens, layout, and diagnostics.
 import {
+  sampleGradient,
+  clipsContent,
   effectiveArtworkTheme,
+  imagePaints,
   fileNamePart,
   layerOpacity,
   resolveNodeCorners,
@@ -28,9 +31,11 @@ import type {
   ExportProvenance,
 } from "./types";
 import { isSupportedKind } from "./types";
+import { needsOwnBox, type ExtraRule } from "./strokeBox";
 import { imageFillUrl, surfaceToCss } from "./surface";
 import { isNetworkNode, networkSvg } from "./networkSvg";
 import { expandInstances } from "./expandInstances";
+import { fromPageOrigin, onPage, pageOrigin } from "./pageOrigin";
 import {
   absoluteItemCss,
   anchoredItemCss,
@@ -42,8 +47,8 @@ import {
 } from "./layoutCss";
 import { editorDifferences } from "./editorDifferences";
 import { fontFaceCss } from "./fontFaces";
-import { blockClasses, blockSpacing, breakPieces, listTree, prettyNode, followsText, splitParagraphs, textWrappers, webkitRagged, type ItemBlock, type ListBlock, type ParagraphBlock } from "./textBlocks";
-import { layerTrim, textCharacters, textCss } from "./textCss";
+import { blockClasses, blockSpacing, breakPieces, listTree, prettyNode, followsText, splitParagraphs, textReach, textWrappers, webkitRagged, type ItemBlock, type ListBlock, type ParagraphBlock } from "./textBlocks";
+import { layerTrim, textCharacters, textCss, textFont } from "./textCss";
 import { linkGroups, textParts, type TextPart } from "./runCss";
 import { responsiveCss, type ResponsiveCss } from "./responsive";
 import { exportPages, pageClass, uniqueDiagnostics } from "./pages";
@@ -68,8 +73,8 @@ function paintToCss(paint: Paint): string | null {
 }
 
 /** node.surface as CSS plus its loss diagnostics, and the not-embedded warning for image fills. */
-function surfaceStyle(node: Node, rasters?: ExportOptions["rasterFills"]): { style: Record<string, string>; diagnostics: ExportDiagnostic[] } {
-  const result = surfaceToCss(node, rasters);
+function surfaceStyle(node: Node, rasters?: ExportOptions["rasterFills"], reach?: { x: number; y: number }) {
+  const result = surfaceToCss(node, rasters, reach);
   const diagnostics = [...result.diagnostics];
   const style = { ...result.style };
   if (node.kind === "ellipse") style.borderRadius = "50%";
@@ -82,7 +87,69 @@ function surfaceStyle(node: Node, rasters?: ExportOptions["rasterFills"]): { sty
       suggestion: "Use provenance entry to copy or link the asset in the target project.",
     });
   }
-  return { style, diagnostics };
+  return { style, diagnostics, rules: result.rules ?? [] };
+}
+
+/** Fills are drawn on the letters of this text. */
+const paintedLetters = (node: Node): boolean => node.surface?.on_content === true && node.surface.fills?.some((fill) => fill.visible && fill.opacity > 0) === true;
+
+/**
+ * Firefox draws the ellipsis of a cut line with the fill of its block, not with a background cut to the letters,
+ * and painted letters have a transparent fill. Its blocks take one color of the paint there, and the letters
+ * stand in spans that keep the fill clear. Undefined: the text is not painted or has no limit.
+ */
+function signRule(node: Node, name: string): string | undefined {
+  if (!node.text || textLineLimitOf(node.text) === undefined || !paintedLetters(node)) return undefined;
+  const fill = node.surface!.fills!.filter((item) => item.visible && item.opacity > 0).at(-1)!;
+  // Where the sign mostly stands: at the end of the lowest line.
+  const color =
+    fill.paint.kind === "solid"
+      ? fill.paint.color
+      : fill.paint.kind === "gradient"
+        ? sampleGradient(fill.paint.gradient, 0.9, 1 - 0.5 / textLineLimitOf(node.text)!)
+        : node.paint.kind === "solid"
+          ? node.paint
+          : { r: 0, g: 0, b: 0, a: 255 };
+  return [
+    "@supports (-moz-appearance: none) {",
+    "  @media (forced-colors: none) {",
+    `    .${name}__c, .${name}__c p, .${name}__c li, .${name}__c h1, .${name}__c h2, .${name}__c h3 {`,
+    `      -webkit-text-fill-color: rgb(${Math.round(color.r)}, ${Math.round(color.g)}, ${Math.round(color.b)});`,
+    "    }",
+    `    .${name}__f, .${name}__c li::before {`,
+    "      -webkit-text-fill-color: transparent;",
+    "    }",
+    "  }",
+    "}",
+  ].join("\n");
+}
+
+/** Px the painted letters of a text stand out of its box; undefined: none do, or nothing is painted. */
+function letterReach(node: Node, document: Document, metrics: ExportOptions["fontMetrics"]): { x: number; y: number } | undefined {
+  if (node.kind !== "text" || !paintedLetters(node)) return undefined;
+  const typography = resolveNodeTypography(document, node, effectiveArtworkTheme(document));
+  const font = textFont(node, typography, document.fonts);
+  return font ? textReach(node, layerTrim(node, typography, document.fonts, metrics), font.size) : undefined;
+}
+
+/**
+ * The elements around the text of a layer, outermost first. Painted letters that stand out of the box take one
+ * more around the others, as large as they reach, which holds the fills.
+ */
+function wrappersOf(node: Node, document: Document, context: ExportContext, trim: TextTrimBox | undefined): { name: string; style: Record<string, string> }[] {
+  const wrappers = textWrappers(node, trim);
+  const reach = letterReach(node, document, context.options.fontMetrics);
+  const box = reach && surfaceToCss(node, context.options.rasterFills, reach).paintBox;
+  if (!box) return wrappers;
+  const lays: Record<string, string> = isColumn(node) ? { display: "flex", flexDirection: "column" } : { display: "block" };
+  return [{ name: "p", style: { ...lays, ...box, unicodeBidi: "inherit" } }, ...wrappers];
+}
+
+/** A rule beside the one of a layer, as text. */
+function extraRuleText(node: Node, rule: ExtraRule): string {
+  const selector = rule.suffixes.map((suffix) => `.lh-id-${escapeCssIdent(node.id.value)}${suffix}`).join(", ");
+  const text = [`${selector} {`, ...Object.entries(rule.style).map(([key, value]) => `  ${toCssProperty(key)}: ${value};`), "}"].join("\n");
+  return rule.media ? [`@media ${rule.media} {`, text, "}"].join("\n") : text;
 }
 
 /**
@@ -99,6 +166,8 @@ function nodeStyle(
   diags: ExportDiagnostic[],
   rasters?: ExportOptions["rasterFills"],
   metrics?: ExportOptions["fontMetrics"],
+  /** Receives the rules the layer needs beside its own. */
+  beside?: string[],
 ): Array<[string, string]> {
   // Token bindings and local overrides are resolved as the engine resolves them.
   const theme = effectiveArtworkTheme(document);
@@ -136,11 +205,12 @@ function nodeStyle(
   // A <button> has a grey background of its own.
   if (node.semantic_role === "button" && !style.backgroundColor) style.backgroundColor = "transparent";
   // A frame hides what its layers draw outside it. A path draws outside its own box, so it is not clipped.
-  if (node.kind === "frame" && node.children.length > 0 && !isNetworkNode(node)) style.overflow = "hidden";
+  if (clipsContent(node) && node.children.length > 0 && !isNetworkNode(node)) style.overflow = "hidden";
 
-  const surface = surfaceStyle(node, rasters);
+  const surface = surfaceStyle(node, rasters, letterReach(authored, document, metrics));
   diags.push(...surface.diagnostics);
   Object.assign(style, surface.style);
+  beside?.push(...surface.rules.map((rule) => extraRuleText(node, rule)));
 
   if (anchored) {
     // left/right/top/bottom were set by the anchors; the containing block is the (positioned) parent.
@@ -367,10 +437,11 @@ function textHtml(
   const node = prettyNode(layer);
   const parts = layerParts(node, document, diags);
   const trim = writtenTrim(node, document, context, diags);
-  const wrappers = textWrappers(node, trim);
+  const wrappers = wrappersOf(node, document, context, trim);
   const spacing = blockSpacing(node);
   const rules = new Set<string>();
   const name = cssClassName(node);
+  const sign = signRule(node, name);
   let html: string;
   let element: string | undefined;
   if (spacing !== undefined) {
@@ -382,13 +453,14 @@ function textHtml(
     const paragraphs = paragraphsOf(node, parts);
     const content = (at: number) => {
       const groups = paragraphLinks(paragraphs[at]!);
-      return groups.map((group) => groupHtml(node, group, rules, inline)).join("") + (endsInLink(node, groups) ? "<span></span>" : "") || "<br>";
+      const written = groups.map((group) => groupHtml(node, group, rules, inline)).join("") + (endsInLink(node, groups) ? "<span></span>" : "") || "<br>";
+      return sign ? `<span class="${name}__f">${written}</span>` : written;
     };
     const tree = listTree(node);
     if (tree) {
       const write = (block: ParagraphBlock | ListBlock | ItemBlock): string => {
         const { tag, role } = listElement(block, tags.block);
-        const own = blockClasses(name, block, textLineLimitOf(node.text) !== undefined);
+        const own = blockClasses(name, block, textLineLimitOf(node.text) !== undefined, paintedLetters(node));
         for (const [selector, style] of own.rules) rules.add(cssRule(selector, style));
         const attributes = [
           role ? ` role="${role}"` : "",
@@ -411,12 +483,16 @@ function textHtml(
     const groups = linkGroups(parts);
     html = groups.map((group) => groupHtml(node, group, rules, escapeHtml)).join("") + (endsInLink(node, groups) ? "<span></span>" : "");
     // A column lays each element out on its own: the parts stay one line of text inside one element.
-    if (wrappers.length === 0 && isColumn(node)) html = `<span>${html}</span>`;
+    if (wrappers.every((wrapper) => wrapper.name === "p") && isColumn(node)) html = `<span>${html}</span>`;
   } else {
     html = escapeHtml(textCharacters(node.text!));
   }
   // A link keeps the colour and the lines of its text; the browser would draw it blue and underlined.
   if (parts?.some((part) => part.link)) rules.add(`.${name} a {\n  color: inherit;\n  text-decoration: none;\n}`);
+  if (sign) {
+    rules.add(sign);
+    if (spacing === undefined) html = `<span class="${name}__f">${html}</span>`;
+  }
   const tag = PHRASING.has(element ?? semanticTag(node)) ? "span" : "div";
   for (const wrapper of [...wrappers].reverse()) {
     rules.add(cssRule(`.${name}__${wrapper.name}`, wrapper.style));
@@ -435,8 +511,10 @@ function textJsx(layer: Node, document: Document, context: ExportContext, diags:
   const node = prettyNode(layer);
   const parts = layerParts(node, document, diags);
   const trim = writtenTrim(node, document, context, diags);
-  const wrappers = textWrappers(node, trim);
+  const wrappers = wrappersOf(node, document, context, trim);
   const spacing = blockSpacing(node);
+  const sign = signRule(node, cssClassName(node));
+  const inFill = (args: string) => `React.createElement("span", {className: ${JSON.stringify(`${cssClassName(node)}__f`)}}, ${args})`;
   const object = (style: Record<string, string>) =>
     `{${Object.entries(style).map(([key, value]) => `${key}: ${JSON.stringify(value)}`).join(",")}}`;
   const group = (
@@ -468,14 +546,15 @@ function textJsx(layer: Node, document: Document, context: ExportContext, diags:
     const content = (at: number) => {
       const groups = paragraphLinks(paragraphs[at]!);
       const written = [...groups.map((item) => group(item, inline)), ...(endsInLink(node, groups) ? ['React.createElement("span")'] : [])];
-      return written.join(", ") || 'React.createElement("br")';
+      const all = written.join(", ") || 'React.createElement("br")';
+      return sign ? inFill(all) : all;
     };
     const dir = followsText(node) ? ['dir: "auto"'] : [];
     const tree = listTree(node);
     if (tree) {
       const write = (block: ParagraphBlock | ListBlock | ItemBlock, at: number): string => {
         const { tag, role } = listElement(block, tags.block);
-        const own = blockClasses(cssClassName(node), block, textLineLimitOf(node.text) !== undefined);
+        const own = blockClasses(cssClassName(node), block, textLineLimitOf(node.text) !== undefined, paintedLetters(node));
         for (const [selector, style] of own.rules) rules.add(cssRule(selector, style));
         const props = [
           `key: ${at}`,
@@ -505,16 +584,22 @@ function textJsx(layer: Node, document: Document, context: ExportContext, diags:
     const groups = linkGroups(parts);
     jsx = groups.map((item) => group(item, (value) => JSON.stringify(value))).join(", ");
     if (endsInLink(node, groups)) jsx += ', React.createElement("span")';
-    if (wrappers.length === 0 && isColumn(node)) jsx = `React.createElement("span", null, ${jsx})`;
+    if (wrappers.every((wrapper) => wrapper.name === "p") && isColumn(node)) jsx = `React.createElement("span", null, ${jsx})`;
   } else {
     jsx = JSON.stringify(textCharacters(node.text!));
+  }
+  if (sign) {
+    rules.add(sign);
+    if (spacing === undefined) jsx = inFill(jsx);
   }
   const tag = PHRASING.has(element ?? semanticTag(node)) ? "span" : "div";
   // The rule for WebKit is the one thing the style of the element cannot say: the box takes a class for it.
   const ragged = webkitRagged(node, cssClassName(node));
   if (ragged) rules.add(ragged);
   for (const wrapper of [...wrappers].reverse()) {
-    const named = ragged && wrapper.name === "c" ? `className: ${JSON.stringify(`${cssClassName(node)}__c`)}, ` : "";
+    // The boxes a rule of the stylesheet names: the cut lines for WebKit, the paint with forced colors.
+    const ruled = ((ragged || sign) && wrapper.name === "c") || wrapper.name === "p";
+    const named = ruled ? `className: ${JSON.stringify(`${cssClassName(node)}__${wrapper.name}`)}, ` : "";
     jsx = `React.createElement("${tag}", {${named}style: ${object(wrapper.style)}}, ${jsx})`;
   }
   return { jsx, rules: [...rules], ...(element ? { element } : {}) };
@@ -526,8 +611,8 @@ function collectProvenance(document: Document): ExportProvenance[] {
     for (const node of page.nodes) {
       const refs = new Set<string>();
       if (node.asset_ref) refs.add(node.asset_ref);
-      for (const fill of node.surface?.fills ?? []) {
-        if (fill.paint.kind === "image" && fill.paint.status !== "broken") refs.add(fill.paint.asset_ref);
+      for (const paint of imagePaints(node.surface)) {
+        if (paint.status !== "broken") refs.add(paint.asset_ref);
       }
       for (const ref of refs) {
         const list = byAsset.get(ref) ?? [];
@@ -563,9 +648,10 @@ function nodeCssLines(
   document: Document,
   context: ExportContext,
   diags: ExportDiagnostic[],
+  beside?: string[],
 ): NodeCssLine[] {
   const lines: NodeCssLine[] = [];
-  for (const [k, v] of nodeStyle(node, parent, document, diags, context.options.rasterFills, context.options.fontMetrics)) {
+  for (const [k, v] of nodeStyle(node, parent, document, diags, context.options.rasterFills, context.options.fontMetrics, beside)) {
     lines.push({ property: toCssProperty(k), value: v, source: "layer" });
   }
   if (node.token_bindings) {
@@ -700,8 +786,10 @@ function exportNode(
 
   reportUnsupported(node, diags);
 
-  const rule = writeRule(node, nodeCssLines(node, parent, document, context, diags), diags);
+  const beside: string[] = [];
+  const rule = writeRule(node, nodeCssLines(node, parent, document, context, diags, beside), diags);
   if (rule.css) cssRules.push(rule.css);
+  cssRules.push(...beside.flatMap((item) => item.split("\n")));
 
   let childrenHtml = "";
   for (const childId of node.children) {
@@ -798,13 +886,16 @@ function tokenVariablesCss(document: Document, context: ExportContext): string {
 
 /**
  * How large an exported page is. Roots are absolutely positioned, so the document box would collapse to 0 height.
- * It spans the visible roots' extent from the origin (hidden roots take no space).
+ * It spans the visible roots' extent from the page's corner (hidden roots take no space).
  */
 export function exportedPageSize(page: Page): { width: number; height: number } {
-  const roots = rootNodes(page).filter((root) => root.visible);
+  const origin = pageOrigin(page);
+  const roots = rootNodes(page)
+    .filter((root) => root.visible)
+    .map((root) => ({ ...onPage(root, origin), width: root.geometry.width, height: root.geometry.height }));
   return {
-    width: Math.ceil(Math.max(0, ...roots.map((root) => root.geometry.x + root.geometry.width))),
-    height: Math.ceil(Math.max(0, ...roots.map((root) => root.geometry.y + root.geometry.height))),
+    width: Math.ceil(Math.max(0, ...roots.map((root) => root.x + root.width))),
+    height: Math.ceil(Math.max(0, ...roots.map((root) => root.y + root.height))),
   };
 }
 
@@ -851,7 +942,7 @@ export interface HtmlParts {
 /** The pages of every HTML-based export; they differ only in how a node's declarations are written. */
 export function htmlParts(source: Document, options: ExportOptions, writeRule: NodeRuleWriter = oneRulePerNode): HtmlParts {
   const expanded = expandInstances(source);
-  const { document } = expanded;
+  const document = fromPageOrigin(expanded.document);
   const context: ExportContext = {
     document,
     options,
@@ -947,10 +1038,12 @@ function exportReactNode(
   reportUnsupported(node, diags);
   const className = `LH${escapeCssIdent(node.id.value).replaceAll("-", "_")}`;
   const styleProps: string[] = [];
+  const beside: string[] = [];
 
-  for (const [k, v] of nodeStyle(node, parent, document, diags, context.options.rasterFills, context.options.fontMetrics)) {
+  for (const [k, v] of nodeStyle(node, parent, document, diags, context.options.rasterFills, context.options.fontMetrics, beside)) {
     styleProps.push(`${k}: ${JSON.stringify(v)}`);
   }
+  rules.push(...beside);
 
   const styleObj = `{${styleProps.join(",")}}`;
 
@@ -994,7 +1087,7 @@ function exportReactNode(
 
 export function exportReact(source: Document, options: ExportOptions): ExportResult {
   const expanded = expandInstances(source);
-  const { document } = expanded;
+  const document = fromPageOrigin(expanded.document);
   const instanceDiagnostics = [...expanded.diagnostics, ...editorDifferences(expanded, [...(options.fonts ?? []), ...(options.projectFonts ?? [])])];
   const context: ExportContext = {
     document,
@@ -1007,13 +1100,13 @@ export function exportReact(source: Document, options: ExportOptions): ExportRes
   collectTokens(document, context);
 
   let componentCode = "";
-  let listCss = "";
+  let besideCss = "";
   let diagnostics: ExportDiagnostic[] = [...instanceDiagnostics];
 
   for (const root of collectAllRootNodes(document)) {
     const result = exportReactNode(root, document, context);
     componentCode += result.component + "\n\n";
-    listCss += result.rules.map((rule) => `${rule}\n`).join("");
+    besideCss += result.rules.map((rule) => `${rule}\n`).join("");
     diagnostics.push(...result.diagnostics);
   }
 
@@ -1024,7 +1117,7 @@ export function exportReact(source: Document, options: ExportOptions): ExportRes
   const responsive = reactResponsiveCss(document, context);
   diagnostics.push(...responsive.diagnostics);
   const stylesheet = `Document-${fileNamePart(document.manifest.document_id.value)}.react.css`;
-  const css = fontFaceCss(expanded, options) + listCss + responsive.css;
+  const css = fontFaceCss(expanded, options) + besideCss + responsive.css;
 
   const hasErrors = diagnostics.some((d) => d.severity === "error");
 
@@ -1061,7 +1154,7 @@ export interface NodeCssExport {
  * (no second approximation). Keyed by node id; a node with an unsupported kind still gets its rule.
  */
 export function exportNodeCss(source: Document, options: ExportOptions): Map<string, NodeCssExport> {
-  const { document } = expandInstances(source);
+  const document = fromPageOrigin(expandInstances(source).document);
   // Keyed by the layers of the source document; expanded template layers have no entry of their own.
   const sourceIds = new Set(source.manifest.pages.flatMap((p) => p.nodes.map((n) => n.id.value)));
   const context: ExportContext = { document, options, tokenMap: new Map(), componentMap: new Map(), diagnostics: [] };
@@ -1078,13 +1171,14 @@ export function exportNodeCss(source: Document, options: ExportOptions): Map<str
   for (const node of byId.values()) {
     if (!sourceIds.has(node.id.value)) continue;
     const diagnostics: ExportDiagnostic[] = [];
-    const declarations = nodeCssLines(node, parentOf.get(node.id.value) ?? null, document, context, diagnostics);
+    const beside: string[] = [];
+    const declarations = nodeCssLines(node, parentOf.get(node.id.value) ?? null, document, context, diagnostics, beside);
     const selector = `.${cssClassName(node)}`;
     out.set(node.id.value, {
       nodeId: node.id.value,
       selector,
       declarations,
-      css: ruleText(selector, declarations),
+      css: [ruleText(selector, declarations), ...beside].join("\n"),
       diagnostics,
     });
   }
@@ -1093,7 +1187,7 @@ export function exportNodeCss(source: Document, options: ExportOptions): Map<str
 
 /** Reset, token variables and document box of the HTML export, for a React project's stylesheet. */
 export function exportBaseCss(source: Document, options: ExportOptions): string {
-  const { document } = expandInstances(source);
+  const document = fromPageOrigin(expandInstances(source).document);
   const context: ExportContext = { document, options, tokenMap: new Map(), componentMap: new Map(), diagnostics: [] };
   collectTokens(document, context);
   const beside = rulesBesideLayers(document, context);
@@ -1108,23 +1202,28 @@ export function exportBaseCss(source: Document, options: ExportOptions): string 
 function rulesBesideLayers(document: Document, context: ExportContext): string {
   const nodes = new Map(document.manifest.pages.flatMap((page) => page.nodes).map((node) => [node.id.value, node]));
   let css = "";
-  const visit = (node: Node): void => {
-    // The markers and indents of list items, and what only WebKit is told about a justified text with a limit.
-    if (node.text && (listItemsOf(node.text).length > 0 || webkitRagged(node, "") !== undefined)) {
+  const visit = (node: Node, parent: Node | null): void => {
+    if (node.surface?.on_content === true || node.surface?.strokes?.some(needsOwnBox)) {
+      const beside: string[] = [];
+      nodeStyle(node, parent, document, [], context.options.rasterFills, context.options.fontMetrics, beside);
+      css += beside.map((item) => `${item}\n`).join("");
+    }
+    // The markers and indents of list items, and what only one browser is told about a text with a limit.
+    if (node.text && (listItemsOf(node.text).length > 0 || webkitRagged(node, "") !== undefined || signRule(node, "") !== undefined)) {
       css += textJsx(node, document, context, []).rules.map((rule) => `${rule}\n`).join("");
     }
     for (const id of node.children) {
       const child = nodes.get(id.value);
-      if (child) visit(child);
+      if (child) visit(child, node);
     }
   };
-  for (const root of collectAllRootNodes(document)) visit(root);
+  for (const root of collectAllRootNodes(document)) visit(root, null);
   return css;
 }
 
 /** Per-width media rules for a React project's stylesheet; empty without exported overrides. */
 export function exportReactResponsiveCss(source: Document, options: ExportOptions): string {
-  const { document } = expandInstances(source);
+  const document = fromPageOrigin(expandInstances(source).document);
   const context: ExportContext = { document, options, tokenMap: new Map(), componentMap: new Map(), diagnostics: [] };
   return reactResponsiveCss(document, context).css;
 }

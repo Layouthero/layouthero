@@ -99,6 +99,8 @@ import { ComponentSourceSection } from "./ComponentSource.tsx";
 import { LayerCode } from "./LayerCode.tsx";
 import { NodeKindIcon, pictureKind } from "./NodeKindIcon.tsx";
 import { SurfaceInspector } from "./SurfaceInspector.tsx";
+import { ClipContentField } from "./ClipContentField.tsx";
+import { PageCanvasField } from "./PageCanvasField.tsx";
 import { DEFAULT_CORNERS, buildRadiiCommand } from "./surfaceEdit.ts";
 import { ImageAdjustInspector } from "./ImageAdjustInspector.tsx";
 import { PrototypeInspector } from "./PrototypeInspector.tsx";
@@ -754,10 +756,18 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
   if (!page) return <p role="alert">{t("inspector.pageMismatch")}</p>;
   if (selection.length === 0) {
     return (
-      <div className="lh-inspector-empty">
-        <p data-selection-ids="">{t("inspector.noSelection")}</p>
-        <p className="lh-inspector-empty-hint">{t(tab === "design" ? "inspector.empty.hint" : `inspector.empty.${tab}`)}</p>
-      </div>
+      <>
+        <div className="lh-inspector-empty">
+          <p data-selection-ids="">{t("inspector.noSelection")}</p>
+          <p className="lh-inspector-empty-hint">{t(tab === "design" ? "inspector.empty.hint" : `inspector.empty.${tab}`)}</p>
+        </div>
+        {tab === "design" ? <PageCanvasField document={document} page={page} apply={apply} /> : null}
+        {status?.isError ? (
+          <p className="lh-inspector-status lh-inspector-status--error" role="alert">
+            {status.text}
+          </p>
+        ) : null}
+      </>
     );
   }
   if (selection.length > 1 && tab !== "design") {
@@ -1428,6 +1438,7 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
       )}
       <InspectorSection id="appearance" title={t("inspector.heading.appearance")} open>
         <OpacityField document={document} pageId={pageId} nodes={[node]} disabled={disabled} apply={apply} onError={reportError} />
+        {node.kind === "frame" ? <ClipContentField document={document} frames={[node]} disabled={disabled} apply={apply} /> : null}
       </InspectorSection>
       {isShapely && (node.kind === "frame" || node.kind === "group" || node.layout.kind !== "none") ? (
         <InspectorSection
@@ -1637,12 +1648,7 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
               ))}
             </ul>
           )}
-          {isText ? (
-            <InspectorSection id="fills" title={t("surface.fills.heading")} open>
-              {plainFill}
-            </InspectorSection>
-          ) : null}
-          {hasSurface && (
+          {(hasSurface || isText) && (
             <SurfaceInspector
               document={document}
               node={node}
@@ -1664,6 +1670,9 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
           apply={apply}
           onError={reportError}
         />
+      )}
+      {node.kind === "image" && (
+        <SurfaceInspector document={document} node={node} disabled={disabled} assets={assets} apply={apply} onError={reportError} />
       )}
       {node.kind === "image" && (
         <ImageAdjustInspector

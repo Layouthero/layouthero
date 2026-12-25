@@ -108,6 +108,22 @@ describeWasm("export area vs outer shadow (real renderer)", () => {
     }
   });
 
+  it("a frame that does not clip leaves the shadow to the area, which cuts it and says so", async () => {
+    const renderer = await openCanvasRenderer(new Uint8Array(fs.readFileSync(wasmPath)));
+    try {
+      const doc = documentWith([{ id: "whole", name: "Whole frame", rect: { x: 0, y: 0, width: 90, height: 70 } }]);
+      const page = doc.manifest.pages[0]!;
+      const card = page.nodes[0]!;
+      const frame = { ...card, id: parseId("frame"), kind: "frame", name: "Ramka", children: [card.id], clip_content: false, paint: { kind: "none" }, geometry: { x: 0, y: 0, width: 90, height: 70, rotation: 0 }, surface: undefined } as Node;
+      page.nodes = [frame, { ...card, parent_id: frame.id }];
+      page.ordered_root_ids = [frame.id];
+      const result = await exportAreasToPng({ document: doc, pageId: "pg", scale: 1, renderer });
+      expect(result.ok && result.warnings.map((w) => [w.nodeId, w.cut.right, w.cut.bottom])).toEqual([["card", 10, 10]]);
+    } finally {
+      renderer.dispose();
+    }
+  });
+
   it("no warning when no shadow is cut", async () => {
     const renderer = await openCanvasRenderer(new Uint8Array(fs.readFileSync(wasmPath)));
     try {

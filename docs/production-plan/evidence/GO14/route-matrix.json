@@ -1,6 +1,6 @@
 {
   "schema": "layouthero.go14-route-matrix.v2",
-  "revision": "8f52d546",
+  "revision": "39adf5cd",
   "sources": "0cebd286cabab78a66f5d194255075521df7157e03aa1801381c181500d45f42",
   "routes": {
     "summary": {
@@ -149,7 +149,7 @@
           "observation": {
             "entry": "heading Projekty at /projects",
             "change": "none: listing of repository content (seeded one project)",
-            "output": "card \"GO14 Alfa\" links to /p/841bbeec-ca4c-4ad9-8e71-31508c3ede03",
+            "output": "card \"GO14 Alfa\" links to /p/1550ffe8-f0e0-4731-82cd-9186d0c9fe93",
             "effects": []
           },
           "status": "partial",
@@ -934,7 +934,7 @@
           "observation": {
             "entry": "/p/:id/explore, several tasks at once",
             "change": "two tasks with one budget sent, their changes stored as one",
-            "output": "Policzone z budżetu: 120 z 100 000 tokenówZadanieZarezerwowaneZużyteZadanie 1: Hero628060Zadanie 2: Cart600760",
+            "output": "Policzone z budżetu: 120 z 100 000 tokenówZadanieZarezerwowaneZużyteZadanie 1: Hero639160Zadanie 2: Cart611860",
             "effects": [
               "request",
               "database"
@@ -1651,7 +1651,7 @@
           "observation": {
             "entry": "recovery command on project card",
             "change": "file with the project and its document downloaded",
-            "output": "layouthero-recovery-737b40e6-5e32-41e0-83a3-7bf73cb183cd.json",
+            "output": "layouthero-recovery-992d3f75-def8-4d41-86bf-a61e8616f6dc.json",
             "effects": [
               "file"
             ]

@@ -1,0 +1,67 @@
+{
+  "text": {
+    "characters": "ab",
+    "font_size": 16,
+    "font_id": "inter-regular-4.0",
+    "align": "center",
+    "line_height": 20,
+    "letter_spacing": 1,
+    "paragraph_spacing": 8,
+    "paragraph_indent": 24,
+    "justify": true,
+    "vertical_align": "bottom",
+    "trim": "cap",
+    "list_items": [{ "paragraph": 0, "kind": "bullet" }],
+    "list_spacing": 4,
+    "hanging_bullets": true,
+    "line_limit": 2,
+    "wrap": "balance",
+    "runs": []
+  },
+  "surface": {
+    "corners": { "radii": [1, 2, 3, 4], "smooth": 0.5, "proportion_lock": true },
+    "fills": [],
+    "strokes": [],
+    "shadows": [],
+    "blur": { "kind": "layer", "radius": 4 },
+    "blend": { "mode": "multiply", "isolated": true },
+    "mask": { "kind": "alpha", "mask_id": "m" },
+    "boolean": { "op": "union", "argument_ids": ["a", "b"] },
+    "curves": [],
+    "network": { "vertices": [], "edges": [], "regions": [] },
+    "image_adjust": { "exposure": 0.5, "saturation": 0.5, "contrast": 0.5, "decode": "ok" },
+    "text_composition": { "direction": "ltr", "ligatures": false },
+    "path_open": true,
+    "on_content": true
+  },
+  "stroke": {
+    "id": "s",
+    "visible": true,
+    "thickness": 2,
+    "align": "inner",
+    "cap": "butt",
+    "join": "miter",
+    "dash": [4, 2],
+    "color": { "r": 1, "g": 2, "b": 3, "a": 255 },
+    "sides": ["top"],
+    "dash_fit": "corners",
+    "paint": { "kind": "image", "asset_ref": "a", "status": "ok" }
+  },
+  "fill": {
+    "id": "f",
+    "visible": true,
+    "opacity": 0.5,
+    "blend": "multiply",
+    "paint": { "kind": "solid", "color": { "r": 1, "g": 2, "b": 3, "a": 255 } }
+  },
+  "shadow": {
+    "id": "d",
+    "visible": true,
+    "kind": "outer",
+    "blur": 4,
+    "spread": 1,
+    "offset_x": 2,
+    "offset_y": 3,
+    "color": { "r": 1, "g": 2, "b": 3, "a": 128 }
+  }
+}

@@ -57,6 +57,7 @@ fn make_node(
         grid_span: None,
         width_overrides: Vec::new(),
         opacity: None,
+        clip_content: None,
     }
 }
 
@@ -480,6 +481,7 @@ fn build_oracle_document() -> Document {
             pages: vec![Page {
                 id: Id::parse("page-main").unwrap(),
                 name: "Main".to_string(),
+                canvas_color: None,
                 nodes: vec![
                     root,
                     header,

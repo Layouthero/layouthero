@@ -1807,6 +1807,7 @@ mod tests {
             grid_span: None,
             width_overrides: Vec::new(),
             opacity: None,
+            clip_content: None,
         }
     }
 
@@ -3331,6 +3332,7 @@ mod tests {
             grid_span: None,
             width_overrides: Vec::new(),
             opacity: None,
+            clip_content: None,
         };
         let mut engine1 = LayoutEngine::new(390.0, 400.0);
         engine1.add_node(&text_node, None);

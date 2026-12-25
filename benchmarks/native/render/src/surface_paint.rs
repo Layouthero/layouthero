@@ -48,11 +48,14 @@ pub fn ink_margin(surface: &NodeSurface) -> f32 {
     }
     for stroke in surface.strokes.iter().flatten() {
         if stroke.visible {
-            margin = margin.max(match stroke.align {
-                StrokeAlign::Inner => 0.0,
-                StrokeAlign::Center => stroke.thickness * 0.5,
-                StrokeAlign::Outer => stroke.thickness,
-            });
+            // Around the letters of a text a sharp join stands out further than the width.
+            let sharp = surface.on_content == Some(true) && stroke.join == "miter";
+            let reach = if sharp {
+                crate::surface_path::MITER_LIMIT
+            } else {
+                1.0
+            };
+            margin = margin.max(outside(stroke) * reach);
         }
     }
     margin
@@ -83,6 +86,106 @@ impl ShadowInk {
     }
 }
 
+/// What a stroke is painted with.
+pub(crate) enum StrokeColor<'a> {
+    One(Rgba),
+    /// A gradient or an image over a box (`paint.strokes.2`).
+    Over {
+        paint: &'a FillPaint,
+        adjust: Option<&'a ImageAdjust>,
+        area: (f32, f32, f32, f32),
+    },
+}
+
+impl<'a> StrokeColor<'a> {
+    /// The paint of a stroke of the box `x, y, w, h`, a canvas px being `1 / scale` of its own, or
+    /// `None` when the stroke has no ink. A painted stroke is spread over the box and the part of the
+    /// stroke outside it.
+    pub(crate) fn of(
+        stroke: &'a StrokeLayer,
+        surface: &'a NodeSurface,
+        (x, y, w, h): (f32, f32, f32, f32),
+        scale: f32,
+        clip: &Clip<'_>,
+    ) -> Option<Self> {
+        if !stroke.visible || stroke.thickness <= 0.0 {
+            return None;
+        }
+        match &stroke.paint {
+            None => (stroke.color.a > 0).then(|| Self::One(clip.ink(stroke.color))),
+            Some(FillPaint::Image { status, .. }) if status == "broken" => None,
+            Some(paint) => {
+                let out = outside(stroke) * scale;
+                Some(Self::Over {
+                    paint,
+                    adjust: surface.image_adjust.as_ref(),
+                    area: (x - out, y - out, w + 2.0 * out, h + 2.0 * out),
+                })
+            }
+        }
+    }
+
+    /// The colour at a point of the box.
+    pub(crate) fn at(&self, px: f32, py: f32, clip: &Clip<'_>) -> Rgba {
+        match self {
+            Self::One(color) => *color,
+            Self::Over {
+                paint,
+                adjust,
+                area: (x, y, w, h),
+            } => {
+                let along = |at: f32, from: f32, size: f32| {
+                    if size > 0.0 {
+                        ((at - from) / size).clamp(0.0, 1.0)
+                    } else {
+                        0.0
+                    }
+                };
+                let (u, v) = (along(px, *x, *w), along(py, *y, *h));
+                let color = paint_color(paint, *adjust, u, v, (*w, *h));
+                clip.ink(color.unwrap_or(NO_INK))
+            }
+        }
+    }
+}
+
+/// How far a stroke reaches beyond the edge it follows.
+pub(crate) fn outside(stroke: &StrokeLayer) -> f32 {
+    match stroke.align {
+        StrokeAlign::Inner => 0.0,
+        StrokeAlign::Center => stroke.thickness * 0.5,
+        StrokeAlign::Outer => stroke.thickness,
+    }
+}
+
+/// The colour of a paint at normalized coordinates of a `size` box; `None` paints nothing.
+fn paint_color(
+    paint: &FillPaint,
+    adjust: Option<&ImageAdjust>,
+    u: f32,
+    v: f32,
+    size: (f32, f32),
+) -> Option<Rgba> {
+    match paint {
+        FillPaint::Solid { color } => Some(*color),
+        FillPaint::Gradient { gradient } => Some(sample_gradient(gradient, u, v)),
+        FillPaint::Image { status, .. } if status == "broken" => None,
+        FillPaint::Image {
+            asset_ref,
+            scale_mode,
+            tile_scale,
+            ..
+        } => Some(image_fill_color(
+            asset_ref,
+            adjust,
+            (scale_mode.unwrap_or(ImageScaleMode::Fill), *tile_scale),
+            u,
+            v,
+            size,
+        )),
+    }
+}
+
 /// How one stroke layer covers the pixels around the box.
 enum StrokeInk {
     /// Between two copies of the box shape.
@@ -93,8 +196,8 @@ enum StrokeInk {
         round_joins: bool,
         bevel_joins: bool,
     },
-    /// Dashes along the outline, per canvas pixel.
-    Dashes(Mask),
+    /// Dashes or chosen sides, per canvas pixel.
+    Masked(Mask),
 }
 
 impl StrokeInk {
@@ -115,7 +218,7 @@ impl StrokeInk {
 
     fn at(&self, shape: &BoxShape, unit: f32, (x, y): (f32, f32), pixel: (u32, u32)) -> f32 {
         match self {
-            Self::Dashes(mask) => mask.at(pixel.0, pixel.1),
+            Self::Masked(mask) => mask.at(pixel.0, pixel.1),
             Self::Ring {
                 outer,
                 inner,
@@ -318,17 +421,18 @@ pub(crate) fn paint_box(
             _ => {}
         }
     }
-    let strokes: Vec<(Rgba, StrokeAlign, StrokeInk)> = surface
+    let strokes: Vec<(StrokeColor, StrokeAlign, StrokeInk)> = surface
         .strokes
         .iter()
         .flatten()
-        .filter(|stroke| stroke.visible && stroke.thickness > 0.0 && stroke.color.a > 0)
-        .map(|stroke| {
-            let dashes =
-                crate::surface_path::box_dashes(&shape, matrix, stroke, (width, height), clip);
-            let ink =
-                dashes.map_or_else(|| StrokeInk::ring(shape, stroke, unit), StrokeInk::Dashes);
-            (clip.ink(stroke.color), stroke.align, ink)
+        .filter_map(|stroke| {
+            // The colour is asked for in the frame of the box, so its area is not scaled.
+            let color = StrokeColor::of(stroke, surface, (x, y, w, h), 1.0, &clip)?;
+            let size = (width, height);
+            let mask = crate::surface_path::box_sides(&shape, matrix, stroke, size, clip)
+                .or_else(|| crate::surface_path::box_dashes(&shape, matrix, stroke, size, clip));
+            let ink = mask.map_or_else(|| StrokeInk::ring(shape, stroke, unit), StrokeInk::Masked);
+            Some((color, stroke.align, ink))
         })
         .collect();
 
@@ -342,6 +446,8 @@ pub(crate) fn paint_box(
         Some(picture) => Some(source_over(under.unwrap_or(NO_INK), picture.at(at, pixel))),
         None => under,
     };
+    // `paint.on-content.1`: the fills of an image layer lie over its picture.
+    let over = surface.on_content == Some(true) && picture.is_some();
     let even = even_fill(base, surface);
     let filled = |lx: f32, ly: f32| match even {
         Some(color) => color,
@@ -352,6 +458,7 @@ pub(crate) fn paint_box(
     };
     // What the box shows inside its edge and its strokes, where no other layer of it has ink.
     let flat = to_local.is_none()
+        && !over
         && inner_shadows.is_empty()
         && strokes
             .iter()
@@ -359,7 +466,7 @@ pub(crate) fn paint_box(
     let holes = || {
         let inner = strokes.iter().filter_map(|(_, _, ink)| match ink {
             StrokeInk::Ring { inner, .. } => Some(inner),
-            StrokeInk::Dashes(_) => None,
+            StrokeInk::Masked(_) => None,
         });
         std::iter::once(&body).chain(inner)
     };
@@ -422,7 +529,15 @@ pub(crate) fn paint_box(
                 cover,
             };
             if cover > 0.0 {
-                let color = pictured(filled(lx, ly), (lx, ly), (px, py));
+                let color = if over {
+                    let (u, v) = (
+                        ((lx - x) / w).clamp(0.0, 1.0),
+                        ((ly - y) / h).clamp(0.0, 1.0),
+                    );
+                    apply_fills(pictured(base, (lx, ly), (px, py)), surface, u, v, (w, h))
+                } else {
+                    pictured(filled(lx, ly), (lx, ly), (px, py))
+                };
                 split.inside = color.map(|color| clip.ink(color));
                 for (shadow, hole) in &inner_shadows {
                     let covered = 1.0 - hole.at(lx, ly, upright);
@@ -444,7 +559,7 @@ pub(crate) fn paint_box(
             for (stroke, align, ink) in &strokes {
                 let covered = ink.at(&shape, unit, (lx, ly), (px, py));
                 if covered > 0.0 {
-                    split.stroke(*stroke, covered, *align);
+                    split.stroke(stroke.at(lx, ly, &clip), covered, *align);
                 }
             }
             blend_over(&mut buf[at(px)..at(px) + 4], split.join(let_through));
@@ -510,30 +625,7 @@ pub(crate) fn apply_fills(
         if fill.blend != "normal" && lh_core::surface::blend_channel(&fill.blend, 0, 0).is_none() {
             continue;
         }
-        let src = match &fill.paint {
-            FillPaint::Solid { color } => Some(*color),
-            FillPaint::Gradient { gradient } => Some(sample_gradient(gradient, u, v)),
-            FillPaint::Image {
-                status,
-                asset_ref,
-                scale_mode,
-                tile_scale,
-                ..
-            } => {
-                if status == "broken" {
-                    None
-                } else {
-                    Some(image_fill_color(
-                        asset_ref,
-                        surface.image_adjust.as_ref(),
-                        (scale_mode.unwrap_or(ImageScaleMode::Fill), *tile_scale),
-                        u,
-                        v,
-                        size,
-                    ))
-                }
-            }
-        };
+        let src = paint_color(&fill.paint, surface.image_adjust.as_ref(), u, v, size);
         if let Some(mut src) = src {
             src.a = (f32::from(src.a) * fill.opacity).round().clamp(0.0, 255.0) as u8;
             if fill.blend != "normal" {
@@ -1134,6 +1226,9 @@ mod tests {
             join: "miter".into(),
             dash: vec![],
             color,
+            dash_fit: None,
+            paint: None,
+            sides: None,
         };
         let surface = NodeSurface {
             strokes: Some(vec![

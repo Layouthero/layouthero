@@ -26,7 +26,8 @@ import {
   type WidthOverride,
   type WidthOverrideSet,
 } from "./widthOverrides";
-import { normalizedSurface, surfaceGraphError, validateSurfaceRaw, type NodeSurface } from "./surface";
+import { normalizedSurface, surfaceGraphError, validateSurfaceRaw, type NodeSurface, type Rgba } from "./surface";
+import { canvasColorError, paintFieldsError } from "./paintFields";
 import type { DeepReadonly, DocumentSnapshot } from "./snapshot";
 import {
   validateComponents,
@@ -275,6 +276,8 @@ export interface Node {
   width_overrides?: WidthOverride[] | null;
   /** Opacity of the layer and what is in it, 0 to 1 (`paint.opacity.1`). Omitted: 1. */
   opacity?: number | null;
+  /** `false`: a frame does not cut what is inside it (`paint.clip.1`). Omitted: it does. */
+  clip_content?: boolean;
 }
 
 export interface TokenKindColor {
@@ -412,6 +415,8 @@ export interface Page {
   export_areas?: ExportArea[];
   /** Optional start frame and hotspot links (prototype.1). Absent when unused. */
   prototype?: PagePrototype;
+  /** Opaque color behind the frames in the editor (page.canvas.1). Not part of any export. */
+  canvas_color?: Rgba;
 }
 
 export interface Manifest {
@@ -756,7 +761,7 @@ function validateNodeStructure(raw: unknown, context: string): ValidationError |
   if (gridErr) return gridErr;
   const baselineErr = validateBaselineGrid(raw.baseline_grid, raw.kind, context);
   if (baselineErr) return baselineErr;
-  const surfaceErr = validateSurfaceRaw(raw.surface, context);
+  const surfaceErr = validateSurfaceRaw(raw.surface, context) ?? paintFieldsError(raw, context);
   if (surfaceErr) {
     return fail("INVALID_FORMAT", surfaceErr, { context });
   }
@@ -1136,6 +1141,10 @@ function validateDocumentStructure(raw: unknown): ValidationError | null {
     if (p.prototype !== undefined && p.prototype !== null) {
       const protoErr = validatePrototypeShape(p.prototype, `manifest.pages[${pi}].prototype`);
       if (protoErr) return fail("INVALID_TYPE", protoErr);
+    }
+    if (p.canvas_color !== undefined) {
+      const canvasErr = canvasColorError(p.canvas_color, `manifest.pages[${pi}].canvas_color`);
+      if (canvasErr) return fail("INVALID_TYPE", canvasErr);
     }
   }
 
@@ -1553,7 +1562,7 @@ function validateGeometry(node: Node): ValidationError | null {
       }
     }
   }
-  const surfaceErr = validateSurfaceRaw(node.surface ?? null, `node ${node.id.value}`);
+  const surfaceErr = validateSurfaceRaw(node.surface ?? null, `node ${node.id.value}`) ?? paintFieldsError(node, `node ${node.id.value}`);
   if (surfaceErr) {
     return fail("INVALID_FORMAT", surfaceErr, { nodeId: node.id.value });
   }
@@ -2149,6 +2158,7 @@ export function nodeToRustWire(node: DeepReadonly<Node>): Record<string, unknown
     }));
   }
   if (node.opacity != null) wire.opacity = node.opacity;
+  if (node.clip_content === false) wire.clip_content = false;
   return wire;
 }
 
@@ -2189,6 +2199,10 @@ function documentToRustWire(document: DocumentSnapshot): Record<string, unknown>
             height: area.rect.height,
           },
         }));
+      }
+      if (page.canvas_color) {
+        const { r, g, b, a } = page.canvas_color;
+        pw.canvas_color = { r, g, b, a };
       }
       if (page.prototype && (page.prototype.start_frame_id || page.prototype.links.length > 0)) {
         pw.prototype = {
@@ -2661,6 +2675,8 @@ function readRustNode(raw: unknown, context: string): ValidationResult<Node> {
     };
   }
   let surface: NodeSurface | undefined;
+  const paintErr = paintFieldsError(raw, context);
+  if (paintErr) return err(fail("INVALID_FORMAT", paintErr, { context }));
   if (raw.surface !== undefined && raw.surface !== null) {
     const surfaceErr = validateSurfaceRaw(raw.surface, context);
     if (surfaceErr) return err(fail("INVALID_FORMAT", surfaceErr, { context }));
@@ -2703,6 +2719,7 @@ function readRustNode(raw: unknown, context: string): ValidationResult<Node> {
     ...(widthOverrides.value !== undefined ? { width_overrides: widthOverrides.value } : {}),
     // Kept as written: a value that is not valid has no effect (see opacity.ts).
     ...(raw.opacity !== undefined && raw.opacity !== null ? { opacity: raw.opacity as number } : {}),
+    ...(raw.clip_content === false ? { clip_content: false } : {}),
   });
 }
 
@@ -2947,6 +2964,8 @@ function readRustPage(raw: unknown, index: number): ValidationResult<Page> {
     ...(sections !== undefined ? { sections } : {}),
     ...(exportAreas !== undefined ? { export_areas: exportAreas } : {}),
     ...(prototype !== undefined ? { prototype } : {}),
+    // Checked with the raw document, before this conversion.
+    ...(raw.canvas_color !== undefined ? { canvas_color: raw.canvas_color as Rgba } : {}),
   });
 }
 
@@ -3980,6 +3999,7 @@ export * from "./distribution";
 export * from "./gridSpan";
 export * from "./textParagraph";
 export * from "./opacity";
+export * from "./paintFields";
 export * from "./textWeight";
 export * from "./textRuns";
 export * from "./textLayout";

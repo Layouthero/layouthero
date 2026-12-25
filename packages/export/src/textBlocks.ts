@@ -92,6 +92,17 @@ const ellipsisReach = (text: NonNullable<Node["text"]>): number =>
 const sideReach = (text: NonNullable<Node["text"]>): number =>
   Math.max(hangingReach(text), itemsReach(text), ellipsisReach(text));
 
+/**
+ * Px the letters of a text stand out of its box, above and below (a trim) and at the sides (hanging markers, an
+ * ellipsis); undefined: they stay inside. `size` is the font size.
+ */
+export function textReach(node: Node, trim: TextTrimBox | null | undefined, size: number): { x: number; y: number } | undefined {
+  if (!node.text) return undefined;
+  const x = sideReach(node.text) * size;
+  const y = trim ? Math.max(trim.top, trim.bottom, 0) : 0;
+  return x > 0 || y > 0 ? { x, y } : undefined;
+}
+
 /** The declarations the element of a layer takes besides those of its text. */
 export function paragraphElementCss(node: Node, trim: TextTrimBox | null | undefined): Record<string, string> {
   const text = node.text;
@@ -291,8 +302,24 @@ const classOfIndent = (indent: number) => `i${num(indent).replace(".", "_")}`;
  */
 const MARKER_KEPT = { overflow: "hidden" };
 
-/** The classes of a block of a text with list items, and the rules they stand for. `limited`: the text has a line limit. */
-export function blockClasses(name: string, block: ParagraphBlock | ItemBlock | ListBlock, limited = false): { classes: string; rules: [string, Record<string, string>][] } {
+/**
+ * Where a marker of painted letters stands. A background is cut to the letters of what is neither positioned nor,
+ * in Firefox, floated: the marker is a box of the line that takes no room of it and ends a little before the text.
+ */
+const MARKER_IN_LINE = {
+  display: "inline-block",
+  boxSizing: "border-box",
+  width: "10em",
+  marginInlineStart: "-10em",
+  paddingInlineEnd: `${AFTER_MARKER_EM}em`,
+  textAlign: "end",
+};
+
+/**
+ * The classes of a block of a text with list items, and the rules they stand for. `limited`: the text has a line
+ * limit. `painted`: fills are drawn on its letters.
+ */
+export function blockClasses(name: string, block: ParagraphBlock | ItemBlock | ListBlock, limited = false, painted = false): { classes: string; rules: [string, Record<string, string>][] } {
   if (block.kind === "list") {
     return { classes: `${name}__list`, rules: [[`.${name}__list`, { display: "block", margin: "0", padding: "0", listStyle: "none" }]] };
   }
@@ -305,13 +332,13 @@ export function blockClasses(name: string, block: ParagraphBlock | ItemBlock | L
   if (block.kind === "paragraph") add("p", { display: "block", margin: "0" });
   else {
     // Browsers give li `text-align: match-parent`; its side must follow its own direction instead.
-    add("li", { display: "block", position: "relative", margin: "0", textIndent: "0", textAlign: "inherit" });
-    add("li", { content: "attr(data-marker)", position: "absolute", top: "0", whiteSpace: "pre", textIndent: "0", ...(limited ? MARKER_KEPT : {}) }, "::before");
+    add("li", { display: "block", ...(painted ? {} : { position: "relative" }), margin: "0", textIndent: "0", textAlign: "inherit" });
+    add("li", { content: "attr(data-marker)", ...(painted ? MARKER_IN_LINE : { position: "absolute", top: "0" }), whiteSpace: "pre", textIndent: "0", ...(limited && !painted ? MARKER_KEPT : {}) }, "::before");
     const indent = classOfIndent(block.indent);
     add(indent, { paddingInlineStart: `${num(block.indent)}em` });
     // The marker ends a little before the text of its item, outside the box when there is no indent.
     const before = block.indent - AFTER_MARKER_EM;
-    add(indent, { insetInlineEnd: `calc(100% ${before < 0 ? "+" : "-"} ${num(Math.abs(before))}em)` }, "::before");
+    if (!painted) add(indent, { insetInlineEnd: `calc(100% ${before < 0 ? "+" : "-"} ${num(Math.abs(before))}em)` }, "::before");
   }
   if (block.gap > 0) add(`g${num(block.gap).replace(".", "_")}`, { marginTop: `${num(block.gap)}px` });
   return { classes: classes.join(" "), rules };

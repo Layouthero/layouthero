@@ -40,6 +40,8 @@ import {
 import { normalizedPlacement, sizeModesForPlacement, type Placement } from "./placement";
 import { gridSpanError, normalizedGridSpan, type GridSpan } from "./gridSpan";
 import { opacityOperationIssue } from "./opacity";
+import { canvasColorError, normalizedPaintFields } from "./paintFields";
+import type { Rgba } from "./surface";
 import { closeTextBlocks } from "./textLayout";
 import { MAX_LIST_ITEMS_PER_TEXT, formatList, keepListItems, listFormatError, listItemsOf, paragraphCount, type TextListFormat } from "./textLists";
 import { dropAbsentTextValues, textOperationIssue } from "./textParagraph";
@@ -228,6 +230,8 @@ export interface NodePatch {
   surface?: NodeSurface | null;
   /** `null` and 1 remove the field (`paint.opacity.1`). */
   opacity?: number | null;
+  /** `false`: the frame no longer clips (`paint.clip.1`); `true` and `null` remove the field. */
+  clip_content?: boolean | null;
 }
 
 export interface ComponentNodePatch {
@@ -390,6 +394,13 @@ export interface OperationRenamePage {
   kind: "RenamePage";
   id: Id;
   name: string;
+}
+
+/** The color behind the frames of a page in the editor (`page.canvas.1`); `null` takes it away. */
+export interface OperationSetPageCanvas {
+  kind: "SetPageCanvas";
+  id: Id;
+  color: Rgba | null;
 }
 
 export interface OperationReorderPage {
@@ -645,6 +656,7 @@ export interface OperationSetStyle {
 export type Operation =
   | OperationCreatePage
   | OperationRenamePage
+  | OperationSetPageCanvas
   | OperationReorderPage
   | OperationDeletePage
   | OperationCreateSection
@@ -840,7 +852,8 @@ function isUnlockOnlyPatch(patch: NodePatch): boolean {
     patch.variant === undefined &&
     patch.layout_grids === undefined &&
     patch.baseline_grid === undefined &&
-    patch.opacity === undefined
+    patch.opacity === undefined &&
+    patch.clip_content === undefined
   );
 }
 
@@ -1188,7 +1201,8 @@ function computePreviewDiff(prev: Document, next: Document): PreviewDiff {
       prevEntry.index !== nextEntry.index ||
       !sameCanonicalJson(prevEntry.page.sections ?? [], nextEntry.page.sections ?? []) ||
       !sameCanonicalJson(prevEntry.page.export_areas ?? [], nextEntry.page.export_areas ?? []) ||
-      !sameCanonicalJson(prevEntry.page.prototype ?? null, nextEntry.page.prototype ?? null)
+      !sameCanonicalJson(prevEntry.page.prototype ?? null, nextEntry.page.prototype ?? null) ||
+      !sameCanonicalJson(prevEntry.page.canvas_color ?? null, nextEntry.page.canvas_color ?? null)
     ) {
       modified_ids.push(nextEntry.page.id);
     }
@@ -1276,6 +1290,7 @@ function collectTargetIds(operations: Operation[]): Id[] {
     switch (op.kind) {
       case "CreatePage":
       case "RenamePage":
+      case "SetPageCanvas":
       case "ReorderPage":
       case "DeletePage":
       case "CreateSection":
@@ -2225,6 +2240,22 @@ export class DocumentStore {
           });
         }
         page.name = op.name.trim();
+        changedIds.push(deepClone(op.id));
+        return null;
+      }
+      case "SetPageCanvas": {
+        const colorError = op.color === null ? null : canvasColorError(op.color, "canvas color");
+        if (colorError) {
+          return commandError("VALIDATION", colorError, { id: op.id.value });
+        }
+        const page = doc.manifest.pages.find((item) => item.id.value === op.id.value);
+        if (!page) {
+          return commandError("NODE_NOT_FOUND", `Page ${op.id.value} not found`, {
+            id: op.id.value,
+          });
+        }
+        if (op.color === null) delete page.canvas_color;
+        else page.canvas_color = { r: op.color.r, g: op.color.g, b: op.color.b, a: op.color.a };
         changedIds.push(deepClone(op.id));
         return null;
       }
@@ -4109,11 +4140,16 @@ function applyNodePatchFields(node: Node, patch: NodePatch): void {
     if (cloned.opacity === null || cloned.opacity === 1) delete node.opacity;
     else node.opacity = cloned.opacity;
   }
+  if (cloned.clip_content !== undefined) {
+    // Clipping is what a frame without the field does. A value of another type is left to validation.
+    if (cloned.clip_content === null || cloned.clip_content === true) delete node.clip_content;
+    else node.clip_content = cloned.clip_content;
+  }
   if (cloned.surface !== undefined) {
     if (cloned.surface === null) {
       delete node.surface;
     } else {
-      node.surface = cloned.surface;
+      node.surface = normalizedPaintFields(cloned.surface);
     }
   }
 }

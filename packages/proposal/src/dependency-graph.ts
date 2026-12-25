@@ -360,6 +360,11 @@ function describeOperation(op: Operation, index: number): OperationDescriptor {
       addTarget("page", op.id.value);
       label = `RenamePage ${op.id.value}`;
       break;
+    case "SetPageCanvas":
+      targetId = op.id.value;
+      addTarget("page", op.id.value);
+      label = `SetPageCanvas ${op.id.value}`;
+      break;
     case "CreateExportArea":
       creates = { kind: "export_area", id: op.id.value };
       targetId = op.id.value;

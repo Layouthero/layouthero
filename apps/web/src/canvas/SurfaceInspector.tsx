@@ -7,12 +7,14 @@ import {
   MIN_TILE_SCALE,
   type ImageScaleMode,
   effectiveArtworkTheme,
+  collapseGradientToSolid,
   removeGradientStop,
   resolveNodeCorners,
   setAuthoredCorner,
   type CornerRadii,
   type FillLayer,
   type Gradient,
+  type StrokePaint,
   type GradientStop,
   type Node,
   type NodeSurface,
@@ -26,6 +28,8 @@ import { InspectorSection } from "./InspectorSection.tsx";
 import { useI18n, type MessageKey } from "../i18n/index.ts";
 import { ColourField } from "../components/ColourField.tsx";
 import { NumberField as SharedNumberField } from "../components/NumberField.tsx";
+import { reverseGradient, rotateGradient } from "./gradientEdit.ts";
+import { GradientEditContext, type GradientTarget } from "./gradientTarget.ts";
 import type { Asset } from "../components/AssetPanel.tsx";
 import {
   DEFAULT_CORNERS,
@@ -41,9 +45,12 @@ import {
   newSolidFill,
   newStroke,
   parseDash,
+  shownSurface,
+  withContentPaint,
   type FillKind,
   type SurfaceBuild,
 } from "./surfaceEdit.ts";
+import { StrokeSides, toggledSide } from "./StrokeSides.tsx";
 
 export interface SurfaceInspectorProps {
   document: Document;
@@ -153,21 +160,27 @@ export const SurfaceInspector: React.FC<SurfaceInspectorProps> = ({
   part = "main",
 }) => {
   const { t } = useI18n();
-  const surface = node.surface ?? {};
+  const gradientEdit = React.useContext(GradientEditContext);
+  const surface = shownSurface(node);
   const fills = surface.fills ?? [];
   const strokes = surface.strokes ?? [];
   const shadows = surface.shadows ?? [];
   const hasPath = (surface.curves?.length ?? 0) > 0 || Boolean(surface.network);
   const supportsCorners = node.kind === "frame" || node.kind === "rect";
+  // Fills and strokes of a text are drawn on its letters, of a picture over it (`paint.on-content.1`).
+  const isText = node.kind === "text";
+  const isPicture = node.kind === "image";
+  /** Has sides a stroke can be limited to. */
+  const boxed = (supportsCorners || isPicture) && !hasPath;
 
   const edit = (mutate: Mutator): boolean => {
-    const next = cloneSurface(node.surface);
+    const next = cloneSurface(shownSurface(node));
     const abort = mutate(next);
     if (typeof abort === "string") {
       onError(abort);
       return false;
     }
-    return apply(buildSurfaceCommand(document, node.id.value, next));
+    return apply(buildSurfaceCommand(document, node.id.value, withContentPaint(node, next)));
   };
   // The corners as they are drawn. A token gives the radius alone, so only a new radius takes its place.
   const boundCorners = resolveNodeCorners(document, node, effectiveArtworkTheme(document));
@@ -226,13 +239,18 @@ export const SurfaceInspector: React.FC<SurfaceInspectorProps> = ({
     ) : null;
   const blendName = (mode: string): string => ((KNOWN_BLEND_MODES as readonly string[]).includes(mode) ? t(`surface.blend.${mode}` as MessageKey) : mode);
 
-  const renderGradient = (fill: FillLayer, gradient: Gradient, n: number) => {
-    // What the HTML and React exporters really do with this node (shared with their diagnostics).
-    const angularDecision = gradient.kind === "angular" ? angularGradientExport(node) : null;
+  /** The editor of one gradient; `target` finds it in the surface that is being edited. */
+  const renderGradient = (of: "gradient" | "strokeGradient", itemId: string, target: (surface: NodeSurface) => Gradient | undefined, gradient: Gradient, n: number) => {
+    const key = (name: string) => `surface.${of}.${name}` as MessageKey;
+    const handled: GradientTarget = { nodeId: node.id.value, of: of === "gradient" ? "fill" : "stroke", id: itemId };
+    const onCanvas = gradientEdit?.target?.nodeId === handled.nodeId && gradientEdit.target.of === handled.of && gradientEdit.target.id === handled.id;
+    // What the HTML and React exporters really do with this fill (shared with their diagnostics).
+    const angularDecision = of === "gradient" && !isText && gradient.kind === "angular" ? angularGradientExport(node) : null;
     const setGradient = (change: (g: Gradient) => string | void) =>
-      patchFill(fill.id, (f) => {
-        if (f.paint.kind !== "gradient") return t("surface.error.missing");
-        return change(f.paint.gradient);
+      edit((s) => {
+        const hit = target(s);
+        if (!hit) return t("surface.error.missing");
+        return change(hit);
       });
     const geometryFields: Array<[string, number, (g: Gradient, v: number) => void]> =
       gradient.kind === "linear"
@@ -255,40 +273,53 @@ export const SurfaceInspector: React.FC<SurfaceInspectorProps> = ({
             ];
     return (
       <div className="lh-surface-gradient">
+        <div className="lh-surface-actions">
+          {gradientEdit ? (
+            <button type="button" className="lh-inspector-button" disabled={disabled} aria-pressed={onCanvas} aria-label={t(key("edit"), { n })} onClick={() => gradientEdit.setTarget(onCanvas ? null : handled)}>
+              {t("gradient.editShort")}
+            </button>
+          ) : null}
+          <button type="button" className="lh-inspector-button" disabled={disabled} aria-label={t(key("reverse"), { n })} onClick={() => setGradient((g) => void (g.stops = reverseGradient(g).stops))}>
+            {t("gradient.reverseShort")}
+          </button>
+          {rotateGradient(gradient) ? (
+            <button type="button" className="lh-inspector-button" disabled={disabled} aria-label={t(key("rotate"), { n })} onClick={() => setGradient((g) => void Object.assign(g, rotateGradient(g)))}>
+              {t("gradient.rotateShort")}
+            </button>
+          ) : null}
+        </div>
         <div className="lh-surface-cells">
           {geometryFields.map(([name, value, write]) => (
             <Cell key={name} short={name}>
               {numberField(
-                t("surface.gradient.param", { n, name }),
+                t(key("param"), { n, name }),
                 value,
                 (s, v) => {
-                  const target = s.fills?.find((item) => item.id === fill.id);
-                  if (target?.paint.kind === "gradient") write(target.paint.gradient, v);
+                  const hit = target(s);
+                  if (hit) write(hit, v);
                 },
                 0.05,
               )}
             </Cell>
           ))}
         </div>
-        <ul className="lh-surface-list" aria-label={t("surface.gradient.stops", { n })}>
+        <ul className="lh-surface-list" aria-label={t(key("stops"), { n })}>
           {gradient.stops.map((stop: GradientStop, stopIndex) => (
             <li key={stop.id} className="lh-surface-row">
               <span className="lh-surface-stop">
                 {numberField(
-                  t("surface.gradient.stopOffset", { n, stop: stopIndex + 1 }),
+                  t(key("stopOffset"), { n, stop: stopIndex + 1 }),
                   stop.offset,
                   (s, v) => {
-                    const target = s.fills?.find((item) => item.id === fill.id);
-                    if (target?.paint.kind !== "gradient") return;
-                    const hit = target.paint.gradient.stops.find((item) => item.id === stop.id);
+                    const hit = target(s)?.stops.find((item) => item.id === stop.id);
                     if (hit) hit.offset = v;
                   },
                   0.05,
                 )}
               </span>
               <ColorField
-                label={t("surface.gradient.stopColor", { n, stop: stopIndex + 1 })}
-                alphaLabel={t("surface.gradient.stopAlpha", { n, stop: stopIndex + 1 })}
+                label={t(key("stopColor"), { n, stop: stopIndex + 1 })}
+                alphaLabel={t(key("stopAlpha"), { n, stop: stopIndex + 1 })}
                 color={stop.color}
                 disabled={disabled}
                 onChange={(color) =>
@@ -299,7 +330,7 @@ export const SurfaceInspector: React.FC<SurfaceInspectorProps> = ({
                 }
               />
               <Tool
-                label={t("surface.gradient.removeStop", { n, stop: stopIndex + 1 })}
+                label={t(key("removeStop"), { n, stop: stopIndex + 1 })}
                 icon={Minus}
                 disabled={disabled}
                 onClick={() =>
@@ -317,14 +348,14 @@ export const SurfaceInspector: React.FC<SurfaceInspectorProps> = ({
           type="button"
           className="lh-inspector-button"
           disabled={disabled}
-          aria-label={t("surface.gradient.addStop", { n })}
+          aria-label={t(key("addStop"), { n })}
           onClick={() =>
             setGradient((g) => {
               g.stops = addGradientStop(g).stops;
             })
           }
         >
-          {t("surface.gradient.addStopShort")}
+          {t(key("addStopShort"))}
         </button>
         {angularDecision ? (
           <p
@@ -546,6 +577,7 @@ export const SurfaceInspector: React.FC<SurfaceInspectorProps> = ({
               </button>
             </>
           ) : null}
+          {isText ? null : (
           <select
             className="lh-inspector-input"
             aria-label={t("surface.fill.blend", { n })}
@@ -565,15 +597,43 @@ export const SurfaceInspector: React.FC<SurfaceInspectorProps> = ({
               </option>
             ))}
           </select>
+          )}
           {orderTools("fills", "fill", index, fills.length)}
         </div>
-        {fill.paint.kind === "gradient" ? renderGradient(fill, fill.paint.gradient, n) : null}
+        {fill.paint.kind === "gradient"
+          ? renderGradient(
+              "gradient",
+              fill.id,
+              (next) => {
+                const paint = next.fills?.find((item) => item.id === fill.id)?.paint;
+                return paint?.kind === "gradient" ? paint.gradient : undefined;
+              },
+              fill.paint.gradient,
+              n,
+            )
+          : null}
       </li>
     );
   };
 
+  const setStrokePaint = (id: string, next: FillKind) =>
+    patchStroke(id, (item) => {
+      if (next === "solid") {
+        if (item.paint?.kind === "gradient") item.color = collapseGradientToSolid(item.paint.gradient).color;
+        delete item.paint;
+      } else if (next === "image") {
+        const first = assets.find((asset) => asset.mime_type.startsWith("image/"));
+        if (!first) return t("surface.error.noImageAsset");
+        item.paint = { kind: "image", asset_ref: first.sha256, status: "ok" };
+      } else {
+        item.paint = convertFillPaint(item.paint ?? { kind: "solid", color: item.color }, next) as StrokePaint;
+      }
+    });
+
   const renderStroke = (stroke: StrokeLayer, index: number) => {
     const n = index + 1;
+    const paint = stroke.paint;
+    const picture = paint?.kind === "image" ? assets.find((asset) => asset.sha256 === paint.asset_ref) : undefined;
     return (
       <li key={stroke.id} className="lh-surface-item" data-stroke-id={stroke.id}>
         <div className="lh-surface-row">
@@ -587,6 +647,7 @@ export const SurfaceInspector: React.FC<SurfaceInspectorProps> = ({
               })
             }
           />
+          {paint === undefined ? (
           <ColorField
             label={t("surface.stroke.color", { n })}
             alphaLabel={t("surface.stroke.colorAlpha", { n })}
@@ -598,6 +659,18 @@ export const SurfaceInspector: React.FC<SurfaceInspectorProps> = ({
               })
             }
           />
+          ) : paint.kind === "gradient" ? (
+            <span className="lh-surface-preview">
+              <span className="lh-surface-ramp" style={{ background: `linear-gradient(to right, ${rampOf(paint.gradient)})` }} />
+            </span>
+          ) : picture ? (
+            <span className="lh-surface-preview">
+              <img src={picture.url} alt="" />
+              <span title={picture.id}>{picture.id}</span>
+            </span>
+          ) : (
+            <span className="lh-inspector-hint lh-surface-preview">{t("surface.fill.imageInfo", { ref: paint.asset_ref, status: paint.status })}</span>
+          )}
           <Tool
             label={t("surface.stroke.remove", { n })}
             icon={Minus}
@@ -637,6 +710,97 @@ export const SurfaceInspector: React.FC<SurfaceInspectorProps> = ({
           </select>
           {orderTools("strokes", "stroke", index, strokes.length)}
         </div>
+        <div className="lh-surface-row">
+          <select
+            className="lh-inspector-input"
+            title={t("surface.stroke.paint", { n })}
+            aria-label={t("surface.stroke.paint", { n })}
+            value={paint === undefined ? "solid" : paint.kind === "image" ? "image" : paint.gradient.kind}
+            disabled={disabled}
+            onChange={(event) => setStrokePaint(stroke.id, event.currentTarget.value as FillKind)}
+          >
+            {(["solid", "linear", "radial", "angular", "image"] as const).map((option) => (
+              <option key={option} value={option}>
+                {fillKindLabel(option)}
+              </option>
+            ))}
+          </select>
+          {paint?.kind === "image" ? (
+            <>
+              <select
+                className="lh-inspector-input"
+                aria-label={t("surface.stroke.chooseAsset", { n })}
+                value={picture ? paint.asset_ref : ""}
+                disabled={disabled}
+                onChange={(event) => {
+                  const sha = event.currentTarget.value;
+                  patchStroke(stroke.id, (item) => {
+                    if (item.paint?.kind !== "image") return t("surface.error.missing");
+                    item.paint = { ...item.paint, asset_ref: sha, status: "ok" };
+                  });
+                }}
+              >
+                <option value="" disabled hidden>
+                  {t("surface.fill.chooseAssetPlaceholder")}
+                </option>
+                {assets.map((asset) => (
+                  <option key={asset.sha256} value={asset.sha256} disabled={!asset.mime_type.startsWith("image/")}>
+                    {asset.id}
+                  </option>
+                ))}
+              </select>
+              <select
+                className="lh-inspector-input"
+                aria-label={t("surface.stroke.scaleMode", { n })}
+                value={paint.scale_mode ?? "fill"}
+                disabled={disabled}
+                onChange={(event) => {
+                  const mode = event.currentTarget.value as ImageScaleMode;
+                  patchStroke(stroke.id, (item) => {
+                    if (item.paint?.kind !== "image") return t("surface.error.missing");
+                    if (mode === "fill") delete item.paint.scale_mode;
+                    else item.paint.scale_mode = mode;
+                    if (mode !== "tile") delete item.paint.tile_scale;
+                  });
+                }}
+              >
+                {IMAGE_SCALE_MODES.map((mode) => (
+                  <option key={mode} value={mode}>
+                    {t(`surface.fill.scaleMode.${mode}`)}
+                  </option>
+                ))}
+              </select>
+            </>
+          ) : null}
+        </div>
+        {paint?.kind === "gradient"
+          ? renderGradient(
+              "strokeGradient",
+              stroke.id,
+              (next) => {
+                const hit = next.strokes?.find((item) => item.id === stroke.id)?.paint;
+                return hit?.kind === "gradient" ? hit.gradient : undefined;
+              },
+              paint.gradient,
+              n,
+            )
+          : null}
+        {boxed ? (
+          <StrokeSides
+            label={t("surface.stroke.sides", { n })}
+            short={t("surface.stroke.sidesShort")}
+            sideLabel={(side) => t(`surface.stroke.side.${side}` as MessageKey, { n })}
+            state={(side) => stroke.sides?.includes(side) ?? true}
+            disabled={(side) => disabled || (stroke.sides?.length === 1 && stroke.sides[0] === side)}
+            onToggle={(side, on) =>
+              patchStroke(stroke.id, (item) => {
+                const next = toggledSide(item.sides, side, on);
+                if (next) item.sides = next;
+                else delete item.sides;
+              })
+            }
+          />
+        ) : null}
         <details className="lh-surface-more">
           <summary>{t("surface.more")}</summary>
         <div className="lh-surface-row">
@@ -678,6 +842,7 @@ export const SurfaceInspector: React.FC<SurfaceInspectorProps> = ({
               </option>
             ))}
           </select>
+          {isText ? null : (
           <Cell short={t("surface.stroke.dashShort")}>
           <DashField
             label={t("surface.stroke.dash", { n })}
@@ -687,11 +852,31 @@ export const SurfaceInspector: React.FC<SurfaceInspectorProps> = ({
             onCommit={(dash) =>
               patchStroke(stroke.id, (item) => {
                 item.dash = dash;
+                if (dash.length === 0) delete item.dash_fit;
               })
             }
           />
           </Cell>
+          )}
         </div>
+        {boxed && stroke.dash.length > 0 ? (
+          <label className="lh-surface-check">
+            <input
+              type="checkbox"
+              checked={stroke.dash_fit === "corners"}
+              disabled={disabled}
+              aria-label={t("surface.stroke.dashFit", { n })}
+              onChange={(event) => {
+                const fit = event.currentTarget.checked;
+                patchStroke(stroke.id, (item) => {
+                  if (fit) item.dash_fit = "corners";
+                  else delete item.dash_fit;
+                });
+              }}
+            />
+            {t("surface.stroke.dashFitShort")}
+          </label>
+        ) : null}
         </details>
       </li>
     );
@@ -800,6 +985,8 @@ export const SurfaceInspector: React.FC<SurfaceInspectorProps> = ({
       const next = newSolidFill(list);
       // The first item starts with the colour under it, so the picture changes only when the user changes something.
       if (list.length === 0 && base?.colour) next.paint = { kind: "solid", color: { ...base.colour } };
+      // Over a picture, a shade that lets it show.
+      if (list.length === 0 && isPicture) Object.assign(next, { opacity: 0.3, paint: { kind: "solid", color: { r: 0, g: 0, b: 0, a: 255 } } });
       s.fills = [...list, next];
     });
 
@@ -971,6 +1158,8 @@ export const SurfaceInspector: React.FC<SurfaceInspectorProps> = ({
       >
         {fills.length > 0 ? (
           <fieldset className="lh-surface-group" disabled={disabled} aria-label={t("surface.fills")}>
+            {isText ? <p className="lh-inspector-hint">{t("surface.onText")}</p> : null}
+            {isPicture && surface.on_content ? <p className="lh-inspector-hint">{t("surface.overPicture")}</p> : null}
             <ul className="lh-surface-list" aria-label={t("surface.fills")}>
               {fills
                 .map((fill, index) => ({ fill, index }))
@@ -1025,6 +1214,7 @@ export const SurfaceInspector: React.FC<SurfaceInspectorProps> = ({
         </fieldset>
       </InspectorSection>
 
+      {isText || (isPicture && shadows.length === 0) ? null : (
       <InspectorSection
         id="shadows"
         title={t("surface.shadows")}
@@ -1045,6 +1235,7 @@ export const SurfaceInspector: React.FC<SurfaceInspectorProps> = ({
           </button>
         </fieldset>
       </InspectorSection>
+      )}
       {surface.mask ? (
         <InspectorSection id="mask" title={t("surface.mask")} open={true}>
           <fieldset className="lh-surface-group" disabled={disabled} aria-label={t("surface.mask")}>

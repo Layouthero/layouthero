@@ -87,6 +87,14 @@ export const SUPPORTED_FORMAT_FEATURES = [
   "text.runs.1",
   "text.paragraph.2",
   "text.lists.1",
+  // Node.clip_content, StrokeLayer.sides/dash_fit/paint and NodeSurface.on_content (V5-F04).
+  // format_version stays 1; an older build refuses a document that uses them instead of dropping
+  // them or drawing without them.
+  "paint.strokes.2",
+  "paint.clip.1",
+  "paint.on-content.1",
+  // Page.canvas_color (V5-F04). Only the editor paints it; an older build refuses the document instead of dropping it.
+  "page.canvas.1",
 ] as const;
 
 export interface ArchiveMigrationOptions {

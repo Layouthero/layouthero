@@ -17,6 +17,11 @@ export interface KeyDispatcherOptions {
   applyNudge: (dx: number, dy: number) => void;
   notify: (message: string) => void;
   isSuspended?: () => boolean;
+  /**
+   * A110: a digit where layers are selected. Returns true when it was taken as their opacity; otherwise the key keeps
+   * the command it has.
+   */
+  typeDigit?: (digit: number, repeat: boolean) => boolean;
   /** Restrict to these command ids (viewport fallback without editor chrome). */
   only?: ReadonlySet<string>;
 }
@@ -74,6 +79,13 @@ export function createKeyDispatcher(options: KeyDispatcherOptions): KeyDispatche
     const combo = eventToCombo(event);
     if (!combo) return false;
     const found = commandForShortcut(options.getCommands(), combo);
+    // A digit is opacity only where the person has not given it another command.
+    const free = !found || (found !== "conflict" && found.id.startsWith("preview-"));
+    const plain = !(event.ctrlKey || event.metaKey || event.altKey || event.shiftKey);
+    if (free && plain && /^[0-9]$/.test(event.key) && options.typeDigit?.(Number(event.key), event.repeat)) {
+      event.preventDefault();
+      return true;
+    }
     if (!found) return false;
     if (options.only && found !== "conflict" && !options.only.has(found.id)) return false;
     const bare = !(event.ctrlKey || event.metaKey);

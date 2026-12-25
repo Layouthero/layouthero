@@ -28,6 +28,7 @@ const solid = fill({ kind: "solid", color: red });
 const image = (over: object = {}, more: Partial<FillLayer> = {}) => fill({ kind: "image", asset_ref: "a".repeat(64), status: "ready", ...over }, more);
 const gradient = (value: object) => fill({ kind: "gradient", gradient: { stops: [{ id: "a", offset: 0, color: red }, { id: "b", offset: 1, color: clear }], ...value } });
 const angular = gradient({ kind: "angular", cx: 0.5, cy: 0.5, rotation: 0 });
+const ramp = gradient({ kind: "linear", x0: 0, y0: 0, x1: 1, y1: 0 }).paint as never;
 const stroke = (over: Partial<StrokeLayer> = {}) =>
   ({ id: "s1", visible: true, thickness: 4, align: "center", cap: "butt", join: "miter", dash: [], color: red, ...over }) as StrokeLayer;
 const shadow = (over: object = {}) => ({ id: "d1", kind: "outer", visible: true, dx: 1, dy: 1, blur: 0, spread: 0, color: red, ...over });
@@ -101,6 +102,19 @@ const surfaces: Node[] = [
   // Parts of a text that ask for what cannot be written.
   layer("italics", { kind: "text", text: { characters: "Kawa", font_size: 16, font_id: "inter-regular-4.0", runs: [{ start: 0, end: 2, italic: true }, { start: 2, end: 4, font_family: "Nowhere" }] } as Node["text"] }),
   layer("linked-button", { kind: "text", semantic_role: "button", text: { characters: "Kawa", font_size: 16, font_id: "inter-regular-4.0", runs: [{ start: 0, end: 4, link: "https://example.org/" }] } as Node["text"] }),
+  // Strokes of chosen sides and painted strokes, and the letters of a text (V5-F04).
+  layer("three-boxes", surface({ strokes: [stroke({ sides: ["top"] }), stroke({ id: "s2", sides: ["left"] }), stroke({ id: "s3", sides: ["right"] })] })),
+  layer("plain-over", surface({ strokes: [stroke({ sides: ["top"] }), stroke({ id: "s2" })] })),
+  layer("painted-dashes", surface({ strokes: [stroke({ dash: [8, 4], paint: ramp })] })),
+  layer("cut-frame", { kind: "frame", children: [parseId("cut-child")], ...surface({ strokes: [stroke({ align: "outer", paint: ramp })] }) }),
+  layer("cut-child"),
+  layer("two-outlines", { ...text("Kawa"), ...surface({ on_content: true, strokes: [stroke(), stroke({ id: "s2" })] }) }),
+  layer("painted-outline", { ...text("Kawa"), ...surface({ on_content: true, strokes: [stroke({ paint: ramp })] }) }),
+  layer("inner-outline", { ...text("Kawa"), ...surface({ on_content: true, strokes: [stroke({ align: "inner" })] }) }),
+  layer("outer-outline", { ...text("Kawa"), ...surface({ on_content: true, fills: [solid], strokes: [stroke({ align: "outer" })] }) }),
+  layer("net-stroke-image", surface({ network, strokes: [stroke({ paint: image({ scale_mode: "crop" }).paint as never })] })),
+  layer("net-stroke-broken", surface({ network, strokes: [stroke({ paint: image({ status: "broken" }).paint as never })] })),
+  layer("net-stroke-angular", surface({ network, strokes: [stroke({ paint: angular.paint as never })] })),
   layer("odd-kind", { kind: "hologram" as Node["kind"] }),
   layer("odd-layout", { kind: "frame", layout: { kind: "spiral" } as unknown as Node["layout"] }),
 ];

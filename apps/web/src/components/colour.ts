@@ -1,4 +1,5 @@
 /** Colours for the colour field: hexadecimal codes, and hue, saturation and brightness for the picker. */
+import { parseColor } from "../canvas/colorSpaces.ts";
 import { effectiveArtworkTheme, resolveToken, type Document, type Rgba } from "@layouthero/core";
 
 export interface Hsv {
@@ -30,6 +31,22 @@ export const sameColour = (a: Rgba | null, b: Rgba | null): boolean => a === b |
 
 export function hexOf({ r, g, b }: Pick<Rgba, "r" | "g" | "b">): string {
   return `#${[r, g, b].map((part) => part.toString(16).padStart(2, "0")).join("")}`.toUpperCase();
+}
+
+/**
+ * What parseColour reads, and hsl(), oklch() and oklab().
+ * `taken`: the value lies outside sRGB and the nearest color was taken.
+ */
+export function readColour(text: string, alpha: number): { colour: Rgba; taken: boolean } | null {
+  // hsl(), oklch() and oklab(); an opacity may follow a slash.
+  const named = /^\s*(hsl|oklch|oklab)a?\(([^)/]*)(?:\/([^)]*))?\)\s*$/i.exec(text);
+  if (named) {
+    const read = parseColor(`${named[1]!.toLowerCase()}(${named[2]!})`, "hex");
+    const opacity = named[3] === undefined ? alpha / 255 : named[3].trim().endsWith("%") ? parseFloat(named[3]) / 100 : Number(named[3]);
+    return read && opacity >= 0 && opacity <= 1 ? { colour: { ...read.rgb, a: Math.round(opacity * 255) }, taken: read.taken } : null;
+  }
+  const colour = parseColour(text, alpha);
+  return colour && { colour, taken: false };
 }
 
 /**

@@ -1,4 +1,4 @@
-import type { Document, Node, Page } from "@layouthero/core";
+import { imagePaints, type Document, type Node, type Page } from "@layouthero/core";
 import type { SceneBox } from "./types.ts";
 
 /** One visible image fill on a node, with the node's projected box (D06). */
@@ -29,10 +29,8 @@ export function documentImageFillAssets(document: Document): Set<string> {
   const refs = new Set<string>();
   const scan = (nodes: readonly Node[]): void => {
     for (const node of nodes) {
-      for (const fill of node.surface?.fills ?? []) {
-        if (fill.paint.kind === "image" && fill.paint.status !== "broken" && fill.paint.asset_ref) {
-          refs.add(fill.paint.asset_ref);
-        }
+      for (const paint of imagePaints(node.surface)) {
+        if (paint.status !== "broken" && paint.asset_ref) refs.add(paint.asset_ref);
       }
     }
   };
@@ -50,19 +48,22 @@ export function collectImageFills(page: Page, sceneNodes: readonly SceneBox[] | 
   const sceneById = new Map((sceneNodes ?? []).map((node) => [node.id, node]));
   const out: ImageFillRef[] = [];
   for (const node of page.nodes) {
-    const fills = node.surface?.fills;
-    if (!fills || !nodeIsVisible(node, byId)) continue;
+    // Pictures of fill layers, and of strokes painted with one.
+    const paints = [
+      ...(node.surface?.fills ?? []).filter((fill) => fill.visible && fill.opacity > 0).map((fill) => fill.paint),
+      ...(node.surface?.strokes ?? []).filter((stroke) => stroke.visible && stroke.thickness > 0).flatMap((stroke) => stroke.paint ?? []),
+    ];
+    if (paints.length === 0 || !nodeIsVisible(node, byId)) continue;
     const seen = new Set<string>();
-    for (const fill of fills) {
-      if (!fill.visible || fill.opacity <= 0) continue;
-      if (fill.paint.kind !== "image" || fill.paint.status === "broken" || !fill.paint.asset_ref) continue;
-      if (seen.has(fill.paint.asset_ref)) continue;
-      seen.add(fill.paint.asset_ref);
+    for (const paint of paints) {
+      if (paint.kind !== "image" || paint.status === "broken" || !paint.asset_ref) continue;
+      if (seen.has(paint.asset_ref)) continue;
+      seen.add(paint.asset_ref);
       const box = sceneById.get(node.id.value) ?? node.geometry;
       out.push({
         nodeId: node.id.value,
         name: node.name,
-        sha256: fill.paint.asset_ref,
+        sha256: paint.asset_ref,
         x: box.x,
         y: box.y,
         width: box.width,

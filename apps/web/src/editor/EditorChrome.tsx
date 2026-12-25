@@ -125,6 +125,8 @@ export const EditorChrome: React.FC<EditorChromeProps> = ({
   React.useImperativeHandle(openHistoryRef, () => () => setHistoryOpen(true), []);
   React.useImperativeHandle(openPaletteRef, () => () => setPaletteOpen(true), []);
   suspendedRef.current = paletteOpen || historyOpen;
+  const opacityRef = React.useRef(false);
+  opacityRef.current = canEdit && canvasReady && selectionCount > 0;
 
   const commands = buildEditorCommands(
     {
@@ -171,6 +173,7 @@ export const EditorChrome: React.FC<EditorChromeProps> = ({
       pasteInPlace: clipboard?.pasteInPlace,
       copyStyle: clipboard?.copyStyle,
       pasteStyle: clipboard?.pasteStyle,
+      swapPaint: () => canvasActions.current?.swapPaint(),
       arrange: (action) => void canvasActions.current?.arrange(action),
       group: () => canvasActions.current?.groupSelection(),
       ungroup: () => canvasActions.current?.ungroupSelection(),
@@ -199,6 +202,11 @@ export const EditorChrome: React.FC<EditorChromeProps> = ({
     dispatcherRef.current = createKeyDispatcher({
       getCommands: () => commandsRef.current,
       applyNudge: (dx, dy) => canvasActions.current?.nudge(dx, dy),
+      typeDigit: (digit, repeat) => {
+        if (!opacityRef.current) return false;
+        // A held key types its digit once.
+        return repeat || (canvasActions.current?.typeOpacity(digit, () => editorRef.current?.undo()) ?? false);
+      },
       notify: (message) => editorRef.current?.notify(message),
       isSuspended: () => suspendedRef.current,
     });

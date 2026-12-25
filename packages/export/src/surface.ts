@@ -17,14 +17,28 @@ import {
 } from "@layouthero/core";
 import { expandInstances } from "./expandInstances";
 import { imageLayerAsset, isNetworkNode, surfaceWithoutNetwork } from "./networkSvg";
+import { needsOwnBox, ownStrokeBoxes, type ExtraRule } from "./strokeBox";
 import type { ExportDiagnostic, ExportFormat, RasterFillRef } from "./types";
 
 export interface SurfaceCss {
+  /** Rules beside the one of the layer: a stroke on its own box, the selection of painted text. */
+  rules?: ExtraRule[];
   /** camelCase property -> value, same shape as the other style maps of the exporter. */
   style: Record<string, string>;
   diagnostics: ExportDiagnostic[];
   /** Asset refs painted by image fills (they travel through provenance, not the HTML). */
   assetRefs: string[];
+  /**
+   * The declarations of a box around the letters of a text, larger than the layer by what they reach out of it:
+   * the fills painted on letters stand there, because CSS cuts a background to its own box.
+   */
+  paintBox?: Record<string, string>;
+}
+
+/** Px the letters of a text reach out of its box, on each side and above and below. */
+export interface Reach {
+  x: number;
+  y: number;
 }
 
 const num = (value: number): string => String(Number(value.toFixed(4)));
@@ -230,7 +244,13 @@ function gradientLayer(
   opacity: number,
   diagnostics: ExportDiagnostic[],
   rasters: Record<string, RasterFillRef> | undefined,
+  grown?: Reach,
 ): Painted {
+  // Over a box grown by `grown` the gradient stays where the layer's own box has it.
+  const inX = grown ? node.geometry.width / (node.geometry.width + 2 * grown.x) : 1;
+  const inY = grown ? node.geometry.height / (node.geometry.height + 2 * grown.y) : 1;
+  const atX = (x: number) => 0.5 + (x - 0.5) * inX;
+  const atY = (y: number) => 0.5 + (y - 0.5) * inY;
   const raster = gradient.kind === "angular" ? rasters?.[angularRasterKey(node.id.value, fillId)] : undefined;
   const authored = sortedStops(gradient);
   const opaque = authored.every((stop) => Math.round(stop.color.a * opacity) >= 255);
@@ -251,7 +271,7 @@ function gradientLayer(
   if (gradient.kind === "radial") {
     if (gradient.r === 0 || stops.length === 1) return solidLayer(sampleGradient(gradient, 0, 0), opacity);
     // Ellipse radii in % are relative to the box width/height, which is exactly the u,v space.
-    const image = `radial-gradient(ellipse ${pct(gradient.r)} ${pct(gradient.r)} at ${pct(gradient.cx)} ${pct(gradient.cy)}, ${stopList(stops, opacity, (o) => pct(o))})`;
+    const image = `radial-gradient(ellipse ${pct(gradient.r * inX)} ${pct(gradient.r * inY)} at ${pct(atX(gradient.cx))} ${pct(atY(gradient.cy))}, ${stopList(stops, opacity, (o) => pct(o))})`;
     return { image, size: "100% 100%", position: "center", opaque };
   }
 
@@ -273,7 +293,7 @@ function gradientLayer(
     if (!capability.exact) {
       loss("SURFACE_GRADIENT_ANGULAR", capability.conicMessage, "Give the object a square fixed size.");
     }
-    const image = `conic-gradient(from ${num(gradient.rotation + 90)}deg at ${pct(gradient.cx)} ${pct(gradient.cy)}, ${stopList(stops, opacity, (o) => `${num(o * 360)}deg`)})`;
+    const image = `conic-gradient(from ${num(gradient.rotation + 90)}deg at ${pct(atX(gradient.cx))} ${pct(atY(gradient.cy))}, ${stopList(stops, opacity, (o) => `${num(o * 360)}deg`)})`;
     return { image, size: "100% 100%", position: "center", opaque };
   }
 
@@ -284,11 +304,11 @@ function gradientLayer(
 
   // Axis-aligned gradients are exact at any size: the gradient line is the full box side.
   if (dy === 0) {
-    const image = `linear-gradient(to right, ${stopList(stops, opacity, (o) => pct(gradient.x0 + o * dx))})`;
+    const image = `linear-gradient(to right, ${stopList(stops, opacity, (o) => pct(atX(gradient.x0 + o * dx)))})`;
     return { image, size: "100% 100%", position: "center", opaque };
   }
   if (dx === 0) {
-    const image = `linear-gradient(to bottom, ${stopList(stops, opacity, (o) => pct(gradient.y0 + o * dy))})`;
+    const image = `linear-gradient(to bottom, ${stopList(stops, opacity, (o) => pct(atY(gradient.y0 + o * dy)))})`;
     return { image, size: "100% 100%", position: "center", opaque };
   }
 
@@ -312,7 +332,14 @@ function gradientLayer(
   const lineLength = Math.abs(w * ux) + Math.abs(h * uy);
   const start = lineLength / 2 - ((w / 2 - gradient.x0 * w) * ux + (h / 2 - gradient.y0 * h) * uy);
   const span = len2 / glen;
-  const image = `linear-gradient(${num((angle * 180) / Math.PI)}deg, ${stopList(stops, opacity, (o) => pct((start + o * span) / lineLength))})`;
+  // The line of the same angle over the grown box is longer and has the same middle.
+  let inLine = 1;
+  if (grown) {
+    const [width, height] = [node.geometry.width, node.geometry.height];
+    const along = (w2: number, h2: number) => Math.abs(w2 * ux) + Math.abs(h2 * uy);
+    inLine = along(width, height) / along(width + 2 * grown.x, height + 2 * grown.y);
+  }
+  const image = `linear-gradient(${num((angle * 180) / Math.PI)}deg, ${stopList(stops, opacity, (o) => pct(0.5 + ((start + o * span) / lineLength - 0.5) * inLine))})`;
   return { image, size: "100% 100%", position: "center", opaque };
 }
 
@@ -352,6 +379,7 @@ function fillLayers(
   diagnostics: ExportDiagnostic[],
   assetRefs: string[],
   rasters: Record<string, RasterFillRef> | undefined,
+  grown?: Reach,
 ) {
   const images: string[] = [];
   const sizes: string[] = [];
@@ -377,7 +405,7 @@ function fillLayers(
     if (fill.paint.kind === "solid") {
       painted = solidLayer(fill.paint.color, fill.opacity);
     } else if (fill.paint.kind === "gradient") {
-      painted = gradientLayer(node, fill.id, fill.paint.gradient, fill.opacity, diagnostics, rasters);
+      painted = gradientLayer(node, fill.id, fill.paint.gradient, fill.opacity, diagnostics, rasters, grown);
     } else {
       if (fill.paint.status === "broken") {
         diagnostics.push({
@@ -425,11 +453,13 @@ function fillLayers(
 
   const asset = imageLayerAsset(node);
   if (asset) {
-    images.push(`url("${imageFillUrl(asset)}")`);
-    sizes.push("100% 100%");
-    positions.push("center");
-    repeats.push("no-repeat");
-    blends.push("normal");
+    // The picture lies over the fills, or under them when they are drawn on it (`paint.on-content.1`).
+    const add = <T>(list: T[], value: T) => (node.surface?.on_content === true ? list.unshift(value) : list.push(value));
+    add(images, `url("${imageFillUrl(asset)}")`);
+    add(sizes, "100% 100%");
+    add(positions, "center");
+    add(repeats, "no-repeat");
+    add(blends, "normal");
   }
 
   // Engine order is bottom-first; CSS lists the top layer first.
@@ -445,6 +475,10 @@ function fillLayers(
     style.backgroundPosition = positions.join(", ");
     style.backgroundRepeat = repeats.join(", ");
     if (usesBlend) style.backgroundBlendMode = blends.join(", ");
+    // A picture fills the layer, not the box grown around it.
+    if (grown && images.some((image) => image.startsWith("url("))) {
+      style.backgroundOrigin = images.map((image) => (image.startsWith("url(") ? "content-box" : "padding-box")).join(", ");
+    }
   }
   return style;
 }
@@ -552,7 +586,7 @@ const NOT_EXPORTED: Array<[keyof NonNullable<Node["surface"]>, string, string]> 
   ["image_adjust", "SURFACE_IMAGE_ADJUST_NOT_EXPORTED", "Image adjustments (exposure, saturation, contrast)"],
 ];
 
-export function surfaceToCss(node: Node, rasters?: Record<string, RasterFillRef>): SurfaceCss {
+export function surfaceToCss(node: Node, rasters?: Record<string, RasterFillRef>, reach?: Reach): SurfaceCss {
   const diagnostics: ExportDiagnostic[] = [];
   const assetRefs: string[] = [];
   const style: Record<string, string> = {};
@@ -561,7 +595,7 @@ export function surfaceToCss(node: Node, rasters?: Record<string, RasterFillRef>
     if (asset) Object.assign(style, fillLayers(node, [], diagnostics, assetRefs, rasters));
     return { style, diagnostics, assetRefs };
   }
-  if (node.kind === "text") return textSurface(node, node.surface);
+  if (node.kind === "text") return textSurface(node, node.surface, reach);
   // A network or path paints its shape, not its box: `networkSvg` draws fills, strokes and shadows.
   const surface = isNetworkNode(node) ? surfaceWithoutNetwork(node.surface) : node.surface;
   const size = fixedSize(node);
@@ -585,16 +619,18 @@ export function surfaceToCss(node: Node, rasters?: Record<string, RasterFillRef>
     }
   }
 
-  const stroke = strokeLayers(node, surface, diagnostics);
+  const own = ownBoxes(node, surface, size, diagnostics, assetRefs, rasters);
+  const stroke = strokeLayers(node, own.rest, diagnostics);
   if (stroke.outline) {
     style.outline = stroke.outline.value;
     style.outlineOffset = stroke.outline.offset;
   }
 
   const shadows = (surface.shadows ?? []).filter((shadow) => shadow.visible);
-  if (shadows.length > 0 || stroke.shadows.length > 0) {
+  if (shadows.length > 0 || stroke.shadows.length > 0 || own.shadows.length > 0) {
     // Later shadows paint on top in the editor; CSS lists the top shadow first. Strokes sit above shadows.
     style.boxShadow = [
+      ...own.shadows,
       ...stroke.shadows,
       ...[...shadows]
         .reverse()
@@ -646,8 +682,47 @@ export function surfaceToCss(node: Node, rasters?: Record<string, RasterFillRef>
     }
   }
 
+  if (own.rules.length > 0) style.isolation = "isolate";
   notExported(node, surface, diagnostics);
-  return { style, diagnostics, assetRefs };
+  return { style, diagnostics, assetRefs, rules: own.rules };
+}
+
+/** The strokes that need a box of their own, and the surface without them. */
+function ownBoxes(
+  node: Node,
+  surface: NonNullable<Node["surface"]>,
+  size: { w: number; h: number } | null,
+  diagnostics: ExportDiagnostic[],
+  assetRefs: string[],
+  rasters: Record<string, RasterFillRef> | undefined,
+) {
+  const all = surface.strokes ?? [];
+  const drawn = (stroke: StrokeLayer) => stroke.visible && stroke.thickness > 0;
+  const boxed = all.filter((stroke) => drawn(stroke) && needsOwnBox(stroke) && (stroke.color.a > 0 || stroke.paint !== undefined));
+  if (boxed.length === 0 || isNetworkNode(node) || surface.path_open || (surface.curves?.length ?? 0) > 0) {
+    return { rest: surface, rules: [], shadows: [] };
+  }
+  const rest = { ...surface, strokes: all.filter((stroke) => !needsOwnBox(stroke)) };
+  const lowest = all.findIndex((stroke) => boxed.includes(stroke));
+  if (all.some((stroke, index) => index > lowest && drawn(stroke) && !needsOwnBox(stroke))) {
+    diagnostics.push({ ruleId: "SURFACE_STROKE_ORDER", severity: "info", nodeId: node.id, message: `On ${node.id.value} a plain stroke lies over a stroke of chosen sides or with its own paint; in CSS it lies under it.` });
+  }
+  return {
+    rest,
+    ...ownStrokeBoxes({
+      node,
+      size,
+      strokes: boxed,
+      color: (stroke) => rgba(stroke.color),
+      dashKind,
+      background: (fill, box) => {
+        const style: Record<string, string> = {};
+        Object.assign(style, fillLayers({ ...box, asset_ref: null }, [fill], diagnostics, assetRefs, rasters));
+        return style;
+      },
+      diagnostics,
+    }),
+  };
 }
 
 function notExported(node: Node, surface: NonNullable<Node["surface"]>, diagnostics: ExportDiagnostic[]): void {
@@ -668,11 +743,12 @@ function notExported(node: Node, surface: NonNullable<Node["surface"]>, diagnost
 }
 
 /** The editor draws only the glyphs of a text layer, in its paint colour; no other surface style shows. */
-function textSurface(node: Node, surface: NonNullable<Node["surface"]>): SurfaceCss {
+function textSurface(node: Node, surface: NonNullable<Node["surface"]>, reach?: Reach): SurfaceCss {
   const diagnostics: ExportDiagnostic[] = [];
   const report = (ruleId: string, message: string, suggestion: string) =>
     diagnostics.push({ ruleId, severity: "warning", nodeId: node.id, message, suggestion });
   const id = node.id.value;
+  if (surface.on_content === true) return letterSurface(node, surface, reach);
   if (surface.strokes?.some((stroke) => stroke.visible && stroke.thickness > 0)) {
     report(
       "SURFACE_STROKE_TEXT",
@@ -693,4 +769,78 @@ function textSurface(node: Node, surface: NonNullable<Node["surface"]>): Surface
   }
   notExported(node, surface, diagnostics);
   return { style: {}, diagnostics, assetRefs: [] };
+}
+
+/** The first color of a paint, for a place CSS can only give one color. */
+function firstColor(stroke: StrokeLayer): Rgba {
+  return stroke.paint?.kind === "gradient" ? (sortedStops(stroke.paint.gradient)[0]?.color ?? stroke.color) : stroke.color;
+}
+
+/**
+ * Fills and strokes drawn on the letters (`paint.on-content.1`). The fills are a background cut to the
+ * letters, over the color of the text; the text stays text for a screen reader, a selection and a copy.
+ */
+function letterSurface(node: Node, surface: NonNullable<Node["surface"]>, reach?: Reach): SurfaceCss {
+  const diagnostics: ExportDiagnostic[] = [];
+  const assetRefs: string[] = [];
+  const style: Record<string, string> = {};
+  const rules: ExtraRule[] = [];
+  let paintBox: Record<string, string> | undefined;
+  const id = node.id.value;
+  const warn = (ruleId: string, message: string, suggestion?: string) =>
+    diagnostics.push({ ruleId, severity: "warning", nodeId: node.id, message, ...(suggestion ? { suggestion } : {}) });
+
+  const fills = (surface.fills ?? []).filter((fill) => fill.visible && fill.opacity > 0);
+  if (fills.length > 0) {
+    const base: FillLayer[] =
+      node.paint.kind === "solid" && node.paint.a > 0
+        ? [{ id: "text-color", visible: true, opacity: 1, blend: "normal", paint: { kind: "solid", color: { r: node.paint.r, g: node.paint.g, b: node.paint.b, a: node.paint.a } } }]
+        : [];
+    const painted = {
+      ...fillLayers(node, [...base, ...fills], diagnostics, assetRefs, undefined, reach),
+      WebkitBackgroundClip: "text",
+      backgroundClip: "text",
+    };
+    style.WebkitTextFillColor = "transparent";
+    if (reach) {
+      paintBox = {
+        boxSizing: "border-box",
+        margin: `${num(-reach.y)}px ${num(-reach.x)}px`,
+        padding: `${num(reach.y)}px ${num(reach.x)}px`,
+        height: reach.y > 0 ? `calc(100% + ${num(2 * reach.y)}px)` : "100%",
+        ...painted,
+      };
+    } else {
+      Object.assign(style, painted);
+    }
+    rules.push(
+      { suffixes: ["::selection", " ::selection"], style: { WebkitTextFillColor: "HighlightText", color: "HighlightText", backgroundColor: "Highlight" } },
+      // With colors forced, the letters take the color of the system.
+      // The background stands on the layer, or on the box around its letters.
+      { suffixes: [reach ? ' > [class$="__p"]' : ""], media: "(forced-colors: active)", style: { WebkitTextFillColor: "CanvasText !important", backgroundImage: "none !important" } },
+    );
+  }
+
+  const strokes = (surface.strokes ?? []).filter((stroke) => stroke.visible && stroke.thickness > 0 && (stroke.color.a > 0 || stroke.paint !== undefined));
+  const stroke = strokes.at(-1);
+  if (strokes.length > 1) warn("SURFACE_STROKE_TEXT_ONE", `Text ${id} has ${strokes.length} outlines; CSS draws one, so only the top one is part of this export.`);
+  if (stroke) {
+    const color = rgba(firstColor(stroke));
+    if (stroke.paint) warn("SURFACE_STROKE_TEXT_PAINT", `The outline of text ${id} is painted with a ${stroke.paint.kind}; CSS outlines letters in one color, so it is exported in ${color}.`);
+    const line = (width: number) => (style.WebkitTextStroke = `${num(width)}px ${color}`);
+    if (stroke.align === "center") {
+      line(stroke.thickness);
+    } else if (stroke.align === "inner") {
+      warn("SURFACE_STROKE_TEXT_INSIDE", `The outline of text ${id} lies inside the letters; CSS cannot draw that, so it is not part of this export.`, "Set the outline to the center or the outside.");
+    } else if (fills.length === 0) {
+      // Twice the width under the fill shows one width outside the letters.
+      line(stroke.thickness * 2);
+      style.paintOrder = "stroke fill";
+    } else {
+      warn("SURFACE_STROKE_TEXT_OUTSIDE", `The outline of text ${id} lies outside letters that have their own fill; CSS cannot keep it outside, so it is exported on the edge of the letters.`);
+      line(stroke.thickness);
+    }
+  }
+  notExported(node, surface, diagnostics);
+  return { style, diagnostics, assetRefs, rules, ...(paintBox ? { paintBox } : {}) };
 }

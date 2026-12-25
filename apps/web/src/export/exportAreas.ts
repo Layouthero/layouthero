@@ -10,6 +10,7 @@ import {
   type Node,
   type ExportAreaScale,
   type ShadowEffect,
+  clipsContent,
 } from "@layouthero/core";
 import type { RendererScene, RustRenderer } from "@layouthero/renderer";
 import { buildPixelPreviewDocument } from "../canvas/pixelPreview.ts";
@@ -199,7 +200,7 @@ function drawnInk(box: SceneBox, node: Node, shadows: readonly ShadowEffect[], b
   const ink = shadowInk(box, shadows);
   let [left, top, right, bottom] = [ink.x, ink.y, ink.x + ink.width, ink.y + ink.height];
   for (let parent = node.parent_id; parent; parent = byId.get(parent.value)?.parent_id ?? null) {
-    const parentBox = byId.get(parent.value)?.kind === "frame" ? boxes.get(parent.value) : undefined;
+    const parentBox = clipsContent(byId.get(parent.value)) ? boxes.get(parent.value) : undefined;
     if (!parentBox) continue;
     const frame = turnedBounds(parentBox);
     left = Math.max(left, frame.x);

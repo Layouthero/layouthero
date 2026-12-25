@@ -26,6 +26,7 @@ import {
 import { Button } from "../components/Button";
 import { ColourSourceContext } from "../components/ColourField.tsx";
 import { LiveEditContext, type LiveEdit } from "../components/liveEdit.ts";
+import { GradientEditContext, type GradientTarget } from "../canvas/gradientTarget.ts";
 import { createLivePicture, LivePictureContext } from "../canvas/livePicture.ts";
 import { Drawer } from "../components/Drawer";
 import { Menu, type MenuItem } from "../components/Menu.tsx";
@@ -305,6 +306,8 @@ export const Design: React.FC<DesignProps> = ({
     }),
     [],
   );
+  const [gradientTarget, setGradientTarget] = React.useState<GradientTarget | null>(null);
+  const gradientEditing = React.useMemo(() => ({ target: gradientTarget, setTarget: setGradientTarget }), [gradientTarget]);
   const [rendererDiagnostics, setRendererDiagnostics] = React.useState<readonly RendererDiagnostic[]>([]);
   const assetEpoch = React.useRef(0);
   const notifyAsset = React.useRef(editor?.notify);
@@ -1329,6 +1332,7 @@ export const Design: React.FC<DesignProps> = ({
   return (
     <LivePictureContext.Provider value={livePicture}>
     <LiveEditContext.Provider value={liveEdit}>
+    <GradientEditContext.Provider value={gradientEditing}>
       <ColourSourceContext.Provider value={document ?? null}>
       <ComponentSourceContext.Provider value={sourceActions}>
       <ProjectFontsContext.Provider value={openFonts}>
@@ -1965,6 +1969,7 @@ export const Design: React.FC<DesignProps> = ({
       </ProjectFontsContext.Provider>
       </ComponentSourceContext.Provider>
       </ColourSourceContext.Provider>
+    </GradientEditContext.Provider>
     </LiveEditContext.Provider>
     </LivePictureContext.Provider>
   );

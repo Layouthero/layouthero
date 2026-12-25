@@ -7,6 +7,7 @@ import {
   KEYMAP_ENTRIES,
   checkRebind,
   formatShortcut,
+  needsNoSelection,
   stripBindingHint,
 } from "./commands.ts";
 import {
@@ -36,13 +37,17 @@ export const KeymapSettings: React.FC = () => {
   const [openGroups, setOpenGroups] = React.useState<ReadonlySet<KeymapGroup>>(new Set());
   const headingId = React.useId();
 
-  const rows = KEYMAP_ENTRIES.map((entry) => ({
-    ...entry,
-    /** Binding in the active profile's own table; overrides are measured against it. */
-    defaultShortcut: profileBinding(keymap.profile, entry.id, entry.defaultShortcut),
-    name: stripBindingHint(t(entry.label)),
-    binding: resolveBinding(entry.id, entry.defaultShortcut, keymap),
-  }));
+  const rows = KEYMAP_ENTRIES.map((entry) => {
+    const binding = resolveBinding(entry.id, entry.defaultShortcut, keymap);
+    const label = stripBindingHint(t(entry.label));
+    return {
+      ...entry,
+      /** Binding in the active profile's own table; overrides are measured against it. */
+      defaultShortcut: profileBinding(keymap.profile, entry.id, entry.defaultShortcut),
+      name: needsNoSelection(entry.id, binding) ? t("help.keys.nothingSelected", { name: label }) : label,
+      binding,
+    };
+  });
   const profileLabel = (id: "default" | "figma" | "sketch" | "custom") =>
     t(id === "figma" ? "prefs.keys.profileFigma" : id === "sketch" ? "prefs.keys.profileSketch" : "prefs.keys.profileDefault");
   const rowsRef = React.useRef(rows);

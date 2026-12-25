@@ -55,6 +55,7 @@ export function textParts(
   const own = drawnFace(text, typography, fonts);
   const size = textFont(node, typography, fonts)!.size;
   const fixedHeight = typography?.line_height !== undefined || text.line_height !== undefined;
+  const painted = node.surface?.on_content === true && (node.surface.fills ?? []).some((fill) => fill.visible && fill.opacity > 0);
   const missing = new Set<string>();
   const report = (ruleId: string, message: string): void => {
     if (missing.has(message)) return;
@@ -107,7 +108,11 @@ export function textParts(
     if (script) style.verticalAlign = `${script.rise}px`;
     // Capitalized words come here as single capital letters (`drawnRuns`).
     if (run.case === "upper" || run.case === "lower") style.textTransform = `${run.case}case`;
-    if (run.color) style.color = rgb(run.color);
+    if (run.color) {
+      style.color = rgb(run.color);
+      // Painted letters are filled see-through; a part with a color of its own is filled with it.
+      if (painted) style.WebkitTextFillColor = rgb(run.color);
+    }
     const under = decorate(run, fontSize, style);
     const link = run.link !== undefined && linkError(run.link) === null ? run.link : undefined;
     parts.push({ text: kept, ...(Object.keys(style).length > 0 ? { style } : {}), ...(under ? { under } : {}), ...(link ? { link } : {}) });

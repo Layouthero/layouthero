@@ -36,8 +36,11 @@ const within = <T>(work: Promise<T>, ms: number): Promise<T | null> => Promise.r
  * Chromium on Linux rounds the width of every letter to whole pixels: a line of 538.67 px takes 541. On macOS it
  * does not. These tests compare places and pictures with the engine, so they measure with the true widths everywhere.
  * What people on Linux see is a known limit in the change list.
+ *
+ * It also smooths letters with colored edges, one color for each third of a pixel. The engine and macOS smooth them in
+ * gray, so the pictures are compared in gray.
  */
-const launchOptions = (engine: Engine) => ({ headless: true, ...(engine === "chromium" ? { args: ["--font-render-hinting=none"] } : {}) });
+const launchOptions = (engine: Engine) => ({ headless: true, ...(engine === "chromium" ? { args: ["--font-render-hinting=none", "--disable-lcd-text"] } : {}) });
 const NO_PAGE = "WebKit opened no page. This is the machine, not the app: try again later or restart it.";
 
 /**
@@ -342,6 +345,16 @@ export async function storedWhen(page: Page, projectId: string, ok: (nodes: Stor
 /** {@link storedWhen} for a document read by {@link storedJson}. */
 export async function storedJsonWhen(page: Page, projectId: string, ok: (nodes: StoredNode[], document: StoredDocument) => boolean, what: string): Promise<StoredDocument> {
   return until(async () => (await storedJson(page, projectId)).document, (document) => ok(nodesOf(document), document), what);
+}
+
+/**
+ * The notes of the canvas that say a setting of the file does not change the drawing: none are expected of a
+ * setting this version draws.
+ */
+export async function unknownSettings(page: Page): Promise<string> {
+  await page.locator('[data-scene-revision]:not([data-scene-revision="none"])').first().waitFor();
+  const notes = (await page.getByTestId("canvas-notes").allTextContents()).join(" ");
+  return /UNSUPPORTED_FIELD|do not change the drawing/.test(notes) ? notes : "";
 }
 
 /** The error with the text that was on the screen, so that a failure in CI can be read. */

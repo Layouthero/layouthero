@@ -127,6 +127,9 @@ fn place(item: &mut DisplayItem, view: &View, clips: &mut Placed) {
         | DisplayItem::GlyphInk {
             transform, clip, ..
         }
+        | DisplayItem::GlyphPaint {
+            transform, clip, ..
+        }
         | DisplayItem::Text {
             transform, clip, ..
         }

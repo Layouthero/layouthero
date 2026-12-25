@@ -404,6 +404,7 @@ fn item_id(item: &DisplayItem) -> &str {
         DisplayItem::Rect { id, .. }
         | DisplayItem::Ellipse { id, .. }
         | DisplayItem::GlyphInk { id, .. }
+        | DisplayItem::GlyphPaint { id, .. }
         | DisplayItem::Text { id, .. }
         | DisplayItem::Path { id, .. }
         | DisplayItem::Clip { id, .. }
@@ -426,7 +427,8 @@ fn moved_item(item: DisplayItem, along: &Along) -> DisplayItem {
         | DisplayItem::Surface { rect, clip, .. }
         | DisplayItem::Text { rect, clip, .. }
         | DisplayItem::Path { rect, clip, .. }
-        | DisplayItem::GlyphInk { rect, clip, .. } => {
+        | DisplayItem::GlyphInk { rect, clip, .. }
+        | DisplayItem::GlyphPaint { rect, clip, .. } => {
             rect.x += by.x;
             rect.y += by.y;
             rect.width += by.width;
@@ -438,12 +440,26 @@ fn moved_item(item: DisplayItem, along: &Along) -> DisplayItem {
         | DisplayItem::Clipped { .. }
         | DisplayItem::Faded { .. } => {}
     }
-    if let DisplayItem::GlyphInk { contours, .. } = &mut item {
+    let shift = |contours: &mut Arc<Vec<Vec<(f32, f32)>>>| {
         let shifted = contours
             .iter()
             .map(|ring| ring.iter().map(|(x, y)| (x + by.x, y + by.y)).collect())
             .collect();
         *contours = Arc::new(shifted);
+    };
+    match &mut item {
+        DisplayItem::GlyphInk { contours, .. } => shift(contours),
+        DisplayItem::GlyphPaint {
+            cut, fill, outline, ..
+        } => {
+            cut.x += by.x;
+            cut.y += by.y;
+            cut.width += by.width;
+            cut.height += by.height;
+            shift(fill);
+            shift(outline);
+        }
+        _ => {}
     }
     match &along.clip.shapes {
         Some(shapes) => DisplayItem::Clipped {

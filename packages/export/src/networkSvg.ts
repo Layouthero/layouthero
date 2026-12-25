@@ -9,6 +9,7 @@ import {
   sampleGradient,
   type CubicCurve,
   type FillLayer,
+  type Gradient,
   type Node,
   type NodeSurface,
   type Rgba,
@@ -220,7 +221,13 @@ export function networkSvg(node: Node, imageUrl: (assetRef: string) => string, r
   const report = (severity: "warning" | "info", ruleId: string, message: string, suggestion?: string) =>
     diagnostics.push({ ruleId, severity, nodeId: node.id, message, ...(suggestion ? { suggestion } : {}) });
 
-  const strokes = (surface.strokes ?? []).filter((s) => s.visible && s.thickness > 0 && s.color.a > 0);
+  const visible = (surface.strokes ?? []).filter((s) => s.visible && s.thickness > 0);
+  // A painted stroke has the ink of its paint, whatever its color says (`paint.strokes.2`).
+  const broken = (s: StrokeLayer) => s.paint?.kind === "image" && s.paint.status === "broken";
+  for (const s of visible.filter(broken)) {
+    report("warning", "SURFACE_FILL_IMAGE_BROKEN", `The image of stroke ${s.id} on ${node.id.value} points to a broken asset, so the stroke is left out of the export.`, "Repair or replace the image in Design, then export again.");
+  }
+  const strokes = visible.filter((s) => (s.paint ? !broken(s) : s.color.a > 0));
   const shadows = (surface.shadows ?? []).filter((s) => s.visible && s.color.a > 0);
 
   // Bounds first: masks need a user-space box that holds everything they may cover.
@@ -281,6 +288,21 @@ export function networkSvg(node: Node, imageUrl: (assetRef: string) => string, r
     return out;
   };
 
+  /** A linear or radial gradient definition; the engine samples them in normalised box space, so `transform` is exact. */
+  const gradientRef = (id: string, gradient: Extract<Gradient, { kind: "linear" | "radial" }>, transform: string): string => {
+    const stops = [...gradient.stops]
+      .sort((a, b) => a.offset - b.offset)
+      .map((s) => `<stop offset="${num(s.offset)}" stop-color="${rgb(s.color)}"${s.color.a < 255 ? ` stop-opacity="${num(s.color.a / 255)}"` : ""}/>`)
+      .join("");
+    const space = `id="${id}" gradientUnits="userSpaceOnUse" gradientTransform="${transform}"`;
+    return define(
+      id,
+      gradient.kind === "linear"
+        ? `<linearGradient ${space} x1="${num(gradient.x0)}" y1="${num(gradient.y0)}" x2="${num(gradient.x1)}" y2="${num(gradient.y1)}">${stops}</linearGradient>`
+        : `<radialGradient ${space} cx="${num(gradient.cx)}" cy="${num(gradient.cy)}" r="${num(gradient.r)}">${stops}</radialGradient>`,
+    );
+  };
+
   // ---- fills: the node paint first, then the fill layers bottom to top ----
   interface Layer {
     draw: () => string;
@@ -331,17 +353,7 @@ export function networkSvg(node: Node, imageUrl: (assetRef: string) => string, r
     const flat = gradient.kind === "linear" ? gradient.x0 === gradient.x1 && gradient.y0 === gradient.y1 : gradient.r <= 0;
     if (stops.length < 2 || flat) return solid(sampleGradient(gradient, 0, 0), fill.opacity, fill.blend);
     const id = `${prefix}-fill-${fill.id.replace(/[^a-zA-Z0-9_-]/g, "-")}`;
-    // The engine samples gradients in normalised box space; scaling the gradient by the box is exact.
-    const space = `id="${id}" gradientUnits="userSpaceOnUse" gradientTransform="scale(${num(w || 1)} ${num(h || 1)})"`;
-    const stopMarkup = stops
-      .map((s) => `<stop offset="${num(s.offset)}" stop-color="${rgb(s.color)}"${s.color.a < 255 ? ` stop-opacity="${num(s.color.a / 255)}"` : ""}/>`)
-      .join("");
-    const ref = define(
-      id,
-      gradient.kind === "linear"
-        ? `<linearGradient ${space} x1="${num(gradient.x0)}" y1="${num(gradient.y0)}" x2="${num(gradient.x1)}" y2="${num(gradient.y1)}">${stopMarkup}</linearGradient>`
-        : `<radialGradient ${space} cx="${num(gradient.cx)}" cy="${num(gradient.cy)}" r="${num(gradient.r)}">${stopMarkup}</radialGradient>`,
-    );
+    const ref = gradientRef(id, gradient, `scale(${num(w || 1)} ${num(h || 1)})`);
     return {
       opaque: fill.opacity >= 1 && stops.every((s) => s.color.a === 255),
       blend: fill.blend,
@@ -419,18 +431,53 @@ export function networkSvg(node: Node, imageUrl: (assetRef: string) => string, r
     body.push(group(shadow.color.a, content));
   }
 
+  // The `stroke` value of a layer and the opacity its group takes. A paint spans the box grown by
+  // the part of the stroke outside it, as in the editor.
+  const inkOf = (stroke: StrokeLayer): { value: string; alpha: number } => {
+    const paint = stroke.paint;
+    if (!paint) return { value: rgb(stroke.color), alpha: stroke.color.a };
+    const out = stroke.align === "outer" ? stroke.thickness : stroke.align === "center" ? stroke.thickness / 2 : 0;
+    const [ax, ay, aw, ah] = [-out, -out, w + 2 * out, h + 2 * out];
+    const id = `${prefix}-stroke-${stroke.id.replace(/[^a-zA-Z0-9_-]/g, "-")}`;
+    if (paint.kind === "image") {
+      assetRefs.push(paint.asset_ref);
+      const mode = paint.scale_mode ?? "fill";
+      if (mode === "crop" || mode === "tile") {
+        report("warning", "SURFACE_NETWORK_IMAGE_SCALE", `The image of stroke ${stroke.id} on ${noun} ${node.id.value} uses the scale mode "${mode}", which needs the natural image size; it is exported covering the box instead.`, "Use the Fill or Fit scale mode.");
+      }
+      const picture = `<image href="${imageUrl(paint.asset_ref)}" x="0" y="0" width="${num(aw)}" height="${num(ah)}" preserveAspectRatio="${mode === "fit" ? "xMidYMid meet" : "xMidYMid slice"}"/>`;
+      return { value: define(id, `<pattern id="${id}" patternUnits="userSpaceOnUse" x="${num(ax)}" y="${num(ay)}" width="${num(aw)}" height="${num(ah)}">${picture}</pattern>`), alpha: 255 };
+    }
+    const gradient = paint.gradient;
+    if (gradient.kind === "angular") {
+      report("warning", "SURFACE_NETWORK_ANGULAR", `The angular gradient of stroke ${stroke.id} on ${noun} ${node.id.value} has no SVG counterpart; it is exported as its first stop color.`, "Use a linear or radial gradient, or export the object as an image.");
+      const color = collapseGradientToSolid(gradient).color;
+      return { value: rgb(color), alpha: color.a };
+    }
+    const flat = gradient.kind === "linear" ? gradient.x0 === gradient.x1 && gradient.y0 === gradient.y1 : gradient.r <= 0;
+    if (gradient.stops.length < 2 || flat) {
+      const color = sampleGradient(gradient, 0, 0);
+      return { value: rgb(color), alpha: color.a };
+    }
+    return { value: gradientRef(id, gradient, `translate(${num(ax)} ${num(ay)}) scale(${num(aw || 1)} ${num(ah || 1)})`), alpha: 255 };
+  };
+
   // An outer stroke lies under an opaque fill, uncut: cut along the same edge as the fill, it would let
   // the page show through between the two. Only for one shape, where nothing else is covered by it.
   const under: StrokeLayer[] = [];
   if (regions.length === 1 && runs.length === 1 && layers.some((layer) => layer.opaque)) {
     while (strokes[under.length]?.align === "outer") under.push(strokes[under.length]!);
   }
-  for (const stroke of under) body.push(group(stroke.color.a, strokeMarkup(stroke, stroke.thickness, rgb(stroke.color), true)));
+  const inked = (stroke: StrokeLayer, whole: boolean) => {
+    const ink = inkOf(stroke);
+    return group(ink.alpha, strokeMarkup(stroke, stroke.thickness, ink.value, whole));
+  };
+  for (const stroke of under) body.push(inked(stroke, true));
 
   const blends = layers.some((layer) => layer.blend !== "normal");
   const content = layers.map((layer) => (layer.blend === "normal" ? layer.draw() : `<g style="mix-blend-mode:${layer.blend}">${layer.draw()}</g>`)).join("");
   if (content) body.push(blends ? `<g style="isolation:isolate">${content}</g>` : content);
-  for (const stroke of strokes.slice(under.length)) body.push(group(stroke.color.a, strokeMarkup(stroke, stroke.thickness, rgb(stroke.color))));
+  for (const stroke of strokes.slice(under.length)) body.push(inked(stroke, false));
 
   return { inner: `${defs.length > 0 ? `<defs>${defs.join("")}</defs>` : ""}${body.join("")}`, bounds, diagnostics, assetRefs };
 }

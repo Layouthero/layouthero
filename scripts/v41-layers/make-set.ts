@@ -20,8 +20,10 @@ import {
   toJson,
   validateStrict,
   type Document,
+  type FillGradient,
   type Node,
   type Operation,
+  type StrokeLayer,
 } from "../../packages/core/src/index";
 
 const ROOT = process.argv[2] ?? process.cwd();
@@ -40,6 +42,11 @@ function node(id: string, kind: Node["kind"], parent: string | null, box: [numbe
   };
 }
 
+const RAMP: FillGradient = {
+  kind: "gradient",
+  gradient: { kind: "linear", x0: 0, y0: 0, x1: 1, y1: 0, stops: [{ id: "a", offset: 0, color: { r: 200, g: 0, b: 90, a: 255 } }, { id: "b", offset: 1, color: { r: 0, g: 90, b: 200, a: 255 } }] },
+};
+const line = (id: string, over: Partial<StrokeLayer>): StrokeLayer => ({ id, visible: true, thickness: 1, align: "center", cap: "butt", join: "miter", dash: [], color: { r: 24, g: 27, b: 42, a: 255 }, ...over });
 const text = (id: string, box: [number, number, number, number], characters: string, extra: Record<string, unknown> = {}): Node =>
   node(id, "text", "frame", box, { text: { characters, font_size: 16, font_id: PINNED_FONT_ID, ...extra } });
 const create = (n: Node): Operation => ({ kind: "CreateNode", node: n, page_id: parseId("page-1") });
@@ -81,6 +88,29 @@ const BUILDERS: Array<[string, () => Document]> = [
       create(node("nothing", "ellipse", "frame", [200, 16, 64, 64], { paint: INK, opacity: 0 })),
       create(text("faint", [16, 160, 328, 24], "Half of the ink: zażółć gęślą jaźń", {})),
       { kind: "UpdateNode", id: parseId("faint"), patch: { opacity: 0.35 } },
+    ])],
+  ["paint-strokes", () =>
+    document("paint-strokes", [
+      create(node("underline", "rect", "frame", [16, 16, 160, 40], { surface: { strokes: [line("a", { align: "inner", thickness: 3, sides: ["bottom"] })] } })),
+      create(node("corners", "rect", "frame", [16, 72, 160, 80], { surface: { strokes: [line("a", { align: "center", thickness: 2, dash: [8, 4], dash_fit: "corners" })] } })),
+      create(node("ring", "ellipse", "frame", [200, 16, 80, 80], { surface: { strokes: [line("a", { align: "outer", thickness: 6, paint: RAMP })] } })),
+    ])],
+  ["paint-clip", () =>
+    document("paint-clip", [
+      create(node("open", "frame", "frame", [16, 16, 120, 80], { clip_content: false })),
+      create(node("badge", "ellipse", "open", [100, -16, 40, 40], { paint: INK })),
+    ])],
+  ["paint-on-content", () =>
+    document("paint-on-content", [
+      create(node("headline", "text", "frame", [16, 16, 328, 48], {
+        text: { characters: "Gradient: zażółć gęślą jaźń", font_size: 24, font_id: PINNED_FONT_ID },
+        surface: { on_content: true, fills: [{ id: "a", visible: true, opacity: 1, blend: "normal", paint: RAMP }], strokes: [line("a", { align: "outer", thickness: 1 })] },
+      })),
+    ])],
+  ["page-canvas", () =>
+    document("page-canvas", [
+      create(node("card", "rect", "frame", [16, 16, 160, 120], { paint: INK })),
+      { kind: "SetPageCanvas", id: parseId("page-1"), color: { r: 32, g: 34, b: 44, a: 255 } },
     ])],
 ];
 

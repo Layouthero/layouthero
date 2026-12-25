@@ -71,6 +71,7 @@ const NODE_KEYS_SHAPES: &[&str] = &[
     "placement",
     "grid_span",
     "width_overrides",
+    "clip_content",
 ];
 
 const MAX_SURFACE: f32 = 4096.0;
@@ -283,6 +284,7 @@ const NODE_KEYS: &[&str] = &[
     "placement",
     "grid_span",
     "width_overrides",
+    "clip_content",
 ];
 
 const GEOMETRY_KEYS: &[&str] = &["x", "y", "width", "height", "rotation"];
@@ -1211,10 +1213,15 @@ fn cull_for_frame(
             }
             EffectExtent::Margin(match item {
                 // The margin is measured along the sides; a turned corner reaches further.
-                DisplayItem::Surface { surface, rect, .. } if rect.rotation != 0.0 => {
+                DisplayItem::Surface { surface, rect, .. }
+                | DisplayItem::GlyphPaint { surface, rect, .. }
+                    if rect.rotation != 0.0 =>
+                {
                     lh_render::ink_margin(surface) * std::f32::consts::SQRT_2
                 }
-                DisplayItem::Surface { surface, .. } => lh_render::ink_margin(surface),
+                DisplayItem::Surface { surface, .. } | DisplayItem::GlyphPaint { surface, .. } => {
+                    lh_render::ink_margin(surface)
+                }
                 _ => 0.0,
             })
         })
@@ -2813,6 +2820,17 @@ fn has_ink(node: &Node, paint: &Paint, profile: ProjectionProfile) -> bool {
                 .surface
                 .as_ref()
                 .is_some_and(lh_render::has_paint_effects))
+        || (profile == ProjectionProfile::Shapes && on_letters(node).is_some())
+}
+
+/// The surface of a text that is drawn on its letters (`paint.on-content.1`). Any other surface on
+/// a text is left as it is, unseen.
+fn on_letters(node: &Node) -> Option<&NodeSurface> {
+    node.surface.as_ref().filter(|surface| {
+        node.kind == NodeKind::Text
+            && surface.on_content == Some(true)
+            && lh_render::has_paint_effects(surface)
+    })
 }
 
 /// The layer's surface with the corners it is drawn with, which a token may give.
@@ -3201,9 +3219,7 @@ impl<'a> PaintTree<'a> {
             return;
         }
         let clip_of_children = |outer: &ClipChain| match layer.placed {
-            Some(frame) if node.kind == NodeKind::Frame => {
-                outer.inside(frame, node.surface.as_ref())
-            }
+            Some(frame) if node.clips_content() => outer.inside(frame, node.surface.as_ref()),
             _ => outer.clone(),
         };
         let mut children_painted = false;
@@ -3225,6 +3241,7 @@ impl<'a> PaintTree<'a> {
             };
             // The stretches of a text in several colours that lie under its last one.
             let mut earlier = Vec::new();
+            let letters = on_letters(node);
             let item = if let Some(surface) = surface {
                 let mut fx = SurfaceFx::default();
                 if depth < MAX_FX_DEPTH {
@@ -3310,6 +3327,49 @@ impl<'a> PaintTree<'a> {
                     clip: clip.rect,
                     image: image.map(Arc::from),
                     fx: has_fx.then(|| Box::new(fx)),
+                })
+            } else if let Some(surface) = letters {
+                // A stroke reaches beyond the box the letters are cut to.
+                let reach = lh_render::ink_margin(surface);
+                // Trimmed letters and hanging markers reach out of the box, as without paint.
+                let cut = with_bleed(rect, layer.bleed);
+                let grown = with_bleed(cut, [reach, reach]);
+                own_clip = clip.inside(grown, None);
+                // The letters of a range with a colour of its own keep it; the fills paint the rest.
+                let stretches = layer.colours.iter().filter(|(colour, _)| colour.is_some());
+                let ranged_clip = clip.inside(cut, None).rect;
+                earlier.extend(stretches.filter_map(|(colour, contours)| {
+                    colour.as_ref().map(|paint| DisplayItem::GlyphInk {
+                        id: id.clone(),
+                        rect: cut,
+                        paint: paint.clone(),
+                        contours: contours.clone(),
+                        transform,
+                        clip: ranged_clip,
+                    })
+                }));
+                let (fill, outline) = if layer.colours.is_empty() {
+                    (layer.contours.clone(), layer.contours.clone())
+                } else {
+                    let of = |all: bool| {
+                        let kept = layer.colours.iter().filter(|(c, _)| all || c.is_none());
+                        Arc::new(
+                            kept.flat_map(|(_, contours)| contours.iter().cloned())
+                                .collect(),
+                        )
+                    };
+                    (of(false), of(true))
+                };
+                Some(DisplayItem::GlyphPaint {
+                    id,
+                    rect,
+                    cut,
+                    paint: paint.clone(),
+                    surface: surface.clone(),
+                    fill,
+                    outline,
+                    transform,
+                    clip: own_clip.rect,
                 })
             } else {
                 match node.kind {
@@ -4131,7 +4191,14 @@ fn scan_page(page: &Value, index: usize, profile: ProjectionProfile, scan: &mut 
     let prefix = format!("manifest.pages[{index}]");
     extra_keys(
         obj,
-        &["id", "name", "nodes", "ordered_root_ids", "prototype"],
+        &[
+            "id",
+            "name",
+            "nodes",
+            "ordered_root_ids",
+            "prototype",
+            "canvas_color",
+        ],
         &prefix,
         &mut scan.document_extra,
     );

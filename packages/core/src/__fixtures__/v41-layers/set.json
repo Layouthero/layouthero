@@ -23,6 +23,55 @@
         "paint.opacity.1",
         "text.body"
       ]
+    },
+    {
+      "name": "paint-strokes",
+      "file": "packages/core/src/__fixtures__/v41-layers/paint-strokes.lhproj",
+      "origin": "scripts/v41-layers/make-set.ts",
+      "stored": "paint-strokes.json",
+      "pictures": [],
+      "features": [
+        "document.format.1",
+        "paint.strokes",
+        "paint.strokes.2"
+      ]
+    },
+    {
+      "name": "paint-clip",
+      "file": "packages/core/src/__fixtures__/v41-layers/paint-clip.lhproj",
+      "origin": "scripts/v41-layers/make-set.ts",
+      "stored": "paint-clip.json",
+      "pictures": [],
+      "features": [
+        "document.format.1",
+        "paint.clip.1"
+      ]
+    },
+    {
+      "name": "paint-on-content",
+      "file": "packages/core/src/__fixtures__/v41-layers/paint-on-content.lhproj",
+      "origin": "scripts/v41-layers/make-set.ts",
+      "stored": "paint-on-content.json",
+      "pictures": [],
+      "features": [
+        "document.format.1",
+        "paint.fills",
+        "paint.gradients",
+        "paint.on-content.1",
+        "paint.strokes",
+        "text.body"
+      ]
+    },
+    {
+      "name": "page-canvas",
+      "file": "packages/core/src/__fixtures__/v41-layers/page-canvas.lhproj",
+      "origin": "scripts/v41-layers/make-set.ts",
+      "stored": "page-canvas.json",
+      "pictures": [],
+      "features": [
+        "document.format.1",
+        "page.canvas.1"
+      ]
     }
   ]
 }

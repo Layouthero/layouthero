@@ -59,6 +59,7 @@ fn main() {
         grid_span: None,
         width_overrides: Vec::new(),
         opacity: None,
+        clip_content: None,
     };
     engine.add_node(&root, None);
 
@@ -107,6 +108,7 @@ fn main() {
             grid_span: None,
             width_overrides: Vec::new(),
             opacity: None,
+            clip_content: None,
         };
         engine.add_node(&frame, Some(root_id.clone()));
         // add to root children
@@ -156,6 +158,7 @@ fn main() {
                 grid_span: None,
                 width_overrides: Vec::new(),
                 opacity: None,
+                clip_content: None,
             };
             engine.add_node(&leaf, Some(frame_id.clone()));
             if let Some(n) = engine.nodes.get_mut(&frame_id) {

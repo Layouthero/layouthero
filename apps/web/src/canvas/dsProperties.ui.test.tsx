@@ -88,6 +88,25 @@ describe("DS05 UI: instance properties", () => {
     expect(api.store.getDocument().manifest.revision).toBe(revision);
   });
 
+  it("counts a change made through a property among what can be changed", () => {
+    const button = { ...buttonComponent(), overrides_whitelist: ["btn-label.text.characters"] };
+    const api = createApi(
+      makeDsDoc({
+        components: [button, linkComponent(), cardComponent()],
+        nodes: [
+          makeNode("inst-btn-1", "instance", null, {
+            name: "Primary CTA",
+            paint: { kind: "none" },
+            component_ref: parseId("comp-btn"),
+            overrides: { "btn-label.text.characters": "Send", tone: "secondary" },
+          }),
+        ],
+      }),
+    );
+    mount(api, "inst-btn-1");
+    expect(screen.getByTestId("instance-overrides-controls")).toHaveTextContent("Zmienione: 2 z 2");
+  });
+
   it("disabled mode blocks the property controls", () => {
     const api = createApi(makeDsDoc());
     mount(api, "inst-btn-1", true);

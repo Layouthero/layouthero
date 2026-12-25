@@ -37,7 +37,9 @@ fn ink(item: &DisplayItem) -> Result<Option<Geometry>, ()> {
             ..
         } => cut(Ok(grown(placed_bounds(rect, transform), 1.0)), clip),
         // Glyphs reach past their box; the clip of a text layer is its box.
-        DisplayItem::GlyphInk { clip, .. } | DisplayItem::Path { clip, .. } => cut(Err(()), clip),
+        DisplayItem::GlyphInk { clip, .. }
+        | DisplayItem::GlyphPaint { clip, .. }
+        | DisplayItem::Path { clip, .. } => cut(Err(()), clip),
         DisplayItem::Surface {
             rect,
             surface,
