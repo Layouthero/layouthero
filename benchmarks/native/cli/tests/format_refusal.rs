@@ -22,7 +22,7 @@ fn a_project_with_an_unknown_required_feature_is_refused_by_name_and_keeps_its_b
     let text = fs::read_to_string(&path).unwrap();
     let newer = text.replacen(
         "\"manifest\":{",
-        "\"manifest\":{\"required_features\":[\"text.lists.1\"],",
+        "\"manifest\":{\"required_features\":[\"export.settings.1\"],",
         1,
     );
     assert_ne!(newer, text);
@@ -37,7 +37,7 @@ fn a_project_with_an_unknown_required_feature_is_refused_by_name_and_keeps_its_b
         );
         println!("{operation}: {:?} {said}", out.status.code());
         assert!(!out.status.success(), "{operation}: {said}");
-        assert!(said.contains("text.lists.1"), "{operation}: {said}");
+        assert!(said.contains("export.settings.1"), "{operation}: {said}");
         assert_eq!(fs::read_to_string(&path).unwrap(), newer, "{operation}");
     }
     fs::remove_dir_all(dir).unwrap();

@@ -669,6 +669,17 @@ fn weight_axis(tables: &Tables<'_>) -> Result<Option<(u16, u16, u16)>> {
     Ok(None)
 }
 
+/// The height of the capital letters in font units (`OS/2` from version 2 on), when the file states one.
+pub(crate) fn cap_height(bytes: &[u8]) -> Option<u16> {
+    let tables = directory(bytes).ok()?;
+    let os2 = tables.get(b"OS/2")?;
+    if os2.u16(0).ok()? < 2 {
+        return None;
+    }
+    let height = os2.i16(88).ok()?;
+    u16::try_from(height).ok().filter(|height| *height > 0)
+}
+
 /// Check a whole font file.
 ///
 /// # Errors

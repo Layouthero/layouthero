@@ -1,7 +1,7 @@
 import * as React from "react";
 import { useI18n } from "../i18n/index.ts";
 import type { NewText } from "./newText.ts";
-import type { StyledRange } from "@layouthero/core";
+import type { StyledRange, TextListItem } from "@layouthero/core";
 
 /** One edit of a text on the canvas. It keeps its own layer and page, whatever is open when it ends. */
 export interface InlineEditSession {
@@ -13,8 +13,11 @@ export interface InlineEditSession {
   opened: string;
   /** The same for the styles of its parts. */
   openedRuns?: StyledRange[] | undefined;
+  /** The same for its list items. */
+  openedItems?: TextListItem[] | undefined;
   draftText?: string | undefined;
   draftRuns?: StyledRange[] | undefined;
+  draftItems?: TextListItem[] | undefined;
   /** The layer is not in the document yet: the first text that is written makes it (P1-B-07). */
   create?: NewText;
 }
@@ -24,6 +27,7 @@ export interface RefusedText {
   session: InlineEditSession;
   characters: string;
   runs?: StyledRange[] | undefined;
+  items?: TextListItem[] | undefined;
   message: string;
 }
 

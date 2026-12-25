@@ -13,6 +13,7 @@ import { collectDocumentFrames, nearestStartFrame, startFrameChoices, type Docum
 import { FrameChooser } from "../play/FrameChooser.tsx";
 import { HotspotOverlay } from "../play/HotspotOverlay.tsx";
 import { TextLinkOverlay } from "../play/TextLinkOverlay.tsx";
+import { distinctTextLinks } from "../play/textLinks.ts";
 import {
   applyPlayVariants,
   documentHasLinks,
@@ -551,7 +552,8 @@ export const Play: React.FC<PlayProps> = ({ rasterize }) => {
 
   // Until the person decides, the frame has the whole window; the list is open only where nothing else leads further.
   const listOpen = listChoice ?? (hotspots.length === 0 && transitions.length > 0);
-  const linkCount = hotspots.length || transitions.length;
+  const webLinks = raster ? distinctTextLinks(raster.textLinks ?? [], raster.width, raster.height) : [];
+  const linkCount = (hotspots.length || transitions.length) + webLinks.length;
   const scrolls = Boolean(raster && fitted && space && (raster.width * fitted.scale > space.width || raster.height * fitted.scale > space.height));
   /** A press on nothing shows where one can press. A press that closes an overlay has done its work. */
   const showPlaces = (event: React.MouseEvent) => {
@@ -857,7 +859,7 @@ export const Play: React.FC<PlayProps> = ({ rasterize }) => {
                   })}
                 </ul>
               </section>
-            ) : (
+            ) : webLinks.length > 0 && screens.length === 0 ? null : (
             <section
               className="lh-plan-card lh-play-transitions"
               aria-labelledby="play-transitions-heading"
@@ -899,6 +901,20 @@ export const Play: React.FC<PlayProps> = ({ rasterize }) => {
               )}
             </section>
             )}
+            {webLinks.length > 0 ? (
+              <section className="lh-plan-card lh-play-transitions" aria-labelledby="play-weblinks-heading" data-testid="play-weblink-list" inert={screenInert}>
+                <h2 id="play-weblinks-heading">{t("play.webLinks.title")}</h2>
+                <ul className="lh-play-transition-list">
+                  {webLinks.map((link) => (
+                    <li key={`${link.nodeId} ${link.url}`}>
+                      <a className="lh-play-weblink" href={link.url} target="_blank" rel="noopener noreferrer" aria-label={t("play.textLink", { url: link.url })}>
+                        {link.url}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ) : null}
             {diagnosticsPanel ? <div inert={screenInert}>{diagnosticsPanel}</div> : null}
           </aside>
         ) : null}

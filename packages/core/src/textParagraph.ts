@@ -6,6 +6,8 @@
 // Rules: docs/production-plan/proposals/TEXT-ALIGN-AND-LINE-HEIGHT.md. Mirrors `text_paragraph.rs`.
 import type { Operation } from "./commands";
 import { MAX_COORDINATE, type Component, type Document, type Node, type TextBody } from "./index";
+import { TEXT_LAYOUT_KEYS, holdsTextLayout, holdsTextLists, textLayoutValueError } from "./textLayout";
+import { listItemsError, listItemsOf } from "./textLists";
 
 export const TEXT_PARAGRAPH_FEATURE = "text.paragraph.1";
 export const TEXT_SPACING_FEATURE = "text.spacing.1";
@@ -45,6 +47,7 @@ const PARAGRAPH_KEYS = [
   ["align", textAlignError],
   ["line_height", textLineHeightError],
   ["letter_spacing", textLetterSpacingError],
+  ...TEXT_LAYOUT_KEYS.map((key) => [key, (value: unknown) => textLayoutValueError(key, value)] as const),
 ] as const;
 
 /** The alignment the layer is drawn with; undefined: where its text starts. */
@@ -72,6 +75,10 @@ export function usableTextBody<T extends TextBody | null | undefined>(body: T): 
   if (textAlignOf(next) === undefined) delete next.align;
   if (textLineHeightOf(next) === undefined) delete next.line_height;
   if (textLetterSpacingOf(next) === undefined) delete next.letter_spacing;
+  for (const key of TEXT_LAYOUT_KEYS) {
+    if (next[key] !== undefined && (next[key] === null || textLayoutValueError(key, next[key]) !== null)) delete next[key];
+  }
+  if (next.list_items !== undefined && listItemsOf(next).length === 0) delete next.list_items;
   return next as T;
 }
 
@@ -106,6 +113,11 @@ export function dropAbsentTextValues(node: Pick<Node, "text">): void {
   if (node.text?.align === null) delete node.text.align;
   if (node.text?.line_height === null) delete node.text.line_height;
   if (node.text?.letter_spacing === null) delete node.text.letter_spacing;
+  for (const key of TEXT_LAYOUT_KEYS) {
+    if (node.text?.[key] === null) delete node.text[key];
+  }
+  const items = node.text?.list_items;
+  if (items === null || (Array.isArray(items) && items.length === 0)) delete node.text!.list_items;
 }
 
 /** Why `next` must not be written. A value the layer already had is left alone. */
@@ -117,7 +129,10 @@ function textIssue(next: unknown, before?: unknown): string | null {
     const issue = check(value);
     if (issue) return issue;
   }
-  return null;
+  const items = next.list_items;
+  if (items === undefined || items === null || (Array.isArray(items) && items.length === 0)) return null;
+  if (isRecord(before) && JSON.stringify(before.list_items) === JSON.stringify(items)) return null;
+  return listItemsError(items, typeof next.characters === "string" ? next.characters : "");
 }
 
 /** Whether an override or variant key names the whole text body of a layer. */
@@ -255,4 +270,22 @@ export function nodeUsesTextSpacing(node: Record<string, unknown>): boolean {
 
 export function componentUsesTextSpacing(component: Record<string, unknown>): boolean {
   return componentUses(component, isSpacingKey, hasSpacing);
+}
+
+/** `nodeUsesTextParagraph` for `text.paragraph.2`. Its fields have no override keys of their own. */
+export function nodeUsesTextLayout(node: Record<string, unknown>): boolean {
+  return layerUses(node, () => false, holdsTextLayout);
+}
+
+export function componentUsesTextLayout(component: Record<string, unknown>): boolean {
+  return componentUses(component, () => false, holdsTextLayout);
+}
+
+/** `nodeUsesTextParagraph` for `text.lists.1`. Its fields have no override keys of their own. */
+export function nodeUsesTextLists(node: Record<string, unknown>): boolean {
+  return layerUses(node, () => false, holdsTextLists);
+}
+
+export function componentUsesTextLists(component: Record<string, unknown>): boolean {
+  return componentUses(component, () => false, holdsTextLists);
 }

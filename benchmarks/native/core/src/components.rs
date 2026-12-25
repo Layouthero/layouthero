@@ -455,7 +455,9 @@ fn parse_text_body_override(value: &Value) -> std::result::Result<TextBody, Stri
     if font_id.trim().is_empty() {
         return Err("text.font_id must be non-empty".to_string());
     }
-    if let Some(error) = crate::text_runs::text_value_runs_error(obj) {
+    if let Some(error) =
+        crate::text_runs::text_value_runs_error(obj).or_else(|| crate::text_value_lists_error(obj))
+    {
         return Err(error);
     }
     Ok(TextBody {
@@ -471,6 +473,11 @@ fn parse_text_body_override(value: &Value) -> std::result::Result<TextBody, Stri
         letter_spacing: obj
             .get("letter_spacing")
             .and_then(|spacing| parse_text_letter_spacing(spacing).ok().flatten()),
+        layout: crate::TextLayout::read(obj),
+        list_items: obj
+            .get("list_items")
+            .and_then(|items| crate::parse_list_items(items, characters).ok())
+            .unwrap_or_default(),
         runs: obj
             .get("runs")
             .and_then(|runs| crate::parse_runs(runs, characters).ok())
@@ -662,8 +669,19 @@ pub fn apply_property_to_node(
                 {
                     body.letter_spacing = inherited.letter_spacing;
                 }
+                if let Some(given) = value.as_object() {
+                    body.layout.inherit(given, &inherited.layout);
+                }
                 if value.get("runs").is_none() && body.characters == inherited.characters {
                     body.runs.clone_from(&inherited.runs);
+                }
+                // A list stays a list with other words; the override may bring its own items or
+                // take them away.
+                let clears = value.get("list_items").is_some_and(|items| {
+                    items.is_null() || items.as_array().is_some_and(Vec::is_empty)
+                });
+                if !clears && body.list_items.is_empty() {
+                    crate::keep_list_items(Some(inherited), &mut body);
                 }
             }
             node.text = Some(body);
@@ -696,9 +714,11 @@ pub fn apply_property_to_node(
             };
             let body = node.text.get_or_insert_default();
             if body.characters != chars {
-                // The ranges were set on other letters.
+                // The ranges were set on other letters. The list stays.
                 body.runs.clear();
                 body.extra.remove("runs");
+                body.list_items =
+                    crate::carry_list_items(&body.characters, chars, &body.list_items);
             }
             body.characters = chars.to_string();
             Ok(())

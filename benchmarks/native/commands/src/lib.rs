@@ -8,6 +8,7 @@
 //! checks, actor/permission hooks, locked-node protection, undo/redo as new
 //! monotonic revisions, and atomic disk persistence. EXPERIMENTAL, NOT FOR PRODUCTION.
 
+mod text_lists;
 mod text_runs;
 
 use lh_core::placement::{AxisAnchor, Placement};
@@ -265,6 +266,13 @@ pub enum Operation {
     SetTextRuns {
         id: Id,
         runs: serde_json::Value,
+    },
+    /// Make the paragraphs `from..to` of a text layer items of a list, or plain (`text.lists.1`).
+    FormatList {
+        id: Id,
+        from: usize,
+        to: usize,
+        list: serde_json::Value,
     },
     MoveNode {
         id: Id,
@@ -1209,6 +1217,10 @@ impl DocumentStore {
                 let text_before = node.text.clone();
                 apply_node_patch_fields(node, patch);
                 text_runs::carry(text_before.as_ref(), node);
+                if let Some(body) = node.text.as_mut() {
+                    lh_core::keep_list_items(text_before.as_ref(), body);
+                }
+                lh_core::close_blocks(text_before.as_ref(), node);
                 changed_ids.push(id.clone());
                 Ok(())
             }
@@ -1224,6 +1236,16 @@ impl DocumentStore {
                     .ok_or_else(|| CommandError::NodeNotFound(id.clone()))?;
                 body.runs = runs;
                 body.extra.remove("runs");
+                changed_ids.push(id.clone());
+                Ok(())
+            }
+            Operation::FormatList { id, from, to, list } => {
+                let container = find_node_container(doc, id)
+                    .ok_or_else(|| CommandError::NodeNotFound(id.clone()))?;
+                ensure_unlocked(doc, container, id)?;
+                let node = find_node_in_container_mut(doc, container, id)
+                    .ok_or_else(|| CommandError::NodeNotFound(id.clone()))?;
+                text_lists::apply(node, *from, *to, list).map_err(invalid_command)?;
                 changed_ids.push(id.clone());
                 Ok(())
             }
@@ -1705,7 +1727,12 @@ impl DocumentStore {
                             .iter_mut()
                             .find(|n| n.id == np.id)
                             .ok_or_else(|| CommandError::NodeNotFound(np.id.clone()))?;
+                        let text_before = node.text.clone();
                         apply_node_patch_fields(node, &np.patch);
+                        if let Some(body) = node.text.as_mut() {
+                            lh_core::keep_list_items(text_before.as_ref(), body);
+                        }
+                        lh_core::close_blocks(text_before.as_ref(), node);
                         changed_ids.push(np.id.clone());
                     }
                 }
@@ -2396,6 +2423,7 @@ fn collect_target_ids(operations: &[Operation]) -> Vec<Id> {
             | Operation::UpdateNode { id, .. }
             | Operation::FormatText { id, .. }
             | Operation::SetTextRuns { id, .. }
+            | Operation::FormatList { id, .. }
             | Operation::MoveNode { id, .. }
             | Operation::DeleteNode { id }
             | Operation::SetLayout { id, .. }
@@ -2839,6 +2867,84 @@ mod tests {
             idempotency_key: None,
             operations: vec![serde_json::from_value(operation).unwrap()],
         })
+    }
+
+    #[test]
+    fn lists_are_commands_with_undo() {
+        use serde_json::json;
+        let mut store = make_store();
+        let root = store.current.manifest.pages[0].ordered_root_ids[0].clone();
+        let mut node = store.current.manifest.pages[0].nodes[0].clone();
+        node.id = Id::new();
+        node.kind = NodeKind::Text;
+        node.text = Some(lh_core::TextBody {
+            characters: "a\nb\nc".to_string(),
+            ..lh_core::TextBody::default()
+        });
+        let id = node.id.clone();
+        run(&mut store, json!({"CreateNode": {"node": node}})).unwrap();
+        let body = |store: &DocumentStore| {
+            let nodes = &store.current.manifest.pages[0].nodes;
+            let body = nodes.iter().find(|node| node.id == id).unwrap();
+            serde_json::to_value(body.text.as_ref().unwrap()).unwrap()
+        };
+        let format = |from: usize, to: usize, list: serde_json::Value| json!({"FormatList": {"id": id, "from": from, "to": to, "list": list}});
+        let write = |store: &DocumentStore, patch: serde_json::Value| {
+            let mut text = body(store);
+            for (key, value) in patch.as_object().unwrap() {
+                text[key] = value.clone();
+            }
+            json!({"UpdateNode": {"id": id, "patch": {"text": text}}})
+        };
+        let bullets = json!([
+            {"paragraph": 0, "kind": "bullet"},
+            {"paragraph": 1, "kind": "bullet"},
+            {"paragraph": 2, "kind": "bullet"}
+        ]);
+
+        run(&mut store, format(0, 3, json!({"kind": "bullet"}))).unwrap();
+        assert_eq!(body(&store)["list_items"], bullets);
+        store.undo().unwrap();
+        assert!(body(&store).get("list_items").is_none());
+        store.redo().unwrap();
+        assert_eq!(body(&store)["list_items"], bullets);
+
+        for refused in [
+            format(0, 4, json!({})),
+            format(1, 1, json!({})),
+            format(0, 1, json!({"level": 9})),
+            format(0, 1, json!({"colour": "x"})),
+            json!({"FormatList": {"id": root, "from": 0, "to": 1, "list": {}}}),
+        ] {
+            assert!(run(&mut store, refused.clone()).is_err(), "{refused}");
+        }
+
+        // Changed characters move the items with them; an empty list removes them.
+        let patch = write(&store, json!({"characters": "a\n\nb\nc"}));
+        run(&mut store, patch).unwrap();
+        assert_eq!(body(&store)["list_items"].as_array().unwrap().len(), 4);
+        let patch = write(&store, json!({"list_items": []}));
+        run(&mut store, patch).unwrap();
+        assert!(body(&store).get("list_items").is_none());
+
+        // Items given by a command are written only in their normal form.
+        let patch = write(&store, json!({"list_items": [bullets[1], bullets[0]]}));
+        assert!(run(&mut store, patch).is_err());
+        let patch = write(&store, json!({"list_items": bullets}));
+        run(&mut store, patch).unwrap();
+        let patch = write(&store, json!({"characters": "x", "list_items": null}));
+        run(&mut store, patch).unwrap();
+        assert!(body(&store).get("list_items").is_none());
+
+        // A text that stops being blocks closes its forced breaks.
+        let patch = write(
+            &store,
+            json!({"characters": "a\u{2028}b", "list_items": [bullets[0]]}),
+        );
+        run(&mut store, patch).unwrap();
+        run(&mut store, format(0, 1, serde_json::Value::Null)).unwrap();
+        assert_eq!(body(&store)["characters"], json!("a\nb"));
+        assert!(body(&store).get("list_items").is_none());
     }
 
     #[test]

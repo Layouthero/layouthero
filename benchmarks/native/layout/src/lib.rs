@@ -159,6 +159,31 @@ pub fn text_style(node: &Node) -> lh_text::TextStyleOptions {
         .with_line_height(node.text.as_ref().and_then(|body| body.line_height))
         .with_align(node.text.as_ref().and_then(|body| body.align))
         .with_letter_spacing(node.text.as_ref().and_then(|body| body.letter_spacing))
+        .with_paragraph(paragraph_options(node))
+}
+
+/// The paragraph fields of the layer. The height of the box only places lines that are aligned in it.
+fn paragraph_options(node: &Node) -> lh_text::ParagraphOptions {
+    let Some(body) = node.text.as_ref() else {
+        return lh_text::ParagraphOptions::default();
+    };
+    let layout = &body.layout;
+    lh_text::ParagraphOptions {
+        blocks: body.blocks(),
+        spacing: layout.paragraph_spacing.unwrap_or(0.0),
+        indent: layout.paragraph_indent.unwrap_or(0.0),
+        justify: layout.justify,
+        vertical_align: layout.vertical_align,
+        box_height: None,
+        trim: layout.trim.is_some(),
+        items: lh_core::list_places(body)
+            .into_iter()
+            .map(|place| place.map(|(marker, indent)| lh_text::ListItem { marker, indent }))
+            .collect(),
+        list_spacing: layout.list_spacing,
+        line_limit: layout.line_limit,
+        wrap: layout.wrap,
+    }
 }
 
 /// Layout engine: deterministic, immutable-input, dirty-aware.

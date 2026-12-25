@@ -405,6 +405,21 @@
   min-width: 1px;
 }
 
+/* An item of a list: its marker stands before it, outside its letters. */
+.lh-canvas-inline-rich [data-marker] {
+  position: relative;
+  padding-inline-start: var(--lh-item-indent);
+  text-indent: 0;
+}
+
+.lh-canvas-inline-rich [data-marker]::before {
+  content: attr(data-marker);
+  position: absolute;
+  top: 0;
+  inset-inline-end: calc(100% - var(--lh-item-indent) + 0.4em);
+  white-space: pre;
+}
+
 /* The selected letters, shown while the focus is in the style bar. */
 .lh-canvas-inline-rich [data-marked] {
   background: color-mix(in srgb, var(--accent, #5849d5) 30%, transparent);
@@ -461,6 +476,9 @@
   font: inherit;
 }
 
+/* The buttons stand in the bar as they are; only a finger gets them as a row of their own. */
+.lh-text-bar-tools { display: contents; }
+
 .lh-text-bar-family { width: 140px; }
 .lh-text-bar-weight { width: 104px; }
 .lh-text-bar-size { width: 64px; }
@@ -514,6 +532,8 @@
   .lh-text-bar select,
   .lh-text-bar input { min-height: var(--touch-target, 44px); }
   .lh-text-bar-button { min-width: var(--touch-target, 44px); }
+  .lh-text-bar-tools { display: flex; align-items: center; gap: 4px; width: 100%; min-width: 0; overflow-x: auto; overscroll-behavior-x: contain; }
+  .lh-text-bar-tools > * { flex: none; }
 }
 
 /* The styles of the letters of several layers. */

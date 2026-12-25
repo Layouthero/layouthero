@@ -16,6 +16,18 @@ export function pageHasTextLinks(page: Page): boolean {
   return page.nodes.some((node) => node.kind === "instance" || runsOf(node.text).some((run) => run.link !== undefined));
 }
 
+/** The links a person sees in the frame, each once: one over two lines is one, one outside the frame is none. */
+export function distinctTextLinks(links: readonly PlayTextLink[], frameWidth: number, frameHeight: number): PlayTextLink[] {
+  const seen = new Set<string>();
+  return links.filter((link) => {
+    const address = `${link.nodeId} ${link.url}`;
+    const inside = link.x < frameWidth && link.y < frameHeight && link.x + link.width > 0 && link.y + link.height > 0;
+    if (!inside || seen.has(address)) return false;
+    seen.add(address);
+    return true;
+  });
+}
+
 export function textLinksInFrame(
   page: Page,
   sceneNodes: Iterable<ProjectedNode>,

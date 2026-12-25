@@ -9,6 +9,11 @@ import {
   resolveNodePaint,
   resolveNodeTypography,
   resolveToken,
+  textLineLimitOf,
+  textTrimOf,
+  textVerticalAlignOf,
+  listItemsOf,
+  type TextTrimBox,
   type Document,
   type Node,
   type Id,
@@ -37,7 +42,8 @@ import {
 } from "./layoutCss";
 import { editorDifferences } from "./editorDifferences";
 import { fontFaceCss } from "./fontFaces";
-import { textCharacters, textCss } from "./textCss";
+import { blockClasses, blockSpacing, breakPieces, listTree, prettyNode, followsText, splitParagraphs, textWrappers, webkitRagged, type ItemBlock, type ListBlock, type ParagraphBlock } from "./textBlocks";
+import { layerTrim, textCharacters, textCss } from "./textCss";
 import { linkGroups, textParts, type TextPart } from "./runCss";
 import { responsiveCss, type ResponsiveCss } from "./responsive";
 import { exportPages, pageClass, uniqueDiagnostics } from "./pages";
@@ -92,6 +98,7 @@ function nodeStyle(
   document: Document,
   diags: ExportDiagnostic[],
   rasters?: ExportOptions["rasterFills"],
+  metrics?: ExportOptions["fontMetrics"],
 ): Array<[string, string]> {
   // Token bindings and local overrides are resolved as the engine resolves them.
   const theme = effectiveArtworkTheme(document);
@@ -122,7 +129,7 @@ function nodeStyle(
 
   const color = paintToCss(node.paint);
   if (node.kind === "text") {
-    Object.assign(style, textCss(node, resolveNodeTypography(document, authored, theme), color, document.fonts));
+    Object.assign(style, textCss(node, resolveNodeTypography(document, authored, theme), color, document.fonts, metrics));
   } else if (color && !isNetworkNode(node)) {
     style.backgroundColor = color;
   }
@@ -258,51 +265,259 @@ function layerParts(node: Node, document: Document, diags: ExportDiagnostic[]): 
   return parts.map(({ link: _, ...part }) => part);
 }
 
-/** The text of a layer with ranges as HTML, and the rules of its parts. */
-function partsHtml(node: Node, parts: readonly TextPart[]): { html: string; rules: string[] } {
-  const rules: string[] = [];
-  const html = linkGroups(parts)
-    .map((group) => {
-      const inner = group.parts
-        .map(({ part, index }) => {
-          if (!part.style) return escapeHtml(part.text);
-          const span = (className: string, style: Record<string, string>, content: string): string => {
-            const declarations = Object.entries(style).map(([key, value]) => `  ${toCssProperty(key)}: ${value};`);
-            rules.push([`.${className} {`, ...declarations, "}"].join("\n"));
-            return `<span class="${className}">${content}</span>`;
-          };
-          const name = `${cssClassName(node)}__r${index}`;
-          return span(name, part.style, part.under ? span(`${name}u`, part.under, escapeHtml(part.text)) : escapeHtml(part.text));
-        })
-        .join("");
-      if (!group.link) return inner;
-      return `<a href="${escapeHtml(group.link)}" rel="noopener noreferrer">${inner}</a>`;
-    })
-    .join("");
-  // A link keeps the colour and the lines of its text; the browser would draw it blue and underlined.
-  if (parts.some((part) => part.link)) rules.push(`.${cssClassName(node)} a {\n  color: inherit;\n  text-decoration: none;\n}`);
-  // A button lays its content out as a column: the parts stay one line of text inside one element.
-  return { html: node.semantic_role === "button" ? `<span>${html}</span>` : html, rules };
+type ParagraphPiece = { part: TextPart; index: number; text: string };
+
+/** The paragraphs of a layer whose paragraphs are blocks, each with its parts. */
+function paragraphsOf(node: Node, parts: readonly TextPart[] | undefined): ParagraphPiece[][] {
+  return splitParagraphs<TextPart>(parts ?? [{ text: textCharacters(node.text!) }]);
 }
 
-/** The same as arguments of `React.createElement`. */
-function partsJsx(node: Node, parts: readonly TextPart[]): string {
-  const children = linkGroups(parts).map((group) => {
-    const inner = group.parts
-      .map(({ part }) => {
-        if (!part.style) return JSON.stringify(part.text);
-        const span = (declared: Record<string, string>, content: string): string => {
-          const style = Object.entries(declared).map(([key, value]) => `${key}: ${JSON.stringify(value)}`);
-          return `React.createElement("span", {style: {${style.join(",")}}}, ${content})`;
-        };
-        return span(part.style, part.under ? span(part.under, JSON.stringify(part.text)) : JSON.stringify(part.text));
+/** The pieces of one paragraph in their links. */
+const paragraphLinks = (pieces: readonly ParagraphPiece[]) =>
+  linkGroups(pieces.map((piece) => piece.part)).map((group) => ({
+    ...group,
+    parts: group.parts.map(({ index }) => ({ ...pieces[index]!, last: index === pieces.length - 1 })),
+  }));
+
+/** The phrasing content of an element takes no `div` and no `p`. */
+const PHRASING = new Set(["p", "span", "button", "a", "h2"]);
+
+/**
+ * The element of a text layer and of each of its paragraphs, when paragraphs are blocks. A link or a button
+ * cannot hold a list: a text with items is then a `div`, and says so.
+ */
+function blockTags(node: Node, document: Document, diags: ExportDiagnostic[]): { element: string; block: "p" | "span" } {
+  let own = semanticTag(node);
+  if (isInteractive(node) && listItemsOf(node.text!).length > 0) {
+    own = "div";
+    diags.push({
+      ruleId: "TEXT_LIST_INTERACTIVE",
+      severity: "warning",
+      nodeId: node.id,
+      message: `Layer ${node.id.value}: a link or a button cannot hold a list, so the text is written without the link or button.`,
+    });
+  }
+  // Its own element is gone by now; what lies around it still counts.
+  const inside = own !== "div" && insideInteractive(document, node);
+  const element = own === "p" ? (inside ? "span" : "div") : own;
+  return { element, block: PHRASING.has(element) || inside ? "span" : "p" };
+}
+
+/** The element of a list and of an item, or spans with their roles where no list may stand. */
+function listElement(block: ListBlock | ItemBlock | ParagraphBlock, tag: "p" | "span"): { tag: string; role?: string } {
+  if (block.kind === "paragraph") return { tag };
+  if (block.kind === "item") return tag === "p" ? { tag: "li" } : { tag: "span", role: "listitem" };
+  return tag === "p" ? { tag: block.ordered ? "ol" : "ul", role: "list" } : { tag: "span", role: "list" };
+}
+
+/** The trim of a layer's text, and the finding when it cannot be written. */
+function writtenTrim(node: Node, document: Document, context: ExportContext, diags: ExportDiagnostic[]): TextTrimBox | undefined {
+  const theme = effectiveArtworkTheme(document);
+  const trim = layerTrim(node, resolveNodeTypography(document, node, theme), document.fonts, context.options.fontMetrics);
+  if (trim === null) {
+    diags.push({
+      ruleId: "TEXT_TRIM_UNAVAILABLE",
+      severity: "warning",
+      nodeId: node.id,
+      message: `Layer ${node.id.value}: the cap height of its font is not known, so the text is written without its trim.`,
+    });
+  }
+  return trim ?? undefined;
+}
+
+const cssRule = (selector: string, style: Record<string, string>): string =>
+  [`${selector} {`, ...Object.entries(style).map(([key, value]) => `  ${toCssProperty(key)}: ${value};`), "}"].join("\n");
+
+/** The parts of one link group as HTML; `text` writes the letters of a part. */
+function groupHtml(
+  node: Node,
+  group: { link?: string; parts: { part: TextPart; index: number; text?: string; last?: boolean }[] },
+  rules: Set<string>,
+  text: (value: string, last: boolean) => string,
+): string {
+  const inner = group.parts
+    .map(({ part, index, text: piece, last }) => {
+      const content = text(piece ?? part.text, last ?? false);
+      if (!part.style) return content;
+      const span = (className: string, style: Record<string, string>, inside: string): string => {
+        rules.add(cssRule(`.${className}`, style));
+        return `<span class="${className}">${inside}</span>`;
+      };
+      const name = `${cssClassName(node)}__r${index}`;
+      return span(name, part.style, part.under ? span(`${name}u`, part.under, content) : content);
+    })
+    .join("");
+  if (!group.link) return inner;
+  return `<a href="${escapeHtml(group.link)}" rel="noopener noreferrer">${inner}</a>`;
+}
+
+/**
+ * WebKit writes a link that ends a clamped box again, after the ellipsis, also when the limit leaves it out. It
+ * does not when something follows the link: an empty element, which adds no letter to the text.
+ */
+const endsInLink = (node: Node, groups: readonly { link?: string }[]) => textLineLimitOf(node.text) !== undefined && !!groups.at(-1)?.link;
+
+/** The text of a layer as HTML, the element it stands in, and the rules it needs. */
+function textHtml(
+  layer: Node,
+  document: Document,
+  context: ExportContext,
+  diags: ExportDiagnostic[],
+): { html: string; rules: string[]; element?: string } {
+  const node = prettyNode(layer);
+  const parts = layerParts(node, document, diags);
+  const trim = writtenTrim(node, document, context, diags);
+  const wrappers = textWrappers(node, trim);
+  const spacing = blockSpacing(node);
+  const rules = new Set<string>();
+  const name = cssClassName(node);
+  let html: string;
+  let element: string | undefined;
+  if (spacing !== undefined) {
+    const tags = blockTags(node, document, diags);
+    element = tags.element;
+    const dir = followsText(node) ? ' dir="auto"' : "";
+    const inline = (value: string, last: boolean) =>
+      breakPieces(value, last).map((piece) => (piece === null ? "<br>" : escapeHtml(piece))).join("");
+    const paragraphs = paragraphsOf(node, parts);
+    const content = (at: number) => {
+      const groups = paragraphLinks(paragraphs[at]!);
+      return groups.map((group) => groupHtml(node, group, rules, inline)).join("") + (endsInLink(node, groups) ? "<span></span>" : "") || "<br>";
+    };
+    const tree = listTree(node);
+    if (tree) {
+      const write = (block: ParagraphBlock | ListBlock | ItemBlock): string => {
+        const { tag, role } = listElement(block, tags.block);
+        const own = blockClasses(name, block, textLineLimitOf(node.text) !== undefined);
+        for (const [selector, style] of own.rules) rules.add(cssRule(selector, style));
+        const attributes = [
+          role ? ` role="${role}"` : "",
+          block.kind === "list" && tag === "ol" ? ` start="${block.start}"` : "",
+          ` class="${own.classes}"`,
+          block.kind === "item" ? ` data-marker="${escapeHtml(block.marker)}"` : "",
+          block.kind === "list" ? "" : dir,
+        ].join("");
+        const inside =
+          block.kind === "list" ? block.items.map(write).join("") : content(block.paragraph) + (block.kind === "item" ? block.lists.map(write).join("") : "");
+        return `<${tag}${attributes}>${inside}</${tag}>`;
+      };
+      html = tree.map(write).join("");
+    } else {
+      rules.add(cssRule(`.${name}__p`, { display: "block", margin: "0" }));
+      if (spacing > 0) rules.add(cssRule(`.${name}__p + .${name}__p`, { marginTop: `${spacing}px` }));
+      html = paragraphs.map((_, at) => `<${tags.block} class="${name}__p"${dir}>${content(at)}</${tags.block}>`).join("");
+    }
+  } else if (parts) {
+    const groups = linkGroups(parts);
+    html = groups.map((group) => groupHtml(node, group, rules, escapeHtml)).join("") + (endsInLink(node, groups) ? "<span></span>" : "");
+    // A column lays each element out on its own: the parts stay one line of text inside one element.
+    if (wrappers.length === 0 && isColumn(node)) html = `<span>${html}</span>`;
+  } else {
+    html = escapeHtml(textCharacters(node.text!));
+  }
+  // A link keeps the colour and the lines of its text; the browser would draw it blue and underlined.
+  if (parts?.some((part) => part.link)) rules.add(`.${name} a {\n  color: inherit;\n  text-decoration: none;\n}`);
+  const tag = PHRASING.has(element ?? semanticTag(node)) ? "span" : "div";
+  for (const wrapper of [...wrappers].reverse()) {
+    rules.add(cssRule(`.${name}__${wrapper.name}`, wrapper.style));
+    html = `<${tag} class="${name}__${wrapper.name}">${html}</${tag}>`;
+  }
+  const ragged = webkitRagged(node, name);
+  if (ragged) rules.add(ragged);
+  return { html, rules: [...rules], ...(element ? { element } : {}) };
+}
+
+/** Whether the element of a text lays its content out as a column. */
+const isColumn = (node: Node) => node.semantic_role === "button" || textVerticalAlignOf(node.text) !== undefined || textTrimOf(node.text) !== undefined;
+
+/** The same as arguments of `React.createElement`, and the element the text stands in. */
+function textJsx(layer: Node, document: Document, context: ExportContext, diags: ExportDiagnostic[]): { jsx: string; element?: string; rules: string[] } {
+  const node = prettyNode(layer);
+  const parts = layerParts(node, document, diags);
+  const trim = writtenTrim(node, document, context, diags);
+  const wrappers = textWrappers(node, trim);
+  const spacing = blockSpacing(node);
+  const object = (style: Record<string, string>) =>
+    `{${Object.entries(style).map(([key, value]) => `${key}: ${JSON.stringify(value)}`).join(",")}}`;
+  const group = (
+    item: { link?: string; parts: { part: TextPart; text?: string; last?: boolean }[] },
+    text: (value: string, last: boolean) => string,
+  ): string => {
+    const inner = item.parts
+      .map(({ part, text: piece, last }) => {
+        const content = text(piece ?? part.text, last ?? false);
+        if (!part.style) return content;
+        const span = (style: Record<string, string>, inside: string): string =>
+          `React.createElement("span", {style: ${object(style)}}, ${inside})`;
+        return span(part.style, part.under ? span(part.under, content) : content);
       })
       .join(", ");
-    if (!group.link) return inner;
-    return `React.createElement("a", {href: ${JSON.stringify(group.link)}, rel: "noopener noreferrer", style: {color: "inherit", textDecoration: "none"}}, ${inner})`;
-  });
-  const content = children.join(", ");
-  return node.semantic_role === "button" ? `React.createElement("span", null, ${content})` : content;
+    if (!item.link) return inner;
+    return `React.createElement("a", {href: ${JSON.stringify(item.link)}, rel: "noopener noreferrer", style: {color: "inherit", textDecoration: "none"}}, ${inner})`;
+  };
+  let jsx: string;
+  let element: string | undefined;
+  // What inline styles cannot say: the markers of list items.
+  const rules = new Set<string>();
+  if (spacing !== undefined) {
+    const tags = blockTags(node, document, diags);
+    element = tags.element;
+    const inline = (value: string, last: boolean) =>
+      breakPieces(value, last).map((piece) => (piece === null ? 'React.createElement("br")' : JSON.stringify(piece))).join(", ");
+    const paragraphs = paragraphsOf(node, parts);
+    const content = (at: number) => {
+      const groups = paragraphLinks(paragraphs[at]!);
+      const written = [...groups.map((item) => group(item, inline)), ...(endsInLink(node, groups) ? ['React.createElement("span")'] : [])];
+      return written.join(", ") || 'React.createElement("br")';
+    };
+    const dir = followsText(node) ? ['dir: "auto"'] : [];
+    const tree = listTree(node);
+    if (tree) {
+      const write = (block: ParagraphBlock | ListBlock | ItemBlock, at: number): string => {
+        const { tag, role } = listElement(block, tags.block);
+        const own = blockClasses(cssClassName(node), block, textLineLimitOf(node.text) !== undefined);
+        for (const [selector, style] of own.rules) rules.add(cssRule(selector, style));
+        const props = [
+          `key: ${at}`,
+          ...(role ? [`role: "${role}"`] : []),
+          ...(block.kind === "list" && tag === "ol" ? [`start: ${block.start}`] : []),
+          `className: ${JSON.stringify(own.classes)}`,
+          ...(block.kind === "item" ? [`"data-marker": ${JSON.stringify(block.marker)}`] : []),
+          ...(block.kind === "list" ? [] : dir),
+        ].join(", ");
+        const inside =
+          block.kind === "list"
+            ? block.items.map(write).join(", ")
+            : [content(block.paragraph), ...(block.kind === "item" ? block.lists.map(write) : [])].join(", ");
+        return `React.createElement("${tag}", {${props}}, ${inside})`;
+      };
+      jsx = tree.map(write).join(", ");
+    } else {
+      jsx = paragraphs
+        .map((_, at) => {
+          const style = { display: "block", margin: "0", ...(at > 0 && spacing > 0 ? { marginTop: `${spacing}px` } : {}) };
+          const props = [`key: ${at}`, ...dir, `style: ${object(style)}`].join(", ");
+          return `React.createElement("${tags.block}", {${props}}, ${content(at)})`;
+        })
+        .join(", ");
+    }
+  } else if (parts) {
+    const groups = linkGroups(parts);
+    jsx = groups.map((item) => group(item, (value) => JSON.stringify(value))).join(", ");
+    if (endsInLink(node, groups)) jsx += ', React.createElement("span")';
+    if (wrappers.length === 0 && isColumn(node)) jsx = `React.createElement("span", null, ${jsx})`;
+  } else {
+    jsx = JSON.stringify(textCharacters(node.text!));
+  }
+  const tag = PHRASING.has(element ?? semanticTag(node)) ? "span" : "div";
+  // The rule for WebKit is the one thing the style of the element cannot say: the box takes a class for it.
+  const ragged = webkitRagged(node, cssClassName(node));
+  if (ragged) rules.add(ragged);
+  for (const wrapper of [...wrappers].reverse()) {
+    const named = ragged && wrapper.name === "c" ? `className: ${JSON.stringify(`${cssClassName(node)}__c`)}, ` : "";
+    jsx = `React.createElement("${tag}", {${named}style: ${object(wrapper.style)}}, ${jsx})`;
+  }
+  return { jsx, rules: [...rules], ...(element ? { element } : {}) };
 }
 
 function collectProvenance(document: Document): ExportProvenance[] {
@@ -350,7 +565,7 @@ function nodeCssLines(
   diags: ExportDiagnostic[],
 ): NodeCssLine[] {
   const lines: NodeCssLine[] = [];
-  for (const [k, v] of nodeStyle(node, parent, document, diags, context.options.rasterFills)) {
+  for (const [k, v] of nodeStyle(node, parent, document, diags, context.options.rasterFills, context.options.fontMetrics)) {
     lines.push({ property: toCssProperty(k), value: v, source: "layer" });
   }
   if (node.token_bindings) {
@@ -502,15 +717,12 @@ function exportNode(
   }
 
   let innerHtml = childrenHtml;
+  let element: string | undefined;
   if (node.text && "characters" in node.text) {
-    const parts = layerParts(node, document, diags);
-    if (parts) {
-      const written = partsHtml(node, parts);
-      cssRules.push(...written.rules.flatMap((item) => item.split("\n")));
-      innerHtml = `${written.html}${childrenHtml}`;
-    } else {
-      innerHtml = `${escapeHtml(textCharacters(node.text))}${childrenHtml}`;
-    }
+    const written = textHtml(node, document, context, diags);
+    cssRules.push(...written.rules.flatMap((item) => item.split("\n")));
+    innerHtml = `${written.html}${childrenHtml}`;
+    element = written.element;
   }
 
   const drawing = networkDrawing(node, context, diags);
@@ -520,7 +732,7 @@ function exportNode(
     innerHtml = `<svg width="${width}" height="${height}" aria-hidden="true" style="${style}">${drawing}</svg>${innerHtml}`;
   }
 
-  const tag = semanticTag(node);
+  const tag = element ?? semanticTag(node);
   const roleAttrs =
     tag === "button"
       ? ' type="button"'
@@ -557,7 +769,7 @@ function reactResponsiveCss(document: Document, context: ExportContext): Respons
     document,
     (node, parent, diags) =>
       new Map(
-        nodeStyle(node, parent, document, diags, context.options.rasterFills).map(([key, value]) => [toCssProperty(key), value]),
+        nodeStyle(node, parent, document, diags, context.options.rasterFills, context.options.fontMetrics).map(([key, value]) => [toCssProperty(key), value]),
       ),
     (node) => `.lh-id-${escapeCssIdent(node.id.value)}`,
     true,
@@ -729,13 +941,14 @@ function exportReactNode(
   document: Document,
   context: ExportContext,
   parent: Node | null = null,
-): { component: string; diagnostics: ExportDiagnostic[] } {
+): { component: string; rules: string[]; diagnostics: ExportDiagnostic[] } {
   const diags: ExportDiagnostic[] = [];
+  const rules: string[] = [];
   reportUnsupported(node, diags);
   const className = `LH${escapeCssIdent(node.id.value).replaceAll("-", "_")}`;
   const styleProps: string[] = [];
 
-  for (const [k, v] of nodeStyle(node, parent, document, diags, context.options.rasterFills)) {
+  for (const [k, v] of nodeStyle(node, parent, document, diags, context.options.rasterFills, context.options.fontMetrics)) {
     styleProps.push(`${k}: ${JSON.stringify(v)}`);
   }
 
@@ -750,6 +963,7 @@ function exportReactNode(
       const childClassName = `LH${escapeCssIdent(child.id.value).replaceAll("-", "_")}`;
       childrenJsx += `React.createElement(${childClassName}, null), `;
       childComponents += result.component + "\n\n";
+      rules.push(...result.rules);
       diags.push(...result.diagnostics);
     }
   }
@@ -760,7 +974,8 @@ function exportReactNode(
     childrenJsx = `React.createElement("svg", { width: ${width}, height: ${height}, "aria-hidden": true, style: ${JSON.stringify(NETWORK_SVG_STYLE)}, dangerouslySetInnerHTML: { __html: ${JSON.stringify(drawing)} } }), ${childrenJsx}`;
   }
 
-  const tag = semanticTag(node);
+  const text = node.text && "characters" in node.text ? textJsx(node, document, context, diags) : undefined;
+  const tag = text?.element ?? semanticTag(node);
   const attrs = [
     `className: "lh-node lh-kind-${escapeCssIdent(node.kind)} lh-id-${escapeCssIdent(node.id.value)}"`,
     `style: ${styleObj}`,
@@ -769,14 +984,12 @@ function exportReactNode(
       ? [`"aria-label": ${JSON.stringify(node.name)}`]
       : []),
   ].join(", ");
-  if (node.text && "characters" in node.text) {
-    const parts = layerParts(node, document, diags);
-    childrenJsx = `${parts ? partsJsx(node, parts) : JSON.stringify(textCharacters(node.text))}, ${childrenJsx}`;
-  }
+  if (text) childrenJsx = `${text.jsx}, ${childrenJsx}`;
+  rules.push(...(text?.rules ?? []));
   const content = childrenJsx ? `React.createElement(React.Fragment, null, ${childrenJsx.replace(/,\s*$/, "")})` : "null";
   const component = `${childComponents}export const ${className} = () => React.createElement("${tag}", { ${attrs} }, ${content});`;
 
-  return { component, diagnostics: diags };
+  return { component, rules, diagnostics: diags };
 }
 
 export function exportReact(source: Document, options: ExportOptions): ExportResult {
@@ -794,11 +1007,13 @@ export function exportReact(source: Document, options: ExportOptions): ExportRes
   collectTokens(document, context);
 
   let componentCode = "";
+  let listCss = "";
   let diagnostics: ExportDiagnostic[] = [...instanceDiagnostics];
 
   for (const root of collectAllRootNodes(document)) {
     const result = exportReactNode(root, document, context);
     componentCode += result.component + "\n\n";
+    listCss += result.rules.map((rule) => `${rule}\n`).join("");
     diagnostics.push(...result.diagnostics);
   }
 
@@ -809,7 +1024,7 @@ export function exportReact(source: Document, options: ExportOptions): ExportRes
   const responsive = reactResponsiveCss(document, context);
   diagnostics.push(...responsive.diagnostics);
   const stylesheet = `Document-${fileNamePart(document.manifest.document_id.value)}.react.css`;
-  const css = fontFaceCss(expanded, options) + responsive.css;
+  const css = fontFaceCss(expanded, options) + listCss + responsive.css;
 
   const hasErrors = diagnostics.some((d) => d.severity === "error");
 
@@ -881,8 +1096,30 @@ export function exportBaseCss(source: Document, options: ExportOptions): string 
   const { document } = expandInstances(source);
   const context: ExportContext = { document, options, tokenMap: new Map(), componentMap: new Map(), diagnostics: [] };
   collectTokens(document, context);
+  const beside = rulesBesideLayers(document, context);
   for (const root of collectAllRootNodes(document)) exportNode(root, document, context);
-  return fontFaceCss({ document }, options) + buildBaseCss(document, context);
+  return fontFaceCss({ document }, options) + buildBaseCss(document, context) + beside;
+}
+
+/**
+ * The rules React layers need beside their inline style, in the order of the layers. Only layers that
+ * can have one are looked at, so a page without them costs one walk.
+ */
+function rulesBesideLayers(document: Document, context: ExportContext): string {
+  const nodes = new Map(document.manifest.pages.flatMap((page) => page.nodes).map((node) => [node.id.value, node]));
+  let css = "";
+  const visit = (node: Node): void => {
+    // The markers and indents of list items, and what only WebKit is told about a justified text with a limit.
+    if (node.text && (listItemsOf(node.text).length > 0 || webkitRagged(node, "") !== undefined)) {
+      css += textJsx(node, document, context, []).rules.map((rule) => `${rule}\n`).join("");
+    }
+    for (const id of node.children) {
+      const child = nodes.get(id.value);
+      if (child) visit(child);
+    }
+  };
+  for (const root of collectAllRootNodes(document)) visit(root);
+  return css;
 }
 
 /** Per-width media rules for a React project's stylesheet; empty without exported overrides. */

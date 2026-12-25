@@ -201,6 +201,9 @@ describe("Batch E browser: layer tree actions, additive marquee, import landing"
       // height changes while the status strip settles. Screen positions measured while drawing are
       // therefore stale: wait for camera and canvas box to stop changing, then derive where "Prostokąt 3"
       // really is from its world rectangle (the canvas selection summary) and the live camera.
+      // The storage notice under the canvas closes by itself after 8 s and the page is fitted again to the taller canvas,
+      // so it has to be gone first: on a slow machine it went away between the measurement and the drag.
+      await page.getByTestId("storage-warning").waitFor({ state: "hidden" });
       await item("Prostokąt 3").click();
       const readSummary = () => canvas.evaluate((el) => document.getElementById(el.getAttribute("aria-describedby")!.split(" ")[0]!)?.textContent ?? "");
       await expect.poll(readSummary, { timeout: 30_000 }).toContain("Prostokąt 3 (prostokąt)");

@@ -1,0 +1,19 @@
+{
+  "files": [
+    {
+      "name": "paragraphs",
+      "file": "packages/core/src/__fixtures__/v41-paragraphs/paragraphs.lhproj",
+      "origin": "scripts/v5-f03/make-paragraphs-set.ts",
+      "stored": "paragraphs.json",
+      "pictures": [
+        "paragraphs.png"
+      ],
+      "features": [
+        "document.format.1",
+        "text.body",
+        "text.paragraph.1",
+        "text.paragraph.2"
+      ]
+    }
+  ]
+}

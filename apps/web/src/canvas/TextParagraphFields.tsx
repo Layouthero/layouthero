@@ -1,6 +1,8 @@
 import * as React from "react";
 import {
   MAX_COORDINATE,
+  MAX_LINE_LIMIT,
+  MAX_PARAGRAPH_PX,
   MIN_LINE_HEIGHT,
   TEXT_ALIGNS,
   allFamilies,
@@ -9,18 +11,43 @@ import {
   familyFaces,
   resolveNodeTypography,
   textAlignOf,
+  textJustified,
+  textLayoutValueError,
   textLetterSpacingOf,
   textLineHeightOf,
+  textLineLimitOf,
+  textWrapOf,
+  type TextWrap,
+  textParagraphIndentOf,
+  textParagraphSpacingOf,
+  textTrimOf,
+  textVerticalAlignOf,
+  TEXT_LAYOUT_KEYS,
   type Document,
   type Node,
   type TextAlign,
 } from "@layouthero/core";
-import { ALargeSmall, AlignCenter, AlignLeft, AlignRight, UnfoldHorizontal, UnfoldVertical } from "lucide-react";
+import {
+  ALargeSmall,
+  AlignCenter,
+  AlignJustify,
+  AlignLeft,
+  AlignRight,
+  AlignVerticalJustifyCenter,
+  AlignVerticalJustifyEnd,
+  AlignVerticalJustifyStart,
+  ArrowRightToLine,
+  ListEnd,
+  SeparatorHorizontal,
+  UnfoldHorizontal,
+  UnfoldVertical,
+} from "lucide-react";
 import { NumberField } from "../components/NumberField.tsx";
 import { useI18n } from "../i18n/index.ts";
 import { IconChoice } from "./IconChoice.tsx";
 import { ProjectFontsContext } from "./projectFontsContext.ts";
 import { TextRunFields } from "./TextRunFields.tsx";
+import { TextListFields, hasListSettings } from "./TextListFields.tsx";
 import type { NodeCommandResult } from "./nodeCommand.ts";
 import { drawnText, styleLetterSpacing, styleLineHeight, updateNodesTextCommand, type TextParagraphChange } from "./textParagraphCommand.ts";
 
@@ -139,6 +166,123 @@ const FontFields: React.FC<{
   );
 };
 
+/** Lists, vertical place, paragraph spacing, first line indent, line limit, wrapping and trim: the rarer fields, folded until a layer has one of them. */
+const ParagraphMore: React.FC<{
+  nodes: readonly Node[];
+  disabled: boolean;
+  run: (change: TextParagraphChange, label: string) => boolean;
+  onError: (message: string) => void;
+}> = ({ nodes, disabled, run, onError }) => {
+  const { t } = useI18n();
+  const id = React.useId();
+  const spacing = common(nodes.map((node) => textParagraphSpacingOf(node.text) ?? 0));
+  const indent = common(nodes.map((node) => textParagraphIndentOf(node.text) ?? 0));
+  const trim = common(nodes.map((node) => textTrimOf(node.text) !== undefined));
+  const vertical = common(nodes.map((node) => textVerticalAlignOf(node.text) ?? "top"));
+  const verticalLabel = t("inspector.textVertical");
+  const limit = common(nodes.map((node) => textLineLimitOf(node.text) ?? 0));
+  const limitLabel = t("inspector.lineLimit");
+  const wrap = common(nodes.map((node) => textWrapOf(node.text) ?? "normal"));
+  const wrapLabel = t("inspector.wrap");
+  const [open, setOpen] = React.useState(spacing !== 0 || indent !== 0 || trim !== false || vertical !== "top" || limit !== 0 || wrap !== "normal" || hasListSettings(nodes));
+  const number = (
+    key: "paragraph_spacing" | "paragraph_indent",
+    value: number | "mixed",
+    label: string,
+    Icon: typeof SeparatorHorizontal,
+  ) => (
+    <div className="lh-inspector-field" data-short="" title={label}>
+      <Icon size={14} aria-hidden="true" />
+      <NumberField
+        id={`${id}-${key}`}
+        label={label}
+        value={typeof value === "number" ? value : null}
+        min={0}
+        max={MAX_PARAGRAPH_PX}
+        mixedPlaceholder={t("multi.mixed")}
+        disabled={disabled}
+        onCommit={(px) => run({ [key]: px } as TextParagraphChange, label)}
+        onDelta={(delta) => run({ [`${key}_delta`]: delta } as TextParagraphChange, label)}
+        onInvalid={() => onError(t("inspector.error.paragraphPx"))}
+      />
+    </div>
+  );
+  return (
+    <details className="lh-surface-more" open={open} onToggle={(event) => setOpen(event.currentTarget.open)} data-text-paragraph-more="true">
+      <summary>{t("inspector.paragraph")}</summary>
+      <div className="lh-inspector-rows">
+        <TextListFields nodes={nodes} disabled={disabled} run={run} onError={onError} />
+        <IconChoice
+          label={verticalLabel}
+          value={vertical === "mixed" ? null : vertical}
+          mixed={t("multi.mixed")}
+          disabled={disabled}
+          onChange={(next) => run({ vertical_align: next === "top" ? null : next }, verticalLabel)}
+          items={[
+            { value: "top", label: t("inspector.textVertical.top"), icon: AlignVerticalJustifyStart },
+            { value: "middle", label: t("inspector.textVertical.middle"), icon: AlignVerticalJustifyCenter },
+            { value: "bottom", label: t("inspector.textVertical.bottom"), icon: AlignVerticalJustifyEnd },
+          ]}
+        />
+        <div className="lh-inspector-grid">
+          {number("paragraph_spacing", spacing, t("inspector.paragraphSpacing"), SeparatorHorizontal)}
+          {number("paragraph_indent", indent, t("inspector.paragraphIndent"), ArrowRightToLine)}
+        </div>
+        <div className="lh-inspector-grid">
+          <div className="lh-inspector-field" data-short="" title={limitLabel}>
+            <ListEnd size={14} aria-hidden="true" />
+            <NumberField
+              id={`${id}-line-limit`}
+              label={limitLabel}
+              value={typeof limit === "number" && limit > 0 ? limit : null}
+              min={0}
+              max={MAX_LINE_LIMIT}
+              mixedPlaceholder={limit === "mixed" ? t("multi.mixed") : t("inspector.lineLimit.none")}
+              disabled={disabled}
+              onCommit={(lines) => run({ line_limit: lines }, limitLabel)}
+              onDelta={(delta) => run({ line_limit_delta: delta }, limitLabel)}
+              onInvalid={() => onError(t("inspector.error.lineLimit"))}
+            />
+          </div>
+          <select
+            className="lh-inspector-input"
+            aria-label={wrapLabel}
+            title={wrapLabel}
+            value={wrap}
+            disabled={disabled}
+            data-mixed={wrap === "mixed" ? "true" : "false"}
+            onChange={(event) => {
+              const next = event.currentTarget.value;
+              run({ wrap: next === "normal" ? null : (next as TextWrap) }, wrapLabel);
+            }}
+          >
+            {wrap === "mixed" ? (
+              <option value="mixed" disabled>
+                {t("multi.mixed")}
+              </option>
+            ) : null}
+            <option value="normal">{t("inspector.wrap.normal")}</option>
+            <option value="balance">{t("inspector.wrap.balance")}</option>
+            <option value="pretty">{t("inspector.wrap.pretty")}</option>
+          </select>
+        </div>
+        <label className="lh-checkbox">
+          <input
+            type="checkbox"
+            checked={trim === true}
+            ref={(box) => {
+              if (box) box.indeterminate = trim === "mixed";
+            }}
+            disabled={disabled}
+            onChange={(event) => run({ trim: event.currentTarget.checked }, t("inspector.textTrim"))}
+          />
+          {t("inspector.textTrim")}
+        </label>
+      </div>
+    </details>
+  );
+};
+
 /** Font, size, alignment, line height and letter spacing of one text layer or of several at once; every change is one undo step. */
 export const TextParagraphFields: React.FC<{
   document: Document;
@@ -154,7 +298,7 @@ export const TextParagraphFields: React.FC<{
 }> = ({ document, pageId, nodes, disabled, apply, onError, sizeField }) => {
   const { t } = useI18n();
   const idPrefix = React.useId();
-  const align = common(nodes.map((node) => textAlignOf(node.text) ?? null));
+  const align = common(nodes.map((node) => (textJustified(node.text) ? "justify" : (textAlignOf(node.text) ?? "auto"))));
   const own = common(nodes.map((node) => textLineHeightOf(node.text) ?? null));
   const styles = nodes.map((node) => styleLineHeight(document, node));
   const styled = styles.filter((height) => height !== null);
@@ -169,7 +313,8 @@ export const TextParagraphFields: React.FC<{
     ({ text }) =>
       (text?.letter_spacing != null && textLetterSpacingOf(text) === undefined) ||
       (text?.align != null && textAlignOf(text) === undefined) ||
-      (text?.line_height != null && textLineHeightOf(text) === undefined),
+      (text?.line_height != null && textLineHeightOf(text) === undefined) ||
+      TEXT_LAYOUT_KEYS.some((key) => text?.[key] != null && textLayoutValueError(key, text[key]) !== null),
   );
 
   const run = (change: TextParagraphChange, label: string): boolean =>
@@ -242,17 +387,21 @@ export const TextParagraphFields: React.FC<{
       </div>
       <IconChoice
         label={alignLabel}
-        value={align === "mixed" ? null : (align ?? "auto")}
+        value={align === "mixed" ? null : align}
         mixed={t("multi.mixed")}
         disabled={disabled}
-        onChange={(next) => run({ align: next === "auto" ? null : next }, alignLabel)}
+        onChange={(next) =>
+          run(next === "justify" ? { justify: true } : { align: next === "auto" ? null : next }, alignLabel)
+        }
         items={[
           { value: "auto", label: t("inspector.textAlign.auto"), icon: t("inspector.textAlign.auto") },
           { value: "left", label: t("inspector.textAlign.left"), icon: AlignLeft },
           { value: "center", label: t("inspector.textAlign.center"), icon: AlignCenter },
           { value: "right", label: t("inspector.textAlign.right"), icon: AlignRight },
+          { value: "justify", label: t("inspector.textAlign.justify"), icon: AlignJustify },
         ]}
       />
+      <ParagraphMore key={nodes.map((node) => node.id.value).join(" ")} nodes={nodes} disabled={disabled} run={run} onError={onError} />
       {/* One layer has its letters styled on the canvas. */}
       {nodes.length > 1 ? <TextRunFields document={document} pageId={pageId} nodes={nodes} disabled={disabled} apply={apply} onError={onError} /> : null}
       {fromStyle !== null ? (

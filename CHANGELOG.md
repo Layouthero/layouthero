@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.2.4, pre-alpha, 2026-12-25
+
+- **Lists**: bulleted and numbered lists with levels, your own start number and bullet sign, space between items and hanging bullets. Start one by typing "- " or "1. ". HTML, React and Tailwind exports write real lists.
+- **Paragraphs**: space between paragraphs, indent of the first line, justified text, and text at the top, middle or bottom of its box. The canvas, Play and every export draw them.
+- **Line limit**: show up to a chosen number of lines and end the rest with an ellipsis. Exports use a CSS line clamp.
+- **Wrapping**: balance the lines of a headline, or keep the last two words of a paragraph together so that no word stands alone.
+- **Trim to cap height**: the box can end at the capital letters above and at the baseline below, so text lines up with shapes beside it.
+- **Forced line breaks**: in a text with paragraph spacing, an indent, a list or another wrapping, Shift+Enter breaks a line without starting a paragraph.
+- **Links in Play**: the list of links of a frame also shows and counts the web links written in its texts.
+- **Line breaks while typing**: a text being written on the canvas now wraps where it is drawn.
+- **Editing styled text**: opening a text that already has styles puts the cursor in it again, so typing no longer picks tools on the canvas.
+
+Known limits: a font of your own is trimmed on the canvas, in PNG, PDF and exports, but not while you type in it. The line limit is not applied while you type. A browser can balance the lines of an exported page a little differently. Text hidden by a line limit stays in the exported HTML, so screen readers still read it. On Linux, Chrome can round the width of each letter, so a long line can be a few pixels longer in the editor and on an exported page than on the canvas. On an exported page in Safari, the ellipsis after a list item can stand a little outside the box, a justified text with a line limit is not justified, and a list that exactly fills its limit still ends with an ellipsis. On an exported page, the ellipsis of a centred or right-aligned text with a line limit can stand a few pixels to the side, in Chrome and Edge just past the box, where the edge of a frame can cut it off. As in earlier versions, a frame that starts above or to the left of the zero point of the canvas is cut off on an exported page: set its X and Y to 0 or more before you export.
+
+Projects from 0.2.3 and older open as before. A project that uses lists or these settings needs 0.2.4 or later.
+
 ## 0.2.3, pre-alpha, 2026-12-25
 
 - **Styles inside a sentence**: select letters and give them their own typeface, weight, italic, size, color, underline, strikethrough, letter case, superscript or subscript, and a link. Set the thickness, offset and color of an underline. The canvas, Play and every export draw them.

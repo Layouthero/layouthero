@@ -11,7 +11,7 @@
 //! This spike is stateless: font bytes are parsed and shaped within a single measure call (no stored
 //! 'static faces), avoiding lifetime complexity while proving the pipeline on both native and wasm.
 
-use lh_core::{Id, TextAlign};
+use lh_core::{Id, TextAlign, TextVerticalAlign};
 use serde::{Deserialize, Serialize};
 use sigilbuzz::{
     BidiClass, BidiParagraph, BidiRun, Buffer, BufferFlags, ClusterLevel, Direction, Face, Font,
@@ -22,7 +22,10 @@ use std::ops::Range;
 use thiserror::Error;
 
 mod cache;
+mod paragraph;
 pub use cache::*;
+use paragraph::{AFTER_MARKER_EM, ELLIPSIS, LinePlan, lay_out, plan_paragraph_lines};
+pub use paragraph::{LINE_BREAK, ListItem, ParagraphOptions};
 mod font_file;
 pub use font_file::*;
 mod spans;
@@ -179,13 +182,15 @@ pub fn measure_text(
             "font size or units per em is not usable".to_string(),
         ));
     }
-    let shaper = Shaper::single(FontEntry::from_parsed(face.clone(), &font, font_size)?);
+    let entry = FontEntry::from_parsed(face.clone(), &font, font_size)?;
+    let shaper = Shaper::single(entry, font_size);
     let bidi = BidiParagraph::new(text, None);
     let line_plans = plan_paragraph_lines(
         &bidi,
         &shaper,
         max_width,
         ShapeOpts::from_style(&TextStyleOptions::default()),
+        &ParagraphOptions::default(),
     )?;
 
     let line_height = font_size * 1.2;
@@ -475,6 +480,18 @@ pub struct ShapedInkReport {
     pub links: Vec<LinkBox>,
     pub fallbacks: Vec<FallbackUsage>,
     pub missing_glyphs: Option<MissingGlyphReport>,
+    /// Px the ink may reach above or below its box: a trimmed text is measured without the room for
+    /// accents and descenders.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub bleed: f32,
+    /// Px the ink may reach left or right of its box: the markers of hanging bullets.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub bleed_x: f32,
+}
+
+#[allow(clippy::trivially_copy_pass_by_ref)] // serde passes the field by reference
+fn is_zero(value: &f32) -> bool {
+    *value == 0.0
 }
 
 const FLATTEN_STEPS: u16 = 8;
@@ -628,6 +645,8 @@ struct FontEntry<'a> {
     ascent: f32,
     descent: f32,
     line_height: f32,
+    /// Height of the capital letters in px, when the file states it.
+    cap_height: Option<f32>,
     units_per_em: u16,
     hhea_ascent: i16,
     hhea_descent: i16,
@@ -667,7 +686,9 @@ impl<'a> FontEntry<'a> {
         } else {
             raw_font.with_variations(&parsed_axes)
         };
-        Self::from_parsed(face, &font, font_size)
+        let mut entry = Self::from_parsed(face, &font, font_size)?;
+        entry.cap_height = font_file::cap_height(bytes).map(|units| f32::from(units) * entry.scale);
+        Ok(entry)
     }
 
     fn from_parsed(face: FontFace, font: &Font<'a>, font_size: f32) -> Result<Self, TextError> {
@@ -701,6 +722,7 @@ impl<'a> FontEntry<'a> {
             ascent,
             descent,
             line_height,
+            cap_height: None,
             units_per_em,
             hhea_ascent: hhea.ascent,
             hhea_descent: hhea.descent,
@@ -877,6 +899,20 @@ impl DiagnosticTracker {
         self.missing_offsets.entry(byte_offset).or_insert(ch);
     }
 
+    /// Add what was found in another string, its offsets behind `offset`. Its fonts stand where
+    /// those of the first chain do.
+    fn absorb(&mut self, other: Self, offset: usize) {
+        for (font, scripts) in other.fallback_scripts {
+            self.fallback_scripts
+                .entry(font)
+                .or_default()
+                .extend(scripts);
+        }
+        for (byte, ch) in other.missing_offsets {
+            self.missing_offsets.insert(offset + byte, ch);
+        }
+    }
+
     fn finish(self, fonts: &[FontEntry<'_>]) -> (Vec<FallbackUsage>, Option<MissingGlyphReport>) {
         // Chains of two sizes can fall back to the same face; it is named once.
         let mut fallbacks: Vec<FallbackUsage> = Vec::new();
@@ -918,18 +954,6 @@ impl DiagnosticTracker {
 
         (fallbacks, missing_glyphs)
     }
-}
-
-struct LinePlan {
-    range: Range<usize>,
-    is_rtl: bool,
-    hard_break: bool,
-}
-
-struct WordToken {
-    range: Range<usize>,
-    is_ws: bool,
-    width: f32,
 }
 
 fn trim_paragraph_separator(text: &str, range: Range<usize>) -> usize {
@@ -1035,6 +1059,8 @@ struct Shaper<'a> {
     /// Bytes shaped with another chain than the first, sorted.
     pieces: Vec<(Range<usize>, usize)>,
     spans: &'a [TextSpan],
+    /// Size of the text's own style, the measure of the indent of a list.
+    font_size: f32,
 }
 
 fn load_chain<'a>(
@@ -1101,17 +1127,19 @@ impl<'a> Shaper<'a> {
             chains,
             pieces,
             spans: &style.spans,
+            font_size,
         })
     }
 
     /// One face and no spans.
-    fn single(entry: FontEntry<'a>) -> Self {
+    fn single(entry: FontEntry<'a>, font_size: f32) -> Self {
         let every: Range<usize> = 0..1;
         Self {
             fonts: vec![entry],
             chains: vec![every],
             pieces: Vec::new(),
             spans: &[],
+            font_size,
         }
     }
 
@@ -1173,6 +1201,15 @@ impl<'a> Shaper<'a> {
         let after = self.spans.partition_point(|span| span.start <= byte);
         let span = self.spans.get(after.checked_sub(1)?)?;
         (byte < span.end).then_some(span)
+    }
+
+    /// What trimming takes off above the first line and below the last one: from the line box of the
+    /// text's own face to its cap height, and to its baseline. A file without a cap height is not trimmed.
+    fn trim(&self) -> (f32, f32) {
+        let entry = self.primary();
+        entry.cap_height.map_or((0.0, 0.0), |cap| {
+            (entry.ascent - cap, entry.line_height - entry.ascent)
+        })
     }
 
     /// How far a line reaches above and below its baseline: the text's own face, and every face
@@ -1367,217 +1404,6 @@ fn measure_logical_slice(
     Ok(width)
 }
 
-fn plan_paragraph_lines(
-    bidi: &BidiParagraph,
-    shaper: &Shaper<'_>,
-    max_width: f32,
-    opts: ShapeOpts<'_>,
-) -> Result<Vec<LinePlan>, TextError> {
-    let text = bidi.text();
-    let wrap_enabled = max_width.is_finite() && max_width > 0.0;
-    let mut plans = Vec::new();
-
-    for para in bidi.paragraphs() {
-        let content_end = trim_paragraph_separator(text, para.range.clone());
-        let has_hard_break = content_end < para.range.end;
-        let content_range = para.range.start..content_end;
-        if content_range.is_empty() {
-            plans.push(LinePlan {
-                range: content_range,
-                is_rtl: para.is_rtl(),
-                hard_break: has_hard_break,
-            });
-            continue;
-        }
-
-        // Split content_range into alternating whitespace / non-whitespace word tokens.
-        let mut tokens: Vec<WordToken> = Vec::new();
-        let slice = &text[content_range.clone()];
-        let mut cur_start = content_range.start;
-        let mut cur_is_ws: Option<bool> = None;
-        for (rel_idx, ch) in slice.char_indices() {
-            let abs_idx = content_range.start + rel_idx;
-            let is_ws = ch.is_whitespace();
-            match cur_is_ws {
-                Some(prev) if prev == is_ws => {}
-                Some(prev) => {
-                    let tok_range = cur_start..abs_idx;
-                    let width = measure_logical_slice(bidi, shaper, tok_range.clone(), opts)?;
-                    tokens.push(WordToken {
-                        range: tok_range,
-                        is_ws: prev,
-                        width,
-                    });
-                    cur_start = abs_idx;
-                    cur_is_ws = Some(is_ws);
-                }
-                None => {
-                    cur_start = abs_idx;
-                    cur_is_ws = Some(is_ws);
-                }
-            }
-        }
-        if let Some(prev) = cur_is_ws {
-            let tok_range = cur_start..content_range.end;
-            let width = measure_logical_slice(bidi, shaper, tok_range.clone(), opts)?;
-            tokens.push(WordToken {
-                range: tok_range,
-                is_ws: prev,
-                width,
-            });
-        }
-
-        let mut cur_line: Option<(usize, usize, f32)> = None;
-        let mut has_non_ws = false;
-        let mut pending_ws_width = 0.0;
-
-        for tok in tokens {
-            if tok.is_ws {
-                if cur_line.is_none() {
-                    cur_line = Some((tok.range.start, tok.range.end, tok.width));
-                } else {
-                    pending_ws_width += tok.width;
-                }
-                continue;
-            }
-
-            if wrap_enabled && tok.width > max_width {
-                let chunks = split_overlong_token(bidi, shaper, &tok, max_width, opts)?;
-                if has_non_ws {
-                    if let Some((ls, le, _)) = cur_line.take() {
-                        plans.push(LinePlan {
-                            range: ls..le,
-                            is_rtl: para.is_rtl(),
-                            hard_break: false,
-                        });
-                    }
-                    pending_ws_width = 0.0;
-                    has_non_ws = false;
-                }
-                for (idx, chunk) in chunks.into_iter().enumerate() {
-                    if idx == 0 {
-                        if let Some((ls, _le, lw)) = cur_line {
-                            if lw + chunk.width <= max_width {
-                                cur_line = Some((ls, chunk.range.end, lw + chunk.width));
-                            } else {
-                                cur_line = Some((chunk.range.start, chunk.range.end, chunk.width));
-                            }
-                        } else {
-                            cur_line = Some((chunk.range.start, chunk.range.end, chunk.width));
-                        }
-                    } else {
-                        if let Some((ls, le, _)) = cur_line.take() {
-                            plans.push(LinePlan {
-                                range: ls..le,
-                                is_rtl: para.is_rtl(),
-                                hard_break: false,
-                            });
-                        }
-                        cur_line = Some((chunk.range.start, chunk.range.end, chunk.width));
-                    }
-                    pending_ws_width = 0.0;
-                    has_non_ws = true;
-                }
-                continue;
-            }
-
-            if let Some((ls, le, lw)) = cur_line {
-                if has_non_ws && wrap_enabled && lw + pending_ws_width + tok.width > max_width {
-                    plans.push(LinePlan {
-                        range: ls..le,
-                        is_rtl: para.is_rtl(),
-                        hard_break: false,
-                    });
-                    cur_line = Some((tok.range.start, tok.range.end, tok.width));
-                    pending_ws_width = 0.0;
-                    has_non_ws = true;
-                } else {
-                    cur_line = Some((ls, tok.range.end, lw + pending_ws_width + tok.width));
-                    pending_ws_width = 0.0;
-                    has_non_ws = true;
-                }
-            } else {
-                cur_line = Some((tok.range.start, tok.range.end, tok.width));
-                has_non_ws = true;
-            }
-        }
-
-        if let Some((ls, le, _)) = cur_line {
-            plans.push(LinePlan {
-                range: ls..le,
-                is_rtl: para.is_rtl(),
-                hard_break: has_hard_break,
-            });
-        }
-    }
-
-    if plans.is_empty() {
-        plans.push(LinePlan {
-            range: 0..0,
-            is_rtl: false,
-            hard_break: false,
-        });
-    }
-
-    Ok(plans)
-}
-
-fn split_overlong_token(
-    bidi: &BidiParagraph,
-    shaper: &Shaper<'_>,
-    token: &WordToken,
-    max_width: f32,
-    opts: ShapeOpts<'_>,
-) -> Result<Vec<WordToken>, TextError> {
-    let text = bidi.text();
-    let mut chunks = Vec::new();
-    let mut chunk_start = token.range.start;
-    let mut scan = token.range.start;
-    let mut fit_end = chunk_start;
-    let mut fit_width = 0.0;
-
-    while scan < token.range.end {
-        let next = next_cluster_end(text, scan, token.range.end);
-        let width = measure_logical_slice(bidi, shaper, chunk_start..next, opts)?;
-        if width <= max_width {
-            fit_end = next;
-            fit_width = width;
-            scan = next;
-        } else if fit_end > chunk_start {
-            chunks.push(WordToken {
-                range: chunk_start..fit_end,
-                is_ws: false,
-                width: fit_width,
-            });
-            chunk_start = fit_end;
-            scan = fit_end;
-            fit_end = chunk_start;
-            fit_width = 0.0;
-        } else {
-            chunks.push(WordToken {
-                range: chunk_start..next,
-                is_ws: false,
-                width,
-            });
-            chunk_start = next;
-            scan = next;
-            fit_end = chunk_start;
-            fit_width = 0.0;
-        }
-    }
-
-    if fit_end > chunk_start {
-        let width = measure_logical_slice(bidi, shaper, chunk_start..fit_end, opts)?;
-        chunks.push(WordToken {
-            range: chunk_start..fit_end,
-            is_ws: false,
-            width,
-        });
-    }
-
-    Ok(chunks)
-}
-
 fn next_cluster_end(text: &str, start: usize, limit: usize) -> usize {
     let Some(first) = text[start..limit].chars().next() else {
         return limit;
@@ -1636,39 +1462,44 @@ pub fn measure_paragraph_with_chain_opts(
     let shaper = Shaper::new(chain, text, font_size, style)?;
     let primary = shaper.primary();
     let bidi = BidiParagraph::new(text, style.direction.as_bidi());
-    let line_plans = plan_paragraph_lines(&bidi, &shaper, max_width, ShapeOpts::from_style(style))?;
-    let mut lines = Vec::with_capacity(line_plans.len());
-    let mut cursor_y = 0.0_f32;
+    let layout = lay_out(
+        &bidi,
+        &shaper,
+        max_width,
+        ShapeOpts::from_style(style),
+        &style.paragraph,
+    )?;
+    let mut lines = Vec::with_capacity(layout.lines.len());
     let mut max_width_used = 0.0_f32;
 
-    for plan in line_plans {
-        let width = if plan.range.is_empty() {
-            0.0
-        } else {
-            let (_, width) = shape_visual_line(
-                &bidi,
-                &shaper,
-                plan.range.clone(),
-                ShapeOpts::from_style(style),
-                None,
-            )?;
-            width
-        };
-        max_width_used = f32::max(max_width_used, width);
-        let (above, below) = shaper.line_box(&plan.range);
+    let line_width = |range: &Range<usize>| -> Result<f32, TextError> {
+        if range.is_empty() {
+            return Ok(0.0);
+        }
+        let opts = ShapeOpts::from_style(style);
+        Ok(shape_visual_line(&bidi, &shaper, range.clone(), opts, None)?.1)
+    };
+
+    for placed in layout.lines {
+        let plan = placed.plan;
+        let width = line_width(&plan.range)?;
+        max_width_used = f32::max(max_width_used, plan.pad + width);
         lines.push(ParagraphLineMetrics {
             start: plan.range.start,
             end: plan.range.end,
             width,
-            height: above + below,
-            baseline_y: cursor_y + above,
+            height: placed.above + placed.below,
+            baseline_y: placed.top + placed.above - layout.trim_top,
         });
-        cursor_y += above + below;
+    }
+    // A box that hugs its text is as wide as its widest line, also past a line limit, as in a browser.
+    for plan in &layout.hidden {
+        max_width_used = f32::max(max_width_used, plan.pad + line_width(&plan.range)?);
     }
 
     Ok(ParagraphMetrics {
         width: max_width_used,
-        height: cursor_y,
+        height: layout.height,
         // The first baseline, which a larger letter in the first line pushes down.
         ascender: lines.first().map_or(primary.ascent, |line| line.baseline_y),
         lines,
@@ -1741,38 +1572,148 @@ pub fn shape_ink_with_chain_opts(
     style: &TextStyleOptions,
 ) -> Result<ShapedInkReport, TextError> {
     let text = style.shown.as_deref().unwrap_or(text);
-    if text.is_empty() {
+    // An empty text draws nothing, unless it is an item with a marker.
+    if text.is_empty() && style.paragraph.items.iter().all(Option::is_none) {
         return Ok(ShapedInkReport {
             contours: Vec::new(),
             paints: Vec::new(),
             links: Vec::new(),
             fallbacks: Vec::new(),
             missing_glyphs: None,
+            bleed: 0.0,
+            bleed_x: 0.0,
         });
     }
     let shaper = Shaper::new(chain, text, font_size, style)?;
     let bidi = BidiParagraph::new(text, style.direction.as_bidi());
-    let line_plans = plan_paragraph_lines(&bidi, &shaper, max_width, ShapeOpts::from_style(style))?;
+    let paragraph = &style.paragraph;
+    let layout = lay_out(
+        &bidi,
+        &shaper,
+        max_width,
+        ShapeOpts::from_style(style),
+        paragraph,
+    )?;
 
     let mut out = InkCollector::default();
     let mut project_points = 0;
     let mut tracker = DiagnosticTracker::new();
-    let mut top = origin_y;
+    // Where the lines stand in a box higher than they are; a lower box keeps the beginning in sight.
+    let free = paragraph
+        .box_height
+        .map_or(0.0, |height| (height - layout.height).max(0.0));
+    let offset = match paragraph.vertical_align {
+        Some(TextVerticalAlign::Middle) => free / 2.0,
+        Some(TextVerticalAlign::Bottom) => free,
+        None => 0.0,
+    };
+    let origin_y = origin_y + offset - layout.trim_top;
+    let (trim_top, trim_bottom) = if paragraph.trim {
+        shaper.trim()
+    } else {
+        (0.0, 0.0)
+    };
     let box_width = (max_width.is_finite() && max_width > 0.0).then_some(max_width);
+    let markers = MarkerStyle::new(chain, font_size, style)?;
+    let mut bleed_x = 0.0_f32;
+    // What a cut text ends with, in the style of the text.
+    let cut = layout.lines.last().is_some_and(|line| line.plan.cut);
+    let plain = cut.then(|| plain_style(style));
+    let sign = match &plain {
+        Some(plain) => Some(Sign::new(
+            chain,
+            font_size,
+            plain,
+            &mut tracker,
+            text.len(),
+        )?),
+        None => None,
+    };
 
-    for plan in line_plans {
-        let (above, below) = shaper.line_box(&plan.range);
+    for placed_line in layout.lines {
+        let (plan, above, below) = (placed_line.plan, placed_line.above, placed_line.below);
+        let top = origin_y + placed_line.top;
         let baseline = top + above;
-        if !plan.range.is_empty() {
-            let (placed, line_width) = shape_visual_line(
-                &bidi,
-                &shaper,
-                plan.range,
-                ShapeOpts::from_style(style),
-                Some(&mut tracker),
+        if let (Some(paragraph_number), Some(markers)) = (plan.marker, &markers) {
+            // Beside the start of the item, on the first baseline its own style would give.
+            let beside = if plan.is_rtl {
+                let right = match box_width {
+                    Some(width) => origin_x + width,
+                    None if plan.range.is_empty() => origin_x + plan.pad,
+                    None => {
+                        let opts = ShapeOpts::from_style(style);
+                        let line = plan.range.clone();
+                        let (_, width) = shape_visual_line(&bidi, &shaper, line, opts, None)?;
+                        origin_x + plan.pad + width
+                    }
+                };
+                MarkerPlace::RightOf(right - plan.pad)
+            } else {
+                MarkerPlace::LeftOf(origin_x + plan.pad)
+            };
+            let over = markers.draw(
+                paragraph_number,
+                beside,
+                top + shaper.line_box(&(0..0)).0,
+                (origin_x, box_width),
+                text.len(),
+                &mut out,
+                &mut tracker,
             )?;
-            let start_x = line_start_x(origin_x, box_width, line_width, style.align, plan.is_rtl);
-            let mut pen_x = start_x;
+            bleed_x = bleed_x.max(over);
+        }
+        let sign = sign.as_ref().filter(|_| plan.cut);
+        if !plan.range.is_empty() || sign.is_some() {
+            // An indented line has less room, on its start side.
+            let room = box_width.map(|width| (width - plan.pad).max(0.0));
+            let left = if plan.is_rtl { 0.0 } else { plan.pad };
+            let sign_width = sign.map_or(0.0, |sign| sign.width);
+            let justified = room.filter(|_| paragraph.justify && plan.wrapped);
+            let opts = ShapeOpts::from_style(style);
+            // A browser takes letters off the end of a cut line until the sign has its place. The spaces
+            // keep the share of the free width they had before.
+            let (range, cut_share) = match (sign, room) {
+                (Some(_), Some(room)) => {
+                    let share = match justified {
+                        Some(full) => {
+                            let range = plan.range.clone();
+                            let (placed, width) =
+                                shape_visual_line(&bidi, &shaper, range, opts, None)?;
+                            free_per_space(&placed, text, width, full)
+                        }
+                        None => 0.0,
+                    };
+                    let room = room - sign_width;
+                    let range = shortened(&bidi, &shaper, &plan, opts, share, room)?;
+                    (range, Some(share))
+                }
+                _ => (plan.range.clone(), None),
+            };
+            let (mut placed, width) = if range.is_empty() {
+                (Vec::new(), 0.0)
+            } else {
+                shape_visual_line(&bidi, &shaper, range, opts, Some(&mut tracker))?
+            };
+            let share = cut_share.unwrap_or_else(|| {
+                justified.map_or(0.0, |room| free_per_space(&placed, text, width, room))
+            });
+            let line_width = width + justify(&mut placed, text, share);
+            let start_x = if box_width.is_none() {
+                origin_x + left
+            } else {
+                let width = line_width + sign_width;
+                line_start_x(origin_x + left, room, width, style.align, plan.is_rtl)
+            };
+            // The sign stands at the end of the line: on the left of a right-to-left one.
+            if let Some(sign) = sign {
+                let x = if plan.is_rtl {
+                    start_x
+                } else {
+                    start_x + line_width
+                };
+                sign.draw(x, baseline, &mut out)?;
+            }
+            let mut pen_x = start_x + if plan.is_rtl { sign_width } else { 0.0 };
             let mut line = LineMarks::default();
             for pg in placed {
                 let entry = &shaper.fonts[pg.font_idx];
@@ -1813,7 +1754,6 @@ pub fn shape_ink_with_chain_opts(
             }
             out.marks(&line, baseline, top, above + below);
         }
-        top += above + below;
     }
 
     let (fallbacks, missing_glyphs) = tracker.finish(&shaper.fonts);
@@ -1824,7 +1764,235 @@ pub fn shape_ink_with_chain_opts(
         links: out.links,
         fallbacks,
         missing_glyphs,
+        bleed: trim_top.max(trim_bottom).max(0.0),
+        bleed_x,
     })
+}
+
+/// Where a marker stands: before the start of its item.
+enum MarkerPlace {
+    /// Left to right: the marker ends a little left of this x.
+    LeftOf(f32),
+    /// Right to left: the marker begins a little right of this x.
+    RightOf(f32),
+}
+
+/// What markers are written in: the style of the text, never that of a range of it.
+struct MarkerStyle<'a> {
+    chain: &'a [(FontFace, &'a [u8])],
+    font_size: f32,
+    style: TextStyleOptions,
+    items: &'a [Option<ListItem>],
+}
+
+impl<'a> MarkerStyle<'a> {
+    fn new(
+        chain: &'a [(FontFace, &'a [u8])],
+        font_size: f32,
+        style: &'a TextStyleOptions,
+    ) -> Result<Option<Self>, TextError> {
+        let items = &style.paragraph.items;
+        if items.iter().all(Option::is_none) {
+            return Ok(None);
+        }
+        Ok(Some(Self {
+            chain,
+            font_size,
+            style: plain_style(style),
+            items,
+        }))
+    }
+
+    /// Draw the marker of a paragraph. How far it reaches out of the box of the text.
+    #[allow(clippy::too_many_arguments)]
+    fn draw(
+        &self,
+        paragraph: usize,
+        place: MarkerPlace,
+        baseline: f32,
+        (origin_x, box_width): (f32, Option<f32>),
+        text_length: usize,
+        out: &mut InkCollector,
+        tracker: &mut DiagnosticTracker,
+    ) -> Result<f32, TextError> {
+        let Some(Some(item)) = self.items.get(paragraph) else {
+            return Ok(0.0);
+        };
+        let marker = item.marker.as_str();
+        let shaper = Shaper::new(self.chain, marker, self.font_size, &self.style)?;
+        // A marker reads in the direction of its item, so "1." ends with the dot on either side.
+        let direction = match place {
+            MarkerPlace::LeftOf(_) => TextDirection::Ltr,
+            MarkerPlace::RightOf(_) => TextDirection::Rtl,
+        };
+        let bidi = BidiParagraph::new(marker, direction.as_bidi());
+        let mut own = DiagnosticTracker::new();
+        let (placed, width) = shape_visual_line(
+            &bidi,
+            &shaper,
+            0..marker.len(),
+            ShapeOpts::from_style(&self.style),
+            Some(&mut own),
+        )?;
+        // Its letters are counted after those of the text.
+        tracker.absorb(own, text_length + 1 + paragraph * MARKER_BYTES);
+        let gap = AFTER_MARKER_EM * self.font_size;
+        let pen_x = match place {
+            MarkerPlace::LeftOf(start) => start - gap - width,
+            MarkerPlace::RightOf(start) => start + gap,
+        };
+        let over = (origin_x - pen_x)
+            .max(box_width.map_or(0.0, |box_width| pen_x + width - (origin_x + box_width)));
+        draw_plain(&shaper, &placed, pen_x, baseline, out)?;
+        Ok(over.max(0.0))
+    }
+}
+
+/// More bytes than a marker has.
+const MARKER_BYTES: usize = 128;
+
+fn is_space(text: &str, byte: usize) -> bool {
+    text.get(byte..)
+        .is_some_and(|rest| rest.starts_with([' ', '\u{a0}']))
+}
+
+/// The free width of a line for each of its spaces; 0 without a space or without room.
+fn free_per_space(placed: &[PlacedGlyph], text: &str, width: f32, room: f32) -> f32 {
+    let spaces = placed
+        .iter()
+        .filter(|glyph| is_space(text, glyph.cluster))
+        .count();
+    if spaces == 0 {
+        return 0.0;
+    }
+    #[allow(clippy::cast_precision_loss)]
+    let share = (room - width).max(0.0) / spaces as f32;
+    share
+}
+
+/// Give each space of a wrapped line its share of the free width, never a letter, so joined letters stay
+/// joined. How much wider the line became.
+fn justify(placed: &mut [PlacedGlyph], text: &str, share: f32) -> f32 {
+    let mut added = 0.0;
+    for glyph in placed {
+        if is_space(text, glyph.cluster) {
+            glyph.x_advance += share;
+            added += share;
+        }
+    }
+    added
+}
+
+/// The last line of a cut text without the letters that stand where its sign goes.
+fn shortened(
+    bidi: &BidiParagraph,
+    shaper: &Shaper<'_>,
+    plan: &LinePlan,
+    opts: ShapeOpts<'_>,
+    stretch: f32,
+    room: f32,
+) -> Result<Range<usize>, TextError> {
+    let text = bidi.text();
+    let mut range = plan.range.clone();
+    while !range.is_empty() {
+        let (placed, width) = shape_visual_line(bidi, shaper, range.clone(), opts, None)?;
+        #[allow(clippy::cast_precision_loss)]
+        let spaces = placed
+            .iter()
+            .filter(|glyph| is_space(text, glyph.cluster))
+            .count() as f32;
+        if width + stretch * spaces <= room + 0.01 {
+            break;
+        }
+        // The last letter with its marks goes.
+        let mut last = range.start;
+        let mut next = next_cluster_end(text, last, range.end);
+        while next < range.end {
+            last = next;
+            next = next_cluster_end(text, last, range.end);
+        }
+        range.end = last;
+    }
+    Ok(range)
+}
+
+/// The style of the text without the styles of its ranges and without its paragraph fields.
+fn plain_style(style: &TextStyleOptions) -> TextStyleOptions {
+    let mut plain = style.clone();
+    plain.spans = Vec::new();
+    plain.shown = None;
+    plain.paragraph = ParagraphOptions::default();
+    plain
+}
+
+/// The sign at the end of a cut text, shaped once.
+struct Sign<'a> {
+    shaper: Shaper<'a>,
+    placed: Vec<PlacedGlyph>,
+    width: f32,
+}
+
+impl<'a> Sign<'a> {
+    fn new<'b: 'a>(
+        chain: &[(FontFace, &'b [u8])],
+        font_size: f32,
+        plain: &'a TextStyleOptions,
+        tracker: &mut DiagnosticTracker,
+        text_length: usize,
+    ) -> Result<Self, TextError> {
+        let shaper = Shaper::new(chain, ELLIPSIS, font_size, plain)?;
+        let bidi = BidiParagraph::new(ELLIPSIS, TextDirection::Ltr.as_bidi());
+        let mut own = DiagnosticTracker::new();
+        let (placed, width) = shape_visual_line(
+            &bidi,
+            &shaper,
+            0..ELLIPSIS.len(),
+            ShapeOpts::from_style(plain),
+            Some(&mut own),
+        )?;
+        // Its letter is counted after those of the text.
+        tracker.absorb(own, text_length);
+        Ok(Self {
+            shaper,
+            placed,
+            width,
+        })
+    }
+
+    fn draw(&self, x: f32, baseline: f32, out: &mut InkCollector) -> Result<(), TextError> {
+        draw_plain(&self.shaper, &self.placed, x, baseline, out)
+    }
+}
+
+/// Draw letters of the text's own style, from `x` on.
+fn draw_plain(
+    shaper: &Shaper<'_>,
+    placed: &[PlacedGlyph],
+    x: f32,
+    baseline: f32,
+    out: &mut InkCollector,
+) -> Result<(), TextError> {
+    let mut pen_x = x;
+    for glyph in placed {
+        let entry = &shaper.fonts[glyph.font_idx];
+        let outline = entry
+            .font
+            .face()
+            .glyph_outline_at_coords(glyph.glyph_id, entry.font.coords())
+            .map_err(|err| TextError::Shape(entry.face.id.clone(), err.to_string()))?;
+        if let Some(outline) = outline {
+            let x = pen_x + glyph.x_offset;
+            let y = baseline - glyph.y_offset;
+            out.glyph(
+                0,
+                contours_from_outline(&outline, |dx, dy| {
+                    (x + dx * entry.scale, y - dy * entry.scale)
+                }),
+            );
+        }
+        pen_x += glyph.x_advance;
+    }
+    Ok(())
 }
 
 fn contours_from_outline(
@@ -2435,6 +2603,64 @@ mod tests {
         assert_eq!(stats.shape_hits, 1);
     }
 
+    /// Two layers may hold the same letters in the same box and differ only in what they say about lines.
+    #[test]
+    fn a_line_limit_and_a_wrapping_are_not_answered_from_another_text() {
+        let catalog = FontCatalog::new();
+        let mut cache = TextCache::new(64);
+        let text = "Everything you need to know about pressing apples at home in autumn";
+        for paragraph in [
+            ParagraphOptions::default(),
+            ParagraphOptions {
+                line_limit: Some(1),
+                ..ParagraphOptions::default()
+            },
+            ParagraphOptions {
+                line_limit: Some(2),
+                ..ParagraphOptions::default()
+            },
+            ParagraphOptions {
+                blocks: true,
+                ..ParagraphOptions::default()
+            },
+            ParagraphOptions {
+                blocks: true,
+                wrap: Some(lh_core::TextWrap::Balance),
+                ..ParagraphOptions::default()
+            },
+            ParagraphOptions {
+                blocks: true,
+                wrap: Some(lh_core::TextWrap::Pretty),
+                ..ParagraphOptions::default()
+            },
+        ] {
+            let style = TextStyleOptions::default().with_paragraph(paragraph);
+            let measured = cache
+                .measure_paragraph(&catalog, PINNED_FONT_ID, text, 24.0, 420.0, &style)
+                .unwrap();
+            let uncached =
+                measure_pinned_paragraph_with_style(PINNED_FONT_ID, text, 24.0, 420.0, &style)
+                    .unwrap();
+            assert_metrics_bit_identical(&measured, &uncached);
+            let drawn = cache
+                .shape_ink(
+                    &catalog,
+                    PINNED_FONT_ID,
+                    text,
+                    24.0,
+                    420.0,
+                    0.0,
+                    0.0,
+                    &style,
+                )
+                .unwrap();
+            let fresh =
+                shape_pinned_ink_with_style(PINNED_FONT_ID, text, 24.0, 420.0, 0.0, 0.0, &style)
+                    .unwrap();
+            assert_ink_bit_identical(&drawn, &fresh);
+        }
+    }
+
     #[test]
     fn pf09_mutating_every_key_component_invalidates_and_matches_uncached() {
         let catalog = FontCatalog::new();
@@ -2451,6 +2677,7 @@ mod tests {
             letter_spacing: None,
             spans: Vec::new(),
             shown: None,
+            paragraph: ParagraphOptions::default(),
         };
 
         let m_base = cache

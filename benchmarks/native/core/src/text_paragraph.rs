@@ -98,11 +98,16 @@ fn value_error(key: &str, value: &Value) -> Option<String> {
         "align" => parse_text_align(value).err(),
         "line_height" => parse_text_line_height(value).err(),
         "letter_spacing" => parse_text_letter_spacing(value).err(),
-        _ => None,
+        _ => crate::layout_value_error(key, value),
     }
 }
 
-const OPTIONAL_KEYS: [&str; 3] = ["align", "line_height", "letter_spacing"];
+/// The keys a layer may carry with a value nobody can use.
+fn optional_keys() -> impl Iterator<Item = &'static str> {
+    ["align", "line_height", "letter_spacing"]
+        .into_iter()
+        .chain(crate::LAYOUT_KEYS)
+}
 
 /// The wire form of [`TextBody`]: a value that cannot be used stays in `rest`.
 #[derive(Deserialize)]
@@ -139,6 +144,16 @@ impl From<RawTextBody> for TextBody {
             body.letter_spacing = spacing;
             body.extra.remove("letter_spacing");
         }
+        body.layout = crate::TextLayout::take(&mut body.extra);
+        // List items in another form stay in `extra` in the same way.
+        if let Some(Ok(items)) = body
+            .extra
+            .get("list_items")
+            .map(|items| crate::parse_list_items(items, &body.characters))
+        {
+            body.list_items = items;
+            body.extra.remove("list_items");
+        }
         // A list of ranges that cannot be used stays in `extra`; validation refuses one that looks
         // like ranges, anything else is without effect.
         if let Some(Ok(runs)) = body
@@ -159,10 +174,10 @@ impl From<RawTextBody> for TextBody {
 #[must_use]
 pub fn unusable_text_value(next: Option<&TextBody>, before: Option<&TextBody>) -> Option<String> {
     let next = next?;
-    OPTIONAL_KEYS.iter().find_map(|key| {
+    optional_keys().find_map(|key| {
         next.extra
-            .get(*key)
-            .filter(|value| before.and_then(|body| body.extra.get(*key)) != Some(*value))
+            .get(key)
+            .filter(|value| before.and_then(|body| body.extra.get(key)) != Some(*value))
             .and_then(|value| value_error(key, value))
     })
 }
@@ -180,9 +195,7 @@ pub fn unusable_text_override(key: &str, value: &Value) -> Option<String> {
         return None;
     }
     let body = value.as_object()?;
-    OPTIONAL_KEYS
-        .iter()
-        .find_map(|key| body.get(*key).and_then(|value| value_error(key, value)))
+    optional_keys().find_map(|key| body.get(key).and_then(|value| value_error(key, value)))
 }
 
 /// [`unusable_text_override`] for a whole map; entries that are already there are left alone.

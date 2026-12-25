@@ -1,6 +1,8 @@
 // Font, alignment, own line height and letter spacing of text layers as one atomic batch.
 import {
   MAX_COORDINATE,
+  MAX_LINE_LIMIT,
+  MAX_PARAGRAPH_PX,
   MIN_LINE_HEIGHT,
   PINNED_FONT_ID,
   charLength,
@@ -16,6 +18,25 @@ import {
   textLetterSpacingOf,
   textLineHeightError,
   textLineHeightOf,
+  textLineLimitOf,
+  textWrapOf,
+  type TextWrap,
+  textParagraphIndentOf,
+  textParagraphSpacingOf,
+  textHangingBullets,
+  textJustified,
+  textListSpacingOf,
+  formatList,
+  listFormatError,
+  listItemsOf,
+  paragraphCount,
+  type TextListFormat,
+  type TextListKind,
+  textTrimOf,
+  textTrimOfFace,
+  textVerticalAlignOf,
+  usesTextBlocks,
+  BUNDLED_FONT_METRICS,
   tidyRuns,
   parseProjectFace,
   type Component,
@@ -31,12 +52,38 @@ import { updateComponentCommand, type ComponentCommandResult } from "./component
 import { DEFAULT_TEXT_FONT_SIZE } from "./frameCommand.ts";
 import type { NodeCommandResult } from "./nodeCommand.ts";
 import { describeSelectionBlock, selectionBlock } from "./selection.ts";
+import { tabInList } from "./textDraft.ts";
 
 /** Height of a line of Inter without a line height of its own, as a multiple of the font size. */
 export const FONT_LINE_RATIO = 2478 / 2048;
 
 export type TextParagraphChange =
+  /** A side ends justification. */
   | { align: TextAlign | null }
+  /** The lines reach both sides; the last line of a paragraph stays where the alignment puts it. */
+  | { justify: true }
+  | { vertical_align: "middle" | "bottom" | null }
+  /** 0 takes the value of the layer away. */
+  | { paragraph_spacing: number }
+  | { paragraph_indent: number }
+  | { paragraph_spacing_delta: number }
+  | { paragraph_indent_delta: number }
+  | { trim: boolean }
+  /** Every line an item of this kind; null: plain lines again. */
+  | { list: TextListKind | null }
+  /** Every item a level deeper or back, as far as the item above lets it. */
+  | { list_level_delta: 1 | -1 }
+  /** The start and the signs of every list of their kind; null: the usual one. */
+  | { list_format: Pick<TextListFormat, "start" | "bullet" | "prefix" | "suffix"> }
+  /** The space between items; the space between paragraphs takes the key away. */
+  | { list_spacing: number }
+  | { list_spacing_delta: number }
+  | { hanging_bullets: boolean }
+  /** 0 shows all lines again. */
+  | { line_limit: number }
+  /** From the limit of each layer; one without starts at none. */
+  | { line_limit_delta: number }
+  | { wrap: TextWrap | null }
   | { line_height: number | null }
   /** Every layer from its own value; one without starts at the height of its font. */
   | { line_height_delta: number }
@@ -53,12 +100,42 @@ export type TextParagraphChange =
 export function drawnText(
   document: Document,
   node: Node,
-): { fontSize: number; lineHeight: number; letterSpacing: number; align?: TextAlign; fontId?: string; fontWeight?: number; ownLine?: boolean } {
+): {
+  fontSize: number;
+  lineHeight: number;
+  letterSpacing: number;
+  align?: TextAlign;
+  fontId?: string;
+  fontWeight?: number;
+  ownLine?: boolean;
+  justify?: boolean;
+  verticalAlign?: "middle" | "bottom";
+  /** Paragraphs are blocks: the space between them and the indent of their first lines, in document px. */
+  blocks?: { spacing: number; indent: number };
+  /** Lines of a paragraph are of much the same length. */
+  balance?: boolean;
+  /** The settings of lists: the space between items (document px) and hanging bullets. */
+  list?: { spacing?: number; hanging?: boolean };
+  /** Document px of the first line box above the capitals and of the last below its baseline. */
+  trim?: { top: number; bottom: number };
+} {
   const style = resolveNodeTypography(document, node, effectiveArtworkTheme(document));
   const fontSize = style?.font_size ?? node.text?.font_size ?? DEFAULT_TEXT_FONT_SIZE;
   const face = drawnFace(node.text, style, document.fonts);
   const chosenLine = style?.line_height ?? textLineHeightOf(node.text);
+  const vertical = textVerticalAlignOf(node.text);
+  // The field knows the metrics of the bundled faces only; a font of the project is written there untrimmed.
+  const metrics = face && !parseProjectFace(face.id) ? BUNDLED_FONT_METRICS[face.family] : undefined;
+  const trim = textTrimOf(node.text) !== undefined && metrics ? textTrimOfFace(metrics, fontSize, chosenLine) : undefined;
   return {
+    ...(textJustified(node.text) ? { justify: true } : {}),
+    ...(vertical ? { verticalAlign: vertical } : {}),
+    ...(textWrapOf(node.text) === "balance" ? { balance: true } : {}),
+    ...(usesTextBlocks(node.text) ? { blocks: { spacing: textParagraphSpacingOf(node.text) ?? 0, indent: textParagraphIndentOf(node.text) ?? 0 } } : {}),
+    ...(trim ? { trim: { top: trim.top, bottom: trim.bottom } } : {}),
+    ...(textListSpacingOf(node.text) !== undefined || textHangingBullets(node.text)
+      ? { list: { spacing: textListSpacingOf(node.text), hanging: textHangingBullets(node.text) } }
+      : {}),
     fontSize,
     fontId: face?.id,
     fontWeight: face?.weight,
@@ -100,6 +177,57 @@ function changedText(node: Node, change: TextParagraphChange, fonts: Document["f
   if ("align" in change) {
     if (change.align === null) delete next.align;
     else next.align = change.align;
+    delete next.justify;
+    return next;
+  }
+  if ("justify" in change) {
+    next.justify = true;
+    return next;
+  }
+  if ("vertical_align" in change) {
+    if (change.vertical_align === null) delete next.vertical_align;
+    else next.vertical_align = change.vertical_align;
+    return next;
+  }
+  if ("trim" in change) {
+    if (change.trim) next.trim = "cap";
+    else delete next.trim;
+    return next;
+  }
+  if ("list" in change || "list_level_delta" in change || "list_format" in change) return withListChange(next, change);
+  if ("list_spacing" in change || "list_spacing_delta" in change) {
+    const between = textParagraphSpacingOf(next) ?? 0;
+    const px = "list_spacing" in change ? change.list_spacing : (textListSpacingOf(next) ?? between) + change.list_spacing_delta;
+    const clamped = Math.min(MAX_PARAGRAPH_PX, Math.max(0, Math.round(px * 1e6) / 1e6));
+    if (clamped === between) delete next.list_spacing;
+    else next.list_spacing = clamped;
+    return next;
+  }
+  if ("hanging_bullets" in change) {
+    if (change.hanging_bullets) next.hanging_bullets = true;
+    else delete next.hanging_bullets;
+    return next;
+  }
+  if ("line_limit" in change || "line_limit_delta" in change) {
+    const lines = "line_limit" in change ? change.line_limit : (textLineLimitOf(next) ?? 0) + change.line_limit_delta;
+    const clamped = Math.min(MAX_LINE_LIMIT, Math.round(lines));
+    if (clamped > 0) next.line_limit = clamped;
+    else delete next.line_limit;
+    return next;
+  }
+  if ("wrap" in change) {
+    if (change.wrap) next.wrap = change.wrap;
+    else delete next.wrap;
+    return next;
+  }
+  if ("paragraph_spacing" in change || "paragraph_spacing_delta" in change) {
+    const px = "paragraph_spacing" in change ? change.paragraph_spacing : (textParagraphSpacingOf(next) ?? 0) + change.paragraph_spacing_delta;
+    setParagraphPx(next, "paragraph_spacing", px);
+    return next;
+  }
+  if ("paragraph_indent" in change || "paragraph_indent_delta" in change) {
+    const px = "paragraph_indent" in change ? change.paragraph_indent : (textParagraphIndentOf(next) ?? 0) + change.paragraph_indent_delta;
+    setParagraphPx(next, "paragraph_indent", px);
     return next;
   }
   if ("family" in change || "weight" in change) {
@@ -140,6 +268,37 @@ function changedText(node: Node, change: TextParagraphChange, fonts: Document["f
   return next;
 }
 
+function setParagraphPx(text: TextBody, key: "paragraph_spacing" | "paragraph_indent", px: number): void {
+  const clamped = Math.min(MAX_PARAGRAPH_PX, Math.round(px * 1e6) / 1e6);
+  if (clamped > 0) text[key] = clamped;
+  else delete text[key];
+}
+
+type ListChange = Extract<TextParagraphChange, { list: unknown } | { list_level_delta: unknown } | { list_format: unknown }>;
+
+/** The text with its items changed; no item left is written as an empty list, which takes them away. */
+function withListChange(text: TextBody, change: ListChange): TextBody {
+  const { characters } = text;
+  const before = listItemsOf(text);
+  const paragraphs = paragraphCount(characters);
+  let items = before;
+  if ("list" in change) {
+    items = formatList(characters, before, 0, paragraphs, change.list === null ? null : { kind: change.list });
+  } else if ("list_level_delta" in change) {
+    const all = { start: 0, end: charLength(characters) };
+    items = tabInList({ characters, runs: [], items: before }, all, change.list_level_delta < 0)?.items ?? (change.list_level_delta < 0 ? before : []);
+  } else {
+    const kind = "bullet" in change.list_format ? "bullet" : "number";
+    for (const item of before) {
+      if (item.kind === kind) items = formatList(characters, items, item.paragraph, item.paragraph + 1, change.list_format);
+    }
+  }
+  return JSON.stringify(items) === JSON.stringify(before) ? text : { ...text, list_items: items };
+}
+
+/** The keys of a text body that these commands write. */
+const WRITTEN = ["align", "line_height", "letter_spacing", "font_size", "font_id", "runs", "justify", "vertical_align", "paragraph_spacing", "paragraph_indent", "trim", "list_items", "list_spacing", "hanging_bullets", "line_limit", "wrap"] as const;
+
 /** Change one of the values on every given text layer; layers that have it already are left out. */
 export function updateNodesTextCommand(input: {
   document: Document;
@@ -161,6 +320,15 @@ export function updateNodesTextCommand(input: {
     return { ok: false, message: translateNow("inspector.error.letterSpacing") };
   }
   if ("font_size" in change && !(change.font_size > 0)) return { ok: false, message: translateNow("inspector.error.fontSize") };
+  if ("list_format" in change && listFormatError(change.list_format) !== null) {
+    return { ok: false, message: translateNow("inspector.error.list") };
+  }
+  const paragraphPx =
+    "paragraph_spacing" in change ? change.paragraph_spacing : "paragraph_indent" in change ? change.paragraph_indent : "list_spacing" in change ? change.list_spacing : 0;
+  if (!(paragraphPx >= 0 && paragraphPx <= MAX_PARAGRAPH_PX)) return { ok: false, message: translateNow("inspector.error.paragraphPx") };
+  if ("line_limit" in change && !(Number.isInteger(change.line_limit) && change.line_limit >= 0 && change.line_limit <= MAX_LINE_LIMIT)) {
+    return { ok: false, message: translateNow("inspector.error.lineLimit") };
+  }
   const operations: Operation[] = [];
   for (const id of new Set(input.ids)) {
     const node = page.nodes.find((item) => item.id.value === id);
@@ -170,7 +338,7 @@ export function updateNodesTextCommand(input: {
     const block = selectionBlock(page, id);
     if (!block.ok) return { ok: false, message: describeSelectionBlock(page, id, block.reason) };
     const text = changedText(node, change, document.fonts);
-    if (text.align === node.text?.align && text.line_height === node.text?.line_height && text.letter_spacing === node.text?.letter_spacing && text.font_size === node.text?.font_size && text.font_id === node.text?.font_id && text.runs === node.text?.runs) continue;
+    if (WRITTEN.every((key) => text[key] === node.text?.[key])) continue;
     operations.push({ kind: "UpdateNode", id: { value: id }, patch: { text } });
   }
   return { ok: true, batch: { expected_revision: document.manifest.revision, operations } };

@@ -12,6 +12,8 @@ import { normalizedPlacement, placementError, type Placement } from "./placement
 import { distributionError, distributionField, type Distribution } from "./distribution";
 import { gridSpanError, normalizedGridSpan, type GridSpan } from "./gridSpan";
 import type { TextAlign } from "./textParagraph";
+import type { TextTrim, TextVerticalAlign, TextWrap } from "./textLayout";
+import { MAX_LIST_ITEMS_PER_DOCUMENT, listItemsOf, type TextListItem } from "./textLists";
 import { MAX_RUNS_PER_DOCUMENT, componentRunsIssue, nodeRunsIssue, runsOf, textRunsIssue, type StyledRange } from "./textRuns";
 import {
   applyWidthOverride,
@@ -189,6 +191,26 @@ export interface TextBody {
   line_height?: number | null;
   /** Own letter spacing in px; absent: none. Read it with `textLetterSpacingOf`. */
   letter_spacing?: number | null;
+  /** Px between two paragraphs (`text.paragraph.2`). Read the fields below with `textLayout.ts`. */
+  paragraph_spacing?: number | null;
+  /** Px the first line of each paragraph starts further in. */
+  paragraph_indent?: number | null;
+  /** The free width of a wrapped line goes to its spaces. */
+  justify?: true | null;
+  /** Where the lines stand in a box higher than they are; absent: at its top. */
+  vertical_align?: TextVerticalAlign | null;
+  /** The box runs from the cap height of the first line to the baseline of the last. */
+  trim?: TextTrim | null;
+  /** Which paragraphs are items of a list (`text.lists.1`), in the normal form of `textLists.ts`. */
+  list_items?: TextListItem[] | null;
+  /** Px between two items of a list; absent: the space between paragraphs. */
+  list_spacing?: number | null;
+  /** The bullets and numbers of the outermost list stand outside the box. */
+  hanging_bullets?: true | null;
+  /** Lines the text shows; when more follow, the last one ends with an ellipsis. */
+  line_limit?: number | null;
+  /** How lines are broken; absent: each takes the words that fit. */
+  wrap?: TextWrap | null;
   /** Styles of parts of the text and links (`text.runs.1`). Read them with `runsOf`. */
   runs?: StyledRange[];
   [extra: string]: unknown;
@@ -918,13 +940,13 @@ export function validateTextBody(raw: unknown, context = "node"): ValidationErro
   return null;
 }
 
-/** Ranges in the texts of the pages and components of a raw document. */
-function countRawRuns(pages: unknown, components: unknown): number {
+/** What `count` finds in the texts of the pages and components of a raw document. */
+function countInTexts(pages: unknown, components: unknown, of: (text: TextBody | undefined) => number): number {
   let count = 0;
   for (const owners of [pages, components]) {
     for (const owner of Array.isArray(owners) ? owners : []) {
       const nodes = isPlainObject(owner) && Array.isArray(owner.nodes) ? owner.nodes : [];
-      for (const node of nodes) if (isPlainObject(node)) count += runsOf(node.text as TextBody | undefined).length;
+      for (const node of nodes) if (isPlainObject(node)) count += of(node.text as TextBody | undefined);
     }
   }
   return count;
@@ -1320,9 +1342,11 @@ function validateDocumentStructure(raw: unknown): ValidationError | null {
   if (libraryError) return libraryError;
   const fontsError = projectFontsError(raw.fonts);
   if (fontsError) return fail("INVALID_FORMAT", fontsError, { context: "document.fonts" });
-  const runsTotal = countRawRuns(m.pages, raw.components);
-  if (runsTotal > MAX_RUNS_PER_DOCUMENT) {
+  if (countInTexts(m.pages, raw.components, (text) => runsOf(text).length) > MAX_RUNS_PER_DOCUMENT) {
     return fail("INVALID_FORMAT", `the texts of a document have at most ${MAX_RUNS_PER_DOCUMENT} ranges together`);
+  }
+  if (countInTexts(m.pages, raw.components, (text) => listItemsOf(text).length) > MAX_LIST_ITEMS_PER_DOCUMENT) {
+    return fail("INVALID_FORMAT", `the texts of a document have at most ${MAX_LIST_ITEMS_PER_DOCUMENT} list items together`);
   }
   return validateQualityReviewsField(raw.quality_reviews);
 }
@@ -3958,6 +3982,8 @@ export * from "./textParagraph";
 export * from "./opacity";
 export * from "./textWeight";
 export * from "./textRuns";
+export * from "./textLayout";
+export * from "./textLists";
 export * from "./widthOverrides";
 export * from "./bidiCaret";
 export * from "./commands";

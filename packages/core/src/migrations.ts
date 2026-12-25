@@ -85,6 +85,8 @@ export const SUPPORTED_FORMAT_FEATURES = [
   "fonts.project.1",
   // TextBody.runs: several styles in one text and links. An older build would draw such a text plain, so it refuses.
   "text.runs.1",
+  "text.paragraph.2",
+  "text.lists.1",
 ] as const;
 
 export interface ArchiveMigrationOptions {

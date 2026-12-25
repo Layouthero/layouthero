@@ -32,6 +32,12 @@ export interface RealApp {
 }
 
 const within = <T>(work: Promise<T>, ms: number): Promise<T | null> => Promise.race([work.catch(() => null), new Promise<null>((resolve) => setTimeout(resolve, ms, null))]);
+/**
+ * Chromium on Linux rounds the width of every letter to whole pixels: a line of 538.67 px takes 541. On macOS it
+ * does not. These tests compare places and pictures with the engine, so they measure with the true widths everywhere.
+ * What people on Linux see is a known limit in the change list.
+ */
+const launchOptions = (engine: Engine) => ({ headless: true, ...(engine === "chromium" ? { args: ["--font-render-hinting=none"] } : {}) });
 const NO_PAGE = "WebKit opened no page. This is the machine, not the app: try again later or restart it.";
 
 /**
@@ -40,7 +46,7 @@ const NO_PAGE = "WebKit opened no page. This is the machine, not the app: try ag
  * one may be well. So a browser or a page that does not open a small file in three seconds is thrown away.
  */
 async function started(type: BrowserType, engine: Engine): Promise<Browser> {
-  if (engine !== "webkit") return type.launch({ headless: true });
+  if (engine !== "webkit") return type.launch(launchOptions(engine));
   for (let attempt = 0; attempt < 30; attempt += 1) {
     const browser = await type.launch({ headless: true });
     const page = await within(browser.newPage(), 3000);
@@ -98,7 +104,7 @@ export async function startRealApp(engine: Engine = ENGINE, served?: ServedApp):
     browser,
     outside,
     context: async (options = {}) => guard(await browser.newContext({ ...VIEW, acceptDownloads: true, ...options })),
-    profile: async (dir) => guard(await type.launchPersistentContext(dir, { ...VIEW, headless: true, acceptDownloads: true })),
+    profile: async (dir) => guard(await type.launchPersistentContext(dir, { ...VIEW, ...launchOptions(engine), acceptDownloads: true })),
     close: async () => {
       await browser.close();
       if (!served) await app.close();

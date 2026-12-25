@@ -1,0 +1,19 @@
+{
+  "files": [
+    {
+      "name": "lists",
+      "file": "packages/core/src/__fixtures__/v41-lists/lists.lhproj",
+      "origin": "scripts/v5-f03/make-lists-set.ts",
+      "stored": "lists.json",
+      "pictures": [
+        "lists.png"
+      ],
+      "features": [
+        "document.format.1",
+        "text.body",
+        "text.lists.1",
+        "text.paragraph.2"
+      ]
+    }
+  ]
+}

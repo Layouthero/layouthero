@@ -1,6 +1,7 @@
 // What an exported page loads beside its own files: the pictures of the design and the fonts its texts are drawn with.
 // Without them the page has holes, and its lines break in other places than in the design.
 import type { Document } from "@layouthero/core";
+import { fontVerticalMetrics } from "@layouthero/core";
 import { assetFileName, exportFaces, exportProjectFonts, fontFilePath, fontNotice, withAssetFileNames, type ExportDiagnostic, type ExportOptions } from "@layouthero/export";
 import { imageType } from "./images";
 
@@ -13,7 +14,7 @@ export interface PageFiles {
   /** The document whose pictures have the names of the written files. Export this one. */
   document: Document;
   /** The fonts the written files bring, for the options of the exporters. */
-  options: Pick<ExportOptions, "fonts" | "projectFonts">;
+  options: Pick<ExportOptions, "fonts" | "projectFonts" | "fontMetrics">;
   /** The files of an export together with the pictures and fonts they ask for. */
   with(files: ReadonlyArray<{ path: string; content: string }>): PageFile[];
   /** The findings of an export without those about a picture that is written. */
@@ -38,9 +39,18 @@ export async function pageFiles(
   const brought = faces.filter((face) => files?.has(face.id));
   // The files of project fonts are assets of the project, under their SHA-256.
   const own = exportProjectFonts(document).filter((font) => assets[font.sha256] !== undefined);
+  const metrics = Object.fromEntries(
+    own.flatMap((font) => {
+      const found = fontVerticalMetrics(assets[font.sha256]!);
+      return found ? [[font.sha256, found] as const] : [];
+    }),
+  );
   return {
     document: withAssetFileNames(document, names),
-    options: { ...(brought.length > 0 ? { fonts: brought } : {}), ...(own.length > 0 ? { projectFonts: own } : {}) },
+    options: {
+      ...(brought.length > 0 ? { fonts: brought } : {}),
+      ...(own.length > 0 ? { projectFonts: own, fontMetrics: metrics } : {}),
+    },
     with(written) {
       const out: PageFile[] = [...written];
       for (const [name, bytes] of pictures) {

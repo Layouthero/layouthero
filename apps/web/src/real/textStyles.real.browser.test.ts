@@ -243,6 +243,12 @@ describe("styles of a part of a text", () => {
       expect(await link.getAttribute("target")).toBe("_blank");
       const inPlay = await placeIn(page, ".lh-play-textlink", '[data-testid="play-frame-img"]');
       if (OUT) fs.writeFileSync(path.join(OUT, "play.png"), picture);
+      // The list of Play counts the link of the text and leads to it as well.
+      const list = page.getByTestId("play-list-toggle");
+      expect(await list.locator(".lh-play-count").innerText()).toBe("1");
+      await list.click();
+      expect(await page.getByTestId("play-weblink-list").getByRole("link").getAttribute("href")).toBe(LINK);
+      expect(await page.getByTestId("play-transitions").count()).toBe(0);
 
       // The editor put the word where the engine draws it.
       await page.goto(`${app.base}/p/${id}/design/page-1`);

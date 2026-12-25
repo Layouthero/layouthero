@@ -4,7 +4,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { parseId, type Document, type Node, type Page } from "@layouthero/core";
 import { TextLinkOverlay } from "./TextLinkOverlay.tsx";
-import { pageHasTextLinks, textLinksInFrame } from "./textLinks.ts";
+import { distinctTextLinks, pageHasTextLinks, textLinksInFrame } from "./textLinks.ts";
 
 afterEach(cleanup);
 
@@ -35,6 +35,14 @@ describe("textLinksInFrame", () => {
     expect(pageHasTextLinks(page)).toBe(true);
     expect(pageHasTextLinks({ ...page, nodes: [node("frame", "frame", null), node("t", "text", "frame", { characters: "a" })] })).toBe(false);
     expect(pageHasTextLinks({ ...page, nodes: [node("i", "instance", null)] })).toBe(true);
+  });
+});
+
+describe("distinctTextLinks", () => {
+  it("counts a link over two lines once and one outside the frame not at all", () => {
+    const link = { nodeId: "t", url: "https://example.org/terms", x: 20, y: 10, width: 40, height: 20 };
+    const found = distinctTextLinks([link, { ...link, x: 0, y: 30 }, { ...link, nodeId: "u" }, { ...link, nodeId: "v", x: 200 }], 200, 100);
+    expect(found.map((item) => item.nodeId)).toEqual(["t", "u"]);
   });
 });
 

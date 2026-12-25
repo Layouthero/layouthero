@@ -1,6 +1,6 @@
 // Export types — M4-02.
 // HTML/CSS and React export from LayoutHero Document model.
-import type { BundledFace, ProjectFont, Document, Id } from "@layouthero/core";
+import type { BundledFace, ProjectFont, Document, Id, FontVerticalMetrics } from "@layouthero/core";
 
 export type ExportFormat = "html" | "react" | "tailwind";
 
@@ -29,6 +29,8 @@ export interface ExportOptions {
   fonts?: readonly BundledFace[];
   /** The same for the fonts of the project (see `exportProjectFonts`). */
   projectFonts?: readonly ProjectFont[];
+  /** Metrics of project font files by their SHA-256 (`fontVerticalMetrics`); a trimmed text of one needs them. */
+  fontMetrics?: Readonly<Record<string, FontVerticalMetrics>>;
 }
 
 export interface ExportDiagnostic {

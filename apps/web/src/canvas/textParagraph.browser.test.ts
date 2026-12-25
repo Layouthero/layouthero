@@ -73,8 +73,8 @@ describe("text alignment and line height in the browser", () => {
     await row(page, "alpha").click();
     const before = await ink(page);
     const right = page.getByRole("radio", { name: "Do prawej", exact: true });
-    await page.getByRole("radio", { name: "Auto", exact: true }).focus();
-    await page.keyboard.press("ArrowLeft"); // round to the last one
+    await page.getByRole("radio", { name: "Do środka", exact: true }).focus();
+    await page.keyboard.press("ArrowRight");
     await expect.poll(async () => (await ink(page)).left).toBeGreaterThan(before.left + 20);
     const height = page.getByLabel("Wysokość wiersza", { exact: true });
     await height.focus();

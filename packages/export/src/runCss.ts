@@ -18,7 +18,7 @@ import {
   type TypographyValue,
   underlineOffset,
 } from "@layouthero/core";
-import { familyList, familyLineHeight, textCharacters, textFont } from "./textCss";
+import { familyList, familyLineHeight, textCharacters, textFont, textLines } from "./textCss";
 import type { ExportDiagnostic } from "./types";
 
 export interface TextPart {
@@ -63,14 +63,16 @@ export function textParts(
   };
 
   // The spaces `textCharacters` leaves out at the end of a line are left out of the parts too.
-  const lines = text.characters.split("\n");
-  const written = textCharacters(text).split("\n");
   const dropped = new Set<number>();
   let at = 0;
-  lines.forEach((line, index) => {
+  const aligned = textCharacters(text) !== text.characters;
+  textLines(text).forEach((line, index) => {
     const length = [...line].length;
-    for (let position = at + [...written[index]!].length; position < at + length; position += 1) dropped.add(position);
-    at += length + 1;
+    // Every second piece is what ends a line.
+    if (aligned && index % 2 === 0) {
+      for (let position = at + [...line.trimEnd()].length; position < at + length; position += 1) dropped.add(position);
+    }
+    at += length;
   });
 
   const parts: TextPart[] = [];
