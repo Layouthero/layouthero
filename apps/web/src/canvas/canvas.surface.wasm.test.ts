@@ -420,13 +420,13 @@ withWasm("canvas applies layer blend and isolation (ED27)", () => {
   }, 180_000);
 
   it("keeps an unknown mode in the document, reports it, and paints it as normal", async () => {
-    const document = documentWithNodes(grayBackdrop("color-dodge", false));
+    const document = documentWithNodes(grayBackdrop("vivid-light", false));
     const renderer = await openCanvasRenderer(new Uint8Array(fs.readFileSync(wasmPath)));
     try {
       const scene = renderer.projectShapes(document, W, H);
       expect(pixel(scene.rgba, 15, 15)).toEqual([128, 128, 128, 255]);
       expect(scene.diagnostics.some((d) => d.code === "UNSUPPORTED_BLEND_MODE" && d.nodeId === "top")).toBe(true);
-      expect(document.manifest.pages[0]!.nodes[1]!.surface?.blend?.mode).toBe("color-dodge");
+      expect(document.manifest.pages[0]!.nodes[1]!.surface?.blend?.mode).toBe("vivid-light");
     } finally {
       renderer.dispose();
     }

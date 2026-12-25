@@ -2491,6 +2491,7 @@ pub fn build_detached_subtree(
             concrete.geometry = instance_node.geometry;
             // The instance fades its component: the layer that stays carries both.
             concrete.opacity = crate::combined_opacity(instance_node, &concrete);
+            concrete.surface = crate::instance_surface(instance_node, &concrete);
             detached_root = Some(concrete);
         } else {
             let new_id = id_map

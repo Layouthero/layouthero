@@ -189,7 +189,7 @@ export function featureCounts(): { total: number; active: number; planned: numbe
  * A test compares these numbers with the committed matrix so the page cannot drift.
  */
 export const ROUTE_MATRIX_SNAPSHOT = {
-  revision: "39adf5cd",
+  revision: "7a8e83e1",
   routes: { total: 65, pass: 0, partial: 58, fail: 0, unverified: 3, unavailable: 4 },
 } as const;
 

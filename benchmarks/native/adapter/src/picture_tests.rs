@@ -1906,6 +1906,71 @@ fn a_surface_on_a_text_is_drawn_only_when_it_is_meant_for_its_letters() {
     assert!(higher < top && lower > bottom, "{higher} {lower}");
 }
 
+#[test]
+fn a_text_casts_shadows_blurs_and_mixes_once_its_letters_are_painted() {
+    let words = |surface: Value, opacity: f64| {
+        let layer = text("HHHHHHH", &json!({"font_size": 16.0}));
+        let layer = with(layer, "surface", surface);
+        open(&page(vec![with(layer, "opacity", json!(opacity))]))
+    };
+    let plain = open(&page(vec![text("HHHHHHH", &json!({"font_size": 16.0}))]));
+    let (_, _, top, bottom) = ink(&plain, 0..100);
+    let blue = |session: &ProjectionSession| -> Vec<usize> {
+        let rgba = session.rgba().unwrap();
+        (0..100 * 100)
+            .filter(|at| rgba[at * 4 + 2] > 190 && rgba[at * 4] < 60)
+            .map(|at| at / 100)
+            .collect()
+    };
+    let drop = json!({"id": "s", "visible": true, "kind": "outer", "blur": 0.0, "spread": 0.0,
+        "offset_x": 0.0, "offset_y": 40.0, "color": colour(BLUE)});
+    for opacity in [1.0, 0.9] {
+        let shadowed = words(
+            json!({"on_content": true, "shadows": [drop.clone()]}),
+            opacity,
+        );
+        assert!(codes(&shadowed).is_empty());
+        // The shadow lies 40 px below the letters, beyond the box of the layer.
+        let rows = blue(&shadowed);
+        if opacity == 1.0 {
+            assert!(!rows.is_empty());
+            assert!(
+                rows.iter().all(|y| *y >= top + 40 && *y <= bottom + 40),
+                "{rows:?}"
+            );
+        } else {
+            let rgba = shadowed.rgba().unwrap();
+            assert!((top + 40..=bottom + 40).any(|y| (0..100).any(|x| {
+                let at = (y * 100 + x) * 4;
+                rgba[at + 2] > 190 && rgba[at] < 80
+            })));
+        }
+    }
+    // Without the opt-in an old shadow on a text stays unseen.
+    let dormant = words(json!({"shadows": [drop]}), 1.0);
+    assert_eq!(dormant.rgba().unwrap(), plain.rgba().unwrap());
+
+    let soft = words(
+        json!({"on_content": true, "blur": {"kind": "layer", "radius": 2.0}}),
+        1.0,
+    );
+    // The blur spreads ink past the letters.
+    let touched = |session: &ProjectionSession| {
+        let rgba = session.rgba().unwrap();
+        (0..100 * 100).filter(|at| rgba[at * 4 + 1] < 250).count()
+    };
+    assert!(touched(&soft) > touched(&plain));
+
+    // Difference with the white page turns red letters cyan.
+    for opacity in [1.0, 0.9] {
+        let mixed = words(
+            json!({"on_content": true, "blend": {"mode": "difference", "isolated": false}}),
+            opacity,
+        );
+        assert!(inked(&mixed).is_empty(), "opacity {opacity}");
+    }
+}
+
 // Paragraphs of a text (`text.paragraph.2`).
 
 #[test]
@@ -2087,13 +2152,73 @@ fn every_key_of_the_core_types_is_known_to_the_engine() {
     fn kept<T: serde::de::DeserializeOwned + serde::Serialize>(value: &Value) -> Value {
         serde_json::to_value(serde_json::from_value::<T>(value.clone()).unwrap()).unwrap()
     }
-    use lh_core::surface::{FillLayer, NodeSurface, ShadowEffect, StrokeLayer};
+    use lh_core::surface::{BlurEffect, FillLayer, NodeSurface, ShadowEffect, StrokeLayer};
     for (name, read) in [
         ("surface", kept::<NodeSurface>(&sample["surface"])),
         ("stroke", kept::<StrokeLayer>(&sample["stroke"])),
         ("fill", kept::<FillLayer>(&sample["fill"])),
         ("shadow", kept::<ShadowEffect>(&sample["shadow"])),
+        ("blur", kept::<BlurEffect>(&sample["blur"])),
     ] {
         assert_eq!(keys(&read), keys(&sample[name]), "{name}");
     }
+}
+
+#[test]
+fn every_kind_of_layer_mixes_with_what_is_below_it() {
+    let difference = json!({"blend": {"mode": "difference", "isolated": true}});
+    // Difference with the white page: red turns cyan.
+    let cyan = [55, 255, 255, 255];
+    let at = [20.0, 20.0, 40.0, 40.0];
+    let below = |layer: Value| open(&page(vec![with(layer, "surface", difference.clone())]));
+    expect(
+        &below(node("a", "ellipse", "root", at, paint(RED))),
+        &[((40, 40), cyan)],
+    );
+    for kind in ["frame", "group"] {
+        let outer = with(
+            node("o", kind, "root", at, json!("none")),
+            "surface",
+            difference.clone(),
+        );
+        let inner = node("a", "rect", "o", [0.0, 0.0, 40.0, 40.0], paint(RED));
+        expect(&open(&page(vec![outer, inner])), &[((40, 40), cyan)]);
+    }
+    // A vector path and a network, each a closed square of its own shape.
+    let corner = |x: f32, y: f32| json!({"x": x, "y": y});
+    let side = |id: &str, from: [f32; 2], to: [f32; 2]| {
+        let (a, b) = (corner(from[0], from[1]), corner(to[0], to[1]));
+        json!({"id": id, "p0": a, "c1": a, "c2": b, "p1": b})
+    };
+    let square = [[0.0, 0.0], [40.0, 0.0], [40.0, 40.0], [0.0, 40.0]];
+    let curves: Vec<Value> = (0..4)
+        .map(|i| side(&format!("c{i}"), square[i], square[(i + 1) % 4]))
+        .collect();
+    let network = json!({
+        "vertices": (0..4).map(|i| json!({"id": format!("v{i}"), "x": square[i][0], "y": square[i][1]})).collect::<Vec<_>>(),
+        "edges": (0..4).map(|i| json!({"id": format!("e{i}"), "a": format!("v{i}"), "b": format!("v{}", (i + 1) % 4)})).collect::<Vec<_>>(),
+        "regions": [{"id": "r", "edge_ids": ["e0", "e1", "e2", "e3"], "open": false}],
+    });
+    for (key, shape) in [("curves", json!(curves)), ("network", network)] {
+        let mut surface = difference.clone();
+        surface[key] = shape;
+        let drawn = with(
+            node("a", "rect", "root", at, paint(RED)),
+            "surface",
+            surface,
+        );
+        expect(&open(&page(vec![drawn])), &[((40, 40), cyan)]);
+    }
+    let layers = vec![
+        node("box", "frame", "", [0.0, 0.0, 60.0, 60.0], json!("none")),
+        node("dot", "rect", "box", [0.0, 0.0, 40.0, 40.0], paint(RED)),
+    ];
+    let mut doc = instance(layers);
+    // An instance says that its setting is meant, as a text does: an older file may hold one that nothing drew.
+    let mut meant = difference.clone();
+    meant["on_content"] = json!(true);
+    doc["manifest"]["pages"][0]["nodes"][1]["surface"] = difference.clone();
+    expect(&open(&doc), &[((30, 30), RED)]);
+    doc["manifest"]["pages"][0]["nodes"][1]["surface"] = meant;
+    expect(&open(&doc), &[((30, 30), cyan)]);
 }

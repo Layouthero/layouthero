@@ -38,13 +38,24 @@ Optional fields. Without them a layer keeps its bytes, its drawing and its expor
 - `surface.strokes[].sides`: some of `top`, `right`, `bottom`, `left`, each once and in that order. All four is written as no key; an empty list is refused. Frames, rectangles and images only.
 - `surface.strokes[].dash_fit: "corners"`: a whole dash on every corner. Only on a stroke with dashes, on the same kinds.
 - `surface.strokes[].paint`: a `gradient` or `image` paint, as in a fill, on every outline. `color` stays and is what the stroke has without the paint.
-- `surface.on_content: true`: fills and strokes are drawn on the letters of a `text`, fills over the picture of an `image`. Its own key, because a file may already hold a surface on such a layer that nothing draws. A text with it takes no dashed stroke, visible shadow, blur or blend mode.
+- `surface.on_content: true`: fills and strokes are drawn on the letters of a `text`, fills over the picture of an `image`. Its own key, because a file may already hold a surface on such a layer that nothing draws. A text with it takes no dashed stroke; its shadows, blur and blend mode are `paint.on-content.2`.
 - `clip_content: false` on a `frame`: what is inside is not cut at its edge. `true` and `null` in a patch remove the key.
 
 A key with `null` is refused for `sides`, `dash_fit` and `paint`. A value out of range refuses the whole batch. `NodePatch` of `UpdateNode` takes `clip_content`; the other fields travel in `surface` of the existing commands. Cases both cores must answer the same way: `packages/core/src/__fixtures__/paint-field-cases.json`. What an export cannot draw the same way is reported.
 
 ## Canvas color of a page (`page.canvas.1`)
 Optional `Page.canvas_color` = `{ r, g, b, a }` with `a` 255, the color the editor paints behind the frames. No export, Play, PNG or PDF shows it. `SetPageCanvas {id, color}` sets it, `color: null` removes it, one undo step. A color that is not opaque, or a key with `null` in a file, is refused.
+
+## Shadows, blur and blend modes (`paint.on-content.2`, `paint.blend.2`, `paint.effects.2`)
+Optional fields and further words. Without them a layer keeps its bytes, its drawing and its exported markup.
+
+- `paint.blend.2`: a `surface.fills[].blend` or `surface.blend.mode` of `darken`, `color-burn`, `lighten`, `color-dodge`, `overlay`, `soft-light`, `hard-light`, `difference`, `exclusion`, `hue`, `saturation`, `color` or `luminosity`, beside `normal`, `multiply` and `screen`. A word outside the list is still kept, not drawn and reported.
+- `surface.shadows[].behind: true`: an outer shadow is also drawn under the layer's own box. Frames, rectangles, ellipses, images and other boxes, not paths, networks or texts. `false` is written as no key.
+- `surface.more_blur[]`: up to 3 further blurs (`kind`, `radius`, `progressive`), only beside `surface.blur`, applied after it.
+- `progressive: {x0, y0, x1, y1, start}` on a blur: the radius is `start` at the first point and `radius` at the second, in fractions of the box, and stays beyond them. `start` is 0 or more; the two points differ.
+- `paint.on-content.2`: a `text` with `on_content` and a visible shadow, a blur or a layer blend mode. Its shadows have no `spread` and no `behind`, and its blurs are of kind `layer`. Also an `instance` with `on_content`: its `surface.blend` mixes the picture of its component as one, in place of the root's own blend mode. An instance takes nothing else in `surface`; a blend mode without the key is kept and not drawn, as before. Detaching carries it to the layer that stays.
+
+Out of range refuses the whole batch and the load. The fields travel in `surface` of the existing commands. Cases both cores must answer the same way: `paint-field-cases.json` and `blend-cases.json` in `packages/core/src/__fixtures__/`. What an export cannot draw the same way is reported.
 
 ## Project fonts (`fonts.project.1`)
 Optional `Document.fonts` = `[{ sha256, family, name, weight, weight_range?, license, source }]`, omitted when empty. The file is the asset `assets/<sha256>` of the project. `license` is what the user states, `not stated` when empty. `source` is `{ "kind": "file" }` or `{ "kind": "google_fonts", "commit", "path" }`. A layer names a face in `text.font_id` as `font:<sha256>@<weight>`; a text style names a family and a weight and takes the nearest weight of the family. A family may not take the name of a bundled one. A document that lists a font, or names a `font:` face on a layer, in a component or in a library release snapshot, lists the required feature `fonts.project.1`. `format_version` stays `1`.

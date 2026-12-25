@@ -6273,4 +6273,40 @@ mod paint_field_tests {
         assert!(error.contains("sides"), "{error}");
         assert_eq!(store.current, before);
     }
+
+    #[test]
+    fn shadows_blurs_and_blend_modes_are_commands_with_undo() {
+        let mut store = store();
+        let before = store.current.clone();
+        let surface = json!({"surface": {
+            "shadows": [{"id": "d", "visible": true, "kind": "outer", "blur": 4.0, "spread": 0.0,
+                "offset_x": 0.0, "offset_y": 2.0, "color": {"r": 0, "g": 0, "b": 0, "a": 90},
+                "behind": true}],
+            "blur": {"kind": "layer", "radius": 2.0,
+                "progressive": {"x0": 0.5, "y0": 0.0, "x1": 0.5, "y1": 1.0, "start": 0.0}},
+            "more_blur": [{"kind": "background", "radius": 6.0}],
+            "blend": {"mode": "soft-light", "isolated": false}
+        }});
+        run(&mut store, std::slice::from_ref(&surface)).unwrap();
+        assert_eq!(root(&store)["surface"], surface["surface"]);
+        let saved: Value =
+            serde_json::from_str(&lh_core::to_json(&store.current).unwrap()).unwrap();
+        assert_eq!(
+            saved["manifest"]["required_features"],
+            json!(["paint.blend.2", "paint.effects.2"])
+        );
+        store.undo().unwrap();
+        assert_eq!(store.current.manifest.pages, before.manifest.pages);
+        store.redo().unwrap();
+        assert_eq!(root(&store)["surface"], surface["surface"]);
+
+        // One value out of range refuses the batch with everything beside it.
+        let kept = store.current.clone();
+        let too_many = json!({"surface": {"blur": {"kind": "layer", "radius": 1.0},
+            "more_blur": [{"kind": "layer", "radius": 1.0}, {"kind": "layer", "radius": 1.0},
+                {"kind": "layer", "radius": 1.0}, {"kind": "layer", "radius": 1.0}]}});
+        let error = run(&mut store, &[json!({"name": "kept out"}), too_many]).unwrap_err();
+        assert!(error.contains("more_blur"), "{error}");
+        assert_eq!(store.current, kept);
+    }
 }

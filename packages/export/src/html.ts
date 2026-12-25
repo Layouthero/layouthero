@@ -35,7 +35,7 @@ import { needsOwnBox, type ExtraRule } from "./strokeBox";
 import { imageFillUrl, surfaceToCss } from "./surface";
 import { isNetworkNode, networkSvg } from "./networkSvg";
 import { expandInstances } from "./expandInstances";
-import { fromPageOrigin, onPage, pageOrigin } from "./pageOrigin";
+import { roomBefore, fromPageOrigin, onPage, pageOrigin } from "./pageOrigin";
 import {
   absoluteItemCss,
   anchoredItemCss,
@@ -87,7 +87,7 @@ function surfaceStyle(node: Node, rasters?: ExportOptions["rasterFills"], reach?
       suggestion: "Use provenance entry to copy or link the asset in the target project.",
     });
   }
-  return { style, diagnostics, rules: result.rules ?? [] };
+  return { style, diagnostics, rules: result.rules ?? [], filter: result.filter };
 }
 
 /** Fills are drawn on the letters of this text. */
@@ -168,6 +168,8 @@ function nodeStyle(
   metrics?: ExportOptions["fontMetrics"],
   /** Receives the rules the layer needs beside its own. */
   beside?: string[],
+  /** Receives the SVG filters the layer refers to, to be written inside its element. */
+  filters?: string[],
 ): Array<[string, string]> {
   // Token bindings and local overrides are resolved as the engine resolves them.
   const theme = effectiveArtworkTheme(document);
@@ -211,6 +213,7 @@ function nodeStyle(
   diags.push(...surface.diagnostics);
   Object.assign(style, surface.style);
   beside?.push(...surface.rules.map((rule) => extraRuleText(node, rule)));
+  if (surface.filter) filters?.push(surface.filter);
 
   if (anchored) {
     // left/right/top/bottom were set by the anchors; the containing block is the (positioned) parent.
@@ -649,9 +652,10 @@ function nodeCssLines(
   context: ExportContext,
   diags: ExportDiagnostic[],
   beside?: string[],
+  filters?: string[],
 ): NodeCssLine[] {
   const lines: NodeCssLine[] = [];
-  for (const [k, v] of nodeStyle(node, parent, document, diags, context.options.rasterFills, context.options.fontMetrics, beside)) {
+  for (const [k, v] of nodeStyle(node, parent, document, diags, context.options.rasterFills, context.options.fontMetrics, beside, filters)) {
     lines.push({ property: toCssProperty(k), value: v, source: "layer" });
   }
   if (node.token_bindings) {
@@ -787,7 +791,8 @@ function exportNode(
   reportUnsupported(node, diags);
 
   const beside: string[] = [];
-  const rule = writeRule(node, nodeCssLines(node, parent, document, context, diags, beside), diags);
+  const filters: string[] = [];
+  const rule = writeRule(node, nodeCssLines(node, parent, document, context, diags, beside, filters), diags);
   if (rule.css) cssRules.push(rule.css);
   cssRules.push(...beside.flatMap((item) => item.split("\n")));
 
@@ -818,6 +823,9 @@ function exportNode(
     const style = Object.entries(NETWORK_SVG_STYLE).map(([key, value]) => `${toCssProperty(key)}:${value}`).join(";");
     const { width, height } = node.geometry;
     innerHtml = `<svg width="${width}" height="${height}" aria-hidden="true" style="${style}">${drawing}</svg>${innerHtml}`;
+  }
+  if (filters.length > 0) {
+    innerHtml = `<svg width="0" height="0" aria-hidden="true" style="position:absolute">${filters.join("")}</svg>${innerHtml}`;
   }
 
   const tag = element ?? semanticTag(node);
@@ -902,7 +910,10 @@ export function exportedPageSize(page: Page): { width: number; height: number } 
 function documentBoxCss(document: Document): string {
   const sizes = document.manifest.pages.map((page) => {
     const { width, height } = exportedPageSize(page);
-    return `width: ${width}${CSS_UNIT}; height: ${height}${CSS_UNIT};`;
+    const size = `width: ${width}${CSS_UNIT}; height: ${height}${CSS_UNIT};`;
+    const { left, top } = roomBefore(page);
+    // A stroke or a shadow at the top or left edge of the page is not cut off.
+    return left || top ? `${size} max-width: calc(100% - ${left}${CSS_UNIT}); margin: ${top}${CSS_UNIT} 0 0 ${left}${CSS_UNIT};` : size;
   });
   const single = pageClass(document, 0) === null;
   return [
@@ -1039,8 +1050,9 @@ function exportReactNode(
   const className = `LH${escapeCssIdent(node.id.value).replaceAll("-", "_")}`;
   const styleProps: string[] = [];
   const beside: string[] = [];
+  const filters: string[] = [];
 
-  for (const [k, v] of nodeStyle(node, parent, document, diags, context.options.rasterFills, context.options.fontMetrics, beside)) {
+  for (const [k, v] of nodeStyle(node, parent, document, diags, context.options.rasterFills, context.options.fontMetrics, beside, filters)) {
     styleProps.push(`${k}: ${JSON.stringify(v)}`);
   }
   rules.push(...beside);
@@ -1079,6 +1091,9 @@ function exportReactNode(
   ].join(", ");
   if (text) childrenJsx = `${text.jsx}, ${childrenJsx}`;
   rules.push(...(text?.rules ?? []));
+  if (filters.length > 0) {
+    childrenJsx = `React.createElement("svg", { width: 0, height: 0, "aria-hidden": true, style: { position: "absolute" }, dangerouslySetInnerHTML: { __html: ${JSON.stringify(filters.join(""))} } }), ${childrenJsx}`;
+  }
   const content = childrenJsx ? `React.createElement(React.Fragment, null, ${childrenJsx.replace(/,\s*$/, "")})` : "null";
   const component = `${childComponents}export const ${className} = () => React.createElement("${tag}", { ${attrs} }, ${content});`;
 

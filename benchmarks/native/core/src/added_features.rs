@@ -77,6 +77,24 @@ pub(crate) const ADDED_FEATURES: &[AddedFeature] = &[
         component: paint_fields::no_component_field,
         document: paint_fields::document_uses_canvas_color,
     },
+    AddedFeature {
+        name: crate::PAINT_TEXT_EFFECTS_FEATURE,
+        node: paint_fields::node_uses_text_effects,
+        component: paint_fields::no_component_field,
+        document: |_| false,
+    },
+    AddedFeature {
+        name: crate::PAINT_BLEND_FEATURE,
+        node: paint_fields::node_uses_added_blend,
+        component: paint_fields::no_component_field,
+        document: |_| false,
+    },
+    AddedFeature {
+        name: crate::PAINT_EFFECTS_FEATURE,
+        node: paint_fields::node_uses_added_effects,
+        component: paint_fields::no_component_field,
+        document: |_| false,
+    },
 ];
 
 /// The names of `added` that the content of `document` needs.

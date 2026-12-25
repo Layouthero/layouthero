@@ -75,8 +75,13 @@ pub fn place_items(items: &[DisplayItem], view: &View) -> Vec<DisplayItem> {
 pub fn lift_preview_limits(items: &mut [DisplayItem]) {
     for item in items {
         match item {
+            DisplayItem::GlyphPaint { fx: Some(fx), .. } => {
+                for blur in &mut fx.blurs {
+                    blur.preview_budget = None;
+                }
+            }
             DisplayItem::Surface { fx: Some(fx), .. } => {
-                if let Some(blur) = &mut fx.blur {
+                for blur in &mut fx.blurs {
                     blur.preview_budget = None;
                 }
                 if let Some(group) = fx.blend.as_mut().and_then(|blend| blend.group.as_mut()) {
@@ -187,18 +192,22 @@ fn place(item: &mut DisplayItem, view: &View, clips: &mut Placed) {
 
 fn place_effects(fx: &mut SurfaceFx, view: &View, clips: &mut Placed) {
     let SurfaceFx {
-        blur,
+        blurs,
         blend,
         mask,
         boolean,
     } = fx;
-    if let Some(BlurSpec {
+    for BlurSpec {
         radius,
+        progressive,
         preview_budget,
         ..
-    }) = blur
+    } in blurs
     {
         *radius *= view.scale;
+        if let Some(progressive) = progressive {
+            progressive.start *= view.scale;
+        }
         // The budget is a radius times an area of the page: what a preview skips does not depend
         // on how large it is shown.
         if let Some(budget) = preview_budget {

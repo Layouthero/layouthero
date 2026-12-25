@@ -288,7 +288,7 @@ export function analyzeNodeLayoutDiagnostics(
         overflowY = true;
       }
     }
-    pushOverflowDiagnostic(diagnostics, nodeId, overflowX, overflowY);
+    pushOverflowDiagnostic(diagnostics, node, overflowX, overflowY);
     return diagnostics;
   }
 
@@ -321,7 +321,7 @@ export function analyzeNodeLayoutDiagnostics(
     const maxChildH = children.reduce((acc, c) => Math.max(acc, boxOf(c).height), 0);
     const innerW = nodeBox.width - padH;
     const innerH = nodeBox.height - padV;
-    pushOverflowDiagnostic(diagnostics, nodeId, contentW > innerW + 0.01, maxChildH > innerH + 0.01);
+    pushOverflowDiagnostic(diagnostics, node, contentW > innerW + 0.01, maxChildH > innerH + 0.01);
   } else if (layout.kind === "column") {
     const minMain = children.reduce((acc, c) => acc + (c.size_mode[1] === "fixed" ? c.geometry.height : c.min[1]), 0) + gapTotal;
     if (minMain + padV > node.max[1] + 0.01) {
@@ -335,7 +335,7 @@ export function analyzeNodeLayoutDiagnostics(
     const contentH = children.reduce((acc, c) => acc + boxOf(c).height, 0) + gapTotal;
     const innerW = nodeBox.width - padH;
     const innerH = nodeBox.height - padV;
-    pushOverflowDiagnostic(diagnostics, nodeId, maxChildW > innerW + 0.01, contentH > innerH + 0.01);
+    pushOverflowDiagnostic(diagnostics, node, maxChildW > innerW + 0.01, contentH > innerH + 0.01);
   } else {
     const maxChildMinW = children.reduce(
       (acc, c) => Math.max(acc, c.size_mode[0] === "fixed" ? c.geometry.width : c.min[0]),
@@ -385,7 +385,7 @@ export function analyzeNodeLayoutDiagnostics(
           overflowY = true;
         }
       }
-      pushOverflowDiagnostic(diagnostics, nodeId, overflowX, overflowY);
+      pushOverflowDiagnostic(diagnostics, node, overflowX, overflowY);
     } else {
       const innerW = Math.max(0, nodeBox.width - padH);
       const innerH = Math.max(0, nodeBox.height - padV);
@@ -413,7 +413,7 @@ export function analyzeNodeLayoutDiagnostics(
         if (lineItems > 0) {
           totalH += (totalH > 0 ? layout.row_gap : 0) + lineH;
         }
-        pushOverflowDiagnostic(diagnostics, nodeId, maxChildW > innerW + 0.01, totalH > innerH + 0.01);
+        pushOverflowDiagnostic(diagnostics, node, maxChildW > innerW + 0.01, totalH > innerH + 0.01);
       } else {
         const cols = Math.max(1, layout.columns);
         const track = Math.max(0, (innerW - layout.gap * Math.max(0, cols - 1)) / cols);
@@ -430,7 +430,7 @@ export function analyzeNodeLayoutDiagnostics(
           rowHeights[cell.row] = Math.max(rowHeights[cell.row] ?? 0, cb.height);
         });
         const totalH = rowHeights.reduce((sum, h) => sum + h, 0) + layout.row_gap * Math.max(0, rowHeights.length - 1);
-        pushOverflowDiagnostic(diagnostics, nodeId, overflowX, totalH > innerH + 0.01);
+        pushOverflowDiagnostic(diagnostics, node, overflowX, totalH > innerH + 0.01);
       }
     }
   }
@@ -440,10 +440,13 @@ export function analyzeNodeLayoutDiagnostics(
 
 function pushOverflowDiagnostic(
   diagnostics: LayoutConstraintDiagnostic[],
-  nodeId: string,
+  node: Node,
   horizontal: boolean,
   vertical: boolean,
 ): void {
+  // With "Clip content" off, what goes past the edges is drawn: that is what the setting is for.
+  if (node.clip_content === false) return;
+  const nodeId = node.id.value;
   if (horizontal && vertical) {
     diagnostics.push({
       code: "OVERFLOW_BOTH",

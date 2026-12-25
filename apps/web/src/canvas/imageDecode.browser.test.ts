@@ -10,6 +10,8 @@
  * PF22) for a before/after comparison. Skips with a reason when Chromium cannot launch.
  *
  * `PF22_WRITE=1` writes the measurements to docs/production-plan/evidence/PF22/measurements.json.
+ * `LH_HARD_LONGTASKS=1` also requires that no task of the page takes more than 50 ms. Off by default: run it on a
+ * quiet Mac before a release.
  */
 import fs from "node:fs";
 import os from "node:os";
@@ -183,6 +185,8 @@ describe("PF22 image decode in Chromium", () => {
     // run. A number of ms would say more about the machine than about where the work runs.
     const held = (tasks: number[]) => tasks.reduce((sum, ms) => sum + ms, 0);
     expect(held(r.longTasks), `long tasks ${JSON.stringify(r.longTasks)}, the old way ${JSON.stringify(before.result.longTasks)}`).toBeLessThanOrEqual(held(before.result.longTasks) / 2);
+    // The requirement itself: no task of the page over 50 ms. A measurement for a quiet Mac, not for a shared runner.
+    if (process.env.LH_HARD_LONGTASKS === "1") expect(r.maxLongTaskMs, `long tasks ${JSON.stringify(r.longTasks)}`).toBeLessThanOrEqual(50);
 
     // The thumbnail is on the canvas (not the background) while the final of that layer is not decoded yet.
     for (const layer of layers.slice(0, 5)) {

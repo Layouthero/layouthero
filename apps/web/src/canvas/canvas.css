@@ -2208,6 +2208,7 @@
   flex: 1 1 96px;
 }
 
+
 .lh-surface-index {
   font-size: var(--type-label-size, 12px);
   color: var(--muted, #58637b);
@@ -2393,6 +2394,18 @@
   outline: 0;
   background: transparent;
   text-align: end;
+}
+
+/* A short number beside a choice keeps room for its three digits, and the choice takes the rest. */
+.lh-surface-cell.lh-surface-cell--fixed {
+  flex: 0 0 auto;
+}
+
+.lh-surface-cell--fixed > .lh-inspector-input.lh-surface-number {
+  flex: none;
+  width: 36px;
+  min-width: 36px;
+  padding-inline: 4px;
 }
 
 .lh-surface-row > .lh-colour,

@@ -2,7 +2,6 @@ import * as React from "react";
 import { ArrowDown, ArrowUp, Eye, EyeOff, Minus, SquareRoundCorner } from "lucide-react";
 import {
   IMAGE_SCALE_MODES,
-  KNOWN_BLEND_MODES,
   MAX_TILE_SCALE,
   MIN_TILE_SCALE,
   type ImageScaleMode,
@@ -37,6 +36,7 @@ import {
   buildCornersCommand,
   buildSurfaceCommand,
   cloneSurface,
+  setLayerBlend,
   convertFillPaint,
   fillKindOf,
   formatDash,
@@ -51,6 +51,7 @@ import {
   type SurfaceBuild,
 } from "./surfaceEdit.ts";
 import { StrokeSides, toggledSide } from "./StrokeSides.tsx";
+import { BlendSelect, BlurRows, setBlurs } from "./effectsControls.tsx";
 
 export interface SurfaceInspectorProps {
   document: Document;
@@ -122,8 +123,8 @@ const rampOf = (gradient: Gradient): string =>
     .join(", ");
 
 /** A number with its short name and its unit inside the field. */
-export const Cell: React.FC<{ short?: React.ReactNode; unit?: string; children: React.ReactNode }> = ({ short, unit, children }) => (
-  <label className="lh-surface-cell" data-unit={unit}>
+export const Cell: React.FC<{ short?: React.ReactNode; unit?: string; className?: string; children: React.ReactNode }> = ({ short, unit, className, children }) => (
+  <label className={className ? `lh-surface-cell ${className}` : "lh-surface-cell"} data-unit={unit}>
     {short ? <span aria-hidden="true">{short}</span> : null}
     {children}
   </label>
@@ -172,6 +173,8 @@ export const SurfaceInspector: React.FC<SurfaceInspectorProps> = ({
   const isPicture = node.kind === "image";
   /** Has sides a stroke can be limited to. */
   const boxed = (supportsCorners || isPicture) && !hasPath;
+  /** Casts a shadow of its box, which can also lie behind it. A path casts a shadow of its shape. */
+  const boxShadows = !isText && (isPicture || !hasPath);
 
   const edit = (mutate: Mutator): boolean => {
     const next = cloneSurface(shownSurface(node));
@@ -237,7 +240,6 @@ export const SurfaceInspector: React.FC<SurfaceInspectorProps> = ({
         <Tool label={t(`surface.${name}.down` as MessageKey, { n: index + 1 })} icon={ArrowDown} disabled={disabled || index <= 0} onClick={() => moveLayer(key, index, -1)} />
       </>
     ) : null;
-  const blendName = (mode: string): string => ((KNOWN_BLEND_MODES as readonly string[]).includes(mode) ? t(`surface.blend.${mode}` as MessageKey) : mode);
 
   /** The editor of one gradient; `target` finds it in the surface that is being edited. */
   const renderGradient = (of: "gradient" | "strokeGradient", itemId: string, target: (surface: NodeSurface) => Gradient | undefined, gradient: Gradient, n: number) => {
@@ -384,8 +386,6 @@ export const SurfaceInspector: React.FC<SurfaceInspectorProps> = ({
     const n = index + 1;
     const kind = fillKindOf(fill.paint);
     const picture = fill.paint.kind === "image" ? assets.find((asset) => asset.sha256 === (fill.paint as { asset_ref: string }).asset_ref) : undefined;
-    const blendOptions: string[] = [...KNOWN_BLEND_MODES];
-    if (!blendOptions.includes(fill.blend)) blendOptions.push(fill.blend);
     return (
       <li key={fill.id} className="lh-surface-item" data-fill-id={fill.id}>
         <div className="lh-surface-row">
@@ -577,27 +577,16 @@ export const SurfaceInspector: React.FC<SurfaceInspectorProps> = ({
               </button>
             </>
           ) : null}
-          {isText ? null : (
-          <select
-            className="lh-inspector-input"
-            aria-label={t("surface.fill.blend", { n })}
-            title={t("surface.fill.blend", { n })}
+          <BlendSelect
+            label={t("surface.fill.blend", { n })}
             value={fill.blend}
             disabled={disabled}
-            onChange={(event) => {
-              const mode = event.currentTarget.value;
+            onChange={(mode) =>
               patchFill(fill.id, (f) => {
                 f.blend = mode;
-              });
-            }}
-          >
-            {blendOptions.map((mode) => (
-              <option key={mode} value={mode}>
-                {blendName(mode)}
-              </option>
-            ))}
-          </select>
-          )}
+              })
+            }
+          />
           {orderTools("fills", "fill", index, fills.length)}
         </div>
         {fill.paint.kind === "gradient"
@@ -683,7 +672,7 @@ export const SurfaceInspector: React.FC<SurfaceInspectorProps> = ({
           />
         </div>
         <div className="lh-surface-row">
-          <Cell short={t("surface.stroke.thicknessShort")}>
+          <Cell short={t("surface.stroke.thicknessShort")} className="lh-surface-cell--fixed">
             {numberField(t("surface.stroke.thickness", { n }), stroke.thickness, (s, v) => {
               const hit = s.strokes?.find((item) => item.id === stroke.id);
               if (hit) hit.thickness = v;
@@ -708,7 +697,6 @@ export const SurfaceInspector: React.FC<SurfaceInspectorProps> = ({
               </option>
             ))}
           </select>
-          {orderTools("strokes", "stroke", index, strokes.length)}
         </div>
         <div className="lh-surface-row">
           <select
@@ -772,6 +760,7 @@ export const SurfaceInspector: React.FC<SurfaceInspectorProps> = ({
               </select>
             </>
           ) : null}
+          {orderTools("strokes", "stroke", index, strokes.length)}
         </div>
         {paint?.kind === "gradient"
           ? renderGradient(
@@ -934,6 +923,7 @@ export const SurfaceInspector: React.FC<SurfaceInspectorProps> = ({
               const value = event.currentTarget.value as ShadowEffect["kind"];
               patchShadow(shadow.id, (item) => {
                 item.kind = value;
+                if (value === "inner") delete item.behind;
               });
             }}
           >
@@ -942,6 +932,24 @@ export const SurfaceInspector: React.FC<SurfaceInspectorProps> = ({
           </select>
           {orderTools("shadows", "shadow", index, shadows.length)}
         </div>
+        {shadow.kind === "outer" && boxShadows ? (
+          <label className="lh-surface-check">
+            <input
+              type="checkbox"
+              checked={shadow.behind === true}
+              disabled={disabled}
+              aria-label={t("surface.shadow.behind", { n })}
+              onChange={(event) => {
+                const behind = event.currentTarget.checked;
+                patchShadow(shadow.id, (item) => {
+                  if (behind) item.behind = true;
+                  else delete item.behind;
+                });
+              }}
+            />
+            {t("surface.shadow.behindShort")}
+          </label>
+        ) : null}
         <div className="lh-surface-cells">
           {(
             [
@@ -950,7 +958,9 @@ export const SurfaceInspector: React.FC<SurfaceInspectorProps> = ({
               ["blur", "surface.shadow.blurShort"],
               ["spread", "surface.shadow.spreadShort"],
             ] as const
-          ).map(([key, short]) => (
+          )
+            .filter(([key]) => key !== "spread" || !isText)
+            .map(([key, short]) => (
             <Cell key={key} short={t(short)}>
               {field(key)}
             </Cell>
@@ -966,8 +976,8 @@ export const SurfaceInspector: React.FC<SurfaceInspectorProps> = ({
     });
 
   const blendMode = surface.blend?.mode ?? "normal";
-  const blendOptions: string[] = [...KNOWN_BLEND_MODES];
-  if (!blendOptions.includes(blendMode)) blendOptions.push(blendMode);
+  // A layer with layers inside mixes as one picture.
+  const holdsLayers = node.kind === "frame" || node.kind === "group" || node.kind === "instance" || node.children.length > 0;
   const cornerLabels: Array<[0 | 1 | 2 | 3, MessageKey]> = [
     [0, "surface.corners.tl"],
     [1, "surface.corners.tr"],
@@ -993,56 +1003,30 @@ export const SurfaceInspector: React.FC<SurfaceInspectorProps> = ({
   if (part === "rare") {
     return (
       <>
+        {node.kind === "group" || node.kind === "instance" ? null : (
         <InspectorSection id="blur" title={t("surface.blur")} open={Boolean(surface.blur)}>
           <fieldset className="lh-surface-group" disabled={disabled} aria-label={t("surface.blur")}>
-          <div className="lh-surface-row">
-            <select
-              className="lh-inspector-input"
-              aria-label={t("surface.blur.kind")}
-              value={surface.blur?.kind ?? "none"}
-              onChange={(event) => {
-                const value = event.currentTarget.value;
-                edit((s) => {
-                  if (value === "none") s.blur = null;
-                  else s.blur = { kind: value as "background" | "layer", radius: s.blur?.radius ?? 8 };
-                });
-              }}
-            >
-              <option value="none">{t("surface.blur.none")}</option>
-              <option value="background">{t("surface.blur.background")}</option>
-              <option value="layer">{t("surface.blur.layer")}</option>
-            </select>
-            {surface.blur ? (
-              <Cell short={t("surface.blur.radiusShort")}>
-                {numberField(t("surface.blur.radius"), surface.blur.radius, (s, v) => {
-                  if (s.blur) s.blur = { ...s.blur, radius: v };
-                })}
-              </Cell>
-            ) : null}
-          </div>
-        </fieldset>
+            <BlurRows
+              surface={surface}
+              behindToo={!isText}
+              disabled={disabled}
+              onInvalid={invalidNumber}
+              onChange={(blurs) => edit((s) => setBlurs(s, blurs))}
+            />
+          </fieldset>
         </InspectorSection>
+        )}
 
         <InspectorSection id="blend" title={t("surface.blend")} open={blendMode !== "normal" || surface.blend?.isolated === true}>
           <fieldset className="lh-surface-group" disabled={disabled} aria-label={t("surface.blend")}>
           <div className="lh-surface-row">
-            <select
-              className="lh-inspector-input"
-              aria-label={t("surface.blend.mode")}
+            <BlendSelect
+              label={t("surface.blend.mode")}
               value={blendMode}
-              onChange={(event) => {
-                const mode = event.currentTarget.value;
-                edit((s) => {
-                  s.blend = mode === "normal" && !s.blend?.isolated ? null : { mode, isolated: s.blend?.isolated ?? false };
-                });
-              }}
-            >
-              {blendOptions.map((mode) => (
-                <option key={mode} value={mode}>
-                  {blendName(mode)}
-                </option>
-              ))}
-            </select>
+              disabled={disabled}
+              onChange={(mode) => edit((s) => setLayerBlend(node, s, mode))}
+            />
+            {isText || isPicture || node.kind === "instance" ? null : (
             <label className="lh-surface-check">
               <input
                 type="checkbox"
@@ -1057,7 +1041,9 @@ export const SurfaceInspector: React.FC<SurfaceInspectorProps> = ({
               />
               {t("surface.blend.isolated")}
             </label>
+            )}
           </div>
+          {holdsLayers ? <p className="lh-inspector-hint">{t("surface.blend.asOne")}</p> : null}
         </fieldset>
         </InspectorSection>
       </>
@@ -1214,7 +1200,6 @@ export const SurfaceInspector: React.FC<SurfaceInspectorProps> = ({
         </fieldset>
       </InspectorSection>
 
-      {isText || (isPicture && shadows.length === 0) ? null : (
       <InspectorSection
         id="shadows"
         title={t("surface.shadows")}
@@ -1235,7 +1220,6 @@ export const SurfaceInspector: React.FC<SurfaceInspectorProps> = ({
           </button>
         </fieldset>
       </InspectorSection>
-      )}
       {surface.mask ? (
         <InspectorSection id="mask" title={t("surface.mask")} open={true}>
           <fieldset className="lh-surface-group" disabled={disabled} aria-label={t("surface.mask")}>

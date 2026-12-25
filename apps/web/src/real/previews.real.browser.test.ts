@@ -14,6 +14,7 @@ import type { Page } from "playwright";
 import { parseId, type Document, type Node } from "@layouthero/core";
 import { makeInspectDocument } from "../test/exportDocFixture.ts";
 import { canvasOf, close, coloursAt, createBlank, importFile, pack, pointAt, projectIdOf, saved, select, startRealApp, storedProject, until, type RealApp } from "../test/realApp.ts";
+import { closeStorageNotice } from "../test/browserApp.ts";
 
 const OUT = process.env.P1B04_WRITE ? path.resolve("../../docs/production-plan/evidence/P1-B-04", process.env.P1B04_WRITE) : null;
 
@@ -88,8 +89,7 @@ async function opened(document: Document | null, run: (page: Page) => Promise<vo
       await createBlank(page, app.base, "Empty");
     }
     await page.getByRole("button", { name: "Skip tutorial" }).click();
-    const notice = page.locator(".lh-storage-notice-close");
-    if (await notice.isVisible()) await notice.click();
+    await closeStorageNotice(page);
     await run(page);
     expect(errors).toEqual([]);
   } finally {

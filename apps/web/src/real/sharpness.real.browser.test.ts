@@ -5,7 +5,7 @@
  * with 1, 1.5 and 2 device pixels for a CSS px. What is measured is the raw bitmap of the canvas and the
  * screenshot of the same place, against shapes whose coverage can be worked out.
  */
-import { openDeliverPart } from "../test/browserApp.ts";
+import { closeStorageNotice, openDeliverPart } from "../test/browserApp.ts";
 import fs from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -126,8 +126,7 @@ async function opened(density: number, run: (page: Page, errors: string[]) => Pr
     await importFile(page, app.base, await pack(scene()));
     await page.locator('[data-scene-revision]:not([data-scene-revision="none"])').first().waitFor();
     await page.getByRole("button", { name: "Skip tutorial" }).click();
-    const notice = page.locator(".lh-storage-notice-close");
-    if (await notice.isVisible()) await notice.click();
+    await closeStorageNotice(page);
     await run(page, errors);
     expect(errors).toEqual([]);
   } finally {

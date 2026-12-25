@@ -1785,23 +1785,27 @@ impl ProjectionSession {
                         ranges: None,
                     });
                 }
-                if let Some(blur) = node.surface.as_ref().and_then(|s| s.blur.as_ref())
-                    && blur.radius * resolved.box_.width * resolved.box_.height
-                        > BLUR_PREVIEW_BUDGET
-                {
+                // The widest radius of all the blurs, a progressive one's start included.
+                let widest = node
+                    .surface
+                    .iter()
+                    .flat_map(|s| s.blurs())
+                    .map(|b| b.progressive.map_or(b.radius, |p| b.radius.max(p.start)))
+                    .fold(0.0, f32::max);
+                if widest * resolved.box_.width * resolved.box_.height > BLUR_PREVIEW_BUDGET {
                     // The live preview skips this blur; export still blurs at full radius.
                     diagnostics.push(Diagnostic {
                         code: "BLUR_PREVIEW_REDUCED".to_string(),
                         node_id: Some(node.id.as_str().to_string()),
                         message: format!(
-                            "node {} blur radius {} exceeds the preview budget; preview is reduced, export is not",
-                            node.id, blur.radius
+                            "node {} blur radius {widest} exceeds the preview budget; preview is reduced, export is not",
+                            node.id
                         ),
                         ranges: None,
                     });
                 }
                 if let Some(blend) = node.surface.as_ref().and_then(|s| s.blend.as_ref())
-                    && lh_core::surface::blend_channel(&blend.mode, 0, 0).is_none()
+                    && !lh_core::surface::is_blend_mode(&blend.mode)
                 {
                     // Kept in the document; painted as normal until the mode is supported.
                     diagnostics.push(Diagnostic {
@@ -2901,6 +2905,20 @@ struct PaintLayer<'a> {
     bleed: [f32; 2],
 }
 
+/// The blurs of `surface` that draw something and are of a wanted kind, the first one first.
+fn blur_specs(surface: &NodeSurface, wanted: fn(&str) -> bool) -> Vec<BlurSpec> {
+    surface
+        .blurs()
+        .filter(|blur| blur.draws() && wanted(&blur.kind))
+        .map(|blur| BlurSpec {
+            kind: blur.kind.clone(),
+            radius: blur.radius,
+            progressive: blur.progressive,
+            preview_budget: Some(BLUR_PREVIEW_BUDGET),
+        })
+        .collect()
+}
+
 /// The blend mode and the blur of what is behind, taken off a faded layer's own item.
 #[derive(Default)]
 struct Lifted {
@@ -2911,6 +2929,11 @@ struct Lifted {
 /// Move the blend mode of a surface item into `mode` and return its blur of what is behind as an
 /// item of its own.
 fn lift(item: &mut DisplayItem, mode: &mut Option<String>) -> Option<DisplayItem> {
+    if let DisplayItem::GlyphPaint { fx: Some(fx), .. } = item
+        && let Some(blend) = &mut fx.blend
+    {
+        *mode = Some(std::mem::replace(&mut blend.mode, "normal".to_string()));
+    }
     let DisplayItem::Surface {
         id,
         rect,
@@ -2927,7 +2950,13 @@ fn lift(item: &mut DisplayItem, mode: &mut Option<String>) -> Option<DisplayItem
     if let Some(blend) = &mut fx.blend {
         *mode = Some(std::mem::replace(&mut blend.mode, "normal".to_string()));
     }
-    let blur = fx.blur.take_if(|blur| blur.kind == "background")?;
+    let (blurs, own): (Vec<_>, Vec<_>) = std::mem::take(&mut fx.blurs)
+        .into_iter()
+        .partition(|blur| blur.kind == "background");
+    fx.blurs = own;
+    if blurs.is_empty() {
+        return None;
+    }
     Some(DisplayItem::Surface {
         id: id.clone(),
         rect: *rect,
@@ -2950,7 +2979,7 @@ fn lift(item: &mut DisplayItem, mode: &mut Option<String>) -> Option<DisplayItem
         clip: *clip,
         image: None,
         fx: Some(Box::new(SurfaceFx {
-            blur: Some(blur),
+            blurs,
             ..SurfaceFx::default()
         })),
     })
@@ -3272,10 +3301,7 @@ impl<'a> PaintTree<'a> {
                             args: boolean.argument_ids.iter().map(|arg| source(arg)).collect(),
                         });
                     }
-                    let blurred = surface
-                        .blur
-                        .as_ref()
-                        .is_some_and(|b| b.kind == "layer" && b.radius > 0.0);
+                    let blurred = surface.blurs().any(|b| b.kind == "layer" && b.draws());
                     let isolated = surface.blend.as_ref().is_some_and(|b| b.isolated);
                     let mode = surface.blend.as_ref().map_or("normal", |b| b.mode.as_str());
                     if (blurred || isolated) && !node.children.is_empty() {
@@ -3303,20 +3329,11 @@ impl<'a> PaintTree<'a> {
                         });
                     }
                 }
-                if let Some(blur) = &surface.blur
-                    && blur.radius > 0.0
-                    && (blur.kind == "background" || blur.kind == "layer")
-                {
-                    fx.blur = Some(BlurSpec {
-                        kind: blur.kind.clone(),
-                        radius: blur.radius,
-                        preview_budget: Some(BLUR_PREVIEW_BUDGET),
-                    });
-                }
+                fx.blurs = blur_specs(&surface, |kind| kind == "background" || kind == "layer");
                 let has_fx = fx.mask.is_some()
                     || fx.boolean.is_some()
                     || fx.blend.is_some()
-                    || fx.blur.is_some();
+                    || !fx.blurs.is_empty();
                 Some(DisplayItem::Surface {
                     id,
                     rect,
@@ -3334,7 +3351,24 @@ impl<'a> PaintTree<'a> {
                 // Trimmed letters and hanging markers reach out of the box, as without paint.
                 let cut = with_bleed(rect, layer.bleed);
                 let grown = with_bleed(cut, [reach, reach]);
-                own_clip = clip.inside(grown, None);
+                // The layer blurs and the blend mode of the text (`paint.on-content.2`).
+                let mut fx = SurfaceFx::default();
+                let isolated = surface.blend.as_ref().is_some_and(|b| b.isolated);
+                let mode = surface.blend.as_ref().map_or("normal", |b| b.mode.as_str());
+                if isolated || mode != "normal" {
+                    fx.blend = Some(BlendSpec {
+                        mode: mode.to_string(),
+                        group: None,
+                    });
+                }
+                fx.blurs = blur_specs(surface, |kind| kind == "layer");
+                // A blur spreads past the letters, so only the frames around the text cut it.
+                own_clip = if fx.blurs.is_empty() {
+                    clip.inside(grown, None)
+                } else {
+                    clip.clone()
+                };
+                let has_fx = fx.blend.is_some() || !fx.blurs.is_empty();
                 // The letters of a range with a colour of its own keep it; the fills paint the rest.
                 let stretches = layer.colours.iter().filter(|(colour, _)| colour.is_some());
                 let ranged_clip = clip.inside(cut, None).rect;
@@ -3370,6 +3404,7 @@ impl<'a> PaintTree<'a> {
                     outline,
                     transform,
                     clip: own_clip.rect,
+                    fx: has_fx.then(|| Box::new(fx)),
                 })
             } else {
                 match node.kind {
@@ -3627,6 +3662,7 @@ fn expand_instance(
             lnode.visible = inst_node.visible;
             // The instance fades its component's picture, whatever the component says itself.
             lnode.opacity = lh_core::combined_opacity(inst_node, &lnode);
+            lnode.surface = lh_core::instance_surface(inst_node, &lnode);
             // The instance, not the template root, is the layer placed in its parent.
             lnode.placement = inst_node.placement;
             lnode.grid_span = inst_node.grid_span;
@@ -4977,7 +5013,7 @@ mod tests {
 
     #[test]
     fn ed27_unknown_blend_mode_is_reported_and_painted_as_normal() {
-        let unknown = blend_session("color-dodge", false);
+        let unknown = blend_session("vivid-light", false);
         let normal = blend_session("normal", false);
         assert_eq!(unknown.rgba().unwrap(), normal.rgba().unwrap());
         let scene = unknown.scene().unwrap();
@@ -4991,7 +5027,7 @@ mod tests {
         let kept = &unknown.document().unwrap().manifest.pages[0].nodes[1];
         assert_eq!(
             kept.surface.as_ref().unwrap().blend.as_ref().unwrap().mode,
-            "color-dodge"
+            "vivid-light"
         );
     }
 
@@ -5227,6 +5263,41 @@ mod tests {
                 .any(|d| d.code == "BLUR_PREVIEW_REDUCED")
         );
         assert_ne!(ok.rgba().unwrap(), none.rgba().unwrap());
+    }
+
+    #[test]
+    fn a_skipped_further_or_progressive_blur_is_reported_too() {
+        let progressive =
+            serde_json::json!({"x0": 0.0, "y0": 0.0, "x1": 1.0, "y1": 1.0, "start": 1100.0});
+        for surface in [
+            serde_json::json!({"blur": {"kind": "background", "radius": 3.0},
+                "more_blur": [{"kind": "background", "radius": 1100.0}]}),
+            serde_json::json!({"blur": {"kind": "background", "radius": 0.0, "progressive": progressive}}),
+        ] {
+            let mut nodes = blur_nodes(
+                serde_json::json!({"kind": "background", "radius": 0.0}),
+                (0.0, 0.0, 160.0, 120.0),
+            );
+            nodes[2]["surface"] = surface.clone();
+            let preview = ProjectionSession::open_frame(
+                &fx_document(nodes),
+                160.0,
+                120.0,
+                ProjectionProfile::Rectangles,
+                true,
+            )
+            .unwrap();
+            let notes: Vec<_> = preview
+                .scene()
+                .unwrap()
+                .diagnostics
+                .iter()
+                .filter(|d| d.code == "BLUR_PREVIEW_REDUCED")
+                .map(|d| d.message.clone())
+                .collect();
+            assert_eq!(notes.len(), 1, "{surface}: {notes:?}");
+            assert!(notes[0].contains("blur radius 1100 "), "{}", notes[0]);
+        }
     }
 
     fn text_session(characters: &str, composition: Option<Value>) -> ProjectionSession {

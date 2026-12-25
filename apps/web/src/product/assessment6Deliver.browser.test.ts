@@ -158,11 +158,10 @@ describe("the information pages", () => {
       const at: number[][] = [];
       for (const path of PAGES) {
         await page.goto(`${base()}${path}`);
-        const link = await box(back(page));
-        const title = await box(page.getByRole("heading", { level: 1 }));
-        at.push([Math.round(link.x + link.width), Math.round(link.y - title.y)]);
+        // Both in one read, so that they come from one moment.
+        at.push(await back(page).evaluate((link) => { const way = link.getBoundingClientRect(); const title = link.closest("header")!.querySelector("h1")!.getBoundingClientRect(); return [Math.round(way.right), Math.round(way.y - title.y)]; }));
         await page.locator(".lh-main").evaluate((main) => main.scrollTo({ top: main.scrollHeight / 2 }));
-        await expect.poll(async () => { const nav = await box(page.locator(".lh-doc-contents")); return nav.y > 0 && nav.y + nav.height <= 900; }).toBe(true);
+        await page.waitForFunction(() => { const nav = document.querySelector(".lh-doc-contents")!.getBoundingClientRect(); return nav.y > 0 && nav.bottom <= 900; });
       }
       expect(at[0]).toEqual(at[1]);
     });

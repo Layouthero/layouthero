@@ -194,12 +194,11 @@ describe("drawing on the letters of a text and over a picture", () => {
   });
 
   it.each([
-    ["a rectangle", "rect", { fills }, /text or image/],
-    ["a frame", "frame", { fills }, /text or image/],
+    ["a rectangle", "rect", { fills }, /text, image or instance/],
+    ["a frame", "frame", { fills }, /text, image or instance/],
     ["a dashed outline of letters", "words", { strokes: [stroke({ dash: [2, 2] })] }, /dash/],
-    ["a shadow on letters", "words", { fills, shadows: [{ id: "a", visible: true, kind: "outer", blur: 4, spread: 0, offset_x: 0, offset_y: 2, color: BLACK }] }, /shadow/i],
-    ["a blur of letters", "words", { fills, blur: { kind: "layer", radius: 4 } }, /blur/i],
-    ["a blend mode of letters", "words", { fills, blend: { mode: "multiply", isolated: false } }, /blend/i],
+    ["a shadow with spread on letters", "words", { fills, shadows: [{ id: "a", visible: true, kind: "outer", blur: 4, spread: 2, offset_x: 0, offset_y: 2, color: BLACK }] }, /spread/],
+    ["a background blur of letters", "words", { fills, blur: { kind: "background", radius: 4 } }, /behind/],
   ])("is refused on %s", (_, id, surface, message) => {
     expect(refused(store(), [update(id as string, { surface: { on_content: true, ...(surface as object) } })])).toMatch(message);
   });
@@ -232,5 +231,39 @@ describe("the canvas color of a page", () => {
     ["a text", "#1E1F24"],
   ])("refuses %s", (_, color) => {
     expect(refused(store(), [set(color)])).toMatch(/canvas/i);
+  });
+});
+
+describe("the blend mode of an instance", () => {
+  const badge = node("badge", "frame", null);
+  const blend = { mode: "difference" as const, isolated: true };
+  const instance = () => {
+    const made = store();
+    apply(made, [
+      { kind: "CreateComponent", component: { id: parseId("k"), name: "Badge", root_node_id: parseId("badge"), nodes: [badge], overrides_whitelist: [] } },
+      { kind: "CreateInstance", id: parseId("copy"), component_id: parseId("k"), parent_id: parseId("frame"), page_id: parseId("page-1"), name: "Copy", geometry: { x: 0, y: 0, width: 20, height: 20, rotation: 0 } },
+    ]);
+    return made;
+  };
+  const features = (made: DocumentStore) => computeRequiredFeatures(made.getDocument()).filter((name) => name.startsWith("paint."));
+
+  it("is a name of its own when the instance says it is meant, and goes with the layer when detached", () => {
+    const made = instance();
+    apply(made, [update("copy", { surface: { on_content: true, blend } })]);
+    expect(features(made)).toContain("paint.on-content.2");
+    apply(made, [{ kind: "DetachInstance", instance_id: parseId("copy") }]);
+    expect(layer(reread(made.getDocument()), "copy").surface).toEqual({ blend });
+  });
+
+  it("an unmarked one, which nothing drew, stays without an effect", () => {
+    const made = instance();
+    apply(made, [update("copy", { surface: { blend } })]);
+    expect(features(made)).not.toContain("paint.on-content.2");
+    apply(made, [{ kind: "DetachInstance", instance_id: parseId("copy") }]);
+    expect(layer(made.getDocument(), "copy").surface?.blend).toBeUndefined();
+  });
+
+  it("refuses anything else drawn on an instance", () => {
+    expect(refused(instance(), [update("copy", { surface: { on_content: true, fills: [] as never, blur: { kind: "layer", radius: 2 }, blend } })])).toMatch(/only a blend mode/);
   });
 });

@@ -3,12 +3,16 @@
 // (`paint.strokes.2`), and a surface drawn on the letters of a text or over a picture
 // (`paint.on-content.1`). The values of the surface itself are checked in surface.ts; here is which
 // layer may hold them. Mirrors `paint_fields.rs`.
-import { blurDraws, rgbaError, type FillImage, type NodeSurface, type StrokeLayer } from "./surface";
+import type { Node } from "./index";
+import { ADDED_BLEND_MODES, blurDraws, rgbaError, type FillImage, type NodeSurface, type ShadowEffect, type StrokeLayer } from "./surface";
 
 export const PAINT_STROKES_FEATURE = "paint.strokes.2";
 export const PAINT_CLIP_FEATURE = "paint.clip.1";
 export const PAINT_ON_CONTENT_FEATURE = "paint.on-content.1";
 export const PAGE_CANVAS_FEATURE = "page.canvas.1";
+export const PAINT_BLEND_FEATURE = "paint.blend.2";
+export const PAINT_EFFECTS_FEATURE = "paint.effects.2";
+export const PAINT_TEXT_EFFECTS_FEATURE = "paint.on-content.2";
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -16,8 +20,8 @@ const list = (value: unknown): Record<string, unknown>[] => (Array.isArray(value
 
 /** Kinds whose box has sides a stroke can be limited to. */
 export const SIDED_KINDS: ReadonlySet<string> = new Set(["frame", "rect", "image"]);
-/** Kinds whose surface can be drawn on what they show. */
-export const ON_CONTENT_KINDS: ReadonlySet<string> = new Set(["text", "image"]);
+/** Kinds whose surface can be drawn on what they show; an instance takes only a blend mode there. */
+export const ON_CONTENT_KINDS: ReadonlySet<string> = new Set(["text", "image", "instance"]);
 
 /** Whether the layer cuts what is inside it at its edge. */
 export function clipsContent(node: { readonly kind: string; readonly clip_content?: unknown } | null | undefined): boolean {
@@ -26,6 +30,9 @@ export function clipsContent(node: { readonly kind: string; readonly clip_conten
 
 const followsPath = (surface: Record<string, unknown>): boolean =>
   surface.path_open === true || (Array.isArray(surface.curves) && surface.curves.length > 0) || isRecord(surface.network);
+
+/** The blurs of a raw surface, the first one first. */
+const blursOf = (surface: Record<string, unknown>): Record<string, unknown>[] => [...(isRecord(surface.blur) ? [surface.blur] : []), ...list(surface.more_blur)];
 
 /** Why a layer of this kind cannot hold its paint fields. */
 export function paintFieldsError(raw: { kind?: unknown; surface?: unknown; clip_content?: unknown }, context: string): string | null {
@@ -43,15 +50,25 @@ export function paintFieldsError(raw: { kind?: unknown; surface?: unknown; clip_
       return `${context}: stroke sides and fitted dashes are only for frames, rectangles and images`;
     }
   }
+  const shadows = list(surface.shadows);
+  if (kind !== "image" && followsPath(surface) && shadows.some((shadow) => shadow.behind === true)) {
+    return `${context}: only a box casts a shadow behind itself`;
+  }
   if (surface.on_content === undefined || surface.on_content === null) return null;
-  if (!ON_CONTENT_KINDS.has(kind)) return `${context}.surface.on_content is only for a text or image layer`;
+  if (!ON_CONTENT_KINDS.has(kind)) return `${context}.surface.on_content is only for a text, image or instance layer`;
+  if (kind === "instance") {
+    const drawn = strokes.length > 0 || list(surface.fills).length > 0 || shadows.some((shadow) => shadow.visible !== false) || blursOf(surface).some(blurDraws);
+    return drawn ? `${context}: an instance takes only a blend mode` : null;
+  }
   if (kind !== "text") return null;
   if (strokes.some((stroke) => Array.isArray(stroke.dash) && stroke.dash.length > 0)) {
     return `${context}: letters have no dashed outline`;
   }
-  if (list(surface.shadows).some((shadow) => shadow.visible !== false)) return `${context}: a shadow is not drawn on letters`;
-  if (isRecord(surface.blur) && blurDraws(surface.blur)) return `${context}: a blur is not drawn on letters`;
-  if (isRecord(surface.blend) && surface.blend.mode !== "normal") return `${context}: a blend mode is not drawn on letters`;
+  // Neither has a counterpart for letters in CSS.
+  const seen = shadows.filter((shadow) => shadow.visible !== false);
+  if (seen.some((shadow) => shadow.spread !== 0)) return `${context}: a shadow of letters has no spread`;
+  if (seen.some((shadow) => shadow.behind === true)) return `${context}: a shadow of letters lies behind them already`;
+  if (blursOf(surface).some((blur) => blur.kind === "background" && blurDraws(blur))) return `${context}: letters cannot blur what is behind them`;
   return null;
 }
 
@@ -72,7 +89,36 @@ export function nodeUsesOnContent(node: Record<string, unknown>): boolean {
   return surface.on_content === true && (list(surface.fills).length > 0 || list(surface.strokes).length > 0);
 }
 
-/** The surface in the form commands write it: four sides are none, and an empty drawing on content is none. */
+/** Whether a raw layer blends with one of the modes of `paint.blend.2`. */
+export function nodeUsesAddedBlend(node: Record<string, unknown>): boolean {
+  const surface = isRecord(node.surface) ? node.surface : {};
+  const modes = [...list(surface.fills).map((fill) => fill.blend), isRecord(surface.blend) ? surface.blend.mode : undefined];
+  return modes.some((mode) => typeof mode === "string" && ADDED_BLEND_MODES.has(mode));
+}
+
+export function nodeUsesAddedEffects(node: Record<string, unknown>): boolean {
+  const surface = isRecord(node.surface) ? node.surface : {};
+  return (
+    list(surface.shadows).some((shadow) => shadow.behind === true) ||
+    list(surface.more_blur).length > 0 ||
+    blursOf(surface).some((blur) => blur.progressive !== undefined)
+  );
+}
+
+/** A text whose letters cast a shadow, blur or blend, or an instance that blends. */
+export function nodeUsesTextEffects(node: Record<string, unknown>): boolean {
+  const surface = isRecord(node.surface) ? node.surface : {};
+  if (surface.on_content !== true) return false;
+  if (node.kind === "instance") return true;
+  if (node.kind !== "text") return false;
+  return (
+    list(surface.shadows).some((shadow) => shadow.visible !== false) ||
+    blursOf(surface).some(blurDraws) ||
+    (isRecord(surface.blend) && surface.blend.mode !== "normal")
+  );
+}
+
+/** The surface in the form commands write it: four sides are none, a shadow that is not behind says nothing, and an empty drawing on content is none. */
 export function normalizedPaintFields(surface: NodeSurface): NodeSurface {
   const next: NodeSurface = { ...surface };
   if (surface.strokes?.some((stroke) => stroke.sides?.length === 4)) {
@@ -82,8 +128,15 @@ export function normalizedPaintFields(surface: NodeSurface): NodeSurface {
       return rest;
     });
   }
+  if (surface.shadows?.some((shadow) => (shadow.behind as unknown) === false)) {
+    next.shadows = surface.shadows.map((shadow): ShadowEffect => {
+      if ((shadow.behind as unknown) !== false) return shadow;
+      const { behind: _not, ...rest } = shadow;
+      return rest;
+    });
+  }
   // A value that is not `true` is left for validation to refuse.
-  const empty = !surface.fills?.length && !surface.strokes?.length;
+  const empty = !surface.fills?.length && !surface.strokes?.length && !surface.shadows?.length && !surface.blur && !surface.blend;
   if (surface.on_content === null || (surface.on_content === true && empty)) delete next.on_content;
   return next;
 }
@@ -103,4 +156,19 @@ export function canvasColorError(color: unknown, context: string): string | null
 export function documentUsesCanvasColor(document: Record<string, unknown>): boolean {
   const manifest = isRecord(document.manifest) ? document.manifest : {};
   return list(manifest.pages).some((page) => page.canvas_color !== undefined);
+}
+
+/**
+ * The surface of the layer that stands for an instance: that of its component's root, with the blend mode the instance
+ * means (`on_content`). An older file may hold one on an instance that nothing drew; it stays without an effect.
+ */
+export function instanceSurface(instance: Pick<Node, "surface">, root: Pick<Node, "kind" | "surface">): Node["surface"] {
+  const blend = instance.surface?.on_content === true ? instance.surface.blend : undefined;
+  if (!blend) return root.surface;
+  // Letters mix once they are marked; what an unmarked text holds was never drawn and stays out.
+  if (root.kind === "text" && root.surface?.on_content !== true) {
+    const { fills: _fills, strokes: _strokes, shadows: _shadows, blur: _blur, more_blur: _more, ...rest } = root.surface ?? {};
+    return { ...rest, on_content: true, blend };
+  }
+  return { ...root.surface, blend };
 }

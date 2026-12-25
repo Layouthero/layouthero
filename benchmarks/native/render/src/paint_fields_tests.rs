@@ -4,8 +4,8 @@
 use crate::assets;
 use crate::surface_paint::paint_into;
 use lh_core::surface::{
-    CornerRadii, FillLayer, FillPaint, Gradient, GradientStop, NodeSurface, Rgba, StrokeAlign,
-    StrokeLayer, StrokeSide, VectorVertex,
+    CornerRadii, FillLayer, FillPaint, Gradient, GradientStop, NodeSurface, Rgba, ShadowEffect,
+    StrokeAlign, StrokeLayer, StrokeSide, VectorVertex,
 };
 use lh_core::{NodeKind, Paint};
 
@@ -275,6 +275,7 @@ fn letters(paint: Paint, surface: NodeSurface) -> impl Fn(u32, u32) -> [u8; 4] {
         outline: outlines,
         transform: crate::Transform::identity(),
         clip: None,
+        fx: None,
     }]);
     let image = raster.into_image();
     move |x, y| image.get_pixel(x, y).0
@@ -340,4 +341,193 @@ fn an_outline_of_letters_lies_inside_or_outside_them() {
         assert_eq!(px(26, 30), in_hole, "{align:?} just inside the hole");
         assert_eq!(px(30, 30), NONE, "{align:?} the middle of the hole");
     }
+}
+
+fn shadow(kind: &str, offset: (f32, f32), blur: f32) -> ShadowEffect {
+    ShadowEffect {
+        id: format!("{kind}-{blur}"),
+        visible: true,
+        kind: kind.into(),
+        blur,
+        spread: 0.0,
+        offset_x: offset.0,
+        offset_y: offset.1,
+        color: Rgba {
+            r: 255,
+            g: 0,
+            b: 0,
+            a: 255,
+        },
+        behind: None,
+    }
+}
+
+const BLACK: Paint = Paint::Solid {
+    r: 0,
+    g: 0,
+    b: 0,
+    a: 255,
+};
+
+fn shadowed(shadow: ShadowEffect) -> NodeSurface {
+    NodeSurface {
+        shadows: Some(vec![shadow]),
+        on_content: Some(true),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn a_drop_shadow_is_cast_by_the_letters_and_lies_under_them() {
+    let px = letters(BLACK, shadowed(shadow("outer", (4.0, 4.0), 0.0)));
+    // The letter lies over its shadow.
+    assert_eq!(px(22, 30), [0, 0, 0, 255]);
+    // Beside the letter and in its hole the moved letter shows.
+    assert_eq!(px(42, 30), RED);
+    assert_eq!(px(27, 27), RED);
+    assert_eq!(px(12, 12), NONE);
+    assert_eq!(px(33, 33), NONE, "the hole of the shadow is moved too");
+}
+
+#[test]
+fn an_inner_shadow_lies_on_the_letters_along_one_edge() {
+    let px = letters(BLACK, shadowed(shadow("inner", (3.0, 0.0), 0.0)));
+    assert_eq!(px(21, 30), RED);
+    assert_eq!(px(24, 30), [0, 0, 0, 255]);
+    // The hole casts it on the letter at its right.
+    assert_eq!(px(36, 30), RED);
+    assert_eq!(px(39, 30), [0, 0, 0, 255]);
+    assert_eq!(px(30, 30), NONE);
+    assert_eq!(px(18, 30), NONE);
+}
+
+#[test]
+fn a_soft_shadow_of_letters_is_as_soft_as_that_of_a_box() {
+    let square = vec![vec![
+        (20.0_f32, 20.0),
+        (44.0, 20.0),
+        (44.0, 44.0),
+        (20.0, 44.0),
+    ]];
+    let at = |item: crate::DisplayItem| {
+        let mut raster = crate::Rasterizer::new(SIZE, SIZE);
+        raster.draw_items(&[item]);
+        raster.into_image()
+    };
+    let rect = lh_core::Geometry {
+        x: 20.0,
+        y: 20.0,
+        width: 24.0,
+        height: 24.0,
+        rotation: 0.0,
+    };
+    let cast = shadow("outer", (6.0, 6.0), 8.0);
+    let words = at(crate::DisplayItem::GlyphPaint {
+        id: lh_core::Id::parse("words").unwrap(),
+        rect,
+        cut: rect,
+        paint: BLACK,
+        surface: shadowed(cast.clone()),
+        fill: std::sync::Arc::new(square.clone()),
+        outline: std::sync::Arc::new(square),
+        transform: crate::Transform::identity(),
+        clip: None,
+        fx: None,
+    });
+    let boxed = at(crate::DisplayItem::Surface {
+        id: lh_core::Id::parse("box").unwrap(),
+        rect,
+        paint: BLACK,
+        kind: NodeKind::Rect,
+        surface: NodeSurface {
+            shadows: Some(vec![cast]),
+            ..Default::default()
+        },
+        transform: crate::Transform::identity(),
+        clip: None,
+        image: None,
+        fx: None,
+    });
+    for y in 0..SIZE {
+        for x in 0..SIZE {
+            let (a, b) = (words.get_pixel(x, y).0, boxed.get_pixel(x, y).0);
+            assert!(a[3].abs_diff(b[3]) <= 10, "{x},{y}: {a:?} {b:?}");
+        }
+    }
+}
+
+#[test]
+fn letters_blur_and_mix_as_a_layer_does() {
+    let square = std::sync::Arc::new(vec![vec![
+        (20.0_f32, 20.0),
+        (40.0, 20.0),
+        (40.0, 40.0),
+        (20.0, 40.0),
+    ]]);
+    let draw = |blurs: Vec<crate::BlurSpec>, mode: Option<&str>| {
+        let mut raster = crate::Rasterizer::new(SIZE, SIZE);
+        let rect = lh_core::Geometry {
+            x: 10.0,
+            y: 10.0,
+            width: 40.0,
+            height: 40.0,
+            rotation: 0.0,
+        };
+        let fx = crate::SurfaceFx {
+            blurs,
+            blend: mode.map(|mode| crate::BlendSpec {
+                mode: mode.into(),
+                group: None,
+            }),
+            ..Default::default()
+        };
+        raster.draw_items(&[
+            crate::DisplayItem::Rect {
+                id: lh_core::Id::parse("ground").unwrap(),
+                rect,
+                paint: Paint::Solid {
+                    r: 200,
+                    g: 200,
+                    b: 200,
+                    a: 255,
+                },
+                transform: crate::Transform::identity(),
+                clip: None,
+            },
+            crate::DisplayItem::GlyphPaint {
+                id: lh_core::Id::parse("words").unwrap(),
+                rect,
+                cut: rect,
+                paint: Paint::Solid {
+                    r: 100,
+                    g: 200,
+                    b: 255,
+                    a: 255,
+                },
+                surface: NodeSurface {
+                    on_content: Some(true),
+                    ..Default::default()
+                },
+                fill: square.clone(),
+                outline: square.clone(),
+                transform: crate::Transform::identity(),
+                clip: None,
+                fx: Some(Box::new(fx)),
+            },
+        ]);
+        raster.into_image()
+    };
+    let soft = crate::BlurSpec {
+        kind: "layer".into(),
+        radius: 3.0,
+        progressive: None,
+        preview_budget: None,
+    };
+    let sharp = draw(Vec::new(), None);
+    let blurred = draw(vec![soft], None);
+    assert_eq!(sharp.get_pixel(41, 30).0, [200, 200, 200, 255]);
+    assert_ne!(blurred.get_pixel(41, 30).0, [200, 200, 200, 255]);
+    assert_eq!(blurred.get_pixel(30, 30).0, [100, 200, 255, 255]);
+    let mixed = draw(Vec::new(), Some("multiply"));
+    assert_eq!(mixed.get_pixel(30, 30).0, [78, 156, 200, 255]);
 }

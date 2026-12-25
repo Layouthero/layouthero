@@ -98,6 +98,7 @@ import { InspectorSection } from "./InspectorSection.tsx";
 import { ComponentSourceSection } from "./ComponentSource.tsx";
 import { LayerCode } from "./LayerCode.tsx";
 import { NodeKindIcon, pictureKind } from "./NodeKindIcon.tsx";
+import { shownSurface } from "./surfaceEdit.ts";
 import { SurfaceInspector } from "./SurfaceInspector.tsx";
 import { ClipContentField } from "./ClipContentField.tsx";
 import { PageCanvasField } from "./PageCanvasField.tsx";
@@ -1219,8 +1220,8 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
   const hasBounds = node.min.some((value) => value > 0) || node.max.some((value) => value < NO_LIMIT);
   // What few layers have shares one part, that says what the layer has of it.
   const rare: Array<[boolean, MessageKey]> = [
-    [Boolean(node.surface?.blur), "surface.blur"],
-    [(node.surface?.blend?.mode ?? "normal") !== "normal" || node.surface?.blend?.isolated === true, "surface.blend"],
+    [Boolean(shownSurface(node).blur), "surface.blur"],
+    [(shownSurface(node).blend?.mode ?? "normal") !== "normal" || shownSurface(node).blend?.isolated === true, "surface.blend"],
     [hasBounds, "inspector.boundsGroup"],
     [(node.layout_grids ?? []).length > 0, "inspector.gridsGroup"],
     [Boolean(node.baseline_grid), "inspector.baselineGroup"],
@@ -1674,6 +1675,9 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
       {node.kind === "image" && (
         <SurfaceInspector document={document} node={node} disabled={disabled} assets={assets} apply={apply} onError={reportError} />
       )}
+      {node.kind === "image" || node.kind === "group" || node.kind === "instance" ? (
+        <SurfaceInspector part="rare" document={document} node={node} disabled={disabled} apply={apply} onError={reportError} />
+      ) : null}
       {node.kind === "image" && (
         <ImageAdjustInspector
           document={document}
@@ -1701,7 +1705,7 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
       <PlacementInspector document={document} node={node} disabled={disabled} apply={apply} onInvalid={reportError} projectedNodes={projectedNodes} />
       {isShapely ? (
         <InspectorSection id="more" title={t("inspector.more")} open={rare.some(([on]) => on)} note={rare.flatMap(([on, name]) => (on ? [t(name)] : [])).join(", ")}>
-          {hasSurface ? <SurfaceInspector part="rare" document={document} node={node} disabled={disabled} apply={apply} onError={reportError} /> : null}
+          {hasSurface || isText ? <SurfaceInspector part="rare" document={document} node={node} disabled={disabled} apply={apply} onError={reportError} /> : null}
           <InspectorSection id="bounds" title={t("inspector.boundsGroup")} open={hasBounds}>
             <div className="lh-inspector-grid">
               <div className="lh-inspector-field">

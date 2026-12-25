@@ -39,6 +39,7 @@ fn cards(blur: f32, step: f32) -> Vec<DisplayItem> {
             proportion_lock: false,
         }),
         shadows: Some(vec![ShadowEffect {
+            behind: None,
             id: "s".into(),
             visible: true,
             kind: "outer".into(),

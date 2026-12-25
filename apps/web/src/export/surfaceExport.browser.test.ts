@@ -82,7 +82,7 @@ describe("surface export in Chromium", () => {
     });
     expect(style.bg).toMatch(/^radial-gradient\(.*\), linear-gradient\(/); // top layer first
     expect(style.shadow).toBe("rgb(255, 255, 255) 0px 1px 4px 0px inset, rgb(0, 0, 0) 3px 4px 8px 2px"); // top shadow first
-    expect(style.filter).toBe("blur(3px)");
+    expect(style.filter).toBe("blur(3.7417px)");
     expect(style.blend).toBe("multiply");
     expect(style.iso).toBe("isolate");
     expect(style.radius).toBe("12px");

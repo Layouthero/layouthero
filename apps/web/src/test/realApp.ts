@@ -17,6 +17,13 @@ export const isInstalled = (engine: Engine): boolean => fs.existsSync(TYPES[engi
 /** LH_ENGINE=webkit or firefox runs these tests in another engine (`npx playwright install webkit firefox`). */
 export const ENGINE: Engine = (process.env.LH_ENGINE as Engine | undefined) || "chromium";
 
+/**
+ * WebKit reports a file of the app whose loading was cut off by the next page in these words, as an error of the page.
+ * Only its own files, and only WebKit: the same words about another address, or in another browser, stay a failure.
+ */
+export const cutOffByNextPage = (engine: Engine, base: string, error: string): boolean =>
+  engine === "webkit" && error.includes(`/${new URL(base).host}/`) && error.endsWith("due to access control checks.");
+
 export interface RealApp {
   engine: Engine;
   base: string;

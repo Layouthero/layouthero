@@ -12,7 +12,7 @@ A design can look like the brand it is for. One small version after another, in 
 - [x] Styles inside a sentence (0.2.3)
 - [x] Lists and paragraphs (0.2.4)
 - [x] Colors, gradients and strokes (0.2.5)
-- [ ] **Shadows, blur and blend modes.** Set them on a layer and keep them in the export.
+- [x] Shadows, blur and blend modes (0.2.6)
 - [ ] **Icons.** A built-in library with search. Swap or recolor an icon after you insert it.
 
 ## Next

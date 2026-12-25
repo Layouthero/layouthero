@@ -32,6 +32,18 @@ export function cloneSurface(surface: NodeSurface | null | undefined): NodeSurfa
   return surface ? structuredClone(surface) : {};
 }
 
+/** Sets the blend mode of a layer in an edit of its surface. */
+export function setLayerBlend(node: Pick<Node, "kind" | "children">, surface: NodeSurface, mode: string): void {
+  // Only a layer that can hold others keeps its isolation; elsewhere "normal" leaves nothing behind.
+  const holds = node.kind === "frame" || node.kind === "group" || node.children.length > 0;
+  if (node.kind === "text" || node.kind === "image" || node.kind === "instance") {
+    surface.blend = mode === "normal" ? null : { mode, isolated: node.kind === "instance" };
+    return;
+  }
+  const isolated = surface.blend?.isolated === true || (holds && mode !== "normal" && (surface.blend?.mode ?? "normal") === "normal");
+  surface.blend = mode === "normal" && !isolated ? null : { mode, isolated };
+}
+
 /** Build one command that replaces the node surface. Empty surfaces are removed. */
 export function buildSurfaceCommand(
   document: Document,
@@ -214,10 +226,10 @@ export function moveItem<T>(items: readonly T[], index: number, delta: number): 
 
 type Painted = Pick<Node, "kind" | "surface">;
 
-/** The surface as it is drawn: a text that is not painted shows none of the entries an old file may hold. */
+/** The surface as it is drawn: a text that is not painted and an instance show none of the entries an old file may hold. */
 export function shownSurface(node: Painted): NodeSurface {
-  if (node.kind !== "text" || node.surface?.on_content === true) return node.surface ?? {};
-  const { fills: _fills, strokes: _strokes, shadows: _shadows, blur: _blur, blend: _blend, ...rest } = node.surface ?? {};
+  if ((node.kind !== "text" && node.kind !== "instance") || node.surface?.on_content === true) return node.surface ?? {};
+  const { fills: _fills, strokes: _strokes, shadows: _shadows, blur: _blur, more_blur: _more, blend: _blend, ...rest } = node.surface ?? {};
   return rest;
 }
 
@@ -227,7 +239,7 @@ export function shownSurface(node: Painted): NodeSurface {
  * old file has under it stay where they are.
  */
 export function withContentPaint(node: Painted, next: NodeSurface): NodeSurface {
-  if (node.kind === "text") return { ...next, on_content: true };
+  if (node.kind === "text" || node.kind === "instance") return { ...next, on_content: true };
   if (node.kind !== "image") return next;
   const has = (next.fills?.length ?? 0) > 0;
   if (has && (node.surface?.fills?.length ?? 0) === 0) return { ...next, on_content: true };

@@ -55,7 +55,8 @@ pub use opacity::{
     unusable_opacity_in_properties,
 };
 pub use paint_fields::{
-    PAGE_CANVAS_FEATURE, PAINT_CLIP_FEATURE, PAINT_ON_CONTENT_FEATURE, PAINT_STROKES_FEATURE,
+    PAGE_CANVAS_FEATURE, PAINT_BLEND_FEATURE, PAINT_CLIP_FEATURE, PAINT_EFFECTS_FEATURE,
+    PAINT_ON_CONTENT_FEATURE, PAINT_STROKES_FEATURE, PAINT_TEXT_EFFECTS_FEATURE, instance_surface,
 };
 pub use project_fonts::{
     FontSource, LICENSE_NOT_STATED, MAX_PROJECT_FONTS, PROJECT_FACE_PREFIX, PROJECT_FONTS_FEATURE,
@@ -1540,6 +1541,9 @@ pub const SUPPORTED_FORMAT_FEATURES: &[&str] = &[
     "paint.clip.1",
     "paint.on-content.1",
     "page.canvas.1",
+    "paint.on-content.2",
+    "paint.blend.2",
+    "paint.effects.2",
 ];
 
 /// Refuse a document that declares a feature this build does not have, instead of dropping what

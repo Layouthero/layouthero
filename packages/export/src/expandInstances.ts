@@ -2,6 +2,7 @@
 // expansion in benchmarks/native/adapter/src/projection.rs. Export-only: the document is not changed.
 import {
   combinedOpacity,
+  instanceSurface,
   clearOverrideValues,
   documentInUse,
   effectiveArtworkTheme,
@@ -154,6 +155,8 @@ function expand(document: Document, instance: Node, resolved: ResolvedInstance, 
       // The instance fades its component's picture, whatever the component says itself.
       const opacity = combinedOpacity(instance, item.node);
       if (opacity !== undefined) layer.opacity = opacity;
+      // And mixes it, when the instance says which way.
+      if (instance.surface?.on_content) layer.surface = instanceSurface(instance, layer);
       // A hidden template root draws nothing, but the instance still takes its space.
       if (!item.node.visible) Object.assign(layer, { paint: { kind: "none" }, token_bindings: null, surface: null, text: null, children: [] });
     } else if (layer.kind === "instance" && expandNested(document, component, instance, resolved, template, layer, state)) {

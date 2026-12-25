@@ -182,6 +182,13 @@ pub struct ShadowEffect {
     pub offset_x: f32,
     pub offset_y: f32,
     pub color: Rgba,
+    /// Outer only: also drawn under the layer's own box (`paint.effects.2`).
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub behind: Option<bool>,
 }
 
 /// Background or layer blur, always masked to the node.
@@ -189,6 +196,41 @@ pub struct ShadowEffect {
 pub struct BlurEffect {
     pub kind: String,
     pub radius: f32,
+    /// A radius that changes across the box (`paint.effects.2`).
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub progressive: Option<ProgressiveBlur>,
+}
+
+/// The radius is `start` at the first point and that of the blur at the second; fractions of the box.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct ProgressiveBlur {
+    pub x0: f32,
+    pub y0: f32,
+    pub x1: f32,
+    pub y1: f32,
+    pub start: f32,
+}
+
+/// How many blurs a layer can have beside its first one.
+pub const MAX_MORE_BLURS: usize = 3;
+
+impl NodeSurface {
+    /// The blurs of the surface in the order they apply, `blur` first.
+    pub fn blurs(&self) -> impl Iterator<Item = &BlurEffect> {
+        self.blur.iter().chain(self.more_blur.iter().flatten())
+    }
+}
+
+impl BlurEffect {
+    /// Whether the blur changes any pixel.
+    #[must_use]
+    pub fn draws(&self) -> bool {
+        self.radius != 0.0 || self.progressive.is_some_and(|p| p.start != 0.0)
+    }
 }
 
 /// Group or layer blend, with isolation.
@@ -294,6 +336,9 @@ pub struct NodeSurface {
     pub shadows: Option<Vec<ShadowEffect>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub blur: Option<BlurEffect>,
+    /// Further blurs, applied after `blur`; only beside it (`paint.effects.2`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub more_blur: Option<Vec<BlurEffect>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub blend: Option<BlendIsolation>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -316,17 +361,160 @@ pub struct NodeSurface {
     pub on_content: Option<bool>,
 }
 
-/// sRGB channel blend. Multiply and screen use truncating integer division.
+/// The blend modes of fills and layers beside `normal`: the CSS words.
+pub const BLEND_MODES: [&str; 15] = [
+    "darken",
+    "multiply",
+    "color-burn",
+    "lighten",
+    "screen",
+    "color-dodge",
+    "overlay",
+    "soft-light",
+    "hard-light",
+    "difference",
+    "exclusion",
+    "hue",
+    "saturation",
+    "color",
+    "luminosity",
+];
+
+/// Whether `mode` is `normal` or a mode of [`BLEND_MODES`].
+#[must_use]
+pub fn is_blend_mode(mode: &str) -> bool {
+    mode == "normal" || BLEND_MODES.contains(&mode)
+}
+
+/// `src` mixed with the backdrop `dst` by a mode, without their opacities (W3C compositing and
+/// blending); `None` for a word that is no mode. Mirrors `blendColor`.
+#[must_use]
+// The mixed values are clamped to a byte before the cast.
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+pub fn blend_color(mode: &str, src: [u8; 3], dst: [u8; 3]) -> Option<[u8; 3]> {
+    let whole_numbers = |of: fn(u32, u32) -> u32| {
+        std::array::from_fn(|i| u8::try_from(of(u32::from(src[i]), u32::from(dst[i]))).unwrap_or(0))
+    };
+    match mode {
+        "normal" => return Some(src),
+        // Multiply and screen keep the whole-number arithmetic they always had.
+        "multiply" => return Some(whole_numbers(|s, d| (s * d) / 255)),
+        "screen" => return Some(whole_numbers(|s, d| 255 - ((255 - s) * (255 - d)) / 255)),
+        _ => {}
+    }
+    let s = src.map(|c| f64::from(c) / 255.0);
+    let b = dst.map(|c| f64::from(c) / 255.0);
+    let mixed = match mode {
+        "hue" => with_lum(with_sat(s, sat(b)), lum(b)),
+        "saturation" => with_lum(with_sat(b, sat(s)), lum(b)),
+        "color" => with_lum(s, lum(b)),
+        "luminosity" => with_lum(b, lum(s)),
+        _ => {
+            let channel = separable(mode)?;
+            std::array::from_fn(|i| channel(b[i], s[i]))
+        }
+    };
+    Some(mixed.map(|value| (value.clamp(0.0, 1.0) * 255.0).round() as u8))
+}
+
+/// One channel of a separable mode: `s` over the backdrop `b`, both `0..=1`.
+fn separable(mode: &str) -> Option<fn(f64, f64) -> f64> {
+    fn hard_light(b: f64, s: f64) -> f64 {
+        if s <= 0.5 {
+            b * 2.0 * s
+        } else {
+            b + (2.0 * s - 1.0) - b * (2.0 * s - 1.0)
+        }
+    }
+    Some(match mode {
+        "darken" => f64::min,
+        "lighten" => f64::max,
+        "color-burn" => |b, s| {
+            if b >= 1.0 {
+                1.0
+            } else if s <= 0.0 {
+                0.0
+            } else {
+                1.0 - f64::min(1.0, (1.0 - b) / s)
+            }
+        },
+        "color-dodge" => |b, s| {
+            if b <= 0.0 {
+                0.0
+            } else if s >= 1.0 {
+                1.0
+            } else {
+                f64::min(1.0, b / (1.0 - s))
+            }
+        },
+        "overlay" => |b, s| hard_light(s, b),
+        "soft-light" => |b, s| {
+            if s <= 0.5 {
+                return b - (1.0 - 2.0 * s) * b * (1.0 - b);
+            }
+            let d = if b <= 0.25 {
+                ((16.0 * b - 12.0) * b + 4.0) * b
+            } else {
+                b.sqrt()
+            };
+            b + (2.0 * s - 1.0) * (d - b)
+        },
+        "hard-light" => hard_light,
+        "difference" => |b, s| (b - s).abs(),
+        "exclusion" => |b, s| b + s - 2.0 * b * s,
+        _ => return None,
+    })
+}
+
+fn lum([r, g, b]: [f64; 3]) -> f64 {
+    0.3 * r + 0.59 * g + 0.11 * b
+}
+
+fn low_and_high(color: [f64; 3]) -> (f64, f64) {
+    (
+        color.iter().copied().fold(f64::INFINITY, f64::min),
+        color.iter().copied().fold(f64::NEG_INFINITY, f64::max),
+    )
+}
+
+fn with_lum(color: [f64; 3], value: f64) -> [f64; 3] {
+    let moved = color.map(|c| c + (value - lum(color)));
+    let l = lum(moved);
+    let (low, high) = low_and_high(moved);
+    let mut out = moved;
+    if low < 0.0 {
+        out = out.map(|c| l + ((c - l) * l) / (l - low));
+    }
+    if high > 1.0 {
+        out = out.map(|c| l + ((c - l) * (1.0 - l)) / (high - l));
+    }
+    out
+}
+
+fn sat(color: [f64; 3]) -> f64 {
+    let (low, high) = low_and_high(color);
+    high - low
+}
+
+fn with_sat(color: [f64; 3], value: f64) -> [f64; 3] {
+    let mut order = [0, 1, 2];
+    order.sort_by(|a, b| color[*a].total_cmp(&color[*b]));
+    let [low, mid, high] = order;
+    let mut out = [0.0; 3];
+    if color[high] > color[low] {
+        out[mid] = ((color[mid] - color[low]) * value) / (color[high] - color[low]);
+        out[high] = value;
+    }
+    out
+}
+
+/// One channel of a mode that mixes channel by channel; `None` for any other word.
 #[must_use]
 pub fn blend_channel(mode: &str, src: u8, dst: u8) -> Option<u8> {
-    let src = u32::from(src);
-    let dst = u32::from(dst);
-    match mode {
-        "multiply" => Some(u8::try_from((src * dst) / 255).unwrap_or(0)),
-        "screen" => Some(u8::try_from(255 - ((255 - src) * (255 - dst)) / 255).unwrap_or(0)),
-        "normal" => Some(u8::try_from(src).unwrap_or(0)),
-        _ => None,
+    if matches!(mode, "hue" | "saturation" | "color" | "luminosity") {
+        return None;
     }
+    blend_color(mode, [src; 3], [dst; 3]).map(|out| out[0])
 }
 
 /// Scale authored radii so adjacent corners cannot cross.
@@ -886,6 +1074,7 @@ pub fn validate_surface(
     for stroke in surface.strokes.iter().flatten() {
         validate_stroke_fields(stroke)?;
     }
+    validate_effects(surface)?;
     if surface.on_content == Some(false) {
         return Err(ValidationError::InvalidFormat(
             "surface.on_content must be true".to_string(),
@@ -975,6 +1164,47 @@ fn validate_paint(paint: &FillPaint) -> Result<(), ValidationError> {
     }
 }
 
+/// The fields of `paint.effects.2`.
+fn validate_effects(surface: &NodeSurface) -> Result<(), ValidationError> {
+    let invalid = |message: &str| Err(ValidationError::InvalidFormat(message.to_string()));
+    if surface
+        .shadows
+        .iter()
+        .flatten()
+        .any(|shadow| shadow.behind == Some(true) && shadow.kind != "outer")
+    {
+        return invalid("shadow behind is only for a drop shadow");
+    }
+    let more = surface.more_blur.as_deref().unwrap_or_default();
+    if more.len() > MAX_MORE_BLURS || (!more.is_empty() && surface.blur.is_none()) {
+        return invalid("surface.more_blur is at most 3 blurs beside a first one");
+    }
+    for blur in more {
+        if !matches!(blur.kind.as_str(), "background" | "layer")
+            || !blur.radius.is_finite()
+            || blur.radius < 0.0
+        {
+            return invalid("surface.more_blur must hold background or layer radii");
+        }
+    }
+    for ramp in surface
+        .blur
+        .iter()
+        .chain(more)
+        .filter_map(|blur| blur.progressive)
+    {
+        let finite = [ramp.x0, ramp.y0, ramp.x1, ramp.y1, ramp.start]
+            .iter()
+            .all(|value| value.is_finite());
+        if !finite || ramp.start < 0.0 || (ramp.x0, ramp.y0) == (ramp.x1, ramp.y1) {
+            return invalid(
+                "a progressive blur needs two different points and a start of 0 or more",
+            );
+        }
+    }
+    Ok(())
+}
+
 fn validate_stroke_fields(stroke: &StrokeLayer) -> Result<(), ValidationError> {
     let invalid = |message: &str| Err(ValidationError::InvalidFormat(message.to_string()));
     if let Some(sides) = &stroke.sides
@@ -1043,6 +1273,26 @@ mod tests {
         assert_eq!(blend_channel("multiply", 180, 90), Some(63));
         assert_eq!(blend_channel("screen", 180, 90), Some(207));
         assert_eq!(blend_channel("vivid-light", 180, 90), None);
+    }
+
+    #[test]
+    fn blend_colors_match_the_table_of_both_cores() {
+        let rows: Vec<serde_json::Value> = serde_json::from_str(include_str!(
+            "../../../../packages/core/src/__fixtures__/blend-cases.json"
+        ))
+        .unwrap();
+        assert!(rows.len() > 100);
+        for row in rows {
+            let rgb = |key: &str| -> [u8; 3] { serde_json::from_value(row[key].clone()).unwrap() };
+            let mode = row["mode"].as_str().unwrap();
+            assert!(is_blend_mode(mode), "{mode}");
+            assert_eq!(
+                blend_color(mode, rgb("src"), rgb("dst")),
+                Some(rgb("out")),
+                "{row}"
+            );
+        }
+        assert_eq!(blend_color("vivid-light", [1, 2, 3], [4, 5, 6]), None);
     }
 
     #[test]

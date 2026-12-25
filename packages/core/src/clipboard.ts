@@ -43,7 +43,8 @@ import { sanitizeSvg } from "./svg";
 import { svgSize } from "./svgSize";
 import { validateSvgXml } from "./image";
 import { sha256Hex } from "./hash";
-import { pointToCopies, type FillLayer, type NodeSurface, type StrokeLayer } from "./surface";
+import { ADDED_BLEND_MODES, pointToCopies, type FillLayer, type NodeSurface, type StrokeLayer } from "./surface";
+import { nodeUsesAddedEffects, nodeUsesTextEffects } from "./paintFields";
 import { FONT_LIMITS } from "./fontFile";
 import { namedFontFiles, projectFontsError, type ProjectFont } from "./projectFonts";
 
@@ -1255,6 +1256,8 @@ export interface ClipboardStyleFields {
   content_fills?: FillLayer[];
   /** Of a frame: whether it cuts what is outside it (`paint.clip.1`). */
   clip_content?: boolean;
+  /** Shadows, blurs and the blend mode, when one of them is of 0.2.6. */
+  effects?: Pick<NodeSurface, "shadows" | "blur" | "more_blur" | "blend">;
 }
 
 export interface ClipboardStyle {
@@ -1269,13 +1272,26 @@ export interface ClipboardStyle {
  * they go only with a layer that uses one of the newer ones. A picture stays behind: the project that the
  * style is pasted into may not have it.
  */
-function copiedPaintFields(node: Node): Pick<ClipboardStyleFields, "strokes" | "content_fills" | "clip_content"> {
-  const out: Pick<ClipboardStyleFields, "strokes" | "content_fills" | "clip_content"> = {};
+function copiedPaintFields(node: Node): Pick<ClipboardStyleFields, "strokes" | "content_fills" | "clip_content" | "effects"> {
+  const out: Pick<ClipboardStyleFields, "strokes" | "content_fills" | "clip_content" | "effects"> = {};
   if (node.kind === "frame") out.clip_content = node.clip_content !== false;
   const surface = node.surface;
   if (!surface) return out;
   const onContent = surface.on_content === true;
-  if (node.kind === "text" && !onContent) return out;
+  // What an unmarked text or instance holds was never drawn.
+  if ((node.kind === "text" || node.kind === "instance") && !onContent) return out;
+  // Like strokes, these were never part of a style: they go only with a layer that uses a newer one.
+  const raw = node as unknown as Record<string, unknown>;
+  if (nodeUsesAddedEffects(raw) || nodeUsesTextEffects(raw) || (surface.blend != null && ADDED_BLEND_MODES.has(surface.blend.mode))) {
+    const effects = {
+      ...(surface.shadows?.length ? { shadows: surface.shadows } : {}),
+      ...(surface.blur ? { blur: surface.blur } : {}),
+      ...(surface.more_blur?.length ? { more_blur: surface.more_blur } : {}),
+      ...(surface.blend ? { blend: surface.blend } : {}),
+    };
+    if (Object.keys(effects).length > 0) out.effects = deepClone(effects);
+  }
+  if (node.kind === "instance") return out;
   const strokes = surface.strokes ?? [];
   if (strokes.length > 0 && (onContent || strokes.some((stroke) => stroke.sides !== undefined || stroke.dash_fit !== undefined || stroke.paint !== undefined))) {
     out.strokes = deepClone(strokes).map((stroke) => {
@@ -1335,6 +1351,67 @@ function applyPaintFields(fields: ClipboardStyleFields, target: Node, patch: Nod
   if (!changed) return;
   if (text || (target.kind === "image" && fills)) surface.on_content = true;
   patch.surface = surface;
+}
+
+/** Puts the copied shadows, blurs and blend mode on `target`, on top of what `applyPaintFields` made. */
+function applyEffectFields(fields: ClipboardStyleFields, target: Node, patch: NodePatch, applied: string[], skipped: string[]): void {
+  const effects = fields.effects;
+  if (!effects) return;
+  const text = target.kind === "text";
+  const onContent = text || target.kind === "instance";
+  const box = target.kind === "frame" || target.kind === "rect" || target.kind === "ellipse" || target.kind === "image";
+  let before: NodeSurface = patch.surface ?? target.surface ?? {};
+  // A text or an instance that is not marked holds entries that nothing draws; mixing or casting starts without them.
+  if (onContent && before.on_content !== true) {
+    const { fills: _fills, strokes: _strokes, shadows: _shadows, blur: _blur, more_blur: _more, blend: _blend, ...rest } = before;
+    before = rest;
+  }
+  const surface: NodeSurface = { ...before };
+  let changed = false;
+  const skip = (name: string) => {
+    if (!skipped.includes(name)) skipped.push(name);
+  };
+  if (effects.shadows?.length) {
+    if (!box && !text) skip("surface.shadows");
+    else {
+      const path = surface.path_open === true || (surface.curves?.length ?? 0) > 0 || surface.network != null;
+      surface.shadows = deepClone(effects.shadows).map((shadow) => {
+        if (text && shadow.spread !== 0) {
+          shadow.spread = 0;
+          skip("surface.shadows.spread");
+        }
+        if (shadow.behind && (text || (path && target.kind !== "image"))) {
+          delete shadow.behind;
+          skip("surface.shadows.behind");
+        }
+        return shadow;
+      });
+      changed = true;
+    }
+  }
+  const blurs = [...(effects.blur ? [effects.blur] : []), ...(effects.more_blur ?? [])];
+  if (blurs.length > 0) {
+    const taken = !box && !text ? [] : blurs.filter((blur) => !text || blur.kind !== "background");
+    if (taken.length < blurs.length) skip(box || text ? "surface.blur.background" : "surface.blur");
+    if (taken.length > 0) {
+      surface.blur = deepClone(taken[0]!);
+      if (taken.length > 1) surface.more_blur = deepClone(taken.slice(1));
+      else delete surface.more_blur;
+      changed = true;
+    }
+  }
+  if (effects.blend) {
+    const { mode } = effects.blend;
+    // A layer that holds others mixes as one picture, as the editor writes it.
+    const holds = target.kind === "group" || target.kind === "instance" || target.children.length > 0;
+    const isolated = text || target.kind === "image" ? false : effects.blend.isolated || (holds && mode !== "normal");
+    surface.blend = { mode, isolated };
+    changed = true;
+  }
+  if (!changed) return;
+  if (onContent) surface.on_content = true;
+  patch.surface = surface;
+  applied.push("surface.effects");
 }
 
 /** Extract appearance only: no position, content, name, id or bindings to assets. */
@@ -1490,6 +1567,7 @@ export function applyNodeStyle(
   }
 
   applyPaintFields(fields, target, patch, applied, skipped);
+  applyEffectFields(fields, target, patch, applied, skipped);
 
   return { patch, applied, skipped };
 }

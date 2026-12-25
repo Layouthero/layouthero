@@ -137,12 +137,27 @@ export interface ShadowEffect {
   offset_x: number;
   offset_y: number;
   color: Rgba;
+  /** Outer only: also drawn under the layer's own box, where a see-through fill shows it (`paint.effects.2`). */
+  behind?: true;
+}
+
+/** A blur whose radius runs from `start` at the first point to `radius` at the second; fractions of the box. */
+export interface ProgressiveBlur {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+  start: number;
 }
 
 export interface BlurEffect {
   kind: "background" | "layer";
   radius: number;
+  progressive?: ProgressiveBlur;
 }
+
+/** How many blurs a layer can have beside its first one. */
+export const MAX_MORE_BLURS = 3;
 
 export interface BlendIsolation {
   mode: string;
@@ -218,6 +233,8 @@ export interface NodeSurface {
   strokes?: StrokeLayer[] | null;
   shadows?: ShadowEffect[] | null;
   blur?: BlurEffect | null;
+  /** Further blurs, applied after `blur`; only beside it (`paint.effects.2`). */
+  more_blur?: BlurEffect[] | null;
   blend?: BlendIsolation | null;
   mask?: MaskDef | null;
   boolean?: BooleanDef | null;
@@ -231,7 +248,17 @@ export interface NodeSurface {
   on_content?: true | null;
 }
 
-export const KNOWN_BLEND_MODES = ["normal", "multiply", "screen"] as const;
+/** The blend modes of fills and layers: the CSS words, those of the W3C compositing model. */
+export const KNOWN_BLEND_MODES = [
+  "normal",
+  "darken", "multiply", "color-burn",
+  "lighten", "screen", "color-dodge",
+  "overlay", "soft-light", "hard-light",
+  "difference", "exclusion",
+  "hue", "saturation", "color", "luminosity",
+] as const;
+/** The modes `paint.blend.2` added: a file that holds one declares the name. */
+export const ADDED_BLEND_MODES: ReadonlySet<string> = new Set(KNOWN_BLEND_MODES.filter((mode) => mode !== "normal" && mode !== "multiply" && mode !== "screen"));
 export const BLEND_COLOR_SPACE = "srgb-u8";
 export const CURVE_SAMPLE_TOLERANCE = 1e-4;
 export const PINNED_LATIN_FONT_ID = "inter-regular-4.0";
@@ -383,12 +410,23 @@ export function validateSurfaceRaw(raw: unknown, context: string): string | null
       }
       const colorErr = rgbaError(shadow.color, `${context}.surface.shadows[${i}].color`);
       if (colorErr) return colorErr;
+      if (shadow.behind !== undefined) {
+        if (typeof shadow.behind !== "boolean") return `${context}.surface.shadows[${i}].behind must be true or false`;
+        if (shadow.behind && shadow.kind !== "outer") return `${context}.surface.shadows[${i}].behind is only for a drop shadow`;
+      }
     }
   }
   if (surface.blur != null) {
-    const blur = surface.blur as Record<string, unknown>;
-    if (!blur || (blur.kind !== "background" && blur.kind !== "layer") || !finite(blur.radius) || blur.radius < 0) {
-      return `${context}.surface.blur must be a background or layer radius`;
+    const err = blurError(surface.blur, `${context}.surface.blur`);
+    if (err) return err;
+  }
+  if (surface.more_blur != null) {
+    const more = surface.more_blur;
+    if (!Array.isArray(more) || more.length > MAX_MORE_BLURS) return `${context}.surface.more_blur must be a list of at most ${MAX_MORE_BLURS} blurs`;
+    if (more.length > 0 && surface.blur == null) return `${context}.surface.more_blur needs a first blur`;
+    for (let i = 0; i < more.length; i += 1) {
+      const err = blurError(more[i], `${context}.surface.more_blur[${i}]`);
+      if (err) return err;
     }
   }
   if (surface.blend != null) {
@@ -517,9 +555,23 @@ function strokeFieldsError(stroke: Record<string, unknown>, path: string): strin
   return null;
 }
 
+function blurError(value: unknown, path: string): string | null {
+  const blur = value as Record<string, unknown> | null;
+  if (!blur || (blur.kind !== "background" && blur.kind !== "layer") || !finite(blur.radius) || blur.radius < 0) {
+    return `${path} must be a background or layer radius`;
+  }
+  if (blur.progressive === undefined) return null;
+  const { x0, y0, x1, y1, start } = (blur.progressive ?? {}) as Record<string, unknown>;
+  if (!finite(x0) || !finite(y0) || !finite(x1) || !finite(y1) || !finite(start) || start < 0 || (x0 === x1 && y0 === y1)) {
+    return `${path}.progressive needs two different points and a start radius of 0 or more`;
+  }
+  return null;
+}
+
 /** Whether a blur of the surface changes any pixel. */
 export function blurDraws(blur: unknown): boolean {
-  return (blur as { radius?: unknown } | null)?.radius !== 0;
+  const record = blur as { radius?: unknown; progressive?: { start?: unknown } } | null;
+  return record?.radius !== 0 || (record.progressive?.start ?? 0) !== 0;
 }
 
 export function surfaceGraphError(nodes: readonly Node[]): string | null {
@@ -782,12 +834,85 @@ export function blendDiagnostic(mode: string): string | null {
   return `Unknown blend mode "${mode}" was kept in the document and was not applied`;
 }
 
-/** Integer sRGB channel blend. Multiply and screen use truncating division. */
+type Rgb = Pick<Rgba, "r" | "g" | "b">;
+type Triple = [number, number, number];
+
+/**
+ * One channel of a separable mode, both sides in 0..1: `s` over the backdrop `b` (W3C compositing and blending).
+ * Mirrors `separable` of the Rust core.
+ */
+const SEPARABLE: Record<string, (b: number, s: number) => number> = {
+  darken: Math.min,
+  lighten: Math.max,
+  "color-burn": (b, s) => (b === 1 ? 1 : s === 0 ? 0 : 1 - Math.min(1, (1 - b) / s)),
+  "color-dodge": (b, s) => (b === 0 ? 0 : s === 1 ? 1 : Math.min(1, b / (1 - s))),
+  overlay: (b, s) => hardLight(s, b),
+  "soft-light": (b, s) => {
+    if (s <= 0.5) return b - (1 - 2 * s) * b * (1 - b);
+    const d = b <= 0.25 ? ((16 * b - 12) * b + 4) * b : Math.sqrt(b);
+    return b + (2 * s - 1) * (d - b);
+  },
+  "hard-light": (b, s) => hardLight(b, s),
+  difference: (b, s) => Math.abs(b - s),
+  exclusion: (b, s) => b + s - 2 * b * s,
+};
+const hardLight = (b: number, s: number): number => (s <= 0.5 ? b * 2 * s : b + (2 * s - 1) - b * (2 * s - 1));
+
+const lum = ([r, g, b]: Triple): number => 0.3 * r + 0.59 * g + 0.11 * b;
+function withLum(color: Triple, value: number): Triple {
+  const moved = color.map((c) => c + (value - lum(color))) as Triple;
+  const l = lum(moved);
+  const low = Math.min(...moved);
+  const high = Math.max(...moved);
+  let out = moved;
+  if (low < 0) out = out.map((c) => l + ((c - l) * l) / (l - low)) as Triple;
+  if (high > 1) out = out.map((c) => l + ((c - l) * (1 - l)) / (high - l)) as Triple;
+  return out;
+}
+const sat = (color: Triple): number => Math.max(...color) - Math.min(...color);
+function withSat(color: Triple, value: number): Triple {
+  const [low, mid, high] = [0, 1, 2].sort((a, b) => color[a]! - color[b]!) as Triple;
+  const out: Triple = [0, 0, 0];
+  if (color[high]! > color[low]!) {
+    out[mid] = ((color[mid]! - color[low]!) * value) / (color[high]! - color[low]!);
+    out[high] = value;
+  }
+  return out;
+}
+
+/** The modes that mix the three channels together. */
+const WHOLE: Record<string, (b: Triple, s: Triple) => Triple> = {
+  hue: (b, s) => withLum(withSat(s, sat(b)), lum(b)),
+  saturation: (b, s) => withLum(withSat(b, sat(s)), lum(b)),
+  color: (b, s) => withLum(s, lum(b)),
+  luminosity: (b, s) => withLum(b, lum(s)),
+};
+
+/** `src` mixed with the backdrop `dst` by a mode, without their opacities; null for a word that is no mode. */
+export function blendColor(mode: string, src: Rgb, dst: Rgb): Rgb | null {
+  if (mode === "normal") return { r: src.r, g: src.g, b: src.b };
+  // Multiply and screen keep the whole-number arithmetic they always had.
+  if (mode === "multiply") {
+    const of = (s: number, d: number) => Math.trunc((s * d) / 255);
+    return { r: of(src.r, dst.r), g: of(src.g, dst.g), b: of(src.b, dst.b) };
+  }
+  if (mode === "screen") {
+    const of = (s: number, d: number) => 255 - Math.trunc(((255 - s) * (255 - d)) / 255);
+    return { r: of(src.r, dst.r), g: of(src.g, dst.g), b: of(src.b, dst.b) };
+  }
+  const unit = (c: Rgb): Triple => [c.r / 255, c.g / 255, c.b / 255];
+  const [s, b] = [unit(src), unit(dst)];
+  const channel = SEPARABLE[mode];
+  const mixed = channel ? (s.map((value, i) => channel(b[i]!, value)) as Triple) : WHOLE[mode]?.(b, s);
+  if (!mixed) return null;
+  const [r, g, blue] = mixed.map((value) => Math.round(Math.min(1, Math.max(0, value)) * 255)) as Triple;
+  return { r, g, b: blue };
+}
+
+/** One channel of a mode that mixes channel by channel; null for any other word. */
 export function blendChannel(mode: string, src: number, dst: number): number | null {
-  if (mode === "multiply") return Math.trunc((src * dst) / 255);
-  if (mode === "screen") return 255 - Math.trunc(((255 - src) * (255 - dst)) / 255);
-  if (mode === "normal") return src;
-  return null;
+  if (mode in WHOLE) return null;
+  return blendColor(mode, { r: src, g: src, b: src }, { r: dst, g: dst, b: dst })?.r ?? null;
 }
 
 function sourceOver(dst: Rgba, src: Rgba): Rgba {
@@ -800,12 +925,7 @@ function sourceOver(dst: Rgba, src: Rgba): Rgba {
 }
 
 function blendOver(dst: Rgba, src: Rgba, mode: string): Rgba {
-  const blended: Rgba = {
-    r: blendChannel(mode, src.r, dst.r) ?? src.r,
-    g: blendChannel(mode, src.g, dst.g) ?? src.g,
-    b: blendChannel(mode, src.b, dst.b) ?? src.b,
-    a: src.a,
-  };
+  const blended: Rgba = { ...(blendColor(mode, src, dst) ?? src), a: src.a };
   return sourceOver({ ...dst, a: 255 }, blended);
 }
 
@@ -1333,6 +1453,7 @@ export function normalizedSurface(surface: NodeSurface | null | undefined): Node
   if (surface.strokes && surface.strokes.length > 0) out.strokes = surface.strokes;
   if (surface.shadows && surface.shadows.length > 0) out.shadows = surface.shadows;
   if (surface.blur) out.blur = surface.blur;
+  if (surface.more_blur && surface.more_blur.length > 0) out.more_blur = surface.more_blur;
   if (surface.blend) out.blend = surface.blend;
   if (surface.mask) out.mask = surface.mask;
   if (surface.boolean) out.boolean = surface.boolean;

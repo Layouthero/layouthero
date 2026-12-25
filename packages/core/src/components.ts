@@ -38,6 +38,7 @@ import {
 } from "./tokens";
 import { distributionError, distributionField } from "./distribution";
 import { combinedOpacity, opacityError } from "./opacity";
+import { instanceSurface } from "./paintFields";
 import { textLayoutOf, type TextLayoutKey } from "./textLayout";
 import { textAlignError, textAlignOf, textLetterSpacingError, textLetterSpacingOf, textLineHeightError, textLineHeightOf } from "./textParagraph";
 import { interFace, isInter } from "./textWeight";
@@ -2696,6 +2697,7 @@ export function buildDetachedSubtree(
       const opacity = combinedOpacity(instanceNode, concrete);
       if (opacity === undefined) delete concrete.opacity;
       else concrete.opacity = opacity;
+      if (instanceNode.surface?.on_content) concrete.surface = instanceSurface(instanceNode, concrete);
       detachedRoot = concrete;
     } else {
       const newId = idMap.get(item.template_node_id.value);

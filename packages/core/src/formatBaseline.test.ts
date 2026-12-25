@@ -164,7 +164,7 @@ describe("what document.json declares", () => {
   it("is everything except the names older builds wrote only in the archive manifest", () => {
     // These keep the stored bytes of old documents. Never add to this list.
     const archiveOnly = SUPPORTED_FORMAT_FEATURES.filter(
-      (name) => !(name.startsWith("layout.") || ["prototype.2", "prototype.3", "text.paragraph.1", "text.weight.1", "text.spacing.1", "paint.opacity.1", "fonts.project.1", "text.runs.1", "text.paragraph.2", "text.lists.1", "paint.strokes.2", "paint.clip.1", "paint.on-content.1", "page.canvas.1"].includes(name)),
+      (name) => !(name.startsWith("layout.") || ["prototype.2", "prototype.3", "text.paragraph.1", "text.weight.1", "text.spacing.1", "paint.opacity.1", "fonts.project.1", "text.runs.1", "text.paragraph.2", "text.lists.1", "paint.strokes.2", "paint.clip.1", "paint.on-content.1", "page.canvas.1", "paint.on-content.2", "paint.blend.2", "paint.effects.2"].includes(name)),
     );
     expect(declaredInDocument([...SUPPORTED_FORMAT_FEATURES])).toEqual(
       SUPPORTED_FORMAT_FEATURES.filter((name) => !archiveOnly.includes(name)),

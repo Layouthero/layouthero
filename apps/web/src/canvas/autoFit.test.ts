@@ -8,6 +8,9 @@ describe("canvas auto-fit (owner decision 2026-12-21)", () => {
     expect(autoFitReason(null, shown, true)).toBe("open");
     expect(autoFitReason(shown, { ...shown, pageId: "p-2" }, true)).toBe("open");
     expect(autoFitReason({ ...shown, hasContent: false }, shown, true)).toBe("first-content");
+    // What a person draws stands where they drew it.
+    expect(autoFitReason({ ...shown, hasContent: false }, shown, true, true)).toBeNull();
+    expect(autoFitReason({ ...shown, hasContent: false }, shown, false, true)).toBeNull();
   });
 
   it("does not fit after an edit, nor when the last layer is deleted", () => {

@@ -15,6 +15,7 @@ import type { Page } from "playwright";
 import { parseId, type Document, type Node } from "@layouthero/core";
 import { makeInspectDocument } from "../test/exportDocFixture.ts";
 import { canvasOf, close, coloursAt, importFile, pack, pointAt, projectIdOf, startRealApp, storedProject, until, type RealApp } from "../test/realApp.ts";
+import { closeStorageNotice } from "../test/browserApp.ts";
 
 const OUT = process.env.P1B02_WRITE ? path.resolve("../../docs/production-plan/evidence/P1-B-02", process.env.P1B02_WRITE) : null;
 
@@ -106,8 +107,7 @@ async function opened(width: number, height: number, name: string, run: (page: P
     await importFile(page, app.base, await pack(landing()));
     await page.locator('[data-scene-revision]:not([data-scene-revision="none"])').first().waitFor();
     await page.getByRole("button", { name: "Skip tutorial" }).click();
-    const notice = page.locator(".lh-storage-notice-close");
-    if (await notice.isVisible()) await notice.click();
+    await closeStorageNotice(page);
     const id = projectIdOf(page);
     const start = JSON.stringify((await storedProject(page, id)).document);
     try {

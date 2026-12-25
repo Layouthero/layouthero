@@ -9,6 +9,7 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Page } from "playwright";
 import type { Node } from "@layouthero/core";
+import { fromHsv, toHsv } from "../components/colour.ts";
 import { documentOf, layer } from "../test/realDoc.ts";
 import { canvasOf, close, coloursAt, importFile, layerNames, pack, pointAt, select, startRealApp, storedJson as storedProject, storedJsonWhen as storedWhen, until, withScreen, type RealApp, type StoredDocument, type StoredNode } from "../test/realApp.ts";
 
@@ -143,15 +144,29 @@ describe("drawing and resizing with the keys held", () => {
       await letGo(["Alt"]);
       expect(boxOf(await last(page, id, 3))).toEqual([260, 180, 80, 40]);
 
-      // A key that goes down while the mouse rests counts at once.
-      await from("r", [450, 200], [480, 210], []);
+      // A key that goes down while the mouse rests counts at once. WebKit and Firefox report a pointer in whole pixels
+      // and the square below starts near the middle of one, so it is pressed on whole pixels and the camera says which
+      // points of the document those are.
+      const view = canvasOf(page);
+      const [cameraX, cameraY, zoom] = (await view.getAttribute("data-camera"))!.split(",").map(Number) as [number, number, number];
+      const corner = (await view.boundingBox())!;
+      const onPixel = async (x: number, y: number) => {
+        const screen = (await pointAt(page, x, y)).map(Math.round) as [number, number];
+        return { screen, x: cameraX + (screen[0] - corner.x) / zoom, y: cameraY + (screen[1] - corner.y) / zoom };
+      };
+      const [start, end] = [await onPixel(450, 200), await onPixel(480, 210)];
+      await key(page, "r");
+      await page.mouse.move(...start.screen);
+      await page.mouse.down();
+      await page.mouse.move(...end.screen, { steps: 6 });
       await page.keyboard.down("Shift");
       await page.keyboard.down("Alt");
       const preview = (await page.locator(".lh-canvas-draft").boundingBox())!;
       expect(Math.abs(preview.width - preview.height)).toBeLessThan(0.6);
       await shot(page, "square-from-centre");
       await letGo(["Alt", "Shift"]);
-      expect(boxOf(await last(page, id, 4))).toEqual([420, 170, 60, 60]);
+      const half = Math.max(Math.abs(end.x - start.x), Math.abs(end.y - start.y));
+      expect(boxOf(await last(page, id, 4))).toEqual([start.x - half, start.y - half, 2 * half, 2 * half].map(Math.round));
 
       await key(page, "r");
       await page.mouse.click(...(await pointAt(page, 100, 250)));
@@ -376,13 +391,16 @@ describe("colour", () => {
       const hue = (await picker.getByRole("slider", { name: "Hue" }).boundingBox())!;
       await page.mouse.move(hue.x + 4, hue.y + hue.height / 2);
       await page.mouse.down();
-      await page.mouse.move(hue.x + hue.width / 3, hue.y + hue.height / 2, { steps: 12 });
+      // On a whole pixel, which is all that WebKit and Firefox report of a pointer. The color is the one of that pixel.
+      const stop = Math.round(hue.x + hue.width / 3);
+      const green = fromHsv({ ...toHsv({ r: 200, g: 40, b: 40 }), h: ((stop - hue.x) / hue.width) * 360 });
+      await page.mouse.move(stop, hue.y + hue.height / 2, { steps: 12 });
       await until(async () => (await coloursAt(page, [[50, 50]]))[0]!, ([r, g, b]) => g! > 150 && r! < 90 && b! < 90, "green on the canvas while the button is held");
       expect(await revision(page, id), "nothing is stored yet").toBe(before);
       await shot(page, "colour-picker");
       await page.mouse.up();
       const stored = await storedWhen(page, id, (_, document) => document.manifest.revision > before, "the new colour");
-      expect(paintOf(stored, "Red")).toMatchObject({ solid: { r: 40, b: 40, a: 255 } });
+      expect(paintOf(stored, "Red")).toMatchObject({ solid: green });
       expect(stored.manifest.revision, "one edit").toBe(before + 1);
       await page.keyboard.press("Escape");
       expect(await picker.count()).toBe(0);

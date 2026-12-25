@@ -169,7 +169,7 @@ describe("D09 surface export", () => {
   });
 
   it("fill blend: an unknown token is skipped like the editor does, and reported", () => {
-    const { rule, diag } = css({ fills: [fill({ blend: "color-dodge", paint: { kind: "solid", color: red } })] });
+    const { rule, diag } = css({ fills: [fill({ blend: "vivid-light", paint: { kind: "solid", color: red } })] });
     expect(rule).not.toContain("background-image");
     expect(diag("SURFACE_BLEND_UNKNOWN")).toHaveLength(1);
   });
@@ -197,18 +197,19 @@ describe("D09 surface export", () => {
 
   it("blur: layer blur is filter, background blur is backdrop-filter, kernel difference is noted", () => {
     const layer = css({ blur: { kind: "layer", radius: 10 } });
-    expect(layer.rule).toContain("filter: blur(5px);");
+    // A box of half-width 10, the editor's blur, spreads as a Gaussian of sqrt(10 * 11 / 3).
+    expect(layer.rule).toContain("filter: blur(6.0553px);");
     expect(layer.rule).not.toContain("backdrop-filter");
     expect(layer.diag("SURFACE_BLUR_KERNEL")[0]!.severity).toBe("info");
     const glass = css({ blur: { kind: "background", radius: 12 } });
-    expect(glass.rule).toContain("backdrop-filter: blur(6px);");
+    expect(glass.rule).toContain("backdrop-filter: blur(7.2111px);");
   });
 
   it("blend mode: known modes become mix-blend-mode, isolation is kept, unknown is reported", () => {
     const multiply = css({ blend: { mode: "multiply", isolated: true } });
     expect(multiply.rule).toContain("mix-blend-mode: multiply;");
     expect(multiply.rule).toContain("isolation: isolate;");
-    const unknown = css({ blend: { mode: "hue", isolated: false } });
+    const unknown = css({ blend: { mode: "vivid-light", isolated: false } });
     expect(unknown.rule).not.toContain("mix-blend-mode");
     expect(unknown.diag("SURFACE_BLEND_UNKNOWN")).toHaveLength(1);
   });
