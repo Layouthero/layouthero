@@ -1,7 +1,8 @@
 import * as React from "react";
 import { Link2, Moon, Sun } from "lucide-react";
-import { type ColorValue, colorValueToHex, resolveToken, type Token } from "@layouthero/core";
+import { type ColorValue, colorValueToHex, resolveToken, type ProjectFont, type Token } from "@layouthero/core";
 import { useI18n } from "../i18n/index.ts";
+import { styleSampleFont } from "./engineFaces.ts";
 
 /** The code of a colour as the whole interface writes it: with capitals. */
 export const hexCode = (value: ColorValue): string => colorValueToHex(value).toUpperCase();
@@ -61,8 +62,8 @@ export const MetricSample: React.FC<{ kind: "spacing" | "radius"; px: number }> 
 );
 
 /** Two letters in the family and the weight of a text style. */
-export const TypeSample: React.FC<{ family: string; weight: number }> = ({ family, weight }) => (
-  <span className="lh-library-sample" aria-hidden="true" style={{ fontFamily: `${JSON.stringify(family)}, system-ui, sans-serif`, fontWeight: weight }}>
+export const TypeSample: React.FC<{ family: string; weight: number; fonts?: readonly ProjectFont[] }> = ({ family, weight, fonts }) => (
+  <span className="lh-library-sample" aria-hidden="true" style={styleSampleFont(family, weight, fonts)}>
     Aa
   </span>
 );

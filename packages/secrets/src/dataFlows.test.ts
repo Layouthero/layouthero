@@ -21,6 +21,7 @@ describe("SE06 data-flow register", () => {
       "backups",
       "bundled-extension",
       "diagnostics",
+      "google-fonts",
       "local-project",
       "local-secrets",
       "logs",
@@ -98,7 +99,7 @@ describe("SE06 data-flow register", () => {
 
   it("default register is valid and telemetry is absent by default", () => {
     const records = defaultDataFlowRegister();
-    expect(records.length).toBe(12);
+    expect(records.length).toBe(13);
     const telemetry = records.find((record) => record.category === "telemetry")!;
     expect(telemetry.enabledByDefault).toBe(false);
     expect(telemetry.recipient).toContain("none");
@@ -121,6 +122,21 @@ describe("SE06 authorizeSend: destination and data class are checked before the 
   });
 
   // M9-02.01: reading a page the person allowed carries nothing of the design.
+  it("downloads a font only after the person agreed, and nothing of theirs goes with it", () => {
+    const gate = createDataFlowGate();
+    const url = "https://raw.githubusercontent.com/google/fonts/0123456789012345678901234567890123456789/ofl/lato/Lato-Regular.ttf";
+    const send = (dataClasses: Parameters<typeof gate.authorizeSend>[0]["dataClasses"], to = url) =>
+      gate.authorizeSend({ policyId: "google-fonts", url: to, dataClasses });
+    expect(send(["none"]).code).toBe("flow_blocked");
+    gate.setEnabled("google-fonts", true);
+    expect(send(["none"]).allowed).toBe(true);
+    expect(send(["document-context"]).code).toBe("data_class_not_allowed");
+    expect(send(["none"], "http://127.0.0.1/a.ttf").code).toBe("destination_not_allowed");
+    const flow = gate.flows().find((entry) => entry.id === "google-fonts")!;
+    expect(flow.enabledByDefault).toBe(false);
+    expect(flow.recipient).toContain("raw.githubusercontent.com");
+  });
+
   it("lets the site comparison ask for a page and carry nothing", () => {
     const gate = createDataFlowGate();
     const url = "https://shop.example.com/";

@@ -22,6 +22,7 @@ export type DataFlowCategory =
   | "ai-memory"
   | "ai-recipes"
   | "site-comparison"
+  | "google-fonts"
   // A package that adds flows of its own names them itself; the gate checks them the same way.
   | (string & {});
 
@@ -221,6 +222,20 @@ export function defaultDataFlowRegister(): DataFlowRecord[] {
       enabledByDefault: false,
       optional: true,
     },
+    {
+      id: "google-fonts",
+      category: "google-fonts",
+      description:
+        "Downloading a font file the person picked from the list of Google Fonts (github.com/google/fonts at one fixed commit). A GET for that file; not sent: design data, cookies, credentials, the address of the page. The list of families is part of the app.",
+      recipient: "raw.githubusercontent.com (GitHub); it learns which file is asked for and the user's network address",
+      purpose: "Showing a sample of a chosen typeface and putting it into the project.",
+      legalBasisVerification:
+        "Off until the person allows downloads in the dialog of project fonts, and then only for a file they chose, when they ask to see it or to add it; verify downloadGoogleFont in apps/web/src/fonts/googleFonts.ts and authorizeFontDownload in apps/web/src/secrets/outboundGate.ts.",
+      retention: "An added file stays in the project until removed; a file fetched only for a sample is held in memory until its family is left. The permission stays in this browser until turned off.",
+      deletion: "Remove the font from the project; Turn off in the dialog, or clearing browser storage, removes the permission.",
+      enabledByDefault: false,
+      optional: true,
+    },
   ];
 }
 
@@ -293,6 +308,13 @@ export function defaultDataFlowPolicies(): DataFlowPolicy[] {
       flowId: "site-comparison",
       dataClasses: ["none"],
       destinations: ["loopback", "public"],
+    },
+    {
+      // A font file is asked for by its address alone. The web gate also holds the host to one.
+      id: "google-fonts",
+      flowId: "google-fonts",
+      dataClasses: ["none"],
+      destinations: ["public"],
     },
   ];
 }

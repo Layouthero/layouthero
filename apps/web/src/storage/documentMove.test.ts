@@ -1,4 +1,6 @@
 // ED19 — moving sections between documents (M2-02).
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   FORMAT_VERSION,
@@ -112,6 +114,27 @@ function createRepo(
     broadcastChannelFactory: bus,
     now: () => new Date(Date.UTC(2026, 11, 19, 12, 0, tick++)),
   });
+}
+
+/** The section holds a text in a project font, and the source project holds its file. */
+async function seedWithFont(targetFonts: Document["fonts"] = []) {
+  const env = new MockIndexedDbEnvironment();
+  const repo = createRepo(env, "tab-ed19-font");
+  // A real file: the store reads a font before it keeps one.
+  const bytes = new Uint8Array(readFileSync(join(__dirname, "../../../../packages/core/src/__fixtures__/fonts/box-polish.ttf")));
+  const sha = await sha256Hex(bytes);
+  const own = { sha256: sha, family: "Box Sans", name: "box.ttf", weight: 400, license: "OFL-1.1", source: { kind: "file" as const } };
+  const title = makeNode("title-src", "Title", { kind: "text", parent_id: parseId("frame-src") });
+  title.text = { characters: "A", font_size: 14, font_id: `font:${sha}@400` };
+  const frame = makeNode("frame-src", "Frame Hero", { kind: "frame", children: [parseId("title-src")] });
+  const source = makeDoc({ projectId: "proj-move-src", documentId: "doc-move-src", pageId: "page-src", nodes: [frame, title], sectionId: "section-hero", sectionFrameId: "frame-src" });
+  const target = makeDoc({ projectId: "proj-move-dst", documentId: "doc-move-dst", pageId: "page-dst", nodes: [makeNode("keep-dst", "Existing layer")] });
+  const created = [
+    await repo.createProject({ projectId: "proj-move-src", documentId: "doc-move-src", title: "Source", initialDocument: { ...source, fonts: [own] }, initialAssets: [{ bytes, sha256: sha, mimeType: "font/ttf" }] }),
+    await repo.createProject({ projectId: "proj-move-dst", documentId: "doc-move-dst", title: "Target", initialDocument: targetFonts?.length ? { ...target, fonts: targetFonts } : target }),
+  ];
+  for (const project of created) if (!project.ok) throw new Error(project.error.message);
+  return { repo, sha, own };
 }
 
 async function seed() {
@@ -393,5 +416,25 @@ describe("ED19 move section between documents", () => {
       "stay-src",
     ]);
     await repo.close();
+  });
+
+  it("takes the font of the section along, with its file", async () => {
+    const { repo, sha, own } = await seedWithFont();
+    const result = await moveSectionBetweenDocuments({ repository: repo, ...moveInput });
+    expect(result).toMatchObject({ ok: true, copiedAssetHashes: [sha] });
+    const target = await repo.open("proj-move-dst");
+    if (!target.ok) throw new Error(target.error.message);
+    expect(target.value.document.fonts).toEqual([own]);
+    const stored = await repo.listProjectAssets("proj-move-dst");
+    expect(stored.ok && stored.value.assets.map((asset) => asset.sha256)).toEqual([sha]);
+  });
+
+  it("does not move a section whose font the target cannot take, and says which", async () => {
+    const other = { sha256: "cc".repeat(32), family: "Box Sans", name: "other.ttf", weight: 400, license: "not stated", source: { kind: "file" as const } };
+    const { repo } = await seedWithFont([other]);
+    const result = await moveSectionBetweenDocuments({ repository: repo, ...moveInput });
+    expect(result).toMatchObject({ ok: false, stage: "target-fonts", fonts: ["Box Sans"], originalPreserved: true });
+    const source = await repo.open("proj-move-src");
+    expect(source.ok && source.value.document.manifest.pages[0]!.sections).toHaveLength(1);
   });
 });

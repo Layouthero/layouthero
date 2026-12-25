@@ -414,6 +414,10 @@ export function useEditorClipboard(options: EditorClipboardOptions): EditorClipb
         mode: pasteOptions.mode,
         componentChoices: pasteOptions.componentChoices,
         targetAssetHashes: opts.assets.map((asset) => asset.sha256),
+        targetFontBytes: (opts.document.fonts ?? []).reduce(
+          (total, font) => total + (opts.assets.find((asset) => asset.sha256 === font.sha256)?.byte_size ?? 0),
+          0,
+        ),
         idFactory: createId,
         ...(pasteOptions.zoom !== undefined ? { zoom: pasteOptions.zoom } : {}),
       });
@@ -445,10 +449,17 @@ export function useEditorClipboard(options: EditorClipboardOptions): EditorClipb
         return;
       }
       const storedHashes = new Set(opts.assets.map((asset) => asset.sha256));
+      const fonts = new Map(plan.operations.flatMap((op) => (op.kind === "AddProjectFont" ? [[op.font.sha256, op.font.family] as const] : [])));
+      const lost = new Set<string>();
       for (const [hash, entry] of Object.entries(plan.assets)) {
         if (storedHashes.has(hash)) continue;
         const resolved = await resolveAssetBytes(hash, pasteOptions.assetBytes?.[hash] ?? opts.assetBytes[hash]);
         if (!resolved.ok) {
+          // A font whose file cannot be had is named, and the layers are pasted without it.
+          if (fonts.has(hash)) {
+            lost.add(hash);
+            continue;
+          }
           opts.notify(resolved.message, "error");
           return;
         }
@@ -462,9 +473,14 @@ export function useEditorClipboard(options: EditorClipboardOptions): EditorClipb
         return;
       }
       const rootIds = plan.root_ids.map((id) => id.value);
-      if (!applyPaste(current, opts.document, plan.operations, rootIds, page, place)) return;
-      if (place?.parentName) current.notify(tr("clip.pastedInto", { name: place.parentName }), "done");
-      else current.notify(plan.mode === "in-place" ? tr("clip.pastedInPlace") : tr("clip.pasted"), "done");
+      const operations = plan.operations.filter((op) => !(op.kind === "AddProjectFont" && lost.has(op.font.sha256)));
+      if (!applyPaste(current, opts.document, operations, rootIds, page, place)) return;
+      const said = place?.parentName
+        ? tr("clip.pastedInto", { name: place.parentName })
+        : plan.mode === "in-place" ? tr("clip.pastedInPlace") : tr("clip.pasted");
+      const missing = [...plan.missing_fonts, ...[...lost].map((hash) => fonts.get(hash)!)];
+      if (missing.length === 0) current.notify(said, "done");
+      else current.notify(`${said} ${tr("clip.fontsMissing", { names: missing.join(", ") })}`, "error");
     },
     [storeAsset],
   );

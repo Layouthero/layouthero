@@ -53,6 +53,7 @@ export type MoveSectionFailureStage =
   | "source-read"
   | "target-read"
   | "target-assets"
+  | "target-fonts"
   | "target-write"
   | "target-verify"
   | "source-write"
@@ -62,6 +63,8 @@ export interface MoveSectionFailure {
   ok: false;
   stage: MoveSectionFailureStage;
   message: string;
+  /** Of `target-fonts`: the families the target project cannot take. */
+  fonts?: string[];
   /** True when the source document was not changed by this call. */
   originalPreserved: boolean;
   /** True when the target copy is confirmed durable. */
@@ -529,12 +532,28 @@ export async function moveSectionBetweenDocuments(
         payload,
         idFactory: factory,
         targetAssetHashes: [...targetAssetHashMap],
+        targetFontBytes: (targetDocument.fonts ?? []).reduce(
+          (total, font) => total + (targetAssets.assets.find((asset) => asset.sha256 === font.sha256)?.byteSize ?? 0),
+          0,
+        ),
       });
       if (!plan.ok) {
         return {
           ok: false,
           stage: "validation",
           message: plan.message,
+          originalPreserved: true,
+          targetCopyConfirmed: false,
+        };
+      }
+      // A move takes the section away from the source, so it does not go on without a font the source has.
+      const lost = plan.missing_fonts.filter((family) => payload.fonts?.some((font) => font.family === family));
+      if (lost.length > 0) {
+        return {
+          ok: false,
+          stage: "target-fonts",
+          message: `The target project cannot take these fonts: ${lost.join(", ")}.`,
+          fonts: lost,
           originalPreserved: true,
           targetCopyConfirmed: false,
         };

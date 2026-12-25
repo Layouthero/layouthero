@@ -11,14 +11,16 @@ import {
   type Operation,
   type ProjectFont,
 } from "@layouthero/core";
-import { prepareProjectFont, type FontRefusal, type PreparedFont } from "../canvas/projectFontFile.ts";
+import { prepareProjectFont, type FontOrigin, type FontRefusal, type PreparedFont } from "../canvas/projectFontFile.ts";
 import { useI18n, type MessageKey } from "../i18n/index.ts";
 import { ConfirmDialog } from "./ConfirmDialog.tsx";
+import { GoogleFontsPicker, type DownloadedFont } from "./GoogleFontsPicker.tsx";
 
 const REFUSALS: Record<FontRefusal, MessageKey> = {
   too_large: "fonts.err.tooLarge",
   format: "fonts.err.format",
   damaged: "fonts.err.damaged",
+  unreadable: "fonts.err.unreadable",
   not_embeddable: "fonts.err.notEmbeddable",
   limit_files: "fonts.err.limitFiles",
   limit_bytes: "fonts.err.limitBytes",
@@ -34,6 +36,8 @@ export interface ProjectFontsDialogProps {
   document: Document;
   /** Bytes of the stored project files by their SHA-256. */
   sizes: Readonly<Record<string, number>>;
+  /** The characters of the chosen text layer, to try a typeface with. */
+  sampleText?: string;
   /** Files dropped on the window, still to be looked at. */
   dropped: readonly File[];
   onDroppedTaken: () => void;
@@ -42,14 +46,21 @@ export interface ProjectFontsDialogProps {
   onChange: (operation: Operation) => FontChange;
 }
 
+/** A file that waits to be looked at; one of Google Fonts says where it came from. */
+interface Waiting {
+  file: { name: string; size: number; arrayBuffer(): Promise<ArrayBuffer> };
+  origin?: FontOrigin;
+}
+
 const weightsOf = (font: ProjectFont): string => (font.weight_range ? font.weight_range.join("–") : String(font.weight));
 
 export const ProjectFontsDialog: React.FC<ProjectFontsDialogProps> = (props) => {
-  const { open, onClose, document, sizes, dropped, onDroppedTaken, onAdd, onChange } = props;
+  const { open, onClose, document, sizes, sampleText, dropped, onDroppedTaken, onAdd, onChange } = props;
   const { t, locale } = useI18n();
   const input = React.useRef<HTMLInputElement>(null);
   const ids = React.useId();
-  const [waiting, setWaiting] = React.useState<readonly File[]>([]);
+  const [waiting, setWaiting] = React.useState<readonly Waiting[]>([]);
+  const [google, setGoogle] = React.useState(false);
   const [pending, setPending] = React.useState<PreparedFont | null>(null);
   const [license, setLicense] = React.useState("");
   const [refusals, setRefusals] = React.useState<readonly string[]>([]);
@@ -60,7 +71,7 @@ export const ProjectFontsDialog: React.FC<ProjectFontsDialogProps> = (props) => 
 
   const take = (files: readonly File[]) => {
     setRefusals([]);
-    setWaiting((current) => [...current, ...files]);
+    setWaiting((current) => [...current, ...files.map((file) => ({ file }))]);
   };
 
   React.useEffect(() => {
@@ -71,19 +82,24 @@ export const ProjectFontsDialog: React.FC<ProjectFontsDialogProps> = (props) => 
 
   // One file at a time: each is read, checked and then asked about.
   React.useEffect(() => {
-    const file = waiting[0];
-    if (!open || !file || pending || busy) return;
+    const next = waiting[0];
+    if (!open || !next || pending || busy) return;
+    const { file, origin } = next;
     setBusy(true);
     void (async () => {
-      const made = await prepareProjectFont(latest.current.document, file, latest.current.sizes).catch(
+      const made = await prepareProjectFont(latest.current.document, file, latest.current.sizes, origin).catch(
         () => ({ ok: false as const, reason: "damaged" as const, family: undefined }),
       );
       setWaiting((current) => current.slice(1));
-      setBusy(false);
-      if (made.ok && made.value.listed) {
+      // Nothing is asked about a file whose licence is known, and the next one waits until this one is in the document.
+      if (made.ok && (made.value.listed || origin)) {
         const fault = await onAdd(made.value);
+        setBusy(false);
         if (fault !== null) setRefusals((current) => [...current, `${file.name}: ${fault}`]);
-      } else if (made.ok) {
+        return;
+      }
+      setBusy(false);
+      if (made.ok) {
         setLicense("");
         setPending(made.value);
       } else {
@@ -92,7 +108,14 @@ export const ProjectFontsDialog: React.FC<ProjectFontsDialogProps> = (props) => 
     })();
   }, [open, waiting, pending, busy, t, onAdd]);
 
+  const downloaded = (files: DownloadedFont[], failures: string[]) => {
+    setGoogle(false);
+    setRefusals(failures);
+    setWaiting((current) => [...current, ...files]);
+  };
+
   const close = () => {
+    setGoogle(false);
     setWaiting([]);
     setPending(null);
     setRefusals([]);
@@ -140,6 +163,10 @@ export const ProjectFontsDialog: React.FC<ProjectFontsDialogProps> = (props) => 
     <input id={id} className="lh-inspector-input" maxLength={MAX_LICENSE_CHARS} defaultValue={value} {...extra} />
   );
 
+  if (open && google && !pending) {
+    return <GoogleFontsPicker fonts={document.fonts ?? []} sampleText={sampleText} onBack={() => setGoogle(false)} onClose={close} onDownloaded={downloaded} />;
+  }
+
   return (
     <ConfirmDialog
       open={open}
@@ -160,6 +187,9 @@ export const ProjectFontsDialog: React.FC<ProjectFontsDialogProps> = (props) => 
           <>
             <button type="button" className="lh-button lh-button--ghost lh-button--comfortable" onClick={close}>
               {t("fonts.close")}
+            </button>
+            <button type="button" className="lh-button lh-button--ghost lh-button--comfortable" disabled={busy} onClick={() => setGoogle(true)}>
+              {t("fonts.google.title")}
             </button>
             <button type="button" className="lh-button lh-button--primary lh-button--comfortable" data-autofocus="" disabled={busy} onClick={() => input.current?.click()}>
               {t("fonts.addFile")}
@@ -236,7 +266,10 @@ export const ProjectFontsDialog: React.FC<ProjectFontsDialogProps> = (props) => 
                         ? t("fonts.weight", { weight: weightsOf(font) })
                         : familyFaces(font.family, [font])[0]!.style,
                       font.name,
-                    ].join(" · ")}
+                      font.source.kind === "google_fonts" ? t("fonts.google.title") : "",
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
                   </p>
                   <label htmlFor={`${ids}-${font.sha256}`} className="lh-asset-meta">
                     {t("fonts.license")}

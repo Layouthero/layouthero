@@ -61,6 +61,12 @@ describe("the dialog of project fonts", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("box-restricted.ttf: Ta czcionka nie pozwala na osadzanie");
   });
 
+  it("does not call a file damaged that the browser could not read", async () => {
+    const gone = Object.assign(file("box-polish.ttf"), { arrayBuffer: () => Promise.reject(new DOMException("The I/O read operation failed.", "NotReadableError")) });
+    setup({ dropped: [gone] });
+    expect(await screen.findByRole("alert")).toHaveTextContent("box-polish.ttf: Nie udało się odczytać pliku. Dodaj go jeszcze raz.");
+  });
+
   it("lists the fonts, and names what uses one that was not removed", () => {
     const onChange = vi.fn<ProjectFontsDialogProps["onChange"]>(() => ({
       ok: false, message: "Czcionka jest w użyciu.", uses: { layers: [{ id: "t", name: "Tytuł" }], styles: [] },
@@ -80,5 +86,60 @@ describe("the dialog of project fonts", () => {
     fireEvent.change(field, { target: { value: "Bought" } });
     fireEvent.blur(field);
     expect(onChange).toHaveBeenCalledWith({ kind: "SetProjectFontLicense", sha256: box.sha256, license: "Bought" });
+  });
+
+  it("downloads a file of Google Fonts only after it was allowed, and stores it with its source and licence", async () => {
+    const bytes = new Uint8Array(readFileSync(join(__dirname, "../../../../packages/core/src/__fixtures__/fonts/box-polish.ttf")));
+    const fetching = vi.fn(async () => new Response(bytes));
+    vi.stubGlobal("fetch", fetching);
+    try {
+      const { onAdd } = setup();
+      fireEvent.click(screen.getByRole("button", { name: "Google Fonts" }));
+      fireEvent.change(await screen.findByLabelText("Szukaj po nazwie"), { target: { value: "lato" } });
+      fireEvent.click(await screen.findByRole("button", { name: /^Lato\b/ }));
+      const add = screen.getByRole("button", { name: "Dodaj do projektu" });
+      expect(add).toBeDisabled();
+      expect(screen.getByText(/raw\.githubusercontent\.com/)).toHaveTextContent("adres Twojego komputera");
+      expect(fetching).not.toHaveBeenCalled();
+
+      fireEvent.click(screen.getByRole("button", { name: "Zezwól na pobieranie" }));
+      fireEvent.click(screen.getByLabelText("Proste, grubość 700"));
+      fireEvent.click(add);
+      await waitFor(() => expect(onAdd).toHaveBeenCalledTimes(2));
+      expect(fetching).toHaveBeenCalledTimes(2);
+      expect(onAdd.mock.calls[0]).toEqual([
+        expect.objectContaining({
+          font: expect.objectContaining({
+            family: "Lato",
+            weight: 400,
+            name: "Lato-Regular.ttf",
+            license: "OFL-1.1",
+            source: { kind: "google_fonts", commit: expect.stringMatching(/^[0-9a-f]{40}$/), path: "ofl/lato/Lato-Regular.ttf" },
+          }),
+        }),
+      ]);
+    } finally {
+      vi.unstubAllGlobals();
+      window.localStorage.removeItem("layouthero:google-fonts-consent-v1");
+    }
+  });
+
+  it("does not offer again a file of Google Fonts that the project has", async () => {
+    const lato: ProjectFont = { ...box, family: "Lato", name: "Lato-Regular.ttf", weight: 400, source: { kind: "google_fonts", commit: "c".repeat(40), path: "ofl/lato/Lato-Regular.ttf" } };
+    setup({ document: { fonts: [lato] } as Document });
+    fireEvent.click(screen.getByRole("button", { name: "Google Fonts" }));
+    fireEvent.change(await screen.findByLabelText("Szukaj po nazwie"), { target: { value: "lato" } });
+    fireEvent.click(await screen.findByRole("button", { name: /^Lato\b/ }));
+    expect(screen.getByLabelText("Proste, grubość 400 (jest w projekcie)")).toBeDisabled();
+  });
+
+  it("says that only the default weight is drawn of a variable family without a weight axis", async () => {
+    setup();
+    fireEvent.click(screen.getByRole("button", { name: "Google Fonts" }));
+    fireEvent.change(await screen.findByLabelText("Szukaj po nazwie"), { target: { value: "nabla" } });
+    fireEvent.click(await screen.findByRole("button", { name: /^Nabla\b/ }));
+    expect(screen.getByText(/Rysowana jest tylko jego domyślna grubość/)).toBeInTheDocument();
+    expect(screen.getByLabelText("Proste")).toBeChecked();
+    expect(screen.queryByText(/grubości? \d/)).toBeNull();
   });
 });

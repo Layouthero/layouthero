@@ -258,7 +258,7 @@ export const MoveSectionDialog: React.FC<MoveSectionDialogProps> = ({
           )}
           {failure && (
             <div role="alert" data-testid="move-section-error">
-              <p>{t(`moveSection.stage.${failure.stage}` as MessageKey)}</p>
+              <p>{t(`moveSection.stage.${failure.stage}` as MessageKey, { names: failure.fonts?.join(", ") ?? "" })}</p>
               <p>
                 {failure.originalPreserved ? t("moveSection.sourceKept") : t("moveSection.sourceMaybeChanged")}{" "}
                 {failure.targetCopyConfirmed ? t("moveSection.copyConfirmed") : ""}

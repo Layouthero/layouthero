@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.2, pre-alpha, 2026-12-25
+
+- **Google Fonts**: find a typeface by name in the dialog of project fonts and add the files you choose. Nothing is asked of any host until you allow downloads. Then only the chosen file is downloaded from raw.githubusercontent.com (GitHub), which sees the address of your computer. The file is kept in the project with its source and license, and nothing is loaded from the network afterwards.
+- **A sample first**: "Show sample" writes a line in the chosen files before you add them, with the words of the selected text. Only the files you chose are downloaded, and they are not kept unless you add them.
+- **Fonts move with the work**: layers pasted into another project, and a section moved there, take their project fonts along.
+- **Text styles**: the samples in the library are written with the font of the style.
+- A font file that the browser cannot read gets its own message and is no longer called damaged.
+
+Known limits: the list of families is fixed with each version. A family without a weight axis is drawn at its default weight only. A color font is drawn in one color on the canvas, in PNG and in PDF. Files over 10 MB do not work.
+
+Projects from 0.2.1 and older open as before. A typeface from Google Fonts needs nothing newer than 0.2.1.
+
 ## 0.2.1, pre-alpha, 2026-12-24
 
 - **Your own font**: add a TTF or OTF file to a project, in the text section of the inspector or by dropping the file on the window. Use it in text layers and in text styles. The file is saved with the project and travels with every export, together with the license you state.

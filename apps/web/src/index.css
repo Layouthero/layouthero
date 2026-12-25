@@ -1820,6 +1820,19 @@ input[type="radio"]:checked { border: 5px solid var(--primary); }
 .lh-fonts p { margin: 0; }
 .lh-fonts-row { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); }
 .lh-fonts-name { min-width: 0; overflow-wrap: anywhere; }
+.lh-fonts-consent { display: grid; justify-items: start; gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--line); border-radius: 10px; }
+.lh-fonts-family { width: 100%; font: inherit; color: inherit; background: none; text-align: start; cursor: pointer; }
+.lh-fonts-faces { display: grid; gap: var(--space-2); margin: 0; padding: 0; border: 0; }
+.lh-fonts-faces label { display: flex; align-items: center; gap: var(--space-2); min-height: 24px; }
+/* A long list scrolls by itself, so that the buttons of the dialog stay in sight. */
+.lh-fonts-scroll { max-height: 32dvh; overflow-y: auto; padding: 2px; }
+.lh-fonts-show { justify-self: start; }
+.lh-fonts-samples { display: grid; gap: var(--space-3); margin: 0; list-style: none; }
+.lh-fonts-samples li { display: grid; gap: var(--space-1); min-width: 0; }
+.lh-fonts-sample { font-size: 22px; line-height: 1.35; overflow-wrap: anywhere; }
+/* With samples under it, the list of files gives them room. */
+.lh-fonts-faces:has(~ .lh-fonts-samples) { max-height: 16dvh; }
+.lh-fonts-samples.lh-fonts-scroll { max-height: 24dvh; }
 .lh-asset-list { display: grid; align-items: start; gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
 .lh-asset-list[data-view="grid"] { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
 .lh-asset-card { display: grid; gap: var(--space-2); min-width: 0; padding: 8px; border: 1px solid var(--line); border-radius: 10px; }

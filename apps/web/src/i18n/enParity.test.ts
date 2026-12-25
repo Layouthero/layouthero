@@ -55,6 +55,7 @@ const SHARED_KEYS = new Set<string>([
   // The short sign of the assistant.
   "ai.short",
   // Names of products.
+  "fonts.google.title",
   "productContent.system.firefox.label",
   "productContent.system.safari.label",
   "tokens.graph.tierCount",
