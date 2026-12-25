@@ -52,9 +52,11 @@ An exported page is a real web page.
 Where we are heading, in no fixed order.
 
 - **Agents in the editor.** Connect a coding agent from the editor, see its plan, and approve or undo its work as a whole.
+- **Tasks.** Write one sentence and get tasks with screens, states and a way to check them. You approve them before any work starts, and you can send them to Linear or GitHub Issues.
 - **Existing apps.** Open a page that already runs, find what is wrong with it, and see each fix before it is made.
 - **Prototypes.** Overlays, scrolling and conditions, and a prototype saved as one HTML file.
 - **Devices.** Several screen sizes side by side, and a preview on your own phone.
+- **Preview app.** An app for iOS and Android that opens a prototype full screen, also without a network. It is for looking and testing, not for editing.
 - **Web apps.** Forms and tables that work, and components linked to your code.
 - **Shared libraries.** One design system for many projects, with updates you can review.
 - **Mobile apps.** One project that runs on iOS and Android.
