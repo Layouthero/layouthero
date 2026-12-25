@@ -5,6 +5,7 @@ import {
   FONT_LIMITS,
   LICENSE_NOT_STATED,
   createOwnerActor,
+  fontUses,
   parseClipboardPayload,
   parseId,
   planClipboardPaste,
@@ -140,5 +141,61 @@ describe("a copy of layers in a project font", () => {
     const text = JSON.parse(serializeClipboardPayload(copied())) as { fonts: Array<Record<string, unknown>> };
     text.fonts[0]!.family = "a\"b";
     expect(parseClipboardPayload(JSON.stringify(text))).toMatchObject({ ok: false, reason: "invalid" });
+  });
+});
+
+describe("a font that only a range of a text names", () => {
+  const dark = { characters: "Ab", font_size: 14, font_id: "inter-regular-4.0" };
+  const ranged = (id: string, base: object, run: object, extra: Partial<Node> = {}): Node =>
+    textNode(id, "inter-regular-4.0", { text: { ...dark, ...base, runs: [{ start: 0, end: 1, ...run }] }, ...extra });
+  const files = (...bytes: string[]) => Object.fromEntries(bytes.map((byte) => [sha(byte), asset(byte)]));
+  const families = (from: Document, assets: Record<string, AssetEntry>, ...ids: string[]) =>
+    serializeClipboard(from, "page", ids, { assets }).fonts?.map((entry) => `${entry.family} ${entry.weight}`);
+
+  it("goes along with a copy by its family, and comes before the layer in the other project", () => {
+    const from = makeDoc("source", [ranged("title", {}, { font_family: "Box Sans" })], { fonts: [regular, font("bb", "Unused")] });
+    const payload = copied(from);
+    expect(payload.fonts).toEqual([regular]);
+    const plan = planned(makeDoc("target"), payload);
+    expect(plan.operations.map((operation) => operation.kind)).toEqual(["AddProjectFont", "CreateNode"]);
+    expect(plan.missing_fonts).toEqual([]);
+    expect(applied(makeDoc("target"), plan.operations).fonts).toEqual([regular]);
+  });
+
+  it("is the italic or the heavier file of the family the text is written in", () => {
+    const fonts = [regular, font("bb", "Box Sans", 700), font("cc", "Box Sans Italic")];
+    const own = { font_id: projectFaceId(sha("aa"), 400) };
+    const italic = makeDoc("source", [ranged("title", own, { italic: true })], { fonts });
+    expect(families(italic, files("aa", "bb", "cc"), "title")).toEqual(["Box Sans 400", "Box Sans Italic 400"]);
+    const bold = makeDoc("source", [ranged("title", own, { font_weight: 700 })], { fonts });
+    expect(families(bold, files("aa", "bb", "cc"), "title")).toEqual(["Box Sans 400", "Box Sans 700"]);
+  });
+
+  it("is resolved against the text style of the layer, also one the target already has", () => {
+    const heading: Token = { id: parseId("heading"), name: "text.heading", kind: { kind: "typography" }, alias: null, value: { font_family: "Box Sans", font_size: 20, line_height: 24, font_weight: 400 } } as Token;
+    const fonts = [regular, font("bb", "Box Sans", 700)];
+    const from = makeDoc("source", [ranged("title", {}, { font_weight: 700 }, { token_bindings: { typography: parseId("heading") } })], { fonts, tokens: [heading] });
+    const payload = copied(from, files("aa", "bb"));
+    expect(payload.fonts?.map((entry) => entry.weight)).toEqual([400, 700]);
+    const target = makeDoc("target", [], { tokens: [heading] });
+    // The style the target has keeps what it had; the range brings the file it needs itself.
+    const added = planned(target, payload).operations.flatMap((operation) => (operation.kind === "AddProjectFont" ? [operation.font.weight] : []));
+    expect(added).toEqual([700]);
+  });
+
+  it("is found in what a variant of a component writes", () => {
+    const text = { characters: "Ab", runs: [{ start: 0, end: 1, font_family: "Box Sans" }] };
+    const badge = {
+      id: parseId("badge"), name: "Badge", root_node_id: parseId("badge-text"), nodes: [textNode("badge-text", "inter-regular-4.0")],
+      variants: [{ combination: {}, properties: { label: text } }],
+    } as unknown as Component;
+    const from = makeDoc("source", [textNode("instance", "inter-regular-4.0", { component_ref: parseId("badge") })], { fonts: [regular], components: [badge] });
+    expect(families(from, files("aa"), "instance")).toEqual(["Box Sans 400"]);
+    expect(fontUses(from, sha("aa")).layers).toEqual([{ id: "badge", name: "Badge" }]);
+  });
+
+  it("is in use, so its file is not removed from under the range", () => {
+    const doc = makeDoc("source", [ranged("title", {}, { font_family: "Box Sans" })], { fonts: [regular] });
+    expect(fontUses(doc, sha("aa")).layers).toEqual([{ id: "title", name: "title" }]);
   });
 });

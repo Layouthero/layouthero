@@ -346,6 +346,11 @@ function splitChanges(operations: readonly Operation[], base: Document): BranchC
           add(op.id.value, field, { ...op, patch: { [field]: value } } as Operation);
         }
         break;
+      // Positions are counted in the characters, so these meet an edit of the text.
+      case "FormatText":
+      case "SetTextRuns":
+        add(op.id.value, "text", op);
+        break;
       case "SetStyle":
         add(op.id.value, "paint", op);
         break;

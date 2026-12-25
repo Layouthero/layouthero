@@ -100,6 +100,13 @@ const FORMS: Record<string, Form[]> = {
     form(String.raw`Nested instance (?<layer>\S+) exceeds`, "exportDiag.componentLimit"),
   ],
 
+  FONT_ITALIC_MISSING: [
+    form(String.raw`Layer (?<layer>\S+): "(?<family>.*)" has no italic;`, "exportDiag.italicMissing"),
+    form(String.raw`Layer (?<layer>\S+): "(?<family>.*)" has no upright face;`, "exportDiag.uprightMissing"),
+  ],
+  FONT_SUBSTITUTED: [form(String.raw`Layer (?<layer>\S+): there is no typeface named "(?<family>.*)" in the project;`, "exportDiag.typefaceMissing")],
+  TEXT_LINK_NESTED: [form(String.raw`A link in the text of layer (?<layer>\S+) lies inside`, "exportDiag.linkNested")],
+
   WIDTH_OVERRIDES_ROOT_NOT_FILL: [form('Frame "(?<name>.*)" does not fill the width', "exportDiag.widthRoot")],
   WIDTH_RANGES_IN_WEBSITE: [form('Frame "(?<name>.*)" follows the window', "exportDiag.widthWebsite")],
   BREAKPOINT_RANGE_GAP: [form("No range covers (?<ranges>.+); base values", "exportDiag.rangeGap")],

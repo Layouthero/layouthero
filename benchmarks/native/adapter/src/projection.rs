@@ -313,6 +313,54 @@ pub struct SceneNode {
     /// so the scene JSON of every other node is unchanged.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub hit: Option<SceneHit>,
+    /// Where the links of the text are (`text.runs.1`). Absent for a layer without one.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub links: Vec<SceneLink>,
+}
+
+/// One stretch of a link on one line, in canvas px: an upright box turned by `rotation` degrees
+/// about its own centre.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SceneLink {
+    pub url: String,
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+    #[serde(skip_serializing_if = "is_upright")]
+    pub rotation: f32,
+}
+
+/// The boxes of the links of a layer as the picture shows them: cut to the box of the layer, as its
+/// letters are, and turned with it.
+fn place_links(links: &[(String, lh_text::LinkBox)], placed: Geometry) -> Vec<SceneLink> {
+    let centre = (
+        placed.x + placed.width / 2.0,
+        placed.y + placed.height / 2.0,
+    );
+    let turn = Transform::rotate_about(0.0, 0.0, placed.rotation);
+    links
+        .iter()
+        .filter_map(|(url, link)| {
+            let left = link.x.max(placed.x);
+            let top = link.y.max(placed.y);
+            let width = (link.x + link.width).min(placed.x + placed.width) - left;
+            let height = (link.y + link.height).min(placed.y + placed.height) - top;
+            if width <= 0.0 || height <= 0.0 {
+                return None;
+            }
+            let (dx, dy) = turn.point(left + width / 2.0 - centre.0, top + height / 2.0 - centre.1);
+            Some(SceneLink {
+                url: url.clone(),
+                x: centre.0 + dx - width / 2.0,
+                y: centre.1 + dy - height / 2.0,
+                width,
+                height,
+                rotation: placed.rotation,
+            })
+        })
+        .collect()
 }
 
 #[allow(clippy::trivially_copy_pass_by_ref)] // serde passes the field by reference
@@ -813,6 +861,72 @@ pub struct ProjectionSession {
 /// Glyph outlines in canvas px, shared by the display list and the session's [`TextStore`].
 type Outlines = Arc<Vec<Vec<(f32, f32)>>>;
 
+/// The outlines of a text whose parts differ in colour, cut into stretches of one paint in the
+/// order they are drawn. `None`: the paint of the layer. Empty for a text of one colour.
+type ColourRuns = Arc<Vec<(Option<Paint>, Outlines)>>;
+
+/// What a layer's text is drawn with.
+#[derive(Default, Clone)]
+struct DrawnText {
+    contours: Outlines,
+    colours: ColourRuns,
+    /// The links with their address, in canvas px before the layer is turned or cut.
+    links: Vec<(String, lh_text::LinkBox)>,
+}
+
+/// Cut `contours` where their paint changes. `paints` is parallel to them.
+fn colour_runs(
+    contours: &[Vec<(f32, f32)>],
+    paints: &[u16],
+    colors: &[lh_core::TextColor],
+) -> ColourRuns {
+    if colors.is_empty() {
+        return ColourRuns::default();
+    }
+    let mut out = Vec::new();
+    let mut start = 0;
+    for end in 1..=contours.len() {
+        if end < contours.len() && paints.get(end) == paints.get(start) {
+            continue;
+        }
+        let colour = paints
+            .get(start)
+            .and_then(|paint| usize::from(*paint).checked_sub(1))
+            .and_then(|at| colors.get(at))
+            .map(|c| Paint::Solid {
+                r: c.r,
+                g: c.g,
+                b: c.b,
+                a: c.a,
+            });
+        out.push((colour, Arc::new(contours[start..end].to_vec())));
+        start = end;
+    }
+    Arc::new(out)
+}
+
+/// The ranges of a text layer as they are shaped, or nothing for a text of one style.
+fn layer_runs(
+    node: &Node,
+    typography: Option<&lh_core::TypographyValue>,
+    font_catalog: &lh_text::FontCatalog,
+    fonts: &[lh_core::ProjectFont],
+) -> lh_text::ResolvedRuns {
+    let Some(body) = node.text.as_ref().filter(|body| !body.runs.is_empty()) else {
+        return lh_text::ResolvedRuns::default();
+    };
+    let own_face = typography.map_or(Cow::from(body.font_id.as_str()), |t| {
+        typography_font(font_catalog, fonts, t, &body.font_id).0
+    });
+    let base = lh_core::base_face(
+        &body.font_id,
+        typography.map(|t| (t.font_family.as_str(), t.font_weight)),
+        fonts,
+    );
+    let size = typography.map_or(body.font_size, |t| t.font_size);
+    lh_text::resolve_runs(&body.characters, &body.runs, &own_face, &base, size, fonts)
+}
+
 /// Everything the shaper is given for one text layer; equal inputs give equal outlines.
 #[derive(Debug, PartialEq)]
 struct TextInput {
@@ -829,6 +943,10 @@ struct TextInput {
 struct ShapedText {
     input: TextInput,
     contours: Outlines,
+    /// The paint of each contour, by its number in the spans; empty for a text of one style.
+    paints: Vec<u16>,
+    /// Where the links of the text stand.
+    links: Vec<lh_text::LinkBox>,
     fallbacks: Vec<lh_text::FallbackUsage>,
     missing_glyphs: Option<lh_text::MissingGlyphReport>,
 }
@@ -901,6 +1019,8 @@ impl TextStore {
             ShapedText {
                 input,
                 contours: Arc::new(report.contours),
+                paints: report.paints,
+                links: report.links,
                 fallbacks: report.fallbacks,
                 missing_glyphs: report.missing_glyphs,
             }
@@ -1024,6 +1144,21 @@ fn token_text(
     }
     resolve_node_typography(document, node, theme)
         .map(|typography| (typography.line_height, typography.letter_spacing))
+}
+
+/// The parts layout measures `node` with: those it is drawn with.
+fn measured_runs(
+    document: &Document,
+    node: &Node,
+    profile: ProjectionProfile,
+    theme: lh_core::ArtworkTheme,
+    font_catalog: &lh_text::FontCatalog,
+) -> lh_text::ResolvedRuns {
+    if profile != ProjectionProfile::Shapes {
+        return lh_text::ResolvedRuns::default();
+    }
+    let typography = resolve_node_typography(document, node, theme);
+    layer_runs(node, typography.as_ref(), font_catalog, &document.fonts)
 }
 
 /// Whether any field the layout engine reads differs between two versions of a node.
@@ -1435,6 +1570,8 @@ impl ProjectionSession {
                 let input = layout_input(&document, node, profile, artwork_theme, font_catalog);
                 let text = token_text(&document, node, profile, artwork_theme);
                 retained.engine.set_token_text(id, text);
+                let runs = measured_runs(&document, node, profile, artwork_theme, font_catalog);
+                retained.engine.set_text_spans(id, runs.spans, runs.shown);
                 retained.engine.update_node(&input, node.parent_id.clone());
                 dirty.insert(id.clone());
             }
@@ -1478,6 +1615,9 @@ impl ProjectionSession {
                                     &layer.id,
                                     typography.map(|t| (t.line_height, t.letter_spacing)),
                                 );
+                                let runs =
+                                    layer_runs(layer, typography, font_catalog, &document.fonts);
+                                engine.set_text_spans(&layer.id, runs.spans, runs.shown);
                                 engine.add_node(&input, parent.clone());
                             }
                             instance_expansions.insert(node.id.as_str().to_string(), expansion);
@@ -1491,6 +1631,9 @@ impl ProjectionSession {
                             &node.id,
                             token_text(&document, node, profile, artwork_theme),
                         );
+                        let runs =
+                            measured_runs(&document, node, profile, artwork_theme, font_catalog);
+                        engine.set_text_spans(&node.id, runs.spans, runs.shown);
                         engine.add_node(&input, node.parent_id.clone());
                     }
                 }
@@ -1662,6 +1805,7 @@ impl ProjectionSession {
                     rotation: placed.rotation,
                     painted,
                     hit,
+                    links: Vec::new(),
                 };
 
                 if profile == ProjectionProfile::Shapes && node.kind == NodeKind::Instance {
@@ -1682,6 +1826,7 @@ impl ProjectionSession {
                         });
                     }
                     let mut any_painted = false;
+                    let mut links = Vec::new();
                     if paint_node && let Some(expansion) = instance_expansions.get(node.id.as_str())
                     {
                         for (layer, _) in &expansion.layout_nodes {
@@ -1694,10 +1839,13 @@ impl ProjectionSession {
                                 font_catalog,
                                 texts,
                                 &mut diagnostics,
+                                &mut links,
                             );
                         }
                     }
-                    nodes.push(scene_node(any_painted, None));
+                    let mut drawn = scene_node(any_painted, None);
+                    drawn.links = links;
+                    nodes.push(drawn);
                     continue;
                 }
 
@@ -1709,7 +1857,7 @@ impl ProjectionSession {
                 if !has_ink(node, &effective_paint, profile) {
                     paint_node = false;
                 }
-                let mut contours = Outlines::default();
+                let mut contours = DrawnText::default();
                 if profile == ProjectionProfile::Shapes && node.kind == NodeKind::Text {
                     let resolved_typo = resolve_node_typography(&document, node, artwork_theme);
                     contours = attach_text(
@@ -1735,7 +1883,11 @@ impl ProjectionSession {
                 } else {
                     None
                 };
-                nodes.push(scene_node(paint_node, hit));
+                let mut drawn = scene_node(paint_node, hit);
+                if paint_node {
+                    drawn.links = place_links(&contours.links, placed);
+                }
+                nodes.push(drawn);
                 if paint_node {
                     tree.set_look(&node.id, effective_paint, contours);
                 }
@@ -2607,7 +2759,7 @@ fn push_node_diagnostics(
             field.strip_prefix(id).is_some_and(|rest| {
                 matches!(
                     rest,
-                    ".text.align" | ".text.line_height" | ".text.letter_spacing"
+                    ".text.align" | ".text.line_height" | ".text.letter_spacing" | ".text.runs"
                 )
             })
         });
@@ -2635,6 +2787,13 @@ fn push_node_diagnostics(
 fn has_ink(node: &Node, paint: &Paint, profile: ProjectionProfile) -> bool {
     matches!(paint, Paint::Solid { a, .. } if *a > 0)
         || (profile == ProjectionProfile::Shapes && image_asset(node).is_some())
+        // A range with a colour of its own paints even where the layer has no fill.
+        || (node.kind == NodeKind::Text
+            && node.text.as_ref().is_some_and(|body| {
+                body.runs
+                    .iter()
+                    .any(|run| run.style.color.is_some_and(|colour| colour.a > 0))
+            }))
         || (node.kind != NodeKind::Text
             && node
                 .surface
@@ -2705,6 +2864,7 @@ struct PaintLayer<'a> {
     /// Resolved paint; `None` when the layer paints nothing of its own.
     paint: Option<Paint>,
     contours: Outlines,
+    colours: ColourRuns,
 }
 
 /// The blend mode and the blur of what is behind, taken off a faded layer's own item.
@@ -2812,6 +2972,7 @@ impl<'a> PaintTree<'a> {
                     in_hidden_layer: false,
                     paint: None,
                     contours: Outlines::default(),
+                    colours: ColourRuns::default(),
                 },
             );
         };
@@ -2896,10 +3057,11 @@ impl<'a> PaintTree<'a> {
     }
 
     /// Let a layer paint: `paint` may be `None` when only its surface has ink.
-    fn set_look(&mut self, id: &Id, paint: Paint, contours: Outlines) {
+    fn set_look(&mut self, id: &Id, paint: Paint, drawn: DrawnText) {
         if let Some(layer) = self.layers.get_mut(id.as_str()) {
             layer.paint = Some(paint);
-            layer.contours = contours;
+            layer.contours = drawn.contours;
+            layer.colours = drawn.colours;
         }
     }
 
@@ -3043,6 +3205,8 @@ impl<'a> PaintTree<'a> {
                     .filter(|s| node.kind != NodeKind::Text && lh_render::has_paint_effects(s))
                     .map(Cow::Borrowed)
             };
+            // The stretches of a text in several colours that lie under its last one.
+            let mut earlier = Vec::new();
             let item = if let Some(surface) = surface {
                 let mut fx = SurfaceFx::default();
                 if depth < MAX_FX_DEPTH {
@@ -3131,6 +3295,21 @@ impl<'a> PaintTree<'a> {
                 })
             } else {
                 match node.kind {
+                    NodeKind::Text if !layer.colours.is_empty() => {
+                        own_clip = clip.inside(rect, None);
+                        earlier.extend(layer.colours.iter().filter_map(|(colour, contours)| {
+                            let paint = colour.as_ref().unwrap_or(paint);
+                            matches!(paint, Paint::Solid { .. }).then(|| DisplayItem::GlyphInk {
+                                id: id.clone(),
+                                rect,
+                                paint: paint.clone(),
+                                contours: contours.clone(),
+                                transform,
+                                clip: own_clip.rect,
+                            })
+                        }));
+                        earlier.pop()
+                    }
                     _ if !matches!(paint, Paint::Solid { .. }) => None,
                     NodeKind::Ellipse => Some(DisplayItem::Ellipse {
                         id,
@@ -3170,6 +3349,7 @@ impl<'a> PaintTree<'a> {
                 if let Some(lifted) = lifted {
                     lifted.backdrop = lift(&mut item, &mut lifted.mode).map(clipped);
                 }
+                items.extend(earlier.into_iter().map(clipped));
                 items.push(clipped(item));
             }
         }
@@ -3490,6 +3670,7 @@ fn attach_template_layer(
     font_catalog: &lh_text::FontCatalog,
     texts: &mut TextStore,
     diagnostics: &mut Vec<Diagnostic>,
+    links: &mut Vec<SceneLink>,
 ) -> bool {
     let (Some(look), Some(placed)) = (
         expansion.looks.get(layer.id.as_str()),
@@ -3520,9 +3701,10 @@ fn attach_template_layer(
             &mut painted,
         )
     } else {
-        Outlines::default()
+        DrawnText::default()
     };
     if painted {
+        links.extend(place_links(&contours.links, placed));
         tree.set_look(&layer.id, look.paint.clone(), contours);
     }
     painted
@@ -3564,7 +3746,7 @@ fn attach_text(
     texts: &mut TextStore,
     diagnostics: &mut Vec<Diagnostic>,
     paint_node: &mut bool,
-) -> Outlines {
+) -> DrawnText {
     let (x, y, width) = origin;
     let id = node.id.as_str();
     let Some(body) = node.text.as_ref() else {
@@ -3575,7 +3757,7 @@ fn attach_text(
             message: format!("node {id} has no text body; the node name is not used as characters"),
             ranges: None,
         });
-        return Outlines::default();
+        return DrawnText::default();
     };
     let effective_font_size = resolved_typography.map_or(body.font_size, |t| t.font_size);
     let (effective_font_id, substituted) = resolved_typography
@@ -3607,7 +3789,7 @@ fn attach_text(
             message,
             ranges: None,
         });
-        return Outlines::default();
+        return DrawnText::default();
     }
     if substituted && let Some(typography) = resolved_typography {
         diagnostics.push(Diagnostic {
@@ -3621,7 +3803,7 @@ fn attach_text(
         });
     }
     if !*paint_node {
-        return Outlines::default();
+        return DrawnText::default();
     }
     let mut style = text_style(node);
     if let Some(typography) = resolved_typography {
@@ -3631,6 +3813,11 @@ fn attach_text(
             style = style.with_letter_spacing(typography.letter_spacing);
         }
     }
+    let runs = layer_runs(node, resolved_typography, font_catalog, fonts);
+    report_missing_faces(id, &runs, font_catalog, diagnostics);
+    let style = style
+        .with_spans(runs.spans.clone())
+        .with_shown(runs.shown.clone());
     match texts.shape(
         id,
         font_catalog,
@@ -3671,8 +3858,20 @@ fn attach_text(
  ranges: Some(missing_char_ranges(&body.characters, &missing.codepoints)),
 });
             }
-            let contours = report.contours.clone();
-            let lacking = lh_text::letters_not_in_project_face(effective_font_id, &body.characters);
+            let drawn = DrawnText {
+                colours: colour_runs(&report.contours, &report.paints, &runs.colors),
+                contours: report.contours.clone(),
+                links: report
+                    .links
+                    .iter()
+                    .filter_map(|link| {
+                        let at = usize::from(link.link).checked_sub(1)?;
+                        Some((runs.links.get(at)?.clone(), *link))
+                    })
+                    .collect(),
+            };
+            let shown = runs.shown.as_deref().unwrap_or(&body.characters);
+            let lacking = letters_lacking(effective_font_id, shown, &runs.spans);
             if !lacking.is_empty() {
                 let listed: Vec<String> = lacking.iter().map(char::to_string).collect();
                 let codes: Vec<String> = lacking
@@ -3689,7 +3888,7 @@ fn attach_text(
                     ranges: Some(missing_char_ranges(&body.characters, &codes)),
                 });
             }
-            contours
+            drawn
         }
         Err(err) => {
             *paint_node = false;
@@ -3699,9 +3898,82 @@ fn attach_text(
                 message: err.to_string(),
                 ranges: None,
             });
-            Outlines::default()
+            DrawnText::default()
         }
     }
+}
+
+/// A range that asks for a face that is not there is drawn with the text's own, and said so.
+fn report_missing_faces(
+    id: &str,
+    runs: &lh_text::ResolvedRuns,
+    font_catalog: &lh_text::FontCatalog,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    let mut report = |code: &str, message: String| {
+        diagnostics.push(Diagnostic {
+            code: code.to_string(),
+            node_id: Some(id.to_string()),
+            message,
+            ranges: None,
+        });
+    };
+    for (family, italic) in &runs.no_italic {
+        let (what, drawn) = if *italic {
+            ("italic", "upright")
+        } else {
+            ("upright face", "as it is")
+        };
+        report(
+            "FONT_ITALIC_MISSING",
+            format!("node {id}: \"{family}\" has no {what}; the text is drawn {drawn}"),
+        );
+    }
+    for family in &runs.no_family {
+        report(
+            "FONT_SUBSTITUTED",
+            format!(
+                "node {id} font \"{family}\" is not available and the font of the text is used instead"
+            ),
+        );
+    }
+    let unloaded = runs.spans.iter().filter_map(|span| span.font_id.as_deref());
+    if unloaded
+        .into_iter()
+        .any(|face| font_catalog.resolve(face).is_none())
+    {
+        report(
+            "FONT_FILE_MISSING",
+            format!(
+                "node {id}: the file of a project font is not loaded; its letters are drawn with the font of the text"
+            ),
+        );
+    }
+}
+
+/// The letters of the text that the project face they are set in does not have, as they come.
+fn letters_lacking(own_face: &str, characters: &str, spans: &[lh_text::TextSpan]) -> Vec<char> {
+    let mut parts = Vec::new();
+    let mut at = 0;
+    for span in spans {
+        let Some(face) = span.font_id.as_deref() else {
+            continue;
+        };
+        parts.push((own_face, at..span.start));
+        parts.push((face, span.start..span.end));
+        at = span.end;
+    }
+    parts.push((own_face, at..characters.len()));
+    let mut lacking = Vec::new();
+    for (face, range) in parts {
+        let part = characters.get(range).unwrap_or_default();
+        for letter in lh_text::letters_not_in_project_face(face, part) {
+            if !lacking.contains(&letter) {
+                lacking.push(letter);
+            }
+        }
+    }
+    lacking
 }
 
 /// Shaping style for a text node: paragraph direction from `surface.text_composition`.
@@ -6584,6 +6856,7 @@ mod d05_region_tests {
     #[test]
     fn unshift_moves_boxes_and_hit_shapes_back_to_world() {
         let mut nodes = vec![SceneNode {
+            links: Vec::new(),
             id: "p".into(),
             kind: "vector".into(),
             x: 1.0,

@@ -3,12 +3,13 @@
 // document; nothing is written to the project and `CanvasViewport` is not involved.
 
 import { parseId, type Document, type Node, type Page } from "@layouthero/core";
-import type { RustRenderer } from "@layouthero/renderer";
+import type { ProjectedNode, RustRenderer } from "@layouthero/renderer";
 import { buildExportAreaDerivedDocument, exportAreasToPng, type ExportAssetInput } from "../export/exportAreas.ts";
 import { layoutOnly, pictureFits, tiledPng, withoutViewportFill } from "../export/tiledPng.ts";
 import { assetDataUrl } from "../canvas/assetLayers.ts";
 import { MAX_RENDER_SURFACE, surfaceForPage } from "../canvas/surface.ts";
 import { isInsideFrame, type HotspotRect } from "./hotspots.ts";
+import { pageHasTextLinks, textLinksInFrame, type PlayTextLink } from "./textLinks.ts";
 
 export interface DocumentFrame {
   id: string;
@@ -89,6 +90,8 @@ export interface FrameRaster {
   scale: number;
   /** Boxes of the prototype link sources shown by this frame, in CSS px from the frame's corner. */
   nodeRects?: Record<string, HotspotRect>;
+  /** Links of the texts of the frame (`text.runs.1`). */
+  textLinks?: PlayTextLink[];
 }
 
 export type FrameRasterResult = { ok: true; raster: FrameRaster } | { ok: false; error: string };
@@ -96,7 +99,7 @@ export type FrameRasterResult = { ok: true; raster: FrameRaster } | { ok: false;
 const PLAY_AREA_ID = "play-frame-preview";
 
 /** Laid-out boxes of the page's layers. Works for a page of any size: nothing is drawn. */
-function layoutBoxes(renderer: RustRenderer, document: Document, page: Page): Map<string, HotspotRect> {
+function layoutBoxes(renderer: RustRenderer, document: Document, page: Page): Map<string, ProjectedNode> {
   if (!renderer.projectFrame) {
     const surface = surfaceForPage(page);
     return new Map(surface.ok ? renderer.projectShapes(document, surface.width, surface.height).nodes.map((box) => [box.id, box]) : []);
@@ -119,17 +122,14 @@ function frameWorldRect(renderer: RustRenderer, document: Document, pageId: stri
   return box ? { x: box.x, y: box.y, width: box.width, height: box.height } : null;
 }
 
-/** Link-source boxes inside `frame`, from the render scene. Empty (and no scene call) when the page has no links. */
+/** Link-source boxes inside `frame`, from the boxes of the render scene. */
 function linkSourceRects(
-  renderer: RustRenderer,
-  document: Document,
+  boxes: ReadonlyMap<string, ProjectedNode>,
   page: Page,
   frame: Node,
   frameRect: { x: number; y: number },
 ): Record<string, HotspotRect> {
   const links = page.prototype?.links ?? [];
-  if (links.length === 0) return {};
-  const boxes = layoutBoxes(renderer, document, page);
   const out: Record<string, HotspotRect> = {};
   for (const link of links) {
     const source = page.nodes.find((entry) => entry.id.value === link.source_node_id.value);
@@ -214,7 +214,11 @@ export async function rasterizeFrame(input: {
   if (!file) return { ok: false, error: "FRAME_NO_RASTER" };
   // The PNG bytes may be a view into renderer memory: encode them before the renderer is used again.
   const src = assetDataUrl(file.mimeType, file.bytes);
-  const nodeRects = linkSourceRects(input.renderer, input.document, page, node, rect);
+  // The scene is read only when the page has something to click: a link of the prototype or of a text.
+  const hasTextLinks = pageHasTextLinks(page);
+  const boxes = hasTextLinks || (page.prototype?.links ?? []).length > 0 ? layoutBoxes(input.renderer, input.document, page) : new Map<string, ProjectedNode>();
+  const nodeRects = linkSourceRects(boxes, page, node, rect);
+  const textLinks = hasTextLinks ? textLinksInFrame(page, boxes.values(), input.frameId, rect) : [];
   return {
     ok: true,
     raster: {
@@ -224,6 +228,7 @@ export async function rasterizeFrame(input: {
       height: rect.height,
       scale,
       ...(Object.keys(nodeRects).length > 0 ? { nodeRects } : {}),
+      ...(textLinks.length > 0 ? { textLinks } : {}),
     },
   };
 }

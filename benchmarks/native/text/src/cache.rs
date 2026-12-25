@@ -54,6 +54,12 @@ pub struct TextStyleOptions {
     /// drawn lines only, so it is no part of the measuring key.
     #[serde(default)]
     pub align: Option<TextAlign>,
+    /// Parts with a style of their own (`text.runs.1`). Empty: one style for the whole text.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub spans: Vec<crate::TextSpan>,
+    /// The letters to draw where the case of a part changes them; the bytes of `spans` are in these.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shown: Option<String>,
 }
 
 fn default_ligatures() -> bool {
@@ -71,6 +77,8 @@ impl Default for TextStyleOptions {
             line_height: None,
             letter_spacing: None,
             align: None,
+            spans: Vec::new(),
+            shown: None,
         }
     }
 }
@@ -115,6 +123,18 @@ impl TextStyleOptions {
     #[must_use]
     pub fn with_align(mut self, align: Option<TextAlign>) -> Self {
         self.align = align;
+        self
+    }
+
+    #[must_use]
+    pub fn with_spans(mut self, spans: Vec<crate::TextSpan>) -> Self {
+        self.spans = spans;
+        self
+    }
+
+    #[must_use]
+    pub fn with_shown(mut self, shown: Option<String>) -> Self {
+        self.shown = shown;
         self
     }
 
@@ -378,6 +398,7 @@ pub struct TextCacheKey {
     pub font_size_bits: u32,
     pub max_width_bits: u32,
     pub text: String,
+    spans: Vec<crate::spans::SpanKey>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -565,6 +586,7 @@ impl TextCache {
         max_width: f32,
         style: &TextStyleOptions,
     ) -> Result<(ResolvedFontChain<'a>, TextCacheKey), TextError> {
+        let text = style.shown.as_deref().unwrap_or(text);
         let resolved = catalog.resolve(font_id).ok_or_else(|| {
             let id = Id::parse(font_id)
                 .unwrap_or_else(|_| Id::parse("unknown-font").expect("static font id"));
@@ -593,6 +615,7 @@ impl TextCache {
             font_size_bits: canonical_f32_bits(font_size),
             max_width_bits: canonical_f32_bits(max_width),
             text: text.to_string(),
+            spans: crate::spans::span_keys(&style.spans),
         };
         Ok((resolved, key))
     }

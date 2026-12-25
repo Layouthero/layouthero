@@ -40,6 +40,7 @@ import { distributionError, distributionField } from "./distribution";
 import { combinedOpacity, opacityError } from "./opacity";
 import { textAlignError, textAlignOf, textLetterSpacingError, textLetterSpacingOf, textLineHeightError, textLineHeightOf } from "./textParagraph";
 import { interFace, isInter } from "./textWeight";
+import { runsOf, textRunsIssue } from "./textRuns";
 import { projectFace } from "./projectFonts";
 
 export interface VariantAxis {
@@ -470,6 +471,9 @@ function parseTextBodyOverride(
   if (typeof value.font_id !== "string" || value.font_id.trim().length === 0) {
     return { ok: false, error: "text.font_id must be a non-empty string" };
   }
+  const runsIssue = textRunsIssue(value);
+  if (runsIssue) return { ok: false, error: runsIssue };
+  const runs = runsOf(value);
   return {
     ok: true,
     value: {
@@ -477,6 +481,7 @@ function parseTextBodyOverride(
       font_size: value.font_size,
       font_id: value.font_id,
       ...paragraphOf(value),
+      ...(runs.length > 0 ? { runs: structuredClone(runs) } : {}),
     },
   };
 }
@@ -690,7 +695,9 @@ export function applyPropertyToNode(
       if (given.align === null) delete inherited.align;
       if (given.line_height === null) delete inherited.line_height;
       if (given.letter_spacing === null) delete inherited.letter_spacing;
-      node.text = { ...inherited, ...res.value };
+      // The ranges of the component fit the same characters only. An override may bring its own.
+      const kept = given.runs === undefined && node.text?.characters === res.value.characters ? node.text.runs : undefined;
+      node.text = { ...inherited, ...res.value, ...(kept !== undefined ? { runs: kept } : {}) };
       return { ok: true };
     }
     case "text.align":
@@ -708,6 +715,8 @@ export function applyPropertyToNode(
         font_size: 16,
         font_id: PINNED_FONT_ID,
       };
+      // Other characters: the ranges of the component may not fit them.
+      if (node.text.characters !== value) delete node.text.runs;
       node.text.characters = value;
       return { ok: true };
     }

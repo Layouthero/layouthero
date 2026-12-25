@@ -45,7 +45,7 @@ for (const entry of JSON.parse(readFileSync(join(set, "set.json"), "utf-8")).fil
 writeFileSync(join(out, "sums.txt"), `${sums.join("\n")}\n`);
 
 const work = realpathSync(mkdtempSync(join(tmpdir(), "lh-v5-f01-")));
-const FUTURE = "text.runs.1";
+const FUTURE = "text.lists.1";
 const json = JSON.parse(readFileSync(join(set, "text.json"), "utf-8"));
 json.manifest.required_features = [...(json.manifest.required_features ?? []), FUTURE];
 writeFileSync(join(work, "future.json"), JSON.stringify(json));

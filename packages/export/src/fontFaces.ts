@@ -3,12 +3,15 @@
 // and `exportProjectFonts`) and says so in `ExportOptions`; the exporters then write the rules that load them.
 import {
   BUNDLED_FACES,
+  baseFace,
   bundledFace,
   drawnFace,
   effectiveArtworkTheme,
   interFace,
   parseProjectFace,
   resolveNodeTypography,
+  runFace,
+  runsOf,
   type BundledFace,
   type Document,
   type ProjectFont,
@@ -60,13 +63,18 @@ function facesIn({ document }: Pick<ExpandedDocument, "document">): { bundled: B
   for (const page of document.manifest.pages) {
     for (const node of page.nodes) {
       if (node.kind !== "text" || !node.text) continue;
-      const own = drawnFace(node.text, resolveNodeTypography(document, node, theme), document.fonts);
-      const bundled = bundledFace(own?.id);
-      if (bundled) used.add(bundled);
-      else if (own) {
-        files.add(parseProjectFace(own.id)!.sha256);
-        // What the file lacks is drawn with Inter of the nearest weight.
-        used.add(interFace(own.weight));
+      const typography = resolveNodeTypography(document, node, theme);
+      const own = drawnFace(node.text, typography, document.fonts);
+      const base = baseFace(node.text, typography, document.fonts);
+      // The face of the text, and the faces its parts ask for.
+      for (const face of [own, ...runsOf(node.text).map((run) => runFace(run, base, document.fonts).face)]) {
+        const bundled = bundledFace(face?.id);
+        if (bundled) used.add(bundled);
+        else if (face) {
+          files.add(parseProjectFace(face.id)!.sha256);
+          // What the file lacks is drawn with Inter of the nearest weight.
+          used.add(interFace(face.weight));
+        }
       }
       for (const face of BUNDLED_FACES) if (LETTERS[face.family]?.test(node.text.characters)) used.add(face);
     }

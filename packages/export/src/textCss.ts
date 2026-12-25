@@ -7,6 +7,7 @@ import {
   drawnFace,
   isInter,
   parseProjectFace,
+  runsOf,
   textAlignOf,
   textLetterSpacingOf,
   textLineHeightOf,
@@ -28,6 +29,20 @@ function family(font: string) {
   const wanted = isInter(font) ? "inter" : font.trim().toLowerCase();
   const name = bundledFace(wanted)?.family.toLowerCase() ?? wanted;
   return FAMILIES.find((item) => item.family.toLowerCase() === name);
+}
+
+/** The `font-family` list of a text of `layer` set in `name`: then the chosen fallback and the bundled faces. */
+export function familyList(node: Node, name: string): string {
+  const id = node.surface?.text_composition?.fallback_font_id;
+  const chosen = id ? family(id)?.family : undefined;
+  const families = [...new Set([name, ...(chosen ? [chosen] : []), ...FAMILIES.map((item) => item.family)])];
+  return [...families.map((item) => JSON.stringify(item)), "sans-serif"].join(", ");
+}
+
+/** The line height of the metrics of a family, as a multiple of the size; "normal" for one the engine does not ship. */
+export function familyLineHeight(name: string): string {
+  const own = family(name)?.lineHeight;
+  return own ? num(own) : "normal";
 }
 
 /** Font of a text layer: its typography token when it has one, otherwise the layer's own font. */
@@ -64,14 +79,11 @@ export function textCss(
   const style: Record<string, string> = { color: color ?? "transparent", overflow: "hidden" };
   if (!font) return style;
   const composition = node.surface?.text_composition;
-  const chosen = composition?.fallback_font_id ? family(composition.fallback_font_id)?.family : undefined;
-  const families = [...new Set([font.family, ...(chosen ? [chosen] : []), ...FAMILIES.map((item) => item.family)])];
-  const ownHeight = family(font.family)?.lineHeight;
   // The token's line height and the layer's own are in px; the font's own is a multiple of the size.
   const px = typography?.line_height ?? textLineHeightOf(node.text);
-  const lineHeight = px !== undefined ? `${num(px)}px` : ownHeight ? num(ownHeight) : "normal";
+  const lineHeight = px !== undefined ? `${num(px)}px` : familyLineHeight(font.family);
   Object.assign(style, {
-    fontFamily: [...families.map((name) => JSON.stringify(name)), "sans-serif"].join(", "),
+    fontFamily: familyList(node, font.family),
     fontSize: `${num(font.size)}px`,
     // The weight that is drawn: the engine has the nearest one, the browser would make up the rest.
     fontWeight: String(drawnFace(node.text, typography, fonts)?.weight ?? 400),
@@ -88,6 +100,8 @@ export function textCss(
   if (composition?.direction === "ltr" || composition?.direction === "rtl") style.direction = composition.direction;
   else style.unicodeBidi = "plaintext"; // the direction follows the text itself
   if (composition?.ligatures === false) style.fontVariantLigatures = "no-common-ligatures";
+  // A part may ask for a weight or an italic there is no face for; nothing is made up.
+  if (runsOf(node.text).length > 0) style.fontSynthesis = "none";
   // A <button> centres its content vertically; the engine starts at the top.
   if (node.semantic_role === "button") Object.assign(style, { display: "flex", flexDirection: "column" });
   return style;

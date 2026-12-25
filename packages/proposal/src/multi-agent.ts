@@ -414,6 +414,8 @@ function requiredToolForOperation(op: Operation): AgentTool {
   switch (op.kind) {
     case "CreateNode":
     case "UpdateNode":
+    case "FormatText":
+    case "SetTextRuns":
     case "MoveNode":
     case "DeleteNode":
     case "SetLayout":
@@ -489,6 +491,8 @@ function operationTargets(op: Operation): {
       // The new parent must be in the area too; the page level is outside every area.
       return { nodeIds: [op.id.value, ...(op.parent_id ? [op.parent_id.value] : [])], tokenIds: [], documentLevel: op.parent_id === null };
     case "UpdateNode":
+    case "FormatText":
+    case "SetTextRuns":
     case "DeleteNode":
     case "SetLayout":
     case "SetPlacement":

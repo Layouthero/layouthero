@@ -117,7 +117,7 @@ function createRepo(
 }
 
 /** The section holds a text in a project font, and the source project holds its file. */
-async function seedWithFont(targetFonts: Document["fonts"] = []) {
+async function seedWithFont(targetFonts: Document["fonts"] = [], written?: Node["text"]) {
   const env = new MockIndexedDbEnvironment();
   const repo = createRepo(env, "tab-ed19-font");
   // A real file: the store reads a font before it keeps one.
@@ -125,7 +125,7 @@ async function seedWithFont(targetFonts: Document["fonts"] = []) {
   const sha = await sha256Hex(bytes);
   const own = { sha256: sha, family: "Box Sans", name: "box.ttf", weight: 400, license: "OFL-1.1", source: { kind: "file" as const } };
   const title = makeNode("title-src", "Title", { kind: "text", parent_id: parseId("frame-src") });
-  title.text = { characters: "A", font_size: 14, font_id: `font:${sha}@400` };
+  title.text = written ?? { characters: "A", font_size: 14, font_id: `font:${sha}@400` };
   const frame = makeNode("frame-src", "Frame Hero", { kind: "frame", children: [parseId("title-src")] });
   const source = makeDoc({ projectId: "proj-move-src", documentId: "doc-move-src", pageId: "page-src", nodes: [frame, title], sectionId: "section-hero", sectionFrameId: "frame-src" });
   const target = makeDoc({ projectId: "proj-move-dst", documentId: "doc-move-dst", pageId: "page-dst", nodes: [makeNode("keep-dst", "Existing layer")] });
@@ -427,6 +427,15 @@ describe("ED19 move section between documents", () => {
     expect(target.value.document.fonts).toEqual([own]);
     const stored = await repo.listProjectAssets("proj-move-dst");
     expect(stored.ok && stored.value.assets.map((asset) => asset.sha256)).toEqual([sha]);
+  });
+
+  it("takes along the font that only a range of a text names", async () => {
+    const { repo, sha, own } = await seedWithFont([], { characters: "Ab", font_size: 14, font_id: "inter-regular-4.0", runs: [{ start: 0, end: 1, font_family: "Box Sans" }] });
+    const result = await moveSectionBetweenDocuments({ repository: repo, ...moveInput });
+    expect(result).toMatchObject({ ok: true, copiedAssetHashes: [sha] });
+    const target = await repo.open("proj-move-dst");
+    if (!target.ok) throw new Error(target.error.message);
+    expect(target.value.document.fonts).toEqual([own]);
   });
 
   it("does not move a section whose font the target cannot take, and says which", async () => {

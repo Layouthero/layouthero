@@ -102,6 +102,8 @@ const CASES: Record<OperationKind, Operation[]> = {
   RenamePage: [{ kind: "RenamePage", id: id("page-1"), name: "Home" }],
   CreateNode: [{ kind: "CreateNode", node: node("rect-new", "rect") }],
   UpdateNode: [{ kind: "UpdateNode", id: id("rect-1"), patch: { name: "Renamed", visible: false } }],
+  FormatText: [{ kind: "FormatText", id: id("btn-label"), start: 0, end: 4, format: { font_weight: 700, color: { r: 9, g: 99, b: 199, a: 255 } } }],
+  SetTextRuns: [{ kind: "SetTextRuns", id: id("btn-label"), runs: [{ start: 0, end: 8, underline: true }] }],
   MoveNode: [{ kind: "MoveNode", id: id("rect-1"), parent_id: null }],
   DeleteNode: [{ kind: "DeleteNode", id: id("rect-1") }],
   SetLayout: [{ kind: "SetLayout", id: id("frame-1"), layout: { kind: "column", gap: 8, padding: { top: 1, right: 1, bottom: 1, left: 1 }, align: "start" } }],

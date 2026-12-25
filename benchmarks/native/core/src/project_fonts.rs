@@ -7,7 +7,9 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::{Component, Document, Node, is_inter};
+use crate::text_runs::{BaseFace, StyledRange, base_face, parse_runs, run_face};
+
+use crate::{Component, Document, Id, Node, Token, is_inter};
 
 pub const PROJECT_FONTS_FEATURE: &str = "fonts.project.1";
 pub const PROJECT_FACE_PREFIX: &str = "font:";
@@ -190,6 +192,111 @@ pub fn component_names_project_face(component: &Component) -> bool {
             .any(|property| names_face(&property.default))
 }
 
+/// The family and weight the text style of a layer gives, in every mode; `[None]` when it has none.
+fn layer_styles(node: &Node, tokens: &[Token]) -> Vec<Option<(String, u16)>> {
+    let style = |value: &Value| {
+        let family = value.get("font_family")?.as_str()?;
+        let weight = u16::try_from(value.get("font_weight")?.as_u64()?).ok()?;
+        Some((family.to_string(), weight))
+    };
+    if let Some(local) = node.overrides.get("typography").and_then(style) {
+        return vec![Some(local)];
+    }
+    let bound = node
+        .overrides
+        .get("token_bindings.typography")
+        .and_then(|bound| bound.get("token_id")?.as_str())
+        .and_then(|raw| Id::parse(raw).ok())
+        .or_else(|| node.token_bindings.as_ref()?.typography.clone());
+    let by_id = |id: &Id| tokens.iter().find(|token| &token.id == id);
+    let mut token = bound.as_ref().and_then(by_id);
+    for _ in 0..tokens.len() {
+        match token.and_then(|token| token.alias.as_ref()) {
+            Some(alias) => token = by_id(alias),
+            None => break,
+        }
+    }
+    let styles: Vec<_> = token.map_or_else(Vec::new, |token| {
+        let modes = serde_json::to_value(&token.modes).unwrap_or_default();
+        std::iter::once(&token.value)
+            .chain(
+                modes
+                    .as_object()
+                    .into_iter()
+                    .flat_map(serde_json::Map::values),
+            )
+            .filter_map(style)
+            .map(Some)
+            .collect()
+    });
+    if styles.is_empty() {
+        vec![None]
+    } else {
+        styles
+    }
+}
+
+/// The ranges of every text body inside `value`: what an override or a property writes.
+fn written_ranges(value: &Value, out: &mut Vec<StyledRange>) {
+    match value {
+        Value::Array(values) => values.iter().for_each(|value| written_ranges(value, out)),
+        Value::Object(map) => {
+            if let (Some(characters), Some(runs)) = (
+                map.get("characters").and_then(Value::as_str),
+                map.get("runs"),
+            ) && let Ok(runs) = parse_runs(runs, characters)
+            {
+                out.extend(runs);
+            }
+            map.values().for_each(|value| written_ranges(value, out));
+        }
+        _ => {}
+    }
+}
+
+/// Whether a range is drawn with the file `sha256`. A range names a family, a weight or an italic, so it is read
+/// against the text of its layer. A range that an override or a property writes lies in no layer of its own and is
+/// read against every layer seen. `own` also reads the ranges of the layers themselves.
+fn ranges_use(
+    document: &Document,
+    sha256: &str,
+    layers: &[Node],
+    written: &[Value],
+    own: bool,
+) -> bool {
+    let fonts = &document.fonts;
+    let drawn = |run: &StyledRange, base: &BaseFace| {
+        run_face(&run.style, base, fonts)
+            .face
+            .and_then(|id| parse_project_face(&id).map(|(of, _)| of == sha256))
+            .unwrap_or(false)
+    };
+    let mut bases = vec![base_face("", None, fonts)];
+    let mut loose = Vec::new();
+    for node in layers {
+        node.overrides
+            .values()
+            .for_each(|value| written_ranges(value, &mut loose));
+        let Some(body) = &node.text else { continue };
+        for style in layer_styles(node, &document.tokens) {
+            let typography = style
+                .as_ref()
+                .map(|(family, weight)| (family.as_str(), *weight));
+            let base = base_face(&body.font_id, typography, fonts);
+            if own && body.runs.iter().any(|run| drawn(run, &base)) {
+                return true;
+            }
+            bases.push(base);
+        }
+    }
+    for value in written {
+        written_ranges(value, &mut loose);
+    }
+    loose
+        .iter()
+        .any(|run| bases.iter().any(|base| drawn(run, base)))
+}
+
 /// What would stop being drawn as it is if the file were removed: names of layers and of text styles.
 #[must_use]
 pub fn font_uses(document: &Document, sha256: &str) -> Vec<String> {
@@ -214,6 +321,7 @@ pub fn font_uses(document: &Document, sha256: &str) -> Vec<String> {
                 .is_some_and(|(of, _)| of == sha256)
                 || written(&node.overrides, sha256)
                 || written(&node.width_overrides, sha256)
+                || ranges_use(document, sha256, std::slice::from_ref(node), &[], true)
             {
                 uses.push(node.name.clone());
             }
@@ -236,7 +344,14 @@ pub fn font_uses(document: &Document, sha256: &str) -> Vec<String> {
     }
     for component in components {
         // A variant or a property default names a face for the whole component.
-        if written(&component.variants, sha256) || written(&component.properties, sha256) {
+        let declared = [
+            serde_json::to_value(&component.variants).unwrap_or_default(),
+            serde_json::to_value(&component.properties).unwrap_or_default(),
+        ];
+        if written(&component.variants, sha256)
+            || written(&component.properties, sha256)
+            || ranges_use(document, sha256, &component.nodes, &declared, false)
+        {
             uses.push(component.name.clone());
         }
     }
@@ -384,5 +499,73 @@ mod tests {
         assert!(crate::validate_strict(&read).is_ok());
         document.fonts[0].family = "Inter".to_string();
         assert!(crate::validate_strict(&document).is_err());
+    }
+
+    #[test]
+    fn a_range_keeps_the_file_of_its_face_in_use() {
+        let node = |id: &str, text: Value| {
+            serde_json::json!({
+                "id": id, "kind": "text", "name": id, "parent_id": null, "children": [], "visible": true,
+                "locked": false, "geometry": {"x": 0, "y": 0, "width": 120, "height": 40, "rotation": 0},
+                "layout": "none", "size_mode": ["fixed", "fixed"], "min": [0, 0], "max": [10000, 10000],
+                "paint": "none", "asset_ref": null, "component_ref": null, "overrides": {}, "semantic_role": null,
+                "text": text,
+            })
+        };
+        let text = |font_id: String, runs: Value| serde_json::json!({"characters": "Ab", "font_size": 14, "font_id": font_id, "runs": runs});
+        let inter = || "inter-regular-4.0".to_string();
+        let own = format!("font:{}@400", "aa".repeat(32));
+        let document = |nodes: Vec<Value>, components: Value| -> Document {
+            let order: Vec<Value> = nodes.iter().map(|node| node["id"].clone()).collect();
+            let mut document: Document = serde_json::from_value(serde_json::json!({
+                "manifest": {
+                    "format_version": 1, "document_id": "d", "project_id": "p", "title": "Fonts",
+                    "created_at": "0", "updated_at": "0",
+                    "pages": [{"id": "page", "name": "Main", "nodes": nodes, "ordered_root_ids": order}],
+                    "active_branch": null, "revision": 1,
+                },
+                "tokens": [], "components": components,
+            }))
+            .expect("document");
+            document.fonts = vec![
+                font("aa", "Box Sans", 400),
+                font("bb", "Box Sans", 700),
+                font("cc", "Box Sans Italic", 400),
+            ];
+            document
+        };
+        let ranged = |runs: Value, font_id: String| {
+            document(
+                vec![node("title", text(font_id, runs))],
+                serde_json::json!([]),
+            )
+        };
+        let uses = |document: &Document, sha: &str| font_uses(document, &sha.repeat(32));
+
+        let family = ranged(
+            serde_json::json!([{"start": 0, "end": 1, "font_family": "Box Sans"}]),
+            inter(),
+        );
+        assert_eq!(uses(&family, "aa"), ["title"]);
+        assert_eq!(uses(&family, "bb"), Vec::<String>::new());
+        let bold = ranged(
+            serde_json::json!([{"start": 0, "end": 1, "font_weight": 700}]),
+            own.clone(),
+        );
+        assert_eq!(uses(&bold, "bb"), ["title"]);
+        let italic = ranged(
+            serde_json::json!([{"start": 0, "end": 1, "italic": true}]),
+            own,
+        );
+        assert_eq!(uses(&italic, "cc"), ["title"]);
+
+        let badge = serde_json::json!([{
+            "id": "badge", "name": "Badge", "root_node_id": "badge-text",
+            "nodes": [node("badge-text", text(inter(), serde_json::json!([])))],
+            "overrides_whitelist": [],
+            "variants": [{"combination": {}, "properties": {"label":
+                {"characters": "Ab", "runs": [{"start": 0, "end": 1, "font_family": "Box Sans"}]}}}],
+        }]);
+        assert_eq!(uses(&document(Vec::new(), badge), "aa"), ["Badge"]);
     }
 }

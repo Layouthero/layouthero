@@ -5,6 +5,7 @@ import type { Document } from "@layouthero/core";
 import { useI18n } from "../i18n/index.ts";
 import type { FrameRaster, FrameRasterResult } from "./framePreview.ts";
 import { HotspotOverlay } from "./HotspotOverlay.tsx";
+import { TextLinkOverlay } from "./TextLinkOverlay.tsx";
 import { hotspotsForFrame, type PlayHotspot } from "./hotspots.ts";
 import type { PlayOverlay, PlayVariants } from "./playNavigation.ts";
 import { useFrameRaster } from "./useFrameRaster.ts";
@@ -114,6 +115,7 @@ export const OverlayLayer: React.FC<OverlayLayerProps> = (props) => {
                 canClose
                 testId="play-overlay-hotspots"
               />
+              <TextLinkOverlay links={raster.textLinks ?? []} frameWidth={raster.width} frameHeight={raster.height} />
             </div>
           ) : shown && !shown.ok ? (
             <p className="lh-brief-error" role="alert">

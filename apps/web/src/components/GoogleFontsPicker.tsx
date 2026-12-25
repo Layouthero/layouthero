@@ -43,6 +43,7 @@ const FAILURES: Record<Extract<FontDownload, { ok: false }>["reason"], MessageKe
   not_agreed: "fonts.google.err.notAgreed",
   offline: "fonts.google.err.offline",
   too_large: "fonts.err.tooLarge",
+  busy: "fonts.google.err.busy",
   failed: "fonts.google.err.failed",
 };
 

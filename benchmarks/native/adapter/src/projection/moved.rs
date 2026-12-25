@@ -279,6 +279,10 @@ impl ProjectionSession {
             if let Some(hit) = &mut node.hit {
                 shift_hit(hit, by.x, by.y);
             }
+            for link in &mut node.links {
+                link.x += by.x;
+                link.y += by.y;
+            }
         }
         self.items = std::mem::take(&mut self.items)
             .into_iter()

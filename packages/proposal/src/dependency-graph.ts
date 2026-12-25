@@ -301,6 +301,12 @@ function describeOperation(op: Operation, index: number): OperationDescriptor {
       addRef("component", op.node.component_ref?.value);
       for (const tokenId of tokenIdsFromBindings(op.node.token_bindings)) addRef("token", tokenId);
       break;
+    case "FormatText":
+    case "SetTextRuns":
+      targetId = op.id.value;
+      addTarget("node", op.id.value);
+      label = `${op.kind} ${op.id.value}`;
+      break;
     case "UpdateNode":
       targetId = op.id.value;
       addTarget("node", op.id.value);

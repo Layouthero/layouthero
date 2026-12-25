@@ -1,0 +1,18 @@
+{
+  "files": [
+    {
+      "name": "text-runs",
+      "file": "packages/core/src/__fixtures__/v41-text-runs/text-runs.lhproj",
+      "origin": "scripts/v5-f02/make-text-runs-set.ts",
+      "stored": "text-runs.json",
+      "pictures": [
+        "text-runs.png"
+      ],
+      "features": [
+        "document.format.1",
+        "text.body",
+        "text.runs.1"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,894 @@
+{
+ "format": [
+  {
+   "characters": "one two three",
+   "runs": [],
+   "start": 4,
+   "end": 7,
+   "format": {
+    "font_weight": 700
+   },
+   "expected": [
+    {
+     "start": 4,
+     "end": 7,
+     "font_weight": 700
+    }
+   ]
+  },
+  {
+   "characters": "one two three",
+   "runs": [
+    {
+     "start": 4,
+     "end": 7,
+     "font_weight": 700
+    }
+   ],
+   "start": 0,
+   "end": 13,
+   "format": {
+    "color": {
+     "r": 200,
+     "g": 0,
+     "b": 0,
+     "a": 255
+    }
+   },
+   "expected": [
+    {
+     "start": 0,
+     "end": 4,
+     "color": {
+      "r": 200,
+      "g": 0,
+      "b": 0,
+      "a": 255
+     }
+    },
+    {
+     "start": 4,
+     "end": 7,
+     "font_weight": 700,
+     "color": {
+      "r": 200,
+      "g": 0,
+      "b": 0,
+      "a": 255
+     }
+    },
+    {
+     "start": 7,
+     "end": 13,
+     "color": {
+      "r": 200,
+      "g": 0,
+      "b": 0,
+      "a": 255
+     }
+    }
+   ]
+  },
+  {
+   "characters": "one two three",
+   "runs": [
+    {
+     "start": 4,
+     "end": 7,
+     "font_weight": 700
+    }
+   ],
+   "start": 5,
+   "end": 6,
+   "format": {
+    "font_weight": null
+   },
+   "expected": [
+    {
+     "start": 4,
+     "end": 5,
+     "font_weight": 700
+    },
+    {
+     "start": 6,
+     "end": 7,
+     "font_weight": 700
+    }
+   ]
+  },
+  {
+   "characters": "one two three",
+   "runs": [
+    {
+     "start": 4,
+     "end": 7,
+     "font_weight": 700
+    }
+   ],
+   "start": 7,
+   "end": 13,
+   "format": {
+    "font_weight": 700
+   },
+   "expected": [
+    {
+     "start": 4,
+     "end": 13,
+     "font_weight": 700
+    }
+   ]
+  },
+  {
+   "characters": "one two three",
+   "runs": [
+    {
+     "start": 0,
+     "end": 13,
+     "underline": true
+    }
+   ],
+   "start": 4,
+   "end": 7,
+   "format": {
+    "underline": false,
+    "link": "https://example.com/"
+   },
+   "expected": [
+    {
+     "start": 0,
+     "end": 4,
+     "underline": true
+    },
+    {
+     "start": 4,
+     "end": 7,
+     "link": "https://example.com/"
+    },
+    {
+     "start": 7,
+     "end": 13,
+     "underline": true
+    }
+   ]
+  },
+  {
+   "characters": "za\u017co\u0301\u0142\u0107 g\u0119",
+   "runs": [],
+   "start": 3,
+   "end": 4,
+   "format": {
+    "italic": true,
+    "font_size": 24.5,
+    "strikethrough": true
+   },
+   "expected": [
+    {
+     "start": 3,
+     "end": 5,
+     "italic": true,
+     "font_size": 24.5,
+     "strikethrough": true
+    }
+   ]
+  },
+  {
+   "characters": "a\ud83d\udc69\u200d\ud83d\udcbbb \ud83c\uddf5\ud83c\uddf1\ud83c\udde8\ud83c\uddff",
+   "runs": [],
+   "start": 2,
+   "end": 7,
+   "format": {
+    "font_family": "Amiri"
+   },
+   "expected": [
+    {
+     "start": 1,
+     "end": 8,
+     "font_family": "Amiri"
+    }
+   ]
+  },
+  {
+   "characters": "\u0628\u064e\u0628 line\r\nend",
+   "runs": [],
+   "start": 1,
+   "end": 9,
+   "format": {
+    "underline": true
+   },
+   "expected": [
+    {
+     "start": 0,
+     "end": 10,
+     "underline": true
+    }
+   ]
+  },
+  {
+   "characters": "one two",
+   "runs": [],
+   "start": 0,
+   "end": 3,
+   "format": {
+    "case": "upper",
+    "position": "super"
+   },
+   "expected": [
+    {
+     "start": 0,
+     "end": 3,
+     "case": "upper",
+     "position": "super"
+    }
+   ]
+  },
+  {
+   "characters": "one two",
+   "runs": [
+    {
+     "start": 0,
+     "end": 3,
+     "case": "title",
+     "position": "sub"
+    }
+   ],
+   "start": 0,
+   "end": 7,
+   "format": {
+    "case": null,
+    "position": null
+   },
+   "expected": []
+  },
+  {
+   "characters": "one two",
+   "runs": [],
+   "start": 4,
+   "end": 7,
+   "format": {
+    "underline_color": {
+     "r": 190,
+     "g": 30,
+     "b": 45,
+     "a": 255
+    }
+   },
+   "expected": [
+    {
+     "start": 4,
+     "end": 7,
+     "underline": true,
+     "underline_color": {
+      "r": 190,
+      "g": 30,
+      "b": 45,
+      "a": 255
+     }
+    }
+   ]
+  },
+  {
+   "characters": "one two",
+   "runs": [
+    {
+     "start": 0,
+     "end": 3,
+     "underline": true,
+     "underline_thickness": 3,
+     "underline_offset": -2,
+     "underline_color": {
+      "r": 190,
+      "g": 30,
+      "b": 45,
+      "a": 255
+     }
+    }
+   ],
+   "start": 0,
+   "end": 3,
+   "format": {
+    "underline": false
+   },
+   "expected": []
+  },
+  {
+   "characters": "one two",
+   "runs": [
+    {
+     "start": 0,
+     "end": 3,
+     "underline": true,
+     "underline_thickness": 3
+    }
+   ],
+   "start": 0,
+   "end": 3,
+   "format": {
+    "underline_thickness": null
+   },
+   "expected": [
+    {
+     "start": 0,
+     "end": 3,
+     "underline": true
+    }
+   ]
+  }
+ ],
+ "reconcile": [
+  {
+   "before": "one two three",
+   "after": "one three",
+   "runs": [
+    {
+     "start": 0,
+     "end": 4,
+     "underline": true
+    },
+    {
+     "start": 8,
+     "end": 13,
+     "font_weight": 700
+    }
+   ],
+   "expected": [
+    {
+     "start": 0,
+     "end": 4,
+     "underline": true
+    },
+    {
+     "start": 4,
+     "end": 9,
+     "font_weight": 700
+    }
+   ]
+  },
+  {
+   "before": "one two three",
+   "after": "one twoo three",
+   "runs": [
+    {
+     "start": 4,
+     "end": 7,
+     "font_weight": 700
+    }
+   ],
+   "expected": [
+    {
+     "start": 4,
+     "end": 8,
+     "font_weight": 700
+    }
+   ]
+  },
+  {
+   "before": "one two three",
+   "after": "one 2 three",
+   "runs": [
+    {
+     "start": 4,
+     "end": 7,
+     "font_weight": 700
+    }
+   ],
+   "expected": [
+    {
+     "start": 4,
+     "end": 5,
+     "font_weight": 700
+    }
+   ]
+  },
+  {
+   "before": "one two three",
+   "after": "Xone two three",
+   "runs": [
+    {
+     "start": 4,
+     "end": 7,
+     "font_weight": 700
+    }
+   ],
+   "expected": [
+    {
+     "start": 5,
+     "end": 8,
+     "font_weight": 700
+    }
+   ]
+  },
+  {
+   "before": "see docs now",
+   "after": "see the docs now",
+   "runs": [
+    {
+     "start": 4,
+     "end": 8,
+     "link": "https://example.com/"
+    }
+   ],
+   "expected": [
+    {
+     "start": 8,
+     "end": 12,
+     "link": "https://example.com/"
+    }
+   ]
+  },
+  {
+   "before": "see docs now",
+   "after": "see doXcs now",
+   "runs": [
+    {
+     "start": 4,
+     "end": 8,
+     "link": "https://example.com/"
+    }
+   ],
+   "expected": [
+    {
+     "start": 4,
+     "end": 9,
+     "link": "https://example.com/"
+    }
+   ]
+  },
+  {
+   "before": "aaaaaa",
+   "after": "aaaa",
+   "runs": [
+    {
+     "start": 2,
+     "end": 4,
+     "font_size": 30
+    }
+   ],
+   "expected": [
+    {
+     "start": 0,
+     "end": 2,
+     "font_size": 30
+    }
+   ]
+  },
+  {
+   "before": "abc",
+   "after": "",
+   "runs": [
+    {
+     "start": 0,
+     "end": 3,
+     "color": {
+      "r": 200,
+      "g": 0,
+      "b": 0,
+      "a": 255
+     }
+    }
+   ],
+   "expected": []
+  },
+  {
+   "before": "ab ab ab",
+   "after": "ab ab",
+   "runs": [
+    {
+     "start": 3,
+     "end": 5,
+     "underline": true
+    }
+   ],
+   "expected": [
+    {
+     "start": 0,
+     "end": 2,
+     "underline": true
+    }
+   ]
+  },
+  {
+   "before": "\ud83d\ude00x\ud83d\ude00",
+   "after": "\ud83d\ude00\ud83d\ude00",
+   "runs": [
+    {
+     "start": 2,
+     "end": 3,
+     "strikethrough": true
+    }
+   ],
+   "expected": [
+    {
+     "start": 1,
+     "end": 2,
+     "strikethrough": true
+    }
+   ]
+  }
+ ],
+ "tidy": [
+  {
+   "characters": "hello",
+   "runs": [
+    {
+     "start": 3,
+     "end": 99,
+     "underline": true
+    },
+    {
+     "start": 0,
+     "end": 4,
+     "underline": true
+    }
+   ],
+   "expected": [
+    {
+     "start": 0,
+     "end": 5,
+     "underline": true
+    }
+   ]
+  },
+  {
+   "characters": "e\u0301a",
+   "runs": [
+    {
+     "start": 1,
+     "end": 2,
+     "font_weight": 600
+    }
+   ],
+   "expected": [
+    {
+     "start": 0,
+     "end": 2,
+     "font_weight": 600
+    }
+   ]
+  }
+ ],
+ "links": [
+  {
+   "link": "https://example.com/a?b=1#c",
+   "ok": true
+  },
+  {
+   "link": "HTTP://EXAMPLE.COM",
+   "ok": true
+  },
+  {
+   "link": "mailto:a@example.com",
+   "ok": true
+  },
+  {
+   "link": "tel:+48123456789",
+   "ok": true
+  },
+  {
+   "link": "https://za\u017c\u00f3\u0142\u0107.example/",
+   "ok": true
+  },
+  {
+   "link": "",
+   "ok": false
+  },
+  {
+   "link": "javascript:alert(1)",
+   "ok": false
+  },
+  {
+   "link": "data:text/html,x",
+   "ok": false
+  },
+  {
+   "link": "file:///etc/passwd",
+   "ok": false
+  },
+  {
+   "link": "//example.com",
+   "ok": false
+  },
+  {
+   "link": "https:///x",
+   "ok": false
+  },
+  {
+   "link": "https://?q",
+   "ok": false
+  },
+  {
+   "link": "http:example.com",
+   "ok": false
+  },
+  {
+   "link": "https://exa mple.com",
+   "ok": false
+  },
+  {
+   "link": "https://example.com/\n",
+   "ok": false
+  },
+  {
+   "link": "https://example.com/\"x",
+   "ok": false
+  },
+  {
+   "link": "https://example.com/<",
+   "ok": false
+  },
+  {
+   "link": "https://example.com\\a",
+   "ok": false
+  },
+  {
+   "link": "https://example.com/\u202ex",
+   "ok": false
+  },
+  {
+   "link": "https://example.com/\u200b",
+   "ok": false
+  },
+  {
+   "link": "https://example.com/`",
+   "ok": false
+  },
+  {
+   "link": "https://example.com/'",
+   "ok": true
+  },
+  {
+   "link": "mailto:",
+   "ok": false
+  },
+  {
+   "link": "tel:",
+   "ok": false
+  },
+  {
+   "link": " https://example.com",
+   "ok": false
+  },
+  {
+   "link": "ftp://example.com",
+   "ok": false
+  },
+  {
+   "link": "https://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "ok": true
+  },
+  {
+   "link": "https://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "ok": false
+  }
+ ],
+ "invalid": [
+  {
+   "characters": "abc",
+   "runs": [
+    {
+     "start": 0,
+     "end": 4,
+     "underline": true
+    }
+   ],
+   "error": "text.runs[0] must be a range inside the text"
+  },
+  {
+   "characters": "abc",
+   "runs": [
+    {
+     "start": 2,
+     "end": 2,
+     "underline": true
+    }
+   ],
+   "error": "text.runs[0] must be a range inside the text"
+  },
+  {
+   "characters": "abc",
+   "runs": [
+    {
+     "start": 0.5,
+     "end": 2,
+     "underline": true
+    }
+   ],
+   "error": "text.runs[0] must be a range inside the text"
+  },
+  {
+   "characters": "abc",
+   "runs": [
+    {
+     "start": 0,
+     "end": 1
+    }
+   ],
+   "error": "text.runs[0] says nothing"
+  },
+  {
+   "characters": "abc",
+   "runs": [
+    {
+     "start": 0,
+     "end": 2,
+     "underline": true
+    },
+    {
+     "start": 1,
+     "end": 3,
+     "font_weight": 700
+    }
+   ],
+   "error": "text.runs[1] overlaps the range before it"
+  },
+  {
+   "characters": "abc",
+   "runs": [
+    {
+     "start": 0,
+     "end": 1,
+     "underline": true
+    },
+    {
+     "start": 1,
+     "end": 3,
+     "underline": true
+    }
+   ],
+   "error": "text.runs[1] repeats the style of the range before it"
+  },
+  {
+   "characters": "abc",
+   "runs": [
+    {
+     "start": 0,
+     "end": 1,
+     "shadow": true
+    }
+   ],
+   "error": "text.runs[0].shadow is not a text style this version knows"
+  },
+  {
+   "characters": "abc",
+   "runs": [
+    {
+     "start": 0,
+     "end": 1,
+     "underline": false
+    }
+   ],
+   "error": "text.runs[0].underline is not valid"
+  },
+  {
+   "characters": "abc",
+   "runs": [
+    {
+     "start": 0,
+     "end": 1,
+     "font_size": 0
+    }
+   ],
+   "error": "text.runs[0].font_size is not valid"
+  },
+  {
+   "characters": "abc",
+   "runs": [
+    {
+     "start": 0,
+     "end": 1,
+     "font_weight": 1001
+    }
+   ],
+   "error": "text.runs[0].font_weight is not valid"
+  },
+  {
+   "characters": "abc",
+   "runs": [
+    {
+     "start": 0,
+     "end": 1,
+     "color": {
+      "r": 1,
+      "g": 2,
+      "b": 3
+     }
+    }
+   ],
+   "error": "text.runs[0].color is not valid"
+  },
+  {
+   "characters": "abc",
+   "runs": [
+    {
+     "start": 0,
+     "end": 1,
+     "color": {
+      "r": 1,
+      "g": 2,
+      "b": 256,
+      "a": 1
+     }
+    }
+   ],
+   "error": "text.runs[0].color is not valid"
+  },
+  {
+   "characters": "abc",
+   "runs": [
+    {
+     "start": 0,
+     "end": 1,
+     "link": "javascript:alert(1)"
+    }
+   ],
+   "error": "text.runs[0].link is not valid"
+  },
+  {
+   "characters": "abc",
+   "runs": [
+    {
+     "start": 0,
+     "end": 1,
+     "font_family": " Inter"
+    }
+   ],
+   "error": "text.runs[0].font_family is not valid"
+  },
+  {
+   "characters": "abc",
+   "runs": [
+    {
+     "start": 0,
+     "end": 2,
+     "case": "caps"
+    }
+   ],
+   "error": "text.runs[0].case is not valid"
+  },
+  {
+   "characters": "abc",
+   "runs": [
+    {
+     "start": 0,
+     "end": 2,
+     "position": "top"
+    }
+   ],
+   "error": "text.runs[0].position is not valid"
+  },
+  {
+   "characters": "abc",
+   "runs": [
+    {
+     "start": 0,
+     "end": 2,
+     "underline": true,
+     "underline_thickness": 0
+    }
+   ],
+   "error": "text.runs[0].underline_thickness is not valid"
+  },
+  {
+   "characters": "abc",
+   "runs": [
+    {
+     "start": 0,
+     "end": 2,
+     "underline": true,
+     "underline_offset": 1001
+    }
+   ],
+   "error": "text.runs[0].underline_offset is not valid"
+  },
+  {
+   "characters": "abc",
+   "runs": [
+    {
+     "start": 0,
+     "end": 2,
+     "underline_thickness": 2
+    }
+   ],
+   "error": "text.runs[0] styles an underline it does not have"
+  }
+ ]
+}

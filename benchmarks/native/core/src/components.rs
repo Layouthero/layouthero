@@ -455,6 +455,9 @@ fn parse_text_body_override(value: &Value) -> std::result::Result<TextBody, Stri
     if font_id.trim().is_empty() {
         return Err("text.font_id must be non-empty".to_string());
     }
+    if let Some(error) = crate::text_runs::text_value_runs_error(obj) {
+        return Err(error);
+    }
     Ok(TextBody {
         characters: characters.to_string(),
         font_size: font_size_f32,
@@ -468,6 +471,10 @@ fn parse_text_body_override(value: &Value) -> std::result::Result<TextBody, Stri
         letter_spacing: obj
             .get("letter_spacing")
             .and_then(|spacing| parse_text_letter_spacing(spacing).ok().flatten()),
+        runs: obj
+            .get("runs")
+            .and_then(|runs| crate::parse_runs(runs, characters).ok())
+            .unwrap_or_default(),
         extra: BTreeMap::new(),
     })
 }
@@ -655,6 +662,9 @@ pub fn apply_property_to_node(
                 {
                     body.letter_spacing = inherited.letter_spacing;
                 }
+                if value.get("runs").is_none() && body.characters == inherited.characters {
+                    body.runs.clone_from(&inherited.runs);
+                }
             }
             node.text = Some(body);
             Ok(())
@@ -685,6 +695,11 @@ pub fn apply_property_to_node(
                 return Err("text.characters must be a string".to_string());
             };
             let body = node.text.get_or_insert_default();
+            if body.characters != chars {
+                // The ranges were set on other letters.
+                body.runs.clear();
+                body.extra.remove("runs");
+            }
             body.characters = chars.to_string();
             Ok(())
         }

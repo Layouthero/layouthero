@@ -9,7 +9,7 @@ import { createKeyDispatcher } from "../editor/keyDispatch.ts";
 import { resolveBinding } from "../editor/keymap.ts";
 import { getKeymapSnapshot, useKeymap } from "../preferences.ts";
 import type { ApplyResult, ClipboardPagePlace, CommandResult, CornerRadii, Document, Node, Operation, Page, PreviewResult, TextBody } from "@layouthero/core";
-import { CommandError, PINNED_FONT_ID, effectiveArtworkTheme, resolveNodeCorners, toJson } from "@layouthero/core";
+import { CommandError, PINNED_FONT_ID, effectiveArtworkTheme, resolveNodeCorners, resolveNodeTypography, runsOf, textLineHeightOf, toJson, type StyledRange } from "@layouthero/core";
 import { sceneKeyOf } from "./sceneKey.ts";
 import {
   RenderDevice,
@@ -31,7 +31,7 @@ import { CORNERS, HANDLES, SIDES, handleAt, handlesFor } from "./resizeHandles.t
 import { createInstanceCommand } from "./componentCommand.ts";
 import { draggedComponent, type DraggedComponent } from "./libraryDrag.ts";
 import { colourAt, editorColours, freeSpot, newLayerPaint, placeAt, putInFrame, spotAt, type FreeSpot, type InsertOnCanvas, type NewLayerPlace } from "./newLayer.ts";
-import { engineFontFamily, loadEngineFaces, loadProjectFaces } from "./engineFaces.ts";
+import { engineFontFamily, followProjectFaces, loadEngineFaces } from "./engineFaces.ts";
 import { FONT_LINE_RATIO, drawnText } from "./textParagraphCommand.ts";
 import { newTextOperations, type TextDraft } from "./newText.ts";
 import { InlineTextEditor } from "./InlineTextEditor.tsx";
@@ -482,6 +482,16 @@ export interface CanvasViewportProps {
   /** Forma stage 5: floating chrome over the canvas stage (tool pill, empty-page card). Not part of the pointer surface. */
   overlay?: React.ReactNode;
 }
+
+/** What parts of a text layer can be set in. */
+const textFaces = (document: Document, node: Node) => ({
+  text: node.text ?? {},
+  typography: resolveNodeTypography(document, node, effectiveArtworkTheme(document)),
+  fonts: document.fonts,
+});
+
+/** Both lists are in normal form and written by the same code, so the same ranges read the same. */
+const sameRanges = (a: readonly StyledRange[], b: readonly StyledRange[]): boolean => JSON.stringify(a) === JSON.stringify(b);
 
 /** Registry commands a chrome-less viewport handles itself. */
 const VIEWPORT_COMMAND_IDS: ReadonlySet<string> = new Set([
@@ -948,7 +958,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   }, []);
 
   const openInlineEditor = React.useCallback(
-    (nodeId: string, draftText?: string) => {
+    (nodeId: string, draftText?: string, draftRuns?: StyledRange[]) => {
       if (!page) return;
       const node = page.nodes.find((item) => item.id.value === nodeId);
       if (!node) return;
@@ -968,7 +978,9 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
         pageId,
         name: node.name,
         opened: node.text?.characters ?? "",
+        openedRuns: runsOf(node.text),
         draftText,
+        draftRuns,
       };
       inlineEditRef.current = session;
       setInlineEdit(session);
@@ -987,7 +999,9 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
 
   /** Writes the characters into the layer the edit began on, on the page it began on. */
   const writeInlineText = React.useCallback(
-    (session: InlineEditSession, characters: string): { ok: true; message: string } | { ok: false; gone: boolean; message: string } => {
+    (session: InlineEditSession, characters: string, runs?: StyledRange[]): { ok: true; message: string } | { ok: false; gone: boolean; message: string } => {
+      // The styles of the parts, as their own command: one undo step with the characters.
+      const styled = (nodeId: string): Operation[] => (runs?.length ? [{ kind: "SetTextRuns", id: { value: nodeId }, runs }] : []);
       const latest = latestRef.current;
       const home = latest.document.manifest.pages.find((item) => item.id.value === session.pageId);
       const node = home?.nodes.find((item) => item.id.value === session.nodeId);
@@ -999,20 +1013,20 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
           liveRef.current.shown = true;
           return liveDrawRef.current(shown, true)?.nodes.find((box) => box.id === session.nodeId) ?? null;
         });
-        const made = latest.onCommand({ expected_revision: latest.document.manifest.revision, operations });
+        const made = latest.onCommand({ expected_revision: latest.document.manifest.revision, operations: [...operations, ...styled(session.nodeId)] });
         endLive(!made.ok);
         if (!made.ok) return { ok: false, gone: false, message: made.error.message };
         latest.onSelectionChange([session.nodeId]);
         return { ok: true, message: t("viewport.report.created", { label: t("viewport.kind.text"), revision: made.value.revision }) };
       }
-      const untouched = characters === session.opened;
+      const untouched = characters === session.opened && (runs === undefined || sameRanges(runs, session.openedRuns ?? []));
       if (!home || !node || node.kind !== "text") {
         return untouched
           ? { ok: true, message: t("viewport.report.textGone") }
           : { ok: false, gone: true, message: t("viewport.report.textGone") };
       }
       // An untouched draft is not an edit, even when someone else changed the layer in the meantime.
-      if (untouched || characters === (node.text?.characters ?? "")) {
+      if (untouched || (characters === (node.text?.characters ?? "") && (runs === undefined || sameRanges(runs, runsOf(node.text))))) {
         return { ok: true, message: t("viewport.report.noTextChanges", { name: node.name }) };
       }
       const block = selectionBlock(home, session.nodeId);
@@ -1022,6 +1036,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       const textBody: TextBody = {
         ...(node.text ?? {}),
         characters,
+        ...(runs === undefined ? {} : { runs }),
         font_size: node.text?.font_size ?? DEFAULT_TEXT_FONT_SIZE,
         font_id:
           node.text?.font_id && node.text.font_id.length > 0 ? node.text.font_id : PINNED_FONT_ID,
@@ -1036,9 +1051,10 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       if (built.batch.operations.length === 0) {
         return { ok: true, message: t("viewport.report.noTextChanges", { name: node.name }) };
       }
-      const preview = latest.onPreview?.(built.batch);
+      const batch = { ...built.batch, operations: [...built.batch.operations, ...styled(session.nodeId)] };
+      const preview = latest.onPreview?.(batch);
       if (preview && !preview.ok) return { ok: false, gone: false, message: preview.error.message };
-      const applied = latest.onCommand(built.batch);
+      const applied = latest.onCommand(batch);
       if (!applied.ok) return { ok: false, gone: false, message: applied.error.message };
       return { ok: true, message: t("viewport.report.textUpdated", { name: node.name, revision: applied.value.revision }) };
     },
@@ -1052,17 +1068,17 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
    * lost the focus or is closing; the text is written and the editor stays.
    */
   const endInlineEdit = React.useCallback(
-    (key: number, characters: string, how: "confirm" | "leave" | "pause") => {
+    (key: number, characters: string, how: "confirm" | "leave" | "pause", runs?: StyledRange[]) => {
       const session = inlineEditRef.current;
       if (session?.key !== key) return;
       if (how === "leave") closeInlineEditor(false);
-      const written = writeInlineText(session, characters);
+      const written = writeInlineText(session, characters, runs);
       if (written.ok) {
         if (how === "confirm") closeInlineEditor(true);
-        else if (how === "pause") inlineEditRef.current = { ...session, opened: characters, ...(characters.trim() === "" ? {} : { create: undefined }) };
+        else if (how === "pause") inlineEditRef.current = { ...session, opened: characters, openedRuns: runs ?? session.openedRuns, ...(characters.trim() === "" ? {} : { create: undefined }) };
       } else if (how === "leave" || written.gone) {
         if (how !== "leave") closeInlineEditor(how === "confirm");
-        setRefusedText({ session, characters, message: written.message });
+        setRefusedText({ session, characters, runs, message: written.message });
       }
       if (how !== "pause" || !written.ok) report(written.message);
     },
@@ -1878,7 +1894,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   React.useEffect(() => {
     if (!mayWriteText) return;
     void loadEngineFaces();
-    loadProjectFaces(document.fonts);
+    return followProjectFaces(document.fonts);
   }, [mayWriteText, selection, document.fonts]);
 
   const pointFromEvent = React.useCallback(
@@ -1959,15 +1975,15 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   const writtenText = inlineEdit && inlineEdit.pageId === pageId ? inlineEdit : null;
   const draftTimer = React.useRef<number | null>(null);
   const draftShown = React.useRef(false);
-  const draftNow = React.useRef<{ characters: string; size: { width: number; height: number } } | null>(null);
+  const draftNow = React.useRef<{ characters: string; size: { width: number; height: number }; runs?: StyledRange[] | undefined } | null>(null);
   const showTextDraft = React.useCallback(
-    (session: InlineEditSession, characters: string, size: { width: number; height: number }) => {
+    (session: InlineEditSession, characters: string, size: { width: number; height: number }, runs?: StyledRange[]) => {
       draftTimer.current = null;
       if (!page || !onTextDraft) return;
       if (!session.create) {
         const text = page.nodes.find((node) => node.id.value === session.nodeId)?.text;
         draftShown.current = true;
-        if (text) onTextDraft({ nodeId: session.nodeId, existing: true, operations: [{ kind: "UpdateNode", id: { value: session.nodeId }, patch: { text: { ...text, characters } } }] });
+        if (text) onTextDraft({ nodeId: session.nodeId, existing: true, operations: [{ kind: "UpdateNode", id: { value: session.nodeId }, patch: { text: { ...text, characters, ...(runs === undefined ? {} : { runs }) } } }] });
         return;
       }
       draftShown.current = characters.trim() !== "";
@@ -4303,15 +4319,20 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
               draftText={inlineEdit.draftText}
               onType={
                 writtenText && onTextDraft
-                  ? (characters, size) => {
-                      draftNow.current = { characters, size };
-                      draftTimer.current ??= window.setTimeout(() => showTextDraft(writtenText, draftNow.current!.characters, draftNow.current!.size), draftShown.current ? 200 : 0);
+                  ? (characters, size, runs) => {
+                      draftNow.current = { characters, size, runs };
+                      draftTimer.current ??= window.setTimeout(() => showTextDraft(writtenText, draftNow.current!.characters, draftNow.current!.size, draftNow.current!.runs), draftShown.current ? 200 : 0);
                     }
                   : undefined
               }
-              onCommit={(characters) => endInlineEdit(inlineEdit.key, characters, "confirm")}
-              onLeave={(characters) => endInlineEdit(inlineEdit.key, characters, "leave")}
-              onPause={(characters) => endInlineEdit(inlineEdit.key, characters, "pause")}
+              runs={runsOf(inlineNode.text)}
+              faces={textFaces(document, inlineNode)}
+              fallbackFontId={inlineNode.surface?.text_composition?.fallback_font_id}
+              lineChosen={textFaces(document, inlineNode).typography?.line_height !== undefined || textLineHeightOf(inlineNode.text) !== undefined}
+              draftRuns={inlineEdit.draftRuns}
+              onCommit={(characters, runs) => endInlineEdit(inlineEdit.key, characters, "confirm", runs)}
+              onLeave={(characters, runs) => endInlineEdit(inlineEdit.key, characters, "leave", runs)}
+              onPause={(characters, runs) => endInlineEdit(inlineEdit.key, characters, "pause", runs)}
               onCancel={cancelInlineEdit}
             />
           ) : null}
@@ -4322,10 +4343,10 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
               onReopen={() => {
                 setRefusedText(null);
                 if (!refusedText.session.create) {
-                  openInlineEditor(refusedText.session.nodeId, refusedText.characters);
+                  openInlineEditor(refusedText.session.nodeId, refusedText.characters, refusedText.runs);
                   return;
                 }
-                const session = { ...refusedText.session, key: (inlineEditCount.current += 1), draftText: refusedText.characters };
+                const session = { ...refusedText.session, key: (inlineEditCount.current += 1), draftText: refusedText.characters, draftRuns: refusedText.runs };
                 inlineEditRef.current = session;
                 setInlineEdit(session);
               }}

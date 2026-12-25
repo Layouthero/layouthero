@@ -38,6 +38,7 @@ import {
 import { editorDifferences } from "./editorDifferences";
 import { fontFaceCss } from "./fontFaces";
 import { textCharacters, textCss } from "./textCss";
+import { linkGroups, textParts, type TextPart } from "./runCss";
 import { responsiveCss, type ResponsiveCss } from "./responsive";
 import { exportPages, pageClass, uniqueDiagnostics } from "./pages";
 
@@ -226,6 +227,82 @@ function semanticTag(node: Node): string {
       if (node.kind === "text") return "p";
       return "div";
   }
+}
+
+/** Whether a link inside this layer would sit inside another link or a button, which HTML does not allow. */
+const isInteractive = (node: Node): boolean => ["a", "button"].includes(semanticTag(node));
+
+/** The layers that lie inside a link or a button, themselves included. */
+function insideInteractive(document: Document, node: Node): boolean {
+  const nodes = document.manifest.pages.flatMap((page) => page.nodes);
+  let at: Node | undefined = node;
+  for (let left = nodes.length; at && left > 0; left -= 1) {
+    if (isInteractive(at)) return true;
+    const parent: string | undefined = at.parent_id?.value;
+    at = parent === undefined ? undefined : nodes.find((item) => item.id.value === parent);
+  }
+  return false;
+}
+
+/** The parts of a text layer with ranges; a link that has no place in HTML is left out and reported. */
+function layerParts(node: Node, document: Document, diags: ExportDiagnostic[]): TextPart[] | undefined {
+  const theme = effectiveArtworkTheme(document);
+  const parts = textParts(node, resolveNodeTypography(document, node, theme), document.fonts, diags);
+  if (!parts?.some((part) => part.link) || !insideInteractive(document, node)) return parts;
+  diags.push({
+    ruleId: "TEXT_LINK_NESTED",
+    severity: "warning",
+    nodeId: node.id,
+    message: `A link in the text of layer ${node.id.value} lies inside a link or a button, so it is written without its address.`,
+  });
+  return parts.map(({ link: _, ...part }) => part);
+}
+
+/** The text of a layer with ranges as HTML, and the rules of its parts. */
+function partsHtml(node: Node, parts: readonly TextPart[]): { html: string; rules: string[] } {
+  const rules: string[] = [];
+  const html = linkGroups(parts)
+    .map((group) => {
+      const inner = group.parts
+        .map(({ part, index }) => {
+          if (!part.style) return escapeHtml(part.text);
+          const span = (className: string, style: Record<string, string>, content: string): string => {
+            const declarations = Object.entries(style).map(([key, value]) => `  ${toCssProperty(key)}: ${value};`);
+            rules.push([`.${className} {`, ...declarations, "}"].join("\n"));
+            return `<span class="${className}">${content}</span>`;
+          };
+          const name = `${cssClassName(node)}__r${index}`;
+          return span(name, part.style, part.under ? span(`${name}u`, part.under, escapeHtml(part.text)) : escapeHtml(part.text));
+        })
+        .join("");
+      if (!group.link) return inner;
+      return `<a href="${escapeHtml(group.link)}" rel="noopener noreferrer">${inner}</a>`;
+    })
+    .join("");
+  // A link keeps the colour and the lines of its text; the browser would draw it blue and underlined.
+  if (parts.some((part) => part.link)) rules.push(`.${cssClassName(node)} a {\n  color: inherit;\n  text-decoration: none;\n}`);
+  // A button lays its content out as a column: the parts stay one line of text inside one element.
+  return { html: node.semantic_role === "button" ? `<span>${html}</span>` : html, rules };
+}
+
+/** The same as arguments of `React.createElement`. */
+function partsJsx(node: Node, parts: readonly TextPart[]): string {
+  const children = linkGroups(parts).map((group) => {
+    const inner = group.parts
+      .map(({ part }) => {
+        if (!part.style) return JSON.stringify(part.text);
+        const span = (declared: Record<string, string>, content: string): string => {
+          const style = Object.entries(declared).map(([key, value]) => `${key}: ${JSON.stringify(value)}`);
+          return `React.createElement("span", {style: {${style.join(",")}}}, ${content})`;
+        };
+        return span(part.style, part.under ? span(part.under, JSON.stringify(part.text)) : JSON.stringify(part.text));
+      })
+      .join(", ");
+    if (!group.link) return inner;
+    return `React.createElement("a", {href: ${JSON.stringify(group.link)}, rel: "noopener noreferrer", style: {color: "inherit", textDecoration: "none"}}, ${inner})`;
+  });
+  const content = children.join(", ");
+  return node.semantic_role === "button" ? `React.createElement("span", null, ${content})` : content;
 }
 
 function collectProvenance(document: Document): ExportProvenance[] {
@@ -426,7 +503,14 @@ function exportNode(
 
   let innerHtml = childrenHtml;
   if (node.text && "characters" in node.text) {
-    innerHtml = `${escapeHtml(textCharacters(node.text))}${childrenHtml}`;
+    const parts = layerParts(node, document, diags);
+    if (parts) {
+      const written = partsHtml(node, parts);
+      cssRules.push(...written.rules.flatMap((item) => item.split("\n")));
+      innerHtml = `${written.html}${childrenHtml}`;
+    } else {
+      innerHtml = `${escapeHtml(textCharacters(node.text))}${childrenHtml}`;
+    }
   }
 
   const drawing = networkDrawing(node, context, diags);
@@ -685,7 +769,10 @@ function exportReactNode(
       ? [`"aria-label": ${JSON.stringify(node.name)}`]
       : []),
   ].join(", ");
-  if (node.text && "characters" in node.text) childrenJsx = `${JSON.stringify(textCharacters(node.text))}, ${childrenJsx}`;
+  if (node.text && "characters" in node.text) {
+    const parts = layerParts(node, document, diags);
+    childrenJsx = `${parts ? partsJsx(node, parts) : JSON.stringify(textCharacters(node.text))}, ${childrenJsx}`;
+  }
   const content = childrenJsx ? `React.createElement(React.Fragment, null, ${childrenJsx.replace(/,\s*$/, "")})` : "null";
   const component = `${childComponents}export const ${className} = () => React.createElement("${tag}", { ${attrs} }, ${content});`;
 

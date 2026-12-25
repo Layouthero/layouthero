@@ -9,7 +9,7 @@ A design can look like the brand it is for. One small version after another, in 
 - [x] Layer opacity and letter spacing (0.2.0)
 - [x] Your own font file (0.2.1)
 - [x] Google Fonts (0.2.2)
-- [ ] **Styles inside a sentence.** Bold, italic, underline and links on a part of a text.
+- [x] Styles inside a sentence (0.2.3)
 - [ ] **Lists and paragraphs.** Bulleted and numbered lists, space between paragraphs, and long text cut off with an ellipsis.
 - [ ] **Colors, gradients and strokes.** Gradient handles on the canvas, strokes on chosen sides, and OKLCH colors.
 - [ ] **Shadows, blur and blend modes.** Set them on a layer and keep them in the export.

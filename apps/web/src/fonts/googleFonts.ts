@@ -108,7 +108,7 @@ export function setGoogleFontsAgreed(agreed: boolean): void {
 
 export type FontDownload =
   | { ok: true; bytes: Uint8Array }
-  | { ok: false; reason: "not_agreed" | "offline" | "too_large" | "failed" };
+  | { ok: false; reason: "not_agreed" | "offline" | "too_large" | "busy" | "failed" };
 
 /** The body, or null as soon as it is longer than a font file may be. */
 async function readUpTo(response: Response, max: number): Promise<Uint8Array | null> {
@@ -153,6 +153,8 @@ export async function downloadGoogleFont(commit: string, path: string): Promise<
       redirect: "error",
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
+    // The host limits how much one address may ask for in a while.
+    if (response.status === 429) return { ok: false, reason: "busy" };
     if (!response.ok) return { ok: false, reason: "failed" };
     const bytes = await readUpTo(response, FONT_LIMITS.maxFileBytes);
     return bytes ? { ok: true, bytes } : { ok: false, reason: "too_large" };

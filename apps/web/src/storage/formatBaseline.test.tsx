@@ -16,7 +16,7 @@ import { deserializeAndValidateDocument, validateAndSerializeDocument } from "./
 import { MockIndexedDbEnvironment, createMockBroadcastChannelBus } from "./__tests__/mockIndexedDb.ts";
 
 const SET = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../../packages/core/src/__fixtures__/v4-baseline");
-const FUTURE = "text.runs.1";
+const FUTURE = "text.lists.1";
 
 const setFile = (name: string): Buffer => fs.readFileSync(path.join(SET, name));
 

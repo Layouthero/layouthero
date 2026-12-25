@@ -25,6 +25,9 @@ mod cache;
 pub use cache::*;
 mod font_file;
 pub use font_file::*;
+mod spans;
+pub use spans::*;
+use spans::{InkCollector, LineMarks};
 mod project;
 pub use project::{has_project_font, letters_not_in_project_face, register_project_font};
 
@@ -176,11 +179,11 @@ pub fn measure_text(
             "font size or units per em is not usable".to_string(),
         ));
     }
-    let fonts = [FontEntry::from_parsed(face.clone(), &font, font_size)?];
+    let shaper = Shaper::single(FontEntry::from_parsed(face.clone(), &font, font_size)?);
     let bidi = BidiParagraph::new(text, None);
     let line_plans = plan_paragraph_lines(
         &bidi,
-        &fonts,
+        &shaper,
         max_width,
         ShapeOpts::from_style(&TextStyleOptions::default()),
     )?;
@@ -213,20 +216,20 @@ pub fn measure_text(
         let mut buf = default_buffer();
         for run in visual {
             let shaped = bidi
-                .shape_run(&fonts[0].font, &buf, &[], &run)
+                .shape_run(&shaper.fonts[0].font, &buf, &[], &run)
                 .map_err(|e| TextError::Shape(face.id.clone(), e.to_string()))?;
             buf = default_buffer();
             let mut glyphs = Vec::with_capacity(shaped.glyphs.len());
             let mut run_x_advance = 0.0;
             for g in &shaped.glyphs {
-                let advance = g.x_advance as f32 * fonts[0].scale;
+                let advance = g.x_advance as f32 * shaper.fonts[0].scale;
                 glyphs.push(GlyphInfo {
                     glyph_id: g.glyph_id,
                     cluster: g.cluster,
                     x_advance: advance,
-                    y_advance: g.y_advance as f32 * fonts[0].scale,
-                    x_offset: g.x_offset as f32 * fonts[0].scale,
-                    y_offset: g.y_offset as f32 * fonts[0].scale,
+                    y_advance: g.y_advance as f32 * shaper.fonts[0].scale,
+                    x_offset: g.x_offset as f32 * shaper.fonts[0].scale,
+                    y_offset: g.y_offset as f32 * shaper.fonts[0].scale,
                 });
                 run_x_advance += advance;
             }
@@ -464,6 +467,12 @@ pub struct MissingGlyphReport {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ShapedInkReport {
     pub contours: Vec<Vec<(f32, f32)>>,
+    /// The paint of each contour, by the number its span gave. Empty for a text without spans.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub paints: Vec<u16>,
+    /// Where the links of the spans stand.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub links: Vec<LinkBox>,
     pub fallbacks: Vec<FallbackUsage>,
     pub missing_glyphs: Option<MissingGlyphReport>,
 }
@@ -858,12 +867,10 @@ impl DiagnosticTracker {
     }
 
     fn record_fallback(&mut self, font_idx: usize, ch: char) {
-        if font_idx > 0 {
-            self.fallback_scripts
-                .entry(font_idx)
-                .or_default()
-                .insert(format!("{:?}", script_of(ch)));
-        }
+        self.fallback_scripts
+            .entry(font_idx)
+            .or_default()
+            .insert(format!("{:?}", script_of(ch)));
     }
 
     fn record_missing(&mut self, byte_offset: usize, ch: char) {
@@ -871,19 +878,26 @@ impl DiagnosticTracker {
     }
 
     fn finish(self, fonts: &[FontEntry<'_>]) -> (Vec<FallbackUsage>, Option<MissingGlyphReport>) {
-        let fallbacks = self
-            .fallback_scripts
-            .into_iter()
-            .filter_map(|(idx, scripts)| {
-                let entry = fonts.get(idx)?;
-                Some(FallbackUsage {
-                    font_id: entry.face.id.as_str().to_string(),
+        // Chains of two sizes can fall back to the same face; it is named once.
+        let mut fallbacks: Vec<FallbackUsage> = Vec::new();
+        for (idx, scripts) in self.fallback_scripts {
+            let Some(entry) = fonts.get(idx) else {
+                continue;
+            };
+            let font_id = entry.face.id.as_str();
+            match fallbacks.iter_mut().find(|used| used.font_id == font_id) {
+                Some(used) => {
+                    let all: BTreeSet<String> = used.scripts.drain(..).chain(scripts).collect();
+                    used.scripts = all.into_iter().collect();
+                }
+                None => fallbacks.push(FallbackUsage {
+                    font_id: font_id.to_string(),
                     font_name: entry.face.name.clone(),
                     license: entry.face.license.clone(),
                     scripts: scripts.into_iter().collect(),
-                })
-            })
-            .collect();
+                }),
+            }
+        }
 
         let missing_glyphs = if self.missing_offsets.is_empty() {
             None
@@ -935,6 +949,7 @@ fn segment_run_by_font(
     text: &str,
     run: &BidiRun,
     fonts: &[FontEntry<'_>],
+    first: usize,
     mut tracker: Option<&mut DiagnosticTracker>,
 ) -> Vec<(Range<usize>, usize)> {
     let slice = &text[run.range.clone()];
@@ -962,7 +977,7 @@ fn segment_run_by_font(
                 if idx > 0
                     && let Some(t) = tracker.as_deref_mut()
                 {
-                    t.record_fallback(idx, ch);
+                    t.record_fallback(first + idx, ch);
                 }
                 idx
             }
@@ -1011,7 +1026,191 @@ fn segment_run_by_font(
     sub_runs
 }
 
+/// The fonts a text is shaped with. The first chain is the text's own. A span with another face
+/// or size adds a chain of its own, used for its bytes.
+struct Shaper<'a> {
+    fonts: Vec<FontEntry<'a>>,
+    /// Where each chain stands in `fonts`.
+    chains: Vec<Range<usize>>,
+    /// Bytes shaped with another chain than the first, sorted.
+    pieces: Vec<(Range<usize>, usize)>,
+    spans: &'a [TextSpan],
+}
+
+fn load_chain<'a>(
+    chain: &[(FontFace, &'a [u8])],
+    font_size: f32,
+    style: &TextStyleOptions,
+    fonts: &mut Vec<FontEntry<'a>>,
+) -> Result<Range<usize>, TextError> {
+    let first = fonts.len();
+    for (face, bytes) in order_chain(chain, style.fallback_font_id.as_deref()) {
+        fonts.push(FontEntry::from_bytes_with_axes(
+            face.clone(),
+            bytes,
+            font_size,
+            &style.variation_axes,
+        )?);
+    }
+    // The line box of a chain is that of its primary face.
+    apply_line_height(&mut fonts[first], style.line_height);
+    Ok(first..fonts.len())
+}
+
+impl<'a> Shaper<'a> {
+    fn new<'b: 'a>(
+        chain: &[(FontFace, &'b [u8])],
+        text: &str,
+        font_size: f32,
+        style: &'a TextStyleOptions,
+    ) -> Result<Self, TextError> {
+        let mut fonts = Vec::with_capacity(chain.len());
+        let mut chains = vec![load_chain(chain, font_size, style, &mut fonts)?];
+        let mut made: Vec<(Option<&str>, u32)> = vec![(None, font_size.to_bits())];
+        let mut pieces = Vec::new();
+        for span in &style.spans {
+            let inside = span.start < span.end
+                && span.end <= text.len()
+                && text.is_char_boundary(span.start)
+                && text.is_char_boundary(span.end);
+            if !inside {
+                continue;
+            }
+            let face = span.font_id.as_deref();
+            let size = span.font_size.unwrap_or(font_size);
+            let wanted = (face, size.to_bits());
+            let index = match made.iter().position(|chain| *chain == wanted) {
+                Some(index) => index,
+                None => {
+                    // A face that is not registered leaves the letters in the text's own face.
+                    let loaded = match face.and_then(pinned_font_chain) {
+                        Some(other) => load_chain(&other, size, style, &mut fonts)?,
+                        None => load_chain(chain, size, style, &mut fonts)?,
+                    };
+                    chains.push(loaded);
+                    made.push(wanted);
+                    chains.len() - 1
+                }
+            };
+            if index != 0 {
+                pieces.push((span.start..span.end, index));
+            }
+        }
+        Ok(Self {
+            fonts,
+            chains,
+            pieces,
+            spans: &style.spans,
+        })
+    }
+
+    /// One face and no spans.
+    fn single(entry: FontEntry<'a>) -> Self {
+        let every: Range<usize> = 0..1;
+        Self {
+            fonts: vec![entry],
+            chains: vec![every],
+            pieces: Vec::new(),
+            spans: &[],
+        }
+    }
+
+    fn primary(&self) -> &FontEntry<'a> {
+        &self.fonts[0]
+    }
+
+    /// `range` cut where the chain changes, in the order of the text.
+    fn cut(&self, range: Range<usize>) -> Vec<(Range<usize>, usize)> {
+        let mut parts = Vec::new();
+        let mut at = range.start;
+        let first = self.pieces.partition_point(|piece| piece.0.end <= at);
+        for (piece, chain) in &self.pieces[first..] {
+            if piece.start >= range.end {
+                break;
+            }
+            if piece.start > at {
+                parts.push((at..piece.start, 0));
+                at = piece.start;
+            }
+            let end = piece.end.min(range.end);
+            match parts.last_mut() {
+                Some((last, same)) if *same == *chain && last.end == at => last.end = end,
+                _ => parts.push((at..end, *chain)),
+            }
+            at = end;
+        }
+        if at < range.end {
+            parts.push((at..range.end, 0));
+        }
+        parts
+    }
+
+    /// The parts of a bidi run that are each shaped with one font.
+    fn sub_runs(
+        &self,
+        text: &str,
+        run: &BidiRun,
+        mut tracker: Option<&mut DiagnosticTracker>,
+    ) -> Vec<(Range<usize>, usize)> {
+        let mut out = Vec::new();
+        for (range, chain) in self.cut(run.range.clone()) {
+            let chain = self.chains[chain].clone();
+            let part = BidiRun {
+                range,
+                level: run.level,
+            };
+            let fonts = &self.fonts[chain.clone()];
+            for (sub_range, index) in
+                segment_run_by_font(text, &part, fonts, chain.start, tracker.as_deref_mut())
+            {
+                out.push((sub_range, chain.start + index));
+            }
+        }
+        out
+    }
+
+    fn span_at(&self, byte: usize) -> Option<&'a TextSpan> {
+        let after = self.spans.partition_point(|span| span.start <= byte);
+        let span = self.spans.get(after.checked_sub(1)?)?;
+        (byte < span.end).then_some(span)
+    }
+
+    /// How far a line reaches above and below its baseline: the text's own face, and every face
+    /// and size that stands in the line.
+    fn line_box(&self, line: &Range<usize>) -> (f32, f32) {
+        let reach = |chain: usize| {
+            let entry = &self.fonts[self.chains[chain].start];
+            (entry.ascent, entry.line_height - entry.ascent)
+        };
+        let in_line = |start: usize, end: usize| start < line.end && end > line.start;
+        let raised = |byte: usize| self.span_at(byte).is_some_and(|span| span.rise != 0.0);
+        let (mut above, mut below) = reach(0);
+        for (piece, chain) in &self.pieces {
+            if in_line(piece.start, piece.end) && !raised(piece.start) {
+                let (a, b) = reach(*chain);
+                above = above.max(a);
+                below = below.max(b);
+            }
+        }
+        // Raised and lowered letters reach from their own baseline.
+        for span in self.spans {
+            if span.rise != 0.0 && in_line(span.start, span.end) {
+                let piece = self
+                    .pieces
+                    .iter()
+                    .find(|piece| piece.0.start <= span.start && span.start < piece.0.end);
+                let (a, b) = reach(piece.map_or(0, |piece| piece.1));
+                above = above.max(a + span.rise);
+                below = below.max(b - span.rise);
+            }
+        }
+        (above, below)
+    }
+}
+
 struct PlacedGlyph {
+    /// Byte of the first letter the glyph stands for.
+    cluster: usize,
     font_idx: usize,
     glyph_id: u16,
     x_offset: f32,
@@ -1037,7 +1236,7 @@ fn ends_character(glyphs: &[sigilbuzz::Glyph], index: usize, text: &str, is_rtl:
 
 fn shape_visual_line(
     bidi: &BidiParagraph,
-    fonts: &[FontEntry<'_>],
+    shaper: &Shaper<'_>,
     line_range: Range<usize>,
     opts: ShapeOpts<'_>,
     mut tracker: Option<&mut DiagnosticTracker>,
@@ -1048,12 +1247,12 @@ fn shape_visual_line(
     let mut total_width = 0.0;
 
     for run in visual {
-        let mut sub_runs = segment_run_by_font(text, &run, fonts, tracker.as_deref_mut());
+        let mut sub_runs = shaper.sub_runs(text, &run, tracker.as_deref_mut());
         if run.is_rtl() {
             sub_runs.reverse();
         }
         for (sub_range, font_idx) in sub_runs {
-            let entry = &fonts[font_idx];
+            let entry = &shaper.fonts[font_idx];
             let opts = opts.for_range(text, &sub_range);
             let sub_run = BidiRun {
                 range: sub_range,
@@ -1093,6 +1292,7 @@ fn shape_visual_line(
                     advance += opts.letter_spacing;
                 }
                 out.push(PlacedGlyph {
+                    cluster: glyph.cluster as usize,
                     font_idx,
                     glyph_id,
                     x_offset: glyph.x_offset as f32 * entry.scale,
@@ -1118,7 +1318,7 @@ fn shape_visual_line(
 
 fn measure_logical_slice(
     bidi: &BidiParagraph,
-    fonts: &[FontEntry<'_>],
+    shaper: &Shaper<'_>,
     slice_range: Range<usize>,
     opts: ShapeOpts<'_>,
 ) -> Result<f32, TextError> {
@@ -1140,8 +1340,8 @@ fn measure_logical_slice(
             range: start..end,
             level: run.level,
         };
-        for (sub_range, font_idx) in segment_run_by_font(text, &clipped, fonts, None) {
-            let entry = &fonts[font_idx];
+        for (sub_range, font_idx) in shaper.sub_runs(text, &clipped, None) {
+            let entry = &shaper.fonts[font_idx];
             let opts = opts.for_range(text, &sub_range);
             let shaped = bidi
                 .shape_run(
@@ -1169,7 +1369,7 @@ fn measure_logical_slice(
 
 fn plan_paragraph_lines(
     bidi: &BidiParagraph,
-    fonts: &[FontEntry<'_>],
+    shaper: &Shaper<'_>,
     max_width: f32,
     opts: ShapeOpts<'_>,
 ) -> Result<Vec<LinePlan>, TextError> {
@@ -1202,7 +1402,7 @@ fn plan_paragraph_lines(
                 Some(prev) if prev == is_ws => {}
                 Some(prev) => {
                     let tok_range = cur_start..abs_idx;
-                    let width = measure_logical_slice(bidi, fonts, tok_range.clone(), opts)?;
+                    let width = measure_logical_slice(bidi, shaper, tok_range.clone(), opts)?;
                     tokens.push(WordToken {
                         range: tok_range,
                         is_ws: prev,
@@ -1219,7 +1419,7 @@ fn plan_paragraph_lines(
         }
         if let Some(prev) = cur_is_ws {
             let tok_range = cur_start..content_range.end;
-            let width = measure_logical_slice(bidi, fonts, tok_range.clone(), opts)?;
+            let width = measure_logical_slice(bidi, shaper, tok_range.clone(), opts)?;
             tokens.push(WordToken {
                 range: tok_range,
                 is_ws: prev,
@@ -1242,7 +1442,7 @@ fn plan_paragraph_lines(
             }
 
             if wrap_enabled && tok.width > max_width {
-                let chunks = split_overlong_token(bidi, fonts, &tok, max_width, opts)?;
+                let chunks = split_overlong_token(bidi, shaper, &tok, max_width, opts)?;
                 if has_non_ws {
                     if let Some((ls, le, _)) = cur_line.take() {
                         plans.push(LinePlan {
@@ -1324,7 +1524,7 @@ fn plan_paragraph_lines(
 
 fn split_overlong_token(
     bidi: &BidiParagraph,
-    fonts: &[FontEntry<'_>],
+    shaper: &Shaper<'_>,
     token: &WordToken,
     max_width: f32,
     opts: ShapeOpts<'_>,
@@ -1338,7 +1538,7 @@ fn split_overlong_token(
 
     while scan < token.range.end {
         let next = next_cluster_end(text, scan, token.range.end);
-        let width = measure_logical_slice(bidi, fonts, chunk_start..next, opts)?;
+        let width = measure_logical_slice(bidi, shaper, chunk_start..next, opts)?;
         if width <= max_width {
             fit_end = next;
             fit_width = width;
@@ -1367,7 +1567,7 @@ fn split_overlong_token(
     }
 
     if fit_end > chunk_start {
-        let width = measure_logical_slice(bidi, fonts, chunk_start..fit_end, opts)?;
+        let width = measure_logical_slice(bidi, shaper, chunk_start..fit_end, opts)?;
         chunks.push(WordToken {
             range: chunk_start..fit_end,
             is_ws: false,
@@ -1432,19 +1632,11 @@ pub fn measure_paragraph_with_chain_opts(
     max_width: f32,
     style: &TextStyleOptions,
 ) -> Result<ParagraphMetrics, TextError> {
-    let mut fonts = Vec::with_capacity(chain.len());
-    for (face, bytes) in order_chain(chain, style.fallback_font_id.as_deref()) {
-        fonts.push(FontEntry::from_bytes_with_axes(
-            face.clone(),
-            bytes,
-            font_size,
-            &style.variation_axes,
-        )?);
-    }
-    apply_line_height(&mut fonts[0], style.line_height);
-    let primary = &fonts[0];
+    let text = style.shown.as_deref().unwrap_or(text);
+    let shaper = Shaper::new(chain, text, font_size, style)?;
+    let primary = shaper.primary();
     let bidi = BidiParagraph::new(text, style.direction.as_bidi());
-    let line_plans = plan_paragraph_lines(&bidi, &fonts, max_width, ShapeOpts::from_style(style))?;
+    let line_plans = plan_paragraph_lines(&bidi, &shaper, max_width, ShapeOpts::from_style(style))?;
     let mut lines = Vec::with_capacity(line_plans.len());
     let mut cursor_y = 0.0_f32;
     let mut max_width_used = 0.0_f32;
@@ -1455,7 +1647,7 @@ pub fn measure_paragraph_with_chain_opts(
         } else {
             let (_, width) = shape_visual_line(
                 &bidi,
-                &fonts,
+                &shaper,
                 plan.range.clone(),
                 ShapeOpts::from_style(style),
                 None,
@@ -1463,21 +1655,23 @@ pub fn measure_paragraph_with_chain_opts(
             width
         };
         max_width_used = f32::max(max_width_used, width);
+        let (above, below) = shaper.line_box(&plan.range);
         lines.push(ParagraphLineMetrics {
             start: plan.range.start,
             end: plan.range.end,
             width,
-            height: primary.line_height,
-            baseline_y: cursor_y + primary.ascent,
+            height: above + below,
+            baseline_y: cursor_y + above,
         });
-        cursor_y += primary.line_height;
+        cursor_y += above + below;
     }
 
     Ok(ParagraphMetrics {
-        lines,
         width: max_width_used,
         height: cursor_y,
-        ascender: primary.ascent,
+        // The first baseline, which a larger letter in the first line pushes down.
+        ascender: lines.first().map_or(primary.ascent, |line| line.baseline_y),
+        lines,
         descender: primary.descent,
         line_height: primary.line_height,
         font_size,
@@ -1546,48 +1740,49 @@ pub fn shape_ink_with_chain_opts(
     origin_y: f32,
     style: &TextStyleOptions,
 ) -> Result<ShapedInkReport, TextError> {
+    let text = style.shown.as_deref().unwrap_or(text);
     if text.is_empty() {
         return Ok(ShapedInkReport {
             contours: Vec::new(),
+            paints: Vec::new(),
+            links: Vec::new(),
             fallbacks: Vec::new(),
             missing_glyphs: None,
         });
     }
-    let mut fonts = Vec::with_capacity(chain.len());
-    for (face, bytes) in order_chain(chain, style.fallback_font_id.as_deref()) {
-        fonts.push(FontEntry::from_bytes_with_axes(
-            face.clone(),
-            bytes,
-            font_size,
-            &style.variation_axes,
-        )?);
-    }
-    apply_line_height(&mut fonts[0], style.line_height);
-    let primary = &fonts[0];
+    let shaper = Shaper::new(chain, text, font_size, style)?;
     let bidi = BidiParagraph::new(text, style.direction.as_bidi());
-    let line_plans = plan_paragraph_lines(&bidi, &fonts, max_width, ShapeOpts::from_style(style))?;
+    let line_plans = plan_paragraph_lines(&bidi, &shaper, max_width, ShapeOpts::from_style(style))?;
 
-    let mut contours = Vec::new();
+    let mut out = InkCollector::default();
     let mut project_points = 0;
     let mut tracker = DiagnosticTracker::new();
-    let mut baseline = origin_y + primary.ascent;
+    let mut top = origin_y;
     let box_width = (max_width.is_finite() && max_width > 0.0).then_some(max_width);
 
     for plan in line_plans {
+        let (above, below) = shaper.line_box(&plan.range);
+        let baseline = top + above;
         if !plan.range.is_empty() {
             let (placed, line_width) = shape_visual_line(
                 &bidi,
-                &fonts,
+                &shaper,
                 plan.range,
                 ShapeOpts::from_style(style),
                 Some(&mut tracker),
             )?;
             let start_x = line_start_x(origin_x, box_width, line_width, style.align, plan.is_rtl);
             let mut pen_x = start_x;
+            let mut line = LineMarks::default();
             for pg in placed {
-                let entry = &fonts[pg.font_idx];
+                let entry = &shaper.fonts[pg.font_idx];
                 let origin_gx = pen_x + pg.x_offset;
-                let origin_gy = baseline - pg.y_offset;
+                let span = shaper.span_at(pg.cluster);
+                let origin_gy = baseline - pg.y_offset - span.map_or(0.0, |span| span.rise);
+                if let Some(span) = span {
+                    let size = span.font_size.unwrap_or(font_size);
+                    line.add(span, size, pen_x, pg.x_advance);
+                }
                 // `glyph_outline` is always the default instance of a variable font.
                 let outline = entry
                     .font
@@ -1612,17 +1807,21 @@ pub fn shape_ink_with_chain_opts(
                             ));
                         }
                     }
-                    contours.extend(drawn);
+                    out.glyph(span.map_or(0, |span| span.paint), drawn);
                 }
                 pen_x += pg.x_advance;
             }
+            out.marks(&line, baseline, top, above + below);
         }
-        baseline += primary.line_height;
+        top += above + below;
     }
 
-    let (fallbacks, missing_glyphs) = tracker.finish(&fonts);
+    let (fallbacks, missing_glyphs) = tracker.finish(&shaper.fonts);
+    let (contours, paints) = out.finish(!style.spans.is_empty());
     Ok(ShapedInkReport {
         contours,
+        paints,
+        links: out.links,
         fallbacks,
         missing_glyphs,
     })
@@ -2250,6 +2449,8 @@ mod tests {
             align: None,
             line_height: None,
             letter_spacing: None,
+            spans: Vec::new(),
+            shown: None,
         };
 
         let m_base = cache

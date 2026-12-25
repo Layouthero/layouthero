@@ -35,6 +35,12 @@ pub(crate) const ADDED_FEATURES: &[AddedFeature] = &[
         // Text styles name a family of this list, so they need no look of their own.
         document: project_fonts::document_has_fonts,
     },
+    AddedFeature {
+        name: crate::TEXT_RUNS_FEATURE,
+        node: crate::text_runs::node_uses_text_runs,
+        component: crate::text_runs::component_uses_text_runs,
+        document: |_| false,
+    },
 ];
 
 /// The names of `added` that the content of `document` needs.

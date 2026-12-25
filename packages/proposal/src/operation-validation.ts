@@ -25,6 +25,8 @@ export type OperationKind =
   | "RenamePage"
   | "CreateNode"
   | "UpdateNode"
+  | "FormatText"
+  | "SetTextRuns"
   | "MoveNode"
   | "DeleteNode"
   | "SetLayout"
@@ -57,6 +59,8 @@ export const OPERATION_COMMAND_LIST: Record<SupportedSchemaVersion, readonly Ope
     "RenamePage",
     "CreateNode",
     "UpdateNode",
+    "FormatText",
+    "SetTextRuns",
     "MoveNode",
     "DeleteNode",
     "SetLayout",
@@ -90,6 +94,8 @@ const REQUIRED_FIELDS: Record<OperationKind, readonly string[]> = {
   RenamePage: ["id", "name"],
   CreateNode: ["node"],
   UpdateNode: ["id", "patch"],
+  FormatText: ["id", "start", "end", "format"],
+  SetTextRuns: ["id", "runs"],
   MoveNode: ["id", "parent_id"],
   DeleteNode: ["id"],
   SetLayout: ["id", "layout"],
