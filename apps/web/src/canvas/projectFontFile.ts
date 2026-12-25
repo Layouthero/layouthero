@@ -8,6 +8,7 @@ import {
   projectFontsError,
   sha256Hex,
   type Document,
+  type FontSource,
   type ProjectFont,
 } from "@layouthero/core";
 
@@ -15,6 +16,8 @@ export type FontRefusal =
   | "too_large"
   | "format"
   | "damaged"
+  /** The browser could not give the bytes, so nothing is known about the file. */
+  | "unreadable"
   | "not_embeddable"
   /** The project has as many font files as it may hold. */
   | "limit_files"
@@ -51,15 +54,26 @@ function fileName(name: string): string {
   return [...name.replace(/\p{Cc}/gu, "")].slice(0, MAX_FONT_NAME_CHARS).join("") || "font";
 }
 
+/** Where a file that was not picked from this computer comes from, and what its source says about it. */
+export interface FontOrigin {
+  source: FontSource;
+  family: string;
+  /** The weight of a static file; a variable one says its own. */
+  weight: number;
+  license: string;
+}
+
 /** `sizes` are the stored bytes of the project's files by their SHA-256. */
 export async function prepareProjectFont(
   document: Document,
   file: { name: string; size: number; arrayBuffer(): Promise<ArrayBuffer> },
   sizes: Readonly<Record<string, number>>,
+  origin?: FontOrigin,
 ): Promise<FontPreparation> {
   // Refused by its size before one byte of it is read into memory.
   if (file.size > FONT_LIMITS.maxFileBytes) return { ok: false, reason: "too_large" };
-  const bytes = new Uint8Array(await file.arrayBuffer());
+  const bytes = await file.arrayBuffer().then((buffer) => new Uint8Array(buffer), () => null);
+  if (!bytes) return { ok: false, reason: "unreadable" };
   const read = inspectFontFile(bytes);
   if (!read.ok) return { ok: false, reason: CODES[read.code] };
   const fonts = document.fonts ?? [];
@@ -78,12 +92,12 @@ export async function prepareProjectFont(
   const name = fileName(file.name);
   const font: ProjectFont = {
     sha256,
-    family: familyForNewFont(info.family, name, info.italic),
+    family: familyForNewFont(origin?.family ?? info.family, name, info.italic),
     name,
-    weight: info.weight,
+    weight: info.weightRange ? info.weight : (origin?.weight ?? info.weight),
     ...(info.weightRange ? { weight_range: info.weightRange } : {}),
-    license: LICENSE_NOT_STATED,
-    source: { kind: "file" },
+    license: origin?.license ?? LICENSE_NOT_STATED,
+    source: origin?.source ?? { kind: "file" },
   };
   // The one rule left that depends on the other files.
   if (projectFontsError([...fonts, font])) return { ok: false, reason: "same_weight", family: font.family };

@@ -13,7 +13,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { BrowserContext, Page } from "playwright";
 import { FONT_LIMITS, FORMAT_VERSION, parseId, sha256Hex, type Document, type Node } from "@layouthero/core";
 import { readZip } from "../export/zip.ts";
-import { downloadOf, exportProject, importFile, nodesOf, pack, saved, select, startRealApp, storedWhen, withScreen, type RealApp, coloursOf, takePictures } from "../test/realApp.ts";
+import { createBlank, downloadOf, exportProject, importFile, nodesOf, pack, saved, select, startRealApp, storedProject, storedWhen, withScreen, type RealApp, coloursOf, takePictures } from "../test/realApp.ts";
 import { openDeliverPart } from "../test/browserApp.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -208,6 +208,16 @@ describe("a font of one's own", () => {
       const id = await importFile(page, app.base, project);
       expect((await playPicture(page, id)).equals(drawn)).toBe(true);
       await page.goto(`${app.base}/p/${id}/design/page-1`);
+      // With no layer chosen, the library alone brings the file to the page: the sample of the style is in it.
+      await page.getByRole("tab", { name: "Library", exact: true }).click();
+      await page.getByTestId("library-section").selectOption("typography");
+      const sample = page.locator(".lh-library-sample").first();
+      expect(await sample.evaluate((element) => getComputedStyle(element).fontFamily)).toContain(`LayoutHero font-${sha.slice(0, 16)}`);
+      await expect.poll(() => page.evaluate((prefix) => [...document.fonts].some((face) => face.family.includes(prefix) && face.status === "loaded"), sha.slice(0, 16))).toBe(true);
+      await page.getByRole("button", { name: /text\.heading/ }).first().click();
+      expect(await page.locator(".lh-library-type-preview").evaluate((element) => getComputedStyle(element).fontFamily)).toContain(`LayoutHero font-${sha.slice(0, 16)}`);
+      await shot(page, "1440-text-style");
+      await page.getByRole("tab", { name: "Layers", exact: true }).click();
       await select(page, "Title");
       await expect.poll(() => page.getByLabel("Font family").inputValue()).toBe("Amiri (project)");
       expect(await page.getByTestId("project-font-notice").count()).toBe(0);
@@ -315,6 +325,198 @@ describe("a font of one's own", () => {
           expect(box.x).toBeGreaterThanOrEqual(0);
           expect(box.x + box.width).toBeLessThanOrEqual(width);
           expect(await dialog(page).evaluate((element) => [...element.querySelectorAll("*")].filter((child) => child.scrollWidth > child.clientWidth + 1 && getComputedStyle(child).overflowX === "visible").length)).toBe(0);
+        });
+      }
+    }
+  });
+});
+
+/**
+ * The one host a file of Google Fonts comes from, answered here: no test leaves this machine. Amiri stands for
+ * the file of Lato, and a variable fixture for the one of Inconsolata.
+ */
+async function standInForGoogle(context: BrowserContext): Promise<Array<{ url: string; headers: Record<string, string> }>> {
+  const asked: Array<{ url: string; headers: Record<string, string> }> = [];
+  await context.route("https://raw.githubusercontent.com/**", async (route) => {
+    const url = route.request().url();
+    asked.push({ url, headers: await route.request().allHeaders() });
+    const file = url.endsWith("/ofl/lato/Lato-Regular.ttf") ? AMIRI : url.includes("/ofl/inconsolata/") ? boxFont("box-variable.ttf") : null;
+    if (!file) return route.fulfill({ status: 404, headers: { "access-control-allow-origin": "*" } });
+    return route.fulfill({ body: fs.readFileSync(file), contentType: "application/octet-stream", headers: { "access-control-allow-origin": "*" } });
+  });
+  return asked;
+}
+
+async function openGoogleFamily(page: Page, name: string): Promise<void> {
+  await dialog(page).getByRole("button", { name: "Google Fonts", exact: true }).click();
+  await dialog(page).getByLabel("Search by name").fill(name);
+  await dialog(page).getByRole("button", { name: new RegExp(`^${name} `) }).click();
+}
+
+/** How the faces of the page that are of a project file or a sample stand. */
+const sampleFaces = (page: Page) => page.evaluate(() => [...document.fonts].filter((face) => face.family.includes("LayoutHero font-")).map((face) => face.status));
+
+const listedFonts = (page: Page) => dialog(page).getByRole("list", { name: "Project fonts" }).innerText();
+type Fonts = { fonts?: Array<{ family: string; weight_range?: [number, number]; license: string; source: { kind: string; path?: string } }> };
+
+describe("a typeface of Google Fonts", () => {
+  it("is downloaded only when the person allows it, kept in the project and then drawn without the network", { timeout: 300_000 }, async () => {
+    let project: Buffer;
+    let drawn: Buffer;
+    const latoHash = (await sha256Hex(new Uint8Array(fs.readFileSync(AMIRI)))).slice(0, 16);
+    // Without a service worker: in WebKit and Firefox a page that has one can ask past the stand-in, and the real host.
+    await inContext({ serviceWorkers: "block" }, async (page, context) => {
+      await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+      const asked = await standInForGoogle(context);
+      const id = await importFile(page, app.base, await pack(design()));
+      const before = await playPicture(page, id);
+      await page.goto(`${app.base}/p/${id}/design/page-1`);
+      await openFonts(page);
+      await openGoogleFamily(page, "Lato");
+      const add = dialog(page).getByRole("button", { name: "Add to project" });
+      expect(await add.isDisabled()).toBe(true);
+      expect(await dialog(page).innerText()).toContain("raw.githubusercontent.com (GitHub), which then sees the address of your computer");
+      expect(asked).toEqual([]);
+      await shot(page, "1440-google-consent");
+      await dialog(page).getByRole("button", { name: "Allow downloads" }).click();
+      expect(asked).toEqual([]);
+      await shot(page, "1440-google-family");
+      // A sample is asked for by its button: the file comes, is written with its own letters and stays out of the project.
+      await dialog(page).getByRole("button", { name: "Show sample" }).click();
+      const sample = dialog(page).locator(".lh-fonts-sample");
+      await sample.waitFor();
+      expect(await sample.innerText()).toBe(SAID);
+      expect(await sample.evaluate((element) => getComputedStyle(element).fontFamily)).toContain(`LayoutHero font-${latoHash}`);
+      await expect.poll(() => sampleFaces(page)).toEqual(["loaded"]);
+      expect(asked).toHaveLength(1);
+      expect(((await storedProject(page, id)).document as unknown as Fonts).fonts).toBeUndefined();
+      await shot(page, "1440-google-sample");
+      await add.click();
+      await expect.poll(() => listedFonts(page)).toContain("Lato-Regular.ttf · Google Fonts");
+      // The bytes of the sample are the ones that are added.
+      expect(asked).toHaveLength(1);
+      expect(asked[0]!.url).toMatch(/^https:\/\/raw\.githubusercontent\.com\/google\/fonts\/[0-9a-f]{40}\/ofl\/lato\/Lato-Regular\.ttf$/);
+      expect(Object.keys(asked[0]!.headers).filter((name) => name === "referer" || name === "cookie")).toEqual([]);
+
+      // A variable family is one file with all its weights.
+      await openGoogleFamily(page, "Inconsolata");
+      await dialog(page).getByLabel(/^Upright, weights 200–900/).waitFor();
+      await dialog(page).getByRole("button", { name: "Show sample" }).click();
+      await expect.poll(() => dialog(page).locator(".lh-fonts-sample").evaluateAll((lines) => lines.map((line) => getComputedStyle(line).fontWeight))).toEqual(["400", "900"]);
+      await dialog(page).getByRole("button", { name: "Add to project" }).click();
+      await expect.poll(() => listedFonts(page)).toContain("Inconsolata[wdth,wght].ttf · Google Fonts");
+      await shot(page, "1440-google-in-project");
+      await dialog(page).getByRole("button", { name: "Close" }).click();
+
+      await page.getByLabel("Font family").selectOption("Lato");
+      const document = await storedWhen(page, id, (nodes) => (nodes.find((node) => node.name === "Title") as { text?: { font_id?: string } } | undefined)?.text?.font_id?.startsWith("font:") === true, "the layer has the font");
+      const fonts = (document as unknown as Fonts).fonts!;
+      expect(fonts.map((font) => [font.family, font.license, font.source.kind, font.source.path])).toEqual([
+        ["Lato", "OFL-1.1", "google_fonts", "ofl/lato/Lato-Regular.ttf"],
+        ["Inconsolata", "OFL-1.1", "google_fonts", "ofl/inconsolata/Inconsolata[wdth,wght].ttf"],
+      ]);
+      expect(fonts[1]!.weight_range).toBeDefined();
+      await saved(page);
+      drawn = await playPicture(page, id);
+      expect(drawn.equals(before)).toBe(false);
+      await page.goto(`${app.base}/p/${id}/design/page-1`);
+      project = (await exportProject(page)).bytes;
+
+      // A layer pasted into another project takes its font along.
+      await select(page, "Title");
+      await page.getByRole("application", { name: "Design canvas" }).focus();
+      await page.keyboard.press("ControlOrMeta+c");
+      await page.getByText("Copied to the clipboard.").first().waitFor();
+      const other = await createBlank(page, app.base, "Other");
+      await page.getByRole("application", { name: "Design canvas" }).focus();
+      await page.keyboard.press("ControlOrMeta+v");
+      const pasted = await storedWhen(page, other, (nodes) => nodes.some((node) => node.name === "Title"), "the layer is in the other project");
+      expect((pasted as unknown as Fonts).fonts?.map((font) => [font.family, font.source.kind])).toEqual([["Lato", "google_fonts"]]);
+      await select(page, "Title");
+      await expect.poll(() => page.getByLabel("Font family").inputValue()).toBe("Lato");
+      expect(await page.getByTestId("project-font-notice").count()).toBe(0);
+      await shot(page, "1440-google-pasted");
+      expect(asked).toHaveLength(2);
+    });
+
+    // Another browser: the project file is all it has, and nothing is asked of any host. It is set up like the
+    // first one, so that the two pictures of Play can be compared pixel for pixel.
+    await inContext({ serviceWorkers: "block" }, async (page) => {
+      const id = await importFile(page, app.base, project);
+      expect((await playPicture(page, id)).equals(drawn)).toBe(true);
+    });
+  });
+
+  it("says without a network that nothing can be downloaded, and still takes a file of one's own", { timeout: 120_000 }, async () => {
+    // WebKit's offline emulation also refuses to read any File, even one made in memory. There every request is
+    // refused and the page is told it is offline, which asks the same of the app. No service worker then: it
+    // would answer past the refusal.
+    const webkit = app.engine === "webkit";
+    await inContext({ serviceWorkers: webkit ? "block" : "allow" }, async (page, context) => {
+      await importFile(page, app.base, await pack(design()));
+      await openFonts(page);
+      await openGoogleFamily(page, "Lato");
+      await dialog(page).getByRole("button", { name: "Allow downloads" }).click();
+      if (webkit) {
+        await context.route("**/*", (route) => route.abort());
+        await page.evaluate(() => Object.defineProperty(navigator, "onLine", { get: () => false }));
+      } else {
+        await context.setOffline(true);
+      }
+      // Playwright sends no event a browser sends then, except in Chromium.
+      if (app.engine !== "chromium") await page.evaluate(() => window.dispatchEvent(new Event("offline")));
+      await expect.poll(() => dialog(page).innerText()).toContain("You are offline, so nothing can be downloaded.");
+      expect(await dialog(page).getByRole("button", { name: "Add to project" }).isDisabled()).toBe(true);
+      expect(await dialog(page).getByRole("button", { name: "Show sample" }).isDisabled()).toBe(true);
+      await shot(page, "1440-google-offline");
+      await dialog(page).getByRole("button", { name: "Back" }).click();
+      await dialog(page).getByRole("button", { name: "Back" }).click();
+      await addFile(page, boxFont("box-polish.ttf"));
+      await dialog(page).getByRole("button", { name: "Add to project" }).click();
+      await expect.poll(() => listedFonts(page)).toContain("box-polish.ttf");
+    });
+  });
+
+  it("has a picker that fits narrower windows, light and dark", { timeout: 240_000 }, async () => {
+    for (const [width, height] of [[1440, 1000], [1100, 800], [390, 844]] as const) {
+      for (const colorScheme of ["light", "dark"] as const) {
+        await inContext({ colorScheme, serviceWorkers: "block" }, async (page, context) => {
+          await standInForGoogle(context);
+          const id = await importFile(page, app.base, await pack(design()));
+          await page.setViewportSize({ width, height });
+          await page.goto(`${app.base}/p/${id}/design/page-1`);
+          const fits = async (name: string) => {
+            await shot(page, `${width}-${colorScheme}-${name}`);
+            const box = (await dialog(page).boundingBox())!;
+            expect(box.x).toBeGreaterThanOrEqual(0);
+            expect(box.x + box.width).toBeLessThanOrEqual(width);
+            expect(box.y + box.height).toBeLessThanOrEqual(height);
+            // The way back is in sight without scrolling the dialog, also with a long list.
+            const back = (await dialog(page).getByRole("button", { name: "Back" }).boundingBox())!;
+            expect(back.y + back.height).toBeLessThanOrEqual(box.y + box.height);
+            expect(await dialog(page).evaluate((element) => [...element.querySelectorAll("*")].filter((child) => child.scrollWidth > child.clientWidth + 1 && getComputedStyle(child).overflowX === "visible").length)).toBe(0);
+          };
+          // The dialog is opened by a dropped file, the same at every width, and the file is then given up.
+          const transfer = await page.evaluateHandle((base64) => {
+            const bytes = Uint8Array.from(atob(base64), (letter) => letter.charCodeAt(0));
+            const data = new DataTransfer();
+            data.items.add(new File([bytes], "box-polish.ttf", { type: "font/ttf" }));
+            return data;
+          }, fs.readFileSync(boxFont("box-polish.ttf")).toString("base64"));
+          await page.getByRole("application", { name: "Design canvas" }).waitFor();
+          await page.locator("header").first().dispatchEvent("drop", { dataTransfer: transfer });
+          await dialog(page).getByRole("button", { name: "Cancel" }).click();
+          await dialog(page).getByRole("button", { name: "Google Fonts", exact: true }).click();
+          await dialog(page).getByRole("list", { name: "Google Fonts" }).waitFor();
+          await fits("google-list");
+          await dialog(page).getByLabel("Search by name").fill("Lato");
+          await dialog(page).getByRole("button", { name: /^Lato / }).click();
+          await fits("google-files");
+          await dialog(page).getByRole("button", { name: "Allow downloads" }).click();
+          await dialog(page).getByRole("button", { name: "Show sample" }).click();
+          await dialog(page).locator(".lh-fonts-sample").waitFor();
+          await dialog(page).locator(".lh-fonts-sample").scrollIntoViewIfNeeded();
+          await fits("google-sample");
         });
       }
     }

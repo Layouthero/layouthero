@@ -574,6 +574,8 @@ export const Design: React.FC<DesignProps> = ({
     document: onCommand ? (document ?? null) : null,
     run: onCommand,
     sizes: fontSizes,
+    // A typeface is tried with the words of the chosen text layer.
+    sampleText: selection.length === 1 ? document?.manifest.pages.find((item) => item.id.value === pageId)?.nodes.find((node) => node.id.value === selection[0])?.text?.characters : undefined,
     keep: keepProjectFont,
   });
 

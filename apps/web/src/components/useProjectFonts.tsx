@@ -11,6 +11,8 @@ export interface ProjectFontsHost {
   document: Document | null;
   run: ((batch: { expected_revision: number; operations: Operation[] }) => CommandResult<ApplyResult>) | undefined;
   sizes: Readonly<Record<string, number>>;
+  /** The characters of the chosen text layer, to try a typeface with. */
+  sampleText?: string;
   /** Keeps the bytes with the project; a message when they were not kept. */
   keep: (prepared: PreparedFont) => Promise<string | null>;
 }
@@ -91,6 +93,7 @@ export function useProjectFonts(host: ProjectFontsHost): { openFonts: (() => voi
           onClose={() => setOpen(false)}
           document={host.document!}
           sizes={host.sizes}
+          sampleText={host.sampleText}
           dropped={dropped}
           onDroppedTaken={onDroppedTaken}
           onAdd={onAdd}

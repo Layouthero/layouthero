@@ -43,6 +43,8 @@ import { svgSize } from "./svgSize";
 import { validateSvgXml } from "./image";
 import { sha256Hex } from "./hash";
 import { pointToCopies } from "./surface";
+import { FONT_LIMITS } from "./fontFile";
+import { namedFontFiles, projectFontsError, type ProjectFont } from "./projectFonts";
 
 export const CLIPBOARD_FORMAT_VERSION = 1 as const;
 export const CLIPBOARD_KIND = "layouthero.clipboard" as const;
@@ -156,6 +158,8 @@ export interface ClipboardPayload {
   components: Component[];
   /** Referenced tokens, including alias and mode-alias closure. */
   tokens: Token[];
+  /** Entries of the project fonts that the copy names; absent when it names none. Their files are in `assets`. */
+  fonts?: ProjectFont[];
 }
 
 function assetMapFrom(
@@ -354,6 +358,15 @@ export function serializeClipboard(
   }
   components.sort((a, b) => a.id.value.localeCompare(b.id.value));
 
+  const tokens = collectReferencedTokens(document, usedTokenIds);
+  const named = new Set(namedFontFiles(document.fonts, [subtrees, components], tokens));
+  const fonts = (document.fonts ?? []).filter((font) => named.has(font.sha256));
+  // A file that is not at hand does not stop the copy: pasting says which font is missing.
+  for (const { sha256 } of fonts) {
+    const entry = manifestAssets[sha256];
+    if (entry) assets[sha256] = deepClone(entry);
+  }
+
   return {
     kind: CLIPBOARD_KIND,
     format_version: CLIPBOARD_FORMAT_VERSION,
@@ -367,7 +380,8 @@ export function serializeClipboard(
     subtrees,
     assets,
     components,
-    tokens: collectReferencedTokens(document, usedTokenIds),
+    tokens,
+    ...(fonts.length > 0 ? { fonts: deepClone(fonts) } : {}),
   };
 }
 
@@ -578,6 +592,9 @@ export function parseClipboardPayload(text: string): ParseClipboardResult {
   if (!Array.isArray(raw.components) || !Array.isArray(raw.tokens)) {
     return { ok: false, reason: "invalid", message: "Clipboard components/tokens must be arrays" };
   }
+  if (projectFontsError(raw.fonts)) {
+    return { ok: false, reason: "invalid", message: "Invalid clipboard fonts" };
+  }
   return { ok: true, payload: deepClone(raw as unknown as ClipboardPayload) };
 }
 
@@ -686,6 +703,8 @@ export interface PastePlanOptions {
   componentChoices?: Record<string, ComponentConflictChoice>;
   /** Asset hashes already stored in the target project; those are not reported as new. */
   targetAssetHashes?: readonly string[];
+  /** Stored bytes of the font files the target lists, for the limit on their sum. */
+  targetFontBytes?: number;
   /** Camera zoom is intentionally ignored: geometry is in document units. */
   zoom?: number;
   /** Optional translation for regular (not in-place) paste. Defaults to 0,0. */
@@ -702,6 +721,8 @@ export interface PastePlanSuccess {
   /** Assets that must be written to the target project before the nodes appear. */
   assets: Record<string, AssetEntry>;
   used_asset_hashes: string[];
+  /** Fonts that could not come along, by family; where the copy does not say it, by the start of the file's hash. */
+  missing_fonts: string[];
   mode: PastePlanMode;
 }
 
@@ -1174,13 +1195,37 @@ export function planClipboardPaste(options: PastePlanOptions): PastePlanResult {
     assets[hash] = deepClone(entry);
   }
 
+  // The fonts of what is written, not of what was copied: a component that is already here keeps its own.
+  const fontOps: Operation[] = [];
+  const missingFonts: string[] = [];
+  const listed = [...(document.fonts ?? [])];
+  const copiedFonts = payload.fonts ?? [];
+  const writtenTokens = operations.flatMap((operation) => (operation.kind === "CreateToken" ? [operation.token] : []));
+  let fontBytes = options.targetFontBytes ?? 0;
+  for (const hash of namedFontFiles(copiedFonts, operations, writtenTokens).sort()) {
+    if (listed.some((font) => font.sha256 === hash)) continue;
+    const font = copiedFonts.find((entry) => entry.sha256 === hash);
+    const entry = payloadAssets[hash];
+    const stored = existingHashes.has(hash);
+    fontBytes += entry?.byte_size ?? 0;
+    if (!font || (!stored && !entry) || fontBytes > FONT_LIMITS.maxProjectBytes || projectFontsError([...listed, font])) {
+      fontBytes -= entry?.byte_size ?? 0;
+      missingFonts.push(font?.family ?? hash.slice(0, 8));
+      continue;
+    }
+    listed.push(font);
+    fontOps.push({ kind: "AddProjectFont", font: deepClone(font) });
+    if (!stored) assets[hash] = deepClone(entry!);
+  }
+
   return {
     ok: true,
-    operations,
+    operations: [...fontOps, ...operations],
     id_map: remapped.id_map,
     root_ids: rootIds,
     assets,
     used_asset_hashes: [...usedAssetHashes].sort(),
+    missing_fonts: missingFonts,
     mode,
   };
 }

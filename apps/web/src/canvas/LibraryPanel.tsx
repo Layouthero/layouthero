@@ -43,6 +43,7 @@ import {
   updateTokenCommand,
   type TokenCommandResult,
 } from "./tokenCommand.ts";
+import { followProjectFaces, loadEngineFaces, styleSampleFont } from "./engineFaces.ts";
 import { LibraryAside } from "./LibraryAside.tsx";
 import { LibraryEditor } from "./LibraryEditor.tsx";
 import { Button } from "../components/Button.tsx";
@@ -260,6 +261,12 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
   );
 
   const unlinked = React.useMemo(() => unlinkedColors(document), [document]);
+
+  // The samples of the text styles are written with the files the canvas draws them with.
+  React.useEffect(() => {
+    void loadEngineFaces();
+    return followProjectFaces(document.fonts);
+  }, [document.fonts]);
   const unlinkedLayers = unlinked.reduce((sum, entry) => sum + entry.layers.length, 0);
   const [unlinkedOpen, setUnlinkedOpen] = React.useState(false);
   const unlinkedRef = React.useRef<HTMLElement>(null);
@@ -836,7 +843,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
     const typed = resolved.value.typed;
     if (typed.kind === "typography") {
       const { font_family, font_size, font_weight, line_height } = typed.value;
-      return { text: `${font_size}/${line_height}`, detail: `${font_family} ${font_weight}`, swatches: <TypeSample family={font_family} weight={styleFace(typed.value, document.fonts)?.weight ?? font_weight} /> };
+      return { text: `${font_size}/${line_height}`, detail: `${font_family} ${font_weight}`, swatches: <TypeSample family={font_family} weight={font_weight} fonts={document.fonts} /> };
     }
     if (typed.kind !== "spacing" && typed.kind !== "radius") return { text: "?" };
     const authored = token.alias ? null : parseDimensionValue(token.value);
@@ -1543,7 +1550,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
                   <div
                     className="lh-library-type-preview"
                     style={{
-                      fontFamily: `${JSON.stringify(typoFamily || "Inter")}, system-ui, sans-serif`,
+                      ...styleSampleFont(typoFamily || "Inter", askedWeight, document.fonts),
                       fontSize: `${Math.max(10, Math.min(40, numberDraft(typoSize, locale) || 14))}px`,
                       lineHeight: `${Math.max(12, Math.min(56, numberDraft(typoLineHeight, locale) || 21))}px`,
                       fontWeight: typoFace?.weight ?? 400,

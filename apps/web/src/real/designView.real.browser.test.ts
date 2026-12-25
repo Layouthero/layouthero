@@ -295,7 +295,8 @@ describe("P1-B-16 on the built app", () => {
       await page.keyboard.press("Tab");
       await page.keyboard.press("Tab");
       expect(await page.evaluate(() => document.activeElement?.textContent)).toBe("Skip to main content");
-      await page.keyboard.press("Tab");
+      // Safari on a Mac skips buttons with Tab unless the person asks for them; Option+Tab goes to every control.
+      await page.keyboard.press(app.engine === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab");
       expect(await region()).toBe(".lh-header");
     });
   });

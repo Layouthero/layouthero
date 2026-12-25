@@ -1,7 +1,7 @@
 // The letters of the engine for the text editor on the canvas: without them the browser would write the
 // text in a font of the computer, and the text would jump when the editing starts and ends.
-import { BUNDLED_FACES, parseProjectFace, type BundledFace, type ProjectFont } from "@layouthero/core";
-import { instantiateRustWasmHost, keptFontFile } from "@layouthero/renderer";
+import { BUNDLED_FACES, parseProjectFace, styleFace, type BundledFace, type ProjectFont } from "@layouthero/core";
+import { instantiateRustWasmHost, keptFontFile, onFontKept } from "@layouthero/renderer";
 import { assertWasmBytes, loadCanvasWasmBytes } from "./wasmArtifact.ts";
 
 /** A name no computer has. */
@@ -21,6 +21,17 @@ export function engineFontFamily(fontId?: string | null, fallbackId?: string | n
   });
   const families = [...new Set([...first, ...FAMILIES])].map((family) => `"${pageFamily(family)}"`);
   return [...families, "Inter", "sans-serif"].join(", ");
+}
+
+/**
+ * How the page writes a sample of a text style: with the files the canvas draws it with, once they are loaded.
+ * A family neither the engine nor the project has is left to the computer.
+ */
+export function styleSampleFont(family: string, weight: number, fonts?: readonly ProjectFont[]) {
+  const face = styleFace({ font_family: family, font_weight: weight }, fonts);
+  return face
+    ? { fontFamily: engineFontFamily(face.id), fontWeight: face.weight, fontOpticalSizing: "none" as const }
+    : { fontFamily: `${JSON.stringify(family)}, system-ui, sans-serif`, fontWeight: weight };
 }
 
 /** The font files of the engine by the id of their face. Rejects when the engine cannot be loaded. */
@@ -53,6 +64,24 @@ export function loadProjectFaces(fonts: readonly ProjectFont[] = []): void {
     const weight = font.weight_range ? font.weight_range.join(" ") : String(font.weight);
     document.fonts.add(new FontFace(pageFamily(projectFamily(font.sha256)), file.slice(), { weight, style: "normal" }));
   }
+}
+
+/**
+ * The face of a file that is only looked at and is not in the project: on the page until the function this returns
+ * is called. Rejects when the browser cannot use the file, so that nothing else is written in its place.
+ */
+export async function addSampleFace(sha256: string, bytes: Uint8Array, weight: string): Promise<() => void> {
+  if (typeof FontFace !== "function" || !document.fonts?.add) return () => {};
+  const face = new FontFace(pageFamily(projectFamily(sha256)), bytes.slice(), { weight, style: "normal" });
+  await face.load();
+  document.fonts.add(face);
+  return () => void document.fonts.delete(face);
+}
+
+/** Adds the files of the project now, and each one that is read later. Returns the way to stop. */
+export function followProjectFaces(fonts?: readonly ProjectFont[]): () => void {
+  loadProjectFaces(fonts);
+  return onFontKept(() => loadProjectFaces(fonts));
 }
 
 let loading: Promise<void> | null = null;

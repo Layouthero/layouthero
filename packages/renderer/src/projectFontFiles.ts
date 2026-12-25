@@ -5,9 +5,19 @@
 
 const files = new Map<string, Uint8Array>();
 
+const listeners = new Set<() => void>();
+
 /** Keep a font file under its SHA-256, so that renderers can draw with it. The same hash is the same file. */
 export function keepFontFile(sha256: string, bytes: Uint8Array): void {
-  if (!files.has(sha256)) files.set(sha256, bytes);
+  if (files.has(sha256)) return;
+  files.set(sha256, bytes);
+  for (const listener of listeners) listener();
+}
+
+/** Tells of each file that arrives, for those who asked before it was read. Returns the way to stop. */
+export function onFontKept(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
 }
 
 export function keptFontFile(sha256: string): Uint8Array | undefined {

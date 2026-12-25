@@ -27,7 +27,7 @@ export {
   type RustWasmPayload,
 } from "./wasmHost.ts";
 export * from "./precision.ts";
-export { keepFontFile, keptFontFile } from "./projectFontFiles.ts";
+export { keepFontFile, keptFontFile, onFontKept } from "./projectFontFiles.ts";
 export * from "./precisionBoolean.ts";
 export {
   PROFILE_STAGES,

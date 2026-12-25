@@ -73,6 +73,17 @@ export function resetOutboundGateForTests(): void {
   signatures = new Map();
 }
 
+/** The one host a font file of Google Fonts is downloaded from. */
+export const FONT_DOWNLOAD_HOST = "raw.githubusercontent.com";
+
+/** Google Fonts: one file the person picked, from one host, and only after they allowed downloads. */
+export function authorizeFontDownload(url: string, allowed: boolean): { ok: boolean; reason: string } {
+  flows.setEnabled("google-fonts", allowed);
+  if (!url.startsWith(`https://${FONT_DOWNLOAD_HOST}/google/fonts/`)) return { ok: false, reason: "not a file of Google Fonts" };
+  const send = flows.authorizeSend({ policyId: "google-fonts", url, dataClasses: ["none"] });
+  return { ok: send.allowed, reason: send.reason };
+}
+
 /** Kill switch for the sending flow (also used by tests). Off: every request is blocked before the network. */
 export function setProviderRequestFlowEnabled(enabled: boolean): void {
   flows.setEnabled("provider-request", enabled);

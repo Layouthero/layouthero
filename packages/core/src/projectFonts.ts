@@ -4,7 +4,7 @@
 // names a face as `font:<sha256>@<weight>` in `text.font_id`; a text style names a family and a weight.
 // `format_version` stays 1 and the key is absent when there are no fonts.
 
-import type { Component, Document, Node } from "./index";
+import type { Component, Document, Node, Token } from "./index";
 import type { DeepReadonly } from "./snapshot";
 
 export const PROJECT_FONTS_FEATURE = "fonts.project.1";
@@ -214,6 +214,31 @@ function holdsFace(value: unknown, sha256: string): boolean {
   return isRecord(value) && Object.values(value).some((entry) => holdsFace(entry, sha256));
 }
 
+/** The files something in `values` names by a face id, and those the text styles among `tokens` are drawn with. */
+export function namedFontFiles(fonts: readonly ProjectFont[] | undefined, values: unknown, tokens: DeepReadonly<Token[]>): string[] {
+  const found = new Set<string>();
+  const walk = (value: unknown): void => {
+    const face = typeof value === "string" ? parseProjectFace(value) : undefined;
+    if (face) found.add(face.sha256);
+    else if (Array.isArray(value)) value.forEach(walk);
+    else if (isRecord(value)) Object.values(value).forEach(walk);
+  };
+  walk(values);
+  for (const token of tokens) {
+    for (const face of styleFaces(fonts, token)) found.add(parseProjectFace(face.id)!.sha256);
+  }
+  return [...found];
+}
+
+/** The project faces a text style is drawn with, in its default mode and in the others. */
+function styleFaces(fonts: readonly ProjectFont[] | undefined, token: DeepReadonly<Token>): ProjectFace[] {
+  if (token.kind.kind !== "typography") return [];
+  return [token.value, ...Object.values(token.modes ?? {})].flatMap((value) => {
+    if (!isRecord(value) || typeof value.font_family !== "string" || typeof value.font_weight !== "number") return [];
+    return projectFace(fonts, value.font_family, value.font_weight) ?? [];
+  });
+}
+
 /** What would stop being drawn as it is if the file were removed. */
 export function fontUses(document: DeepReadonly<Document>, sha256: string): FontUses {
   const layers = new Map<string, string>();
@@ -238,11 +263,8 @@ export function fontUses(document: DeepReadonly<Document>, sha256: string): Font
   components(document.components);
   for (const release of document.library?.releases ?? []) components(release.components);
   for (const token of document.tokens) {
-    if (token.kind.kind !== "typography") continue;
-    for (const value of [token.value, ...Object.values(token.modes ?? {})]) {
-      if (!isRecord(value) || typeof value.font_family !== "string" || typeof value.font_weight !== "number") continue;
-      const face = projectFace(document.fonts as ProjectFont[] | undefined, value.font_family, value.font_weight);
-      if (face && parseProjectFace(face.id)!.sha256 === sha256) styles.set(token.id.value, token.name);
+    if (styleFaces(document.fonts as ProjectFont[] | undefined, token).some((face) => parseProjectFace(face.id)!.sha256 === sha256)) {
+      styles.set(token.id.value, token.name);
     }
   }
   const entries = (map: Map<string, string>) => [...map].map(([id, name]) => ({ id, name }));
