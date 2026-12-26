@@ -359,6 +359,12 @@ pub struct NodeSurface {
     /// (`paint.on-content.1`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub on_content: Option<bool>,
+    /// The grid the curves are written on; they are drawn to fit the layer's box (`icons.1`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drawing_box: Option<serde_json::Value>,
+    /// `nonzero`: the closed outlines are filled together, so an inner one cuts a hole (`icons.1`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fill_rule: Option<serde_json::Value>,
 }
 
 /// The blend modes of fills and layers beside `normal`: the CSS words.
@@ -1079,6 +1085,9 @@ pub fn validate_surface(
         return Err(ValidationError::InvalidFormat(
             "surface.on_content must be true".to_string(),
         ));
+    }
+    if let Some(msg) = crate::icons::drawing_box_error(surface.drawing_box.as_ref()) {
+        return Err(ValidationError::InvalidFormat(msg));
     }
     if surface.path_open == Some(true) {
         if let Some(strokes) = &surface.strokes {

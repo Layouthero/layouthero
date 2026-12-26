@@ -5,6 +5,7 @@ import {
   createId,
   isValidId,
   parseId,
+  pictureRefs,
   sha256Hex,
   toJson,
   unpackArchiveBytes,
@@ -2319,6 +2320,8 @@ export class IndexedDbCheckpointRepository {
           }
         }
 
+        const copiedRefs = withOtherPictures(referencedRefs, sourceDoc, assetBySha);
+
         const rawExistingProjects = await requestToPromise<unknown[]>(projectsStore.getAll());
         const occupiedTitles: string[] = [];
         for (const raw of rawExistingProjects) {
@@ -2457,7 +2460,7 @@ export class IndexedDbCheckpointRepository {
           );
           if (!copiedBrief.ok) return copiedBrief;
         }
-        for (const sha256 of referencedRefs) {
+        for (const sha256 of copiedRefs) {
           const source = assetBySha.get(sha256)!;
           const copied: StoredAssetRecord = {
             schemaVersion: ASSET_RECORD_SCHEMA_VERSION,
@@ -2506,7 +2509,7 @@ export class IndexedDbCheckpointRepository {
             journal: null,
           },
           sourceRevision: rawSource.storageRevision,
-          copiedAssetHashes: referencedRefs,
+          copiedAssetHashes: copiedRefs,
           titleAdjusted,
         });
       },
@@ -3672,7 +3675,8 @@ export class IndexedDbCheckpointRepository {
       return storageErr("VALIDATION", valid.error.message, valid.error.details, valid.error);
     }
 
-    const drafts = referencedRefs.map((sha256) => {
+    const copiedRefs = withOtherPictures(referencedRefs, input.document, assetBySha);
+    const drafts = copiedRefs.map((sha256) => {
       const asset = assetBySha.get(sha256)!;
       return {
         bytes: asset.bytes,
@@ -3697,7 +3701,7 @@ export class IndexedDbCheckpointRepository {
     });
     if (!created.ok) return created;
 
-    return storageOk({ project: created.value, copiedAssetHashes: referencedRefs });
+    return storageOk({ project: created.value, copiedAssetHashes: copiedRefs });
   }
 
   async listProjectAssets(projectId: string): Promise<StorageResult<ProjectAssetList>> {
@@ -4480,6 +4484,7 @@ async function refreshAssetReferencesTx(
   };
 }
 
+/** The files a project cannot do without: those of its image layers and its fonts. */
 function collectAssetRefs(document: Document): string[] {
   const refs = new Set<string>();
   const addNodes = (nodes: readonly { asset_ref?: string | null }[]) => {
@@ -4497,6 +4502,15 @@ function collectAssetRefs(document: Document): string[] {
   }
   for (const font of document.fonts ?? []) refs.add(font.sha256);
   return [...refs].sort();
+}
+
+/**
+ * `needed` and the files of all other pictures a document names: of fills, strokes, overrides and library releases.
+ * One of these that the project does not have is left out; it is drawn as missing in the copy as in the project.
+ */
+function withOtherPictures(needed: readonly string[], document: Document, atHand: ReadonlyMap<string, unknown>): string[] {
+  const others = [...pictureRefs(document)].filter((sha256) => atHand.has(sha256));
+  return [...new Set([...needed, ...others])].sort();
 }
 
 function collectDocumentIds(document: Document): Set<string> {

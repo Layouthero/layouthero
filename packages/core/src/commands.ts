@@ -3,6 +3,7 @@
 // with strict graph validation, stale-revision conflict detection, idempotency replay and
 // payload-mismatch checks, actor/permission hooks, locked-node protection, and undo/redo as
 // new monotonic revisions. Framework-independent: no DOM, React, SDK, or network imports.
+import { markRedrawnIcon, styleIcon, swapIcon, type IconDrawing, type IconRef, type IconStyle } from "./icons";
 import type {
   BaselineGrid,
   NodeSurface,
@@ -232,6 +233,22 @@ export interface NodePatch {
   opacity?: number | null;
   /** `false`: the frame no longer clips (`paint.clip.1`); `true` and `null` remove the field. */
   clip_content?: boolean | null;
+  /** The icon record (`icons.1`); `null` removes it. A patch that redraws an icon without it marks the icon detached. */
+  icon?: IconRef | null;
+}
+
+/** Give an icon layer another drawing and keep its place, size, color, label and line width (`icons.1`). */
+export interface OperationSwapIcon {
+  kind: "SwapIcon";
+  id: Id;
+  drawing: IconDrawing;
+}
+
+/** Color, line width and label of one icon layer (`icons.1`). */
+export interface OperationSetIconStyle {
+  kind: "SetIconStyle";
+  id: Id;
+  style: IconStyle;
 }
 
 export interface ComponentNodePatch {
@@ -679,6 +696,8 @@ export type Operation =
   | OperationSetProjectFontLicense
   | OperationCreateNode
   | OperationUpdateNode
+  | OperationSwapIcon
+  | OperationSetIconStyle
   | OperationMoveNode
   | OperationDeleteNode
   | OperationSetLayout
@@ -2896,6 +2915,20 @@ export class DocumentStore {
         changedIds.push(deepClone(op.id));
         return null;
       }
+      case "SwapIcon":
+      case "SetIconStyle": {
+        const loc = findNodeContainer(doc, op.id);
+        if (!loc) {
+          return commandError("NODE_NOT_FOUND", `Node ${op.id.value} not found`, { id: op.id.value });
+        }
+        const lockErr = ensureUnlocked(doc, loc, op.id);
+        if (lockErr) return lockErr;
+        const node = findNodeInContainer(doc, loc, op.id)!;
+        const issue = op.kind === "SwapIcon" ? swapIcon(node, op.drawing) : styleIcon(node, op.style ?? {});
+        if (issue) return commandError("VALIDATION", issue, { id: op.id.value });
+        changedIds.push(deepClone(op.id));
+        return null;
+      }
       case "FormatList": {
         const loc = findNodeContainer(doc, op.id);
         if (!loc) {
@@ -4087,6 +4120,7 @@ function carryRuns(before: TextBody | null | undefined, node: Node): void {
 function applyNodePatchFields(node: Node, patch: NodePatch): void {
   const cloned = deepClone(patch);
   const textBefore = node.text;
+  const drawingBefore = { icon: node.icon, surface: node.surface };
   if (cloned.name !== undefined) node.name = cloned.name;
   if (cloned.visible !== undefined) node.visible = cloned.visible;
   if (cloned.locked !== undefined) node.locked = cloned.locked;
@@ -4151,6 +4185,12 @@ function applyNodePatchFields(node: Node, patch: NodePatch): void {
     } else {
       node.surface = normalizedPaintFields(cloned.surface);
     }
+  }
+  if (cloned.icon !== undefined) {
+    if (cloned.icon === null) delete node.icon;
+    else node.icon = cloned.icon;
+  } else if (cloned.surface !== undefined) {
+    markRedrawnIcon(drawingBefore, node);
   }
 }
 

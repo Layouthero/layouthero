@@ -7,6 +7,9 @@ import {
   PINNED_FONT_ID,
   canonicalJson,
   createOwnerActor,
+  iconDrawingOf,
+  iconLayer,
+  lucideSet,
   parseId,
   type Component,
   type Document,
@@ -64,7 +67,19 @@ function font(byte: string, family: string): ProjectFont {
   return { sha256: byte.repeat(32), family, name: "box.ttf", weight: 400, license: "not stated", source: { kind: "file" } };
 }
 
+/** A set of one made-up icon per name: a line, another line. */
+const icons = lucideSet({
+  set: "lucide", version: "1", license: "ISC", grid: 24, line: 2, tags: [], derived: { license: "ISC AND MIT", names: [] },
+  icons: { rise: ["M2 22L22 2", []], fall: ["M2 2L22 22", []] },
+});
+const drawingOf = (name: string) => {
+  const made = iconDrawingOf(icons, name);
+  if (typeof made === "string") throw new Error(made);
+  return made;
+};
+
 function makeDoc(): Document {
+  const mark = iconLayer({ drawing: drawingOf("rise"), x: 0, y: 200, size: 24, id: id("mark-1"), parent_id: null });
   const frame = node("frame-1", "frame", null, {
     children: [id("rect-1")], token_bindings: { fill: id("tok-primary") },
     width_overrides: [{ range_ids: [id("bp-mobile")], set: { visible: true } }],
@@ -82,8 +97,8 @@ function makeDoc(): Document {
       format_version: 1, document_id: id("doc-cov"), project_id: id("proj-cov"), title: "Coverage",
       created_at: "0", updated_at: "0",
       pages: [{
-        id: id("page-1"), name: "Main", nodes: [frame, rect, locked, inst],
-        ordered_root_ids: [id("frame-1"), id("locked-1"), id("inst-1")],
+        id: id("page-1"), name: "Main", nodes: [frame, rect, locked, inst, mark],
+        ordered_root_ids: [id("frame-1"), id("locked-1"), id("inst-1"), id("mark-1")],
       }],
       active_branch: null, revision: 1, artwork_theme: "light",
       breakpoints: [{ id: id("bp-mobile"), name: "Mobile", min_width: 0, max_width: 600 }],
@@ -131,6 +146,8 @@ const CASES: Record<OperationKind, Operation[]> = {
   AddProjectFont: [{ kind: "AddProjectFont", font: font("bb", "Box Two") }],
   RemoveProjectFont: [{ kind: "RemoveProjectFont", sha256: "aa".repeat(32) }],
   SetProjectFontLicense: [{ kind: "SetProjectFontLicense", sha256: "aa".repeat(32), license: "SIL OFL 1.1" }],
+  SwapIcon: [{ kind: "SwapIcon", id: id("mark-1"), drawing: drawingOf("fall") }],
+  SetIconStyle: [{ kind: "SetIconStyle", id: id("mark-1"), style: { color: { r: 9, g: 99, b: 199, a: 255 }, line_width: 1, label: "Fall" } }],
 };
 
 /** Commit stamp differs by design; everything else must match. */

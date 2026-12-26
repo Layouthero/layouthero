@@ -2,6 +2,7 @@
 // on the canvas, so the page is as wide as the canvas. Here each screen is a file of its own, and of the frames
 // that draw one screen ("Landing / Desktop", "Landing / Mobile") the window picks one. A frame with layouts of its own
 // for some widths follows the window too, though it has one width on the canvas. The plain export is not changed.
+import { iconNoticeFiles } from "./iconNotice";
 import { documentInUse, type Document, type Node, type Page } from "@layouthero/core";
 import { cssClassName, htmlPage, htmlParts } from "./html";
 import { exportPages, fileSlug, uniqueDiagnostics } from "./pages";
@@ -189,5 +190,6 @@ export function exportFittedWebsite(source: Document, options: ExportOptions): F
       }
     }
   });
+  files.push(...iconNoticeFiles(source).map((file) => ({ ...file, screen: "" })));
   return { screens, files, diagnostics: uniqueDiagnostics(found) };
 }

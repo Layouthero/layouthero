@@ -53,6 +53,7 @@ import { linkColorCommand, unlinkedColors } from "./unlinkedColors.ts";
 import { ComponentLibrarySection } from "./ComponentLibrarySection.tsx";
 import { LibraryComponentCards } from "./LibraryComponentCards.tsx";
 import type { InsertOnCanvas } from "./newLayer.ts";
+import type { IconLibraryProps } from "./iconLibrary.ts";
 import { TokenSystemPanel } from "./TokenSystemPanel.tsx";
 import { LibraryVersionsPanel } from "./LibraryVersionsPanel.tsx";
 import { useI18n, type MessageKey } from "../i18n/index.ts";
@@ -60,7 +61,7 @@ import { useI18n, type MessageKey } from "../i18n/index.ts";
 /** What a token of the library can be given to on the selected layer. */
 type BoundProperty = Extract<TokenBindingProperty, "fill" | "gap" | "radius" | "typography">;
 
-export type LibrarySection = "overview" | "colors" | "typography" | "spacing" | "components" | "system" | "versions";
+export type LibrarySection = "overview" | "icons" | "colors" | "typography" | "spacing" | "components" | "system" | "versions";
 
 export interface LibraryPanelProps {
   document: Document;
@@ -77,13 +78,19 @@ export interface LibraryPanelProps {
   assetUrls?: Readonly<Record<string, string>>;
   /** The panel on the other side: with it a token is edited there and the list stays whole. Without it, under the list. */
   editorHost?: HTMLElement | null;
+  /** V5-F09: the built-in icons; without it the panel has no section of them. */
+  icons?: IconLibraryProps;
 }
+
+// The icons, their search and their data are read when somebody opens them.
+const IconPanel = React.lazy(() => import("./IconPanel.tsx"));
 
 const DEFAULT_BG_LIGHT: ColorValue = { r: 248, g: 249, b: 252, a: 255 };
 const DEFAULT_BG_DARK: ColorValue = { r: 24, g: 27, b: 37, a: 255 };
 
 const LIBRARY_SECTIONS: ReadonlyArray<readonly [LibrarySection, MessageKey]> = [
   ["overview", "library.tab.overview"],
+  ["icons", "library.tab.icons"],
   ["components", "library.tab.components"],
   ["colors", "library.tab.colors"],
   ["typography", "library.tab.type"],
@@ -120,11 +127,19 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
   loadRenderer,
   assetUrls,
   editorHost = null,
+  icons,
 }) => {
   const { t, locale } = useI18n();
   const idPrefix = React.useId();
   const [componentId, setComponentId] = React.useState<string | null>(null);
-  const [section, setSection] = React.useState<LibrarySection>("overview");
+  const [section, setSection] = React.useState<LibrarySection>(icons?.wanted ? "icons" : "overview");
+  const iconsWanted = icons?.wanted;
+  const iconsShown = icons?.onShown;
+  React.useEffect(() => {
+    if (!iconsWanted) return;
+    setSection("icons");
+    iconsShown?.();
+  }, [iconsWanted, iconsShown]);
   const [status, setStatus] = React.useState<{ text: string; isError: boolean } | null>(null);
   const [selectedTokenId, setSelectedTokenId] = React.useState<string | null>(null);
 
@@ -1054,7 +1069,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
           data-testid="library-section"
           onChange={(event) => openSection(event.currentTarget.value as LibrarySection)}
         >
-          {LIBRARY_SECTIONS.map(([key, labelKey]) => (
+          {LIBRARY_SECTIONS.filter(([key]) => key !== "icons" || icons).map(([key, labelKey]) => (
             <option key={key} value={key}>{t(labelKey)}</option>
           ))}
         </select>
@@ -1110,6 +1125,16 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
             </div>
           ) : null}
           <div className="lh-library-stats" data-testid="library-overview-counts">
+            {icons ? (
+              <section aria-label={t("library.tab.icons")}>
+                <h4>
+                  <button type="button" className="lh-library-open" data-testid="library-open-icons" title={t("library.openSection")} onClick={() => openSection("icons")}>
+                    <span>{t("library.tab.icons")}</span>
+                    <ChevronRight size={13} aria-hidden="true" />
+                  </button>
+                </h4>
+              </section>
+            ) : null}
             {document.components.length > 0 ? (
               <section aria-label={t("library.tab.components")}>
                 <h4>
@@ -1667,6 +1692,12 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
           )}
         </div>
       )}
+
+      {section === "icons" && icons ? (
+        <React.Suspense fallback={<p className="lh-inspector-hint" role="status">{t("icons.loading")}</p>}>
+          <IconPanel document={document} swapping={icons.swapping} onCancelSwap={icons.onCancelSwap} onChoose={icons.onChoose} onStatus={onStatus} />
+        </React.Suspense>
+      ) : null}
 
       {section === "components" && (
         <ComponentLibrarySection

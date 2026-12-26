@@ -22,6 +22,7 @@ import {
   validateImage,
   unpackArchiveBytes,
   validateStrict,
+  iconLayer,
 } from "@layouthero/core";
 import { Button } from "../components/Button";
 import { ColourSourceContext } from "../components/ColourField.tsx";
@@ -60,6 +61,7 @@ import type { TextDraft } from "../canvas/newText.ts";
 import { previewDocument } from "../canvas/previewDocument.ts";
 import { LayerTree } from "../canvas/LayerTree.tsx";
 import { LibraryPanel } from "../canvas/LibraryPanel.tsx";
+import { IconSwapContext, useIconLibrary } from "../canvas/iconLibrary.ts";
 import { LibraryInPlace } from "../canvas/LibraryAside.tsx";
 import { InspectorPanel } from "../canvas/InspectorPanel.tsx";
 import { SelectedLayerBar } from "../canvas/SelectedLayerBar.tsx";
@@ -687,6 +689,25 @@ export const Design: React.FC<DesignProps> = ({
   const focusMode = layout.focus && desktop;
   const leftHidden = focusMode || layout.leftCollapsed;
   const rightHidden = focusMode || layout.rightCollapsed;
+  // V5-F09: the built-in icons live in the library; the inspector asks for them to swap one.
+  const icons = useIconLibrary({
+    document,
+    pageId,
+    selection,
+    onCommand,
+    insert: (drawing) => {
+      if (canvasActions.current) return canvasActions.current.insertIcon(drawing);
+      const node = iconLayer({ drawing, x: 0, y: 0 });
+      const result = onCommand!({ expected_revision: document!.manifest.revision, operations: [{ kind: "CreateNode", node, page_id: parseId(pageId!) }] });
+      return result.ok ? null : commandErrorText(result.error);
+    },
+    open: () => {
+      if (!desktop) return setActivePanel("library");
+      if (leftHidden) updateLayout({ leftCollapsed: false, focus: false });
+      setLeftTab("library");
+    },
+    errorText: (result) => (result.ok ? "" : commandErrorText(result.error)),
+  });
   const layoutActions = React.useMemo(
     () => ({
       toggleLeftPanel: () => {
@@ -1267,6 +1288,7 @@ export const Design: React.FC<DesignProps> = ({
           ...(onRenameProject ? [windowCommand("rename-project", t("design.renameProject"), onRenameProject)] : []),
           windowCommand("import", t("design.import"), openImport),
           windowCommand("assets", t("design.assets"), () => setAssetPanelOpen(true)),
+          ...(hasPage && onCommand && !safeMode ? [windowCommand("icons", t("library.tab.icons"), icons.show)] : []),
           windowCommand("batch-rename", t("design.renameText"), () => setRenameOpen(true)),
           windowCommand("find-replace", t("design.findText"), () => setFindOpen(true)),
           windowCommand("export-project", t("design.export"), handleExportLhproj),
@@ -1576,6 +1598,7 @@ export const Design: React.FC<DesignProps> = ({
                         loadRenderer={loadRenderer}
                         assetUrls={assetUrls}
                         editorHost={desktop && !rightHidden && !assistantBeside ? tokenEditorHost : ownHost}
+                        icons={icons.library}
                       />
                     )}
                   </LibraryInPlace>
@@ -1723,20 +1746,22 @@ export const Design: React.FC<DesignProps> = ({
                 onExitSafeMode={handleExitSafeMode}
             >
               <ViewFaultProbe scope="inspector" />
-              <InspectorPanel
-                document={writing?.document ?? document!}
-                pageId={pageId!}
-                selection={writing?.selection ?? selection}
-                onCommand={onCommand}
-                onPreview={onPreview}
-                onSelectionChange={setSelection}
-                onArrange={(action) => canvasActions.current?.arrange(action)}
-                projectedNodes={projectedNodes}
-                rendererDiagnostics={rendererDiagnostics}
-                assets={pictureAssets}
-                onReplacePicture={(nodeId, file) => replacePicture(nodeId, file, true)}
-                {...widthTarget}
-              />
+              <IconSwapContext.Provider value={icons.ask}>
+                <InspectorPanel
+                  document={writing?.document ?? document!}
+                  pageId={pageId!}
+                  selection={writing?.selection ?? selection}
+                  onCommand={onCommand}
+                  onPreview={onPreview}
+                  onSelectionChange={setSelection}
+                  onArrange={(action) => canvasActions.current?.arrange(action)}
+                  projectedNodes={projectedNodes}
+                  rendererDiagnostics={rendererDiagnostics}
+                  assets={pictureAssets}
+                  onReplacePicture={(nodeId, file) => replacePicture(nodeId, file, true)}
+                  {...widthTarget}
+                />
+              </IconSwapContext.Provider>
               <EditAuditPanel
                 store={editAudit}
                 document={document!}
@@ -1820,6 +1845,15 @@ export const Design: React.FC<DesignProps> = ({
                       loadRenderer={loadRenderer}
                       assetUrls={assetUrls}
                       editorHost={ownHost}
+                      icons={{
+                        ...icons.library,
+                        onChoose: (drawing) => {
+                          const fault = icons.library.onChoose(drawing);
+                          // The drawer lies over the icon that changed.
+                          if (fault === null) closePanel();
+                          return fault;
+                        },
+                      }}
                     />
                   )}
                 </LibraryInPlace>
@@ -1834,20 +1868,22 @@ export const Design: React.FC<DesignProps> = ({
                 onExitSafeMode={handleExitSafeMode}
             >
               <ViewFaultProbe scope="inspector" />
-              <InspectorPanel
-                document={document!}
-                pageId={pageId!}
-                selection={selection}
-                onCommand={onCommand}
-                onPreview={onPreview}
-                onSelectionChange={setSelection}
-                onArrange={(action) => canvasActions.current?.arrange(action)}
-                projectedNodes={projectedNodes}
-                rendererDiagnostics={rendererDiagnostics}
-                assets={pictureAssets}
-                onReplacePicture={(nodeId, file) => replacePicture(nodeId, file, true)}
-                {...widthTarget}
-              />
+              <IconSwapContext.Provider value={icons.ask}>
+                <InspectorPanel
+                  document={document!}
+                  pageId={pageId!}
+                  selection={selection}
+                  onCommand={onCommand}
+                  onPreview={onPreview}
+                  onSelectionChange={setSelection}
+                  onArrange={(action) => canvasActions.current?.arrange(action)}
+                  projectedNodes={projectedNodes}
+                  rendererDiagnostics={rendererDiagnostics}
+                  assets={pictureAssets}
+                  onReplacePicture={(nodeId, file) => replacePicture(nodeId, file, true)}
+                  {...widthTarget}
+                />
+              </IconSwapContext.Provider>
               <EditAuditPanel
                 store={editAudit}
                 document={document!}

@@ -95,7 +95,7 @@ type Drag =
 const ALT_DOUBLE_CLICK_MS = 500;
 
 function hasCurves(node: Node): boolean {
-  return (node.surface?.curves?.length ?? 0) > 0;
+  return !node.surface?.drawing_box && (node.surface?.curves?.length ?? 0) > 0;
 }
 
 /** The canvas maps points by offset only, so a path that is turned, itself or by a parent, is not edited here. */

@@ -91,6 +91,7 @@ import {
 } from "./nodeCommand.ts";
 import { bindNodeTokenCommand } from "./tokenCommand.ts";
 import { ComponentInstanceInspector } from "./ComponentInstanceInspector.tsx";
+import { IconSection } from "./IconSection.tsx";
 import { MultiSelectionInspector } from "./MultiSelectionInspector.tsx";
 import { ArrangeControls, TurnButtons, type ArrangeHandler } from "./ArrangeControls.tsx";
 import { IconChoice, type IconChoiceItem } from "./IconChoice.tsx";
@@ -978,7 +979,8 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
   const selectionLine = (
     <p className="lh-inspector-selection lh-sr-only">{t("inspector.selected", { name: node.name, kind: layerKindText(t, node.kind) })}</p>
   );
-  const hasCorners = node.kind === "frame" || node.kind === "rect";
+  // V5-F09: an icon is a drawing, which has no corners to round.
+  const hasCorners = (node.kind === "frame" || node.kind === "rect") && !node.surface?.drawing_box;
   // A token gives the corners it is drawn with; a number typed here replaces the token.
   const corners = resolveNodeCorners(document, node, artworkTheme) ?? node.surface?.corners ?? DEFAULT_CORNERS;
   const oneRadius = corners.radii.every((radius) => radius === corners.radii[0]) ? corners.radii[0] : null;
@@ -1034,13 +1036,15 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
           ) : null,
       }
     : undefined;
+  // V5-F09: an icon is one drawing in one color.
+  const fillName = node.icon ? t("icons.color") : t("inspector.fill");
   const plainFill = (
     <>
       <div className="lh-surface-row" data-plain-fill="true">
-        <label className="lh-sr-only" htmlFor={`${idPrefix}-color`}>{t("inspector.fill")}</label>
+        <label className="lh-sr-only" htmlFor={`${idPrefix}-color`}>{fillName}</label>
         <ColourField
           id={`${idPrefix}-color`}
-          name={t("inspector.fill")}
+          name={fillName}
           value={resolvedPaint.kind === "solid" ? resolvedPaint : null}
           disabled={disabled}
           alphaLabel={t("inspector.opacity")}
@@ -1437,6 +1441,7 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
           {order}
         </>
       )}
+      <IconSection document={document} nodes={[node]} disabled={disabled} apply={(batch) => apply({ ok: true, batch })} onError={reportError} onInfo={reportInfo} withColor={false} />
       <InspectorSection id="appearance" title={t("inspector.heading.appearance")} open>
         <OpacityField document={document} pageId={pageId} nodes={[node]} disabled={disabled} apply={apply} onError={reportError} />
         {node.kind === "frame" ? <ClipContentField document={document} frames={[node]} disabled={disabled} apply={apply} /> : null}
@@ -1663,7 +1668,7 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
           )}
         </>
       ) : null}
-      {((node.surface?.curves?.length ?? 0) > 0 || node.surface?.network) && (
+      {!node.surface?.drawing_box && ((node.surface?.curves?.length ?? 0) > 0 || node.surface?.network) && (
         <VectorInspector
           document={document}
           node={node}

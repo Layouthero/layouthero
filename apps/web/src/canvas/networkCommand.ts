@@ -81,7 +81,8 @@ export function penTargetAt(
   let curved: PenHit | null = null;
   for (const node of [...page.nodes].reverse()) {
     if (!hasNetwork(node) && (node.surface?.curves?.length ?? 0) === 0) continue;
-    if (!isPlain(page, node)) continue;
+    // The curves of an icon are on its grid, not where they are drawn, and are not joined to.
+    if (node.surface?.drawing_box || !isPlain(page, node)) continue;
     const origin = worldOrigin(node, sceneNodes);
     const local = { x: point.x - origin.x, y: point.y - origin.y };
     const network = hasNetwork(node) ? node.surface!.network! : networkFromCurves(node.surface!);

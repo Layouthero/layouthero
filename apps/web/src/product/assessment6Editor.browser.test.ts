@@ -245,7 +245,7 @@ describe("the panels", () => {
       await page.getByRole("tab", { name: "Biblioteka", exact: true }).click();
       const library = page.getByTestId("library-panel");
       const sections = library.getByRole("combobox", { name: "Sekcja biblioteki" });
-      expect(await sections.locator("option").allInnerTexts()).toHaveLength(7);
+      expect(await sections.locator("option").allInnerTexts()).toEqual(["Przegląd", "Ikony", "Komponenty", "Kolory", "Typografia", "Odstępy i rogi", "System tokenów", "Wersje i kod"]);
       const cut = await library.locator(".lh-library-token-item").evaluateAll((items) => {
         const bad: string[] = [];
         for (const item of items) {

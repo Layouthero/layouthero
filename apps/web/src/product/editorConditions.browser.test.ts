@@ -78,9 +78,10 @@ const tab = async (page: Page, index: number) => {
   await page.locator(phone(page) ? "[role=dialog] [role=tab]" : "aside[data-panel=inspector] [role=tab]").nth(index).click();
   await pause(page, 700);
 };
-const libraryTab = async (page: Page, index: number) => {
+// By name: a section that is added to the list does not move the others.
+const libraryTab = async (page: Page, section: string) => {
   await panel(page, 1);
-  await page.getByTestId("library-section").selectOption({ index });
+  await page.getByTestId("library-section").selectOption(section);
   await pause(page, 500);
 };
 
@@ -98,9 +99,10 @@ const STATES: Array<[string, (page: Page) => Promise<void>]> = [
   ["several layers", async (page) => { await layer(page, /^Zapowiedź/, [/^Opis/, /^Ilustracja/]); await openAll(page); }],
   ["prototype", async (page) => { await layer(page, /^Zobacz kolekcję/); await tab(page, 1); await openAll(page); }],
   ["code", async (page) => { await layer(page, /^Zapowiedź/); await tab(page, 2); }],
-  ...["overview", "components", "colors", "type", "spacing", "system", "versions"].map((name, index): [string, (page: Page) => Promise<void>] => [`library: ${name}`, (page) => libraryTab(page, index)]),
-  ["library: a component", async (page) => { await libraryTab(page, 1); await page.locator(".lh-component-card button").first().click(); await pause(page, 900); }],
-  ["library: a color", async (page) => { await libraryTab(page, 2); await page.locator(".lh-library-list button").first().click(); await pause(page); }],
+  ...["overview", "components", "colors", "typography", "spacing", "system", "versions"].map((name): [string, (page: Page) => Promise<void>] => [`library: ${name}`, (page) => libraryTab(page, name)]),
+  ["library: icons", async (page) => { await libraryTab(page, "icons"); await page.getByTestId("icon-grid").getByRole("button").first().waitFor(); await pause(page); }],
+  ["library: a component", async (page) => { await libraryTab(page, "components"); await page.locator(".lh-component-card button").first().click(); await pause(page, 900); }],
+  ["library: a color", async (page) => { await libraryTab(page, "colors"); await page.locator(".lh-library-list button").first().click(); await pause(page); }],
   ["assistant", async (page) => {
     if (phone(page)) {
       await page.locator(".lh-design-bar .lh-menu-trigger, .lh-design-bar [aria-haspopup=menu]").last().click();

@@ -115,7 +115,7 @@ describe("a person approves an agent's proposal", () => {
 describe("an agent cannot approve itself", () => {
   it("has no approving tool, and invented ids, scopes or identities do not help", async () => {
     const tools = JSON.parse((await agent.server.handleRequest(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" })))!);
-    expect(tools.result.tools.map((tool: { name: string }) => tool.name).sort()).toEqual(["apply", "audit", "inspect", "propose", "read", "reject", "reload", "undo"]);
+    expect(tools.result.tools.map((tool: { name: string }) => tool.name).sort()).toEqual(["apply", "audit", "icons", "inspect", "propose", "read", "reject", "reload", "undo"]);
     const id = await propose();
     for (const extra of [{ approval_id: id }, { approval_id: "id-1" }, { approved: true, actor_id: "owner-1", scope: "owner" }]) {
       expect((await apply(id, extra)).error).toMatch(/APPROVAL_(REQUIRED|DENIED)/);

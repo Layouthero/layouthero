@@ -23,7 +23,6 @@ export const PLANNED_FORMAT_FEATURES: readonly PlannedFeature[] = [
   { name: "node.aspect-lock.1", card: "V5-F07", fields: "locked proportions of a layer" },
   { name: "paint.image-crop.1", card: "V5-F07", fields: "the part of an image a layer shows" },
   { name: "guides.1", card: "V5-F08", fields: "ruler guides of a frame; row and square layout grids" },
-  { name: "icons.1", card: "V5-F09", fields: "a layer that keeps the set, name and licence of its icon" },
   { name: "components.properties.2", card: "V5-F10", fields: "a property that swaps a nested instance" },
   { name: "components.description.1", card: "V5-F10", fields: "the description of a component" },
   { name: "export.settings.1", card: "V5-F14", fields: "export formats, scales and name suffix kept on a layer" },

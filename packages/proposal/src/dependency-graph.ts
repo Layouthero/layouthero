@@ -304,6 +304,8 @@ function describeOperation(op: Operation, index: number): OperationDescriptor {
     case "FormatText":
     case "SetTextRuns":
     case "FormatList":
+    case "SwapIcon":
+    case "SetIconStyle":
       targetId = op.id.value;
       addTarget("node", op.id.value);
       label = `${op.kind} ${op.id.value}`;

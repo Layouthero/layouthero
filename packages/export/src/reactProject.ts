@@ -1,6 +1,7 @@
 // Runnable React project from a Document: package.json, Vite entry, components, styles, README.
 // Everything is derived from the document and the React exporter, so the output is deterministic
 // (no timestamps, sorted keys). Only dependencies the LayoutHero repo itself already uses are listed.
+import { iconNoticeFiles } from "./iconNotice";
 import type { Document } from "@layouthero/core";
 import type { ExportDiagnostic, ExportOptions } from "./types";
 import { exportBaseCss, exportReact, exportReactResponsiveCss, htmlPage, reactRootComponentNames } from "./html";
@@ -60,6 +61,7 @@ export function exportReactProject(document: Document, options: Omit<ExportOptio
   };
 
   const files: ReactProjectFile[] = [
+    ...iconNoticeFiles(document),
     { path: "package.json", content: `${JSON.stringify(pkg, null, 2)}\n` },
     ...pages.map((page) => ({
       path: `${page.slug}.html`,

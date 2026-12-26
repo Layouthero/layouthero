@@ -8,6 +8,7 @@ import { ariaShortcut, buildEditorCommands, defaultShortcutFor, formatShortcut, 
 import { createKeyDispatcher } from "../editor/keyDispatch.ts";
 import { resolveBinding } from "../editor/keymap.ts";
 import { getKeymapSnapshot, useKeymap } from "../preferences.ts";
+import { DEFAULT_ICON_SIZE, iconLayer, type IconDrawing } from "@layouthero/core";
 import type { ApplyResult, ClipboardPagePlace, CommandResult, CornerRadii, Document, Node, Operation, Page, PreviewResult, TextBody } from "@layouthero/core";
 import { CommandError, PINNED_FONT_ID, effectiveArtworkTheme, resolveNodeCorners, resolveNodeTypography, runsOf,
   carryListItems,
@@ -33,7 +34,8 @@ import { DEFAULT_TEXT_FONT_SIZE, createNodeCommand, nextEllipseName, nextFrameNa
 import { CORNERS, HANDLES, SIDES, handleAt, handlesFor } from "./resizeHandles.ts";
 import { createInstanceCommand } from "./componentCommand.ts";
 import { draggedComponent, type DraggedComponent } from "./libraryDrag.ts";
-import { colourAt, editorColours, freeSpot, newLayerPaint, placeAt, putInFrame, spotAt, type FreeSpot, type InsertOnCanvas, type NewLayerPlace } from "./newLayer.ts";
+import { draggedIcon } from "./iconDrag.ts";
+import { colourAt, editorColours, freeSpot, iconInk, newLayerPaint, placeAt, putInFrame, spotAt, type FreeSpot, type InsertOnCanvas, type NewLayerPlace } from "./newLayer.ts";
 import { engineFontFamily, followProjectFaces, loadEngineFaces } from "./engineFaces.ts";
 import { FONT_LINE_RATIO, drawnText } from "./textParagraphCommand.ts";
 import { newTextOperations, type TextDraft } from "./newText.ts";
@@ -430,6 +432,8 @@ export interface CanvasActions {
   insert: InsertOnCanvas;
   /** Adds what was let go at a point of the page, side by side in one undo step; a list is a layer and what is in it. */
   drop: (layers: readonly (readonly Node[])[], at: { x: number; y: number }) => string | null;
+  /** A new layer with this icon, where it can be seen, or at a point of the page it was let go at. */
+  insertIcon: (drawing: IconDrawing, at?: { x: number; y: number }) => string | null;
   selectAll: () => void;
   /** P1-B-05: where layers are drawn now, for the clipboard. */
   pagePlaces: (ids: readonly string[]) => Map<string, ClipboardPagePlace>;
@@ -3386,6 +3390,14 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
 
   const insertAt = (batch: CanvasBatch, name: string, { place, rect }: FreeSpot): string | null => insertAll([{ batch, rect }], name, place);
 
+  const insertIcon: CanvasActions["insertIcon"] = (drawing, at) => {
+    const size = { width: DEFAULT_ICON_SIZE, height: DEFAULT_ICON_SIZE };
+    const spot = at ? spotAt(finderFor(), size, at.x, at.y) : freeSpot({ page, sceneNodes: shownScene?.nodes ?? null, view: worldInSight(), selection, size });
+    const { x, y } = centreOf(spot.rect);
+    const node = iconLayer({ drawing, x: 0, y: 0, color: iconInk(colourAt(document, page, shownScene?.nodes ?? [], x, y)) });
+    return insertAt({ expected_revision: document.manifest.revision, operations: [{ kind: "CreateNode", node, page_id: page.id }] }, node.name, spot);
+  };
+
   /** Puts the one new layer of every batch into the frame that takes them, in one undo step, and selects them. */
   const insertAll = (parts: readonly { batch: CanvasBatch; rect: Rect }[], name: string, place: NewLayerPlace): string | null => {
     const placed = parts.map(({ batch, rect }) => putInFrame(batch, page, shownScene?.nodes ?? null, place, rect).operations);
@@ -3449,12 +3461,30 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     return { at, place: placeAt(finderFor(), at.x, at.y) };
   };
 
+  /** An icon of the library over the canvas. */
+  const iconDrop = (event: React.DragEvent<HTMLDivElement>): { drawing: IconDrawing; at: { x: number; y: number }; place: NewLayerPlace } | null => {
+    const drawing = editLocked ? null : draggedIcon(event);
+    if (!drawing) return null;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "copy";
+    const at = pointFromEvent(event);
+    return { drawing, at, place: placeAt(finderFor(), at.x, at.y) };
+  };
+
   const onLibraryDragOver = (event: React.DragEvent<HTMLDivElement>) => {
-    const place = libraryDrop(event)?.spot.place ?? fileDrop(event)?.place;
+    const place = iconDrop(event)?.place ?? libraryDrop(event)?.spot.place ?? fileDrop(event)?.place;
     if (place) setDropHint(place.parentId === null ? null : { target: place.parentId, line: place.line });
   };
 
   const onLibraryDrop = (event: React.DragEvent<HTMLDivElement>) => {
+    const icon = iconDrop(event);
+    if (icon) {
+      setDropHint(null);
+      const fault = insertIcon(icon.drawing, icon.at);
+      if (fault !== null) return report(fault);
+      viewRef.current?.focus({ preventScroll: true });
+      return;
+    }
     const drop = libraryDrop(event);
     const files = drop ? null : fileDrop(event);
     setDropHint(null);
@@ -3693,6 +3723,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     arrange: arrangeSelection,
     insert: insertLayer,
     drop: dropLayers,
+    insertIcon,
     selectAll,
     pagePlaces: (ids) => {
       const world = makeWorld(page, shownScene?.nodes ?? null);
@@ -3724,6 +3755,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       arrange: (action) => canvasActionsRef.current?.arrange(action) ?? { ok: false, message: "" },
       insert: (batch, size, name) => (canvasActionsRef.current ? canvasActionsRef.current.insert(batch, size, name) : ""),
       drop: (layers, at) => canvasActionsRef.current?.drop(layers, at) ?? null,
+      insertIcon: (drawing, at) => (canvasActionsRef.current ? canvasActionsRef.current.insertIcon(drawing, at) : ""),
       zoomIn: () => canvasActionsRef.current?.zoomIn(),
       zoomOut: () => canvasActionsRef.current?.zoomOut(),
       fitPage: () => canvasActionsRef.current?.fitPage(),

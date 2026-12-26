@@ -460,6 +460,8 @@ export function useEditorClipboard(options: EditorClipboardOptions): EditorClipb
             lost.add(hash);
             continue;
           }
+          // So are they without the picture of a fill; only an image layer is nothing without its file.
+          if (!plan.used_asset_hashes.includes(hash)) continue;
           opts.notify(resolved.message, "error");
           return;
         }

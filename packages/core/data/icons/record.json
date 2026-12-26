@@ -1,0 +1,30 @@
+{
+  "packages": [
+    {
+      "name": "lucide-static",
+      "version": "1.96.0",
+      "url": "https://registry.npmjs.org/lucide-static/-/lucide-static-1.96.0.tgz",
+      "integrity": "sha512-xjj8LLed8VFbH0iG45D7SCUkA/kZbGWP0vCwsufIeZE2TaGMJ4b8yKMY6dguauvTaNpliK1ofjAfiIuHY0USzQ==",
+      "license": "ISC"
+    },
+    {
+      "name": "@phosphor-icons/core",
+      "version": "2.1.1",
+      "url": "https://registry.npmjs.org/@phosphor-icons/core/-/core-2.1.1.tgz",
+      "integrity": "sha512-v4ARvrip4qBCImOE5rmPUylOEK4iiED9ZyKjcvzuezqMaiRASCHKcRIuvvxL/twvLpkfnEODCOJp5dM4eZilxQ==",
+      "license": "MIT"
+    }
+  ],
+  "bytes": 3676912,
+  "files": {
+    "lucide.json": "3484c8c1147d1b87aa3b1a6772c2e6a48422bbbf6ab111e4ecfad11354ac49a7",
+    "phosphor.json": "bbbfa50812ac56054d9d0e772a0e789ce3c42edd006807bff7a3a15022a89558",
+    "phosphor-thin.json": "3f282541e330718fa9552438033c6a52ee7f9d43d8eea0e7ab099dcb44ab648f",
+    "phosphor-light.json": "d6dfae13bc80bbfe405514e3578cb8dca9edd1ac3f2eaacc9e2271fb347a33d1",
+    "phosphor-regular.json": "bc69ba2bca6c737bd8f7a9fdc1785d0f51ff61a964d8fa161a4d5f505f23d4bf",
+    "phosphor-bold.json": "52ff9ffe8ef7fc4e01417f2c7f95788bfffe58a8abb4e72c4b57be3252717eed",
+    "phosphor-fill.json": "af9ddb3874f259c847cc24ed2e6aafdae9d5198b8a9abad84d79660f9a274348",
+    "LICENSE-lucide.txt": "b495047bd93a9b06913511076f504daba17d5bbeb3e0650f3bb53a4220329c57",
+    "LICENSE-phosphor.txt": "ddbe6082ec3cf979db47e5af549d2849c5d6182b3e005ef91ce1dbb9eb122f11"
+  }
+}

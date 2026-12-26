@@ -39,6 +39,7 @@ import {
 import { distributionError, distributionField } from "./distribution";
 import { combinedOpacity, opacityError } from "./opacity";
 import { instanceSurface } from "./paintFields";
+import { applySwappedDrawing, iconDrawingError, iconRefusal, type IconDrawing } from "./icons";
 import { textLayoutOf, type TextLayoutKey } from "./textLayout";
 import { textAlignError, textAlignOf, textLetterSpacingError, textLetterSpacingOf, textLineHeightError, textLineHeightOf } from "./textParagraph";
 import { interFace, isInter } from "./textWeight";
@@ -223,6 +224,7 @@ const ROOT_PROPERTY_NAMES = new Set([
   "token_bindings.gap",
   "token_bindings.padding",
   "token_bindings.radius",
+  "icon",
 ]);
 
 function isPlainObject(v: unknown): v is Record<string, unknown> {
@@ -611,6 +613,10 @@ export function validatePropertyValue(
       return typeof value === "string"
         ? { ok: true }
         : { ok: false, error: "text.characters must be a string" };
+    case "icon": {
+      const issue = iconDrawingError(value);
+      return issue ? { ok: false, error: issue } : { ok: true };
+    }
     case "text.font_size":
       return typeof value === "number" &&
         Number.isFinite(value) &&
@@ -708,6 +714,12 @@ export function applyPropertyToNode(
       const clears = given.list_items === null || (Array.isArray(given.list_items) && given.list_items.length === 0);
       node.text = { ...inherited, ...res.value, ...(kept !== undefined ? { runs: kept } : {}) };
       if (!clears && node.text.list_items === undefined) keepListItems(before, node.text);
+      return { ok: true };
+    }
+    case "icon": {
+      const issue = iconRefusal(node) ?? iconDrawingError(value);
+      if (issue) return { ok: false, error: issue };
+      applySwappedDrawing(node, value as IconDrawing);
       return { ok: true };
     }
     case "text.align":
@@ -1336,6 +1348,11 @@ export function validateOverrideEntry(
   }
   const parsed = parsePropertyPath(component, key);
   if (!parsed.ok) return parsed;
+  if (parsed.propName === "icon") {
+    const target = component.nodes.find((node) => node.id.value === parsed.targetNodeId.value);
+    const refused = target ? iconRefusal(target) : "the layer is not an icon";
+    if (refused) return { ok: false, error: refused };
+  }
   return validatePropertyValue(parsed.propName, value, tokens, true);
 }
 

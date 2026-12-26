@@ -63,6 +63,8 @@ const HTML_VERSION_PLACEHOLDER = "000000000000";
  * build (shell HTML, hashed JS/CSS, WASM and public files). Version is derived
  * from the content of the full set so A and B never share a cache.
  */
+const ICON_DATA_FILE = /^assets\/(lucide|phosphor)[\w-]*\.json$/;
+
 function offlineServiceWorkerPlugin(): Plugin {
   return {
     name: "layouthero-offline-service-worker",
@@ -91,6 +93,9 @@ function offlineServiceWorkerPlugin(): Plugin {
           else {
             const relative = path.relative(outDir, full).split(path.sep).join("/");
             if (relative === "sw.js") continue;
+            // V5-F09: the data of the icon sets is read, and kept by the app itself, only when somebody opens
+            // the icons; the first load does not fetch 3.6 MB for it.
+            if (ICON_DATA_FILE.test(relative)) continue;
             entries.push({
               url: `/${relative}`,
               digest: sha256(fs.readFileSync(full)),
@@ -179,6 +184,9 @@ export default defineConfig(({ command }) => ({
     // default when the machine is loaded; this is a ceiling, not a delay.
     testTimeout: 60_000,
     hookTimeout: 60_000,
+    // `expect.poll` gives up after 1 s by itself. A page that is drawing on a busy computer answers later than that, and
+    // the test then fails without having seen anything wrong. A wait ends as soon as the answer is right.
+    expect: { poll: { timeout: 15_000 } },
     // Tests that go at the same time inside one file open a page each, beside the files of the other workers.
     maxConcurrency: 3,
     exclude: ["**/src/test/headless-render.test.ts"],

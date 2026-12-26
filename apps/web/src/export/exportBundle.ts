@@ -4,7 +4,7 @@ import { unexpectedErrorText } from "../i18n/commandErrors.ts";
 import { storageErrorMessage } from "../i18n/storageErrors.ts";
 import { documentInUse, type BundledFace, type Document, type Node, fontVerticalMetrics } from "@layouthero/core";
 import { packProject } from "./packProject.ts";
-import { angularRasterTargets, ASSET_KEY, assetFileName, exportFaces, exportFittedWebsite, exportProjectFonts, exportHtml, exportNodeCss, exportReact, exportReactProject, exportTailwind, FONT_LICENSE, fontFilePath, fontNotice, imageFillUrl, withAssetFileNames, type ExportOptions, type FittedScreen, type NodeCssExport } from "@layouthero/export";
+import { angularRasterTargets, ASSET_KEY, assetFileName, exportFaces, exportFittedWebsite, exportProjectFonts, exportHtml, exportNodeCss, exportReact, exportReactProject, exportTailwind, FONT_LICENSE, fontFilePath, fontNotice, ICON_NOTICE_PATH, imageFillUrl, withAssetFileNames, type ExportOptions, type FittedScreen, type NodeCssExport } from "@layouthero/export";
 import type { RustRenderer } from "@layouthero/renderer";
 import { collectAuditOptions } from "../canvas/auditInputs.ts";
 import { rasterizeAngularFills, type AngularRasterResult } from "./angularRaster.ts";
@@ -252,7 +252,9 @@ export async function buildExportBundle(
     const { pages } = document.manifest;
     const plainName = projectFileName(pages.length === 1 ? pages[0]!.name : document.manifest.title);
     const files: ExportFileEntry[] = [];
-    for (const file of [...html.files, ...react.files]) {
+    // The license of the icons is one file, listed with the fonts' below and not as a page of the export.
+    const icons = html.files.filter((file) => file.path === ICON_NOTICE_PATH);
+    for (const file of [...html.files, ...react.files].filter((entry) => entry.path !== ICON_NOTICE_PATH)) {
       const kind = kindForPath(file.path);
       files.push({
         path: file.path,
@@ -302,6 +304,7 @@ export async function buildExportBundle(
       });
     }
     for (const font of fonts) bundleInputs.push({ ...font, license: fontLicenses.get(font.path) ?? FONT_LICENSE });
+    for (const file of icons) bundleInputs.push({ path: file.path, bytes: encoder.encode(file.content), mimeType: "text/plain;charset=utf-8" });
     const bundleManifest = buildBundleManifest(
       { documentId: document.manifest.document_id.value, revision: document.manifest.revision, title: document.manifest.title },
       bundleInputs,

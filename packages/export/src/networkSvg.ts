@@ -6,6 +6,7 @@
 import {
   blurDraws,
   collapseGradientToSolid,
+  fitDrawing,
   isKnownBlend,
   sampleGradient,
   type CubicCurve,
@@ -44,7 +45,7 @@ export function isNetworkNode(node: Node): boolean {
 
 /** The surface without everything the network SVG draws, so CSS does not paint the box as well. */
 export function surfaceWithoutNetwork(surface: NodeSurface): NodeSurface {
-  return { ...surface, fills: null, strokes: null, shadows: null, corners: null, curves: null, network: null, path_open: null };
+  return { ...surface, fills: null, strokes: null, shadows: null, corners: null, curves: null, network: null, path_open: null, drawing_box: null, fill_rule: null };
 }
 
 /**
@@ -205,14 +206,22 @@ export interface NetworkSvg {
   assetRefs: string[];
 }
 
-/** Draw a network or path node. Coordinates are node-local: (0,0) is the top-left corner of the node box. */
-export function networkSvg(node: Node, imageUrl: (assetRef: string) => string, rasters?: Record<string, RasterFillRef>): NetworkSvg {
+/**
+ * Draw a network or path node. Coordinates are node-local: (0,0) is the top-left corner of the node box.
+ * `ink` writes the color of the node paint as this value instead, so that a style sheet can set it.
+ */
+export function networkSvg(authored: Node, imageUrl: (assetRef: string) => string, rasters?: Record<string, RasterFillRef>, ink?: string): NetworkSvg {
+  const { width: w, height: h, rotation } = authored.geometry;
+  // A drawing on a grid (an icon) is fitted to the box first, as the engine does.
+  const fitted = fitDrawing(authored.surface, authored.paint, w, h);
+  const node: Node = fitted ? { ...authored, ...fitted } : authored;
   const surface = node.surface ?? {};
-  const { width: w, height: h, rotation } = node.geometry;
+  // Outlines that cut holes into each other stay one shape; others never do.
+  const together = surface.fill_rule === "nonzero";
   const { runs, regions, shared } = geometryOf(surface);
   // One path for all regions: two paths that meet on an edge let the page show through between them.
-  // All of them run the same way round, so none cuts a hole into another.
-  const area = regions.map((region) => region.clockwise).join("");
+  // All of them run the same way round, so none cuts a hole into another, unless the surface asks for holes.
+  const area = regions.map((region) => (together ? region.d : region.clockwise)).join("");
   const prefix = `lh-net-${node.id.value.replace(/[^a-zA-Z0-9_-]/g, "-")}`;
   const diagnostics: ExportDiagnostic[] = [];
   const assetRefs: string[] = [];
@@ -258,6 +267,7 @@ export function networkSvg(node: Node, imageUrl: (assetRef: string) => string, r
   const maskOut = (index: number) =>
     define(`${prefix}-out-${index}`, `<mask id="${prefix}-out-${index}" ${maskBox}>${maskBase}<path d="${regions[index]!.d}" fill="#000"/></mask>`);
   const clipToArea = () => define(`${prefix}-clip`, `<clipPath id="${prefix}-clip"><path d="${area}"/></clipPath>`);
+  const maskOutArea = () => define(`${prefix}-out`, `<mask id="${prefix}-out" ${maskBox}>${maskBase}<path d="${area}" fill="#000"/></mask>`);
   const group = (alpha: number, content: string): string => (alpha >= 255 ? content : `<g opacity="${num(alpha / 255)}">${content}</g>`);
 
   /**
@@ -281,7 +291,9 @@ export function networkSvg(node: Node, imageUrl: (assetRef: string) => string, r
       }
       const index = regions.indexOf(run);
       oneSided ||= !dash;
-      out += styled(d, thickness * 2, dash, align === "inner" ? ` clip-path="${clipTo(index)}"` : whole ? "" : ` mask="${maskOut(index)}"`);
+      const inner = () => (together ? clipToArea() : clipTo(index));
+      const outer = () => (together ? maskOutArea() : maskOut(index));
+      out += styled(d, thickness * 2, dash, align === "inner" ? ` clip-path="${inner()}"` : whole ? "" : ` mask="${outer()}"`);
     }
     // Two one-sided strokes meet on a shared edge; without this line anti-aliasing leaves a pale seam.
     if (oneSided && shared.length > 0) out += styled(shared.join(""), Math.min(2, thickness * 2), null);
@@ -312,12 +324,13 @@ export function networkSvg(node: Node, imageUrl: (assetRef: string) => string, r
   }
   const layers: Layer[] = [];
   let boxDependent = false;
-  const solid = (color: Rgba, opacity: number, blend: string): Layer => {
+  const solid = (color: Rgba, opacity: number, blend: string, own?: string): Layer => {
     const alpha = Math.min(1, (color.a / 255) * opacity);
     return {
       opaque: alpha >= 1,
       blend,
-      draw: () => `<path d="${area}" fill="${rgb(color)}"${alpha < 1 ? ` fill-opacity="${num(alpha)}"` : ""}/>`,
+      // A value from a style sheet brings its own transparency.
+      draw: () => `<path d="${area}" fill="${own ?? rgb(color)}"${!own && alpha < 1 ? ` fill-opacity="${num(alpha)}"` : ""}/>`,
     };
   };
   const image = (href: string, opacity: number, aspect: string, blend: string): Layer => ({
@@ -364,7 +377,7 @@ export function networkSvg(node: Node, imageUrl: (assetRef: string) => string, r
 
   if (regions.length > 0) {
     const paint = node.paint;
-    if (paint.kind === "solid" && paint.a > 0) layers.push(solid(paint, 1, "normal"));
+    if (paint.kind === "solid" && paint.a > 0) layers.push(solid(paint, 1, "normal", ink));
     for (const fill of surface.fills ?? []) {
       if (!fill.visible || fill.opacity <= 0) continue;
       if (fill.blend !== "normal" && !isKnownBlend(fill.blend)) {
@@ -478,7 +491,11 @@ export function networkSvg(node: Node, imageUrl: (assetRef: string) => string, r
   const blends = layers.some((layer) => layer.blend !== "normal");
   const content = layers.map((layer) => (layer.blend === "normal" ? layer.draw() : `<g style="mix-blend-mode:${layer.blend}">${layer.draw()}</g>`)).join("");
   if (content) body.push(blends ? `<g style="isolation:isolate">${content}</g>` : content);
-  for (const stroke of strokes.slice(under.length)) body.push(inked(stroke, false));
+  for (const stroke of strokes.slice(under.length)) {
+    // The line of an icon has the color of the node paint.
+    const own = stroke.id === "icon-line" ? ink : undefined;
+    body.push(own ? group(255, strokeMarkup(stroke, stroke.thickness, own)) : inked(stroke, false));
+  }
 
   return { inner: `${defs.length > 0 ? `<defs>${defs.join("")}</defs>` : ""}${body.join("")}`, bounds, diagnostics, assetRefs };
 }

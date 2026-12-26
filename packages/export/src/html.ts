@@ -1,6 +1,8 @@
 // HTML/CSS semantic export — M4-02.
 // Converts LayoutHero Document to semantic HTML + CSS with tokens, layout, and diagnostics.
 import {
+  drawingBoxOf,
+  iconOf,
   sampleGradient,
   clipsContent,
   effectiveArtworkTheme,
@@ -33,6 +35,7 @@ import type {
 import { isSupportedKind } from "./types";
 import { needsOwnBox, type ExtraRule } from "./strokeBox";
 import { imageFillUrl, surfaceToCss } from "./surface";
+import { iconNoticeFiles } from "./iconNotice";
 import { isNetworkNode, networkSvg } from "./networkSvg";
 import { expandInstances } from "./expandInstances";
 import { roomBefore, fromPageOrigin, onPage, pageOrigin } from "./pageOrigin";
@@ -664,7 +667,12 @@ function nodeCssLines(
     const fill = node.overrides.paint === undefined ? node.token_bindings.fill : null;
     if (fill) {
       const val = resolveTokenValue(document, fill);
-      if (val && isNetworkNode(node)) {
+      const drawing = isIconDrawing(node);
+      if (val && drawing) {
+        // The drawing is written in `currentColor`, so the variable colors it.
+        context.tokenMap.set(fill, tokenVariableName(fill));
+        lines.push({ property: "color", value: `var(--lh-token-${escapeCssIdent(fill.value)})`, source: "token", tokenId: fill.value });
+      } else if (val && isNetworkNode(node)) {
         diags.push({
           ruleId: "SURFACE_NETWORK_TOKEN",
           severity: "info",
@@ -705,10 +713,35 @@ function nodeCssLines(
   return lines;
 }
 
+/** A path drawn on a grid to fit its box, which is what an icon is. */
+const isIconDrawing = (node: Node): boolean => isNetworkNode(node) && drawingBoxOf(node.surface) !== undefined;
+
+/**
+ * How the `<svg>` of a layer speaks: an icon with a label is a picture with that name; every other drawing
+ * is decoration.
+ */
+function drawingLabel(node: Node): string | undefined {
+  return isIconDrawing(node) ? iconOf(node)?.label : undefined;
+}
+
+/** The color token that colors an icon and its value; null when the layer's own color does. */
+function iconToken(node: Node, document: Document): { id: Id; value: string } | null {
+  const id = node.overrides.paint === undefined ? node.token_bindings?.fill : null;
+  const value = id ? resolveTokenValue(document, id) : null;
+  return id && value ? { id, value } : null;
+}
+
 /** The drawing of a network node with its diagnostics, or null for every other node. */
 function networkDrawing(node: Node, context: ExportContext, diags: ExportDiagnostic[]): string | null {
   if (!isNetworkNode(node)) return null;
-  const drawn = networkSvg(node, imageFillUrl, context.options.rasterFills);
+  let shown = node;
+  let ink: string | undefined;
+  if (isIconDrawing(node)) {
+    // An icon takes its color from the paint, which a token or an override may have set.
+    shown = { ...node, paint: resolveNodePaint(context.document, node, effectiveArtworkTheme(context.document)) };
+    if (iconToken(node, context.document)) ink = "currentColor";
+  }
+  const drawn = networkSvg(shown, imageFillUrl, context.options.rasterFills, ink);
   diags.push(...drawn.diagnostics);
   for (const ref of new Set(drawn.assetRefs)) {
     diags.push({
@@ -822,7 +855,9 @@ function exportNode(
   if (drawing !== null) {
     const style = Object.entries(NETWORK_SVG_STYLE).map(([key, value]) => `${toCssProperty(key)}:${value}`).join(";");
     const { width, height } = node.geometry;
-    innerHtml = `<svg width="${width}" height="${height}" aria-hidden="true" style="${style}">${drawing}</svg>${innerHtml}`;
+    const label = drawingLabel(node);
+    const spoken = label ? `role="img" aria-label="${escapeHtml(label)}"` : 'aria-hidden="true"';
+    innerHtml = `<svg width="${width}" height="${height}" ${spoken} style="${style}">${drawing}</svg>${innerHtml}`;
   }
   if (filters.length > 0) {
     innerHtml = `<svg width="0" height="0" aria-hidden="true" style="position:absolute">${filters.join("")}</svg>${innerHtml}`;
@@ -832,7 +867,7 @@ function exportNode(
   const roleAttrs =
     tag === "button"
       ? ' type="button"'
-      : node.semantic_role && ["button", "link"].includes(node.semantic_role) && !innerHtml.trim()
+      : node.semantic_role && ["button", "link"].includes(node.semantic_role) && (isIconDrawing(node) ? !drawingLabel(node) && !childrenHtml.trim() : !innerHtml.trim())
         ? ` aria-label="${escapeHtml(node.name)}"`
         : "";
   const html = `<${tag}${roleAttrs} class="${nodeToHtmlClass(node, shownByRange.has(node.id.value))} ${escapeHtml(rule.classes)}">${innerHtml}</${tag}>`;
@@ -1025,6 +1060,7 @@ export function exportHtml(source: Document, options: ExportOptions): ExportResu
     found.push(...diagnostics);
   }
   const diagnostics = uniqueDiagnostics(found);
+  files.push(...iconNoticeFiles(source));
 
   return {
     format: "html",
@@ -1057,6 +1093,11 @@ function exportReactNode(
   }
   rules.push(...beside);
 
+  // An icon bound to a color token is drawn in `currentColor`. Like every layer this component has the value
+  // itself; beside it stands the variable, which the stylesheet of a React project defines.
+  const bound = isIconDrawing(node) ? iconToken(node, document) : null;
+  if (bound) styleProps.push(`color: ${JSON.stringify(`var(--lh-token-${escapeCssIdent(bound.id.value)}, ${bound.value})`)}`);
+
   const styleObj = `{${styleProps.join(",")}}`;
 
   let childrenJsx = "";
@@ -1076,7 +1117,9 @@ function exportReactNode(
   const drawing = networkDrawing(node, context, diags);
   if (drawing !== null) {
     const { width, height } = node.geometry;
-    childrenJsx = `React.createElement("svg", { width: ${width}, height: ${height}, "aria-hidden": true, style: ${JSON.stringify(NETWORK_SVG_STYLE)}, dangerouslySetInnerHTML: { __html: ${JSON.stringify(drawing)} } }), ${childrenJsx}`;
+    const label = drawingLabel(node);
+    const spoken = label ? `role: "img", "aria-label": ${JSON.stringify(label)}` : '"aria-hidden": true';
+    childrenJsx = `React.createElement("svg", { width: ${width}, height: ${height}, ${spoken}, style: ${JSON.stringify(NETWORK_SVG_STYLE)}, dangerouslySetInnerHTML: { __html: ${JSON.stringify(drawing)} } }), ${childrenJsx}`;
   }
 
   const text = node.text && "characters" in node.text ? textJsx(node, document, context, diags) : undefined;
@@ -1085,7 +1128,7 @@ function exportReactNode(
     `className: "lh-node lh-kind-${escapeCssIdent(node.kind)} lh-id-${escapeCssIdent(node.id.value)}"`,
     `style: ${styleObj}`,
     ...(tag === "button" ? ['type: "button"'] : []),
-    ...(node.semantic_role && ["button", "link"].includes(node.semantic_role) && !node.text
+    ...(node.semantic_role && ["button", "link"].includes(node.semantic_role) && !node.text && !drawingLabel(node)
       ? [`"aria-label": ${JSON.stringify(node.name)}`]
       : []),
   ].join(", ");
@@ -1146,6 +1189,7 @@ export function exportReact(source: Document, options: ExportOptions): ExportRes
         content: css ? `import "./${stylesheet}";\n${tsxContent}` : tsxContent,
       },
       ...(css ? [{ path: stylesheet, content: css }] : []),
+      ...iconNoticeFiles(source),
     ],
     diagnostics,
     provenance: collectProvenance(document),

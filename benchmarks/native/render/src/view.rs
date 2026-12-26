@@ -264,9 +264,14 @@ fn scale_surface(surface: &mut NodeSurface, scale: f32) {
     if let Some(blur) = &mut surface.blur {
         grow(&mut blur.radius);
     }
-    for curve in surface.curves.iter_mut().flatten() {
-        for point in [&mut curve.p0, &mut curve.c1, &mut curve.c2, &mut curve.p1] {
-            grow_point(point);
+    // Curves on a grid are drawn to fit the box, which is zoomed already.
+    if lh_core::icons::drawing_box_of(surface).is_some() {
+        lh_core::icons::scale_line_width(surface, scale);
+    } else {
+        for curve in surface.curves.iter_mut().flatten() {
+            for point in [&mut curve.p0, &mut curve.c1, &mut curve.c2, &mut curve.p1] {
+                grow_point(point);
+            }
         }
     }
     if let Some(network) = &mut surface.network {

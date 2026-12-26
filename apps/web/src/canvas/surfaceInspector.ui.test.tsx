@@ -629,6 +629,13 @@ describe("ED26/ED27 blur and blend UI", () => {
 });
 
 describe("surface section visibility", () => {
+  it("offers no corners for an icon, which is drawn from its curves", () => {
+    const line = { id: "c", p0: { x: 0, y: 0 }, c1: { x: 8, y: 0 }, c2: { x: 16, y: 0 }, p1: { x: 24, y: 0 } };
+    setup(makeSurfaceNode("r1", { surface: { curves: [line], drawing_box: { width: 24, height: 24, line_width: 2 } } }));
+    expect(screen.queryByRole("group", { name: "Narożniki" })).toBeNull();
+    expect(screen.queryByLabelText("Powiąż narożniki")).toBeNull();
+  });
+
   it("offers a text no corners, and is disabled for locked layers", () => {
     const store = new DocumentStore({
       document: makeSurfaceDocument([

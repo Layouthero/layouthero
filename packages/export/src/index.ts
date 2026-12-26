@@ -50,3 +50,4 @@ export {
 export type { AngularGradientExport, AngularRasterTarget } from "./surface";
 export { ANGULAR_GRADIENT_FORMATS, angularGradientExport, angularRasterKey, angularRasterTargets, imageFillUrl } from "./surface";
 export { expandInstances, type ExpandedDocument } from "./expandInstances";
+export { ICON_NOTICE_PATH, iconNotice } from "./iconNotice";

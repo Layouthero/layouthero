@@ -39,6 +39,7 @@ import {
   setInstanceVariantCommand,
   type ComponentCommandResult,
 } from "./componentCommand.ts";
+import { IconSwapContext } from "./iconLibrary.ts";
 
 export interface ComponentInstanceInspectorProps {
   document: Document;
@@ -151,6 +152,9 @@ export const ComponentInstanceInspector: React.FC<ComponentInstanceInspectorProp
     },
     [onCommand, onPreview, onError, onInfo],
   );
+
+  // V5-F09: the swap of an icon opens the icons of the library.
+  const swapIcon = React.useContext(IconSwapContext);
 
   const colorTokens = React.useMemo(
     () => document.tokens.filter((t) => t.kind.kind === "color"),
@@ -423,8 +427,9 @@ export const ComponentInstanceInspector: React.FC<ComponentInstanceInspectorProp
               const isLineHeight = key === "text.line_height" || key.endsWith(".text.line_height");
               const isLetterSpacing = key === "text.letter_spacing" || key.endsWith(".text.letter_spacing");
               const isOpacity = key === "opacity" || key.endsWith(".opacity");
+              const isIcon = key === "icon" || key.endsWith(".icon");
               // The component also allows values this panel has no control for (a whole layout, a font id).
-              const hasControl = isTextChars || isPaint || isFillToken || isVisible || isRadius || isTextAlign || isLineHeight || isLetterSpacing || isOpacity;
+              const hasControl = isIcon || isTextChars || isPaint || isFillToken || isVisible || isRadius || isTextAlign || isLineHeight || isLetterSpacing || isOpacity;
               if (!hasControl && !isOverridden) return null;
 
               return (
@@ -446,6 +451,24 @@ export const ComponentInstanceInspector: React.FC<ComponentInstanceInspectorProp
                       onCommit={(v) => handleSetOverride(key, v)}
                       onClear={() => handleResetOverride(key)}
                     />
+                  )}
+                  {isIcon && (
+                    <span className="lh-inspector-token-row">
+                      <span className="lh-icons-name">{drawn?.node.icon?.name}</span>
+                      {swapIcon ? (
+                        <button
+                          type="button"
+                          id={`${idPrefix}-ov-${key}`}
+                          className="lh-inspector-button"
+                          // The row's label would take the place of the button's own words.
+                          aria-label={`${t("icons.swap")}: ${overrideFieldLabel(sourceComp, key)}`}
+                          disabled={disabled}
+                          onClick={() => swapIcon({ kind: "instance", instanceId: node.id.value, key })}
+                        >
+                          {t("icons.swap")}
+                        </button>
+                      ) : null}
+                    </span>
                   )}
                   {isPaint && (
                     <ColourField

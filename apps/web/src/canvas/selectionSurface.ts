@@ -96,7 +96,8 @@ const BOOLEAN_NAMES: Record<BooleanOp, MessageKey> = {
 /** A path the engine cannot fill: it is marked open, has an open region, or its curves do not close. */
 function isOpenPath(node: Node): boolean {
   const surface = node.surface;
-  if (!surface) return false;
+  // An icon is painted as its set draws it; the engine takes what it paints.
+  if (!surface || surface.drawing_box) return false;
   if (surface.path_open || surface.network?.regions.some((region) => region.open)) return true;
   const curves = surface.curves;
   if (!curves || curves.length === 0) return false;

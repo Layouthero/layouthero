@@ -437,6 +437,7 @@ fn limit_exceeded_is_uniform_across_inspect_apply_and_render() {
             width_overrides: Vec::new(),
             opacity: None,
             clip_content: None,
+            icon: None,
         });
         prev_id = Some(id);
     }

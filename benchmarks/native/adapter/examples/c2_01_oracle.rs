@@ -58,6 +58,7 @@ fn make_node(
         width_overrides: Vec::new(),
         opacity: None,
         clip_content: None,
+        icon: None,
     }
 }
 

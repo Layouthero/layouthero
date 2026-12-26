@@ -5,6 +5,7 @@
 // Tailwind orders its utilities itself, not by their order in the class attribute, so the declarations of
 // one layer must not overlap. `withoutOverlaps` removes what a later declaration replaces.
 import { effectiveArtworkTheme, resolveToken, type Document } from "@layouthero/core";
+import { iconNoticeFiles } from "./iconNotice";
 import { cssClassName, htmlPage, htmlParts, resolveTokenValue, type NodeCssLine, type NodeRuleWriter } from "./html";
 import { exportPages } from "./pages";
 import type { ExportDiagnostic, ExportOptions, ExportResult } from "./types";
@@ -282,6 +283,7 @@ export function exportTailwind(source: Document, options: Omit<ExportOptions, "f
       ...pages.map((page, index) => ({ path: `${page.slug}.html`, content: htmlPage(page, ['<link rel="stylesheet" href="styles.css">'], parts.bodies[index] ?? "") })),
       { path: "package.json", content: `${JSON.stringify(pkg, null, 2)}\n` },
       { path: "tailwind.css", content: styles },
+      ...iconNoticeFiles(source),
     ],
     diagnostics,
     provenance: parts.provenance,

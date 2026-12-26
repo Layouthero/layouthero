@@ -7,6 +7,7 @@ import {
   linkError,
   normalizeRuns,
   reconcileRuns,
+  replaceInRuns,
   runFace,
   runsError,
   runsOf,
@@ -150,6 +151,25 @@ describe("editing the characters", () => {
     expect(spliceRuns([link], 0, 0, 1)).toEqual([{ ...link, start: 1, end: 3 }]);
     expect(spliceRuns([link], 1, 0, 1)).toEqual([{ ...link, end: 3 }]);
     expect(spliceRuns([{ ...link, font_weight: 700 }], 2, 0, 1)).toEqual([{ ...link, font_weight: 700 }, bold(2, 3)]);
+  });
+});
+
+describe("replacing in several places", () => {
+  const link = { link: "https://example.com" };
+
+  it("leaves the text between the places as it was", () => {
+    // "a cat, a cat" to "a tiger, a tiger", with the comma in italics.
+    const runs = [bold(2, 5), italic(5, 6)];
+    expect(replaceInRuns(runs, [{ start: 2, end: 5 }, { start: 9, end: 12 }], 5)).toEqual([bold(2, 7), italic(7, 8)]);
+    expect(replaceInRuns(runs, [{ start: 2, end: 5 }, { start: 9, end: 12 }], 0)).toEqual([italic(2, 3)]);
+  });
+
+  it("keeps a link when all of the replaced letters stood in it", () => {
+    expect(replaceInRuns([{ start: 0, end: 3, ...link }], [{ start: 0, end: 3 }], 5)).toEqual([{ start: 0, end: 5, ...link }]);
+    expect(replaceInRuns([{ start: 0, end: 2, ...link, font_weight: 700 }], [{ start: 1, end: 4 }], 2)).toEqual([
+      { start: 0, end: 1, ...link, font_weight: 700 },
+      bold(1, 3),
+    ]);
   });
 });
 

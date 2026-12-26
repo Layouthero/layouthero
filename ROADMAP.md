@@ -2,32 +2,19 @@
 
 What we are working on, what follows, and what comes later. The order can change and there are no dates. An item is done when it works in the editor and has tests.
 
-## Now: text and appearance
+## Now: design system and components
 
-A design can look like the brand it is for. One small version after another, in this order.
+One change reaches the whole product. One small version after another, in this order.
 
-- [x] Layer opacity and letter spacing (0.2.0)
-- [x] Your own font file (0.2.1)
-- [x] Google Fonts (0.2.2)
-- [x] Styles inside a sentence (0.2.3)
-- [x] Lists and paragraphs (0.2.4)
-- [x] Colors, gradients and strokes (0.2.5)
-- [x] Shadows, blur and blend modes (0.2.6)
-- [ ] **Icons.** A built-in library with search. Swap or recolor an icon after you insert it.
+- [ ] **Variables.** Numbers, texts and on/off values next to colors, in groups you can search.
+- [ ] **Modes.** Your own modes, such as brand or density, next to light and dark.
+- [ ] **Components.** Properties for text, visibility and swapping, and more control over slots and overrides.
+- [ ] **Control states.** Hover, press, focus and disabled, in the preview and in the code.
+- [ ] **Emoji and more scripts.** Emoji, and text in Chinese, Japanese and Korean.
 
 ## Next
 
 Planned, in this order.
-
-### Design system and components
-
-One change reaches the whole product.
-
-- **Variables.** Numbers, texts and on/off values next to colors, in groups you can search.
-- **Modes.** Your own modes, such as brand or density, next to light and dark.
-- **Components.** Properties for text, visibility and swapping, and more control over slots and overrides.
-- **Control states.** Hover, press, focus and disabled, in the preview and in the code.
-- **Emoji and more scripts.** Emoji, and text in Chinese, Japanese and Korean.
 
 ### Files and pace
 
@@ -63,5 +50,18 @@ Where we are heading, in no fixed order.
 - **Motion.** Smooth transitions in the preview and in the exported code.
 - **Files from other design tools.** Open them as layers you can edit. A trial comes first and decides whether this gets built.
 - **A hosted version.** Accounts and teams, as a separate product. It has no price and no date.
+
+## Done
+
+### Text and appearance
+
+- [x] Layer opacity and letter spacing (0.2.0)
+- [x] Your own font file (0.2.1)
+- [x] Google Fonts (0.2.2)
+- [x] Styles inside a sentence (0.2.3)
+- [x] Lists and paragraphs (0.2.4)
+- [x] Colors, gradients and strokes (0.2.5)
+- [x] Shadows, blur and blend modes (0.2.6)
+- [x] Icons (0.2.7)
 
 What is already out is in the [changelog](CHANGELOG.md). Ideas and problems belong in [Issues](https://github.com/layouthero/layouthero/issues).

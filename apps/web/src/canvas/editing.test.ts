@@ -541,6 +541,40 @@ describe("ED08 find and replace", () => {
     expect(nodes.find((node) => node.id.value === "b")?.text?.characters).toBe("bird");
   });
 
+  it("keeps the styles and links between several matches of one text", () => {
+    // Bold on the first word, a link between the matches, and a letter outside the BMP before all of them.
+    const characters = "\u{1F600} cat and more here, cat";
+    const link = { start: 15, end: 19, link: "https://example.com" };
+    const styled = { characters, font_size: 16, font_id: PINNED_FONT_ID, runs: [{ start: 2, end: 5, font_weight: 700 }, link] };
+    const store = new DocumentStore({ document: makeDocument([makePage("page-1", "Page", [textNode("t", characters, { text: styled })], ["t"])]) });
+    const built = findReplaceCommand({
+      document: store.getDocument(),
+      pageId: "page-1",
+      query: "cat",
+      replacement: "tiger",
+      scope: "page",
+      fields: ["text"],
+    });
+    expect(built.ok).toBe(true);
+    if (!built.ok) return;
+    expect(applyCanvasCommand(store, built.batch).ok).toBe(true);
+    const text = () => store.getDocument().manifest.pages[0]!.nodes[0]!.text!;
+    expect(text().characters).toBe("\u{1F600} tiger and more here, tiger");
+    expect([...text().characters].slice(17, 21).join("")).toBe("here");
+    expect(text().runs).toEqual([{ start: 2, end: 7, font_weight: 700 }, { ...link, start: 17, end: 21 }]);
+    // One undo step brings back the letters and the styles.
+    expect(store.undo({ expected_revision: store.getRevision() }).ok).toBe(true);
+    expect(text()).toEqual(styled);
+  });
+
+  it("keeps a link when its whole text is replaced", () => {
+    const styled = { characters: "Read more", font_size: 16, font_id: PINNED_FONT_ID, runs: [{ start: 5, end: 9, link: "https://example.com" }] };
+    const store = new DocumentStore({ document: makeDocument([makePage("page-1", "Page", [textNode("t", "Read more", { text: styled })], ["t"])]) });
+    const built = findReplaceCommand({ document: store.getDocument(), pageId: "page-1", query: "more", replacement: "the guide", scope: "page", fields: ["text"] });
+    expect(built.ok && applyCanvasCommand(store, built.batch).ok).toBe(true);
+    expect(store.getDocument().manifest.pages[0]!.nodes[0]!.text!.runs).toEqual([{ start: 5, end: 14, link: "https://example.com" }]);
+  });
+
   it("does not mutate when every hit is blocked", () => {
     const page = makePage("page-1", "Page", [textNode("locked", "Hello", { locked: true })], ["locked"]);
     const store = new DocumentStore({ document: makeDocument([page]) });

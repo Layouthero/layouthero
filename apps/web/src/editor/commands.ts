@@ -644,7 +644,7 @@ export type CommandGroupId = "tools" | "edit" | "project" | "view" | "panels";
 export const COMMAND_GROUP_ORDER: readonly CommandGroupId[] = ["tools", "edit", "project", "view", "panels"];
 
 const TOOL_IDS = new Set(["select", "frame", "rect", "ellipse", "line", "text", "hand", "pen"]);
-const PROJECT_IDS = new Set(["save", "history", "search-projects", "import", "assets", "rename-project", "batch-rename", "find-replace", "export-project"]);
+const PROJECT_IDS = new Set(["save", "history", "search-projects", "import", "assets", "icons", "rename-project", "batch-rename", "find-replace", "export-project"]);
 const VIEW_IDS = new Set(["zoom-100", "outline", "pixel-snap", "zoom-in", "zoom-out", "fit-page", "fit-selection"]);
 
 /** Palette group of a command. The registry has no category field, so it is derived from the id. */
@@ -893,6 +893,7 @@ export function buildProjectsCommands(
 const WINDOW_KEYWORDS = {
   import: "dodaj wstaw plik svg figma add insert file",
   assets: "dodaj wstaw obraz zdjęcie add insert image picture",
+  icons: "dodaj wstaw ikona ikony symbol add insert icon",
   "rename-project": "nazwa projektu rename project title",
   "batch-rename": "nazwa warstwy rename layers",
   "find-replace": "szukaj tekst find replace text",

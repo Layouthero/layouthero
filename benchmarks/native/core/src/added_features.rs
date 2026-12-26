@@ -95,6 +95,12 @@ pub(crate) const ADDED_FEATURES: &[AddedFeature] = &[
         component: paint_fields::no_component_field,
         document: |_| false,
     },
+    AddedFeature {
+        name: crate::icons::ICONS_FEATURE,
+        node: crate::icons::node_uses_icons,
+        component: crate::icons::component_uses_icons,
+        document: |_| false,
+    },
 ];
 
 /// The names of `added` that the content of `document` needs.

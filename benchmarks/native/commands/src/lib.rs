@@ -281,6 +281,16 @@ pub enum Operation {
         to: usize,
         list: serde_json::Value,
     },
+    /// Give an icon layer another drawing and keep its place, size, color and name (`icons.1`).
+    SwapIcon {
+        id: Id,
+        drawing: serde_json::Value,
+    },
+    /// Color, line width and label of an icon layer.
+    SetIconStyle {
+        id: Id,
+        style: serde_json::Value,
+    },
     MoveNode {
         id: Id,
         parent_id: Option<Id>,
@@ -559,6 +569,13 @@ pub struct NodePatch {
         deserialize_with = "deserialize_double_option"
     )]
     pub clip_content: Option<Option<bool>>,
+    /// The record of an icon layer (`icons.1`); `null` removes it.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_double_option"
+    )]
+    pub icon: Option<Option<serde_json::Value>>,
 }
 
 impl NodePatch {
@@ -582,6 +599,7 @@ impl NodePatch {
             && self.surface.is_none()
             && self.opacity.is_none()
             && self.clip_content.is_none()
+            && self.icon.is_none()
     }
 }
 
@@ -1278,6 +1296,23 @@ impl DocumentStore {
                 changed_ids.push(id.clone());
                 Ok(())
             }
+            Operation::SwapIcon { id, .. } | Operation::SetIconStyle { id, .. } => {
+                let container = find_node_container(doc, id)
+                    .ok_or_else(|| CommandError::NodeNotFound(id.clone()))?;
+                ensure_unlocked(doc, container, id)?;
+                let node = find_node_in_container_mut(doc, container, id)
+                    .ok_or_else(|| CommandError::NodeNotFound(id.clone()))?;
+                match op {
+                    Operation::SwapIcon { drawing, .. } => lh_core::icons::swap_icon(node, drawing),
+                    Operation::SetIconStyle { style, .. } => {
+                        lh_core::icons::style_icon(node, style)
+                    }
+                    _ => unreachable!("only icon operations reach this arm"),
+                }
+                .map_err(invalid_command)?;
+                changed_ids.push(id.clone());
+                Ok(())
+            }
             Operation::MoveNode {
                 id,
                 parent_id,
@@ -1883,6 +1918,7 @@ impl DocumentStore {
                     width_overrides: Vec::new(),
                     opacity: None,
                     clip_content: None,
+                    icon: None,
                 };
                 if let Some(pid) = parent_id {
                     let container = find_node_container(doc, pid)
@@ -2232,11 +2268,22 @@ fn apply_node_patch_fields(node: &mut Node, patch: &NodePatch) {
     if let Some(var_opt) = &patch.variant {
         node.variant = var_opt.clone();
     }
-    if let Some(surface) = &patch.surface {
+    if let Some(icon) = &patch.icon {
+        node.icon = icon.clone().filter(|value| !value.is_null());
+        if let Some(surface) = &patch.surface {
+            node.surface = surface.clone();
+            if let Some(surface) = &mut node.surface {
+                surface.normalize_paint_fields();
+            }
+        }
+    } else if let Some(surface) = &patch.surface {
+        // A surface set by hand may redraw the icon, which then is no longer the set's.
+        let before = node.clone();
         node.surface = surface.clone();
         if let Some(surface) = &mut node.surface {
             surface.normalize_paint_fields();
         }
+        lh_core::icons::mark_redrawn_icon(&before, node);
     }
     if let Some(clip) = patch.clip_content {
         // Clipping is what a frame without the field does.
@@ -2462,6 +2509,8 @@ fn collect_target_ids(operations: &[Operation]) -> Vec<Id> {
             | Operation::FormatText { id, .. }
             | Operation::SetTextRuns { id, .. }
             | Operation::FormatList { id, .. }
+            | Operation::SwapIcon { id, .. }
+            | Operation::SetIconStyle { id, .. }
             | Operation::MoveNode { id, .. }
             | Operation::DeleteNode { id }
             | Operation::SetLayout { id, .. }
@@ -2866,6 +2915,7 @@ mod tests {
             width_overrides: Vec::new(),
             opacity: None,
             clip_content: None,
+            icon: None,
         }
     }
 
@@ -3885,6 +3935,7 @@ mod tests {
                         surface: None,
                         opacity: None,
                         clip_content: None,
+                        icon: None,
                     },
                 }],
             })
@@ -3929,6 +3980,7 @@ mod tests {
                         surface: None,
                         opacity: None,
                         clip_content: None,
+                        icon: None,
                     },
                 }],
             })
@@ -4142,6 +4194,7 @@ mod tests {
                                     surface: None,
                                     opacity: None,
                                     clip_content: None,
+                                    icon: None,
                                 },
                             });
                         }
@@ -4323,6 +4376,7 @@ mod tests {
                                 surface: None,
                                 opacity: None,
                                 clip_content: None,
+                                icon: None,
                             },
                         },
                         Operation::CreateNode {
@@ -4355,6 +4409,7 @@ mod tests {
                                 surface: None,
                                 opacity: None,
                                 clip_content: None,
+                                icon: None,
                             },
                         },
                     ],
@@ -4534,6 +4589,7 @@ mod tests {
                 surface: None,
                 opacity: None,
                 clip_content: None,
+                icon: None,
             },
         }];
         let owner_batch = Batch {
@@ -4858,6 +4914,41 @@ mod tests {
             store.apply_batch_with_actor(&locked_batch, &ai, Some(&locked_appr)),
             Err(CommandError::Locked(_))
         ));
+    }
+
+    /// `icons.1`: the operations as the web editor writes them, one undo step, the whole batch or none.
+    #[test]
+    fn icons_are_swapped_and_styled_in_one_step_or_not_at_all() {
+        let cases: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../../packages/core/src/__fixtures__/icons-cases.json"
+        ))
+        .unwrap();
+        let document = lh_core::from_json(&cases["document"].to_string()).unwrap();
+        let mut store = DocumentStore::new(document).unwrap();
+        let drawing = &cases["steps"][0]["swap"];
+        let operation =
+            |value: serde_json::Value| -> Operation { serde_json::from_value(value).unwrap() };
+        let swap =
+            |id: &str| operation(serde_json::json!({"SwapIcon": {"id": id, "drawing": drawing}}));
+        let style = |id: &str| {
+            operation(serde_json::json!({"SetIconStyle": {"id": id, "style": {"label": "Ring"}}}))
+        };
+        let batch = |revision, operations| Batch {
+            expected_revision: revision,
+            idempotency_key: None,
+            operations,
+        };
+        let before = store.current.clone();
+        let failed = store.apply_batch(&batch(store.revision(), vec![swap("line"), swap("plain")]));
+        assert!(failed.unwrap_err().to_string().contains("not an icon"));
+        assert_eq!(store.current, before);
+
+        store
+            .apply_batch(&batch(store.revision(), vec![swap("line"), style("named")]))
+            .unwrap();
+        assert_ne!(store.current.manifest.pages, before.manifest.pages);
+        store.undo().unwrap();
+        assert_eq!(store.current.manifest.pages, before.manifest.pages);
     }
 
     #[test]

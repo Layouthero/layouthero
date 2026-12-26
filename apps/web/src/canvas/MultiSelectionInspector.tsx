@@ -35,6 +35,7 @@ import { hexOf } from "../components/colour.ts";
 import { GeometryNumberField } from "./GeometryNumberField.tsx";
 import { InspectorSection } from "./InspectorSection.tsx";
 import { OpacityField } from "./OpacityField.tsx";
+import { IconSection } from "./IconSection.tsx";
 import { shownGeometry } from "./shownGeometry.ts";
 
 export interface MultiSelectionInspectorProps {
@@ -194,6 +195,8 @@ export const MultiSelectionInspector: React.FC<MultiSelectionInspectorProps> = (
     return true;
   };
 
+  // V5-F09: an icon is one drawing in one color.
+  const fillName = nodes.every((node) => node.icon) ? t("icons.color") : t("inspector.fill");
   /** One transaction: the same absolute value on every selected node. */
   const commitField = (field: MultiGeometryField, value: number): boolean => {
     if (fieldStates[field].fixed || !page) return false;
@@ -333,6 +336,9 @@ export const MultiSelectionInspector: React.FC<MultiSelectionInspectorProps> = (
           {arrange ? arrange(geometry) : geometry}
         </InspectorSection>
       ) : null}
+      {usable ? (
+        <IconSection document={document} nodes={nodes} disabled={false} apply={(batch) => applyBuilt({ ok: true, batch }, t("icons.heading"))} onError={reportError} onInfo={reportInfo} withColor={own.length === 0} />
+      ) : null}
       {usable && texts.length > 0 ? (
         <InspectorSection id="text" title={t("inspector.heading.text")} open note={some(texts.length)}>
           <TextParagraphFields
@@ -364,10 +370,10 @@ export const MultiSelectionInspector: React.FC<MultiSelectionInspectorProps> = (
       {usable && own.length > 0 ? (
         <InspectorSection id="fills" title={t("surface.fills.heading")} open note={some(own.length)}>
           <div className="lh-inspector-row lh-inspector-row--wide" data-multi-fill="true">
-            <label className="lh-sr-only" htmlFor={`${idPrefix}-fill`}>{t("inspector.fill")}</label>
+            <label className="lh-sr-only" htmlFor={`${idPrefix}-fill`}>{fillName}</label>
             <ColourField
               id={`${idPrefix}-fill`}
-              name={t("inspector.fill")}
+              name={fillName}
               value={oneFill}
               placeholder={own.some(Boolean) ? t("multi.mixed") : undefined}
               mixed={own.some(Boolean)}

@@ -33,7 +33,9 @@
     "image_adjust": { "exposure": 0.5, "saturation": 0.5, "contrast": 0.5, "decode": "ok" },
     "text_composition": { "direction": "ltr", "ligatures": false },
     "path_open": true,
-    "on_content": true
+    "on_content": true,
+    "drawing_box": { "width": 24, "height": 24, "line_width": 2, "line_fixed": true },
+    "fill_rule": "nonzero"
   },
   "stroke": {
     "id": "s",
