@@ -7,6 +7,7 @@ import type {
   BriefDocument,
   Document,
   DocumentStore,
+  Node,
   Operation,
   OverridableProperty,
   Revision,
@@ -355,6 +356,16 @@ function splitChanges(operations: readonly Operation[], base: Document): BranchC
       case "SetStyle":
         add(op.id.value, "paint", op);
         break;
+      case "SwapIcon":
+        add(op.id.value, "icon", op);
+        break;
+      // The color is the layer's paint; the line width and the label belong to the icon.
+      case "SetIconStyle": {
+        const { color, ...rest } = op.style;
+        if (color !== undefined) add(op.id.value, "paint", { ...op, style: { color } });
+        if (Object.keys(rest).length > 0) add(op.id.value, "icon", { ...op, style: rest });
+        break;
+      }
       case "SetLayout":
         add(op.id.value, "layout", op);
         break;
@@ -463,6 +474,10 @@ function fieldValue(doc: Document, targetId: string, field: string): string | nu
   if (field === "paint") {
     const bindings = record["token_bindings"] as { fill?: unknown } | null | undefined;
     return canonicalJson({ paint: record["paint"] ?? null, fill: bindings?.fill ?? null });
+  }
+  if (field === "icon") {
+    const node = target as Node;
+    return canonicalJson({ icon: node.icon ?? null, drawing_box: node.surface?.drawing_box ?? null });
   }
   // `placement` and `grid_span` are omitted when unused, so their absence is a value, not the whole layer.
   if (["placement", "grid_span", "text", "token_bindings", "variant"].includes(field)) return canonicalJson(record[field] ?? null);

@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.2.7, pre-alpha, 2026-12-26
+
+- **Icons**: the Lucide and Phosphor icon sets come with the program. Search them in the library, insert an icon by a click or by dragging, give it a color and swap it for another without losing its size, also several at once and in components.
+- **Weights**: Phosphor icons come in thin, light, regular, bold and filled; the line width of Lucide icons can be set.
+- **Exports**: HTML, React and Tailwind write icons as inline SVG and carry the license of the sets they use.
+- **Command line and agents**: search, insert and swap icons with `layouthero icons` or the MCP tool `icons`.
+- **Fixed**: an export in Firefox could stop without a file, and no longer does.
+- **Fixed**: in Safari the properties could stay hidden after a form of the library was closed or left.
+- **Fixed**: on Deliver, a button pressed just as the files finished being made could do nothing.
+- **Fixed**: a picture used as a fill or a stroke goes along when a project is duplicated, a section is moved to another project or layers are pasted there.
+- **Fixed**: find and replace keeps the styles and links of a text when a word occurs in it several times.
+
+Known limits: only Lucide icons can keep their line width when resized, and neither set has drawings made for small sizes. Lucide has no filled icons and no categories. Icon names are in English: the Polish interface also knows a short list of common words, while the command line and agents search English words only. Without a network, only a set or weight that was loaded before can be searched and inserted. An instance can change the drawing and the color of an icon of its component, but not its line width alone. An instance with a swapped icon keeps the label for screen readers of the component's icon, and has no control for it. An icon turned into paths can no longer be swapped, and a click inside a hole of its shape still selects it. Swapping fill and stroke leaves a line icon as it is. `layouthero icons` has no command of its own to recolor an inserted icon. The shadow of an icon follows its drawing with a hard edge and has no inner variant; a background blur blurs what is behind its whole square.
+
+Projects from 0.2.6 and older open as before. A project that uses icons needs 0.2.7 or later: older versions refuse to open it and leave the file as it is.
+
 ## 0.2.6, pre-alpha, 2026-12-26
 
 - **Blend modes**: sixteen modes for fills, for text too, and for every kind of layer: shapes, paths, pictures, text, groups, frames and instances. A group, frame or instance mixes with what is below it as one picture.

@@ -14,6 +14,7 @@ pub mod components;
 pub mod distribution;
 pub mod dtcg;
 pub mod grid_span;
+pub mod icons;
 pub mod library;
 pub mod opacity;
 pub mod paint_fields;
@@ -315,6 +316,10 @@ pub struct Node {
     /// `false`: a frame does not cut what is inside it (`paint.clip.1`). Omitted: it does.
     #[serde(default, skip_serializing_if = "paint_fields::clips_by_default")]
     pub clip_content: Option<bool>,
+    /// Where the drawing of an icon layer is from (`icons.1`). Omitted when unused.
+    /// A value that is no record is kept as written and has no effect.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<serde_json::Value>,
 }
 
 /// Unpublished text body carried on [`Node::text`] and on the wire.
@@ -1043,6 +1048,12 @@ fn validate_node_fields(
         surface::validate_surface(surface, nodes_by_id, node)?;
     }
     paint_fields::validate_paint_fields(node)?;
+    if let Some(msg) = icons::icon_record_error(node.icon.as_ref()) {
+        return Err(ValidationError::InvalidFormat(format!(
+            "node {}: {msg}",
+            node.id
+        )));
+    }
     placement::validate_placement(node)?;
     grid_span::validate_grid_span(node)?;
     width_overrides::validate_width_override_shape(node)?;
@@ -1544,6 +1555,7 @@ pub const SUPPORTED_FORMAT_FEATURES: &[&str] = &[
     "paint.on-content.2",
     "paint.blend.2",
     "paint.effects.2",
+    "icons.1",
 ];
 
 /// Refuse a document that declares a feature this build does not have, instead of dropping what
@@ -2348,6 +2360,7 @@ mod tests {
             width_overrides: Vec::new(),
             opacity: None,
             clip_content: None,
+            icon: None,
         }
     }
 

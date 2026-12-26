@@ -108,7 +108,7 @@ describe("what the MCP server writes", () => {
   });
 
   it("keeps the bytes of a project of the last build when nothing changed", async () => {
-    const names = [SET, path.join(SET, "../v41-layers"), path.join(SET, "../v41-fonts"), path.join(SET, "../v41-text-runs"), path.join(SET, "../v41-paragraphs"), path.join(SET, "../v41-lists")].flatMap((from) =>
+    const names = [SET, path.join(SET, "../v41-layers"), path.join(SET, "../v41-fonts"), path.join(SET, "../v41-text-runs"), path.join(SET, "../v41-paragraphs"), path.join(SET, "../v41-lists"), path.join(SET, "../v41-icons")].flatMap((from) =>
       fs.readdirSync(from).filter((entry) => entry.endsWith(".lhproj") && !entry.startsWith("reused-")).map((entry) => path.join(from, entry)),
     );
     expect(names.length).toBeGreaterThanOrEqual(9);

@@ -2,6 +2,7 @@
 // layers, library release snapshots and, for what is kept beside them, the document itself. The names of V4.0 are not here: release snapshots were never
 // looked at for them, and doing it now would change the bytes of old documents.
 // Mirrors `added_features.rs`.
+import { componentUsesIcons, nodeUsesIcons } from "./icons";
 import { componentUsesOpacity, nodeUsesOpacity } from "./opacity";
 import {
   documentUsesCanvasColor,
@@ -55,6 +56,7 @@ export const ADDED_FEATURES: readonly AddedFeature[] = [
   { name: "paint.on-content.2", node: (node) => nodeUsesTextEffects(node) },
   { name: "paint.blend.2", node: (node) => nodeUsesAddedBlend(node) },
   { name: "paint.effects.2", node: (node) => nodeUsesAddedEffects(node) },
+  { name: "icons.1", node: (node) => nodeUsesIcons(node), component: (component) => componentUsesIcons(component) },
 ];
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>

@@ -52,7 +52,8 @@ export async function pageFiles(
       ...(own.length > 0 ? { projectFonts: own, fontMetrics: metrics } : {}),
     },
     with(written) {
-      const out: PageFile[] = [...written];
+      // Two formats written into one folder name the same license file.
+      const out: PageFile[] = [...new Map(written.map((file) => [file.path, file])).values()];
       for (const [name, bytes] of pictures) {
         const path = `assets/${name}`;
         if (written.some((file) => file.content.includes(path))) out.push({ path, content: bytes });

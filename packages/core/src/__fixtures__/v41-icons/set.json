@@ -1,0 +1,18 @@
+{
+  "files": [
+    {
+      "name": "icons",
+      "file": "packages/core/src/__fixtures__/v41-icons/icons.lhproj",
+      "origin": "scripts/v5-f09/make-icons-set.ts",
+      "stored": "icons.json",
+      "pictures": [
+        "icons.png"
+      ],
+      "features": [
+        "document.format.1",
+        "icons.1",
+        "paint.curves"
+      ]
+    }
+  ]
+}

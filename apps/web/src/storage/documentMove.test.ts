@@ -190,6 +190,37 @@ const moveInput = {
 };
 
 describe("ED19 move section between documents", () => {
+  it("takes along the picture of a fill, as a copy of the project does", async () => {
+    const repo = createRepo(new MockIndexedDbEnvironment(), "tab-ed19-fill");
+    const sha256 = await sha256Hex(PNG_BYTES);
+    const frame = makeNode("frame-src", "Frame Hero", { kind: "frame" });
+    const picture = (id: string, asset_ref: string) => ({ id, visible: true, opacity: 1, blend: "normal" as const, paint: { kind: "image" as const, asset_ref, status: "ok" as const } });
+    // The second picture has no file in the project: that stops neither a copy nor a move.
+    frame.surface = { fills: [picture("f", sha256), picture("g", "e".repeat(64))] };
+    const source = makeDoc({ projectId: "proj-move-src", documentId: "doc-move-src", pageId: "page-src", nodes: [frame], sectionId: "section-hero", sectionFrameId: "frame-src" });
+    const target = makeDoc({ projectId: "proj-move-dst", documentId: "doc-move-dst", pageId: "page-dst", nodes: [makeNode("keep-dst", "Existing layer")] });
+    const created = [
+      await repo.createProject({ projectId: "proj-move-src", documentId: "doc-move-src", title: "Source", initialDocument: source, initialAssets: [{ bytes: PNG_BYTES, sha256, mimeType: "image/png", width: 1, height: 1 }] }),
+      await repo.createProject({ projectId: "proj-move-dst", documentId: "doc-move-dst", title: "Target", initialDocument: target }),
+    ];
+    expect(created.map((project) => project.ok)).toEqual([true, true]);
+    const files = async (projectId: string) => {
+      const listed = await repo.listProjectAssets(projectId);
+      return listed.ok ? listed.value.assets.map((asset) => asset.sha256) : listed.error;
+    };
+
+    const duplicated = await repo.duplicateProject({ projectId: "proj-move-src", expectedRevision: 1, newProjectId: "proj-copy" });
+    expect(duplicated.ok && duplicated.value.copiedAssetHashes).toEqual([sha256]);
+    expect(await files("proj-copy")).toEqual([sha256]);
+
+    const copied = await repo.copyDocumentAsNewProject({ projectId: "proj-move-src", document: source, label: "now" });
+    expect(copied.ok ? await files(copied.value.project.projectId) : copied.error).toEqual([sha256]);
+
+    const moved = await moveSectionBetweenDocuments({ repository: repo, ...moveInput });
+    expect(moved.ok ? moved.copiedAssetHashes : moved).toEqual([sha256]);
+    expect(await files("proj-move-dst")).toEqual([sha256]);
+  });
+
   it("copies section with photo, confirms durable target, deletes source, and both projects stay correct after restart", async () => {
     const { env, repo, assetSha } = await seed();
     const sourceBefore = await repo.open("proj-move-src");

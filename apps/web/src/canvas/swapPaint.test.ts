@@ -9,6 +9,7 @@ const RED = { r: 200, g: 0, b: 0, a: 255 };
 const BLUE = { r: 0, g: 0, b: 200, a: 255 };
 const RAMP: Gradient = { kind: "linear", x0: 0, y0: 0, x1: 1, y1: 0, stops: [{ id: "a", offset: 0, color: RED }, { id: "b", offset: 1, color: BLUE }] };
 const stroke = (extra: Partial<StrokeLayer> = {}): StrokeLayer => ({ ...newStroke([]), thickness: 4, color: BLUE, ...extra });
+const LINE = { id: "c", p0: { x: 0, y: 0 }, c1: { x: 8, y: 0 }, c2: { x: 16, y: 0 }, p1: { x: 24, y: 0 } };
 const fill = (paint: FillLayer["paint"], extra: Partial<FillLayer> = {}): FillLayer => ({ id: "f", visible: true, opacity: 1, blend: "normal", paint, ...extra });
 
 function swapped(node: Node, times = 1): Node {
@@ -68,5 +69,17 @@ describe("swap fill and stroke", () => {
     for (const node of [rect({ paint: { kind: "none" } }), rect({ kind: "group" })]) {
       expect(swapPaintOperations(makeSurfaceDocument([node]), [node], "light")).toEqual([]);
     }
+  });
+
+  it("leaves a line icon as it is: its color is its line", () => {
+    const icon = rect({ surface: { curves: [LINE], drawing_box: { width: 24, height: 24, line_width: 2 } } });
+    expect(swapPaintOperations(makeSurfaceDocument([icon]), [icon], "light")).toEqual([]);
+  });
+
+  it("trades the fill of a filled icon for an outline, as of any shape", () => {
+    const icon = rect({ surface: { curves: [LINE], drawing_box: { width: 256, height: 256 }, fill_rule: "nonzero" } });
+    const once = swapped(icon);
+    expect(once.paint).toEqual({ kind: "none" });
+    expect(once.surface).toMatchObject({ drawing_box: { width: 256, height: 256 }, fill_rule: "nonzero", strokes: [{ thickness: 1, color: RED }] });
   });
 });

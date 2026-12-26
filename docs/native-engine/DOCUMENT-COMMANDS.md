@@ -109,6 +109,23 @@ Optional `grid_span: { columns }` on a node, integer 1..12, column span only. Au
 - Format: `format_version` stays `1`; the key is omitted when unused. A document that uses it declares `layout.grid-span.1`.
 - Export: `grid-column: span N` (clamped), diagnostic `GRID_SPAN_CLAMPED`.
 
+## Icons (`icons.1`)
+
+An icon is one `rect` layer that holds its own drawing, so it looks the same without the set and after the set changes. Three optional fields, `format_version` stays `1`:
+
+- `node.icon` = `{ set, name, version, license, weight?, label?, detached? }`. A record is an object with a text `set` and `name`; it must then be complete. Any other value was never written and has no effect.
+- `surface.drawing_box` = `{ width, height, line_width?, line_fixed? }`: `surface.curves` are written on a grid of this size and drawn to fit the layer's box, the same on both axes, centred. With `line_width` (grid units, or px with `line_fixed`) the curves are stroked in the color of the layer's paint and not filled.
+- `surface.fill_rule` = `"nonzero"`: all closed outlines are filled together, so one inside another cuts a hole.
+
+A document with any of these, or with an override or variant property `<layer>.icon` that holds a drawing, or with a component that allows the override `<layer>.icon`, lists the feature `icons.1`. A component property that is named `icon` holds no drawing and needs nothing. A build without it refuses the project by that name and leaves the file as it is.
+
+- Commands (TypeScript and `lh-commands`), one layer each; a batch is one revision and one undo step and is applied whole or not at all. `SwapIcon {id, drawing}` with `drawing` = `{ icon, drawing_box, fill_rule?, curves }`: replaces the drawing and keeps place, size, rotation, color and token, constraints, links, label, the line width between two line icons and a name the person gave. `SetIconStyle {id, style: { color?, line_width?, line_fixed?, label? }}`. Both refuse a locked layer, a layer that is no icon and an icon that was turned into paths.
+- Any other command that changes the curves or the grid of an icon sets `icon.detached`.
+- An instance changes the color with the `paint` override and the drawing with the override `<layer>.icon`. As a swap on a layer, the override keeps the line width of the component's layer: it is applied when the instance is resolved, and the drawing is stored as the set gives it.
+- The clipboard text names no feature. In it a layer with a grid stands as ordinary paths in px, which 0.2.6 draws the same, with the grid form beside it under `icon_layer`; `parseClipboardPayload` puts that back.
+- Limits: 2,000 curves in a drawing, line width 1,000, label 200 characters; `set` 40, `name` 80, `version` 40, `license` 80, `weight` 16 characters.
+- Hit testing picks an icon by its box.
+
 ## Per-width overrides (`layout.width-overrides.1`)
 
 - Fields: `manifest.breakpoints[] { id, name, min_width, max_width | null }` (at most 8, half-open `[min, max)`, no overlaps; a gap uses the base values) and `node.width_overrides[] { range_ids, set }` (at most 8 per layer). `set` keys: `visible`, `size_mode`, `size { width?, height? }`, `min`, `max`, `layout`, `placement` (`null` = back in flow), `grid_span` (`null` = one column). Everything else keeps the base value in every range.

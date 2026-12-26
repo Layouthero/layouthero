@@ -164,6 +164,7 @@ const ROOT_PROPERTY_NAMES: &[&str] = &[
     "typography",
     "radius",
     "opacity",
+    "icon",
     "text",
     "text.characters",
     "text.font_size",
@@ -563,6 +564,7 @@ pub fn validate_property_value(
         "typography" => parse_typography_value(value).map(|_| ()),
         "radius" => parse_non_negative_scalar(value, "radius").map(|_| ()),
         "opacity" => parse_opacity(value).map(|_| ()),
+        "icon" => crate::icons::parse_icon_drawing(value).map(|_| ()),
         "text" => parse_text_body_override(value).map(|_| ()),
         "text.characters" => {
             if value.is_string() {
@@ -635,6 +637,14 @@ pub fn apply_property_to_node(
             let _ = parse_typography_value(value)?;
             node.overrides
                 .insert("typography".to_string(), value.clone());
+            Ok(())
+        }
+        "icon" => {
+            if let Some(refused) = crate::icons::icon_refusal(node) {
+                return Err(refused);
+            }
+            let drawing = crate::icons::parse_icon_drawing(value)?;
+            crate::icons::apply_swapped_drawing(node, &drawing);
             Ok(())
         }
         "opacity" => {
@@ -1292,7 +1302,16 @@ pub fn validate_override_entry(
             component.name, component.id
         ));
     }
-    let (_, prop_name) = parse_property_path(component, key)?;
+    let (target_id, prop_name) = parse_property_path(component, key)?;
+    if prop_name == "icon" {
+        let refused = match component.nodes.iter().find(|node| node.id == target_id) {
+            Some(target) => crate::icons::icon_refusal(target),
+            None => Some("the layer is not an icon".to_string()),
+        };
+        if let Some(refused) = refused {
+            return Err(refused);
+        }
+    }
     validate_property_value(&prop_name, value, tokens, true)
 }
 
@@ -2558,6 +2577,7 @@ mod tests {
             width_overrides: Vec::new(),
             opacity: None,
             clip_content: None,
+            icon: None,
         }
     }
 

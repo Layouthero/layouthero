@@ -6,7 +6,7 @@ import {
   SquareDashed, SquareDashedMousePointer, SquaresExclude, SquaresIntersect, SquaresSubtract, SquaresUnite, VenetianMask,
   RotateCcw, RotateCw, ClipboardPaste, Command, Copy, CopyPlus, Frame, Group, Hand, History, Layers, Maximize, Circle,
   MousePointer2, Pencil, PenTool, Redo2, RefreshCw, Save, SlidersHorizontal, Download, FileDown, Images, Replace, TextCursorInput, Sparkles, Slash, Square, Trash2, Type, Undo2,
-  Ungroup, ZoomIn, ZoomOut, ArrowDownToLine, ArrowUpToLine, type LucideIcon,
+  Ungroup, ZoomIn, ZoomOut, ArrowDownToLine, ArrowUpToLine, Shapes, type LucideIcon,
 } from "lucide-react";
 
 /** One sign for a command, wherever its name stands: in the palette and in the menus of the canvas and the layers. */
@@ -54,6 +54,7 @@ const COMMAND_ICONS: Readonly<Record<string, LucideIcon>> = {
   "ai-assist": Sparkles,
   import: FileDown,
   assets: Images,
+  icons: Shapes,
   "rename-project": TextCursorInput,
   "batch-rename": TextCursorInput,
   "find-replace": Replace,

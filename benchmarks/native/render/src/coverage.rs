@@ -232,6 +232,20 @@ impl Mask {
         mask
     }
 
+    /// The closed `outlines` in `area`, filled together: one inside another that runs the other way
+    /// round is a hole.
+    pub(crate) fn of_outlines(outlines: &[Vec<(f32, f32)>], area: PixelArea) -> Self {
+        let mut mask = Self::empty(area);
+        let cols = (mask.area.2 - mask.area.0) as usize;
+        fill_rows(outlines, None, mask.area, |y, row| {
+            let start = (y - area.1) as usize * cols;
+            for (out, cover) in mask.cover[start..start + cols].iter_mut().zip(row) {
+                *out = (part(*cover) * 255.0 + 0.5) as u8;
+            }
+        });
+        mask
+    }
+
     /// The union of convex `pieces` in `area`.
     pub(crate) fn of_pieces(pieces: &[Piece], area: PixelArea) -> Self {
         let mut mask = Self::empty(area);

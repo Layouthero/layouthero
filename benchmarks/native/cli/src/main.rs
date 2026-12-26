@@ -422,6 +422,7 @@ fn blank_document() -> lh_core::Document {
                     width_overrides: Vec::new(),
                     opacity: None,
                     clip_content: None,
+                    icon: None,
                 }],
                 prototype: None,
                 canvas_color: None,

@@ -7,6 +7,7 @@
  *
  * A layer whose id fits neither is new, and gets the first form. Nothing is guessed from names or places.
  */
+import { isIconLayer } from "./icons";
 import type { Component, Document, Id, Node, Page } from "./index";
 import {
   detectComponentCycles,
@@ -145,11 +146,15 @@ export function componentLayersFrom(componentId: string, page: Pick<Page, "nodes
   return asComponentLayers(layers, new Map(layers.map(({ id }) => [id.value, componentLayerId(componentId, id.value)])));
 }
 
-const layerOverrideKeys = ({ id, kind }: Node): string[] => [
-  ...(kind === "text" ? [`${id.value}.text.characters`] : []),
-  `${id.value}.paint`,
-  `${id.value}.token_bindings.fill`,
-];
+const layerOverrideKeys = (node: Node): string[] => {
+  const { id, kind } = node;
+  return [
+    ...(kind === "text" ? [`${id.value}.text.characters`] : []),
+    `${id.value}.paint`,
+    `${id.value}.token_bindings.fill`,
+    ...(isIconLayer(node) ? [`${id.value}.icon`] : []),
+  ];
+};
 
 /** What an instance may change when nobody said otherwise: the colours, the texts and whether it is shown. */
 export function defaultOverrideKeys(nodes: readonly Node[], rootId: string): string[] {
@@ -159,6 +164,7 @@ export function defaultOverrideKeys(nodes: readonly Node[], rootId: string): str
     "visible",
     ...nodes.flatMap((node) => {
       if (node.id.value !== rootId) return layerOverrideKeys(node);
+      if (isIconLayer(node)) return ["icon"];
       return node.kind === "text" ? ["text.characters", "token_bindings.typography"] : [];
     }),
   ];

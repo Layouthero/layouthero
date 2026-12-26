@@ -100,6 +100,8 @@ export const SUPPORTED_FORMAT_FEATURES = [
   "paint.on-content.2",
   "paint.blend.2",
   "paint.effects.2",
+  // V5-F09: the record of an icon on its layer, and curves on a grid that are drawn to fit the box.
+  "icons.1",
 ] as const;
 
 export interface ArchiveMigrationOptions {

@@ -128,6 +128,12 @@ Format: - <ecosystem>:<name>@<version> | <declared licence> | <licence texts> | 
 - npm:scheduler@0.28.0 | MIT | T-cf9b17822d1f(LICENSE) | https://github.com/react/react
 - npm:set-cookie-parser@2.7.3 | MIT | T-1798ebfcb7e5(LICENSE) | nfriedly/set-cookie-parser
 
+== Icon sets ==
+Drawings of icons that the app ships as data. Brand logos are left out.
+
+- icons:lucide-static@1.96.0 | ISC | T-ee35498e6684(LICENSE) | https://registry.npmjs.org/lucide-static/-/lucide-static-1.96.0.tgz
+- icons:@phosphor-icons/core@2.1.1 | MIT | T-c0b6c9215983(LICENSE) | https://registry.npmjs.org/@phosphor-icons/core/-/core-2.1.1.tgz
+
 == Licence texts ==
 
 ----- T-0492c8a4e61d -----
@@ -4289,6 +4295,29 @@ SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
 CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
 OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+----- T-c0b6c9215983 -----
+MIT License
+
+Copyright (c) 2023 Phosphor Icons
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 
 ----- T-c458d35c33fe -----
 MIT License

@@ -15,6 +15,7 @@ import type { TextAlign } from "./textParagraph";
 import type { TextTrim, TextVerticalAlign, TextWrap } from "./textLayout";
 import { MAX_LIST_ITEMS_PER_DOCUMENT, listItemsOf, type TextListItem } from "./textLists";
 import { MAX_RUNS_PER_DOCUMENT, componentRunsIssue, nodeRunsIssue, runsOf, textRunsIssue, type StyledRange } from "./textRuns";
+import { iconRecordError, type IconRef } from "./icons";
 import {
   applyWidthOverride,
   breakpointsError,
@@ -278,6 +279,8 @@ export interface Node {
   opacity?: number | null;
   /** `false`: a frame does not cut what is inside it (`paint.clip.1`). Omitted: it does. */
   clip_content?: boolean;
+  /** The icon the layer was made from (`icons.1`): set, name, variant and license. */
+  icon?: IconRef | null;
 }
 
 export interface TokenKindColor {
@@ -761,6 +764,8 @@ function validateNodeStructure(raw: unknown, context: string): ValidationError |
   if (gridErr) return gridErr;
   const baselineErr = validateBaselineGrid(raw.baseline_grid, raw.kind, context);
   if (baselineErr) return baselineErr;
+  const iconErr = iconRecordError(raw.icon);
+  if (iconErr) return fail("INVALID_FORMAT", `${context}.${iconErr}`, { context });
   const surfaceErr = validateSurfaceRaw(raw.surface, context) ?? paintFieldsError(raw, context);
   if (surfaceErr) {
     return fail("INVALID_FORMAT", surfaceErr, { context });
@@ -2159,6 +2164,7 @@ export function nodeToRustWire(node: DeepReadonly<Node>): Record<string, unknown
   }
   if (node.opacity != null) wire.opacity = node.opacity;
   if (node.clip_content === false) wire.clip_content = false;
+  if (node.icon != null) wire.icon = node.icon;
   return wire;
 }
 
@@ -2682,6 +2688,8 @@ function readRustNode(raw: unknown, context: string): ValidationResult<Node> {
     if (surfaceErr) return err(fail("INVALID_FORMAT", surfaceErr, { context }));
     surface = normalizedSurface(raw.surface as NodeSurface);
   }
+  const iconErr = iconRecordError(raw.icon);
+  if (iconErr) return err(fail("INVALID_FORMAT", `${context}.${iconErr}`, { context }));
   const placementErr = placementError(raw, context);
   if (placementErr) return err(fail("INVALID_FORMAT", placementErr, { context }));
   const placement = normalizedPlacement(raw.placement as Placement | null | undefined);
@@ -2720,6 +2728,7 @@ function readRustNode(raw: unknown, context: string): ValidationResult<Node> {
     // Kept as written: a value that is not valid has no effect (see opacity.ts).
     ...(raw.opacity !== undefined && raw.opacity !== null ? { opacity: raw.opacity as number } : {}),
     ...(raw.clip_content === false ? { clip_content: false } : {}),
+    ...(raw.icon !== undefined && raw.icon !== null ? { icon: raw.icon as IconRef } : {}),
   });
 }
 
@@ -3993,6 +4002,7 @@ export function repairLegacyDocumentWithBackup(
   });
 }
 
+export * from "./assetRefs";
 export * from "./surface";
 export * from "./placement";
 export * from "./distribution";
@@ -4000,6 +4010,10 @@ export * from "./gridSpan";
 export * from "./textParagraph";
 export * from "./opacity";
 export * from "./paintFields";
+export * from "./icons";
+export * from "./iconLayer";
+export * from "./iconSets";
+export { ICON_LICENSE_TEXTS } from "./iconLicenses";
 export * from "./textWeight";
 export * from "./textRuns";
 export * from "./textLayout";

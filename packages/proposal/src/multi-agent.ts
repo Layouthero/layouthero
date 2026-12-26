@@ -417,6 +417,8 @@ function requiredToolForOperation(op: Operation): AgentTool {
     case "FormatText":
     case "SetTextRuns":
     case "FormatList":
+    case "SwapIcon":
+    case "SetIconStyle":
     case "MoveNode":
     case "DeleteNode":
     case "SetLayout":
@@ -496,6 +498,8 @@ function operationTargets(op: Operation): {
     case "FormatText":
     case "SetTextRuns":
     case "FormatList":
+    case "SwapIcon":
+    case "SetIconStyle":
     case "DeleteNode":
     case "SetLayout":
     case "SetPlacement":

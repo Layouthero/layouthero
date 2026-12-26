@@ -51,6 +51,8 @@ function transferables(chunks: Uint8Array[]): Transferable[] {
     .map((bytes) => bytes.buffer as ArrayBuffer);
 }
 
+const AWAKE_MS = 50;
+
 // One worker serves one job.
 let job: JobMessage | null = null;
 const nodes: Node[] = [];
@@ -109,7 +111,13 @@ scope.onmessage = (event) => {
   }
   const current = job;
   if (!current) return;
-  void (current.type === "export" ? runExport(current) : runPdf(current)).catch((cause: unknown) => {
-    scope.postMessage({ type: "fatal", jobId: current.jobId, message: cause instanceof Error ? cause.message : String(cause) });
-  });
+  const run = current.type === "export" ? runExport(current) : runPdf(current);
+  // Firefox can leave a finished WebAssembly compile waiting in a worker that has nothing else to do, and the job
+  // then never ends. A timer that does nothing keeps the worker turning until the job is over.
+  const awake = setInterval(() => {}, AWAKE_MS);
+  void run
+    .catch((cause: unknown) => {
+      scope.postMessage({ type: "fatal", jobId: current.jobId, message: cause instanceof Error ? cause.message : String(cause) });
+    })
+    .finally(() => clearInterval(awake));
 };

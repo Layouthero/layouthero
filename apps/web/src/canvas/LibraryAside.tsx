@@ -26,6 +26,11 @@ export const LibraryAside: React.FC<{
   const headingId = React.useId();
   const panel = React.useRef<HTMLElement>(null);
   const inPlace = host.classList.contains(IN_PLACE);
+  // What is under the form is hidden by this attribute (index.css).
+  React.useLayoutEffect(() => {
+    host.setAttribute("data-open", "");
+    return () => host.removeAttribute("data-open");
+  }, [host]);
   React.useEffect(() => {
     // The list was scrolled to the row that was pressed; the form begins at its title.
     if (inPlace) host.closest(".lh-drawer-content, .lh-design-panel-scroll")?.scrollTo?.(0, 0);

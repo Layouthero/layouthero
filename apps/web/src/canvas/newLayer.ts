@@ -2,7 +2,7 @@
  * P1-B-05, P1-B-06: where a new layer goes and which colour it gets, for everything that makes one on the canvas:
  * the drawing tools, the pen, an inserted component and an inserted picture.
  */
-import { contrastRatio, effectiveArtworkTheme, resolveNodePaint, type ColorValue, type Document, type Node, type Page, type Paint } from "@layouthero/core";
+import { DEFAULT_ICON_COLOR, contrastRatio, effectiveArtworkTheme, resolveNodePaint, type ColorValue, type Document, type Node, type Page, type Paint } from "@layouthero/core";
 import { deepHitStack } from "./deepSelect.ts";
 import { dropFinder, drawnBoxes, type DropFinder, type PageLine } from "./dropTarget.ts";
 import { ChildOrder, makeWorld, parentRect, round } from "./hierarchyCommand.ts";
@@ -94,6 +94,12 @@ export function newLayerPaint(kind: Node["kind"], under: ColorValue | null, onPa
   if (kind === "frame" && (onPage || !under)) return WHITE;
   const choices = kind === "frame" ? [WHITE, ...NEUTRALS] : NEUTRALS;
   return (under ? choices.find((paint) => contrastRatio(paint, under) >= TOLD_APART) : undefined) ?? choices[0]!;
+}
+
+/** The colour of a new icon: its usual dark ink, or white where that would not be seen. */
+export function iconInk(under: ColorValue | null): ColorValue {
+  if (!under) return DEFAULT_ICON_COLOR;
+  return contrastRatio(DEFAULT_ICON_COLOR, under) < 3 && contrastRatio(WHITE, under) > contrastRatio(DEFAULT_ICON_COLOR, under) ? { r: 255, g: 255, b: 255, a: 255 } : DEFAULT_ICON_COLOR;
 }
 
 const css = ({ r, g, b }: ColorValue): string => `rgb(${r} ${g} ${b})`;

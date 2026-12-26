@@ -12,6 +12,7 @@ import type { ApprovalChannel } from "./approvals";
 import { writeInside } from "./args";
 import { readDesign, readValidDesign } from "./designFile";
 import { DocumentFile } from "./documentFile";
+import { cmdIcons, ICON_USAGE, loadIconSets } from "./icons";
 
 const EXIT_SUCCESS = 0;
 const EXIT_FATAL = 1;
@@ -45,6 +46,7 @@ function printUsage(): void {
     "                          Draw every screen and list what differs from the approved pictures (for CI)\n" +
     "  check approve <design> --baseline <dir>\n" +
     "                          Show the differences, ask, then make the current pictures the approved ones\n" +
+    ICON_USAGE +
     "  mcp serve --file <file> Start MCP server (stdio JSON-RPC 2.0) on a .lhproj or .json\n" +
     "  mcp serve --file <file> --http [--port <n>] [--minutes <n>]\n" +
     "                          The same over HTTP for a program on this computer; shows an access token once\n" +
@@ -474,7 +476,7 @@ async function publishDirAtomic(staging: string, target: string): Promise<void> 
  */
 async function buildMcpServeServer(path: string, channel?: ApprovalChannel, remote = false) {
   const { ProposalEngine } = await import("@layouthero/proposal");
-  const { createMcpServer, buildDefaultTools, buildInspectTool } = await import("@layouthero/mcp");
+  const { createMcpServer, buildDefaultTools, buildInspectTool, buildIconTool } = await import("@layouthero/mcp");
   const { createPermissionManager } = await import("@layouthero/permissions");
   const { generateHandoffReport } = await import("@layouthero/handoff");
   const { connectApprovals } = await import("./approvals");
@@ -510,14 +512,17 @@ async function buildMcpServeServer(path: string, channel?: ApprovalChannel, remo
         server.registerTool(tool);
         continue;
       }
-      server.registerTool({
+      const checked: typeof tool = {
         ...tool,
         handler: async (args, session) => {
           // Before the approval is used up; `save` checks again.
           guarded(() => file.assertUnchanged());
           return tool.handler(args, session);
         },
-      });
+      };
+      server.registerTool(checked);
+      // An icon that is inserted or swapped is a proposal like any other.
+      if (tool.name === "propose") server.registerTool(buildIconTool(() => store.getDocument(), loadIconSets, checked));
     }
     server.registerTool(buildInspectTool(store));
     return { store, engine, close: connected.close };
@@ -771,6 +776,7 @@ const COMMANDS: Record<string, (args: string[]) => Promise<number>> = {
   bundle: cmdBundle,
   check: cmdCheck,
   code: cmdCode,
+  icons: cmdIcons,
   mcp: async (args: string[]) => {
     if (args[0] === "serve") return cmdMcpServe(args.slice(1));
     if (args[0] === "approvals") return cmdMcpApprovals(args.slice(1));

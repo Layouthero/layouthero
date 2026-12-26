@@ -172,7 +172,25 @@ export function componentId(c: Pick<NoticeComponent, "ecosystem" | "name" | "ver
   return `${c.ecosystem}:${c.name}@${c.version}`;
 }
 
-export function renderNotices(components: NoticeComponent[]): string {
+/** The icon sets whose drawings the build carries, read from the record and the license texts beside the data. */
+export interface NoticeIconSet {
+  name: string;
+  version: string;
+  license: string;
+  url: string;
+  text: string;
+}
+
+export function collectIconSets(): NoticeIconSet[] {
+  const dir = join(ROOT, "packages/core/data/icons");
+  const { packages } = JSON.parse(readFileSync(join(dir, "record.json"), "utf8")) as { packages: Array<Omit<NoticeIconSet, "text">> };
+  return packages.map(({ name, version, license, url }) => {
+    const set = name.includes("phosphor") ? "phosphor" : "lucide";
+    return { name, version, license, url, text: normalize(readFileSync(join(dir, `LICENSE-${set}.txt`), "utf8")) };
+  });
+}
+
+export function renderNotices(components: NoticeComponent[], iconSets: NoticeIconSet[] = collectIconSets()): string {
   const textIds = new Map<string, string>();
   const texts: Array<{ id: string; text: string }> = [];
   const idOf = (text: string): string => {
@@ -201,6 +219,8 @@ export function renderNotices(components: NoticeComponent[]): string {
       `- ${componentId(c)} | ${c.license} | ${refs.length > 0 ? refs.join(" ") : "no licence file in the published source; declared licence above"} | ${c.url || "-"}`,
     );
   }
+  lines.push("", "== Icon sets ==", "Drawings of icons that the app ships as data. Brand logos are left out.", "");
+  for (const set of iconSets) lines.push(`- icons:${set.name}@${set.version} | ${set.license} | ${idOf(set.text)}(LICENSE) | ${set.url}`);
   lines.push("", "== Licence texts ==", "");
   for (const { id, text } of texts.sort((a, b) => a.id.localeCompare(b.id))) {
     lines.push(`----- ${id} -----`, text, "");

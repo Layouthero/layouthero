@@ -364,13 +364,15 @@ function DeliverWorkspace({
           {downloadError}
         </p>
       )}
+      {/* The work under way is said above the page, not in it: a line that leaves when the files are ready moved
+          everything below up, and a button pressed at that moment never got the press. */}
       {loading && !bundle && (
-        <p role="status" data-testid="deliver-loading" className="lh-inspector-status">
+        <p role="status" data-testid="deliver-loading" className="lh-toast lh-toast--busy">
           {t("deliver.loading")}
         </p>
       )}
       {bundle && (
-        <p data-testid="deliver-status" className={loading ? "lh-inspector-hint" : "lh-sr-only"} role="status">
+        <p data-testid="deliver-status" className={loading ? "lh-toast lh-toast--busy" : "lh-sr-only"} role="status">
           {loading
             ? t("deliver.regenerating")
             : t("deliver.ready", { revision: bundle.revision, count: bundle.files.length })}

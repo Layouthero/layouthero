@@ -63,6 +63,7 @@ fn main() {
         width_overrides: Vec::new(),
         opacity: None,
         clip_content: None,
+        icon: None,
     };
 
     let mut doc = lh_core::Document {
@@ -147,6 +148,7 @@ fn main() {
                 width_overrides: Vec::new(),
                 opacity: None,
                 clip_content: None,
+                icon: None,
             });
         }
         let frame_node = Node {
@@ -197,6 +199,7 @@ fn main() {
             width_overrides: Vec::new(),
             opacity: None,
             clip_content: None,
+            icon: None,
         };
         all_leaves.extend(leaves);
         all_frames.push(frame_node);

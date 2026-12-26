@@ -1,4 +1,4 @@
-import type { Document, Operation, Page, TextBody } from "@layouthero/core";
+import { charLength, reconcileRuns, replaceInRuns, runsOf, type Document, type Operation, type Page, type StyledRange, type TextBody } from "@layouthero/core";
 import { updateNodeCommand } from "./nodeCommand.ts";
 import { paintOrder, selectionBlock, type SelectBlockReason } from "./selection.ts";
 import type { CanvasBatch } from "./types.ts";
@@ -89,6 +89,27 @@ export function replaceMatches(
     return replacement;
   });
   return { value: next, count };
+}
+
+/**
+ * The styles of the parts of a text after the replacement, or null when they follow the new letters by themselves.
+ * The command that writes the letters can follow one changed piece only, not several matches.
+ */
+function replacedRuns(text: TextBody, after: string, query: string, replacement: string, caseSensitive: boolean): StyledRange[] | null {
+  const runs = runsOf(text);
+  if (runs.length === 0) return null;
+  const places: Array<{ start: number; end: number }> = [];
+  let read = 0;
+  let at = 0;
+  for (const match of text.characters.matchAll(matcher(query, caseSensitive))) {
+    at += charLength(text.characters.slice(read, match.index));
+    const end = at + charLength(match[0]);
+    places.push({ start: at, end });
+    read = match.index + match[0].length;
+    at = end;
+  }
+  const next = replaceInRuns(runs, places, charLength(replacement));
+  return JSON.stringify(next) === JSON.stringify(reconcileRuns(text.characters, after, runs)) ? null : next;
 }
 
 /**
@@ -251,7 +272,7 @@ export function findReplaceCommand(input: {
 
   const byNode = new Map<
     string,
-    { pageId: string; name?: string; text?: TextBody }
+    { pageId: string; name?: string; text?: TextBody; runs?: StyledRange[] | null }
   >();
   for (const match of plan.matches) {
     const current = byNode.get(match.nodeId) ?? { pageId: match.pageId };
@@ -261,6 +282,7 @@ export function findReplaceCommand(input: {
       const node = page?.nodes.find((item) => item.id.value === match.nodeId);
       if (node?.text) {
         current.text = { ...structuredClone(node.text), characters: match.after };
+        current.runs = replacedRuns(node.text, match.after, input.query, input.replacement, input.caseSensitive ?? true);
       }
     }
     byNode.set(match.nodeId, current);
@@ -281,6 +303,7 @@ export function findReplaceCommand(input: {
       return { ok: false, message: built.message, plan, recalculated };
     }
     operations.push(...built.batch.operations);
+    if (update.runs) operations.push({ kind: "SetTextRuns", id: { value: nodeId }, runs: update.runs });
   }
   if (operations.length === 0) {
     return { ok: false, message: translateNow("cmd.findReplace.noReplacements"), plan, recalculated };

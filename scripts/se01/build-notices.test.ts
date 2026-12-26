@@ -54,6 +54,13 @@ describe("SE01 third-party notices", () => {
     }
   });
 
+  it("names both icon sets with their license texts, the Feather part included", () => {
+    expect(committed).toMatch(/^- icons:lucide-static@1\.96\.0 \| ISC \| T-[0-9a-f]{12}\(LICENSE\) /m);
+    expect(committed).toMatch(/^- icons:@phosphor-icons\/core@2\.1\.1 \| MIT \| T-[0-9a-f]{12}\(LICENSE\) /m);
+    expect(committed).toContain("Copyright (c) 2013-present Cole Bemis");
+    expect(committed).toContain("Copyright (c) 2023 Phosphor Icons");
+  });
+
   it("states the project licence and does not change it", () => {
     expect(committed).toContain("AGPL-3.0-only");
     expect(JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")).license).toBe("AGPL-3.0-only");

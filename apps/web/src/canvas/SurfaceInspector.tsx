@@ -167,7 +167,8 @@ export const SurfaceInspector: React.FC<SurfaceInspectorProps> = ({
   const strokes = surface.strokes ?? [];
   const shadows = surface.shadows ?? [];
   const hasPath = (surface.curves?.length ?? 0) > 0 || Boolean(surface.network);
-  const supportsCorners = node.kind === "frame" || node.kind === "rect";
+  // An icon is drawn from its curves, so a corner radius would change nothing on it.
+  const supportsCorners = (node.kind === "frame" || node.kind === "rect") && !surface.drawing_box;
   // Fills and strokes of a text are drawn on its letters, of a picture over it (`paint.on-content.1`).
   const isText = node.kind === "text";
   const isPicture = node.kind === "image";

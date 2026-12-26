@@ -183,7 +183,11 @@ function scaleSurface(surface: NodeSurface, factor: number): NodeSurface {
       : {}),
     ...(surface.blur ? { blur: blurred(surface.blur) } : {}),
     ...(surface.more_blur ? { more_blur: surface.more_blur.map(blurred) } : {}),
-    ...(surface.curves
+    // Curves on a grid are drawn to fit the layer, so they follow its size on their own.
+    ...(surface.drawing_box?.line_fixed && surface.drawing_box.line_width !== undefined
+      ? { drawing_box: { ...surface.drawing_box, line_width: f(surface.drawing_box.line_width) } }
+      : {}),
+    ...(surface.curves && !surface.drawing_box
       ? { curves: surface.curves.map((c) => ({ ...c, p0: vec(c.p0), c1: vec(c.c1), c2: vec(c.c2), p1: vec(c.p1) })) }
       : {}),
     ...(surface.network

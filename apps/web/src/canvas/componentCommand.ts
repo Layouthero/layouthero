@@ -460,6 +460,7 @@ const OVERRIDE_PROPERTY_LABELS: Readonly<Record<string, MessageKey>> = {
   "token_bindings.gap": "cmd.component.prop.gapToken",
   "token_bindings.padding": "cmd.component.prop.paddingToken",
   geometry: "cmd.component.prop.geometry",
+  icon: "cmd.component.prop.icon",
 };
 
 /** Human label for an override/whitelist key: template node names instead of generated ids. */

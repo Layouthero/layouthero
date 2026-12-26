@@ -40,11 +40,16 @@ function documentWith(width: number, height: number): Document {
 }
 
 /** A layer with blurs, written at `times` its size: what an export at that scale has to show. */
-function blurred(kind: "two blurs" | "a progressive blur", times: number): Document {
+function blurred(kind: "two blurs" | "a progressive blur" | "an icon's two blurs", times: number): Document {
   const blur = (radius: number) => ({ kind: "layer", radius: radius * times });
+  // The line of an icon with its width kept in px: a length too, beside the blurs.
+  const icon = {
+    curves: [{ id: "c", p0: { x: 3, y: 4 }, c1: { x: 9, y: 20 }, c2: { x: 15, y: 20 }, p1: { x: 21, y: 4 } }],
+    drawing_box: { width: 24, height: 24, line_width: 3 * times, line_fixed: true },
+  };
   const surface =
-    kind === "two blurs"
-      ? { blur: blur(4), more_blur: [blur(6)] }
+    kind === "two blurs" || kind === "an icon's two blurs"
+      ? { blur: blur(4), more_blur: [blur(6)], ...(kind === "two blurs" ? {} : icon) }
       : { blur: { ...blur(0), progressive: { x0: 0, y0: 0, x1: 1, y1: 1, start: 12 * times } } };
   const document = documentOf("Blurs", [[layer("rect", "Box", [40 * times, 30 * times, 60 * times, 40 * times], { rgb: [200, 20, 30], surface } as unknown as Partial<Node>)]]);
   document.manifest.pages[0]!.export_areas = [{ id: parseId("a"), name: "Area", rect: { x: 0, y: 0, width: 140 * times, height: 100 * times } }];
@@ -77,6 +82,7 @@ describeWasm("export area scales on the real renderer", () => {
   // design drawn at that size by hand, so nothing of the export's scaling is in it.
   it.each([
     ["two blurs", 2], ["two blurs", 0.5], ["a progressive blur", 2], ["a progressive blur", 0.5],
+    ["an icon's two blurs", 2], ["an icon's two blurs", 0.5],
   ] as const)("%s are as strong at %sx as in the design drawn that large", async (kind, scale) => {
     const renderer = await openCanvasRenderer(new Uint8Array(fs.readFileSync(wasmPath)));
     try {

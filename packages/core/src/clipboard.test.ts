@@ -818,6 +818,39 @@ describe("ED02 paste between documents", () => {
     });
   }
 
+  it("takes along the pictures of fills, strokes and components, and pastes without one that is not there", () => {
+    const [fill, stroke, inside, gone] = ["1", "2", "3", "4"].map((digit) => digit.repeat(64)) as [string, string, string, string];
+    const picture = (asset_ref: string) => ({ kind: "image" as const, asset_ref, status: "ok" as const });
+    const layer = (id: string, asset_ref: string) => ({ id, visible: true, opacity: 1, blend: "normal" as const, paint: picture(asset_ref) });
+    const card = makeNode("card");
+    card.surface = {
+      fills: [layer("f", fill), layer("g", gone)],
+      strokes: [{ id: "s", visible: true, thickness: 2, align: "inner", cap: "butt", join: "miter", dash: [], color: { r: 0, g: 0, b: 0, a: 255 }, paint: picture(stroke) }],
+    };
+    const use = makeNode("use", { kind: "instance", component_ref: { value: "badge" } });
+    const source = makeDocument([makePage("page-src", [card, use], ["card", "use"])], { docId: "doc-source", projectId: "proj-source", title: "Source" });
+    const root = makeNode("badge-root");
+    root.surface = { fills: [layer("f", inside)] };
+    source.components = [{ id: { value: "badge" }, name: "Badge", root_node_id: root.id, nodes: [root], overrides_whitelist: [] }];
+    const assets = { [fill]: assetEntry(fill, 8, 8, 10), [stroke]: assetEntry(stroke, 8, 8, 10), [inside]: assetEntry(inside, 8, 8, 10) };
+
+    const payload = serializeClipboard(source, "page-src", ["card", "use"], { assets: { assets } });
+    expect(Object.keys(payload.assets).sort()).toEqual([fill, stroke, inside]);
+
+    const paste = (targetAssetHashes: string[]) =>
+      planClipboardPaste({
+        document: makeDocument([makePage("page-dst", [], [])], { docId: "doc-target", projectId: "proj-target", title: "Target" }),
+        pageId: "page-dst",
+        payload,
+        idFactory: idFactory("dst"),
+        targetAssetHashes,
+      });
+    const planned = paste([]);
+    expect(planned.ok && Object.keys(planned.assets).sort()).toEqual([fill, stroke, inside]);
+    const known = paste([stroke]);
+    expect(known.ok && Object.keys(known.assets).sort()).toEqual([fill, inside]);
+  });
+
   it("moves only used assets and leaves the source document unchanged", () => {
     const sourceDoc = sourceWithTwoImageLayers();
     const assetManifest: AssetManifest = {

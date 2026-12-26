@@ -3032,6 +3032,12 @@ span.lh-inspector-status { display: block; }
 /* Facts and things done leave by themselves; a failure stays until the next step. */
 .lh-toast:not(.lh-toast--error) { animation: lh-toast-leave 200ms ease 7s forwards; }
 @keyframes lh-toast-leave { to { opacity: 0; visibility: hidden; } }
+/* Work under way stays said until it ends. On a phone a box would lie on the page's buttons: there the words are for a
+   screen reader, and the button that started the work shows that it is busy. */
+.lh-toast.lh-toast--busy { animation: none; }
+@media (max-width: 600px) {
+  .lh-toast.lh-toast--busy { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+}
 /* Above the tools that lie on the canvas. */
 #root:has(.lh-design) .lh-toast { bottom: calc(var(--foot) + var(--tools-room) + 10px); }
 .lh-toast--error { border-color: var(--danger); background: color-mix(in srgb, var(--danger) 9%, var(--panel)); }
@@ -6061,16 +6067,17 @@ summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; 
 .lh-inspector-button.lh-inspector-button--primary { border-color: var(--primary-edge); background: var(--primary); color: var(--on-primary); }
 .lh-inspector-button.lh-inspector-button--primary:hover:not(:disabled) { border-color: var(--primary-edge-hover); background: var(--primary-hover); color: var(--on-primary); }
 .lh-inspector-button.lh-inspector-button--primary:disabled { border-color: var(--hover); background: var(--hover); color: var(--muted); }
-/* The form of a token has the panel of the inspector while it is open. */
-.lh-library-host:empty { display: none; }
+/* The form of a token has the panel of the inspector while it is open. LibraryAside writes data-open: WebKit does not
+   draw the panel again when only :empty changes inside :has() or before a sibling. */
+.lh-library-host:not([data-open]) { display: none; }
 .lh-library-host { min-height: 0; overflow-y: auto; }
-.lh-design-panel:has(> .lh-library-host:not(:empty)) > .lh-design-panel-scroll { display: none; }
+.lh-library-host[data-open] ~ .lh-design-panel-scroll { display: none; }
 .lh-library-aside { padding: 0 var(--space-3) var(--space-3); }
 .lh-library-aside > header { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; margin-inline: calc(-1 * var(--space-3)); padding-block: 8px; padding-inline: var(--space-3) 8px; border-bottom: 1px solid var(--line); background: var(--panel); }
 .lh-library-aside > header > h2 { margin: 0; font-size: 13.5px; }
 .lh-library-aside:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 /* Without the inspector the form takes the place of the list, and an arrow in front of its title leads back. */
-.lh-library-host--here:not(:empty) ~ .lh-library { display: none; }
+.lh-library-host--here[data-open] ~ .lh-library { display: none; }
 .lh-library-host--here > .lh-library-aside { padding: 0; }
 .lh-library-host--here > .lh-library-aside > header { position: static; justify-content: flex-start; gap: 6px; margin: 0 0 var(--space-2); padding: 0 0 6px; }
 .lh-library-host--here > .lh-library-aside > header > .lh-button { order: -1; margin-inline-start: -6px; }
@@ -6705,3 +6712,29 @@ summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; 
   .lh-stage.lh-plan > .lh-titlebar, .lh-stage.lh-plan .lh-onboarding-hints.lh-tutorial { margin-bottom: var(--space-2); }
   .lh-stage.lh-plan .lh-stage-body { row-gap: var(--space-2); }
 }
+
+/* V5-F09: the icons of the library and the "Icon" part of the inspector. */
+.lh-icons { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.lh-icons-swap { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-2); border-radius: var(--radius-control); background: var(--selection); color: var(--selected-ink); font-size: var(--type-label-size); }
+.lh-icons-search { width: 100%; box-sizing: border-box; }
+.lh-icons-filters { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.lh-icons-filters > select { flex: 1 1 100px; min-width: 0; }
+/* The grid scrolls on its own: only the rows on screen are built. */
+.lh-icons-scroll { height: clamp(192px, 48vh, 560px); overflow-y: auto; overflow-x: hidden; }
+.lh-icons-rows { position: relative; }
+.lh-icons-row { position: absolute; inset-inline: 0; display: flex; height: 48px; }
+.lh-icons-cell { display: flex; align-items: center; justify-content: center; width: 48px; height: 48px; padding: 0; border: 0; border-radius: var(--radius-control); background: transparent; color: var(--text); cursor: pointer; }
+.lh-icons-cell:hover { background: var(--hover); }
+.lh-icons-license { font-size: var(--type-label-size); }
+/* The icons take the height that is left in the panel: the list scrolls and the line of licenses stays under it.
+   On a panel shorter than the list's two and a half rows, all of it scrolls. */
+.lh-library:has(> .lh-icons) { height: 100%; }
+.lh-library > .lh-icons { flex: 1 1 0; min-height: 0; }
+.lh-icons > * { flex: none; }
+.lh-icons > .lh-icons-scroll { flex: 1 1 0; min-height: 120px; }
+.lh-icons-inspector { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.lh-icons-inspector > .lh-inspector-button { align-self: flex-start; }
+.lh-icons-name { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+p.lh-icons-name { display: flex; flex-direction: column; gap: var(--space-1); }
+.lh-icons-check { display: flex; align-items: center; gap: var(--space-2); font-size: var(--type-label-size); }
+@media (pointer: coarse) { .lh-icons-check { min-height: var(--touch-target); } }

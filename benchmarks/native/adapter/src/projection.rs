@@ -68,6 +68,7 @@ const NODE_KEYS_SHAPES: &[&str] = &[
     "variant",
     "surface",
     "opacity",
+    "icon",
     "placement",
     "grid_span",
     "width_overrides",
@@ -281,6 +282,7 @@ const NODE_KEYS: &[&str] = &[
     "semantic_role",
     "surface",
     "opacity",
+    "icon",
     "placement",
     "grid_span",
     "width_overrides",
@@ -2973,6 +2975,8 @@ fn lift(item: &mut DisplayItem, mode: &mut Option<String>) -> Option<DisplayItem
             curves: surface.curves.clone(),
             network: surface.network.clone(),
             path_open: surface.path_open,
+            drawing_box: surface.drawing_box.clone(),
+            fill_rule: surface.fill_rule.clone(),
             ..NodeSurface::default()
         },
         transform: *transform,
@@ -9087,6 +9091,31 @@ mod image_scale_tests {
                 255,
                 "{kind} visible outside the range"
             );
+        }
+    }
+
+    /// `icons.1`: a key that is drawn and missing from the list of a layer shows a warning on the
+    /// canvas. Icons on the page, resized, recolored, swapped and in an instance warn of nothing.
+    #[test]
+    fn icons_project_without_a_warning_and_are_picked_by_their_box() {
+        let cases: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../../packages/core/src/__fixtures__/icons-cases.json"
+        ))
+        .unwrap();
+        let session = ProjectionSession::open_profile(
+            &cases["document"].to_string(),
+            400.0,
+            300.0,
+            ProjectionProfile::Shapes,
+        )
+        .unwrap();
+        let scene = session.scene().unwrap();
+        assert!(scene.diagnostics.is_empty(), "{:?}", scene.diagnostics);
+        for id in [
+            "line", "fixed", "named", "bound", "filled", "covered", "detached",
+        ] {
+            let node = scene.nodes.iter().find(|n| n.id == id).unwrap();
+            assert!(node.painted && node.hit.is_none(), "{id}");
         }
     }
 }

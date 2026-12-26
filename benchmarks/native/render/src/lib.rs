@@ -1067,7 +1067,9 @@ fn hit_item(item: &DisplayItem, px: f32, py: f32) -> Option<Id> {
             clip,
             ..
         } => {
-            let inside = if surface_path::has_path_geometry(surface) {
+            let outlined = surface_path::has_path_geometry(surface)
+                && lh_core::icons::drawing_box_of(surface).is_none();
+            let inside = if outlined {
                 let placement = surface_path::Placement {
                     rect: *rect,
                     transform: *transform,

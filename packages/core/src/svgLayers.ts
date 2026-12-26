@@ -293,6 +293,11 @@ function pathOf(d: string): Subpath[] {
   return out;
 }
 
+/** Path data as cubic curves, one list per outline; throws for data that cannot be read. */
+export function svgPathCurves(d: string): Array<{ curves: Array<Omit<CubicCurve, "id">>; closed: boolean }> {
+  return pathOf(d);
+}
+
 // ---- paint ----
 
 const NAMED =

@@ -5,7 +5,7 @@ import { documentOf, layer } from "../test/realDoc.ts";
 import { applyCanvasCommand } from "./connectCanvas.ts";
 import { dropFinder } from "./dropTarget.ts";
 import { createNodeCommand, createRectCommand } from "./frameCommand.ts";
-import { colourAt, freeSpot, newLayerPaint, placeAt, putInFrame } from "./newLayer.ts";
+import { colourAt, freeSpot, iconInk, newLayerPaint, placeAt, putInFrame } from "./newLayer.ts";
 import { newTextOperations } from "./newText.ts";
 import type { Rect, SceneBox } from "./types.ts";
 
@@ -180,5 +180,15 @@ describe("a text written before its layer exists", () => {
     const orphan = created(newTextOperations(text, without, "Ala", () => null).operations);
     expect(orphan.parent_id).toBeNull();
     expect(orphan.geometry).toMatchObject({ x: 60, y: 70, rotation: 0 });
+  });
+});
+
+describe("the color of a new icon", () => {
+  it("is dark, and white only where the dark one is hard to see and white is easier", () => {
+    const white = { r: 255, g: 255, b: 255, a: 255 };
+    const dark = iconInk(null);
+    expect(iconInk(white)).toEqual(dark);
+    expect(iconInk({ r: 0, g: 0, b: 0, a: 255 })).toEqual(white);
+    expect(contrastRatio(iconInk({ r: 20, g: 24, b: 40, a: 255 }), { r: 20, g: 24, b: 40, a: 255 })).toBeGreaterThanOrEqual(3);
   });
 });

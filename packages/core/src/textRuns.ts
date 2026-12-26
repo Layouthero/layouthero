@@ -401,6 +401,28 @@ export function spliceRuns(runs: readonly StyledRange[], at: number, removed: nu
   return fromCharacters(next);
 }
 
+/**
+ * `runs` after each of `places` (in order, apart) was replaced by `inserted` characters. A new piece takes the style
+ * of the first letter it replaces, and its link only when all of the replaced letters stood in that link.
+ */
+export function replaceInRuns(runs: readonly StyledRange[], places: readonly { start: number; end: number }[], inserted: number): StyledRange[] {
+  const styles = perCharacter(Math.max(0, ...runs.map((run) => run.end), ...places.slice(-1).map((place) => place.end)), runs);
+  const next: TextRunStyle[] = [];
+  let at = 0;
+  for (const { start, end } of places) {
+    for (; at < start; at += 1) next.push(styles[at]!);
+    let style: TextRunStyle = styles[start] ?? {};
+    if (style.link !== undefined && styles.slice(start, end).some((letter) => letter.link !== style.link)) {
+      style = { ...style };
+      delete style.link;
+    }
+    for (let i = 0; i < inserted; i += 1) next.push(style);
+    at = end;
+  }
+  for (; at < styles.length; at += 1) next.push(styles[at]!);
+  return fromCharacters(next);
+}
+
 /** How far back the start of a removal is looked for in a text that repeats itself. */
 const REMOVAL_WINDOW = 4096;
 

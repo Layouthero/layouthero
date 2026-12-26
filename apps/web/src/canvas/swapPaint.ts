@@ -24,7 +24,8 @@ function painted(stroke: StrokeLayer, paint: FillPaint, opacity: number): Stroke
 const paintOfStroke = (stroke: StrokeLayer): FillPaint => stroke.paint ?? { kind: "solid", color: stroke.color };
 
 function operationsOf(document: Document, node: Node, theme: ArtworkTheme): Operation[] {
-  if (!SWAPPED.has(node.kind)) return [];
+  // A line icon has one color and it is its line: there is no fill to trade it with.
+  if (!SWAPPED.has(node.kind) || node.surface?.drawing_box?.line_width !== undefined) return [];
   const surface: NodeSurface = cloneSurface(shownSurface(node));
   const stroke = topOf(surface.strokes);
   const fill = topOf(surface.fills);

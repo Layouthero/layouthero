@@ -121,7 +121,8 @@ export function buildPenPath(anchors: readonly PenAnchor[], closed: boolean): Pe
 /** What the Line tool draws: one open segment without a bend. */
 export function isStraightLine(surface: NodeSurface | null | undefined): boolean {
   const [curve, more] = surface?.curves ?? [];
-  return Boolean(surface?.path_open && curve && !more && same(curve.p0, curve.c1) && same(curve.p1, curve.c2));
+  // The curves of an icon are on its grid: it is not a line of the line tool.
+  return !surface?.drawing_box && Boolean(surface?.path_open && curve && !more && same(curve.p0, curve.c1) && same(curve.p1, curve.c2));
 }
 
 // ---- edits of stored curves (Vector inspector) ----

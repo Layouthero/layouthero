@@ -2,6 +2,7 @@
 // Optional `Node.surface`. Format version stays 1; old documents omit the field.
 // Authored values are stored. Clamping and raster samples are derived.
 
+import { drawingBoxError, type DrawingBox } from "./icons";
 import type { Batch } from "./commands";
 import type { Document, Id, Node } from "./index";
 import { normalizedPaintFields } from "./paintFields";
@@ -246,6 +247,10 @@ export interface NodeSurface {
   path_open?: boolean | null;
   /** Fills and strokes are drawn on the letters of a text, fills over an image (`paint.on-content.1`). */
   on_content?: true | null;
+  /** The grid the curves are written on; they are drawn to fit the layer's box (`icons.1`). */
+  drawing_box?: DrawingBox | null;
+  /** All closed outlines are filled together, so one inside another cuts a hole (`icons.1`). */
+  fill_rule?: "nonzero" | null;
 }
 
 /** The blend modes of fills and layers: the CSS words, those of the W3C compositing model. */
@@ -483,6 +488,8 @@ export function validateSurfaceRaw(raw: unknown, context: string): string | null
   if (surface.path_open != null && typeof surface.path_open !== "boolean") {
     return `${context}.surface.path_open must be a boolean`;
   }
+  const grid = drawingBoxError(surface.drawing_box);
+  if (grid) return `${context}.surface.${grid}`;
   return null;
 }
 
@@ -1463,6 +1470,9 @@ export function normalizedSurface(surface: NodeSurface | null | undefined): Node
   if (surface.text_composition) out.text_composition = surface.text_composition;
   if (surface.path_open) out.path_open = true;
   if (surface.on_content) out.on_content = true;
+  // Kept as written: a value that was never valid has no effect (see icons.ts).
+  if (surface.drawing_box != null) out.drawing_box = surface.drawing_box;
+  if (surface.fill_rule != null) out.fill_rule = surface.fill_rule;
   const written = normalizedPaintFields(out);
   return Object.keys(written).length > 0 ? written : undefined;
 }

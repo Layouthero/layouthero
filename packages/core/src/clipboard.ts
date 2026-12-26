@@ -36,6 +36,8 @@ import {
   type TokenBindingProperty,
   type TokenBindings,
 } from "./tokens";
+import { pictureRefs } from "./assetRefs";
+import { restoreIcons, withPlainIcons } from "./clipboardIcons";
 import type { AssetEntry, AssetManifest } from "./types";
 import { MAX_ASSET_BYTES } from "./types";
 import { validateImage } from "./image";
@@ -360,6 +362,12 @@ export function serializeClipboard(
   }
   components.sort((a, b) => a.id.value.localeCompare(b.id.value));
 
+  // Pictures of fills and strokes, and those inside the components. One that is not at hand does not stop the copy.
+  for (const hash of [...pictureRefs([subtrees, components])].sort()) {
+    const entry = manifestAssets[hash];
+    if (entry) assets[hash] ??= deepClone(entry);
+  }
+
   const tokens = collectReferencedTokens(document, usedTokenIds);
   const named = new Set(namedFontFiles(document.fonts, [subtrees, components], tokens));
   const fonts = (document.fonts ?? []).filter((font) => named.has(font.sha256));
@@ -388,7 +396,7 @@ export function serializeClipboard(
 }
 
 export function serializeClipboardPayload(payload: ClipboardPayload): string {
-  return JSON.stringify(payload);
+  return JSON.stringify(withPlainIcons(payload));
 }
 
 function validateClipboardNodeShape(raw: unknown, context: string): string | null {
@@ -492,6 +500,7 @@ export function parseClipboardPayload(text: string): ParseClipboardResult {
       message: `Unsupported clipboard format version: ${String(raw.format_version)}`,
     };
   }
+  restoreIcons(raw);
   if (!isPlainObject(raw.source)) {
     return { ok: false, reason: "invalid", message: "Missing clipboard source metadata" };
   }
@@ -1195,6 +1204,12 @@ export function planClipboardPaste(options: PastePlanOptions): PastePlanResult {
       };
     }
     assets[hash] = deepClone(entry);
+  }
+
+  // The pictures of the fills, strokes and components that are written. The layers come in without one that is not there.
+  for (const hash of [...pictureRefs(operations)].sort()) {
+    const entry = payloadAssets[hash];
+    if (entry && !existingHashes.has(hash)) assets[hash] ??= deepClone(entry);
   }
 
   // The fonts of what is written, not of what was copied: a component that is already here keeps its own.

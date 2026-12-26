@@ -84,6 +84,15 @@ describe("a copied style and the shadows, blur and blend mode", () => {
     expect(copyNodeStyle(node("text", { surface: { shadows: [shadow()] } })).fields).not.toHaveProperty("effects");
   });
 
+  it("keeps the drawing of an icon, and casts no shadow behind it", () => {
+    const at = (x: number, y: number) => ({ x, y });
+    const drawing = { curves: [{ id: "c0", p0: at(2, 2), c1: at(9, 2), c2: at(15, 2), p1: at(22, 2) }], drawing_box: { width: 24, height: 24, line_width: 2 } };
+    const source = node("rect", { surface: { shadows: [shadow({ behind: true })], blur, more_blur: [behindToo], blend: { mode: "overlay", isolated: false }, strokes: [stroke({ sides: ["top"] })] } });
+    const pasted = paste(source, node("rect", { surface: drawing }));
+    expect(pasted.patch.surface).toEqual({ ...drawing, shadows: [shadow()], blur, more_blur: [behindToo], blend: { mode: "overlay", isolated: false }, strokes: [stroke()] });
+    expect(pasted.skipped).toEqual(["surface.strokes.sides", "surface.shadows.behind"]);
+  });
+
   it("gives a group and an instance the blend mode alone, as one picture", () => {
     const source = node("rect", { surface: { shadows: [shadow({ behind: true })], blend: { mode: "hue", isolated: false } } });
     expect(paste(source, node("group")).patch.surface).toEqual({ blend: { mode: "hue", isolated: true } });

@@ -17,6 +17,7 @@ use crate::surface_paint::{
 };
 use lh_core::Geometry;
 use lh_core::Paint;
+use lh_core::icons::{drawing_box_of, fills_nonzero, fit_drawing};
 use lh_core::surface::{
     CubicCurve, FillPaint, NodeSurface, Rgba, StrokeAlign, StrokeLayer, StrokeSide, Vec2,
     VectorNetwork, VectorRegion, cubic_at,
@@ -522,6 +523,10 @@ pub fn hit_shape(surface: &NodeSurface, paint: &Paint, placement: &Placement) ->
     if !has_path_geometry(surface) || scale <= 0.0 || !scale.is_finite() {
         return None;
     }
+    // An icon is picked by its box, as a picture is: its lines are too thin to aim at.
+    if drawing_box_of(surface).is_some() {
+        return None;
+    }
     let geometry = path_geometry(surface);
     let map = |points: &[(f32, f32)]| -> Vec<(f32, f32)> {
         points.iter().copied().map(|p| placement.map(p)).collect()
@@ -607,9 +612,19 @@ pub(crate) fn pixel_range(
 
 type Points = Vec<(f32, f32)>;
 
+/// The inside of closed rings. With `together`, as `surface.fill_rule` asks, rings cut holes into
+/// each other; otherwise each one is filled by itself.
+fn inside_of(rings: &[Points], together: bool, area: PixelArea) -> Mask {
+    if together {
+        Mask::of_outlines(rings, area)
+    } else {
+        Mask::of_rings(rings, area)
+    }
+}
+
 /// Pixels of the closed rings grown by `spread` px (shrunk when negative).
-fn spread_rings(rings: &[Points], spread: f32, area: PixelArea) -> Mask {
-    let mask = Mask::of_rings(rings, area);
+fn spread_rings(rings: &[Points], together: bool, spread: f32, area: PixelArea) -> Mask {
+    let mask = inside_of(rings, together, area);
     if spread == 0.0 {
         return mask;
     }
@@ -654,11 +669,19 @@ pub fn paint_path_placed(
     surface: &NodeSurface,
     clip: Clip<'_>,
 ) {
+    let local = placement.rect;
+    if let Some((fitted, paint)) = fit_drawing(surface, paint, local.width, local.height) {
+        paint_path_placed(
+            buf, width, height, fill_box, placement, &paint, &fitted, clip,
+        );
+        return;
+    }
     let (x, y, w, h) = fill_box;
     let scale = placement.length_scale();
     if scale <= 0.0 || !scale.is_finite() {
         return;
     }
+    let together = fills_nonzero(surface);
     let geometry = path_geometry(surface);
     let place = |points: &[(f32, f32)], (dx, dy): (f32, f32)| -> Points {
         let placed = points.iter().map(|p| placement.map(*p));
@@ -703,7 +726,7 @@ pub fn paint_path_placed(
     let widest = strokes.iter().map(|s| s.thickness).fold(0.0, f32::max);
 
     let own = around(0.0, (0.0, 0.0));
-    let fill = Mask::of_rings(&rings, own);
+    let fill = inside_of(&rings, together, own);
     let mut shadows: Vec<(Rgba, Mask)> = Vec::new();
     let mut area = around(reach(widest), (0.0, 0.0));
     for shadow in surface.shadows.iter().flatten() {
@@ -719,7 +742,7 @@ pub fn paint_path_placed(
         let mut silhouette = if rings.is_empty() {
             Mask::of_rings(&[], cast)
         } else {
-            spread_rings(&regions(offset), spread, cast)
+            spread_rings(&regions(offset), together, spread, cast)
         };
         for stroke in &strokes {
             let grown = StrokeLayer {
@@ -729,7 +752,7 @@ pub fn paint_path_placed(
             if grown.thickness <= 0.0 {
                 continue;
             }
-            for (align, mask) in stroke_masks(&subpaths(offset), &grown, scale, cast) {
+            for (align, mask) in stroke_masks(&subpaths(offset), together, &grown, scale, cast) {
                 // A stroke beside the fill continues it; any other one lies over its edge.
                 silhouette = silhouette.combine(&mask, |a, b| match align {
                     StrokeAlign::Outer => a.saturating_add(b),
@@ -750,7 +773,13 @@ pub fn paint_path_placed(
         .filter_map(|stroke| {
             // Like the fills of a path, the paint of its stroke is laid over its box on the canvas.
             let color = StrokeColor::of(stroke, surface, fill_box, scale, &clip)?;
-            let masks = stroke_masks(&runs, stroke, scale, around(reach(widest), (0.0, 0.0)));
+            let masks = stroke_masks(
+                &runs,
+                together,
+                stroke,
+                scale,
+                around(reach(widest), (0.0, 0.0)),
+            );
             Some((color, masks))
         })
         .flat_map(|(color, masks)| {
@@ -804,6 +833,7 @@ pub fn paint_path_placed(
 /// ones that are always centred.
 fn stroke_masks(
     subpaths: &[Subpath],
+    together: bool,
     stroke: &StrokeLayer,
     scale: f32,
     area: PixelArea,
@@ -830,11 +860,20 @@ fn stroke_masks(
     if !centred.is_empty() {
         masks.push((StrokeAlign::Center, Mask::of_pieces(&centred, area)));
     }
-    // A stroke on one side of a loop is one of twice the width, cut along the loop.
+    // A stroke on one side of a loop is one of twice the width, cut along the loop. Loops that cut
+    // holes into each other are one shape, so its inside is that of all of them.
     let mut cut: Option<(Mask, Mask)> = None;
-    for sub in subpaths.iter().filter(|sub| one_sided(sub)) {
-        let both = Mask::of_pieces(&pieces(sub, width), area);
-        let ring = Mask::of_rings(std::slice::from_ref(&sub.points), area);
+    let loops: Vec<Vec<&Subpath>> = if together {
+        vec![subpaths.iter().filter(|sub| one_sided(sub)).collect()]
+    } else {
+        let each = subpaths.iter().filter(|sub| one_sided(sub));
+        each.map(|sub| vec![sub]).collect()
+    };
+    for shape in loops.iter().filter(|shape| !shape.is_empty()) {
+        let around: Vec<Piece> = shape.iter().flat_map(|sub| pieces(sub, width)).collect();
+        let both = Mask::of_pieces(&around, area);
+        let points: Vec<Points> = shape.iter().map(|sub| sub.points.clone()).collect();
+        let ring = inside_of(&points, together, area);
         let inner = stroke.align == StrokeAlign::Inner;
         // In a pixel the end of a dash crosses the loop, so the shares multiply.
         let side = both.combine(&ring, |stroke, inside| {
@@ -1199,7 +1238,7 @@ pub(crate) fn box_dashes(
         stroke.thickness * scale * (MITER_LIMIT + 1.0),
         (width, height),
     ));
-    let masks = stroke_masks(&[run], stroke, scale, area);
+    let masks = stroke_masks(&[run], false, stroke, scale, area);
     Some(
         masks
             .into_iter()
@@ -2120,5 +2159,74 @@ mod tests {
         let buf = paint_placed(&surface, 48, 90.0, 1.0);
         assert_eq!(px(&buf, 48, 20, 36), [0, 0, 0, 255]);
         assert_eq!(px(&buf, 48, 28, 20), EMPTY);
+    }
+
+    /// `icons.1`: a square on a grid of 10, and one inside it that runs the other way.
+    fn drawing(line_width: Option<f64>, hole: bool) -> NodeSurface {
+        let square = |from: f32, to: f32, back: bool| {
+            let mut corners = [(from, from), (to, from), (to, to), (from, to), (from, from)];
+            if back {
+                corners.reverse();
+            }
+            corners
+                .windows(2)
+                .map(|pair| line(pair[0], pair[1]))
+                .collect::<Vec<_>>()
+        };
+        let mut curves = square(1.0, 9.0, false);
+        if hole {
+            curves.extend(square(3.0, 7.0, true));
+        }
+        let grid = lh_core::icons::drawing_box_value(&lh_core::icons::DrawingBox {
+            width: 10.0,
+            height: 10.0,
+            line_width,
+            line_fixed: false,
+        });
+        NodeSurface {
+            curves: Some(curves),
+            drawing_box: Some(grid),
+            fill_rule: line_width.is_none().then(|| "nonzero".into()),
+            ..NodeSurface::default()
+        }
+    }
+
+    fn drawn(surface: &NodeSurface, w: f32, h: f32) -> Vec<u8> {
+        let mut buf = vec![0_u8; 80 * 40 * 4];
+        let paint = Paint::Solid {
+            r: 200,
+            g: 0,
+            b: 0,
+            a: 255,
+        };
+        paint_path(&mut buf, 80, 40, 0.0, 0.0, w, h, &paint, surface, None);
+        buf
+    }
+
+    #[test]
+    fn a_drawing_is_fitted_to_its_box_and_an_inner_outline_cuts_a_hole() {
+        // 40 px high and 80 wide: 4 px for a grid unit, the drawing in the middle.
+        let buf = drawn(&drawing(None, true), 80.0, 40.0);
+        let ink = |x, y| px(&buf, 80, x, y)[3];
+        assert_eq!(ink(26, 20), 255, "between the two outlines");
+        assert_eq!(ink(40, 20), 0, "in the hole");
+        assert_eq!(ink(22, 20), 0, "left of the drawing");
+        assert_eq!(ink(58, 20), 0, "right of the drawing");
+    }
+
+    #[test]
+    fn a_line_drawing_is_stroked_in_the_color_of_the_layer_and_not_filled() {
+        // A line 1 grid unit wide is 4 px in a box of 40.
+        let buf = drawn(&drawing(Some(1.0), false), 40.0, 40.0);
+        assert_eq!(px(&buf, 80, 4, 20), [200, 0, 0, 255]);
+        assert_eq!(px(&buf, 80, 2, 20)[3], 255, "half the width outside");
+        assert_eq!(px(&buf, 80, 8, 20)[3], 0, "inside the square");
+        assert_eq!(px(&buf, 80, 20, 20)[3], 0, "the middle is not filled");
+    }
+
+    #[test]
+    fn an_icon_is_not_picked_by_its_lines() {
+        let paint = Paint::None;
+        assert!(hit_shape(&drawing(Some(1.0), false), &paint, &hit_placement(0.0)).is_none());
     }
 }
