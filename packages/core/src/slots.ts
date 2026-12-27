@@ -137,6 +137,30 @@ export function layerNames(layers: readonly Pick<Node, "name" | "visible">[]): s
   return shown.length < 2 ? (shown[0] ?? "nothing") : `${shown.slice(0, -1).join(", ")} and ${shown.at(-1)}`;
 }
 
+/**
+ * Why content does not go into a slot, in parts: the error texts of this file are for whoever works with the
+ * commands, and a screen says the same in the language of its reader.
+ */
+export type SlotProblem =
+  /** `component` has no slot for the layers; `slot` is the name of the one they are in, when it has others. */
+  | { why: "no_slot"; component: string; slot?: string; layers: string[]; hidden: number }
+  | { why: "full"; slot: string; max: number; layers: string[]; hidden: number }
+  | { why: "not_taken"; slot: string; name: string };
+
+/** The names of the layers that show, and how many are hidden: as in `layerNames`, the hidden are not named. */
+const saidLayers = (layers: readonly Pick<Node, "name" | "visible">[]): { layers: string[]; hidden: number } => {
+  const shown = layers.filter((layer) => layer.visible).map((layer) => layer.name);
+  return { layers: shown, hidden: layers.length - shown.length };
+};
+
+/** The problem of content that no slot of `to` takes. */
+export const noSlotFor = (to: Pick<Component, "name">, layers: readonly Pick<Node, "name" | "visible">[], slot?: string): SlotProblem => ({
+  why: "no_slot",
+  component: to.name,
+  ...(slot === undefined ? {} : { slot }),
+  ...saidLayers(layers),
+});
+
 /** Whether a slot takes a layer of this kind, and an instance of its component. */
 export function slotTakes(slot: ComponentSlot, layer: Pick<Node, "kind" | "component_ref">): boolean {
   if (!slot.allowed_kinds.includes(layer.kind)) return false;
@@ -166,6 +190,16 @@ export function slotAddIssue(
   return null;
 }
 
+/** The reason of `slotAddIssue` in parts, or null. */
+export function slotAddProblem(slot: ComponentSlot, existing: readonly Node[], added: Node, components: readonly Component[]): SlotProblem | null {
+  if (!slotTakes(slot, added)) {
+    const component = added.kind === "instance" ? components.find((item) => item.id.value === added.component_ref?.value) : undefined;
+    return { why: "not_taken", slot: slot.name, name: component?.name ?? added.name };
+  }
+  if (slot.max !== undefined && existing.length + 1 > slot.max) return { why: "full", slot: slot.name, max: slot.max, ...saidLayers(existing) };
+  return null;
+}
+
 /** What is not as the slot asks. Nothing is refused for it: the slot is marked. */
 export interface SlotMarks {
   /** How many layers there are over the maximum. */
@@ -189,7 +223,7 @@ export function slotMarks(slot: ComponentSlot, content: readonly Node[], shown: 
 /** A change of the `slot` of a layer of content; `undefined` takes the field away. */
 export type SlotRekey = [layer: Node, slot: string | undefined];
 
-export type SlotCarry = { ok: true; keys: SlotRekey[] } | { ok: false; error: string };
+export type SlotCarry = { ok: true; keys: SlotRekey[] } | { ok: false; error: string; problem: SlotProblem };
 
 const rekeyed = (slots: readonly ComponentSlot[], layers: readonly Node[], index: number): SlotRekey[] => {
   const next = slotKey(slots, index);
@@ -204,7 +238,7 @@ export function carrySlotContent(from: Component, to: Component, content: readon
   if (content.length === 0) return { ok: true, keys: [] };
   const source = from.slots ?? [];
   const target = to.slots ?? [];
-  if (target.length === 0) return { ok: false, error: `it has no slot, and ${layerNames(content)} are in one` };
+  if (target.length === 0) return { ok: false, error: `it has no slot, and ${layerNames(content)} are in one`, problem: noSlotFor(to, content) };
   // Two components from before this release have one slot each, whatever it is called.
   if (!hasSlotIds(from) && !hasSlotIds(to)) return { ok: true, keys: [] };
   const groups = contentBySlot(source.length > 0 ? source : target, content);
@@ -214,7 +248,7 @@ export function carrySlotContent(from: Component, to: Component, content: readon
     const slot = source[index] ?? target[0]!;
     let at = slot.id === undefined ? -1 : target.findIndex((other) => other.id === slot.id);
     if (at < 0) at = target.findIndex((other) => other.name === slot.name);
-    if (at < 0) return { ok: false, error: `it has no slot '${slot.name}', which holds ${layerNames(layers)}; move or remove them first` };
+    if (at < 0) return { ok: false, error: `it has no slot '${slot.name}', which holds ${layerNames(layers)}; move or remove them first`, problem: noSlotFor(to, layers, slot.name) };
     keys.push(...rekeyed(target, layers, at));
   }
   return { ok: true, keys };

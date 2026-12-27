@@ -1,7 +1,7 @@
 // V5-F10 (0.3.5): what commands do about slots. Mirrors `slot_commands.rs`.
 import { resolveInstance, slotComponent, validateSlotInsertion } from "./components";
 import { componentsInUse } from "./library";
-import { followSlots, frameOffset, hasSlotIds, layerNames, planSlotContent, slotIndexOf, slotKey, type SlotRekey } from "./slots";
+import { followSlots, frameOffset, hasSlotIds, layerNames, noSlotFor, planSlotContent, slotAddProblem, slotIndexOf, slotKey, type SlotProblem, type SlotRekey } from "./slots";
 import type { Component, Document, Id, Node, Page } from "./index";
 
 const setSlot = (node: Node, slot: string | undefined): void => {
@@ -49,6 +49,18 @@ export function placeInSlot(
   if (!fits.ok) return fits.error;
   setSlot(added, candidate.slot);
   return null;
+}
+
+/** The reason `placeInSlot` refused `added`, in parts, for the details of the error; empty when it has no part to name. */
+export function slotRefusalDetails(document: Document, instance: Node, existing: readonly Node[], added: Node, asked: string | undefined): { slot_problem?: SlotProblem } {
+  const component = instance.component_ref ? slotComponent(document, instance.component_ref.value) : undefined;
+  if (!component) return {};
+  const slots = component.slots ?? [];
+  if (slots.length === 0) return { slot_problem: noSlotFor(component, [added]) };
+  const at = hasSlotIds(component) ? slotIndexOf(slots, asked) : 0;
+  const held = existing.filter((layer) => !hasSlotIds(component) || slotIndexOf(slots, layer.slot) === at);
+  const problem = slotAddProblem(slots[at]!, held, added, document.components);
+  return problem ? { slot_problem: problem } : {};
 }
 
 /** Whether moving `node` within its instance changes only its place among the content of its slot. */

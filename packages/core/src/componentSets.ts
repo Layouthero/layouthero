@@ -9,7 +9,7 @@ import {
   validateSlotInsertion,
   type ComponentProperty,
 } from "./components";
-import { carrySlotContent, hasSlotIds, type SlotRekey } from "./slots";
+import { carrySlotContent, hasSlotIds, slotAddProblem, type SlotProblem, type SlotRekey } from "./slots";
 import type { Component, Document, Id, Node } from "./index";
 
 export const COMPONENT_SETS_FEATURE = "components.sets.1";
@@ -374,7 +374,7 @@ export function variantSwitch(
   node: Node,
   set: ComponentSet,
   to: Component,
-): { ok: true; value: VariantSwitch } | { ok: false; error: string } {
+): { ok: true; value: VariantSwitch } | { ok: false; error: string; problem?: SlotProblem } {
   const from = document.components.find((item) => item.id.value === node.component_ref?.value);
   if (!from) return { ok: false, error: `instance ${node.id.value} has no component` };
   const carried = carryValues(document, node.overrides, set, from, to);
@@ -386,13 +386,17 @@ export function variantSwitch(
     const nodes = page?.nodes ?? document.components.find((item) => item.nodes.some((other) => other.id.value === node.id.value))?.nodes ?? [];
     const children = node.children.flatMap((child) => nodes.find((item) => item.id.value === child.value) ?? []);
     const content = carrySlotContent(from, to, children);
-    if (!content.ok) return { ok: false, error: `variant '${to.name}' cannot take the content of the slot: ${content.error}` };
+    if (!content.ok) return { ok: false, error: `variant '${to.name}' cannot take the content of the slot: ${content.error}`, problem: content.problem };
     slots = content.keys;
     // A slot with an id keeps what it is given and marks what is over; an older one refuses it.
     if (!hasSlotIds(to)) {
       const moved = { ...node, component_ref: { value: to.id.value }, overrides: carried.overrides };
       const fits = validateSlotInsertion(document, moved, [], children);
-      if (!fits.ok) return { ok: false, error: `variant '${to.name}' cannot take the content of the slot: ${fits.error}` };
+      if (!fits.ok) {
+        const slot = to.slots?.[0];
+        const problem = slot && children.map((child, at) => slotAddProblem(slot, children.slice(0, at), child, document.components)).find((item) => item !== null);
+        return { ok: false, error: `variant '${to.name}' cannot take the content of the slot: ${fits.error}`, ...(problem ? { problem } : {}) };
+      }
     }
   }
   return { ok: true, value: { component: to, overrides: carried.overrides, follow, resting: carried.resting, slots } };

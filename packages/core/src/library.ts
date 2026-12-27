@@ -1,5 +1,6 @@
 // Library duplicate search (DS10). Read-only: it never merges components or writes groups.
 import { carriedChoices, setOfComponent, variantSwitch, type ComponentSet } from "./componentSets";
+import type { SlotProblem } from "./slots";
 import { componentUsage, planInstanceSwap } from "./components";
 import { canonicalJson, type Component, type Document, type Id, type Node } from "./index";
 import { sha256HexSync } from "./hash";
@@ -777,6 +778,8 @@ export interface MigrationConflict {
   field: string;
   from_value: unknown;
   reason: string;
+  /** The reason in parts, for a conflict about what the instance holds in its slots. */
+  slot_problem?: SlotProblem;
 }
 
 export interface InstanceMigrationItem {
@@ -842,7 +845,7 @@ function switchItem(document: Document, node: Node, draft: Node, set: ComponentS
     preserved_overrides: overrides,
     result_overrides: overrides,
     result_variant: carriedChoices(from, to, node.variant ?? {}),
-    conflicts: switched.ok ? [] : [{ instance_id: node.id.value, field: "slot", from_value: null, reason: switched.error }],
+    conflicts: switched.ok ? [] : [{ instance_id: node.id.value, field: "slot", from_value: null, reason: switched.error, ...(switched.problem ? { slot_problem: switched.problem } : {}) }],
     resting: switched.ok ? switched.value.resting : [],
   };
 }

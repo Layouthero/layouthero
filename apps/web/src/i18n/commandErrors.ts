@@ -1,4 +1,4 @@
-import { CommandError, type TokenKind, type TokenScope } from "@layouthero/core";
+import { CommandError, type SlotProblem, type TokenKind, type TokenScope } from "@layouthero/core";
 import type { CommandResult } from "@layouthero/core";
 import { translateNow } from "./index.ts";
 import type { MessageKey } from "./index.ts";
@@ -27,6 +27,20 @@ const COMMAND_ERROR_KEYS: Record<string, MessageKey> = {
   FONT_IN_USE: "cmdErr.FONT_IN_USE",
 };
 
+/** Why layers do not go into a slot, with their names and what to do. A hidden layer is counted, not named. */
+export function slotProblemText(problem: SlotProblem): string {
+  if (problem.why === "not_taken") return translateNow("cmdErr.slot.notTaken", { slot: problem.slot, name: problem.name });
+  const layers = [
+    ...problem.layers.slice(0, 5).map((name) => translateNow("cmdErr.slot.layer", { name })),
+    ...(problem.layers.length > 5 ? [translateNow("cmdErr.slot.more", { count: problem.layers.length - 5 })] : []),
+    ...(problem.hidden > 0 ? [translateNow("cmdErr.slot.hidden", { count: problem.hidden })] : []),
+  ].join(", ");
+  if (problem.why === "full") return translateNow("cmdErr.slot.full", { slot: problem.slot, max: problem.max, layers });
+  return problem.slot === undefined
+    ? translateNow("cmdErr.slot.none", { component: problem.component, layers })
+    : translateNow("cmdErr.slot.noSuch", { component: problem.component, slot: problem.slot, layers });
+}
+
 export function commandErrorText(error: { code?: string; details?: unknown }): string {
   const details = (error.details ?? {}) as {
     path?: unknown;
@@ -37,7 +51,9 @@ export function commandErrorText(error: { code?: string; details?: unknown }): s
     scope?: unknown;
     allowed?: unknown;
     release?: unknown;
+    slot_problem?: SlotProblem;
   };
+  if (details.slot_problem) return slotProblemText(details.slot_problem);
   // Token errors name what is wrong: the alias chain, or the field and the token that does not fit it.
   if (Array.isArray(details.path)) {
     return translateNow("cmdErr.tokenCycle", { path: details.path.join(" → ") });

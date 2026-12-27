@@ -1,6 +1,7 @@
 import { TechnicalDetails } from "../components/TechnicalDetails.tsx";
 import * as React from "react";
 import { documentInUse, parseId, planInstanceSwap, setOfComponent, setsForInstance, variantSwitch, type Component, type Document, type Node } from "@layouthero/core";
+import { slotProblemText } from "../i18n/commandErrors.ts";
 import { useI18n } from "../i18n/index.ts";
 import { swapInstanceCommand, type ComponentCommandResult } from "./componentCommand.ts";
 import { restingNames } from "./InstanceSetControls.tsx";
@@ -125,7 +126,7 @@ export const InstanceSwapPanel: React.FC<InstanceSwapPanelProps> = ({
             </>
           ) : (
             <div className="lh-inspector-status lh-inspector-status--error" role="alert">
-              {t("swap.planFailed")}
+              {switched.problem ? slotProblemText(switched.problem) : t("swap.planFailed")}
               <TechnicalDetails text={switched.error} />
             </div>
           )}

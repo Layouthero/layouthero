@@ -92,8 +92,8 @@ import {
   seenLayer,
 } from "./components";
 import { resolvePinnedLibrary } from "./library";
-import { applySlotKeys, followingSlots, keepBeside, placeInSlot, planSlotSettle, sameSlotOf } from "./slotCommands";
-import { carrySlotContent } from "./slots";
+import { applySlotKeys, followingSlots, keepBeside, placeInSlot, planSlotSettle, sameSlotOf, slotRefusalDetails } from "./slotCommands";
+import { carrySlotContent, noSlotFor } from "./slots";
 import { planComponentLayers, writeIntoSource } from "./componentSource";
 import {
   carriedChoices,
@@ -3173,6 +3173,7 @@ export class DocumentStore {
               return commandError("SLOT_VIOLATION", refused, {
                 instanceId: parent.id.value,
                 nodeId: newNode.id.value,
+                ...slotRefusalDetails(doc, parent, existing, newNode, newNode.slot),
               });
             }
           } else {
@@ -3399,6 +3400,7 @@ export class DocumentStore {
                 return commandError("SLOT_VIOLATION", refused, {
                   instanceId: dstParentNode.id.value,
                   nodeId: op.id.value,
+                  ...slotRefusalDetails(doc, dstParentNode, existing, movedNode, asked),
                 });
               }
               if (!within && op.slot === undefined) delete movedNode.slot;
@@ -4197,6 +4199,7 @@ export class DocumentStore {
               return commandError("SLOT_VIOLATION", refused, {
                 instanceId: parent.id.value,
                 nodeId: op.id.value,
+                ...slotRefusalDetails(doc, parent, existing, instNode, op.slot),
               });
             }
           } else if (op.slot !== undefined) {
@@ -4419,7 +4422,7 @@ export class DocumentStore {
           return commandError(
             "SLOT_VIOLATION",
             `Cannot swap instance ${op.instance_id.value} with slot content to component ${target.id.value}, which declares no slots`,
-            { instanceId: op.instance_id.value, componentId: target.id.value }
+            { instanceId: op.instance_id.value, componentId: target.id.value, slot_problem: noSlotFor(target, slotContentOf(doc, node)) }
           );
         }
         const planned = planInstanceSwap({ ...doc, components }, node, op.target_component_id);
@@ -4450,6 +4453,7 @@ export class DocumentStore {
           return commandError("SLOT_VIOLATION", `Cannot swap instance ${op.instance_id.value} to component ${target.id.value}: ${carried.error}`, {
             instanceId: op.instance_id.value,
             componentId: target.id.value,
+            slot_problem: carried.problem,
           });
         }
         applySlotKeys(carried.keys);
@@ -4563,7 +4567,7 @@ export class DocumentStore {
               refused ??= commandError(
                 "SLOT_VIOLATION",
                 `Cannot migrate instance ${item.instance_id} with slot content to component ${op.target_component_id.value}, which declares no slots`,
-                { instanceId: item.instance_id, componentId: op.target_component_id.value }
+                { instanceId: item.instance_id, componentId: op.target_component_id.value, ...(target ? { slot_problem: noSlotFor(target, slotContentOf(doc, node)) } : {}) }
               );
               continue;
             }
@@ -4573,6 +4577,7 @@ export class DocumentStore {
                 refused ??= commandError("SLOT_VIOLATION", `Cannot migrate instance ${item.instance_id} to component ${op.target_component_id.value}: ${carried.error}`, {
                   instanceId: item.instance_id,
                   componentId: op.target_component_id.value,
+                  slot_problem: carried.problem,
                 });
                 continue;
               }
@@ -4612,13 +4617,17 @@ export class DocumentStore {
   }
 }
 
+/** The layers an instance holds in its slots. */
+function slotContentOf(doc: Document, node: Node): Node[] {
+  const at = findNodeContainer(doc, node.id);
+  return at ? node.children.flatMap((child) => findNodeInContainer(doc, at, child) ?? []) : [];
+}
+
 /** Where the content of an instance goes on another component. */
 function carryContent(doc: Document, node: Node, target: Component): ReturnType<typeof carrySlotContent> {
   const from = node.component_ref && slotComponent(doc, node.component_ref.value);
-  const at = findNodeContainer(doc, node.id);
-  if (!from || !at || node.children.length === 0) return { ok: true, keys: [] };
-  const content = node.children.flatMap((child) => findNodeInContainer(doc, at, child) ?? []);
-  return carrySlotContent(from, slotComponent(doc, target.id.value) ?? target, content);
+  if (!from || node.children.length === 0) return { ok: true, keys: [] };
+  return carrySlotContent(from, slotComponent(doc, target.id.value) ?? target, slotContentOf(doc, node));
 }
 
 function collectAncestorChain(doc: Document, startId: Id): Id[] {
@@ -4688,7 +4697,7 @@ function followingInner(doc: Document, changedIds: Id[], change: () => void): vo
 function moveToVariant(doc: Document, node: Node, set: ComponentSet, to: Component): CommandError | null {
   if (node.component_ref?.value === to.id.value) return null;
   const switched = variantSwitch({ ...doc, components: componentsInUse(doc) }, node, set, to);
-  if (!switched.ok) return commandError("SLOT_VIOLATION", switched.error, { instanceId: node.id.value, componentId: to.id.value });
+  if (!switched.ok) return commandError("SLOT_VIOLATION", switched.error, { instanceId: node.id.value, componentId: to.id.value, ...(switched.problem ? { slot_problem: switched.problem } : {}) });
   const from = componentsInUse(doc).find((item) => item.id.value === node.component_ref?.value);
   if (from && node.variant) {
     const choices = carriedChoices(from, to, node.variant);
