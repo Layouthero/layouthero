@@ -92,7 +92,7 @@ async function createProject(page: Page, name: string, starter: "blank" | "kit-s
     await page.getByRole("button", { name: /Utwórz (pusty )?projekt/i }).click();
     await page.waitForURL(/\/p\/[^/]+\/design\/[^/]+/);
   }
-  await page.getByRole("application", { name: "Płótno projektu" }).waitFor();
+  await page.locator('[role="application"][aria-label="Płótno projektu"]:not([aria-busy])').waitFor();
   await page.getByRole("button", { name: "Pomiń samouczek" }).click({ timeout: 1500 }).catch(() => {});
   await page.getByRole("button", { name: /Zamknij powiadomienie o magazynie/ }).click({ timeout: 800 }).catch(() => {});
 }
@@ -126,7 +126,7 @@ async function seedMissingAssetFinding(page: Page, id: string): Promise<void> {
   await page.goto(`${base}/p/${id}/plan`);
   const href = await page.locator(`a[href^="/p/${id}/design/"]`).first().getAttribute("href");
   await page.goto(`${base}${href}`);
-  await page.getByRole("application", { name: "Płótno projektu" }).waitFor();
+  await page.locator('[role="application"][aria-label="Płótno projektu"]:not([aria-busy])').waitFor();
   await fromProjectMenu(page, "Importuj…");
   const wizard = page.getByRole("dialog", { name: /Importuj plik/i });
   await wizard.waitFor();

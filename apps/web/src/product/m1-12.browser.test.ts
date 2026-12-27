@@ -65,7 +65,7 @@ describe("M1-12.01 fresh end-to-end run", () => {
     const { projectId } = await createProject(page, app.url, "M1-12 run");
 
     await addFrame(page);
-    await page.getByRole("application", { name: "Płótno projektu" }).focus();
+    await page.locator('[role="application"][aria-label="Płótno projektu"]:not([aria-busy])').focus();
     await page.keyboard.press("ControlOrMeta+z");
     await page.getByText("Na tej stronie nie ma warstw.").waitFor();
     await saved(page);

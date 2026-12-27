@@ -1,5 +1,5 @@
 import { clipsContent } from "@layouthero/core";
-import type { Page } from "@layouthero/core";
+import type { Node, Page } from "@layouthero/core";
 import { getLocaleSnapshot, translate, type Locale, type MessageKey } from "../i18n/index.ts";
 import { unionBounds } from "./camera.ts";
 import { hitShapeContains } from "./hitShape.ts";
@@ -349,6 +349,24 @@ export function worldToLocalRect(
   };
 }
 
+/** Where a layer stands when there is no picture to ask: its own place and those of the frames around it, added up. */
+export function placeWithoutPicture(byId: ReadonlyMap<string, Node>, id: string): Rect | null {
+  const node = byId.get(id);
+  if (!node) return null;
+  let { x, y } = node.geometry;
+  const seen = new Set([id]);
+  let around = node.parent_id;
+  while (around && !seen.has(around.value)) {
+    seen.add(around.value);
+    const parent = byId.get(around.value);
+    if (!parent) break;
+    x += parent.geometry.x;
+    y += parent.geometry.y;
+    around = parent.parent_id;
+  }
+  return { x, y, width: node.geometry.width, height: node.geometry.height };
+}
+
 export function boundsForIds(
   page: Page,
   sceneNodes: readonly SceneBox[] | null,
@@ -361,8 +379,8 @@ export function boundsForIds(
     const sceneBox = sceneById.get(id);
     if (sceneBox) boxes.push(turnedBounds(sceneBox));
     else {
-      const node = nodeById.get(id);
-      if (node) boxes.push(node.geometry);
+      const box = placeWithoutPicture(nodeById, id);
+      if (box) boxes.push(box);
     }
   }
   return unionBounds(boxes);

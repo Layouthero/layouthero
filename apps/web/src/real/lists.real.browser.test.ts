@@ -94,7 +94,7 @@ const inspector = (page: Page) => page.locator("aside[data-panel=inspector]");
 const bar = (page: Page) => page.locator("[data-text-style-bar]");
 async function openEditor(page: Page, name: string): Promise<void> {
   await select(page, name);
-  await page.getByRole("application", { name: "Design canvas" }).focus();
+  await page.locator('[role="application"][aria-label="Design canvas"]:not([aria-busy])').focus();
   await page.keyboard.press("Enter");
   await editorOf(page).waitFor();
 }
@@ -175,7 +175,7 @@ describe("lists of a text", () => {
       const measured: Record<string, { x: number; y: number; width: number; height: number }[]> = {};
       const words: Record<string, string[]> = { Steps: ["Wash", "Peel", "knife,", "fingers", "Slice"], Hung: ["Hung", "box"], Notes: ["Intro", "First", "kept"], Arabic: ["اغسل", "بالسكين", "شرائح"] };
       // At 100% a line is a whole number of px. At other zooms WebKit cuts the editor's line height to whole px.
-      const zoomNow = async () => Number((await page.getByRole("application", { name: "Design canvas" }).getAttribute("data-camera"))!.split(",")[2]);
+      const zoomNow = async () => Number((await page.locator('[role="application"][aria-label="Design canvas"]:not([aria-busy])').getAttribute("data-camera"))!.split(",")[2]);
       for (let i = 0; i < 4 && (await zoomNow()) > 1.001; i += 1) await page.getByRole("button", { name: "Zoom out" }).click();
       expect(await zoomNow()).toBe(1);
       for (const [name, wanted] of Object.entries(words)) {
@@ -271,7 +271,7 @@ describe("lists of a text", () => {
           if (phone) await page.keyboard.press("Escape");
 
           // The bar over the text, with every letter selected.
-          await page.getByRole("application", { name: "Design canvas" }).focus();
+          await page.locator('[role="application"][aria-label="Design canvas"]:not([aria-busy])').focus();
           await page.keyboard.press("Enter");
           await editorOf(page).waitFor();
           await page.keyboard.press("ControlOrMeta+a");

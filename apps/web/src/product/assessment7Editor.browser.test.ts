@@ -23,7 +23,7 @@ afterAll(async () => {
 
 const PHONE: BrowserContextOptions = { viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true };
 const box = async (part: Locator) => (await part.boundingBox())!;
-const canvas = (page: Page) => page.getByRole("application", { name: "Płótno projektu" });
+const canvas = (page: Page) => page.locator('[role="application"][aria-label="Płótno projektu"]:not([aria-busy])');
 const saved = (page: Page) => page.locator(".lh-statusbar-save").getByText("Zapisano", { exact: false }).first().waitFor();
 
 /** Chooses a layer in the list, which holds only the rows in sight. */
@@ -70,6 +70,8 @@ describe("one header on every stage", () => {
         await page.goto(`${project}/${stage}`);
         await output(page).waitFor();
         await page.locator(".lh-main h1, .lh-canvas-viewport, [role=application]").first().waitFor();
+        // With the stand-in typeface the name of the app is a few pixels wider or narrower.
+        await page.evaluate(() => document.fonts.ready);
         const [title, stages, play, out] = [await box(name(page)), await box(page.locator(".lh-header nav").first()), await box(preview(page)), await box(output(page))];
         places[stage] = [title.x, stages.x, play.x + play.width, out.x + out.width].map(Math.round);
         expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), stage).toBeLessThanOrEqual(0);

@@ -149,7 +149,7 @@ describe("UX11 browser: button component with variants", () => {
       await page.getByTestId("starter-option-blank").click();
       await page.getByRole("button", { name: /Utwórz (pusty )?projekt/i }).click();
       await page.waitForURL(/\/p\/[^/]+\/design\/[^/]+/);
-      const canvas = page.getByRole("application", { name: "Płótno projektu" });
+      const canvas = page.locator('[role="application"][aria-label="Płótno projektu"]:not([aria-busy])');
       await canvas.waitFor();
       fs.mkdirSync(OUT, { recursive: true });
       const shot = (name: string) => page.screenshot({ path: path.join(OUT, `ux11-${name}.png`) });

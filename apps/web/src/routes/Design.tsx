@@ -57,6 +57,7 @@ import { FONT_FILE_NAME, type PreparedFont } from "../canvas/projectFontFile.ts"
 import { keepFontFile } from "@layouthero/renderer";
 import { assetUsages } from "../components/assetUsages.ts";
 import { insideBox, layerNameOf, layersOfSvg, placedSize } from "../components/svgImport.ts";
+import { CanvasLoadingNote } from "../canvas/CanvasLoading.tsx";
 import { CanvasViewport, type CanvasActions } from "../canvas/CanvasViewport.tsx";
 import { ComponentSourceContext, useComponentSource } from "../canvas/ComponentSource.tsx";
 import type { InsertOnCanvas } from "../canvas/newLayer.ts";
@@ -1163,7 +1164,10 @@ export const Design: React.FC<DesignProps> = ({
   const showEmptyCard = canEdit && page !== null && page.nodes.length === 0 && emptyDismissedFor !== pageId;
   const emptyCard = showEmptyCard ? (
     <section className="lh-empty-canvas" aria-labelledby={emptyTitleId} data-testid="empty-canvas">
-      <h2 id={emptyTitleId}>{t("design.emptyCanvas.title")}</h2>
+      <div className="lh-empty-canvas-head">
+        <h2 id={emptyTitleId}>{t("design.emptyCanvas.title")}</h2>
+        <CanvasLoadingNote />
+      </div>
       <p className="lh-empty-canvas-hint">{t("design.emptyCanvas.hint")}</p>
       <div className="lh-empty-canvas-presets" role="radiogroup" aria-label={t("design.emptyCanvas.choose")}>
         {(
@@ -1718,6 +1722,7 @@ export const Design: React.FC<DesignProps> = ({
                 }
                 onStatus={setCanvasStatus}
                 onRescueExport={onDownloadRecovery}
+                overlaySaysLoading={showEmptyCard}
                 overlay={
                   <>
                     {phoneBar && !dockOpen ? (

@@ -95,7 +95,7 @@ async function createProject(page: Page, name: string, starter: "blank" | "kit-s
     await page.getByRole("button", { name: /Utwórz (pusty )?projekt/i }).click();
     await page.waitForURL(/\/p\/[^/]+\/design\/[^/]+/);
   }
-  await page.getByRole("application", { name: "Płótno projektu" }).waitFor();
+  await page.locator('[role="application"][aria-label="Płótno projektu"]:not([aria-busy])').waitFor();
   await page.getByRole("button", { name: "Pomiń samouczek" }).click({ timeout: 1500 }).catch(() => {});
   await page.getByRole("button", { name: /Zamknij powiadomienie o magazynie/ }).click({ timeout: 800 }).catch(() => {});
 }
@@ -227,7 +227,7 @@ describe("Forma stage 7: 390 px layouts (browser)", () => {
     await withPage({ viewport: { width: 390, height: 844 } }, ctx, async (page) => {
       const { id, pageId } = await ids(page);
       await page.goto(`${base}/p/${id}/design/${pageId}`);
-      await page.getByRole("application", { name: "Płótno projektu" }).waitFor();
+      await page.locator('[role="application"][aria-label="Płótno projektu"]:not([aria-busy])').waitFor();
       await settle(page);
       const bar = page.getByRole("group", { name: pl["design.projectBar.aria"] });
       for (const name of [
@@ -297,7 +297,7 @@ describe("Forma stage 7: 390 px layouts (browser)", () => {
       await withPage({ viewport: { width: 390, height: 844 } }, ctx, async (page) => {
         const { id, pageId } = await ids(page);
         await page.goto(`${base}/p/${id}/design/${pageId}`);
-        await page.getByRole("application", { name: "Płótno projektu" }).waitFor();
+        await page.locator('[role="application"][aria-label="Płótno projektu"]:not([aria-busy])').waitFor();
         await settle(page);
         const trigger = page.getByRole("button", { name: label, exact: true });
         await trigger.click();

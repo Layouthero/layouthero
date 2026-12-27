@@ -147,7 +147,7 @@ describe("paint on strokes, text, pictures and frames", () => {
       await select(page, "Sides");
       await inspector.getByRole("button", { name: "Stroke 1: top side" }).click();
       await storedWhen(page, id, (nodes) => surfaceOf(nodes, "Sides")?.strokes?.[0]?.sides?.join() === "top,bottom,left", "the top side is drawn");
-      await page.getByRole("application", { name: "Design canvas" }).focus();
+      await page.locator('[role="application"][aria-label="Design canvas"]:not([aria-busy])').focus();
       await page.keyboard.press("ControlOrMeta+z");
       await storedWhen(page, id, (nodes) => surfaceOf(nodes, "Sides")?.strokes?.[0]?.sides?.join() === "bottom,left", "undone");
 

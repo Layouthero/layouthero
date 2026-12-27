@@ -90,7 +90,7 @@ describe("M2-06.02 component library by keyboard and after a refused update", ()
     page.on("pageerror", (error) => pageErrors.push(error.message));
     await importKit(page, app.url, "kit-saas", "M2-06 library");
     await page.goto(`${app.url}/p/${new URL(page.url()).pathname.split("/")[2]}`);
-    await page.getByRole("application", { name: "Płótno projektu" }).waitFor();
+    await page.locator('[role="application"][aria-label="Płótno projektu"]:not([aria-busy])').waitFor();
 
     await press(page.getByRole("tab", { name: "Biblioteka", exact: true }), "Enter");
     const library = page.getByTestId("library-panel");

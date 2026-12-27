@@ -23,7 +23,7 @@ afterAll(async () => {
 
 const PHONE: BrowserContextOptions = { viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true };
 const box = async (part: Locator) => (await part.boundingBox())!;
-const canvas = (page: Page) => page.getByRole("application", { name: "Płótno projektu" });
+const canvas = (page: Page) => page.locator('[role="application"][aria-label="Płótno projektu"]:not([aria-busy])');
 /** Chooses a layer in the list, which holds only the rows in sight. */
 async function layer(page: Page, name: RegExp, modifiers: Array<"ControlOrMeta"> = []): Promise<void> {
   const row = page.getByRole("treeitem", { name }).first();

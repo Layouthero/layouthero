@@ -133,7 +133,7 @@ async function measure(withWorker: boolean, openPanel: boolean, windows?: number
       buffer: Buffer.from(await packFixture(largeDocument())),
     });
     await page.waitForURL(/\/p\/[^/]+\/design\/[^/]+/);
-    const canvas = page.getByRole("application", { name: "Płótno projektu" });
+    const canvas = page.locator('[role="application"][aria-label="Płótno projektu"]:not([aria-busy])');
     await canvas.waitFor();
     const panel = page.locator("[data-edit-audit]");
     const toggle = page.getByTestId("edit-audit-toggle");

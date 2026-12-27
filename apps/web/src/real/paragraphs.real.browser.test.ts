@@ -160,7 +160,7 @@ const designUrl = async (page: Page, id: string) => {
 };
 async function openEditor(page: Page, name: string): Promise<void> {
   await select(page, name);
-  await page.getByRole("application", { name: "Design canvas" }).focus();
+  await page.locator('[role="application"][aria-label="Design canvas"]:not([aria-busy])').focus();
   await page.keyboard.press("Enter");
   await editorOf(page).waitFor();
 }
@@ -210,7 +210,7 @@ describe("paragraphs of a text", () => {
       await openParagraph(page);
       await fill(page, "Paragraph spacing", "14");
       await storedWhen(page, id, (nodes) => textOf(nodes, "Story").paragraph_spacing === 14 && textOf(nodes, "Arabic").paragraph_spacing === 14, "both take it");
-      await page.getByRole("application", { name: "Design canvas" }).focus();
+      await page.locator('[role="application"][aria-label="Design canvas"]:not([aria-busy])').focus();
       await page.keyboard.press("ControlOrMeta+z");
       await storedWhen(page, id, (nodes) => textOf(nodes, "Story").paragraph_spacing === 12 && textOf(nodes, "Arabic").paragraph_spacing === undefined, "one undo");
       await select(page, "Arabic");
@@ -223,7 +223,7 @@ describe("paragraphs of a text", () => {
       await page.evaluate(() => document.fonts.ready);
       const written = await wordBoxes(page, ".lh-canvas-inline-textarea", words);
       const [originX, originY] = await pointAt(page, 0, 0);
-      const zoom = Number((await page.getByRole("application", { name: "Design canvas" }).getAttribute("data-camera"))!.split(",")[2]);
+      const zoom = Number((await page.locator('[role="application"][aria-label="Design canvas"]:not([aria-busy])').getAttribute("data-camera"))!.split(",")[2]);
       if (OUT) await page.screenshot({ path: path.join(OUT, "part1-editor-1440.png") });
       await page.keyboard.press("Escape");
 

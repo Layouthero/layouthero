@@ -4029,6 +4029,8 @@ h2.lh-page-bar-label {
 /* The card must never block drawing: pointer events pass through its empty areas to the canvas; only its controls take them. */
 .lh-empty-canvas { pointer-events: none; }
 .lh-empty-canvas button, .lh-empty-canvas [role="radio"] { pointer-events: auto; }
+.lh-empty-canvas-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); }
+.lh-empty-canvas-head p { color: var(--muted); font-size: var(--type-label-size); white-space: nowrap; }
 .lh-empty-canvas h2 { margin: 0; font-size: var(--type-title-size); font-weight: var(--type-title-weight); }
 .lh-empty-canvas-hint { margin: 0; color: var(--muted); }
 .lh-empty-canvas-presets { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); }

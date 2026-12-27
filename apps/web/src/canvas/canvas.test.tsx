@@ -509,7 +509,7 @@ describe("Design canvas on the fixture", () => {
 });
 
 describe("pointer pan and frame preview", () => {
-  it("pans with the hand tool and commits a dragged frame only on pointer up", () => {
+  it("pans with the hand tool and commits a dragged frame only on pointer up", async () => {
     const { document } = loadFixture();
     const store = new DocumentStore({ document });
     const commands = vi.fn((batch: { expected_revision: number }) => {
@@ -563,6 +563,7 @@ describe("pointer pan and frame preview", () => {
           return {};
         },
       }) as DOMRect;
+    await waitFor(() => expect(view).not.toHaveAttribute("aria-busy"));
 
     fireEvent.keyDown(view, { key: "f" });
     fireEvent.pointerDown(view, { button: 0, clientX: 10, clientY: 10, pointerId: 2 });
@@ -1894,6 +1895,8 @@ describe("C1-02 snap, drag, resize, marquee, synthetic trackpad wheel, stale bou
 
     const commands = vi.fn((batch: CanvasBatch) => applyCanvasCommand(store, batch));
     const renderer = makeShapeRenderer();
+    // One loader for every render: a new one would start the engine again in the middle of the drag.
+    const loadRenderer = async () => renderer;
     function Harness() {
       const [doc, setDoc] = React.useState(() => store.getDocument());
       const [selection, setSelection] = React.useState<string[]>([]);
@@ -1906,7 +1909,7 @@ describe("C1-02 snap, drag, resize, marquee, synthetic trackpad wheel, stale bou
           selection={selection}
           onSelectionChange={setSelection}
           initialCamera={{ x: 0, y: 0, zoom: 1 }}
-          loadRenderer={async () => renderer}
+          loadRenderer={loadRenderer}
           onCommand={(batch) => {
             const res = commands(batch);
             if (res.ok) setDoc(store.getDocument());
@@ -3068,6 +3071,7 @@ describe("M1-09.03 inline text editing on canvas", () => {
         />,
       );
       const canvas = screen.getByRole("application", { name: "Płótno projektu" });
+      await waitFor(() => expect(canvas).not.toHaveAttribute("aria-busy"));
       canvas.focus();
       fireEvent.keyDown(canvas, { key: "Enter" });
       expect(screen.queryByLabelText(/Edytuj tekst/)).not.toBeInTheDocument();
