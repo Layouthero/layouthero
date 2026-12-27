@@ -9,6 +9,7 @@
 - **Import**: Tokens Studio files and design-token JSON of other tools. What cannot be read is listed, and you see the changes before they are made.
 - **For agents**: they can work with saved styles and modes.
 - **Fixed**: a paste pressed right after a copy or a cut waits for it and gives the new copy. In Chrome it could give the layer copied before that, or nothing, the more so in a project with many pictures.
+- **Fixed**: "Paste style" gives the style copied last, also when that was in another tab.
 
 A new instance is as large as its component is seen in the mode of the page or frame it is put into. Like every copy it keeps that size when the mode changes later.
 

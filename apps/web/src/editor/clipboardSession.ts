@@ -1,10 +1,12 @@
 // In-session clipboard fallback and denial-safe system clipboard wrappers.
 // ED01 negative path: when the browser denies the system clipboard, the copy
 // remains usable inside this session. No network access.
-import type {
-  ClipboardPayload,
-  ClipboardStyle,
-  SystemClipboardRawItem,
+import {
+  parseClipboardStyle,
+  serializeClipboardStyle,
+  type ClipboardPayload,
+  type ClipboardStyle,
+  type SystemClipboardRawItem,
 } from "@layouthero/core";
 
 export interface SessionStructureClipboard {
@@ -85,7 +87,29 @@ export function copyInLine(work: () => Promise<Copied>): void {
   });
 }
 
+/** The tabs of this app tell each other of a copied style, so that each pastes the newest one without asking the browser for the clipboard. */
+let styleTabs: BroadcastChannel | null = null;
+
+/** Takes over the styles that are copied in the other tabs from now on, for as long as this tab is open. */
+export function followStylesOfOtherTabs(): void {
+  if (styleTabs || typeof BroadcastChannel !== "function") return;
+  styleTabs = new BroadcastChannel("layouthero-copied-style");
+  styleTabs.onmessage = (event: MessageEvent<unknown>) => {
+    const style = typeof event.data === "string" ? parseClipboardStyle(event.data) : null;
+    if (style) sessionStyle = style;
+  };
+}
+
+/** A style copied here: for this tab and the others. */
+export function copySessionStyle(style: ClipboardStyle): void {
+  sessionStyle = style;
+  followStylesOfOtherTabs();
+  styleTabs?.postMessage(serializeClipboardStyle(style));
+}
+
 export function resetSessionClipboardForTests(): void {
+  styleTabs?.close();
+  styleTabs = null;
   line = null;
   copying = null;
   sessionStructure = null;

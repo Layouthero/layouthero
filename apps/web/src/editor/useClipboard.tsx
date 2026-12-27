@@ -48,7 +48,9 @@ import { getLocaleSnapshot, pluralLayers, translate, useI18n, type MessageKey, t
 const tr = (key: MessageKey, params?: MessageParams): string => translate(getLocaleSnapshot(), key, params);
 import {
   clipboardBusy,
+  copySessionStyle,
   copyInLine,
+  followStylesOfOtherTabs,
   getSessionStructureClipboard,
   getSessionStyleClipboard,
   inClipboardLine,
@@ -819,7 +821,7 @@ export function useEditorClipboard(options: EditorClipboardOptions): EditorClipb
       return;
     }
     const style: ClipboardStyle = copyNodeStyle(source, opts.document);
-    setSessionStyleClipboard(style);
+    copySessionStyle(style);
     const system = openSystemClipboardText();
     copyInLine(async () => {
       const ok = await system.give(serializeClipboardStyle(style));
@@ -890,6 +892,8 @@ export function useEditorClipboard(options: EditorClipboardOptions): EditorClipb
       );
     })();
   }, []);
+
+  React.useEffect(followStylesOfOtherTabs, []);
 
   React.useEffect(() => {
     const onPaste = (event: ClipboardEvent) => {
