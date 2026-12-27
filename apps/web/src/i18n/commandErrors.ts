@@ -1,4 +1,4 @@
-import { CommandError, type TokenKind } from "@layouthero/core";
+import { CommandError, type TokenKind, type TokenScope } from "@layouthero/core";
 import type { CommandResult } from "@layouthero/core";
 import { translateNow } from "./index.ts";
 import type { MessageKey } from "./index.ts";
@@ -34,6 +34,8 @@ export function commandErrorText(error: { code?: string; details?: unknown }): s
     expectedKinds?: unknown;
     actualKind?: unknown;
     layers?: unknown;
+    scope?: unknown;
+    allowed?: unknown;
   };
   // Token errors name what is wrong: the alias chain, or the field and the token that does not fit it.
   if (Array.isArray(details.path)) {
@@ -50,10 +52,14 @@ export function commandErrorText(error: { code?: string; details?: unknown }): s
     const layers = details.layers.slice(0, 5).join(", ");
     return translateNow("cmdErr.tokenInUse", { token: String(details.tokenName), layers: details.layers.length > 5 ? `${layers}…` : layers });
   }
+  if (error.code === "TOKEN_OUT_OF_SCOPE" && Array.isArray(details.allowed)) {
+    const scope = (name: unknown) => translateNow(`library.scope.${name as TokenScope}`);
+    return translateNow("cmdErr.tokenOutOfScope", { token: String(details.tokenName), scope: scope(details.scope), allowed: details.allowed.map(scope).join(", ") });
+  }
   return translateNow(COMMAND_ERROR_KEYS[error.code ?? ""] ?? "cmdErr.unknown");
 }
 
-const TOKEN_KINDS: readonly TokenKind["kind"][] = ["color", "typography", "spacing", "radius", "number", "text", "boolean"];
+const TOKEN_KINDS: readonly TokenKind["kind"][] = ["color", "typography", "spacing", "radius", "number", "text", "boolean", "shadow", "font_family", "font_weight", "text_case"];
 
 /** Kind of a token in words; what is not a kind of today stays as it is. */
 function tokenKind(kind: unknown): string {

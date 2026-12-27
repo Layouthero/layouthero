@@ -4,14 +4,14 @@
 use std::collections::BTreeSet;
 
 use lh_core::{
-    ArtworkTheme, Document, Node, NodeKind, ResolvedValues, bound_node, from_json,
-    resolve_instance, validate_strict,
+    ArtworkTheme, Document, Node, NodeKind, Paint, ResolvedValues, TokenBindingProperty,
+    bound_node, from_json, resolve_instance, resolve_node_paint, validate_strict,
 };
 use serde_json::{Map, Value, json};
 
 const FILE: &str = include_str!("../../../../packages/core/src/__fixtures__/variables-parity.json");
 
-const TEXT_KEYS: [&str; 8] = [
+const TEXT_KEYS: [&str; 9] = [
     "characters",
     "font_size",
     "font_id",
@@ -20,6 +20,7 @@ const TEXT_KEYS: [&str; 8] = [
     "paragraph_spacing",
     "paragraph_indent",
     "list_items",
+    "runs",
 ];
 
 /// What a variable can set on a layer, as it is seen.
@@ -29,6 +30,20 @@ fn seen(node: &Node) -> Value {
         "width": node.geometry.width, "height": node.geometry.height,
         "min": node.min, "max": node.max,
     });
+    if let Some(opacity) = &node.opacity {
+        out["opacity"] = opacity.clone();
+    }
+    if node.geometry.rotation != 0.0 {
+        out["rotation"] = json!(node.geometry.rotation);
+    }
+    if let Some(surface) = &node.surface {
+        let surface = serde_json::to_value(surface).unwrap();
+        for key in ["fills", "strokes", "shadows"] {
+            if let Some(items) = surface.get(key).filter(|items| !items.is_null()) {
+                out[key] = items.clone();
+            }
+        }
+    }
     if let Some(body) = &node.text {
         let body = serde_json::to_value(body).unwrap();
         let text: Map<String, Value> = TEXT_KEYS
@@ -59,7 +74,27 @@ fn view(document: &Document, theme: ArtworkTheme) -> Value {
         .iter()
         .map(|node| seen(&bound_node(document, node, theme, &mut cache)))
         .collect();
-    json!({"layers": layers, "instances": instances})
+    // The paint of a layer that takes its fill from a variable, factor and all.
+    let paints: Map<String, Value> = document.manifest.pages[0]
+        .nodes
+        .iter()
+        .filter(|node| {
+            node.token_bindings
+                .as_ref()
+                .is_some_and(|bindings| bindings.get(TokenBindingProperty::Fill).is_some())
+        })
+        .map(|node| {
+            // As the web core writes a solid paint.
+            let paint = match resolve_node_paint(document, node, theme) {
+                Paint::Solid { r, g, b, a } => {
+                    json!({"kind": "solid", "r": r, "g": g, "b": b, "a": a})
+                }
+                other => serde_json::to_value(other).unwrap(),
+            };
+            (node.id.as_str().to_string(), paint)
+        })
+        .collect();
+    json!({"paints": paints, "layers": layers, "instances": instances})
 }
 
 /// Numbers are compared as numbers: `100` and `100.0` are the same one.

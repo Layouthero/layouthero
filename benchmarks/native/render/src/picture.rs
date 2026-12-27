@@ -517,6 +517,8 @@ mod tests {
                 offset_x: 1.0,
                 offset_y: 2.0,
                 color: ink(10, 120),
+                color_token: None,
+                color_opacity: None,
             }]),
             strokes: Some(vec![StrokeLayer {
                 id: "k".to_string(),
@@ -530,6 +532,9 @@ mod tests {
                 dash_fit: None,
                 paint: None,
                 sides: None,
+                color_token: None,
+                color_opacity: None,
+                width_token: None,
             }]),
             ..NodeSurface::default()
         };

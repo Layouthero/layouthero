@@ -43,8 +43,14 @@ export type OperationKind =
   | "CreateToken"
   | "UpdateToken"
   | "DeleteToken"
+  | "CreateTokenCollection"
+  | "UpdateTokenCollection"
+  | "DeleteTokenCollection"
+  | "MoveTokenCollection"
+  | "MoveTokens"
   | "SetArtworkTheme"
   | "BindToken"
+  | "BindItemToken"
   | "CreateComponent"
   | "UpdateComponent"
   | "DeleteComponent"
@@ -81,8 +87,14 @@ export const OPERATION_COMMAND_LIST: Record<SupportedSchemaVersion, readonly Ope
     "CreateToken",
     "UpdateToken",
     "DeleteToken",
+    "CreateTokenCollection",
+    "UpdateTokenCollection",
+    "DeleteTokenCollection",
+    "MoveTokenCollection",
+    "MoveTokens",
     "SetArtworkTheme",
     "BindToken",
+    "BindItemToken",
     "CreateComponent",
     "UpdateComponent",
     "DeleteComponent",
@@ -120,8 +132,14 @@ const REQUIRED_FIELDS: Record<OperationKind, readonly string[]> = {
   CreateToken: ["token"],
   UpdateToken: ["id", "patch"],
   DeleteToken: ["id"],
+  CreateTokenCollection: ["collection"],
+  UpdateTokenCollection: ["id", "patch"],
+  DeleteTokenCollection: ["id"],
+  MoveTokenCollection: ["id", "before"],
+  MoveTokens: ["ids", "before"],
   SetArtworkTheme: ["theme"],
   BindToken: ["node_id", "property", "token_id"],
+  BindItemToken: ["node_id", "list", "item", "property", "token_id"],
   CreateComponent: ["component"],
   UpdateComponent: ["id", "patch"],
   DeleteComponent: ["id"],
@@ -394,7 +412,15 @@ function validateFieldType(
     const error = widthOverrideSetError(value, `${basePath}.set`);
     return error ? issue(field, error) : null;
   }
-  if (field === "node" || field === "token" || field === "component") {
+  if (field === "before") {
+    return value === null || isIdObject(value) ? null : issue(field, 'Field "before" must be an id object or null.');
+  }
+  if (field === "ids") {
+    return Array.isArray(value) && value.length > 0 && value.every(isIdObject)
+      ? null
+      : issue(field, 'Field "ids" must be a non-empty array of id objects.');
+  }
+  if (field === "node" || field === "token" || field === "component" || field === "collection") {
     if (!isPlainObject(value)) return issue(field, `Field "${field}" must be an object.`);
     if (!isIdObject(value["id"])) {
       return issue(`${field}.id`, `Field "${field}.id" must be an id object { value: string }.`);

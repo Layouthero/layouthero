@@ -28,6 +28,7 @@ import {
   type WidthOverrideSet,
 } from "./widthOverrides";
 import { normalizedSurface, surfaceGraphError, validateSurfaceRaw, type NodeSurface, type Rgba } from "./surface";
+import { fillFactorError } from "./surfaceTokens";
 import { canvasColorError, paintFieldsError } from "./paintFields";
 import type { DeepReadonly, DocumentSnapshot } from "./snapshot";
 import {
@@ -50,6 +51,7 @@ import {
   type TokenModes,
   type TokenTier,
 } from "./tokens";
+import { validateTokenLibrary, type TokenCollection, type TokenScope } from "./tokenLibrary";
 import {
   computeRequiredFeatures,
   createNewerFormatNotice,
@@ -279,6 +281,8 @@ export interface Node {
   width_overrides?: WidthOverride[] | null;
   /** Opacity of the layer and what is in it, 0 to 1 (`paint.opacity.1`). Omitted: 1. */
   opacity?: number | null;
+  /** 0 to 1, multiplied into the alpha of the fill token (`tokens.types.2`). The token is not changed. */
+  fill_color_opacity?: number;
   /** `false`: a frame does not cut what is inside it (`paint.clip.1`). Omitted: it does. */
   clip_content?: boolean;
   /** The icon the layer was made from (`icons.1`): set, name, variant and license. */
@@ -308,7 +312,25 @@ export interface TokenKindText {
 export interface TokenKindBoolean {
   kind: "boolean";
 }
+/** All the shadows of a layer together. */
+export interface TokenKindShadow {
+  kind: "shadow";
+}
+export interface TokenKindFontFamily {
+  kind: "font_family";
+}
+export interface TokenKindFontWeight {
+  kind: "font_weight";
+}
+/** Letter case of a whole text. */
+export interface TokenKindTextCase {
+  kind: "text_case";
+}
 export type TokenKind =
+  | TokenKindShadow
+  | TokenKindFontFamily
+  | TokenKindFontWeight
+  | TokenKindTextCase
   | TokenKindColor
   | TokenKindSpacing
   | TokenKindTypography
@@ -328,6 +350,11 @@ export interface Token {
   tier?: TokenTier | null;
   /** Unknown vendor extensions preserved through token exchange (DS03). */
   extensions?: Record<string, unknown> | null;
+  /** The collection the token stands in (`tokens.library.1`); absent: none. */
+  collection?: Id | null;
+  description?: string | null;
+  /** Where the token may be used; absent: everywhere its kind fits. */
+  scopes?: TokenScope[] | null;
 }
 
 export interface Component {
@@ -482,6 +509,8 @@ export interface Document {
   quality_reviews?: QualityReview[];
   /** Font files kept in the project (`fonts.project.1`). Absent when there are none. */
   fonts?: ProjectFont[];
+  /** Sets of tokens, in their order (`tokens.library.1`). Absent when there are none. */
+  token_collections?: TokenCollection[];
 }
 
 export class ValidationError extends Error {
@@ -558,7 +587,7 @@ const VALID_NODE_KINDS = new Set<string>([
 ]);
 const VALID_SIZE_MODES = new Set<string>(["fixed", "fill", "hug"]);
 const VALID_ALIGNMENTS = new Set<string>(["start", "center", "end", "justify"]);
-const VALID_TOKEN_KINDS = new Set<string>(["color", "spacing", "typography", "radius", "number", "text", "boolean"]);
+const VALID_TOKEN_KINDS = new Set<string>(["color", "spacing", "typography", "radius", "number", "text", "boolean", "shadow", "font_family", "font_weight", "text_case"]);
 
 function fail(
   code: ValidationError["code"],
@@ -780,7 +809,7 @@ function validateNodeStructure(raw: unknown, context: string): ValidationError |
   if (baselineErr) return baselineErr;
   const iconErr = iconRecordError(raw.icon);
   if (iconErr) return fail("INVALID_FORMAT", `${context}.${iconErr}`, { context });
-  const surfaceErr = validateSurfaceRaw(raw.surface, context) ?? paintFieldsError(raw, context);
+  const surfaceErr = validateSurfaceRaw(raw.surface, context) ?? paintFieldsError(raw, context) ?? fillFactorError(raw, context);
   if (surfaceErr) {
     return fail("INVALID_FORMAT", surfaceErr, { context });
   }
@@ -1203,6 +1232,22 @@ function validateDocumentStructure(raw: unknown): ValidationError | null {
     if (t.extensions !== undefined && t.extensions !== null && !isPlainObject(t.extensions)) {
       return fail("INVALID_TYPE", `tokens[${ti}].extensions must be an object`);
     }
+    if (t.collection !== undefined && t.collection !== null) {
+      const collectionErr = checkIdShape(t.collection, `tokens[${ti}].collection`);
+      if (collectionErr) return collectionErr;
+    }
+    const listedErr = tokenListFieldsError(t);
+    if (listedErr) return fail("INVALID_TYPE", `tokens[${ti}].${listedErr}`);
+  }
+  if (raw.token_collections !== undefined) {
+    if (!Array.isArray(raw.token_collections)) return fail("INVALID_TYPE", "document.token_collections must be an array");
+    for (const [ci, collection] of raw.token_collections.entries()) {
+      if (!isPlainObject(collection)) return fail("INVALID_TYPE", `token_collections[${ci}] must be an object`);
+      const cidErr = checkIdShape(collection.id, `token_collections[${ci}].id`);
+      if (cidErr) return cidErr;
+      const named = collectionFieldsError(collection);
+      if (named) return fail("INVALID_TYPE", `token_collections[${ci}].${named}`);
+    }
   }
 
   if (!Array.isArray(raw.components)) {
@@ -1581,7 +1626,8 @@ function validateGeometry(node: Node): ValidationError | null {
       }
     }
   }
-  const surfaceErr = validateSurfaceRaw(node.surface ?? null, `node ${node.id.value}`) ?? paintFieldsError(node, `node ${node.id.value}`);
+  const surfaceErr = validateSurfaceRaw(node.surface ?? null, `node ${node.id.value}`) ?? paintFieldsError(node, `node ${node.id.value}`)
+    ?? fillFactorError(node, `node ${node.id.value}`);
   if (surfaceErr) {
     return fail("INVALID_FORMAT", surfaceErr, { nodeId: node.id.value });
   }
@@ -1913,7 +1959,7 @@ export function validate(document: Document): ValidationResult<Document> {
     }
   }
 
-  for (const token of document.tokens) {
+  for (const token of [...document.tokens, ...(document.token_collections ?? [])]) {
     const tokenErr = addId(token.id);
     if (tokenErr) return { ok: false, error: tokenErr };
   }
@@ -2008,6 +2054,8 @@ export function validate(document: Document): ValidationResult<Document> {
     document.components
   );
   if (tokErr) return { ok: false, error: tokErr };
+  const libraryErr = validateTokenLibrary(document);
+  if (libraryErr) return { ok: false, error: libraryErr };
 
   const compErr = validateComponents(document.components, document.tokens);
   if (!compErr.ok) {
@@ -2177,6 +2225,7 @@ export function nodeToRustWire(node: DeepReadonly<Node>): Record<string, unknown
     }));
   }
   if (node.opacity != null) wire.opacity = node.opacity;
+  if (node.fill_color_opacity != null) wire.fill_color_opacity = node.fill_color_opacity;
   if (node.clip_content === false) wire.clip_content = false;
   if (node.icon != null) wire.icon = node.icon;
   return wire;
@@ -2296,6 +2345,9 @@ function documentToRustWire(document: DocumentSnapshot): Record<string, unknown>
       if (token.extensions != null && Object.keys(token.extensions).length > 0) {
         tw.extensions = token.extensions;
       }
+      if (token.collection) tw.collection = token.collection.value;
+      if (token.description != null) tw.description = token.description;
+      if (token.scopes != null) tw.scopes = token.scopes;
       return tw;
     }),
     components: document.components.map((component) => {
@@ -2390,6 +2442,13 @@ function documentToRustWire(document: DocumentSnapshot): Record<string, unknown>
       libraryWire.code_consistency = document.library.code_consistency;
     }
     wire.library = libraryWire;
+  }
+  if (document.token_collections && document.token_collections.length > 0) {
+    wire.token_collections = document.token_collections.map((collection) => ({
+      id: collection.id.value,
+      name: collection.name,
+      ...(collection.description !== undefined ? { description: collection.description } : {}),
+    }));
   }
   if (document.fonts && document.fonts.length > 0) {
     wire.fonts = document.fonts.map((font) => ({
@@ -2743,6 +2802,7 @@ function readRustNode(raw: unknown, context: string): ValidationResult<Node> {
     ...(raw.opacity !== undefined && raw.opacity !== null ? { opacity: raw.opacity as number } : {}),
     ...(raw.clip_content === false ? { clip_content: false } : {}),
     ...(raw.icon !== undefined && raw.icon !== null ? { icon: raw.icon as IconRef } : {}),
+    ...(typeof raw.fill_color_opacity === "number" ? { fill_color_opacity: raw.fill_color_opacity } : {}),
   });
 }
 
@@ -2778,6 +2838,39 @@ function readOptionalTextBody(raw: unknown, context: string): ValidationResult<T
   return ok({ ...(raw as Record<string, unknown>) } as TextBody);
 }
 
+function tokenListFieldsError(token: Record<string, unknown>): string | null {
+  if (token.description !== undefined && token.description !== null && typeof token.description !== "string") return "description must be a string";
+  const scopes = token.scopes;
+  if (scopes !== undefined && scopes !== null && !(Array.isArray(scopes) && scopes.every((scope) => typeof scope === "string"))) {
+    return "scopes must be a list of names";
+  }
+  return null;
+}
+
+function collectionFieldsError(collection: Record<string, unknown>): string | null {
+  if (typeof collection.name !== "string") return "name must be a string";
+  return collection.description === undefined || typeof collection.description === "string" ? null : "description must be a string";
+}
+
+function readRustCollections(raw: unknown): ValidationResult<TokenCollection[]> {
+  if (!Array.isArray(raw)) return err(fail("INVALID_TYPE", "document.token_collections must be an array"));
+  const collections: TokenCollection[] = [];
+  for (const [index, entry] of raw.entries()) {
+    const context = `token_collections[${index}]`;
+    if (!isPlainObject(entry)) return err(fail("INVALID_TYPE", `${context} must be an object`));
+    const id = readRustId(entry.id, `${context}.id`);
+    if (!id.ok) return id;
+    const named = collectionFieldsError(entry);
+    if (named) return err(fail("INVALID_TYPE", `${context}.${named}`));
+    collections.push({
+      id: id.value,
+      name: entry.name as string,
+      ...(entry.description !== undefined ? { description: entry.description as string } : {}),
+    });
+  }
+  return ok(collections);
+}
+
 function readRustToken(raw: unknown, index: number): ValidationResult<Token> {
   const context = `tokens[${index}]`;
   if (!isPlainObject(raw)) {
@@ -2809,6 +2902,10 @@ function readRustToken(raw: unknown, index: number): ValidationResult<Token> {
   if (raw.extensions !== undefined && raw.extensions !== null && !isPlainObject(raw.extensions)) {
     return err(fail("INVALID_TYPE", `Expected object at ${context}.extensions`, { context }));
   }
+  const collection = readRustIdOrNull(raw.collection ?? null, `${context}.collection`);
+  if (!collection.ok) return collection;
+  const listedErr = tokenListFieldsError(raw);
+  if (listedErr) return err(fail("INVALID_TYPE", `${context}.${listedErr}`));
   return ok({
     id: id.value,
     name: raw.name as string,
@@ -2820,6 +2917,9 @@ function readRustToken(raw: unknown, index: number): ValidationResult<Token> {
     ...(raw.extensions !== undefined && raw.extensions !== null
       ? { extensions: raw.extensions as Record<string, unknown> }
       : {}),
+    ...(collection.value ? { collection: collection.value } : {}),
+    ...(typeof raw.description === "string" ? { description: raw.description } : {}),
+    ...(Array.isArray(raw.scopes) ? { scopes: raw.scopes as TokenScope[] } : {}),
   });
 }
 
@@ -3158,6 +3258,12 @@ function rustWireToDocument(raw: Record<string, unknown>): ValidationResult<Docu
     if (!readLibrary.ok) return readLibrary;
     library = readLibrary.value;
   }
+  let tokenCollections: TokenCollection[] | undefined;
+  if (raw.token_collections !== undefined && raw.token_collections !== null) {
+    const read = readRustCollections(raw.token_collections);
+    if (!read.ok) return read;
+    if (read.value.length > 0) tokenCollections = read.value;
+  }
   const fontsError = projectFontsError(raw.fonts);
   if (fontsError) return err(fail("INVALID_FORMAT", fontsError, { context: "document.fonts" }));
   const fonts = (raw.fonts as ProjectFont[] | null | undefined)?.map((font) => ({
@@ -3229,6 +3335,7 @@ function rustWireToDocument(raw: Record<string, unknown>): ValidationResult<Docu
     ...(library !== undefined ? { library } : {}),
     ...(qualityReviews !== undefined ? { quality_reviews: qualityReviews } : {}),
     ...(fonts && fonts.length > 0 ? { fonts } : {}),
+    ...(tokenCollections ? { token_collections: tokenCollections } : {}),
   });
 }
 
@@ -3934,7 +4041,7 @@ export function repairLegacyDocumentWithBackup(
       seenIds.add(node.id.value);
     }
   }
-  for (const token of doc.tokens) {
+  for (const token of [...doc.tokens, ...(doc.token_collections ?? [])]) {
     if (!isValidId(token.id.value)) return err(fail("INVALID_ID", `Invalid id "${token.id.value}"`));
     if (seenIds.has(token.id.value)) return err(fail("DUPLICATE_ID", `Duplicate id ${token.id.value}`));
     seenIds.add(token.id.value);
@@ -4035,6 +4142,8 @@ export * from "./snapshot";
 export * from "./components";
 export * from "./componentSource";
 export * from "./tokens";
+export * from "./tokenLibrary";
+export * from "./surfaceTokens";
 export * from "./variables";
 export * from "./hiddenByTokens";
 export * from "./variableRanges";

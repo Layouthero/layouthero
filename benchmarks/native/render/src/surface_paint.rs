@@ -173,7 +173,7 @@ fn paint_color(
     size: (f32, f32),
 ) -> Option<Rgba> {
     match paint {
-        FillPaint::Solid { color } => Some(*color),
+        FillPaint::Solid { color, .. } => Some(*color),
         FillPaint::Gradient { gradient } => Some(sample_gradient(gradient, u, v)),
         FillPaint::Image { status, .. } if status == "broken" => None,
         FillPaint::Image {
@@ -1009,6 +1009,8 @@ mod tests {
                     spread: 0.0,
                     visible: true,
                     behind,
+                    color_token: None,
+                    color_opacity: None,
                 }]),
                 ..Default::default()
             };
@@ -1208,6 +1210,8 @@ mod tests {
                                     b: 0,
                                     a: 255,
                                 },
+                                color_token: None,
+                                color_opacity: None,
                             },
                             GradientStop {
                                 id: "b".into(),
@@ -1218,6 +1222,8 @@ mod tests {
                                     b: 0,
                                     a: 255,
                                 },
+                                color_token: None,
+                                color_opacity: None,
                             },
                             GradientStop {
                                 id: "c".into(),
@@ -1228,6 +1234,8 @@ mod tests {
                                     b: 255,
                                     a: 255,
                                 },
+                                color_token: None,
+                                color_opacity: None,
                             },
                         ],
                     },
@@ -1264,6 +1272,8 @@ mod tests {
             blend: blend.into(),
             paint: FillPaint::Solid {
                 color: lh_core::surface::Rgba { r, g, b, a: 255 },
+                color_token: None,
+                color_opacity: None,
             },
         };
         let stacked = |fills: Vec<FillLayer>| {
@@ -1312,6 +1322,8 @@ mod tests {
                         b: 3,
                         a: 255,
                     },
+                    color_token: None,
+                    color_opacity: None,
                 },
                 ShadowEffect {
                     behind: None,
@@ -1328,6 +1340,8 @@ mod tests {
                         b: 9,
                         a: 255,
                     },
+                    color_token: None,
+                    color_opacity: None,
                 },
             ]),
             ..Default::default()
@@ -1370,6 +1384,9 @@ mod tests {
             dash_fit: None,
             paint: None,
             sides: None,
+            color_token: None,
+            color_opacity: None,
+            width_token: None,
         };
         let surface = NodeSurface {
             strokes: Some(vec![

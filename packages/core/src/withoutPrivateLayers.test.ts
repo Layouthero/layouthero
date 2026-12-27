@@ -38,6 +38,8 @@ function layer(
     semantic_role: extra.semantic_role ?? null,
     ...(extra.text !== undefined ? { text: extra.text } : {}),
     ...(extra.surface !== undefined ? { surface: extra.surface } : {}),
+    ...(extra.token_bindings !== undefined ? { token_bindings: extra.token_bindings } : {}),
+    ...(extra.fill_color_opacity !== undefined ? { fill_color_opacity: extra.fill_color_opacity } : {}),
   };
 }
 
@@ -553,6 +555,121 @@ describe("withoutPrivateLayers", () => {
     const kept = result.document.components.find((c) => c.id.value === "comp-holder")!;
     expect(kept.slots![0]!.allowed_components).toEqual([]);
     expect(kept.deprecation!.replacement_id).toBeNull();
+  });
+
+  it("leaves out a private layer shown by a visible variable, with the 0.3.1 bindings and surface item tokens", () => {
+    const surface = {
+      fills: [
+        { id: "fill-1", visible: true, opacity: 1, blend: "normal", paint: { kind: "solid", color: { r: 9, g: 9, b: 9, a: 255 }, color_token: "tok-ink", color_opacity: 0.5 } },
+        { id: "fill-2", visible: true, opacity: 1, blend: "normal", paint: { kind: "gradient", gradient: { kind: "linear", x0: 0, y0: 0, x1: 1, y1: 0, stops: [{ id: "stop-1", offset: 0, color: { r: 1, g: 1, b: 1, a: 255 }, color_token: "tok-ink" }] } } },
+      ],
+      strokes: [{ id: "stroke-1", visible: true, thickness: 2, align: "inner" as const, cap: "butt" as const, join: "miter" as const, dash: [], color: { r: 2, g: 2, b: 2, a: 255 }, color_token: "tok-ink", width_token: "tok-thick" }],
+      shadows: [{ id: "shadow-1", visible: true, kind: "outer" as const, offset_x: 1, offset_y: 2, blur: 3, spread: 0, color: { r: 3, g: 3, b: 3, a: 255 }, color_token: "tok-ink" }],
+    } as unknown as NonNullable<Node["surface"]>;
+    const document = doc([
+      page("page-1", "Home", [
+        text("public", null, "Hello"),
+        text("secret", null, "SECRET shown by a variable", {
+          name: "SECRET frame",
+          semantic_role: "private",
+          visible: false,
+          token_bindings: {
+            visible: parseId("tok-show"),
+            characters: parseId("tok-words"),
+            font_family: parseId("tok-face"),
+            font_weight: parseId("tok-weight"),
+            text_case: parseId("tok-case"),
+            opacity: parseId("tok-opacity"),
+            rotation: parseId("tok-tilt"),
+            shadow: parseId("tok-lift"),
+          },
+          surface,
+          fill_color_opacity: 0.25,
+        }),
+      ]),
+    ], [], {
+      tokens: [
+        { id: parseId("tok-show"), name: "show", kind: { kind: "boolean" }, value: true, alias: null },
+        { id: parseId("tok-ink"), name: "ink", kind: { kind: "color" }, value: { r: 111, g: 22, b: 33, a: 255 }, alias: null },
+      ],
+      token_collections: [{ id: parseId("coll-1"), name: "Collection", description: "A description" }],
+    });
+    const result = withoutPrivateLayers(document);
+    expect(JSON.stringify(result.document)).not.toContain("SECRET");
+    expect(result.left.map((entry) => entry.id)).toEqual(["secret"]);
+    expectPublicValid(result);
+    // A variable itself is not private: the tokens and their collection stay as they are.
+    expect(result.document.tokens.map((token) => token.id.value)).toEqual(["tok-show", "tok-ink"]);
+    expect(result.document.token_collections).toEqual([{ id: parseId("coll-1"), name: "Collection", description: "A description" }]);
+  });
+
+  it("drops 0.3.1 overrides, whitelist entries, properties and variants that name a private layer", () => {
+    const comp = component("comp-card", "Card", "card-root", [
+      layer("card-root", "frame", null, { children: [parseId("card-title"), parseId("card-secret")] }),
+      text("card-title", "card-root", "Title"),
+      text("card-secret", "card-root", "SECRET card secret", { semantic_role: "private" }),
+    ], {
+      overrides_whitelist: ["card-secret.token_bindings.opacity", "card-secret.token_bindings", "card-secret.surface.fills", "card-title.text.characters"],
+      properties: [
+        { name: "secretOpacity", type: "text", default: "0.5", target: "card-secret.token_bindings.opacity" },
+        { name: "secretLabel", type: "text", default: "SECRET default", target: "card-secret.text.characters" },
+        { name: "title", type: "text", default: "Title", target: "card-title.text.characters" },
+      ],
+      variant_axes: [{ name: "tone", values: ["a", "b"], default_value: "a" }],
+      variants: [
+        { combination: { tone: "a" }, properties: {} },
+        { combination: { tone: "b" }, properties: { "card-secret.token_bindings.shadow": { token_id: "tok-lift" }, "card-secret.surface": "SECRET variant", "card-secret.text.characters": "SECRET variant" } },
+      ],
+    });
+    const document = doc([
+      page("page-1", "Home", [
+        instance("use-1", "comp-card", null, {
+          overrides: {
+            "card-secret.token_bindings.opacity": { token_id: "tok-opacity" },
+            "card-secret.token_bindings": { shadow: { token_id: "tok-lift" } },
+            "card-secret.text.characters": "SECRET override",
+            "card-secret.surface.fills": "SECRET surface override",
+            secretOpacity: 0.1,
+            secretLabel: "SECRET via property",
+            title: "Kept",
+          },
+        }),
+      ]),
+    ], [comp]);
+    const result = withoutPrivateLayers(document);
+    expect(JSON.stringify(result.document)).not.toContain("SECRET");
+    expectPublicValid(result);
+    const kept = result.document.components.find((c) => c.id.value === "comp-card")!;
+    expect(kept.overrides_whitelist).toEqual(["card-title.text.characters"]);
+    expect(kept.properties!.map((p) => p.name)).toEqual(["title"]);
+    expect(kept.variants![1]!.properties).toEqual({});
+    expect(result.document.manifest.pages[0]!.nodes.find((n) => n.id.value === "use-1")!.overrides).toEqual({ title: "Kept" });
+  });
+
+  it("drops nested overrides that run through an instance to a private layer's 0.3.1 bindings", () => {
+    const inner = component("comp-inner", "Inner", "inner-root", [
+      layer("inner-root", "frame", null, { children: [parseId("inner-secret")] }),
+      text("inner-secret", "inner-root", "SECRET inner", { semantic_role: "private" }),
+    ], { overrides_whitelist: ["inner-secret.token_bindings.shadow", "inner-secret.surface"] });
+    const outer = component("comp-outer", "Outer", "outer-root", [
+      layer("outer-root", "frame", null, { children: [parseId("inner-inst")] }),
+      instance("inner-inst", "comp-inner", "outer-root"),
+    ]);
+    const document = doc([
+      page("page-1", "Home", [
+        instance("use", "comp-outer", null, {
+          overrides: {
+            "inner-inst/inner-secret.token_bindings.shadow": { token_id: "tok-lift" },
+            "inner-inst/inner-secret.surface": "SECRET nested surface",
+            "inner-inst/inner-secret.text.characters": "SECRET nested override",
+          },
+        }),
+      ]),
+    ], [outer, inner]);
+    const result = withoutPrivateLayers(document);
+    expect(JSON.stringify(result.document)).not.toContain("SECRET");
+    expectPublicValid(result);
+    expect(result.document.manifest.pages[0]!.nodes[0]!.overrides).toEqual({});
   });
 
   it("handles 5,000 layers and 300 instances under a second", () => {

@@ -52,6 +52,7 @@ import {
   parseId,
   resolveNodeLayout,
   resolveNodePaint,
+  scopeAllows,
   resolveNodeCorners,
   resolveNodeRadius,
   resolveNodeTypography,
@@ -133,6 +134,7 @@ import { useI18n, type MessageKey } from "../i18n/index.ts";
 import { layoutDiagnosticText } from "../i18n/engineMessages.ts";
 import { coreMessageText } from "../i18n/coreMessages.ts";
 import { ColourField } from "../components/ColourField.tsx";
+import { colorOffers } from "./colorMatch.ts";
 import { NumberField } from "../components/NumberField.tsx";
 import { numberProblem } from "../components/numberProblem.ts";
 import { GeometryNumberField } from "./GeometryNumberField.tsx";
@@ -838,10 +840,15 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
   const textDirty = draftText !== lastCommittedTextRef.current;
 
   const colorTokens = document.tokens.filter((t) => t.kind.kind === "color");
+  // A color that may not be used as a fill is not offered; the one that is used already stays in the list.
+  const fillTokens = colorTokens.filter((t) => t.id.value === node?.token_bindings?.fill?.value || scopeAllows(t, "fill"));
   const typoTokens = document.tokens.filter((t) => t.kind.kind === "typography");
-  const spacingTokens = tokensForField(document.tokens, "gap");
-  const radiusTokens = tokensForField(document.tokens, "radius");
+  const spacingTokens = tokensForField(document.tokens, "gap", [node?.token_bindings?.gap?.value]);
+  const paddingTokens = tokensForField(document.tokens, "padding", [node?.token_bindings?.padding?.value]);
+  const radiusTokens = tokensForField(document.tokens, "radius", [node?.token_bindings?.radius?.value]);
   const fillBindingId = node.token_bindings?.fill?.value ?? "";
+  const fillToken = document.tokens.find((token) => token.id.value === fillBindingId);
+  const outsideFill = fillToken && !scopeAllows(fillToken, "fill") ? fillToken.name : null;
   const fillTokenResolution = fillBindingId
     ? resolveToken(document.tokens, { value: fillBindingId }, artworkTheme)
     : null;
@@ -1064,6 +1071,7 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
           disabled={disabled}
           alphaLabel={t("inspector.opacity")}
           onChange={setFill}
+          variables={{ offers: () => colorOffers(document, "fill"), onUse: (tokenId) => bindPropertyToken("fill", tokenId) }}
         />
         {node.kind !== "text" && resolvedPaint.kind !== "none" ? (
           <button type="button" className="lh-inspector-button lh-inspector-button--icon lh-surface-tool" title={t("inspector.removeFill")} disabled={disabled} onClick={removeFill}>
@@ -1075,7 +1083,7 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
       {hex === null && resolvedPaint.kind !== "none" && (
         <p className="lh-inspector-hint">{t("inspector.unsupportedFill")}</p>
       )}
-      {colorTokens.length > 0 && (
+      {fillTokens.length > 0 && (
         <>
           <div className="lh-inspector-row">
             <label htmlFor={`${idPrefix}-fill-token`}>{t("inspector.colorToken")}</label>
@@ -1089,12 +1097,32 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
                 onChange={(e) => bindPropertyToken("fill", e.currentTarget.value || null)}
               >
                 <option value="">{t("inspector.localValue")}</option>
-                {colorTokens.map((t) => (
+                {fillTokens.map((t) => (
                   <option key={t.id.value} value={t.id.value}>
                     {t.name}
                   </option>
                 ))}
               </select>
+              {fillBindingId && (
+                <span className="lh-surface-cell lh-fill-share" data-unit="%">
+                  <NumberField
+                    key={`${node.id.value}-fill-share`}
+                    id={`${idPrefix}-fill-share`}
+                    ariaLabel={t("inspector.fillShare")}
+                    className="lh-inspector-input lh-surface-number"
+                    value={Math.round((node.fill_color_opacity ?? 1) * 100)}
+                    disabled={disabled}
+                    onCommit={(next) => {
+                      if (next < 0 || next > 100) {
+                        reportError(t("surface.error.number"));
+                        return false;
+                      }
+                      return apply({ ok: true, batch: { expected_revision: document.manifest.revision, operations: [{ kind: "UpdateNode", id: node.id, patch: { fill_color_opacity: next === 100 ? null : next / 100 } }] } });
+                    }}
+                    onInvalid={() => reportError(t("surface.error.number"))}
+                  />
+                </span>
+              )}
               {fillBindingId && (
                 <button
                   type="button"
@@ -1109,6 +1137,11 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
               )}
             </span>
           </div>
+          {outsideFill && (
+            <p className="lh-library-warning" role="status">
+              {t("surface.token.outside", { name: outsideFill })}
+            </p>
+          )}
           {/* The color itself stands in the field above; a token that takes it from another one says from which. */}
           {fillTokenResolution?.ok && fillTokenResolution.value.alias_trail.length > 1 && (
             <p className="lh-inspector-hint">
@@ -1602,7 +1635,7 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
               </div>
             </>
           )}
-          {node.layout.kind !== "none" && spacingTokens.length > 0 && (
+          {node.layout.kind !== "none" && (spacingTokens.length > 0 || paddingTokens.length > 0) && (
             <>
               <div className="lh-inspector-row">
               <label htmlFor={`${idPrefix}-gap-token`}>{t("inspector.gapToken")}</label>
@@ -1631,7 +1664,7 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
                 onChange={(e) => bindPropertyToken("padding", e.currentTarget.value || null)}
               >
                 <option value="">{t("inspector.localPadding")}</option>
-                {spacingTokens.map((t) => (
+                {paddingTokens.map((t) => (
                   <option key={t.id.value} value={t.id.value}>
                     {t.name}
                   </option>

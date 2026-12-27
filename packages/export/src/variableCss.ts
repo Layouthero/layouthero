@@ -3,20 +3,28 @@
 // The layers that come here already carry the values (`withBoundValues`, `resolveInstance`).
 import {
   boundTokenId,
+  colorWithFactor,
   effectiveArtworkTheme,
   fontSizeInRange,
+  itemTokenUses,
+  lengthInRange,
   lineHeightInRange,
   resolveToken,
   sizeInRange,
   TOKEN_BINDING_PROPERTIES,
   weightInRange,
   type Document,
+  type FillPaint,
+  type Gradient,
   type Id,
   type Node,
+  type NodeSurface,
+  type Rgba,
   type TokenBindingProperty,
   type TypedTokenValue,
 } from "@layouthero/core";
 import { isFlowLayout } from "./layoutCss";
+import type { VariableColor } from "./surface";
 import type { ExportDiagnostic } from "./types";
 
 export interface VariableLine {
@@ -51,6 +59,87 @@ export function variableName(tokenId: Id): string {
 /** A CSS string: nothing in it can end the string, the rule or the style element around it. */
 export function cssString(value: string): string {
   return `"${value.replace(/[\\"<>\u0000-\u001f\u007f]/g, (c) => (c === "\\" || c === '"' ? `\\${c}` : `\\${c.charCodeAt(0).toString(16)} `))}"`;
+}
+
+/** The CSS word of each letter case. Title case has none that draws the same. */
+export const CSS_TEXT_CASE: Partial<Record<string, string>> = { upper: "uppercase", lower: "lowercase", none: "none" };
+
+/**
+ * `node` with its appearance marked where the HTML export can write a variable: a color or a width that is
+ * the value of its token, and the shadows that are those of a shadow token. Without any, `node` itself.
+ */
+export function withAppearanceVariables(node: Node, document: Document): Node {
+  const stored = node.surface;
+  if (!stored) return node;
+  let changed = false;
+  const marked = <T extends { color: Rgba; color_token?: string; color_opacity?: number }>(item: T): T => {
+    const id = item.color_token === undefined ? null : { value: item.color_token };
+    const typed = id && typedValue(document, id);
+    if (!id || typed?.kind !== "color") return item;
+    const want = colorWithFactor(typed.value, item.color_opacity);
+    if (want.r !== item.color.r || want.g !== item.color.g || want.b !== item.color.b || want.a !== item.color.a) return item;
+    changed = true;
+    const color: VariableColor = { ...item.color, variable: { name: variableName(id), factor: item.color_opacity ?? 1 } };
+    return { ...item, color };
+  };
+  const paint = <P extends FillPaint | undefined>(value: P): P => {
+    if (value?.kind === "solid") return marked(value) as P;
+    if (value?.kind === "gradient") return { ...value, gradient: { ...value.gradient, stops: value.gradient.stops.map(marked) } as Gradient };
+    return value;
+  };
+  const surface: NodeSurface & { shadowsVariable?: string } = { ...stored };
+  if (stored.fills) surface.fills = stored.fills.map((fill) => ({ ...fill, paint: paint(fill.paint) }));
+  if (stored.strokes) {
+    surface.strokes = stored.strokes.map((stroke) => {
+      const next = marked(stroke.paint ? { ...stroke, paint: paint(stroke.paint) } : stroke);
+      const id = stroke.width_token === undefined ? null : { value: stroke.width_token };
+      const typed = id && typedValue(document, id);
+      if (!id || !typed || typed.value !== stroke.thickness) return next;
+      changed = true;
+      return { ...next, widthVariable: { name: variableName(id), unitless: typed.kind === "number" } };
+    });
+  }
+  if (stored.shadows) surface.shadows = stored.shadows.map(marked);
+  const shadowId = boundTokenId(node, "shadow");
+  const shadow = shadowId && typedValue(document, shadowId);
+  if (shadowId && shadow?.kind === "shadow" && shadow.value.length > 0) {
+    surface.shadowsVariable = variableName(shadowId);
+    changed = true;
+  }
+  return changed ? { ...node, surface } : node;
+}
+
+/** The colors and widths of an appearance that are written as values in place of their variable. */
+export function appearanceReports(node: Node, document: Document, written: string): ExportDiagnostic[] {
+  const out = new Map<string, ExportDiagnostic>();
+  const surface = node.surface;
+  for (const use of itemTokenUses(surface)) {
+    const items: readonly { id: string; visible: boolean }[] = surface?.[use.list] ?? [];
+    if (!items.find((item) => item.id === use.item)?.visible) continue;
+    const id = { value: use.token_id };
+    const token = document.tokens.find((item) => item.id.value === use.token_id);
+    if (!token || written.includes(`var(${variableName(id)})`)) continue;
+    out.set(use.token_id, {
+      ruleId: "VARIABLE_WRITTEN_AS_VALUE",
+      severity: "info",
+      nodeId: node.id,
+      message: `Layer ${node.id.value}: CSS cannot take this part of the appearance from the token "${token.name}", so the export writes the value itself.`,
+    });
+  }
+  return [...out.values()];
+}
+
+/** Layers whose text CSS puts in its case: the parts are written as typed, without a case of their own. */
+export function withCaseAsCss(document: Document): Document {
+  const written = (node: Node): Node => {
+    const id = boundTokenId(node, "text_case");
+    const typed = id && typedValue(document, id);
+    if (!node.text?.runs || typed?.kind !== "text_case" || CSS_TEXT_CASE[typed.value] === undefined) return node;
+    const runs = node.text.runs.map(({ case: _case, ...run }) => run);
+    return { ...node, text: { ...node.text, runs } };
+  };
+  const pages = document.manifest.pages.map((page) => ({ ...page, nodes: page.nodes.map(written) }));
+  return { ...document, manifest: { ...document.manifest, pages } };
 }
 
 function typedValue(document: Document, id: Id): TypedTokenValue | null {
@@ -135,6 +224,27 @@ export function withVariables(lines: readonly VariableLine[], node: Node, docume
     if (at >= 0 && out[at]!.value.split(" ").every((part) => writes(part, value))) replace(at, length(radius.typed, radius.id), radius.id);
   }
 
+  /** A declaration that the layer has no need of at the value of its token, but that the variable may change. */
+  const set = (property: string, plain: string, value: string, id: Id): void => {
+    const at = find(property);
+    if (at < 0) out.push({ property, value: plain, source: "layer" });
+    if (out[find(property)]!.value === plain) replace(find(property), value, id);
+  };
+  const opacity = bound("opacity");
+  if (opacity?.typed.kind === "number" && opacity.typed.value >= 0 && opacity.typed.value <= 100) {
+    const share = String(Number((opacity.typed.value / 100).toFixed(4)));
+    set("opacity", share, `calc(var(${variableName(opacity.id)}) * 1%)`, opacity.id);
+  }
+  const rotation = bound("rotation");
+  if (rotation?.typed.kind === "number" && lengthInRange(rotation.typed.value) === rotation.typed.value) {
+    set("transform", `rotate(${rotation.typed.value}deg)`, `rotate(calc(var(${variableName(rotation.id)}) * 1deg))`, rotation.id);
+  }
+  const textCase = bound("text_case");
+  if (node.text && textCase?.typed.kind === "text_case") {
+    const word = CSS_TEXT_CASE[textCase.typed.value];
+    if (word !== undefined) set("text-transform", word, `var(${variableName(textCase.id)})`, textCase.id);
+  }
+
   const family = bound("font_family");
   if (family && typeof family.typed.value === "string") {
     const at = find("font-family");
@@ -171,12 +281,16 @@ export function variableReports(node: Node, document: Document, lines: readonly 
     const typed = id && typedValue(document, id);
     if (!token || !typed) continue;
     const report = (ruleId: string, message: string): void => void out.push({ ruleId, severity: "info", nodeId: node.id, message });
-    if (key === "characters") {
-      report("VARIABLE_CONTENT_STATIC", `The text of layer ${node.id.value} comes from the variable "${token.name}"; the export writes the text itself.`);
+    const asValue = (): void => report("VARIABLE_WRITTEN_AS_VALUE", `Layer ${node.id.value}: CSS cannot take ${key} from the token "${token.name}", so the export writes the value itself.`);
+    // These keys are written as their variable or not at all, so what was written answers.
+    if (key === "opacity" || key === "rotation" || key === "shadow" || key === "text_case") {
+      if (lines && !lines.some((line) => line.value.includes(`var(${variableName(id)})`))) asValue();
+    } else if (key === "characters") {
+      report("VARIABLE_CONTENT_STATIC", `The text of layer ${node.id.value} comes from the token "${token.name}"; the export writes the text itself.`);
     } else if (key === "visible") {
-      report("VARIABLE_VISIBILITY_STATIC", `The variable "${token.name}" shows or hides layer ${node.id.value}; the export writes what it shows now.`);
+      report("VARIABLE_VISIBILITY_STATIC", `The token "${token.name}" shows or hides layer ${node.id.value}; the export writes what it shows now.`);
     } else if (lines && typeof typed.value === "number" && isChanged(key, typed.value, lines)) {
-      report("VARIABLE_WRITTEN_AS_VALUE", `Layer ${node.id.value}: CSS cannot take ${key} from the variable "${token.name}", so the export writes the value itself.`);
+      asValue();
     }
   }
   return out;

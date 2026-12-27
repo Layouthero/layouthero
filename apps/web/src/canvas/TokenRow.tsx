@@ -1,6 +1,6 @@
 import * as React from "react";
-import { Link2, Moon, Sun } from "lucide-react";
-import { type ColorValue, colorValueToHex, resolveToken, type ProjectFont, type Token } from "@layouthero/core";
+import { Link2, Moon, Sun, TriangleAlert } from "lucide-react";
+import { type ColorValue, colorValueToHex, tokenResolver, type TokenResolver, type ProjectFont, type Token } from "@layouthero/core";
 import { useI18n } from "../i18n/index.ts";
 import { styleSampleFont } from "./engineFaces.ts";
 
@@ -8,9 +8,9 @@ import { styleSampleFont } from "./engineFaces.ts";
 export const hexCode = (value: ColorValue): string => colorValueToHex(value).toUpperCase();
 
 /** Whether a value for the dark theme was set, in the token itself or in the one it takes its value from. */
-function hasOwnDark(tokens: readonly Token[], token: Token): boolean {
+function hasOwnDark(resolver: TokenResolver, token: Token): boolean {
   const seen = new Set<string>();
-  for (let at: Token | undefined = token; at && !seen.has(at.id.value); at = tokens.find((other) => other.id.value === at?.alias?.value)) {
+  for (let at: Token | undefined = token; at && !seen.has(at.id.value); at = resolver.get(at.alias?.value ?? "")) {
     seen.add(at.id.value);
     if (at.modes?.dark != null) return true;
   }
@@ -18,16 +18,18 @@ function hasOwnDark(tokens: readonly Token[], token: Token): boolean {
 }
 
 /** A colour token as it looks in the light and in the dark theme. */
-export const TokenSwatches: React.FC<{ tokens: readonly Token[]; token: Token }> = ({ tokens, token }) => {
+export const TokenSwatches: React.FC<{ tokens: readonly Token[]; token: Token; resolver?: TokenResolver }> = ({ tokens, token, resolver }) => {
   const { t } = useI18n();
+  // A list hands in one resolver for all its rows; alone, the colors make their own.
+  const own = resolver ?? tokenResolver(tokens);
   const codeIn = (theme: "light" | "dark") => {
-    const result = resolveToken([...tokens], token.id, theme);
+    const result = own.resolve(token.id, theme);
     return result.ok && result.value.typed.kind === "color" ? hexCode(result.value.typed.value) : null;
   };
   const light = codeIn("light");
   const dark = codeIn("dark") ?? light;
   // One colour for both themes is one swatch: two equal ones would look like two values.
-  if (light !== null && light === dark && !hasOwnDark(tokens, token)) {
+  if (light !== null && light === dark && !hasOwnDark(own, token)) {
     return (
       <span className="lh-library-swatches">
         <span className="lh-library-swatch lh-library-swatch--both" style={{ backgroundColor: light }} title={t("library.swatch.both", { value: light })} />
@@ -83,12 +85,25 @@ export const TokenRow: React.FC<{
   expanded?: boolean;
   onOpen: () => void;
   bind?: { label: string; onBind: () => void } | null;
+  /** The whole name, when the row shows only the end of it. */
+  title?: string;
+  /** Something about the uses needs a look: the row says it and is marked. */
+  warn?: boolean;
+  /** A box to tick in front of the row, for the changes of many at once. */
+  check?: { label: string; checked: boolean; onChange: () => void } | null;
   /** How the token looks, in front of the name. */
   children?: React.ReactNode;
-}> = ({ name, group, value, detail, uses, active, expanded, onOpen, bind, children }) => (
+}> = ({ name, group, value, detail, uses, active, expanded, onOpen, bind, title, warn, check, children }) => (
   <li className="lh-library-token-item">
-    <button type="button" className={`lh-library-row ${active ? "lh-library-row--active" : ""}`} title={[name, value, detail, uses].filter(Boolean).join(" · ")} aria-expanded={expanded} onClick={onOpen}>
+    {check ? (
+      <label className="lh-token-check">
+        <input type="checkbox" checked={check.checked} onChange={check.onChange} />
+        <span className="lh-sr-only">{check.label}</span>
+      </label>
+    ) : null}
+    <button type="button" className={`lh-library-row ${active ? "lh-library-row--active" : ""}`} title={[title ?? name, value, detail, uses].filter(Boolean).join(" · ")} aria-expanded={expanded} onClick={onOpen}>
       {children}
+      {warn ? <TriangleAlert className="lh-token-warn" size={13} aria-hidden="true" /> : null}
       <span className="lh-library-text">
         <span className="lh-library-name" dir="auto">
           {group && /^[./]./u.test(name.slice(group.length)) && name.startsWith(group) ? (
@@ -100,7 +115,8 @@ export const TokenRow: React.FC<{
             name
           )}
         </span>
-        <span className="lh-library-meta">
+        {/* While rows are ticked, the name has the room of the value; the title and a screen reader keep it. */}
+        <span className={check ? "lh-sr-only" : "lh-library-meta"}>
           {/* A code such as #FBF6EE reads from the left in every language. */}
           <bdi>{value}</bdi>
           <span className="lh-sr-only">{detail ? ` · ${detail}` : ""} · {uses}</span>

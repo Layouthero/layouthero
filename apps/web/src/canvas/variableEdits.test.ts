@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { DocumentStore, iconDrawingOf, iconLayer, lucideSet, parseId, withBoundValues, type Node, type Operation, type Token } from "@layouthero/core";
 import { boundState, shownDocument } from "./boundValues.ts";
 import { withHandDetach } from "./handDetach.ts";
+import { deleteTokenCommand } from "./tokenCommand.ts";
 import { bindFieldCommand, groupTokens, layersUsing, searchTokens, variableFields, COMMON_VARIABLE_FIELDS } from "./variableEdits.ts";
 import { documentOf, layer, words } from "../test/realDoc.ts";
 
@@ -20,8 +21,10 @@ function store(): DocumentStore {
 }
 
 const nodeOf = (target: DocumentStore, name: string): Node => target.getDocument().manifest.pages[0]!.nodes.find((node) => node.name === name)!;
-const apply = (target: DocumentStore, operations: Operation[]) =>
-  expect(target.applyBatch({ expected_revision: target.getRevision(), operations })).toMatchObject({ ok: true });
+const apply = (target: DocumentStore, operations: Operation[]) => {
+  const result = target.applyBatch({ expected_revision: target.getRevision(), operations });
+  expect(result.ok ? "" : result.error.message).toBe("");
+};
 
 function bind(target: DocumentStore, names: string[], property: Parameters<typeof bindFieldCommand>[0]["property"], tokenId: string | null) {
   const built = bindFieldCommand({
@@ -45,6 +48,18 @@ function byHand(target: DocumentStore, operations: (seen: (name: string) => Node
 }
 
 describe("variables on the chosen layers", () => {
+  it("leaves out a variable whose scope is another place, but keeps the one a layer has already", () => {
+    const target = store();
+    bind(target, ["Card"], "gap", "space");
+    const scoped = TOKENS.map((entry) => (entry.id.value === "space" ? ({ ...entry, scopes: ["radius"] } as Token) : entry));
+    const document = { ...target.getDocument(), tokens: scoped };
+    const card = document.manifest.pages[0]!.nodes.find((node) => node.name === "Card")!;
+    const choices = (property: "gap" | "padding" | "radius") => variableFields(document, [card], [property]).flatMap((field) => field.choices.map((entry) => entry.id.value));
+    expect(choices("gap")).toContain("space");
+    expect(choices("padding")).not.toContain("space");
+    expect(choices("radius")).toContain("space");
+  });
+
   it("offers the fields that every chosen layer takes, with the variables of a fitting kind", () => {
     const document = store().getDocument();
     const [card, label] = document.manifest.pages[0]!.nodes as [Node, Node];
@@ -137,6 +152,115 @@ describe("an edit by hand detaches the variable of the field", () => {
     bind(target, ["Label"], "visible", "on");
     expect(byHand(target, (seen) => [{ kind: "UpdateNode", id: seen("Label").id, patch: { visible: true } }])).toEqual(["on"]);
     expect(nodeOf(target, "Label").visible).toBe(true);
+  });
+});
+
+describe("an edit by hand on the fields of 0.3.1", () => {
+  const SHADOW = { kind: "outer" as const, offset_x: 0, offset_y: 4, blur: 12, spread: 0, color: { r: 0, g: 0, b: 0, a: 64 } };
+  function filled(): DocumentStore {
+    const target = store();
+    apply(target, [
+      ...[token("lift", "shadow", [SHADOW]), token("faded", "number", 40), token("tilt", "number", 15), token("caps", "text_case", "upper")]
+        .map((item): Operation => ({ kind: "CreateToken", token: item })),
+    ]);
+    bind(target, ["Card"], "shadow", "lift");
+    bind(target, ["Card"], "opacity", "faded");
+    bind(target, ["Card"], "rotation", "tilt");
+    bind(target, ["Label"], "text_case", "caps");
+    return target;
+  }
+
+  it("keeps the stored values while another field changes", () => {
+    const target = filled();
+    expect(byHand(target, (seen) => [
+      { kind: "UpdateNode", id: seen("Card").id, patch: { geometry: { ...seen("Card").geometry, x: 9 }, opacity: seen("Card").opacity!, surface: { ...seen("Card").surface, corners: { radii: [3, 3, 3, 3], smooth: 0, proportion_lock: false } } } },
+      { kind: "UpdateNode", id: seen("Label").id, patch: { text: { ...seen("Label").text!, font_size: 20 } } },
+    ])).toEqual([]);
+    const card = nodeOf(target, "Card");
+    expect([card.geometry.x, card.geometry.rotation, card.opacity, card.surface?.shadows]).toEqual([9, 0, undefined, undefined]);
+    expect(nodeOf(target, "Label").text).toMatchObject({ font_size: 20 });
+    expect(nodeOf(target, "Label").text!.runs).toBeUndefined();
+  });
+
+  it.each([
+    ["shadow", "lift", (seen: Node) => ({ surface: { ...seen.surface, shadows: [{ ...seen.surface!.shadows![0]!, blur: 2 }] } })],
+    ["opacity", "faded", () => ({ opacity: 0.8 })],
+    ["rotation", "tilt", (seen: Node) => ({ geometry: { ...seen.geometry, rotation: 30 } })],
+  ] as const)("a change of the %s lets the token go", (property, name, patch) => {
+    const target = filled();
+    expect(byHand(target, (seen) => [{ kind: "UpdateNode", id: seen("Card").id, patch: patch(seen("Card")) }])).toEqual([name]);
+    expect(nodeOf(target, "Card").token_bindings?.[property]).toBeUndefined();
+  });
+
+  it("ticking `behind` keeps the shadow variable and stores the tick on the layer", () => {
+    const target = filled();
+    const tick = (behind: boolean) => byHand(target, (seen) => {
+      const surface = seen("Card").surface!;
+      const { behind: _was, ...shadow } = surface.shadows![0]!;
+      return [{ kind: "UpdateNode", id: seen("Card").id, patch: { surface: { ...surface, shadows: [behind ? { ...shadow, behind: true as const } : shadow] } } }];
+    });
+    const shown = () => shownDocument(target.getDocument()).manifest.pages[0]!.nodes.find((node) => node.name === "Card")!.surface!.shadows!;
+    expect(tick(true)).toEqual([]);
+    expect(nodeOf(target, "Card").token_bindings?.shadow?.value).toBe("lift");
+    expect(shown().map((shadow) => shadow.behind)).toEqual([true]);
+    expect(tick(false)).toEqual([]);
+    expect(nodeOf(target, "Card").token_bindings?.shadow?.value).toBe("lift");
+    expect(shown().map((shadow) => shadow.behind)).toEqual([undefined]);
+  });
+
+  it("another case on some letters lets the case token go, and the rest keeps what it showed", () => {
+    const target = filled();
+    expect(byHand(target, (seen) => [{ kind: "FormatText", id: seen("Label").id, start: 0, end: 2, format: { case: "lower" } }])).toEqual(["caps"]);
+    expect(nodeOf(target, "Label").text!.runs).toEqual([{ start: 0, end: 2, case: "lower" }, { start: 2, end: 6, case: "upper" }]);
+  });
+
+  it("another format of the letters keeps the case token", () => {
+    const target = filled();
+    expect(byHand(target, (seen) => [{ kind: "FormatText", id: seen("Label").id, start: 0, end: 2, format: { underline: true } }])).toEqual([]);
+    expect(nodeOf(target, "Label").text!.runs).toEqual([{ start: 0, end: 2, underline: true }]);
+  });
+});
+
+describe("an edit by hand on an item of the appearance", () => {
+  const BLACK = { r: 0, g: 0, b: 0, a: 255 };
+  const stroke = { id: "stroke-1", visible: true, thickness: 1, align: "center" as const, cap: "butt" as const, join: "miter" as const, dash: [], color: BLACK };
+  function filled(): DocumentStore {
+    const target = store();
+    apply(target, [
+      { kind: "CreateToken", token: token("brand", "color", { r: 200, g: 0, b: 0, a: 255 }) },
+      { kind: "CreateToken", token: token("thick", "number", 6) },
+      { kind: "UpdateNode", id: nodeOf(target, "Card").id, patch: { surface: { strokes: [stroke] } } },
+    ]);
+    const id = nodeOf(target, "Card").id;
+    apply(target, [
+      { kind: "BindItemToken", node_id: id, list: "strokes", item: "stroke-1", property: "color", token_id: parseId("brand") },
+      { kind: "BindItemToken", node_id: id, list: "strokes", item: "stroke-1", property: "width", token_id: parseId("thick") },
+    ]);
+    return target;
+  }
+  const edited = (target: DocumentStore, change: Partial<typeof stroke> & { color_opacity?: number }) =>
+    byHand(target, (seen) => [{ kind: "UpdateNode", id: seen("Card").id, patch: { surface: { ...seen("Card").surface, strokes: [{ ...seen("Card").surface!.strokes![0]!, ...change }] } } }]);
+
+  it("keeps the stored color and width while something else changes", () => {
+    const target = filled();
+    expect(edited(target, { align: "inner" as never, color_opacity: 0.5 })).toEqual([]);
+    expect(nodeOf(target, "Card").surface!.strokes![0]).toMatchObject({ align: "inner", color: BLACK, thickness: 1, color_token: "brand", color_opacity: 0.5, width_token: "thick" });
+  });
+
+  it("another color lets the color token go, another width the width token", () => {
+    const target = filled();
+    expect(edited(target, { color: { r: 1, g: 2, b: 3, a: 255 } })).toEqual(["brand"]);
+    expect(nodeOf(target, "Card").surface!.strokes![0]).toEqual({ ...stroke, color: { r: 1, g: 2, b: 3, a: 255 }, width_token: "thick" });
+    expect(edited(target, { thickness: 2 })).toEqual(["thick"]);
+    expect(nodeOf(target, "Card").surface!.strokes![0]).toEqual({ ...stroke, color: { r: 1, g: 2, b: 3, a: 255 }, thickness: 2 });
+  });
+
+  it("deleting a token with its uses detached writes what the items showed", () => {
+    const target = filled();
+    const built = deleteTokenCommand({ document: target.getDocument(), id: "brand", detach: true });
+    if (!built.ok) throw new Error(built.message);
+    apply(target, built.batch.operations);
+    expect(nodeOf(target, "Card").surface!.strokes![0]).toEqual({ ...stroke, color: { r: 200, g: 0, b: 0, a: 255 }, width_token: "thick" });
   });
 });
 

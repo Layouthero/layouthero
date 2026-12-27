@@ -61,6 +61,7 @@ fn make_node(
         icon: None,
         baseline_grid: None,
         layout_grids: Vec::new(),
+        fill_color_opacity: None,
     }
 }
 
@@ -526,6 +527,7 @@ fn build_oracle_document() -> Document {
         library: None,
         quality_reviews: None,
         fonts: Vec::new(),
+        token_collections: Vec::new(),
     }
 }
 

@@ -1,7 +1,7 @@
 // MCP server — M3-07 / C3-05.
 // JSON-RPC 2.0 over stdio and remote (HTTP/SSE). Discovers versioned
 // read/propose/apply/reject/undo/render tools; tool scopes are enforced.
-import { canonicalJson, type DocumentStore, type Operation } from "@layouthero/core";
+import { canonicalJson, type DocumentStore, type Operation, itemPlaces } from "@layouthero/core";
 import type { Provider } from "@layouthero/provider";
 import {
   ProposalEngine,
@@ -501,6 +501,8 @@ export function buildInspectTool(store: DocumentStore, options: { includeHidden?
           kind: node.kind,
           name: node.name,
           parent_id: node.parent_id ? node.parent_id.value : null,
+          // The items of the appearance by name, so that a token can be bound to one with BindItemToken.
+          ...(itemPlaces(node.surface).length > 0 ? { items: itemPlaces(node.surface).slice(0, cap) } : {}),
         })),
       }));
       return {

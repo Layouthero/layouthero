@@ -2365,13 +2365,15 @@ pub fn resolve_instance(
     {
         let mut merged = root.token_bindings.clone().unwrap_or_default();
         for (property, id) in inst_tb.ids() {
-            // Whether the instance is shown and how large it is are set on the instance layer
-            // itself.
+            // Whether the instance is shown, how large it is and how much it is faded are of the
+            // instance layer itself: the opacity of the layer lies over that of the root, so the
+            // root must not take it too.
             if !matches!(
                 property,
                 TokenBindingProperty::Visible
                     | TokenBindingProperty::Width
                     | TokenBindingProperty::Height
+                    | TokenBindingProperty::Opacity
             ) && merged.get(property).is_none()
             {
                 merged.set(property, Some(id.clone()));
@@ -2657,8 +2659,35 @@ pub fn build_detached_subtree(
                     bindings.set(property, None);
                 }
             }
-            // The instance fades its component: the layer that stays carries both.
-            concrete.opacity = crate::combined_opacity(instance_node, &concrete);
+            // The instance fades its component: the layer that stays carries both. A variable of
+            // the instance stays bound where the component does not fade itself; else the product
+            // of the two is written.
+            let faded = instance_node
+                .token_bindings
+                .as_ref()
+                .and_then(|bindings| bindings.get(TokenBindingProperty::Opacity));
+            let both = faded.is_some()
+                && (concrete.opacity.is_some()
+                    || concrete.token_bindings.as_ref().is_some_and(|bindings| {
+                        bindings.get(TokenBindingProperty::Opacity).is_some()
+                    }));
+            concrete.opacity = if both {
+                let mut values = ResolvedValues::new();
+                let seen = bound_node(document, instance_node, theme, &mut values);
+                crate::combined_opacity(&seen, &concrete)
+            } else {
+                crate::combined_opacity(instance_node, &concrete)
+            };
+            if both {
+                if let Some(bindings) = concrete.token_bindings.as_mut() {
+                    bindings.set(TokenBindingProperty::Opacity, None);
+                }
+            } else if let Some(id) = faded {
+                concrete
+                    .token_bindings
+                    .get_or_insert_default()
+                    .set(TokenBindingProperty::Opacity, Some(id.clone()));
+            }
             concrete.surface = crate::instance_surface(instance_node, &concrete);
             detached_root = Some(concrete);
         } else {
@@ -2729,6 +2758,7 @@ mod tests {
             icon: None,
             baseline_grid: None,
             layout_grids: Vec::new(),
+            fill_color_opacity: None,
         }
     }
 
@@ -2863,6 +2893,9 @@ mod tests {
                     }),
                     tier: None,
                     extensions: None,
+                    collection: None,
+                    description: None,
+                    scopes: None,
                 },
                 Token {
                     id: Id::parse("tok-secondary").unwrap(),
@@ -2873,12 +2906,16 @@ mod tests {
                     modes: None,
                     tier: None,
                     extensions: None,
+                    collection: None,
+                    description: None,
+                    scopes: None,
                 },
             ],
             components: vec![comp],
             library: None,
             quality_reviews: None,
             fonts: Vec::new(),
+            token_collections: Vec::new(),
         }
     }
 
@@ -3494,6 +3531,7 @@ mod tests {
             library: None,
             quality_reviews: None,
             fonts: Vec::new(),
+            token_collections: Vec::new(),
         };
         crate::validate_strict(&doc).unwrap();
         let report = component_impact_report(&doc, &Id::parse("comp-icon").unwrap());

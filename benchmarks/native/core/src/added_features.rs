@@ -113,6 +113,24 @@ pub(crate) const ADDED_FEATURES: &[AddedFeature] = &[
         component: paint_fields::no_component_field,
         document: variable_features::document_uses_variable_bindings,
     },
+    AddedFeature {
+        name: crate::TOKEN_LIBRARY_FEATURE,
+        node: |_| false,
+        component: paint_fields::no_component_field,
+        document: crate::token_library::document_uses_token_library,
+    },
+    AddedFeature {
+        name: crate::TOKEN_TYPES_2_FEATURE,
+        node: |_| false,
+        component: paint_fields::no_component_field,
+        document: variable_features::document_uses_token_types_2,
+    },
+    AddedFeature {
+        name: crate::TOKEN_BINDINGS_3_FEATURE,
+        node: |_| false,
+        component: paint_fields::no_component_field,
+        document: variable_features::document_uses_token_bindings_3,
+    },
 ];
 
 /// The names of `added` that the content of `document` needs.

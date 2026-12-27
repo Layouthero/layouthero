@@ -22,11 +22,12 @@ const SURFACE: Every<NodeSurface> = {
 };
 const STROKE: Every<StrokeLayer> = {
   id: true, visible: true, thickness: true, align: true, cap: true, join: true, dash: true, color: true, sides: true,
-  dash_fit: true, paint: true,
+  dash_fit: true, paint: true, color_token: true, color_opacity: true, width_token: true,
 };
 const FILL: Every<FillLayer> = { id: true, visible: true, opacity: true, blend: true, paint: true };
 const SHADOW: Every<ShadowEffect> = {
   id: true, visible: true, kind: true, blur: true, spread: true, offset_x: true, offset_y: true, color: true, behind: true,
+  color_token: true, color_opacity: true,
 };
 const BLUR: Every<BlurEffect> = { kind: true, radius: true, progressive: true };
 

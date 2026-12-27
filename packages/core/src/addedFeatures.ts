@@ -26,10 +26,15 @@ import { componentUsesTextRuns, nodeUsesTextRuns } from "./textRuns";
 import { PROJECT_FONTS_FEATURE, componentNamesProjectFace, nodeNamesProjectFace } from "./projectFonts";
 import {
   TOKEN_BINDINGS_FEATURE,
+  TOKEN_BINDINGS_3_FEATURE,
+  TOKEN_TYPES_2_FEATURE,
+  documentUsesTokenBindings3,
+  documentUsesTokenTypes2,
   TOKEN_TYPES_FEATURE,
   documentUsesVariableBindings,
   documentUsesVariableTypes,
 } from "./variableFeatures";
+import { documentUsesTokenLibrary } from "./tokenLibrary";
 
 export interface AddedFeature {
   name: string;
@@ -65,6 +70,9 @@ export const ADDED_FEATURES: readonly AddedFeature[] = [
   { name: "icons.1", node: (node) => nodeUsesIcons(node), component: (component) => componentUsesIcons(component) },
   { name: TOKEN_TYPES_FEATURE, document: (document) => documentUsesVariableTypes(document) },
   { name: TOKEN_BINDINGS_FEATURE, document: (document) => documentUsesVariableBindings(document) },
+  { name: TOKEN_TYPES_2_FEATURE, document: (document) => documentUsesTokenTypes2(document) },
+  { name: TOKEN_BINDINGS_3_FEATURE, document: (document) => documentUsesTokenBindings3(document) },
+  { name: "tokens.library.1", document: (document) => documentUsesTokenLibrary(document) },
 ];
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>

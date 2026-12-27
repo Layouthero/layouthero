@@ -736,3 +736,39 @@ describe("image fill scale mode UI", () => {
     expect("scale_mode" in fill).toBe(false);
   });
 });
+
+describe("letting a token of an item go", () => {
+  const RED = { r: 220, g: 20, b: 30, a: 255 };
+  const strokeSetup = () => {
+    const node = makeSurfaceNode("r1");
+    node.surface = { strokes: [{ id: "s1", visible: true, thickness: 1, align: "center", cap: "butt", join: "miter", dash: [], color: { r: 0, g: 0, b: 0, a: 255 } }] };
+    const document = makeSurfaceDocument([node]);
+    document.tokens = [
+      { id: { value: "red" }, name: "red", kind: { kind: "color" }, value: RED, alias: null },
+      { id: { value: "thick" }, name: "thick", kind: { kind: "number" }, value: 6, alias: null },
+    ];
+    const store = new DocumentStore({ document });
+    render(<Harness store={store} selection={["r1"]} />);
+    return store;
+  };
+  const choose = (property: "color" | "width", value: string) => {
+    const select = window.document.querySelector<HTMLSelectElement>(`[data-item-token="strokes-s1-${property}"] select`)!;
+    fireEvent.change(select, { target: { value } });
+  };
+
+  it("keeps the color and the width that are seen, in one undo step", () => {
+    const store = strokeSetup();
+    choose("color", "red");
+    choose("width", "thick");
+    const revision = store.getRevision();
+    choose("color", "");
+    expect(store.getRevision()).toBe(revision + 1);
+    expect(surfaceOf(store)!.strokes![0]).toMatchObject({ color: RED, thickness: 1, width_token: "thick" });
+    expect(surfaceOf(store)!.strokes![0]).not.toHaveProperty("color_token");
+    choose("width", "");
+    expect(surfaceOf(store)!.strokes![0]).toMatchObject({ color: RED, thickness: 6 });
+    expect(surfaceOf(store)!.strokes![0]).not.toHaveProperty("width_token");
+    undoOnce(store);
+    expect(surfaceOf(store)!.strokes![0]).toMatchObject({ width_token: "thick" });
+  });
+});

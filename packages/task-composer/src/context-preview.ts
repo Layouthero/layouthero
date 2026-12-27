@@ -15,6 +15,8 @@ import {
   type Document,
   type Node,
   type TextAlign,
+  itemPlaces,
+  itemTokenUses,
 } from "@layouthero/core";
 
 export type ContextProvenanceSource = "document" | "file" | "comment" | "mcp";
@@ -259,6 +261,7 @@ function relevantTokenFacts(doc: Document, included: ReadonlySet<string>, exclud
   for (const node of nodes.values()) {
     for (const id of Object.values(node.token_bindings ?? {})) if (id) addUse((id as { value: string }).value, node.id.value);
     if (node.baseline_grid?.typography_token_id) addUse(node.baseline_grid.typography_token_id.value, node.id.value);
+    for (const use of itemTokenUses(node.surface)) addUse(use.token_id, node.id.value);
     addChosen(node.overrides ?? {}, node.id.value);
   }
   for (const component of doc.components) {
@@ -346,8 +349,10 @@ export async function buildContextPreview(input: ContextPreviewInput): Promise<C
     if (visitedNodes.has(node.id.value)) return;
     visitedNodes.add(node.id.value);
 
-    for (const field of NODE_FIELDS) {
-      const value = (node as unknown as Record<string, unknown>)[field];
+    const places = itemPlaces(node.surface);
+    for (const field of [...NODE_FIELDS, "items" as const]) {
+      // Of the appearance only the names of its items go out, so that a token can be bound to one.
+      const value = field === "items" ? (places.length > 0 ? places : undefined) : (node as unknown as Record<string, unknown>)[field];
       if (value === undefined) continue;
       const itemId = `field:${node.id.value}:${field}`;
       const cloned = structuredClone(value) as unknown;

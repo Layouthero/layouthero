@@ -115,6 +115,9 @@ function placedBindings(template: Node, instance: Node): Node["token_bindings"] 
     if (own) bindings[key] = own;
     else if (size > 0) delete bindings[key];
   }
+  // The variable that fades the instance names the opacity of the layer, where the component does not fade itself.
+  const faded = instance.token_bindings?.opacity;
+  if (faded && template.opacity == null && !bindings.opacity) bindings.opacity = faded;
   return Object.keys(bindings).length > 0 ? bindings : null;
 }
 

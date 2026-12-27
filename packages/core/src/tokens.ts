@@ -1,6 +1,8 @@
 // Typed design tokens, alias cycle rejection, light/dark artwork themes,
 // and node token binding resolution. Framework-independent.
 
+import type { ShadowEffect } from "./surface";
+import { colorWithFactor, describeItem, itemTokenUses, type SurfaceItemRef } from "./surfaceTokens";
 import {
   MAX_COORDINATE,
   ValidationError,
@@ -94,6 +96,10 @@ export const TOKEN_BINDING_PROPERTIES = [
   "font_family",
   "characters",
   "visible",
+  "opacity",
+  "rotation",
+  "shadow",
+  "text_case",
 ] as const;
 
 export type TokenBindingProperty = (typeof TOKEN_BINDING_PROPERTIES)[number];
@@ -110,6 +116,7 @@ export const TEXT_BINDING_PROPERTIES: readonly TokenBindingProperty[] = [
   "font_weight",
   "font_family",
   "characters",
+  "text_case",
 ];
 
 /** The token kinds whose value is a number. */
@@ -123,10 +130,15 @@ export function bindingKinds(property: TokenBindingProperty): readonly TokenKind
     case "typography":
       return ["typography"];
     case "font_weight":
-      return ["number"];
+      return ["number", "font_weight"];
     case "font_family":
+      return ["text", "font_family"];
     case "characters":
       return ["text"];
+    case "shadow":
+      return ["shadow"];
+    case "text_case":
+      return ["text_case"];
     case "visible":
       return ["boolean"];
     default:
@@ -166,7 +178,17 @@ export interface TypographyValue {
   letter_spacing?: number;
 }
 
+/** One shadow of a shadow token: a shadow of a layer without its id and switch. */
+export type TokenShadow = Pick<ShadowEffect, "kind" | "offset_x" | "offset_y" | "blur" | "spread" | "color">;
+
+export const TOKEN_TEXT_CASES = ["upper", "lower", "title", "none"] as const;
+export type TokenTextCase = (typeof TOKEN_TEXT_CASES)[number];
+
 export type TypedTokenValue =
+  | { kind: "shadow"; value: TokenShadow[] }
+  | { kind: "font_family"; value: string }
+  | { kind: "font_weight"; value: number }
+  | { kind: "text_case"; value: TokenTextCase }
   | { kind: "color"; value: ColorValue }
   | { kind: "typography"; value: TypographyValue }
   | { kind: "spacing"; value: number }
@@ -194,6 +216,8 @@ export interface TokenNodeBindingRef {
   baseline_grid?: true;
   /** The layer uses the token through an override, stored under this key. */
   override_key?: string;
+  /** The item of the surface that holds the reference; `property` is then `fill` (its color) or `width`. */
+  item?: SurfaceItemRef;
 }
 
 export interface TokenUsage {
@@ -486,7 +510,41 @@ export function parseTypedTokenValue(
       return typeof value === "boolean"
         ? { ok: true, value: { kind: "boolean", value } }
         : { ok: false, error: "boolean value must be true or false" };
+    case "shadow":
+      return parseShadowValue(value);
+    case "font_family":
+      return typeof value === "string" && value.trim().length > 0 && [...value].length <= MAX_TOKEN_TEXT_CHARS
+        ? { ok: true, value: { kind: "font_family", value } }
+        : { ok: false, error: "font_family value must be the name of a family" };
+    case "font_weight":
+      return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 1000
+        ? { ok: true, value: { kind: "font_weight", value } }
+        : { ok: false, error: "font_weight value must be a whole number from 1 to 1000" };
+    case "text_case":
+      return (TOKEN_TEXT_CASES as readonly unknown[]).includes(value)
+        ? { ok: true, value: { kind: "text_case", value: value as TokenTextCase } }
+        : { ok: false, error: `text_case value must be one of ${TOKEN_TEXT_CASES.join(", ")}` };
   }
+}
+
+/** The rules of a layer's own shadows; the colors are read as those of color tokens. */
+function parseShadowValue(value: unknown): { ok: true; value: TypedTokenValue } | { ok: false; error: string } {
+  if (!Array.isArray(value)) return { ok: false, error: "shadow value must be a list of shadows" };
+  const shadows: TokenShadow[] = [];
+  for (const [index, raw] of value.entries()) {
+    const wrong = (what: string) => ({ ok: false as const, error: `shadow ${index + 1}: ${what}` });
+    if (!isPlainObject(raw) || (raw.kind !== "inner" && raw.kind !== "outer")) return wrong("kind must be inner or outer");
+    for (const key of ["offset_x", "offset_y", "blur", "spread"] as const) {
+      const size = raw[key];
+      const low = key === "blur" || key === "spread" ? 0 : -MAX_COORDINATE;
+      if (typeof size !== "number" || !(size >= low && size <= MAX_COORDINATE)) return wrong(`${key} is invalid`);
+    }
+    const color = parseColorValue(raw.color);
+    if (!color.ok) return wrong(color.error);
+    const item = raw as unknown as TokenShadow;
+    shadows.push({ kind: item.kind, offset_x: item.offset_x, offset_y: item.offset_y, blur: item.blur, spread: item.spread, color: color.value });
+  }
+  return { ok: true, value: { kind: "shadow", value: shadows } };
 }
 
 export function parseModeAlias(
@@ -737,6 +795,22 @@ export function validateTokensAndBindings(
           }
         }
       }
+      for (const use of itemTokenUses(node.surface)) {
+        const tok = tokenMap.get(use.token_id);
+        if (!tok) {
+          return new ValidationError("DANGLING_REFERENCE", `Dangling token ${use.token_id} on ${describeItem(use)} of layer '${node.name}'`, {
+            id: use.token_id,
+            nodeId: node.id.value,
+          });
+        }
+        if (!(use.property === "width" ? bindingAccepts("width", tok.kind.kind) : tok.kind.kind === "color")) {
+          return new ValidationError(
+            "ALIAS_TYPE_MISMATCH",
+            `The ${use.property} of ${describeItem(use)} on layer '${node.name}' requires a ${use.property === "width" ? "number" : "color"} token, got ${tok.kind.kind}`,
+            { id: use.token_id, nodeId: node.id.value },
+          );
+        }
+      }
       const baselineTid = node.baseline_grid?.typography_token_id;
       if (baselineTid) {
         if (!isValidId(baselineTid.value)) {
@@ -800,14 +874,10 @@ type TokenWalkResult =
   | { ok: false; error: ValidationError; rows: TokenResolutionRow[]; trail: Id[] };
 
 function walkTokenResolution(
-  tokens: readonly Token[],
+  map: ReadonlyMap<string, Token>,
   tokenId: Id,
   theme: ArtworkTheme,
 ): TokenWalkResult {
-  const map = new Map<string, Token>();
-  for (const token of tokens) {
-    map.set(token.id.value, token);
-  }
   const start = map.get(tokenId.value);
   if (!start) {
     return {
@@ -1112,9 +1182,28 @@ export function resolveToken(
   tokenId: Id,
   theme: ArtworkTheme,
 ): { ok: true; value: ResolvedToken } | { ok: false; error: ValidationError } {
-  const walked = walkTokenResolution(tokens, tokenId, theme);
+  const walked = walkTokenResolution(byId(tokens), tokenId, theme);
   return walked.ok ? { ok: true, value: walked.resolved } : { ok: false, error: walked.error };
 }
+
+const byId = (tokens: readonly Token[]): Map<string, Token> => new Map(tokens.map((token) => [token.id.value, token]));
+
+/**
+ * `resolveToken` for many tokens of one list: the list is indexed once, not for every token. Made again when the
+ * tokens change.
+ */
+export function tokenResolver(tokens: readonly Token[]) {
+  const map = byId(tokens);
+  return {
+    get: (tokenId: string): Token | undefined => map.get(tokenId),
+    resolve: (tokenId: Id, theme: ArtworkTheme): ReturnType<typeof resolveToken> => {
+      const walked = walkTokenResolution(map, tokenId, theme);
+      return walked.ok ? { ok: true, value: walked.resolved } : { ok: false, error: walked.error };
+    },
+  };
+}
+
+export type TokenResolver = ReturnType<typeof tokenResolver>;
 
 /** Resolve a token with an auditable resolution table (local > mode > explicit fallback) (DS02). */
 export function explainTokenResolution(
@@ -1122,7 +1211,7 @@ export function explainTokenResolution(
   tokenId: Id,
   theme: ArtworkTheme,
 ): TokenResolutionReport {
-  const walked = walkTokenResolution(tokens, tokenId, theme);
+  const walked = walkTokenResolution(byId(tokens), tokenId, theme);
   if (walked.ok) {
     return {
       ok: true,
@@ -1257,6 +1346,11 @@ export function tokenUsage(document: Document, tokenId: Id): TokenUsage {
     for (const { tokenId: named, ...ref } of nodeTokenRefs(node)) {
       if (named === tokenId.value) node_bindings.push({ ...owner, node_id: node.id, ...ref });
     }
+    for (const use of itemTokenUses(node.surface)) {
+      if (use.token_id !== tokenId.value) continue;
+      const item: SurfaceItemRef = { list: use.list, item: use.item, ...(use.stop ? { stop: use.stop } : {}) };
+      node_bindings.push({ ...owner, node_id: node.id, property: use.property === "width" ? "width" : "fill", item });
+    }
   };
   for (const page of document.manifest.pages) {
     for (const node of page.nodes) collect(node, { page_id: page.id });
@@ -1287,7 +1381,7 @@ function boundNumber(document: Document, node: Node, property: TokenBindingPrope
   const res = resolveToken(document.tokens, tid, theme);
   if (!res.ok) return null;
   const { typed } = res.value;
-  return typed.kind === "number" || typed.kind === "spacing" || typed.kind === "radius" ? typed.value : null;
+  return typed.kind === "number" || typed.kind === "spacing" || typed.kind === "radius" || typed.kind === "font_weight" ? typed.value : null;
 }
 
 /** A gap or a padding: a variable may hold a negative number, the field may not. */
@@ -1315,7 +1409,7 @@ export function resolveNodePaint(document: Document, node: Node, theme: ArtworkT
   if (tid) {
     const res = resolveToken(document.tokens, tid, theme);
     if (res.ok && res.value.typed.kind === "color") {
-      return { kind: "solid", ...res.value.typed.value };
+      return { kind: "solid", ...colorWithFactor(res.value.typed.value, node.fill_color_opacity) };
     }
   }
   return node.paint;
@@ -1362,7 +1456,7 @@ function withTextVariables(
   const weight = boundNumber(document, node, "font_weight", theme);
   const familyId = boundTokenId(node, "font_family");
   const family = familyId ? resolveToken(document.tokens, familyId, theme) : null;
-  const familyName = family?.ok && family.value.typed.kind === "text" ? family.value.typed.value : null;
+  const familyName = family?.ok && (family.value.typed.kind === "text" || family.value.typed.kind === "font_family") ? family.value.typed.value : null;
   if (size === null && lineHeight === null && letterSpacing === null && weight === null && familyName === null) {
     return style;
   }

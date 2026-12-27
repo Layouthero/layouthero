@@ -1,0 +1,415 @@
+{
+  "document": {
+    "manifest": {
+      "active_branch": null,
+      "created_at": "2026-12-25T00:00:00.000Z",
+      "document_id": "doc-lib",
+      "format_version": 1,
+      "pages": [
+        {
+          "id": "page-1",
+          "name": "Page 1",
+          "nodes": [
+            {
+              "asset_ref": null,
+              "children": [],
+              "component_ref": null,
+              "geometry": {
+                "height": 40,
+                "rotation": 0,
+                "width": 100,
+                "x": 0,
+                "y": 0
+              },
+              "id": "box",
+              "kind": "rect",
+              "layout": "none",
+              "locked": false,
+              "max": [
+                10000,
+                10000
+              ],
+              "min": [
+                0,
+                0
+              ],
+              "name": "box",
+              "overrides": {},
+              "paint": {
+                "solid": {
+                  "a": 255,
+                  "b": 42,
+                  "g": 27,
+                  "r": 24
+                }
+              },
+              "parent_id": null,
+              "semantic_role": null,
+              "size_mode": [
+                "fixed",
+                "fixed"
+              ],
+              "visible": true
+            }
+          ],
+          "ordered_root_ids": [
+            "box"
+          ]
+        }
+      ],
+      "project_id": "proj-lib",
+      "revision": 1,
+      "title": "lib",
+      "updated_at": "2026-12-25T00:00:00.000Z"
+    },
+    "tokens": [
+      {
+        "alias": null,
+        "id": "a",
+        "kind": "number",
+        "name": "a",
+        "value": 8
+      },
+      {
+        "alias": null,
+        "id": "b",
+        "kind": "number",
+        "name": "b",
+        "value": 16
+      },
+      {
+        "alias": null,
+        "id": "c",
+        "kind": "number",
+        "name": "c",
+        "value": 32
+      },
+      {
+        "alias": null,
+        "id": "ink",
+        "kind": "color",
+        "name": "ink",
+        "value": {
+          "r": 1,
+          "g": 2,
+          "b": 3,
+          "a": 255
+        }
+      }
+    ],
+    "components": []
+  },
+  "steps": [
+    {
+      "operations": [
+        {
+          "kind": "CreateTokenCollection",
+          "collection": {
+            "id": "sizes",
+            "name": "Sizes"
+          }
+        },
+        {
+          "kind": "CreateTokenCollection",
+          "collection": {
+            "id": "brand",
+            "name": "Brand",
+            "description": "Marks"
+          }
+        }
+      ],
+      "added": [
+        "brand",
+        "sizes"
+      ],
+      "modified": [],
+      "removed": [],
+      "collections": [
+        "sizes",
+        "brand"
+      ]
+    },
+    {
+      "operations": [
+        {
+          "kind": "MoveTokenCollection",
+          "id": "brand",
+          "before": "sizes"
+        }
+      ],
+      "added": [],
+      "modified": [
+        "doc-lib"
+      ],
+      "removed": [],
+      "collections": [
+        "brand",
+        "sizes"
+      ]
+    },
+    {
+      "operations": [
+        {
+          "kind": "UpdateToken",
+          "id": "a",
+          "patch": {
+            "collection": "sizes",
+            "description": "Room",
+            "scopes": [
+              "spacing"
+            ]
+          }
+        },
+        {
+          "kind": "UpdateToken",
+          "id": "b",
+          "patch": {
+            "collection": "sizes"
+          }
+        }
+      ],
+      "added": [],
+      "modified": [
+        "a",
+        "b"
+      ],
+      "removed": []
+    },
+    {
+      "operations": [
+        {
+          "kind": "MoveTokens",
+          "ids": [
+            "ink",
+            "c"
+          ],
+          "before": "a"
+        }
+      ],
+      "added": [],
+      "modified": [
+        "doc-lib"
+      ],
+      "removed": [],
+      "tokens": [
+        "ink",
+        "c",
+        "a",
+        "b"
+      ]
+    },
+    {
+      "operations": [
+        {
+          "kind": "MoveTokens",
+          "ids": [
+            "a"
+          ],
+          "before": null
+        }
+      ],
+      "added": [],
+      "modified": [
+        "doc-lib"
+      ],
+      "removed": [],
+      "tokens": [
+        "ink",
+        "c",
+        "b",
+        "a"
+      ]
+    },
+    {
+      "operations": [
+        {
+          "kind": "MoveTokens",
+          "ids": [
+            "a"
+          ],
+          "before": "a"
+        }
+      ],
+      "refused": "VALIDATION"
+    },
+    {
+      "operations": [
+        {
+          "kind": "MoveTokens",
+          "ids": [
+            "nobody"
+          ],
+          "before": null
+        }
+      ],
+      "refused": "NOT_FOUND"
+    },
+    {
+      "operations": [
+        {
+          "kind": "DeleteTokenCollection",
+          "id": "nowhere"
+        }
+      ],
+      "refused": "NOT_FOUND"
+    },
+    {
+      "operations": [
+        {
+          "kind": "CreateTokenCollection",
+          "collection": {
+            "id": "a",
+            "name": "Taken"
+          }
+        }
+      ],
+      "refused": "VALIDATION"
+    },
+    {
+      "operations": [
+        {
+          "kind": "UpdateToken",
+          "id": "ink",
+          "patch": {
+            "scopes": [
+              "spacing"
+            ]
+          }
+        }
+      ],
+      "refused": "VALIDATION"
+    },
+    {
+      "operations": [
+        {
+          "kind": "UpdateToken",
+          "id": "b",
+          "patch": {
+            "collection": "nowhere"
+          }
+        }
+      ],
+      "refused": "VALIDATION"
+    },
+    {
+      "operations": [
+        {
+          "kind": "BindToken",
+          "node_id": "box",
+          "property": "radius",
+          "token_id": "a"
+        }
+      ],
+      "refused": "TOKEN_OUT_OF_SCOPE"
+    },
+    {
+      "operations": [
+        {
+          "kind": "BindToken",
+          "node_id": "box",
+          "property": "radius",
+          "token_id": "b"
+        }
+      ],
+      "added": [],
+      "modified": [
+        "box"
+      ],
+      "removed": []
+    },
+    {
+      "operations": [
+        {
+          "kind": "UpdateToken",
+          "id": "b",
+          "patch": {
+            "scopes": [
+              "size"
+            ]
+          }
+        }
+      ],
+      "added": [],
+      "modified": [
+        "b"
+      ],
+      "removed": []
+    },
+    {
+      "operations": [
+        {
+          "kind": "BindToken",
+          "node_id": "box",
+          "property": "radius",
+          "token_id": "b"
+        },
+        {
+          "kind": "BindToken",
+          "node_id": "box",
+          "property": "width",
+          "token_id": "b"
+        }
+      ],
+      "added": [],
+      "modified": [
+        "box"
+      ],
+      "removed": []
+    },
+    {
+      "operations": [
+        {
+          "kind": "DeleteTokenCollection",
+          "id": "sizes"
+        }
+      ],
+      "added": [],
+      "modified": [
+        "a",
+        "b"
+      ],
+      "removed": [
+        "sizes"
+      ],
+      "collections": [
+        "brand"
+      ]
+    },
+    {
+      "operations": [
+        {
+          "kind": "UpdateTokenCollection",
+          "id": "brand",
+          "patch": {
+            "name": "Signs",
+            "description": null
+          }
+        },
+        {
+          "kind": "UpdateToken",
+          "id": "a",
+          "patch": {
+            "description": null,
+            "scopes": null
+          }
+        }
+      ],
+      "added": [],
+      "modified": [
+        "a",
+        "brand"
+      ],
+      "removed": [],
+      "collections": [
+        "brand"
+      ]
+    }
+  ],
+  "refused_documents": [
+    {"why": "two collections with one id", "token_collections": [{"id": "sizes", "name": "Sizes"}, {"id": "sizes", "name": "Again"}]},
+    {"why": "a collection with the id of a token", "token_collections": [{"id": "a", "name": "Sizes"}]},
+    {"why": "a collection with the id of a layer", "token_collections": [{"id": "box", "name": "Sizes"}]},
+    {"why": "a collection with the id of a page", "token_collections": [{"id": "page-1", "name": "Sizes"}]},
+    {"why": "a collection with the id of the document", "token_collections": [{"id": "doc-lib", "name": "Sizes"}]}
+  ]
+}

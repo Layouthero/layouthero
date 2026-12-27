@@ -48,7 +48,10 @@
     "color": { "r": 1, "g": 2, "b": 3, "a": 255 },
     "sides": ["top"],
     "dash_fit": "corners",
-    "paint": { "kind": "image", "asset_ref": "a", "status": "ok" }
+    "paint": { "kind": "image", "asset_ref": "a", "status": "ok" },
+    "color_token": "t",
+    "color_opacity": 0.5,
+    "width_token": "w"
   },
   "fill": {
     "id": "f",
@@ -66,7 +69,9 @@
     "offset_x": 2,
     "offset_y": 3,
     "color": { "r": 1, "g": 2, "b": 3, "a": 128 },
-    "behind": true
+    "behind": true,
+    "color_token": "t",
+    "color_opacity": 0.5
   },
   "blur": { "kind": "layer", "radius": 4, "progressive": { "x0": 0, "y0": 0, "x1": 0, "y1": 1, "start": 0 } }
 }

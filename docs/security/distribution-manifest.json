@@ -1,6 +1,6 @@
 {
   "schema": "layouthero-distribution-manifest/1",
-  "generatedAt": "2026-12-27T04:12:01.751Z",
+  "generatedAt": "2026-12-27T05:26:04.713Z",
   "baseCommit": "0000000000000000000000000000000000000000",
   "components": [
     {
@@ -228,6 +228,30 @@
       "license": "AGPL-3.0-only AND ISC AND MIT",
       "licenseStatus": "approved",
       "distribution": "this repository (packages/core/src/__fixtures__/v41-icons)",
+      "integrity": null,
+      "shipping": true
+    },
+    {
+      "id": "material:packages/core/src/__fixtures__/v41-kinds",
+      "kind": "material",
+      "name": "Token kinds baseline: an invented design and its rendered picture (original)",
+      "version": null,
+      "author": "whereapp",
+      "license": "AGPL-3.0-only",
+      "licenseStatus": "approved",
+      "distribution": "this repository (packages/core/src/__fixtures__/v41-kinds)",
+      "integrity": null,
+      "shipping": true
+    },
+    {
+      "id": "material:packages/core/src/__fixtures__/v41-library",
+      "kind": "material",
+      "name": "Token library baseline: an invented design and its rendered picture (original)",
+      "version": null,
+      "author": "whereapp",
+      "license": "AGPL-3.0-only",
+      "licenseStatus": "approved",
+      "distribution": "this repository (packages/core/src/__fixtures__/v41-library)",
       "integrity": null,
       "shipping": true
     },

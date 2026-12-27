@@ -28,6 +28,19 @@ pub struct GradientStop {
     pub id: String,
     pub offset: f32,
     pub color: Rgba,
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub color_token: Option<String>,
+    /// 0 to 1, multiplied into the alpha of the token (`tokens.types.2`).
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub color_opacity: Option<f64>,
 }
 
 /// Linear, radial or angular gradient in normalized node space.
@@ -81,6 +94,19 @@ pub const MAX_TILE_SCALE: f32 = 16.0;
 pub enum FillPaint {
     Solid {
         color: Rgba,
+        #[serde(
+            default,
+            deserialize_with = "present",
+            skip_serializing_if = "Option::is_none"
+        )]
+        color_token: Option<String>,
+        /// 0 to 1, multiplied into the alpha of the token (`tokens.types.2`).
+        #[serde(
+            default,
+            deserialize_with = "present",
+            skip_serializing_if = "Option::is_none"
+        )]
+        color_opacity: Option<f64>,
     },
     Image {
         asset_ref: String,
@@ -160,6 +186,26 @@ pub struct StrokeLayer {
         skip_serializing_if = "Option::is_none"
     )]
     pub paint: Option<FillPaint>,
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub color_token: Option<String>,
+    /// 0 to 1, multiplied into the alpha of the token (`tokens.types.2`).
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub color_opacity: Option<f64>,
+    /// A numeric token that gives `thickness` (`tokens.bindings.3`).
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub width_token: Option<String>,
 }
 
 /// A key that is written has a value: `null` is refused, as in the TypeScript core.
@@ -189,6 +235,19 @@ pub struct ShadowEffect {
         skip_serializing_if = "Option::is_none"
     )]
     pub behind: Option<bool>,
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub color_token: Option<String>,
+    /// 0 to 1, multiplied into the alpha of the token (`tokens.types.2`).
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub color_opacity: Option<f64>,
 }
 
 /// Background or layer blur, always masked to the node.
@@ -1073,6 +1132,12 @@ pub fn validate_surface(
                 "surface.corners.smooth must be between 0 and 1".to_string(),
             ));
         }
+    }
+    if let Some(message) = crate::surface_tokens::item_factor_error(surface) {
+        return Err(ValidationError::InvalidFormat(format!(
+            "node {}: surface.{message}",
+            node.id
+        )));
     }
     for fill in surface.fills.iter().flatten() {
         validate_paint(&fill.paint)?;

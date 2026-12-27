@@ -31,6 +31,9 @@ fn stroke(thickness: f32, align: StrokeAlign) -> StrokeLayer {
         sides: None,
         dash_fit: None,
         paint: None,
+        color_token: None,
+        color_opacity: None,
+        width_token: None,
     }
 }
 
@@ -46,11 +49,15 @@ fn across() -> FillPaint {
                     id: "a".into(),
                     offset: 0.0,
                     color: rgb(0, 0, 0),
+                    color_token: None,
+                    color_opacity: None,
                 },
                 GradientStop {
                     id: "b".into(),
                     offset: 1.0,
                     color: rgb(0, 0, 255),
+                    color_token: None,
+                    color_opacity: None,
                 },
             ],
         },
@@ -218,6 +225,8 @@ fn a_picture_lies_over_the_fills_until_the_fills_are_drawn_on_it() {
         blend: "normal".into(),
         paint: FillPaint::Solid {
             color: rgb(255, 0, 0),
+            color_token: None,
+            color_opacity: None,
         },
     };
     let draw = |on_content: Option<bool>| {
@@ -359,6 +368,8 @@ fn shadow(kind: &str, offset: (f32, f32), blur: f32) -> ShadowEffect {
             a: 255,
         },
         behind: None,
+        color_token: None,
+        color_opacity: None,
     }
 }
 

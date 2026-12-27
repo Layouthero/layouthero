@@ -1447,6 +1447,9 @@ mod tests {
                 dash_fit: None,
                 paint: None,
                 sides: None,
+                color_token: None,
+                color_opacity: None,
+                width_token: None,
             }]),
             shadows: Some(vec![ShadowEffect {
                 behind: None,
@@ -1458,6 +1461,8 @@ mod tests {
                 offset_x: 2.0,
                 offset_y: 4.0,
                 color: color(0, 0, 0, 90),
+                color_token: None,
+                color_opacity: None,
             }]),
             ..NodeSurface::default()
         };

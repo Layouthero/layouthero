@@ -3,6 +3,7 @@
 // Authored values are stored. Clamping and raster samples are derived.
 
 import { drawingBoxError, type DrawingBox } from "./icons";
+import { itemTokensError } from "./surfaceTokens";
 import type { Batch } from "./commands";
 import type { Document, Id, Node } from "./index";
 import { normalizedPaintFields } from "./paintFields";
@@ -23,7 +24,14 @@ export interface CornerRadii {
   proportion_lock: boolean;
 }
 
-export interface GradientStop {
+/** A color that may come from a color token (`tokens.bindings.3`); `color` is then what is stored. */
+export interface ColorRef {
+  color_token?: string;
+  /** 0 to 1, multiplied into the alpha of the token (`tokens.types.2`). */
+  color_opacity?: number;
+}
+
+export interface GradientStop extends ColorRef {
   id: string;
   /** 0..1 along the gradient. */
   offset: number;
@@ -58,7 +66,7 @@ export interface AngularGradient {
 
 export type Gradient = LinearGradient | RadialGradient | AngularGradient;
 
-export interface FillSolid {
+export interface FillSolid extends ColorRef {
   kind: "solid";
   color: Rgba;
 }
@@ -112,7 +120,9 @@ export const STROKE_SIDES: readonly StrokeSide[] = ["top", "right", "bottom", "l
 /** A paint of a stroke beside its color. */
 export type StrokePaint = FillGradient | FillImage;
 
-export interface StrokeLayer {
+export interface StrokeLayer extends ColorRef {
+  /** A numeric token that gives `thickness` (`tokens.bindings.3`). */
+  width_token?: string;
   id: string;
   visible: boolean;
   thickness: number;
@@ -129,7 +139,7 @@ export interface StrokeLayer {
   paint?: StrokePaint;
 }
 
-export interface ShadowEffect {
+export interface ShadowEffect extends ColorRef {
   id: string;
   visible: boolean;
   kind: "inner" | "outer";
@@ -490,7 +500,7 @@ export function validateSurfaceRaw(raw: unknown, context: string): string | null
   }
   const grid = drawingBoxError(surface.drawing_box);
   if (grid) return `${context}.surface.${grid}`;
-  return null;
+  return itemTokensError(surface, context);
 }
 
 function fillsError(fills: unknown[], path: string): string | null {

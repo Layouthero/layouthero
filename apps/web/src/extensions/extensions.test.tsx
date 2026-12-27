@@ -75,6 +75,20 @@ it("does not show private layers and refuses a proposal that touches them or mor
   expect(checkProposal(document, [])).toBeNull();
 });
 
+it("says nothing about a variable on the appearance of a private layer and refuses to bind one there", () => {
+  const document = makeInspectDocument();
+  const ink = { r: 1, g: 2, b: 3, a: 255 };
+  document.tokens.push({ id: { value: "salary-ink" }, name: "salary-ink", kind: { kind: "color" }, value: ink, alias: null });
+  const nodes = document.manifest.pages[0]!.nodes;
+  for (const node of nodes) node.surface = { fills: [{ id: "f", visible: true, opacity: 1, blend: "normal", paint: { kind: "solid", color: ink } }] };
+  nodes[1]!.semantic_role = "private";
+  nodes[1]!.surface!.fills![0]!.paint = { kind: "solid", color: ink, color_token: "salary-ink" };
+  expect(JSON.stringify(summarize("p", document))).not.toContain("salary-ink");
+  const bind = (node: string) => ({ kind: "BindItemToken", node_id: { value: node }, list: "fills", item: "f", property: "color", token_id: { value: "salary-ink" } });
+  expect(checkProposal(document, [bind("node-1")])).toBeNull();
+  expect(checkProposal(document, [bind("node-10")])).not.toBeNull();
+});
+
 const project = { opened: { projectId: "p" }, session: {}, commands: {} } as unknown as LocalProject;
 
 it("without a connection it shows the age of the rules and blocks installing", async () => {

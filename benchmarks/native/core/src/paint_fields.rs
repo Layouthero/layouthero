@@ -48,6 +48,12 @@ pub fn validate_paint_fields(node: &Node) -> Result<(), ValidationError> {
     if node.clip_content.is_some() && node.kind != NodeKind::Frame {
         return refuse("clip_content is only for a frame");
     }
+    if node
+        .fill_color_opacity
+        .is_some_and(|factor| !(0.0..=1.0).contains(&factor))
+    {
+        return refuse("fill_color_opacity must be a number from 0 to 1");
+    }
     let Some(surface) = &node.surface else {
         return Ok(());
     };

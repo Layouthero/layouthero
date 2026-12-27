@@ -18,6 +18,7 @@ import {
   tokenUsage,
   validateOverrideEntry,
   variantUsesToken,
+  withTokenWrittenOut,
   wouldCreateAliasCycle,
   type ArtworkTheme,
   type ColorValue,
@@ -246,6 +247,9 @@ function keptLook(document: Document, node: Node, property: TokenBindingProperty
       const seen = boundNode(document, bound, theme);
       if (seen === bound) return null;
       if (property === "visible") return { visible: seen.visible };
+      if (property === "opacity") return { opacity: seen.opacity ?? null };
+      if (property === "rotation") return { geometry: seen.geometry };
+      if (property === "shadow") return { surface: { ...node.surface, ...(seen.surface?.shadows ? { shadows: seen.surface.shadows } : { shadows: [] }) } };
       if (property === "width" || property === "height") return { geometry: seen.geometry };
       if (property.startsWith("min_") || property.startsWith("max_")) return { min: seen.min, max: seen.max };
       return seen.text ? { text: seen.text } : null;
@@ -274,7 +278,7 @@ function withoutReference(document: Document, token: Token, removed: string): To
 
 /**
  * What `property` of a layer is without its token, under the names a variant and an instance hold values by. The
- * limits of a size have no such name.
+ * limits of a size and the shadows have no such name.
  */
 function keptValues(look: NodePatch, property: TokenBindingProperty): Record<string, unknown> {
   const text = look.text;
@@ -283,10 +287,13 @@ function keptValues(look: NodePatch, property: TokenBindingProperty): Record<str
       return { paint: look.paint };
     case "radius":
       return { radius: look.surface?.corners?.radii?.[0] ?? 0 };
+    case "opacity":
+      return { opacity: look.opacity ?? null };
     case "visible":
       return { visible: look.visible };
     case "width":
     case "height":
+    case "rotation":
       return { geometry: look.geometry };
     case "typography":
       return {
@@ -406,6 +413,8 @@ export function deleteTokenCommand(input: {
     const kept = new Map<string, { node: Node; patch: NodePatch; component?: Id }>();
     const unbound: Operation[] = [];
     for (const ref of usage.node_bindings) {
+      // The references on the items of a surface go together, after what the layer itself binds.
+      if (ref.item) continue;
       // What an instance changed for itself becomes its own value, or is taken back where it may not have one.
       if (ref.override_key) {
         const instance = nodeOf(ref.node_id);
@@ -430,6 +439,20 @@ export function deleteTokenCommand(input: {
           token_id: null,
         });
       }
+    }
+    // The references on the items of a surface go into the same change of their layer.
+    const given = resolveToken(input.document.tokens, existing.id, effectiveArtworkTheme(input.document));
+    const color = given.ok && given.value.typed.kind === "color" ? given.value.typed.value : null;
+    const width = given.ok && (given.value.typed.kind === "number" || given.value.typed.kind === "spacing" || given.value.typed.kind === "radius") ? Math.max(0, given.value.typed.value) : null;
+    const done = new Set<string>();
+    for (const ref of usage.node_bindings) {
+      if (!ref.item || done.has(ref.node_id.value)) continue;
+      done.add(ref.node_id.value);
+      const found = kept.get(ref.node_id.value);
+      const node = found?.node ?? nodeOf(ref.node_id);
+      if (!node?.surface) continue;
+      const patch = { surface: withTokenWrittenOut(node.surface, existing.id.value, color, width) };
+      kept.set(ref.node_id.value, { node: { ...node, ...patch }, patch: { ...found?.patch, ...patch }, component: ref.component_id });
     }
     for (const [id, { patch, component }] of kept) {
       operations.push(

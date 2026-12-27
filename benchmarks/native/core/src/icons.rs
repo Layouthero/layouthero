@@ -237,6 +237,9 @@ pub fn fit_drawing(
             sides: None,
             dash_fit: None,
             paint: None,
+            color_token: None,
+            color_opacity: None,
+            width_token: None,
         };
         let mut strokes = vec![line];
         strokes.extend(surface.strokes.iter().flatten().cloned());

@@ -440,6 +440,7 @@ fn limit_exceeded_is_uniform_across_inspect_apply_and_render() {
             icon: None,
             baseline_grid: None,
             layout_grids: Vec::new(),
+            fill_color_opacity: None,
         });
         prev_id = Some(id);
     }
@@ -471,6 +472,7 @@ fn limit_exceeded_is_uniform_across_inspect_apply_and_render() {
         library: None,
         quality_reviews: None,
         fonts: Vec::new(),
+        token_collections: Vec::new(),
     };
     let deep_path = root.join("deep.json");
     write_text(&deep_path, &lh_core::to_json(&deep_doc).unwrap());

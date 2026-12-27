@@ -10,6 +10,7 @@ import {
   effectiveArtworkTheme,
   exportTokensToDtcg,
   importTokensFromDtcg,
+  joinCollections,
   isTokenTier,
   parseColorValue,
   styleFace,
@@ -17,6 +18,7 @@ import {
   allFamilies,
   parseDimensionValue,
   resolveToken,
+  tokenResolver,
   TOKEN_TIERS,
   releasedTokenPlaces,
   tokenUsage,
@@ -52,6 +54,9 @@ import { Button } from "../components/Button.tsx";
 import { ConfirmDialog } from "../components/ConfirmDialog.tsx";
 import { hexCode, MetricSample, SwatchLegend, TokenRow, TokenSwatches, TypeSample } from "./TokenRow.tsx";
 import { ValueLibrary } from "./ValueLibrary.tsx";
+import { TokenList } from "./TokenList.tsx";
+import { TokenMore } from "./TokenMore.tsx";
+import { tokenValueText } from "./tokenValueText.ts";
 import { layersUsing } from "./variableEdits.ts";
 import { linkColorCommand, unlinkedColors } from "./unlinkedColors.ts";
 import { ComponentLibrarySection } from "./ComponentLibrarySection.tsx";
@@ -65,6 +70,8 @@ import { useI18n, type MessageKey } from "../i18n/index.ts";
 /** What a token of the library can be given to on the selected layer. */
 type BoundProperty = Extract<TokenBindingProperty, "fill" | "gap" | "radius" | "typography">;
 
+/** What of a form is drawn: in the list of all tokens one way to a new token serves every kind. */
+type EditorPart = "both" | "button" | "form";
 export type LibrarySection = "overview" | "icons" | "colors" | "typography" | "spacing" | "values" | "components" | "system" | "versions";
 
 export interface LibraryPanelProps {
@@ -156,6 +163,8 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
   const [status, setStatus] = React.useState<{ text: string; isError: boolean } | null>(null);
   const [selectedTokenId, setSelectedTokenId] = React.useState<string | null>(null);
   const [valueEditId, setValueEditId] = React.useState<string | null>(null);
+  /** The list of all tokens opens the form of whatever kind was pressed; this says which one is up. */
+  const [allForm, setAllForm] = React.useState<"values" | "colors" | "typography" | "spacing">("values");
 
   // DTCG export / import UI state
   const [dtcgExportJson, setDtcgExportJson] = React.useState<string | null>(null);
@@ -226,6 +235,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
   const [clean, setClean] = React.useState({ load: 0, form: "", token: "" });
 
   const artworkTheme = effectiveArtworkTheme(document);
+  const allResolver = React.useMemo(() => tokenResolver(document.tokens), [document]);
   const page = document.manifest.pages.find((p) => p.id.value === pageId) ?? null;
   const selectedNode =
     selection.length === 1 && page ? page.nodes.find((n) => n.id.value === selection[0]) ?? null : null;
@@ -324,6 +334,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
   const openSection = (next: LibrarySection) => {
     setSection(next);
     setAside(false);
+    setAllForm("values");
   };
 
   React.useEffect(() => {
@@ -811,9 +822,13 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
       return;
     }
     const existingIds = new Set(document.tokens.map((t) => t.id.value));
-    const ops = res.tokens
-      .filter((t) => !existingIds.has(t.id.value))
-      .map((token) => ({ kind: "CreateToken" as const, token }));
+    const collections = joinCollections(document.token_collections ?? [], res.collections);
+    const ops = [
+      ...collections.operations,
+      ...res.tokens
+        .filter((t) => !existingIds.has(t.id.value))
+        .map((token) => ({ kind: "CreateToken" as const, token: collections.place(token) })),
+    ];
     if (ops.length === 0) {
       report(t("library.msg.dtcgAllExist"), false);
       return;
@@ -1013,20 +1028,24 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
   ) : null;
 
   /** The token whose form is open: what was said about saving it stands in the form, under the button that did it. */
-  const editedToken = section === "colors" ? colorEditId : section === "typography" ? typoEditId : section === "spacing" ? metricEditId : section === "values" ? valueEditId : null;
+  const formSection = section === "values" ? allForm : section;
+  const editedToken = formSection === "colors" ? colorEditId : formSection === "typography" ? typoEditId : formSection === "spacing" ? metricEditId : formSection === "values" ? valueEditId : null;
   const form = JSON.stringify([
     tokenTier,
-    ...(section === "colors"
+    ...(formSection === "colors"
       ? [colorName, colorLightHex, colorHasDarkMode, colorHasDarkMode ? colorDarkHex : "", colorAliasId]
-      : section === "typography"
+      : formSection === "typography"
         ? [typoName, typoAliasId, ...(typoAliasId ? [] : [typoFamily, typoSize, typoLineHeight, typoWeight, typoLetterSpacing])]
         : [metricName, metricAliasId, ...(metricAliasId ? [] : [metricValue, metricUnit])]),
   ]);
-  const storedToken = editedToken ? JSON.stringify(document.tokens.find((token) => token.id.value === editedToken) ?? null) : "";
+  // What is changed under the form, and saved by itself, is not the form's to save.
+  const storedToken = editedToken
+    ? JSON.stringify(document.tokens.find((token) => token.id.value === editedToken) ?? null, (key, value: unknown) => (key === "description" || key === "scopes" || key === "collection" ? undefined : value))
+    : "";
   if (clean.load !== formLoads) setClean({ load: formLoads, form, token: storedToken });
   // An undo changes the token under the open form: then the form can be saved again.
   const unchanged = editedToken !== null && clean.form === form && clean.token === storedToken;
-  const statusInForm = editorHost ? aside && (section === "colors" || section === "typography" || section === "spacing" || section === "values") : editedToken !== null;
+  const statusInForm = editorHost ? aside && (formSection === "colors" || formSection === "typography" || formSection === "spacing" || formSection === "values") : editedToken !== null;
   const formActions = (editing: string | null, save: string, onNew: () => void) => (
     <>
       <div className="lh-inspector-actions">
@@ -1051,10 +1070,16 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
   );
 
   /** The form of one kind of token: in the panel on the other side when there is one, else under the list. */
-  const editor = (editing: string | null, titles: { edit: string; fresh: string }, onNew: () => void, form: React.ReactNode) => {
+  const editor = (editing: string | null, titles: { edit: string; fresh: string }, onNew: () => void, form: React.ReactNode, part: EditorPart = "both") => {
     const title = editing !== null ? titles.edit : titles.fresh;
+    const token = editing === null ? undefined : document.tokens.find((other) => other.id.value === editing);
     // Nothing is previewed on the canvas here: a colour of the form is stored only with the form.
-    const quiet = <LiveEditContext.Provider value={null}>{form}</LiveEditContext.Provider>;
+    const quiet = (
+      <LiveEditContext.Provider value={null}>
+        {form}
+        {token ? <TokenMore key={token.id.value} document={document} token={token} run={runTokenCommand} onShowLayers={onSelectionChange ?? null} pageId={pageId} /> : null}
+      </LiveEditContext.Provider>
+    );
     if (!editorHost) {
       return (
         <LibraryEditor title={title} open={editing !== null}>
@@ -1064,24 +1089,335 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
     }
     return (
       <>
-        <button
-          type="button"
-          className="lh-library-add"
-          onClick={() => {
-            onNew();
-            openAside();
-          }}
-        >
-          <Plus size={15} aria-hidden="true" />
-          {titles.fresh}
-        </button>
-        {aside ? (
+        {part === "form" ? null : (
+          <button
+            type="button"
+            className="lh-library-add"
+            onClick={() => {
+              onNew();
+              openAside();
+            }}
+          >
+            <Plus size={15} aria-hidden="true" />
+            {titles.fresh}
+          </button>
+        )}
+        {aside && part !== "button" ? (
           <LibraryAside host={editorHost} title={title} itemId={editing} status={null} onClose={closeAside}>
             {quiet}
           </LibraryAside>
         ) : null}
       </>
     );
+  };
+
+  const colorEditor = (part: EditorPart) =>
+    editor(
+      colorEditId,
+      { edit: t("library.color.edit"), fresh: t("library.color.new") },
+      resetColorForm,
+      <form className="lh-library-form" onSubmit={submitColorToken}>
+        <label htmlFor={`${idPrefix}-color-name`}>{t("library.color.name")}</label>
+        <input
+          id={`${idPrefix}-color-name`}
+          className="lh-inspector-input"
+          value={colorName}
+          onChange={(e) => setColorName(e.currentTarget.value)}
+          placeholder={t("library.color.namePlaceholder")}
+        />
+        <p className="lh-inspector-hint">{t("library.color.collectionHint")}</p>
+        <label htmlFor={`${idPrefix}-color-alias`}>{t("library.color.alias")}</label>
+        <select
+          id={`${idPrefix}-color-alias`}
+          className="lh-inspector-input"
+          value={colorAliasId}
+          onChange={(e) => setColorAliasId(e.currentTarget.value)}
+        >
+          <option value="">{t("library.noAlias")}</option>
+          {renderAliasOptions("color", colorEditId)}
+        </select>
+        {renderTierSelect(`${idPrefix}-color-tier`)}
+        {!colorAliasId && (
+          <>
+            <div className="lh-inspector-grid">
+              <div className="lh-inspector-field">
+                <label htmlFor={`${idPrefix}-color-light`}>{t("library.lightHex")}</label>
+                <ColourField
+                  id={`${idPrefix}-color-light`}
+                  name={t("library.lightHex")}
+                  value={parsedLightColor.ok ? parsedLightColor.value : null}
+                  alphaInCode
+                  text={colorLightHex}
+                  onText={setColorLightHex}
+                  onChange={(colour) => setColorLightHex(hexCode(colour))}
+                />
+              </div>
+              <div className="lh-inspector-field">
+                <label htmlFor={`${idPrefix}-color-dark`}>{t("library.darkHex")}</label>
+                <ColourField
+                  id={`${idPrefix}-color-dark`}
+                  name={t("library.darkHex")}
+                  value={parsedDarkColor.ok ? parsedDarkColor.value : null}
+                  alphaInCode
+                  disabled={!colorHasDarkMode}
+                  text={colorDarkHex}
+                  onText={setColorDarkHex}
+                  onChange={(colour) => setColorDarkHex(hexCode(colour))}
+                />
+              </div>
+            </div>
+            <label className="lh-library-check">
+              <input
+                type="checkbox"
+                checked={colorHasDarkMode}
+                onChange={(e) => setColorHasDarkMode(e.currentTarget.checked)}
+              />
+              {t("library.separateDark")}
+            </label>
+            {!colorHasDarkMode && (
+              <p className="lh-library-warning">
+                {t("library.noDarkMode")}
+              </p>
+            )}
+          </>
+        )}
+
+        <div className="lh-library-contrast" data-testid="color-contrast-preview">
+          <label htmlFor={`${idPrefix}-contrast-bg`}>{t("library.contrast.label")}</label>
+          <select
+            id={`${idPrefix}-contrast-bg`}
+            className="lh-inspector-input"
+            value={contrastRefTokenId}
+            onChange={(e) => setContrastRefTokenId(e.currentTarget.value)}
+          >
+            <option value="">{colorContrastPreview.ground ? t("library.contrast.ground", { name: colorContrastPreview.ground }) : t("library.contrast.default")}</option>
+            {colorTokens.map((t) => (
+              <option key={t.id.value} value={t.id.value}>
+                {t.name}
+              </option>
+            ))}
+          </select>
+          <ul className="lh-contrast-results" aria-label={t(colorContrastPreview.ground ? "library.contrast.groundResults" : "library.contrast.results")}>
+            {(["light", "dark"] as const).map((theme) => {
+              const found = colorContrastPreview[theme];
+              if (!found) return null;
+              const low = found.ratio < 4.5;
+              const Mark = low ? TriangleAlert : CircleCheck;
+              return (
+                <li key={theme} data-low={low || undefined}>
+                  <span className="lh-contrast-sample" aria-hidden="true" style={{ color: hexCode(found.fg), background: hexCode(found.bg) }}>Aa</span>
+                  <span>{t(theme === "light" ? "library.lightHex" : "library.darkHex")}</span>
+                  <bdi>{formatLocaleNumber(Math.round(found.ratio * 100) / 100, locale)}:1</bdi>
+                  <strong>
+                    <Mark size={13} aria-hidden="true" />
+                    {!low ? t("library.contrast.enough", { level: found.level }) : t(found.level === "Low" ? "library.contrast.low" : "library.contrast.large")}
+                  </strong>
+                </li>
+              );
+            })}
+          </ul>
+          {(["light", "dark"] as const).some((theme) => (colorContrastPreview[theme]?.ratio ?? 21) < 4.5) ? (
+            <p className="lh-inspector-hint" role="status">
+              {t(colorContrastPreview.ground ? "library.contrast.groundWarning" : "library.contrast.warning")}
+            </p>
+          ) : null}
+        </div>
+
+        {formActions(colorEditId, colorEditId ? t("library.color.save") : t("library.color.create"), resetColorForm)}
+      </form>,
+      part,
+    );
+
+  const typoEditor = (part: EditorPart) =>
+    editor(
+      typoEditId,
+      { edit: t("library.typo.edit"), fresh: t("library.typo.new") },
+      resetTypoForm,
+      <form className="lh-library-form" onSubmit={submitTypoToken}>
+        <label htmlFor={`${idPrefix}-typo-name`}>{t("library.typo.name")}</label>
+        <input
+          id={`${idPrefix}-typo-name`}
+          className="lh-inspector-input"
+          value={typoName}
+          onChange={(e) => setTypoName(e.currentTarget.value)}
+        />
+        <label htmlFor={`${idPrefix}-typo-alias`}>{t("library.typo.alias")}</label>
+        <select
+          id={`${idPrefix}-typo-alias`}
+          className="lh-inspector-input"
+          value={typoAliasId}
+          onChange={(e) => setTypoAliasId(e.currentTarget.value)}
+        >
+          <option value="">{t("library.noAlias")}</option>
+          {renderAliasOptions("typography", typoEditId)}
+        </select>
+        {renderTierSelect(`${idPrefix}-typo-tier`)}
+        {!typoAliasId && (
+          <>
+            <label htmlFor={`${idPrefix}-typo-family`}>{t("library.typo.family")}</label>
+            <input
+              id={`${idPrefix}-typo-family`}
+              className="lh-inspector-input"
+              value={typoFamily}
+              list={`${idPrefix}-typo-families`}
+              onChange={(e) => setTypoFamily(e.currentTarget.value)}
+            />
+            <datalist id={`${idPrefix}-typo-families`}>
+              {allFamilies(document.fonts).map((name) => (
+                <option key={name} value={name} />
+              ))}
+            </datalist>
+            {!typoFace && typoFamily.trim().length > 0 && (
+              <p className="lh-library-warning" role="status">
+                {t("library.typo.missingFont", { family: typoFamily })}
+              </p>
+            )}
+            <div className="lh-inspector-grid">
+              <div className="lh-inspector-field">
+                <label htmlFor={`${idPrefix}-typo-size`}>{t("library.typo.size")}</label>
+                <LocaleNumberInput
+                  id={`${idPrefix}-typo-size`}
+                  className="lh-inspector-input"
+                  value={typoSize}
+                  onChange={setTypoSize}
+                />
+              </div>
+              <div className="lh-inspector-field">
+                <label htmlFor={`${idPrefix}-typo-lh`}>{t("library.typo.lineHeight")}</label>
+                <LocaleNumberInput
+                  id={`${idPrefix}-typo-lh`}
+                  className="lh-inspector-input"
+                  value={typoLineHeight}
+                  onChange={setTypoLineHeight}
+                />
+              </div>
+              <div className="lh-inspector-field">
+                <label htmlFor={`${idPrefix}-typo-weight`}>{t("library.typo.weight")}</label>
+                <LocaleNumberInput
+                  id={`${idPrefix}-typo-weight`}
+                  className="lh-inspector-input"
+                  value={typoWeight}
+                  onChange={setTypoWeight}
+                  aria-describedby={otherWeight ? `${idPrefix}-typo-weight-drawn` : undefined}
+                />
+              </div>
+              <div className="lh-inspector-field">
+                <label htmlFor={`${idPrefix}-typo-ls`}>{t("library.typo.letterSpacing")}</label>
+                <LocaleNumberInput
+                  id={`${idPrefix}-typo-ls`}
+                  className="lh-inspector-input"
+                  value={typoLetterSpacing}
+                  onChange={setTypoLetterSpacing}
+                />
+              </div>
+            </div>
+            {otherWeight ? (
+              <p id={`${idPrefix}-typo-weight-drawn`} className="lh-inspector-hint">
+                {t("library.typo.nearestWeight", {
+                  font: `${typoFace.family} ${familyFaces(typoFace.family, document.fonts).find((face) => face.weight === typoFace.weight)?.style ?? typoFace.weight}`,
+                  weight: typoFace.weight,
+                })}
+              </p>
+            ) : null}
+            <div
+              className="lh-library-type-preview"
+              style={{
+                ...styleSampleFont(typoFamily || "Inter", askedWeight, document.fonts),
+                fontSize: `${Math.max(10, Math.min(40, numberDraft(typoSize, locale) || 14))}px`,
+                lineHeight: `${Math.max(12, Math.min(56, numberDraft(typoLineHeight, locale) || 21))}px`,
+                fontWeight: typoFace?.weight ?? 400,
+                letterSpacing: `${numberDraft(typoLetterSpacing, locale) || 0}px`,
+              }}
+            >
+              {t("library.typo.preview")}
+            </div>
+          </>
+        )}
+        {formActions(typoEditId, typoEditId ? t("library.typo.save") : t("library.typo.create"), resetTypoForm)}
+      </form>,
+      part,
+    );
+
+  const metricEditor = (part: EditorPart) =>
+    editor(
+      metricEditId,
+      { edit: t("library.metric.edit"), fresh: t("library.metric.new") },
+      resetMetricForm,
+      <form className="lh-library-form" onSubmit={submitMetricToken}>
+        <label htmlFor={`${idPrefix}-metric-kind`}>{t("library.metric.kind")}</label>
+        <select
+          id={`${idPrefix}-metric-kind`}
+          className="lh-inspector-input"
+          disabled={Boolean(metricEditId)}
+          value={metricKind}
+          onChange={(e) => {
+            setMetricKind(e.currentTarget.value as "spacing" | "radius");
+            setMetricAliasId("");
+          }}
+        >
+          <option value="spacing">{t("library.metric.spacing")}</option>
+          <option value="radius">{t("library.metric.radius")}</option>
+        </select>
+        <label htmlFor={`${idPrefix}-metric-name`}>{t("library.metric.name")}</label>
+        <input
+          id={`${idPrefix}-metric-name`}
+          className="lh-inspector-input"
+          value={metricName}
+          onChange={(e) => setMetricName(e.currentTarget.value)}
+        />
+        <label htmlFor={`${idPrefix}-metric-alias`}>{t("library.metric.alias")}</label>
+        <select
+          id={`${idPrefix}-metric-alias`}
+          className="lh-inspector-input"
+          value={metricAliasId}
+          onChange={(e) => setMetricAliasId(e.currentTarget.value)}
+        >
+          <option value="">{t("library.noAlias")}</option>
+          {renderAliasOptions(metricKind, metricEditId)}
+        </select>
+        {renderTierSelect(`${idPrefix}-metric-tier`)}
+        {!metricAliasId && (
+          <>
+            <label htmlFor={`${idPrefix}-metric-value`}>{t("library.metric.value")}</label>
+            <LocaleNumberInput
+              id={`${idPrefix}-metric-value`}
+              className="lh-inspector-input"
+              value={metricValue}
+              onChange={setMetricValue}
+            />
+            <label htmlFor={`${idPrefix}-metric-unit`}>{t("library.metric.unit")}</label>
+            <select
+              id={`${idPrefix}-metric-unit`}
+              className="lh-inspector-input"
+              value={metricUnit}
+              onChange={(e) => setMetricUnit(e.currentTarget.value as "px" | "rem")}
+            >
+              <option value="px">px</option>
+              <option value="rem">{t("library.metric.unitRem")}</option>
+            </select>
+          </>
+        )}
+        {formActions(metricEditId, metricEditId ? t("library.metric.save") : t("library.metric.create"), resetMetricForm)}
+      </form>,
+      part,
+    );
+
+  /** A row of the list of all tokens: the form of its kind. */
+  const openFromAll = (token: Token, loadValue: (token: Token) => void) => {
+    const kind = token.kind.kind;
+    if (kind === "color") {
+      setAllForm("colors");
+      loadColorForEdit(token);
+    } else if (kind === "typography") {
+      setAllForm("typography");
+      loadTypoForEdit(token);
+    } else if (kind === "spacing" || kind === "radius") {
+      setAllForm("spacing");
+      loadMetricForEdit(token);
+    } else {
+      setAllForm("values");
+      loadValue(token);
+    }
   };
 
   /** The layers that show the token that is about to be deleted, and those of them on the open page. */
@@ -1374,120 +1710,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
             );
           })}
 
-          {editor(
-            colorEditId,
-            { edit: t("library.color.edit"), fresh: t("library.color.new") },
-            resetColorForm,
-            <form className="lh-library-form" onSubmit={submitColorToken}>
-              <label htmlFor={`${idPrefix}-color-name`}>{t("library.color.name")}</label>
-              <input
-                id={`${idPrefix}-color-name`}
-                className="lh-inspector-input"
-                value={colorName}
-                onChange={(e) => setColorName(e.currentTarget.value)}
-                placeholder={t("library.color.namePlaceholder")}
-              />
-              <p className="lh-inspector-hint">{t("library.color.collectionHint")}</p>
-              <label htmlFor={`${idPrefix}-color-alias`}>{t("library.color.alias")}</label>
-              <select
-                id={`${idPrefix}-color-alias`}
-                className="lh-inspector-input"
-                value={colorAliasId}
-                onChange={(e) => setColorAliasId(e.currentTarget.value)}
-              >
-                <option value="">{t("library.noAlias")}</option>
-                {renderAliasOptions("color", colorEditId)}
-              </select>
-              {renderTierSelect(`${idPrefix}-color-tier`)}
-              {!colorAliasId && (
-                <>
-                  <div className="lh-inspector-grid">
-                    <div className="lh-inspector-field">
-                      <label htmlFor={`${idPrefix}-color-light`}>{t("library.lightHex")}</label>
-                      <ColourField
-                        id={`${idPrefix}-color-light`}
-                        name={t("library.lightHex")}
-                        value={parsedLightColor.ok ? parsedLightColor.value : null}
-                        alphaInCode
-                        text={colorLightHex}
-                        onText={setColorLightHex}
-                        onChange={(colour) => setColorLightHex(hexCode(colour))}
-                      />
-                    </div>
-                    <div className="lh-inspector-field">
-                      <label htmlFor={`${idPrefix}-color-dark`}>{t("library.darkHex")}</label>
-                      <ColourField
-                        id={`${idPrefix}-color-dark`}
-                        name={t("library.darkHex")}
-                        value={parsedDarkColor.ok ? parsedDarkColor.value : null}
-                        alphaInCode
-                        disabled={!colorHasDarkMode}
-                        text={colorDarkHex}
-                        onText={setColorDarkHex}
-                        onChange={(colour) => setColorDarkHex(hexCode(colour))}
-                      />
-                    </div>
-                  </div>
-                  <label className="lh-library-check">
-                    <input
-                      type="checkbox"
-                      checked={colorHasDarkMode}
-                      onChange={(e) => setColorHasDarkMode(e.currentTarget.checked)}
-                    />
-                    {t("library.separateDark")}
-                  </label>
-                  {!colorHasDarkMode && (
-                    <p className="lh-library-warning">
-                      {t("library.noDarkMode")}
-                    </p>
-                  )}
-                </>
-              )}
-
-              <div className="lh-library-contrast" data-testid="color-contrast-preview">
-                <label htmlFor={`${idPrefix}-contrast-bg`}>{t("library.contrast.label")}</label>
-                <select
-                  id={`${idPrefix}-contrast-bg`}
-                  className="lh-inspector-input"
-                  value={contrastRefTokenId}
-                  onChange={(e) => setContrastRefTokenId(e.currentTarget.value)}
-                >
-                  <option value="">{colorContrastPreview.ground ? t("library.contrast.ground", { name: colorContrastPreview.ground }) : t("library.contrast.default")}</option>
-                  {colorTokens.map((t) => (
-                    <option key={t.id.value} value={t.id.value}>
-                      {t.name}
-                    </option>
-                  ))}
-                </select>
-                <ul className="lh-contrast-results" aria-label={t(colorContrastPreview.ground ? "library.contrast.groundResults" : "library.contrast.results")}>
-                  {(["light", "dark"] as const).map((theme) => {
-                    const found = colorContrastPreview[theme];
-                    if (!found) return null;
-                    const low = found.ratio < 4.5;
-                    const Mark = low ? TriangleAlert : CircleCheck;
-                    return (
-                      <li key={theme} data-low={low || undefined}>
-                        <span className="lh-contrast-sample" aria-hidden="true" style={{ color: hexCode(found.fg), background: hexCode(found.bg) }}>Aa</span>
-                        <span>{t(theme === "light" ? "library.lightHex" : "library.darkHex")}</span>
-                        <bdi>{formatLocaleNumber(Math.round(found.ratio * 100) / 100, locale)}:1</bdi>
-                        <strong>
-                          <Mark size={13} aria-hidden="true" />
-                          {!low ? t("library.contrast.enough", { level: found.level }) : t(found.level === "Low" ? "library.contrast.low" : "library.contrast.large")}
-                        </strong>
-                      </li>
-                    );
-                  })}
-                </ul>
-                {(["light", "dark"] as const).some((theme) => (colorContrastPreview[theme]?.ratio ?? 21) < 4.5) ? (
-                  <p className="lh-inspector-hint" role="status">
-                    {t(colorContrastPreview.ground ? "library.contrast.groundWarning" : "library.contrast.warning")}
-                  </p>
-                ) : null}
-              </div>
-
-              {formActions(colorEditId, colorEditId ? t("library.color.save") : t("library.color.create"), resetColorForm)}
-            </form>,
-          )}
+          {colorEditor("both")}
         </div>
       )}
 
@@ -1521,113 +1744,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
             })}
           </ul>
 
-          {editor(
-            typoEditId,
-            { edit: t("library.typo.edit"), fresh: t("library.typo.new") },
-            resetTypoForm,
-            <form className="lh-library-form" onSubmit={submitTypoToken}>
-              <label htmlFor={`${idPrefix}-typo-name`}>{t("library.typo.name")}</label>
-              <input
-                id={`${idPrefix}-typo-name`}
-                className="lh-inspector-input"
-                value={typoName}
-                onChange={(e) => setTypoName(e.currentTarget.value)}
-              />
-              <label htmlFor={`${idPrefix}-typo-alias`}>{t("library.typo.alias")}</label>
-              <select
-                id={`${idPrefix}-typo-alias`}
-                className="lh-inspector-input"
-                value={typoAliasId}
-                onChange={(e) => setTypoAliasId(e.currentTarget.value)}
-              >
-                <option value="">{t("library.noAlias")}</option>
-                {renderAliasOptions("typography", typoEditId)}
-              </select>
-              {renderTierSelect(`${idPrefix}-typo-tier`)}
-              {!typoAliasId && (
-                <>
-                  <label htmlFor={`${idPrefix}-typo-family`}>{t("library.typo.family")}</label>
-                  <input
-                    id={`${idPrefix}-typo-family`}
-                    className="lh-inspector-input"
-                    value={typoFamily}
-                    list={`${idPrefix}-typo-families`}
-                    onChange={(e) => setTypoFamily(e.currentTarget.value)}
-                  />
-                  <datalist id={`${idPrefix}-typo-families`}>
-                    {allFamilies(document.fonts).map((name) => (
-                      <option key={name} value={name} />
-                    ))}
-                  </datalist>
-                  {!typoFace && typoFamily.trim().length > 0 && (
-                    <p className="lh-library-warning" role="status">
-                      {t("library.typo.missingFont", { family: typoFamily })}
-                    </p>
-                  )}
-                  <div className="lh-inspector-grid">
-                    <div className="lh-inspector-field">
-                      <label htmlFor={`${idPrefix}-typo-size`}>{t("library.typo.size")}</label>
-                      <LocaleNumberInput
-                        id={`${idPrefix}-typo-size`}
-                        className="lh-inspector-input"
-                        value={typoSize}
-                        onChange={setTypoSize}
-                      />
-                    </div>
-                    <div className="lh-inspector-field">
-                      <label htmlFor={`${idPrefix}-typo-lh`}>{t("library.typo.lineHeight")}</label>
-                      <LocaleNumberInput
-                        id={`${idPrefix}-typo-lh`}
-                        className="lh-inspector-input"
-                        value={typoLineHeight}
-                        onChange={setTypoLineHeight}
-                      />
-                    </div>
-                    <div className="lh-inspector-field">
-                      <label htmlFor={`${idPrefix}-typo-weight`}>{t("library.typo.weight")}</label>
-                      <LocaleNumberInput
-                        id={`${idPrefix}-typo-weight`}
-                        className="lh-inspector-input"
-                        value={typoWeight}
-                        onChange={setTypoWeight}
-                        aria-describedby={otherWeight ? `${idPrefix}-typo-weight-drawn` : undefined}
-                      />
-                    </div>
-                    <div className="lh-inspector-field">
-                      <label htmlFor={`${idPrefix}-typo-ls`}>{t("library.typo.letterSpacing")}</label>
-                      <LocaleNumberInput
-                        id={`${idPrefix}-typo-ls`}
-                        className="lh-inspector-input"
-                        value={typoLetterSpacing}
-                        onChange={setTypoLetterSpacing}
-                      />
-                    </div>
-                  </div>
-                  {otherWeight ? (
-                    <p id={`${idPrefix}-typo-weight-drawn`} className="lh-inspector-hint">
-                      {t("library.typo.nearestWeight", {
-                        font: `${typoFace.family} ${familyFaces(typoFace.family, document.fonts).find((face) => face.weight === typoFace.weight)?.style ?? typoFace.weight}`,
-                        weight: typoFace.weight,
-                      })}
-                    </p>
-                  ) : null}
-                  <div
-                    className="lh-library-type-preview"
-                    style={{
-                      ...styleSampleFont(typoFamily || "Inter", askedWeight, document.fonts),
-                      fontSize: `${Math.max(10, Math.min(40, numberDraft(typoSize, locale) || 14))}px`,
-                      lineHeight: `${Math.max(12, Math.min(56, numberDraft(typoLineHeight, locale) || 21))}px`,
-                      fontWeight: typoFace?.weight ?? 400,
-                      letterSpacing: `${numberDraft(typoLetterSpacing, locale) || 0}px`,
-                    }}
-                  >
-                    {t("library.typo.preview")}
-                  </div>
-                </>
-              )}
-              {formActions(typoEditId, typoEditId ? t("library.typo.save") : t("library.typo.create"), resetTypoForm)}
-            </form>,
-          )}
+          {typoEditor("both")}
         </div>
       )}
 
@@ -1668,67 +1785,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
             })}
           </ul>
 
-          {editor(
-            metricEditId,
-            { edit: t("library.metric.edit"), fresh: t("library.metric.new") },
-            resetMetricForm,
-            <form className="lh-library-form" onSubmit={submitMetricToken}>
-              <label htmlFor={`${idPrefix}-metric-kind`}>{t("library.metric.kind")}</label>
-              <select
-                id={`${idPrefix}-metric-kind`}
-                className="lh-inspector-input"
-                disabled={Boolean(metricEditId)}
-                value={metricKind}
-                onChange={(e) => {
-                  setMetricKind(e.currentTarget.value as "spacing" | "radius");
-                  setMetricAliasId("");
-                }}
-              >
-                <option value="spacing">{t("library.metric.spacing")}</option>
-                <option value="radius">{t("library.metric.radius")}</option>
-              </select>
-              <label htmlFor={`${idPrefix}-metric-name`}>{t("library.metric.name")}</label>
-              <input
-                id={`${idPrefix}-metric-name`}
-                className="lh-inspector-input"
-                value={metricName}
-                onChange={(e) => setMetricName(e.currentTarget.value)}
-              />
-              <label htmlFor={`${idPrefix}-metric-alias`}>{t("library.metric.alias")}</label>
-              <select
-                id={`${idPrefix}-metric-alias`}
-                className="lh-inspector-input"
-                value={metricAliasId}
-                onChange={(e) => setMetricAliasId(e.currentTarget.value)}
-              >
-                <option value="">{t("library.noAlias")}</option>
-                {renderAliasOptions(metricKind, metricEditId)}
-              </select>
-              {renderTierSelect(`${idPrefix}-metric-tier`)}
-              {!metricAliasId && (
-                <>
-                  <label htmlFor={`${idPrefix}-metric-value`}>{t("library.metric.value")}</label>
-                  <LocaleNumberInput
-                    id={`${idPrefix}-metric-value`}
-                    className="lh-inspector-input"
-                    value={metricValue}
-                    onChange={setMetricValue}
-                  />
-                  <label htmlFor={`${idPrefix}-metric-unit`}>{t("library.metric.unit")}</label>
-                  <select
-                    id={`${idPrefix}-metric-unit`}
-                    className="lh-inspector-input"
-                    value={metricUnit}
-                    onChange={(e) => setMetricUnit(e.currentTarget.value as "px" | "rem")}
-                  >
-                    <option value="px">px</option>
-                    <option value="rem">{t("library.metric.unitRem")}</option>
-                  </select>
-                </>
-              )}
-              {formActions(metricEditId, metricEditId ? t("library.metric.save") : t("library.metric.create"), resetMetricForm)}
-            </form>,
-          )}
+          {metricEditor("both")}
         </div>
       )}
 
@@ -1739,24 +1796,39 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
       ) : null}
 
       {section === "values" && (
-        <ValueLibrary
-          document={document}
-          theme={artworkTheme}
-          pageId={pageId}
-          panelId={`${idPrefix}-panel-values`}
-          labelledById={sectionNameId}
-          editId={valueEditId}
-          onEditId={setValueEditId}
-          run={runTokenCommand}
-          report={report}
-          onDelete={askDeleteToken}
-          onShowLayers={onSelectionChange ?? null}
-          editor={editor}
-          onOpen={() => {
-            if (editorHost) openAside();
-          }}
-          status={statusInForm ? statusLine : null}
-        />
+        <div id={`${idPrefix}-panel-values`} className="lh-library-section" role="region" aria-labelledby={sectionNameId}>
+          <ValueLibrary
+            document={document}
+            pageId={pageId}
+            editId={valueEditId}
+            onEditId={setValueEditId}
+            run={runTokenCommand}
+            report={report}
+            onDelete={askDeleteToken}
+            onShowLayers={onSelectionChange ?? null}
+            editor={editor}
+            active={allForm === "values"}
+            onNew={() => setAllForm("values")}
+            onOpen={() => {
+              if (editorHost) openAside();
+            }}
+            status={statusInForm ? statusLine : null}
+          >
+            {(loadValue) => (
+              <TokenList
+                document={document}
+                pageId={pageId}
+                openId={editedToken}
+                onOpen={(token) => openFromAll(token, loadValue)}
+                valueOf={(token) => tokenValueText(document, token, artworkTheme, locale, t, allResolver)}
+                resolver={allResolver}
+                run={runTokenCommand}
+                onShowLayers={onSelectionChange ?? null}
+              />
+            )}
+          </ValueLibrary>
+          {allForm === "colors" ? colorEditor("form") : allForm === "typography" ? typoEditor("form") : allForm === "spacing" ? metricEditor("form") : null}
+        </div>
       )}
 
       {section === "components" && (

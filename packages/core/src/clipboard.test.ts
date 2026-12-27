@@ -1273,3 +1273,64 @@ describe("ED02 paste between documents", () => {
     expect(validateStrict(after).ok).toBe(true);
   });
 });
+
+describe("tokens of a collection go to another project with their collection", () => {
+  const brand = { id: parseId("brand"), name: "Brand", description: "Ours" };
+  const unused = { id: parseId("unused"), name: "Unused" };
+  const ink = (): Token => ({
+    id: parseId("ink"), name: "ink", kind: { kind: "color" }, value: "#102030", alias: null, collection: parseId("brand"),
+  });
+  const source = (): Document => ({
+    ...makeDocument(
+      [makePage("page-a", [makeNode("a", { token_bindings: { fill: parseId("ink") } })], ["a"])],
+      { docId: "doc-a", projectId: "proj-a", tokens: [ink()] },
+    ),
+    token_collections: [brand, unused],
+  });
+  const target = (collections: Document["token_collections"] = [], tokens: Token[] = []): Document => ({
+    ...makeDocument([makePage("page-b", [], [])], { docId: "doc-b", projectId: "proj-b", tokens }),
+    ...(collections.length > 0 ? { token_collections: collections } : {}),
+  });
+  const paste = (into: Document, text = serializeClipboardPayload(serializeClipboard(source(), "page-a", ["a"]))) => {
+    const parsed = parseClipboardPayload(text);
+    if (!parsed.ok) throw new Error(parsed.message);
+    const plan = planClipboardPaste({ document: into, pageId: "page-b", payload: parsed.payload, idFactory: idFactory() });
+    if (!plan.ok) throw new Error(plan.message);
+    const store = new DocumentStore({ document: into });
+    const applied = store.applyBatch({ expected_revision: store.getRevision(), operations: plan.operations });
+    if (!applied.ok) throw new Error(applied.error.message);
+    return store.getDocument();
+  };
+
+  it("makes the collection that is not there, and only the one a pasted token is in", () => {
+    const pasted = paste(target());
+    expect(pasted.token_collections).toEqual([brand]);
+    expect(pasted.tokens.map((token) => [token.name, token.collection?.value])).toEqual([["ink", "brand"]]);
+  });
+
+  it("joins the collection of the same name that is there", () => {
+    const own = { id: parseId("theirs"), name: "Brand" };
+    const pasted = paste(target([own]));
+    expect(pasted.token_collections).toEqual([own]);
+    expect(pasted.tokens[0]!.collection?.value).toBe("theirs");
+  });
+
+  it("makes no collection for a token the project already has", () => {
+    const { collection: _collection, ...loose } = ink();
+    const pasted = paste(target([], [loose]));
+    expect(pasted.token_collections).toBeUndefined();
+    expect(pasted.tokens).toHaveLength(1);
+  });
+
+  it("takes a token in without a collection when an older copy does not carry it", () => {
+    const payload = serializeClipboard(source(), "page-a", ["a"]);
+    delete payload.token_collections;
+    const pasted = paste(target(), serializeClipboardPayload(payload));
+    expect(pasted.tokens[0]!.collection).toBeUndefined();
+  });
+
+  it("refuses a copy whose list of collections is not one", () => {
+    const payload = { ...serializeClipboard(source(), "page-a", ["a"]), token_collections: [{ name: "no id" }] };
+    expect(parseClipboardPayload(JSON.stringify(payload)).ok).toBe(false);
+  });
+});

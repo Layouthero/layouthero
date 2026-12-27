@@ -23,9 +23,11 @@ pub mod placement;
 pub mod project_fonts;
 pub mod prototype;
 pub mod surface;
+pub mod surface_tokens;
 mod text_layout;
 mod text_lists;
 pub mod text_paragraph;
+pub mod token_library;
 pub use text_layout::*;
 pub use text_lists::*;
 mod text_runs;
@@ -76,6 +78,7 @@ pub use text_weight::{
     INTER_BOLD_FONT_ID, INTER_FACES, INTER_MEDIUM_FONT_ID, INTER_SEMIBOLD_FONT_ID,
     TEXT_WEIGHT_FEATURE, inter_face, is_inter,
 };
+pub use token_library::{TOKEN_LIBRARY_FEATURE, TokenCollection};
 pub use tokens::{
     ArtworkTheme, ColorValue, ResolvedToken, TokenBindingProperty, TokenBindings, TokenModes,
     TokenNodeBindingRef, TokenUsage, TypedTokenValue, TypographyValue, bound_token_id,
@@ -85,7 +88,9 @@ pub use tokens::{
     resolve_node_radius, resolve_node_typography, resolve_token, token_usage,
     would_create_alias_cycle,
 };
-pub use variable_features::{TOKEN_BINDINGS_FEATURE, TOKEN_TYPES_FEATURE};
+pub use variable_features::{
+    TOKEN_BINDINGS_3_FEATURE, TOKEN_BINDINGS_FEATURE, TOKEN_TYPES_2_FEATURE, TOKEN_TYPES_FEATURE,
+};
 pub use variables::{ResolvedValues, bound_node, with_bound_values};
 
 use serde::{Deserialize, Deserializer, Serialize};
@@ -336,6 +341,9 @@ pub struct Node {
     /// Baseline grid of a frame, for the person who draws.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub baseline_grid: Option<editor_fields::BaselineGrid>,
+    /// 0 to 1, multiplied into the alpha of the fill token (`tokens.types.2`). The token is not changed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fill_color_opacity: Option<f64>,
 }
 
 /// Unpublished text body carried on [`Node::text`] and on the wire.
@@ -607,6 +615,14 @@ pub struct Token {
     pub tier: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub extensions: Option<serde_json::Value>,
+    /// The collection the token stands in (`tokens.library.1`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub collection: Option<Id>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    /// Where the token may be used; absent: everywhere its kind fits.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scopes: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -621,6 +637,12 @@ pub enum TokenKind {
     Text,
     /// On or off.
     Boolean,
+    /// All the shadows of a layer together.
+    Shadow,
+    FontFamily,
+    FontWeight,
+    /// Letter case of a whole text.
+    TextCase,
 }
 
 impl TokenKind {
@@ -634,6 +656,10 @@ impl TokenKind {
             Self::Number => "number",
             Self::Text => "text",
             Self::Boolean => "boolean",
+            Self::Shadow => "shadow",
+            Self::FontFamily => "font_family",
+            Self::FontWeight => "font_weight",
+            Self::TextCase => "text_case",
         }
     }
 }
@@ -729,6 +755,9 @@ pub struct Document {
     /// Font files kept in the project (feature `fonts.project.1`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub fonts: Vec<ProjectFont>,
+    /// Sets of tokens, in their order (`tokens.library.1`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub token_collections: Vec<TokenCollection>,
 }
 
 /// One manual-review mark; `fingerprint` is the judged content of `node_id` at marking time.
@@ -890,6 +919,9 @@ pub fn validate_sized(document: &Document) -> Result<usize> {
     for token in &document.tokens {
         insert_id(&mut seen_ids, &token.id)?;
     }
+    for collection in &document.token_collections {
+        insert_id(&mut seen_ids, &collection.id)?;
+    }
 
     width_overrides::validate_breakpoints(&manifest.breakpoints)?;
     for range in &manifest.breakpoints {
@@ -930,6 +962,7 @@ pub fn validate_sized(document: &Document) -> Result<usize> {
 
     // Token typed values, theme modes, alias acyclicity, and node token bindings.
     tokens::validate_tokens(&document.tokens, &manifest.pages, &document.components)?;
+    token_library::validate_token_library(document)?;
     // Component definitions, variant axes/combinations, and whitelist paths.
     components::validate_components(&document.components, &document.tokens)?;
     // Slot references and instance slot fill constraints.
@@ -1616,6 +1649,9 @@ pub const SUPPORTED_FORMAT_FEATURES: &[&str] = &[
     "icons.1",
     "tokens.types.1",
     "tokens.bindings.2",
+    "tokens.library.1",
+    "tokens.types.2",
+    "tokens.bindings.3",
 ];
 
 /// Refuse a document that declares a feature this build does not have, instead of dropping what
@@ -1879,6 +1915,9 @@ fn repair_unambiguous_document_graph(
     }
     for token in &document.tokens {
         insert_id(&mut seen_ids, &token.id)?;
+    }
+    for collection in &document.token_collections {
+        insert_id(&mut seen_ids, &collection.id)?;
     }
     let mut component_ids: HashSet<String> = HashSet::new();
     for component in &document.components {
@@ -2423,6 +2462,7 @@ mod tests {
             icon: None,
             baseline_grid: None,
             layout_grids: Vec::new(),
+            fill_color_opacity: None,
         }
     }
 
@@ -2456,6 +2496,7 @@ mod tests {
             library: None,
             quality_reviews: None,
             fonts: Vec::new(),
+            token_collections: Vec::new(),
         }
     }
 
@@ -2612,6 +2653,9 @@ mod tests {
                 modes: None,
                 tier: None,
                 extensions: None,
+                collection: None,
+                description: None,
+                scopes: None,
             },
             Token {
                 id: b.clone(),
@@ -2622,6 +2666,9 @@ mod tests {
                 modes: None,
                 tier: None,
                 extensions: None,
+                collection: None,
+                description: None,
+                scopes: None,
             },
         ];
         assert!(matches!(
@@ -2642,6 +2689,9 @@ mod tests {
             modes: None,
             tier: None,
             extensions: None,
+            collection: None,
+            description: None,
+            scopes: None,
         });
         assert!(matches!(
             validate(&doc),
@@ -3036,6 +3086,9 @@ mod tests {
                 modes: None,
                 tier: None,
                 extensions: None,
+                collection: None,
+                description: None,
+                scopes: None,
             },
             Token {
                 id: bad_id.clone(),
@@ -3046,6 +3099,9 @@ mod tests {
                 modes: None,
                 tier: None,
                 extensions: None,
+                collection: None,
+                description: None,
+                scopes: None,
             },
         ];
         assert_eq!(
@@ -3651,6 +3707,9 @@ mod tests {
                 }),
                 tier: None,
                 extensions: None,
+                collection: None,
+                description: None,
+                scopes: None,
             },
             Token {
                 id: tok_mid.clone(),
@@ -3661,6 +3720,9 @@ mod tests {
                 modes: None,
                 tier: None,
                 extensions: None,
+                collection: None,
+                description: None,
+                scopes: None,
             },
             Token {
                 id: tok_top.clone(),
@@ -3671,6 +3733,9 @@ mod tests {
                 modes: None,
                 tier: None,
                 extensions: None,
+                collection: None,
+                description: None,
+                scopes: None,
             },
             Token {
                 id: tok_type.clone(),
@@ -3686,6 +3751,9 @@ mod tests {
                 modes: None,
                 tier: None,
                 extensions: None,
+                collection: None,
+                description: None,
+                scopes: None,
             },
             Token {
                 id: tok_space.clone(),
@@ -3696,6 +3764,9 @@ mod tests {
                 modes: None,
                 tier: None,
                 extensions: None,
+                collection: None,
+                description: None,
+                scopes: None,
             },
             Token {
                 id: tok_rad.clone(),
@@ -3706,6 +3777,9 @@ mod tests {
                 modes: None,
                 tier: None,
                 extensions: None,
+                collection: None,
+                description: None,
+                scopes: None,
             },
         ];
         doc.manifest.pages[0].nodes[0].token_bindings = Some(TokenBindings {
@@ -3788,7 +3862,7 @@ mod tests {
 
         // Unsupported DTCG type warns; cycle errors
         let bad_dtcg = serde_json::json!({
-            "fx": { "glow": { "$type": "shadow", "$value": {} } },
+            "fx": { "glow": { "$type": "transition", "$value": {} } },
             "x": { "$type": "color", "$value": "{y}" },
             "y": { "$type": "color", "$value": "{x}" }
         });
@@ -3798,6 +3872,14 @@ mod tests {
                 .warnings
                 .iter()
                 .any(|w| w.code == "UNSUPPORTED_DTCG_TYPE")
+        );
+        // A shadow with no sizes is not read.
+        let half = serde_json::json!({ "glow": { "$type": "shadow", "$value": {} } });
+        assert!(
+            import_tokens_from_dtcg(&half)
+                .warnings
+                .iter()
+                .any(|w| w.code == "UNSUPPORTED_DTCG_VALUE")
         );
         assert!(bad_import.errors.iter().any(|e| e.code == "ALIAS_CYCLE"));
     }
@@ -3818,6 +3900,9 @@ mod tests {
                 modes: None,
                 tier: Some("base".to_string()),
                 extensions: None,
+                collection: None,
+                description: None,
+                scopes: None,
             },
             Token {
                 id: tok_semantic.clone(),
@@ -3828,6 +3913,9 @@ mod tests {
                 modes: None,
                 tier: Some("semantic".to_string()),
                 extensions: None,
+                collection: None,
+                description: None,
+                scopes: None,
             },
             Token {
                 id: tok_component.clone(),
@@ -3838,6 +3926,9 @@ mod tests {
                 modes: None,
                 tier: Some("component".to_string()),
                 extensions: None,
+                collection: None,
+                description: None,
+                scopes: None,
             },
         ];
         doc.manifest.pages[0].nodes[0].token_bindings = Some(TokenBindings {
@@ -3880,6 +3971,9 @@ mod tests {
             }),
             tier: None,
             extensions: None,
+            collection: None,
+            description: None,
+            scopes: None,
         }];
         assert!(crate::tokens::validate_tokens(&mode_tokens, &[], &[]).is_ok());
         assert_eq!(

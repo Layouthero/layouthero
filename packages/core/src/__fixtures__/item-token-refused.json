@@ -1,0 +1,8 @@
+{
+  "what": "Surfaces both cores refuse to read: a reference of an item is a token id or is left out.",
+  "surfaces": [
+    { "fills": [{ "id": "f", "visible": true, "opacity": 1, "blend": "normal", "paint": { "kind": "solid", "color": { "r": 0, "g": 0, "b": 0, "a": 255 }, "color_token": null } }] },
+    { "fills": [{ "id": "f", "visible": true, "opacity": 1, "blend": "normal", "paint": { "kind": "solid", "color": { "r": 0, "g": 0, "b": 0, "a": 255 }, "color_token": "ink", "color_opacity": null } }] },
+    { "strokes": [{ "id": "s", "visible": true, "thickness": 1, "align": "center", "cap": "butt", "join": "miter", "dash": [], "color": { "r": 0, "g": 0, "b": 0, "a": 255 }, "color_token": null }] }
+  ]
+}

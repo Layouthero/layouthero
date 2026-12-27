@@ -449,6 +449,27 @@ describe("ED19 move section between documents", () => {
     await repo.close();
   });
 
+  it("takes the collection of a token along with the section", async () => {
+    const env = new MockIndexedDbEnvironment();
+    const repo = createRepo(env, "tab-ed19-collection");
+    const title = makeNode("title-src", "Title", { parent_id: parseId("frame-src") });
+    title.token_bindings = { fill: parseId("ink") };
+    const frame = makeNode("frame-src", "Frame Hero", { kind: "frame", children: [parseId("title-src")] });
+    const source: Document = {
+      ...makeDoc({ projectId: "proj-move-src", documentId: "doc-move-src", pageId: "page-src", nodes: [frame, title], sectionId: "section-hero", sectionFrameId: "frame-src" }),
+      tokens: [{ id: parseId("ink"), name: "ink", kind: { kind: "color" }, value: "#102030", alias: null, collection: parseId("brand") }],
+      token_collections: [{ id: parseId("brand"), name: "Brand" }],
+    };
+    const target = makeDoc({ projectId: "proj-move-dst", documentId: "doc-move-dst", pageId: "page-dst", nodes: [makeNode("keep-dst", "Existing layer")] });
+    await repo.createProject({ projectId: "proj-move-src", documentId: "doc-move-src", title: "Source", initialDocument: source });
+    await repo.createProject({ projectId: "proj-move-dst", documentId: "doc-move-dst", title: "Target", initialDocument: target });
+    const moved = await moveSectionBetweenDocuments({ repository: repo, ...moveInput });
+    expect(moved.ok ? "" : moved.message).toBe("");
+    const after = await repo.open("proj-move-dst");
+    expect(after.ok && after.value.document.token_collections).toEqual([{ id: parseId("brand"), name: "Brand" }]);
+    expect(after.ok && after.value.document.tokens[0]!.collection).toEqual(parseId("brand"));
+  });
+
   it("takes the font of the section along, with its file", async () => {
     const { repo, sha, own } = await seedWithFont();
     const result = await moveSectionBetweenDocuments({ repository: repo, ...moveInput });

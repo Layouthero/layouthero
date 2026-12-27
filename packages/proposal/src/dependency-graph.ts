@@ -100,7 +100,8 @@ function tokenIdsFromBindings(bindings: TokenBindings | null | undefined): strin
 
 /** Collect all IDs that already exist in a document (used for dependency satisfaction). */
 export function collectExistingIds(document: Document): NormalizedExistingIds {
-  const tokenIds = document.tokens.map((token) => token.id.value);
+  // Collections share the id space of tokens and are referred to the same way.
+  const tokenIds = [...document.tokens, ...(document.token_collections ?? [])].map((entry) => entry.id.value);
   const componentIds = document.components.map((component) => component.id.value);
   const nodeIds = new Set<string>();
   const instanceIds = new Set<string>();
@@ -201,17 +202,38 @@ function describeOperation(op: Operation, index: number): OperationDescriptor {
       targetId = op.token.id.value;
       label = `CreateToken ${op.token.name}`;
       addRef("token", op.token.alias?.value);
+      addRef("token", op.token.collection?.value);
       break;
     case "UpdateToken":
       targetId = op.id.value;
       addTarget("token", op.id.value);
       label = `UpdateToken ${op.id.value}`;
       addRef("token", op.patch.alias?.value);
+      addRef("token", op.patch.collection?.value);
       break;
     case "DeleteToken":
       targetId = op.id.value;
       addTarget("token", op.id.value);
       label = `DeleteToken ${op.id.value}`;
+      break;
+    case "CreateTokenCollection":
+      creates = { kind: "token", id: op.collection.id.value };
+      targetId = op.collection.id.value;
+      label = `CreateTokenCollection ${op.collection.name}`;
+      break;
+    case "UpdateTokenCollection":
+    case "DeleteTokenCollection":
+    case "MoveTokenCollection":
+      targetId = op.id.value;
+      addTarget("token", op.id.value);
+      label = `${op.kind} ${op.id.value}`;
+      if (op.kind === "MoveTokenCollection") addRef("token", op.before?.value);
+      break;
+    case "MoveTokens":
+      targetId = op.ids[0]?.value ?? "";
+      for (const id of op.ids) addTarget("token", id.value);
+      label = `MoveTokens ${op.ids.length}`;
+      addRef("token", op.before?.value);
       break;
     case "CreateComponent":
       creates = { kind: "component", id: op.component.id.value };
@@ -349,6 +371,12 @@ function describeOperation(op: Operation, index: number): OperationDescriptor {
       addTarget("node", op.node_id.value);
       addRef("token", op.token_id?.value);
       label = `BindToken ${op.node_id.value}.${op.property}`;
+      break;
+    case "BindItemToken":
+      targetId = op.node_id.value;
+      addTarget("node", op.node_id.value);
+      addRef("token", op.token_id?.value);
+      label = `BindItemToken ${op.node_id.value}.${op.list}.${op.item}.${op.property}`;
       break;
     case "CreatePage":
       creates = { kind: "page", id: op.id.value };

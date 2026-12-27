@@ -103,12 +103,15 @@ import {
   variantUsesToken,
   bindingKindsText,
   TEXT_BINDING_PROPERTIES,
+  boundTokenId,
   type ArtworkTheme,
   type TokenBindingProperty,
   type TokenBindings,
   type TokenModes,
   type TokenTier,
 } from "./tokens";
+import { describeItem, itemTokenUses, withItemToken, type ItemTokenProperty, type SurfaceItemRef } from "./surfaceTokens";
+import { scopeAllows, scopeOfBinding, type TokenCollection, type TokenScope } from "./tokenLibrary";
 
 export type Revision = number;
 export type UndoRef = number | null;
@@ -239,6 +242,8 @@ export interface NodePatch {
   surface?: NodeSurface | null;
   /** `null` and 1 remove the field (`paint.opacity.1`). */
   opacity?: number | null;
+  /** The factor of the fill token (`tokens.types.2`); `null` and 1 remove the field. */
+  fill_color_opacity?: number | null;
   /** `false`: the frame no longer clips (`paint.clip.1`); `true` and `null` remove the field. */
   clip_content?: boolean | null;
   /** The icon record (`icons.1`); `null` removes it. A patch that redraws an icon without it marks the icon detached. */
@@ -289,6 +294,41 @@ export interface TokenPatch {
   modes?: TokenModes | null;
   /** DS01: set the tier (`null` clears it back to unclassified). */
   tier?: TokenTier | null;
+  /** `null` takes the token out of its collection, or removes the description or the scopes. */
+  collection?: Id | null;
+  description?: string | null;
+  scopes?: TokenScope[] | null;
+}
+
+export interface OperationCreateTokenCollection {
+  kind: "CreateTokenCollection";
+  collection: TokenCollection;
+}
+
+export interface OperationUpdateTokenCollection {
+  kind: "UpdateTokenCollection";
+  id: Id;
+  patch: { name?: string; description?: string | null };
+}
+
+/** Its tokens stay, in no collection. */
+export interface OperationDeleteTokenCollection {
+  kind: "DeleteTokenCollection";
+  id: Id;
+}
+
+/** Puts a collection before another one; `null` puts it last. */
+export interface OperationMoveTokenCollection {
+  kind: "MoveTokenCollection";
+  id: Id;
+  before: Id | null;
+}
+
+/** Puts tokens, in the given order, before another one; `null` puts them last. */
+export interface OperationMoveTokens {
+  kind: "MoveTokens";
+  ids: Id[];
+  before: Id | null;
 }
 
 export interface OperationCreateToken {
@@ -318,6 +358,14 @@ export interface OperationBindToken {
   property: TokenBindingProperty;
   token_id: Id | null;
   override_key?: string | null;
+}
+
+/** V5-F05: the color of an item of a surface, or the width of a stroke, from a token. Null takes it away. */
+export interface OperationBindItemToken extends SurfaceItemRef {
+  kind: "BindItemToken";
+  node_id: Id;
+  property: ItemTokenProperty;
+  token_id: Id | null;
 }
 
 export interface OperationCreateComponent {
@@ -720,8 +768,14 @@ export type Operation =
   | OperationCreateToken
   | OperationUpdateToken
   | OperationDeleteToken
+  | OperationCreateTokenCollection
+  | OperationUpdateTokenCollection
+  | OperationDeleteTokenCollection
+  | OperationMoveTokenCollection
+  | OperationMoveTokens
   | OperationSetArtworkTheme
   | OperationBindToken
+  | OperationBindItemToken
   | OperationCreateComponent
   | OperationUpdateComponent
   | OperationDeleteComponent
@@ -775,6 +829,7 @@ export class CommandError extends Error {
     | "NODE_NOT_FOUND"
     | "TOKEN_NOT_FOUND"
     | "TOKEN_IN_USE"
+    | "TOKEN_OUT_OF_SCOPE"
     | "COMPONENT_NOT_FOUND"
     | "MISSING_SOURCE"
     | "INVALID_VARIANT"
@@ -806,6 +861,25 @@ export class CommandError extends Error {
 export type CommandResult<T> =
   | { ok: true; value: T }
   | { ok: false; error: CommandError };
+
+/**
+ * Why `node` may not use what its surface now refers to: a token taken at a place outside its scope. A use
+ * that the layer had at such a place before may move, be copied or stay.
+ */
+function itemScopeError(document: Document, node: Node, before: Node["surface"]): CommandError | null {
+  const held = new Set(itemTokenUses(before).map((use) => `${use.scope} ${use.token_id}`));
+  for (const use of itemTokenUses(node.surface)) {
+    if (held.has(`${use.scope} ${use.token_id}`)) continue;
+    const token = document.tokens.find((t) => t.id.value === use.token_id);
+    if (!token || scopeAllows(token, use.scope)) continue;
+    return commandError(
+      "TOKEN_OUT_OF_SCOPE",
+      `Token '${token.name}' is for ${token.scopes!.join(", ")} only, not for ${use.scope} of layer '${node.name}'`,
+      { tokenId: use.token_id, tokenName: token.name, property: use.property, scope: use.scope, allowed: token.scopes },
+    );
+  }
+  return null;
+}
 
 /** Where a token is used, by name: layers, layers of components, variants, published releases and other tokens. */
 export function tokenPlaces(document: Document, tokenId: Id): string[] {
@@ -918,6 +992,7 @@ function isUnlockOnlyPatch(patch: NodePatch): boolean {
     patch.layout_grids === undefined &&
     patch.baseline_grid === undefined &&
     patch.opacity === undefined &&
+    patch.fill_color_opacity === undefined &&
     patch.clip_content === undefined
   );
 }
@@ -1011,7 +1086,7 @@ function idExistsInDocument(doc: Document, id: Id): boolean {
   ) {
     return true;
   }
-  if (doc.tokens.some((t) => t.id.value === id.value)) {
+  if (doc.tokens.some((t) => t.id.value === id.value) || (doc.token_collections ?? []).some((c) => c.id.value === id.value)) {
     return true;
   }
   if (doc.manifest.breakpoints?.some((r) => r.id.value === id.value)) {
@@ -1306,7 +1381,22 @@ function computePreviewDiff(prev: Document, next: Document): PreviewDiff {
       removed_ids.push(prevTok.id);
     }
   }
+  const prevCollections = new Map((prev.token_collections ?? []).map((c) => [c.id.value, c]));
+  const nextCollections = new Map((next.token_collections ?? []).map((c) => [c.id.value, c]));
+  for (const [idStr, collection] of nextCollections) {
+    const before = prevCollections.get(idStr);
+    if (!before) added_ids.push(collection.id);
+    else if (!sameCanonicalJson(before, collection)) modified_ids.push(collection.id);
+  }
+  for (const [idStr, collection] of prevCollections) {
+    if (!nextCollections.has(idStr)) removed_ids.push(collection.id);
+  }
+  // A new order of tokens or collections changes no entry of its own.
+  const reordered = (before: Map<string, unknown>, after: Map<string, unknown>) =>
+    !sameCanonicalJson([...before.keys()].filter((id) => after.has(id)), [...after.keys()].filter((id) => before.has(id)));
   if (
+    reordered(prevTokens, nextTokens) ||
+    reordered(prevCollections, nextCollections) ||
     (prev.manifest.artwork_theme ?? "light") !== (next.manifest.artwork_theme ?? "light") ||
     !sameCanonicalJson(prev.manifest.breakpoints ?? [], next.manifest.breakpoints ?? [])
   ) {
@@ -1374,7 +1464,12 @@ function collectTargetIds(operations: Operation[]): Id[] {
         return op.node.id;
       case "CreateToken":
         return op.token.id;
+      case "CreateTokenCollection":
+        return op.collection.id;
+      case "MoveTokens":
+        return op.ids[0] ?? { value: "tokens" };
       case "BindToken":
+      case "BindItemToken":
         return op.node_id;
       case "SetArtworkTheme":
         return { value: "artwork-theme" };
@@ -2945,7 +3040,12 @@ export class DocumentStore {
         if (lockErr) return lockErr;
 
         const node = findNodeInContainer(doc, loc, op.id)!;
+        const surface = node.surface;
         applyNodePatchFields(node, op.patch);
+        if (op.patch.surface !== undefined) {
+          const outside = itemScopeError(doc, node, surface);
+          if (outside) return outside;
+        }
         changedIds.push(deepClone(op.id));
         return null;
       }
@@ -3328,6 +3428,12 @@ export class DocumentStore {
           if (patch.tier === null) delete token.tier;
           else token.tier = patch.tier;
         }
+        if (patch.collection === null) delete token.collection;
+        else if (patch.collection !== undefined) token.collection = patch.collection;
+        if (patch.description === null) delete token.description;
+        else if (patch.description !== undefined) token.description = patch.description;
+        if (patch.scopes === null) delete token.scopes;
+        else if (patch.scopes !== undefined) token.scopes = patch.scopes;
         changedIds.push(deepClone(op.id));
         return null;
       }
@@ -3340,6 +3446,58 @@ export class DocumentStore {
         }
         doc.tokens.splice(index, 1);
         changedIds.push(deepClone(op.id));
+        return null;
+      }
+      case "CreateTokenCollection": {
+        if (idExistsInDocument(doc, op.collection.id)) {
+          return commandError("VALIDATION", `Duplicate token collection id ${op.collection.id.value}`, { id: op.collection.id.value });
+        }
+        doc.token_collections = [...(doc.token_collections ?? []), deepClone(op.collection)];
+        changedIds.push(deepClone(op.collection.id));
+        return null;
+      }
+      case "UpdateTokenCollection":
+      case "DeleteTokenCollection":
+      case "MoveTokenCollection": {
+        const collections = [...(doc.token_collections ?? [])];
+        const index = collections.findIndex((item) => item.id.value === op.id.value);
+        const missing = (id: Id) => commandError("TOKEN_NOT_FOUND", `Token collection ${id.value} not found`, { id: id.value });
+        if (index < 0) return missing(op.id);
+        if (op.kind === "UpdateTokenCollection") {
+          const next = { ...collections[index]! };
+          if (op.patch.name !== undefined) next.name = op.patch.name;
+          if (op.patch.description === null) delete next.description;
+          else if (op.patch.description !== undefined) next.description = op.patch.description;
+          collections[index] = next;
+        } else {
+          const [moved] = collections.splice(index, 1);
+          if (op.kind === "DeleteTokenCollection") {
+            for (const token of doc.tokens) if (token.collection?.value === op.id.value) delete token.collection;
+          } else {
+            const at = op.before ? collections.findIndex((item) => item.id.value === op.before!.value) : collections.length;
+            if (at < 0) return missing(op.before!);
+            collections.splice(at, 0, moved!);
+          }
+        }
+        if (collections.length > 0) doc.token_collections = collections;
+        else delete doc.token_collections;
+        changedIds.push(deepClone(op.id));
+        return null;
+      }
+      case "MoveTokens": {
+        const byId = new Map(doc.tokens.map((token) => [token.id.value, token]));
+        const ids = op.ids.map((id) => id.value);
+        const unknown = [...ids, ...(op.before ? [op.before.value] : [])].find((id) => !byId.has(id));
+        if (unknown !== undefined) return commandError("TOKEN_NOT_FOUND", `Token ${unknown} not found`, { id: unknown });
+        const moving = new Set(ids);
+        if (moving.size !== ids.length || (op.before && moving.has(op.before.value))) {
+          return commandError("VALIDATION", "A token is moved once, and not before itself", {});
+        }
+        const rest = doc.tokens.filter((token) => !moving.has(token.id.value));
+        const at = op.before ? rest.findIndex((token) => token.id.value === op.before!.value) : rest.length;
+        rest.splice(at, 0, ...ids.map((id) => byId.get(id)!));
+        doc.tokens = rest;
+        changedIds.push(...op.ids.map((id) => deepClone(id)));
         return null;
       }
       case "SetArtworkTheme": {
@@ -3375,6 +3533,19 @@ export class DocumentStore {
                 expectedKinds: bindingKinds(op.property),
                 actualKind: targetToken.kind.kind,
               }
+            );
+          }
+          const scope = scopeOfBinding(op.property);
+          const key = op.override_key?.trim();
+          const held = key
+            ? (node.overrides[key] as { token_id?: unknown } | undefined)?.token_id
+            : node.token_bindings?.[op.property]?.value;
+          // A new use outside the scope is refused; the one a layer already has may be set again.
+          if (held !== op.token_id.value && !scopeAllows(targetToken, scope)) {
+            return commandError(
+              "TOKEN_OUT_OF_SCOPE",
+              `Token '${targetToken.name}' is for ${targetToken.scopes!.join(", ")} only, not for ${scope} of layer '${node.name}'`,
+              { tokenId: op.token_id.value, tokenName: targetToken.name, property: op.property, scope, allowed: targetToken.scopes }
             );
           }
           // An instance takes the text values of its component; the override check below looks at the layer.
@@ -3435,6 +3606,42 @@ export class DocumentStore {
             node.token_bindings = bindings;
           }
         }
+        // The factor belongs to the token; a layer without one has its own color, alpha and all.
+        if (op.property === "fill" && !boundTokenId(node, "fill")) delete node.fill_color_opacity;
+        changedIds.push(deepClone(op.node_id));
+        return null;
+      }
+      case "BindItemToken": {
+        const loc = findNodeContainer(doc, op.node_id);
+        if (!loc) {
+          return commandError("NODE_NOT_FOUND", `Node ${op.node_id.value} not found`, { id: op.node_id.value });
+        }
+        const lockErr = ensureUnlocked(doc, loc, op.node_id);
+        if (lockErr) return lockErr;
+        const node = findNodeInContainer(doc, loc, op.node_id)!;
+        if (op.token_id !== null) {
+          const token = doc.tokens.find((t) => t.id.value === op.token_id!.value);
+          if (!token) {
+            return commandError("TOKEN_NOT_FOUND", `Token ${op.token_id.value} not found`, { id: op.token_id.value });
+          }
+          const fits = op.property === "width" ? bindingAccepts("width", token.kind.kind) : token.kind.kind === "color";
+          if (!fits) {
+            return commandError(
+              "VALIDATION",
+              `The ${op.property} of ${describeItem(op)} on layer '${node.name}' requires a ${op.property === "width" ? "number" : "color"} token, got ${token.kind.kind}`,
+              { tokenId: op.token_id.value, tokenName: token.name, actualKind: token.kind.kind },
+            );
+          }
+        }
+        const surface = node.surface;
+        const next = surface ? withItemToken(surface, op, op.property, op.token_id?.value ?? null) : null;
+        if (!next) {
+          const has = op.property === "width" && op.list !== "strokes" ? "has no width" : "is not there";
+          return commandError("VALIDATION", `Layer '${node.name}': ${describeItem(op)} ${has}`, { id: op.node_id.value });
+        }
+        node.surface = next;
+        const outside = itemScopeError(doc, node, surface);
+        if (outside) return outside;
         changedIds.push(deepClone(op.node_id));
         return null;
       }
@@ -3514,7 +3721,12 @@ export class DocumentStore {
                 id: np.id.value,
               });
             }
+            const surface = targetNode.surface;
             applyNodePatchFields(targetNode, np.patch);
+            if (np.patch.surface !== undefined) {
+              const outside = itemScopeError(doc, targetNode, surface);
+              if (outside) return outside;
+            }
             changedIds.push(deepClone(np.id));
           }
         }
@@ -4226,6 +4438,10 @@ function applyNodePatchFields(node: Node, patch: NodePatch): void {
     if (cloned.opacity === null || cloned.opacity === 1) delete node.opacity;
     else node.opacity = cloned.opacity;
   }
+  if (cloned.fill_color_opacity !== undefined) {
+    if (cloned.fill_color_opacity === null || cloned.fill_color_opacity === 1) delete node.fill_color_opacity;
+    else node.fill_color_opacity = cloned.fill_color_opacity;
+  }
   if (cloned.clip_content !== undefined) {
     // Clipping is what a frame without the field does. A value of another type is left to validation.
     if (cloned.clip_content === null || cloned.clip_content === true) delete node.clip_content;
@@ -4305,6 +4521,7 @@ export interface CommandErrorCodes {
   NODE_NOT_FOUND: "NODE_NOT_FOUND";
   TOKEN_NOT_FOUND: "TOKEN_NOT_FOUND";
   TOKEN_IN_USE: "TOKEN_IN_USE";
+  TOKEN_OUT_OF_SCOPE: "TOKEN_OUT_OF_SCOPE";
   COMPONENT_NOT_FOUND: "COMPONENT_NOT_FOUND";
   MISSING_SOURCE: "MISSING_SOURCE";
   INVALID_VARIANT: "INVALID_VARIANT";
@@ -4324,6 +4541,7 @@ export const ERROR_CODES: CommandErrorCodes = {
   NODE_NOT_FOUND: "NODE_NOT_FOUND",
   TOKEN_NOT_FOUND: "TOKEN_NOT_FOUND",
   TOKEN_IN_USE: "TOKEN_IN_USE",
+  TOKEN_OUT_OF_SCOPE: "TOKEN_OUT_OF_SCOPE",
   COMPONENT_NOT_FOUND: "COMPONENT_NOT_FOUND",
   MISSING_SOURCE: "MISSING_SOURCE",
   INVALID_VARIANT: "INVALID_VARIANT",

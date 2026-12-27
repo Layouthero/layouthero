@@ -1,0 +1,23 @@
+{
+  "files": [
+    {
+      "name": "kinds",
+      "file": "packages/core/src/__fixtures__/v41-kinds/kinds.lhproj",
+      "origin": "scripts/v5-f05/make-kinds-set.ts",
+      "stored": "kinds.json",
+      "pictures": [
+        "kinds.png"
+      ],
+      "features": [
+        "document.format.1",
+        "paint.fills",
+        "paint.strokes",
+        "text.body",
+        "tokens.bindings.2",
+        "tokens.bindings.3",
+        "tokens.types.1",
+        "tokens.types.2"
+      ]
+    }
+  ]
+}

@@ -14,6 +14,7 @@ import {
   resolveNodeRadius,
   resolveNodeTypography,
   resolveToken,
+  tokenResolver,
   toJson,
   tokenUsage,
   validateStrict,
@@ -494,7 +495,8 @@ describe("M2-03 + C2-02 typed design tokens, aliases, themes, and DTCG", () => {
     // Unsupported DTCG construct emits warning, cycle emits error
     const withUnsupportedAndCycle = importTokensFromDtcg({
       fx: {
-        elevation: { $type: "shadow", $value: { color: "#000", offsetX: "0px" } },
+        elevation: { $type: "transition", $value: { duration: "1s" } },
+        half: { $type: "shadow", $value: { color: "#000", offsetX: "0px" } },
       },
       a: { $type: "color", $value: "{b}" },
       b: { $type: "color", $value: "{a}" },
@@ -502,6 +504,7 @@ describe("M2-03 + C2-02 typed design tokens, aliases, themes, and DTCG", () => {
     expect(withUnsupportedAndCycle.warnings.some((w) => w.code === "UNSUPPORTED_DTCG_TYPE")).toBe(
       true,
     );
+    expect(withUnsupportedAndCycle.warnings.some((w) => w.code === "UNSUPPORTED_DTCG_VALUE" && w.path === "fx.half")).toBe(true);
     expect(withUnsupportedAndCycle.errors.some((e) => e.code === "ALIAS_CYCLE")).toBe(true);
   });
 
@@ -562,5 +565,20 @@ describe("DTCG dimension without a number", () => {
       expect(imported.tokens).toEqual([]);
       expect(imported.warnings.some((w) => w.code === "UNSUPPORTED_DTCG_VALUE" && w.path === "space.bare")).toBe(true);
     }
+  });
+});
+
+describe("a resolver for many tokens", () => {
+  it("gives what resolveToken gives, and finds a token by its id", () => {
+    const tokens = [
+      { id: parseId("base"), name: "base", kind: { kind: "number" as const }, value: 4, alias: null, modes: { dark: 8 } },
+      { id: parseId("ref"), name: "ref", kind: { kind: "number" as const }, value: 0, alias: parseId("base") },
+    ];
+    const many = tokenResolver(tokens);
+    for (const id of ["base", "ref", "gone"]) {
+      for (const theme of ["light", "dark"] as const) expect(many.resolve(parseId(id), theme)).toEqual(resolveToken(tokens, parseId(id), theme));
+    }
+    expect(many.get("ref")).toBe(tokens[1]);
+    expect(many.get("gone")).toBeUndefined();
   });
 });
