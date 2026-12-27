@@ -167,6 +167,7 @@ import { useNetworkEdit } from "./networkEditTool.tsx";
 import { loadCanvasRenderer } from "./wasmArtifact.ts";
 import { bitmapAttrSize } from "./bitmapSize.ts";
 import { TechnicalDetails } from "../components/TechnicalDetails.tsx";
+import { CanvasLoading, CanvasLoadingNote } from "./CanvasLoading.tsx";
 import { PICTURE_ACCEPT } from "../components/pictureFile.ts";
 import { ARRANGE_COMMANDS } from "./arrangeCommands.ts";
 import { buildArrange, type ArrangeAction } from "./arrange.ts";
@@ -504,6 +505,8 @@ export interface CanvasViewportProps {
   onRescueExport?: () => Promise<boolean>;
   /** Forma stage 5: floating chrome over the canvas stage (tool pill, empty-page card). Not part of the pointer surface. */
   overlay?: React.ReactNode;
+  /** The overlay covers the middle of the canvas and says itself that the canvas loads (CanvasLoadingNote). */
+  overlaySaysLoading?: boolean;
 }
 
 /** What parts of a text layer can be set in. */
@@ -561,6 +564,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   toolbarLead,
   toolbarEnd,
   overlay,
+  overlaySaysLoading = false,
   onRescueExport,
 }) => {
   const { dir, locale, t } = useI18n();
@@ -4589,10 +4593,12 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
             />
           ) : null}
         </div>
-        {loading ? (
-          <p className="lh-canvas-loading" role="status" data-testid="canvas-loading">
-            {t("viewport.loading")}
-          </p>
+        {loading && !overlaySaysLoading ? (
+          <CanvasLoading.Provider value>
+            <div className="lh-canvas-loading">
+              <CanvasLoadingNote />
+            </div>
+          </CanvasLoading.Provider>
         ) : null}
         <Minimap
           page={page}
@@ -4606,7 +4612,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
           }}
         />
       </div>
-      {overlay}
+      <CanvasLoading.Provider value={loading}>{overlay}</CanvasLoading.Provider>
       </div>
       {hitList ? (
         <div

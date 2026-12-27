@@ -58,17 +58,22 @@
   position: absolute;
   inset: 0;
   z-index: 3;
-  display: grid;
-  place-items: center;
-  width: fit-content;
-  height: fit-content;
-  margin: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.lh-canvas-loading > p {
   padding: var(--space-2, 8px) var(--space-3, 12px);
   color: var(--text, #20243b);
   background: var(--panel, #fff);
   border: 1px solid var(--line, #dfe3ed);
   border-radius: var(--radius-control, 8px);
-  pointer-events: none;
+}
+
+.lh-canvas-loading-note {
+  margin: 0;
   animation: lh-canvas-loading 1ms 400ms both;
 }
 

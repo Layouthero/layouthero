@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { RustRenderer } from "@layouthero/renderer";
 import { documentOf, layer } from "../test/realDoc.ts";
+import { CanvasLoadingNote } from "./CanvasLoading.tsx";
 import { CanvasViewport } from "./CanvasViewport.tsx";
 import { boundsForIds } from "./selection.ts";
 
@@ -58,6 +59,26 @@ describe("the canvas while its engine loads", () => {
     expect(onMenu).not.toHaveBeenCalled();
     // Where the layers stand is not known yet, so no outline is shown.
     expect(view.querySelector("[data-selection-id]")).toBeNull();
+  });
+
+  it("leaves the words to a card that covers the middle", () => {
+    const document = nested();
+    render(
+      <CanvasViewport
+        document={document}
+        pageId={document.manifest.pages[0]!.id.value}
+        tool="select"
+        onToolChange={() => {}}
+        selection={[]}
+        onSelectionChange={() => {}}
+        initialCamera={{ x: 0, y: 0, zoom: 1 }}
+        loadRenderer={() => new Promise(() => {})}
+        onCommand={(() => ({ ok: true, value: { revision: 2 } })) as never}
+        overlaySaysLoading
+        overlay={<section data-testid="card"><CanvasLoadingNote /></section>}
+      />,
+    );
+    expect(screen.getByTestId("card")).toContainElement(screen.getByTestId("canvas-loading"));
   });
 
   it("draws again when the engine could not be started, and outlines a layer in frames where it stands", async () => {

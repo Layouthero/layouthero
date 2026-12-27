@@ -29,8 +29,22 @@ describe("the canvas before the engine is there", () => {
       await loading.waitFor();
       expect(await loading.innerText()).toBe("Loading the canvas…");
       const box = (await canvas.boundingBox())!;
+
+      // The card of an empty page stands in the middle, so it says so itself.
+      const card = page.getByTestId("empty-canvas");
+      const cardAt = (await card.boundingBox())!;
+      const inCard = (await loading.boundingBox())!;
+      expect(inCard.y).toBeGreaterThan(cardAt.y);
+      expect(inCard.y + inCard.height).toBeLessThan(cardAt.y + 60);
+      expect(inCard.x + inCard.width).toBeLessThan(cardAt.x + cardAt.width);
+
+      await card.getByRole("button", { name: "Close" }).click();
+      await card.waitFor({ state: "detached" });
+      expect(await loading.count()).toBe(1);
       const words = (await loading.boundingBox())!;
       expect(Math.abs(words.x + words.width / 2 - (box.x + box.width / 2))).toBeLessThan(2);
+      expect(Math.abs(words.y + words.height / 2 - (box.y + box.height / 2))).toBeLessThan(2);
+      expect(words.height).toBeLessThan(50);
 
       const drag = async (key: string, from: [number, number], to: [number, number]) => {
         await canvas.focus();
