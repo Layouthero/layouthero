@@ -233,6 +233,8 @@ function dispatchPasteEvent(data: DataTransfer): void {
   window.dispatchEvent(event);
 }
 
+const parsedName = (text: string): string => (JSON.parse(text) as { subtrees: Array<{ root: { name: string } }> }).subtrees[0]!.root.name;
+
 const PNG_SIGNATURE = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
 function makePng(width: number, height: number): Uint8Array {
@@ -386,6 +388,110 @@ describe("editor clipboard wiring (ED01–ED05)", () => {
       mounted.commands.undo();
       mounted.commands.undo();
       expect(names()).toEqual(["First", "Second"]);
+    } finally {
+      unmountProject(mounted);
+    }
+  }, 30_000);
+
+  /** A system clipboard that takes a text only after a while, and gives back what it holds at that moment. */
+  const slowClipboard = (holds: string) => {
+    const state = { text: holds, open: () => undefined as void };
+    const gate = new Promise<void>((next) => { state.open = () => next(); });
+    Object.defineProperty(navigator, "clipboard", {
+      value: {
+        writeText: vi.fn(async (text: string) => { await gate; state.text = text; }),
+        readText: vi.fn(async () => state.text),
+      },
+      configurable: true,
+    });
+    const pressPaste = () => dispatchPasteEvent(makeClipboardData(state.text ? [{ kind: "string", type: "text/plain", text: state.text }] : []));
+    return { state, pressPaste };
+  };
+  const press = (key: string) => fireEvent.keyDown(window, { key, ctrlKey: true });
+  /** The text a copy of the first layer gives to the system. */
+  const copyOfFirst = async (mounted: MountedProject): Promise<string> => {
+    allowTextSystemClipboard();
+    press("c");
+    await waitFor(() => expect(navigator.clipboard.writeText).toHaveBeenCalledTimes(1));
+    await screen.findByText("Skopiowano do schowka.");
+    expect(mounted.commands.getRevision()).toBe(1);
+    return vi.mocked(navigator.clipboard.writeText).mock.calls[0]![0];
+  };
+
+  it("a paste pressed before the copy has ended gives the new copy, by the key and from a command", async () => {
+    const { mounted, names } = await mountTwo("at-once");
+    try {
+      const { state, pressPaste } = slowClipboard(await copyOfFirst(mounted));
+      selectLayer(/Second, prostokąt/i);
+      press("c");
+      pressPaste();
+      pressPaste();
+      await runPaletteCommand("Wklej");
+      await runPaletteCommand("Wklej w miejscu");
+      expect(names()).toEqual(["First", "Second"]);
+      state.open();
+      await waitFor(() => expect(names()).toHaveLength(6));
+      expect(names().slice(2).every((name) => name.startsWith("Second"))).toBe(true);
+      expect(mounted.commands.getRevision()).toBe(5);
+      // Afterwards the system clipboard counts again: something may have been copied elsewhere.
+      dispatchPasteEvent(makeClipboardData([{ kind: "string", type: "text/plain", text: "Words from outside" }]));
+      await waitFor(() => expect(mounted.commands.getDocument().manifest.pages[0]!.nodes.at(-1)!.text?.characters).toBe("Words from outside"));
+    } finally {
+      unmountProject(mounted);
+    }
+  }, 30_000);
+
+  it("a paste pressed before the cut has ended comes after it, and a cut pressed twice is one", async () => {
+    const { mounted, names } = await mountTwo("cut-at-once");
+    try {
+      const { state, pressPaste } = slowClipboard("");
+      press("x");
+      press("x");
+      pressPaste();
+      state.open();
+      await waitFor(() => expect(names()).toEqual(["Second", "First"]));
+      expect(mounted.commands.getRevision()).toBe(3);
+      // The only message is that of the canvas, which has no engine here.
+      expect(screen.getAllByRole("alert").map((alert) => alert.className)).toEqual([expect.stringContaining("canvas")]);
+    } finally {
+      unmountProject(mounted);
+    }
+  }, 30_000);
+
+  it("of two copies pressed one after the other the later one stays, and a copied style is not taken for layers", async () => {
+    const { mounted, names } = await mountTwo("two-copies");
+    try {
+      const { state, pressPaste } = slowClipboard("");
+      press("c");
+      selectLayer(/Second, prostokąt/i);
+      press("c");
+      pressPaste();
+      state.open();
+      await waitFor(() => expect(names()).toHaveLength(3));
+      expect(names()[2]).toMatch(/^Second/);
+      await waitFor(() => expect(parsedName(state.text)).toBe("Second"));
+      const again = slowClipboard(state.text);
+      await runPaletteCommand("Kopiuj styl");
+      again.pressPaste();
+      again.state.open();
+      expect(await screen.findByText(/Schowek zawiera styl/)).toBeInTheDocument();
+      expect(names()).toHaveLength(3);
+    } finally {
+      unmountProject(mounted);
+    }
+  }, 30_000);
+
+  it("a copy that fails leaves what was copied before for the paste that follows", async () => {
+    const { mounted, names } = await mountTwo("empty-copy");
+    try {
+      const { state, pressPaste } = slowClipboard("");
+      press("c");
+      fireEvent.keyDown(window, { key: "Escape" });
+      press("c");
+      pressPaste();
+      state.open();
+      await waitFor(() => expect(names()).toHaveLength(3));
+      expect(names()[2]).toMatch(/^First/);
     } finally {
       unmountProject(mounted);
     }
@@ -994,6 +1100,26 @@ describe("UX06 cross-document group paste", () => {
     }
     const source = await repo.open("proj-src");
     expect(source.ok && source.value.document.manifest.pages[0]!.nodes).toHaveLength(3);
+  }, 30_000);
+
+  it("does not read all files of the project again for a copy, with or without a picture", async () => {
+    const { repo, sha } = await setup();
+    const mounted = await mountProject(repo, "proj-src");
+    try {
+      await screen.findByText("Card group");
+      const list = vi.spyOn(mounted.session, "listAssets");
+      const { getSessionStructureClipboard } = await import("./clipboardSession.ts");
+      // The files come with the editor; until they are here, a copy of the picture reads them itself.
+      await waitFor(async () => {
+        list.mockClear();
+        selectLayer(/Card group, grupa/i);
+        fireEvent.keyDown(window, { key: "c", ctrlKey: true });
+        await waitFor(() => expect(getSessionStructureClipboard()?.asset_bytes[sha]).toBeDefined());
+        expect(list).not.toHaveBeenCalled();
+      });
+    } finally {
+      unmountProject(mounted);
+    }
   }, 30_000);
 
   it("rejects a payload whose asset bytes are missing and leaves the target unchanged", async () => {

@@ -8,6 +8,7 @@
 - **Export**: HTML switches modes with an attribute, and the variables go out as CSS, TypeScript and design-token JSON.
 - **Import**: Tokens Studio files and design-token JSON of other tools. What cannot be read is listed, and you see the changes before they are made.
 - **For agents**: they can work with saved styles and modes.
+- **Fixed**: a paste pressed right after a copy or a cut waits for it and gives the new copy. In Chrome it could give the layer copied before that, or nothing, the more so in a project with many pictures.
 
 A new instance is as large as its component is seen in the mode of the page or frame it is put into. Like every copy it keeps that size when the mode changes later.
 

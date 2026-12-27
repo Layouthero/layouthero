@@ -47,14 +47,20 @@ import { getLocaleSnapshot, pluralLayers, translate, useI18n, type MessageKey, t
 /** Non-hook translate for async callbacks: always reads the active locale at call time. */
 const tr = (key: MessageKey, params?: MessageParams): string => translate(getLocaleSnapshot(), key, params);
 import {
+  clipboardBusy,
+  copyInLine,
   getSessionStructureClipboard,
   getSessionStyleClipboard,
+  inClipboardLine,
   readSystemClipboardItems,
   newerSessionStructure,
   noteSystemCopy,
+  runningCopy,
   setSessionStructureClipboard,
   setSessionStyleClipboard,
   openSystemClipboardText,
+  type Copied,
+  type SessionStructureClipboard,
 } from "./clipboardSession.ts";
 import { changes, check, refusal } from "../components/importFile.ts";
 import { pictureToKeep } from "../components/pictureFile.ts";
@@ -321,6 +327,11 @@ function applyPaste(
   return true;
 }
 
+/** Waits until the editor shows the change just made, so that the next step counts on the new document. Gives up after half a second. */
+async function shown(latest: React.RefObject<EditorClipboardOptions>, before: Document | undefined): Promise<void> {
+  for (let turn = 0; turn < 50 && latest.current.document === before; turn += 1) await new Promise((next) => setTimeout(next, 10));
+}
+
 /** Text from outside has no colour of its own: it takes the one that can be read where it lands. */
 function withInk(operations: readonly Operation[], place: PastePlace | undefined): Operation[] {
   const ink = place?.ink;
@@ -490,6 +501,7 @@ export function useEditorClipboard(options: EditorClipboardOptions): EditorClipb
         ...(bare.length > 0 ? [tr("clip.picturesMissing", { names: bare.join(", ") })] : []),
       ];
       current.notify([said, ...notes].join(" "), notes.length === 0 ? "done" : "error");
+      await shown(latest, current.document);
     },
     [storeAsset],
   );
@@ -593,24 +605,25 @@ export function useEditorClipboard(options: EditorClipboardOptions): EditorClipb
       for (const note of new Set(read.flatMap((entry) => entry.notes ?? []))) message += ` ${note}`;
       if (reasons) message += tr("clip.rejectedSuffix", { reasons });
       current.notify(message, reasons ? "info" : "done");
+      await shown(latest, current.document);
     },
     [storeAsset, tryStructuralItems],
   );
 
-  /** Copies the selection; answers where the copy is now, and what to say about it. */
-  const copyLayers = React.useCallback(async (): Promise<{ held: "system" | "window" | "nowhere"; message: string }> => {
+  /**
+   * Begins a copy of the selection as it is now. The rest of it, which runs in the line, answers what was copied,
+   * where the copy is, and what to say about it.
+   */
+  const beginCopy = React.useCallback((): (() => Promise<{ held: "system" | "window" | "nowhere"; message: string; copied: Copied }>) => {
     const opts = latest.current;
-    if (!opts.document || !opts.pageId || opts.selection.length === 0) return { held: "nowhere", message: tr("clip.selectToCopy") };
-    // Before the first `await`: see there.
+    const { document, pageId } = opts;
+    if (!document || !pageId || opts.selection.length === 0) return async () => ({ held: "nowhere", message: tr("clip.selectToCopy"), copied: null });
+    // In the key press itself: see there.
     const system = openSystemClipboardText();
-    try {
-      let loaded: LoadedAsset[] | null = null;
-      if (opts.assetPersistence) {
-        const result = await opts.assetPersistence.load();
-        loaded = result.ok ? result.value.assets : [];
-      }
+    const pagePlaces = opts.canvas?.current?.pagePlaces(opts.selection);
+    const collect = (loaded: readonly LoadedAsset[]): SessionStructureClipboard => {
       const manifest = manifestFromAssets(opts.assets);
-      for (const asset of loaded ?? []) {
+      for (const asset of loaded) {
         if (manifest[asset.sha256]) continue;
         manifest[asset.sha256] = {
           sha256: asset.sha256,
@@ -621,75 +634,127 @@ export function useEditorClipboard(options: EditorClipboardOptions): EditorClipb
           ...(asset.source !== null ? { source: asset.source } : {}),
         };
       }
-      const payload = serializeClipboard(opts.document, opts.pageId, opts.selection, {
-        assets: manifest,
-        ...(opts.canvas?.current ? { pagePlaces: opts.canvas.current.pagePlaces(opts.selection) } : {}),
-      });
-      const assetBytes: Record<string, Uint8Array> = {};
+      const payload = serializeClipboard(document, pageId, opts.selection, { assets: manifest, ...(pagePlaces ? { pagePlaces } : {}) });
+      const asset_bytes: Record<string, Uint8Array> = {};
       for (const hash of Object.keys(payload.assets)) {
-        const bytes: Uint8Array | undefined =
-          opts.assetBytes[hash] ?? loaded?.find((asset) => asset.sha256 === hash)?.bytes;
-        if (bytes) assetBytes[hash] = bytes;
+        const bytes = opts.assetBytes[hash] ?? loaded.find((asset) => asset.sha256 === hash)?.bytes;
+        if (bytes) asset_bytes[hash] = bytes;
       }
-      setSessionStructureClipboard({ payload, asset_bytes: assetBytes });
-      const ok = await system.give(serializeClipboardPayload(payload));
-      noteSystemCopy(ok);
-      // D28: hand the image bytes to other tabs of this app (same-origin scratch store).
-      const shareResult = await shareClipboardAssets(
-        Object.entries(assetBytes).map(([sha256, bytes]) => ({
-          sha256,
-          mime_type: payload.assets[sha256]?.mime_type ?? "application/octet-stream",
-          bytes,
-        })),
-      );
-      const message = ok ? tr("clip.copied") : tr("clip.systemUnavailable");
-      return {
-        held: ok ? "system" : "window",
-        message:
-          shareResult.tooLarge.length > 0
-            ? `${message} ${tr("clip.shareTooLarge", { count: String(shareResult.tooLarge.length), limit: String(MAX_ASSET_BYTES / (1024 * 1024)) })}`
-            : message,
-      };
+      return { payload, asset_bytes };
+    };
+    // The editor has the files of the project as a rule. Reading them all again takes long in a project with many
+    // pictures, so that is done only for a copy that needs one which is not here yet.
+    let here: SessionStructureClipboard | null = null;
+    try {
+      here = collect([]);
     } catch {
-      system.giveUp();
-      return { held: "nowhere", message: tr("clip.copyFailed") };
+      // An image layer whose file is not here yet.
     }
+    const complete = here && [...pictureRefs(here.payload), ...(here.payload.fonts ?? []).map((font) => font.sha256)].every((hash) => here.asset_bytes[hash]);
+    const loading = complete ? undefined : opts.assetPersistence?.load();
+    loading?.catch(() => undefined);
+    return async () => {
+      try {
+        const loaded = await loading;
+        const copied = here && !loaded?.ok ? here : collect(loaded?.ok ? loaded.value.assets : []);
+        const { payload, asset_bytes: assetBytes } = copied;
+        setSessionStructureClipboard(copied);
+        const ok = await system.give(serializeClipboardPayload(payload));
+        noteSystemCopy(ok);
+        // D28: hand the image bytes to other tabs of this app (same-origin scratch store).
+        const shareResult = await shareClipboardAssets(
+          Object.entries(assetBytes).map(([sha256, bytes]) => ({
+            sha256,
+            mime_type: payload.assets[sha256]?.mime_type ?? "application/octet-stream",
+            bytes,
+          })),
+        );
+        const message = ok ? tr("clip.copied") : tr("clip.systemUnavailable");
+        return {
+          copied,
+          held: ok ? "system" : "window",
+          message:
+            shareResult.tooLarge.length > 0
+              ? `${message} ${tr("clip.shareTooLarge", { count: String(shareResult.tooLarge.length), limit: String(MAX_ASSET_BYTES / (1024 * 1024)) })}`
+              : message,
+        };
+      } catch {
+        system.giveUp();
+        return { held: "nowhere", message: tr("clip.copyFailed"), copied: null };
+      }
+    };
   }, []);
 
   const copy = React.useCallback((): void => {
     if (!latest.current.canEdit) return;
     const level = { system: "done", window: "info", nowhere: latest.current.selection.length === 0 ? "info" : "error" } as const;
-    void copyLayers().then(({ held, message }) => latest.current.notify(message, level[held]));
-  }, [copyLayers]);
+    const finish = beginCopy();
+    copyInLine(async () => {
+      const { held, message, copied } = await finish();
+      latest.current.notify(message, level[held]);
+      return copied;
+    });
+  }, [beginCopy]);
 
   /** The layers go only when the clipboard has them: a cut that was refused leaves everything as it was. */
   const cut = React.useCallback((): void => {
-    void (async () => {
-      const { document: before, pageId, selection, canEdit, notify } = latest.current;
-      const page = before && pageId !== undefined ? pageOf(before, pageId) : undefined;
-      if (!canEdit || !page) return;
-      const ids = topmostIds(page, selection);
-      if (ids.length === 0) return notify(tr("clip.selectToCut"));
-      for (const id of ids) {
-        const block = selectionBlock(page, id);
-        if (!block.ok) return notify(describeSelectionBlock(page, id, block.reason), "error");
+    const { document: before, pageId, selection, canEdit, notify } = latest.current;
+    const page = before && pageId !== undefined ? pageOf(before, pageId) : undefined;
+    if (!canEdit || !page) return;
+    const ids = topmostIds(page, selection);
+    if (ids.length === 0) return notify(tr("clip.selectToCut"));
+    for (const id of ids) {
+      const block = selectionBlock(page, id);
+      if (!block.ok) return notify(describeSelectionBlock(page, id, block.reason), "error");
+    }
+    const finish = beginCopy();
+    copyInLine(async () => {
+      const { held, message, copied } = await finish();
+      if (held !== "system") {
+        notify(held === "window" ? tr("clip.cutRefused") : message, "error");
+        return copied;
       }
-      const copied = await copyLayers();
-      if (copied.held !== "system") return notify(copied.held === "window" ? tr("clip.cutRefused") : copied.message, "error");
       const current = latest.current;
+      // The same cut pressed twice: the first one has taken the layers.
+      const there = ids.filter((id) => !current.document || findPageNode(current.document, id));
+      if (there.length === 0) return copied;
       const result = current.onCommand?.({
         expected_revision: current.document?.manifest.revision ?? before!.manifest.revision,
-        operations: ids.map((id) => ({ kind: "DeleteNode", id: { value: id } })),
+        operations: there.map((id) => ({ kind: "DeleteNode", id: { value: id } })),
       });
-      if (!result) return notify(tr("clip.commandMissing"), "error");
-      if (!result.ok) return notify(commandErrorText(result.error), "error");
+      if (!result?.ok) {
+        notify(result ? commandErrorText(result.error) : tr("clip.commandMissing"), "error");
+        return copied;
+      }
       current.setSelection([]);
-      notify(tr("clip.cut", { layers: pluralLayers(ids.length) }), "done");
-    })();
-  }, [copyLayers]);
+      notify(tr("clip.cut", { layers: pluralLayers(there.length) }), "done");
+      await shown(latest, current.document);
+      return copied;
+    });
+  }, [beginCopy]);
+
+  /**
+   * A paste pressed before the copy has ended waits for it: the system clipboard still holds something older then.
+   * Answers false when nothing is under way, so that the paste begins at once; a browser may ask for that.
+   */
+  const pasteAfterCopy = React.useCallback((mode: PastePlanMode, otherwise: () => Promise<void>): boolean => {
+    if (!clipboardBusy()) return false;
+    const running = runningCopy();
+    void inClipboardLine(async () => {
+      try {
+        const copied = await running;
+        if (copied === "style" && mode === "default") latest.current.notify(tr("clip.hasStyle"));
+        else if (copied && copied !== "style") await executeStructuralPaste(copied.payload, { mode, assetBytes: copied.asset_bytes });
+        else await otherwise();
+      } catch {
+        latest.current.notify(tr("clip.pasteFailed"), "error");
+      }
+    });
+    return true;
+  }, [executeStructuralPaste]);
 
   const paste = React.useCallback((): void => {
-    void (async () => {
+    const now = async (): Promise<void> => {
       const opts = latest.current;
       if (!opts.canEdit || !opts.document || !opts.pageId) return;
       const read = newerSessionStructure() ? null : await readSystemClipboardItems();
@@ -706,11 +771,12 @@ export function useEditorClipboard(options: EditorClipboardOptions): EditorClipb
         return;
       }
       sayNothingRead(opts, read, tr("clip.empty"));
-    })();
-  }, [executeStructuralPaste, importAndPaste]);
+    };
+    if (!pasteAfterCopy("default", now)) void now();
+  }, [executeStructuralPaste, importAndPaste, pasteAfterCopy]);
 
   const pasteInPlace = React.useCallback((): void => {
-    void (async () => {
+    const now = async (): Promise<void> => {
       const opts = latest.current;
       if (!opts.canEdit || !opts.document || !opts.pageId) return;
       const read = newerSessionStructure() ? null : await readSystemClipboardItems();
@@ -736,32 +802,35 @@ export function useEditorClipboard(options: EditorClipboardOptions): EditorClipb
         return;
       }
       sayNothingRead(opts, read, tr("clip.noInPlace"));
-    })();
-  }, [executeStructuralPaste]);
+    };
+    if (!pasteAfterCopy("in-place", now)) void now();
+  }, [executeStructuralPaste, pasteAfterCopy]);
 
   const copyStyle = React.useCallback((): void => {
-    void (async () => {
-      const opts = latest.current;
-      if (!opts.canEdit || !opts.document) return;
-      if (opts.selection.length === 0) {
-        opts.notify(tr("clip.selectToCopyStyle"));
-        return;
-      }
-      const source = findPageNode(opts.document, opts.selection[0]!);
-      if (!source) {
-        opts.notify(tr("clip.layerNotFound"));
-        return;
-      }
-      const style: ClipboardStyle = copyNodeStyle(source, opts.document);
-      setSessionStyleClipboard(style);
-      const ok = await openSystemClipboardText().give(serializeClipboardStyle(style));
+    const opts = latest.current;
+    if (!opts.canEdit || !opts.document) return;
+    if (opts.selection.length === 0) {
+      opts.notify(tr("clip.selectToCopyStyle"));
+      return;
+    }
+    const source = findPageNode(opts.document, opts.selection[0]!);
+    if (!source) {
+      opts.notify(tr("clip.layerNotFound"));
+      return;
+    }
+    const style: ClipboardStyle = copyNodeStyle(source, opts.document);
+    setSessionStyleClipboard(style);
+    const system = openSystemClipboardText();
+    copyInLine(async () => {
+      const ok = await system.give(serializeClipboardStyle(style));
       opts.notify(
         ok
           ? tr("clip.styleCopied")
           : tr("clip.styleSystemUnavailable"),
         ok ? "done" : "info",
       );
-    })();
+      return "style";
+    });
   }, []);
 
   const pasteStyle = React.useCallback((): void => {
@@ -830,14 +899,17 @@ export function useEditorClipboard(options: EditorClipboardOptions): EditorClipb
       const data = event.clipboardData;
       if (!data) return;
       event.preventDefault();
-      void (async () => {
+      // What the event holds can be read only now, before any waiting.
+      const reading = collectPasteEventData(data);
+      reading.catch(() => undefined);
+      const now = async (): Promise<void> => {
         try {
           const newer = newerSessionStructure();
           if (newer) {
             await executeStructuralPaste(newer.payload, { mode: "default", assetBytes: newer.asset_bytes });
             return;
           }
-          const collected = await collectPasteEventData(data);
+          const collected = await reading;
           if (await tryStructuralItems(collected.rawItems)) return;
           if (collected.rawItems.length === 0) {
             const session = getSessionStructureClipboard();
@@ -855,11 +927,12 @@ export function useEditorClipboard(options: EditorClipboardOptions): EditorClipb
         } catch (error) {
           latest.current.notify(tr("clip.pasteFailed"), "error");
         }
-      })();
+      };
+      if (!pasteAfterCopy("default", now)) void now();
     };
     window.addEventListener("paste", onPaste);
     return () => window.removeEventListener("paste", onPaste);
-  }, [executeStructuralPaste, importAndPaste, tryStructuralItems]);
+  }, [executeStructuralPaste, importAndPaste, pasteAfterCopy, tryStructuralItems]);
 
   const actions = React.useMemo<ClipboardCommandActions>(
     () => ({ copy, cut, paste, pasteInPlace, copyStyle, pasteStyle }),
