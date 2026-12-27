@@ -143,6 +143,25 @@ describe("P1-B-05 pasting and inserting", () => {
     }, images);
   });
 
+  it("pastes the style that was copied last, also when that was in another tab", T, () =>
+    inApp([...screens(), layer("rect", "Plain", [20, 260, 100, 60], { inside: "Home", rgb: [120, 120, 120] })], BOTH, async (page, id) => {
+      const colour = async (view: Page) => ((await storedProject(view, id)).document.manifest.pages[0]!.nodes.find((node) => node.name === "Plain")!.paint as { b: number }).b;
+      await select(page, "Header");
+      await key(page, "ControlOrMeta+Alt+c");
+      await page.getByText(/style.*copied|copied.*style/i).first().waitFor();
+      const other = await page.context().newPage();
+      await importFile(other, app.base, await pack(documentOf("Other", [[layer("rect", "Blue", [0, 0, 100, 80], { rgb: [10, 20, 250] })]])));
+      await select(other, "Blue");
+      await key(other, "ControlOrMeta+Alt+c");
+      await other.getByText(/style.*copied|copied.*style/i).first().waitFor();
+      await page.bringToFront();
+      await select(page, "Plain");
+      await key(page, "ControlOrMeta+Alt+v");
+      await until(() => colour(page), (blue) => blue !== 120, "the style is pasted");
+      expect(await colour(page)).toBe(250);
+      await other.close();
+    }));
+
   it("puts a component in a free place, over nothing", T, () =>
     inApp(screens(), [], async (page, id) => {
       await select(page, "Header");
