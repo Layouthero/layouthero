@@ -8,8 +8,10 @@ import {
   effectiveArtworkTheme,
   parseId,
   resolveInstance,
+  nestedValues,
   setOverrideValues,
   keepModes,
+  slotFallbackIds,
   withBoundValues,
   type Component,
   type ComponentDiagnosticCode,
@@ -96,22 +98,6 @@ function synthId(instanceId: string, templateId: string, used: Set<string>): Id 
   return parseId(candidate);
 }
 
-/** Template nodes hidden because slot fill children replace the slot host's fallback content. */
-function slotFallback(component: Component, instance: Node): Set<string> {
-  const hidden = new Set<string>();
-  const slot = component.slots?.[0];
-  if (!slot || instance.children.length === 0) return hidden;
-  const byId = new Map(component.nodes.map((n) => [n.id.value, n]));
-  const stack = [...(byId.get(slot.node_id.value)?.children ?? [])];
-  while (stack.length > 0) {
-    const id = stack.pop()!.value;
-    if (hidden.has(id)) continue;
-    hidden.add(id);
-    stack.push(...(byId.get(id)?.children ?? []));
-  }
-  return hidden;
-}
-
 const PLACED = ["visible", "width", "height"] as const;
 
 /** The bindings of an expanded root: the template's, with those of the instance layer for its place. */
@@ -135,7 +121,7 @@ function expand(document: Document, instance: Node, resolved: ResolvedInstance, 
   const component = document.components.find((c) => c.id.value === resolved.component_id?.value);
   if (!component || resolved.resolved_nodes.length === 0) return false;
   const rootTemplate = component.root_node_id.value;
-  const fallback = slotFallback(component, instance);
+  const fallback = slotFallbackIds(component, instance);
   state.chain.push(component.id.value);
   state.nodes += resolved.resolved_nodes.length;
 
@@ -232,11 +218,7 @@ function expandNested(
     });
     return false;
   }
-  const overrides = { ...(owner.nodes.find((n) => n.id.value === templateId)?.overrides ?? {}) };
-  const prefix = `${templateId}/`;
-  for (const [key, value] of Object.entries(outer.overrides)) {
-    if (key.startsWith(prefix) && outerResolved.overridden_keys.includes(key)) overrides[key.slice(prefix.length)] = value;
-  }
+  const overrides = nestedValues(owner, templateId, componentId, outer.overrides, outerResolved.overridden_keys, document.tokens, document.components);
   const instance: Node = { ...placed, overrides };
   keepModes(placed, instance);
   const resolved = resolveInstance(document, instance, effectiveArtworkTheme(document));

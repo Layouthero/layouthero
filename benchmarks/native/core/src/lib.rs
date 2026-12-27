@@ -10,6 +10,9 @@
 #![allow(clippy::module_name_repetitions)]
 
 mod added_features;
+pub mod component_properties;
+pub mod component_property_change;
+pub mod component_source;
 pub mod components;
 pub mod distribution;
 pub mod dtcg;
@@ -702,6 +705,9 @@ pub struct Component {
     pub properties: Option<Vec<ComponentProperty>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub slots: Option<Vec<ComponentSlot>>,
+    /// Nested instances whose properties the outer instance shows: paths of layer ids.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nested_properties: Option<Vec<String>>,
     /// Deprecation notice (DS12). Existing instances keep their component reference.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub deprecation: Option<crate::library::ComponentDeprecation>,
@@ -1005,6 +1011,22 @@ pub fn validate_sized(document: &Document) -> Result<usize> {
     components::validate_components(&document.components, &document.tokens)?;
     // Slot references and instance slot fill constraints.
     components::validate_slots_for_document(document)?;
+    // A value of an instance may not put a component inside itself; layers of components are
+    // checked above.
+    for node in manifest.pages.iter().flat_map(|page| &page.nodes) {
+        if let (NodeKind::Instance, Some(reference)) = (&node.kind, &node.component_ref)
+            && let Some(cycle) = components::swap_cycle_issue(
+                reference.as_str(),
+                &node.overrides,
+                &document.components,
+            )
+        {
+            return Err(ValidationError::InvalidFormat(format!(
+                "node {}: {cycle}",
+                node.id
+            )));
+        }
+    }
     if let Some(message) = project_fonts_error(&document.fonts) {
         return Err(ValidationError::InvalidFormat(message));
     }
@@ -1693,6 +1715,7 @@ pub const SUPPORTED_FORMAT_FEATURES: &[&str] = &[
     "tokens.modes.2",
     "tokens.bindings.4",
     "styles.saved.1",
+    "components.properties.2",
 ];
 
 /// Refuse a document that declares a feature this build does not have, instead of dropping what
@@ -3714,6 +3737,7 @@ mod tests {
         let mut comp_child_node = rect_node(comp_child.clone());
         comp_child_node.parent_id = Some(comp_root.clone());
         component_doc.components.push(Component {
+            nested_properties: None,
             id: Id::parse("comp-1").unwrap(),
             name: "Badge".to_string(),
             root_node_id: comp_root.clone(),

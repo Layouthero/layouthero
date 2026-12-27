@@ -27,6 +27,8 @@ import {
   type TextBody,
   type Token,
 } from "./index";
+import { componentAtPath, swapValues } from "./components";
+import { findProperty, tokenValueId } from "./componentProperties";
 import type { NodePatch, Operation } from "./commands";
 import { fitCollections, fitStyles, leanedOnCollections, modeAliases, namedStyles, pointModeValues, sameOrCopy, styleTokenIds } from "./clipboardLibrary";
 import { modeListShapeError } from "./modes";
@@ -199,16 +201,10 @@ function collectTokenDependencyIds(nodes: readonly Node[], out: Set<string>): vo
   }
 }
 
-/** The token a value of an instance names, if it names one. */
-function valueTokenId(value: unknown): string | undefined {
-  const id = (value as { token_id?: unknown } | null)?.token_id;
-  return typeof id === "string" ? id : undefined;
-}
-
 /** The variables the values of instances name. */
 function collectValueTokenIds(nodes: readonly Node[], out: Set<string>): void {
   for (const value of nodes.flatMap((node) => Object.values(node.overrides))) {
-    const id = valueTokenId(value);
+    const id = tokenValueId(value);
     if (id) out.add(id);
   }
 }
@@ -238,24 +234,56 @@ function matchingLayer(from: Component, layerId: string, to: Component): string 
   return at?.id.value;
 }
 
-type ComponentsById = ReadonlyMap<string, Component>;
+/** What a paste knows of the components: as they were copied, as the target has them, and which stands for which. */
+interface PasteScope {
+  components: readonly Component[];
+  targets: ReadonlyMap<string, Component>;
+  componentIdMap: Record<string, string>;
+  tokenIdMap: Record<string, string>;
+}
 
-/** The key of a value as `to` reads it; undefined when a layer it names has no match there. */
-function followKey(key: string, from: Component, to: Component, fromAll: ComponentsById, toAll: ComponentsById): string | undefined {
-  const segments = key.split("/");
-  let last = segments.pop()!;
+/**
+ * The way of nested instance layers of `from`, as `to` has it, with the components it ends in. A swap among `values`
+ * leads into the component that was chosen. Undefined when a layer has no match there.
+ */
+function followWay(
+  segments: readonly string[],
+  from: Component,
+  to: Component,
+  values: Record<string, unknown>,
+  scope: PasteScope,
+): { way: string[]; source: Component | undefined; target: Component | undefined } | undefined {
   let source: Component | undefined = from;
   let target: Component | undefined = to;
   const way: string[] = [];
-  for (const segment of segments) {
+  for (const [index, segment] of segments.entries()) {
     const there: string | undefined = source && target && matchingLayer(source, segment, target);
     if (there === undefined) return undefined;
     way.push(there);
-    // Into the component that the instance layer shows, on both sides.
-    source = fromAll.get(source!.nodes.find((node) => node.id.value === segment)?.component_ref?.value ?? "");
-    target = toAll.get(target!.nodes.find((node) => node.id.value === there)?.component_ref?.value ?? "");
+    const usual = source!.nodes.find((node) => node.id.value === segment)?.component_ref?.value;
+    const shown = target!.nodes.find((node) => node.id.value === there)?.component_ref?.value;
+    source = componentAtPath(from, segments.slice(0, index + 1), scope.components, values) ?? undefined;
+    target = scope.targets.get((source && source.id.value !== usual ? scope.componentIdMap[source.id.value] : shown) ?? "");
   }
-  if (!source || !target) return undefined;
+  return { way, source, target };
+}
+
+/** The key of a value as `to` reads it; undefined when a layer or a property it names has no match there. */
+function followKey(key: string, from: Component, to: Component, values: Record<string, unknown>, scope: PasteScope): string | undefined {
+  const segments = key.split("/");
+  let last = segments.pop()!;
+  const end = followWay(segments, from, to, values, scope);
+  if (!end?.source || !end.target) return undefined;
+  const { way, source, target } = end;
+  const property = findProperty(source, last);
+  if (property) {
+    if (!findProperty(target, last)) {
+      const alike = target.properties?.find((item) => item.name === property.name && item.type === property.type);
+      if (!alike) return undefined;
+      last = alike.id ?? alike.name;
+    }
+    return [...way, last].join("/");
+  }
   const layer = source.nodes.find((node) => last.startsWith(`${node.id.value}.`))?.id.value;
   if (layer !== undefined) {
     const there = matchingLayer(source, layer, target);
@@ -267,21 +295,19 @@ function followKey(key: string, from: Component, to: Component, fromAll: Compone
 
 /**
  * The values of an instance of `from`, as copied, on `to`, the component that stands for it in the target: a value
- * moves to the matching layer, and a variable it names to the variable there. A value whose layer has no match
- * stays under its key, so the file keeps it, and is not drawn.
+ * moves to the matching layer or property, and a variable or a component it names to the one there. A value whose
+ * layer has no match stays under its key, so the file keeps it, and is not drawn.
  */
-function followValues(
-  values: Record<string, unknown>,
-  from: Component,
-  to: Component,
-  fromAll: ComponentsById,
-  toAll: ComponentsById,
-  tokenIdMap: Record<string, string>,
-): Record<string, unknown> {
+function followValues(values: Record<string, unknown>, from: Component, to: Component, scope: PasteScope): Record<string, unknown> {
+  const swapped = new Set(swapValues(from.id.value, values, scope.components).map((swap) => swap.key));
   const entries = Object.entries(values).map(([key, value]) => {
-    const token = valueTokenId(value);
-    const next = token === undefined ? deepClone(value) : { ...(value as object), token_id: tokenIdMap[token] ?? token };
-    return { key, there: followKey(key, from, to, fromAll, toAll) ?? key, value: next };
+    const token = tokenValueId(value);
+    const next = token
+      ? { ...(value as object), token_id: scope.tokenIdMap[token] ?? token }
+      : swapped.has(key)
+        ? (scope.componentIdMap[value as string] ?? value)
+        : deepClone(value);
+    return { key, there: followKey(key, from, to, values, scope) ?? key, value: next };
   });
   // Keys that stay are placed first, so that a key that moves never writes over one of them.
   entries.sort((a, b) => Number(a.there !== a.key) - Number(b.there !== b.key));
@@ -450,6 +476,10 @@ export function serializeClipboard(
   }
 
   for (const subtree of subtrees) collectValueTokenIds(subtree.nodes, usedTokenIds);
+  // A value may name a component too.
+  const namedByValues = (node: Node): string[] =>
+    node.component_ref ? swapValues(node.component_ref.value, node.overrides, document.components).map((swap) => swap.componentId) : [];
+  for (const id of subtrees.flatMap((subtree) => subtree.nodes).flatMap(namedByValues)) usedComponentIds.add(id);
 
   const components: Component[] = [];
   const seenComponents = new Set<string>();
@@ -464,11 +494,17 @@ export function serializeClipboard(
     collectTokenDependencyIds(component.nodes, usedTokenIds);
     collectValueTokenIds(component.nodes, usedTokenIds);
     for (const value of (component.variants ?? []).flatMap((variant) => Object.values(variant.properties ?? {}))) {
-      const id = valueTokenId(value);
+      const id = tokenValueId(value);
       if (id) usedTokenIds.add(id);
     }
     for (const node of component.nodes) {
       if (node.component_ref) pendingComponents.push(node.component_ref.value);
+      pendingComponents.push(...namedByValues(node));
+    }
+    for (const property of component.properties ?? []) {
+      if (property.type !== "instance") continue;
+      const named = [property.default as string, ...(property.preferred ?? [])];
+      pendingComponents.push(...named.filter((name) => document.components.some((item) => item.id.value === name)));
     }
     // What a slot allows has to be there for the slot to say so.
     for (const slot of component.slots ?? []) {
@@ -1276,12 +1312,17 @@ export function planClipboardPaste(options: PastePlanOptions): PastePlanResult {
 
   // Pointed to each other only now: a component may name one that was copied after it. All layers that show a
   // component are pointed first, because a value is followed through them.
-  const originals = new Map(payloadComponents.map((component) => [component.id.value, component]));
-  const targets = new Map([...document.components, ...copies.map((copy) => copy.cloned)].map((component) => [component.id.value, component]));
+  const scope: PasteScope = {
+    components: payloadComponents,
+    targets: new Map([...document.components, ...copies.map((copy) => copy.cloned)].map((component) => [component.id.value, component])),
+    componentIdMap,
+    tokenIdMap,
+  };
+  const componentThere = (id: string): string => componentIdMap[id] ?? id;
   const follow = (componentId: string, values: Record<string, unknown>): Record<string, unknown> => {
-    const from = originals.get(componentId);
-    const to = targets.get(componentIdMap[componentId] ?? "");
-    return from && to ? followValues(values, from, to, originals, targets, tokenIdMap) : values;
+    const from = payloadComponents.find((component) => component.id.value === componentId);
+    const to = scope.targets.get(componentIdMap[componentId] ?? "");
+    return from && to ? followValues(values, from, to, scope) : values;
   };
   for (const { cloned } of copies) {
     for (const node of cloned.nodes) {
@@ -1292,15 +1333,21 @@ export function planClipboardPaste(options: PastePlanOptions): PastePlanResult {
     const layers = Object.fromEntries(original.nodes.map((node, index) => [node.id.value, cloned.nodes[index]!.id.value]));
     for (const property of cloned.properties ?? []) {
       if (property.target !== undefined) property.target = rewriteComponentKeys([property.target], layers)[0]!;
+      if (property.targets) property.targets = rewriteComponentKeys(property.targets, layers);
+      if (property.type === "instance") property.default = componentThere(property.default as string);
+      if (property.preferred) property.preferred = property.preferred.map(componentThere);
+    }
+    if (cloned.nested_properties) {
+      cloned.nested_properties = cloned.nested_properties.map((path) => followWay(path.split("/"), original, cloned, {}, scope)?.way.join("/") ?? path);
     }
     for (const slot of cloned.slots ?? []) {
       slot.node_id = { value: layers[slot.node_id.value] ?? slot.node_id.value };
-      if (slot.allowed_components) slot.allowed_components = slot.allowed_components.map((allowed) => ({ value: componentIdMap[allowed.value] ?? allowed.value }));
+      if (slot.allowed_components) slot.allowed_components = slot.allowed_components.map((allowed) => ({ value: componentThere(allowed.value) }));
     }
     for (const variant of cloned.variants ?? []) {
       for (const [key, value] of Object.entries(variant.properties ?? {})) {
-        const token = valueTokenId(value);
-        if (token !== undefined) variant.properties[key] = { ...(value as object), token_id: tokenIdMap[token] ?? token };
+        const token = tokenValueId(value);
+        if (token) variant.properties[key] = { ...(value as object), token_id: tokenIdMap[token] ?? token };
       }
     }
     cloned.nodes.forEach((node, index) => {

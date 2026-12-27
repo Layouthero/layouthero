@@ -41,7 +41,7 @@ import { useComponentPictures } from "./useComponentPictures.ts";
 import { InstanceMigrationPanel } from "./InstanceMigrationPanel.tsx";
 import { Button } from "../components/Button.tsx";
 import { ConfirmDialog } from "../components/ConfirmDialog.tsx";
-import { EditComponentButton } from "./ComponentSource.tsx";
+import { ComponentPropertiesEditor, EditComponentButton } from "./ComponentSource.tsx";
 import { removedFields, type RemovedField } from "./removedFields.ts";
 import { ComponentDeprecationPanel } from "./ComponentDeprecationPanel.tsx";
 import { LibraryDuplicatesPanel } from "./LibraryDuplicatesPanel.tsx";
@@ -615,6 +615,10 @@ export const ComponentLibrarySection: React.FC<ComponentLibrarySectionProps> = (
           </button>
         )}
         </LibraryEditor>
+
+        <ComponentPropertiesEditor componentId={selectedComp.id.value}>
+          {(editor) => <LibraryEditor title={t("compprops.title")}>{editor}</LibraryEditor>}
+        </ComponentPropertiesEditor>
 
         <LibraryEditor title={t("complib.addVariantTitle")}>
         <form className="lh-library-form" onSubmit={handleAddVariant} data-testid="component-add-variant">

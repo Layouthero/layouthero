@@ -80,6 +80,9 @@ import {
   planInstanceSwap,
   resolveInstance,
   validateOverrideEntry,
+  componentAtPath,
+  findComponentProperty,
+  type ComponentProperty,
   validateSlotInsertion,
   validateVariantSelection,
   type ComponentSlot,
@@ -88,7 +91,10 @@ import {
   seenInPlace,
   seenLayer,
 } from "./components";
-import { planComponentLayers } from "./componentSource";
+import { resolvePinnedLibrary } from "./library";
+import { planComponentLayers, writeIntoSource } from "./componentSource";
+import { dropDirectValues, followDefaults, planPropertyChange, propertyReferenceIssue, renamedChoicesIssue, writeDefaults, type RenamedChoice } from "./componentPropertyChange";
+import { propertyDefinitionsIssue, tokenValueId } from "./componentProperties";
 import {
   componentsInUse,
   createLibraryRelease,
@@ -288,6 +294,15 @@ export interface ComponentPatch {
   variants?: ComponentVariant[] | null;
   /** Replace or clear named content slots. A slot cycle is rejected by document validation. */
   slots?: ComponentSlot[] | null;
+  /**
+   * All properties of the component, in their order; null removes them. What instances lose by it is listed and
+   * refused without `confirm` on the operation. A new default is written into the layers.
+   */
+  properties?: ComponentProperty[] | null;
+  /** Choices that `properties` has under a new word: every instance that has the old word gets the new one. */
+  renamed_choices?: RenamedChoice[] | null;
+  /** Nested instances whose properties an instance of this component shows; null removes the list. */
+  nested_properties?: string[] | null;
   /** Set or clear a deprecation notice (DS12). Null clears it. Instances are not deleted. */
   deprecation?: import("./library").ComponentDeprecation | null;
   node_patches?: ComponentNodePatch[];
@@ -2405,6 +2420,13 @@ export class DocumentStore {
       }
     }
     for (const page of next.manifest.pages) syncOwnFrameTargets(page);
+    // A change of a layer of a component is a change of the default of a property that drives it.
+    for (const component of next.components) {
+      // Not checked yet: a new component from an agent can hold anything here.
+      if (!Array.isArray(component.properties) || !component.properties.some((property) => property?.id !== undefined)) continue;
+      const before = this.currentDoc.components.find((c) => c.id.value === component.id.value);
+      if (before && JSON.stringify(before.nodes) !== JSON.stringify(component.nodes)) followDefaults(component, next.components);
+    }
 
     // Before the check of the whole document, which would only say that a reference dangles.
     const inUse = tokenInUseError(this.currentDoc, next, operations);
@@ -3737,7 +3759,9 @@ export class DocumentStore {
               comp,
               key,
               { token_id: op.token_id.value },
-              doc.tokens
+              doc.tokens,
+              doc.components,
+              node.overrides
             );
             if (!check.ok) {
               return commandError("INVALID_OVERRIDE", check.error, {
@@ -3816,7 +3840,11 @@ export class DocumentStore {
             });
           }
         }
-        doc.components.push(deepClone(op.component));
+        const made = deepClone(op.component);
+        doc.components.push(made);
+        // A new component draws the defaults of its properties, like a changed one. A definition that is
+        // wrong writes nothing; the check of the whole document refuses it.
+        if (!propertyDefinitionsIssue(made)) writeDefaults(made, { ...made, properties: [] }, doc.components);
         changedIds.push(deepClone(op.component.id));
         return null;
       }
@@ -3888,6 +3916,10 @@ export class DocumentStore {
             changedIds.push(deepClone(np.id));
           }
         }
+        if (patch.properties !== undefined || patch.nested_properties !== undefined || patch.renamed_choices != null) {
+          const propertiesErr = replaceComponentProperties(doc, comp, patch, op.confirm === true, changedIds);
+          if (propertiesErr) return propertiesErr;
+        }
         changedIds.push(deepClone(op.id));
         return null;
       }
@@ -3915,6 +3947,9 @@ export class DocumentStore {
         const [removed] = doc.components.splice(compIdx, 1);
         for (const n of removed!.nodes) {
           batchDeleted.add(n.id.value);
+        }
+        for (const property of doc.components.flatMap((c) => c.properties ?? [])) {
+          if (property.preferred) property.preferred = property.preferred.filter((id) => id !== op.id.value);
         }
         changedIds.push(deepClone(op.id));
         return null;
@@ -3950,7 +3985,7 @@ export class DocumentStore {
         }
         const effectiveOverrides = deepClone(op.overrides ?? {});
         for (const [k, v] of Object.entries(effectiveOverrides)) {
-          const ovCheck = validateOverrideEntry(component, k, v, doc.tokens, components);
+          const ovCheck = validateOverrideEntry(component, k, v, doc.tokens, components, effectiveOverrides);
           if (!ovCheck.ok) {
             return commandError("INVALID_OVERRIDE", ovCheck.error, {
               componentId: component.id.value,
@@ -4067,13 +4102,26 @@ export class DocumentStore {
             { id: node.component_ref.value }
           );
         }
-        const check = validateOverrideEntry(comp, op.key, op.value, doc.tokens, components);
+        const check = validateOverrideEntry(comp, op.key, op.value, doc.tokens, components, node.overrides);
         if (!check.ok) {
           return commandError("INVALID_OVERRIDE", check.error, {
             instanceId: op.instance_id.value,
             key: op.key,
           });
         }
+        // A text property takes a token as the words of a layer do, so only where the token may go.
+        const taken = tokenValueId(op.value);
+        if (taken !== null && taken !== tokenValueId(node.overrides[op.key]) && !op.key.includes("token_bindings.")) {
+          const token = doc.tokens.find((t) => t.id.value === taken);
+          if (token && token.kind.kind === "text" && !scopeAllows(token, "content")) {
+            return commandError(
+              "TOKEN_OUT_OF_SCOPE",
+              `Token '${token.name}' is for ${token.scopes!.join(", ")} only, not for content of layer '${node.name}'`,
+              { tokenId: taken, tokenName: token.name, property: "characters", scope: "content", allowed: token.scopes }
+            );
+          }
+        }
+        dropPropertyDirectValues(comp, components, node.overrides, op.key, op.value);
         node.overrides[op.key] = deepClone(op.value);
         changedIds.push(deepClone(op.instance_id));
         return null;
@@ -4095,6 +4143,9 @@ export class DocumentStore {
           );
         }
         if (op.key !== undefined && op.key !== null) {
+          const components = componentsInUse(doc);
+          const comp = components.find((c) => c.id.value === node.component_ref?.value);
+          if (comp) dropPropertyDirectValues(comp, components, node.overrides, op.key);
           delete node.overrides[op.key];
         } else {
           node.overrides = {};
@@ -4428,7 +4479,7 @@ function replaceComponentLayers(
   }
   for (const id of before) if (!nodes.some((n) => n.id.value === id)) batchDeleted.add(id);
   // The fields of the plan are all the component has: one that became empty is not in it.
-  for (const key of ["properties", "slots"] as const) delete comp[key];
+  for (const key of ["properties", "slots", "nested_properties"] as const) delete comp[key];
   Object.assign(comp, component);
   changedIds.push(...nodes.map((n) => deepClone(n.id)));
   for (const change of instances) {
@@ -4444,6 +4495,79 @@ function replaceComponentLayers(
     }
     changedIds.push(deepClone(change.node_id));
   }
+  return null;
+}
+
+/** A value given to a property, or reset, takes with it the direct values of the layers that property drives. */
+function dropPropertyDirectValues(
+  component: Component,
+  components: readonly Component[],
+  values: Record<string, unknown>,
+  key: string,
+  given?: unknown
+): void {
+  const cut = key.lastIndexOf("/") + 1;
+  const way = cut === 0 ? [] : key.slice(0, cut - 1).split("/");
+  const owner = componentAtPath(component, way, components, values);
+  const property = owner && findComponentProperty(owner, key.slice(cut));
+  if (owner && property) dropDirectValues(owner, property, values, key.slice(0, cut), given);
+}
+
+/** `UpdateComponent` with properties: the new list, its defaults in the layers and the values of instances. */
+function replaceComponentProperties(
+  doc: Document,
+  comp: Component,
+  patch: ComponentPatch,
+  confirmed: boolean,
+  changedIds: Id[]
+): CommandError | null {
+  // Instances show the pinned definition, so a change here would only move their values under keys it does not have.
+  const pinned = resolvePinnedLibrary(doc);
+  if (pinned.pinned && pinned.components.some((item) => item.id.value === comp.id.value)) {
+    return commandError(
+      "VALIDATION",
+      `The project shows the published library version ${pinned.version}, so the component “${comp.name}” would not change. Unpin that version in the library and try again.`,
+      { componentId: comp.id.value }
+    );
+  }
+  const before = deepClone(comp);
+  if (patch.properties !== undefined) {
+    if (patch.properties === null || patch.properties.length === 0) delete comp.properties;
+    else comp.properties = patch.properties;
+  }
+  if (patch.nested_properties !== undefined) {
+    if (patch.nested_properties === null || patch.nested_properties.length === 0) delete comp.nested_properties;
+    else comp.nested_properties = patch.nested_properties;
+  }
+  // The definitions are read by what follows, so they are checked first.
+  const shape = propertyDefinitionsIssue(comp);
+  if (shape) return commandError("VALIDATION", `component ${comp.id.value} ${shape}`, { componentId: comp.id.value });
+  const missing = propertyReferenceIssue(comp, before, doc.components);
+  if (missing) return commandError("VALIDATION", missing, { componentId: comp.id.value });
+  const renames = patch.renamed_choices ?? [];
+  const misnamed = renamedChoicesIssue(comp, renames);
+  if (misnamed) return commandError("VALIDATION", `component ${comp.id.value}: ${misnamed}`, { componentId: comp.id.value });
+  writeDefaults(comp, before, doc.components);
+  const { instances, losses } = planPropertyChange(doc, before, renames);
+  if (losses.length > 0 && !confirmed) {
+    const places = losses.flatMap((loss) => loss.instances.map((place) => `${place.container} › ${place.node_name}`));
+    return commandError(
+      "VALIDATION",
+      `Updating component ${comp.id.value} takes away what is still in use, without confirmation: ${losses
+        .map((loss) => `${loss.kind} ${loss.key} (layer ${loss.layer}, ${loss.instances.length} instances)`)
+        .join("; ")}`,
+      { componentId: comp.id.value, id: comp.id.value, name: comp.name, losses, layers: [...new Set(places)] }
+    );
+  }
+  for (const change of instances) {
+    const loc = findNodeContainer(doc, change.node_id);
+    const node = loc && findNodeInContainer(doc, loc, change.node_id);
+    if (!node) continue;
+    for (const key of change.remove) delete node.overrides[key];
+    Object.assign(node.overrides, change.set);
+    changedIds.push(deepClone(change.node_id));
+  }
+  changedIds.push(...writeIntoSource(doc, before, comp).map((id) => deepClone(id)));
   return null;
 }
 

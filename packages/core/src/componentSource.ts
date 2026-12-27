@@ -13,10 +13,13 @@ import {
   detectComponentCycles,
   parsePropertyPath,
   validateOverrideEntry,
+  followed,
   type ComponentCycle,
+  type ComponentProperty,
   type ComponentVariant,
   seenLayer,
 } from "./components";
+import { propertyKey, propertyTargets, targetIssue } from "./componentProperties";
 import { withUsableText } from "./textParagraph";
 
 const MAX_ID = 128;
@@ -263,6 +266,68 @@ export function sameLayerValue(a: unknown, b: unknown): boolean {
   return JSON.stringify(comparable(a ?? null)) === JSON.stringify(comparable(b ?? null));
 }
 
+/** Where the source lies and what it is called on the page is not the component's matter. */
+const OF_THE_PAGE = new Set(["name", "visible", "locked", "geometry"]);
+
+/** Whether the layer or one around it is locked. */
+function locked(page: Page, layer: Node): boolean {
+  const byId = new Map(page.nodes.map((node) => [node.id.value, node]));
+  const seen = new Set<string>();
+  for (let at: Node | undefined = layer; at && !seen.has(at.id.value); at = at.parent_id ? byId.get(at.parent_id.value) : undefined) {
+    if (at.locked) return true;
+    seen.add(at.id.value);
+  }
+  return false;
+}
+
+/**
+ * The patches of `component`'s layers as patches of its source, so that the next update from it does not take the
+ * change back. A value that the source already has different is left: that is work of the user which waits for an
+ * update. `component` is as it was before the change.
+ */
+export function sourcePatches(
+  document: Document,
+  component: Component,
+  patches: ReadonlyArray<{ id: Id; patch: object }>,
+): Array<{ id: Id; patch: Record<string, unknown> }> {
+  const source = patches.length > 0 ? componentSource(document, component) : null;
+  if (!source) return [];
+  const layers = sourceLayers(component, source);
+  return patches.flatMap(({ id, patch }) => {
+    const layer = layers.get(id.value);
+    const template = component.nodes.find((node) => node.id.value === id.value);
+    if (!layer || !template || locked(source.page, layer)) return [];
+    const kept = Object.entries(patch).filter(
+      ([key]) => !(layer === source.root && OF_THE_PAGE.has(key)) && sameLayerValue(layer[key as keyof Node], template[key as keyof Node]),
+    );
+    return kept.length > 0 ? [{ id: layer.id, patch: Object.fromEntries(kept) }] : [];
+  });
+}
+
+/** What a new default can change on a layer. */
+const WRITTEN = ["text", "visible", "component_ref", "geometry", "token_bindings", "size_mode", "min", "max", "variant"] as const;
+
+/** Writes into the source what a change of the definition wrote into the layers. Returns the page layers that changed. */
+export function writeIntoSource(document: Document, before: Component, after: Component): Id[] {
+  const patches = after.nodes.flatMap((node) => {
+    const old = before.nodes.find((item) => item.id.value === node.id.value);
+    if (!old) return [];
+    const keys = WRITTEN.filter((key) => JSON.stringify(old[key]) !== JSON.stringify(node[key]));
+    return keys.length === 0 ? [] : [{ id: node.id, patch: Object.fromEntries(keys.map((key) => [key, node[key] ?? null])) }];
+  });
+  const byId = new Map(document.manifest.pages.flatMap((page) => page.nodes).map((node) => [node.id.value, node]));
+  return sourcePatches(document, before, patches).map(({ id, patch }) => {
+    const layer = byId.get(id.value) as unknown as Record<string, unknown>;
+    for (const [key, value] of Object.entries(patch)) {
+      if (value === null) delete layer[key];
+      else layer[key] = copyOf(value);
+    }
+    // The layer always says what it points at, also when that is nothing.
+    if (!("component_ref" in layer)) layer.component_ref = null;
+    return id;
+  });
+}
+
 export interface ComponentSourceChanges {
   /** Names of the layers that an update adds, changes and removes. */
   added: string[];
@@ -325,6 +390,8 @@ export interface ComponentLoss {
   instances: ComponentLossPlace[];
   /** For a rule: the variants that have it. */
   variants?: Array<Record<string, string>>;
+  /** The instances keep their look: the value stays as a value of the layer. */
+  kept?: boolean;
 }
 
 export interface ComponentInstanceChange {
@@ -345,28 +412,6 @@ export interface ComponentLayersPlan {
 export type ComponentLayersPlanResult =
   | { ok: true; plan: ComponentLayersPlan }
   | { ok: false; message: string; cycle?: ComponentCycle };
-
-function pair<T>(own: readonly [T, T], before: readonly [T, T], after: readonly [T, T]): [T, T] | null {
-  const next: [T, T] = [own[0] === before[0] ? after[0] : own[0], own[1] === before[1] ? after[1] : own[1]];
-  return next[0] === own[0] && next[1] === own[1] ? null : next;
-}
-
-function followed(instance: Node, before: Node, after: Node): ComponentInstanceChange["follow"] {
-  const size = pair(
-    [instance.geometry.width, instance.geometry.height],
-    [before.geometry.width, before.geometry.height],
-    [after.geometry.width, after.geometry.height],
-  );
-  const mode = pair(instance.size_mode, before.size_mode, after.size_mode);
-  const min = pair(instance.min, before.min, after.min);
-  const max = pair(instance.max, before.max, after.max);
-  return {
-    ...(size ? { geometry: { ...instance.geometry, width: size[0], height: size[1] } } : {}),
-    ...(mode ? { size_mode: mode } : {}),
-    ...(min ? { min } : {}),
-    ...(max ? { max } : {}),
-  };
-}
 
 /**
  * What follows when `nodes` take the place of the layers of a component. Nothing is changed here: the same plan is
@@ -414,9 +459,26 @@ export function planComponentLayers(document: Document, componentId: Id, nodes: 
   }
   for (const [key, variants] of rules) losses.push({ kind: "variant_rule", key, layer: layerOf(key), instances: [], variants });
 
-  const goneProperties = (before.properties ?? []).filter(({ target }) => target !== undefined && !found(target));
+  // A property goes with the last layer it drives. One that loses some of them keeps the rest.
+  const goneProperties: ComponentProperty[] = [];
+  const keptProperties = (before.properties ?? []).flatMap((property): ComponentProperty[] => {
+    const targets = propertyTargets(property);
+    // An older property keeps the rule it was made with: its layer has to be there.
+    const left = targets.filter((target) => (property.targets ? !targetIssue(component, property.type, target) : found(target)));
+    if (targets.length > 0 && left.length === 0) {
+      goneProperties.push(property);
+      return [];
+    }
+    return [property.targets ? { ...property, targets: left } : property];
+  });
   // An empty list would be written to the file, so the field goes with its last entry.
-  if (goneProperties.length > 0) component.properties = before.properties!.filter((property) => !goneProperties.includes(property));
+  if (before.properties) component.properties = keptProperties;
+  if (before.nested_properties) {
+    // A part that was detached keeps its id and is not a component any more.
+    const parts = new Set(component.nodes.flatMap((node) => (node.kind === "instance" ? [node.id.value] : [])));
+    component.nested_properties = before.nested_properties.filter((path) => parts.has(path.split("/")[0]!));
+    if (component.nested_properties.length === 0) delete component.nested_properties;
+  }
   const goneSlots = (before.slots ?? []).filter(({ node_id }) => !kept.has(node_id.value));
   if (goneSlots.length > 0) component.slots = before.slots!.filter((slot) => !goneSlots.includes(slot));
 
@@ -428,7 +490,9 @@ export function planComponentLayers(document: Document, componentId: Id, nodes: 
   if (cycle) return { ok: false, message: cycle.message, cycle };
 
   const overrides = new Map<string, ComponentLoss>();
-  const properties = goneProperties.map(({ name, target }): ComponentLoss => ({ kind: "property", key: name, layer: layerOf(target!), instances: [] }));
+  const properties = goneProperties.map(
+    (property): ComponentLoss => ({ kind: "property", key: property.name, layer: layerOf(propertyTargets(property)[0]!), instances: [] })
+  );
   const slots = goneSlots.map(({ name, node_id }): ComponentLoss => ({
     kind: "slot",
     key: name,
@@ -452,9 +516,10 @@ export function planComponentLayers(document: Document, componentId: Id, nodes: 
         if (!was || !is || (!own && !key.includes("/"))) continue;
         // A value that had no layer before this change is not a loss of this change.
         if (!validateOverrideEntry(was, key, value, document.tokens, document.components).ok) continue;
-        if (validateOverrideEntry(is, key, value, document.tokens, components).ok) continue;
+        if (validateOverrideEntry(is, key, value, document.tokens, components, node.overrides).ok) continue;
         change.removed_keys.push(key);
-        const property = own ? properties.find((loss) => loss.key === key) : undefined;
+        const gone = own ? goneProperties.findIndex((item) => propertyKey(item) === key) : -1;
+        const property = gone < 0 ? undefined : properties[gone];
         if (property) {
           property.instances.push(place);
           continue;

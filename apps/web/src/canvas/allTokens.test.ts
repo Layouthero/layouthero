@@ -74,6 +74,18 @@ describe("the list of all tokens", () => {
     expect(list(document, { ...NO_FILTER, only: "outside" })).toEqual([]);
   });
 
+  it("counts a token that a copy gives to a property of its component", () => {
+    const document = store().getDocument() as Document;
+    const uses = tokenUses({
+      ...document,
+      tokens: [token("words", "words", "text", "Hi", { scopes: ["typeface"] }), token("on", "on", "boolean", true)],
+      manifest: { ...document.manifest, pages: [{ ...document.manifest.pages[0]!, nodes: [node("copy", { kind: "instance", overrides: { p1: { token_id: "words" }, "inner/p2": { token_id: "on" } } })] }] },
+    });
+    expect([...uses.get("words")!.layers]).toEqual(["copy"]);
+    expect([...uses.get("words")!.outside], "a text of a property is content").toEqual(["copy"]);
+    expect([...uses.get("on")!.layers]).toEqual(["copy"]);
+  });
+
   it("counts the layers, and those that use a token outside its scope", () => {
     const on = store();
     apply(on, setScopes(on.getDocument(), new Set(["a"]), ["spacing"]));

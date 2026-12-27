@@ -180,6 +180,16 @@ describe("UpdateComponent with a new list of layers", () => {
     expect(content(store)).toEqual(before);
   });
 
+  it("stops showing the properties of a part that is a plain layer now", () => {
+    const layers = [card()[0]!, card()[1]!, makeNode("icon", "instance", "card", { name: "Icon", component_ref: buttonTemplate().id, paint: { kind: "none" } })];
+    const shown = { ...made(layers), nested_properties: [T("icon")] };
+    const store = open(shown, [...layers, instance("one")], [buttonTemplate()]);
+    // Detaching the part in the source keeps its id.
+    const nodes = component(store).nodes.map((node) => (node.id.value === T("icon") ? { ...node, kind: "frame" as const, component_ref: null, overrides: {} } : node));
+    done(store, { kind: "UpdateComponent", id: parseId(COMPONENT), patch: { nodes }, confirm: true });
+    expect(component(store)).not.toHaveProperty("nested_properties");
+  });
+
   it("takes the slot and what instances put in it when its layer is gone", () => {
     const fill = makeNode("fill", "text", "use", { name: "Own text", text: { characters: "Own", font_size: 12, font_id: PINNED_FONT_ID } });
     const use = makeNode("use", "instance", null, { component_ref: parseId("comp-card"), paint: { kind: "none" }, children: [parseId("fill")] });

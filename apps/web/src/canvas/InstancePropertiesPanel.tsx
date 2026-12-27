@@ -1,26 +1,22 @@
 import * as React from "react";
-import type { Component, Node, ResolvedInstance } from "@layouthero/core";
+import { parseTarget, propertyKey, propertyTargets, type Component, type Document, type Node, type ResolvedInstance } from "@layouthero/core";
 import { useI18n } from "../i18n/index.ts";
 import { OverrideRow } from "./OverrideRow.tsx";
+import { PropertyControl } from "./PropertyControl.tsx";
+import "./componentProperties.css";
 
 export interface InstancePropertiesPanelProps {
+  document: Document;
   component: Component;
   node: Node;
   resolved: ResolvedInstance;
   disabled: boolean;
-  onSet: (name: string, value: boolean | string) => void;
-  onReset: (name: string) => void;
+  onSet: (key: string, value: unknown) => void;
+  onReset: (key: string) => void;
 }
 
-/** DS05: typed component properties (boolean / text / select) with override + reset. */
-export const InstancePropertiesPanel: React.FC<InstancePropertiesPanelProps> = ({
-  component,
-  node,
-  resolved,
-  disabled,
-  onSet,
-  onReset,
-}) => {
+/** The properties of the component, by name and in the order of its author. */
+export const InstancePropertiesPanel: React.FC<InstancePropertiesPanelProps> = ({ document, component, node, resolved, disabled, onSet, onReset }) => {
   const { t } = useI18n();
   const idPrefix = React.useId();
   const properties = component.properties ?? [];
@@ -28,52 +24,43 @@ export const InstancePropertiesPanel: React.FC<InstancePropertiesPanelProps> = (
   return (
     <div className="lh-inspector-rows" data-testid="instance-properties" role="group" aria-label={t("instProps.title")}>
       {properties.map((prop) => {
-        const overridden = Object.prototype.hasOwnProperty.call(node.overrides, prop.name);
-        const value = resolved.property_values[prop.name] ?? prop.default;
-        const inputId = `${idPrefix}-prop-${prop.name}`;
+        const key = propertyKey(prop);
+        const overridden = Object.prototype.hasOwnProperty.call(node.overrides, key);
+        const value = resolved.property_values[key] ?? prop.default;
+        const inputId = `${idPrefix}-prop-${key}`;
+        // Said before anything is typed: another text drops the styles inside the sentence.
+        const styled = prop.type === "text" && propertyTargets(prop).some((target) => (parseTarget(component, target)?.layer.text?.runs?.length ?? 0) > 0);
         return (
-          <OverrideRow
-            key={prop.name}
-            data-property-name={prop.name}
-            htmlFor={inputId}
-            name={prop.name}
-            state={overridden ? t("instProps.overridden") : t("instProps.default")}
-            reset={overridden ? { label: t("instProps.reset", { name: prop.name }), disabled, onReset: () => onReset(prop.name) } : null}
-          >
-            {prop.type === "boolean" && (
-              <input
+          <React.Fragment key={key}>
+            <OverrideRow
+              data-property-name={prop.name}
+              htmlFor={inputId}
+              name={prop.name}
+              state={overridden ? t("instProps.overridden") : t("instProps.default")}
+              reset={overridden ? { label: t("instProps.reset", { name: prop.name }), disabled, onReset: () => onReset(key) } : null}
+            >
+              <PropertyControl
                 id={inputId}
-                type="checkbox"
-                checked={value === true}
+                name={prop.name}
+                labelled
+                document={document}
+                component={component}
+                overrideKey={key}
+                values={node.overrides}
+                property={prop}
+                value={value}
                 disabled={disabled}
-                onChange={(e) => onSet(prop.name, e.currentTarget.checked)}
+                describedBy={styled ? `${inputId}-styles` : undefined}
+                onSet={(next) => onSet(key, next)}
+                onReset={() => onReset(key)}
               />
-            )}
-            {prop.type === "text" && (
-              <input
-                id={inputId}
-                className="lh-inspector-input"
-                value={typeof value === "string" ? value : ""}
-                disabled={disabled}
-                onChange={(e) => onSet(prop.name, e.currentTarget.value)}
-              />
-            )}
-            {prop.type === "select" && (
-              <select
-                id={inputId}
-                className="lh-inspector-input"
-                value={typeof value === "string" ? value : ""}
-                disabled={disabled}
-                onChange={(e) => onSet(prop.name, e.currentTarget.value)}
-              >
-                {(prop.options ?? []).map((opt) => (
-                  <option key={opt} value={opt}>
-                    {opt}
-                  </option>
-                ))}
-              </select>
-            )}
-          </OverrideRow>
+            </OverrideRow>
+            {styled ? (
+              <p id={`${inputId}-styles`} className="lh-inspector-hint">
+                {t("compprops.stylesLost")}
+              </p>
+            ) : null}
+          </React.Fragment>
         );
       })}
     </div>

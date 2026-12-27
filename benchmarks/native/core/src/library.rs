@@ -1,5 +1,6 @@
 //! Library duplicate search (DS10). Read-only: never merges components.
 
+use crate::component_properties::{property_key, property_value_issue};
 use crate::{Component, Document, Id, Node};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -84,19 +85,14 @@ pub fn migrate_instances(
     field_map: &[FieldMapEntry],
     confirm: bool,
 ) -> Result<(), String> {
-    let allowed: Vec<(String, crate::components::ComponentPropertyType)> = {
-        let target = document
-            .components
-            .iter()
-            .find(|component| &component.id == target_id)
-            .ok_or_else(|| format!("target component {} not found", target_id.as_str()))?;
-        target
-            .properties
-            .iter()
-            .flatten()
-            .map(|prop| (prop.name.clone(), prop.prop_type))
-            .collect()
-    };
+    let allowed: Vec<crate::components::ComponentProperty> = document
+        .components
+        .iter()
+        .find(|component| &component.id == target_id)
+        .ok_or_else(|| format!("target component {} not found", target_id.as_str()))?
+        .properties
+        .clone()
+        .unwrap_or_default();
     let mut rewritten = Vec::new();
     let mut conflicts = Vec::new();
     for instance_id in instance_ids {
@@ -113,6 +109,13 @@ pub fn migrate_instances(
                 instance_id.as_str()
             ));
         }
+        // The properties the values were set on, to find them again by name and kind.
+        let held = document
+            .components
+            .iter()
+            .find(|component| Some(&component.id) == node.component_ref.as_ref())
+            .and_then(|component| component.properties.as_deref())
+            .unwrap_or_default();
         let mut next = std::collections::BTreeMap::new();
         for (key, value) in &node.overrides {
             let mapped = field_map.iter().find(|entry| &entry.from == key);
@@ -123,14 +126,20 @@ pub fn migrate_instances(
             let Some(destination) = destination else {
                 continue;
             };
-            match allowed.iter().find(|(name, _)| name == &destination) {
-                Some((_, crate::components::ComponentPropertyType::Text)) if value.is_string() => {
-                    next.insert(destination, value.clone());
-                }
-                Some((_, crate::components::ComponentPropertyType::Boolean))
-                    if value.is_boolean() =>
+            let target = allowed
+                .iter()
+                .find(|prop| property_key(prop) == destination)
+                .or_else(|| {
+                    let from = held.iter().find(|prop| property_key(prop) == destination)?;
+                    allowed
+                        .iter()
+                        .find(|prop| prop.name == from.name && prop.prop_type == from.prop_type)
+                });
+            match target {
+                Some(prop)
+                    if property_value_issue(prop, value, Some(&document.tokens)).is_none() =>
                 {
-                    next.insert(destination, value.clone());
+                    next.insert(property_key(prop).to_string(), value.clone());
                 }
                 Some(_) => conflicts.push(format!(
                     "{} {destination}: value type does not match the target property",
@@ -607,13 +616,27 @@ pub fn component_contract_hash(component: &Component) -> String {
         .iter()
         .flatten()
         .map(|prop| {
-            serde_json::json!({
+            let mut entry = serde_json::json!({
                 "name": prop.name,
                 "type": prop.prop_type,
                 "default": prop.default,
                 "options": prop.options.clone().unwrap_or_default(),
                 "target": prop.target,
-            })
+            });
+            // Added later: named only where they are there, so that an older contract keeps its
+            // hash.
+            if let Some(id) = &prop.id {
+                entry["id"] = serde_json::json!(id);
+            }
+            if let Some(targets) = &prop.targets {
+                let mut targets = targets.clone();
+                targets.sort();
+                entry["targets"] = serde_json::json!(targets);
+            }
+            if let Some(preferred) = &prop.preferred {
+                entry["preferred"] = serde_json::json!(preferred);
+            }
+            entry
         })
         .collect();
     properties.sort_by(|left, right| canonical(left).cmp(&canonical(right)));
@@ -624,11 +647,15 @@ pub fn component_contract_hash(component: &Component) -> String {
         .map(|axis| {
             let mut values = axis.values.clone();
             values.sort();
-            serde_json::json!({
+            let mut entry = serde_json::json!({
                 "name": axis.name,
                 "values": values,
                 "default_value": axis.default_value,
-            })
+            });
+            if let Some(on) = &axis.switch_on {
+                entry["switch_on"] = serde_json::json!(on);
+            }
+            entry
         })
         .collect();
     axes.sort_by(|left, right| canonical(left).cmp(&canonical(right)));
@@ -676,13 +703,21 @@ pub fn component_contract_hash(component: &Component) -> String {
         })
         .collect();
     slots.sort_by(|left, right| canonical(left).cmp(&canonical(right)));
-    hash_value(&serde_json::json!({
+    let mut contract = serde_json::json!({
         "properties": properties,
         "variant_axes": axes,
         "variants": variants,
         "overrides_whitelist": whitelist,
         "slots": slots,
-    }))
+    });
+    if let Some(shown) = component
+        .nested_properties
+        .as_ref()
+        .filter(|list| !list.is_empty())
+    {
+        contract["nested_properties"] = serde_json::json!(shown);
+    }
+    hash_value(&contract)
 }
 
 const NAME_NOISE: [&str; 4] = ["copy", "kopia", "dup", "duplicate"];
@@ -1051,6 +1086,7 @@ mod tests {
             ..TextBody::default()
         });
         Component {
+            nested_properties: None,
             id: Id::parse(id).unwrap(),
             name: "Card".to_string(),
             root_node_id: Id::parse(&root_id).unwrap(),
@@ -1061,6 +1097,9 @@ mod tests {
             variants: None,
             properties: if extra {
                 Some(vec![crate::components::ComponentProperty {
+                    id: None,
+                    targets: None,
+                    preferred: None,
                     name: "elevated".to_string(),
                     prop_type: crate::components::ComponentPropertyType::Boolean,
                     default: json!(false),
@@ -1235,6 +1274,9 @@ mod tests {
     fn ds13_migrates_twenty_instances_and_blocks_an_unresolved_conflict() {
         let mut source = card("comp-old", "Old", false);
         source.properties = Some(vec![crate::components::ComponentProperty {
+            id: None,
+            targets: None,
+            preferred: None,
             name: "label".to_string(),
             prop_type: crate::components::ComponentPropertyType::Text,
             default: json!("Old"),
@@ -1243,6 +1285,9 @@ mod tests {
         }]);
         let mut target = card("comp-new", "New", false);
         target.properties = Some(vec![crate::components::ComponentProperty {
+            id: None,
+            targets: None,
+            preferred: None,
             name: "caption".to_string(),
             prop_type: crate::components::ComponentPropertyType::Text,
             default: json!("New"),

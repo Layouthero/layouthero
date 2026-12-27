@@ -1,0 +1,22 @@
+.lh-property-list { display: flex; flex-direction: column; gap: var(--space-2); }
+.lh-property-list > ol, .lh-property-more > ul { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.lh-property-list > ol { gap: var(--space-3); }
+.lh-property-list > ol > li { display: flex; flex-direction: column; gap: 4px; }
+.lh-property-list p { margin: 0; overflow-wrap: anywhere; }
+.lh-property-head, .lh-property-more > ul > li { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.lh-property-head > input, .lh-property-more > ul > li > input { flex: 1 1 0; min-width: 0; }
+.lh-property-more > summary { min-height: 28px; padding-block: 5px; cursor: pointer; font-size: 12px; font-weight: 550; color: var(--muted); }
+.lh-property-more[open] > summary { margin-bottom: 4px; }
+.lh-property-check { display: flex; flex: 1 1 0; align-items: center; gap: var(--space-2); min-height: 28px; min-width: 0; overflow-wrap: anywhere; }
+@media (pointer: coarse), (max-width: 700px) {
+  .lh-property-more > summary { min-height: var(--touch-target, 44px); padding-block: 13px; }
+  .lh-property-check { min-height: var(--touch-target, 44px); }
+}
+.lh-property-value { display: flex; flex: 1 1 0; flex-direction: column; align-items: stretch; gap: 4px; min-width: 0; }
+.lh-property-value > .lh-check-target { align-self: flex-end; }
+.lh-check-target { display: inline-flex; align-items: center; justify-content: flex-end; }
+/* With a finger the box stands in the middle of its target, so that a touch beside it on either side counts. */
+@media (pointer: coarse) {
+  .lh-check-target { justify-content: center; }
+  .lh-check-target { min-width: var(--touch-target, 44px); min-height: var(--touch-target, 44px); }
+}

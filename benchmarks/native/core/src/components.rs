@@ -1,6 +1,10 @@
 //! Reusable component definitions, variant axes/combinations, controlled overrides,
 //! instance resolution, propagation diagnostics, and dependency graphs (M2-04 / C2-03).
 
+use crate::component_properties::{
+    find_property, parse_target, properties, property_definitions_issue, property_key,
+    property_targets, property_value_issue, token_value_id,
+};
 use crate::distribution::parse_distribution;
 use crate::modes::{modes_at, set_instance_modes};
 use crate::tokens::{
@@ -27,6 +31,9 @@ pub struct VariantAxis {
     pub values: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub default_value: Option<String>,
+    /// On an axis of two values: the one that means yes. The instance then shows a switch.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub switch_on: Option<String>,
 }
 
 /// Variant combination rule mapping axis selections to template node property updates.
@@ -44,19 +51,30 @@ pub enum ComponentPropertyType {
     Boolean,
     Text,
     Select,
+    Instance,
 }
 
 /// Typed component property with a default value (DS05).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ComponentProperty {
+    /// Key of the values on instances, when it is not the name: a rename then touches none of them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
     pub name: String,
     #[serde(rename = "type")]
     pub prop_type: ComponentPropertyType,
     pub default: Value,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub options: Option<Vec<String>>,
+    /// The one layer value an older property writes. A property with an id has `targets`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub target: Option<String>,
+    /// The layer values it drives: `<layer>.text.characters`, `<layer>.visible` or `<layer>.component`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub targets: Option<Vec<String>>,
+    /// Components listed first when swapping.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preferred: Option<Vec<String>>,
 }
 
 /// Named content slot on a component definition (DS06).
@@ -842,94 +860,20 @@ pub fn validate_component_definition(component: &Component, tokens: &[Token]) ->
         }
     }
 
-    if let Some(properties) = &component.properties {
-        let mut seen_names = HashSet::new();
-        for (pi, prop) in properties.iter().enumerate() {
-            if prop.name.is_empty()
-                || !prop
-                    .name
-                    .chars()
-                    .next()
-                    .is_some_and(|c| c.is_ascii_alphabetic())
-                || !prop
-                    .name
-                    .chars()
-                    .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
-            {
-                return Err(ValidationError::InvalidFormat(format!(
-                    "component {} properties[{pi}] has invalid name '{}'",
-                    component.id, prop.name
-                )));
-            }
-            if !seen_names.insert(prop.name.as_str()) {
-                return Err(ValidationError::InvalidFormat(format!(
-                    "component {} has duplicate property '{}'",
-                    component.id, prop.name
-                )));
-            }
-            if component
-                .overrides_whitelist
-                .iter()
-                .any(|w| w == &prop.name)
-            {
-                return Err(ValidationError::InvalidFormat(format!(
-                    "component {} property '{}' collides with overrides_whitelist key",
-                    component.id, prop.name
-                )));
-            }
-            match prop.prop_type {
-                ComponentPropertyType::Select => {
-                    let Some(options) = &prop.options else {
-                        return Err(ValidationError::InvalidFormat(format!(
-                            "component {} select property '{}' must declare non-empty options",
-                            component.id, prop.name
-                        )));
-                    };
-                    if options.is_empty() {
-                        return Err(ValidationError::InvalidFormat(format!(
-                            "component {} select property '{}' must declare non-empty options",
-                            component.id, prop.name
-                        )));
-                    }
-                    let mut seen_options = HashSet::new();
-                    for opt in options {
-                        if opt.trim().is_empty() {
-                            return Err(ValidationError::InvalidFormat(format!(
-                                "component {} select property '{}' has blank option",
-                                component.id, prop.name
-                            )));
-                        }
-                        if !seen_options.insert(opt.as_str()) {
-                            return Err(ValidationError::InvalidFormat(format!(
-                                "component {} select property '{}' has duplicate option '{opt}'",
-                                component.id, prop.name
-                            )));
-                        }
-                    }
-                }
-                _ => {
-                    if prop.options.is_some() {
-                        return Err(ValidationError::InvalidFormat(format!(
-                            "component {} property '{}' of type '{:?}' cannot declare options",
-                            component.id, prop.name, prop.prop_type
-                        )));
-                    }
-                }
-            }
-            validate_component_property_value(prop, &prop.default).map_err(|msg| {
+    if let Some(issue) = property_definitions_issue(component) {
+        return Err(ValidationError::InvalidFormat(format!(
+            "component {} {issue}",
+            component.id
+        )));
+    }
+    for prop in component.properties.iter().flatten() {
+        if let Some(target) = &prop.target {
+            parse_property_path(component, target).map_err(|msg| {
                 ValidationError::InvalidFormat(format!(
-                    "component {} property '{}' default: {msg}",
+                    "component {} property '{}' target: {msg}",
                     component.id, prop.name
                 ))
             })?;
-            if let Some(target) = &prop.target {
-                parse_property_path(component, target).map_err(|msg| {
-                    ValidationError::InvalidFormat(format!(
-                        "component {} property '{}' target: {msg}",
-                        component.id, prop.name
-                    ))
-                })?;
-            }
         }
     }
 
@@ -1062,6 +1006,12 @@ fn find_component_cycle(components: &[Component]) -> Option<String> {
                     ),
                 ));
             }
+        }
+        for (node_id, swapped) in swaps_in_layers(component, components) {
+            adjacency.entry(from.clone()).or_default().push((
+                swapped.clone(),
+                format!("{} -[swapped into {node_id}]-> {swapped}", component.id),
+            ));
         }
         for slot in component.slots.iter().flatten() {
             for allowed in slot.allowed_components.iter().flatten() {
@@ -1295,12 +1245,8 @@ pub fn validate_override_entry(
     value: &Value,
     tokens: &[Token],
 ) -> std::result::Result<(), String> {
-    if let Some(declared) = component
-        .properties
-        .as_ref()
-        .and_then(|props| props.iter().find(|p| p.name == key))
-    {
-        return validate_component_property_value(declared, value);
+    if let Some(declared) = find_property(component, key) {
+        return property_value_issue(declared, value, Some(tokens)).map_or(Ok(()), Err);
     }
     // Say why, instead of "not in the whitelist": the key can never be whitelisted.
     if key == "grid_span"
@@ -1331,6 +1277,7 @@ pub fn validate_override_entry(
 }
 
 /// Validate an override key (flat or nested stable-ID path) against a document's components (DS07).
+/// `values` are those of the instance: they say which component a swapped layer is.
 ///
 /// # Errors
 /// Returns an explicit error message when the path is orphaned, not whitelisted, or the value
@@ -1341,123 +1288,432 @@ pub fn validate_override_entry_with_components(
     key: &str,
     value: &Value,
     tokens: &[Token],
+    values: &BTreeMap<String, Value>,
 ) -> std::result::Result<(), String> {
+    let (target_component, final_key) = if key.contains('/') {
+        let found = resolve_nested_override_path(components, component, key, values)
+            .map_err(|failure| failure.message)?;
+        (found.component, found.final_key)
+    } else {
+        (component, key.to_string())
+    };
+    if let Some(declared) = find_property(target_component, &final_key) {
+        if let Some(issue) = property_value_issue(declared, value, Some(tokens)) {
+            return Err(issue);
+        }
+        if declared.prop_type == ComponentPropertyType::Instance
+            && !components
+                .iter()
+                .any(|c| Some(c.id.as_str()) == value.as_str())
+        {
+            return Err(format!(
+                "property '{}' names component {value}, which is not there",
+                declared.name
+            ));
+        }
+        return Ok(());
+    }
     if !key.contains('/') {
         return validate_override_entry(component, key, value, tokens);
-    }
-    let (_, target_component, final_key) =
-        resolve_nested_override_path(components, component, key).map_err(|(_, message)| message)?;
-    if let Some(declared) = target_component
-        .properties
-        .as_ref()
-        .and_then(|props| props.iter().find(|p| p.name == final_key))
-    {
-        return validate_component_property_value(declared, value);
     }
     let (target_id, prop_name) = parse_property_path(target_component, &final_key)?;
     text_binding_issue(target_component, &target_id, &prop_name, value)?;
     validate_property_value(&prop_name, value, tokens, true)
 }
 
+fn component_by_id<'a>(components: &'a [Component], id: Option<&str>) -> Option<&'a Component> {
+    components.iter().find(|c| Some(c.id.as_str()) == id)
+}
+
+/// The property of `owner` that swaps the nested layer `layer_id`.
+#[must_use]
+pub fn swap_property_of<'a>(owner: &'a Component, layer_id: &str) -> Option<&'a ComponentProperty> {
+    let target = format!("{layer_id}.component");
+    properties(owner).iter().find(|property| {
+        property.prop_type == ComponentPropertyType::Instance
+            && property_targets(property).contains(&target)
+    })
+}
+
+/// The component a nested layer of `owner` is, given the values of the instance around it.
+pub(crate) fn chosen_component_id<'a>(
+    owner: &Component,
+    layer: &'a Node,
+    values: &'a BTreeMap<String, Value>,
+    components: &[Component],
+) -> Option<&'a str> {
+    swap_property_of(owner, layer.id.as_str())
+        .and_then(|swap| values.get(property_key(swap)))
+        .and_then(Value::as_str)
+        .filter(|id| component_by_id(components, Some(id)).is_some())
+        .or_else(|| layer.component_ref.as_ref().map(Id::as_str))
+}
+
+/// The values a nested layer has: its own, with those the instance around it gives it by path on
+/// top.
+fn level_values(layer: &Node, values: &BTreeMap<String, Value>) -> BTreeMap<String, Value> {
+    let mut out = layer.overrides.clone();
+    let prefix = format!("{}/", layer.id);
+    for (key, value) in values {
+        if let Some(rest) = key.strip_prefix(&prefix) {
+            out.insert(rest.to_string(), value.clone());
+        }
+    }
+    out
+}
+
+/// The component that stands at the end of a way of nested layers, given the values of the
+/// outermost instance.
+#[must_use]
+pub fn component_at_path<'a>(
+    owner: &'a Component,
+    path: &[&str],
+    components: &'a [Component],
+    values: &BTreeMap<String, Value>,
+) -> Option<&'a Component> {
+    let mut current = owner;
+    let mut level = values.clone();
+    for segment in path {
+        let node = current
+            .nodes
+            .iter()
+            .find(|n| n.id.as_str() == *segment && n.kind == NodeKind::Instance)?;
+        let next = component_by_id(
+            components,
+            chosen_component_id(current, node, &level, components),
+        )?;
+        level = level_values(node, &level);
+        current = next;
+    }
+    Some(current)
+}
+
+/// A swap value among the values of an instance: the component it names, and those on the way to it.
+struct SwapValue {
+    component_id: String,
+    chain: Vec<String>,
+    key: String,
+}
+
+fn swap_values(
+    component_id: &str,
+    values: &BTreeMap<String, Value>,
+    components: &[Component],
+) -> Vec<SwapValue> {
+    let mut out = Vec::new();
+    for (key, value) in values {
+        let Some(named) = value.as_str() else {
+            continue;
+        };
+        let Some(root) = component_by_id(components, Some(component_id)) else {
+            continue;
+        };
+        let mut segments: Vec<&str> = key.split('/').collect();
+        let last = segments.pop().unwrap_or_default();
+        let mut chain = vec![component_id.to_string()];
+        for end in 1..=segments.len() {
+            if let Some(at) = component_at_path(root, &segments[..end], components, values) {
+                chain.push(at.id.as_str().to_string());
+            }
+        }
+        if component_at_path(root, &segments, components, values)
+            .and_then(|owner| find_property(owner, last))
+            .is_some_and(|property| property.prop_type == ComponentPropertyType::Instance)
+        {
+            out.push(SwapValue {
+                component_id: named.to_string(),
+                chain,
+                key: key.clone(),
+            });
+        }
+    }
+    out
+}
+
+/// The components that values on the layers of `component` put inside it, with the layer.
+fn swaps_in_layers(component: &Component, components: &[Component]) -> Vec<(Id, String)> {
+    component
+        .nodes
+        .iter()
+        .filter(|node| node.kind == NodeKind::Instance && !node.overrides.is_empty())
+        .filter_map(|node| Some((node, node.component_ref.as_ref()?)))
+        .flat_map(|(node, reference)| {
+            swap_values(reference.as_str(), &node.overrides, components)
+                .into_iter()
+                .filter(|swap| component_by_id(components, Some(&swap.component_id)).is_some())
+                .map(|swap| (node.id.clone(), swap.component_id))
+        })
+        .collect()
+}
+
+/// A swap value of an instance may not be a component that already is around the place it goes to,
+/// or contains one of those: that would have no end.
+#[must_use]
+pub fn swap_cycle_issue(
+    component_id: &str,
+    values: &BTreeMap<String, Value>,
+    components: &[Component],
+) -> Option<String> {
+    let swaps = swap_values(component_id, values, components);
+    if swaps.is_empty() {
+        return None;
+    }
+    let edges = component_dependency_edges(components);
+    let name = |id: &str| {
+        component_by_id(components, Some(id)).map_or_else(|| id.to_string(), |c| c.name.clone())
+    };
+    for swap in swaps {
+        let mut seen = HashSet::new();
+        let mut pending = vec![vec![swap.component_id.clone()]];
+        while let Some(path) = pending.pop() {
+            let at = path.last().cloned().unwrap_or_default();
+            if swap.chain.contains(&at) {
+                let chain: Vec<String> =
+                    swap.chain.iter().chain(&path).map(|id| name(id)).collect();
+                return Some(format!(
+                    "'{}' would put {} inside itself: {}",
+                    swap.key,
+                    name(&swap.component_id),
+                    chain.join(" -> ")
+                ));
+            }
+            if !seen.insert(at.clone()) {
+                continue;
+            }
+            for edge in edges.iter().filter(|edge| edge.from.as_str() == at) {
+                let mut next = path.clone();
+                next.push(edge.to.as_str().to_string());
+                pending.push(next);
+            }
+        }
+    }
+    None
+}
+
+/// What a layer that was as large as the root `before` takes from the root `after`.
+pub fn follow_size(layer: &mut Node, before: &Node, after: &Node) {
+    fn pair<T: PartialEq + Copy>(own: &mut (T, T), before: (T, T), after: (T, T)) {
+        if own.0 == before.0 {
+            own.0 = after.0;
+        }
+        if own.1 == before.1 {
+            own.1 = after.1;
+        }
+    }
+    let mut size = (layer.geometry.width, layer.geometry.height);
+    pair(
+        &mut size,
+        (before.geometry.width, before.geometry.height),
+        (after.geometry.width, after.geometry.height),
+    );
+    (layer.geometry.width, layer.geometry.height) = size;
+    pair(&mut layer.size_mode, before.size_mode, after.size_mode);
+    pair(&mut layer.min, before.min, after.min);
+    pair(&mut layer.max, before.max, after.max);
+}
+
+fn root_of(component: &Component) -> Option<&Node> {
+    component
+        .nodes
+        .iter()
+        .find(|node| node.id == component.root_node_id)
+}
+
+/// Makes the nested layer `layer` one of `next`: the size of the component it was, and the choices
+/// that fit.
+pub fn swap_layer(layer: &mut Node, next: &Component, components: &[Component]) {
+    let before = component_by_id(components, layer.component_ref.as_ref().map(Id::as_str));
+    if let (Some(old), Some(new)) = (before.and_then(root_of), root_of(next)) {
+        follow_size(layer, old, new);
+    }
+    layer.component_ref = Some(next.id.clone());
+    if let Some(variant) = &mut layer.variant {
+        variant.retain(|name, value| {
+            next.variant_axes
+                .iter()
+                .flatten()
+                .any(|axis| &axis.name == name && axis.values.contains(value))
+        });
+        let fits = !variant.is_empty() && validate_variant_selection(next, variant).is_ok();
+        if !fits {
+            layer.variant = None;
+        }
+    }
+}
+
+/// The values a nested layer of `owner` has on the component chosen for it: those of the layer, with
+/// those the outer instance gives by path on top (`accepted` of them). On another component than the
+/// layer's own, a value stays where it fits, one of a property with the same name and kind moves to
+/// that property, and the rest waits.
+#[must_use]
+pub fn nested_values(
+    owner: &Component,
+    template_id: &Id,
+    chosen: Option<&str>,
+    outer: &BTreeMap<String, Value>,
+    accepted: &[String],
+    tokens: &[Token],
+    components: &[Component],
+) -> BTreeMap<String, Value> {
+    let layer = owner.nodes.iter().find(|node| &node.id == template_id);
+    let mut values = layer.map(|node| node.overrides.clone()).unwrap_or_default();
+    let swappable = swap_property_of(owner, template_id.as_str()).is_some();
+    let prefix = format!("{template_id}/");
+    for (key, value) in outer {
+        if let Some(rest) = key.strip_prefix(&prefix)
+            && (swappable || accepted.contains(key))
+        {
+            values.insert(rest.to_string(), value.clone());
+        }
+    }
+    let own = component_by_id(
+        components,
+        layer
+            .and_then(|node| node.component_ref.as_ref())
+            .map(Id::as_str),
+    );
+    let Some(other) = component_by_id(components, chosen).filter(|_| swappable) else {
+        return values;
+    };
+    let fits = |key: &str, value: &Value| {
+        validate_override_entry_with_components(components, other, key, value, tokens, &values)
+            .is_ok()
+    };
+    let mut out = BTreeMap::new();
+    let mut moved = Vec::new();
+    for (key, value) in &values {
+        if fits(key, value) {
+            out.insert(key.clone(), value.clone());
+            continue;
+        }
+        let to = own
+            .and_then(|own| find_property(own, key))
+            .and_then(|from| {
+                properties(other)
+                    .iter()
+                    .find(|prop| prop.name == from.name && prop.prop_type == from.prop_type)
+            });
+        if let Some(to) = to {
+            moved.push((property_key(to).to_string(), value));
+        }
+    }
+    for (key, value) in moved {
+        if !out.contains_key(&key) && fits(&key, value) {
+            out.insert(key, value.clone());
+        }
+    }
+    out
+}
+
+/// Where a nested override key leads.
+struct NestedPath<'a> {
+    component: &'a Component,
+    final_key: String,
+}
+
+struct NestedPathFailure {
+    /// A path segment or target node no longer exists after a source component change.
+    orphaned: bool,
+    /// The key fits another choice of a swapped layer.
+    resting: bool,
+    message: String,
+}
+
 /// Resolve a nested override key (`card-btn-2/label`) using stable template node ids (DS07).
-///
-/// # Errors
-/// Returns `(orphaned, message)`: `orphaned` is true when a path segment or target node no
-/// longer exists after a source component change.
 fn resolve_nested_override_path<'a>(
     components: &'a [Component],
     component: &'a Component,
     key: &str,
-) -> std::result::Result<(Vec<Id>, &'a Component, String), (bool, String)> {
+    values: &BTreeMap<String, Value>,
+) -> std::result::Result<NestedPath<'a>, NestedPathFailure> {
     let segments: Vec<&str> = key.split('/').collect();
+    let mut swappable = false;
     if segments.iter().any(|s| s.trim().is_empty()) {
-        return Err((
-            false,
-            format!("nested override '{key}' has an empty path segment"),
-        ));
+        return Err(NestedPathFailure {
+            orphaned: false,
+            resting: false,
+            message: format!("nested override '{key}' has an empty path segment"),
+        });
     }
     let mut current = component;
-    let mut chain: Vec<Id> = Vec::new();
+    let mut level = values.clone();
+    let mut chain: Vec<&str> = Vec::new();
     for seg in &segments[..segments.len() - 1] {
+        let fail = |orphaned: bool, resting: bool, message: String| NestedPathFailure {
+            orphaned,
+            resting,
+            message,
+        };
+        let chain_text = chain
+            .iter()
+            .copied()
+            .chain([*seg])
+            .collect::<Vec<_>>()
+            .join(" -> ");
         let Some(node) = current.nodes.iter().find(|n| n.id.as_str() == *seg) else {
-            let chain_text = format!(
-                "{}{}",
-                chain
-                    .iter()
-                    .map(|c| c.as_str().to_string())
-                    .collect::<Vec<_>>()
-                    .join(" -> "),
-                if chain.is_empty() { "" } else { " -> " }
-            );
-            return Err((
+            return Err(fail(
                 true,
+                swappable,
                 format!(
-                    "nested override '{key}' path segment '{seg}' not found in component {} (chain: {chain_text}{seg})",
+                    "nested override '{key}' path segment '{seg}' not found in component {} (chain: {chain_text})",
                     current.id
                 ),
             ));
         };
         if node.kind != NodeKind::Instance || node.component_ref.is_none() {
-            return Err((
+            return Err(fail(
                 true,
+                swappable,
                 format!(
-                    "nested override '{key}' path segment '{seg}' is not an instance with a component source in component {} (chain: {seg})",
+                    "nested override '{key}' path segment '{seg}' is not an instance with a component source in component {} (chain: {chain_text})",
                     current.id
                 ),
             ));
         }
-        let Some(next) = components
-            .iter()
-            .find(|c| Some(&c.id) == node.component_ref.as_ref())
-        else {
-            return Err((
+        swappable |= swap_property_of(current, seg).is_some();
+        let chosen = chosen_component_id(current, node, &level, components);
+        let Some(next) = component_by_id(components, chosen) else {
+            return Err(fail(
                 true,
+                swappable,
                 format!(
                     "nested override '{key}' path segment '{seg}' references missing component {}",
-                    node.component_ref.as_ref().map_or("", |c| c.as_str())
+                    chosen.unwrap_or_default()
                 ),
             ));
         };
-        chain.push(node.id.clone());
+        level = level_values(node, &level);
+        chain.push(seg);
         current = next;
     }
     let final_key = segments[segments.len() - 1].to_string();
-    let declared = current
-        .properties
-        .as_ref()
-        .is_some_and(|props| props.iter().any(|p| p.name == final_key));
-    if declared || current.overrides_whitelist.iter().any(|w| w == &final_key) {
-        if !declared && parse_property_path(current, &final_key).is_err() {
-            return Err((
-                true,
-                format!(
-                    "nested override '{key}': {}",
-                    parse_property_path(current, &final_key)
-                        .err()
-                        .unwrap_or_default()
-                ),
-            ));
-        }
-        return Ok((chain, current, final_key));
+    if find_property(current, &final_key).is_some() {
+        return Ok(NestedPath {
+            component: current,
+            final_key,
+        });
     }
-    if parse_property_path(current, &final_key).is_err() {
-        return Err((
-            true,
-            format!(
-                "nested override '{key}': {}",
-                parse_property_path(current, &final_key)
-                    .err()
-                    .unwrap_or_default()
-            ),
-        ));
+    if let Err(message) = parse_property_path(current, &final_key) {
+        return Err(NestedPathFailure {
+            orphaned: true,
+            resting: swappable,
+            message: format!("nested override '{key}': {message}"),
+        });
     }
-    Err((
-        false,
-        format!(
+    if current.overrides_whitelist.contains(&final_key) {
+        return Ok(NestedPath {
+            component: current,
+            final_key,
+        });
+    }
+    Err(NestedPathFailure {
+        orphaned: false,
+        resting: swappable,
+        message: format!(
             "nested override '{key}' final key '{final_key}' is not in component {} ({}) overrides_whitelist or properties",
             current.name, current.id
         ),
-    ))
+    })
 }
 
 /// Validate a typed component property value against its declaration (DS05).
@@ -1468,59 +1724,7 @@ pub fn validate_component_property_value(
     prop: &ComponentProperty,
     value: &Value,
 ) -> std::result::Result<(), String> {
-    match prop.prop_type {
-        ComponentPropertyType::Boolean => {
-            if value.is_boolean() {
-                Ok(())
-            } else {
-                Err(format!(
-                    "property '{}' expects boolean, got {}",
-                    prop.name,
-                    json_type_name(value)
-                ))
-            }
-        }
-        ComponentPropertyType::Text => {
-            if value.is_string() {
-                Ok(())
-            } else {
-                Err(format!(
-                    "property '{}' expects text, got {}",
-                    prop.name,
-                    json_type_name(value)
-                ))
-            }
-        }
-        ComponentPropertyType::Select => {
-            let Some(s) = value.as_str() else {
-                return Err(format!(
-                    "property '{}' expects select string, got {}",
-                    prop.name,
-                    json_type_name(value)
-                ));
-            };
-            let options = prop.options.clone().unwrap_or_default();
-            if !options.iter().any(|o| o == s) {
-                return Err(format!(
-                    "property '{}' value '{s}' is not one of [{}]",
-                    prop.name,
-                    options.join(", ")
-                ));
-            }
-            Ok(())
-        }
-    }
-}
-
-fn json_type_name(value: &Value) -> &'static str {
-    match value {
-        Value::Null => "null",
-        Value::Bool(_) => "boolean",
-        Value::Number(_) => "number",
-        Value::String(_) => "string",
-        Value::Array(_) => "object",
-        Value::Object(_) => "object",
-    }
+    property_value_issue(prop, value, None).map_or(Ok(()), Err)
 }
 
 /// Default property values declared on a component (DS05).
@@ -1529,7 +1733,7 @@ pub fn default_property_values(component: &Component) -> BTreeMap<String, Value>
     let mut out = BTreeMap::new();
     if let Some(properties) = &component.properties {
         for prop in properties {
-            out.insert(prop.name.clone(), prop.default.clone());
+            out.insert(property_key(prop).to_string(), prop.default.clone());
         }
     }
     out
@@ -1779,7 +1983,8 @@ pub fn component_usage(document: &Document, component_id: &Id) -> ComponentUsage
 
 fn collect_token_ids_from_properties(props: &BTreeMap<String, Value>, out: &mut BTreeSet<String>) {
     for (k, v) in props {
-        if (k == "token_bindings" || k.contains("token_bindings."))
+        // A binding, or the value a property takes from a variable.
+        if (k == "token_bindings" || k.contains("token_bindings.") || token_value_id(v).is_some())
             && let Some(tid) = v.get("token_id").and_then(Value::as_str)
         {
             out.insert(tid.to_string());
@@ -1858,6 +2063,8 @@ pub fn document_dependency_graph(document: &Document) -> DocumentDependencyGraph
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ComponentDependencyVia {
+    /// A value on a layer of the component that puts another component inside it.
+    Swap,
     /// A template node is an instance of the target component.
     TemplateInstance,
     /// A content slot lists the target component in `allowed_components`.
@@ -1972,6 +2179,17 @@ pub fn component_dependency_edges(components: &[Component]) -> Vec<ComponentDepe
                     to: ref_id.clone(),
                     via: ComponentDependencyVia::TemplateInstance,
                     node_id: Some(node.id.clone()),
+                    slot_name: None,
+                });
+            }
+        }
+        for (node_id, swapped) in swaps_in_layers(component, components) {
+            if let Ok(to) = Id::parse(&swapped) {
+                edges.push(ComponentDependencyEdge {
+                    from: component.id.clone(),
+                    to,
+                    via: ComponentDependencyVia::Swap,
+                    node_id: Some(node_id),
                     slot_name: None,
                 });
             }
@@ -2367,48 +2585,111 @@ pub fn resolve_instance(
     let mut overridden_keys = Vec::new();
     let mut overridden_per_node: HashMap<String, Vec<String>> = HashMap::new();
     let mut property_values = default_property_values(component);
-    for (raw_key, raw_val) in &instance_node.overrides {
-        if raw_key.contains('/') {
-            match resolve_nested_override_path(&document.components, component, raw_key) {
-                Err((orphaned, message)) => {
-                    diagnostics.push(ComponentDiagnostic {
-                        code: if orphaned {
-                            ComponentDiagnosticCode::OrphanedOverride
-                        } else {
-                            ComponentDiagnosticCode::InvalidOverride
-                        },
-                        component_id: Some(component.id.clone()),
-                        node_id: Some(instance_node.id.clone()),
-                        key: Some(raw_key.clone()),
-                        message,
-                    });
+    // Properties with a key of their own come first, in their order; a value set on the layer
+    // itself wins over them.
+    let mut keyed = HashSet::new();
+    for prop in component.properties.iter().flatten() {
+        let Some(key) = &prop.id else {
+            continue;
+        };
+        keyed.insert(key.as_str());
+        let Some(given) = instance_node.overrides.get(key) else {
+            continue;
+        };
+        if let Err(message) = validate_override_entry_with_components(
+            &document.components,
+            component,
+            key,
+            given,
+            &document.tokens,
+            &instance_node.overrides,
+        ) {
+            diagnostics.push(ComponentDiagnostic {
+                code: ComponentDiagnosticCode::InvalidOverride,
+                component_id: Some(component.id.clone()),
+                node_id: Some(instance_node.id.clone()),
+                key: Some(key.clone()),
+                message,
+            });
+            continue;
+        }
+        property_values.insert(key.clone(), given.clone());
+        overridden_keys.push(key.clone());
+        let bound = token_value_id(given).is_some();
+        for path in property_targets(prop) {
+            let Some((layer, field)) = parse_target(component, path) else {
+                continue;
+            };
+            let Some(layer) = cloned_nodes.iter_mut().find(|n| n.id == layer.id) else {
+                continue;
+            };
+            if let Some(slot) = field.binding_slot() {
+                let name = if bound {
+                    format!("token_bindings.{slot}")
+                } else {
+                    field.as_str().to_string()
+                };
+                if apply_property_to_node(layer, &name, given).is_err() {
+                    continue;
                 }
-                Ok((_, target_component, final_key)) => {
-                    let valid = if let Some(declared) = target_component
-                        .properties
-                        .as_ref()
-                        .and_then(|props| props.iter().find(|p| p.name == final_key))
-                    {
-                        validate_component_property_value(declared, raw_val)
-                    } else {
-                        parse_property_path(target_component, &final_key).and_then(
-                            |(_, prop_name)| {
-                                validate_property_value(&prop_name, raw_val, &document.tokens, true)
-                            },
-                        )
-                    };
-                    if let Err(message) = valid {
-                        diagnostics.push(ComponentDiagnostic {
-                            code: ComponentDiagnosticCode::InvalidOverride,
-                            component_id: Some(component.id.clone()),
-                            node_id: Some(instance_node.id.clone()),
-                            key: Some(raw_key.clone()),
-                            message,
-                        });
-                    } else {
-                        overridden_keys.push(raw_key.clone());
+                if !bound
+                    && let Some(property) = parse_binding_slot(&format!("token_bindings.{slot}"))
+                {
+                    drop_bindings(layer, &[property]);
+                }
+            } else {
+                let next = component_by_id(&document.components, given.as_str());
+                match next {
+                    Some(next) if layer.kind == NodeKind::Instance => {
+                        swap_layer(layer, next, &document.components);
                     }
+                    _ => continue,
                 }
+            }
+            overridden_per_node
+                .entry(layer.id.as_str().to_string())
+                .or_default()
+                .push(key.clone());
+        }
+    }
+    for (raw_key, raw_val) in &instance_node.overrides {
+        if keyed.contains(raw_key.as_str()) {
+            continue;
+        }
+        if raw_key.contains('/') {
+            let valid = match resolve_nested_override_path(
+                &document.components,
+                component,
+                raw_key,
+                &instance_node.overrides,
+            ) {
+                // A value for another choice of a swapped layer waits until that choice is taken
+                // again.
+                Err(failure) if failure.resting => continue,
+                Err(failure) => Err((failure.orphaned, failure.message)),
+                Ok(_) => validate_override_entry_with_components(
+                    &document.components,
+                    component,
+                    raw_key,
+                    raw_val,
+                    &document.tokens,
+                    &instance_node.overrides,
+                )
+                .map_err(|message| (false, message)),
+            };
+            match valid {
+                Ok(()) => overridden_keys.push(raw_key.clone()),
+                Err((orphaned, message)) => diagnostics.push(ComponentDiagnostic {
+                    code: if orphaned {
+                        ComponentDiagnosticCode::OrphanedOverride
+                    } else {
+                        ComponentDiagnosticCode::InvalidOverride
+                    },
+                    component_id: Some(component.id.clone()),
+                    node_id: Some(instance_node.id.clone()),
+                    key: Some(raw_key.clone()),
+                    message,
+                }),
             }
             continue;
         }
@@ -2490,8 +2771,9 @@ pub fn resolve_instance(
         .collect();
     if let Some(properties) = &component.properties {
         for prop in properties {
-            if !overridden_keys.contains(&prop.name) {
-                inherited_keys.push(prop.name.clone());
+            let key = property_key(prop).to_string();
+            if !overridden_keys.contains(&key) {
+                inherited_keys.push(key);
             }
         }
     }
@@ -2687,6 +2969,27 @@ fn point_to_detached(node: &mut Node, id_map: &HashMap<String, Id>) {
     }
 }
 
+/// The example content of a slot, as layer ids of the component: what an instance with content of
+/// its own does not show.
+#[must_use]
+pub fn slot_fallback_ids(component: &Component, instance: &Node) -> BTreeSet<String> {
+    let mut hidden = BTreeSet::new();
+    if !instance.children.is_empty()
+        && let Some(slot) = component.slots.as_ref().and_then(|slots| slots.first())
+        && let Some(host) = component.nodes.iter().find(|n| n.id == slot.node_id)
+    {
+        let mut stack: Vec<&Id> = host.children.iter().collect();
+        while let Some(id) = stack.pop() {
+            if hidden.insert(id.as_str().to_string())
+                && let Some(node) = component.nodes.iter().find(|n| &n.id == id)
+            {
+                stack.extend(node.children.iter());
+            }
+        }
+    }
+    hidden
+}
+
 /// Materialize a concrete node subtree for detaching an instance into regular page nodes.
 ///
 /// # Errors
@@ -2718,7 +3021,14 @@ pub fn build_detached_subtree(
         instance_node.id.clone(),
     );
 
-    for item in &resolved.resolved_nodes {
+    let fallback = slot_fallback_ids(component, instance_node);
+    let kept: Vec<_> = resolved
+        .resolved_nodes
+        .into_iter()
+        .filter(|item| !fallback.contains(item.template_node_id.as_str()))
+        .collect();
+
+    for item in &kept {
         if item.template_node_id == component.root_node_id {
             continue;
         }
@@ -2744,7 +3054,7 @@ pub fn build_detached_subtree(
     let mut detached_root: Option<Node> = None;
     let mut detached_children: Vec<Node> = Vec::new();
 
-    for item in resolved.resolved_nodes {
+    for item in kept {
         let mut concrete = item.node;
         concrete.paint = item.effective_paint;
         concrete.layout = item.effective_layout;
@@ -2771,12 +3081,25 @@ pub fn build_detached_subtree(
                 };
             }
         }
-        concrete.overrides.clear();
-        concrete.component_ref = None;
         // The layers go on taking the modes of where they stand.
         concrete.modes_in_force = None;
-        concrete.variant = None;
-        concrete.variant_tokens.clear();
+        // A nested instance stays one: it keeps its component, its variant and its values.
+        if concrete.kind == NodeKind::Instance && item.template_node_id != component.root_node_id {
+            concrete.overrides = nested_values(
+                component,
+                &item.template_node_id,
+                concrete.component_ref.as_ref().map(Id::as_str),
+                &instance_node.overrides,
+                &resolved.overridden_keys,
+                &document.tokens,
+                &document.components,
+            );
+        } else {
+            concrete.overrides.clear();
+            concrete.component_ref = None;
+            concrete.variant = None;
+            concrete.variant_tokens.clear();
+        }
         concrete.children = concrete
             .children
             .iter()
@@ -2790,6 +3113,11 @@ pub fn build_detached_subtree(
                 concrete.kind = NodeKind::Frame;
             }
             concrete.name = instance_node.name.clone();
+            // The content of the slot stays in the layer that takes the place of the instance,
+            // after its own layers.
+            concrete
+                .children
+                .extend(instance_node.children.iter().cloned());
             concrete.parent_id = instance_node.parent_id.clone();
             concrete.visible = instance_node.visible;
             concrete.locked = instance_node.locked;
@@ -2965,6 +3293,7 @@ mod tests {
         );
 
         let comp = Component {
+            nested_properties: None,
             id: Id::parse("comp-btn").unwrap(),
             name: "Button".to_string(),
             root_node_id: Id::parse("btn-root").unwrap(),
@@ -2977,11 +3306,13 @@ mod tests {
             group: Some("Actions".to_string()),
             variant_axes: Some(vec![
                 VariantAxis {
+                    switch_on: None,
                     name: "tone".to_string(),
                     values: vec!["primary".to_string(), "secondary".to_string()],
                     default_value: Some("primary".to_string()),
                 },
                 VariantAxis {
+                    switch_on: None,
                     name: "state".to_string(),
                     values: vec!["default".to_string(), "disabled".to_string()],
                     default_value: Some("default".to_string()),
@@ -3210,6 +3541,9 @@ mod tests {
             .push(icon_id);
         doc.components[0].properties = Some(vec![
             ComponentProperty {
+                id: None,
+                targets: None,
+                preferred: None,
                 name: "showIcon".to_string(),
                 prop_type: ComponentPropertyType::Boolean,
                 default: serde_json::json!(true),
@@ -3217,6 +3551,9 @@ mod tests {
                 target: Some("btn-icon.visible".to_string()),
             },
             ComponentProperty {
+                id: None,
+                targets: None,
+                preferred: None,
                 name: "label".to_string(),
                 prop_type: ComponentPropertyType::Text,
                 default: serde_json::json!("Continue"),
@@ -3224,6 +3561,9 @@ mod tests {
                 target: Some("btn-label.text.characters".to_string()),
             },
             ComponentProperty {
+                id: None,
+                targets: None,
+                preferred: None,
                 name: "variant".to_string(),
                 prop_type: ComponentPropertyType::Select,
                 default: serde_json::json!("primary"),
@@ -3303,6 +3643,9 @@ mod tests {
         // Schema rejects wrong default type for boolean property.
         let mut bad_doc = make_sample_doc();
         bad_doc.components[0].properties = Some(vec![ComponentProperty {
+            id: None,
+            targets: None,
+            preferred: None,
             name: "showIcon".to_string(),
             prop_type: ComponentPropertyType::Boolean,
             default: serde_json::json!("yes"),
@@ -3328,6 +3671,7 @@ mod tests {
             ..TextBody::default()
         });
         doc.components.push(Component {
+            nested_properties: None,
             id: Id::parse("comp-card").unwrap(),
             name: "Card".to_string(),
             root_node_id: Id::parse("card-root").unwrap(),
@@ -3409,6 +3753,7 @@ mod tests {
         btn2.paint = Paint::None;
         btn2.component_ref = Some(Id::parse("comp-btn").unwrap());
         doc.components.push(Component {
+            nested_properties: None,
             id: Id::parse("comp-card-b").unwrap(),
             name: "CardWithButtons".to_string(),
             root_node_id: Id::parse("cards-root").unwrap(),
@@ -3423,6 +3768,9 @@ mod tests {
         });
         // Add typed property 'label' to Button so nested path card-btn-2/label resolves.
         doc.components[0].properties = Some(vec![ComponentProperty {
+            id: None,
+            targets: None,
+            preferred: None,
             name: "label".to_string(),
             prop_type: ComponentPropertyType::Text,
             default: serde_json::json!("Continue"),
@@ -3452,12 +3800,22 @@ mod tests {
         assert!(r2.diagnostics.is_empty());
         assert!(r2.overridden_keys.iter().any(|k| k == "card-btn-2/label"));
         assert!(
-            resolve_nested_override_path(&doc.components, &doc.components[1], "card-btn-2/label")
-                .is_ok()
+            resolve_nested_override_path(
+                &doc.components,
+                &doc.components[1],
+                "card-btn-2/label",
+                &BTreeMap::new(),
+            )
+            .is_ok()
         );
         assert!(
-            resolve_nested_override_path(&doc.components, &doc.components[1], "card-btn-2/label")
-                .is_err()
+            resolve_nested_override_path(
+                &doc.components,
+                &doc.components[1],
+                "card-btn-2/label",
+                &BTreeMap::new(),
+            )
+            .is_err()
                 == false
         );
 
@@ -3497,6 +3855,7 @@ mod tests {
         a_root.children.clear();
         let b_root = make_base_node("b-root", NodeKind::Frame, None);
         let comp_a = Component {
+            nested_properties: None,
             id: Id::parse("comp-a").unwrap(),
             name: "A".to_string(),
             root_node_id: Id::parse("a-root").unwrap(),
@@ -3517,6 +3876,7 @@ mod tests {
             deprecation: None,
         };
         let comp_b = Component {
+            nested_properties: None,
             id: Id::parse("comp-b").unwrap(),
             name: "B".to_string(),
             root_node_id: Id::parse("b-root").unwrap(),
@@ -3559,6 +3919,7 @@ mod tests {
         f_inst.component_ref = Some(Id::parse("comp-e").unwrap());
         f_root.children = vec![Id::parse("f-inst-e").unwrap()];
         let comp_e = Component {
+            nested_properties: None,
             id: Id::parse("comp-e").unwrap(),
             name: "E".to_string(),
             root_node_id: Id::parse("e-root").unwrap(),
@@ -3572,6 +3933,7 @@ mod tests {
             deprecation: None,
         };
         let comp_f = Component {
+            nested_properties: None,
             id: Id::parse("comp-f").unwrap(),
             name: "F".to_string(),
             root_node_id: Id::parse("f-root").unwrap(),
@@ -3609,6 +3971,7 @@ mod tests {
         card_root.children = vec![Id::parse("card-btn").unwrap()];
 
         let icon = Component {
+            nested_properties: None,
             id: Id::parse("comp-icon").unwrap(),
             name: "Icon".to_string(),
             root_node_id: Id::parse("icon-root").unwrap(),
@@ -3622,6 +3985,7 @@ mod tests {
             deprecation: None,
         };
         let button = Component {
+            nested_properties: None,
             id: Id::parse("comp-btn").unwrap(),
             name: "Button".to_string(),
             root_node_id: Id::parse("btn-root").unwrap(),
@@ -3635,6 +3999,7 @@ mod tests {
             deprecation: None,
         };
         let card = Component {
+            nested_properties: None,
             id: Id::parse("comp-card").unwrap(),
             name: "Card".to_string(),
             root_node_id: Id::parse("card-root").unwrap(),

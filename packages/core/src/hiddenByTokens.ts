@@ -232,7 +232,8 @@ export function dropTokenReferences(node: Node, gone: (tokenId: string) => boole
   if (Object.keys(bindings).length > 0) node.token_bindings = bindings;
   else delete node.token_bindings;
   for (const [key, value] of Object.entries(node.overrides)) {
-    const id = /(?:^|\.)token_bindings\.[a-z_]+$/.test(key) ? (value as { token_id?: unknown } | null)?.token_id : undefined;
+    // An allowed value or a value of a property: either names its token the same way.
+    const id = (value as { token_id?: unknown } | null)?.token_id;
     if (typeof id !== "string" || !gone(id)) continue;
     delete node.overrides[key];
     dropped += 1;

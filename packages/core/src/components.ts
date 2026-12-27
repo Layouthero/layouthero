@@ -5,6 +5,15 @@
 import { itemTokenIds } from "./surfaceTokens";
 import { pointToCopies } from "./surface";
 import {
+  findProperty,
+  parseTarget,
+  propertyDefinitionsIssue,
+  propertyKey,
+  propertyTargets,
+  propertyValueIssue,
+  tokenValueId,
+} from "./componentProperties";
+import {
   MAX_COORDINATE,
   MAX_GRID_COLUMNS,
   PINNED_FONT_ID,
@@ -62,6 +71,8 @@ export interface VariantAxis {
   name: string;
   values: string[];
   default_value?: string | null;
+  /** On an axis of two values: the one that means yes. The instance then shows a switch. */
+  switch_on?: string;
 }
 
 export interface ComponentVariant {
@@ -70,16 +81,23 @@ export interface ComponentVariant {
 }
 
 /** Typed component property with a default value (DS05). */
-export type ComponentPropertyType = "boolean" | "text" | "select";
+export type ComponentPropertyType = "boolean" | "text" | "select" | "instance";
 
 export interface ComponentProperty {
+  /** Key of the values on instances, when it is not the name: a rename then touches none of them. */
+  id?: string;
   name: string;
   type: ComponentPropertyType;
+  /** What the component draws; for `instance` the id of a component. */
   default: boolean | string;
   /** Allowed values for `select` properties. */
   options?: string[];
-  /** Optional template property path the property writes (e.g. `icon.visible`). */
+  /** The one layer value an older property writes (e.g. `icon.visible`). A property with an id has `targets`. */
   target?: string;
+  /** The layer values it drives: `<layer>.text.characters`, `<layer>.visible` or `<layer>.component`. */
+  targets?: string[];
+  /** Components listed first when swapping. */
+  preferred?: string[];
 }
 
 /** Named content slot on a component definition (DS06). */
@@ -159,57 +177,30 @@ const VALID_SLOT_KINDS = new Set<string>([
   "instance",
 ]);
 
-const PROPERTY_NAME_PATTERN = /^[A-Za-z][A-Za-z0-9_-]*$/;
 
 /** Validate one typed component property value against its declaration. */
 export function validateComponentPropertyValue(
   prop: ComponentProperty,
-  value: unknown
+  value: unknown,
+  tokens?: readonly Token[]
 ): { ok: true } | { ok: false; error: string } {
-  if (prop.type === "boolean") {
-    return typeof value === "boolean"
-      ? { ok: true }
-      : { ok: false, error: `property '${prop.name}' expects boolean, got ${typeof value}` };
-  }
-  if (prop.type === "text") {
-    return typeof value === "string"
-      ? { ok: true }
-      : { ok: false, error: `property '${prop.name}' expects text, got ${typeof value}` };
-  }
-  if (prop.type === "select") {
-    if (typeof value !== "string") {
-      return {
-        ok: false,
-        error: `property '${prop.name}' expects select string, got ${typeof value}`,
-      };
-    }
-    const options = prop.options ?? [];
-    if (!options.includes(value)) {
-      return {
-        ok: false,
-        error: `property '${prop.name}' value '${value}' is not one of [${options.join(", ")}]`,
-      };
-    }
-    return { ok: true };
-  }
-  return {
-    ok: false,
-    error: `property '${prop.name}' has unsupported type '${String((prop as { type?: unknown }).type)}'`,
-  };
+  const issue = propertyValueIssue(prop, value, tokens);
+  return issue ? { ok: false, error: issue } : { ok: true };
 }
 
+/** A property by the key of its values: its id, or its name where it has none. */
 export function findComponentProperty(
   component: Component,
-  name: string
+  key: string
 ): ComponentProperty | undefined {
-  return (component.properties ?? []).find((p) => p.name === name);
+  return findProperty(component, key);
 }
 
-/** Defaults merged with validated instance property values. */
+/** Defaults of the properties, by key. */
 export function defaultPropertyValues(component: Component): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const prop of component.properties ?? []) {
-    out[prop.name] = deepClone(prop.default);
+    out[propertyKey(prop)] = deepClone(prop.default);
   }
   return out;
 }
@@ -849,6 +840,11 @@ export function applyPropertyToNode(
   }
 }
 
+/** The entries in the order the engine takes them, by key; later ones win where two set the same thing. */
+function byKey(values: Record<string, unknown>): Array<[string, unknown]> {
+  return Object.entries(values).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+}
+
 function canonicalCombinationKey(combo: Record<string, string>): string {
   const keys = Object.keys(combo).sort();
   return JSON.stringify(keys.map((k) => [k, combo[k]]));
@@ -943,86 +939,16 @@ export function validateComponentDefinition(
     }
   }
 
-  if (component.properties != null) {
-    const seenPropNames = new Set<string>();
-    for (let pi = 0; pi < component.properties.length; pi += 1) {
-      const prop = component.properties[pi]!;
-      if (typeof prop.name !== "string" || !PROPERTY_NAME_PATTERN.test(prop.name)) {
-        return {
-          ok: false,
-          message: `component ${component.id.value} properties[${pi}] has invalid name '${String(prop.name)}'`,
-        };
-      }
-      if (seenPropNames.has(prop.name)) {
-        return {
-          ok: false,
-          message: `component ${component.id.value} has duplicate property '${prop.name}'`,
-        };
-      }
-      seenPropNames.add(prop.name);
-      if (component.overrides_whitelist.includes(prop.name)) {
-        return {
-          ok: false,
-          message: `component ${component.id.value} property '${prop.name}' collides with overrides_whitelist key`,
-        };
-      }
-      if (prop.type !== "boolean" && prop.type !== "text" && prop.type !== "select") {
-        return {
-          ok: false,
-          message: `component ${component.id.value} property '${prop.name}' has unsupported type '${String(prop.type)}'`,
-        };
-      }
-      if (prop.type === "select") {
-        if (!Array.isArray(prop.options) || prop.options.length === 0) {
-          return {
-            ok: false,
-            message: `component ${component.id.value} select property '${prop.name}' must declare non-empty options`,
-          };
-        }
-        const seenOptions = new Set<string>();
-        for (const opt of prop.options) {
-          if (typeof opt !== "string" || opt.trim().length === 0) {
-            return {
-              ok: false,
-              message: `component ${component.id.value} select property '${prop.name}' has blank option`,
-            };
-          }
-          if (seenOptions.has(opt)) {
-            return {
-              ok: false,
-              message: `component ${component.id.value} select property '${prop.name}' has duplicate option '${opt}'`,
-            };
-          }
-          seenOptions.add(opt);
-        }
-      } else if (prop.options !== undefined) {
-        return {
-          ok: false,
-          message: `component ${component.id.value} property '${prop.name}' of type '${prop.type}' cannot declare options`,
-        };
-      }
-      const defaultCheck = validateComponentPropertyValue(prop, prop.default);
-      if (!defaultCheck.ok) {
-        return {
-          ok: false,
-          message: `component ${component.id.value} property '${prop.name}' default: ${defaultCheck.error}`,
-        };
-      }
-      if (prop.target !== undefined) {
-        if (typeof prop.target !== "string") {
-          return {
-            ok: false,
-            message: `component ${component.id.value} property '${prop.name}' target must be a string`,
-          };
-        }
-        const target = parsePropertyPath(component, prop.target);
-        if (!target.ok) {
-          return {
-            ok: false,
-            message: `component ${component.id.value} property '${prop.name}' target: ${target.error}`,
-          };
-        }
-      }
+  const propertyIssue = propertyDefinitionsIssue(component);
+  if (propertyIssue) return { ok: false, message: `component ${component.id.value} ${propertyIssue}` };
+  for (const prop of component.properties ?? []) {
+    if (prop.target === undefined) continue;
+    if (typeof prop.target !== "string") {
+      return { ok: false, message: `component ${component.id.value} property '${prop.name}' target must be a string` };
+    }
+    const target = parsePropertyPath(component, prop.target);
+    if (!target.ok) {
+      return { ok: false, message: `component ${component.id.value} property '${prop.name}' target: ${target.error}` };
     }
   }
 
@@ -1130,7 +1056,7 @@ export function validateComponentDefinition(
 export interface ComponentDependencyEdge {
   from: Id;
   to: Id;
-  via: "template_instance" | "slot_allowed";
+  via: "template_instance" | "slot_allowed" | "swap";
   node_id?: Id;
   slot_name?: string;
 }
@@ -1160,6 +1086,15 @@ export function componentDependencyEdges(
         }
       }
     }
+    // A value on a layer of the component puts another component inside it.
+    for (const node of component.nodes) {
+      if (node.kind !== "instance" || !node.component_ref) continue;
+      for (const { componentId } of swapValues(node.component_ref.value, node.overrides, components)) {
+        if (componentIds.has(componentId)) {
+          edges.push({ from: { value: component.id.value }, to: { value: componentId }, via: "swap", node_id: { value: node.id.value } });
+        }
+      }
+    }
     for (const slot of component.slots ?? []) {
       for (const allowed of slot.allowed_components ?? []) {
         if (componentIds.has(allowed.value)) {
@@ -1180,7 +1115,8 @@ function describeEdge(edge: ComponentDependencyEdge): string {
   if (edge.via === "slot_allowed") {
     return `${edge.from.value} -[slot '${edge.slot_name ?? ""}' allowed_components]-> ${edge.to.value}`;
   }
-  return `${edge.from.value} -[nested instance ${edge.node_id?.value ?? ""}]-> ${edge.to.value}`;
+  const how = edge.via === "swap" ? "swapped into" : "nested instance";
+  return `${edge.from.value} -[${how} ${edge.node_id?.value ?? ""}]-> ${edge.to.value}`;
 }
 
 /** Find all dependency cycles between components (including cycles through slots). */
@@ -1256,6 +1192,198 @@ export function validateComponents(
   return { ok: true };
 }
 
+const componentById = (components: readonly Component[], id: string | undefined): Component | undefined =>
+  components.find((c) => c.id.value === id);
+
+/** The property of `owner` that swaps the nested layer `layerId`. */
+export function swapPropertyOf(owner: Component, layerId: string): ComponentProperty | undefined {
+  return (owner.properties ?? []).find(
+    (prop) => prop.type === "instance" && propertyTargets(prop).includes(`${layerId}.component`)
+  );
+}
+
+/** The component a nested layer of `owner` is, given the values of the instance around it. */
+export function chosenComponentId(
+  owner: Component,
+  layer: Node,
+  values: Record<string, unknown>,
+  components: readonly Component[]
+): string | undefined {
+  const swap = swapPropertyOf(owner, layer.id.value);
+  const given = swap ? values[propertyKey(swap)] : undefined;
+  return typeof given === "string" && componentById(components, given) ? given : layer.component_ref?.value;
+}
+
+/** The values a nested layer has: its own, with those the instance around it gives it by path on top. */
+function levelValues(layer: Node, values: Record<string, unknown>): Record<string, unknown> {
+  const out = { ...layer.overrides };
+  const prefix = `${layer.id.value}/`;
+  for (const [key, value] of Object.entries(values)) {
+    if (key.startsWith(prefix)) out[key.slice(prefix.length)] = value;
+  }
+  return out;
+}
+
+/** Every swap value among `values`, those for nested layers included, with the components on the way to it. */
+export function swapValues(
+  componentId: string,
+  values: Record<string, unknown>,
+  components: readonly Component[]
+): Array<{ componentId: string; chain: string[]; key: string }> {
+  const out: Array<{ componentId: string; chain: string[]; key: string }> = [];
+  for (const [key, value] of Object.entries(values)) {
+    if (typeof value !== "string") continue;
+    let owner = componentById(components, componentId);
+    const segments = key.split("/");
+    const chain = [componentId];
+    let level = values;
+    for (const segment of segments.slice(0, -1)) {
+      const layer = owner?.nodes.find((n) => n.id.value === segment);
+      if (!owner || !layer) break;
+      const next = chosenComponentId(owner, layer, level, components);
+      level = levelValues(layer, level);
+      owner = componentById(components, next);
+      if (next) chain.push(next);
+    }
+    const last = segments[segments.length - 1]!;
+    if (owner && findProperty(owner, last)?.type === "instance") out.push({ componentId: value, chain, key });
+  }
+  return out;
+}
+
+/** The component that stands at the end of a way of nested layers, given the values of the outermost instance. */
+export function componentAtPath(
+  owner: Component,
+  path: readonly string[],
+  components: readonly Component[],
+  values: Record<string, unknown>
+): Component | null {
+  let current = owner;
+  let level = values;
+  for (const segment of path) {
+    const node = current.nodes.find((n) => n.id.value === segment);
+    if (!node || node.kind !== "instance") return null;
+    const next = componentById(components, chosenComponentId(current, node, level, components));
+    if (!next) return null;
+    level = levelValues(node, level);
+    current = next;
+  }
+  return current;
+}
+
+/**
+ * A swap value of a page instance may not be a component that already is around the place it goes to, or contains
+ * one of those: that would have no end.
+ */
+export function swapCycleIssue(
+  componentId: string,
+  values: Record<string, unknown>,
+  components: readonly Component[]
+): string | null {
+  const swaps = swapValues(componentId, values, components);
+  if (swaps.length === 0) return null;
+  const edges = componentDependencyEdges(components);
+  for (const swap of swaps) {
+    const seen = new Set<string>();
+    const pending: string[][] = [[swap.componentId]];
+    while (pending.length > 0) {
+      const path = pending.pop()!;
+      const at = path[path.length - 1]!;
+      if (swap.chain.includes(at)) {
+        const name = (id: string) => componentById(components, id)?.name ?? id;
+        return `'${swap.key}' would put ${name(swap.componentId)} inside itself: ${[...swap.chain, ...path].map(name).join(" -> ")}`;
+      }
+      if (seen.has(at)) continue;
+      seen.add(at);
+      for (const edge of edges) if (edge.from.value === at) pending.push([...path, edge.to.value]);
+    }
+  }
+  return null;
+}
+
+type Follow = Partial<Pick<Node, "geometry" | "size_mode" | "min" | "max">>;
+
+function pair<T>(own: readonly [T, T], before: readonly [T, T], after: readonly [T, T]): [T, T] | null {
+  const next: [T, T] = [own[0] === before[0] ? after[0] : own[0], own[1] === before[1] ? after[1] : own[1]];
+  return next[0] === own[0] && next[1] === own[1] ? null : next;
+}
+
+/** What a layer that was as large as the root `before` takes from the root `after`. */
+export function followed(layer: Node, before: Node, after: Node): Follow {
+  const size = pair(
+    [layer.geometry.width, layer.geometry.height],
+    [before.geometry.width, before.geometry.height],
+    [after.geometry.width, after.geometry.height]
+  );
+  const mode = pair(layer.size_mode, before.size_mode, after.size_mode);
+  const min = pair(layer.min, before.min, after.min);
+  const max = pair(layer.max, before.max, after.max);
+  return {
+    ...(size ? { geometry: { ...layer.geometry, width: size[0], height: size[1] } } : {}),
+    ...(mode ? { size_mode: mode } : {}),
+    ...(min ? { min } : {}),
+    ...(max ? { max } : {}),
+  };
+}
+
+/** Makes the nested layer `layer` one of `next`: the size of the component it was, and the choices that fit. */
+export function swapLayer(layer: Node, next: Component, components: readonly Component[]): void {
+  const before = componentById(components, layer.component_ref?.value);
+  const rootOf = (component: Component | undefined) => component?.nodes.find((n) => n.id.value === component.root_node_id.value);
+  const [oldRoot, newRoot] = [rootOf(before), rootOf(next)];
+  if (oldRoot && newRoot) Object.assign(layer, deepClone(followed(layer, oldRoot, newRoot)));
+  layer.component_ref = { value: next.id.value };
+  if (layer.variant) {
+    const axes = next.variant_axes ?? [];
+    const kept = Object.fromEntries(
+      Object.entries(layer.variant).filter(([name, value]) => axes.some((axis) => axis.name === name && axis.values.includes(value)))
+    );
+    const valid = validateVariantSelection(next, kept);
+    if (valid.ok && Object.keys(kept).length > 0) layer.variant = kept;
+    else delete layer.variant;
+  }
+}
+
+/**
+ * The values a nested layer of `owner` has on the component chosen for it: those of the layer, with those the outer
+ * instance gives by path on top (`accepted` of them). On another component than the layer's own, a value stays
+ * where it fits, one of a property with the same name and kind moves to that property, and the rest waits.
+ */
+export function nestedValues(
+  owner: Component,
+  templateId: string,
+  chosen: string | undefined,
+  outer: Record<string, unknown>,
+  accepted: readonly string[],
+  tokens: readonly Token[],
+  components: readonly Component[]
+): Record<string, unknown> {
+  const layer = owner.nodes.find((n) => n.id.value === templateId);
+  const values = deepClone(layer?.overrides ?? {});
+  const swappable = swapPropertyOf(owner, templateId) !== undefined;
+  const prefix = `${templateId}/`;
+  for (const [key, value] of Object.entries(outer)) {
+    if (key.startsWith(prefix) && (swappable || accepted.includes(key))) values[key.slice(prefix.length)] = deepClone(value);
+  }
+  const own = componentById(components, layer?.component_ref?.value);
+  const other = componentById(components, chosen);
+  if (!swappable || !other) return values;
+  const fits = (key: string, value: unknown) => validateOverrideEntry(other, key, value, tokens, components, values).ok;
+  const out: Record<string, unknown> = {};
+  const moved: Array<[string, unknown]> = [];
+  for (const [key, value] of Object.entries(values)) {
+    if (fits(key, value)) {
+      out[key] = value;
+      continue;
+    }
+    const from = own && findProperty(own, key);
+    const to = from && (other.properties ?? []).find((prop) => prop.name === from.name && prop.type === from.type);
+    if (to) moved.push([propertyKey(to), value]);
+  }
+  for (const [key, value] of moved) if (!(key in out) && fits(key, value)) out[key] = value;
+  return out;
+}
+
 export type NestedOverridePathResolution =
   | {
       ok: true;
@@ -1263,16 +1391,18 @@ export type NestedOverridePathResolution =
       targetComponent: Component;
       finalKey: string;
     }
-  | { ok: false; orphaned: boolean; error: string; chain: Id[] };
+  | { ok: false; orphaned: boolean; error: string; chain: Id[]; resting?: boolean };
 
 /**
  * Resolve a nested override key such as `card-btn-2/label` or
- * `outer/inner/btn-label.text.characters` using stable template node IDs only.
+ * `outer/inner/btn-label.text.characters` using stable template node IDs only. `values` are those of the instance:
+ * they say which component a swapped layer is. A key that fits another choice of such a layer is `resting`.
  */
 export function resolveNestedOverridePath(
   component: Component,
   key: string,
-  components: readonly Component[]
+  components: readonly Component[],
+  values: Record<string, unknown> = {}
 ): NestedOverridePathResolution {
   const segments = key.split("/");
   if (segments.some((s) => s.trim().length === 0)) {
@@ -1284,71 +1414,63 @@ export function resolveNestedOverridePath(
     };
   }
   let current = component;
+  let level = values;
+  let swappable = false;
   const chain: Id[] = [];
+  const failure = (orphaned: boolean, error: string): NestedOverridePathResolution => ({
+    ok: false,
+    orphaned,
+    error,
+    chain,
+    ...(swappable ? { resting: true } : {}),
+  });
   for (let i = 0; i < segments.length - 1; i += 1) {
     const seg = segments[i]!;
     const node = current.nodes.find((n) => n.id.value === seg);
     const chainText = [...chain.map((c) => c.value), seg].join(" -> ");
     if (!node) {
-      return {
-        ok: false,
-        orphaned: true,
-        error: `nested override '${key}' path segment '${seg}' not found in component ${current.id.value} (chain: ${chainText})`,
-        chain,
-      };
+      return failure(true, `nested override '${key}' path segment '${seg}' not found in component ${current.id.value} (chain: ${chainText})`);
     }
     if (node.kind !== "instance" || !node.component_ref) {
-      return {
-        ok: false,
-        orphaned: true,
-        error: `nested override '${key}' path segment '${seg}' is not an instance with a component source in component ${current.id.value} (chain: ${chainText})`,
-        chain,
-      };
+      return failure(true, `nested override '${key}' path segment '${seg}' is not an instance with a component source in component ${current.id.value} (chain: ${chainText})`);
     }
-    const next = components.find((c) => c.id.value === node.component_ref!.value);
+    swappable ||= swapPropertyOf(current, seg) !== undefined;
+    const chosen = chosenComponentId(current, node, level, components);
+    const next = componentById(components, chosen);
     if (!next) {
-      return {
-        ok: false,
-        orphaned: true,
-        error: `nested override '${key}' path segment '${seg}' references missing component ${node.component_ref.value} (chain: ${chainText})`,
-        chain,
-      };
+      return failure(true, `nested override '${key}' path segment '${seg}' references missing component ${chosen} (chain: ${chainText})`);
     }
+    level = levelValues(node, level);
     chain.push({ value: node.id.value });
     current = next;
   }
   const finalKey = segments[segments.length - 1]!;
-  const declared = findComponentProperty(current, finalKey);
-  if (declared) {
-    return { ok: true, chain, targetComponent: current, finalKey };
-  }
-  if (current.overrides_whitelist.includes(finalKey)) {
-    const parsed = parsePropertyPath(current, finalKey);
-    if (!parsed.ok) {
-      return {
-        ok: false,
-        orphaned: true,
-        error: `nested override '${key}': ${parsed.error}`,
-        chain,
-      };
-    }
+  if (findComponentProperty(current, finalKey)) {
     return { ok: true, chain, targetComponent: current, finalKey };
   }
   const parsed = parsePropertyPath(current, finalKey);
-  if (!parsed.ok) {
-    return {
-      ok: false,
-      orphaned: true,
-      error: `nested override '${key}': ${parsed.error}`,
-      chain,
-    };
+  if (!parsed.ok) return failure(true, `nested override '${key}': ${parsed.error}`);
+  if (current.overrides_whitelist.includes(finalKey)) {
+    return { ok: true, chain, targetComponent: current, finalKey };
   }
-  return {
-    ok: false,
-    orphaned: false,
-    error: `nested override '${key}' final key '${finalKey}' is not in component ${current.name} (${current.id.value}) overrides_whitelist or properties`,
-    chain,
-  };
+  return failure(
+    false,
+    `nested override '${key}' final key '${finalKey}' is not in component ${current.name} (${current.id.value}) overrides_whitelist or properties`
+  );
+}
+
+/** A value of a property; a swap also needs a component that is there. */
+function declaredValue(
+  declared: ComponentProperty,
+  value: unknown,
+  tokens: readonly Token[],
+  components: readonly Component[] | undefined
+): { ok: true } | { ok: false; error: string } {
+  const valid = validateComponentPropertyValue(declared, value, tokens);
+  if (valid.ok && declared.type === "instance" && components && !componentById(components, value as string)) {
+    return { ok: false, error: `property '${declared.name}' names component '${String(value)}', which is not there` };
+  }
+  return valid;
 }
 
 export function validateOverrideEntry(
@@ -1356,7 +1478,8 @@ export function validateOverrideEntry(
   key: string,
   value: unknown,
   tokens: readonly Token[],
-  components?: readonly Component[]
+  components?: readonly Component[],
+  values?: Record<string, unknown>
 ): { ok: true } | { ok: false; error: string } {
   if (key.includes("/")) {
     if (!components) {
@@ -1365,10 +1488,10 @@ export function validateOverrideEntry(
         error: `nested override '${key}' requires document components for validation`,
       };
     }
-    const nested = resolveNestedOverridePath(component, key, components);
+    const nested = resolveNestedOverridePath(component, key, components, values);
     if (!nested.ok) return { ok: false, error: nested.error };
     const declared = findComponentProperty(nested.targetComponent, nested.finalKey);
-    if (declared) return validateComponentPropertyValue(declared, value);
+    if (declared) return declaredValue(declared, value, tokens, components);
     const parsed = parsePropertyPath(nested.targetComponent, nested.finalKey);
     if (!parsed.ok) return parsed;
     const issue = textBindingIssue(nested.targetComponent, parsed.targetNodeId, parsed.propName, value);
@@ -1381,7 +1504,7 @@ export function validateOverrideEntry(
     if (!parsed.ok) return parsed;
   }
   const declared = findComponentProperty(component, key);
-  if (declared) return validateComponentPropertyValue(declared, value);
+  if (declared) return declaredValue(declared, value, tokens, components);
   if (!component.overrides_whitelist.includes(key)) {
     return {
       ok: false,
@@ -1558,11 +1681,9 @@ export function componentUsage(document: Document, componentId: Id): ComponentUs
 
 function collectTokenIdsFromProps(props: Record<string, unknown>, out: Set<string>): void {
   for (const [k, v] of Object.entries(props)) {
-    if ((k === "token_bindings" || k.includes("token_bindings.")) && isPlainObject(v)) {
-      if (typeof v.token_id === "string") {
-        out.add(v.token_id);
-      }
-    }
+    // A binding, or the value a property takes from a variable.
+    const named = k === "token_bindings" || k.includes("token_bindings.") || (isPlainObject(v) && Object.keys(v).length === 1);
+    if (named && isPlainObject(v) && typeof v.token_id === "string") out.add(v.token_id);
   }
 }
 
@@ -1871,7 +1992,7 @@ export function resolveInstance(
   if (matchedVariant) {
     const replaced = new Map<Node, Set<TokenBindingProperty>>();
     const bound = new Map<Node, Set<TokenBindingProperty>>();
-    for (const [rawKey, rawVal] of Object.entries(matchedVariant.properties)) {
+    for (const [rawKey, rawVal] of byKey(matchedVariant.properties)) {
       const parsed = parsePropertyPath(component, rawKey);
       if (!parsed.ok) continue;
       const targetNode = clonedNodes.find((n) => n.id.value === parsed.targetNodeId.value);
@@ -1896,10 +2017,56 @@ export function resolveInstance(
   const overriddenKeys: string[] = [];
   const overriddenPerNode = new Map<string, string[]>();
   const propertyValues = defaultPropertyValues(component);
-  for (const [rawKey, rawVal] of Object.entries(instanceNode.overrides)) {
+  const report = (code: ComponentDiagnosticCode, key: string, message: string): void => {
+    diagnostics.push({
+      code,
+      component_id: { value: component.id.value },
+      node_id: { value: instanceNode.id.value },
+      key,
+      message,
+    });
+  };
+  // Properties with a key of their own come first, in their order; a value set on the layer itself wins over them.
+  const keyed = new Set<string>();
+  for (const prop of component.properties ?? []) {
+    if (prop.id === undefined) continue;
+    keyed.add(prop.id);
+    if (!Object.hasOwn(instanceNode.overrides, prop.id)) continue;
+    const given = instanceNode.overrides[prop.id];
+    const valid = declaredValue(prop, given, document.tokens, document.components);
+    if (!valid.ok) {
+      report("invalid_override", prop.id, valid.error);
+      continue;
+    }
+    propertyValues[prop.id] = deepClone(given);
+    overriddenKeys.push(prop.id);
+    const tokenId = tokenValueId(given);
+    for (const path of propertyTargets(prop)) {
+      const target = parseTarget(component, path);
+      const layer = target && clonedNodes.find((n) => n.id.value === target.layer.id.value);
+      if (!target || !layer) continue;
+      if (target.field === "component") {
+        const next = componentById(document.components, given as string);
+        if (next && layer.kind === "instance") swapLayer(layer, next, document.components);
+        else continue;
+      } else {
+        const slot = target.field === "visible" ? "visible" : "characters";
+        const applied = tokenId
+          ? applyPropertyToNode(layer, `token_bindings.${slot}`, given)
+          : applyPropertyToNode(layer, target.field, given);
+        if (!applied.ok) continue;
+        if (!tokenId) dropBindings(layer, [slot]);
+      }
+      overriddenPerNode.set(layer.id.value, [...(overriddenPerNode.get(layer.id.value) ?? []), prop.id]);
+    }
+  }
+  for (const [rawKey, rawVal] of byKey(instanceNode.overrides)) {
+    if (keyed.has(rawKey)) continue;
     if (rawKey.includes("/")) {
-      const nestedPath = resolveNestedOverridePath(component, rawKey, document.components);
+      const nestedPath = resolveNestedOverridePath(component, rawKey, document.components, instanceNode.overrides);
       if (!nestedPath.ok) {
+        // A value for another choice of a swapped layer waits until that choice is taken again.
+        if (nestedPath.resting) continue;
         diagnostics.push({
           code: nestedPath.orphaned ? "orphaned_override" : "invalid_override",
           component_id: { value: component.id.value },
@@ -1914,7 +2081,8 @@ export function resolveInstance(
         rawKey,
         rawVal,
         document.tokens,
-        document.components
+        document.components,
+        instanceNode.overrides
       );
       if (!nestedValid.ok) {
         diagnostics.push({
@@ -2004,7 +2172,7 @@ export function resolveInstance(
 
   const inheritedKeys = [
     ...component.overrides_whitelist,
-    ...(component.properties ?? []).map((p) => p.name),
+    ...(component.properties ?? []).map(propertyKey),
   ].filter((k) => !overriddenKeys.includes(k));
   const tokenDepSet = new Set<string>(Object.values(instanceNode.variant_tokens ?? {}));
   const resolvedNodes: ResolvedInstanceNode[] = [];
@@ -2252,7 +2420,8 @@ export function planInstanceSwap(
         key,
         value,
         document.tokens,
-        document.components
+        document.components,
+        instanceNode.overrides
       );
       if (valid.ok) {
         resultOverrides[key] = deepClone(value);
@@ -2261,11 +2430,14 @@ export function planInstanceSwap(
       }
       continue;
     }
-    const targetProp = findComponentProperty(targetComponent, key);
+    const from = findComponentProperty(fromComponent, key);
+    const targetProp =
+      findComponentProperty(targetComponent, key) ??
+      (from && (targetComponent.properties ?? []).find((prop) => prop.name === from.name && prop.type === from.type));
     if (targetProp) {
-      const valid = validateComponentPropertyValue(targetProp, value);
+      const valid = declaredValue(targetProp, value, document.tokens, document.components);
       if (valid.ok) {
-        resultOverrides[key] = deepClone(value);
+        resultOverrides[propertyKey(targetProp)] = deepClone(value);
       } else {
         dropWith(valid.error);
       }
@@ -2353,16 +2525,22 @@ function collectNestedForComponent(
   const out: ResolvedNestedInstance[] = [];
   for (const node of parentComponent.nodes) {
     if (node.kind !== "instance") continue;
-    const prefix = `${node.id.value}/`;
-    const mergedOverrides: Record<string, unknown> = deepClone(node.overrides ?? {});
-    for (const [key, value] of Object.entries(parentOverrides)) {
-      if (key.startsWith(prefix)) {
-        mergedOverrides[key.slice(prefix.length)] = deepClone(value);
-      }
-    }
+    const chosen = chosenComponentId(parentComponent, node, parentOverrides, document.components);
+    const mergedOverrides = nestedValues(
+      parentComponent,
+      node.id.value,
+      chosen,
+      parentOverrides,
+      Object.keys(parentOverrides),
+      document.tokens,
+      document.components
+    );
+    const swapped = deepClone(node);
+    const next = componentById(document.components, chosen);
+    if (next && chosen !== node.component_ref?.value) swapLayer(swapped, next, document.components);
     const syntheticId = `${syntheticPrefix}/${node.id.value}`.slice(0, 128);
     const syntheticNode: Node = {
-      ...deepClone(node),
+      ...swapped,
       id: { value: syntheticId },
       parent_id: null,
       children: [],
@@ -2489,9 +2667,12 @@ export interface NestedOverrideField {
   name: string;
   /** Full override key to store on the outer instance, e.g. `card-btn-2/label`. */
   full_key: string;
+  /** The key inside the nested component. */
+  key: string;
   type: ComponentPropertyType;
   default: boolean | string;
   options?: string[];
+  preferred?: string[];
 }
 
 export interface NestedOverrideTarget {
@@ -2509,15 +2690,18 @@ export interface NestedOverrideTarget {
 /**
  * Enumerate every nested instance reachable from `component` (depth-first, cycle-safe) together
  * with the typed properties an outer instance may override on it by stable-ID path (DS07).
+ * `values` are those of the outer instance: they say which component a swapped layer is.
  */
 export function listNestedOverrideTargets(
   component: Component,
   components: readonly Component[],
+  values: Record<string, unknown> = {},
   maxDepth = 6
 ): NestedOverrideTarget[] {
   const out: NestedOverrideTarget[] = [];
   const walk = (
     owner: Component,
+    level: Record<string, unknown>,
     path: Id[],
     names: string[],
     seen: ReadonlySet<string>,
@@ -2526,7 +2710,7 @@ export function listNestedOverrideTargets(
     if (depth > maxDepth) return;
     for (const node of owner.nodes) {
       if (node.kind !== "instance" || !node.component_ref) continue;
-      const target = components.find((c) => c.id.value === node.component_ref!.value);
+      const target = componentById(components, chosenComponentId(owner, node, level, components));
       if (!target || seen.has(target.id.value)) continue;
       const nextPath = [...path, { value: node.id.value }];
       const nextNames = [...names, node.name];
@@ -2539,16 +2723,18 @@ export function listNestedOverrideTargets(
         template_overrides: deepClone(node.overrides ?? {}),
         fields: (target.properties ?? []).map((prop) => ({
           name: prop.name,
-          full_key: `${prefix}${prop.name}`,
+          full_key: `${prefix}${propertyKey(prop)}`,
+          key: propertyKey(prop),
           type: prop.type,
           default: prop.default,
           ...(prop.options ? { options: [...prop.options] } : {}),
+          ...(prop.preferred ? { preferred: [...prop.preferred] } : {}),
         })),
       });
-      walk(target, nextPath, nextNames, new Set([...seen, target.id.value]), depth + 1);
+      walk(target, levelValues(node, level), nextPath, nextNames, new Set([...seen, target.id.value]), depth + 1);
     }
   };
-  walk(component, [], [], new Set([component.id.value]), 1);
+  walk(component, values, [], [], new Set([component.id.value]), 1);
   return out;
 }
 
@@ -2775,6 +2961,22 @@ export function validateDocumentSlots(
   return { ok: true };
 }
 
+/** The example content of a slot, as layer ids of the component: what an instance with content of its own does not show. */
+export function slotFallbackIds(component: Component, instance: Node): Set<string> {
+  const hidden = new Set<string>();
+  const slot = component.slots?.[0];
+  if (!slot || instance.children.length === 0) return hidden;
+  const byId = new Map(component.nodes.map((n) => [n.id.value, n]));
+  const stack = [...(byId.get(slot.node_id.value)?.children ?? [])];
+  while (stack.length > 0) {
+    const id = stack.pop()!.value;
+    if (hidden.has(id)) continue;
+    hidden.add(id);
+    stack.push(...(byId.get(id)?.children ?? []));
+  }
+  return hidden;
+}
+
 export function buildDetachedSubtree(
   document: Document,
   instanceNode: Node,
@@ -2796,8 +2998,10 @@ export function buildDetachedSubtree(
   const usedIds = new Set(existingIds);
   const idMap = new Map<string, Id>();
   idMap.set(component.root_node_id.value, { value: instanceNode.id.value });
+  const fallback = slotFallbackIds(component, instanceNode);
+  const kept = resolved.resolved_nodes.filter((item) => !fallback.has(item.template_node_id.value));
 
-  for (const item of resolved.resolved_nodes) {
+  for (const item of kept) {
     if (item.template_node_id.value === component.root_node_id.value) continue;
     const base = `${instanceNode.id.value}__detached__${item.template_node_id.value}`;
     let candidate = base.slice(0, 128);
@@ -2814,7 +3018,7 @@ export function buildDetachedSubtree(
   let detachedRoot: Node | null = null;
   const detachedChildren: Node[] = [];
 
-  for (const item of resolved.resolved_nodes) {
+  for (const item of kept) {
     const concrete = deepClone(item.node);
     concrete.paint = item.effective_paint;
     concrete.layout = item.effective_layout;
@@ -2837,10 +3041,24 @@ export function buildDetachedSubtree(
           : (projectFace(document.fonts, font_family, font_weight)?.id ?? font_family);
       }
     }
-    concrete.overrides = {};
-    concrete.component_ref = null;
-    delete concrete.variant;
-    delete concrete.variant_tokens;
+    // A nested instance stays one: it keeps its component, its variant and its values.
+    const nested = concrete.kind === "instance" && item.template_node_id.value !== component.root_node_id.value;
+    if (nested) {
+      concrete.overrides = nestedValues(
+        component,
+        item.template_node_id.value,
+        concrete.component_ref?.value,
+        instanceNode.overrides,
+        resolved.overridden_keys,
+        document.tokens,
+        document.components
+      );
+    } else {
+      concrete.overrides = {};
+      concrete.component_ref = null;
+      delete concrete.variant;
+      delete concrete.variant_tokens;
+    }
     concrete.children = concrete.children
       .map((cid) => idMap.get(cid.value))
       .filter((cid): cid is Id => cid !== undefined);
@@ -2853,6 +3071,8 @@ export function buildDetachedSubtree(
         concrete.kind = "frame";
       }
       concrete.name = instanceNode.name;
+      // The content of the slot stays in the layer that takes the place of the instance, after its own layers.
+      concrete.children = [...concrete.children, ...instanceNode.children.map((child) => ({ value: child.value }))];
       concrete.parent_id = instanceNode.parent_id ? { value: instanceNode.parent_id.value } : null;
       concrete.visible = instanceNode.visible;
       concrete.locked = instanceNode.locked;

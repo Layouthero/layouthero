@@ -1338,7 +1338,7 @@ export function tokenAliasTargets(token: Token): string[] {
 /** One place of a layer that names a token. */
 export type NodeTokenRef = { tokenId: string } & Pick<TokenNodeBindingRef, "property" | "variant_axis" | "override_key" | "baseline_grid" | "item">;
 
-export function nodeTokenRefs(node: Node): NodeTokenRef[] {
+export function nodeTokenRefs(node: Node, tokens: readonly Token[] = []): NodeTokenRef[] {
   const refs: NodeTokenRef[] = [];
   for (const property of TOKEN_BINDING_PROPERTIES) {
     const tokenId = node.token_bindings?.[property]?.value;
@@ -1346,9 +1346,14 @@ export function nodeTokenRefs(node: Node): NodeTokenRef[] {
   }
   // An instance keeps what it changed: `token_bindings.width`, `label.token_bindings.fill`.
   for (const [key, value] of Object.entries(node.overrides)) {
-    const property = key.slice(key.lastIndexOf(".") + 1);
-    if (!key.includes("token_bindings.") || !isTokenBindingProperty(property)) continue;
-    if (isPlainObject(value) && typeof value.token_id === "string") refs.push({ tokenId: value.token_id, property, override_key: key });
+    if (!isPlainObject(value) || typeof value.token_id !== "string") continue;
+    // A value of a property names no slot: a yes/no variable shows a layer, any other gives its words.
+    const property = key.includes("token_bindings.")
+      ? key.slice(key.lastIndexOf(".") + 1)
+      : tokens.find((token) => token.id.value === value.token_id)?.kind.kind === "boolean"
+        ? "visible"
+        : "characters";
+    if (isTokenBindingProperty(property)) refs.push({ tokenId: value.token_id, property, override_key: key });
   }
   for (const [axis, tokenId] of Object.entries(node.variant_tokens ?? {})) {
     refs.push({ tokenId, property: "variant", variant_axis: axis });
@@ -1367,7 +1372,7 @@ export function tokenUsage(document: Document, tokenId: Id): TokenUsage {
 
   const node_bindings: TokenNodeBindingRef[] = [];
   const collect = (node: Node, owner: { page_id: Id } | { component_id: Id }): void => {
-    for (const { tokenId: named, ...ref } of nodeTokenRefs(node)) {
+    for (const { tokenId: named, ...ref } of nodeTokenRefs(node, document.tokens)) {
       if (named === tokenId.value) node_bindings.push({ ...owner, node_id: node.id, ...ref });
     }
   };

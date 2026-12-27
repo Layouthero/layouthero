@@ -3,6 +3,7 @@ import { ColourField } from "../components/ColourField.tsx";
 import { NumberField } from "../components/NumberField.tsx";
 import {
   componentUsage,
+  directKeys,
   documentInUse,
   effectiveArtworkTheme,
   resolveInstance,
@@ -12,6 +13,8 @@ import {
   MAX_COORDINATE,
   layerOpacity,
   MIN_LINE_HEIGHT,
+  propertyKey,
+  propertyTargets,
   TEXT_ALIGNS,
   type Node,
   type PreviewResult,
@@ -25,7 +28,7 @@ import { EditComponentButton } from "./ComponentSource.tsx";
 import { readPaint } from "./variantRule.ts";
 import { OverrideRow } from "./OverrideRow.tsx";
 import { InstancePropertiesPanel } from "./InstancePropertiesPanel.tsx";
-import { InstanceNestedPanel } from "./InstanceNestedPanel.tsx";
+import { InstanceNestedPanel, nestedParts } from "./InstanceNestedPanel.tsx";
 import { InstanceSlotsPanel } from "./InstanceSlotsPanel.tsx";
 import { TextAlignSelect } from "./TextParagraphFields.tsx";
 import { InstanceSwapPanel } from "./InstanceSwapPanel.tsx";
@@ -251,6 +254,15 @@ export const ComponentInstanceInspector: React.FC<ComponentInstanceInspectorProp
     );
   };
 
+  /** The key of a value in words: a property by its name. */
+  const spoken = (key: string): string => {
+    const own = sourceComp?.properties?.find((property) => propertyKey(property) === key);
+    if (own) return own.name;
+    const inner = key.includes("/") && sourceComp ? nestedParts(shown, sourceComp, node) : null;
+    const field = inner && [...inner.shown, ...inner.other].flatMap((target) => target.fields).find((item) => item.full_key === key);
+    return field ? field.name : key;
+  };
+
   const handleSetOverride = (key: string, value: unknown) => {
     runCmd(
       setInstanceOverrideCommand({
@@ -260,7 +272,7 @@ export const ComponentInstanceInspector: React.FC<ComponentInstanceInspectorProp
         key,
         value,
       }),
-      t("instInsp.msg.override", { key }),
+      t("instInsp.msg.override", { key: spoken(key) }),
     );
   };
 
@@ -271,8 +283,12 @@ export const ComponentInstanceInspector: React.FC<ComponentInstanceInspectorProp
         instanceId: node.id.value,
         key: key ?? null,
       }),
-      key ? t("instInsp.msg.resetKey", { key }) : t("instInsp.msg.resetAll"),
+      key ? t("instInsp.msg.resetKey", { key: spoken(key) }) : t("instInsp.msg.resetAll"),
     );
+  };
+
+  const handleResetNested = (keys: string[], named: string) => {
+    runCmd(resetInstanceOverrideCommand({ document, instanceId: node.id.value, key: keys }), t("instInsp.msg.resetKey", { key: spoken(named) }));
   };
 
   const handleDetach = () => {
@@ -291,6 +307,21 @@ export const ComponentInstanceInspector: React.FC<ComponentInstanceInspectorProp
     resolved.resolved_nodes.find((item) => item.template_node_id.value === sourceComp?.root_node_id.value);
 
   const activeOverrideCount = Object.keys(node.overrides).length;
+  /** With properties or shown parts of its own, the component says what is common; the rest is folded. */
+  const curated = (sourceComp?.properties?.length ?? 0) > 0 || (sourceComp?.nested_properties?.length ?? 0) > 0;
+  // A value a property sets is filled in there; a direct one on the same layer wins and so stays in sight.
+  const driven = new Set(
+    (sourceComp?.properties ?? []).flatMap((property) =>
+      propertyTargets(property).flatMap((target) => {
+        const keys = directKeys(sourceComp!, target);
+        return [...keys.value, ...keys.bound];
+      }),
+    ),
+  );
+  const rows = (sourceComp?.overrides_whitelist ?? []).filter((key) => !curated || !driven.has(key) || Object.prototype.hasOwnProperty.call(node.overrides, key));
+  const others = sourceComp && curated ? nestedParts(shown, sourceComp, node) : { shown: [], other: [], orphaned: [] };
+  const elsewhere = new Set([...(sourceComp?.properties ?? []).map(propertyKey), ...others.shown.flatMap((target) => target.fields.map((field) => field.full_key))]);
+  const otherCount = Object.keys(node.overrides).filter((key) => !elsewhere.has(key)).length;
   // UX11: overrides keep winning over the selected variant; report where they hide a variant value.
   const shadowedVariantKeys = React.useMemo(() => {
     if (!sourceComp) return [] as string[];
@@ -401,20 +432,35 @@ export const ComponentInstanceInspector: React.FC<ComponentInstanceInspectorProp
             <React.Fragment key={axis.name}>
             <div className="lh-inspector-row">
               <label htmlFor={`${idPrefix}-var-${axis.name}`}>{axis.name}</label>
-              <select
-                id={`${idPrefix}-var-${axis.name}`}
-                data-variant-axis={axis.name}
-                className="lh-inspector-input"
-                value={resolved.variant[axis.name] ?? axis.default_value ?? axis.values[0] ?? ""}
-                disabled={disabled}
-                onChange={(e) => handleVariantChange(axis.name, e.currentTarget.value)}
-              >
-                {axis.values.map((v) => (
-                  <option key={v} value={v}>
-                    {v}
-                  </option>
-                ))}
-              </select>
+              {axis.switch_on !== undefined && axis.values.length === 2 ? (
+                <span className="lh-inspector-token-row">
+                  <label className="lh-check-target">
+                    <input
+                      id={`${idPrefix}-var-${axis.name}`}
+                      data-variant-axis={axis.name}
+                      type="checkbox"
+                      checked={(resolved.variant[axis.name] ?? axis.default_value ?? axis.values[0]) === axis.switch_on}
+                      disabled={disabled}
+                      onChange={(e) => handleVariantChange(axis.name, e.currentTarget.checked ? axis.switch_on! : axis.values.find((v) => v !== axis.switch_on)!)}
+                    />
+                  </label>
+                </span>
+              ) : (
+                <select
+                  id={`${idPrefix}-var-${axis.name}`}
+                  data-variant-axis={axis.name}
+                  className="lh-inspector-input"
+                  value={resolved.variant[axis.name] ?? axis.default_value ?? axis.values[0] ?? ""}
+                  disabled={disabled}
+                  onChange={(e) => handleVariantChange(axis.name, e.currentTarget.value)}
+                >
+                  {axis.values.map((v) => (
+                    <option key={v} value={v}>
+                      {v}
+                    </option>
+                  ))}
+                </select>
+              )}
             </div>
             {variantTokens.length > 0 || node.variant_tokens?.[axis.name] ? (
               <div className="lh-inspector-row">
@@ -453,6 +499,7 @@ export const ComponentInstanceInspector: React.FC<ComponentInstanceInspectorProp
 
       {sourceComp && (sourceComp.properties?.length ?? 0) > 0 && (
         <InstancePropertiesPanel
+          document={shown}
           component={sourceComp}
           node={node}
           resolved={resolved}
@@ -462,15 +509,12 @@ export const ComponentInstanceInspector: React.FC<ComponentInstanceInspectorProp
         />
       )}
 
-      {sourceComp && (
-        <InstanceNestedPanel
-          document={shown}
-          component={sourceComp}
-          node={node}
-          disabled={disabled}
-          onSet={handleSetOverride}
-          onReset={handleResetOverride}
-        />
+      {sourceComp && curated && (
+        <InstanceNestedPanel part="shown" document={shown} component={sourceComp} node={node} disabled={disabled} onSet={handleSetOverride} onReset={handleResetNested} />
+      )}
+
+      {sourceComp && !curated && (
+        <InstanceNestedPanel document={shown} component={sourceComp} node={node} disabled={disabled} onSet={handleSetOverride} onReset={handleResetNested} />
       )}
 
       {sourceComp && (sourceComp.slots?.length ?? 0) > 0 && (
@@ -484,7 +528,7 @@ export const ComponentInstanceInspector: React.FC<ComponentInstanceInspectorProp
         />
       )}
 
-      {sourceComp && (
+      {sourceComp && !curated && (
         <div className="lh-inspector-rows" data-testid="instance-overrides-controls">
           <div className="lh-inspector-token-row lh-inspector-subhead">
             <span className="lh-inspector-group-label">
@@ -503,10 +547,10 @@ export const ComponentInstanceInspector: React.FC<ComponentInstanceInspectorProp
               </button>
             )}
           </div>
-          {sourceComp.overrides_whitelist.length === 0 ? (
+          {rows.length === 0 ? (
             <p className="lh-inspector-hint">{t("instInsp.noOverrides")}</p>
           ) : (
-            sourceComp.overrides_whitelist.map((key) => {
+            rows.map((key) => {
               const isOverridden = Object.prototype.hasOwnProperty.call(node.overrides, key);
               const currentVal = node.overrides[key];
               const drawn = drawnFor(key);
@@ -616,13 +660,15 @@ export const ComponentInstanceInspector: React.FC<ComponentInstanceInspectorProp
                     </select>
                   )}
                   {isVisible && (
-                    <input
-                      id={`${idPrefix}-ov-${key}`}
-                      type="checkbox"
-                      checked={typeof currentVal === "boolean" ? currentVal : (drawn?.node.visible ?? true)}
-                      disabled={disabled}
-                      onChange={(e) => handleSetOverride(key, e.currentTarget.checked)}
-                    />
+                    <label className="lh-check-target">
+                      <input
+                        id={`${idPrefix}-ov-${key}`}
+                        type="checkbox"
+                        checked={typeof currentVal === "boolean" ? currentVal : (drawn?.node.visible ?? true)}
+                        disabled={disabled}
+                        onChange={(e) => handleSetOverride(key, e.currentTarget.checked)}
+                      />
+                    </label>
                   )}
                   {isRadius && (
                     <NumberField
@@ -706,6 +752,179 @@ export const ComponentInstanceInspector: React.FC<ComponentInstanceInspectorProp
             })
           )}
         </div>
+      )}
+
+      {sourceComp && curated && (rows.length > 0 || others.other.length > 0 || others.orphaned.length > 0) && (
+        <details className="lh-property-more" data-testid="instance-other-changes">
+          <summary>{t("instInsp.otherChanges", { count: otherCount })}</summary>
+        <div className="lh-inspector-rows" data-testid="instance-overrides-controls">
+          <div className="lh-inspector-token-row lh-inspector-subhead">
+            {activeOverrideCount > 0 && (
+              <button
+                type="button"
+                className="lh-inspector-button lh-surface-quiet"
+                disabled={disabled}
+                title={t("instInsp.resetAll")}
+                aria-label={t("instInsp.resetAll")}
+                onClick={() => handleResetOverride()}
+              >
+                {t("instInsp.reset")}
+              </button>
+            )}
+          </div>
+          {rows.length === 0 ? null : (
+            rows.map((key) => {
+              const isOverridden = Object.prototype.hasOwnProperty.call(node.overrides, key);
+              const currentVal = node.overrides[key];
+              const drawn = drawnFor(key);
+              const isTextChars = key === "text.characters" || key.endsWith(".text.characters");
+              const isPaint = key === "paint" || key.endsWith(".paint");
+              const tokenProperty = variableKeyProperty(key);
+              const isFillToken =
+                key === "token_bindings.fill" || key.endsWith(".token_bindings.fill");
+              const isVisible = key === "visible" || (key.endsWith(".visible") && !tokenProperty);
+              const isRadius = key === "radius" || key.endsWith(".radius");
+              const isTextAlign = key === "text.align" || key.endsWith(".text.align");
+              const isLineHeight = key === "text.line_height" || key.endsWith(".text.line_height");
+              const isLetterSpacing = key === "text.letter_spacing" || key.endsWith(".text.letter_spacing");
+              const isOpacity = key === "opacity" || key.endsWith(".opacity");
+              // The component also allows values this panel has no control for (a whole layout, a font id).
+              const hasControl = isTextChars || isPaint || isFillToken || tokenProperty !== null || isVisible || isRadius || isTextAlign || isLineHeight || isLetterSpacing || isOpacity;
+              if (!hasControl && !isOverridden) return null;
+
+              return (
+                <OverrideRow
+                  key={key}
+                  data-override-key={key}
+                  htmlFor={`${idPrefix}-ov-${key}`}
+                  name={overrideFieldLabel(sourceComp, key)}
+                  state={isOverridden ? t("instInsp.overridden") : t("instInsp.inherited")}
+                  reset={isOverridden ? { label: t("instInsp.resetKey", { key: overrideKeyLabel(sourceComp, key) }), disabled, onReset: () => handleResetOverride(key) } : null}
+                >
+                  {isTextChars && (
+                    <TextOverrideField
+                      id={`${idPrefix}-ov-${key}`}
+                      value={typeof currentVal === "string" ? currentVal : ""}
+                      overridden={isOverridden}
+                      placeholder={drawn?.node.text?.characters ?? t("instInsp.inheritedText")}
+                      disabled={disabled}
+                      onCommit={(v) => handleSetOverride(key, v)}
+                      onClear={() => handleResetOverride(key)}
+                    />
+                  )}
+                  {isPaint && (
+                    <ColourField
+                      id={`${idPrefix}-ov-${key}`}
+                      name={overrideFieldLabel(sourceComp, key)}
+                      value={readPaint(currentVal) ?? readPaint(drawn?.effective_paint)}
+                      placeholder={t("instInsp.inheritedColour")}
+                      disabled={disabled}
+                      onChange={({ r, g, b, a }) => handleSetOverride(key, { solid: { r, g, b, a } })}
+                    />
+                  )}
+                  {(isFillToken || tokenProperty) && (
+                    <select
+                      id={`${idPrefix}-ov-${key}`}
+                      className="lh-inspector-input"
+                      value={
+                        typeof (currentVal as { token_id?: unknown } | undefined)?.token_id === "string"
+                          ? (currentVal as { token_id: string }).token_id
+                          : ""
+                      }
+                      disabled={disabled}
+                      onChange={(e) => {
+                        const tid = e.currentTarget.value;
+                        if (!tid) {
+                          handleResetOverride(key);
+                        } else {
+                          handleSetOverride(key, { token_id: tid });
+                        }
+                      }}
+                    >
+                      <option value="">{t("instInsp.inheritedFromDefinition")}</option>
+                      {(tokenProperty ? tokensForField(document.tokens, tokenProperty) : colorTokens).map((t) => (
+                        <option key={t.id.value} value={t.id.value}>
+                          {t.name}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  {isVisible && (
+                    <label className="lh-check-target">
+                      <input
+                        id={`${idPrefix}-ov-${key}`}
+                        type="checkbox"
+                        checked={typeof currentVal === "boolean" ? currentVal : (drawn?.node.visible ?? true)}
+                        disabled={disabled}
+                        onChange={(e) => handleSetOverride(key, e.currentTarget.checked)}
+                      />
+                    </label>
+                  )}
+                  {isRadius && (
+                    <NumberField
+                      id={`${idPrefix}-ov-${key}`}
+                      ariaLabel={overrideKeyLabel(sourceComp, key)}
+                      min={0}
+                      value={typeof currentVal === "number" ? currentVal : drawnRadius(drawn)}
+                      mixedPlaceholder={t("inspector.radiusMixed")}
+                      disabled={disabled}
+                      onCommit={(n) => handleSetOverride(key, n)}
+                    />
+                  )}
+                  {isOpacity && (
+                    <NumberField
+                      id={`${idPrefix}-ov-${key}`}
+                      ariaLabel={overrideKeyLabel(sourceComp, key)}
+                      min={0}
+                      max={100}
+                      value={Math.round(layerOpacity({ opacity: currentVal ?? drawn?.node.opacity }) * 10000) / 100}
+                      disabled={disabled}
+                      onCommit={(n) => handleSetOverride(key, Math.round(n * 100) / 10000)}
+                      onInvalid={() => onError(t("inspector.error.layerOpacity"))}
+                    />
+                  )}
+                  {isTextAlign && (
+                    <TextAlignSelect
+                      id={`${idPrefix}-ov-${key}`}
+                      value={TEXT_ALIGNS.find((align) => align === currentVal) ?? null}
+                      emptyLabel={t(isOverridden ? "inspector.textAlign.auto" : "instInsp.inheritedFromDefinition")}
+                      disabled={disabled}
+                      onChange={(align) => (align ? handleSetOverride(key, align) : handleResetOverride(key))}
+                    />
+                  )}
+                  {isLineHeight && (
+                    <NumberField
+                      id={`${idPrefix}-ov-${key}`}
+                      ariaLabel={overrideKeyLabel(sourceComp, key)}
+                      min={MIN_LINE_HEIGHT}
+                      max={MAX_COORDINATE}
+                      value={typeof currentVal === "number" ? currentVal : null}
+                      mixedPlaceholder={t(isOverridden ? "inspector.lineHeight.auto" : "instInsp.inheritedFromDefinition")}
+                      disabled={disabled}
+                      onCommit={(n) => handleSetOverride(key, n)}
+                      onInvalid={() => onError(t("inspector.error.lineHeight", { min: MIN_LINE_HEIGHT }))}
+                    />
+                  )}
+                  {isLetterSpacing && (
+                    <NumberField
+                      id={`${idPrefix}-ov-${key}`}
+                      ariaLabel={overrideKeyLabel(sourceComp, key)}
+                      min={-MAX_COORDINATE}
+                      max={MAX_COORDINATE}
+                      value={typeof currentVal === "number" ? currentVal : null}
+                      mixedPlaceholder={t(isOverridden ? "inspector.lineHeight.auto" : "instInsp.inheritedFromDefinition")}
+                      disabled={disabled}
+                      onCommit={(n) => handleSetOverride(key, n)}
+                      onInvalid={() => onError(t("inspector.error.letterSpacing"))}
+                    />
+                  )}
+                </OverrideRow>
+              );
+            })
+          )}
+        </div>
+          <InstanceNestedPanel part="other" document={shown} component={sourceComp} node={node} disabled={disabled} onSet={handleSetOverride} onReset={handleResetNested} />
+        </details>
       )}
 
       {sourceComp && (

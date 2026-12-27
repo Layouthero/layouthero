@@ -2379,3 +2379,74 @@ fn a_width_of_a_dark_page_is_the_one_of_the_dark_mode() {
     doc["manifest"]["artwork_theme"] = json!("dark");
     expect(&open(&doc), &[((65, 15), RED), ((75, 15), WHITE)]);
 }
+
+/// `components.properties.2`: component `c` holds `n`, a nested `b` that a property may swap for
+/// `d`. Both have a yes/no named "Dot" for their own red dot.
+#[test]
+fn a_swapped_nested_component_is_drawn_at_its_size_with_its_moved_values() {
+    let part = |id: &str, parent: &str, at: [f32; 4], fill: [u8; 4]| {
+        node(id, "frame", parent, at, paint(fill))
+    };
+    let shown = |key: &str, layer: &str| {
+        json!([{"id": key, "name": "Dot", "type": "boolean", "default": true,
+            "targets": [format!("{layer}.visible")]}])
+    };
+    let mut nested = node("n", "instance", "a", [0.0, 0.0, 20.0, 20.0], json!("none"));
+    nested["component_ref"] = json!("b");
+    let mut doc = instance(vec![
+        node("a", "frame", "", [0.0, 0.0, 60.0, 60.0], json!("none")),
+        nested,
+    ]);
+    doc["components"][0]["properties"] = json!([{"id": "mark", "name": "Mark", "type": "instance",
+        "default": "b", "targets": ["n.component"]}]);
+    for (id, side, fill) in [("b", 20.0, GREY), ("d", 30.0, BLUE)] {
+        let root = format!("{id}-root");
+        let dot = format!("{id}-dot");
+        doc["components"].as_array_mut().unwrap().push(json!({
+            "id": id, "name": id, "root_node_id": root, "overrides_whitelist": [],
+            "nodes": linked(vec![
+                part(&root, "", [0.0, 0.0, side, side], fill),
+                part(&dot, &root, [0.0, 0.0, 10.0, 10.0], RED),
+            ]),
+            "properties": shown(&format!("{id}-shown"), &dot),
+        }));
+    }
+    let drawn = |overrides: Value| {
+        let mut doc = doc.clone();
+        doc["manifest"]["pages"][0]["nodes"][1]["overrides"] = overrides;
+        open(&doc)
+    };
+    // The instance is at (20,20): the first component is 20 wide and has its dot.
+    let first = drawn(json!({}));
+    expect(
+        &first,
+        &[((22, 22), RED), ((35, 35), GREY), ((45, 45), WHITE)],
+    );
+    let swapped = drawn(json!({"mark": "d", "n/b-shown": false}));
+    expect(
+        &swapped,
+        &[((22, 22), BLUE), ((35, 35), BLUE), ((45, 45), BLUE)],
+    );
+}
+
+/// The shown properties of nested instances change no pixel, and the engine knows the field.
+#[test]
+fn a_component_that_shows_nested_properties_has_no_unknown_field() {
+    let mut nested = node("n", "instance", "a", [0.0, 0.0, 20.0, 20.0], json!("none"));
+    nested["component_ref"] = json!("b");
+    let mut doc = instance(vec![
+        node("a", "frame", "", [0.0, 0.0, 60.0, 60.0], json!("none")),
+        nested,
+    ]);
+    doc["components"][0]["nested_properties"] = json!(["n"]);
+    doc["components"].as_array_mut().unwrap().push(json!({
+        "id": "b", "name": "b", "root_node_id": "b-root", "overrides_whitelist": [],
+        "nodes": [node("b-root", "frame", "", [0.0, 0.0, 20.0, 20.0], paint(RED))],
+    }));
+    let drawn = open(&doc);
+    assert!(
+        !codes(&drawn).contains(&"UNSUPPORTED_FIELD".to_string()),
+        "{:?}",
+        codes(&drawn)
+    );
+}

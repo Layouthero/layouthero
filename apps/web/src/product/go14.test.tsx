@@ -1388,6 +1388,7 @@ probes.set("componentInstance", async () => {
     const revBefore = harness.commands.getRevision();
     fireEvent.click(group.getByLabelText(/showIcon/));
     fireEvent.change(group.getByLabelText(/^label/), { target: { value: "Send invoice" } });
+    fireEvent.blur(group.getByLabelText(/^label/));
     await waitFor(() => {
       const node = harness.commands.getDocument().manifest.pages[0]!.nodes.find((item) => item.id.value === "inst-btn-1")!;
       expectOk(node.overrides?.showIcon === false && node.overrides?.label === "Send invoice", "overrides stored");

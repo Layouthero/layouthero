@@ -268,7 +268,7 @@ export function setInstanceOverrideCommand(input: {
       message: translateNow("cmd.component.brakKomponentuZrodlowegoMissingSource", { componentRef: inst.component_ref.value }),
     };
   }
-  const valid = validateOverrideEntry(comp, input.key, input.value, input.document.tokens, input.document.components);
+  const valid = validateOverrideEntry(comp, input.key, input.value, input.document.tokens, input.document.components, inst.overrides);
   if (!valid.ok) {
     return { ok: false, message: valid.error };
   }
@@ -290,18 +290,15 @@ export function setInstanceOverrideCommand(input: {
 export function resetInstanceOverrideCommand(input: {
   document: Document;
   instanceId: string;
-  key?: string | null;
+  /** One key, or several that go in one step; none resets everything. */
+  key?: string | string[] | null;
 }): ComponentCommandResult {
+  const keys = typeof input.key === "string" ? [input.key] : (input.key ?? []);
+  const reset = (key?: string): Operation => ({ kind: "ResetOverride", instance_id: { value: input.instanceId }, ...(key ? { key } : {}) });
   return {
     ok: true,
     instanceId: input.instanceId,
-    batch: batch(input.document, [
-      {
-        kind: "ResetOverride",
-        instance_id: { value: input.instanceId },
-        ...(input.key ? { key: input.key } : {}),
-      },
-    ]),
+    batch: batch(input.document, keys.length > 0 ? keys.map(reset) : [reset()]),
   };
 }
 
