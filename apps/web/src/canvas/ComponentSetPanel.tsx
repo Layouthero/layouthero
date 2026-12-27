@@ -1,4 +1,5 @@
 import * as React from "react";
+import { Fieldset } from "../components/Fieldset.tsx";
 import { componentUsage, setOfComponent, type ApplyResult, type CommandResult, type Document, type Id, type Operation } from "@layouthero/core";
 import { Button } from "../components/Button.tsx";
 import { ConfirmDialog } from "../components/ConfirmDialog.tsx";
@@ -163,7 +164,7 @@ export const ComponentSetPanel: React.FC<ComponentSetPanelProps> = ({ document, 
       </div>
 
       {set.axes.map((axis, at) => (
-        <fieldset key={at} data-axis={axis.name}>
+        <Fieldset key={at} data-axis={axis.name}>
           <legend>{axis.name}</legend>
           <div className="lh-sets-line">
             <Word label={t("sets.axisName", { position: at + 1 })} value={axis.name} onStore={(name) => changed(renameAxis(set, at, name))} />
@@ -191,10 +192,10 @@ export const ComponentSetPanel: React.FC<ComponentSetPanelProps> = ({ document, 
               </select>
             </div>
           ) : null}
-        </fieldset>
+        </Fieldset>
       ))}
 
-      <fieldset>
+      <Fieldset>
         <legend>{t("sets.variants", { count: set.members.length })}</legend>
         <ul className="lh-sets-variants" data-testid="set-variants">
           {set.members.map((item) => {
@@ -210,9 +211,9 @@ export const ComponentSetPanel: React.FC<ComponentSetPanelProps> = ({ document, 
           })}
         </ul>
         {combinations > set.members.length ? <p className="lh-inspector-hint">{t("sets.missingCount", { count: combinations - set.members.length })}</p> : null}
-      </fieldset>
+      </Fieldset>
 
-      <fieldset>
+      <Fieldset>
         <legend>{t("sets.thisVariant")}</legend>
         <div className="lh-sets-line">
           {set.axes.map((axis, at) => (
@@ -232,10 +233,10 @@ export const ComponentSetPanel: React.FC<ComponentSetPanelProps> = ({ document, 
             {t("sets.delete")}
           </button>
         </div>
-      </fieldset>
+      </Fieldset>
 
       <form onSubmit={add} data-testid="set-add-variant">
-        <fieldset>
+        <Fieldset>
           <legend>{t("sets.add")}</legend>
           <div className="lh-sets-line">
             {set.axes.map((axis, at) => (
@@ -252,7 +253,7 @@ export const ComponentSetPanel: React.FC<ComponentSetPanelProps> = ({ document, 
             {t("sets.add")}
           </button>
           {taken ? <p className="lh-inspector-hint">{t("sets.add.taken")}</p> : null}
-        </fieldset>
+        </Fieldset>
       </form>
 
       <button type="button" className="lh-inspector-button" onClick={takeApart}>

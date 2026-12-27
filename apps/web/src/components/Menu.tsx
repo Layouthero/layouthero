@@ -1,4 +1,5 @@
 import * as React from "react";
+import { createPortal } from "react-dom";
 
 export interface MenuItem {
   id: string;
@@ -7,6 +8,8 @@ export interface MenuItem {
   /** Destructive action: danger colour plus the label text carries the meaning. */
   danger?: boolean;
   disabled?: boolean;
+  /** Why the item is off, shown on hover and by assistive tech. */
+  title?: string;
   /** Shortcut hint shown on the right, already formatted for display. */
   shortcut?: string | null;
   testId?: string;
@@ -249,7 +252,9 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({ label, items, anchor, 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  return (
+  // In a portal: a transformed ancestor (the phone panel sheet) would make
+  // `fixed` relative to itself, and the viewport clamp above would miss.
+  return createPortal(
     <div
       ref={popRef}
       className="lh-menu-pop lh-menu-pop--context"
@@ -273,6 +278,7 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({ label, items, anchor, 
             data-span={item.span}
             data-testid={item.testId}
             disabled={item.disabled}
+            title={item.title}
             onClick={() => {
               onClose(true);
               item.onSelect();
@@ -284,6 +290,7 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({ label, items, anchor, 
           </button>
         </React.Fragment>
       ))}
-    </div>
+    </div>,
+    document.body,
   );
 };

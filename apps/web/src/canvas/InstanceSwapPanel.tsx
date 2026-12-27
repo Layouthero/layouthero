@@ -1,5 +1,6 @@
 import { TechnicalDetails } from "../components/TechnicalDetails.tsx";
 import * as React from "react";
+import { useStateOf } from "../components/useStateOf.ts";
 import { documentInUse, parseId, planInstanceSwap, setOfComponent, setsForInstance, variantSwitch, type Component, type Document, type Node } from "@layouthero/core";
 import { slotProblemText } from "../i18n/commandErrors.ts";
 import { useI18n } from "../i18n/index.ts";
@@ -31,16 +32,12 @@ export const InstanceSwapPanel: React.FC<InstanceSwapPanelProps> = ({
 }) => {
   const { t } = useI18n();
   const idPrefix = React.useId();
-  const [targetId, setTargetId] = React.useState("");
-  const [confirming, setConfirming] = React.useState(false);
   const confirmRef = React.useRef<HTMLButtonElement | null>(null);
   const candidates = document.components.filter((c) => c.id.value !== component.id.value);
 
-  React.useEffect(() => {
-    setTargetId(suggestedTargetId && candidates.some((c) => c.id.value === suggestedTargetId) ? suggestedTargetId : "");
-    setConfirming(false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [node.id.value, component.id.value, suggestedTargetId]);
+  const chosenFor = JSON.stringify([node.id.value, component.id.value, suggestedTargetId]);
+  const [targetId, setTargetId] = useStateOf(chosenFor, suggestedTargetId && candidates.some((c) => c.id.value === suggestedTargetId) ? suggestedTargetId : "");
+  const [confirming, setConfirming] = useStateOf(chosenFor, false);
 
   React.useEffect(() => {
     if (confirming) confirmRef.current?.focus();

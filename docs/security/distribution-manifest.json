@@ -1,6 +1,6 @@
 {
   "schema": "layouthero-distribution-manifest/1",
-  "generatedAt": "2026-12-27T12:06:39.111Z",
+  "generatedAt": "2026-12-27T17:30:35.876Z",
   "baseCommit": "0000000000000000000000000000000000000000",
   "components": [
     {
@@ -312,6 +312,18 @@
       "license": "AGPL-3.0-only",
       "licenseStatus": "approved",
       "distribution": "this repository (packages/core/src/__fixtures__/v41-modes)",
+      "integrity": null,
+      "shipping": true
+    },
+    {
+      "id": "material:packages/core/src/__fixtures__/v41-own-size",
+      "kind": "material",
+      "name": "Own size baseline: an invented design and its rendered picture (original)",
+      "version": null,
+      "author": "whereapp",
+      "license": "AGPL-3.0-only",
+      "licenseStatus": "approved",
+      "distribution": "this repository (packages/core/src/__fixtures__/v41-own-size)",
       "integrity": null,
       "shipping": true
     },

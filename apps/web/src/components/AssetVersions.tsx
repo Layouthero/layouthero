@@ -1,6 +1,7 @@
 // X.03 — versions of one picture inside the asset browser: make a smaller copy, compare it with
 // the original (pixel size, bytes, the whole frame side by side) and choose which one layers use.
 import * as React from "react";
+import { Fieldset } from "./Fieldset.tsx";
 import { sha256Hex, type Document } from "@layouthero/core";
 import { Button } from "./Button";
 import { useI18n } from "../i18n/index.ts";
@@ -185,7 +186,7 @@ export const AssetVersions: React.FC<{
         })}
       </ul>
 
-      <fieldset className="lh-asset-version-form" disabled={busy}>
+      <Fieldset className="lh-asset-version-form" disabled={busy}>
         <legend>{t("assets.versions.make")}</legend>
         <label>
           {t("assets.versions.maxSide")}
@@ -231,7 +232,7 @@ export const AssetVersions: React.FC<{
         <Button variant="ghost" size="compact" data-testid="asset-version-preview" onClick={() => void makePreview()}>
           {t("assets.versions.preview")}
         </Button>
-      </fieldset>
+      </Fieldset>
 
       {preview ? (
         <>

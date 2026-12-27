@@ -6,7 +6,7 @@ import {
   SquareDashed, SquareDashedMousePointer, SquaresExclude, SquaresIntersect, SquaresSubtract, SquaresUnite, VenetianMask,
   RotateCcw, RotateCw, ClipboardPaste, Command, Copy, CopyPlus, Frame, Group, Hand, History, Layers, Variable, Maximize, Circle,
   MousePointer2, Pencil, PenTool, Redo2, RefreshCw, Save, SlidersHorizontal, Download, FileDown, Images, Replace, TextCursorInput, Sparkles, Slash, Square, Trash2, Type, Undo2,
-  Ungroup, ZoomIn, ZoomOut, ArrowDownToLine, ArrowUpToLine, Shapes, type LucideIcon,
+  Ungroup, ZoomIn, ZoomOut, ArrowDownToLine, ArrowUpToLine, Shapes, Unlink, Unlink2, type LucideIcon,
 } from "lucide-react";
 
 /** One sign for a command, wherever its name stands: in the palette and in the menus of the canvas and the layers. */
@@ -70,6 +70,8 @@ const COMMAND_ICONS: Readonly<Record<string, LucideIcon>> = {
   "create-component": Component,
   "update-component": RefreshCw,
   "edit-component": Pencil,
+  detach: Unlink,
+  "detach-deep": Unlink2,
   "toggle-visible": Eye,
   "toggle-locked": Lock,
   "mask-make": VenetianMask,

@@ -296,24 +296,25 @@ describe("M2-04 UI: Screens 24, 47, 48 (Component Library, Variants, Instance In
     const inspector = within(container.querySelector<HTMLElement>('aside[aria-label="Inspektor"]')!);
     expect(inspector.getByTestId("instance-inspector")).toBeInTheDocument();
 
+    // The label's text stands on the chosen layer in "Layers inside".
+    fireEvent.click(within(inspector.getByTestId("instance-look-tree")).getByRole("treeitem", { name: /^Button Label/ }));
+    const labelField = () => within(inspector.getByTestId("instance-look")).getByLabelText("Tekst") as HTMLInputElement;
     // Verify override input reflects "Continue"
-    const labelOverrideInput = inspector.getByLabelText(/Button Label — tekst/);
-    expect(labelOverrideInput).toHaveValue("Continue");
+    expect(labelField()).toHaveValue("Continue");
 
     // Switch tone variant to "secondary" -> override "Continue" is preserved!
     fireEvent.change(inspector.getByLabelText("tone"), { target: { value: "secondary" } });
-    expect(inspector.getByLabelText(/Button Label — tekst/)).toHaveValue("Continue");
+    expect(labelField()).toHaveValue("Continue");
 
     // Edit text override -> updates value
-    fireEvent.change(inspector.getByLabelText(/Button Label — tekst/), {
-      target: { value: "Checkout" },
-    });
-    fireEvent.blur(inspector.getByLabelText(/Button Label — tekst/));
-    expect(inspector.getByLabelText(/Button Label — tekst/)).toHaveValue("Checkout");
+    fireEvent.change(labelField(), { target: { value: "Checkout" } });
+    fireEvent.blur(labelField());
+    expect(labelField()).toHaveValue("Checkout");
 
-    // Reset override -> clears override back to inherited
-    fireEvent.click(inspector.getByRole("button", { name: "Resetuj Button Label — tekst" }));
-    expect(inspector.getByLabelText(/Button Label — tekst/)).toHaveValue("");
+    // Reset override -> clears override back to inherited (the component's text shows again).
+    fireEvent.change(labelField(), { target: { value: "" } });
+    fireEvent.blur(labelField());
+    expect(labelField()).toHaveValue("Submit");
 
     // Detach instance -> converts to concrete frame nodes
     fireEvent.click(inspector.getByRole("button", { name: "Odłącz instancję" }));
@@ -372,7 +373,8 @@ describe("M2-04 UI: Screens 24, 47, 48 (Component Library, Variants, Instance In
     expect(matrix.getByTestId("component-matrix-status")).toHaveTextContent("długi tekst");
     const inspector = within(container.querySelector<HTMLElement>('aside[aria-label="Inspektor"]')!);
     expect(inspector.getByTestId("instance-source-info")).toHaveTextContent("ActionButton");
-    expect(inspector.getByLabelText(/Button Label — tekst/)).toHaveValue(
+    fireEvent.click(within(inspector.getByTestId("instance-look-tree")).getByRole("treeitem", { name: /^Button Label/ }));
+    expect(within(inspector.getByTestId("instance-look")).getByLabelText("Tekst")).toHaveValue(
       "Potwierdź i wyślij formularz do zespołu",
     );
 
@@ -387,7 +389,8 @@ describe("M2-04 UI: Screens 24, 47, 48 (Component Library, Variants, Instance In
     expect(matrix.getByTestId("component-matrix-status")).toHaveTextContent("standard");
     const inserted = within(inspector.getByTestId("instance-inspector"));
     expect(inserted.getByLabelText("tone")).toHaveValue("secondary");
-    expect(inserted.getByLabelText(/Button Label — tekst/)).toHaveValue("");
+    fireEvent.click(within(inserted.getByTestId("instance-look-tree")).getByRole("treeitem", { name: /^Button Label/ }));
+    expect(within(inserted.getByTestId("instance-look")).getByLabelText("Tekst")).toHaveValue("Submit");
     expect(screen.getByTestId("library-aside"), "the examples stay for the next one").toBeInTheDocument();
   });
 
@@ -442,6 +445,8 @@ describe("S06 regression: instance fill override is reachable for instance nodes
     const { container } = render(<StoreHarness store={store} />);
     await act(async () => {});
     const inspector = selectInstance(container);
+    // The root layer holds the bare token_bindings.fill key.
+    fireEvent.click(within(inspector.getByTestId("instance-look-tree")).getByRole("treeitem", { name: /^Button Root/ }));
 
     const select = inspector.getByLabelText(/^Token koloru/);
     expect(select).toHaveValue("");

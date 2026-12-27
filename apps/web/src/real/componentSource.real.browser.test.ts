@@ -10,6 +10,9 @@ import { DocumentStore, parseId, type Component, type Document, type Node, type 
 import { documentOf, layer, words } from "../test/realDoc.ts";
 import { canvasOf, close, coloursAt, cutOffByNextPage, exportProject, importFile, nodesOf, pack, saved, select, startRealApp, storedJson, storedJsonWhen, until, withScreen, type RealApp, type StoredDocument, type StoredNode } from "../test/realApp.ts";
 
+// A busy computer: what is typed or chosen here has to stay while the app is still catching up.
+process.env.LH_LATE ||= "400";
+
 let app: RealApp;
 beforeAll(async () => {
   app = await startRealApp();
@@ -28,6 +31,8 @@ async function inContext(run: (page: Page) => Promise<void>): Promise<void> {
   page.on("pageerror", (error) => void (cutOffByNextPage(app.engine, app.base, String(error)) || problems.push(String(error))));
   try {
     await run(page);
+    // The engine knows every field these steps write: a warning here would tell a person about a fault that is not there.
+    expect(await page.getByText(/^Canvas warnings/).allInnerTexts()).toEqual([]);
     expect(problems).toEqual([]);
   } catch (error) {
     throw await withScreen(page, error);
@@ -94,6 +99,11 @@ const toggleLock = async (page: Page) => {
   await canvasOf(page).focus();
   await page.keyboard.press("ControlOrMeta+Shift+l");
 };
+/** The component waits for "Update component" instead of following its source in the same edit (0.3.6). */
+const byHand = async (page: Page) => {
+  await page.getByTestId("source-update-by-hand").check();
+  await says(page, /Updating by hand is on for/);
+};
 const textField = (page: Page) => page.locator("textarea.lh-inspector-textarea");
 
 describe("the source of a component", () => {
@@ -120,7 +130,8 @@ describe("the source of a component", () => {
       const label = componentsOf((await storedJson(page, id)).document)[0]!.nodes[2]!.id;
 
       // The second instance says something of its own.
-      await page.locator(`[data-override-key="${label}.text.characters"] input`).fill("Mine");
+      await page.getByTestId("instance-look-tree").getByRole("treeitem", { name: /^Label/ }).click();
+      await page.locator('[data-testid="instance-inspector"] textarea[id$="-chars"], [data-testid="instance-inspector"] input[id$="-chars"]').filter({ visible: true }).fill("Mine");
       await page.keyboard.press("Enter");
       await storedJsonWhen(page, id, (all) => (all.find((node) => node.id === second.id)!.overrides as Record<string, unknown>)[`${label}.text.characters`] === "Mine", "the override");
 
@@ -129,6 +140,7 @@ describe("the source of a component", () => {
       await section(page).getByText("Tile · instances: 2").waitFor();
       expect(await updateButton(page).innerText()).toBe("Component is up to date");
       expect(await updateButton(page).isDisabled()).toBe(true);
+      await byHand(page);
 
       // The source gets another text, another size and one more layer. The instances wait.
       await select(page, "Label");
@@ -153,11 +165,14 @@ describe("the source of a component", () => {
 
       // The first instance is the source, dot for dot; the second differs only where its own text is.
       const [one, two] = [first.id, second.id].map((of) => nodesOf(after).find((node) => node.id === of)!) as [StoredNode, StoredNode];
-      const source = await picture(page, byName(nodesOf(after), "Tile"));
-      expect((await picture(page, one)).every((dot, i) => close(dot, source[i]!, 12))).toBe(true);
-      const own = await picture(page, two);
       const textRow = (i: number) => Math.floor(i / 12) < 3;
-      expect(own.every((dot, i) => textRow(i) || close(dot, source[i]!, 12))).toBe(true);
+      const sameAsSource = async (instance: StoredNode, skip: (dot: number) => boolean) => {
+        const source = await picture(page, byName(nodesOf(after), "Tile"));
+        return (await picture(page, instance)).every((dot, i) => skip(i) || close(dot, source[i]!, 12));
+      };
+      // The canvas is drawn a moment after the change is stored.
+      await until(() => sameAsSource(one, () => false), (same) => same, "the first instance looks like the source");
+      await until(() => sameAsSource(two, textRow), (same) => same, "the second instance looks like the source, but for its text");
       expect(componentsOf(after)[0]!.nodes[2]!.text!.characters).toBe("Pay");
       expect(two.overrides).toEqual({ [`${label}.text.characters`]: "Mine" });
       expect(await updateButton(page).innerText()).toBe("Component is up to date");
@@ -180,6 +195,32 @@ describe("the source of a component", () => {
       await shows(page, first.geometry.x + 60, first.geometry.y + 35, RED, "after a restart");
       await row.waitFor();
       expect((await exportProject(page)).bytes.length).toBeGreaterThan(0);
+    }));
+
+  it.each([["on the page", null], ["inside a frame", "Stage"]] as const)("a change of a source %s reaches the instances in the same edit, is saved, and is one step to undo", T, (_, stage) =>
+    inContext(async (page) => {
+      const id = await open(page, "Follows", [[...(stage ? [layer("frame", stage, [0, 0, 700, 500], { rgb: [255, 255, 255] })] : []), layer("rect", "Card", [20, 20, 200, 80], { ...(stage ? { inside: stage } : {}), rgb: RED })]]);
+      await (await menuOf(page, "Card")).getByRole("menuitem", { name: "Create component" }).click();
+      await page.getByRole("tab", { name: "Library", exact: true }).click();
+      await page.getByTestId("library-section").selectOption("components");
+      await page.getByTestId("component-library-list").getByRole("button", { name: /^Card\b/ }).first().click();
+      await page.getByRole("button", { name: "Insert on the canvas" }).click();
+      await storedJsonWhen(page, id, (all) => all.some(({ kind }) => kind === "instance"), "an instance");
+      const instance = (all: StoredNode[]) => all.find(({ kind }) => kind === "instance")!;
+      await page.getByRole("tab", { name: "Layers", exact: true }).click();
+      await select(page, "Card");
+      await number(page, "Height", 120);
+      const followed = await storedJsonWhen(page, id, (all) => byName(all, "Card").geometry.height === 120 && instance(all).geometry.height === 120, "the instance follows, and both are stored");
+      expect(componentsOf(followed)[0]!.nodes[0]!.geometry.height).toBe(120);
+      expect(await updateButton(page).innerText()).toBe("Component is up to date");
+      await saved(page);
+      await fit(page);
+      const { x, y } = instance(nodesOf(followed)).geometry;
+      await shows(page, x + 20, y + 110, RED, "the taller instance is drawn");
+      await undo(page);
+      const undone = await storedJsonWhen(page, id, (all) => instance(all).geometry.height === 80, "undone in one step");
+      expect(byName(nodesOf(undone), "Card").geometry.height).toBe(80);
+      await saved(page);
     }));
 
   it("leads from an instance to the source, puts one on the page when there is none, and says what an update takes away", T, () =>
@@ -234,6 +275,7 @@ describe("the source of a component", () => {
       await select(page, "First");
       await page.getByTestId("edit-component").click();
       await section(page).waitFor();
+      await byHand(page);
       await select(page, "chip-dot");
       await number(page, "Width", 24);
       await select(page, "Chip");
@@ -253,13 +295,39 @@ describe("the source of a component", () => {
       await says(page, /would be inside itself: Chip → Chip\. Delete that instance/);
     }));
 
+  it("keeps a part from instances and waits for an update by hand, without a warning on the canvas", T, () =>
+    inContext(async (page) => {
+      const id = await open(page, "Switches", [tile()]);
+      await (await menuOf(page, "Tile")).getByRole("menuitem", { name: "Create component" }).click();
+      const switches = async () => {
+        const made = (await storedJson(page, id)).document.components[0] as unknown as Component | undefined;
+        return { locked: (made?.locked_overrides ?? []).length > 0, waits: made?.update_by_hand === true };
+      };
+      const none = async (what: string) => {
+        await saved(page);
+        // The engine draws the changed document before the list of warnings is read.
+        await fit(page);
+        await shows(page, 60, 60, RED, what);
+        expect(await page.getByText(/^Canvas warnings/).allInnerTexts(), what).toEqual([]);
+      };
+      const fill = page.getByTestId("instance-may-change").getByRole("checkbox", { name: "Fill" }).first();
+      expect(await fill.isChecked(), "a new component lets its instances change the fill of the main layer").toBe(true);
+      await fill.uncheck();
+      await until(switches, (now) => now.locked, "the locked part");
+      await none("with a locked part");
+      await byHand(page);
+      await until(switches, (now) => now.locked && now.waits, "both switches");
+      await none("with both switches");
+    }),
+  );
+
   it("does not change what a pinned version shows", T, () =>
     inContext(async (page) => {
       await open(page, "Pinned", [[use("First", 0, 0)]], [chip()], { kind: "PublishLibraryRelease", version: "v1" }, { kind: "PinLibraryRelease", version: "v1" });
       await select(page, "First");
       await page.getByTestId("edit-component").click();
       await says(page, /shows the published library version v1.*Unpin that version/);
-      expect(await page.getByRole("tree", { name: "Layers" }).getByRole("treeitem").count()).toBe(1);
+      expect(await page.getByRole("tree", { name: "Layers", exact: true }).getByRole("treeitem").count()).toBe(1);
     }));
 
   it("takes a change made in the library over to the source, so the next update keeps it", T, () =>

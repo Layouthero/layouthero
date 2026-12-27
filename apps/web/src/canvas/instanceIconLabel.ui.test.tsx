@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import * as path from "node:path";
 import * as React from "react";
 import { describe, expect, it } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import {
   defaultOverrideKeys,
   iconDrawingOf,
@@ -81,6 +81,7 @@ describe("the label of an icon swapped in an instance", () => {
     const swapped = { ...drawingOf(phosphor, "star", "fill"), icon: { ...drawingOf(phosphor, "star", "fill").icon, label: "Stop" } };
     const api = createApi(iconDoc({ "mark.icon": swapped }));
     mount(api);
+    fireEvent.click(within(screen.getByTestId("instance-look-tree")).getByRole("treeitem", { name: /^house/ }));
     const field = screen.getByTestId("instance-icon-label") as HTMLInputElement;
     expect(field.value).toBe("Stop");
     fireEvent.change(field, { target: { value: "Ring" } });
@@ -97,6 +98,7 @@ describe("the label of an icon swapped in an instance", () => {
     const swapped = { ...drawingOf(phosphor, "star", "fill"), icon: { ...drawingOf(phosphor, "star", "fill").icon, label: "Stop" } };
     const api = createApi(iconDoc({ "mark.icon": swapped }));
     mount(api);
+    fireEvent.click(within(screen.getByTestId("instance-look-tree")).getByRole("treeitem", { name: /^house/ }));
     const field = screen.getByTestId("instance-icon-label");
     fireEvent.change(field, { target: { value: "  " } });
     fireEvent.blur(field);

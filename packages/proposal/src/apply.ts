@@ -1,7 +1,7 @@
 // Proposal engine — M3-05.
 // createProposal (isolated diff, no mutation), applyProposal (via DocumentStore,
 // stale-conflict guard, dependency-safe), rejectProposal, undoProposal.
-import { DocumentStore, hiddenByStyleMessages, hiddenByStyles, hiddenByTokenMessages, hiddenByTokens } from "@layouthero/core";
+import { DocumentStore, hiddenByStyleMessages, hiddenByStyles, hiddenByTokenMessages, hiddenByTokens, withFollowingComponents } from "@layouthero/core";
 import type { Batch, Operation, ApplyResult, Document, DocumentSnapshot } from "@layouthero/core";
 import { normalizeOperations } from "./normalize";
 import type {
@@ -53,6 +53,9 @@ export class ProposalEngine {
 
     // Single source of truth: run the real DocumentStore command path on a throwaway copy, with
     // the same batch (same actor scopes) that applyProposal sends, so preview == applied document.
+    // A source in step with its component follows in the same batch (C009).
+    const followed = withFollowingComponents(base, operations);
+    operations = followed.batch;
     let proposed: Document;
     try {
       const scratch = new DocumentStore({
@@ -191,8 +194,10 @@ export class ProposalEngine {
       return { ok: false, error: stale };
     }
 
+    // A source in step with its component follows in the same batch (C009).
+    const followed = withFollowingComponents(store.getDocument(), proposal.operations);
     const batch: Batch = {
-      ...this.buildBatch(currentRevision, proposal.operations, actorId),
+      ...this.buildBatch(currentRevision, followed.batch, actorId),
       ...(singleUseApprovalId ? { approval: { id: singleUseApprovalId, actor_id: actorId ?? this.options.default_actor_id, expected_revision: currentRevision, operations_digest: "", single_use: true } } : {}),
     };
 

@@ -1,5 +1,6 @@
 import { saveFile } from "../support/saveFile.ts";
 import * as React from "react";
+import { Fieldset } from "../components/Fieldset.tsx";
 import { Trash2 } from "lucide-react";
 import { formatLocaleNumber } from "../i18n/format.ts";
 import { LocaleNumberInput, numberDraft } from "../components/LocaleNumberInput.tsx";
@@ -193,7 +194,7 @@ export const VectorInspector: React.FC<VectorInspectorProps> = ({ document, node
     <InspectorSection id="vector" title={t("surface.vector.section")} open>
     <section className="lh-surface" aria-label={t("surface.vector.section")}>
       {curves.length > 0 ? (
-        <fieldset className="lh-surface-group" disabled={disabled}>
+        <Fieldset className="lh-surface-group" disabled={disabled}>
           <legend>{t("surface.vector.curves")}</legend>
           <Parts title={t("surface.vector.curves")} count={curves.length}>
             {curves.map((curve, index) => (
@@ -254,10 +255,10 @@ export const VectorInspector: React.FC<VectorInspectorProps> = ({ document, node
               {t("surface.vector.toNetwork")}
             </button>
           ) : null}
-        </fieldset>
+        </Fieldset>
       ) : null}
       {network ? (
-        <fieldset className="lh-surface-group" disabled={disabled || !networkEditable}>
+        <Fieldset className="lh-surface-group" disabled={disabled || !networkEditable}>
           <legend>{t("surface.vector.network")}</legend>
           {networkEditable ? null : (
             <p className="lh-inspector-hint" role="status" data-testid="flag-off-paint-network">
@@ -375,7 +376,7 @@ export const VectorInspector: React.FC<VectorInspectorProps> = ({ document, node
           {network.regions.some((region) => region.open && !loopOf(network, region.edge_ids)) ? (
             <p className="lh-inspector-hint">{t("surface.vector.openRegions")}</p>
           ) : null}
-        </fieldset>
+        </Fieldset>
       ) : null}
       {network && network.edges.length > 0 ? (
         <>

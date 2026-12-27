@@ -113,6 +113,7 @@ export function componentContractHash(component: Component): string {
       variant_axes: variantAxes,
       variants,
       overrides_whitelist: [...component.overrides_whitelist].sort(),
+      ...(component.locked_overrides?.length ? { locked_overrides: [...component.locked_overrides].sort() } : {}),
       slots,
       ...(component.nested_properties?.length ? { nested_properties: [...component.nested_properties] } : {}),
     })

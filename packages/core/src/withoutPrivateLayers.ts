@@ -331,6 +331,11 @@ export function withoutPrivateLayers(document: Document): PublicDocument {
       nodes: component.nodes.filter((node) => !left.has(node.id.value)).map(cleanNode),
       overrides_whitelist: component.overrides_whitelist.filter((key) => !keyNamesLeftOut(component, key, rule)),
     };
+    if (component.locked_overrides) {
+      const keptLocks = component.locked_overrides.filter((key) => !keyNamesLeftOut(component, key, rule));
+      if (keptLocks.length > 0) kept.locked_overrides = keptLocks;
+      else delete kept.locked_overrides;
+    }
     if (component.properties) {
       kept.properties = component.properties
         .filter((property) => !onlyWritesLeftOut(component, property, rule))

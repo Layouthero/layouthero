@@ -1,4 +1,4 @@
-# Macierz odbioru GO14 (wersja 0.3.5)
+# Macierz odbioru GO14 (wersja 0.3.6)
 
 Trasy 01–65: {"total":65,"pass":0,"partial":58,"fail":0,"unverified":3,"unavailable":4}
 
@@ -98,4 +98,5 @@ Trasy 01–65: {"total":65,"pass":0,"partial":58,"fail":0,"unverified":3,"unavai
 
 | ID | Widok | Ścieżka wejścia | Zmiana danych | Wyjście | Status | Powód / luki |
 |---|---|---|---|---|---|---|
+| E02 |  | /p/:id/design/:pageId, inspector of an instance (Layers inside) | fill of the instance's box set to #0AA040 as box.surface.fills | the override is stored on the instance; the component keeps its own fill | partial | probe passed core effect; 1 declared gap(s) Luki: the full walkthrough (shadow, style, picture, nested, lock, Play, export) is instanceLook.real.browser.test.ts, not here. |
 | E01 | Podgląd prototypu /p/:id/play (M6-05) | /p/:id/play?frame=… (prototype preview, opened from a linked frame) | none stored (read-only): following a brief transition changes the shown frame, Back restores the previous one | frame name/image id of the target frame, then of the start frame again; Escape returns to the page it was opened from | partial | probe passed core effect; 1 declared gap(s) Luki: links on the canvas are probed as 26 and 27, overlays and dissolves are tested in playOverlay.test.tsx and playState.test.tsx. The same screen as 27; this row follows the transitions of the plan, 27 the links drawn on the canvas. |

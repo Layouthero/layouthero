@@ -1,4 +1,5 @@
 import * as React from "react";
+import { useStateOf } from "../components/useStateOf.ts";
 
 /** A text field that commits once, on Enter or on leaving it; Escape takes the text back. */
 export const CommitInput: React.FC<{
@@ -10,8 +11,7 @@ export const CommitInput: React.FC<{
   placeholder?: string;
   onCommit: (value: string) => void;
 }> = ({ value, onCommit, ...rest }) => {
-  const [draft, setDraft] = React.useState(value);
-  React.useEffect(() => setDraft(value), [value]);
+  const [draft, setDraft] = useStateOf(value, value);
   const commit = () => {
     if (draft === value) return;
     onCommit(draft);

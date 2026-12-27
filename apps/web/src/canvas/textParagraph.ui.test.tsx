@@ -241,12 +241,13 @@ describe("components", () => {
         )}
       </StoreHarness>,
     );
-    await user.selectOptions(screen.getByLabelText(/wyrównanie/), "right");
-    await user.type(screen.getByRole("spinbutton", { name: /wysokość wiersza/ }), "22{Enter}");
+    await user.click(within(screen.getByTestId("instance-look-tree")).getByRole("treeitem", { name: /^card-text/ }));
+    await user.selectOptions(screen.getByLabelText(/Wyrównanie/i), "right");
+    await user.type(screen.getByRole("spinbutton", { name: /Wysokość linii/i }), "22{Enter}");
     expect(drawn()).toMatchObject({ align: "right", line_height: 22, characters: "Hi" });
-    await user.type(screen.getByRole("spinbutton", { name: /odstęp między literami/ }), "-2{Enter}");
+    await user.type(screen.getByRole("spinbutton", { name: /Odstęp między literami/i }), "-2{Enter}");
     expect(drawn()).toMatchObject({ letter_spacing: -2 });
-    await user.selectOptions(screen.getByLabelText(/wyrównanie/), "");
+    await user.selectOptions(screen.getByLabelText(/Wyrównanie/i), "");
     expect(drawn().align).toBeUndefined();
     expect(api.store.undo().ok).toBe(true);
     expect(drawn()).toMatchObject({ align: "right", line_height: 22 });

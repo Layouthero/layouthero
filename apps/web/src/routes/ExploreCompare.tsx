@@ -1,6 +1,7 @@
 // Explore: one frozen command to two saved models (AI18, X.16). The person decides which answers are usable
 // and types the minutes a correction took; the table counts every planned attempt. A recipe keeps the setup.
 import * as React from "react";
+import { Fieldset } from "../components/Fieldset.tsx";
 import { Link } from "react-router-dom";
 import { snapshotView } from "@layouthero/core";
 import type { BackoffWait, ModelComparisonMetrics } from "@layouthero/provider";
@@ -323,7 +324,7 @@ function Decision({ attempt, name, verdict, onChange }: { attempt: ComparisonAtt
   const { t } = useI18n();
   const id = React.useId();
   return (
-    <fieldset className="lh-explore-merge-set">
+    <Fieldset className="lh-explore-merge-set">
       <legend>{t("compare.decision", { name })}</legend>
       {([true, false] as const).map((accepted) => (
         <label key={String(accepted)} className="lh-checkbox-row">
@@ -349,7 +350,7 @@ function Decision({ attempt, name, verdict, onChange }: { attempt: ComparisonAtt
           {verdict.minutes === null ? <p className="lh-hint">{t("compare.minutesHint")}</p> : null}
         </div>
       ) : null}
-    </fieldset>
+    </Fieldset>
   );
 }
 

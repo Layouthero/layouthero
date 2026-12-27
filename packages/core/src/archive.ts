@@ -12,6 +12,7 @@
 // as parsed JSON for the caller to preserve or report, never dropped here.
 
 import { itemTokenIds } from "./surfaceTokens";
+import { lookValueUses } from "./instanceValues";
 import type {
   ArchiveBriefSummary,
   AssetEntry,
@@ -120,6 +121,12 @@ function collectNodeDependencies(
     }
   }
   for (const id of itemTokenIds(raw.surface)) dependencies.tokens.add(id);
+  // Only the look keys of 0.3.6: a file without them gives the same dependencies as before.
+  if (isPlainObject(raw.overrides)) {
+    const uses = lookValueUses(raw.overrides);
+    for (const id of uses.tokens) dependencies.tokens.add(id);
+    for (const id of uses.assets) dependencies.assets.add(id);
+  }
   if (Array.isArray(raw.children)) {
     for (const child of raw.children) collectNodeDependencies(child, dependencies);
   }

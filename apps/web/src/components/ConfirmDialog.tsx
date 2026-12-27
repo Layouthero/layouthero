@@ -1,4 +1,5 @@
 import * as React from "react";
+import { createPortal } from "react-dom";
 import { keepTab, tabStops } from "./tabStops.ts";
 
 export interface ConfirmDialogProps {
@@ -30,7 +31,7 @@ export function openerOf(element: Element): HTMLElement | undefined {
  * Centred modal for confirmations (Forma dialog: scrim without blur, 12px radius, title row,
  * right-aligned actions). Side panels keep using Drawer. Focus is trapped, the element marked
  * `data-autofocus` (the safest action) receives focus first, Esc closes and focus returns to the
- * element that opened it.
+ * element that opened it. It stands at the end of the page: a side panel that slides in would hold it inside itself.
  */
 export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({ open, onClose, title, children, actions, tone = "default", size = "default" }) => {
   const dialogRef = React.useRef<HTMLDivElement>(null);
@@ -69,7 +70,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({ open, onClose, tit
   }, [open]);
 
   if (!open) return null;
-  return (
+  return createPortal(
     <div className="lh-modal-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <div
         ref={dialogRef}
@@ -87,6 +88,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({ open, onClose, tit
         <div id={bodyId} className="lh-modal-body">{children}</div>
         <div className="lh-modal-foot">{actions}</div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 };

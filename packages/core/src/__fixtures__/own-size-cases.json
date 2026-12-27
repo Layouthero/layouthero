@@ -1,0 +1,1799 @@
+{
+ "document": {
+  "manifest": {
+   "format_version": 1,
+   "document_id": "doc",
+   "project_id": "proj",
+   "title": "Own size",
+   "created_at": "0",
+   "updated_at": "0",
+   "breakpoints": [{"id": "narrow", "name": "Narrow", "min_width": 0, "max_width": 600}],
+   "active_branch": null,
+   "revision": 1,
+   "pages": [
+    {
+     "id": "page",
+     "name": "Page",
+     "ordered_root_ids": [
+      "ranged-own",
+      "plain",
+      "own",
+      "own-hug",
+      "hug",
+      "filled",
+      "private",
+      "locked",
+      "moded",
+      "holder",
+      "holder-locked",
+      "hidden-parts",
+      "loose"
+     ],
+     "nodes": [
+      {
+       "id": "ranged-own",
+       "kind": "instance",
+       "name": "ranged-own",
+       "parent_id": null,
+       "children": [],
+       "visible": true,
+       "locked": false,
+       "geometry": {
+        "x": 0,
+        "y": 0,
+        "width": 250,
+        "height": 100,
+        "rotation": 0
+       },
+       "layout": "none",
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "max": [
+        10000,
+        10000
+       ],
+       "paint": "none",
+       "asset_ref": null,
+       "component_ref": "ranged",
+       "overrides": {},
+       "semantic_role": null,
+       "own_size": [
+        true,
+        false
+       ]
+      },
+      {
+       "id": "plain",
+       "kind": "instance",
+       "name": "plain",
+       "parent_id": null,
+       "children": [],
+       "visible": true,
+       "locked": false,
+       "geometry": {
+        "x": 0,
+        "y": 0,
+        "width": 200,
+        "height": 100,
+        "rotation": 0
+       },
+       "layout": "none",
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "max": [
+        10000,
+        10000
+       ],
+       "paint": "none",
+       "asset_ref": null,
+       "component_ref": "card",
+       "overrides": {},
+       "semantic_role": null
+      },
+      {
+       "id": "own",
+       "kind": "instance",
+       "name": "own",
+       "parent_id": null,
+       "children": [],
+       "visible": true,
+       "locked": false,
+       "geometry": {
+        "x": 0,
+        "y": 0,
+        "width": 250,
+        "height": 100,
+        "rotation": 0
+       },
+       "layout": "none",
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "max": [
+        10000,
+        10000
+       ],
+       "paint": "none",
+       "asset_ref": null,
+       "component_ref": "card",
+       "overrides": {},
+       "semantic_role": null,
+       "own_size": [
+        true,
+        false
+       ]
+      },
+      {
+       "id": "own-hug",
+       "kind": "instance",
+       "name": "own-hug",
+       "parent_id": null,
+       "children": [],
+       "visible": true,
+       "locked": false,
+       "geometry": {
+        "x": 0,
+        "y": 0,
+        "width": 200,
+        "height": 100,
+        "rotation": 0
+       },
+       "layout": "none",
+       "size_mode": [
+        "hug",
+        "fixed"
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "max": [
+        10000,
+        10000
+       ],
+       "paint": "none",
+       "asset_ref": null,
+       "component_ref": "card",
+       "overrides": {},
+       "semantic_role": null,
+       "own_size": [
+        true,
+        false
+       ]
+      },
+      {
+       "id": "hug",
+       "kind": "instance",
+       "name": "hug",
+       "parent_id": null,
+       "children": [],
+       "visible": true,
+       "locked": false,
+       "geometry": {
+        "x": 0,
+        "y": 0,
+        "width": 200,
+        "height": 100,
+        "rotation": 0
+       },
+       "layout": "none",
+       "size_mode": [
+        "hug",
+        "fixed"
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "max": [
+        10000,
+        10000
+       ],
+       "paint": "none",
+       "asset_ref": null,
+       "component_ref": "card",
+       "overrides": {},
+       "semantic_role": null
+      },
+      {
+       "id": "filled",
+       "kind": "instance",
+       "name": "filled",
+       "parent_id": null,
+       "children": [],
+       "visible": true,
+       "locked": false,
+       "geometry": {
+        "x": 0,
+        "y": 0,
+        "width": 200,
+        "height": 100,
+        "rotation": 0
+       },
+       "layout": "none",
+       "size_mode": [
+        "fill",
+        "fixed"
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "max": [
+        10000,
+        10000
+       ],
+       "paint": "none",
+       "asset_ref": null,
+       "component_ref": "card",
+       "overrides": {},
+       "semantic_role": null
+      },
+      {
+       "id": "private",
+       "kind": "instance",
+       "name": "private",
+       "parent_id": null,
+       "children": [],
+       "visible": true,
+       "locked": false,
+       "geometry": {
+        "x": 0,
+        "y": 0,
+        "width": 200,
+        "height": 100,
+        "rotation": 0
+       },
+       "layout": "none",
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "max": [
+        10000,
+        10000
+       ],
+       "paint": "none",
+       "asset_ref": null,
+       "component_ref": "card",
+       "overrides": {},
+       "semantic_role": "private"
+      },
+      {
+       "id": "locked",
+       "kind": "instance",
+       "name": "locked",
+       "parent_id": null,
+       "children": [],
+       "visible": true,
+       "locked": true,
+       "geometry": {
+        "x": 0,
+        "y": 0,
+        "width": 200,
+        "height": 100,
+        "rotation": 0
+       },
+       "layout": "none",
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "max": [
+        10000,
+        10000
+       ],
+       "paint": "none",
+       "asset_ref": null,
+       "component_ref": "card",
+       "overrides": {},
+       "semantic_role": null
+      },
+      {
+       "id": "moded",
+       "kind": "instance",
+       "name": "moded",
+       "parent_id": null,
+       "children": [],
+       "visible": true,
+       "locked": false,
+       "geometry": {
+        "x": 0,
+        "y": 0,
+        "width": 200,
+        "height": 100,
+        "rotation": 0
+       },
+       "layout": "none",
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "max": [
+        10000,
+        10000
+       ],
+       "paint": "none",
+       "asset_ref": null,
+       "component_ref": "card",
+       "overrides": {},
+       "semantic_role": null,
+       "modes": {
+        "theme": "dark"
+       }
+      },
+      {
+       "id": "holder",
+       "kind": "instance",
+       "name": "holder",
+       "parent_id": null,
+       "children": [
+        "held"
+       ],
+       "visible": true,
+       "locked": false,
+       "geometry": {
+        "x": 0,
+        "y": 0,
+        "width": 200,
+        "height": 100,
+        "rotation": 0
+       },
+       "layout": "none",
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "max": [
+        10000,
+        10000
+       ],
+       "paint": "none",
+       "asset_ref": null,
+       "component_ref": "boxed",
+       "overrides": {},
+       "semantic_role": null
+      },
+      {
+       "id": "held",
+       "kind": "instance",
+       "name": "held",
+       "parent_id": "holder",
+       "children": [],
+       "visible": true,
+       "locked": false,
+       "geometry": {
+        "x": 0,
+        "y": 0,
+        "width": 200,
+        "height": 100,
+        "rotation": 0
+       },
+       "layout": "none",
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "max": [
+        10000,
+        10000
+       ],
+       "paint": "none",
+       "asset_ref": null,
+       "component_ref": "card",
+       "overrides": {},
+       "semantic_role": null,
+       "slot": "body"
+      },
+      {
+       "id": "holder-locked",
+       "kind": "instance",
+       "name": "holder-locked",
+       "parent_id": null,
+       "children": [
+        "held-locked"
+       ],
+       "visible": true,
+       "locked": false,
+       "geometry": {
+        "x": 0,
+        "y": 0,
+        "width": 200,
+        "height": 100,
+        "rotation": 0
+       },
+       "layout": "none",
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "max": [
+        10000,
+        10000
+       ],
+       "paint": "none",
+       "asset_ref": null,
+       "component_ref": "boxed",
+       "overrides": {},
+       "semantic_role": null
+      },
+      {
+       "id": "held-locked",
+       "kind": "instance",
+       "name": "held-locked",
+       "parent_id": "holder-locked",
+       "children": [],
+       "visible": true,
+       "locked": true,
+       "geometry": {
+        "x": 0,
+        "y": 0,
+        "width": 200,
+        "height": 100,
+        "rotation": 0
+       },
+       "layout": "none",
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "max": [
+        10000,
+        10000
+       ],
+       "paint": "none",
+       "asset_ref": null,
+       "component_ref": "card",
+       "overrides": {},
+       "semantic_role": null,
+       "slot": "body"
+      },
+      {
+       "id": "hidden-parts",
+       "kind": "instance",
+       "name": "hidden-parts",
+       "parent_id": null,
+       "children": [],
+       "visible": true,
+       "locked": false,
+       "geometry": {
+        "x": 0,
+        "y": 0,
+        "width": 200,
+        "height": 100,
+        "rotation": 0
+       },
+       "layout": "none",
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "max": [
+        10000,
+        10000
+       ],
+       "paint": "none",
+       "asset_ref": null,
+       "component_ref": "secret",
+       "overrides": {},
+       "semantic_role": null
+      },
+      {
+       "id": "loose",
+       "kind": "frame",
+       "name": "loose",
+       "parent_id": null,
+       "children": [],
+       "visible": true,
+       "locked": false,
+       "geometry": {
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 40,
+        "rotation": 0
+       },
+       "layout": "none",
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "max": [
+        10000,
+        10000
+       ],
+       "paint": "none",
+       "asset_ref": null,
+       "component_ref": null,
+       "overrides": {},
+       "semantic_role": null
+      }
+     ]
+    }
+   ]
+  },
+  "tokens": [],
+  "token_collections": [
+   {
+    "id": "theme",
+    "name": "Theme",
+    "modes": [
+     {
+      "id": "light",
+      "name": "Light"
+     },
+     {
+      "id": "dark",
+      "name": "Dark"
+     }
+    ],
+    "default_mode": "light"
+   }
+  ],
+  "components": [
+   {
+    "id": "chip",
+    "name": "chip",
+    "root_node_id": "chip-root",
+    "nodes": [
+     {
+      "id": "chip-root",
+      "kind": "frame",
+      "name": "chip-root",
+      "parent_id": null,
+      "children": [
+       "chip-dot"
+      ],
+      "visible": true,
+      "locked": false,
+      "geometry": {
+       "x": 0,
+       "y": 0,
+       "width": 60,
+       "height": 20,
+       "rotation": 0
+      },
+      "layout": "none",
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "max": [
+       10000,
+       10000
+      ],
+      "paint": "none",
+      "asset_ref": null,
+      "component_ref": null,
+      "overrides": {},
+      "semantic_role": null
+     },
+     {
+      "id": "chip-dot",
+      "kind": "rect",
+      "name": "chip-dot",
+      "parent_id": "chip-root",
+      "children": [],
+      "visible": true,
+      "locked": false,
+      "geometry": {
+       "x": 0,
+       "y": 0,
+       "width": 8,
+       "height": 8,
+       "rotation": 0
+      },
+      "layout": "none",
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "max": [
+       10000,
+       10000
+      ],
+      "paint": "none",
+      "asset_ref": null,
+      "component_ref": null,
+      "overrides": {},
+      "semantic_role": null
+     }
+    ],
+    "overrides_whitelist": []
+   },
+   {
+    "id": "card",
+    "name": "card",
+    "root_node_id": "card-root",
+    "nodes": [
+     {
+      "id": "card-root",
+      "kind": "frame",
+      "name": "card-root",
+      "parent_id": null,
+      "children": [
+       "card-chip",
+       "card-box"
+      ],
+      "visible": true,
+      "locked": false,
+      "geometry": {
+       "x": 0,
+       "y": 0,
+       "width": 200,
+       "height": 100,
+       "rotation": 0
+      },
+      "layout": "none",
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "max": [
+       10000,
+       10000
+      ],
+      "paint": "none",
+      "asset_ref": null,
+      "component_ref": null,
+      "overrides": {},
+      "semantic_role": null
+     },
+     {
+      "id": "card-chip",
+      "kind": "instance",
+      "name": "card-chip",
+      "parent_id": "card-root",
+      "children": [],
+      "visible": true,
+      "locked": false,
+      "geometry": {
+       "x": 0,
+       "y": 0,
+       "width": 60,
+       "height": 20,
+       "rotation": 0
+      },
+      "layout": "none",
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "max": [
+       10000,
+       10000
+      ],
+      "paint": "none",
+      "asset_ref": null,
+      "component_ref": "chip",
+      "overrides": {},
+      "semantic_role": null
+     },
+     {
+      "id": "card-box",
+      "kind": "rect",
+      "name": "card-box",
+      "parent_id": "card-root",
+      "children": [],
+      "visible": true,
+      "locked": false,
+      "geometry": {
+       "x": 0,
+       "y": 0,
+       "width": 40,
+       "height": 40,
+       "rotation": 0
+      },
+      "layout": "none",
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "max": [
+       10000,
+       10000
+      ],
+      "paint": "none",
+      "asset_ref": null,
+      "component_ref": null,
+      "overrides": {},
+      "semantic_role": null
+     }
+    ],
+    "overrides_whitelist": []
+   },
+   {
+    "id": "wide",
+    "name": "wide",
+    "root_node_id": "wide-root",
+    "nodes": [
+     {
+      "id": "wide-root",
+      "kind": "frame",
+      "name": "wide-root",
+      "parent_id": null,
+      "children": [],
+      "visible": true,
+      "locked": false,
+      "geometry": {
+       "x": 0,
+       "y": 0,
+       "width": 320,
+       "height": 140,
+       "rotation": 0
+      },
+      "layout": "none",
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "max": [
+       10000,
+       10000
+      ],
+      "paint": "none",
+      "asset_ref": null,
+      "component_ref": null,
+      "overrides": {},
+      "semantic_role": null
+     }
+    ],
+    "overrides_whitelist": []
+   },
+   {
+    "id": "tall",
+    "name": "tall",
+    "root_node_id": "tall-root",
+    "nodes": [
+     {
+      "id": "tall-root",
+      "kind": "frame",
+      "name": "tall-root",
+      "parent_id": null,
+      "children": [],
+      "visible": true,
+      "locked": false,
+      "geometry": {
+       "x": 0,
+       "y": 0,
+       "width": 120,
+       "height": 300,
+       "rotation": 0
+      },
+      "layout": "none",
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "max": [
+       10000,
+       10000
+      ],
+      "paint": "none",
+      "asset_ref": null,
+      "component_ref": null,
+      "overrides": {},
+      "semantic_role": null
+     }
+    ],
+    "overrides_whitelist": []
+   },
+   {
+    "id": "boxed",
+    "name": "boxed",
+    "root_node_id": "boxed-root",
+    "nodes": [
+     {
+      "id": "boxed-root",
+      "kind": "frame",
+      "name": "boxed-root",
+      "parent_id": null,
+      "children": [
+       "boxed-slot"
+      ],
+      "visible": true,
+      "locked": false,
+      "geometry": {
+       "x": 0,
+       "y": 0,
+       "width": 200,
+       "height": 100,
+       "rotation": 0
+      },
+      "layout": "none",
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "max": [
+       10000,
+       10000
+      ],
+      "paint": "none",
+      "asset_ref": null,
+      "component_ref": null,
+      "overrides": {},
+      "semantic_role": null
+     },
+     {
+      "id": "boxed-slot",
+      "kind": "frame",
+      "name": "boxed-slot",
+      "parent_id": "boxed-root",
+      "children": [
+       "boxed-example"
+      ],
+      "visible": true,
+      "locked": false,
+      "geometry": {
+       "x": 0,
+       "y": 0,
+       "width": 100,
+       "height": 50,
+       "rotation": 0
+      },
+      "layout": "none",
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "max": [
+       10000,
+       10000
+      ],
+      "paint": "none",
+      "asset_ref": null,
+      "component_ref": null,
+      "overrides": {},
+      "semantic_role": null
+     },
+     {
+      "id": "boxed-example",
+      "kind": "instance",
+      "name": "boxed-example",
+      "parent_id": "boxed-slot",
+      "children": [],
+      "visible": true,
+      "locked": false,
+      "geometry": {
+       "x": 0,
+       "y": 0,
+       "width": 60,
+       "height": 20,
+       "rotation": 0
+      },
+      "layout": "none",
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "max": [
+       10000,
+       10000
+      ],
+      "paint": "none",
+      "asset_ref": null,
+      "component_ref": "chip",
+      "overrides": {},
+      "semantic_role": null
+     }
+    ],
+    "overrides_whitelist": [],
+    "slots": [
+     {
+      "id": "body",
+      "name": "Body",
+      "node_id": "boxed-slot",
+      "allowed_kinds": [
+       "instance",
+       "rect"
+      ]
+     }
+    ]
+   },
+   {
+    "id": "secret",
+    "name": "secret",
+    "root_node_id": "secret-root",
+    "nodes": [
+     {
+      "id": "secret-root",
+      "kind": "frame",
+      "name": "secret-root",
+      "parent_id": null,
+      "children": [
+       "secret-chip",
+       "secret-held"
+      ],
+      "visible": true,
+      "locked": false,
+      "geometry": {
+       "x": 0,
+       "y": 0,
+       "width": 200,
+       "height": 100,
+       "rotation": 0
+      },
+      "layout": "none",
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "max": [
+       10000,
+       10000
+      ],
+      "paint": "none",
+      "asset_ref": null,
+      "component_ref": null,
+      "overrides": {},
+      "semantic_role": null
+     },
+     {
+      "id": "secret-chip",
+      "kind": "instance",
+      "name": "secret-chip",
+      "parent_id": "secret-root",
+      "children": [],
+      "visible": true,
+      "locked": false,
+      "geometry": {
+       "x": 0,
+       "y": 0,
+       "width": 60,
+       "height": 20,
+       "rotation": 0
+      },
+      "layout": "none",
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "max": [
+       10000,
+       10000
+      ],
+      "paint": "none",
+      "asset_ref": null,
+      "component_ref": "chip",
+      "overrides": {},
+      "semantic_role": "private"
+     },
+     {
+      "id": "secret-held",
+      "kind": "instance",
+      "name": "secret-held",
+      "parent_id": "secret-root",
+      "children": [],
+      "visible": true,
+      "locked": true,
+      "geometry": {
+       "x": 0,
+       "y": 0,
+       "width": 60,
+       "height": 20,
+       "rotation": 0
+      },
+      "layout": "none",
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "max": [
+       10000,
+       10000
+      ],
+      "paint": "none",
+      "asset_ref": null,
+      "component_ref": "chip",
+      "overrides": {},
+      "semantic_role": null
+     }
+    ],
+    "overrides_whitelist": []
+   },
+   {
+    "id": "ranged",
+    "name": "ranged",
+    "root_node_id": "ranged-root",
+    "nodes": [
+     {
+      "id": "ranged-root",
+      "kind": "frame",
+      "name": "ranged-root",
+      "parent_id": null,
+      "children": [],
+      "visible": true,
+      "locked": false,
+      "geometry": {
+       "x": 0,
+       "y": 0,
+       "width": 320,
+       "height": 140,
+       "rotation": 0
+      },
+      "layout": "none",
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "max": [
+       10000,
+       10000
+      ],
+      "paint": "none",
+      "asset_ref": null,
+      "component_ref": null,
+      "overrides": {},
+      "semantic_role": null,
+      "width_overrides": [
+       {
+        "range_ids": [
+         "narrow"
+        ],
+        "set": {
+         "size_mode": [
+          "fill",
+          "fixed"
+         ],
+         "size": {
+          "width": 300
+         }
+        }
+       }
+      ]
+     }
+    ],
+    "overrides_whitelist": []
+   }
+  ],
+  "component_sets": [
+   {
+    "id": "cards",
+    "name": "Cards",
+    "axes": [
+     {
+      "name": "shape",
+      "values": [
+       "card",
+       "wide"
+      ]
+     }
+    ],
+    "members": [
+     {
+      "component_id": "card",
+      "values": [
+       "card"
+      ]
+     },
+     {
+      "component_id": "wide",
+      "values": [
+       "wide"
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "cases": [
+  {
+   "name": "detach keeps an own side under a width range",
+   "operations": [
+    {
+     "kind": "DetachInstance",
+     "instance_id": "ranged-own"
+    }
+   ],
+   "expect": {
+    "ranged-own": {
+     "width_overrides": [
+      {
+       "range_ids": [
+        "narrow"
+       ],
+       "set": {
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ]
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "a typed width becomes the instance's own",
+   "operations": [
+    {
+     "kind": "UpdateNode",
+     "id": "plain",
+     "patch": {
+      "geometry": {
+       "x": 0,
+       "y": 0,
+       "width": 260,
+       "height": 100,
+       "rotation": 0
+      },
+      "own_size": [
+       true,
+       false
+      ]
+     }
+    }
+   ],
+   "expect": {
+    "plain": {
+     "own_size": [
+      true,
+      false
+     ],
+     "geometry": {
+      "x": 0,
+      "y": 0,
+      "width": 260,
+      "height": 100,
+      "rotation": 0
+     }
+    }
+   }
+  },
+  {
+   "name": "reset follows the component again",
+   "operations": [
+    {
+     "kind": "UpdateNode",
+     "id": "own",
+     "patch": {
+      "own_size": null
+     }
+    }
+   ],
+   "expect": {
+    "own": {
+     "own_size": null,
+     "geometry": {
+      "x": 0,
+      "y": 0,
+      "width": 200,
+      "height": 100,
+      "rotation": 0
+     },
+     "size_mode": [
+      "fixed",
+      "fixed"
+     ]
+    }
+   }
+  },
+  {
+   "name": "reset of a side by content takes the component's mode",
+   "operations": [
+    {
+     "kind": "UpdateNode",
+     "id": "own-hug",
+     "patch": {
+      "own_size": null
+     }
+    }
+   ],
+   "expect": {
+    "own-hug": {
+     "own_size": null,
+     "size_mode": [
+      "fixed",
+      "fixed"
+     ]
+    }
+   }
+  },
+  {
+   "name": "both sides false are not written",
+   "operations": [
+    {
+     "kind": "UpdateNode",
+     "id": "own",
+     "patch": {
+      "own_size": [
+       false,
+       false
+      ]
+     }
+    }
+   ],
+   "expect": {
+    "own": {
+     "own_size": null,
+     "geometry": {
+      "x": 0,
+      "y": 0,
+      "width": 200,
+      "height": 100,
+      "rotation": 0
+     }
+    }
+   }
+  },
+  {
+   "name": "a reset with a size in the same patch keeps that size",
+   "operations": [
+    {
+     "kind": "UpdateNode",
+     "id": "own",
+     "patch": {
+      "own_size": null,
+      "geometry": {
+       "x": 0,
+       "y": 0,
+       "width": 77,
+       "height": 100,
+       "rotation": 0
+      }
+     }
+    }
+   ],
+   "expect": {
+    "own": {
+     "own_size": null,
+     "geometry": {
+      "x": 0,
+      "y": 0,
+      "width": 77,
+      "height": 100,
+      "rotation": 0
+     }
+    }
+   }
+  },
+  {
+   "name": "a layer that is no instance has no own size",
+   "operations": [
+    {
+     "kind": "UpdateNode",
+     "id": "loose",
+     "patch": {
+      "own_size": [
+       true,
+       false
+      ]
+     }
+    }
+   ],
+   "error": "VALIDATION"
+  },
+  {
+   "name": "a variant change keeps the own width",
+   "operations": [
+    {
+     "kind": "SetInstanceVariant",
+     "instance_id": "own",
+     "variant": {
+      "shape": "wide"
+     }
+    }
+   ],
+   "expect": {
+    "own": {
+     "component_ref": "wide",
+     "own_size": [
+      true,
+      false
+     ],
+     "geometry": {
+      "x": 0,
+      "y": 0,
+      "width": 250,
+      "height": 140,
+      "rotation": 0
+     }
+    }
+   }
+  },
+  {
+   "name": "a variant change resizes what follows",
+   "operations": [
+    {
+     "kind": "SetInstanceVariant",
+     "instance_id": "plain",
+     "variant": {
+      "shape": "wide"
+     }
+    }
+   ],
+   "expect": {
+    "plain": {
+     "geometry": {
+      "x": 0,
+      "y": 0,
+      "width": 320,
+      "height": 140,
+      "rotation": 0
+     }
+    }
+   }
+  },
+  {
+   "name": "an own width that equals the component's still stays",
+   "operations": [
+    {
+     "kind": "UpdateNode",
+     "id": "plain",
+     "patch": {
+      "own_size": [
+       true,
+       false
+      ]
+     }
+    },
+    {
+     "kind": "SetInstanceVariant",
+     "instance_id": "plain",
+     "variant": {
+      "shape": "wide"
+     }
+    }
+   ],
+   "expect": {
+    "plain": {
+     "own_size": [
+      true,
+      false
+     ],
+     "geometry": {
+      "x": 0,
+      "y": 0,
+      "width": 200,
+      "height": 140,
+      "rotation": 0
+     }
+    }
+   }
+  },
+  {
+   "name": "a swap keeps the own width",
+   "only": "ts",
+   "operations": [
+    {
+     "kind": "UpdateNode",
+     "id": "plain",
+     "patch": {
+      "own_size": [
+       true,
+       false
+      ]
+     }
+    },
+    {
+     "kind": "SwapInstance",
+     "instance_id": "plain",
+     "target_component_id": "tall",
+     "confirm": true
+    }
+   ],
+   "expect": {
+    "plain": {
+     "component_ref": "tall",
+     "own_size": [
+      true,
+      false
+     ],
+     "geometry": {
+      "x": 0,
+      "y": 0,
+      "width": 200,
+      "height": 100,
+      "rotation": 0
+     }
+    }
+   }
+  },
+  {
+   "name": "detach keeps a side that fills",
+   "operations": [
+    {
+     "kind": "DetachInstance",
+     "instance_id": "filled"
+    }
+   ],
+   "expect": {
+    "filled": {
+     "kind": "frame",
+     "size_mode": [
+      "fill",
+      "fixed"
+     ]
+    }
+   }
+  },
+  {
+   "name": "detach keeps an own side by content",
+   "operations": [
+    {
+     "kind": "DetachInstance",
+     "instance_id": "own-hug"
+    }
+   ],
+   "expect": {
+    "own-hug": {
+     "kind": "frame",
+     "size_mode": [
+      "hug",
+      "fixed"
+     ],
+     "own_size": null
+    }
+   }
+  },
+  {
+   "name": "detach keeps an own width",
+   "operations": [
+    {
+     "kind": "DetachInstance",
+     "instance_id": "own"
+    }
+   ],
+   "expect": {
+    "own": {
+     "kind": "frame",
+     "geometry": {
+      "x": 0,
+      "y": 0,
+      "width": 250,
+      "height": 100,
+      "rotation": 0
+     },
+     "own_size": null
+    }
+   }
+  },
+  {
+   "name": "detach keeps a private instance private",
+   "operations": [
+    {
+     "kind": "DetachInstance",
+     "instance_id": "private"
+    }
+   ],
+   "expect": {
+    "private": {
+     "semantic_role": "private"
+    }
+   }
+  },
+  {
+   "name": "detach keeps the modes set on the instance",
+   "operations": [
+    {
+     "kind": "DetachInstance",
+     "instance_id": "moded"
+    }
+   ],
+   "expect": {
+    "moded": {
+     "modes": {
+      "theme": "dark"
+     }
+    }
+   }
+  },
+  {
+   "name": "detach keeps nested instances",
+   "operations": [
+    {
+     "kind": "DetachInstance",
+     "instance_id": "plain"
+    }
+   ],
+   "expect": {
+    "plain__detached__card-chip": {
+     "kind": "instance",
+     "component_ref": "chip"
+    }
+   },
+   "layers": {
+    "plain": 3
+   },
+   "instances": {
+    "plain": 1
+   }
+  },
+  {
+   "name": "deep detaches everything inside",
+   "operations": [
+    {
+     "kind": "DetachInstance",
+     "instance_id": "plain",
+     "deep": true
+    }
+   ],
+   "expect": {
+    "plain": {
+     "kind": "frame"
+    },
+    "plain__detached__card-chip": {
+     "kind": "frame",
+     "component_ref": null
+    }
+   },
+   "layers": {
+    "plain": 4
+   },
+   "instances": {
+    "plain": 0
+   }
+  },
+  {
+   "name": "deep reaches the content of a slot and what is inside it",
+   "operations": [
+    {
+     "kind": "DetachInstance",
+     "instance_id": "holder",
+     "deep": true
+    }
+   ],
+   "expect": {
+    "held": {
+     "kind": "frame"
+    }
+   },
+   "layers": {
+    "holder": 6
+   },
+   "instances": {
+    "holder": 0
+   }
+  },
+  {
+   "name": "deep keeps private and locked layers so",
+   "operations": [
+    {
+     "kind": "DetachInstance",
+     "instance_id": "hidden-parts",
+     "deep": true
+    }
+   ],
+   "expect": {
+    "hidden-parts__detached__secret-chip": {
+     "kind": "frame",
+     "semantic_role": "private"
+    },
+    "hidden-parts__detached__secret-held": {
+     "kind": "frame",
+     "locked": true
+    }
+   },
+   "instances": {
+    "hidden-parts": 0
+   }
+  },
+  {
+   "name": "a locked instance is refused",
+   "operations": [
+    {
+     "kind": "DetachInstance",
+     "instance_id": "locked",
+     "deep": true
+    }
+   ],
+   "error": "LOCKED"
+  },
+  {
+   "name": "deep refuses a locked instance among the content",
+   "operations": [
+    {
+     "kind": "DetachInstance",
+     "instance_id": "holder-locked",
+     "deep": true
+    }
+   ],
+   "error": "LOCKED"
+  },
+  {
+   "name": "several instances are one batch",
+   "operations": [
+    {
+     "kind": "DetachInstance",
+     "instance_id": "plain",
+     "deep": true
+    },
+    {
+     "kind": "DetachInstance",
+     "instance_id": "own",
+     "deep": true
+    }
+   ],
+   "instances": {
+    "plain": 0,
+    "own": 0
+   }
+  },
+  {
+   "name": "deep takes 10000 layers",
+   "limit": 0,
+   "operations": [
+    {
+     "kind": "DetachInstance",
+     "instance_id": "big-use",
+     "deep": true
+    }
+   ],
+   "layers": {
+    "big-use": 10000
+   },
+   "instances": {
+    "big-use": 0
+   }
+  },
+  {
+   "name": "deep refuses 10001 layers before anything changes",
+   "limit": 1,
+   "operations": [
+    {
+     "kind": "DetachInstance",
+     "instance_id": "big-use",
+     "deep": true
+    }
+   ],
+   "error": "TOO_LARGE"
+  }
+ ],
+ "seen": [
+  {
+   "id": "plain",
+   "size_mode": [
+    "fixed",
+    "fixed"
+   ],
+   "width": 200,
+   "height": 100
+  },
+  {
+   "id": "own",
+   "size_mode": [
+    "fixed",
+    "fixed"
+   ],
+   "width": 250,
+   "height": 100
+  },
+  {
+   "id": "own-hug",
+   "size_mode": [
+    "hug",
+    "fixed"
+   ],
+   "width": 200,
+   "height": 100
+  },
+  {
+   "id": "hug",
+   "size_mode": [
+    "fixed",
+    "fixed"
+   ],
+   "width": 200,
+   "height": 100
+  },
+  {
+   "id": "filled",
+   "size_mode": [
+    "fill",
+    "fixed"
+   ],
+   "width": 200,
+   "height": 100
+  }
+ ]
+}

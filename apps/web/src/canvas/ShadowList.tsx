@@ -1,3 +1,4 @@
+import { Fieldset } from "../components/Fieldset.tsx";
 // V5-F05 (0.3.1): the shadows of a shadow token, edited together: one token is one list.
 
 import { Minus, Plus } from "lucide-react";
@@ -61,7 +62,7 @@ export function ShadowList({ id, legend, shadows, onChange }: ShadowListProps) {
   const { t } = useI18n();
   const patch = (index: number, change: Partial<ShadowDraft>) => onChange(shadows.map((shadow, at) => (at === index ? { ...shadow, ...change } : shadow)));
   return (
-    <fieldset className="lh-token-shadows">
+    <Fieldset className="lh-token-shadows">
       <legend>{legend}</legend>
       {shadows.map((shadow, index) => {
         const n = index + 1;
@@ -102,6 +103,6 @@ export function ShadowList({ id, legend, shadows, onChange }: ShadowListProps) {
         <Plus size={15} aria-hidden="true" />
         {t("tokens.shadow.add")}
       </button>
-    </fieldset>
+    </Fieldset>
   );
 }

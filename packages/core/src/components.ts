@@ -2,8 +2,10 @@
 // instance resolution, propagation diagnostics, and dependency graphs (M2-04 / C2-03).
 // Framework-independent: no DOM, React, SDK, or network imports.
 
+import { instanceSizeMode, ownSideOverrides, ownsSide } from "./ownSize";
 import { itemTokenIds } from "./surfaceTokens";
-import { pointToCopies } from "./surface";
+import { detachedStylePatch, type StyleField } from "./styles";
+import { pointToCopies, validateSurfaceRaw } from "./surface";
 import {
   findProperty,
   parseTarget,
@@ -232,7 +234,66 @@ const ROOT_PROPERTY_NAMES = new Set([
   "text.letter_spacing",
   ...TOKEN_BINDING_PROPERTIES.map((property) => `token_bindings.${property}`),
   "icon",
+  // Own look on an instance (0.3.6): a whole surface list, one blur, a picture or a saved style.
+  "surface.fills",
+  "surface.strokes",
+  "surface.shadows",
+  "surface.blur",
+  "surface.more_blur",
+  "asset_ref",
+  "style",
+  "effect_style",
 ]);
+
+/** The new keys of 0.3.6, and the existing key each one follows in the allow list. */
+const NEW_LOOK_KEYS: ReadonlySet<string> = new Set([
+  "surface.fills",
+  "surface.strokes",
+  "surface.shadows",
+  "surface.blur",
+  "surface.more_blur",
+  "asset_ref",
+  "style",
+  "effect_style",
+]);
+
+/** The existing allow-list key a new key follows, or null when the key is not a new one.
+ * The look keys and a saved style are paints, so they follow `paint`; nothing new follows `text.characters`
+ * (the text style is `token_bindings.typography`, which exists). */
+export function followedByKey(key: string, propName: string): string | null {
+  if (!NEW_LOOK_KEYS.has(propName)) return null;
+  const prefix = key === propName ? "" : `${key.slice(0, key.length - propName.length - 1)}.`;
+  return `${prefix}paint`;
+}
+
+/** Whether `key` is in the allow list, directly or through the key a new key follows. */
+export function overrideKeyAllowed(component: Component, key: string, propName: string): boolean {
+  if (component.overrides_whitelist.includes(key)) return true;
+  const followed = followedByKey(key, propName);
+  return followed !== null && component.overrides_whitelist.includes(followed);
+}
+
+/** The styles a layer may name, as far as validation needs to know them. */
+type StyleLike = { id: { value: string }; kind: string };
+
+/** Why a new look key's value does not fit its layer; null when it does. */
+function newKeyValueIssue(component: Component, parsed: { targetNodeId: Id; propName: string }, value: unknown, styles?: readonly StyleLike[]): string | null {
+  const target = component.nodes.find((n) => n.id.value === parsed.targetNodeId.value);
+  if (parsed.propName === "asset_ref") {
+    if (value !== null && (typeof value !== "string" || value.length === 0)) return "asset_ref must be a picture id or null";
+    if (target && target.kind !== "image") return `asset_ref is for image layers; layer '${target.name}' is not one`;
+    return null;
+  }
+  if (parsed.propName === "style" || parsed.propName === "effect_style") {
+    if (value === null) return null;
+    if (typeof value !== "string" || value.length === 0) return `${parsed.propName} must be a style id or null`;
+    if (styles && !styles.some((style) => style.id.value === value && style.kind === (parsed.propName === "style" ? "appearance" : "effects"))) {
+      return `${parsed.propName} names the unknown ${parsed.propName === "style" ? "appearance" : "effect"} style '${value}'`;
+    }
+    return null;
+  }
+  return null;
+}
 
 function isPlainObject(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
@@ -663,6 +724,31 @@ export function validatePropertyValue(
       const issue = iconDrawingError(value);
       return issue ? { ok: false, error: issue } : { ok: true };
     }
+    case "surface.fills":
+    case "surface.strokes":
+    case "surface.shadows": {
+      const field = prop.slice("surface.".length);
+      const issue = value === null ? null : validateSurfaceRaw({ [field]: value }, "override");
+      return issue ? { ok: false, error: issue } : { ok: true };
+    }
+    case "surface.blur": {
+      const issue = value === null ? null : validateSurfaceRaw({ blur: value }, "override");
+      return issue ? { ok: false, error: issue } : { ok: true };
+    }
+    case "surface.more_blur": {
+      // A first blur is not part of this value; a dummy one lets the surface check do the rest.
+      const issue = validateSurfaceRaw({ blur: { kind: "layer", radius: 0 }, more_blur: value }, "override");
+      return issue ? { ok: false, error: issue } : { ok: true };
+    }
+    case "asset_ref":
+      return value === null || (typeof value === "string" && value.length > 0)
+        ? { ok: true }
+        : { ok: false, error: "asset_ref must be a picture id or null" };
+    case "style":
+    case "effect_style":
+      return value === null || (typeof value === "string" && value.length > 0)
+        ? { ok: true }
+        : { ok: false, error: `${prop} must be a style id or null` };
     case "text.font_size":
       return typeof value === "number" &&
         Number.isFinite(value) &&
@@ -686,6 +772,21 @@ export function validatePropertyValue(
         return res.ok ? { ok: true } : res;
       }
       return { ok: false, error: `unsupported property '${prop}'` };
+  }
+}
+
+/** No surface left: the layer is as it was without one. */
+function dropEmptySurface(node: Node): void {
+  if (node.surface && Object.keys(node.surface).length === 0) delete node.surface;
+}
+
+/** An own look on a text or a picture is drawn only when the layer is marked, as `styled` marks it:
+ * a text takes fills, strokes, shadows or a blur; a picture takes fills where it had none under it.
+ * An empty list marks nothing. */
+function markOnContent(node: Node, prop: string, present: boolean, hadFills: number): void {
+  if (!present || !node.surface) return;
+  if (node.kind === "text" || (node.kind === "image" && prop === "surface.fills" && hadFills === 0)) {
+    node.surface.on_content = true;
   }
 }
 
@@ -766,6 +867,65 @@ export function applyPropertyToNode(
       const issue = iconRefusal(node) ?? iconDrawingError(value);
       if (issue) return { ok: false, error: issue };
       applyInstanceIcon(node, value as IconDrawing);
+      return { ok: true };
+    }
+    case "surface.fills":
+    case "surface.strokes":
+    case "surface.shadows": {
+      const hadFills = node.surface?.fills?.length ?? 0;
+      const surface = (node.surface ??= {});
+      const field = prop.slice("surface.".length) as "fills" | "strokes" | "shadows";
+      if (value === null) {
+        delete surface[field];
+        dropEmptySurface(node);
+      } else {
+        surface[field] = deepClone(value) as never;
+        markOnContent(node, prop, Array.isArray(value) && value.length > 0, hadFills);
+      }
+      return { ok: true };
+    }
+    case "surface.blur": {
+      const surface = (node.surface ??= {});
+      if (value === null) {
+        delete surface.blur;
+        delete surface.more_blur;
+        dropEmptySurface(node);
+      } else {
+        surface.blur = deepClone(value) as never;
+        markOnContent(node, prop, true, 0);
+      }
+      return { ok: true };
+    }
+    case "surface.more_blur": {
+      const surface = (node.surface ??= {});
+      if (value === null || surface.blur == null) {
+        delete surface.more_blur;
+        dropEmptySurface(node);
+      } else {
+        surface.more_blur = deepClone(value) as never;
+        markOnContent(node, prop, Array.isArray(value) && value.length > 0, 0);
+      }
+      return { ok: true };
+    }
+    case "asset_ref": {
+      node.asset_ref = value as string | null;
+      return { ok: true };
+    }
+    case "style":
+    case "effect_style": {
+      if (value !== null) {
+        const surface = (node.surface ??= {});
+        // What the style covers stops counting here; the style draws it from now on.
+        if (prop === "style") {
+          delete surface.fills;
+          delete surface.strokes;
+        }
+        delete surface.shadows;
+        delete surface.blur;
+        delete surface.more_blur;
+        dropEmptySurface(node);
+        node[prop] = value as string;
+      } else delete node[prop];
       return { ok: true };
     }
     case "text.align":
@@ -875,6 +1035,10 @@ export function validateComponentDefinition(
   for (const key of component.overrides_whitelist) {
     const p = parsePropertyPath(component, key);
     if (!p.ok) return { ok: false, message: `whitelist: ${p.error}` };
+  }
+  for (const key of component.locked_overrides ?? []) {
+    const p = parsePropertyPath(component, key);
+    if (!p.ok) return { ok: false, message: `locked_overrides: ${p.error}` };
   }
 
   if (component.slots != null) {
@@ -1220,7 +1384,7 @@ export function chosenComponentId(
 }
 
 /** The values a nested layer has: its own, with those the instance around it gives it by path on top. */
-function levelValues(layer: Node, values: Record<string, unknown>): Record<string, unknown> {
+export function levelValues(layer: Node, values: Record<string, unknown>): Record<string, unknown> {
   const out = { ...layer.overrides };
   const prefix = `${layer.id.value}/`;
   for (const [key, value] of Object.entries(values)) {
@@ -1315,12 +1479,18 @@ function pair<T>(own: readonly [T, T], before: readonly [T, T], after: readonly 
 
 /** What a layer that was as large as the root `before` takes from the root `after`. */
 export function followed(layer: Node, before: Node, after: Node): Follow {
-  const size = pair(
-    [layer.geometry.width, layer.geometry.height],
-    [before.geometry.width, before.geometry.height],
-    [after.geometry.width, after.geometry.height]
+  // A side that is the instance's own keeps its size and its mode; its limits are still the component's.
+  const kept = <T,>(next: [T, T] | null, own: readonly [T, T]): [T, T] | null => {
+    if (!next) return null;
+    const out: [T, T] = [ownsSide(layer, 0) ? own[0] : next[0], ownsSide(layer, 1) ? own[1] : next[1]];
+    return out[0] === own[0] && out[1] === own[1] ? null : out;
+  };
+  const ownGeometry = [layer.geometry.width, layer.geometry.height] as const;
+  const size = kept(
+    pair(ownGeometry, [before.geometry.width, before.geometry.height], [after.geometry.width, after.geometry.height]),
+    ownGeometry
   );
-  const mode = pair(layer.size_mode, before.size_mode, after.size_mode);
+  const mode = kept(pair(layer.size_mode, before.size_mode, after.size_mode), layer.size_mode);
   const min = pair(layer.min, before.min, after.min);
   const max = pair(layer.max, before.max, after.max);
   return {
@@ -1455,7 +1625,7 @@ export function resolveNestedOverridePath(
   }
   const parsed = parsePropertyPath(current, finalKey);
   if (!parsed.ok) return failure(true, `nested override '${key}': ${parsed.error}`);
-  if (current.overrides_whitelist.includes(finalKey)) {
+  if (overrideKeyAllowed(current, finalKey, parsed.propName)) {
     return { ok: true, chain, targetComponent: current, finalKey };
   }
   return failure(
@@ -1484,7 +1654,8 @@ export function validateOverrideEntry(
   value: unknown,
   tokens: readonly Token[],
   components?: readonly Component[],
-  values?: Record<string, unknown>
+  values?: Record<string, unknown>,
+  styles?: readonly StyleLike[]
 ): { ok: true } | { ok: false; error: string } {
   if (key.includes("/")) {
     if (!components) {
@@ -1499,7 +1670,14 @@ export function validateOverrideEntry(
     if (declared) return declaredValue(declared, value, tokens, components);
     const parsed = parsePropertyPath(nested.targetComponent, nested.finalKey);
     if (!parsed.ok) return parsed;
-    const issue = textBindingIssue(nested.targetComponent, parsed.targetNodeId, parsed.propName, value);
+    if (!overrideKeyAllowed(nested.targetComponent, nested.finalKey, parsed.propName)) {
+      return {
+        ok: false,
+        error: `override key '${nested.finalKey}' is not in component ${nested.targetComponent.name} (${nested.targetComponent.id.value}) overrides_whitelist`,
+      };
+    }
+    const issue = textBindingIssue(nested.targetComponent, parsed.targetNodeId, parsed.propName, value)
+      ?? newKeyValueIssue(nested.targetComponent, parsed, value, styles);
     if (issue) return { ok: false, error: issue };
     return validatePropertyValue(parsed.propName, value, tokens, true);
   }
@@ -1510,20 +1688,21 @@ export function validateOverrideEntry(
   }
   const declared = findComponentProperty(component, key);
   if (declared) return declaredValue(declared, value, tokens, components);
-  if (!component.overrides_whitelist.includes(key)) {
+  const parsed = parsePropertyPath(component, key);
+  if (!parsed.ok) return parsed;
+  if (!overrideKeyAllowed(component, key, parsed.propName)) {
     return {
       ok: false,
       error: `override key '${key}' is not in component ${component.name} (${component.id.value}) overrides_whitelist`,
     };
   }
-  const parsed = parsePropertyPath(component, key);
-  if (!parsed.ok) return parsed;
   if (parsed.propName === "icon") {
     const target = component.nodes.find((node) => node.id.value === parsed.targetNodeId.value);
     const refused = target ? iconRefusal(target) : "the layer is not an icon";
     if (refused) return { ok: false, error: refused };
   }
-  const issue = textBindingIssue(component, parsed.targetNodeId, parsed.propName, value);
+  const issue = textBindingIssue(component, parsed.targetNodeId, parsed.propName, value)
+    ?? newKeyValueIssue(component, parsed, value, styles);
   if (issue) return { ok: false, error: issue };
   return validatePropertyValue(parsed.propName, value, tokens, true);
 }
@@ -2095,7 +2274,8 @@ export function resolveInstance(
         rawVal,
         document.tokens,
         document.components,
-        instanceNode.overrides
+        instanceNode.overrides,
+        document.styles
       );
       if (!nestedValid.ok) {
         diagnostics.push({
@@ -2146,7 +2326,9 @@ export function resolveInstance(
       rawKey,
       rawVal,
       document.tokens,
-      document.components
+      document.components,
+      undefined,
+      document.styles
     );
     if (!valid.ok) {
       const parsedPath = parsePropertyPath(component, rawKey);
@@ -2181,6 +2363,43 @@ export function resolveInstance(
     const list = overriddenPerNode.get(targetNode.id.value) ?? [];
     list.push(rawKey);
     overriddenPerNode.set(targetNode.id.value, list);
+  }
+
+  // An own value on a field a style covers is seen: the layer stops naming the style and takes the
+  // style's present values for the fields the instance does not set, then the own value. The style is
+  // read again at the next resolve, so a style changed afterwards still gives the other fields.
+  for (const clone of clonedNodes) {
+    const own: { propName: string; value: unknown }[] = [];
+    for (const rawKey of overriddenPerNode.get(clone.id.value) ?? []) {
+      const parsed = parsePropertyPath(component, rawKey);
+      if (parsed.ok && parsed.propName !== "style" && parsed.propName !== "effect_style" && instanceNode.overrides[rawKey] !== undefined) {
+        own.push({ propName: parsed.propName, value: instanceNode.overrides[rawKey] });
+      }
+    }
+    const styleCovered = ["surface.fills", "surface.strokes", "surface.shadows", "surface.blur", "surface.more_blur"];
+    const effectCovered = ["surface.shadows", "surface.blur", "surface.more_blur"];
+    const fields: StyleField[] = [];
+    if (clone.style && own.some((item) => styleCovered.includes(item.propName))) fields.push("style");
+    if (clone.effect_style && own.some((item) => effectCovered.includes(item.propName))) fields.push("effect_style");
+    if (fields.length === 0) continue;
+    const patch = detachedStylePatch(document, clone, fields);
+    if (patch.style === null) delete clone.style;
+    if (patch.effect_style === null) delete clone.effect_style;
+    if (patch.paint !== undefined) clone.paint = patch.paint;
+    if (patch.surface !== undefined) {
+      if (patch.surface === null) delete clone.surface;
+      else clone.surface = patch.surface;
+    }
+    if (patch.token_bindings !== undefined) clone.token_bindings = patch.token_bindings;
+    if (patch.fill_color_opacity !== undefined) {
+      if (patch.fill_color_opacity === null) delete clone.fill_color_opacity;
+      else clone.fill_color_opacity = patch.fill_color_opacity;
+    }
+    for (const item of own) {
+      const covered = (fields.includes("style") && styleCovered.includes(item.propName))
+        || (fields.includes("effect_style") && effectCovered.includes(item.propName));
+      if (covered) applyPropertyToNode(clone, item.propName, item.value);
+    }
   }
 
   const inheritedKeys = [
@@ -3014,6 +3233,8 @@ export function validateDocumentSlots(
   return { ok: true };
 }
 
+const hidesContent = (role: string | null): boolean => role === "private" || role === "confidential";
+
 export function buildDetachedSubtree(
   document: Document,
   instanceNode: Node,
@@ -3123,12 +3344,20 @@ export function buildDetachedSubtree(
       concrete.visible = instanceNode.visible;
       concrete.locked = instanceNode.locked;
       concrete.geometry = deepClone(instanceNode.geometry);
+      // As large as it was seen: a side that filled or was its own keeps the instance's mode.
+      concrete.size_mode = instanceSizeMode(concrete, instanceNode);
+      const ranged = ownSideOverrides(concrete.width_overrides, instanceNode);
+      if (ranged) concrete.width_overrides = ranged;
+      else delete concrete.width_overrides;
+      delete concrete.own_size;
+      // What is private stays private, whichever of the two said so.
+      if (!hidesContent(concrete.semantic_role)) concrete.semantic_role = instanceNode.semantic_role ?? concrete.semantic_role;
       // Variables set on the instance layer stay on the layer that replaces it.
       for (const property of ["visible", "width", "height"] as const) {
         const id = instanceNode.token_bindings?.[property];
         if (id) concrete.token_bindings = { ...(concrete.token_bindings ?? {}), [property]: { value: id.value } };
         // A side the instance sizes itself is no longer sized by the component's variable.
-        else if (property !== "visible" && instanceNode.geometry[property] > 0 && concrete.token_bindings?.[property]) {
+        else if (property !== "visible" && (instanceNode.geometry[property] > 0 || ownsSide(instanceNode, property === "width" ? 0 : 1)) && concrete.token_bindings?.[property]) {
           const { [property]: _sized, ...rest } = concrete.token_bindings;
           concrete.token_bindings = rest;
         }

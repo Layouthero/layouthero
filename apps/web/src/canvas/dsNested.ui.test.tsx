@@ -63,7 +63,7 @@ describe("DS07 UI: nested overrides addressed by ID path", () => {
     expect(targets.every((t) => within(t).getAllByText(/Button/).length > 0)).toBe(true);
 
     const r0 = rev(api);
-    const input = screen.getByLabelText("label — ścieżka two-b2");
+    const input = within(targets[1]!).getByLabelText("label części Button");
     fireEvent.change(input, { target: { value: "Zapłać" } });
     fireEvent.keyDown(input, { key: "Enter" });
     expect(rev(api)).toBe(r0 + 1); // one revision
@@ -72,7 +72,7 @@ describe("DS07 UI: nested overrides addressed by ID path", () => {
     const tree = resolveNestedInstances(api.store.getDocument(), node(api, "card-2"), "light");
     expect(tree.nested.map((n) => n.property_values.label)).toEqual(["Continue", "Zapłać"]);
 
-    fireEvent.click(screen.getByRole("button", { name: "Przywróć label (two-b2)" }));
+    fireEvent.click(within(targets[1]!).getByRole("button", { name: "Przywróć label części Button" }));
     expect(node(api, "card-2").overrides).toEqual({});
     expect(rev(api)).toBe(r0 + 2);
 
@@ -82,16 +82,16 @@ describe("DS07 UI: nested overrides addressed by ID path", () => {
 
   it("boolean and select properties are overridable by path too", () => {
     const api = mount(doc(), "card-1");
-    fireEvent.click(screen.getByLabelText("showIcon — ścieżka two-b1"));
+    fireEvent.click(within(screen.getAllByTestId("nested-target")[0]!).getByLabelText("showIcon części Button"));
     expect(node(api, "card-1").overrides).toEqual({ "two-b1/showIcon": false });
-    fireEvent.change(screen.getByLabelText("tone — ścieżka two-b2"), { target: { value: "secondary" } });
+    fireEvent.change(within(screen.getAllByTestId("nested-target")[1]!).getByLabelText("tone części Button"), { target: { value: "secondary" } });
     expect(node(api, "card-1").overrides["two-b2/tone"]).toBe("secondary");
   });
 
   it("an invalid value is rejected by the command API: no revision, error surfaced", () => {
     const api = mount(doc(), "card-1");
     const r0 = rev(api);
-    fireEvent.change(screen.getByLabelText("tone — ścieżka two-b1"), { target: { value: "ghost" } });
+    fireEvent.change(within(screen.getAllByTestId("nested-target")[0]!).getByLabelText("tone części Button"), { target: { value: "ghost" } });
     expect(rev(api)).toBe(r0);
     expect(api.errors.length).toBeGreaterThan(0);
   });

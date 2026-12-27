@@ -238,6 +238,7 @@ describe("modes in the built app", () => {
       await library(page, "values");
       await page.getByRole("button", { name: "Table of modes of Brand" }).click();
       const dialog = page.getByRole("dialog");
+      expect(await dialog.locator(".lh-mode-tools :is(select, input.lh-inspector-input)").evaluateAll((fields) => [...new Set(fields.map((field) => field.getBoundingClientRect().height).filter(Boolean))])).toEqual([28]);
       await dialog.locator('td[data-token="ink"][data-mode="south"] button').click();
       await dialog.locator("input[data-cell-value]").fill("#6E28A0");
       await dialog.getByRole("button", { name: "Save", exact: true }).click();
@@ -426,6 +427,29 @@ describe("modes in the built app", () => {
     }
   }, 240_000);
 
+  it("show the mode that was just added on a phone", async () => {
+    const context = await app.context(app.engine === "firefox" ? {} : { hasTouch: true, ...(app.engine === "chromium" ? { isMobile: true } : {}) });
+    const page = await context.newPage();
+    try {
+      await importFile(page, app.base, await pack(design()));
+      await page.setViewportSize({ width: 390, height: 780 });
+      await panel(page, "library");
+      await page.getByTestId("library-section").selectOption("values");
+      await page.getByRole("button", { name: "Table of modes of Brand" }).click();
+      const dialog = page.getByRole("dialog", { name: "Modes of Brand" });
+      await dialog.getByRole("button", { name: "Add mode" }).click();
+      await dialog.getByRole("textbox", { name: "Name of the new mode" }).fill("Winter");
+      await dialog.getByRole("button", { name: "Save" }).click();
+      await dialog.locator("th[data-mode]:visible").filter({ hasText: "Winter" }).waitFor();
+      expect(await dialog.locator("th[data-mode]:visible").count()).toBe(1);
+      expect(await dialog.locator(".lh-mode-pick select").evaluate((select: HTMLSelectElement) => select.selectedOptions[0]!.textContent)).toBe("Winter");
+      expect(await dialog.getByRole("button", { name: "Add mode" }).evaluate((button) => button === document.activeElement)).toBe(true);
+      await picture(page, "added-390.png");
+    } finally {
+      await context.close();
+    }
+  }, 120_000);
+
   it("fit the three window widths, in both themes, and a finger", async () => {
     const context = await app.context(app.engine === "firefox" ? {} : { hasTouch: true, ...(app.engine === "chromium" ? { isMobile: true } : {}) });
     const page = await context.newPage();
@@ -461,6 +485,8 @@ describe("modes in the built app", () => {
           const sideways = await page.evaluate(() => window.document.documentElement.scrollWidth - window.innerWidth);
           expect(sideways, `the page does not scroll sideways at ${at}`).toBeLessThanOrEqual(0);
           await fits(page, ".lh-mode-scroll", `the table at ${at}`);
+          const low = await dialog.locator(".lh-mode-tools select:visible, input[data-cell-value]").evaluateAll((fields) => (matchMedia("(pointer: coarse)").matches ? fields.map((field) => field.getBoundingClientRect().height).filter((height) => height < 44) : []));
+          expect(low, `fields too low for a finger at ${at}`).toEqual([]);
           await picture(page, `table-${at}.png`);
           await page.keyboard.press("Escape");
           await dialog.getByRole("button", { name: "Close" }).last().click();

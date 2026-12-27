@@ -51,9 +51,9 @@ export function ModeTable({ document, collectionId, pageId, run, onClose, onShow
   /** The name being typed: of a new mode (`mode: null`) or of one that is renamed. */
   const [naming, setNaming] = React.useState<{ mode: string | null; name: string } | null>(null);
   const [deleting, setDeleting] = React.useState<string | null>(null);
-  // Where the focus returns when a mode is not deleted, and whether "Add mode" takes it after one was.
+  // Where the focus returns when a mode is not deleted, and whether "Add mode" takes it after one was, or after one was added.
   const askedFrom = React.useRef<HTMLElement | null>(null);
-  const afterDelete = React.useRef(false);
+  const focusAdd = React.useRef(false);
   const [picked, setPicked] = React.useState<string | null>(null);
   const [limit, setLimit] = React.useState(ROWS_AT_ONCE);
   const [invalid, setInvalid] = React.useState<string | null>(null);
@@ -89,7 +89,12 @@ export function ModeTable({ document, collectionId, pageId, run, onClose, onShow
     }
     // The first mode that is added makes two: what there is now, and the new one.
     const before = modes.length > 0 ? modes : [{ id: createId().value, name: t("tokens.modes.first") }];
-    if (change({ modes: [...before, { id: createId().value, name }] }, t("tokens.modes.added", { name }))) setNaming(null);
+    const added = createId().value;
+    if (!change({ modes: [...before, { id: added, name }] }, t("tokens.modes.added", { name }))) return;
+    setNaming(null);
+    // On a phone one mode shows at a time: the new one, or nothing seems to have happened.
+    setPicked(added);
+    focusAdd.current = true;
   };
 
   const move = (at: number, by: -1 | 1) => {
@@ -102,9 +107,9 @@ export function ModeTable({ document, collectionId, pageId, run, onClose, onShow
 
   const remove = (modeId: string) => {
     const name = modes.find((mode) => mode.id === modeId)?.name ?? "";
-    afterDelete.current = true;
+    focusAdd.current = true;
     if (change({ modes: modes.filter((mode) => mode.id !== modeId), detach: true }, t("tokens.modes.deleted", { name }))) setDeleting(null);
-    else afterDelete.current = false;
+    else focusAdd.current = false;
   };
 
   const nameForm = (label: string) => (
@@ -229,8 +234,8 @@ export function ModeTable({ document, collectionId, pageId, run, onClose, onShow
             type="button"
             className="lh-inspector-button"
             ref={(element) => {
-              if (!element || !afterDelete.current) return;
-              afterDelete.current = false;
+              if (!element || !focusAdd.current) return;
+              focusAdd.current = false;
               element.focus();
             }}
             onClick={() => setNaming({ mode: null, name: "" })}

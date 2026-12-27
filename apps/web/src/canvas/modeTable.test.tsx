@@ -79,6 +79,20 @@ describe("ModeTable", () => {
     expect(cell("ink", "south").textContent).not.toContain("z trybu");
   });
 
+  it.each([["with modes", true], ["without modes", false]])("shows the mode that was just added and gives the focus back, %s", (_, modes) => {
+    const store = new DocumentStore({ document: base(modes) });
+    const { view } = open(store);
+    fireEvent.click(within(view.baseElement).getByRole("button", { name: "Dodaj tryb" }));
+    const field = within(view.baseElement).getByRole("textbox", { name: "Nazwa nowego trybu" });
+    fireEvent.change(field, { target: { value: "Winter" } });
+    fireEvent.submit(field.closest("form")!);
+    const picked = [...view.baseElement.querySelectorAll("th[data-mode][data-picked]")].map((head) => head.textContent);
+    expect(picked).toHaveLength(1);
+    expect(picked[0]).toContain("Winter");
+    expect(view.baseElement.querySelector<HTMLSelectElement>(".lh-mode-pick select")!.selectedOptions[0]!.textContent).toBe("Winter");
+    expect(view.baseElement.ownerDocument.activeElement!.textContent).toBe("Dodaj tryb");
+  });
+
   it("moves focus into an opened cell and back to it on Escape", () => {
     const store = new DocumentStore({ document: base() });
     const { cell } = open(store);

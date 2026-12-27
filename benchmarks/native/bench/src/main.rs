@@ -31,6 +31,7 @@ pub struct BenchSummary {
 fn build_fixture(node_count: usize, width: f32) -> (lh_core::Document, Vec<Id>) {
     let root_id = Id::parse("root").unwrap();
     let root = Node {
+        own_size: None,
         variant_tokens: std::collections::BTreeMap::new(),
         effect_style: None,
         style: None,
@@ -137,6 +138,7 @@ fn build_fixture(node_count: usize, width: f32) -> (lh_core::Document, Vec<Id>) 
                 _ => SizeMode::Hug,
             };
             leaves.push(Node {
+                own_size: None,
                 variant_tokens: std::collections::BTreeMap::new(),
                 effect_style: None,
                 style: None,
@@ -182,6 +184,7 @@ fn build_fixture(node_count: usize, width: f32) -> (lh_core::Document, Vec<Id>) 
             });
         }
         let frame_node = Node {
+            own_size: None,
             variant_tokens: std::collections::BTreeMap::new(),
             effect_style: None,
             style: None,

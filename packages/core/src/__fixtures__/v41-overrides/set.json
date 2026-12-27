@@ -1,0 +1,17 @@
+{
+  "files": [
+    {
+      "name": "overrides",
+      "file": "packages/core/src/__fixtures__/v41-overrides/overrides.json",
+      "origin": "scripts/v5-f10/make-overrides-set.ts",
+      "stored": "overrides.json",
+      "pictures": [],
+      "features": [
+        "components.overrides.2",
+        "document.format.1",
+        "paint.blur",
+        "paint.fills"
+      ]
+    }
+  ]
+}

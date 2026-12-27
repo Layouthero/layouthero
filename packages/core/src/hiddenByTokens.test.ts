@@ -166,6 +166,18 @@ describe("references of a kind", () => {
     expect(boundNode(on.getDocument(), layer, "light")).toBe(layer);
   });
 
+  it("keeps a look list when one item names a gone token, and drops a whole {token_id} value", () => {
+    const layer = structuredClone(store().getDocument().manifest.pages[0]!.nodes[0]!);
+    layer.overrides = {
+      "box.surface.fills": [{ id: "f1", visible: true, opacity: 1, blend: "normal", paint: { kind: "solid", color: { r: 1, g: 2, b: 3, a: 255 }, color_token: "brand" } }],
+      "box.token_bindings.fill": { token_id: "brand" },
+    };
+    expect(dropTokenReferences(layer, (id) => id === "brand")).toBe(4); // two in the overrides, two on the layer itself
+    expect(layer.overrides).toEqual({
+      "box.surface.fills": [{ id: "f1", visible: true, opacity: 1, blend: "normal", paint: { kind: "solid", color: { r: 1, g: 2, b: 3, a: 255 } } }],
+    });
+  });
+
   it("are removed from the values of properties too", () => {
     const layer = structuredClone(store().getDocument().manifest.pages[0]!.nodes[0]!);
     layer.overrides = { p1: { token_id: "brand" }, "inner/p2": { token_id: "brand" }, p3: "brand", p4: { token_id: "wide" } };

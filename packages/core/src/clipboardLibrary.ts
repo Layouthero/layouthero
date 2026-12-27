@@ -6,11 +6,17 @@ import { canonicalJson, createId, type Document, type Id, type Node, type Token 
 import { defaultModeId, type ModeMap } from "./modes";
 import type { SavedStyle } from "./styles";
 import { itemTokenIds, remapItemTokens } from "./surfaceTokens";
+import { instanceValueUses } from "./instanceValues";
 import type { TokenCollection } from "./tokenLibrary";
 
 /** The styles the layers name. */
 export function namedStyles(document: Pick<Document, "styles">, nodes: readonly Node[]): SavedStyle[] {
-  const named = new Set(nodes.flatMap((node) => [node.style, node.effect_style]));
+  const named = new Set<string>();
+  for (const node of nodes) {
+    if (node.style) named.add(node.style);
+    if (node.effect_style) named.add(node.effect_style);
+    for (const id of instanceValueUses(node.overrides).styles) named.add(id);
+  }
   return (document.styles ?? []).filter((style) => named.has(style.id.value));
 }
 

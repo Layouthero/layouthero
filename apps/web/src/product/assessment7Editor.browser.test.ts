@@ -211,13 +211,21 @@ describe("the panels keep their edges", () => {
   it("every value of an instance stands in the column of the fields, with its name and the way back before it", async () => {
     await onExample({}, async (page) => {
       await layer(page, /^Zobacz kolekcję/);
-      const rows = page.locator(".lh-inspector-panel .lh-override-row");
-      await rows.first().waitFor();
-      const seen = await rows.evaluateAll((all) => all.map((row) => {
-        const [name, field, back] = [".lh-override-name > label", ".lh-inspector-token-row", ".lh-override-name > .lh-override-reset"].map((part) => row.querySelector(`:scope > ${part}`)?.getBoundingClientRect());
-        const whole = row.getBoundingClientRect();
-        return { start: Math.round(field!.left), end: Math.round(field!.right - whole.right), sameLine: Math.abs(name!.top + name!.height / 2 - field!.top - field!.height / 2) <= 2, order: name!.left <= whole.left + 1 && (!back || (back.left >= name!.left + 20 && back.right <= field!.left)), changed: Boolean(back) };
-      }));
+      // The values of a layer stand on that layer: walk every layer of the instance.
+      const tree = page.getByTestId("instance-look-tree");
+      await tree.waitFor();
+      const layerNames = await tree.getByRole("treeitem").allInnerTexts();
+      const seen: { start: number; end: number; sameLine: boolean; order: boolean; changed: boolean }[] = [];
+      for (const name of layerNames) {
+        await tree.getByRole("treeitem", { name: new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`) }).first().click();
+        const rows = page.locator(".lh-inspector-panel .lh-override-row");
+        if ((await rows.count()) === 0) continue;
+        seen.push(...(await rows.evaluateAll((all) => all.map((row) => {
+          const [name, field, back] = [".lh-override-name > label", ".lh-inspector-token-row", ".lh-override-name > .lh-override-reset"].map((part) => row.querySelector(`:scope > ${part}`)?.getBoundingClientRect());
+          const whole = row.getBoundingClientRect();
+          return { start: Math.round(field!.left), end: Math.round(field!.right - whole.right), sameLine: Math.abs(name!.top + name!.height / 2 - field!.top - field!.height / 2) <= 2, order: name!.left <= whole.left + 1 && (!back || (back.left >= name!.left + 20 && back.right <= field!.left)), changed: Boolean(back) };
+        }))));
+      }
       expect(seen.length).toBeGreaterThanOrEqual(2);
       expect(seen.some((row) => row.changed)).toBe(true);
       expect(new Set(seen.map((row) => row.start)).size).toBe(1);

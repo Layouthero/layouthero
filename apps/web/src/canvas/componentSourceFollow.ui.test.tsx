@@ -1,0 +1,102 @@
+// 0.3.6 "change once": the source badge says why it waits, and "Update by hand" stops following.
+import * as React from "react";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { DocumentStore, type ApplyResult, type CommandResult, type Document } from "@layouthero/core";
+import { setLocale } from "../i18n/index.ts";
+import { ComponentSourceContext, ComponentSourceSection, useComponentSource } from "./ComponentSource.tsx";
+import { createFollowingStore } from "@layouthero/core";
+import { cardFromLayers } from "./slot.fixture.ts";
+import type { CanvasBatch } from "./types.ts";
+
+beforeEach(() => setLocale("en"));
+afterEach(() => setLocale("pl"));
+
+function mount(store: DocumentStore, nodeId: string) {
+  let send: ((batch: CanvasBatch) => CommandResult<ApplyResult>) | undefined;
+  const Harness: React.FC = () => {
+    const [document, setDocument] = React.useState(store.getDocument() as Document);
+    const onCommand = (batch: CanvasBatch): CommandResult<ApplyResult> => {
+      const result = store.applyBatch(batch);
+      setDocument(store.getDocument() as Document);
+      return result;
+    };
+    send = onCommand;
+    const { actions, dialog } = useComponentSource({
+      document,
+      pageId: "page-1",
+      sceneNodes: null,
+      onCommand,
+      notify: () => {},
+      show: () => {},
+      open: undefined,
+    });
+    return (
+      <ComponentSourceContext.Provider value={actions}>
+        <ComponentSourceSection nodeId={nodeId} />
+        {dialog}
+      </ComponentSourceContext.Provider>
+    );
+  };
+  const view = render(<Harness />);
+  const command = (batch: CanvasBatch) =>
+    act(() => void send!({ ...batch, expected_revision: store.getDocument().manifest.revision }));
+  return { ...view, command };
+}
+
+const moveTitleOperations = [
+  { kind: "UpdateNode" as const, id: { value: "title" }, patch: { geometry: { x: 30, y: 10, width: 80, height: 20, rotation: 0 } } },
+];
+
+const moveTitle = (store: DocumentStore) => {
+  const result = store.applyBatch({
+    expected_revision: store.getDocument().manifest.revision,
+    operations: moveTitleOperations,
+  });
+  expect(result.ok).toBe(true);
+};
+
+const moveTitleThrough = (mounted: ReturnType<typeof mount>) => mounted.command({ operations: moveTitleOperations });
+
+describe("change once on the source", () => {
+  it("starts up to date", () => {
+    const { document } = cardFromLayers();
+    const store = new DocumentStore({ document });
+    mount(store, "title");
+    const button = screen.getByTestId("source-update");
+    expect(button).toBeDisabled();
+    expect(button).toHaveTextContent("Component is up to date");
+  });
+
+  it("shows the wait reason when the source moves behind", () => {
+    const { document } = cardFromLayers();
+    const store = new DocumentStore({ document });
+    moveTitle(store);
+    const view = mount(store, "title");
+    expect(screen.getByTestId("source-update")).toHaveAttribute("data-differs", "true");
+    expect(view.container.textContent).toContain("The source has changes that the instances do not show yet.");
+  });
+
+  it("stops following when update by hand is turned on", () => {
+    const { document } = cardFromLayers();
+    const store = new DocumentStore({ document });
+    const mounted = mount(store, "title");
+    const box = screen.getByTestId("source-update-by-hand");
+    expect(box).not.toBeChecked();
+    act(() => void fireEvent.click(box));
+    expect((store.getDocument() as Document).components[0]!.update_by_hand).toBe(true);
+    expect(screen.getByTestId("source-update-by-hand")).toBeChecked();
+    moveTitleThrough(mounted);
+    expect(screen.getByTestId("source-update")).toHaveAttribute("data-differs", "true");
+    expect(screen.getByText("Waiting: updating by hand is on.")).toBeTruthy();
+  });
+
+  it("follows in the same edit through FollowingStore", () => {
+    const { document } = cardFromLayers();
+    const store = createFollowingStore({ document });
+    mount(store, "title");
+    moveTitle(store);
+    const title = (store.getDocument() as Document).components[0]!.nodes.find((node) => node.name === "Title")!;
+    expect(title.geometry.x).toBe(30);
+  });
+});

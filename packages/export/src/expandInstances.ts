@@ -2,6 +2,8 @@
 // expansion in benchmarks/native/adapter/src/projection.rs. Export-only: the document is not changed.
 import {
   combinedOpacity,
+  instanceSizeMode, ownSideOverrides,
+  ownsSide,
   instanceSurface,
   clearOverrideValues,
   documentInUse,
@@ -72,19 +74,10 @@ function reportResolution(instance: Node, resolved: ResolvedInstance, state: Exp
   }
 }
 
-/**
- * As the engine does it: whether a side takes the free room of the frame around it belongs to the place, so the
- * instance decides it. A side that takes none is as large as the component says: fixed, or its content.
- */
-function rootSizeMode(template: Node, instance: Node): Node["size_mode"] {
-  const side = (axis: 0 | 1) => (template.size_mode[axis] === "fill" || instance.size_mode[axis] === "fill" ? instance : template).size_mode[axis];
-  return [side(0), side(1)];
-}
-
 /** Per-width values of an expanded root: the template root's, except what the instance layer controls itself. */
 function rootWidthOverrides(template: Node, instance: Node): Node["width_overrides"] {
   const ranges = (template.width_overrides ?? []).flatMap((entry) => entry.range_ids);
-  let merged = clearOverrideValues(template.width_overrides, ranges, ["visible", "size", "placement", "grid_span"]);
+  let merged = ownSideOverrides(clearOverrideValues(template.width_overrides, ranges, ["visible", "size", "placement", "grid_span"]), instance);
   for (const entry of instance.width_overrides ?? []) merged = setOverrideValues(merged, entry.range_ids, entry.set);
   return merged;
 }
@@ -110,7 +103,7 @@ function placedBindings(template: Node, instance: Node): Node["token_bindings"] 
     const size = key === "visible" ? 1 : instance.geometry[key];
     const own = instance.token_bindings?.[key];
     if (own) bindings[key] = own;
-    else if (size > 0) delete bindings[key];
+    else if (size > 0 || (key !== "visible" && ownsSide(instance, key === "width" ? 0 : 1))) delete bindings[key];
   }
   // The variable that fades the instance names the opacity of the layer, where the component does not fade itself.
   const faded = instance.token_bindings?.opacity;
@@ -183,7 +176,7 @@ function expand(document: Document, instance: Node, content: readonly Node[], re
         visible: instance.visible,
         placement: instance.placement,
         grid_span: instance.grid_span,
-        size_mode: rootSizeMode(item.node, instance),
+        size_mode: instanceSizeMode(item.node, instance),
         width_overrides: rootWidthOverrides(item.node, instance),
         geometry: {
           ...instance.geometry,

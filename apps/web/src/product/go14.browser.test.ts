@@ -1556,7 +1556,8 @@ const scenarios: Record<string, Scenario> = {
     }
     const inspector = inspectorOf(page);
     await inspector.getByTestId("instance-inspector").waitFor();
-    const label = inspector.getByLabel(/Button Label — tekst/);
+    await inspector.getByTestId("instance-look-tree").getByRole("treeitem", { name: /^Button Label/ }).click();
+    const label = inspector.getByLabel("Tekst");
     expect(await label.inputValue()).toBe("Continue");
     await inspector.getByLabel("tone").selectOption("secondary");
     await poll(() => inspector.getByLabel("tone").inputValue()).toBe("secondary");

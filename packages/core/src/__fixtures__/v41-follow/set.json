@@ -1,0 +1,15 @@
+{
+  "files": [
+    {
+      "name": "follow",
+      "file": "packages/core/src/__fixtures__/v41-follow/follow.json",
+      "origin": "scripts/v5-f10/make-follow-set.ts",
+      "stored": "follow.json",
+      "pictures": [],
+      "features": [
+        "components.follow.1",
+        "document.format.1"
+      ]
+    }
+  ]
+}

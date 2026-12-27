@@ -1,5 +1,6 @@
 import * as React from "react";
 import { useContext, useMemo, useState } from "react";
+import { Fieldset } from "../components/Fieldset.tsx";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { AppWindow, FileText, Layers, ListChecks, Play, Route, Scale, Users } from "lucide-react";
 import {
@@ -782,7 +783,7 @@ const PlanEditor: React.FC<PlanEditorProps> = ({ session, initial }) => {
                     ],
                   ] as const).map(([key, legend, options]) =>
                     options.length > 0 ? (
-                      <fieldset key={key} className="lh-explore-merge-set" data-testid={`requirement-${key}-${requirement.id}`}>
+                      <Fieldset key={key} className="lh-explore-merge-set" data-testid={`requirement-${key}-${requirement.id}`}>
                         <legend>{legend}</legend>
                         {options.map((option) => (
                           <label key={option.id} className="lh-checkbox-row">
@@ -794,7 +795,7 @@ const PlanEditor: React.FC<PlanEditorProps> = ({ session, initial }) => {
                             {option.text}
                           </label>
                         ))}
-                      </fieldset>
+                      </Fieldset>
                     ) : null,
                   )}
                   <p className="lh-brief-trace" data-testid={`requirement-trace-${requirement.id}`}>

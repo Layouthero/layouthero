@@ -341,7 +341,9 @@ describe("UX recheck on the real path, UX09–UX12", () => {
     await number(page, "Y", 20);
     await until(async () => (await instances())[0]!.geometry, ({ x, y }) => x === 24 && y === 20, "the instance is placed by number");
     await page.getByRole("button", { name: "Fit page" }).first().click();
-    const label = inspector.getByLabel(/^Label — text/);
+    const label = inspector.getByLabel("Text", { exact: true });
+    const inside = (name: RegExp) => inspector.getByTestId("instance-look-tree").getByRole("treeitem", { name }).click();
+    await inside(/^Label/);
     await label.fill("Pay");
     await label.blur();
     const labelOf = (node: StoredNode | undefined) => Object.entries((node?.overrides ?? {}) as Record<string, unknown>).find(([key]) => key.endsWith(".text.characters"))?.[1];
@@ -360,8 +362,10 @@ describe("UX recheck on the real path, UX09–UX12", () => {
     await number(page, "Y", 20);
     await page.getByRole("button", { name: "Fit page" }).first().click();
     await inspector.getByLabel(axis.name, { exact: true }).selectOption("Second");
+    await inside(/^Label/);
     await label.fill("Next");
     await label.blur();
+    await inside(/^Button/);
     await inspector.getByLabel(/^Color token/).selectOption({ label: "Brand" });
     await until(async () => Object.keys((await instances())[1]!.overrides as object).length, (length) => length === 2, "two overrides");
     await until(async () => (await coloursAt(page, [[30, 40]]))[0]!, (seen) => close(seen, [124, 58, 237], 6), "the override wins over the variant");

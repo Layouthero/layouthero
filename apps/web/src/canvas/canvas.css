@@ -1314,6 +1314,12 @@
   border-color: var(--control, #8490a8);
 }
 
+/* Under the W and H fields, across the row, the same height as the other small resets. */
+.lh-inspector-reset-size {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+
 /* One look of a button that is switched off, the same as .lh-button: grey with readable words, a picture alone pale. */
 .lh-inspector-button:disabled {
   opacity: 1;
@@ -2268,6 +2274,74 @@
   align-items: center;
   gap: var(--space-1, 4px);
   font-size: var(--type-label-size, 12px);
+}
+
+/* A list that is off reads as off in both themes: dimming its controls, not the heading above it. */
+.lh-surface-off :is(button, input, select, textarea, label) {
+  opacity: 0.55;
+}
+
+/* A group of the chosen layer stands apart from the group above it, more than a label from its control. */
+.lh-instance-look-group { margin-top: var(--space-4, 16px); }
+
+/* Effects stands apart from the lists above it, with its own gap. */
+.lh-instance-look-effects { margin-top: var(--space-3, 12px); }
+
+/* A hint that carries a button keeps the button clear of the words. */
+/* A Reset beside the text, at the same left edge when it stands on a line of its own: the space is text, not margin. */
+.lh-inspector-hint > button { margin-inline-start: 0; }
+
+/* Layers inside: the tree of a component's layers on an instance. */
+.lh-look-chevron {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  line-height: 0;
+}
+.lh-look-tree {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 280px;
+  overflow-y: auto;
+  padding: 4px 0;
+}
+.lh-look-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 28px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+@media (pointer: coarse) {
+  .lh-look-row { min-height: var(--touch-target, 44px); }
+}
+.lh-look-row:hover {
+  background: var(--hover);
+}
+.lh-look-row[aria-selected="true"] {
+  background: var(--selection);
+  color: var(--selected-ink);
+  font-weight: 600;
+}
+.lh-look-row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.lh-look-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
 }
 
 .lh-surface-number {

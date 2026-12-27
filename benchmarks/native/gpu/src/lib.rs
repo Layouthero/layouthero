@@ -82,6 +82,7 @@ fn cpu_benchmark(width: f32, height: f32, samples: usize) -> f64 {
     let mut engine = LayoutEngine::new(width, height);
     let root_id = Id::parse("root").unwrap();
     let root = Node {
+        own_size: None,
         variant_tokens: std::collections::BTreeMap::new(),
         effect_style: None,
         style: None,
@@ -175,6 +176,7 @@ fn cpu_benchmark(width: f32, height: f32, samples: usize) -> f64 {
         for j in 0..5 {
             let lid = Id::parse(&format!("leaf-{i}-{j}")).unwrap();
             leaves.push(Node {
+                own_size: None,
                 variant_tokens: std::collections::BTreeMap::new(),
                 effect_style: None,
                 style: None,
@@ -225,6 +227,7 @@ fn cpu_benchmark(width: f32, height: f32, samples: usize) -> f64 {
             });
         }
         let frame_node = Node {
+            own_size: None,
             variant_tokens: std::collections::BTreeMap::new(),
             effect_style: None,
             style: None,

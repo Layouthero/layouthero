@@ -95,6 +95,8 @@ fn command_error_code(err: &CommandError) -> &'static str {
         | CommandError::ComponentNotFound(_)
         | CommandError::MissingSource(_) => "NOT_FOUND",
         CommandError::InvalidVariant(_) | CommandError::InvalidOverride(_) => "INVALID_INPUT",
+        CommandError::OverrideLocked(_) => "OVERRIDE_LOCKED",
+        CommandError::PushConfirm(_) => "PUSH_CONFIRM",
         CommandError::IdempotencyMismatch => "INVALID_INPUT",
         CommandError::Forbidden(_) => "FORBIDDEN",
         CommandError::Locked(_) => "LOCKED",
@@ -393,6 +395,7 @@ fn blank_document() -> lh_core::Document {
                 id: Id::new(),
                 name: "Page 1".to_string(),
                 nodes: vec![Node {
+                    own_size: None,
                     variant_tokens: std::collections::BTreeMap::new(),
                     effect_style: None,
                     style: None,

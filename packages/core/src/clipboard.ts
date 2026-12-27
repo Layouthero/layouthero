@@ -5,6 +5,7 @@
 // Reuses the existing M2-02 asset/archive validation modules:
 // `validateImage`, `sanitizeSvg`, `validateSvgXml`, `sha256Hex`, `MAX_ASSET_BYTES`
 // and the `AssetEntry` / `AssetManifest` types.
+import { ownSizeError } from "./ownSize";
 import { dropItemTokens, itemTokenIds, itemTokenUses, remapItemTokens } from "./surfaceTokens";
 import {
   MAX_COORDINATE,
@@ -36,6 +37,7 @@ import type { NodePatch, Operation } from "./commands";
 import { fitCollections, fitStyles, leanedOnCollections, modeAliases, namedStyles, pointModeValues, sameOrCopy, styleTokenIds } from "./clipboardLibrary";
 import { modeListShapeError } from "./modes";
 import { detachedStylePatch, styleShapeError, type SavedStyle, type StyleField, type StyleKind } from "./styles";
+import { instanceValueUses, overrideProperty } from "./instanceValues";
 import { scopeAllows, type TokenCollection } from "./tokenLibrary";
 import { componentWithUsableOpacity, withUsableOpacity } from "./opacity";
 import { TEXT_LAYOUT_KEYS } from "./textLayout";
@@ -210,10 +212,7 @@ function collectTokenDependencyIds(nodes: readonly Node[], out: Set<string>): vo
 
 /** The variables the values of an instance take: of a binding it changed, or of a property. */
 function collectOverrideTokenIds(node: Node, out: Set<string>): void {
-  for (const value of Object.values(node.overrides)) {
-    const id = tokenValueId(value);
-    if (id) out.add(id);
-  }
+  for (const id of instanceValueUses(node.overrides).tokens) out.add(id);
 }
 
 /** The new ids of the layers of each copied component, by the id the component had. */
@@ -221,6 +220,25 @@ type LayerIds = Record<string, Record<string, string>>;
 /** The keys of the properties of each component that stands for a copied one, by the key the property had. */
 type PropertyKeys = Record<string, Record<string, string>>;
 type Sets = readonly ComponentSet[] | undefined;
+
+const isRecordValue = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** A value with the ids a paste gave: a token reference at any depth, and a saved style by its key. */
+function remapValue(value: unknown, tokenIdMap: Record<string, string>, styleIdMap: Record<string, string>): unknown {
+  if (Array.isArray(value)) return value.map((child) => remapValue(child, tokenIdMap, styleIdMap));
+  if (!isRecordValue(value)) return value;
+  const keys = Object.keys(value);
+  if (keys.length === 1 && typeof value.token_id === "string") {
+    return { token_id: tokenIdMap[value.token_id] ?? value.token_id };
+  }
+  return Object.fromEntries(
+    Object.entries(value).map(([key, child]) => [
+      key,
+      (key === "color_token" || key === "width_token") && typeof child === "string" ? tokenIdMap[child] ?? child : remapValue(child, tokenIdMap, styleIdMap),
+    ]),
+  );
+}
 
 /**
  * The values of an instance of `componentId` with the ids a paste gave: of the layers their keys name, and of the
@@ -235,6 +253,7 @@ function remapInstanceValues(
   componentIdMap: Record<string, string>,
   tokenIdMap: Record<string, string>,
   sets: Sets,
+  styleIdMap?: Record<string, string>,
 ): Record<string, unknown> {
   const own = originals.find((c) => c.id.value === componentId);
   // A component that stayed as it is keeps its ids.
@@ -264,12 +283,12 @@ function remapInstanceValues(
     const named = owner && map && !property;
     const name = named ? rewriteComponentKeys([last], map)[0]! : (keys?.[last] ?? last);
     lost ||= !!named && owner.nodes.some(({ id }) => last.startsWith(`${id.value}.`) && map[id.value] === undefined);
-    const token = tokenValueId(value);
-    const next = token
-      ? { token_id: tokenIdMap[token] ?? token }
-      : swapped.has(key)
-        ? (componentIdMap[value as string] ?? value)
-        : deepClone(value);
+    const lookProperty = overrideProperty(last);
+    const next = (lookProperty === "style" || lookProperty === "effect_style") && typeof value === "string" && styleIdMap
+      ? styleIdMap[value] ?? value
+      : swapped.has(key) && typeof value === "string"
+        ? componentIdMap[value] ?? value
+        : remapValue(value, tokenIdMap, styleIdMap ?? {});
     return { key, there: lost ? key : [...way, name].join("/"), value: next };
   });
   // Keys that stay are placed first, so that a key that moves never writes over one of them.
@@ -290,13 +309,14 @@ function remapComponentReferences(
   tokenIdMap: Record<string, string>,
   sets: Sets,
   there: (componentId: string) => boolean,
+  styleIdMap?: Record<string, string>,
 ): void {
   const own = layerIds[original.id.value] ?? {};
   const component = (id: string) => componentIdMap[id] ?? id;
   for (const node of cloned.nodes) {
     if (!node.component_ref) continue;
     const from = node.component_ref.value;
-    node.overrides = remapInstanceValues(from, node.overrides, originals, layerIds, propertyKeys, componentIdMap, tokenIdMap, sets);
+    node.overrides = remapInstanceValues(from, node.overrides, originals, layerIds, propertyKeys, componentIdMap, tokenIdMap, sets, styleIdMap);
     node.component_ref = { value: component(from) };
   }
   for (const property of cloned.properties ?? []) {
@@ -561,7 +581,11 @@ export function serializeClipboard(
   const styles = namedStyles(document, copiedNodes);
   for (const id of styleTokenIds(styles)) usedTokenIds.add(id);
   // Pictures of fills and strokes, of layers, components and their styles. One that is not at hand does not stop the copy.
-  for (const hash of [...pictureRefs([subtrees, components, styles])].sort()) {
+  const pictureHashes = new Set(pictureRefs([subtrees, components, styles]));
+  for (const node of copiedNodes) {
+    for (const hash of instanceValueUses(node.overrides).assets) pictureHashes.add(hash);
+  }
+  for (const hash of [...pictureHashes].sort()) {
     const entry = manifestAssets[hash];
     if (entry) assets[hash] ??= deepClone(entry);
   }
@@ -672,7 +696,7 @@ function validateClipboardNodeShape(raw: unknown, context: string): string | nul
     const textErr = validateTextBody(raw.text, context);
     if (textErr) return textErr.message;
   }
-  return null;
+  return ownSizeError(raw, context);
 }
 
 function isPageBox(value: unknown): value is Geometry {
@@ -1375,6 +1399,7 @@ export function planClipboardPaste(options: PastePlanOptions): PastePlanResult {
   }
 
   const styles = fitStyles(document, payload.styles ?? [], sameDocument, tokenIdMap, taken, copyName);
+  const styleIdMap = Object.fromEntries(styles.ids);
   /** A layer's modes and styles as the target knows them. What it cannot know is left off. */
   const place = (node: Node): void => {
     const modes = collections.modes(node.modes);
@@ -1475,9 +1500,7 @@ export function planClipboardPaste(options: PastePlanOptions): PastePlanResult {
 
   // Pointed to each other only now: a component may name one that was copied after it.
   for (const { cloned, original } of copies) {
-    remapComponentReferences(cloned, original, payloadComponents, layerIds, propertyKeys, componentIdMap, tokenIdMap, payload.component_sets, (id) =>
-      document.components.some((item) => item.id.value === id),
-    );
+    remapComponentReferences(cloned, original, payloadComponents, layerIds, propertyKeys, componentIdMap, tokenIdMap, payload.component_sets, (id) => document.components.some((item) => item.id.value === id), styleIdMap);
     followAdopted(cloned.nodes, "target");
     componentOps.push({ kind: "CreateComponent", component: componentWithUsableOpacity(componentWithUsableText(cloned)) });
   }
@@ -1525,8 +1548,9 @@ export function planClipboardPaste(options: PastePlanOptions): PastePlanResult {
       keepKnownRanges(node, document);
       pointToCopies(node, (id) => remapped.id_map[id], (id) => pageNodes.has(id));
       if (node.asset_ref) usedAssetHashes.add(node.asset_ref);
+      for (const hash of instanceValueUses(node.overrides).assets) usedAssetHashes.add(hash);
       if (node.component_ref) {
-        node.overrides = remapInstanceValues(node.component_ref.value, node.overrides, payloadComponents, layerIds, propertyKeys, componentIdMap, tokenIdMap, payload.component_sets);
+        node.overrides = remapInstanceValues(node.component_ref.value, node.overrides, payloadComponents, layerIds, propertyKeys, componentIdMap, tokenIdMap, payload.component_sets, styleIdMap);
         const mappedId = componentIdMap[node.component_ref.value];
         if (!mappedId) {
           const exists = document.components.some((c) => c.id.value === node.component_ref!.value);

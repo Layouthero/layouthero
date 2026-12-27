@@ -42,6 +42,7 @@ import { InspectorSection } from "./InspectorSection.tsx";
 import { OpacityField } from "./OpacityField.tsx";
 import { IconSection } from "./IconSection.tsx";
 import { shownGeometry } from "./shownGeometry.ts";
+import { ownSidesOfSelection, resetOwnSizeCommand } from "./componentCommand.ts";
 
 /** How many layers the steps of an edit are about. */
 const changedLayers = (operations: CanvasBatch["operations"]): number =>
@@ -256,6 +257,7 @@ export const MultiSelectionInspector: React.FC<MultiSelectionInspectorProps> = (
   const hasLayoutConstraint = supportsGeometry
     ? MULTI_GEOMETRY_FIELDS.some((field) => fieldStates[field].layoutReason !== null)
     : false;
+  const ownSides = ownSidesOfSelection(document, pageId, selection);
   const statusId = `${idPrefix}-multi-status`;
 
   const geometry = supportsGeometry ? (
@@ -317,6 +319,19 @@ export const MultiSelectionInspector: React.FC<MultiSelectionInspectorProps> = (
           );
         })}
       </div>
+      {ownSides ? (
+        <button
+          type="button"
+          className="lh-inspector-button lh-surface-quiet lh-inspector-reset-size"
+          title={t(ownSides[0] && ownSides[1] ? "inspector.resetSizeBoth" : ownSides[0] ? "inspector.resetSizeWidth" : "inspector.resetSizeHeight")}
+          aria-label={t("inspector.resetSize")}
+          onClick={() => {
+            if (applyBuilt(resetOwnSizeCommand({ document, pageId, nodeIds: selection }), t("inspector.resetSize"))) reportInfo(t("inspector.resetSizeDone"));
+          }}
+        >
+          {t("inspector.resetSize")}
+        </button>
+      ) : null}
       {hasLayoutConstraint ? (
         <p className="lh-inspector-hint" data-layout-constraint="true">
           {t("inspector.placedByLayout")}

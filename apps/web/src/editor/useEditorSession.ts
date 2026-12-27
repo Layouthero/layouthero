@@ -321,7 +321,8 @@ export function useEditorSession(
       setNotice(null);
       publishDocument(document, {
         baseRevision: batch.expected_revision,
-        operations: structuredClone(batch.operations),
+        // With the updates of the components that followed: the save plays the entry again.
+        operations: structuredClone([...(result.value.operations ?? batch.operations)]),
         idempotencyKey: batch.idempotency_key ?? null,
         updatedAt: document.manifest.updated_at,
       });

@@ -185,11 +185,12 @@ describe("UX11 scenario in the real Design route", () => {
     const p1Instance = page(store, "page-1").nodes.find((n) => n.kind === "instance")!;
     expect(p1Instance.variant).toEqual({ Wariant: "Podstawowy" });
     let inspector = inspectorOf(container);
-    const labelField = inspector.getByLabelText(/Etykieta — tekst/);
+    fireEvent.click(within(inspector.getByTestId("instance-look-tree")).getByRole("treeitem", { name: /^Etykieta/ }));
+    const labelField = () => within(inspector.getByTestId("instance-look")).getByLabelText("Tekst") as HTMLInputElement;
     rev = store.getRevision();
-    for (const v of ["Z", "Za", "Zapłać"]) fireEvent.change(labelField, { target: { value: v } });
+    for (const v of ["Z", "Za", "Zapłać"]) fireEvent.change(labelField(), { target: { value: v } });
     expect(store.getRevision()).toBe(rev); // no per-keystroke transactions
-    fireEvent.blur(labelField);
+    fireEvent.blur(labelField());
     expect(store.getRevision()).toBe(rev + 1);
     expect(page(store, "page-1").nodes.find((n) => n.id.value === p1Instance.id.value)!.overrides[labelKey]).toBe("Zapłać");
 
@@ -210,9 +211,12 @@ describe("UX11 scenario in the real Design route", () => {
     inspector = inspectorOf(container);
     fireEvent.change(inspector.getByLabelText("Wariant"), { target: { value: "Drugorzędny" } });
     expect(page(store, "page-2").nodes[0]!.variant).toEqual({ Wariant: "Drugorzędny" });
-    const field2 = inspector.getByLabelText(/Etykieta — tekst/);
+    fireEvent.click(within(inspector.getByTestId("instance-look-tree")).getByRole("treeitem", { name: /^Etykieta/ }));
+    const field2 = within(inspector.getByTestId("instance-look")).getByLabelText("Tekst") as HTMLInputElement;
     fireEvent.change(field2, { target: { value: "Dalej" } });
     fireEvent.blur(field2);
+    // The colour token is a bare key of the root layer.
+    fireEvent.click(within(inspector.getByTestId("instance-look-tree")).getByRole("treeitem", { name: /^Przycisk/ }));
     fireEvent.change(inspector.getByLabelText(/^Token koloru/), { target: { value: "tok-brand" } });
     const ov = () => page(store, "page-2").nodes[0]!.overrides;
     expect(Object.keys(ov()).sort()).toEqual([labelKey, "token_bindings.fill"].sort());

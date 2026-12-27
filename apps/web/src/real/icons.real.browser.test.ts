@@ -33,6 +33,9 @@ import { serveApp } from "../test/browserApp.ts";
 import { documentOf, layer } from "../test/realDoc.ts";
 import { canvasOf, cutOffByNextPage, downloadOf, importFile, nodesOf, pack, pointAt, select, startRealApp, storedWhen, withScreen, type RealApp, type StoredDocument, type StoredNode } from "../test/realApp.ts";
 
+// A busy computer: what is typed or chosen here has to stay while the app is still catching up.
+process.env.LH_LATE ||= "300";
+
 const OUT = process.env.V5F09_WRITE === "1" ? path.resolve("../../docs/production-plan/evidence/V5-F09") : null;
 const RED = { r: 200, g: 20, b: 20, a: 255 };
 
@@ -246,6 +249,9 @@ describe("icons in the built app", () => {
       // In an instance: swap and recolor, the component stays.
       await layersTab(page);
       await select(page, "Use");
+      // The rows of the layer chosen in "Layers inside".
+      const inside = async () => page.getByTestId("instance-look-tree").getByRole("treeitem", { name: /^mark/ }).click();
+      await inside();
       const row = page.locator('[data-override-key="mark.icon"]');
       await row.getByRole("button", { name: "Swap icon" }).click();
       await find(page, "lucide", "bell");
@@ -265,8 +271,10 @@ describe("icons in the built app", () => {
       await clean(page, "the swap in the instance");
       await layersTab(page);
       await select(page, "Use");
-      await page.locator('[data-override-key="mark.paint"] input[type="text"]').first().fill("#c81414");
-      await page.locator('[data-override-key="mark.paint"] input[type="text"]').first().press("Enter");
+      await inside();
+      const colour = page.getByTestId("instance-look-surface").getByRole("textbox", { name: "Color", exact: true });
+      await colour.fill("#c81414");
+      await colour.press("Enter");
       await stored((nodes) => overrides(nodes)["mark.paint"] !== undefined, "a red icon in the instance");
       await expect.poll(async () => inked(page, { x: 456, y: 52, width: 24, height: 24 }, RED), { timeout: 15_000 }).toBeGreaterThan(5);
       await clean(page, "the color in the instance");
@@ -279,7 +287,7 @@ describe("icons in the built app", () => {
       await find(page, "lucide", "star");
       await cell(page, "lucide:star").click();
       await stored((nodes) => iconOfStored(named(nodes, "mark"))?.name === "star", "a star in the source of the component");
-      await page.getByRole("button", { name: "Update component" }).click();
+      // The component follows its source in the same edit.
       const edited = await stored((_, document) => iconOfStored((document as unknown as { components: Array<{ nodes: StoredNode[] }> }).components[0]!.nodes.find((node) => node.name === "mark"))?.name === "star", "a star in the component");
       expect(overrides(nodesOf(edited))["mark.icon"]?.icon?.name).toBe("bell");
       await clean(page, "the swap in the component");

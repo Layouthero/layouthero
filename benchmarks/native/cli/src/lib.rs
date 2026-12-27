@@ -41,6 +41,7 @@ mod tests {
                     id: Id::new(),
                     name: "Page 1".to_string(),
                     nodes: vec![Node {
+                        own_size: None,
                         variant_tokens: std::collections::BTreeMap::new(),
                         effect_style: None,
                         style: None,

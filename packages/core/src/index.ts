@@ -1,5 +1,8 @@
 // LayoutHero document v1 schema — TypeScript canonical model.
 // Framework-independent: no DOM, React, SDK, or network imports.
+// `commands` first: `followingStore` extends its `DocumentStore`, and `commands` reads
+// index values only inside functions, so the cycle resolves safely this way.
+export * from "./commands";
 
 import {
   checkLinkAction,
@@ -11,6 +14,7 @@ import {
 import { normalizedPlacement, placementError, type Placement } from "./placement";
 import { distributionError, distributionField, type Distribution } from "./distribution";
 import { gridSpanError, normalizedGridSpan, type GridSpan } from "./gridSpan";
+import { normalizedOwnSize, ownSizeError, type OwnSize } from "./ownSize";
 import type { TextAlign } from "./textParagraph";
 import type { TextTrim, TextVerticalAlign, TextWrap } from "./textLayout";
 import { MAX_LIST_ITEMS_PER_DOCUMENT, listItemsOf, type TextListItem } from "./textLists";
@@ -292,6 +296,8 @@ export interface Node {
   placement?: Placement | null;
   /** Columns taken in a parent grid (`layout.grid-span.1`). Omitted for one column. */
   grid_span?: GridSpan | null;
+  /** Only on an instance: the sides whose size it says itself (`components.sizing.1`). Omitted: both follow. */
+  own_size?: OwnSize | null;
   /** Layout values per breakpoint range (`layout.width-overrides.1`). Omitted when unused. */
   width_overrides?: WidthOverride[] | null;
   /** Opacity of the layer and what is in it, 0 to 1 (`paint.opacity.1`). Omitted: 1. */
@@ -380,6 +386,10 @@ export interface Component {
   root_node_id: Id;
   nodes: Node[];
   overrides_whitelist: string[];
+  /** Keys an instance may not newly set (`components.overrides.2`); left out when empty. */
+  locked_overrides?: string[];
+  /** The source waits for an update by hand (`components.follow.1`); left out when off. */
+  update_by_hand?: true;
   group?: string | null;
   variant_axes?: VariantAxis[] | null;
   variants?: ComponentVariant[] | null;
@@ -860,6 +870,10 @@ function validateNodeStructure(raw: unknown, context: string): ValidationError |
   if (spanErr) {
     return fail("INVALID_FORMAT", spanErr, { context });
   }
+  const sizeErr = ownSizeError(raw, context);
+  if (sizeErr) {
+    return fail("INVALID_FORMAT", sizeErr, { context });
+  }
   const overrideErr = widthOverridesError(raw, context);
   if (overrideErr) {
     return fail("INVALID_FORMAT", overrideErr, { context });
@@ -1336,6 +1350,15 @@ function validateDocumentStructure(raw: unknown): ValidationError | null {
     if (c.group != null && typeof c.group !== "string") {
       return fail("INVALID_TYPE", `components[${ci}].group must be string or null`);
     }
+    if (
+      c.locked_overrides !== undefined &&
+      (!Array.isArray(c.locked_overrides) || !c.locked_overrides.every((item) => typeof item === "string"))
+    ) {
+      return fail("INVALID_TYPE", `components[${ci}].locked_overrides must be string[]`);
+    }
+    if (c.update_by_hand !== undefined && c.update_by_hand !== true) {
+      return fail("INVALID_TYPE", `components[${ci}].update_by_hand must be true when present`);
+    }
     if (c.variant_axes != null) {
       if (!Array.isArray(c.variant_axes)) {
         return fail("INVALID_TYPE", `components[${ci}].variant_axes must be an array`);
@@ -1725,6 +1748,10 @@ function validateGeometry(node: Node): ValidationError | null {
   const spanErr = gridSpanError(node, `node ${node.id.value}`);
   if (spanErr) {
     return fail("INVALID_FORMAT", spanErr, { nodeId: node.id.value });
+  }
+  const sizeErr = ownSizeError(node, `node ${node.id.value}`);
+  if (sizeErr) {
+    return fail("INVALID_FORMAT", sizeErr, { nodeId: node.id.value });
   }
   const overrideErr = widthOverridesError(node, `node ${node.id.value}`);
   if (overrideErr) {
@@ -2326,6 +2353,8 @@ export function nodeToRustWire(node: DeepReadonly<Node>): Record<string, unknown
   if (placement) wire.placement = placement;
   const gridSpan = normalizedGridSpan(node.grid_span);
   if (gridSpan) wire.grid_span = gridSpan;
+  const ownSize = normalizedOwnSize(node.own_size);
+  if (ownSize) wire.own_size = ownSize;
   const widthOverrides = normalizedWidthOverrides(node.width_overrides as WidthOverride[] | null | undefined);
   if (widthOverrides) {
     wire.width_overrides = widthOverrides.map((o) => ({
@@ -2526,6 +2555,12 @@ function documentToRustWire(document: DocumentSnapshot): Record<string, unknown>
       }
       if (component.nested_properties != null && component.nested_properties.length > 0) {
         cw.nested_properties = component.nested_properties;
+      }
+      if (component.locked_overrides != null && component.locked_overrides.length > 0) {
+        cw.locked_overrides = component.locked_overrides;
+      }
+      if (component.update_by_hand === true) {
+        cw.update_by_hand = true;
       }
       if (component.deprecation != null) {
         cw.deprecation = {
@@ -2940,6 +2975,9 @@ function readRustNode(raw: unknown, context: string): ValidationResult<Node> {
   const spanErr = gridSpanError(raw, context);
   if (spanErr) return err(fail("INVALID_FORMAT", spanErr, { context }));
   const gridSpan = normalizedGridSpan(raw.grid_span as GridSpan | null | undefined);
+  const sizeErr = ownSizeError(raw, context);
+  if (sizeErr) return err(fail("INVALID_FORMAT", sizeErr, { context }));
+  const ownSize = normalizedOwnSize(raw.own_size);
   const widthOverrides = readRustWidthOverrides(raw.width_overrides, context);
   if (!widthOverrides.ok) return widthOverrides;
   return ok({
@@ -2974,6 +3012,7 @@ function readRustNode(raw: unknown, context: string): ValidationResult<Node> {
     ...(surface !== undefined ? { surface } : {}),
     ...(placement !== undefined ? { placement } : {}),
     ...(gridSpan !== undefined ? { grid_span: gridSpan } : {}),
+    ...(ownSize !== undefined ? { own_size: ownSize } : {}),
     ...(widthOverrides.value !== undefined ? { width_overrides: widthOverrides.value } : {}),
     // Kept as written: a value that is not valid has no effect (see opacity.ts).
     ...(raw.opacity !== undefined && raw.opacity !== null ? { opacity: raw.opacity as number } : {}),
@@ -3407,6 +3446,8 @@ function readRustComponent(raw: unknown, index: number): ValidationResult<Compon
     ...(properties !== undefined ? { properties } : {}),
     ...(slots !== undefined ? { slots } : {}),
     ...(Array.isArray(raw.nested_properties) ? { nested_properties: raw.nested_properties as string[] } : {}),
+    ...(Array.isArray(raw.locked_overrides) && raw.locked_overrides.length > 0 ? { locked_overrides: raw.locked_overrides as string[] } : {}),
+    ...(raw.update_by_hand === true ? { update_by_hand: true } : {}),
     ...(raw.variant_axes !== undefined && raw.variant_axes !== null
       ? { variant_axes: raw.variant_axes as VariantAxis[] }
       : {}),
@@ -4343,10 +4384,13 @@ export function repairLegacyDocumentWithBackup(
 }
 
 export * from "./assetRefs";
+export * from "./instanceValues";
+export * from "./instanceLook";
 export * from "./surface";
 export * from "./placement";
 export * from "./distribution";
 export * from "./gridSpan";
+export * from "./ownSize";
 export * from "./withheld";
 export * from "./withoutPrivateLayers";
 export * from "./textParagraph";
@@ -4362,12 +4406,13 @@ export * from "./textLayout";
 export * from "./textLists";
 export * from "./widthOverrides";
 export * from "./bidiCaret";
-export * from "./commands";
 export * from "./snapshot";
 export * from "./components";
 export * from "./slots";
 export { describeSlot, instanceSlotReport } from "./slotReport";
 export * from "./componentSource";
+export * from "./followComponents";
+export * from "./followingStore";
 export * from "./componentProperties";
 export * from "./componentSets";
 export { directKeys, writeDefaults } from "./componentPropertyChange";

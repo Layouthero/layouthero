@@ -3,6 +3,7 @@ import { ChevronsDownUp, ChevronsUpDown, CircleHelp, Plus, Search } from "lucide
 import { boundTokenId, type ApplyResult, type CommandResult, type Document, type Page, type PreviewResult } from "@layouthero/core";
 import { Button } from "../components/Button.tsx";
 import { ContextMenu, type MenuItem } from "../components/Menu.tsx";
+import { useStateOf } from "../components/useStateOf.ts";
 import { CommandIcon } from "../editor/commandIcons.tsx";
 import { defaultShortcutFor, formatShortcut, isMacPlatform } from "../editor/commands.ts";
 import { resolveBinding } from "../editor/keymap.ts";
@@ -30,6 +31,8 @@ import {
 } from "./hierarchyCommand.ts";
 import { autoLayoutCommand } from "./autoLayout.ts";
 import { duplicateSelectionCommand, type DuplicateMemory } from "./duplicate.ts";
+import { countDetachInstances, detachBatch, detachLockedReason, detachTargets, DetachDialog, hasNestedInstance, needsDetachConfirm } from "./detachMenu.tsx";
+import { localizeCommandResult } from "../i18n/commandErrors.ts";
 import { moveNodeOrderCommand, setFlagCommand, updateNodeCommand } from "./nodeCommand.ts";
 import {
   MAX_PAGE_NAME_LENGTH,
@@ -227,7 +230,7 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
   const filterInputRef = React.useRef<HTMLInputElement>(null);
   const treeRef = React.useRef<HTMLDivElement>(null);
   const [expanded, setExpanded] = React.useState<Record<string, boolean>>({});
-  const [query, setQuery] = React.useState("");
+  const [query, setQuery] = useStateOf(pageId, "");
   const [activeId, setActiveId] = React.useState<string | null>(null);
   const [status, setStatus] = React.useState("");
   /** A plain selection is announced, but the highlighted row already shows it. */
@@ -249,6 +252,7 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
   const anchorRef = React.useRef<string | null>(null);
   const duplicateMemoryRef = React.useRef<DuplicateMemory | null>(null);
   const [menu, setMenu] = React.useState<LayerMenuState | null>(null);
+  const [detachAsk, setDetachAsk] = React.useState<{ deep: boolean; count: number; ids: string[] } | null>(null);
   const [renamingId, setRenamingId] = React.useState<string | null>(null);
   const [renameDraft, setRenameDraft] = React.useState("");
   const renameInputRef = React.useRef<HTMLInputElement>(null);
@@ -257,7 +261,6 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
   latestRef.current = { document, pageId, selection, sceneNodes, onCommand, onPreview };
 
   React.useEffect(() => {
-    setQuery("");
     setStatus("");
     setActiveId(null);
     setRenamingSectionId(null);
@@ -639,6 +642,37 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
     [onCommand, onPreview, onSelectionChange, report, t],
   );
 
+  /** Detach without a question for one plain instance; several, or everything inside, ask first. */
+  const applyDetach = React.useCallback(
+    (ids: string[], deep: boolean) => {
+      if (!onCommand) return;
+      const built = detachBatch(document, pageId, ids, deep);
+      if (built.operations.length === 0) return;
+      if (onPreview) {
+        const preview = onPreview(built);
+        if (!preview.ok) {
+          const localized = localizeCommandResult(preview);
+          if (!localized.ok) report(localized.error.message);
+          return;
+        }
+      }
+      const applied = onCommand(built);
+      const localized = localizeCommandResult(applied);
+      if (!localized.ok) report(localized.error.message);
+      else report(t("instInsp.msg.detached"));
+    },
+    [document, pageId, onCommand, onPreview, report, t],
+  );
+  const requestDetach = React.useCallback(
+    (ids: string[], deep: boolean) => {
+      const targets = detachTargets(document, pageId, ids);
+      if (targets.length === 0) return;
+      if (needsDetachConfirm(targets, deep)) setDetachAsk({ deep, count: countDetachInstances(document, pageId, ids, deep), ids });
+      else applyDetach(ids, deep);
+    },
+    [document, pageId, applyDetach],
+  );
+
   const reparentByKeyboard = React.useCallback(
     (row: Row, direction: "out" | "in") => {
       const ids = selection.includes(row.id) && selection.length > 1 ? [...selection] : [row.id];
@@ -971,6 +1005,28 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
       run("group", "command.group", () => groupSelectionCommand({ document, pageId, selection: ids, sceneNodes }), true);
       run("frame-selection", "command.frameSelection", () => groupSelectionCommand({ document, pageId, selection: ids, sceneNodes, into: "frame" }));
       run("auto-layout", "command.autoLayout", () => autoLayoutCommand({ document, pageId, selection: ids, sceneNodes }));
+      if (detachTargets(document, pageId, ids).length > 0) {
+        const locked = detachLockedReason(document, pageId, ids);
+        const disabled = !row.editable || locked !== null;
+        items.push({
+          id: "detach",
+          label: t("layers.menu.detach"),
+          disabled,
+          ...(locked ? { title: locked } : {}),
+          testId: "layer-menu-detach",
+          onSelect: () => requestDetach(ids, false),
+        });
+        if (hasNestedInstance(document, pageId, ids)) {
+          items.push({
+            id: "detach-deep",
+            label: t("layers.menu.detachDeep"),
+            disabled,
+            ...(locked ? { title: locked } : {}),
+            testId: "layer-menu-detach-deep",
+            onSelect: () => requestDetach(ids, true),
+          });
+        }
+      }
       const instanceOf = single ? page?.nodes.find((node) => node.id.value === row.id && node.kind === "instance")?.component_ref?.value : undefined;
       if (componentSource && instanceOf) {
         items.push({
@@ -1821,6 +1877,15 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
           onClose={closeMenu}
         />
       ) : null}
+      <DetachDialog
+        open={detachAsk !== null}
+        count={detachAsk?.count ?? 0}
+        onCancel={() => setDetachAsk(null)}
+        onConfirm={() => {
+          if (detachAsk) applyDetach(detachAsk.ids, detachAsk.deep);
+          setDetachAsk(null);
+        }}
+      />
       <div className="lh-layer-foot">
         {renderSections()}
         <p className={statusSeen ? "lh-layer-status" : "lh-sr-only"} role="status">{status}</p>

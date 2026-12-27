@@ -21,6 +21,7 @@ import {
 } from "@layouthero/core";
 import { ComponentSetPanel } from "./ComponentSetPanel.tsx";
 import { CombineVariantsDialog } from "./CombineVariantsDialog.tsx";
+import { useStateOf } from "../components/useStateOf.ts";
 import { useI18n } from "../i18n/index.ts";
 import type { CanvasBatch, SceneBox } from "./types.ts";
 import {
@@ -128,18 +129,11 @@ export const ComponentLibrarySection: React.FC<ComponentLibrarySectionProps> = (
   const [axisValues, setAxisValues] = React.useState("default, hover, disabled");
   const [axisDefault, setAxisDefault] = React.useState("default");
 
-  // Master edit state
-  const [masterName, setMasterName] = React.useState("");
-  const [masterGroup, setMasterGroup] = React.useState("");
-  const [masterFillHex, setMasterFillHex] = React.useState("#3b82f6");
-  const [masterFillToken, setMasterFillToken] = React.useState("");
-  const [masterPadding, setMasterPadding] = React.useState("");
   // UX11 variant quick-add state
   const [variantName, setVariantName] = React.useState("");
   const [variantToken, setVariantToken] = React.useState("");
   const [variantHex, setVariantHex] = React.useState("#e2e8f0");
   const [lastPreviewDiff, setLastPreviewDiff] = React.useState<string | null>(null);
-  const [impactAck, setImpactAck] = React.useState(false);
 
   const selectedComp =
     (selectedCompId
@@ -148,15 +142,23 @@ export const ComponentLibrarySection: React.FC<ComponentLibrarySectionProps> = (
     document.components[0] ??
     null;
 
-  React.useEffect(() => {
-    if (!selectedComp) return;
-    setMasterName(selectedComp.name);
-    setMasterGroup(selectedComp.group ?? "");
-    const rootNode = selectedComp.nodes.find((n) => n.id.value === selectedComp.root_node_id.value);
-    setMasterFillHex(rootNode ? paintToHex(rootNode.paint) : "#3b82f6");
-    setMasterFillToken(rootNode?.token_bindings?.fill?.value ?? "");
-    setMasterPadding(uniformPadding(rootNode, locale));
-  }, [selectedComp?.id.value, selectedComp?.name, selectedComp?.group, selectedComp?.nodes]);
+  // Master edit state. What is typed belongs to the value it stands in for: another component, or another value from
+  // outside, starts it again.
+  const masterId = selectedComp?.id.value;
+  const masterRoot = selectedComp?.nodes.find((n) => n.id.value === selectedComp.root_node_id.value);
+  const master = {
+    name: selectedComp?.name ?? "",
+    group: selectedComp?.group ?? "",
+    hex: masterRoot ? paintToHex(masterRoot.paint) : "#3b82f6",
+    token: masterRoot?.token_bindings?.fill?.value ?? "",
+    padding: uniformPadding(masterRoot, locale),
+  };
+  const [masterName, setMasterName] = useStateOf(`${masterId} ${master.name}`, master.name);
+  const [masterGroup, setMasterGroup] = useStateOf(`${masterId} ${master.group}`, master.group);
+  const [masterFillHex, setMasterFillHex] = useStateOf(`${masterId} ${master.hex}`, master.hex);
+  const [masterFillToken, setMasterFillToken] = useStateOf(`${masterId} ${master.token}`, master.token);
+  const [masterPadding, setMasterPadding] = useStateOf(`${masterId} ${master.padding}`, master.padding);
+  const [impactAck, setImpactAck] = useStateOf(masterId, false);
 
   const groups = React.useMemo(() => {
     const set = new Set<string>();
@@ -415,10 +417,6 @@ export const ComponentLibrarySection: React.FC<ComponentLibrarySectionProps> = (
       t("complib.msg.combosAdded", { count: missing.length }),
     );
   };
-
-  React.useEffect(() => {
-    setImpactAck(false);
-  }, [selectedComp?.id.value]);
 
   const handleUpdateMasterMeta = (e: React.FormEvent) => {
     e.preventDefault();

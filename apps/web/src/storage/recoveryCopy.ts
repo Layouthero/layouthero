@@ -1,6 +1,7 @@
 import {
   computeRequiredFeatures,
   DocumentStore,
+  createFollowingStore,
   listUnsupportedFeatures,
   toJson,
   type Document, type DocumentHistorySnapshot,
@@ -316,10 +317,10 @@ function materialize(
     if (document.manifest.revision < record.baseDocumentRevision) {
       return { ok: false, reason: "document revision is older than its base" };
     }
-    return { ok: true, document, buildStore: () => new DocumentStore({ document }) };
+    return { ok: true, document, buildStore: () => createFollowingStore({ document }) };
   }
   const build = (): DocumentStore => {
-    const store = new DocumentStore({
+    const store = createFollowingStore({
       document: durable.document,
       ...(durable.history ? { history: durable.history } : {}),
     });

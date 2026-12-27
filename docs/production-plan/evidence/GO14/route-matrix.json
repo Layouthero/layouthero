@@ -1,7 +1,7 @@
 {
   "schema": "layouthero.go14-route-matrix.v2",
-  "revision": "0.3.5",
-  "sources": "0de24db0fa6725f142f830437d583a086260749faabf728b4068d94c5fafcd7e",
+  "revision": "0.3.6",
+  "sources": "64a8b39b60436155cb62f8d8e44dff4cef3fdceb5ac5133ab8bc9626dafc9a44",
   "routes": {
     "summary": {
       "total": 65,
@@ -149,7 +149,7 @@
           "observation": {
             "entry": "heading Projekty at /projects",
             "change": "none: listing of repository content (seeded one project)",
-            "output": "card \"GO14 Alfa\" links to /p/e3b56870-1142-4860-8b2e-01ad7f562d87",
+            "output": "card \"GO14 Alfa\" links to /p/542ac9bb-e8a9-4070-81d4-047c41047f74",
             "effects": []
           },
           "status": "partial",
@@ -934,7 +934,7 @@
           "observation": {
             "entry": "/p/:id/explore, several tasks at once",
             "change": "two tasks with one budget sent, their changes stored as one",
-            "output": "Policzone z budżetu: 120 z 100 000 tokenówZadanieZarezerwowaneZużyteZadanie 1: Hero713560Zadanie 2: Cart686260",
+            "output": "Policzone z budżetu: 120 z 100 000 tokenówZadanieZarezerwowaneZużyteZadanie 1: Hero743260Zadanie 2: Cart715960",
             "effects": [
               "request",
               "database"
@@ -1651,7 +1651,7 @@
           "observation": {
             "entry": "recovery command on project card",
             "change": "file with the project and its document downloaded",
-            "output": "layouthero-recovery-f4f329a3-21a3-4fa0-8e50-d72ff29e46e5.json",
+            "output": "layouthero-recovery-5c7d434e-ae75-4c1a-8fbe-a93bacc00d9e.json",
             "effects": [
               "file"
             ]
@@ -1979,14 +1979,38 @@
   },
   "extras": {
     "summary": {
-      "total": 1,
+      "total": 2,
       "pass": 0,
-      "partial": 1,
+      "partial": 2,
       "fail": 0,
       "unverified": 0,
       "unavailable": 0
     },
     "rows": [
+      {
+        "id": "E02",
+        "implementation": "probed",
+        "entry": "/p/:id/design/:pageId, inspector of an instance (Layers inside)",
+        "dataChange": "fill of the instance's box set to #0AA040 as box.surface.fills",
+        "output": "the override is stored on the instance; the component keeps its own fill",
+        "gaps": [
+          "the full walkthrough (shadow, style, picture, nested, lock, Play, export) is instanceLook.real.browser.test.ts, not here"
+        ],
+        "probe": "instanceLook",
+        "result": {
+          "id": "E02",
+          "observation": {
+            "entry": "/p/:id/design/:pageId, inspector of an instance",
+            "change": "fill of the instance's box set to #0AA040 as box.surface.fills",
+            "output": "the override is stored on the instance; the component keeps its own fill",
+            "effects": [
+              "database"
+            ]
+          },
+          "status": "partial",
+          "reason": "probe passed core effect; 1 declared gap(s)"
+        }
+      },
       {
         "id": "E01",
         "implementation": "probed",

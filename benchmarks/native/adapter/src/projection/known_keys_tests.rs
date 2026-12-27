@@ -1,6 +1,6 @@
 //! The adapter has its own lists of the keys of a file, and a layer with a key it does not know is
-//! not drawn. Every key a core writes for a layer, a token, a page, the manifest and the root has to
-//! stand in them, so a new field fails here by its name.
+//! not drawn; one of a component gives a warning. Every key a core writes for a layer, a component, a
+//! token, a page, the manifest and the root has to stand in them, so a new field fails here by its name.
 
 use super::*;
 use serde_json::{Value, json};
@@ -67,6 +67,7 @@ fn every_key_a_core_writes_is_one_the_adapter_knows() {
         ("Page", "PAGE_KEYS", PAGE_KEYS),
         ("Token", "TOKEN_KEYS", TOKEN_KEYS),
         ("Node", "NODE_KEYS_SHAPES", NODE_KEYS_SHAPES),
+        ("Component", "COMPONENT_KEYS_SHAPES", COMPONENT_KEYS_SHAPES),
     ];
     let mut missing = BTreeSet::new();
     for (name, list_name, list) in lists {

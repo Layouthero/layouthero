@@ -2,7 +2,7 @@
 // it was made from stay stored under their own SHA-256. The link between them is kept in the asset
 // record's existing provenance field (`source`), so no document or storage format changes, and
 // switching a layer between versions is an ordinary command (one undo step).
-import { imagePaints, type Document, type FillPaint, type Node, type NodeSurface, type Operation } from "@layouthero/core";
+import { imagePaints, instanceValueUses, type Document, type FillPaint, type Node, type NodeSurface, type Operation } from "@layouthero/core";
 
 export const VERSION_SOURCE_PREFIX = "derived-from:sha256:";
 const MARKER = /^derived-from:sha256:([0-9a-f]{64})(?: \| ([\s\S]*))?$/;
@@ -57,8 +57,23 @@ export function drawnAtNaturalSize(document: Document, shas: ReadonlySet<string>
   return allNodes(document).some((node) =>
     imagePaints(node.surface).some(
       (paint) => shas.has(paint.asset_ref) && (paint.scale_mode === "crop" || paint.scale_mode === "tile"),
-    ),
+    ) || naturalSizeInOverrides(node, shas),
   );
+}
+
+/** A look value of an instance whose image paint is drawn at its natural size. */
+function naturalSizeInOverrides(node: Node, shas: ReadonlySet<string>): boolean {
+  const seen = new Set<unknown>();
+  const walk = (value: unknown): boolean => {
+    if (value === null || typeof value !== "object" || seen.has(value)) return false;
+    seen.add(value);
+    if (Array.isArray(value)) return value.some(walk);
+    const record = value as Record<string, unknown>;
+    if (record.kind === "image" && typeof record.asset_ref === "string" && shas.has(record.asset_ref)
+      && (record.scale_mode === "crop" || record.scale_mode === "tile")) return true;
+    return Object.values(record).some(walk);
+  };
+  return walk(node.overrides);
 }
 
 export interface VersionSwitch {
@@ -69,12 +84,43 @@ export interface VersionSwitch {
   kept: number;
 }
 
+const isRecordValue = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** The value with every `asset_ref` of `from` pointed at `to`; undefined when nothing changed. */
+function rewriteAssetRefs(value: unknown, from: ReadonlySet<string>, to: string): unknown {
+  if (Array.isArray(value)) {
+    let changed = false;
+    const next = value.map((child) => {
+      const rewritten = rewriteAssetRefs(child, from, to);
+      changed ||= rewritten !== undefined;
+      return rewritten ?? child;
+    });
+    return changed ? next : undefined;
+  }
+  if (!isRecordValue(value)) return undefined;
+  let changed = false;
+  const next = Object.fromEntries(
+    Object.entries(value).map(([key, child]) => {
+      if (key === "asset_ref" && typeof child === "string" && from.has(child)) {
+        changed = true;
+        return [key, to];
+      }
+      const rewritten = rewriteAssetRefs(child, from, to);
+      changed ||= rewritten !== undefined;
+      return [key, rewritten ?? child];
+    }),
+  );
+  return changed ? next : undefined;
+}
+
 /** Points every page layer that reads one of `from` at `to`. Pure: the caller applies the batch. */
 export function switchVersion(document: Document, from: ReadonlySet<string>, to: string): VersionSwitch {
   const result: VersionSwitch = { operations: [], changed: 0, kept: 0 };
   const uses = (node: Node) =>
     (node.asset_ref != null && from.has(node.asset_ref)) ||
-    imagePaints(node.surface).some((paint) => from.has(paint.asset_ref));
+    imagePaints(node.surface).some((paint) => from.has(paint.asset_ref)) ||
+    instanceValueUses(node.overrides).assets.some((hash) => from.has(hash));
   for (const page of document.manifest.pages) {
     const byId = new Map(page.nodes.map((node) => [node.id.value, node]));
     const locked = (node: Node): boolean => {
@@ -104,7 +150,15 @@ export function switchVersion(document: Document, from: ReadonlySet<string>, to:
           ...(strokes ? { strokes: strokes.map((stroke) => (stroke.paint ? { ...stroke, paint: moved(stroke.paint) } : stroke)) } : {}),
         };
       }
-      result.operations.push({ kind: "UpdateNode", id: node.id, patch } as Operation);
+      if (Object.keys(patch).length > 0) result.operations.push({ kind: "UpdateNode", id: node.id, patch } as Operation);
+      // An instance's look values name the picture too: each changed value is set on its own.
+      for (const [key, value] of Object.entries(node.overrides)) {
+        const rewritten = rewriteAssetRefs(value, from, to)
+          ?? (key.endsWith(".asset_ref") && typeof value === "string" && from.has(value) ? to : undefined);
+        if (rewritten !== undefined) {
+          result.operations.push({ kind: "SetOverride", instance_id: node.id, key, value: rewritten } as Operation);
+        }
+      }
       result.changed += 1;
     }
   }

@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import {
   DocumentStore,
+  followingStoreClass,
   createOwnerActor,
   parseId,
   type Document,
@@ -269,6 +270,51 @@ describe("close-time recovery copy (lh-recovery-v1)", () => {
     expect(inspected.changedLayers).toBe(1);
 
     console.info(`recovery sizes: full=${fullChars} chars, ops=${opsChars} chars`);
+  });
+
+  it("builds a FollowingStore from a recovered copy: an edit to a source follows in the same step", async () => {
+    const { project } = await openProject("proj-recovered-follow");
+    const rootId = "tpl-card-root";
+    const layer = (id: string, kind: Node["kind"], parent: string | null, children: string[] = [], extra: Partial<Node> = {}): Node => ({
+      id: parseId(id), kind, name: id, parent_id: parent ? parseId(parent) : null, children: children.map((c) => parseId(c)),
+      visible: true, locked: false, geometry: { x: 0, y: 0, width: 40, height: 40, rotation: 0 },
+      layout: { kind: "none" }, size_mode: ["fixed", "fixed"], min: [0, 0], max: [1000, 1000],
+      paint: { kind: "solid", r: 20, g: 40, b: 200, a: 255 }, asset_ref: null, component_ref: null,
+      overrides: {}, semantic_role: null, ...extra,
+    });
+    const document: Document = {
+      manifest: {
+        format_version: 1, document_id: parseId("doc-recovered"), project_id: parseId("proj-recovered-follow"), title: "T",
+        created_at: "0", updated_at: "0", active_branch: null, revision: 1,
+        pages: [{ id: parseId("page"), name: "Page", ordered_root_ids: [parseId(`src-${rootId}`)], nodes: [
+          layer(`src-${rootId}`, "frame", null, ["src-tpl-card-l0"], { name: rootId }),
+          layer("src-tpl-card-l0", "rect", `src-${rootId}`, [], { name: "tpl-card-l0" }),
+        ] }],
+      },
+      tokens: [],
+      components: [{
+        id: parseId("card"), name: "card", root_node_id: parseId(rootId),
+        nodes: [layer(rootId, "frame", null, ["tpl-card-l0"]), layer("tpl-card-l0", "rect", rootId)],
+        overrides_whitelist: [],
+      }],
+    };
+    const storage = new FakeStorage();
+    const written = writeRecoveryCopy(
+      { projectId: "proj-recovered-follow", baseRevision: project.revision, baseDocumentRevision: 1, document, ops: null },
+      OPTS(storage),
+    );
+    expect(written.kind).toBe("document");
+    const inspected = inspectRecovery(storage, durable(project));
+    expect(inspected.status).toBe("offer");
+    if (inspected.status !== "offer") return;
+    const store = inspected.buildStore();
+    expect(store).toBeInstanceOf(followingStoreClass());
+    const applied = store.applyBatch({
+      expected_revision: 1,
+      operations: [{ kind: "UpdateNode", id: parseId("src-tpl-card-l0"), patch: { geometry: { x: 12, y: 0, width: 40, height: 40, rotation: 0 } } }],
+    });
+    expect(applied.ok).toBe(true);
+    expect(store.getDocument().components[0]!.nodes.find((n) => n.id.value === "tpl-card-l0")?.geometry.x).toBe(12);
   });
 
   it("stores nothing and sets a flag when even the op log does not fit; the next start reports it", async () => {

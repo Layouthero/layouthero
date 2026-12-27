@@ -30,8 +30,10 @@ describe("Review while it loads", () => {
   const cases = ([[1440, 900], [800, 900], [390, 844]] as const).flatMap(([width, height]) => (["top", "bottom"] as const).flatMap((place) => [700, 6000].map((delay) => ({ width, height, place, delay }))));
   const once = [{ width: 800, height: 900, place: "bottom" as const, delay: 700, slower: 1, notice: true }];
   const slow = CAN_SLOW ? cases.filter(({ delay }) => delay === 700).map((one) => ({ ...one, slower: 20, notice: false })) : [];
-  for (const { width, height, place, delay, slower, notice } of [...cases.map((one) => ({ ...one, slower: 1, notice: false })), ...slow, ...once]) {
-    it.concurrent(`moves nothing that is in the window, at ${width}, scrolled to the ${place}, with the engine after ${delay} ms, ${slower} times slower${notice ? ", until the notice about storage closes by itself" : ""}`, async () => {
+  // What may go to the AI is counted by itself, and can be ready after the rest of the screen.
+  const context = [1440, 390].map((width) => ({ width, height: 900, place: "bottom" as const, delay: 0, slower: 1, notice: false, late: true }));
+  for (const { width, height, place, delay, slower, notice, late } of [...cases.map((one) => ({ ...one, slower: 1, notice: false, late: false })), ...slow.map((one) => ({ ...one, late: false })), ...once.map((one) => ({ ...one, late: false })), ...context]) {
+    it.concurrent(`moves nothing that is in the window, at ${width}, scrolled to the ${place}, with the engine after ${delay} ms, ${slower} times slower${notice ? ", until the notice about storage closes by itself" : ""}${late ? ", with the context for the AI open and after the rest" : ""}`, async () => {
       const context = await app.context({ serviceWorkers: "block" });
       try {
         const page = await context.newPage();
@@ -45,14 +47,31 @@ describe("Review while it loads", () => {
         });
         // The result and its picture then come seconds apart.
         if (slower > 1) await (await context.newCDPSession(page)).send("Emulation.setCPUThrottlingRate", { rate: slower });
-        await page.addInitScript((toBottom) => {
+        // The context is ready after its hash; here it waits until the rest has stood for a second.
+        if (late) {
+          await page.addInitScript(() => {
+            const digest = crypto.subtle.digest.bind(crypto.subtle);
+            crypto.subtle.digest = async (algorithm, data) => {
+              const text = new TextDecoder().decode(data as ArrayBuffer);
+              if (text.includes('"schema"') && text.includes('"items"')) {
+                while (!document.querySelector('[data-testid="quality-audit"]:not([data-first])')) await new Promise((resolve) => setTimeout(resolve, 50));
+                await new Promise((resolve) => setTimeout(resolve, 1000));
+              }
+              return digest(algorithm, data);
+            };
+          });
+        }
+        await page.addInitScript(({ toBottom, open }) => {
           const moved: string[] = ((window as unknown as { moved: string[] }).moved = []);
           const tops = new Map<Element, number>();
           let last: Element | undefined;
+          // A closed part keeps the places of what is in it, which nobody sees.
+          const isSeen = (part: HTMLElement) => part.offsetHeight > 0 && getComputedStyle(part).visibility !== "hidden" && part.checkVisibility();
           const tick = () => {
+            if (open) document.querySelector('[data-testid="context-preview"] > details')?.setAttribute("open", "");
             const parts = [...document.querySelectorAll<HTMLElement>(".lh-review-workspace :is(button, summary, a, input, select, h2, h3)")];
             // A person scrolls down as soon as there is something more to see.
-            const seen = parts.filter((part) => part.offsetHeight > 0 && getComputedStyle(part).visibility !== "hidden");
+            const seen = parts.filter(isSeen);
             if (toBottom && seen.length > 0 && seen.at(-1) !== last) {
               last = seen.at(-1)!;
               document.getElementById("main")!.scrollTop = 1e6;
@@ -60,7 +79,7 @@ describe("Review while it loads", () => {
             }
             for (const part of parts) {
               const box = part.getBoundingClientRect();
-              if (box.height === 0 || getComputedStyle(part).visibility === "hidden") {
+              if (!isSeen(part)) {
                 tops.delete(part);
                 continue;
               }
@@ -72,10 +91,12 @@ describe("Review while it loads", () => {
             requestAnimationFrame(tick);
           };
           requestAnimationFrame(tick);
-        }, place === "bottom");
+        }, { toBottom: place === "bottom", open: late });
         await page.goto(`${app.base}/p/${id}/review`);
         await page.locator('[data-testid="quality-audit"]:not([data-first])').waitFor();
         await page.getByTestId("ai-approval").waitFor();
+        if (late) expect(await page.getByTestId("context-loading").count(), "the context is still being prepared").toBe(1);
+        await page.getByTestId("context-summary").waitFor({ state: "attached" });
         await page.locator('.lh-page-picture:not([data-state="loading"])').first().waitFor();
         if (notice) await page.getByTestId("storage-warning").waitFor({ state: "detached" });
         await page.waitForTimeout(700);
@@ -85,4 +106,33 @@ describe("Review while it loads", () => {
       }
     }, 200_000);
   }
+
+  // Safari counted the caption of a group twice until something else laid the screen out again.
+  it("opens the context for the AI at its right height", async () => {
+    const context = await app.context({ serviceWorkers: "block" });
+    try {
+      const page = await context.newPage();
+      const id = await importFile(page, app.base, await pack(scene()));
+      for (const width of [1440, 390]) {
+        await page.setViewportSize({ width, height: 900 });
+        await page.goto(`${app.base}/p/${id}/review`);
+        await page.getByTestId("context-summary").waitFor({ state: "attached" });
+        await page.locator('.lh-page-picture:not([data-state="loading"])').first().waitFor();
+        await page.waitForTimeout(500);
+        await page.locator('[data-testid="context-preview"] summary').first().click();
+        const heights = () =>
+          page.locator(".lh-context-layers").evaluate((group) => [group, ...group.children].map((part) => Math.round(part.getBoundingClientRect().height)));
+        await page.waitForTimeout(200);
+        const opened = await heights();
+        await page.locator(".lh-context-layers").evaluate((group: HTMLElement) => {
+          group.style.width = "99%";
+          group.getBoundingClientRect();
+          group.style.width = "";
+        });
+        expect(opened, `at ${width}`).toEqual(await heights());
+      }
+    } finally {
+      await context.close();
+    }
+  });
 });

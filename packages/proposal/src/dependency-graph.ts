@@ -538,12 +538,17 @@ export function buildProposalDependencyGraph(
   // DetachInstance creates layers named `<instance>__detached__<template>` (core buildDetachedSubtree).
   // The template ids need the document, so a later edit is matched by that prefix; apply rejects a
   // template id that does not exist.
+  // A deep detach also names layers after instances in the slots of its target.
+  const detachesInside = (index: number): boolean => {
+    const op = operations[index];
+    return op?.kind === "DetachInstance" && op.deep === true;
+  };
   const detachProducer = (id: string, before: number): string | undefined =>
     descriptors.find(
       (entry) =>
         entry.kind === "DetachInstance" &&
         entry.index < before &&
-        id.startsWith(`${entry.targetId}__detached__`.slice(0, 128)),
+        (id.startsWith(`${entry.targetId}__detached__`.slice(0, 128)) || (detachesInside(entry.index) && id.includes("__detached__"))),
     )?.nodeId;
 
   const missing: MissingDependency[] = [];

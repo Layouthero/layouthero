@@ -474,6 +474,10 @@ export const SURFACE_DECLARATIONS: readonly RouteDeclaration[] = [
  * Ids use the "E" prefix so they never collide with "01".."65" or "S01".."S17".
  */
 export const EXTRA_DECLARATIONS: readonly RouteDeclaration[] = [
+  row("E02", PROBED, "/p/:id/design/:pageId, inspector of an instance (Layers inside)", "fill of the instance's box set to #0AA040 as box.surface.fills", "the override is stored on the instance; the component keeps its own fill", {
+    probe: "instanceLook",
+    gaps: ["the full walkthrough (shadow, style, picture, nested, lock, Play, export) is instanceLook.real.browser.test.ts, not here"],
+  }),
   row("E01", PROBED, "/p/:id/play?frame=… (prototype preview, opened from a linked frame)", "none stored (read-only): following a brief transition changes the shown frame, Back restores the previous one", "frame name/image id of the target frame, then of the start frame again; Escape returns to the page it was opened from", {
     probe: "prototypePlay",
     readOnly: true,

@@ -6,6 +6,7 @@ import {
   type Component,
   type Document,
 } from "@layouthero/core";
+import { useStateOf } from "../components/useStateOf.ts";
 import { useI18n } from "../i18n/index.ts";
 import { updateComponentCommand, type ComponentCommandResult } from "./componentCommand.ts";
 
@@ -25,15 +26,12 @@ export const ComponentDeprecationPanel: React.FC<ComponentDeprecationPanelProps>
 }) => {
   const { t } = useI18n();
   const idPrefix = React.useId();
-  const [message, setMessage] = React.useState("");
-  const [date, setDate] = React.useState("");
-  const [replacementId, setReplacementId] = React.useState("");
-
-  React.useEffect(() => {
-    setMessage(component.deprecation?.message ?? "");
-    setDate(component.deprecation?.date ?? "");
-    setReplacementId(component.deprecation?.replacement_id?.value ?? "");
-  }, [component.id.value, component.deprecation]);
+  // What is typed belongs to the note it stands in for: another component, or a note from outside, starts it again.
+  const stored = component.deprecation;
+  const of = JSON.stringify([component.id.value, stored?.message, stored?.date, stored?.replacement_id?.value]);
+  const [message, setMessage] = useStateOf(of, stored?.message ?? "");
+  const [date, setDate] = useStateOf(of, stored?.date ?? "");
+  const [replacementId, setReplacementId] = useStateOf(of, stored?.replacement_id?.value ?? "");
 
   const deprecated = component.deprecation != null;
   const report = deprecated ? componentDeprecationReport(document, component.id) : null;

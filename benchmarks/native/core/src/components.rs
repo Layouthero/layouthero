@@ -8,6 +8,7 @@ use crate::component_properties::{
 use crate::component_sets::{Library, own_rule_choices, sets_for_values, siblings_of};
 use crate::distribution::parse_distribution;
 use crate::modes::{modes_at, set_instance_modes};
+use crate::own_size::{instance_size_mode, keep_own_sides, owns_side};
 use crate::tokens::{
     ArtworkTheme, TokenBindingProperty, TypedTokenValue, TypographyValue, bound_token_id,
     effective_artwork_theme, parse_color_value, parse_non_negative_scalar, parse_typography_value,
@@ -203,7 +204,108 @@ const ROOT_PROPERTY_NAMES: &[&str] = &[
     "text.align",
     "text.line_height",
     "text.letter_spacing",
+    // Own look on an instance (0.3.6): a whole surface list, one blur, a picture or a saved style.
+    "surface.fills",
+    "surface.strokes",
+    "surface.shadows",
+    "surface.blur",
+    "surface.more_blur",
+    "asset_ref",
+    "style",
+    "effect_style",
 ];
+
+/// The new keys of 0.3.6.
+const NEW_LOOK_KEYS: &[&str] = &[
+    "surface.fills",
+    "surface.strokes",
+    "surface.shadows",
+    "surface.blur",
+    "surface.more_blur",
+    "asset_ref",
+    "style",
+    "effect_style",
+];
+
+/// The existing allow-list key a new key follows, or `None` when the key is not a new one.
+/// The look keys and a saved style are paints, so they follow `paint`; nothing new follows
+/// `text.characters` (the text style is `token_bindings.typography`, which exists).
+#[must_use]
+pub fn followed_by_key(key: &str, prop_name: &str) -> Option<String> {
+    if !NEW_LOOK_KEYS.contains(&prop_name) {
+        return None;
+    }
+    let prefix = if key == prop_name {
+        String::new()
+    } else {
+        format!("{}.", &key[..key.len() - prop_name.len() - 1])
+    };
+    Some(format!("{prefix}paint"))
+}
+
+/// Whether `key` is in the allow list, directly or through the key a new key follows.
+#[must_use]
+pub fn override_key_allowed(component: &Component, key: &str, prop_name: &str) -> bool {
+    component
+        .overrides_whitelist
+        .iter()
+        .any(|entry| entry == key)
+        || followed_by_key(key, prop_name).is_some_and(|followed| {
+            component
+                .overrides_whitelist
+                .iter()
+                .any(|entry| *entry == followed)
+        })
+}
+
+/// Why a new look key's value does not fit its layer; `None` when it does.
+fn new_key_value_issue(
+    component: &Component,
+    target_id: &Id,
+    prop_name: &str,
+    value: &Value,
+    styles: Option<&[crate::styles::SavedStyle]>,
+) -> Option<String> {
+    let target = component.nodes.iter().find(|node| &node.id == target_id);
+    match prop_name {
+        "asset_ref" => {
+            if !value.is_null() && value.as_str().is_none_or(str::is_empty) {
+                return Some("asset_ref must be a picture id or null".to_string());
+            }
+            if let Some(target) = target
+                && target.kind != NodeKind::Image
+            {
+                return Some(format!(
+                    "asset_ref is for image layers; layer '{}' is not one",
+                    target.name
+                ));
+            }
+            None
+        }
+        "style" | "effect_style" => {
+            if value.is_null() {
+                return None;
+            }
+            let Some(id) = value.as_str().filter(|text| !text.is_empty()) else {
+                return Some(format!("{prop_name} must be a style id or null"));
+            };
+            let kind = if prop_name == "style" {
+                "appearance"
+            } else {
+                "effects"
+            };
+            if let Some(styles) = styles
+                && !styles
+                    .iter()
+                    .any(|style| style.id.as_str() == id && style.kind == kind)
+            {
+                return Some(format!("{prop_name} names the unknown {kind} style '{id}'"));
+            }
+            None
+        }
+        _ => None,
+    }
+}
 
 /// One of the names above, or `token_bindings.<property>` for a value a token sets.
 fn is_valid_property_name(prop: &str) -> bool {
@@ -553,6 +655,23 @@ fn parse_token_binding_override(
     Ok(Some(token_id))
 }
 
+fn deserialize<T: serde::de::DeserializeOwned>(value: &Value) -> std::result::Result<T, String> {
+    serde_json::from_value(value.clone()).map_err(|error| error.to_string())
+}
+
+/// Validate a value that stands for one field of a surface, as an override of it is checked.
+fn validate_surface_field(
+    value: &Value,
+    set: impl FnOnce(&mut crate::surface::NodeSurface, &Value) -> std::result::Result<(), String>,
+) -> std::result::Result<(), String> {
+    if value.is_null() {
+        return Ok(());
+    }
+    let mut surface = crate::surface::NodeSurface::default();
+    set(&mut surface, value)?;
+    crate::surface::validate_look_surface(&surface)
+}
+
 /// Validate that `value` conforms to property `prop`.
 ///
 /// # Errors
@@ -609,10 +728,87 @@ pub fn validate_property_value(
         "text.align" => parse_text_align(value).map(|_| ()),
         "text.line_height" => parse_text_line_height(value).map(|_| ()),
         "text.letter_spacing" => parse_text_letter_spacing(value).map(|_| ()),
+        "surface.fills" => validate_surface_field(value, |surface, value| {
+            surface.fills = Some(deserialize(value)?);
+            Ok(())
+        }),
+        "surface.strokes" => validate_surface_field(value, |surface, value| {
+            surface.strokes = Some(deserialize(value)?);
+            Ok(())
+        }),
+        "surface.shadows" => validate_surface_field(value, |surface, value| {
+            surface.shadows = Some(deserialize(value)?);
+            Ok(())
+        }),
+        "surface.blur" => {
+            if value.is_null() {
+                Ok(())
+            } else {
+                validate_surface_field(value, |surface, value| {
+                    surface.blur = Some(deserialize(value)?);
+                    Ok(())
+                })
+            }
+        }
+        "surface.more_blur" => {
+            if value.is_null() {
+                return Ok(());
+            }
+            // A first blur is not part of this value; a dummy one lets the surface check do the rest.
+            let mut surface = crate::surface::NodeSurface {
+                blur: Some(crate::surface::BlurEffect {
+                    kind: "layer".to_string(),
+                    radius: 0.0,
+                    progressive: None,
+                }),
+                ..Default::default()
+            };
+            surface.more_blur = Some(deserialize(value)?);
+            crate::surface::validate_look_surface(&surface).map(|_| ())
+        }
+        "asset_ref" => {
+            if value.is_null() || value.as_str().is_some_and(|text| !text.is_empty()) {
+                Ok(())
+            } else {
+                Err("asset_ref must be a picture id or null".to_string())
+            }
+        }
+        "style" | "effect_style" => {
+            if value.is_null() || value.as_str().is_some_and(|text| !text.is_empty()) {
+                Ok(())
+            } else {
+                Err(format!("{prop} must be a style id or null"))
+            }
+        }
         p if p.starts_with("token_bindings.") => {
             parse_token_binding_override(p, value, tokens, check_tokens).map(|_| ())
         }
         other => Err(format!("unsupported property '{other}'")),
+    }
+}
+
+/// No surface left: the layer is as it was without one. Mirrors `dropEmptySurface`.
+fn drop_empty_surface(node: &mut Node) {
+    if node
+        .surface
+        .as_ref()
+        .is_some_and(|surface| *surface == crate::surface::NodeSurface::default())
+    {
+        node.surface = None;
+    }
+}
+
+/// An own look on a text or a picture is drawn only when the layer is marked, as `styled` marks it:
+/// a text takes fills, strokes, shadows or a blur; a picture takes fills where it had none under it.
+/// An empty list marks nothing. Mirrors `markOnContent`.
+fn mark_on_content(node: &mut Node, prop: &str, had_fills: usize) {
+    let Some(surface) = node.surface.as_mut() else {
+        return;
+    };
+    if node.kind == NodeKind::Text
+        || (node.kind == NodeKind::Image && prop == "surface.fills" && had_fills == 0)
+    {
+        surface.on_content = Some(true);
     }
 }
 
@@ -784,6 +980,114 @@ pub fn apply_property_to_node(
             body.font_id = font_id.to_string();
             Ok(())
         }
+        "surface.fills" => {
+            let had_fills = node
+                .surface
+                .as_ref()
+                .and_then(|surface| surface.fills.as_ref())
+                .map_or(0, Vec::len);
+            let surface = node.surface.get_or_insert_default();
+            surface.fills = if value.is_null() {
+                None
+            } else {
+                Some(deserialize(value)?)
+            };
+            if value.is_null() {
+                drop_empty_surface(node);
+            } else if surface.fills.as_ref().is_some_and(|list| !list.is_empty()) {
+                mark_on_content(node, "surface.fills", had_fills);
+            }
+            Ok(())
+        }
+        "surface.strokes" => {
+            let surface = node.surface.get_or_insert_default();
+            surface.strokes = if value.is_null() {
+                None
+            } else {
+                Some(deserialize(value)?)
+            };
+            if value.is_null() {
+                drop_empty_surface(node);
+            } else if surface
+                .strokes
+                .as_ref()
+                .is_some_and(|list| !list.is_empty())
+            {
+                mark_on_content(node, "surface.strokes", 0);
+            }
+            Ok(())
+        }
+        "surface.shadows" => {
+            let surface = node.surface.get_or_insert_default();
+            surface.shadows = if value.is_null() {
+                None
+            } else {
+                Some(deserialize(value)?)
+            };
+            if value.is_null() {
+                drop_empty_surface(node);
+            } else if surface
+                .shadows
+                .as_ref()
+                .is_some_and(|list| !list.is_empty())
+            {
+                mark_on_content(node, "surface.shadows", 0);
+            }
+            Ok(())
+        }
+        "surface.blur" => {
+            let surface = node.surface.get_or_insert_default();
+            if value.is_null() {
+                surface.blur = None;
+                surface.more_blur = None;
+                drop_empty_surface(node);
+            } else {
+                surface.blur = Some(deserialize(value)?);
+                mark_on_content(node, "surface.blur", 0);
+            }
+            Ok(())
+        }
+        "surface.more_blur" => {
+            let surface = node.surface.get_or_insert_default();
+            if value.is_null() || surface.blur.is_none() {
+                surface.more_blur = None;
+                drop_empty_surface(node);
+            } else {
+                surface.more_blur = Some(deserialize(value)?);
+                if surface
+                    .more_blur
+                    .as_ref()
+                    .is_some_and(|list| !list.is_empty())
+                {
+                    mark_on_content(node, "surface.more_blur", 0);
+                }
+            }
+            Ok(())
+        }
+        "asset_ref" => {
+            node.asset_ref = value.as_str().map(str::to_string);
+            Ok(())
+        }
+        "style" | "effect_style" => {
+            if !value.is_null() {
+                let surface = node.surface.get_or_insert_default();
+                if prop == "style" {
+                    surface.fills = None;
+                    surface.strokes = None;
+                }
+                surface.shadows = None;
+                surface.blur = None;
+                surface.more_blur = None;
+                drop_empty_surface(node);
+            }
+            let next = value.as_str().map(str::to_string);
+            if prop == "style" {
+                node.style = next;
+            } else {
+                node.effect_style = next;
+            }
+            Ok(())
+        }
         p if p.starts_with("token_bindings.") => {
             let slot =
                 parse_binding_slot(p).ok_or_else(|| format!("invalid binding slot '{p}'"))?;
@@ -829,6 +1133,10 @@ pub fn validate_component_definition(component: &Component, tokens: &[Token]) ->
     for key in &component.overrides_whitelist {
         parse_property_path(component, key)
             .map_err(|msg| ValidationError::InvalidFormat(format!("whitelist: {msg}")))?;
+    }
+    for key in &component.locked_overrides {
+        parse_property_path(component, key)
+            .map_err(|msg| ValidationError::InvalidFormat(format!("locked_overrides: {msg}")))?;
     }
 
     if let Some(slots) = &component.slots {
@@ -1269,6 +1577,7 @@ pub fn validate_override_entry(
     key: &str,
     value: &Value,
     tokens: &[Token],
+    styles: Option<&[crate::styles::SavedStyle]>,
 ) -> std::result::Result<(), String> {
     if let Some(declared) = find_property(component, key) {
         return property_value_issue(declared, value, Some(tokens)).map_or(Ok(()), Err);
@@ -1281,13 +1590,13 @@ pub fn validate_override_entry(
     {
         parse_property_path(component, key)?;
     }
-    if !component.overrides_whitelist.iter().any(|w| w == key) {
+    let (target_id, prop_name) = parse_property_path(component, key)?;
+    if !override_key_allowed(component, key, &prop_name) {
         return Err(format!(
             "override key '{key}' is not in component {} ({}) overrides_whitelist",
             component.name, component.id
         ));
     }
-    let (target_id, prop_name) = parse_property_path(component, key)?;
     if prop_name == "icon" {
         let refused = match component.nodes.iter().find(|node| node.id == target_id) {
             Some(target) => crate::icons::icon_refusal(target),
@@ -1298,6 +1607,9 @@ pub fn validate_override_entry(
         }
     }
     text_binding_issue(component, &target_id, &prop_name, value)?;
+    if let Some(issue) = new_key_value_issue(component, &target_id, &prop_name, value, styles) {
+        return Err(issue);
+    }
     validate_property_value(&prop_name, value, tokens, true)
 }
 
@@ -1314,6 +1626,7 @@ pub fn validate_override_entry_with_components(
     value: &Value,
     tokens: &[Token],
     values: &BTreeMap<String, Value>,
+    styles: Option<&[crate::styles::SavedStyle]>,
 ) -> std::result::Result<(), String> {
     let (target_component, final_key) = if key.contains('/') {
         let found = resolve_nested_override_path(components, component, key, values)
@@ -1339,10 +1652,21 @@ pub fn validate_override_entry_with_components(
         return Ok(());
     }
     if !key.contains('/') {
-        return validate_override_entry(component, key, value, tokens);
+        return validate_override_entry(component, key, value, tokens, styles);
     }
     let (target_id, prop_name) = parse_property_path(target_component, &final_key)?;
+    if !override_key_allowed(target_component, &final_key, &prop_name) {
+        return Err(format!(
+            "override key '{final_key}' is not in component {} ({}) overrides_whitelist",
+            target_component.name, target_component.id
+        ));
+    }
     text_binding_issue(target_component, &target_id, &prop_name, value)?;
+    if let Some(issue) =
+        new_key_value_issue(target_component, &target_id, &prop_name, value, styles)
+    {
+        return Err(issue);
+    }
     validate_property_value(&prop_name, value, tokens, true)
 }
 
@@ -1376,7 +1700,10 @@ pub(crate) fn chosen_component_id<'a>(
 
 /// The values a nested layer has: its own, with those the instance around it gives it by path on
 /// top.
-fn level_values(layer: &Node, values: &BTreeMap<String, Value>) -> BTreeMap<String, Value> {
+pub(crate) fn level_values(
+    layer: &Node,
+    values: &BTreeMap<String, Value>,
+) -> BTreeMap<String, Value> {
     let mut out = layer.overrides.clone();
     let prefix = format!("{}/", layer.id);
     for (key, value) in values {
@@ -1525,14 +1852,27 @@ pub fn follow_size(layer: &mut Node, before: &Node, after: &Node) {
             own.1 = after.1;
         }
     }
-    let mut size = (layer.geometry.width, layer.geometry.height);
+    // A side that is the instance's own keeps its size and its mode; its limits are still the
+    // component's.
+    let (width, height) = (owns_side(layer, 0), owns_side(layer, 1));
+    let own = (layer.geometry.width, layer.geometry.height);
+    let modes = layer.size_mode;
+    let mut size = own;
     pair(
         &mut size,
         (before.geometry.width, before.geometry.height),
         (after.geometry.width, after.geometry.height),
     );
-    (layer.geometry.width, layer.geometry.height) = size;
     pair(&mut layer.size_mode, before.size_mode, after.size_mode);
+    if width {
+        size.0 = own.0;
+        layer.size_mode.0 = modes.0;
+    }
+    if height {
+        size.1 = own.1;
+        layer.size_mode.1 = modes.1;
+    }
+    (layer.geometry.width, layer.geometry.height) = size;
     pair(&mut layer.min, before.min, after.min);
     pair(&mut layer.max, before.max, after.max);
 }
@@ -1601,8 +1941,10 @@ pub fn nested_values(
         return values;
     };
     let fits = |key: &str, value: &Value| {
-        validate_override_entry_with_components(components, other, key, value, tokens, &values)
-            .is_ok()
+        validate_override_entry_with_components(
+            components, other, key, value, tokens, &values, None,
+        )
+        .is_ok()
     };
     let mut out = BTreeMap::new();
     let mut moved = Vec::new();
@@ -1642,6 +1984,19 @@ struct NestedPathFailure {
     /// The key fits another choice of a swapped layer.
     resting: bool,
     message: String,
+}
+
+/// The component a nested override key ends at, and its final key; `None` when the path does not resolve.
+#[must_use]
+pub fn nested_override_target<'a>(
+    components: &'a [Component],
+    component: &'a Component,
+    key: &str,
+    values: &BTreeMap<String, Value>,
+) -> Option<(&'a Component, String)> {
+    resolve_nested_override_path(components, component, key, values)
+        .ok()
+        .map(|found| (found.component, found.final_key))
 }
 
 /// Resolve a nested override key (`card-btn-2/label`) using stable template node ids (DS07).
@@ -1725,7 +2080,10 @@ fn resolve_nested_override_path<'a>(
             message: format!("nested override '{key}': {message}"),
         });
     }
-    if current.overrides_whitelist.contains(&final_key) {
+    let prop_name = parse_property_path(current, &final_key)
+        .map(|(_, prop_name)| prop_name)
+        .unwrap_or_default();
+    if override_key_allowed(current, &final_key, &prop_name) {
         return Ok(NestedPath {
             component: current,
             final_key,
@@ -2643,6 +3001,7 @@ pub fn resolve_instance(
             given,
             &document.tokens,
             &instance_node.overrides,
+            Some(&document.styles),
         ) {
             diagnostics.push(ComponentDiagnostic {
                 code: ComponentDiagnosticCode::InvalidOverride,
@@ -2714,6 +3073,7 @@ pub fn resolve_instance(
                     raw_val,
                     &document.tokens,
                     &instance_node.overrides,
+                    Some(&document.styles),
                 )
                 .map_err(|message| (false, message)),
             };
@@ -2767,7 +3127,13 @@ pub fn resolve_instance(
             }
             continue;
         }
-        if let Err(msg) = validate_override_entry(component, raw_key, raw_val, &document.tokens) {
+        if let Err(msg) = validate_override_entry(
+            component,
+            raw_key,
+            raw_val,
+            &document.tokens,
+            Some(&document.styles),
+        ) {
             diagnostics.push(ComponentDiagnostic {
                 code: ComponentDiagnosticCode::InvalidOverride,
                 component_id: Some(component.id.clone()),
@@ -2857,6 +3223,61 @@ pub fn resolve_instance(
     for node in &mut cloned_nodes {
         if let Some(properties) = replaced_by_instance.get(node.id.as_str()) {
             drop_bindings(node, properties);
+        }
+    }
+
+    // An own value on a field a style covers is seen: the layer stops naming the style and takes the
+    // style's present values for the fields the instance does not set, then the own value. The style is
+    // read again at the next resolve, so a style changed afterwards still gives the other fields.
+    let style_covered = [
+        "surface.fills",
+        "surface.strokes",
+        "surface.shadows",
+        "surface.blur",
+        "surface.more_blur",
+    ];
+    let effect_covered = ["surface.shadows", "surface.blur", "surface.more_blur"];
+    for node in cloned_nodes.iter_mut() {
+        let own: Vec<(String, serde_json::Value)> = overridden_per_node
+            .get(node.id.as_str())
+            .into_iter()
+            .flatten()
+            .filter_map(|raw_key| {
+                let (target, prop_name) = parse_property_path(component, raw_key).ok()?;
+                (target == node.id
+                    && prop_name != "style"
+                    && prop_name != "effect_style"
+                    && instance_node.overrides.get(raw_key).is_some())
+                .then(|| (prop_name, instance_node.overrides[raw_key].clone()))
+            })
+            .collect();
+        let mut fields = Vec::new();
+        if node.style.is_some()
+            && own
+                .iter()
+                .any(|(prop, _)| style_covered.contains(&prop.as_str()))
+        {
+            fields.push(crate::styles::StyleField::Style);
+        }
+        if node.effect_style.is_some()
+            && own
+                .iter()
+                .any(|(prop, _)| effect_covered.contains(&prop.as_str()))
+        {
+            fields.push(crate::styles::StyleField::EffectStyle);
+        }
+        if fields.is_empty() {
+            continue;
+        }
+        crate::styles::detach_styles(document, node, &fields);
+        for (prop, value) in own {
+            let covered = (fields.contains(&crate::styles::StyleField::Style)
+                && style_covered.contains(&prop.as_str()))
+                || (fields.contains(&crate::styles::StyleField::EffectStyle)
+                    && effect_covered.contains(&prop.as_str()));
+            if covered {
+                let _ = apply_property_to_node(node, &prop, &value);
+            }
         }
     }
 
@@ -3204,6 +3625,20 @@ pub fn build_detached_subtree(
             concrete.visible = instance_node.visible;
             concrete.locked = instance_node.locked;
             concrete.geometry = instance_node.geometry;
+            // As large as it was seen: a side that filled or was its own keeps the instance's mode.
+            concrete.size_mode = instance_size_mode(concrete.size_mode, instance_node);
+            keep_own_sides(&mut concrete.width_overrides, instance_node);
+            concrete.own_size = None;
+            // What is private stays private, whichever of the two said so.
+            if !matches!(
+                concrete.semantic_role.as_deref(),
+                Some("private" | "confidential")
+            ) {
+                concrete.semantic_role = instance_node
+                    .semantic_role
+                    .clone()
+                    .or_else(|| concrete.semantic_role.take());
+            }
             // Variables set on the instance layer stay on the layer that replaces it.
             for property in [
                 TokenBindingProperty::Visible,
@@ -3223,8 +3658,12 @@ pub fn build_detached_subtree(
                 }
                 // A side the instance sizes itself is no longer sized by the component's variable.
                 let sized = match property {
-                    TokenBindingProperty::Width => instance_node.geometry.width > 0.0,
-                    TokenBindingProperty::Height => instance_node.geometry.height > 0.0,
+                    TokenBindingProperty::Width => {
+                        instance_node.geometry.width > 0.0 || owns_side(instance_node, 0)
+                    }
+                    TokenBindingProperty::Height => {
+                        instance_node.geometry.height > 0.0 || owns_side(instance_node, 1)
+                    }
                     _ => false,
                 };
                 if let Some(bindings) = concrete.token_bindings.as_mut().filter(|_| sized) {
@@ -3313,6 +3752,7 @@ mod tests {
 
     fn make_base_node(id: &str, kind: NodeKind, parent: Option<&str>) -> Node {
         Node {
+            own_size: None,
             variant_tokens: std::collections::BTreeMap::new(),
             effect_style: None,
             style: None,
@@ -3409,6 +3849,8 @@ mod tests {
                 "paint".to_string(),
                 "token_bindings.fill".to_string(),
             ],
+            locked_overrides: Vec::new(),
+            update_by_hand: false,
             group: Some("Actions".to_string()),
             variant_axes: Some(vec![
                 VariantAxis {
@@ -3743,8 +4185,14 @@ mod tests {
             .unwrap()
             .clone();
         assert!(
-            validate_override_entry(&doc.components[0], "showIcon", &bad_override, &doc.tokens)
-                .is_err()
+            validate_override_entry(
+                &doc.components[0],
+                "showIcon",
+                &bad_override,
+                &doc.tokens,
+                None
+            )
+            .is_err()
         );
 
         // Schema rejects wrong default type for boolean property.
@@ -3784,6 +4232,8 @@ mod tests {
             root_node_id: Id::parse("card-root").unwrap(),
             nodes: vec![card_root, card_body, card_default],
             overrides_whitelist: Vec::new(),
+            locked_overrides: Vec::new(),
+            update_by_hand: false,
             group: None,
             variant_axes: None,
             variants: None,
@@ -3869,6 +4319,8 @@ mod tests {
             root_node_id: Id::parse("cards-root").unwrap(),
             nodes: vec![root, btn1, btn2],
             overrides_whitelist: Vec::new(),
+            locked_overrides: Vec::new(),
+            update_by_hand: false,
             group: None,
             variant_axes: None,
             variants: None,
@@ -3971,6 +4423,8 @@ mod tests {
             root_node_id: Id::parse("a-root").unwrap(),
             nodes: vec![a_root],
             overrides_whitelist: Vec::new(),
+            locked_overrides: Vec::new(),
+            update_by_hand: false,
             group: None,
             variant_axes: None,
             variants: None,
@@ -3995,6 +4449,8 @@ mod tests {
             root_node_id: Id::parse("b-root").unwrap(),
             nodes: vec![b_root],
             overrides_whitelist: Vec::new(),
+            locked_overrides: Vec::new(),
+            update_by_hand: false,
             group: None,
             variant_axes: None,
             variants: None,
@@ -4041,6 +4497,8 @@ mod tests {
             root_node_id: Id::parse("e-root").unwrap(),
             nodes: vec![e_root, e_inst],
             overrides_whitelist: Vec::new(),
+            locked_overrides: Vec::new(),
+            update_by_hand: false,
             group: None,
             variant_axes: None,
             variants: None,
@@ -4055,6 +4513,8 @@ mod tests {
             root_node_id: Id::parse("f-root").unwrap(),
             nodes: vec![f_root, f_inst],
             overrides_whitelist: Vec::new(),
+            locked_overrides: Vec::new(),
+            update_by_hand: false,
             group: None,
             variant_axes: None,
             variants: None,
@@ -4093,6 +4553,8 @@ mod tests {
             root_node_id: Id::parse("icon-root").unwrap(),
             nodes: vec![icon_root],
             overrides_whitelist: Vec::new(),
+            locked_overrides: Vec::new(),
+            update_by_hand: false,
             group: None,
             variant_axes: None,
             variants: None,
@@ -4107,6 +4569,8 @@ mod tests {
             root_node_id: Id::parse("btn-root").unwrap(),
             nodes: vec![btn_root, btn_icon],
             overrides_whitelist: Vec::new(),
+            locked_overrides: Vec::new(),
+            update_by_hand: false,
             group: None,
             variant_axes: None,
             variants: None,
@@ -4121,6 +4585,8 @@ mod tests {
             root_node_id: Id::parse("card-root").unwrap(),
             nodes: vec![card_root, card_btn],
             overrides_whitelist: Vec::new(),
+            locked_overrides: Vec::new(),
+            update_by_hand: false,
             group: None,
             variant_axes: None,
             variants: None,

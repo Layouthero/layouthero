@@ -17,6 +17,7 @@ export interface SlotAsked {
   component: Component;
   operations: Operation[];
   done: string;
+  level?: "done" | "info";
   content: SlotContentChange[];
 }
 

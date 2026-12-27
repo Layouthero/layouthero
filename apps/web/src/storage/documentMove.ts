@@ -5,6 +5,7 @@
 // untouched, and a retry with the same move id never duplicates the target copy.
 import {
   DocumentStore,
+  instanceValueUses,
   planClipboardPaste,
   serializeClipboard,
   type AssetEntry,
@@ -225,6 +226,7 @@ function verifyTargetCopy(input: {
       if (!node) continue;
       targetNodeNames.push(node.name);
       if (node.asset_ref) targetAssetRefs.add(node.asset_ref);
+      for (const hash of instanceValueUses(node.overrides).assets) targetAssetRefs.add(hash);
     }
   }
   const sourceById = new Map(input.sourcePage.nodes.map((node) => [node.id.value, node]));
@@ -236,6 +238,7 @@ function verifyTargetCopy(input: {
       if (!node) continue;
       sourceNodeNames.push(node.name);
       if (node.asset_ref) sourceAssetRefs.add(node.asset_ref);
+      for (const hash of instanceValueUses(node.overrides).assets) sourceAssetRefs.add(hash);
     }
   }
   if (sourceNodeNames.length !== targetNodeNames.length) {
@@ -280,6 +283,12 @@ function verifyExistingTargetCopy(input: {
           return { ok: false, message: `The file of asset ${node.asset_ref.slice(0, 8)} is missing in the target.` };
         }
         assetHashes.add(node.asset_ref);
+      }
+      for (const hash of instanceValueUses(node.overrides).assets) {
+        if (!input.targetAssetHashes.has(hash)) {
+          return { ok: false, message: `The file of asset ${hash.slice(0, 8)} is missing in the target.` };
+        }
+        assetHashes.add(hash);
       }
     }
   }
@@ -437,12 +446,14 @@ export async function moveSectionBetweenDocuments(
       for (const nodeId of collectSubtreeIds(targetPage, frameId.value)) {
         const node = targetPage.nodes.find((item) => item.id.value === nodeId);
         if (node?.asset_ref) usedHashes.add(node.asset_ref);
+        for (const hash of instanceValueUses(node?.overrides ?? {}).assets) usedHashes.add(hash);
       }
     }
     for (const frameId of sourceSection.frame_ids) {
       for (const nodeId of collectSubtreeIds(sourcePage, frameId.value)) {
         const node = sourcePage.nodes.find((item) => item.id.value === nodeId);
         if (node?.asset_ref) usedHashes.add(node.asset_ref);
+        for (const hash of instanceValueUses(node?.overrides ?? {}).assets) usedHashes.add(hash);
       }
     }
     for (const hash of usedHashes) {

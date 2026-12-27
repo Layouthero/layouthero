@@ -5,7 +5,7 @@ import * as React from "react";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { vi } from "vitest";
-import { DocumentStore, createOwnerActor, parseId, type Document, type Operation, type Token } from "@layouthero/core";
+import { DocumentStore, createOwnerActor, parseId, type Component, type Document, type Operation, type Token } from "@layouthero/core";
 import { SAMPLE_EXTENSION_MANIFEST } from "@layouthero/platform/src/extensions.ts";
 import { ProviderError, ProviderErrorCode } from "@layouthero/provider";
 import type { RustRenderer } from "@layouthero/renderer";
@@ -136,6 +136,25 @@ async function withProject(document: Document, run: (stage: Stage) => Promise<Pr
     await stage.close();
   }
 }
+
+/** A component with a paint-only whitelist, and an instance of it on the page. */
+const instanceLookDocument = () => {
+  const card: Component = {
+    id: parseId("card"),
+    name: "Card",
+    root_node_id: parseId("card-root"),
+    nodes: [
+      layer("frame", "card-root", [0, 0, 350, 300], { rgb: [255, 255, 255] }),
+      layer("rect", "box", [20, 20, 240, 80], { inside: "card-root", rgb: [20, 40, 200] }),
+    ],
+    overrides_whitelist: ["box.paint"],
+  };
+  card.nodes[0]!.children.push(parseId("box"));
+  return documentOf("GO14", [[
+    layer("frame", "Stage", [0, 0, 390, 700], { rgb: [255, 255, 255] }),
+    layer("instance", "Use", [20, 20, 350, 300], { inside: "Stage", component_ref: parseId("card") }),
+  ]], [card]);
+};
 
 /** Two screens; the first has a button. */
 const twoScreens = () =>
@@ -1156,6 +1175,30 @@ probe("qualityOverview", () =>
       entry: "/p/:id/review, quality audit",
       change: "none stored: the report of revision 1 is out of date after a change, the next one is for revision 2",
       output: `${findings} finding(s); "${stale?.slice(0, 80)}"; "${summary?.slice(0, 80)}"`,
+    };
+  }));
+
+probe("instanceLook", () =>
+  withProject(instanceLookDocument(), async (stage) => {
+    stage.show(`/design/${stage.pageId}`);
+    await screen.findByRole("application", { name: "Płótno projektu" });
+    click(screen.getByRole("treeitem", { name: /^Use/ }));
+    const tree = await screen.findByTestId("instance-look-tree");
+    click(within(tree).getByRole("treeitem", { name: /^box/ }));
+    const before = await stage.stored();
+    click(await screen.findByRole("button", { name: "Dodaj wypełnienie" }));
+    const colour = screen.getByRole("textbox", { name: "Wypełnienie 1: kolor" });
+    fireEvent.change(colour, { target: { value: "#0AA040" } });
+    fireEvent.blur(colour);
+    const overrides = () => (stage.nodes().find((node) => node.name === "Use")?.overrides ?? {}) as Record<string, unknown>;
+    await waitFor(() => check(Object.keys(overrides()).some((key) => key === "box.surface.fills"), "the fill is stored as a look value"));
+    const fills = overrides()["box.surface.fills"] as Array<{ paint: { color: { r: number; g: number; b: number } } }>;
+    check(fills[0]?.paint.color.r === 10 && fills[0]?.paint.color.g === 160, "the colour the person picked is stored");
+    effect("database", before, await stage.stored());
+    return {
+      entry: "/p/:id/design/:pageId, inspector of an instance",
+      change: "fill of the instance's box set to #0AA040 as box.surface.fills",
+      output: "the override is stored on the instance; the component keeps its own fill",
     };
   }));
 

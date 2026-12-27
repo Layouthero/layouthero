@@ -1,4 +1,5 @@
 import * as React from "react";
+import { Fieldset } from "../components/Fieldset.tsx";
 import {
   composeForUi,
   effectiveArtworkTheme,
@@ -83,7 +84,7 @@ export const TextCompositionInspector: React.FC<TextCompositionInspectorProps> =
           {t("surface.text.fontSubstituted", { family: substitutedFamily })}
         </p>
       ) : null}
-      <fieldset className="lh-surface-group" disabled={disabled || !editable}>
+      <Fieldset className="lh-surface-group" disabled={disabled || !editable}>
         <legend>{t("surface.text.direction")}</legend>
         {editable ? null : (
           <p className="lh-inspector-hint" role="status" data-testid="flag-off-text-composition">
@@ -158,7 +159,7 @@ export const TextCompositionInspector: React.FC<TextCompositionInspectorProps> =
             })}
           </p>
         ) : null}
-      </fieldset>
+      </Fieldset>
     </section>
     </InspectorSection>
   );
