@@ -1,7 +1,7 @@
 // UX05: group / ungroup / reparent / lock / hide. Real DocumentStore, no mocks of command logic.
 import * as React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within, waitFor } from "@testing-library/react";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -633,9 +633,10 @@ describe("UX05 Mod+G / Mod+Shift+G through the editor command registry", () => {
     expect(snapshot(store.getDocument().manifest.pages[0]!)).toBe(original);
   });
 
-  it("Mod+G with a locked layer reports and does not mutate; Ungroup is unavailable without a group", () => {
+  it("Mod+G with a locked layer reports and does not mutate; Ungroup is unavailable without a group", async () => {
     const { store } = chromeHarness(["lr"]);
     const canvas = screen.getByRole("application", { name: "Płótno projektu" });
+    await waitFor(() => expect(canvas).not.toHaveAttribute("aria-busy"));
     const revision = store.getRevision();
     fireEvent.keyDown(canvas, { key: "g", ctrlKey: true });
     expect(store.getRevision()).toBe(revision);

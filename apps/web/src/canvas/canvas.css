@@ -53,6 +53,34 @@
   cursor: grab;
 }
 
+/* Said only when it takes a moment: on a fast line the engine is there before the words. */
+.lh-canvas-loading {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.lh-canvas-loading > p {
+  padding: var(--space-2, 8px) var(--space-3, 12px);
+  color: var(--text, #20243b);
+  background: var(--panel, #fff);
+  border: 1px solid var(--line, #dfe3ed);
+  border-radius: var(--radius-control, 8px);
+}
+
+.lh-canvas-loading-note {
+  margin: 0;
+  animation: lh-canvas-loading 1ms 400ms both;
+}
+
+@keyframes lh-canvas-loading {
+  from { opacity: 0; }
+}
+
 .lh-canvas-view--frame {
   cursor: crosshair;
 }

@@ -149,7 +149,7 @@
           "observation": {
             "entry": "heading Projekty at /projects",
             "change": "none: listing of repository content (seeded one project)",
-            "output": "card \"GO14 Alfa\" links to /p/85a2c756-b7ee-4ade-8379-92eff2ebbfce",
+            "output": "card \"GO14 Alfa\" links to /p/d1c58f11-6c85-41d1-8796-50cb85ff32f3",
             "effects": []
           },
           "status": "partial",
@@ -1651,7 +1651,7 @@
           "observation": {
             "entry": "recovery command on project card",
             "change": "file with the project and its document downloaded",
-            "output": "layouthero-recovery-47764a60-6381-44f3-8419-a7542beba6ad.json",
+            "output": "layouthero-recovery-df0e6969-bb55-4902-8fc2-13345996b171.json",
             "effects": [
               "file"
             ]
