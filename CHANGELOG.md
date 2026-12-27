@@ -16,6 +16,7 @@ A project that uses the new slots needs 0.3.5 or later: older versions refuse to
 - **Edit all variants**: choose a layer in every variant at once, change it, and update the variants in one step.
 - **Values follow the variant**: an instance keeps its text and other values when its variant changes. A value the new variant has no place for comes back with the earlier one.
 - **For agents**: they can list, make, change and remove sets.
+- **Fixed**: a text added to a slot of an instance is as large as its words, or as wide as the column it stands in. Before, it was 120 by 40 px whatever it said.
 
 Known limit: React and Tailwind exports draw the variant in use; they do not turn a set into one component with a prop per axis.
 

@@ -1,7 +1,7 @@
 import * as React from "react";
 import { describe, expect, it } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { canonicalJson, resolveInstanceSlots, validateStrict, type Component, type ComponentSlot, type Document } from "@layouthero/core";
+import { canonicalJson, resolveInstanceSlots, validateStrict, type Component, type ComponentSlot, type Document, type Node } from "@layouthero/core";
 import { ComponentInstanceInspector } from "./ComponentInstanceInspector.tsx";
 import { requestSlotAdd } from "./slotAddRequest.ts";
 import { StoreHarness, buttonComponent, cardComponent, createApi, linkComponent, makeDsDoc, makeNode, type HarnessApi } from "./dsUi.fixture.tsx";
@@ -106,6 +106,43 @@ describe("C060, C063, C066: the slot block of an instance", () => {
     expect(slotAt(api, 0).fill_node_ids).toHaveLength(1);
     expect(slotAt(api, 1).fill_node_ids).toHaveLength(2);
     expect(api.errors).toEqual([]);
+  });
+});
+
+describe("a layer added to a slot with an id", () => {
+  const padding = { top: 0, right: 0, bottom: 0, left: 0 };
+  const row: Node["layout"] = { kind: "row", gap: 8, padding, align: "start" };
+  const column: Node["layout"] = { ...row, kind: "column" };
+  /** What Add puts into a slot whose frame has this layout and width; the frame around it is `outer`. */
+  const added = (kind: "text" | "rect", layout: Node["layout"], width: Node["size_mode"][0], outer: Node["layout"] = { kind: "none" }): Node => {
+    const doc = slotDoc();
+    const nodes = doc.components.find((c) => c.id.value === "comp-card")!.nodes;
+    nodes.find((n) => n.id.value === "card-root")!.layout = outer;
+    const body = nodes.find((n) => n.id.value === "card-body")!;
+    body.layout = layout;
+    body.size_mode = [width, body.size_mode[1]];
+    const api = createApi(doc);
+    const shown = mount(api);
+    addOf("content", `kind:${kind}`);
+    expect(api.errors).toEqual([]);
+    const [id] = slotAt(api).fill_node_ids;
+    shown.unmount();
+    return api.store.getDocument().manifest.pages[0]!.nodes.find((n) => n.id.value === id!.value)!;
+  };
+
+  it("a text takes the width of its words in the slot's row, so that it squeezes nothing beside it", () => {
+    expect(added("text", row, "hug").size_mode).toEqual(["hug", "hug"]);
+    expect(added("text", row, "fixed", column).size_mode).toEqual(["hug", "hug"]);
+    expect(added("text", { kind: "none" }, "fixed", column).size_mode).toEqual(["hug", "hug"]);
+  });
+
+  it("a text fills the slot's column that has a width of its own, and is as high as its lines", () => {
+    expect(added("text", column, "fixed", row).size_mode).toEqual(["fill", "hug"]);
+    expect(added("text", column, "hug").size_mode).toEqual(["hug", "hug"]);
+  });
+
+  it("is named by its kind in the language of the interface", () => {
+    expect(added("rect", row, "hug").name).toBe("Treść slotu (prostokąt)");
   });
 });
 
