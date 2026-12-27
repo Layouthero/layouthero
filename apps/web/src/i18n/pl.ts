@@ -4494,6 +4494,7 @@ export const pl = {
   "play.start.aria": "Ramka startowa",
   "play.start.menu": "Zaczyna od: {frame}",
   "play.start.none": "Projekt nie ma ramki startowej, więc podgląd zaczyna od „{frame}”.",
+  "play.start.given": "Podgląd zaczyna od „{frame}”. Projekt nie ma ramki startowej.",
   "play.start.nearest": "Projekt nie ma ramki startowej, więc podgląd zaczyna od najbliższej szerokości tego okna: „{frame}”.",
   "play.start.gone": "Ramka startowa została usunięta, więc podgląd zaczyna od „{frame}”.",
   "play.start.keep": "Zawsze zaczynaj od tej",

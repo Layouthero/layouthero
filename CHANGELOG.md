@@ -14,6 +14,7 @@
 - **Try a component**: change its variant, properties, long text and theme before inserting it. Nothing is stored until you insert it.
 - **Repaired: in a narrow window the notes about the canvas make room** while you write a text. They stood under the buttons of the text field.
 - **Repaired: a message stands above the tools** also while the strip about storage is shown at the bottom. It covered them.
+- **Repaired: a preview opened from a selected frame** said that this frame is the closest to the width of the window. It names the frame and says that the project has no start frame.
 
 A project with a description or search words needs 0.3.7 or later: older versions refuse to open it and leave the file as it is.
 

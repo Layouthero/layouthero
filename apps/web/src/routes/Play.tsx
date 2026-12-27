@@ -698,7 +698,7 @@ export const Play: React.FC<PlayProps> = ({ rasterize }) => {
             />
           ) : (
             <>
-              <p>{t(startNote?.code === "dangling_start_frame" ? "play.start.gone" : currentFrame.id === choices[0]?.id ? "play.start.none" : "play.start.nearest", { frame: currentFrame.name })}</p>
+              <p>{t(frameParam ? "play.start.given" : startNote?.code === "dangling_start_frame" ? "play.start.gone" : currentFrame.id === choices[0]?.id ? "play.start.none" : "play.start.nearest", { frame: currentFrame.name })}</p>
               <Button variant="ghost" size="compact" onClick={() => keepStart(currentFrame)} data-testid="play-start-keep">
                 {t("play.start.keep")}
               </Button>
