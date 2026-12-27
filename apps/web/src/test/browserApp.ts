@@ -39,9 +39,9 @@ export interface ServedApp {
   close: () => Promise<void>;
 }
 
-export async function serveApp(): Promise<ServedApp> {
+export async function serveApp(built?: string): Promise<ServedApp> {
   // LH_DIST=<folder> serves a build that is there already, so that many runs share one.
-  const ready = process.env.LH_DIST;
+  const ready = built ?? process.env.LH_DIST;
   const dist = ready ? path.resolve(ready) : fs.mkdtempSync(path.join(os.tmpdir(), "lh-browser-app-"));
   if (!ready) await buildApp(dist);
   const server = http.createServer((req, res) => {

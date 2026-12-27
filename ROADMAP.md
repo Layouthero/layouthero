@@ -6,7 +6,7 @@ What we are working on, what follows, and what comes later. The order can change
 
 One change reaches the whole product. One small version after another, in this order.
 
-- [ ] **Variables.** Numbers, texts and on/off values next to colors, in groups you can search.
+- [x] Variables (0.3.0)
 - [ ] **Modes.** Your own modes, such as brand or density, next to light and dark.
 - [ ] **Components.** Properties for text, visibility and swapping, and more control over slots and overrides.
 - [ ] **Control states.** Hover, press, focus and disabled, in the preview and in the code.

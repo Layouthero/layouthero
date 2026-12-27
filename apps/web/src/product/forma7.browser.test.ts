@@ -307,7 +307,8 @@ describe("Forma stage 7: 390 px layouts (browser)", () => {
         expect(box!.x).toBeGreaterThanOrEqual(0);
         expect(box!.x + box!.width).toBeLessThanOrEqual(390 + 1);
         expect(box!.y + box!.height).toBeLessThanOrEqual(844 + 1);
-        expect(await page.evaluate(() => document.activeElement?.closest("[role=dialog]") !== null)).toBe(true);
+        // The drawer takes the focus in the frame after it is drawn.
+        await page.waitForFunction(() => Boolean(document.activeElement?.closest("[role=dialog]")), undefined, { timeout: 5_000 });
         for (let i = 0; i < 12; i += 1) {
           await page.keyboard.press("Tab");
           expect(await page.evaluate(() => document.activeElement?.closest("[role=dialog]") !== null), `Tab ${i} stays in the drawer (${name})`).toBe(true);

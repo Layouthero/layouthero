@@ -10,7 +10,7 @@ import {
   type AutoFixChange,
   type QualityIssue,
 } from "@layouthero/quality";
-import type { RustRenderer } from "@layouthero/renderer";
+import { layersLeftOut, type RustRenderer } from "@layouthero/renderer";
 import { assetDataUrl } from "../canvas/assetLayers.ts";
 import { textCollisionProjector } from "../canvas/layoutProjections.ts";
 import { turnedBounds } from "../canvas/turnedBox.ts";
@@ -152,6 +152,8 @@ export interface FixPictures {
   width: number;
   before: string;
   after: string;
+  /** Names of the layers that could not be drawn in one of them. */
+  leftOut: string[];
 }
 
 /** Both states rendered by the engine at the finding's preview width, cropped to the same rectangle. */
@@ -166,7 +168,9 @@ export function renderFixPictures(
   const after = frameDocument(withOperations(document, fix.operations), ids);
   if (!before || !after || !renderer.projectShapesRegion) return null;
   const height = Math.round((fix.width * 9) / 16);
-  const boxes = [before, after].flatMap((doc) => renderer.projectShapes(doc, fix.width, height).nodes.map(turnedBounds));
+  const scenes = [before, after].map((doc) => ({ doc, scene: renderer.projectShapes(doc, fix.width, height) }));
+  const boxes = scenes.flatMap(({ scene }) => scene.nodes.map(turnedBounds));
+  const missing = new Map(scenes.flatMap(({ doc, scene }) => layersLeftOut(doc, scene).map((layer) => [layer.id, layer.name] as const)));
   if (boxes.length === 0) return null;
   const left = Math.floor(Math.min(...boxes.map((box) => box.x)));
   const top = Math.floor(Math.min(...boxes.map((box) => box.y)));
@@ -182,5 +186,5 @@ export function renderFixPictures(
   };
   const first = picture(before);
   const second = picture(after);
-  return first && second ? { width: fix.width, before: first, after: second } : null;
+  return first && second ? { width: fix.width, before: first, after: second, leftOut: [...missing.values()] } : null;
 }

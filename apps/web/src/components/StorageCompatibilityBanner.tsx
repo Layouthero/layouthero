@@ -60,6 +60,25 @@ const SHORT_WARNING: Partial<Record<MessageKey, MessageKey>> = {
 /** Time the notice stays expanded the first time a project is opened in a session. */
 export const STORAGE_NOTICE_AUTO_COLLAPSE_MS = 8000;
 
+/**
+ * The notice goes away by itself and the page grows by its height. At the end of a scrolled page everything would
+ * jump down by as much, under the pointer. The end gets that much room, until the page is scrolled back a little.
+ */
+function keepPlace(dock: HTMLElement | null): void {
+  const main = document.getElementById("main");
+  if (!dock || !main || main.scrollTop === 0) return;
+  const below = () => main.scrollHeight - main.clientHeight - main.scrollTop;
+  const room = Math.ceil(dock.getBoundingClientRect().height - below());
+  if (room <= 0) return;
+  main.style.paddingBottom = `${parseFloat(getComputedStyle(main).paddingBottom) + room}px`;
+  const release = () => {
+    if (main.scrollTop > 0 && below() < room) return;
+    main.style.removeProperty("padding-bottom");
+    main.removeEventListener("scroll", release);
+  };
+  main.addEventListener("scroll", release, { passive: true });
+}
+
 /** Project keys (per capability store) whose notice already auto-expanded once in this session. */
 const autoExpanded = new WeakMap<StorageCapabilityStore, Set<string>>();
 
@@ -152,8 +171,12 @@ const StorageWarningNotice: React.FC<{
   }, [disarm, markSeen, store, warning]);
   const arm = React.useCallback(() => {
     disarm();
-    if (autoActive.current) timer.current = window.setTimeout(collapse, STORAGE_NOTICE_AUTO_COLLAPSE_MS);
-  }, [disarm, collapse]);
+    if (!autoActive.current) return;
+    timer.current = window.setTimeout(() => {
+      keepPlace(dock);
+      collapse();
+    }, STORAGE_NOTICE_AUTO_COLLAPSE_MS);
+  }, [disarm, collapse, dock]);
   React.useEffect(() => {
     // Marked as seen only when collapsed, so a StrictMode re-run of this effect still arms the timer.
     if (autoExpanded.get(store)?.has(projectKey)) return undefined;

@@ -9,7 +9,7 @@ const MIGRATIONS: &str = include_str!("../../../../packages/core/src/migrations.
 const PLANNED: &str = include_str!("../../../../packages/core/src/plannedFeatures.ts");
 
 /// The set of the last build before V4.1, and one later set beside it for each feature added since.
-const SETS: [&str; 7] = [
+const SETS: [&str; 8] = [
     "v4-baseline",
     "v41-layers",
     "v41-fonts",
@@ -17,6 +17,7 @@ const SETS: [&str; 7] = [
     "v41-paragraphs",
     "v41-lists",
     "v41-icons",
+    "v41-variables",
 ];
 
 fn set_dir(set: &str) -> PathBuf {
@@ -47,9 +48,8 @@ fn stored_forms() -> Vec<(String, String)> {
 }
 
 /// Fields of the TypeScript format that the engine does not hold yet, so a file it writes loses them.
-/// Older than V4.1. Take a name off this list in the change that teaches the engine the field.
-const NOT_HELD_BY_THE_ENGINE: [&str; 4] =
-    ["baseline_grid", "export_areas", "layout_grids", "sections"];
+/// None today. A name listed here is taken off in the change that teaches the engine the field.
+const NOT_HELD_BY_THE_ENGINE: [&str; 0] = [];
 
 /// The same value read the same way from both writers: a `null` stands for an absent field, the
 /// engine keeps colours and image adjustments as `f32` and writes `16.0` where TypeScript writes `16`.

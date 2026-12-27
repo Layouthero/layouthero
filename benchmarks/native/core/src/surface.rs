@@ -1096,7 +1096,7 @@ pub fn validate_surface(
                 .any(|stroke| !matches!(stroke.align, StrokeAlign::Center))
             {
                 return Err(ValidationError::InvalidFormat(
-                    "Inner and outer stroke alignment are unavailable on an open path; use center alignment.".to_string(),
+                    "An open path can only have its stroke on the center of the line. Set the stroke to Center.".to_string(),
                 ));
             }
         }
@@ -1142,7 +1142,7 @@ fn validate_paint(paint: &FillPaint) -> Result<(), ValidationError> {
             };
             if count < 2 {
                 return invalid(
-                    "Removing a stop below two requires an explicit change to a solid color"
+                    "A gradient has at least two colors. To keep one, change the fill to Solid."
                         .to_string(),
                 );
             }

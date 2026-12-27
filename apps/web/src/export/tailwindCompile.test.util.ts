@@ -41,7 +41,7 @@ const FUNCTIONAL: Record<string, string> = {
 /** Theme namespaces a named value of a utility is looked up in. */
 const NAMESPACE: Record<string, string> = { bg: "color", text: "color", gap: "spacing", p: "spacing", font: "font" };
 /** Not Tailwind's: the export's own class names. */
-const OWN = /^lh-/;
+const OWN = /^lh(-|__)/;
 
 const decode = (value: string) => value.replaceAll("_", " ");
 

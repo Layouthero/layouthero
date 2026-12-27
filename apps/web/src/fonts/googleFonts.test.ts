@@ -1,6 +1,7 @@
 // V5-E02: the list of Google Fonts and the one request the app makes for a file of it.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FONT_LIMITS } from "@layouthero/core";
+import { translate } from "../i18n/index.ts";
 import { resetOutboundGateForTests } from "../secrets/outboundGate.ts";
 import {
   downloadGoogleFont,
@@ -101,6 +102,16 @@ describe("the download of a file", () => {
     setGoogleFontsAgreed(true);
     answer("429: Too Many Requests", { status: 429 });
     expect(await downloadGoogleFont(COMMIT, PATH)).toEqual({ ok: false, reason: "busy" });
+  });
+
+  it("says that the source is busy when its server fails, and to try again", async () => {
+    setGoogleFontsAgreed(true);
+    for (const status of [500, 502, 503, 504]) {
+      answer("server error", { status });
+      expect(await downloadGoogleFont(COMMIT, PATH), String(status)).toEqual({ ok: false, reason: "busy" });
+    }
+    expect(translate("en", "fonts.google.err.busy")).toMatch(/is busy.*try again in a while/i);
+    expect(translate("pl", "fonts.google.err.busy")).toMatch(/jest zajęty.*spróbuj ponownie za chwilę/i);
   });
 
   it("says that the file did not come for an error answer and for a broken connection", async () => {

@@ -3,6 +3,7 @@ import { Component as ComponentIcon } from "lucide-react";
 import { effectiveArtworkTheme, type Document } from "@layouthero/core";
 import { useI18n } from "../i18n/index.ts";
 import { useComponentPictures } from "./useComponentPictures.ts";
+import { LeftOutMark } from "../components/LeftOutNote.tsx";
 import { dragSource } from "./libraryDrag.ts";
 import type { MatrixRenderLoader } from "./useMatrixRenders.ts";
 
@@ -33,6 +34,7 @@ export const LibraryComponentCards: React.FC<{
               <button type="button" className="lh-library-row" title={t("complib.dragHint")} onClick={() => onOpen(component.id.value)}>
                 <span className="lh-component-picture" data-ground={effectiveArtworkTheme(document)}>
                   {picture ? <img src={picture.src} width={picture.width} height={picture.height} alt="" draggable={false} /> : <ComponentIcon size={20} aria-hidden="true" />}
+                  <LeftOutMark names={picture?.leftOut} />
                 </span>
                 <span className="lh-component-name">{component.name}</span>
               </button>

@@ -14,7 +14,7 @@ import { sha256Hex, type Document, type Node, type NodeSurface, type StrokeLayer
 import { makeInspectDocument } from "../test/exportDocFixture.ts";
 import { encodePng, gridRgba } from "../test/pngFixture.ts";
 import { differences, exportedPicture, playPicture, redBlueSwapped } from "../test/comparePictures.ts";
-import { importFile, nodesOf, pack, select, startRealApp, storedWhen, unknownSettings, withScreen, type RealApp } from "../test/realApp.ts";
+import { cutOffByNextPage, importFile, nodesOf, pack, select, startRealApp, storedWhen, unknownSettings, withScreen, type RealApp } from "../test/realApp.ts";
 
 const OUT = process.env.V5F04_WRITE === "1" ? path.resolve("../../docs/production-plan/evidence/V5-F04") : null;
 const SHOTS = process.env.SHOTS;
@@ -137,8 +137,8 @@ describe("paint on strokes, text, pictures and frames", () => {
     const context = await app.context();
     const page = await context.newPage();
     const errors: string[] = [];
-    page.on("pageerror", (error) => errors.push(String(error)));
-    page.on("console", (message) => void (message.type() === "error" && errors.push(message.text())));
+    page.on("pageerror", (error) => void (cutOffByNextPage(app.engine, app.base, String(error)) || errors.push(String(error))));
+    page.on("console", (message) => void (message.type() === "error" && !cutOffByNextPage(app.engine, app.base, message.text()) && errors.push(message.text())));
     try {
       const { document, picture: asset } = await design();
       const id = await importFile(page, app.base, await pack(document, [asset]));

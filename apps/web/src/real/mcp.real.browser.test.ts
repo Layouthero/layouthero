@@ -7,7 +7,7 @@
 import fs from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { startStrictServer } from "../../../../packages/cli/src/strictMcpServer.test.util.ts";
-import { startRealApp, until, withScreen, type RealApp } from "../test/realApp.ts";
+import { cutOffByNextPage, startRealApp, until, withScreen, type RealApp } from "../test/realApp.ts";
 
 const SHOTS = process.env.LH_SHOTS;
 let app: RealApp;
@@ -25,7 +25,7 @@ describe("an external MCP server on the real path", () => {
     const context = await app.context();
     const page = await context.newPage();
     const errors: string[] = [];
-    page.on("pageerror", (error) => errors.push(String(error)));
+    page.on("pageerror", (error) => void (cutOffByNextPage(app.engine, app.base, String(error)) || errors.push(String(error))));
     try {
       await page.goto(`${app.base}/settings/connections#mcp`);
       const card = page.getByTestId("mcp-servers");

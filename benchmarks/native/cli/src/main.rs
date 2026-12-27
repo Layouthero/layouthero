@@ -423,10 +423,14 @@ fn blank_document() -> lh_core::Document {
                     opacity: None,
                     clip_content: None,
                     icon: None,
+                    baseline_grid: None,
+                    layout_grids: Vec::new(),
                 }],
                 prototype: None,
                 canvas_color: None,
                 ordered_root_ids: vec![root],
+                export_areas: Vec::new(),
+                sections: Vec::new(),
             }],
             active_branch: None,
             revision: 1,
@@ -911,6 +915,8 @@ fn cmd_render(
         .filter(|d| d.code == "FONT_FILE_MISSING")
         .map(|d| (d.node_id.clone(), d.message.clone()))
         .collect();
+    // Whatever else the engine did not draw at all.
+    let layers_not_drawn = layers_left_out(&json_text, scene_now);
     let mut outputs = Vec::new();
     for (kind, path) in [("png", &png), ("rgba", &rgba), ("scene", &scene)] {
         if let Some(path) = path {
@@ -982,6 +988,12 @@ fn cmd_render(
                 .map(|(node_id, message)| json!({"node_id": node_id, "message": message}))
                 .collect();
         }
+        if !layers_not_drawn.is_empty() {
+            render["layers_not_drawn"] = layers_not_drawn
+                .iter()
+                .map(|(node_id, name)| json!({"node_id": node_id, "name": name}))
+                .collect();
+        }
         let out = json!({"ok": true, "render": render});
         println!("{}", serde_json::to_string(&out).expect("json"));
     } else {
@@ -1011,8 +1023,69 @@ fn cmd_render(
         for (_, message) in &texts_not_drawn {
             eprintln!("text not in the picture: {message}");
         }
+        for (node_id, name) in &layers_not_drawn {
+            eprintln!("layer not in the picture: {name} ({node_id})");
+        }
     }
     Ok(())
+}
+
+/// Ids and names of the layers the engine left out for another reason than a missing image or
+/// font file. For a part of a component instance the instance is named. Hidden layers are no news.
+fn layers_left_out(json_text: &str, scene: &lh_adapter::Scene) -> Vec<(String, String)> {
+    let base = |id: &str| id.split('/').next().unwrap_or(id).to_string();
+    let hidden: Vec<&str> = scene
+        .diagnostics
+        .iter()
+        .filter(|d| d.code == "NOT_PAINTED_HIDDEN")
+        .filter_map(|d| d.node_id.as_deref())
+        .collect();
+    let mut ids: Vec<String> = Vec::new();
+    for d in &scene.diagnostics {
+        let leaves = matches!(
+            d.code.as_str(),
+            "UNSUPPORTED_FIELD"
+                | "UNSUPPORTED_NODE_KIND"
+                | "UNSUPPORTED_COMPONENT_REF"
+                | "UNSUPPORTED_OVERRIDES"
+                | "MISSING_TEXT_CONTENT"
+                | "TEXT_SHAPE_FAILED"
+                | "MISSING_SOURCE"
+                | "COMPONENT_CYCLE"
+        );
+        let Some(node_id) = d.node_id.as_deref().filter(|_| leaves) else {
+            continue;
+        };
+        let id = base(node_id);
+        // A text may be drawn without a field it cannot read: the scene says it is painted.
+        let drawn = !node_id.contains('/') && scene.nodes.iter().any(|n| n.id == id && n.painted);
+        if !drawn
+            && !hidden.contains(&node_id)
+            && !hidden.contains(&id.as_str())
+            && !ids.contains(&id)
+        {
+            ids.push(id);
+        }
+    }
+    let document: Value = serde_json::from_str(json_text).unwrap_or_default();
+    let nodes: Vec<&Value> = document["manifest"]["pages"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|page| page["nodes"].as_array())
+        .flatten()
+        .collect();
+    ids.into_iter()
+        .map(|id| {
+            let name = nodes
+                .iter()
+                .find(|node| node["id"] == id.as_str())
+                .and_then(|node| node["name"].as_str())
+                .unwrap_or(&id)
+                .to_string();
+            (id, name)
+        })
+        .collect()
 }
 
 fn single_page_view(

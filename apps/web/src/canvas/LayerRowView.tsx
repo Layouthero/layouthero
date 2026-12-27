@@ -1,5 +1,5 @@
 import * as React from "react";
-import { ChevronDown, ChevronRight, Eye, EyeOff, Lock, LockOpen } from "lucide-react";
+import { ChevronDown, ChevronRight, Eye, EyeOff, Lock, LockOpen, Variable } from "lucide-react";
 import type { MessageKey, MessageParams } from "../i18n/index.ts";
 import { layerFlagsText, layerRowText } from "../i18n/layerKind.ts";
 import { NodeKindIcon } from "./NodeKindIcon.tsx";
@@ -78,7 +78,7 @@ export const LayerRowView = React.memo(function LayerRowView({
       aria-selected={selected}
       aria-expanded={row.expandable ? expanded : undefined}
       aria-disabled={row.selectable ? undefined : true}
-      aria-label={layerRowText(t, row)}
+      aria-label={row.hiddenBy === null ? layerRowText(t, row) : `${layerRowText(t, row)}, ${t("layers.hiddenByToken", { token: row.hiddenBy })}`}
       data-drop={dropZone}
       data-drop-invalid={dropInvalid ? "true" : undefined}
       data-dragging={dragging ? "true" : undefined}
@@ -144,6 +144,11 @@ export const LayerRowView = React.memo(function LayerRowView({
       )}
       {sectionName !== undefined ? <span className="lh-component-group-badge">{sectionName}</span> : null}
       {flags ? <span className="lh-layer-flag">{flags}</span> : null}
+      {row.hiddenBy === null ? null : (
+        <span className="lh-layer-token" data-testid={`layer-token-${row.id}`} title={t("layers.hiddenByToken", { token: row.hiddenBy })}>
+          <Variable size={13} aria-hidden="true" />
+        </span>
+      )}
       {showActions ? (
         <span className="lh-layer-actions">
           <button

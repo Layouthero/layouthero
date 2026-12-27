@@ -71,6 +71,8 @@ export interface EditorCommandActions {
   focusLayers: () => void;
   focusInspector: () => void;
   copy?: () => void;
+  /** V5-F05. Omit to hide the command. */
+  openTokenValues?: () => void;
   /** P2-B-02. Omit to hide the command. */
   cut?: () => void;
   selectAll?: () => void;
@@ -619,6 +621,14 @@ const SEEDS: readonly CommandSeed[] = [
     run: (actions) => actions.focusLayers(),
   },
   {
+    id: "token-values",
+    label: "command.tokenValues",
+    shortcut: null,
+    keywords: "variables variable zmienne zmienna tokens token tokeny numbers texts on off liczby teksty",
+    unavailable: (ctx) => (ctx.canEdit ? null : EDITING),
+    run: (actions) => actions.openTokenValues?.(),
+  },
+  {
     id: "inspector",
     label: "command.inspector",
     shortcut: null,
@@ -652,7 +662,7 @@ export function commandGroup(id: string): CommandGroupId {
   if (TOOL_IDS.has(id)) return "tools";
   if (PROJECT_IDS.has(id)) return "project";
   if (VIEW_IDS.has(id) || id.startsWith("preview-")) return "view";
-  if (id === "palette" || id === "layers" || id === "inspector" || id === "ai-assist" || id === "reset-layout" || id.startsWith("toggle-")) {
+  if (id === "palette" || id === "layers" || id === "token-values" || id === "inspector" || id === "ai-assist" || id === "reset-layout" || id.startsWith("toggle-")) {
     return "panels";
   }
   return "edit";

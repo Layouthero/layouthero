@@ -83,6 +83,8 @@ export interface McpAppliedInfo {
 
 export interface BuildDefaultToolsOptions {
   approval?: McpApprovalGateOptions;
+  /** Let the agent see hidden layers. Private and confidential ones stay withheld. */
+  includeHidden?: boolean;
   /**
    * Called with the document a proposal makes, before the store takes it over (e.g. to write it to a file).
    * A throw fails the tool call and leaves the store and the proposal as they were.

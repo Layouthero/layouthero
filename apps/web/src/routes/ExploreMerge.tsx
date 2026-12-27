@@ -12,6 +12,7 @@ import { useDirectionPreviews, type DirectionPreviewState, type PreviewAssetLoad
 import { useI18n, type MessageKey } from "../i18n/index.ts";
 import { fieldNames } from "../ai/AiOperationText.tsx";
 import { ChangeValue, valueOf } from "./ChangeValue.tsx";
+import { LeftOutNote } from "../components/LeftOutNote.tsx";
 
 export function PreviewImage({ state, alt }: { state: DirectionPreviewState | undefined; alt: string }) {
   const { t } = useI18n();
@@ -30,6 +31,11 @@ export function PreviewImage({ state, alt }: { state: DirectionPreviewState | un
     );
   }
   return <img className="lh-explore-preview-img" src={state.src} width={state.width} height={state.height} alt={alt} data-testid="explore-preview-image" />;
+}
+
+/** Under the box of a preview, which may be cut or of a set height: the layers its picture lacks. */
+export function PreviewLeftOut({ state }: { state: DirectionPreviewState | undefined }) {
+  return <LeftOutNote names={state?.status === "ready" ? state.leftOut : undefined} />;
 }
 
 export function nameLookup(documents: readonly Document[]): Map<string, string> {
@@ -93,6 +99,7 @@ export function AppliedPicture({ document, revision, pageId, loadRenderer, loadA
   return (
     <div className="lh-explore-preview lh-explore-applied-picture" data-testid="explore-applied-picture">
       <PreviewImage state={images[items[0]!.key]} alt={t("explore.applied.alt")} />
+      <PreviewLeftOut state={images[items[0]!.key]} />
     </div>
   );
 }
@@ -297,6 +304,7 @@ export function MergePanel({
                 {shownValue(branchId, conflict.id, conflict.field!) ?? (
                   <span className="lh-explore-merge-thumb">
                     <PreviewImage state={pictures[branchId]} alt="" />
+                    <PreviewLeftOut state={pictures[branchId]} />
                   </span>
                 )}
               </span>
@@ -319,6 +327,7 @@ export function MergePanel({
           <h4>{t("explore.merge.previewTitle")}</h4>
           <div className="lh-explore-preview">
             <PreviewImage state={images[previewKey]} alt={t("explore.merge.previewAlt")} />
+            <PreviewLeftOut state={images[previewKey]} />
           </div>
         </div>
       ) : null}

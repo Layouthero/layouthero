@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parseId, type Document, type Node } from "@layouthero/core";
-import { collectDocumentFrames, frameForSelection, nearestStartFrame, startFrameChoices } from "./framePreview.ts";
+import { collectDocumentFrames, frameForSelection, nearestStartFrame, rasterizeFrame, startFrameChoices } from "./framePreview.ts";
+import { hotspotsForFrame } from "./hotspots.ts";
 
 function node(id: string, kind: Node["kind"], parent: string | null, children: string[] = []): Node {
   return {
@@ -72,5 +73,42 @@ describe("nearestStartFrame", () => {
     expect(startAt(390, ["Home", 1440, 900], ["Button", 360, 48])).toBe("Home");
     expect(startAt(390, ["Card", 300, 200], ["Button", 390, 48])).toBe("Card");
     expect(startAt(390)).toBeNull();
+  });
+});
+
+describe("Play with sizes and visibility from variables", () => {
+  const token = (id: string, kind: "number" | "boolean", value: unknown) => ({ id: parseId(id), name: id, kind: { kind }, value, alias: null });
+  const screen = (name: string, width: number, extra: Record<string, unknown> = {}) => ({ ...node(name, "frame", null), geometry: { x: 0, y: 0, width, height: 800, rotation: 0 }, ...extra });
+  const bind = (map: Record<string, string>) => Object.fromEntries(Object.entries(map).map(([key, id]) => [key, parseId(id)]));
+  const withNodes = (frames: unknown[]) =>
+    ({
+      ...document,
+      manifest: { ...document.manifest, pages: [{ ...document.manifest.pages[0]!, nodes: frames }] },
+      tokens: [token("phone", "number", 390), token("off", "boolean", false), token("on", "boolean", true)],
+    }) as unknown as Document;
+
+  it("takes the width of a screen from its variable", () => {
+    const project = withNodes([screen("wide", 1440), screen("narrow", 1440, { token_bindings: bind({ width: "phone" }) })]);
+    expect(nearestStartFrame(project, startFrameChoices(project, []), 390)?.id).toBe("narrow");
+  });
+
+  it("offers the frames a variable shows, and not those it hides", () => {
+    const project = withNodes([screen("hidden", 390, { token_bindings: bind({ visible: "off" }) }), screen("shown", 390, { visible: false, token_bindings: bind({ visible: "on" }) })]);
+    expect(startFrameChoices(project, []).map((frame) => frame.id)).toEqual(["shown"]);
+  });
+
+  it("frames a screen at the size its variable gives", async () => {
+    const project = withNodes([screen("narrow", 0, { token_bindings: bind({ width: "phone" }) })]);
+    const result = await rasterizeFrame({ document: project, frameId: "narrow", renderer: {} as never });
+    expect(result.ok ? "" : result.error).not.toBe("FRAME_NO_SIZE");
+  });
+
+  it("gives no hotspot to a layer a variable hides", () => {
+    const frame = screen("home", 390, { children: [parseId("go")] });
+    const button = { ...node("go", "rect", "home"), token_bindings: bind({ visible: "off" }) };
+    const project = withNodes([frame, button]);
+    project.manifest.pages[0]!.prototype = { links: [{ id: parseId("l"), source_node_id: parseId("go"), action: "navigate", trigger: "click", target_frame_id: parseId("home") }] } as never;
+    const spots = hotspotsForFrame(project, "home", { go: { x: 0, y: 0, width: 10, height: 10 } });
+    expect(spots.map((spot) => spot.rect)).toEqual([null]);
   });
 });

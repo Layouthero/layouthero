@@ -296,3 +296,22 @@ describe("an editable copy of a component without a source", () => {
     expect(componentLayerChanges(button, componentLayersFromSource(button, componentSource(doc(store), button)!))).toEqual(unchanged);
   });
 });
+
+describe("what an instance may change of a variable on the component's root", () => {
+  const bound = (): Node[] => {
+    const layers = card();
+    layers[0]!.token_bindings = { width: parseId("w"), height: parseId("w"), visible: parseId("on"), min_width: parseId("w") };
+    layers[2]!.token_bindings = { width: parseId("w") };
+    return layers;
+  };
+
+  it("has no width, height or visibility of the root: the instance layer has its own", () => {
+    const keys = made(bound()).overrides_whitelist;
+    expect(keys).not.toContain("token_bindings.width");
+    expect(keys).not.toContain("token_bindings.height");
+    expect(keys).not.toContain("token_bindings.visible");
+    // Other limits of the root and the sizes of layers inside still are the instance's to change.
+    expect(keys).toContain("token_bindings.min_width");
+    expect(keys).toContain(`${T("icon")}.token_bindings.width`);
+  });
+});

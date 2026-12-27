@@ -1,3 +1,5 @@
+import { VariableFields } from "./VariableFields.tsx";
+import { bindFieldCommand } from "./variableEdits.ts";
 import * as React from "react";
 import { Minus } from "lucide-react";
 import { effectiveArtworkTheme, MAX_COORDINATE } from "@layouthero/core";
@@ -18,6 +20,7 @@ import { MultiEffects } from "./MultiEffects.tsx";
 import { effectOperations } from "./effectsCommand.ts";
 import { Cell, Tool } from "./SurfaceInspector.tsx";
 import { NumberField } from "../components/NumberField.tsx";
+import { numberProblem } from "../components/numberProblem.ts";
 import type { CanvasBatch, SceneBox } from "./types.ts";
 import {
   geometryFieldBlockReason,
@@ -37,6 +40,10 @@ import { InspectorSection } from "./InspectorSection.tsx";
 import { OpacityField } from "./OpacityField.tsx";
 import { IconSection } from "./IconSection.tsx";
 import { shownGeometry } from "./shownGeometry.ts";
+
+/** How many layers the steps of an edit are about. */
+const changedLayers = (operations: CanvasBatch["operations"]): number =>
+  new Set(operations.map((operation, index) => ("id" in operation && operation.id ? operation.id.value : "node_id" in operation && operation.node_id ? operation.node_id.value : `step ${index}`))).size;
 
 export interface MultiSelectionInspectorProps {
   document: Document;
@@ -189,8 +196,9 @@ export const MultiSelectionInspector: React.FC<MultiSelectionInspectorProps> = (
       reportError(applied.error.message, field);
       return false;
     }
+    // A layer can take two steps, such as letting go of a token before the new color.
     reportInfo(
-      t("multi.changed", { field: label, count: built.batch.operations.length }),
+      t("multi.changed", { field: label, count: changedLayers(built.batch.operations) }),
     );
     return true;
   };
@@ -367,6 +375,16 @@ export const MultiSelectionInspector: React.FC<MultiSelectionInspectorProps> = (
           ) : null}
         </InspectorSection>
       ) : null}
+      {usable ? (
+        <VariableFields
+          document={document}
+          nodes={nodes}
+          without={["fill", "typography", "radius"]}
+          disabled={false}
+          idPrefix={idPrefix}
+          onBind={(property, tokenId) => applyBuilt(bindFieldCommand({ document, pageId, nodeIds: uniqueIds, property, tokenId }), t(`inspector.variables.field.${property}`))}
+        />
+      ) : null}
       {usable && own.length > 0 ? (
         <InspectorSection id="fills" title={t("surface.fills.heading")} open note={some(own.length)}>
           <div className="lh-inspector-row lh-inspector-row--wide" data-multi-fill="true">
@@ -425,7 +443,7 @@ export const MultiSelectionInspector: React.FC<MultiSelectionInspectorProps> = (
                     mixedPlaceholder={t("multi.mixed")}
                     onCommit={(thickness) => setStrokes({ kind: "thickness", thickness }, t("multi.strokeWidth"))}
                     onDelta={(delta) => setStrokes({ kind: "thicknessBy", delta }, t("multi.strokeWidth"))}
-                    onInvalid={() => reportError(t("surface.error.number"))}
+                    onInvalid={(reason) => reportError(numberProblem(t, reason, { min: 0, max: MAX_COORDINATE }))}
                   />
                 </Cell>
                 {some(drawn.length) ? <span className="lh-inspector-note">{some(drawn.length)}</span> : null}
@@ -451,7 +469,7 @@ export const MultiSelectionInspector: React.FC<MultiSelectionInspectorProps> = (
           onChange={(change, label) =>
             applyBuilt({ ok: true, batch: { expected_revision: document.manifest.revision, operations: effectOperations(document, nodes, change) } }, label)
           }
-          onInvalid={() => reportError(t("surface.error.number"))}
+          onInvalid={(reason, limits) => reportError(numberProblem(t, reason, limits))}
         />
       ) : null}
       {status ? (

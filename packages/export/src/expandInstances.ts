@@ -9,6 +9,7 @@ import {
   parseId,
   resolveInstance,
   setOverrideValues,
+  withBoundValues,
   type Component,
   type ComponentDiagnosticCode,
   type Document,
@@ -29,6 +30,8 @@ interface Expansion {
   chain: string[];
   nodes: number;
   out: Node[];
+  /** The component's layer behind every layer that got an id of its own here. */
+  templates: Map<string, string>;
   /** The page instance; a layer inside it does not exist in the document, so findings point here. */
   pageInstance: Id;
   diagnostics: ExportDiagnostic[];
@@ -100,6 +103,21 @@ function slotFallback(component: Component, instance: Node): Set<string> {
   return hidden;
 }
 
+const PLACED = ["visible", "width", "height"] as const;
+
+/** The bindings of an expanded root: the template's, with those of the instance layer for its place. */
+function placedBindings(template: Node, instance: Node): Node["token_bindings"] {
+  const bindings = { ...template.token_bindings };
+  for (const key of PLACED) {
+    // A side the instance leaves at zero keeps the size of the component, and its variable.
+    const size = key === "visible" ? 1 : instance.geometry[key];
+    const own = instance.token_bindings?.[key];
+    if (own) bindings[key] = own;
+    else if (size > 0) delete bindings[key];
+  }
+  return Object.keys(bindings).length > 0 ? bindings : null;
+}
+
 /** Appends the layers of `instance` to `state.out`, the root first; false when it has nothing to expand. */
 function expand(document: Document, instance: Node, resolved: ResolvedInstance, state: Expansion): boolean {
   const component = document.components.find((c) => c.id.value === resolved.component_id?.value);
@@ -112,7 +130,10 @@ function expand(document: Document, instance: Node, resolved: ResolvedInstance, 
   const ids = new Map<string, Id>([[rootTemplate, instance.id]]);
   for (const item of resolved.resolved_nodes) {
     const template = item.template_node_id.value;
-    if (template !== rootTemplate) ids.set(template, synthId(instance.id.value, template, state.used));
+    if (template === rootTemplate) continue;
+    const id = synthId(instance.id.value, template, state.used);
+    ids.set(template, id);
+    state.templates.set(id.value, template);
   }
 
   // The root goes first: callers rely on it, and a parent precedes its children.
@@ -149,6 +170,8 @@ function expand(document: Document, instance: Node, resolved: ResolvedInstance, 
           height: height > 0 ? height : layer.geometry.height,
         },
       });
+      // Whether the instance is shown and how large it is come from the instance layer, and so do their variables.
+      layer.token_bindings = placedBindings(item.node, instance);
       // Slot fill layers placed inside the instance on the page stay its children.
       const own = new Set(layer.children.map((c) => c.value));
       layer.children = [...layer.children, ...instance.children.filter((c) => !own.has(c.value))];
@@ -158,7 +181,7 @@ function expand(document: Document, instance: Node, resolved: ResolvedInstance, 
       // And mixes it, when the instance says which way.
       if (instance.surface?.on_content) layer.surface = instanceSurface(instance, layer);
       // A hidden template root draws nothing, but the instance still takes its space.
-      if (!item.node.visible) Object.assign(layer, { paint: { kind: "none" }, token_bindings: null, surface: null, text: null, children: [] });
+      if (!item.node.visible) Object.assign(layer, { paint: { kind: "none" }, token_bindings: placedBindings({ ...item.node, token_bindings: null }, instance), surface: null, text: null, children: [] });
     } else if (layer.kind === "instance" && expandNested(document, component, instance, resolved, template, layer, state)) {
       continue; // The nested component's root took the place of the instance layer.
     }
@@ -211,18 +234,37 @@ export interface ExpandedDocument {
   diagnostics: ExportDiagnostic[];
   /** Page instance of every layer that comes from a component, by layer id. */
   templateLayers: Map<string, Id>;
+  /** The layer in the component behind each of those that got an id of its own, by that id. */
+  templates: Map<string, string>;
+}
+
+/**
+ * The same remarks in ids of the stored document: a layer that exists only in the export is reported on the instance
+ * on the page, and the text names the component's layer.
+ */
+export function inStoredIds(diagnostics: readonly ExportDiagnostic[], { templateLayers, templates }: ExpandedDocument): ExportDiagnostic[] {
+  // An id is any text of 1 to 128 characters: one with a space is not a single word of the message.
+  const spaced = [...templates.keys()].filter((id) => /[^\w.:-]/.test(id)).sort((a, b) => b.length - a.length);
+  const named = (message: string) => spaced.reduce((text, id) => (text.includes(id) ? text.replaceAll(id, () => templates.get(id)!) : text), message);
+  return diagnostics.map((item) => ({
+    ...item,
+    ...(item.nodeId && templates.has(item.nodeId.value) ? { nodeId: templateLayers.get(item.nodeId.value) ?? item.nodeId } : {}),
+    message: named(item.message).replace(/[\w.:-]*__[\w.:-]*\w/g, (word) => templates.get(word) ?? word),
+  }));
 }
 
 /** `document` with every page instance replaced by the layers the engine renders for it. */
 export function expandInstances(stored: Document): ExpandedDocument {
-  const document = documentInUse(stored);
+  // Page layers carry the values of their variables from here on; `resolveInstance` does it for the rest.
+  const document = withBoundValues(documentInUse(stored));
   const diagnostics: ExportDiagnostic[] = [];
   const templateLayers = new Map<string, Id>();
+  const templates = new Map<string, string>();
   const pages = document.manifest.pages.map((page) => {
     const nodes: Node[] = [];
     for (const node of page.nodes) {
       if (node.kind === "instance") {
-        const state: Expansion = { used: new Set([node.id.value]), chain: [], nodes: 0, out: [], pageInstance: node.id, diagnostics };
+        const state: Expansion = { used: new Set([node.id.value]), chain: [], nodes: 0, out: [], templates, pageInstance: node.id, diagnostics };
         const resolved = resolveInstance(document, node, effectiveArtworkTheme(document));
         reportResolution(resolved, state);
         if (expand(document, node, resolved, state)) {
@@ -237,5 +279,5 @@ export function expandInstances(stored: Document): ExpandedDocument {
     }
     return { ...page, nodes };
   });
-  return { document: { ...document, manifest: { ...document.manifest, pages } }, diagnostics, templateLayers };
+  return { document: { ...document, manifest: { ...document.manifest, pages } }, diagnostics, templateLayers, templates };
 }

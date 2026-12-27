@@ -178,10 +178,14 @@ describe("rows keyed on node identity (K07 stage 3)", () => {
     expect(blocked()).toBe(0);
   });
 
-  test("hiding one layer under shared siblings blocks only that row; the others keep their verdict", () => {
+  test("locking one layer under shared siblings blocks only that row; the others keep their verdict", () => {
     const first = documentOf(30);
     const { rerender } = render(tree(first));
-    rerender(tree(sharing(first, (n) => (n.id.value === "layer-5" ? { visible: false } : null))));
+    const hidden = sharing(first, (n) => (n.id.value === "layer-5" ? { visible: false } : null));
+    rerender(tree(hidden));
+    // Hiding marks the row and leaves it open.
+    expect(screen.getByRole("treeitem", { name: /Layer 5,.*ukryta/ }).getAttribute("aria-disabled")).toBeNull();
+    rerender(tree(sharing(hidden, (n) => (n.id.value === "layer-5" ? { locked: true } : null))));
     expect(blocked()).toBe(1);
     expect(screen.getByRole("treeitem", { name: /Layer 5,/ }).getAttribute("aria-disabled")).toBe("true");
   });

@@ -8,7 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Page } from "playwright";
 import { parseId, type Document, type Node } from "@layouthero/core";
 import { documentOf, layer } from "../test/realDoc.ts";
-import { canvasOf, close, coloursOf, createBlank, draw, importFile, layerNames, pack, saved, select, startRealApp, storedProject, until, withScreen, type RealApp } from "../test/realApp.ts";
+import { canvasOf, close, coloursOf, createBlank, cutOffByNextPage, draw, importFile, layerNames, pack, saved, select, startRealApp, storedProject, until, withScreen, type RealApp } from "../test/realApp.ts";
 
 const SHOTS = process.env.LH_SHOTS;
 type Rgb = [number, number, number];
@@ -29,8 +29,9 @@ async function inContext(run: (page: Page) => Promise<void>): Promise<void> {
   const context = await app.context();
   const page = await context.newPage();
   const problems: string[] = [];
-  page.on("pageerror", (error) => problems.push(String(error)));
-  page.on("console", (message) => message.type() === "error" && problems.push(message.text()));
+  const note = (error: string) => void (cutOffByNextPage(app.engine, app.base, error) || problems.push(error));
+  page.on("pageerror", (error) => note(String(error)));
+  page.on("console", (message) => void (message.type() === "error" && note(message.text())));
   try {
     await run(page);
     expect(problems).toEqual([]);
@@ -291,7 +292,8 @@ describe("the prototype preview on the real path", () => {
       await page.getByTestId("play-hotspot-l1").click();
       await exact("play-overlay-img");
       expect(close((await coloursOf(page, await page.getByTestId("play-overlay-img").screenshot(), [[20, 20]]))[0]!, BLUE, 6)).toBe(true);
-      expect(await page.getByTestId("play-frame-name").innerText()).toMatch(/^Overlay\s+Sheet\s+over “Wide”$/);
+      // WebKit of macOS 27 ends the text of the block with a line break.
+      expect((await page.getByTestId("play-frame-name").innerText()).trim()).toMatch(/^Overlay\s+Sheet\s+over “Wide”$/);
       await shot(page, "play-overlay-named");
     }));
 

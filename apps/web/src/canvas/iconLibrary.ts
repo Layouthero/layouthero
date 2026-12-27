@@ -81,7 +81,13 @@ export function useIconLibrary(input: {
         if (nodes.length !== swap.ids.length) return null;
         batch = swapBatch(document, nodes, drawing);
       } else {
-        const built = setInstanceOverrideCommand({ document, pageId, instanceId: swap.instanceId, key: swap.key, value: drawing });
+        // Another icon takes no label from the one it replaces: the label names the old icon.
+        // Choosing the icon already set keeps its label.
+        const current = document.manifest.pages.find((item) => item.id.value === pageId)?.nodes.find((item) => item.id.value === swap.instanceId)?.overrides[swap.key] as IconDrawing | undefined;
+        const another = current?.icon !== undefined && (current.icon.set !== drawing.icon.set || current.icon.name !== drawing.icon.name);
+        const { label: _label, ...withoutLabel } = drawing.icon;
+        const value = another ? { ...drawing, icon: withoutLabel } : drawing;
+        const built = setInstanceOverrideCommand({ document, pageId, instanceId: swap.instanceId, key: swap.key, value });
         if (!built.ok) return built.message;
         batch = built.batch;
       }

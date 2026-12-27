@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseId, type Document, type Node, type TextBody } from "@layouthero/core";
-import { exportHtml, exportReact, exportTailwind } from "./index";
+import { exportHtml, exportReact, exportTailwind } from "./letters.test.util";
 
 const BODY = { characters: "Hello\nworld", font_size: 16, font_id: "inter-regular-4.0" };
 

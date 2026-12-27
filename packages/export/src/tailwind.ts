@@ -188,7 +188,10 @@ export function exportTailwind(source: Document, options: Omit<ExportOptions, "f
     const className = cssClassName(node);
     const classes: string[] = [];
     const plain: NodeCssLine[] = [];
-    for (const line of withoutOverlaps(lines)) {
+    // Only what the theme holds has a class; other variables are written as their values.
+    const usable = lines.map((line): NodeCssLine =>
+      line.plain !== undefined && line.tokenId !== undefined ? { property: line.property, value: line.plain, source: "layer" } : line);
+    for (const line of withoutOverlaps(usable)) {
       const { property, value } = line;
       const token = line.tokenId === undefined ? undefined : theme.names.get(line.tokenId);
       if (token) {

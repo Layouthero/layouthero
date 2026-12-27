@@ -2,6 +2,7 @@ import * as React from "react";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { render, screen, fireEvent, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
+import rootPackage from "../../../../package.json";
 import { HelpDrawer } from "./HelpDrawer";
 import { formatShortcut, KEYMAP_ENTRIES } from "../editor/commands";
 import { CANVAS_GESTURES } from "../editor/helpShortcuts";
@@ -28,6 +29,13 @@ describe("HelpDrawer (M5-01)", () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+  });
+
+  it("About says which version this is", () => {
+    renderHelpDrawer(<HelpDrawer isOpen={true} onClose={vi.fn()} />);
+    expect(rootPackage.version).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(rootPackage.version).not.toBe("0.0.0");
+    expect(screen.getByTestId("help-version")).toHaveTextContent(`Wersja ${rootPackage.version}`);
   });
 
   it("About links the generated third-party notices (SE01), keyboard reachable, new tab", () => {

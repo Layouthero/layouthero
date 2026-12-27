@@ -946,6 +946,15 @@
   color: var(--warning);
 }
 
+/* One line while the last edit is checked: a second one came and went with every edit, and moved the fields above
+   under the pointer when the panel was scrolled to its end. */
+.lh-edit-audit > .lh-button[data-checking] > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .lh-edit-audit > .lh-button:hover {
   color: var(--text, #172033);
 }

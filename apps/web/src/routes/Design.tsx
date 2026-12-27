@@ -1,5 +1,8 @@
+import { shownDocument } from "../canvas/boundValues.ts";
+import { withHandDetach } from "../canvas/handDetach.ts";
 import * as React from "react";
 import { assetDataUrl } from "../canvas/assetLayers.ts";
+import { primeProjectFontMetrics } from "../canvas/textParagraphCommand.ts";
 import { layerKindText } from "../i18n/layerKind.ts";
 import { createPortal } from "react-dom";
 import { Circle, Columns3, Command, Ellipsis, Eye, Frame, Hand, Layers, LibraryBig, Monitor, MonitorSmartphone, MousePointer2, PanelLeftOpen, PanelRightOpen, PenTool, SlidersHorizontal, Slash, Smartphone, Sparkles, Square, Type } from "lucide-react";
@@ -196,7 +199,7 @@ const FRAME_PRESET_SIZE: Record<FramePreset, { width: number; height: number }> 
 };
 
 export const Design: React.FC<DesignProps> = ({
-  document,
+  document: storedDocument,
   pageId,
   initialSelection,
   initialCamera,
@@ -221,6 +224,9 @@ export const Design: React.FC<DesignProps> = ({
   previewButton,
   pagesFocusRequest,
 }) => {
+  // Canvas and panels show, and build their edits from, the values that tokens give. What is stored
+  // and saved stays `storedDocument`; the same object when no layer takes a value from a token.
+  const document = React.useMemo(() => storedDocument && shownDocument(storedDocument), [storedDocument]);
   const [activePanel, setActivePanel] = React.useState<Panel | null>(null);
   // UX14: optional AI assist dock. Closed by default; purely view state.
   const [aiOpen, setAiOpen] = React.useState(false);
@@ -247,6 +253,7 @@ export const Design: React.FC<DesignProps> = ({
   const [assetPanelOpen, setAssetPanelOpen] = React.useState(false);
   const [renameOpen, setRenameOpen] = React.useState(false);
   const [findOpen, setFindOpen] = React.useState(false);
+  const [wantedSection, setWantedSection] = React.useState<"values" | null>(null);
   const [editNotice, setEditNotice] = React.useState<string | null>(null);
   const [previewWidthState, setPreviewWidthState] = React.useState(previewWidth);
   // M2-05: which width range is being edited and what is shown over the canvas. View state only.
@@ -259,6 +266,10 @@ export const Design: React.FC<DesignProps> = ({
   React.useEffect(() => setWidthView(null), [pageId]);
   const [assets, setAssets] = React.useState<Asset[]>([]);
   const [assetBytes, setAssetBytes] = React.useState<Record<string, Uint8Array>>({});
+  // The trim of a text in a font of the project is counted from its file; read once, before any editor opens.
+  React.useEffect(() => {
+    for (const [sha256, bytes] of Object.entries(assetBytes)) primeProjectFontMetrics(sha256, bytes);
+  }, [assetBytes]);
   const [assetsLoaded, setAssetsLoaded] = React.useState(assetPersistence === undefined);
   const [projectedNodes, setProjectedNodes] = React.useState<readonly SceneBox[] | null>(null);
   const [textDraft, setTextDraft] = React.useState<TextDraft | null>(null);
@@ -266,20 +277,34 @@ export const Design: React.FC<DesignProps> = ({
   const openHistory = React.useRef<(() => void) | null>(null);
   const openPalette = React.useRef<(() => void) | null>(null);
   // Every edit made here keeps the groups as large as what lies in them.
-  const fitGroups = React.useRef({ document, projectedNodes });
-  fitGroups.current = { document, projectedNodes };
+  const fitGroups = React.useRef({ document, storedDocument, projectedNodes });
+  fitGroups.current = { document, storedDocument, projectedNodes };
   /** True while a field shows an edit that is not let go yet: its commands are only drawn (see LiveEditContext). */
   const onlyShown = React.useRef(false);
   const onCommand = React.useMemo(
     () =>
       onEdit &&
       ((batch: CanvasBatch): CommandResult<ApplyResult> => {
-        const { document: before, projectedNodes: nodes } = fitGroups.current;
+        const { document: before, storedDocument: stored, projectedNodes: nodes } = fitGroups.current;
         const fitted = before ? withFittedGroups(before, batch, nodes) : batch;
-        if (!onlyShown.current) return onEdit(fitted);
+        const edit = stored ? withHandDetach(stored, fitted) : { batch: fitted, detached: [] };
+        if (!onlyShown.current) {
+          const result = onEdit(edit.batch);
+          if (result.ok && edit.detached.length > 0) notifyAsset.current?.(translateNow("editor.detachedTokens", { names: edit.detached.join(", ") }), "info");
+          return result;
+        }
         const { revision } = before!.manifest;
-        canvasActions.current?.live(fitted.operations);
+        canvasActions.current?.live(edit.batch.operations);
         return { ok: true, value: { revision, changed_ids: [], undo_ref: null } };
+      }),
+    [onEdit],
+  );
+  const onProposal = React.useMemo(
+    () =>
+      onEdit &&
+      ((batch: CanvasBatch): CommandResult<ApplyResult> => {
+        const { storedDocument: stored, projectedNodes: nodes } = fitGroups.current;
+        return onEdit(stored ? withFittedGroups(stored, batch, nodes) : batch);
       }),
     [onEdit],
   );
@@ -287,7 +312,8 @@ export const Design: React.FC<DesignProps> = ({
     () =>
       onCheck &&
       ((batch: CanvasBatch): CommandResult<PreviewResult> => {
-        if (!onlyShown.current) return onCheck(batch);
+        const stored = fitGroups.current.storedDocument;
+        if (!onlyShown.current) return onCheck(stored ? withHandDetach(stored, batch).batch : batch);
         const revision = batch.expected_revision;
         return { ok: true, value: { base_revision: revision, revision, changed_ids: [], valid: true, diff: { added_ids: [], removed_ids: [], modified_ids: [] } } };
       }),
@@ -424,7 +450,7 @@ export const Design: React.FC<DesignProps> = ({
     [assetPersistence, assets],
   );
   const editAudit = useEditAudit({
-    document: onCommand ? document : undefined,
+    document: onCommand ? storedDocument : undefined,
     assetHashes,
     enabled: assetsLoaded,
   });
@@ -618,10 +644,10 @@ export const Design: React.FC<DesignProps> = ({
   };
 
   const handleExportLhproj = React.useCallback(async () => {
-    if (!document || !assetPersistence) return;
-    const done = await downloadProjectFile(document, assetPersistence);
+    if (!storedDocument || !assetPersistence) return;
+    const done = await downloadProjectFile(storedDocument, assetPersistence);
     editor?.notify?.(done.message, done.ok ? "done" : "error");
-  }, [document, assetPersistence, editor]);
+  }, [storedDocument, assetPersistence, editor]);
 
   const layersTrigger = React.useRef<HTMLButtonElement>(null);
   const libraryTrigger = React.useRef<HTMLButtonElement>(null);
@@ -778,6 +804,15 @@ export const Design: React.FC<DesignProps> = ({
       (tree ?? aside).focus();
     } else {
       setActivePanel("layers");
+    }
+  }, []);
+  const openTokenValues = React.useCallback(() => {
+    setWantedSection("values");
+    if (window.matchMedia?.(HEADER_BAR_QUERY).matches ?? true) {
+      updateLayout({ focus: false, leftCollapsed: false });
+      setLeftTab("library");
+    } else {
+      setActivePanel("library");
     }
   }, []);
   const focusInspectorPanel = React.useCallback(() => {
@@ -938,7 +973,7 @@ export const Design: React.FC<DesignProps> = ({
   const createComponent = (nodeId: string) => {
     const source = document?.manifest.pages.find((item) => item.id.value === pageId)?.nodes.find((node) => node.id.value === nodeId);
     if (!document || !pageId || !source || !onCommand) return;
-    const built = createComponentFromNodeCommand({ document, pageId, sourceNodeId: nodeId, name: source.name });
+    const built = createComponentFromNodeCommand({ document, pageId, sourceNodeId: nodeId, drawn: projectedNodes?.find((box) => box.id === nodeId), name: source.name });
     const applied = built.ok ? onCommand(built.batch) : null;
     const fault = built.ok ? (applied!.ok ? null : applied!.error.message) : built.message;
     editor?.notify?.(fault ?? t("complib.msg.created", { name: source.name }), fault === null ? "done" : "error");
@@ -1417,6 +1452,7 @@ export const Design: React.FC<DesignProps> = ({
         onOpenCopyProject={onOpenCopyProject}
         clipboard={clipboard.actions}
         onFocusLayers={focusLayersPanel}
+        onTokenValues={safeMode ? undefined : openTokenValues}
         onFocusInspector={focusInspectorPanel}
         surfaceActions={surfaceActions}
         selectionHasGroup={selectionHasGroup}
@@ -1450,11 +1486,11 @@ export const Design: React.FC<DesignProps> = ({
           ref={dockHost}
         >
           <AiAssistDock
-            document={document}
+            document={storedDocument!}
             selection={selection}
             assetUrls={assetUrls}
             canEdit={canEdit}
-            onCommand={onCommand}
+            onCommand={onProposal}
             onUndo={editor?.undo ? () => editor.undo() : undefined}
             onClose={() => setAiOpen(false)}
             loadBrief={assetPersistence?.loadBrief}
@@ -1588,12 +1624,15 @@ export const Design: React.FC<DesignProps> = ({
                   <LibraryInPlace>
                     {(ownHost) => (
                       <LibraryPanel
+                        wantedSection={wantedSection}
+                        onSectionShown={() => setWantedSection(null)}
                         document={document!}
                         pageId={pageId!}
                         selection={selection}
                         onCommand={onCommand}
                         onPreview={onPreview}
                         onSelectionChange={setSelection}
+                        sceneNodes={projectedNodes}
                         onInsert={insertOnCanvas}
                         loadRenderer={loadRenderer}
                         assetUrls={assetUrls}
@@ -1830,12 +1869,15 @@ export const Design: React.FC<DesignProps> = ({
                 <LibraryInPlace>
                   {(ownHost) => (
                     <LibraryPanel
+                        wantedSection={wantedSection}
+                        onSectionShown={() => setWantedSection(null)}
                       document={document!}
                       pageId={pageId!}
                       selection={selection}
                       onCommand={onCommand}
                       onPreview={onPreview}
                       onSelectionChange={setSelection}
+                      sceneNodes={projectedNodes}
                       onInsert={(...layer) => {
                         const fault = insertOnCanvas(...layer);
                         // The drawer lies over the place where the layer went.

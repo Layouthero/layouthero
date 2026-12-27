@@ -15,6 +15,7 @@ import {
   validateOverrideEntry,
   type ComponentCycle,
   type ComponentVariant,
+  seenLayer,
 } from "./components";
 import { withUsableText } from "./textParagraph";
 
@@ -140,21 +141,38 @@ function asComponentLayers(layers: readonly Node[], ids: ReadonlyMap<string, str
   });
 }
 
-/** The layers of a new component made from `root` and what is in it. */
-export function componentLayersFrom(componentId: string, page: Pick<Page, "nodes">, root: Node): Node[] {
-  const layers = layersIn(page, root);
-  return asComponentLayers(layers, new Map(layers.map(({ id }) => [id.value, componentLayerId(componentId, id.value)])));
+/**
+ * The size of a component's root where the layer fills its frame or is as large as its content: what it stores there
+ * says nothing, so the size is one that was seen.
+ */
+function withSizeSeen(root: Node, seen: { width: number; height: number }, own: readonly [boolean, boolean]): void {
+  root.geometry = { ...root.geometry, ...(own[0] ? {} : { width: seen.width }), ...(own[1] ? {} : { height: seen.height }) };
 }
 
-const layerOverrideKeys = (node: Node): string[] => {
-  const { id, kind } = node;
-  return [
-    ...(kind === "text" ? [`${id.value}.text.characters`] : []),
-    `${id.value}.paint`,
-    `${id.value}.token_bindings.fill`,
-    ...(isIconLayer(node) ? [`${id.value}.icon`] : []),
-  ];
-};
+/** The layers of a new component made from `root` and what is in it. `drawn` is how large `root` is on the page. */
+export function componentLayersFrom(componentId: string, page: Pick<Page, "nodes">, root: Node, drawn?: { width: number; height: number }): Node[] {
+  const layers = layersIn(page, root);
+  const nodes = asComponentLayers(layers, new Map(layers.map(({ id }) => [id.value, componentLayerId(componentId, id.value)])));
+  if (drawn) withSizeSeen(nodes[0]!, drawn, [root.size_mode[0] === "fixed", root.size_mode[1] === "fixed"]);
+  return nodes;
+}
+
+/** An instance may change a value that a variable sets, as it may a colour that one sets. */
+const variableKeys = ({ token_bindings }: Node, prefix = ""): string[] =>
+  Object.keys(token_bindings ?? {})
+    .filter((key) => key !== "fill" && key !== "typography" && key !== "gap" && key !== "padding" && key !== "radius")
+    .map((key) => `${prefix}token_bindings.${key}`);
+
+const layerOverrideKeys = (node: Node): string[] => [
+  ...(node.kind === "text" ? [`${node.id.value}.text.characters`] : []),
+  `${node.id.value}.paint`,
+  `${node.id.value}.token_bindings.fill`,
+  ...variableKeys(node, `${node.id.value}.`),
+  ...(node.token_bindings?.visible ? [`${node.id.value}.visible`] : []),
+  ...(isIconLayer(node) ? [`${node.id.value}.icon`] : []),
+];
+
+const SET_ON_THE_INSTANCE: readonly string[] = ["token_bindings.width", "token_bindings.height", "token_bindings.visible"];
 
 /** What an instance may change when nobody said otherwise: the colours, the texts and whether it is shown. */
 export function defaultOverrideKeys(nodes: readonly Node[], rootId: string): string[] {
@@ -164,8 +182,11 @@ export function defaultOverrideKeys(nodes: readonly Node[], rootId: string): str
     "visible",
     ...nodes.flatMap((node) => {
       if (node.id.value !== rootId) return layerOverrideKeys(node);
-      if (isIconLayer(node)) return ["icon"];
-      return node.kind === "text" ? ["text.characters", "token_bindings.typography"] : [];
+      // Whether an instance is shown and how large it is are set on the instance layer itself, so an
+      // override of those on the root would do nothing.
+      const own = variableKeys(node).filter((key) => !SET_ON_THE_INSTANCE.includes(key));
+      if (isIconLayer(node)) return ["icon", ...own];
+      return [...(node.kind === "text" ? ["text.characters", "token_bindings.typography"] : []), ...own];
     }),
   ];
 }
@@ -202,7 +223,8 @@ export function sourceLayers(component: Component, source: ComponentSource): Map
 
 /**
  * The layers `component` has after an update from its source. Where the source lies, whether it is shown or locked
- * and what it is called are its own matter on the page: the component keeps its values.
+ * and what it is called are its own matter on the page: the component keeps its values. So it does with a size that
+ * the source has only from its frame or its content.
  */
 export function componentLayersFromSource(component: Component, source: ComponentSource): Node[] {
   const layers = layersIn(source.page, source.root);
@@ -214,6 +236,9 @@ export function componentLayersFromSource(component: Component, source: Componen
   root.visible = before.visible;
   root.locked = before.locked;
   root.geometry = { ...root.geometry, x: before.geometry.x, y: before.geometry.y };
+  // A side that was fixed until now has just stored the size it is seen with.
+  const own = (side: 0 | 1) => root.size_mode[side] === "fixed" || before.size_mode[side] === "fixed";
+  withSizeSeen(root, before.geometry, [own(0), own(1)]);
   for (const key of ["placement", "grid_span"] as const) {
     if (before[key] == null) delete root[key];
     else Object.assign(root, { [key]: copyOf(before[key]) });
@@ -420,7 +445,7 @@ export function planComponentLayers(document: Document, componentId: Id, nodes: 
       if (node.kind !== "instance" || !node.component_ref) continue;
       const own = node.component_ref.value === before.id.value;
       const place: ComponentLossPlace = { node_id: node.id, node_name: node.name, page_id: holder.page_id, container: holder.container };
-      const change: ComponentInstanceChange = { node_id: node.id, removed_keys: [], removed_children: [], follow: own ? followed(node, oldRoot, root) : {} };
+      const change: ComponentInstanceChange = { node_id: node.id, removed_keys: [], removed_children: [], follow: own ? followed(node, seenLayer(document, oldRoot), seenLayer(document, root)) : {} };
       const was = own ? before : document.components.find(({ id }) => id.value === node.component_ref!.value);
       const is = components.find(({ id }) => id.value === node.component_ref!.value);
       for (const [key, value] of Object.entries(node.overrides)) {

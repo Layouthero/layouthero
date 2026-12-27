@@ -11,7 +11,7 @@ import type { Page } from "playwright";
 import type { Node } from "@layouthero/core";
 import { fromHsv, toHsv } from "../components/colour.ts";
 import { documentOf, layer } from "../test/realDoc.ts";
-import { canvasOf, close, coloursAt, importFile, layerNames, pack, pointAt, select, startRealApp, storedJson as storedProject, storedJsonWhen as storedWhen, until, withScreen, type RealApp, type StoredDocument, type StoredNode } from "../test/realApp.ts";
+import { canvasOf, close, coloursAt, cutOffByNextPage, importFile, layerNames, pack, pointAt, select, startRealApp, storedJson as storedProject, storedJsonWhen as storedWhen, until, withScreen, type RealApp, type StoredDocument, type StoredNode } from "../test/realApp.ts";
 
 let app: RealApp;
 beforeAll(async () => {
@@ -47,7 +47,7 @@ async function inApp(layers: Node[], run: (page: Page, id: string) => Promise<vo
   const context = await app.context();
   const page = await context.newPage();
   const problems: string[] = [];
-  page.on("pageerror", (error) => problems.push(String(error)));
+  page.on("pageerror", (error) => void (cutOffByNextPage(app.engine, app.base, String(error)) || problems.push(String(error))));
   try {
     const id = await importFile(page, app.base, await pack(documentOf("Work", [layers])));
     await until(() => canvasOf(page).getAttribute("data-scene-revision"), (revision) => revision !== "none", "the engine has drawn the page");

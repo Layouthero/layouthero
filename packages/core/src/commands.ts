@@ -48,7 +48,8 @@ import { MAX_LIST_ITEMS_PER_TEXT, formatList, keepListItems, listFormatError, li
 import { dropAbsentTextValues, textOperationIssue } from "./textParagraph";
 import { charLength, formatRuns, reconcileRuns, runFaceIssue, runsOf, sameStyle, textFormatError, tidyRuns, runsError, type TextFormat, type StyledRange } from "./textRuns";
 import { resolveNodeTypography, effectiveArtworkTheme } from "./tokens";
-import { LICENSE_NOT_STATED, fontUses, projectFontsError, type ProjectFont } from "./projectFonts";
+import { LICENSE_NOT_STATED, projectFontsError, type ProjectFont } from "./projectFonts";
+import { fontUses } from "./fontUses";
 import {
   MAX_BREAKPOINTS,
   breakpointsError,
@@ -81,6 +82,7 @@ import {
   type ComponentSlot,
   type ComponentVariant,
   type VariantAxis,
+  seenLayer,
 } from "./components";
 import { planComponentLayers } from "./componentSource";
 import {
@@ -94,7 +96,13 @@ import {
   type MigrationFieldMapEntry,
 } from "./library";
 import {
-  expectedKindForBindingProperty,
+  bindingAccepts,
+  bindingKinds,
+  releasedTokenPlaces,
+  tokenUsage,
+  variantUsesToken,
+  bindingKindsText,
+  TEXT_BINDING_PROPERTIES,
   type ArtworkTheme,
   type TokenBindingProperty,
   type TokenBindings,
@@ -766,6 +774,7 @@ export class CommandError extends Error {
     | "VALIDATION"
     | "NODE_NOT_FOUND"
     | "TOKEN_NOT_FOUND"
+    | "TOKEN_IN_USE"
     | "COMPONENT_NOT_FOUND"
     | "MISSING_SOURCE"
     | "INVALID_VARIANT"
@@ -797,6 +806,43 @@ export class CommandError extends Error {
 export type CommandResult<T> =
   | { ok: true; value: T }
   | { ok: false; error: CommandError };
+
+/** Where a token is used, by name: layers, layers of components, variants, published releases and other tokens. */
+export function tokenPlaces(document: Document, tokenId: Id): string[] {
+  const { aliased_by, node_bindings } = tokenUsage(document, tokenId);
+  const places = new Set<string>();
+  for (const ref of node_bindings) {
+    const component = ref.component_id && document.components.find((c) => c.id.value === ref.component_id!.value);
+    const nodes = component ? component.nodes : (document.manifest.pages.find((p) => p.id.value === ref.page_id?.value)?.nodes ?? []);
+    const name = nodes.find((n) => n.id.value === ref.node_id.value)?.name ?? ref.node_id.value;
+    places.add(component ? `${component.name} › ${name}` : name);
+  }
+  for (const component of document.components) {
+    if (variantUsesToken(component, tokenId)) places.add(`${component.name} (variant)`);
+  }
+  for (const { version, layer } of releasedTokenPlaces(document, tokenId)) places.add(`release ${version}: ${layer}`);
+  for (const id of aliased_by) {
+    places.add(`token ${document.tokens.find((t) => t.id.value === id.value)?.name ?? id.value}`);
+  }
+  return [...places];
+}
+
+/** A token that a batch deletes and something still uses: the refusal names where. */
+function tokenInUseError(before: Document, after: Document, operations: readonly Operation[]): CommandError | null {
+  for (const op of operations) {
+    if (op.kind !== "DeleteToken" || after.tokens.some((t) => t.id.value === op.id.value)) continue;
+    const layers = tokenPlaces(after, op.id);
+    if (layers.length === 0) continue;
+    const name = before.tokens.find((t) => t.id.value === op.id.value)?.name ?? op.id.value;
+    const shown = layers.length > 5 ? `${layers.slice(0, 5).join(", ")} and ${layers.length - 5} more` : layers.join(", ");
+    return commandError("TOKEN_IN_USE", `Token '${name}' is still used by: ${shown}`, {
+      id: op.id.value,
+      tokenName: name,
+      layers,
+    });
+  }
+  return null;
+}
 
 function commandError(
   code: CommandError["code"],
@@ -2191,6 +2237,10 @@ export class DocumentStore {
     }
     for (const page of next.manifest.pages) syncOwnFrameTargets(page);
 
+    // Before the check of the whole document, which would only say that a reference dangles.
+    const inUse = tokenInUseError(this.currentDoc, next, operations);
+    if (inUse) return { ok: false, error: inUse };
+
     const validation = validateStrict(next);
     if (!validation.ok) {
       return {
@@ -3314,18 +3364,25 @@ export class DocumentStore {
               id: op.token_id.value,
             });
           }
-          const expectedKind = expectedKindForBindingProperty(op.property);
-          if (targetToken.kind.kind !== expectedKind) {
+          if (!bindingAccepts(op.property, targetToken.kind.kind)) {
             return commandError(
               "VALIDATION",
-              `Property '${op.property}' requires ${expectedKind} token, got ${targetToken.kind.kind}`,
+              `Property '${op.property}' of layer '${node.name}' requires a ${bindingKindsText(op.property)}, got ${targetToken.kind.kind}`,
               {
                 tokenId: op.token_id.value,
                 property: op.property,
                 tokenName: targetToken.name,
-                expectedKind,
+                expectedKinds: bindingKinds(op.property),
                 actualKind: targetToken.kind.kind,
               }
+            );
+          }
+          // An instance takes the text values of its component; the override check below looks at the layer.
+          if (TEXT_BINDING_PROPERTIES.includes(op.property) && node.kind !== "text" && node.kind !== "instance") {
+            return commandError(
+              "VALIDATION",
+              `Property '${op.property}' is for text layers; layer '${node.name}' is not one`,
+              { tokenId: op.token_id.value, property: op.property }
             );
           }
         }
@@ -3372,13 +3429,7 @@ export class DocumentStore {
           } else {
             bindings[op.property] = deepClone(op.token_id);
           }
-          if (
-            !bindings.fill &&
-            !bindings.typography &&
-            !bindings.gap &&
-            !bindings.padding &&
-            !bindings.radius
-          ) {
+          if (!Object.values(bindings).some(Boolean)) {
             delete node.token_bindings;
           } else {
             node.token_bindings = bindings;
@@ -3538,6 +3589,7 @@ export class DocumentStore {
             });
           }
         }
+        const seen = seenLayer(doc, rootTpl);
         const instNode: Node = {
           id: deepClone(op.id),
           kind: "instance",
@@ -3546,11 +3598,11 @@ export class DocumentStore {
           children: [],
           visible: true,
           locked: false,
-          geometry: deepClone(op.geometry ?? rootTpl.geometry),
+          geometry: deepClone(op.geometry ?? seen.geometry),
           layout: { kind: "none" },
           size_mode: [...rootTpl.size_mode] as [SizeMode, SizeMode],
-          min: [...rootTpl.min] as [number, number],
-          max: [...rootTpl.max] as [number, number],
+          min: [...seen.min] as [number, number],
+          max: [...seen.max] as [number, number],
           paint: { kind: "none" },
           asset_ref: null,
           component_ref: deepClone(op.component_id),
@@ -4252,6 +4304,7 @@ export interface CommandErrorCodes {
   VALIDATION: "VALIDATION";
   NODE_NOT_FOUND: "NODE_NOT_FOUND";
   TOKEN_NOT_FOUND: "TOKEN_NOT_FOUND";
+  TOKEN_IN_USE: "TOKEN_IN_USE";
   COMPONENT_NOT_FOUND: "COMPONENT_NOT_FOUND";
   MISSING_SOURCE: "MISSING_SOURCE";
   INVALID_VARIANT: "INVALID_VARIANT";
@@ -4270,6 +4323,7 @@ export const ERROR_CODES: CommandErrorCodes = {
   VALIDATION: "VALIDATION",
   NODE_NOT_FOUND: "NODE_NOT_FOUND",
   TOKEN_NOT_FOUND: "TOKEN_NOT_FOUND",
+  TOKEN_IN_USE: "TOKEN_IN_USE",
   COMPONENT_NOT_FOUND: "COMPONENT_NOT_FOUND",
   MISSING_SOURCE: "MISSING_SOURCE",
   INVALID_VARIANT: "INVALID_VARIANT",

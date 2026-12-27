@@ -4,6 +4,7 @@
 // added to the brief. The calls run through generateParallelDirections with a bounded pool, a per-direction
 // timeout and one caller signal. A failing direction never removes the others. Nothing here touches the
 // document: a direction is a branch of an ExplorationBoard (a derived copy) plus an isolated proposal.
+import type { KeptText } from "./aiTextGuard.ts";
 import type { Document, Operation } from "@layouthero/core";
 import {
   ProposalEngine,
@@ -58,6 +59,8 @@ export interface ExploreDirection {
   lens: ExploreLensId;
   /** Model's one-line summary of the direction (may be empty). */
   summary: string;
+  /** Layers whose new words were left out of the direction. */
+  keptTexts: KeptText[];
   branch: ExplorationBranch;
   /** Draft proposal in `engine`; applying it is ONE batch. */
   proposalId: string;
@@ -156,7 +159,7 @@ export async function generateExploreDirections(input: ExploreDirectionsInput): 
   const engine = new ProposalEngine();
   const started = performance.now();
   const failures = new Map<string, { failure: AiFailure; taskId: string }>();
-  const proposals = new Map<string, { proposal: Proposal; summary: string; tokens: DirectionTokens; taskId: string }>();
+  const proposals = new Map<string, { proposal: Proposal; summary: string; keptTexts: KeptText[]; tokens: DirectionTokens; taskId: string }>();
   const contextRef: { value: AiContextSummary | null } = { value: null };
 
   const tasks = Array.from({ length: count }, (_unused, index) => {
@@ -185,7 +188,7 @@ export async function generateExploreDirections(input: ExploreDirectionsInput): 
           throw Object.assign(new Error(result.failure.message), { aiFailure: result.failure });
         }
         contextRef.value ??= result.context;
-        proposals.set(id, { proposal: result.proposal, summary: result.summary, tokens: directionTokens(result), taskId: result.taskId });
+        proposals.set(id, { proposal: result.proposal, summary: result.summary, keptTexts: result.keptTexts, tokens: directionTokens(result), taskId: result.taskId });
         return {
           operations: result.proposal.operations,
           ...branchText(index, result.summary),
@@ -220,6 +223,7 @@ export async function generateExploreDirections(input: ExploreDirectionsInput): 
         lensIndex: index,
         lens: lensOf(index),
         summary: produced.summary,
+        keptTexts: produced.keptTexts,
         branch,
         proposalId: produced.proposal.id,
         taskId: produced.taskId,
@@ -324,6 +328,7 @@ export async function retryExploreDirection(input: {
         lensIndex: index,
         lens: EXPLORE_LENSES[index % EXPLORE_LENSES.length]!.id,
         summary: result.summary,
+        keptTexts: result.keptTexts,
         branch: branch.value,
         proposalId: result.proposal.id,
         taskId: result.taskId,

@@ -17,6 +17,7 @@ import type { LocalProject } from "../components/LocalProjectContext.ts";
 import { useOnline } from "../components/StatusBar.tsx";
 import { formatMoment, localeTag } from "../i18n/format.ts";
 import { useI18n, type MessageKey } from "../i18n/index.ts";
+import { HiddenByTokensNote } from "../ai/HiddenByTokensNote.tsx";
 import { ReviewPart } from "../routes/ReviewPart.tsx";
 import { startExtension, type RunningExtension } from "./extensionHost.ts";
 import { buildRegistry, readInstalled, readRules, refreshRules, writeInstalled, type InstalledExtension } from "./extensionStore.ts";
@@ -29,6 +30,8 @@ const MAX_VALUE_CHARS = 120;
 interface PendingProposal {
   revision: number;
   operations: Operation[];
+  /** The document as the proposal would leave it. */
+  after: Document;
   rows: Array<{ kind: "added" | "removed"; name: string } | { kind: "changed"; name: string; property: string; before: string; after: string }>;
 }
 
@@ -87,7 +90,7 @@ export function checkProposal(document: Document, raw: unknown): PendingProposal
         .map((property) => ({ kind: "changed" as const, name: short(before.name), property, before: short(before[property]), after: short(next[property]) }));
     }),
   ];
-  return rows.length > 0 ? { revision: document.manifest.revision, operations: checked.operations, rows } : null;
+  return rows.length > 0 ? { revision: document.manifest.revision, operations: checked.operations, after, rows } : null;
 }
 
 function ageText(checkedAt: string, locale: "pl" | "en"): string {
@@ -339,6 +342,7 @@ function SupportedExtension({ onInstalled, project, document, onDocumentChange, 
             ))}
           </ul>
           {proposal.rows.length > MAX_ROWS ? <p>{t("ext.proposal.more", { count: proposal.rows.length - MAX_ROWS })}</p> : null}
+          <HiddenByTokensNote before={document} after={proposal.after} />
           <div className="lh-mcp-actions">
             <Button variant="primary" size="compact" disabled={stale} onClick={() => decide(true)}>{t("ext.proposal.apply")}</Button>
             <Button variant="ghost" size="compact" onClick={() => decide(false)}>{t("ext.proposal.reject")}</Button>

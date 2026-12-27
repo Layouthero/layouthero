@@ -92,9 +92,12 @@ describe("Plan brief storage (D21)", () => {
 
     fireEvent.click(screen.getByTestId("brief-save-retry"));
     await waitFor(() => expect(screen.getByTestId("brief-version")).toHaveTextContent("Wersja briefu: 2"));
-    const closed = new Event("beforeunload", { cancelable: true });
-    window.dispatchEvent(closed);
-    expect(closed.defaultPrevented).toBe(false);
+    // The label and the warning follow the same write, but the warning goes with a later render.
+    await waitFor(() => {
+      const closed = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(closed);
+      expect(closed.defaultPrevented).toBe(false);
+    });
   });
 
   it("opens a brief of a newer schema read-only and never overwrites it", async () => {

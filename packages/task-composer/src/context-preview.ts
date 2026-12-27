@@ -246,13 +246,23 @@ function relevantTokenFacts(doc: Document, included: ReadonlySet<string>, exclud
       if (alias?.ok) addUse(alias.id.value, nodeId);
     }
   };
+  // An instance or a variant binds a variable to a layer of the component its key names: a withheld one keeps
+  // the variable to itself, as if it bound it.
+  const addChosen = (settings: Readonly<Record<string, unknown>>, holder: string): void => {
+    for (const [key, value] of Object.entries(settings)) {
+      const tokenId = (value as { token_id?: unknown } | null)?.token_id;
+      if (typeof tokenId !== "string") continue;
+      const path = key.slice(0, Math.max(0, key.lastIndexOf("token_bindings.") - 1)).split("/");
+      addUse(tokenId, path.find((id) => nodes.has(id) && withheld(id)) ?? holder);
+    }
+  };
   for (const node of nodes.values()) {
     for (const id of Object.values(node.token_bindings ?? {})) if (id) addUse((id as { value: string }).value, node.id.value);
     if (node.baseline_grid?.typography_token_id) addUse(node.baseline_grid.typography_token_id.value, node.id.value);
-    for (const override of Object.values(node.overrides ?? {})) {
-      const tokenId = (override as { token_id?: unknown } | null)?.token_id;
-      if (typeof tokenId === "string") addUse(tokenId, node.id.value);
-    }
+    addChosen(node.overrides ?? {}, node.id.value);
+  }
+  for (const component of doc.components) {
+    for (const variant of component.variants ?? []) addChosen(variant.properties, component.root_node_id.value);
   }
   const theme = effectiveArtworkTheme(doc);
   const used: ContextTokenFacts[] = [];

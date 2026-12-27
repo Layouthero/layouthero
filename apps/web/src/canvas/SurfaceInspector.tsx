@@ -25,8 +25,10 @@ import {
 import { angularGradientExport } from "@layouthero/export";
 import { InspectorSection } from "./InspectorSection.tsx";
 import { useI18n, type MessageKey } from "../i18n/index.ts";
+import { coreMessageText } from "../i18n/coreMessages.ts";
 import { ColourField } from "../components/ColourField.tsx";
-import { NumberField as SharedNumberField } from "../components/NumberField.tsx";
+import { NumberField as SharedNumberField, type NumberFieldInvalidReason } from "../components/NumberField.tsx";
+import { numberProblem, type NumberLimits } from "../components/numberProblem.ts";
 import { reverseGradient, rotateGradient } from "./gradientEdit.ts";
 import { GradientEditContext, type GradientTarget } from "./gradientTarget.ts";
 import type { Asset } from "../components/AssetPanel.tsx";
@@ -73,20 +75,20 @@ export interface SurfaceInspectorProps {
 /** Edits `surface` in place. Returning a string aborts the edit and shows it as an error. */
 type Mutator = (surface: NodeSurface) => string | void;
 
-interface NumberFieldProps {
+interface NumberFieldProps extends NumberLimits {
   label: string;
   value: number;
   disabled: boolean;
   step?: number;
   onCommit: (value: number) => boolean;
-  onInvalid: () => void;
+  onInvalid: (reason: NumberFieldInvalidReason, limits: NumberLimits) => void;
 }
 
 /**
  * Surface numeric input: the shared UX08 NumberField (draft, Enter/blur, Escape, arrow steps).
  * It has no visible label of its own, so there is no scrub handle here; typing and arrows work.
  */
-export const NumberField: React.FC<NumberFieldProps> = ({ label, value, disabled, step, onCommit, onInvalid }) => {
+export const NumberField: React.FC<NumberFieldProps> = ({ label, value, disabled, step, min, max, onCommit, onInvalid }) => {
   const id = React.useId();
   return (
     <SharedNumberField
@@ -95,9 +97,11 @@ export const NumberField: React.FC<NumberFieldProps> = ({ label, value, disabled
       className="lh-inspector-input lh-surface-number"
       value={value}
       step={step}
+      min={min}
+      max={max}
       disabled={disabled}
       onCommit={onCommit}
-      onInvalid={() => onInvalid()}
+      onInvalid={(reason) => onInvalid(reason, { min, max })}
     />
   );
 };
@@ -191,17 +195,19 @@ export const SurfaceInspector: React.FC<SurfaceInspectorProps> = ({
   const corners = boundCorners ?? surface.corners ?? DEFAULT_CORNERS;
   const editRadii = (next: CornerRadii | null): boolean =>
     apply(buildCornersCommand(document, node, { ...cloneSurface(node.surface), corners: next }));
-  const invalidNumber = () => onError(t("surface.error.number"));
+  const invalidNumber = (reason?: NumberFieldInvalidReason, limits?: NumberLimits) => onError(numberProblem(t, reason, limits));
   const numberField = (
     label: string,
     value: number,
     onValue: (surface: NodeSurface, value: number) => void,
     step?: number,
+    limits?: NumberLimits,
   ) => (
     <NumberField
       label={label}
       value={value}
       step={step}
+      {...limits}
       disabled={disabled}
       onInvalid={invalidNumber}
       onCommit={(next) => edit((s) => onValue(s, next))}
@@ -318,6 +324,7 @@ export const SurfaceInspector: React.FC<SurfaceInspectorProps> = ({
                     if (hit) hit.offset = v;
                   },
                   0.05,
+                  { min: 0, max: 1 },
                 )}
               </span>
               <ColorField
@@ -339,7 +346,7 @@ export const SurfaceInspector: React.FC<SurfaceInspectorProps> = ({
                 onClick={() =>
                   setGradient((g) => {
                     const removed = removeGradientStop(g, stop.id);
-                    if (!removed.ok) return removed.message;
+                    if (!removed.ok) return coreMessageText(removed.message);
                     g.stops = removed.gradient.stops;
                   })
                 }
@@ -436,6 +443,8 @@ export const SurfaceInspector: React.FC<SurfaceInspectorProps> = ({
                 const hit = s.fills?.find((item) => item.id === fill.id);
                 if (hit) hit.opacity = v / 100;
               },
+              undefined,
+              { min: 0, max: 100 },
             )}
           </Cell>
           <Tool
@@ -677,7 +686,7 @@ export const SurfaceInspector: React.FC<SurfaceInspectorProps> = ({
             {numberField(t("surface.stroke.thickness", { n }), stroke.thickness, (s, v) => {
               const hit = s.strokes?.find((item) => item.id === stroke.id);
               if (hit) hit.thickness = v;
-            })}
+            }, undefined, { min: 0 })}
           </Cell>
           <select
             className="lh-inspector-input"
@@ -878,7 +887,7 @@ export const SurfaceInspector: React.FC<SurfaceInspectorProps> = ({
       numberField(t(`surface.shadow.${key}` as MessageKey, { n }), shadow[key], (s, v) => {
         const hit = s.shadows?.find((item) => item.id === shadow.id);
         if (hit) hit[key] = v;
-      });
+      }, undefined, key === "blur" || key === "spread" ? { min: 0 } : undefined);
     return (
       <li key={shadow.id} className="lh-surface-item" data-shadow-id={shadow.id}>
         <div className="lh-surface-row">
@@ -1085,6 +1094,7 @@ export const SurfaceInspector: React.FC<SurfaceInspectorProps> = ({
                   <NumberField
                     label={t(key)}
                     value={corners.radii[index]}
+                    min={0}
                     disabled={disabled}
                     onInvalid={invalidNumber}
                     onCommit={(value) => editRadii(setAuthoredCorner(corners, index, value))}
@@ -1122,6 +1132,7 @@ export const SurfaceInspector: React.FC<SurfaceInspectorProps> = ({
                     s.corners = { ...corners, smooth: v };
                   },
                   0.1,
+                  { min: 0, max: 1 },
                 )}
               </Cell>
               {surface.corners || boundCorners ? (
@@ -1252,7 +1263,7 @@ interface DashFieldProps {
   label: string;
   value: readonly number[];
   disabled: boolean;
-  onInvalid: () => void;
+  onInvalid: (reason?: NumberFieldInvalidReason, limits?: NumberLimits) => void;
   onCommit: (dash: number[]) => boolean;
 }
 
@@ -1270,6 +1281,11 @@ const DashField: React.FC<DashFieldProps> = ({ label, value, disabled, onInvalid
     if (parsed === null) {
       setInvalid(true);
       onInvalid();
+      return;
+    }
+    if (parsed.some((length) => length < 0)) {
+      setInvalid(true);
+      onInvalid("range", { min: 0 });
       return;
     }
     if (formatDash(parsed, locale) === committed) {

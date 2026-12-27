@@ -1,6 +1,6 @@
 {
   "schema": "layouthero-distribution-manifest/1",
-  "generatedAt": "2026-12-26T00:43:34.354Z",
+  "generatedAt": "2026-12-27T04:12:01.751Z",
   "baseCommit": "0000000000000000000000000000000000000000",
   "components": [
     {
@@ -264,6 +264,18 @@
       "license": "AGPL-3.0-only",
       "licenseStatus": "approved",
       "distribution": "this repository (packages/core/src/__fixtures__/v41-text-runs)",
+      "integrity": null,
+      "shipping": true
+    },
+    {
+      "id": "material:packages/core/src/__fixtures__/v41-variables",
+      "kind": "material",
+      "name": "Variables baseline: an invented design and its rendered picture (original)",
+      "version": null,
+      "author": "whereapp",
+      "license": "AGPL-3.0-only",
+      "licenseStatus": "approved",
+      "distribution": "this repository (packages/core/src/__fixtures__/v41-variables)",
       "integrity": null,
       "shipping": true
     },

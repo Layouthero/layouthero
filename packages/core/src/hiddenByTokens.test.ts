@@ -1,0 +1,170 @@
+// V5-F05 (0.3.1): a value written where a variable sets it is stored and not seen; whoever wrote it is told.
+import { describe, expect, it } from "vitest";
+import {
+  DocumentStore,
+  FORMAT_VERSION,
+  boundNode,
+  nodeForRange,
+  hiddenByTokens,
+  hiddenByTokenMessage,
+  hiddenByTokenMessages,
+  parseId,
+  type Node,
+  type Operation,
+  type Token,
+  type TokenKind,
+} from "./index";
+
+const token = (id: string, name: string, kind: TokenKind["kind"], value: unknown): Token => ({ id: parseId(id), name, kind: { kind }, value, alias: null });
+
+const node = (id: string, name: string): Node => ({
+  id: parseId(id), kind: "rect", name, parent_id: null, children: [], visible: true, locked: false,
+  geometry: { x: 0, y: 0, width: 100, height: 80, rotation: 0 }, layout: { kind: "none" }, size_mode: ["fixed", "fixed"],
+  min: [0, 0], max: [10000, 10000], paint: { kind: "solid", r: 1, g: 2, b: 3, a: 255 }, asset_ref: null, component_ref: null, overrides: {}, semantic_role: null,
+});
+
+function store(): DocumentStore {
+  const made = new DocumentStore({
+    document: {
+      manifest: {
+        format_version: FORMAT_VERSION, document_id: parseId("doc"), project_id: parseId("proj"), title: "t",
+        created_at: "0", updated_at: "0", pages: [{ id: parseId("page-1"), name: "Page 1", nodes: [], ordered_root_ids: [] }],
+        active_branch: null, revision: 1,
+      },
+      tokens: [], components: [],
+    },
+  });
+  apply(made, [
+    { kind: "CreateToken", token: token("wide", "card.wide", "number", 200) },
+    { kind: "CreateToken", token: token("brand", "brand", "color", { r: 200, g: 100, b: 50, a: 255 }) },
+    { kind: "CreateNode", page_id: parseId("page-1"), node: node("box", "Card") },
+    { kind: "BindToken", node_id: parseId("box"), property: "width", token_id: parseId("wide") },
+    { kind: "BindToken", node_id: parseId("box"), property: "fill", token_id: parseId("brand") },
+  ]);
+  return made;
+}
+function apply(on: DocumentStore, operations: Operation[]): void {
+  const result = on.applyBatch({ expected_revision: on.getRevision(), operations });
+  if (!result.ok) throw new Error(result.error.message);
+}
+function after(operations: Operation[]) {
+  const on = store();
+  const before = on.getDocument();
+  apply(on, operations);
+  return hiddenByTokens(before, on.getDocument());
+}
+const box = parseId("box");
+const geometry = { x: 0, y: 0, width: 320, height: 80, rotation: 0 };
+
+describe("a change that a variable hides", () => {
+  it("names the layer, the field, the variable and the way to detach", () => {
+    const [found, ...more] = after([{ kind: "UpdateNode", id: box, patch: { geometry } }]);
+    expect(more).toEqual([]);
+    expect(found).toMatchObject({ layer: "Card", field: "width", token: "card.wide" });
+    expect(found!.detach).toEqual({ kind: "BindToken", node_id: box, property: "width", token_id: null });
+    expect(hiddenByTokenMessage(found!)).toBe(
+      'Layer "Card" (box): width was stored but does not show, because the token "card.wide" sets it. To show the new value, detach the token first: BindToken with node_id "box", property "width", token_id null.',
+    );
+  });
+
+  it("is told for a paint", () => {
+    const found = after([{ kind: "UpdateNode", id: box, patch: { paint: { kind: "solid", r: 9, g: 9, b: 9, a: 255 } } }]);
+    expect(found.map((item) => item.field)).toEqual(["fill"]);
+  });
+
+  it("says nothing of a field without a variable, or once the variable is detached", () => {
+    expect(after([{ kind: "UpdateNode", id: box, patch: { geometry: { ...geometry, width: 100, height: 90 } } }])).toEqual([]);
+    expect(
+      after([
+        { kind: "BindToken", node_id: box, property: "width", token_id: null },
+        { kind: "UpdateNode", id: box, patch: { geometry } },
+      ]),
+    ).toEqual([]);
+  });
+});
+
+describe("a value bound by the same change", () => {
+  it("is not told for a field: who binds the variable wants what it gives", () => {
+    expect(
+      after([
+        { kind: "CreateToken", token: token("tall", "card.tall", "number", 300) },
+        { kind: "UpdateNode", id: box, patch: { geometry: { ...geometry, width: 100, height: 90 } } },
+        { kind: "BindToken", node_id: box, property: "height", token_id: parseId("tall") },
+      ]),
+    ).toEqual([]);
+  });
+});
+
+describe("a value of one width range", () => {
+  it("shows over the variable of the layer, so nothing is told", () => {
+    const on = store();
+    const narrow = parseId("narrow");
+    apply(on, [
+      { kind: "CreateNode", page_id: parseId("page-1"), node: { ...node("column", "Column"), kind: "frame", layout: { kind: "column", gap: 2, padding: { top: 1, right: 1, bottom: 1, left: 1 }, align: "start" } } as Node },
+      { kind: "BindToken", node_id: parseId("column"), property: "padding", token_id: parseId("wide") },
+      { kind: "CreateToken", token: token("on", "promo.shown", "boolean", true) },
+      { kind: "BindToken", node_id: parseId("column"), property: "visible", token_id: parseId("on") },
+      { kind: "BindToken", node_id: parseId("column"), property: "width", token_id: parseId("wide") },
+      { kind: "DefineBreakpoint", breakpoint: { id: narrow, name: "Narrow", min_width: 0, max_width: 500 } },
+    ]);
+    const before = on.getDocument();
+    apply(on, [
+      {
+        kind: "SetWidthOverride",
+        id: parseId("column"),
+        range_ids: [narrow],
+        set: { visible: false, size: { width: 70 }, layout: { kind: "column", gap: 2, padding: { top: 9, right: 9, bottom: 9, left: 9 }, align: "start" } },
+      },
+    ]);
+    expect(hiddenByTokens(before, on.getDocument())).toEqual([]);
+    const stored = on.getDocument().manifest.pages[0]!.nodes.find((entry) => entry.id.value === "column")!;
+    const seen = boundNode(on.getDocument(), nodeForRange(stored, "narrow"), "light");
+    expect(seen.visible).toBe(false);
+    expect(seen.geometry.width).toBe(70);
+    expect(seen.layout.kind === "none" ? null : seen.layout.padding.top).toBe(9);
+    // In the other widths the variables still give the values.
+    expect(boundNode(on.getDocument(), stored, "light").geometry.width).toBe(200);
+  });
+});
+
+describe("formatting of a text that a variable gives", () => {
+  const label = (): Node => ({
+    ...node("label", "Label"), kind: "text",
+    text: { characters: "Typed words", font_size: 16, font_id: "inter-regular-4.0" },
+  });
+
+  it.each<[string, Operation]>([
+    ["a part", { kind: "FormatText", id: parseId("label"), start: 0, end: 5, format: { underline: true } }],
+    ["a list", { kind: "FormatList", id: parseId("label"), from: 0, to: 1, list: { kind: "bullet" } }],
+  ])("is told for %s, since it does not show", (_, operation) => {
+    const on = store();
+    apply(on, [
+      { kind: "CreateToken", token: token("words", "card.words", "text", "From a variable") },
+      { kind: "CreateNode", page_id: parseId("page-1"), node: label() },
+      { kind: "BindToken", node_id: parseId("label"), property: "characters", token_id: parseId("words") },
+    ]);
+    const before = on.getDocument();
+    apply(on, [operation]);
+    const [found, ...more] = hiddenByTokens(before, on.getDocument());
+    expect(more).toEqual([]);
+    expect(found).toMatchObject({ layer: "Label", field: "characters", token: "card.words" });
+    expect(hiddenByTokenMessage(found!)).toContain("the text or its formatting was stored but does not show");
+  });
+});
+
+describe("a change that hides many values", () => {
+  const item = (index: number) => ({
+    node_id: `box-${index}`, layer: `Card ${index}`, field: "width", token: "card.wide",
+    detach: { kind: "BindToken" as const, node_id: parseId(`box-${index}`), property: "width" as const, token_id: null },
+  });
+  const many = (count: number) => hiddenByTokenMessages(Array.from({ length: count }, (_, index) => item(index)));
+
+  it("says the first twenty and counts the rest", () => {
+    expect(many(20)).toHaveLength(20);
+    const said = many(2003);
+    expect(said).toHaveLength(21);
+    expect(said[0]).toBe(hiddenByTokenMessage(item(0)));
+    expect(said[19]).toBe(hiddenByTokenMessage(item(19)));
+    expect(said[20]).toBe("Not listed: 1983 more values that were stored and do not show because a token sets them.");
+  });
+});

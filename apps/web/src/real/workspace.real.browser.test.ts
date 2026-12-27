@@ -8,7 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { BrowserContext, Page } from "playwright";
 import type { Node } from "@layouthero/core";
 import { documentOf, layer, words } from "../test/realDoc.ts";
-import { canvasOf, close, coloursAt, coloursOf, createBlank, exportProject, importFile, layerNames, nodesOf, pack, projectIdOf, readDb, saved, select, startRealApp, storedProject, storedWhen, until, withScreen, type RealApp } from "../test/realApp.ts";
+import { canvasOf, close, coloursAt, coloursOf, createBlank, cutOffByNextPage, exportProject, importFile, layerNames, nodesOf, ownServer, pack, projectIdOf, readDb, saved, select, startRealApp, storedProject, storedWhen, until, withScreen, type RealApp } from "../test/realApp.ts";
 
 let app: RealApp;
 beforeAll(async () => {
@@ -26,7 +26,7 @@ async function inContext(run: (page: Page, context: BrowserContext) => Promise<v
   const context = await app.context();
   const page = await context.newPage();
   const problems: string[] = [];
-  page.on("pageerror", (error) => problems.push(String(error)));
+  page.on("pageerror", (error) => void (cutOffByNextPage(app.engine, app.base, String(error)) || problems.push(String(error))));
   try {
     await run(page, context);
     expect(problems).toEqual([]);
@@ -36,13 +36,15 @@ async function inContext(run: (page: Page, context: BrowserContext) => Promise<v
     await context.close();
   }
 }
-/** The first visit stores the app; after that the network is cut. */
-async function offline(page: Page, context: BrowserContext): Promise<void> {
-  await page.goto(`${app.base}/projects`);
+/** The first visit stores the app; after that the network is cut. The walkthrough goes on at the address it returns. */
+async function offline(page: Page, context: BrowserContext): Promise<string> {
+  const own = await ownServer(app);
+  await page.goto(`${own.base}/projects`);
   await page.evaluate(() => navigator.serviceWorker.ready);
   await until(() => page.evaluate(() => navigator.serviceWorker.controller !== null || caches.keys().then((keys) => keys.length > 0)), Boolean, "the app is stored");
   await page.reload();
-  await context.setOffline(true);
+  await own.cut(context);
+  return own.base;
 }
 const undo = (page: Page) => page.getByRole("button", { name: /^Undo/ }).first().click();
 const stage = (page: Page, name: string) => page.getByRole("navigation").getByRole("link", { name, exact: true }).first().click();
@@ -50,8 +52,8 @@ const stage = (page: Page, name: string) => page.getByRole("navigation").getByRo
 describe("the workspace on the real path", () => {
   it("M1-07.01, M1-07.02: offline and with no profile a named project is made, survives a restart and is in Recent; the tutorial goes on from Help", T, () =>
     inContext(async (page, context) => {
-      await offline(page, context);
-      const id = await createBlank(page, app.base, "Made offline");
+      const base = await offline(page, context);
+      const id = await createBlank(page, base, "Made offline");
       const tutorial = page.getByRole("region", { name: "Project tutorial" });
       await tutorial.getByText("Step 1 of 3").waitFor();
       await tutorial.getByRole("button", { name: "Next" }).click();
@@ -65,7 +67,7 @@ describe("the workspace on the real path", () => {
       await page.getByRole("button", { name: "Resume tutorial" }).click();
       await tutorial.getByText("Step 2 of 3").waitFor();
       expect(projectIdOf(page)).toBe(id);
-      await page.goto(`${app.base}/projects`);
+      await page.goto(`${base}/projects`);
       await page.getByTestId("project-card").first().waitFor();
       await page.getByTestId("library-recent").click();
       expect(await page.getByTestId("project-title").allInnerTexts()).toEqual(["Made offline"]);
@@ -263,7 +265,7 @@ describe("the workspace on the real path", () => {
 
   it("PF20, PF21: three examples made offline look the same after export and import at three widths; the preview writes nothing; a variant by keyboard is one undo; a lost image can be attached again", T, () =>
     inContext(async (page, context) => {
-      await offline(page, context);
+      const base = await offline(page, context);
       const pictures = async () => {
         const seen: string[] = [];
         for (const width of [390, 768, 1440]) {
@@ -283,7 +285,7 @@ describe("the workspace on the real path", () => {
       };
       const without = (value: unknown) => JSON.stringify(value);
       for (const kit of ["example-landing", "example-dashboard", "example-mobile"]) {
-        await page.goto(`${app.base}/projects/new`);
+        await page.goto(`${base}/projects/new`);
         await page.getByLabel(/Project name/i).fill(kit);
         await page.getByTestId(`starter-option-${kit}`).click();
         await page.getByRole("button", { name: /Create (empty )?project/i }).click();
@@ -296,7 +298,7 @@ describe("the workspace on the real path", () => {
         expect(await storedProject(page, id), kit).toEqual(start);
         expect(await page.getByRole("button", { name: "Reattach asset" }).count(), kit).toBe(0);
         const file = await exportProject(page);
-        const copy = await importFile(page, app.base, file.bytes);
+        const copy = await importFile(page, base, file.bytes);
         const second = await pictures();
         const stored = await storedProject(page, copy);
         expect(nodesOf(stored.document), kit).toEqual(nodesOf(start.document));
@@ -334,7 +336,7 @@ describe("the workspace on the real path", () => {
       // The image of one project is lost from the browser's storage.
       const id = projectIdOf(page);
       const url = page.url();
-      await page.goto(`${app.base}/projects`);
+      await page.goto(`${base}/projects`);
       await page.getByTestId("project-card").first().waitFor();
       await page.evaluate(async () => {
         const db = await new Promise<IDBDatabase>((resolve) => {

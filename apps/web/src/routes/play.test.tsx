@@ -54,6 +54,11 @@ describe("Play route (prototype preview)", () => {
     await kit.dispose();
   });
 
+  it("names the layers that are missing from the frame it shows", async () => {
+    await renderPlay({ search: "?frame=fa", raster: async (frameId) => ({ ok: true, raster: { frameId, src: "data:image/png;base64,iVBORw0KGgo=", width: 200, height: 120, scale: 2, leftOut: ["Badge", "Logo"] } }) });
+    expect(await screen.findByTestId("picture-left-out")).toHaveTextContent("Badge, Logo");
+  });
+
   it("walks transitions, goes Back, restarts and ends with Escape to where it was opened", async () => {
     const user = userEvent.setup();
     await renderPlay({ search: "?frame=fa", brief: playBrief({ home: "fa", detail: "fb", ghost: "f-gone" }) });

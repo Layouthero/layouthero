@@ -19,9 +19,11 @@ import {
 import type { ComponentPatch, MigrationFieldMapEntry } from "@layouthero/core";
 import { PINNED_FONT_ID, validateComponentDeprecation } from "@layouthero/core";
 import type { CanvasBatch } from "./types.ts";
+import { storedDocumentOf } from "./boundValues.ts";
 import { sourceOperations } from "./componentSourceCommand.ts";
 import { createNodeCommand } from "./frameCommand.ts";
 import { translateNow, type MessageKey } from "../i18n/index.ts";
+import { variableKeyProperty } from "./variableEdits.ts";
 
 export type ComponentCommandResult =
   | { ok: true; batch: CanvasBatch; componentId?: string; instanceId?: string }
@@ -35,13 +37,15 @@ export function createComponentFromNodeCommand(input: {
   document: Document;
   pageId: string;
   sourceNodeId: string;
+  /** How large the layer is on the page: a component of a layer that fills its frame is that large. */
+  drawn?: { width: number; height: number } | undefined;
   name: string;
   group?: string | null;
   overridesWhitelist?: string[];
   variantAxes?: VariantAxis[] | null;
   variants?: ComponentVariant[] | null;
 }): ComponentCommandResult {
-  const page = input.document.manifest.pages.find((p) => p.id.value === input.pageId);
+  const page = storedDocumentOf(input.document).manifest.pages.find((p) => p.id.value === input.pageId);
   const sourceNode = page?.nodes.find((n) => n.id.value === input.sourceNodeId);
   if (!page || !sourceNode) {
     return { ok: false, message: translateNow("cmd.component.nieZnalezionoWarstwyZrodlowej", { sourceNodeId: input.sourceNodeId }) };
@@ -55,7 +59,7 @@ export function createComponentFromNodeCommand(input: {
   }
   const compId = createId();
   // The ids tie the component to these layers: they are its source from now on.
-  const nodes = componentLayersFrom(compId.value, page, sourceNode);
+  const nodes = componentLayersFrom(compId.value, page, sourceNode, input.drawn);
   const rootId = nodes[0]!.id;
 
   const defaultWhitelist =
@@ -463,6 +467,14 @@ const OVERRIDE_PROPERTY_LABELS: Readonly<Record<string, MessageKey>> = {
   icon: "cmd.component.prop.icon",
 };
 
+/** "width token": the choice of a token for a field, named as the other keys are, in small letters. */
+function tokenKeyLabel(prop: string): string | null {
+  const property = variableKeyProperty(prop);
+  if (!property) return null;
+  const words = translateNow("inspector.variables.tokenFor", { field: translateNow(`inspector.variables.field.${property}` as MessageKey) });
+  return words.charAt(0).toLocaleLowerCase() + words.slice(1);
+}
+
 /** Human label for an override/whitelist key: template node names instead of generated ids. */
 export function overrideKeyLabel(component: Component, key: string): string {
   const dot = key.indexOf(".");
@@ -470,7 +482,7 @@ export function overrideKeyLabel(component: Component, key: string): string {
   const node = nodeId ? component.nodes.find((n) => n.id.value === nodeId) : undefined;
   const prop = node ? key.slice(dot + 1) : key;
   const label = OVERRIDE_PROPERTY_LABELS[prop];
-  const what = label ? translateNow(label) : prop;
+  const what = label ? translateNow(label) : (tokenKeyLabel(prop) ?? prop);
   if (node) return `${node.name} — ${what}`;
   return what;
 }
@@ -478,7 +490,7 @@ export function overrideKeyLabel(component: Component, key: string): string {
 /** The same as the name of a field: a word of the app begins with a capital, the name of a layer stays as it is. */
 export function overrideFieldLabel(component: Component, key: string): string {
   const label = overrideKeyLabel(component, key);
-  return OVERRIDE_PROPERTY_LABELS[key] ? label.charAt(0).toLocaleUpperCase() + label.slice(1) : label;
+  return OVERRIDE_PROPERTY_LABELS[key] || tokenKeyLabel(key) ? label.charAt(0).toLocaleUpperCase() + label.slice(1) : label;
 }
 
 export type VariantColour = { kind: "token"; tokenId: string } | { kind: "hex"; hex: string };

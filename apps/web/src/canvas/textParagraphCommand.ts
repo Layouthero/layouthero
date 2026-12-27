@@ -38,6 +38,8 @@ import {
   usesTextBlocks,
   BUNDLED_FONT_METRICS,
   tidyRuns,
+  fontVerticalMetrics,
+  type FontVerticalMetrics,
   parseProjectFace,
   type Component,
   type Document,
@@ -56,6 +58,28 @@ import { tabInList } from "./textDraft.ts";
 
 /** Height of a line of Inter without a line height of its own, as a multiple of the font size. */
 export const FONT_LINE_RATIO = 2478 / 2048;
+
+/** The vertical metrics of each font file of the project, read once and kept. `null`: read, and it states no cap height. */
+const projectFontMetrics = new Map<string, FontVerticalMetrics | null>();
+
+/** Reads a font file's metrics once, by its SHA-256. A file read again is not read twice. */
+export function primeProjectFontMetrics(sha256: string, bytes: Uint8Array): void {
+  if (projectFontMetrics.has(sha256)) return;
+  projectFontMetrics.set(sha256, fontVerticalMetrics(bytes) ?? null);
+}
+
+/** Reads a font file's metrics from a data URL, once. */
+export function primeProjectFontMetricsFromDataUrl(sha256: string, dataUrl: string): void {
+  if (projectFontMetrics.has(sha256)) return;
+  const comma = dataUrl.indexOf(",");
+  if (!dataUrl.startsWith("data:") || comma < 0 || !dataUrl.slice(0, comma).includes(";base64")) return;
+  try {
+    const binary = atob(dataUrl.slice(comma + 1));
+    primeProjectFontMetrics(sha256, Uint8Array.from(binary, (char) => char.charCodeAt(0)));
+  } catch {
+    // A data URL that is not base64 is not a font file: the text opens untrimmed.
+  }
+}
 
 export type TextParagraphChange =
   /** A side ends justification. */
@@ -124,8 +148,10 @@ export function drawnText(
   const face = drawnFace(node.text, style, document.fonts);
   const chosenLine = style?.line_height ?? textLineHeightOf(node.text);
   const vertical = textVerticalAlignOf(node.text);
-  // The field knows the metrics of the bundled faces only; a font of the project is written there untrimmed.
-  const metrics = face && !parseProjectFace(face.id) ? BUNDLED_FONT_METRICS[face.family] : undefined;
+  // A font of the project is trimmed by the metrics read from its file (see primeProjectFontMetrics),
+  // kept for the session. Until they are read, and when the file states no cap height, it opens untrimmed.
+  const project = face ? parseProjectFace(face.id) : undefined;
+  const metrics = !face ? undefined : project ? (projectFontMetrics.get(project.sha256) ?? undefined) : BUNDLED_FONT_METRICS[face.family];
   const trim = textTrimOf(node.text) !== undefined && metrics ? textTrimOfFace(metrics, fontSize, chosenLine) : undefined;
   return {
     ...(textJustified(node.text) ? { justify: true } : {}),

@@ -149,7 +149,7 @@ describe("a sample of a file of Google Fonts", () => {
 
   it("asks again for a file that did not come", async () => {
     let tries = 0;
-    serve(async () => (tries++ === 0 ? new Response("", { status: 500 }) : new Response(fixture("box-polish.ttf"))));
+    serve(async () => (tries++ === 0 ? new Response("", { status: 404 }) : new Response(fixture("box-polish.ttf"))));
     await openFamily("Lato");
     allow();
     fireEvent.click(show());

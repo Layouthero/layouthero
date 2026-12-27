@@ -2,6 +2,7 @@
 //! and node token binding resolution.
 
 use crate::surface::CornerRadii;
+use crate::variables;
 use crate::{
     Component, Document, Id, Layout, MAX_COORDINATE, Node, Page, Paint, Token, TokenKind,
     ValidationError,
@@ -55,86 +56,156 @@ impl TokenModes {
     }
 }
 
-/// Bindings from semantic node properties to token IDs.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
-pub struct TokenBindings {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub fill: Option<Id>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub typography: Option<Id>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub gap: Option<Id>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub padding: Option<Id>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub radius: Option<Id>,
+/// The properties and their fields in one list, in the order the bindings are written. The first five
+/// are the ones of V4; the others are `tokens.bindings.2`. Mirrors `TOKEN_BINDING_PROPERTIES`.
+macro_rules! token_bindings {
+    ($($property:ident => $field:ident),+ $(,)?) => {
+        /// Bindings from semantic node properties to token IDs.
+        #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+        pub struct TokenBindings {
+            $(
+                #[serde(default, skip_serializing_if = "Option::is_none")]
+                pub $field: Option<Id>,
+            )+
+        }
+
+        /// Node property slot that can be bound to a token.
+        #[derive(
+            Debug, Clone, Copy, PartialEq, Eq, Hash, Ord, PartialOrd, Serialize, Deserialize,
+        )]
+        #[serde(rename_all = "snake_case")]
+        pub enum TokenBindingProperty {
+            $($property,)+
+        }
+
+        impl TokenBindings {
+            #[must_use]
+            pub fn get(&self, property: TokenBindingProperty) -> Option<&Id> {
+                match property {
+                    $(TokenBindingProperty::$property => self.$field.as_ref(),)+
+                }
+            }
+
+            pub fn set(&mut self, property: TokenBindingProperty, token_id: Option<Id>) {
+                match property {
+                    $(TokenBindingProperty::$property => self.$field = token_id,)+
+                }
+            }
+        }
+
+        impl TokenBindingProperty {
+            pub const ALL: &[Self] = &[$(Self::$property),+];
+
+            #[must_use]
+            pub const fn as_str(self) -> &'static str {
+                match self {
+                    $(Self::$property => stringify!($field),)+
+                }
+            }
+        }
+    };
 }
+
+token_bindings!(
+    Fill => fill,
+    Typography => typography,
+    Gap => gap,
+    Padding => padding,
+    Radius => radius,
+    RowGap => row_gap,
+    PaddingTop => padding_top,
+    PaddingRight => padding_right,
+    PaddingBottom => padding_bottom,
+    PaddingLeft => padding_left,
+    Width => width,
+    Height => height,
+    MinWidth => min_width,
+    MaxWidth => max_width,
+    MinHeight => min_height,
+    MaxHeight => max_height,
+    FontSize => font_size,
+    LineHeight => line_height,
+    LetterSpacing => letter_spacing,
+    ParagraphSpacing => paragraph_spacing,
+    ParagraphIndent => paragraph_indent,
+    FontWeight => font_weight,
+    FontFamily => font_family,
+    Characters => characters,
+    Visible => visible,
+);
+
+/// The token kinds whose value is a number.
+const NUMERIC_KINDS: &[TokenKind] = &[TokenKind::Number, TokenKind::Spacing, TokenKind::Radius];
 
 impl TokenBindings {
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.fill.is_none()
-            && self.typography.is_none()
-            && self.gap.is_none()
-            && self.padding.is_none()
-            && self.radius.is_none()
+        self.ids().next().is_none()
     }
 
-    #[must_use]
-    pub fn get(&self, property: TokenBindingProperty) -> Option<&Id> {
-        match property {
-            TokenBindingProperty::Fill => self.fill.as_ref(),
-            TokenBindingProperty::Typography => self.typography.as_ref(),
-            TokenBindingProperty::Gap => self.gap.as_ref(),
-            TokenBindingProperty::Padding => self.padding.as_ref(),
-            TokenBindingProperty::Radius => self.radius.as_ref(),
-        }
+    /// The tokens bound, each with the property it sets.
+    pub fn ids(&self) -> impl Iterator<Item = (TokenBindingProperty, &Id)> {
+        TokenBindingProperty::ALL
+            .iter()
+            .filter_map(|&property| self.get(property).map(|id| (property, id)))
     }
-
-    pub fn set(&mut self, property: TokenBindingProperty, token_id: Option<Id>) {
-        match property {
-            TokenBindingProperty::Fill => self.fill = token_id,
-            TokenBindingProperty::Typography => self.typography = token_id,
-            TokenBindingProperty::Gap => self.gap = token_id,
-            TokenBindingProperty::Padding => self.padding = token_id,
-            TokenBindingProperty::Radius => self.radius = token_id,
-        }
-    }
-}
-
-/// Node property slot that can be bound to a token.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Ord, PartialOrd, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum TokenBindingProperty {
-    Fill,
-    Typography,
-    Gap,
-    Padding,
-    Radius,
 }
 
 impl TokenBindingProperty {
     #[must_use]
-    pub const fn expected_kind(self) -> TokenKind {
+    pub fn parse(name: &str) -> Option<Self> {
+        Self::ALL.iter().copied().find(|p| p.as_str() == name)
+    }
+
+    /// The token kinds the value takes.
+    #[must_use]
+    pub const fn kinds(self) -> &'static [TokenKind] {
         match self {
-            Self::Fill => TokenKind::Color,
-            Self::Typography => TokenKind::Typography,
-            Self::Gap | Self::Padding => TokenKind::Spacing,
-            Self::Radius => TokenKind::Radius,
+            Self::Fill => &[TokenKind::Color],
+            Self::Typography => &[TokenKind::Typography],
+            Self::FontWeight => &[TokenKind::Number],
+            Self::FontFamily | Self::Characters => &[TokenKind::Text],
+            Self::Visible => &[TokenKind::Boolean],
+            _ => NUMERIC_KINDS,
         }
     }
 
     #[must_use]
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Fill => "fill",
-            Self::Typography => "typography",
-            Self::Gap => "gap",
-            Self::Padding => "padding",
-            Self::Radius => "radius",
+    pub fn accepts(self, kind: TokenKind) -> bool {
+        self.kinds().contains(&kind)
+    }
+
+    /// "a number, spacing or radius token": what a refusal says a value takes.
+    #[must_use]
+    pub fn kinds_text(self) -> String {
+        let names: Vec<&str> = self.kinds().iter().map(|kind| kind.as_str()).collect();
+        match names.split_last() {
+            Some((last, rest)) if !rest.is_empty() => {
+                format!("{} or {last} token", rest.join(", "))
+            }
+            _ => format!("{} token", names.join("")),
         }
     }
+
+    /// Whether only a text layer takes the binding.
+    #[must_use]
+    pub const fn is_text(self) -> bool {
+        matches!(
+            self,
+            Self::FontSize
+                | Self::LineHeight
+                | Self::LetterSpacing
+                | Self::ParagraphSpacing
+                | Self::ParagraphIndent
+                | Self::FontWeight
+                | Self::FontFamily
+                | Self::Characters
+        )
+    }
 }
+
+/// The longest text a text token holds.
+pub const MAX_TOKEN_TEXT_CHARS: usize = 10_000;
 
 /// Typed sRGBA color token value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -214,6 +285,10 @@ pub enum TypedTokenValue {
     Typography(TypographyValue),
     Spacing(f32),
     Radius(f32),
+    /// Kept as `f64`, so that a token exchange gives back the number that was written.
+    Number(f64),
+    Text(String),
+    Boolean(bool),
 }
 
 impl TypedTokenValue {
@@ -224,6 +299,20 @@ impl TypedTokenValue {
             Self::Typography(_) => TokenKind::Typography,
             Self::Spacing(_) => TokenKind::Spacing,
             Self::Radius(_) => TokenKind::Radius,
+            Self::Number(_) => TokenKind::Number,
+            Self::Text(_) => TokenKind::Text,
+            Self::Boolean(_) => TokenKind::Boolean,
+        }
+    }
+
+    /// The number a length takes; `None` for a value that is not one.
+    #[must_use]
+    pub fn number(&self) -> Option<f32> {
+        match *self {
+            Self::Spacing(v) | Self::Radius(v) => Some(v),
+            #[allow(clippy::cast_possible_truncation)]
+            Self::Number(v) => Some(v as f32),
+            _ => None,
         }
     }
 
@@ -233,6 +322,9 @@ impl TypedTokenValue {
             Self::Color(c) => c.to_json_value(),
             Self::Typography(t) => t.to_json_value(),
             Self::Spacing(v) | Self::Radius(v) => clean_json_number(f64::from(*v)),
+            Self::Number(v) => clean_json_number(*v),
+            Self::Text(v) => Value::String(v.clone()),
+            Self::Boolean(v) => Value::Bool(*v),
         }
     }
 }
@@ -256,6 +348,8 @@ pub struct TokenNodeBindingRef {
     pub component_id: Option<Id>,
     pub node_id: Id,
     pub property: TokenBindingProperty,
+    /// The layer uses the token through an override, stored under this key.
+    pub override_key: Option<String>,
 }
 
 /// Reverse-dependency usage summary for a token.
@@ -568,6 +662,24 @@ pub fn parse_typed_token_value_at(
         TokenKind::Typography => parse_typography_value(value).map(TypedTokenValue::Typography),
         TokenKind::Spacing => parse_dimension_value(value, path).map(TypedTokenValue::Spacing),
         TokenKind::Radius => parse_dimension_value(value, path).map(TypedTokenValue::Radius),
+        TokenKind::Number => value
+            .as_f64()
+            .filter(|v| v.abs() <= f64::from(MAX_COORDINATE))
+            .map(TypedTokenValue::Number)
+            .ok_or_else(|| {
+                format!("number value must be a number from -{MAX_COORDINATE} to {MAX_COORDINATE}")
+            }),
+        TokenKind::Text => value
+            .as_str()
+            .filter(|v| v.chars().count() <= MAX_TOKEN_TEXT_CHARS)
+            .map(|v| TypedTokenValue::Text(v.to_string()))
+            .ok_or_else(|| {
+                format!("text value must be a string of at most {MAX_TOKEN_TEXT_CHARS} characters")
+            }),
+        TokenKind::Boolean => value
+            .as_bool()
+            .map(TypedTokenValue::Boolean)
+            .ok_or_else(|| "boolean value must be true or false".to_string()),
     }
 }
 
@@ -783,24 +895,28 @@ fn validate_nodes_token_bindings(
     token_map: &BTreeMap<&str, &Token>,
 ) -> crate::Result<()> {
     for node in nodes {
+        // A baseline grid can take its step from a text style.
+        if let Some(tid) = node
+            .baseline_grid
+            .as_ref()
+            .and_then(|grid| grid.typography_token_id.as_ref())
+        {
+            let token = token_map
+                .get(tid.as_str())
+                .ok_or_else(|| ValidationError::DanglingReference(tid.clone()))?;
+            if token.kind != TokenKind::Typography {
+                return Err(ValidationError::AliasTypeMismatch(tid.clone()));
+            }
+        }
         let Some(bindings) = &node.token_bindings else {
             continue;
         };
-        for prop in [
-            TokenBindingProperty::Fill,
-            TokenBindingProperty::Typography,
-            TokenBindingProperty::Gap,
-            TokenBindingProperty::Padding,
-            TokenBindingProperty::Radius,
-        ] {
-            let Some(tid) = bindings.get(prop) else {
-                continue;
-            };
+        for (prop, tid) in bindings.ids() {
             Id::parse(tid.as_str())?;
             let token = token_map
                 .get(tid.as_str())
                 .ok_or_else(|| ValidationError::DanglingReference(tid.clone()))?;
-            if token.kind != prop.expected_kind() {
+            if !prop.accepts(token.kind) {
                 return Err(ValidationError::AliasTypeMismatch(tid.clone()));
             }
         }
@@ -1018,47 +1134,58 @@ pub fn token_usage(document: &Document, token_id: &Id) -> TokenUsage {
         }
     }
 
-    let props = [
-        TokenBindingProperty::Fill,
-        TokenBindingProperty::Typography,
-        TokenBindingProperty::Gap,
-        TokenBindingProperty::Padding,
-        TokenBindingProperty::Radius,
-    ];
-
     for page in &document.manifest.pages {
         for node in &page.nodes {
-            if let Some(bindings) = &node.token_bindings {
-                for prop in props {
-                    if bindings.get(prop) == Some(token_id) {
-                        usage.node_bindings.push(TokenNodeBindingRef {
-                            page_id: Some(page.id.clone()),
-                            component_id: None,
-                            node_id: node.id.clone(),
-                            property: prop,
-                        });
-                    }
-                }
-            }
+            node_token_refs(node, token_id, |property, override_key| {
+                usage.node_bindings.push(TokenNodeBindingRef {
+                    page_id: Some(page.id.clone()),
+                    component_id: None,
+                    node_id: node.id.clone(),
+                    property,
+                    override_key,
+                });
+            });
         }
     }
     for component in &document.components {
         for node in &component.nodes {
-            if let Some(bindings) = &node.token_bindings {
-                for prop in props {
-                    if bindings.get(prop) == Some(token_id) {
-                        usage.node_bindings.push(TokenNodeBindingRef {
-                            page_id: None,
-                            component_id: Some(component.id.clone()),
-                            node_id: node.id.clone(),
-                            property: prop,
-                        });
-                    }
-                }
-            }
+            node_token_refs(node, token_id, |property, override_key| {
+                usage.node_bindings.push(TokenNodeBindingRef {
+                    page_id: None,
+                    component_id: Some(component.id.clone()),
+                    node_id: node.id.clone(),
+                    property,
+                    override_key,
+                });
+            });
         }
     }
     usage
+}
+
+/// The values of `node` that use `token_id`: its bindings, then what its overrides bind.
+fn node_token_refs(
+    node: &Node,
+    token_id: &Id,
+    mut found: impl FnMut(TokenBindingProperty, Option<String>),
+) {
+    if let Some(bindings) = &node.token_bindings {
+        for (property, id) in bindings.ids() {
+            if id == token_id {
+                found(property, None);
+            }
+        }
+    }
+    for (key, value) in &node.overrides {
+        if !key.contains("token_bindings.")
+            || value.get("token_id").and_then(Value::as_str) != Some(token_id.as_str())
+        {
+            continue;
+        }
+        if let Some(property) = key.rsplit('.').next().and_then(TokenBindingProperty::parse) {
+            found(property, Some(key.clone()));
+        }
+    }
 }
 
 fn override_token_id(node: &Node, key: &str) -> Option<Id> {
@@ -1066,6 +1193,40 @@ fn override_token_id(node: &Node, key: &str) -> Option<Id> {
     let obj = val.as_object()?;
     let raw = obj.get("token_id")?.as_str()?;
     Id::parse(raw).ok()
+}
+
+/// The token that sets `property` of a layer: its override, else its binding.
+#[must_use]
+pub fn bound_token_id(node: &Node, property: TokenBindingProperty) -> Option<Id> {
+    if node.overrides.is_empty() {
+        return node.token_bindings.as_ref()?.get(property).cloned();
+    }
+    override_token_id(node, &format!("token_bindings.{}", property.as_str()))
+        .or_else(|| node.token_bindings.as_ref()?.get(property).cloned())
+}
+
+fn bound_value(
+    document: &Document,
+    node: &Node,
+    property: TokenBindingProperty,
+    theme: ArtworkTheme,
+) -> Option<TypedTokenValue> {
+    let id = bound_token_id(node, property)?;
+    resolve_token(&document.tokens, &id, theme)
+        .ok()
+        .map(|resolved| resolved.value)
+}
+
+/// A gap, a padding or a radius: a variable may hold a negative number, the field may not.
+fn bound_space(
+    document: &Document,
+    node: &Node,
+    property: TokenBindingProperty,
+    theme: ArtworkTheme,
+) -> Option<f32> {
+    bound_value(document, node, property, theme)?
+        .number()
+        .map(|v| v.max(0.0))
 }
 
 /// Resolve effective [`Paint`] for a node in the given [`ArtworkTheme`].
@@ -1096,11 +1257,8 @@ pub fn resolve_node_paint(document: &Document, node: &Node, theme: ArtworkTheme)
             }
         }
     }
-    let token_id = override_token_id(node, "token_bindings.fill")
-        .or_else(|| node.token_bindings.as_ref().and_then(|b| b.fill.clone()));
-    if let Some(tid) = token_id
-        && let Ok(resolved) = resolve_token(&document.tokens, &tid, theme)
-        && let TypedTokenValue::Color(c) = resolved.value
+    if let Some(TypedTokenValue::Color(c)) =
+        bound_value(document, node, TokenBindingProperty::Fill, theme)
     {
         return Paint::Solid {
             r: c.r,
@@ -1112,9 +1270,49 @@ pub fn resolve_node_paint(document: &Document, node: &Node, theme: ArtworkTheme)
     node.paint.clone()
 }
 
-/// Resolve effective [`TypographyValue`] for a node in the given [`ArtworkTheme`], if bound.
+/// The text style a layer is drawn with: its override, else its typography token, with the values
+/// that variables set on top. `None`: no style, the layer's own text values apply
+/// ([`crate::with_bound_values`] sets them).
 #[must_use]
 pub fn resolve_node_typography(
+    document: &Document,
+    node: &Node,
+    theme: ArtworkTheme,
+) -> Option<TypographyValue> {
+    let style = node_text_style(document, node, theme)?;
+    Some(with_text_variables(document, node, style, theme))
+}
+
+fn with_text_variables(
+    document: &Document,
+    node: &Node,
+    mut style: TypographyValue,
+    theme: ArtworkTheme,
+) -> TypographyValue {
+    let number = |property| bound_value(document, node, property, theme)?.number();
+    if let Some(v) = number(TokenBindingProperty::FontSize) {
+        style.font_size = variables::font_size_in_range(v);
+    }
+    if let Some(v) = number(TokenBindingProperty::LineHeight) {
+        style.line_height = variables::line_height_in_range(v);
+    }
+    if let Some(v) = number(TokenBindingProperty::LetterSpacing) {
+        style.letter_spacing = Some(variables::length_in_range(v));
+    }
+    if let Some(v) = number(TokenBindingProperty::FontWeight) {
+        style.font_weight = variables::weight_in_range(v);
+    }
+    // A family that is not there leaves the face of the style.
+    if let Some(TypedTokenValue::Text(family)) =
+        bound_value(document, node, TokenBindingProperty::FontFamily, theme)
+        && variables::family_face(&family, style.font_weight, &document.fonts).is_some()
+    {
+        style.font_family = family;
+    }
+    style
+}
+
+fn node_text_style(
     document: &Document,
     node: &Node,
     theme: ArtworkTheme,
@@ -1124,14 +1322,8 @@ pub fn resolve_node_typography(
     {
         return Some(typo);
     }
-    let token_id = override_token_id(node, "token_bindings.typography").or_else(|| {
-        node.token_bindings
-            .as_ref()
-            .and_then(|b| b.typography.clone())
-    });
-    if let Some(tid) = token_id
-        && let Ok(resolved) = resolve_token(&document.tokens, &tid, theme)
-        && let TypedTokenValue::Typography(t) = resolved.value
+    if let Some(TypedTokenValue::Typography(t)) =
+        bound_value(document, node, TokenBindingProperty::Typography, theme)
     {
         return Some(t);
     }
@@ -1142,45 +1334,34 @@ pub fn resolve_node_typography(
 #[must_use]
 pub fn resolve_node_layout(document: &Document, node: &Node, theme: ArtworkTheme) -> Layout {
     let mut layout = node.layout.clone();
-    let gap_token = override_token_id(node, "token_bindings.gap")
-        .or_else(|| node.token_bindings.as_ref().and_then(|b| b.gap.clone()));
-    let padding_token = override_token_id(node, "token_bindings.padding")
-        .or_else(|| node.token_bindings.as_ref().and_then(|b| b.padding.clone()));
-
-    let resolved_gap = gap_token.and_then(|tid| {
-        resolve_token(&document.tokens, &tid, theme)
-            .ok()
-            .and_then(|r| match r.value {
-                TypedTokenValue::Spacing(v) => Some(v),
-                _ => None,
-            })
-    });
-    let resolved_padding = padding_token.and_then(|tid| {
-        resolve_token(&document.tokens, &tid, theme)
-            .ok()
-            .and_then(|r| match r.value {
-                TypedTokenValue::Spacing(v) => Some(v),
-                _ => None,
-            })
-    });
-
+    let space = |property| bound_space(document, node, property, theme);
     match &mut layout {
         Layout::None => {}
         Layout::Row { gap, padding, .. }
         | Layout::Column { gap, padding, .. }
         | Layout::Wrap { gap, padding, .. }
         | Layout::Grid { gap, padding, .. } => {
-            // The spacing token replaces the main `gap` only. Wrap/grid `row_gap` stays authored.
-            if let Some(g) = resolved_gap {
+            if let Some(g) = space(TokenBindingProperty::Gap) {
                 *gap = g;
             }
-            if let Some(p) = resolved_padding {
-                padding.top = p;
-                padding.right = p;
-                padding.bottom = p;
-                padding.left = p;
+            // A variable of one side wins over the one of the whole padding.
+            let all = space(TokenBindingProperty::Padding);
+            for (property, side) in [
+                (TokenBindingProperty::PaddingTop, &mut padding.top),
+                (TokenBindingProperty::PaddingRight, &mut padding.right),
+                (TokenBindingProperty::PaddingBottom, &mut padding.bottom),
+                (TokenBindingProperty::PaddingLeft, &mut padding.left),
+            ] {
+                if let Some(v) = space(property).or(all) {
+                    *side = v;
+                }
             }
         }
+    }
+    if let Layout::Wrap { row_gap, .. } | Layout::Grid { row_gap, .. } = &mut layout
+        && let Some(g) = space(TokenBindingProperty::RowGap)
+    {
+        *row_gap = g;
     }
     layout
 }
@@ -1220,13 +1401,5 @@ pub fn resolve_node_radius(document: &Document, node: &Node, theme: ArtworkTheme
     {
         return Some(v);
     }
-    let token_id = override_token_id(node, "token_bindings.radius")
-        .or_else(|| node.token_bindings.as_ref().and_then(|b| b.radius.clone()));
-    if let Some(tid) = token_id
-        && let Ok(resolved) = resolve_token(&document.tokens, &tid, theme)
-        && let TypedTokenValue::Radius(v) = resolved.value
-    {
-        return Some(v);
-    }
-    None
+    bound_space(document, node, TokenBindingProperty::Radius, theme)
 }

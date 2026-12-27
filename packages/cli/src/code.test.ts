@@ -71,14 +71,16 @@ function designDocument(): Document {
       pages: [{
         id: parseId("page-1"), name: "Home", ordered_root_ids: [parseId("root")],
         nodes: [
-          node("root", { children: [parseId("buy"), parseId("ask"), parseId("ghost")], geometry: { x: 0, y: 0, width: 800, height: 600, rotation: 0 } }),
+          node("root", { children: [parseId("buy"), parseId("ask"), parseId("ghost"), parseId("off")], geometry: { x: 0, y: 0, width: 800, height: 600, rotation: 0 } }),
           button("buy", "Buy button", { overrides: { Caption: "Buy now" }, variant: { Tone: "loud" } }),
           button("ask", "Ask button", { overrides: { Caption: 'Ask "us" {now} </b>' }, variant: { Tone: "calm" } }),
           button("ghost", "Hidden button", { visible: false, variant: { Tone: "calm" } }),
+          // Hidden by its on/off variable, whatever it stores: not a part of the page either.
+          button("off", "Switched off button", { token_bindings: { visible: parseId("never") }, variant: { Tone: "calm" } }),
         ],
       }],
     },
-    tokens: [],
+    tokens: [{ id: parseId("never"), name: "never", kind: { kind: "boolean" }, value: false, alias: null }],
     components: [{
       id: parseId("cmp-button"), name: "Button", root_node_id: parseId("tpl"), overrides_whitelist: [],
       nodes: [

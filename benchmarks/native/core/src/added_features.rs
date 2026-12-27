@@ -3,7 +3,7 @@
 //! snapshots were never looked at for them, and doing it now would change the bytes of old documents.
 //! Mirrors `addedFeatures.ts`.
 
-use crate::{Component, Document, Node, paint_fields, project_fonts};
+use crate::{Component, Document, Node, paint_fields, project_fonts, variable_features};
 
 pub(crate) struct AddedFeature {
     pub(crate) name: &'static str,
@@ -100,6 +100,18 @@ pub(crate) const ADDED_FEATURES: &[AddedFeature] = &[
         node: crate::icons::node_uses_icons,
         component: crate::icons::component_uses_icons,
         document: |_| false,
+    },
+    AddedFeature {
+        name: crate::TOKEN_TYPES_FEATURE,
+        node: |_| false,
+        component: paint_fields::no_component_field,
+        document: variable_features::document_uses_variable_types,
+    },
+    AddedFeature {
+        name: crate::TOKEN_BINDINGS_FEATURE,
+        node: |_| false,
+        component: paint_fields::no_component_field,
+        document: variable_features::document_uses_variable_bindings,
     },
 ];
 

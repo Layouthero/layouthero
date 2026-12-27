@@ -28,6 +28,8 @@ The server should provide project resources and structured errors. Use the offic
 
 `<document>` is a `.lhproj` file as the app downloads it, or the document alone as JSON. An applied change is saved in the same form; a `.lhproj` keeps its images and its brief.
 
+The agent is not told of private, confidential or hidden layers, nor of anything inside them: `inspect`, `audit` and the answers of `propose` and `apply` leave them out and say how many there are, and an operation that names one is answered as if there were no such layer. `mcp serve --include-hidden` shows the hidden ones; private and confidential ones are never shown. This is the rule of the built-in assistant. It covers what the server says, not the file: a program that can read the file reads all of it. A change to something visible can still reach withheld layers inside it (deleting a frame deletes them); the person's preview before approval shows everything.
+
 A client of `layouthero mcp serve --file <document>` can propose, but `apply` needs a person's approval. The person gives it in their own terminal:
 
 ```
@@ -61,7 +63,7 @@ Compare a design with the components of a local Git repository, and write a page
 
 ```
 layouthero code check <design> --repo <dir> --mapping <mapping.json> [--base <branch>] [--page <name>] [--app <address>] [--pin]
-layouthero code propose <design> --repo <dir> --mapping <mapping.json> --into <path.tsx> --branch <new> --out <change.json>
+layouthero code propose <design> --repo <dir> --mapping <mapping.json> --into <path.tsx> --branch <new> --out <change.json> [--include-private]
 layouthero code apply <change.json> --repo <dir> [--only <path>]...
 ```
 
@@ -71,7 +73,7 @@ The mapping names, per design component, the file, the exported component and wh
 {"components": [{"designId": "…", "path": "src/Button.tsx", "exportName": "Button", "props": {"label": "Caption", "tone": "Tone"}}]}
 ```
 
-`check` reads the files of the branch's commit, not the working folder. A removed file or export, a missing required property and a component without a mapping are listed with the layers that use them; with `--app` each has a link that opens that layer. A mapping is valid for one commit: `--pin` confirms it for the current one when nothing else is wrong, and writes only the mapping file. `propose` does the same check first and generates nothing when it fails. `--include <folder>=<path>` adds the text files of a folder, for example an export. `apply` shows the repository, branch, commit and exact diff and asks for a typed phrase on a terminal. It then writes one commit on a new local branch. If the base branch has moved, it stops and asks for a new `propose`.
+`check` reads the files of the branch's commit, not the working folder. A removed file or export, a missing required property and a component without a mapping are listed with the layers that use them; with `--app` each has a link that opens that layer. A mapping is valid for one commit: `--pin` confirms it for the current one when nothing else is wrong, and writes only the mapping file. `propose` does the same check first and generates nothing when it fails. `--include <folder>=<path>` adds the text files of a folder, for example an export. `propose` leaves out layers marked private or confidential, like `export` and `bundle`; `--include-private` includes them. `apply` shows the repository, branch, commit and exact diff and asks for a typed phrase on a terminal. It then writes one commit on a new local branch. If the base branch has moved, it stops and asks for a new `propose`.
 
 Git never opens the repository itself: commands run in an empty temporary repository that borrows its object folder. Hooks, filters and settings of the repository therefore cannot run, and the working folder, the index and existing branches are not written.
 
@@ -108,7 +110,7 @@ layouthero check approve <design> --baseline <dir>
 
 `check` draws every screen with the engine and compares it with the approved pictures in the baseline folder. The report names changed tokens and affected screens; the exit code is 2 for any difference. It never writes the baseline. `check approve` shows the same report, asks for a typed phrase on a terminal and records who approved and when. A picture or value changed without `approve` is reported; with `--previous` (the baseline of the target branch) the report also says that the approved pictures changed. `examples/design-check` shows the use in CI.
 
-The pictures contain the images of a `.lhproj`: image layers and image fills, also inside component instances. An image the command line cannot draw (SVG, which only the app converts to pixels; a damaged file; a file the design does not have) is a striped placeholder in the picture, and the report names the page, the screen, the layer and the reason under "Images not in the pictures" (`images_not_drawn` in `report.json`). Such an image does not change the exit code by itself.
+The pictures contain the images of a `.lhproj`: image layers and image fills, also inside component instances. An image the command line cannot draw (SVG, which only the app converts to pixels; a damaged file; a file the design does not have) is a striped placeholder in the picture, and the report names the page, the screen, the layer and the reason under "Images not in the pictures" (`images_not_drawn` in `report.json`). Such an image does not change the exit code by itself. A layer the engine cannot draw at all is missing from the picture; the report names it under "Layers not in the pictures" (`layers_not_drawn`), also without changing the exit code.
 
 Limits: the approval is a record, not a signature. Somebody who can write to the repository can forge it, so review changes of the baseline folder in the pull request. The report is on the page of the CI run and in its artifact; no comment is posted.
 

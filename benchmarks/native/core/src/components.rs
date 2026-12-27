@@ -3,10 +3,11 @@
 
 use crate::distribution::parse_distribution;
 use crate::tokens::{
-    ArtworkTheme, TokenBindingProperty, TypographyValue, effective_artwork_theme,
+    ArtworkTheme, TokenBindingProperty, TypographyValue, bound_token_id, effective_artwork_theme,
     parse_color_value, parse_non_negative_scalar, parse_typography_value, resolve_node_layout,
     resolve_node_paint, resolve_node_radius, resolve_node_typography, resolve_token,
 };
+use crate::variables::{ResolvedValues, bound_node};
 use crate::{
     Alignment, Component, Document, Geometry, Id, Layout, MAX_COORDINATE, MAX_GRID_COLUMNS, Node,
     NodeKind, Padding, Paint, TextBody, Token, ValidationError, parse_opacity, parse_text_align,
@@ -14,6 +15,7 @@ use crate::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 
 /// Named variant axis on a [`Component`], e.g. `tone: ["primary", "secondary"]`.
@@ -172,15 +174,11 @@ const ROOT_PROPERTY_NAMES: &[&str] = &[
     "text.align",
     "text.line_height",
     "text.letter_spacing",
-    "token_bindings.fill",
-    "token_bindings.typography",
-    "token_bindings.gap",
-    "token_bindings.padding",
-    "token_bindings.radius",
 ];
 
+/// One of the names above, or `token_bindings.<property>` for a value a token sets.
 fn is_valid_property_name(prop: &str) -> bool {
-    ROOT_PROPERTY_NAMES.contains(&prop)
+    ROOT_PROPERTY_NAMES.contains(&prop) || parse_binding_slot(prop).is_some()
 }
 
 /// Parse a whitelist / variant / override property key into `(target_template_node_id, prop_name)`.
@@ -488,14 +486,7 @@ fn parse_text_body_override(value: &Value) -> std::result::Result<TextBody, Stri
 }
 
 fn parse_binding_slot(prop: &str) -> Option<TokenBindingProperty> {
-    match prop {
-        "token_bindings.fill" => Some(TokenBindingProperty::Fill),
-        "token_bindings.typography" => Some(TokenBindingProperty::Typography),
-        "token_bindings.gap" => Some(TokenBindingProperty::Gap),
-        "token_bindings.padding" => Some(TokenBindingProperty::Padding),
-        "token_bindings.radius" => Some(TokenBindingProperty::Radius),
-        _ => None,
-    }
+    TokenBindingProperty::parse(prop.strip_prefix("token_bindings.")?)
 }
 
 fn parse_token_binding_override(
@@ -522,11 +513,11 @@ fn parse_token_binding_override(
             .iter()
             .find(|t| t.id == token_id)
             .ok_or_else(|| format!("{prop} references unknown token '{token_id}'"))?;
-        if token.kind != slot.expected_kind() {
+        if !slot.accepts(token.kind) {
             return Err(format!(
-                "{prop} requires {:?} token, got {:?}",
-                slot.expected_kind(),
-                token.kind
+                "{prop} requires a {}, got {}",
+                slot.kinds_text(),
+                token.kind.as_str()
             ));
         }
     }
@@ -644,7 +635,7 @@ pub fn apply_property_to_node(
                 return Err(refused);
             }
             let drawing = crate::icons::parse_icon_drawing(value)?;
-            crate::icons::apply_swapped_drawing(node, &drawing);
+            crate::icons::apply_instance_icon(node, &drawing);
             Ok(())
         }
         "opacity" => {
@@ -1271,6 +1262,27 @@ pub fn validate_slots_for_document(document: &Document) -> crate::Result<()> {
     Ok(())
 }
 
+/// A text variable on a layer that is not a text has nothing to set.
+fn text_binding_issue(
+    component: &Component,
+    target_id: &Id,
+    prop: &str,
+    value: &Value,
+) -> std::result::Result<(), String> {
+    if value.is_null() || !parse_binding_slot(prop).is_some_and(TokenBindingProperty::is_text) {
+        return Ok(());
+    }
+    match component.nodes.iter().find(|n| &n.id == target_id) {
+        Some(target) if !matches!(target.kind, NodeKind::Text | NodeKind::Instance) => {
+            Err(format!(
+                "{prop} is for text layers; layer '{}' is not one",
+                target.name
+            ))
+        }
+        _ => Ok(()),
+    }
+}
+
 /// Validate an override key and value against a target [`Component`]'s whitelist and schema.
 ///
 /// # Errors
@@ -1312,6 +1324,7 @@ pub fn validate_override_entry(
             return Err(refused);
         }
     }
+    text_binding_issue(component, &target_id, &prop_name, value)?;
     validate_property_value(&prop_name, value, tokens, true)
 }
 
@@ -1339,7 +1352,8 @@ pub fn validate_override_entry_with_components(
     {
         return validate_component_property_value(declared, value);
     }
-    let (_, prop_name) = parse_property_path(target_component, &final_key)?;
+    let (target_id, prop_name) = parse_property_path(target_component, &final_key)?;
+    text_binding_issue(target_component, &target_id, &prop_name, value)?;
     validate_property_value(&prop_name, value, tokens, true)
 }
 
@@ -1668,10 +1682,7 @@ pub fn document_dependency_graph(document: &Document) -> DocumentDependencyGraph
         let mut tset = BTreeSet::new();
         for node in &comp.nodes {
             if let Some(tb) = &node.token_bindings {
-                for tid in [&tb.fill, &tb.typography, &tb.gap, &tb.padding, &tb.radius]
-                    .into_iter()
-                    .flatten()
-                {
+                for (_, tid) in tb.ids() {
                     tset.insert(tid.as_str().to_string());
                 }
             }
@@ -1707,10 +1718,7 @@ pub fn document_dependency_graph(document: &Document) -> DocumentDependencyGraph
                     .unwrap_or_default();
                 collect_token_ids_from_properties(&node.overrides, &mut inst_tokens);
                 if let Some(tb) = &node.token_bindings {
-                    for tid in [&tb.fill, &tb.typography, &tb.gap, &tb.padding, &tb.radius]
-                        .into_iter()
-                        .flatten()
-                    {
+                    for (_, tid) in tb.ids() {
                         inst_tokens.insert(tid.as_str().to_string());
                     }
                 }
@@ -2047,6 +2055,59 @@ pub fn component_impact_report(document: &Document, component_id: &Id) -> Compon
     }
 }
 
+/// Properties of template nodes, by node id.
+type BindingsByNode = HashMap<String, Vec<TokenBindingProperty>>;
+
+fn add_to(map: &mut BindingsByNode, node_id: &Id, properties: Vec<TokenBindingProperty>) {
+    if !properties.is_empty() {
+        map.entry(node_id.as_str().to_string())
+            .or_default()
+            .extend(properties);
+    }
+}
+
+/// The variables an override of a value takes over from the component: the layer then has the value
+/// of the override. Colour, corner radius and text style overrides already win in their resolvers.
+fn bindings_replaced_by(prop: &str, value: &Value) -> Vec<TokenBindingProperty> {
+    use TokenBindingProperty as P;
+    match prop {
+        "visible" => vec![P::Visible],
+        "geometry" => vec![P::Width, P::Height],
+        "text" => {
+            let mut out = vec![P::Characters, P::FontSize, P::FontFamily, P::FontWeight];
+            out.extend(
+                [
+                    P::LineHeight,
+                    P::LetterSpacing,
+                    P::ParagraphSpacing,
+                    P::ParagraphIndent,
+                ]
+                .into_iter()
+                .filter(|property| value.get(property.as_str()).is_some()),
+            );
+            out
+        }
+        "text.characters" => vec![P::Characters],
+        "text.font_size" => vec![P::FontSize],
+        "text.font_id" => vec![P::FontFamily, P::FontWeight],
+        "text.line_height" => vec![P::LineHeight],
+        "text.letter_spacing" => vec![P::LetterSpacing],
+        _ => Vec::new(),
+    }
+}
+
+fn drop_bindings(node: &mut Node, properties: &[TokenBindingProperty]) {
+    let Some(mut bindings) = node.token_bindings.clone() else {
+        return;
+    };
+    for &property in properties {
+        bindings.set(property, None);
+        node.overrides
+            .remove(&format!("token_bindings.{}", property.as_str()));
+    }
+    node.token_bindings = (!bindings.is_empty()).then_some(bindings);
+}
+
 /// Resolve an [`NodeKind::Instance`] node against its master [`Component`], active variant,
 /// controlled `overrides`, and active [`ArtworkTheme`] tokens.
 #[must_use]
@@ -2130,6 +2191,8 @@ pub fn resolve_instance(
     if let Some(variants) = &component.variants
         && let Some(matched_rule) = variants.iter().find(|v| v.combination == effective_variant)
     {
+        let mut replaced = BindingsByNode::new();
+        let mut bound = BindingsByNode::new();
         for (raw_key, raw_val) in &matched_rule.properties {
             if let Ok((target_id, prop_name)) = parse_property_path(component, raw_key)
                 && let Some(target_node) = cloned_nodes.iter_mut().find(|n| n.id == target_id)
@@ -2139,10 +2202,30 @@ pub fn resolve_instance(
                     .entry(target_id.as_str().to_string())
                     .or_default()
                     .push(raw_key.clone());
+                match parse_binding_slot(&prop_name) {
+                    Some(slot) => add_to(&mut bound, &target_id, vec![slot]),
+                    None => add_to(
+                        &mut replaced,
+                        &target_id,
+                        bindings_replaced_by(&prop_name, raw_val),
+                    ),
+                }
+            }
+        }
+        // A value of the variant wins over the variable of the component, unless the variant binds
+        // it itself.
+        for (node_id, mut properties) in replaced {
+            if let Some(own) = bound.get(&node_id) {
+                properties.retain(|property| !own.contains(property));
+            }
+            if let Some(node) = cloned_nodes.iter_mut().find(|n| n.id.as_str() == node_id) {
+                drop_bindings(node, &properties);
             }
         }
     }
 
+    // Dropped after all overrides are in, so that their order does not matter.
+    let mut replaced_by_instance = BindingsByNode::new();
     let mut overridden_keys = Vec::new();
     let mut overridden_per_node: HashMap<String, Vec<String>> = HashMap::new();
     let mut property_values = default_property_values(component);
@@ -2213,6 +2296,11 @@ pub fn resolve_instance(
                 && let Some(target_node) = cloned_nodes.iter_mut().find(|n| n.id == target_id)
                 && apply_property_to_node(target_node, &prop_name, raw_val).is_ok()
             {
+                add_to(
+                    &mut replaced_by_instance,
+                    &target_id,
+                    bindings_replaced_by(&prop_name, raw_val),
+                );
                 overridden_per_node
                     .entry(target_id.as_str().to_string())
                     .or_default()
@@ -2243,6 +2331,11 @@ pub fn resolve_instance(
                 });
                 continue;
             }
+            add_to(
+                &mut replaced_by_instance,
+                &target_id,
+                bindings_replaced_by(&prop_name, raw_val),
+            );
             overridden_keys.push(raw_key.clone());
             overridden_per_node
                 .entry(target_id.as_str().to_string())
@@ -2265,39 +2358,42 @@ pub fn resolve_instance(
         }
     }
 
-    let mut token_dep_set = BTreeSet::new();
-    let mut resolved_nodes = Vec::with_capacity(cloned_nodes.len());
-    for mut node in cloned_nodes {
-        let template_id = node.id.clone();
-        // If instance node carries direct token_bindings on root without component override, allow merge
-        if template_id == component.root_node_id
-            && let Some(inst_tb) = &instance_node.token_bindings
-        {
-            let mut merged = node.token_bindings.clone().unwrap_or_default();
-            if merged.fill.is_none() {
-                merged.fill = inst_tb.fill.clone();
-            }
-            if merged.typography.is_none() {
-                merged.typography = inst_tb.typography.clone();
-            }
-            if merged.gap.is_none() {
-                merged.gap = inst_tb.gap.clone();
-            }
-            if merged.padding.is_none() {
-                merged.padding = inst_tb.padding.clone();
-            }
-            if merged.radius.is_none() {
-                merged.radius = inst_tb.radius.clone();
-            }
-            if !merged.is_empty() {
-                node.token_bindings = Some(merged);
+    if let Some(root) = cloned_nodes
+        .iter_mut()
+        .find(|n| n.id == component.root_node_id)
+        && let Some(inst_tb) = &instance_node.token_bindings
+    {
+        let mut merged = root.token_bindings.clone().unwrap_or_default();
+        for (property, id) in inst_tb.ids() {
+            // Whether the instance is shown and how large it is are set on the instance layer
+            // itself.
+            if !matches!(
+                property,
+                TokenBindingProperty::Visible
+                    | TokenBindingProperty::Width
+                    | TokenBindingProperty::Height
+            ) && merged.get(property).is_none()
+            {
+                merged.set(property, Some(id.clone()));
             }
         }
+        if !merged.is_empty() {
+            root.token_bindings = Some(merged);
+        }
+    }
+    for node in &mut cloned_nodes {
+        if let Some(properties) = replaced_by_instance.get(node.id.as_str()) {
+            drop_bindings(node, properties);
+        }
+    }
+
+    let mut token_dep_set = BTreeSet::new();
+    let mut resolved_nodes = Vec::with_capacity(cloned_nodes.len());
+    let mut values = ResolvedValues::new();
+    for mut node in cloned_nodes {
+        let template_id = node.id.clone();
         if let Some(tb) = &node.token_bindings {
-            for tid in [&tb.fill, &tb.typography, &tb.gap, &tb.padding, &tb.radius]
-                .into_iter()
-                .flatten()
-            {
+            for (_, tid) in tb.ids() {
                 token_dep_set.insert(tid.clone());
                 if let Ok(resolved_tok) = resolve_token(&document.tokens, tid, theme) {
                     for trail_id in resolved_tok.alias_trail {
@@ -2305,6 +2401,9 @@ pub fn resolve_instance(
                     }
                 }
             }
+        }
+        if let Cow::Owned(bound) = bound_node(document, &node, theme, &mut values) {
+            node = bound;
         }
         let effective_paint = resolve_node_paint(document, &node, theme);
         let effective_layout = resolve_node_layout(document, &node, theme);
@@ -2409,6 +2508,24 @@ pub fn affected_instance_ids(prev: &Document, next: &Document) -> Vec<Id> {
     affected
 }
 
+/// A mask and a boolean shape name other layers of the component: the detached ones.
+fn point_to_detached(node: &mut Node, id_map: &HashMap<String, Id>) {
+    let Some(surface) = &mut node.surface else {
+        return;
+    };
+    let copy = |id: &mut String| {
+        if let Some(detached) = id_map.get(id.as_str()) {
+            *id = detached.as_str().to_string();
+        }
+    };
+    if let Some(mask) = &mut surface.mask {
+        copy(&mut mask.mask_id);
+    }
+    if let Some(boolean) = &mut surface.boolean_op {
+        boolean.argument_ids.iter_mut().for_each(copy);
+    }
+}
+
 /// Materialize a concrete node subtree for detaching an instance into regular page nodes.
 ///
 /// # Errors
@@ -2470,6 +2587,8 @@ pub fn build_detached_subtree(
         let mut concrete = item.node;
         concrete.paint = item.effective_paint;
         concrete.layout = item.effective_layout;
+        // A family from a variable is already written on the layer as the face it is drawn with.
+        let family_is_bound = bound_token_id(&concrete, TokenBindingProperty::FontFamily).is_some();
         if let Some(typo) = item.effective_typography
             && let Some(text) = &mut concrete.text
         {
@@ -2482,12 +2601,14 @@ pub fn build_detached_subtree(
             if let Some(spacing) = typo.letter_spacing {
                 text.letter_spacing = Some(spacing);
             }
-            text.font_id = if crate::is_inter(&typo.font_family) {
-                crate::inter_face(typo.font_weight).to_string()
-            } else {
-                crate::project_face(&document.fonts, &typo.font_family, typo.font_weight)
-                    .unwrap_or(typo.font_family)
-            };
+            if !family_is_bound {
+                text.font_id = if crate::is_inter(&typo.font_family) {
+                    crate::inter_face(typo.font_weight).to_string()
+                } else {
+                    crate::project_face(&document.fonts, &typo.font_family, typo.font_weight)
+                        .unwrap_or(typo.font_family)
+                };
+            }
         }
         concrete.overrides.clear();
         concrete.component_ref = None;
@@ -2497,6 +2618,7 @@ pub fn build_detached_subtree(
             .iter()
             .filter_map(|cid| id_map.get(cid.as_str()).cloned())
             .collect();
+        point_to_detached(&mut concrete, &id_map);
 
         if item.template_node_id == component.root_node_id {
             concrete.id = instance_node.id.clone();
@@ -2508,6 +2630,33 @@ pub fn build_detached_subtree(
             concrete.visible = instance_node.visible;
             concrete.locked = instance_node.locked;
             concrete.geometry = instance_node.geometry;
+            // Variables set on the instance layer stay on the layer that replaces it.
+            for property in [
+                TokenBindingProperty::Visible,
+                TokenBindingProperty::Width,
+                TokenBindingProperty::Height,
+            ] {
+                if let Some(id) = instance_node
+                    .token_bindings
+                    .as_ref()
+                    .and_then(|bindings| bindings.get(property))
+                {
+                    concrete
+                        .token_bindings
+                        .get_or_insert_default()
+                        .set(property, Some(id.clone()));
+                    continue;
+                }
+                // A side the instance sizes itself is no longer sized by the component's variable.
+                let sized = match property {
+                    TokenBindingProperty::Width => instance_node.geometry.width > 0.0,
+                    TokenBindingProperty::Height => instance_node.geometry.height > 0.0,
+                    _ => false,
+                };
+                if let Some(bindings) = concrete.token_bindings.as_mut().filter(|_| sized) {
+                    bindings.set(property, None);
+                }
+            }
             // The instance fades its component: the layer that stays carries both.
             concrete.opacity = crate::combined_opacity(instance_node, &concrete);
             concrete.surface = crate::instance_surface(instance_node, &concrete);
@@ -2578,6 +2727,8 @@ mod tests {
             opacity: None,
             clip_content: None,
             icon: None,
+            baseline_grid: None,
+            layout_grids: Vec::new(),
         }
     }
 
@@ -2691,6 +2842,8 @@ mod tests {
                         Id::parse("inst-1").unwrap(),
                         Id::parse("inst-2").unwrap(),
                     ],
+                    export_areas: Vec::new(),
+                    sections: Vec::new(),
                 }],
                 active_branch: None,
                 revision: 1,
@@ -3328,6 +3481,8 @@ mod tests {
                         Id::parse("frame-icons").unwrap(),
                         Id::parse("frame-unused").unwrap(),
                     ],
+                    export_areas: Vec::new(),
+                    sections: Vec::new(),
                 }],
                 active_branch: None,
                 revision: 1,

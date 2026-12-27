@@ -10,7 +10,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Page } from "playwright";
 import type { Node } from "@layouthero/core";
 import { documentOf, layer } from "../test/realDoc.ts";
-import { canvasOf, close, coloursAt, importFile, nodesOf, pack, pointAt, select, startRealApp, storedProject, storedWhen, until, withScreen, type RealApp, type StoredNode } from "../test/realApp.ts";
+import { canvasOf, close, coloursAt, cutOffByNextPage, importFile, nodesOf, pack, pointAt, select, startRealApp, storedProject, storedWhen, until, withScreen, type RealApp, type StoredNode } from "../test/realApp.ts";
 
 let app: RealApp;
 beforeAll(async () => {
@@ -41,7 +41,7 @@ async function inApp(run: (page: Page) => Promise<void>, clipboard = false): Pro
   if (clipboard) await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: app.base });
   const page = await context.newPage();
   const problems: string[] = [];
-  page.on("pageerror", (error) => problems.push(String(error)));
+  page.on("pageerror", (error) => void (cutOffByNextPage(app.engine, app.base, String(error)) || problems.push(String(error))));
   try {
     await run(page);
     expect(problems).toEqual([]);
@@ -233,7 +233,11 @@ describe("P1-B-05, P1-B-06 new layers", () => {
       const first = nodesOf(await storedWhen(page, id, (all) => all.length === 6, "a rectangle"));
       const [made] = first.filter((node) => !["Board", "Card", "Dot", "Loose", "Other"].includes(node.name));
       expect(parentOf(first, made!.name)).toBe("Card");
-      expect(made!.geometry).toMatchObject({ x: 100, y: 80, width: 80, height: 60 });
+      // Firefox and WebKit give the mouse whole pixels, so there an edge can be 1 px off. Chromium has to be exact.
+      const by = app.engine === "chromium" ? 0 : 1;
+      for (const [key, wanted] of Object.entries({ x: 100, y: 80, width: 80, height: 60 })) {
+        expect(Math.abs((made!.geometry as Record<string, number>)[key]! - wanted), `${key} of ${JSON.stringify(made!.geometry)}`).toBeLessThanOrEqual(by);
+      }
       await toolIs(page, "Select (V)");
       const drawn = await tree(page, id);
       await undo(page);

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import {
   DocumentStore,
+  resolveInstance,
   FORMAT_VERSION,
   PINNED_FONT_ID,
   parseId,
@@ -795,6 +796,174 @@ describe("ED04 copy style", () => {
   });
 });
 
+describe("the values of a pasted instance", () => {
+  const rect = (id: string, name: string, parent: string): Node => makeNode(id, { kind: "rect", name, parent_id: parseId(parent) });
+  const frame = (id: string, children: string[]): Node => makeNode(id, { kind: "frame", name: "Root", children: children.map((child) => parseId(child)) });
+  const brand: Token = { id: parseId("tok-brand"), name: "Brand", kind: { kind: "color" }, value: "#aa0000", alias: null };
+  const dot: Component = {
+    id: parseId("dot"),
+    name: "Dot",
+    root_node_id: parseId("dot-root"),
+    nodes: [frame("dot-root", ["dot-glow"]), rect("dot-glow", "Glow", "dot-root")],
+    overrides_whitelist: ["dot-glow.visible"],
+  };
+  const inner = makeNode("btn-inner", { kind: "instance", name: "Inner", parent_id: parseId("btn-root"), component_ref: parseId("dot") });
+  const button: Component = {
+    id: parseId("btn"),
+    name: "Button",
+    root_node_id: parseId("btn-root"),
+    nodes: [frame("btn-root", ["btn-icon", "btn-label", "btn-inner"]), rect("btn-icon", "Icon", "btn-root"), rect("btn-label", "Label", "btn-root"), inner],
+    overrides_whitelist: ["btn-icon.visible", "btn-label.visible", "token_bindings.fill"],
+  };
+  const values = {
+    "btn-icon.visible": false,
+    "btn-label.visible": false,
+    "btn-inner/dot-glow.visible": false,
+    "token_bindings.fill": { token_id: "tok-brand" },
+  };
+  const source = (): Document =>
+    makeDocument(
+      [makePage("a-page", [makeNode("buy", { kind: "instance", name: "Buy", component_ref: parseId("btn"), overrides: values })], ["buy"])],
+      { docId: "doc-a", projectId: "proj-a", tokens: [brand], components: [button, dot] },
+    );
+  const emptyTarget = (components: Component[] = []): Document =>
+    makeDocument([makePage("b-page", [], [])], { docId: "doc-b", projectId: "proj-b", components });
+
+  /** Pastes the instance of `source()` and answers each name clash with `choice`. */
+  function paste(target: Document, prefix: string, choice: "use-existing" | "keep-both" = "use-existing"): { document: Document; pasted: Node } {
+    const payload = serializeClipboard(source(), "a-page", ["buy"]);
+    const planned = planClipboardPaste({
+      document: target,
+      pageId: "b-page",
+      payload,
+      idFactory: idFactory(prefix),
+      componentChoices: Object.fromEntries(payload.components.map((component) => [component.id.value, choice])),
+    });
+    if (!planned.ok) throw new Error(planned.message);
+    const store = new DocumentStore({ document: target });
+    const applied = store.applyBatch({ expected_revision: store.getRevision(), operations: planned.operations });
+    expect(applied.ok ? "" : applied.error.message).toBe("");
+    const document = store.getDocument();
+    return { document, pasted: document.manifest.pages[0]!.nodes.find((node) => node.id.value === planned.root_ids[0]!.value)! };
+  }
+
+  /** The values with every layer and variable written as its name, so that two projects can be compared. */
+  function byName(document: Document, instance: Node): Record<string, unknown> {
+    return Object.fromEntries(
+      Object.entries(instance.overrides).map(([key, value]) => {
+        let component = document.components.find((item) => item.id.value === instance.component_ref!.value);
+        const segments = key.split("/");
+        const names = segments.map((segment, index) => {
+          const layer = component?.nodes.find((node) => segment === node.id.value || segment.startsWith(`${node.id.value}.`));
+          if (!layer) return segment;
+          if (index < segments.length - 1) component = document.components.find((item) => item.id.value === layer.component_ref?.value);
+          return layer.name + segment.slice(layer.id.value.length);
+        });
+        const token = (value as { token_id?: string } | null)?.token_id;
+        return [names.join("/"), token ? document.tokens.find((item) => item.id.value === token)?.name : value];
+      }),
+    );
+  }
+  const expected = { "Icon.visible": false, "Label.visible": false, "Inner/Glow.visible": false, "token_bindings.fill": "Brand" };
+  const complaints = (document: Document, instance: Node) => resolveInstance(document, instance).diagnostics.map((item) => item.message);
+
+  it("follow the layers that get new ids on a first paste into another project", () => {
+    const { document, pasted } = paste(emptyTarget(), "first");
+    expect(byName(document, pasted)).toEqual(expected);
+    expect(complaints(document, pasted)).toEqual([]);
+  });
+
+  for (const choice of ["use-existing", "keep-both"] as const) {
+    it(`follow them again on a second paste, answered with ${choice}`, () => {
+      const once = paste(emptyTarget(), "first").document;
+      const { document, pasted } = paste(once, "again", choice);
+      expect(document.components).toHaveLength(choice === "use-existing" ? 2 : 4);
+      expect(byName(document, pasted)).toEqual(expected);
+      expect(complaints(document, pasted)).toEqual([]);
+    });
+  }
+
+  it("keep their key when the component that is there has no such layer", () => {
+    const own: Component = {
+      id: parseId("own"),
+      name: "Button",
+      root_node_id: parseId("own-root"),
+      nodes: [frame("own-root", ["own-label"]), rect("own-label", "Label", "own-root")],
+      overrides_whitelist: ["own-label.visible"],
+    };
+    const { document, pasted } = paste(emptyTarget([own]), "own");
+    expect(pasted.component_ref!.value).toBe("own");
+    expect(pasted.overrides).toMatchObject({ "own-label.visible": false, "btn-icon.visible": false, "btn-inner/dot-glow.visible": false });
+    expect(Object.keys(pasted.overrides)).toHaveLength(4);
+    expect(document.components.find((component) => component.id.value === "own")).toEqual(own);
+  });
+});
+
+describe("a component pasted into another project", () => {
+  const layer = (id: string, parent: string, extra: Partial<Node> = {}): Node => makeNode(id, { kind: "rect", name: id, parent_id: parseId(parent), ...extra });
+  const root = (id: string, children: string[]): Node => makeNode(id, { kind: "frame", name: "Root", children: children.map((child) => parseId(child)) });
+  const component = (id: string, nodes: Node[], extra: Partial<Component> = {}): Component => ({
+    id: parseId(id),
+    name: id,
+    root_node_id: nodes[0]!.id,
+    nodes,
+    overrides_whitelist: [],
+    ...extra,
+  });
+  const dot = component("dot", [root("dot-root", ["dot-glow"]), layer("dot-glow", "dot-root")]);
+
+  /** Copies an instance of the first component and pastes it into an empty project. */
+  function paste(components: Component[], tokens: Token[] = []): Document {
+    const source = makeDocument(
+      [makePage("a-page", [makeNode("inst", { kind: "instance", component_ref: components[0]!.id })], ["inst"])],
+      { docId: "doc-a", projectId: "proj-a", components, tokens },
+    );
+    const payload = serializeClipboard(source, "a-page", ["inst"]);
+    const target = makeDocument([makePage("b-page", [], [])], { docId: "doc-b", projectId: "proj-b" });
+    const planned = planClipboardPaste({ document: target, pageId: "b-page", payload, idFactory: idFactory("n") });
+    if (!planned.ok) throw new Error(planned.message);
+    const store = new DocumentStore({ document: target });
+    const applied = store.applyBatch({ expected_revision: store.getRevision(), operations: planned.operations });
+    expect(applied.ok ? "" : applied.error.message).toBe("");
+    return store.getDocument();
+  }
+  const named = (document: Document, name: string) => document.components.find((item) => item.name === name)!;
+  const layerNamed = (item: Component, name: string) => item.nodes.find((node) => node.name === name)!.id.value;
+
+  it("keeps the layers its properties write to", () => {
+    const card = component("card", [root("card-root", ["card-badge"]), layer("card-badge", "card-root")], {
+      properties: [{ name: "Badge", type: "boolean", default: true, target: "card-badge.visible" }],
+    });
+    const pasted = named(paste([card]), "card");
+    expect(pasted.properties![0]!.target).toBe(`${layerNamed(pasted, "card-badge")}.visible`);
+  });
+
+  it("keeps its slot and brings the components the slot allows", () => {
+    const card = component("card", [root("card-root", ["card-host"]), layer("card-host", "card-root", { kind: "frame" })], {
+      slots: [{ name: "content", node_id: parseId("card-host"), allowed_kinds: ["instance"], allowed_components: [parseId("dot")] }],
+    });
+    const document = paste([card, dot]);
+    const slot = named(document, "card").slots![0]!;
+    expect(slot.node_id.value).toBe(layerNamed(named(document, "card"), "card-host"));
+    expect(slot.allowed_components).toEqual([named(document, "dot").id]);
+  });
+
+  it("brings the variables that its variants name", () => {
+    const token: Token = { id: parseId("tok-brand"), name: "Brand", kind: { kind: "color" }, value: "#aa0000", alias: null };
+    const card = component("card", [root("card-root", [])], {
+      overrides_whitelist: ["token_bindings.fill"],
+      variant_axes: [{ name: "tone", values: ["plain", "brand"], default_value: "plain" }],
+      variants: [
+        { combination: { tone: "plain" }, properties: {} },
+        { combination: { tone: "brand" }, properties: { "token_bindings.fill": { token_id: "tok-brand" } } },
+      ],
+    });
+    const document = paste([card], [token]);
+    expect(document.tokens.map((item) => item.name)).toEqual(["Brand"]);
+    expect(named(document, "card").variants![1]!.properties["token_bindings.fill"]).toEqual({ token_id: document.tokens[0]!.id.value });
+  });
+});
+
 describe("ED02 paste between documents", () => {
   const sha = "c".repeat(64);
 
@@ -849,6 +1018,24 @@ describe("ED02 paste between documents", () => {
     expect(planned.ok && Object.keys(planned.assets).sort()).toEqual([fill, stroke, inside]);
     const known = paste([stroke]);
     expect(known.ok && Object.keys(known.assets).sort()).toEqual([fill, inside]);
+  });
+
+  it.each(["gap", "their-gap"])("pasting a layer again uses the token the paste before it made (the target has '%s')", (taken) => {
+    const gap = (id: string, value: number): Token => ({ id: { value: id }, name: "gap", kind: { kind: "number" }, value, alias: null });
+    const wide = makeNode("wide", { token_bindings: { width: { value: "gap" } } });
+    const source = makeDocument([makePage("page-src", [wide], ["wide"])], { docId: "doc-source", projectId: "proj-source", title: "Source" });
+    source.tokens = [gap("gap", 40)];
+    const payload = serializeClipboard(source, "page-src", ["wide"]);
+    const target = makeDocument([makePage("page-dst", [], [])], { docId: "doc-target", projectId: "proj-target", title: "Target" });
+    target.tokens = [gap(taken, 99)];
+    const store = new DocumentStore({ document: target });
+    for (const turn of ["one", "two", "three"]) {
+      const planned = planClipboardPaste({ document: store.getDocument(), pageId: "page-dst", payload, idFactory: idFactory(turn), targetAssetHashes: [] });
+      expect(planned.ok && store.applyBatch({ expected_revision: store.getRevision(), operations: planned.operations })).toMatchObject({ ok: true });
+    }
+    const { tokens, manifest } = store.getDocument();
+    expect(tokens.map(({ name, value }) => [name, value])).toEqual([["gap", 99], ["gap (copy)", 40]]);
+    expect(manifest.pages[0]!.nodes.map((node) => node.token_bindings!.width)).toEqual(Array(3).fill(tokens[1]!.id));
   });
 
   it("moves only used assets and leaves the source document unchanged", () => {
@@ -1021,6 +1208,30 @@ describe("ED02 paste between documents", () => {
     )!;
     expect(pastedBoth.component_ref?.value).not.toBe("comp-foreign");
     expect(validateStrict(afterBoth).ok).toBe(true);
+  });
+
+  it("a mask and a boolean shape inside a pasted component refer to its new layers", () => {
+    const surface = (value: object) => value as unknown as Node["surface"];
+    const source = makeComponent("comp-src", "Badge", 1);
+    source.nodes[0]!.kind = "frame";
+    source.nodes[0]!.children = [parseId("shape"), parseId("photo")];
+    source.nodes.push(
+      { ...makeNode("shape", { kind: "frame", name: "Shape", parent_id: parseId("comp-src-root"), children: [parseId("left"), parseId("right")] }), surface: surface({ boolean: { op: "union", argument_ids: ["left", "right"] } }) } as Node,
+      makeNode("left", { name: "Left", parent_id: parseId("shape") }),
+      makeNode("right", { name: "Right", parent_id: parseId("shape") }),
+      { ...makeNode("photo", { name: "Photo", parent_id: parseId("comp-src-root") }), surface: surface({ mask: { kind: "alpha", mask_id: "shape" } }) } as Node,
+    );
+    const payload = serializeClipboard(componentDocument(source, "doc-src", "inst-src"), "doc-src-page", ["inst-src"]);
+    const target = componentDocument(makeComponent("comp-foreign", "Card", 200), "doc-dst", "inst-dst");
+    const planned = planClipboardPaste({ document: target, pageId: "doc-dst-page", payload, idFactory: idFactory("mask") });
+    if (!planned.ok) throw new Error(planned.message);
+    const store = new DocumentStore({ document: target });
+    expect(store.applyBatch({ expected_revision: store.getRevision(), operations: planned.operations })).toMatchObject({ ok: true });
+    const pasted = store.getDocument().components.find((component) => component.name === "Badge")!;
+    const layer = (name: string) => pasted.nodes.find((node) => node.name === name)!;
+    expect(layer("Shape").surface?.boolean?.argument_ids).toEqual([layer("Left").id.value, layer("Right").id.value]);
+    expect(layer("Photo").surface?.mask?.mask_id).toBe(layer("Shape").id.value);
+    expect(validateStrict(store.getDocument()).ok).toBe(true);
   });
 
   it("copies referenced tokens when pasting into a document without them", () => {

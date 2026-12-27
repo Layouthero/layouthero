@@ -4,7 +4,7 @@
 // @layouthero/export). The derived document holds only that fill, so nothing else lands in the PNG.
 import { angularRasterTargets, type AngularRasterTarget, type RasterFillRef } from "@layouthero/export";
 import { sha256Hex, type Document, type Node } from "@layouthero/core";
-import type { RustRenderer } from "@layouthero/renderer";
+import { layersLeftOut, type RustRenderer } from "@layouthero/renderer";
 import { MAX_RENDER_SURFACE } from "../canvas/surface.ts";
 
 /** Device pixel ratio of the exported image; reduced only to stay inside the render surface limit. */
@@ -84,7 +84,12 @@ export async function rasterizeAngularFills(document: Document, renderer: RustRe
     }
     try {
       const derived = buildAngularRasterDocument(document, target, pixels.w, pixels.h);
-      const png = renderer.projectShapes(derived, pixels.w, pixels.h).png;
+      const scene = renderer.projectShapes(derived, pixels.w, pixels.h);
+      if (layersLeftOut(derived, scene).length > 0) {
+        fail("the renderer did not draw the layer");
+        continue;
+      }
+      const { png } = scene;
       if (!png || png.byteLength === 0 || !hasPngSignature(png)) {
         fail("the renderer returned no PNG");
         continue;

@@ -25,7 +25,7 @@ export {
 } from "./html";
 export { exportFittedWebsite, fittedScreens, type FittedScreen, type FittedWebsite, type ScreenVariant } from "./byWidth";
 export { exportTailwind, TAILWIND_VERSION } from "./tailwind";
-export { ASSET_KEY, assetFileName, withAssetFileNames } from "./assetNames";
+export { ASSET_KEY, assetFileName, assetRefsIn, assetsLeftOut, withAssetFileNames } from "./assetNames";
 export { exportFaces, exportProjectFonts, fontFilePath, fontNotice, FONT_LICENSE } from "./fontFaces";
 export type { NodeCssExport, NodeCssLine } from "./html";
 export {
@@ -50,4 +50,6 @@ export {
 export type { AngularGradientExport, AngularRasterTarget } from "./surface";
 export { ANGULAR_GRADIENT_FORMATS, angularGradientExport, angularRasterKey, angularRasterTargets, imageFillUrl } from "./surface";
 export { expandInstances, type ExpandedDocument } from "./expandInstances";
+export { cutTextOptions, cutTextsOf, type CutEngine } from "./cutTexts";
 export { ICON_NOTICE_PATH, iconNotice } from "./iconNotice";
+export { scaledDocument } from "./scaleDocument";

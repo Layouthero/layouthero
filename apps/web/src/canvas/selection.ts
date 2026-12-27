@@ -25,14 +25,17 @@ export function selectionBlock(page: Page, nodeId: string): SelectBlock {
  * [`selectionBlock`] over a node index the caller already built. Asking it for every node of a
  * page builds that index once instead of once per node (K07: O(n) instead of O(n^2) for the
  * layer tree's 500 rows).
+ *
+ * `throughHidden` asks about locks alone: the layer list selects and names a hidden layer too.
  */
 export function selectionBlockIn(
   byId: ReadonlyMap<string, Page["nodes"][number]>,
   nodeId: string,
+  throughHidden = false,
 ): SelectBlock {
   const node = byId.get(nodeId);
   if (!node) return { ok: false, reason: "missing" };
-  if (!node.visible) return { ok: false, reason: "hidden" };
+  if (!node.visible && !throughHidden) return { ok: false, reason: "hidden" };
   if (node.locked) return { ok: false, reason: "locked" };
 
   const seen = new Set<string>([nodeId]);
@@ -42,7 +45,7 @@ export function selectionBlockIn(
     seen.add(parent.value);
     const ancestor = byId.get(parent.value);
     if (!ancestor) return { ok: false, reason: "missing" };
-    if (!ancestor.visible) return { ok: false, reason: "hidden-ancestor" };
+    if (!ancestor.visible && !throughHidden) return { ok: false, reason: "hidden-ancestor" };
     if (ancestor.locked) return { ok: false, reason: "locked-ancestor" };
     parent = ancestor.parent_id;
   }

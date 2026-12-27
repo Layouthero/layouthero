@@ -44,7 +44,9 @@ export const Drawer: React.FC<DrawerProps> = ({
     });
 
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented) return;
+      // A window that stands over the panel has its own keys. The panel listens first, so it has to
+      // step back: Escape closed both, and what was typed in the window was lost with the panel.
+      if (event.defaultPrevented || document.querySelector(".lh-modal-overlay")) return;
       if (event.key === "Escape") {
         event.preventDefault();
         onCloseRef.current();

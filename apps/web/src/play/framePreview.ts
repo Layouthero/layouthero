@@ -2,7 +2,7 @@
 // export-raster path (`exportAreasToPng`). The crop is an in-memory export area on a copy of the
 // document; nothing is written to the project and `CanvasViewport` is not involved.
 
-import { parseId, type Document, type Node, type Page } from "@layouthero/core";
+import { parseId, type Document, type Node, type Page, withBoundValues } from "@layouthero/core";
 import type { ProjectedNode, RustRenderer } from "@layouthero/renderer";
 import { buildExportAreaDerivedDocument, exportAreasToPng, type ExportAssetInput } from "../export/exportAreas.ts";
 import { layoutOnly, pictureFits, tiledPng, withoutViewportFill } from "../export/tiledPng.ts";
@@ -40,7 +40,9 @@ const LEAST_SCREEN = { width: 320, height: 440 };
  * phone layout. Frames named after the same thing as the first one ("Landing / Desktop", "Landing / Mobile")
  * come before the rest; a difference under a tenth of the window does not outweigh the order of the project.
  */
-export function nearestStartFrame<T extends DocumentFrame>(document: Document, choices: readonly T[], windowWidth: number): T | null {
+export function nearestStartFrame<T extends DocumentFrame>(stored: Document, choices: readonly T[], windowWidth: number): T | null {
+  // Sizes and visibility are those that are seen: a variable may give them.
+  const document = withBoundValues(stored);
   const first = choices[0];
   if (!first) return null;
   const nodes = new Map(document.manifest.pages.flatMap((page) => page.nodes).map((node) => [node.id.value, node]));
@@ -59,9 +61,10 @@ export function nearestStartFrame<T extends DocumentFrame>(document: Document, c
  * not inside another frame. The brief is not needed for the preview.
  */
 export function startFrameChoices(
-  document: Document,
+  stored: Document,
   linked: readonly { frameId: string; screenName: string }[],
 ): Array<DocumentFrame & { screenName: string | null }> {
+  const document = withBoundValues(stored);
   const frames = collectDocumentFrames(document);
   const named = new Set(linked.map((entry) => entry.frameId));
   const byId = new Map(document.manifest.pages.flatMap((page) => page.nodes).map((node) => [node.id.value, node]));
@@ -92,6 +95,8 @@ export interface FrameRaster {
   nodeRects?: Record<string, HotspotRect>;
   /** Links of the texts of the frame (`text.runs.1`). */
   textLinks?: PlayTextLink[];
+  /** Names of the layers of the frame that could not be drawn. */
+  leftOut?: string[];
 }
 
 export type FrameRasterResult = { ok: true; raster: FrameRaster } | { ok: false; error: string };
@@ -152,6 +157,7 @@ export async function drawFrameAtWidth(input: {
   /** Device pixels. */
   width: number;
 }): Promise<{ src: string; width: number; height: number } | null> {
+  input = { ...input, document: withBoundValues(input.document) };
   const found = collectDocumentFrames(input.document).find((frame) => frame.id === input.frameId);
   const node = input.document.manifest.pages.find((page) => page.id.value === found?.pageId)?.nodes.find((entry) => entry.id.value === input.frameId);
   if (!found || !node || !input.renderer.projectFrame) return null;
@@ -180,6 +186,7 @@ export async function rasterizeFrame(input: {
   /** 1 for a small picture of the frame; by default 2 whenever it fits. */
   maxScale?: 1 | 2;
 }): Promise<FrameRasterResult> {
+  input = { ...input, document: withBoundValues(input.document) };
   const found = collectDocumentFrames(input.document).find((frame) => frame.id === input.frameId);
   if (!found) return { ok: false, error: "FRAME_NOT_FOUND" };
   const page = input.document.manifest.pages.find((entry) => entry.id.value === found.pageId);
@@ -219,6 +226,7 @@ export async function rasterizeFrame(input: {
   const boxes = hasTextLinks || (page.prototype?.links ?? []).length > 0 ? layoutBoxes(input.renderer, input.document, page) : new Map<string, ProjectedNode>();
   const nodeRects = linkSourceRects(boxes, page, node, rect);
   const textLinks = hasTextLinks ? textLinksInFrame(page, boxes.values(), input.frameId, rect) : [];
+  const leftOut = result.warnings.flatMap((warning) => (warning.kind === "layers-left-out" ? warning.layers : []));
   return {
     ok: true,
     raster: {
@@ -229,6 +237,7 @@ export async function rasterizeFrame(input: {
       scale,
       ...(Object.keys(nodeRects).length > 0 ? { nodeRects } : {}),
       ...(textLinks.length > 0 ? { textLinks } : {}),
+      ...(leftOut.length > 0 ? { leftOut } : {}),
     },
   };
 }

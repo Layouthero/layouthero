@@ -2,6 +2,7 @@
 // instance resolution, propagation diagnostics, and dependency graphs (M2-04 / C2-03).
 // Framework-independent: no DOM, React, SDK, or network imports.
 
+import { pointToCopies } from "./surface";
 import {
   MAX_COORDINATE,
   MAX_GRID_COLUMNS,
@@ -22,7 +23,12 @@ import {
 } from "./index";
 import {
   effectiveArtworkTheme,
-  expectedKindForBindingProperty,
+  bindingAccepts,
+  boundTokenId,
+  bindingKindsText,
+  isTokenBindingProperty,
+  TOKEN_BINDING_PROPERTIES,
+  TEXT_BINDING_PROPERTIES,
   parseColorValue,
   parseNonNegativeScalar,
   parseTypographyValue,
@@ -36,10 +42,11 @@ import {
   type TokenBindings,
   type TypographyValue,
 } from "./tokens";
+import { boundNode, type ResolvedValues } from "./variables";
 import { distributionError, distributionField } from "./distribution";
 import { combinedOpacity, opacityError } from "./opacity";
 import { instanceSurface } from "./paintFields";
-import { applySwappedDrawing, iconDrawingError, iconRefusal, type IconDrawing } from "./icons";
+import { applyInstanceIcon, iconDrawingError, iconRefusal, type IconDrawing } from "./icons";
 import { textLayoutOf, type TextLayoutKey } from "./textLayout";
 import { textAlignError, textAlignOf, textLetterSpacingError, textLetterSpacingOf, textLineHeightError, textLineHeightOf } from "./textParagraph";
 import { interFace, isInter } from "./textWeight";
@@ -219,11 +226,7 @@ const ROOT_PROPERTY_NAMES = new Set([
   "text.align",
   "text.line_height",
   "text.letter_spacing",
-  "token_bindings.fill",
-  "token_bindings.typography",
-  "token_bindings.gap",
-  "token_bindings.padding",
-  "token_bindings.radius",
+  ...TOKEN_BINDING_PROPERTIES.map((property) => `token_bindings.${property}`),
   "icon",
 ]);
 
@@ -521,20 +524,8 @@ function setParagraphValue(node: Node, key: ParagraphKey, value: unknown): void 
 }
 
 function parseBindingSlot(prop: string): TokenBindingProperty | null {
-  switch (prop) {
-    case "token_bindings.fill":
-      return "fill";
-    case "token_bindings.typography":
-      return "typography";
-    case "token_bindings.gap":
-      return "gap";
-    case "token_bindings.padding":
-      return "padding";
-    case "token_bindings.radius":
-      return "radius";
-    default:
-      return null;
-  }
+  const property = prop.startsWith("token_bindings.") ? prop.slice("token_bindings.".length) : "";
+  return isTokenBindingProperty(property) ? property : null;
 }
 
 function parseTokenBindingOverride(
@@ -555,15 +546,66 @@ function parseTokenBindingOverride(
     if (!token) {
       return { ok: false, error: `${prop} references unknown token '${tokenId.value}'` };
     }
-    const expectedKind = expectedKindForBindingProperty(slot);
-    if (token.kind.kind !== expectedKind) {
+    if (!bindingAccepts(slot, token.kind.kind)) {
       return {
         ok: false,
-        error: `${prop} requires ${expectedKind} token, got ${token.kind.kind}`,
+        error: `${prop} requires a ${bindingKindsText(slot)}, got ${token.kind.kind}`,
       };
     }
   }
   return { ok: true, tokenId };
+}
+
+/**
+ * The variables an override of a value takes over from the component: the layer then has the value of the
+ * override. Colour, corner radius and text style overrides already win in their resolvers.
+ */
+function bindingsReplacedBy(prop: string, value: unknown): TokenBindingProperty[] {
+  switch (prop) {
+    case "visible":
+      return ["visible"];
+    case "geometry":
+      return ["width", "height"];
+    case "text": {
+      const given = isPlainObject(value) ? value : {};
+      const paragraph = (["line_height", "letter_spacing", "paragraph_spacing", "paragraph_indent"] as const).filter(
+        (key) => key in given
+      );
+      return ["characters", "font_size", "font_family", "font_weight", ...paragraph];
+    }
+    case "text.characters":
+      return ["characters"];
+    case "text.font_size":
+      return ["font_size"];
+    case "text.font_id":
+      return ["font_family", "font_weight"];
+    case "text.line_height":
+      return ["line_height"];
+    case "text.letter_spacing":
+      return ["letter_spacing"];
+    default:
+      return [];
+  }
+}
+
+function dropBindings(node: Node, properties: Iterable<TokenBindingProperty>): void {
+  if (!node.token_bindings) return;
+  const bindings: TokenBindings = { ...node.token_bindings };
+  for (const property of properties) {
+    delete bindings[property];
+    delete node.overrides[`token_bindings.${property}`];
+  }
+  if (Object.values(bindings).some(Boolean)) node.token_bindings = bindings;
+  else delete node.token_bindings;
+}
+
+/** A text variable on a layer that is not a text has nothing to set. */
+function textBindingIssue(component: Component, targetNodeId: Id, prop: string, value: unknown): string | null {
+  const property = parseBindingSlot(prop);
+  if (value === null || !property || !TEXT_BINDING_PROPERTIES.includes(property)) return null;
+  const target = component.nodes.find((n) => n.id.value === targetNodeId.value);
+  if (!target || target.kind === "text" || target.kind === "instance") return null;
+  return `${prop} is for text layers; layer '${target.name}' is not one`;
 }
 
 export function validatePropertyValue(
@@ -719,7 +761,7 @@ export function applyPropertyToNode(
     case "icon": {
       const issue = iconRefusal(node) ?? iconDrawingError(value);
       if (issue) return { ok: false, error: issue };
-      applySwappedDrawing(node, value as IconDrawing);
+      applyInstanceIcon(node, value as IconDrawing);
       return { ok: true };
     }
     case "text.align":
@@ -786,13 +828,7 @@ export function applyPropertyToNode(
         } else {
           bindings[slot] = parsed.tokenId;
         }
-        if (
-          !bindings.fill &&
-          !bindings.typography &&
-          !bindings.gap &&
-          !bindings.padding &&
-          !bindings.radius
-        ) {
+        if (!Object.values(bindings).some(Boolean)) {
           delete node.token_bindings;
         } else {
           node.token_bindings = bindings;
@@ -1331,6 +1367,8 @@ export function validateOverrideEntry(
     if (declared) return validateComponentPropertyValue(declared, value);
     const parsed = parsePropertyPath(nested.targetComponent, nested.finalKey);
     if (!parsed.ok) return parsed;
+    const issue = textBindingIssue(nested.targetComponent, parsed.targetNodeId, parsed.propName, value);
+    if (issue) return { ok: false, error: issue };
     return validatePropertyValue(parsed.propName, value, tokens, true);
   }
   // Say why, instead of "not in the whitelist": the key can never be whitelisted.
@@ -1353,6 +1391,8 @@ export function validateOverrideEntry(
     const refused = target ? iconRefusal(target) : "the layer is not an icon";
     if (refused) return { ok: false, error: refused };
   }
+  const issue = textBindingIssue(component, parsed.targetNodeId, parsed.propName, value);
+  if (issue) return { ok: false, error: issue };
   return validatePropertyValue(parsed.propName, value, tokens, true);
 }
 
@@ -1471,11 +1511,8 @@ export function documentDependencyGraph(document: Document): DocumentDependencyG
     components[comp.id.value] = [];
     const tset = new Set<string>();
     for (const node of comp.nodes) {
-      const tb = node.token_bindings;
-      if (tb) {
-        for (const tid of [tb.fill, tb.typography, tb.gap, tb.padding, tb.radius]) {
-          if (tid) tset.add(tid.value);
-        }
+      for (const tid of Object.values(node.token_bindings ?? {})) {
+        if (tid) tset.add(tid.value);
       }
     }
     for (const v of comp.variants ?? []) {
@@ -1680,6 +1717,13 @@ export function componentImpactReport(
   };
 }
 
+function addTo<K, V>(map: Map<K, Set<V>>, key: K, values: readonly V[]): void {
+  if (values.length === 0) return;
+  const set = map.get(key) ?? new Set<V>();
+  for (const value of values) set.add(value);
+  map.set(key, set);
+}
+
 export function resolveInstance(
   document: Document,
   instanceNode: Node,
@@ -1751,6 +1795,8 @@ export function resolveInstance(
     (v) => canonicalCombinationKey(v.combination) === canonicalCombinationKey(effectiveVariant)
   );
   if (matchedVariant) {
+    const replaced = new Map<Node, Set<TokenBindingProperty>>();
+    const bound = new Map<Node, Set<TokenBindingProperty>>();
     for (const [rawKey, rawVal] of Object.entries(matchedVariant.properties)) {
       const parsed = parsePropertyPath(component, rawKey);
       if (!parsed.ok) continue;
@@ -1760,10 +1806,19 @@ export function resolveInstance(
         const list = variantAppliedPerNode.get(targetNode.id.value) ?? [];
         list.push(rawKey);
         variantAppliedPerNode.set(targetNode.id.value, list);
+        const binding = parseBindingSlot(parsed.propName);
+        if (binding) addTo(bound, targetNode, [binding]);
+        else addTo(replaced, targetNode, bindingsReplacedBy(parsed.propName, rawVal));
       }
+    }
+    // A value of the variant wins over the variable of the component, unless the variant binds it itself.
+    for (const [node, properties] of replaced) {
+      dropBindings(node, [...properties].filter((property) => !bound.get(node)?.has(property)));
     }
   }
 
+  // Dropped after all overrides are in, so that their order does not matter.
+  const replacedByInstance = new Map<Node, Set<TokenBindingProperty>>();
   const overriddenKeys: string[] = [];
   const overriddenPerNode = new Map<string, string[]>();
   const propertyValues = defaultPropertyValues(component);
@@ -1822,6 +1877,7 @@ export function resolveInstance(
             (n) => n.id.value === parsed.targetNodeId.value
           );
           if (targetNode && applyPropertyToNode(targetNode, parsed.propName, rawVal).ok) {
+            addTo(replacedByInstance, targetNode, bindingsReplacedBy(parsed.propName, rawVal));
             const list = overriddenPerNode.get(targetNode.id.value) ?? [];
             list.push(rawKey);
             overriddenPerNode.set(targetNode.id.value, list);
@@ -1865,6 +1921,7 @@ export function resolveInstance(
       });
       continue;
     }
+    addTo(replacedByInstance, targetNode, bindingsReplacedBy(parsed.propName, rawVal));
     overriddenKeys.push(rawKey);
     const list = overriddenPerNode.get(targetNode.id.value) ?? [];
     list.push(rawKey);
@@ -1878,47 +1935,33 @@ export function resolveInstance(
   const tokenDepSet = new Set<string>();
   const resolvedNodes: ResolvedInstanceNode[] = [];
 
-  for (const node of clonedNodes) {
-    const templateId = node.id.value;
-    if (templateId === component.root_node_id.value && instanceNode.token_bindings) {
-      const merged: TokenBindings = { ...(node.token_bindings ?? {}) };
-      if (!merged.fill && instanceNode.token_bindings.fill) {
-        merged.fill = { value: instanceNode.token_bindings.fill.value };
-      }
-      if (!merged.typography && instanceNode.token_bindings.typography) {
-        merged.typography = { value: instanceNode.token_bindings.typography.value };
-      }
-      if (!merged.gap && instanceNode.token_bindings.gap) {
-        merged.gap = { value: instanceNode.token_bindings.gap.value };
-      }
-      if (!merged.padding && instanceNode.token_bindings.padding) {
-        merged.padding = { value: instanceNode.token_bindings.padding.value };
-      }
-      if (!merged.radius && instanceNode.token_bindings.radius) {
-        merged.radius = { value: instanceNode.token_bindings.radius.value };
-      }
-      if (merged.fill || merged.typography || merged.gap || merged.padding || merged.radius) {
-        node.token_bindings = merged;
-      }
+  const root = clonedNodes.find((n) => n.id.value === component.root_node_id.value);
+  if (root && instanceNode.token_bindings) {
+    const merged: TokenBindings = { ...(root.token_bindings ?? {}) };
+    for (const property of TOKEN_BINDING_PROPERTIES) {
+      // Whether the instance is shown and how large it is are set on the instance layer itself.
+      if (property === "visible" || property === "width" || property === "height") continue;
+      const id = instanceNode.token_bindings[property];
+      if (!merged[property] && id) merged[property] = { value: id.value };
     }
-    if (node.token_bindings) {
-      for (const tid of [
-        node.token_bindings.fill,
-        node.token_bindings.typography,
-        node.token_bindings.gap,
-        node.token_bindings.padding,
-        node.token_bindings.radius,
-      ]) {
-        if (!tid) continue;
-        tokenDepSet.add(tid.value);
-        const resolvedTok = resolveToken(document.tokens, tid, theme);
-        if (resolvedTok.ok) {
-          for (const trailId of resolvedTok.value.alias_trail) {
-            tokenDepSet.add(trailId.value);
-          }
+    if (Object.values(merged).some(Boolean)) root.token_bindings = merged;
+  }
+  for (const [node, properties] of replacedByInstance) dropBindings(node, properties);
+
+  const values: ResolvedValues = new Map();
+  for (const clone of clonedNodes) {
+    const templateId = clone.id.value;
+    for (const tid of Object.values(clone.token_bindings ?? {})) {
+      if (!tid) continue;
+      tokenDepSet.add(tid.value);
+      const resolvedTok = resolveToken(document.tokens, tid, theme);
+      if (resolvedTok.ok) {
+        for (const trailId of resolvedTok.value.alias_trail) {
+          tokenDepSet.add(trailId.value);
         }
       }
     }
+    const node = boundNode(document, clone, theme, values);
 
     resolvedNodes.push({
       template_node_id: { value: templateId },
@@ -1943,6 +1986,15 @@ export function resolveInstance(
     inherited_keys: inheritedKeys,
     token_dependencies: [...tokenDepSet].sort().map((value) => ({ value })),
   };
+}
+
+/**
+ * A layer with the values its variables give in the theme that is shown: what a person sees of it, and not
+ * what it happens to store under a variable. A new instance takes its size from the root seen like this, and
+ * what is withheld from others is decided by it.
+ */
+export function seenLayer(document: Document, node: Node, values: ResolvedValues = new Map()): Node {
+  return boundNode(document, node, effectiveArtworkTheme(document), values);
 }
 
 export function diagnoseDocumentComponents(document: Document): ComponentDiagnostic[] {
@@ -2678,6 +2730,8 @@ export function buildDetachedSubtree(
     const concrete = deepClone(item.node);
     concrete.paint = item.effective_paint;
     concrete.layout = item.effective_layout;
+    // A family from a variable is already written on the layer as the face it is drawn with.
+    const familyIsBound = boundTokenId(concrete, "font_family") !== null;
     if (item.effective_typography && concrete.text) {
       concrete.text.font_size = item.effective_typography.font_size;
       // A style may have a height that a layer's own value cannot have.
@@ -2689,9 +2743,11 @@ export function buildDetachedSubtree(
         concrete.text.letter_spacing = item.effective_typography.letter_spacing;
       }
       const { font_family, font_weight } = item.effective_typography;
-      concrete.text.font_id = isInter(font_family)
-        ? interFace(font_weight).id
-        : (projectFace(document.fonts, font_family, font_weight)?.id ?? font_family);
+      if (!familyIsBound) {
+        concrete.text.font_id = isInter(font_family)
+          ? interFace(font_weight).id
+          : (projectFace(document.fonts, font_family, font_weight)?.id ?? font_family);
+      }
     }
     concrete.overrides = {};
     concrete.component_ref = null;
@@ -2699,6 +2755,8 @@ export function buildDetachedSubtree(
     concrete.children = concrete.children
       .map((cid) => idMap.get(cid.value))
       .filter((cid): cid is Id => cid !== undefined);
+    // A mask and a boolean shape name other layers of the component: the detached ones.
+    pointToCopies(concrete, (id) => idMap.get(id)?.value);
 
     if (item.template_node_id.value === component.root_node_id.value) {
       concrete.id = { value: instanceNode.id.value };
@@ -2710,6 +2768,16 @@ export function buildDetachedSubtree(
       concrete.visible = instanceNode.visible;
       concrete.locked = instanceNode.locked;
       concrete.geometry = deepClone(instanceNode.geometry);
+      // Variables set on the instance layer stay on the layer that replaces it.
+      for (const property of ["visible", "width", "height"] as const) {
+        const id = instanceNode.token_bindings?.[property];
+        if (id) concrete.token_bindings = { ...(concrete.token_bindings ?? {}), [property]: { value: id.value } };
+        // A side the instance sizes itself is no longer sized by the component's variable.
+        else if (property !== "visible" && instanceNode.geometry[property] > 0 && concrete.token_bindings?.[property]) {
+          const { [property]: _sized, ...rest } = concrete.token_bindings;
+          concrete.token_bindings = rest;
+        }
+      }
       // The instance fades its component: the layer that stays carries both.
       const opacity = combinedOpacity(instanceNode, concrete);
       if (opacity === undefined) delete concrete.opacity;

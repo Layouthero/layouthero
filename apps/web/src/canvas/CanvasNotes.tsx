@@ -1,6 +1,6 @@
 import * as React from "react";
-import type { Page } from "@layouthero/core";
-import type { RendererDiagnostic } from "@layouthero/renderer";
+import type { Document, Page } from "@layouthero/core";
+import { layersLeftOut, reportedLayer, type RendererDiagnostic, type RendererScene } from "@layouthero/renderer";
 import { useI18n, type MessageKey } from "../i18n/index.ts";
 import { TechnicalDetails } from "../components/TechnicalDetails.tsx";
 
@@ -32,16 +32,18 @@ export interface CanvasNote {
 }
 
 /** What the engine says about the drawing, one note for each kind. That a hidden layer is not drawn is no news. */
-export function canvasNotes(page: Page, diagnostics: readonly RendererDiagnostic[]): CanvasNote[] {
+export function canvasNotes(page: Page, diagnostics: readonly RendererDiagnostic[], drawn: RendererScene["nodes"] = []): CanvasNote[] {
   const notes = new Map<MessageKey, CanvasNote>();
   const names = new Map(page.nodes.map((node) => [node.id.value, node.name]));
+  const gone = new Set(layersLeftOut({ manifest: { pages: [page] } } as Document, { nodes: drawn, diagnostics: [...diagnostics] }).map((layer) => layer.id));
   for (const item of diagnostics) {
     if (item.code === "NOT_PAINTED_HIDDEN") continue;
-    const sentence = SENTENCES[item.code] ?? "viewport.note.other";
+    // A report without its own sentence that took a layer away must not say the drawing is unchanged.
+    // A layer inside an instance is reported as a part of it; the instance is what can be shown.
+    const id = item.nodeId ? reportedLayer(item.nodeId, (known) => names.has(known)) : null;
+    const sentence = SENTENCES[item.code] ?? (gone.has(id ?? "") ? "viewport.note.leftOut" : "viewport.note.other");
     const note = notes.get(sentence) ?? { sentence, layers: [] };
     notes.set(sentence, note);
-    // A layer inside an instance is reported as "instance/layer"; the instance is what can be shown.
-    const id = item.nodeId && !names.has(item.nodeId) ? item.nodeId.split("/")[0]! : item.nodeId;
     if (id && names.has(id) && !note.layers.some((layer) => layer.id === id)) note.layers.push({ id, name: names.get(id)! });
   }
   return [...notes.values()];
@@ -51,10 +53,11 @@ export function canvasNotes(page: Page, diagnostics: readonly RendererDiagnostic
 export const CanvasNotes: React.FC<{
   page: Page;
   diagnostics: readonly RendererDiagnostic[];
+  nodes: RendererScene["nodes"];
   onShow: (nodeId: string) => void;
-}> = ({ page, diagnostics, onShow }) => {
+}> = ({ page, diagnostics, nodes, onShow }) => {
   const { t } = useI18n();
-  const notes = React.useMemo(() => canvasNotes(page, diagnostics), [page, diagnostics]);
+  const notes = React.useMemo(() => canvasNotes(page, diagnostics, nodes), [page, diagnostics, nodes]);
   if (notes.length === 0) return null;
   const report = diagnostics
     .filter((item) => item.code !== "NOT_PAINTED_HIDDEN")

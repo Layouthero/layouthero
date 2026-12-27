@@ -28,6 +28,8 @@ export interface ProposalDiff {
   affected_page_ids: Id[];
   /** Root frame ids whose subtree changes (directly or through a shared component). */
   affected_frame_ids: Id[];
+  /** What the operations write and a variable keeps from being seen, in words; absent when there is nothing. */
+  warnings?: string[];
 }
 
 export interface ProposalPreview {

@@ -50,7 +50,8 @@ export const ICON_USAGE =
   "                          Search the built-in icon sets (English words)\n" +
   "  icons insert <file> --icon <set:name> [--weight <w>] [--size <px>] [--x <px>] [--y <px>] [--color #rrggbb]\n" +
   "               [--page <id>] [--parent <layer id>]\n" +
-  "  icons swap <file> --icon <set:name> --layer <id> [--layer <id>]... [--weight <w>]\n" +
+  "  icons swap <file> --icon <set:name> --layer <id> [--layer <id>]... [--weight <w>] [--label <text>]\n" +
+  "                          --label gives the icon the name a screen reader hears; insert takes it too\n" +
   "                          Both write the file, or nothing when one layer cannot take the change\n";
 
 export async function cmdIcons(args: string[]): Promise<number> {
@@ -68,7 +69,7 @@ export async function cmdIcons(args: string[]): Promise<number> {
       console.error(`Error: usage\n${ICON_USAGE}`);
       return 1;
     }
-    const drawing = namedDrawing(await loadIconSets(), icon, one(rest, "--weight"));
+    const drawing = namedDrawing(await loadIconSets(), icon, one(rest, "--weight"), one(rest, "--label"));
     let layers = all(rest, "--layer");
     const revision = await change(target, (document) => {
       if (action === "swap") return swapIconOperations(drawing, layers);

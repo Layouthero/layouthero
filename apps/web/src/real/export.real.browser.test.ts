@@ -5,6 +5,7 @@
  * pixel with what the same page shows. Older tests of ED14, ED20 and ED21 check planned sizes, field values or a
  * renderer without the page.
  */
+import { decodeArchiveBytes } from "@layouthero/core";
 import { openDeliverPart } from "../test/browserApp.ts";
 import { toggleView } from "../test/designBarPage.ts";
 import fs from "node:fs";
@@ -13,7 +14,7 @@ import type { Page } from "playwright";
 import type { Node } from "@layouthero/core";
 import { readZip } from "../export/zip.ts";
 import { documentOf, layer, words } from "../test/realDoc.ts";
-import { canvasOf, close, coloursAt, coloursOf, downloadOf, importFile, nodesOf, pack, select, startRealApp, storedProject, storedWhen, takePictures, until, saved, withScreen, type RealApp } from "../test/realApp.ts";
+import { canvasOf, close, coloursAt, coloursOf, cutOffByNextPage, downloadOf, importFile, nodesOf, pack, saved, select, startRealApp, storedProject, storedWhen, takePictures, until, withScreen, type RealApp } from "../test/realApp.ts";
 
 let app: RealApp;
 beforeAll(async () => {
@@ -32,7 +33,7 @@ async function inContext(run: (page: Page) => Promise<void>): Promise<void> {
   const context = await app.context();
   const page = await context.newPage();
   const problems: string[] = [];
-  page.on("pageerror", (error) => problems.push(String(error)));
+  page.on("pageerror", (error) => void (cutOffByNextPage(app.engine, app.base, String(error)) || problems.push(String(error))));
   try {
     await run(page);
     expect(problems).toEqual([]);
@@ -61,6 +62,132 @@ const add = async (card: ReturnType<Page["getByTestId"]>, name: string, rect: { 
   await card.getByRole("button", { name: "Add area" }).click();
 };
 const files = (card: ReturnType<Page["getByTestId"]>) => card.getByRole("button", { name: /^Download .*\.png$/ });
+
+/** A project with a public heading, a private text and a private red rectangle. */
+async function privateDoc(): Promise<Buffer> {
+  const page: Node[] = [
+    layer("frame", "Board", [0, 0, 400, 300], { rgb: WHITE }),
+    layer("text", "Public heading", [20, 20, 300, 40], { inside: "Board", rgb: [20, 20, 20], ...words("Public heading", 28) }),
+    layer("text", "Secret heading", [20, 100, 300, 40], { inside: "Board", rgb: [20, 20, 20], semantic_role: "private", ...words("Top secret text", 28) }),
+    layer("rect", "Secret red", [20, 180, 120, 80], { inside: "Board", rgb: RED, semantic_role: "private" }),
+  ];
+  return pack(documentOf("Private", [page]));
+}
+
+/** Tabs until the private-layers switch has focus, then the caller presses Space.
+ *  Starting focus sits on the first button of the visible note, so Tab walks the list to the switch.
+ *  `blur()` keeps the place where Tab goes on from, and headless Firefox stays on the last control of
+ *  the page because it has no browser bar to tab through first. */
+async function tabToCheckbox(page: Page): Promise<void> {
+  const note = page.getByTestId("private-layers").filter({ visible: true }).first();
+  await note.locator("button").first().focus();
+  // Safari on a Mac skips controls with Tab unless the person asks for them; Option+Tab goes to every control.
+  const key = app.engine === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab";
+  for (let i = 0; i < 10; i += 1) {
+    if (await page.evaluate(() => document.activeElement?.getAttribute("data-testid") === "private-layers-include")) return;
+    await page.keyboard.press(key);
+  }
+  throw new Error("the private-layers switch was not reached by Tab");
+}
+
+/** Text of every file inside a stored (uncompressed) zip. */
+const zipText = (bytes: Buffer): string =>
+  readZip(new Uint8Array(bytes)).map((entry) => new TextDecoder().decode(entry.bytes)).join("\n");
+
+/** Text of every entry inside a .lhproj archive (a length-prefixed container, not a zip). */
+function projectText(bytes: Buffer): string {
+  const decoded = decodeArchiveBytes(new Uint8Array(bytes));
+  if (!decoded.ok) throw new Error(decoded.errors.join("; "));
+  return decoded.entries.map((entry) => new TextDecoder().decode(entry.data)).join("\n");
+}
+
+describe("private layers on the Deliver page", () => {
+  it("the note names the left-out layers; the web package and PNG leave them out, the .lhproj keeps them, and the switch brings them back", T, () =>
+    inContext(async (page) => {
+      const id = await importFile(page, app.base, await privateDoc());
+      await page.goto(`${app.base}/p/${id}/deliver`);
+      const note = page.getByTestId("private-layers").first();
+      await note.waitFor();
+      expect(await note.getAttribute("data-included")).toBe("false");
+      const noteText = await note.innerText();
+      expect(noteText).toContain("Secret heading");
+      expect(noteText).toContain("Secret red");
+      expect(noteText).toContain("Page 1");
+      expect(noteText).toContain("2 layers marked private or confidential are left out.");
+
+      const filesView = page.getByTestId("export-files");
+      await filesView.waitFor();
+      const webZip = await downloadOf(page, () => filesView.locator('button[data-download$="-web-bundle.zip"]').first().click());
+      const webText = zipText(webZip.bytes);
+      expect(webText).not.toContain("Top secret text");
+      expect(webText).not.toContain("Secret heading");
+      expect(webText).not.toContain("Secret red");
+      const projectFile = await downloadOf(page, () => filesView.locator('button[data-download$=".lhproj"]').first().click());
+      const projectContents = projectText(projectFile.bytes);
+      expect(projectContents).toContain("Top secret text");
+      expect(projectContents).toContain("Secret heading");
+      expect(projectContents).toContain("Secret red");
+
+      const card = await areas(page, id);
+      await add(card, "All", { X: 0, Y: 0, Width: 400, Height: 300 });
+      await takePictures(page, card, 1);
+      const first = await downloadOf(page, () => files(card).first().click());
+      const offColours = await coloursOf(page, first.bytes, [[160, 440], [60, 380], [260, 500]]); // 2x pixels of the red rect
+      expect(offColours.every((colour) => !close(colour, RED, 6))).toBe(true);
+
+      // Keyboard only: Tab to the switch in the images view, Space to turn it on.
+      await tabToCheckbox(page);
+      await page.keyboard.press("Space");
+      await until(() => page.getByTestId("private-layers").first().getAttribute("data-included"), (value) => value === "true", "the switch on");
+      await until(() => page.getByTestId("export-files").locator("button[data-download]").first().isEnabled(), (enabled) => enabled, "the regenerated bundle");
+      await takePictures(page, card, 1);
+      const second = await downloadOf(page, () => files(card).first().click());
+      const onColours = await coloursOf(page, second.bytes, [[160, 440], [60, 380], [260, 500]]);
+      expect(onColours.every((colour) => close(colour, RED, 6))).toBe(true);
+      expect((await note.innerText())).toContain("2 layers marked private or confidential are in these files.");
+    }));
+
+  it("the first download button does not move when the choice changes, at 390 and 1440 px in light and dark", T, async () => {
+    for (const width of [390, 1440]) for (const theme of ["light", "dark"] as const) {
+      const context = await app.context({ viewport: { width, height: width === 390 ? 780 : 1000 }, colorScheme: theme });
+      const page = await context.newPage();
+      try {
+        const file = await privateDoc();
+        // On a phone the library sidebar is hidden, so importFile's wait for it never sees it.
+        const id = width === 390
+          ? await (async () => {
+              await page.goto(`${app.base}/projects`);
+              await page.getByLabel(".lhproj archive file").setInputFiles({ name: "file.lhproj", mimeType: "application/octet-stream", buffer: file });
+              await page.waitForURL(/\/p\/[^/]+\/design\//);
+              return page.url().split("/")[4]!;
+            })()
+          : await importFile(page, app.base, file);
+        await page.goto(`${app.base}/p/${id}/deliver`);
+        const note = page.getByTestId("private-layers").first();
+        await note.waitFor();
+        const firstButton = page.getByTestId("export-files").locator("button[data-download]").first();
+        await firstButton.waitFor();
+        if (process.env.LH_SHOTS) await note.screenshot({ path: `/tmp/private-note-${width}-${theme}-off.png` });
+        // Document coordinates: Tab scrolls the switch into view, which must not count as a move.
+        const place = () => firstButton.evaluate((element) => {
+          let x = 0; let y = 0; let node: HTMLElement | null = element as HTMLElement;
+          while (node) { x += node.offsetLeft; y += node.offsetTop; node = node.offsetParent as HTMLElement | null; }
+          const rect = element.getBoundingClientRect();
+          return { x, y, width: Math.round(rect.width), height: Math.round(rect.height) };
+        });
+        const before = await place();
+        await tabToCheckbox(page);
+        await page.keyboard.press("Space");
+        await until(() => note.getAttribute("data-included"), (value) => value === "true", "the switch on");
+        await until(() => firstButton.isEnabled(), (enabled) => enabled, "the regenerated bundle");
+        if (process.env.LH_SHOTS) await note.screenshot({ path: `/tmp/private-note-${width}-${theme}-on.png` });
+        expect(await place(), `${width} ${theme}`).toEqual(before);
+      } finally {
+        await context.close();
+      }
+    }
+  });
+});
 
 describe("exported pictures on the real path", () => {
   it("ED20: 120×80 at 2× is a 240×160 file with that area only; two areas of one name give two files", T, () =>

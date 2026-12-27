@@ -1,0 +1,214 @@
+{
+ "document": {
+  "manifest": {
+   "format_version": 1,
+   "document_id": "doc",
+   "project_id": "proj",
+   "title": "t",
+   "created_at": "0",
+   "updated_at": "0",
+   "pages": [
+    {
+     "id": "page",
+     "name": "Page 1",
+     "nodes": [
+      {
+       "id": "resized",
+       "kind": "instance",
+       "name": "resized",
+       "parent_id": null,
+       "children": [],
+       "visible": true,
+       "locked": false,
+       "geometry": {
+        "x": 0,
+        "y": 0,
+        "width": 500,
+        "height": 90,
+        "rotation": 0
+       },
+       "layout": "none",
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "max": [
+        10000,
+        10000
+       ],
+       "paint": {
+        "solid": {
+         "r": 1,
+         "g": 2,
+         "b": 3,
+         "a": 255
+        }
+       },
+       "asset_ref": null,
+       "component_ref": "card",
+       "overrides": {},
+       "semantic_role": null
+      },
+      {
+       "id": "own",
+       "kind": "instance",
+       "name": "own",
+       "parent_id": null,
+       "children": [],
+       "visible": true,
+       "locked": false,
+       "geometry": {
+        "x": 0,
+        "y": 0,
+        "width": 500,
+        "height": 90,
+        "rotation": 0
+       },
+       "layout": "none",
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "max": [
+        10000,
+        10000
+       ],
+       "paint": {
+        "solid": {
+         "r": 1,
+         "g": 2,
+         "b": 3,
+         "a": 255
+        }
+       },
+       "asset_ref": null,
+       "component_ref": "card",
+       "overrides": {},
+       "semantic_role": null,
+       "token_bindings": {
+        "width": "wide"
+       }
+      }
+     ],
+     "ordered_root_ids": [
+      "resized",
+      "own"
+     ]
+    }
+   ],
+   "active_branch": null,
+   "revision": 1
+  },
+  "tokens": [
+   {
+    "id": "w",
+    "name": "w",
+    "kind": "number",
+    "value": 240,
+    "alias": null
+   },
+   {
+    "id": "h",
+    "name": "h",
+    "kind": "number",
+    "value": 60,
+    "alias": null
+   },
+   {
+    "id": "wide",
+    "name": "wide",
+    "kind": "number",
+    "value": 300,
+    "alias": null
+   },
+   {
+    "id": "least",
+    "name": "least",
+    "kind": "number",
+    "value": 20,
+    "alias": null
+   }
+  ],
+  "components": [
+   {
+    "id": "card",
+    "name": "Card",
+    "root_node_id": "card-root",
+    "overrides_whitelist": [],
+    "nodes": [
+     {
+      "id": "card-root",
+      "kind": "frame",
+      "name": "card-root",
+      "parent_id": null,
+      "children": [],
+      "visible": true,
+      "locked": false,
+      "geometry": {
+       "x": 0,
+       "y": 0,
+       "width": 240,
+       "height": 60,
+       "rotation": 0
+      },
+      "layout": "none",
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "max": [
+       10000,
+       10000
+      ],
+      "paint": {
+       "solid": {
+        "r": 1,
+        "g": 2,
+        "b": 3,
+        "a": 255
+       }
+      },
+      "asset_ref": null,
+      "component_ref": null,
+      "overrides": {},
+      "semantic_role": null,
+      "token_bindings": {
+       "width": "w",
+       "height": "h",
+       "min_width": "least"
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "expected": {
+  "resized": {
+   "width": 500,
+   "height": 90,
+   "bindings": {
+    "min_width": "least"
+   }
+  },
+  "own": {
+   "width": 300,
+   "height": 90,
+   "bindings": {
+    "min_width": "least",
+    "width": "wide"
+   }
+  }
+ }
+}

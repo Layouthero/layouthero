@@ -383,7 +383,7 @@ export function validateSurfaceRaw(raw: unknown, context: string): string | null
         return `${context}.surface.strokes[${i}].align is invalid`;
       }
       if (surface.path_open === true && stroke.align !== "center") {
-        return "Inner and outer stroke alignment are unavailable on an open path; use center alignment.";
+        return "An open path can only have its stroke on the center of the line. Set the stroke to Center.";
       }
       if (stroke.cap !== "butt" && stroke.cap !== "round" && stroke.cap !== "square") {
         return `${context}.surface.strokes[${i}].cap is invalid`;
@@ -731,7 +731,7 @@ export function removeGradientStop(gradient: Gradient, stopId: string): { ok: tr
   if (gradient.stops.length <= 2) {
     return {
       ok: false,
-      message: "Removing a stop below two requires an explicit change to a solid color",
+      message: "A gradient has at least two colors. To keep one, change the fill to Solid.",
     };
   }
   return { ok: true, gradient: { ...gradient, stops: gradient.stops.filter((stop) => stop.id !== stopId) } };
@@ -972,7 +972,7 @@ export function strokeSpan(stroke: StrokeLayer): StrokeSpan | { error: string } 
 
 export function strokesToSvg(width: number, height: number, strokes: readonly StrokeLayer[], pathOpen: boolean): { ok: true; svg: string } | { ok: false; message: string } {
   if (pathOpen && strokes.some((stroke) => stroke.visible && stroke.align !== "center")) {
-    return { ok: false, message: "Inner and outer stroke alignment are unavailable on an open path; use center alignment." };
+    return { ok: false, message: "An open path can only have its stroke on the center of the line. Set the stroke to Center." };
   }
   const body = strokes.map((stroke, index) => {
     const span = strokeSpan(stroke);

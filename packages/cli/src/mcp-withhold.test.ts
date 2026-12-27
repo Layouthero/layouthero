@@ -1,0 +1,223 @@
+// An agent connected with `mcp serve` is told nothing of hidden, private or confidential layers, or of what is
+// inside them: not by the read tools, and not by the answers about its own proposals.
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { DocumentStore, parseId, FORMAT_VERSION, type Document, type Operation } from "@layouthero/core";
+import { buildMcpServeServer } from "./index";
+
+interface Layer {
+  id: string;
+  name: string;
+  parent?: string;
+  children?: string[];
+  characters?: string;
+  font?: string;
+  visible?: boolean;
+  role?: string;
+}
+
+const layer = (spec: Layer) => ({
+  id: parseId(spec.id), kind: spec.characters !== undefined ? "text" : spec.children ? "frame" : "rect", name: spec.name,
+  parent_id: spec.parent ? parseId(spec.parent) : null, children: (spec.children ?? []).map((id) => parseId(id)),
+  visible: spec.visible ?? true, locked: false, geometry: { x: 0, y: 0, width: 80, height: 20, rotation: 0 },
+  layout: { kind: "none" }, size_mode: ["fixed", "fixed"], min: [0, 0], max: [1000, 1000], paint: { kind: "none" },
+  asset_ref: null, component_ref: null, overrides: {}, semantic_role: spec.role ?? null,
+  ...(spec.characters !== undefined ? { text: { characters: spec.characters, font_size: 12, font_id: spec.font ?? "inter-regular-4.0" } } : {}),
+});
+
+const HIDDEN: Layer[] = [
+  { id: "zz-hidden", name: "Zebra draft headline", parent: "board", characters: "Zebra draft copy", font: "Zebra Sans", visible: false },
+  { id: "zz-hidden-group", name: "Zebra old block", parent: "board", children: ["zz-hidden-child"], visible: false },
+  { id: "zz-hidden-child", name: "Zebra old line", parent: "zz-hidden-group", characters: "Zebra old figure" },
+];
+const PRIVATE: Layer[] = [
+  { id: "zz-private", name: "Quokka private board", children: ["zz-private-child"], role: "private" },
+  { id: "zz-private-child", name: "Quokka salary line", parent: "zz-private", characters: "Quokka salary figure", font: "Quokka Serif" },
+  { id: "zz-confidential", name: "Walrus merger board", children: ["zz-confidential-child"], role: "confidential" },
+  { id: "zz-confidential-child", name: "Walrus target", parent: "zz-confidential", characters: "Walrus target name" },
+];
+const PUBLIC: Layer[] = [
+  { id: "board", name: "Board", children: ["title", "zz-hidden", "zz-hidden-group"] },
+  { id: "title", name: "Title", parent: "board", characters: "Public title", font: "Open Fallback" },
+];
+const COMPONENT: Layer[] = [
+  { id: "part", name: "Part", children: ["zz-part-private"] },
+  { id: "zz-part-private", name: "Quokka inner note", parent: "part", role: "private" },
+];
+
+const SECRETS_OF_PRIVATE = [...PRIVATE, COMPONENT[1]!].flatMap((l) => [l.id, l.name, l.characters, l.font]).filter(Boolean) as string[];
+const SECRETS_OF_HIDDEN = HIDDEN.flatMap((l) => [l.id, l.name, l.characters, l.font]).filter(Boolean) as string[];
+
+const makeDoc = () => {
+  const layers = [...PUBLIC, ...HIDDEN, ...PRIVATE];
+  return {
+    manifest: {
+      format_version: FORMAT_VERSION, document_id: parseId("doc-1"), project_id: parseId("proj-1"),
+      title: "T", created_at: "2026-12-17T00:00:00Z", updated_at: "2026-12-17T00:00:00Z",
+      pages: [{
+        id: parseId("page-1"), name: "p", nodes: layers.map(layer),
+        ordered_root_ids: layers.filter((l) => !l.parent).map((l) => parseId(l.id)),
+      }],
+      active_branch: null, revision: 1,
+    },
+    tokens: [],
+    components: [{ id: parseId("cmp-1"), name: "Part", root_node_id: parseId("part"), nodes: COMPONENT.map(layer), overrides_whitelist: [] }],
+  };
+};
+
+let tmp: string;
+let count = 0;
+/** A fresh server over a fresh copy of the file: applying writes it. */
+async function serve(includeHidden = false, document: unknown = makeDoc()) {
+  const file = path.join(tmp, `doc-${++count}.json`);
+  fs.writeFileSync(file, JSON.stringify(document));
+  return buildMcpServeServer(file, undefined, false, includeHidden);
+}
+beforeAll(() => { tmp = fs.mkdtempSync(path.join(os.tmpdir(), "lh-mcpwithhold-")); });
+afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }));
+
+type Served = Awaited<ReturnType<typeof serve>>;
+async function call({ server }: Served, name: string, args: Record<string, unknown> = {}): Promise<{ text: string; data: any; error?: string }> {
+  const res = JSON.parse((await server.handleRequest(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } })))!);
+  if (res.error) return { text: JSON.stringify(res), data: undefined, error: res.error.message };
+  return { text: res.result.content[0].text, data: JSON.parse(res.result.content[0].text) };
+}
+const toldNone = (text: string, secrets: string[]) => expect(secrets.filter((secret) => text.includes(secret))).toEqual([]);
+const recolour = (id: string) => ({ kind: "SetStyle", id: parseId(id), paint: { kind: "solid", r: 1, g: 2, b: 3, a: 1 } });
+
+/** Variables on the public title: one is called as a confidential layer is. */
+function withVariables(): Document {
+  const store = new DocumentStore({ document: makeDoc() as unknown as Document });
+  const variable = (id: string, name: string) => ({ kind: "CreateToken", token: { id: parseId(id), name, kind: { kind: "number" }, value: 80, alias: null } });
+  const operations = [
+    variable("wide", "Walrus target"),
+    variable("high", "title.high"),
+    { kind: "BindToken", node_id: parseId("title"), property: "width", token_id: parseId("wide") },
+    { kind: "BindToken", node_id: parseId("title"), property: "height", token_id: parseId("high") },
+  ] as unknown as Operation[];
+  const made = store.applyBatch({ expected_revision: store.getRevision(), operations });
+  if (!made.ok) throw new Error(made.error.message);
+  return store.getDocument();
+}
+
+describe("mcp serve leaves withheld layers out", () => {
+  it("answers every read tool with nothing of them, and says how many there are", async () => {
+    const served = await serve();
+    const listed = JSON.parse((await served.server.handleRequest(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" })))!)
+      .result.tools.map((t: any) => t.name).sort();
+    // A new tool must be sorted into one of these two lists.
+    const reading = ["audit", "inspect", "read", "reload"];
+    // "icons" searches the built-in sets and otherwise proposes; it has its own case below.
+    expect(listed).toEqual([...reading, "apply", "icons", "propose", "reject", "undo"].sort());
+    for (const name of reading) {
+      const answer = await call(served, name);
+      expect(answer.error, name).toBeUndefined();
+      toldNone(answer.text, [...SECRETS_OF_HIDDEN, ...SECRETS_OF_PRIVATE]);
+    }
+    const inspect = (await call(served, "inspect")).data;
+    expect(inspect.withheld).toBe("8 layers withheld");
+    expect(inspect.pages[0].nodes.map((n: any) => n.id)).toEqual(["board", "title"]);
+    expect(inspect.pages[0]).toMatchObject({ node_count: 2, root_ids: ["board"] });
+    const audit = (await call(served, "audit")).data;
+    expect(audit.withheld).toBe("8 layers withheld");
+    // The finding about the public layer's missing font is still told.
+    expect(audit.findings.some((f: any) => f.message.includes("Open Fallback"))).toBe(true);
+    expect(audit.finding_count).toBe(audit.findings.length);
+  });
+
+  it("with --include-hidden tells of hidden layers, never of private or confidential ones", async () => {
+    const served = await serve(true);
+    const inspect = await call(served, "inspect");
+    expect(inspect.data.withheld).toBe("5 layers withheld");
+    expect(inspect.data.pages[0].nodes.map((n: any) => n.id)).toEqual(["board", "title", "zz-hidden", "zz-hidden-group", "zz-hidden-child"]);
+    const audit = await call(served, "audit");
+    expect(audit.text).toContain("Zebra Sans");
+    for (const name of ["audit", "inspect", "read", "reload"]) toldNone((await call(served, name)).text, SECRETS_OF_PRIVATE);
+  });
+
+  it("answers a proposal that names a withheld layer as it answers one that names no layer", async () => {
+    const served = await serve();
+    for (const id of ["zz-hidden", "zz-hidden-child", "zz-private", "zz-confidential-child", "zz-part-private"]) {
+      for (const operation of [recolour, (target: string) => ({ kind: "DeleteNode", id: parseId(target) })]) {
+        const withheld = await call(served, "propose", { operations: [operation(id)] });
+        const missing = await call(served, "propose", { operations: [operation("no-such-layer")] });
+        expect(withheld.error, id).toBeDefined();
+        expect(withheld.error).toBe(missing.error!.replaceAll("no-such-layer", id));
+      }
+    }
+    expect(served.store.getRevision()).toBe(1);
+    // The person's flag opens the hidden one.
+    const open = await call(await serve(true), "propose", { operations: [recolour("zz-hidden")] });
+    expect(open.error).toBeUndefined();
+  });
+
+  it("leaves withheld layers out of what it says about a change that reaches them", async () => {
+    const served = await serve();
+    const proposal = await call(served, "propose", { operations: [{ kind: "DeleteNode", id: parseId("board") }] });
+    expect(proposal.error).toBeUndefined();
+    toldNone(proposal.text, [...SECRETS_OF_HIDDEN, ...SECRETS_OF_PRIVATE]);
+    expect(proposal.data.withheld).toBe("8 layers withheld");
+    const approval = served.approvals.createApproval(1, proposal.data.operations_digest);
+    const applied = await call(served, "apply", { proposal_id: proposal.data.proposal_id, actor_id: "x", approval_id: approval.id });
+    expect(applied.error).toBeUndefined();
+    toldNone(applied.text, [...SECRETS_OF_HIDDEN, ...SECRETS_OF_PRIVATE]);
+  });
+
+  it("tells no warning of a variable that would say the name of a withheld layer", async () => {
+    const bigger = { kind: "UpdateNode", id: parseId("title"), patch: { geometry: { x: 0, y: 0, width: 200, height: 40, rotation: 0 } } };
+    const served = await serve(false, withVariables());
+    const proposal = await call(served, "propose", { operations: [bigger] });
+    expect(proposal.error).toBeUndefined();
+    const approval = served.approvals.createApproval(served.store.getRevision(), proposal.data.operations_digest);
+    const applied = await call(served, "apply", { proposal_id: proposal.data.proposal_id, actor_id: "x", approval_id: approval.id });
+    expect(applied.error).toBeUndefined();
+    for (const answer of [proposal, applied]) {
+      toldNone(answer.text, [...SECRETS_OF_HIDDEN, ...SECRETS_OF_PRIVATE]);
+      expect(answer.data.warnings).toHaveLength(1);
+      expect(answer.data.warnings[0]).toContain("title.high");
+    }
+  });
+
+  it("takes an on/off variable for what a person sees, both ways", async () => {
+    const store = new DocumentStore({ document: makeDoc() as unknown as Document });
+    const onOff = (id: string, value: boolean) => ({ kind: "CreateToken", token: { id: parseId(id), name: id, kind: { kind: "boolean" }, value, alias: null } });
+    const operations = [
+      onOff("no", false),
+      onOff("yes", true),
+      { kind: "BindToken", node_id: parseId("title"), property: "visible", token_id: parseId("no") },
+      { kind: "BindToken", node_id: parseId("zz-hidden"), property: "visible", token_id: parseId("yes") },
+    ] as unknown as Operation[];
+    const made = store.applyBatch({ expected_revision: store.getRevision(), operations });
+    expect(made.ok ? "" : made.error.message).toBe("");
+    const served = await serve(false, store.getDocument());
+    const inspect = await call(served, "inspect");
+    expect(inspect.data.pages[0].nodes.map((node: any) => node.id)).toEqual(["board", "zz-hidden"]);
+    toldNone(inspect.text, ["Title", "Public title"]);
+    const withheld = await call(served, "propose", { operations: [recolour("title")] });
+    const missing = await call(served, "propose", { operations: [recolour("no-such-layer")] });
+    expect(withheld.error).toBe(missing.error!.replaceAll("no-such-layer", "title"));
+    expect((await call(served, "propose", { operations: [recolour("zz-hidden")] })).error).toBeUndefined();
+  });
+
+  it("puts and swaps no icon in a withheld layer, and answers as for a missing one", async () => {
+    const served = await serve();
+    for (const id of ["zz-hidden-group", "zz-private", "zz-part-private"]) {
+      for (const args of [
+        (target: string) => ({ action: "insert", icon: "lucide:check", parent_id: target }),
+        (target: string) => ({ action: "insert", icon: "lucide:check", parent_id: target, page_id: "page-1" }),
+        (target: string) => ({ action: "swap", icon: "lucide:check", layer_ids: [target] }),
+      ]) {
+        const withheld = await call(served, "icons", args(id));
+        const missing = await call(served, "icons", args("no-such-layer"));
+        expect(withheld.error, id).toBeDefined();
+        expect(withheld.error).toBe(missing.error!.replaceAll("no-such-layer", id));
+      }
+    }
+    expect(served.store.getRevision()).toBe(1);
+    const inside = await call(served, "icons", { action: "insert", icon: "lucide:check", parent_id: "board" });
+    expect(inside.error).toBeUndefined();
+    toldNone(inside.text, [...SECRETS_OF_HIDDEN, ...SECRETS_OF_PRIVATE]);
+  });
+});

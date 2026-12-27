@@ -1,7 +1,7 @@
 // W3C Design Tokens Community Group (DTCG) compatible export and import subset
 // with explicit diagnostics/warnings for unsupported constructs.
 
-import { isValidId, type Document, type Id, type Token, type TokenKind } from "./index";
+import { canonicalJson, isValidId, type Document, type Id, type Node, type Token, type TokenKind } from "./index";
 import {
   colorValueToHex,
   isTokenTier,
@@ -135,6 +135,10 @@ function typedValueToDtcg(typed: TypedTokenValue): unknown {
     case "spacing":
     case "radius":
       return formatPx(typed.value);
+    case "number":
+    case "text":
+    case "boolean":
+      return typed.value;
     case "typography": {
       const t = typed.value;
       const obj: Record<string, unknown> = {
@@ -151,6 +155,47 @@ function typedValueToDtcg(typed: TypedTokenValue): unknown {
   }
 }
 
+const DTCG_TYPES: Record<TokenKind["kind"], string> = {
+  color: "color",
+  typography: "typography",
+  spacing: "dimension",
+  radius: "dimension",
+  number: "number",
+  text: "string",
+  boolean: "boolean",
+};
+
+/** A `$value` that names another token: `{group.name}`. */
+function referencePath(value: unknown): string | null {
+  const trimmed = typeof value === "string" ? value.trim() : "";
+  return trimmed.startsWith("{") && trimmed.endsWith("}") ? trimmed.slice(1, -1).trim() : null;
+}
+
+/**
+ * Whether an import of `shown` alone would give the token the value and reference it has. When not, the
+ * extension keeps them: a rem length, a colour written as hex, a text that reads like a reference.
+ */
+function readsBack(token: Token, shown: unknown, idByPath: ReadonlyMap<string, string>): boolean {
+  const path = referencePath(shown);
+  const parsed = path === null ? parseDtcgConcreteValue(token.kind.kind, shown) : null;
+  if (parsed && !parsed.ok) return false;
+  const alias = token.alias?.value ?? null;
+  const read = parsed
+    ? { value: parsed.value, alias }
+    : { value: null, alias: idByPath.get(path!) ?? "" };
+  return canonicalJson(read) === canonicalJson({ value: token.value ?? null, alias });
+}
+
+/** The order in which an import meets the tokens of a DTCG object. */
+function pathsInReadOrder(group: Record<string, unknown>, prefix: string[] = []): string[] {
+  if (Object.prototype.hasOwnProperty.call(group, "$value")) return [prefix.join(".")];
+  return Object.entries(group).flatMap(([key, value]) =>
+    !key.startsWith("$") && isPlainObject(value) ? pathsInReadOrder(value, [...prefix, key]) : [],
+  );
+}
+
+const hasBindings = (node: Node): boolean => Object.values(node.token_bindings ?? {}).some(Boolean);
+
 export function exportTokensToDtcg(
   document: Document,
   options?: DtcgExportOptions,
@@ -163,10 +208,17 @@ export function exportTokensToDtcg(
   const pathById = new Map<string, string>();
   const usedPaths = new Set<string>();
 
+  // A path that is also a group cannot hold a token of its own.
+  const groupPaths = new Set(
+    document.tokens.flatMap((token) => {
+      const segments = normalizeSegments(token.name);
+      return segments.slice(1).map((_, i) => segments.slice(0, i + 1).join("."));
+    }),
+  );
   for (const token of document.tokens) {
     const segments = normalizeSegments(token.name);
     let joined = segments.join(".");
-    if (usedPaths.has(joined)) {
+    if (usedPaths.has(joined) || groupPaths.has(joined)) {
       segments[segments.length - 1] = `${segments[segments.length - 1]}-${token.id.value}`;
       const newJoined = segments.join(".");
       warnings.push({
@@ -182,15 +234,20 @@ export function exportTokensToDtcg(
   }
 
   const root: Record<string, unknown> = {};
+  const idByPath = new Map([...pathById].map(([id, path]) => [path, id]));
+  const ownExtensions: Record<string, unknown>[] = [];
   for (const token of document.tokens) {
     const pathStr = pathById.get(token.id.value)!;
     const segments = pathStr.split(".");
-    const dtcgType =
-      token.kind.kind === "color"
-        ? "color"
-        : token.kind.kind === "typography"
-          ? "typography"
-          : "dimension";
+    const dtcgType = DTCG_TYPES[token.kind.kind];
+    if (token.kind.kind === "text" || token.kind.kind === "boolean") {
+      warnings.push({
+        code: "NONSTANDARD_DTCG_TYPE",
+        token_id: token.id.value,
+        path: pathStr,
+        message: `token '${token.name}' (${token.kind.kind}) exported as '${dtcgType}', a type DTCG does not define`,
+      });
+    }
 
     if ((token.kind.kind === "spacing" || token.kind.kind === "radius") && !includeExtensions) {
       warnings.push({
@@ -279,6 +336,14 @@ export function exportTokensToDtcg(
       if (token.alias) {
         lhExt.alias = token.alias.value;
       }
+      if (normalizeSegments(token.name).join(".") !== token.name || pathStr !== token.name) {
+        lhExt.name = token.name;
+      }
+      // What `$value` alone does not give back; it counts only while `$value` stays as written here.
+      if (!readsBack(token, dtcgValue, idByPath)) {
+        lhExt.stored = { value: token.value ?? null, alias: token.alias?.value ?? null, shown: dtcgValue };
+      }
+      ownExtensions.push(lhExt);
       const mergedExtensions: Record<string, unknown> = {};
       if (token.extensions) {
         for (const [key, value] of Object.entries(token.extensions)) {
@@ -295,23 +360,15 @@ export function exportTokensToDtcg(
     insertAtPath(root, segments, leaf);
   }
 
-  let boundNodeCount = 0;
-  for (const page of document.manifest.pages) {
-    for (const n of page.nodes) {
-      const b = n.token_bindings;
-      if (b && (b.fill || b.typography || b.gap || b.padding || b.radius)) {
-        boundNodeCount += 1;
-      }
-    }
+  const inOrder = document.tokens.map((token) => pathById.get(token.id.value)!);
+  if (includeExtensions && pathsInReadOrder(root).join("\n") !== inOrder.join("\n")) {
+    ownExtensions.forEach((extension, order) => (extension.order = order));
   }
-  for (const comp of document.components) {
-    for (const n of comp.nodes) {
-      const b = n.token_bindings;
-      if (b && (b.fill || b.typography || b.gap || b.padding || b.radius)) {
-        boundNodeCount += 1;
-      }
-    }
-  }
+
+  const boundNodeCount = [
+    ...document.manifest.pages.flatMap((page) => page.nodes),
+    ...document.components.flatMap((component) => component.nodes),
+  ].filter(hasBindings).length;
   if (boundNodeCount > 0) {
     warnings.push({
       code: "NODE_BINDINGS_OMITTED",
@@ -332,6 +389,11 @@ interface CollectedEntry {
   tier?: TokenTier;
   extensions?: Record<string, unknown>;
   extAliasId?: string;
+  /** The name of the token when its path cannot say it. */
+  name?: string;
+  order?: number;
+  /** The value and reference the file kept for a `$value` that does not give them back. */
+  stored?: { value: unknown; alias: string | null };
 }
 
 function isPlainObject(v: unknown): v is Record<string, unknown> {
@@ -410,6 +472,12 @@ function parseDtcgConcreteValue(
   | { ok: true; value: unknown; diagnostics?: UnitMapDiagnostic[] }
   | { ok: false; error: string } {
   switch (kind) {
+    case "number":
+    case "text":
+    case "boolean": {
+      const parsed = parseTypedTokenValue(kind, raw);
+      return parsed.ok ? { ok: true, value: parsed.value.value } : parsed;
+    }
     case "color":
       return parseColorValue(raw);
     case "spacing": {
@@ -551,12 +619,8 @@ export function importTokensFromDtcg(
       }
 
       const extKind =
-        isPlainObject(extObj) &&
-        (extObj.kind === "color" ||
-          extObj.kind === "typography" ||
-          extObj.kind === "spacing" ||
-          extObj.kind === "radius")
-          ? extObj.kind
+        isPlainObject(extObj) && typeof extObj.kind === "string" && Object.prototype.hasOwnProperty.call(DTCG_TYPES, extObj.kind)
+          ? (extObj.kind as TokenKind["kind"])
           : null;
 
       const dtcgType = typeof obj.$type === "string" ? obj.$type : inheritedType;
@@ -564,6 +628,9 @@ export function importTokensFromDtcg(
       if (!kind) {
         if (dtcgType === "color") kind = "color";
         else if (dtcgType === "typography") kind = "typography";
+        else if (dtcgType === "number") kind = "number";
+        else if (dtcgType === "string") kind = "text";
+        else if (dtcgType === "boolean") kind = "boolean";
         else if (dtcgType === "dimension") {
           kind = path.toLowerCase().includes("radius") ? "radius" : "spacing";
         } else if (dtcgType) {
@@ -601,20 +668,29 @@ export function importTokensFromDtcg(
           : undefined;
 
       const rawVal = obj.$value;
-      if (typeof rawVal === "string" && rawVal.trim().startsWith("{") && rawVal.trim().endsWith("}")) {
-        entries.push({
-          id,
-          path,
-          kind,
-          value: null,
-          aliasPath: rawVal.trim().slice(1, -1).trim(),
-          modes,
-          ...(tier ? { tier } : {}),
-          ...(extAliasId ? { extAliasId } : {}),
-          ...(Object.keys(preservedExtensions).length > 0
-            ? { extensions: preservedExtensions }
-            : {}),
-        });
+      const own = isPlainObject(extObj) ? extObj : {};
+      const named = typeof own.name === "string" && own.name.trim().length > 0 ? own.name : null;
+      // The name counts while the token still stands where that name puts it.
+      const namedPath = named === null ? null : normalizeSegments(named).join(".");
+      const shared = {
+        id,
+        path,
+        kind,
+        modes,
+        ...(tier ? { tier } : {}),
+        ...(namedPath !== null && (path === namedPath || path === `${namedPath}-${id.value}`) ? { name: named! } : {}),
+        ...(typeof own.order === "number" ? { order: own.order } : {}),
+        ...(Object.keys(preservedExtensions).length > 0 ? { extensions: preservedExtensions } : {}),
+      };
+      const stored = isPlainObject(own.stored) ? own.stored : null;
+      if (stored && canonicalJson(stored.shown) === canonicalJson(rawVal)) {
+        const alias = typeof stored.alias === "string" && isValidId(stored.alias) ? stored.alias : null;
+        entries.push({ ...shared, value: null, aliasPath: null, stored: { value: stored.value ?? null, alias } });
+        return;
+      }
+      const reference = referencePath(rawVal);
+      if (reference !== null) {
+        entries.push({ ...shared, value: null, aliasPath: reference, ...(extAliasId ? { extAliasId } : {}) });
         return;
       }
 
@@ -638,19 +714,7 @@ export function importTokensFromDtcg(
           message: diag.message,
         });
       }
-      entries.push({
-        id,
-        path,
-        kind,
-        value: parsed.value,
-        aliasPath: null,
-        modes,
-        ...(tier ? { tier } : {}),
-        ...(extAliasId ? { extAliasId } : {}),
-        ...(Object.keys(preservedExtensions).length > 0
-          ? { extensions: preservedExtensions }
-          : {}),
-      });
+      entries.push({ ...shared, value: parsed.value, aliasPath: null, ...(extAliasId ? { extAliasId } : {}) });
       return;
     }
 
@@ -694,6 +758,7 @@ export function importTokensFromDtcg(
     pathToId.set(entry.path, entry.id);
   }
 
+  if (entries.every((entry) => entry.order !== undefined)) entries.sort((a, b) => a.order! - b.order!);
   const tokens: Token[] = [];
   for (const entry of entries) {
     let alias: Id | null = null;
@@ -711,15 +776,16 @@ export function importTokensFromDtcg(
       }
       alias = target;
     } else {
-      value = entry.value;
-      if (entry.extAliasId) {
-        const targetId = entries.find((e) => e.id.value === entry.extAliasId)?.id;
+      value = entry.stored ? entry.stored.value : entry.value;
+      const fallback = entry.stored ? entry.stored.alias : entry.extAliasId;
+      if (fallback) {
+        const targetId = entries.find((e) => e.id.value === fallback)?.id;
         if (!targetId) {
           errors.push({
             code: "UNKNOWN_ALIAS",
             token_id: entry.id.value,
             path: entry.path,
-            message: `token '${entry.path}' references unknown fallback alias '${entry.extAliasId}'`,
+            message: `token '${entry.path}' references unknown fallback alias '${fallback}'`,
           });
           continue;
         }
@@ -728,7 +794,7 @@ export function importTokensFromDtcg(
     }
     tokens.push({
       id: entry.id,
-      name: entry.path,
+      name: entry.name ?? entry.path,
       kind: { kind: entry.kind },
       value,
       alias,

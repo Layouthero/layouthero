@@ -16,7 +16,7 @@ export type MatrixRenderLoader = (signal?: AbortSignal) => Promise<RustRenderer>
 
 export type MatrixImageState =
   | { status: "loading" }
-  | { status: "ready"; src: string; width: number; height: number; own: readonly [number, number] }
+  | { status: "ready"; src: string; width: number; height: number; own: readonly [number, number]; leftOut?: string[] }
   | { status: "skipped"; reason: "no-long-label" | "too-large" | "no-root" }
   | { status: "error"; message: string };
 
@@ -96,7 +96,7 @@ export function useMatrixRenders(input: {
           );
           images[matrixImageKey(cell, variant.id)] =
             result.status === "ready"
-              ? { status: "ready", src: pngBytesToDataUrl(result.png), width: result.width, height: result.height, own: result.own }
+              ? { status: "ready", src: pngBytesToDataUrl(result.png), width: result.width, height: result.height, own: result.own, ...(result.leftOut ? { leftOut: result.leftOut } : {}) }
               : result;
         }
         // Publish per cell, then give the main thread a turn.

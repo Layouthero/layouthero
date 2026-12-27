@@ -186,7 +186,7 @@ withWasm("canvas applies stroke style, closed curves and rotation to paths (ED30
 
   it("rejects inner/outer on an open path and paints center for the same stroke on a closed one", async () => {
     for (const align of ["inner", "outer"]) {
-      expect(() => square(align, { path_open: true })).toThrow(/Inner and outer stroke alignment/);
+      expect(() => square(align, { path_open: true })).toThrow(/open path can only have its stroke on the center/);
     }
     // path_open with center alignment is valid and paints centered on both sides.
     const open = await render(square("center", { path_open: true }));
@@ -866,15 +866,21 @@ withWasm("path nodes get drop shadows and anti-aliased edges (ED31)", () => {
     expect(pixel(drawn, 30, 50)).toEqual(BACKGROUND_PX);
     const again = await render(documentWithSurface(surface([shadow])));
     expect(Array.from(again)).toEqual(Array.from(drawn)); // deterministic
-    // Hidden and inner shadows change nothing.
+    // A hidden shadow changes nothing.
     const none = await render(documentWithSurface(surface([])));
-    for (const other of [
-      { ...shadow, visible: false },
-      { ...shadow, kind: "inner" },
-    ]) {
-      const same = await render(documentWithSurface(surface([other])));
-      expect(Array.from(same)).toEqual(Array.from(none));
-    }
+    const hidden = await render(documentWithSurface(surface([{ ...shadow, visible: false }])));
+    expect(Array.from(hidden)).toEqual(Array.from(none));
+    // An inner one, moved further than the line is thick, covers the line and nothing outside it.
+    const inner = await render(documentWithSurface(surface([{ ...shadow, kind: "inner" }])));
+    expect(pixel(inner, 30, 30)).toEqual([0, 0, 0, 255]);
+    expect(pixel(inner, 30, 40)).toEqual(BACKGROUND_PX);
+    // A blurred outer one fades instead of ending.
+    const soft = await render(documentWithSurface(surface([{ ...shadow, blur: 8 }])));
+    const under = [40, 43, 46].map((y) => pixel(soft, 30, y)[0]!);
+    expect(under[0]).toBeGreaterThan(0);
+    expect(under[1]).toBeGreaterThan(under[0]!);
+    expect(under[2]).toBeGreaterThan(under[1]!);
+    expect(under[2]).toBeLessThan(240);
   }, 120_000);
 
   it("anti-aliases a 1 px line that sits on a pixel boundary", async () => {

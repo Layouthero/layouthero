@@ -18,6 +18,9 @@ import { AiBudgetControl } from "./AiBudgetControl.tsx";
 import { AiRunProgress } from "./AiRunProgress.tsx";
 import { AiLayerDiff, AiRenderDiff } from "./AiRenderDiff.tsx";
 import { AiOperationText } from "./AiOperationText.tsx";
+import { HiddenByTokensNote } from "./HiddenByTokensNote.tsx";
+import { AiKeptTexts } from "./AiKeptTexts.tsx";
+import type { KeptText } from "./aiTextGuard.ts";
 import { AiStaleConflict } from "./AiStaleConflict.tsx";
 import { nameLookup } from "../routes/ExploreMerge.tsx";
 import { AiRequestPreview } from "./AiRequestPreview.tsx";
@@ -81,7 +84,7 @@ interface AiDockRequest {
 type Phase =
   | { kind: "idle" }
   | { kind: "running" }
-  | { kind: "proposal"; proposal: Proposal; base: Document; after: Document; summary: string; context: AiContextSummary; taskId: string; left: readonly number[] }
+  | { kind: "proposal"; proposal: Proposal; base: Document; after: Document; summary: string; keptTexts: KeptText[]; context: AiContextSummary; taskId: string; left: readonly number[] }
   | { kind: "applied"; proposal: Proposal; revision: number; taskId: string; count: number }
   | { kind: "failed"; failure: AiFailure; runId: string; request: AiDockRequest }
   | { kind: "info"; text: string };
@@ -163,7 +166,7 @@ export const AiAssistDock: React.FC<AiAssistDockProps> = ({
     const preview = engineRef.current!.previewOperations(result.base, result.proposal.operations);
     // createProposal already previewed these operations on this base.
     const after = preview.ok ? preview.value.document : result.base;
-    setPhase({ kind: "proposal", proposal: result.proposal, base: result.base, after, summary: result.summary, context: result.context, taskId: result.taskId, left: [] });
+    setPhase({ kind: "proposal", proposal: result.proposal, base: result.base, after, summary: result.summary, keptTexts: result.keptTexts, context: result.context, taskId: result.taskId, left: [] });
   }, []);
 
   const run = React.useCallback(async (retry?: AiDockRequest) => {
@@ -450,6 +453,7 @@ export const AiAssistDock: React.FC<AiAssistDockProps> = ({
           {compareNote ? <p role="status" className="lh-inspector-status" data-testid="ai-compare-note">{compareNote}</p> : null}
           <h3>{t("ai.dock.opsHeading", { count: phase.proposal.operations.length })}</h3>
           {phase.summary ? <p>{t("ai.dock.summary", { summary: phase.summary })}</p> : null}
+          <AiKeptTexts texts={phase.keptTexts} />
           <AiRenderDiff
             before={phase.base}
             after={part.after ?? phase.base}
@@ -459,6 +463,7 @@ export const AiAssistDock: React.FC<AiAssistDockProps> = ({
             {...(assetUrls ? { assetUrls } : {})}
             {...(loadRenderer ? { loadRenderer } : {})}
           />
+          <HiddenByTokensNote before={phase.base} after={part.after ?? phase.base} />
           <ol className="lh-proposal-ops">
             {phase.proposal.operations.map((operation, index) => {
               const text = <AiOperationText operation={operation} names={names} />;

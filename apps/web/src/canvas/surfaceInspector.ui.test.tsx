@@ -102,7 +102,7 @@ describe("ED33 corner radii UI", () => {
     eachCorner();
     const before = JSON.stringify(store.getDocument());
     commitNumber("Promień: lewy górny", "-3");
-    expect(screen.getByRole("alert")).toHaveTextContent(/radii must be finite and >= 0/);
+    expect(screen.getByRole("alert")).toHaveTextContent("Wartość musi wynosić co najmniej 0.");
     expect(JSON.stringify(store.getDocument())).toBe(before);
     commitNumber("Promień: lewy górny", "abc");
     expect(screen.getByRole("alert")).toHaveTextContent("Podaj poprawną liczbę.");
@@ -188,7 +188,7 @@ describe("ED24/ED21/ED22 fill stack UI", () => {
     const before = JSON.stringify(store.getDocument());
     const revision = store.getRevision();
     fireEvent.click(screen.getByLabelText("Gradient 1: usuń punkt 1"));
-    expect(screen.getByRole("alert")).toHaveTextContent(/two/);
+    expect(screen.getByRole("alert")).toHaveTextContent("Gradient ma co najmniej dwa kolory. Aby został jeden, zmień wypełnienie na „Kolor”.");
     expect(JSON.stringify(store.getDocument())).toBe(before);
     expect(store.getRevision()).toBe(revision);
   });
@@ -199,9 +199,9 @@ describe("ED24/ED21/ED22 fill stack UI", () => {
     fireEvent.change(screen.getByLabelText("Wypełnienie 1: rodzaj"), { target: { value: "linear" } });
     const before = JSON.stringify(store.getDocument());
     commitNumber("Wypełnienie 1: krycie (%)", "150");
-    expect(screen.getByRole("alert")).toHaveTextContent(/opacity must be 0\.\.1/);
+    expect(screen.getByRole("alert")).toHaveTextContent("Wartość musi mieścić się w zakresie 0–100.");
     commitNumber("Gradient 1, punkt 2: pozycja (0–1)", "2");
-    expect(screen.getByRole("alert")).toHaveTextContent(/offset must be between 0 and 1/);
+    expect(screen.getByRole("alert")).toHaveTextContent("Wartość musi mieścić się w zakresie 0–1.");
     expect(JSON.stringify(store.getDocument())).toBe(before);
   });
 });
@@ -276,7 +276,7 @@ describe("ED24 broken image repair UI", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: "Wypełnienie 1: zamień obraz" }));
-    expect(error).toMatch(/asset_ref is required/);
+    expect(error).toBe("Tej zmiany nie można wykonać. Sprawdź wartości i spróbuj ponownie.");
     expect(JSON.stringify(store.getDocument())).toBe(before);
     expect(store.getRevision()).toBe(revision);
   });
@@ -424,7 +424,7 @@ describe("ED22 angular export note UI", () => {
     const before = JSON.stringify(store.getDocument());
     const revision = store.getRevision();
     commitNumber("Gradient 1, punkt 2: pozycja (0–1)", "2");
-    expect(screen.getByRole("alert")).toHaveTextContent(/offset must be between 0 and 1/);
+    expect(screen.getByRole("alert")).toHaveTextContent("Wartość musi mieścić się w zakresie 0–1.");
     expect(JSON.stringify(store.getDocument())).toBe(before);
     expect(store.getRevision()).toBe(revision);
     expect(screen.getByText(/Eksport gradientu kątowego: obiekt r1/)).toHaveTextContent(/conic-gradient/);
@@ -477,10 +477,10 @@ describe("ED23 stroke stack UI", () => {
     const store = setup(node);
     const before = JSON.stringify(store.getDocument());
     fireEvent.change(screen.getByLabelText("Obrys 1: położenie"), { target: { value: "inner" } });
-    expect(screen.getByRole("alert")).toHaveTextContent(/unavailable on an open path/);
+    expect(screen.getByRole("alert")).toHaveTextContent("Otwarta ścieżka może mieć obrys tylko na środku linii. Ustaw obrys „Na środku”.");
     expect(JSON.stringify(store.getDocument())).toBe(before);
     commitNumber("Obrys 1: kreski (np. 4 2)", "4 -2");
-    expect(screen.getByRole("alert")).toHaveTextContent(/dash must be non-negative/);
+    expect(screen.getByRole("alert")).toHaveTextContent("Wartość musi wynosić co najmniej 0.");
     expect(JSON.stringify(store.getDocument())).toBe(before);
   });
 });
@@ -525,7 +525,7 @@ describe("ED23 path_open UI", () => {
     const before = JSON.stringify(store.getDocument());
     const revision = store.getRevision();
     fireEvent.click(screen.getByLabelText("Ścieżka otwarta"));
-    expect(screen.getByRole("alert")).toHaveTextContent(/unavailable on an open path/);
+    expect(screen.getByRole("alert")).toHaveTextContent("Otwarta ścieżka może mieć obrys tylko na środku linii. Ustaw obrys „Na środku”.");
     expect(JSON.stringify(store.getDocument())).toBe(before);
     expect(store.getRevision()).toBe(revision);
   });
@@ -559,8 +559,13 @@ describe("ED25 shadow UI", () => {
     const store = setup();
     fireEvent.click(screen.getByRole("button", { name: "Dodaj cień zewnętrzny" }));
     const before = JSON.stringify(store.getDocument());
+    for (const field of ["rozmycie", "rozrzut"]) {
+      commitNumber(`Cień 1: ${field}`, "-5");
+      expect(screen.getByRole("alert")).toHaveTextContent("Wartość musi wynosić co najmniej 0.");
+      expect(JSON.stringify(store.getDocument())).toBe(before);
+    }
     commitNumber("Cień 1: rozmycie", "-1");
-    expect(screen.getByRole("alert")).toHaveTextContent(/blur is invalid/);
+    expect(screen.getByRole("alert")).toHaveTextContent("Wartość musi wynosić co najmniej 0.");
     expect(JSON.stringify(store.getDocument())).toBe(before);
   });
 });
@@ -623,7 +628,7 @@ describe("ED26/ED27 blur and blend UI", () => {
     fireEvent.change(screen.getByLabelText("Rodzaj rozmycia"), { target: { value: "layer" } });
     const before = JSON.stringify(store.getDocument());
     commitNumber("Promień rozmycia", "-4");
-    expect(screen.getByRole("alert")).toHaveTextContent(/blur must be a background or layer radius/);
+    expect(screen.getByRole("alert")).toHaveTextContent("Wartość musi wynosić co najmniej 0.");
     expect(JSON.stringify(store.getDocument())).toBe(before);
   });
 });

@@ -4,12 +4,17 @@
 //! A layer names a face as `font:<sha256>@<weight>` in `text.font_id`; a text style names a family
 //! and a weight. `format_version` stays 1 and the key is omitted when there are no fonts.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::text_runs::{BaseFace, StyledRange, base_face, parse_runs, run_face};
 
-use crate::{Component, Document, Id, Node, Token, is_inter};
+use crate::{
+    ArtworkTheme, Component, Document, Id, Node, ResolvedValues, Token, TokenBindingProperty,
+    bound_node, is_inter,
+};
 
 pub const PROJECT_FONTS_FEATURE: &str = "fonts.project.1";
 pub const PROJECT_FACE_PREFIX: &str = "font:";
@@ -297,6 +302,122 @@ fn ranges_use(
         .any(|run| bases.iter().any(|base| drawn(run, base)))
 }
 
+/// The bindings of a face among `entries`, also behind the path of a layer of a component:
+/// `label.token_bindings.font_family`. One group for each layer they are set on.
+fn face_bindings<'a>(
+    entries: impl IntoIterator<Item = (&'a String, &'a Value)>,
+    out: &mut Vec<Vec<(TokenBindingProperty, Id)>>,
+) {
+    let mut groups: BTreeMap<&str, Vec<_>> = BTreeMap::new();
+    for (key, value) in entries {
+        for (property, suffix) in [
+            (
+                TokenBindingProperty::FontFamily,
+                "token_bindings.font_family",
+            ),
+            (
+                TokenBindingProperty::FontWeight,
+                "token_bindings.font_weight",
+            ),
+        ] {
+            let Some(path) = key.strip_suffix(suffix) else {
+                continue;
+            };
+            if (path.is_empty() || path.ends_with(['.', '/']))
+                && let Some(id) = value
+                    .get("token_id")
+                    .and_then(Value::as_str)
+                    .and_then(|raw| Id::parse(raw).ok())
+            {
+                groups.entry(path).or_default().push((property, id));
+            }
+        }
+    }
+    out.extend(groups.into_values());
+}
+
+/// The bindings of a face that something inside `value` writes: a variant of a component.
+fn written_face_bindings(value: &Value, out: &mut Vec<Vec<(TokenBindingProperty, Id)>>) {
+    match value {
+        Value::Array(values) => values
+            .iter()
+            .for_each(|value| written_face_bindings(value, out)),
+        Value::Object(map) => {
+            face_bindings(map, out);
+            map.values()
+                .for_each(|value| written_face_bindings(value, out));
+        }
+        _ => {}
+    }
+}
+
+/// Whether a family or a weight from a variable draws the file `sha256` in either theme: of `layers`, and of
+/// what an instance or a variant there sets on a layer. Such a setting lies in no layer of its own and is read
+/// against every text of `layers` and of `under`.
+fn bound_use(
+    document: &Document,
+    sha256: &str,
+    layers: &[Node],
+    written: &[Value],
+    under: &[&Node],
+) -> bool {
+    let mut set = Vec::new();
+    for node in layers {
+        face_bindings(&node.overrides, &mut set);
+    }
+    for value in written {
+        written_face_bindings(value, &mut set);
+    }
+    let mut candidates: Vec<Node> = layers
+        .iter()
+        .filter(|node| {
+            node.token_bindings.as_ref().is_some_and(|bindings| {
+                bindings.font_family.is_some() || bindings.font_weight.is_some()
+            })
+        })
+        .cloned()
+        .collect();
+    for group in &set {
+        for layer in layers.iter().chain(under.iter().copied()) {
+            let mut candidate = layer.clone();
+            candidate.overrides.clear();
+            let bindings = candidate.token_bindings.get_or_insert_default();
+            for (property, id) in group {
+                bindings.set(*property, Some(id.clone()));
+            }
+            candidates.push(candidate);
+        }
+    }
+    [ArtworkTheme::Light, ArtworkTheme::Dark]
+        .into_iter()
+        .any(|theme| {
+            let mut cache = ResolvedValues::default();
+            candidates.iter().any(|candidate| {
+                bound_node(document, candidate, theme, &mut cache)
+                    .text
+                    .as_ref()
+                    .and_then(|body| parse_project_face(&body.font_id))
+                    .is_some_and(|(of, _)| of == sha256)
+            })
+        })
+}
+
+/// The layers of the component a layer is an instance of, in every version there is.
+fn layers_under<'a>(document: &'a Document, node: &Node) -> Vec<&'a Node> {
+    let released = document
+        .library
+        .iter()
+        .flat_map(|library| &library.releases)
+        .flat_map(|release| &release.components);
+    document
+        .components
+        .iter()
+        .chain(released)
+        .filter(|component| node.component_ref.as_ref() == Some(&component.id))
+        .flat_map(|component| &component.nodes)
+        .collect()
+}
+
 /// What would stop being drawn as it is if the file were removed: names of layers and of text styles.
 #[must_use]
 pub fn font_uses(document: &Document, sha256: &str) -> Vec<String> {
@@ -322,6 +443,13 @@ pub fn font_uses(document: &Document, sha256: &str) -> Vec<String> {
                 || written(&node.overrides, sha256)
                 || written(&node.width_overrides, sha256)
                 || ranges_use(document, sha256, std::slice::from_ref(node), &[], true)
+                || bound_use(
+                    document,
+                    sha256,
+                    std::slice::from_ref(node),
+                    &[],
+                    &layers_under(document, node),
+                )
             {
                 uses.push(node.name.clone());
             }
@@ -351,6 +479,13 @@ pub fn font_uses(document: &Document, sha256: &str) -> Vec<String> {
         if written(&component.variants, sha256)
             || written(&component.properties, sha256)
             || ranges_use(document, sha256, &component.nodes, &declared, false)
+            || bound_use(
+                document,
+                sha256,
+                &[],
+                &declared,
+                &component.nodes.iter().collect::<Vec<_>>(),
+            )
         {
             uses.push(component.name.clone());
         }
@@ -567,5 +702,78 @@ mod tests {
                 {"characters": "Ab", "runs": [{"start": 0, "end": 1, "font_family": "Box Sans"}]}}}],
         }]);
         assert_eq!(uses(&document(Vec::new(), badge), "aa"), ["Badge"]);
+    }
+
+    #[test]
+    fn a_family_or_a_weight_from_a_variable_keeps_its_file_in_use() {
+        let node = |id: &str, font_id: &str, extra: Value| {
+            let mut node = serde_json::json!({
+                "id": id, "kind": "text", "name": id, "parent_id": null, "children": [], "visible": true,
+                "locked": false, "geometry": {"x": 0, "y": 0, "width": 120, "height": 40, "rotation": 0},
+                "layout": "none", "size_mode": ["fixed", "fixed"], "min": [0, 0], "max": [10000, 10000],
+                "paint": "none", "asset_ref": null, "component_ref": null, "overrides": {}, "semantic_role": null,
+                "text": {"characters": "Ab", "font_size": 14, "font_id": font_id},
+            });
+            for (key, value) in extra.as_object().cloned().unwrap_or_default() {
+                node[key] = value;
+            }
+            node
+        };
+        let tokens = serde_json::json!([
+            {"id": "family", "name": "Family", "kind": "text", "value": "Inter", "alias": null, "modes": {"dark": "Box Sans"}},
+            {"id": "bold", "name": "Bold", "kind": "number", "value": 700, "alias": null},
+        ]);
+        let inter = "inter-regular-4.0";
+        let regular = format!("font:{}@400", "aa".repeat(32));
+        let document = |nodes: Vec<Value>, components: Value| -> Document {
+            let order: Vec<Value> = nodes.iter().map(|node| node["id"].clone()).collect();
+            let mut document: Document = serde_json::from_value(serde_json::json!({
+                "manifest": {
+                    "format_version": 1, "document_id": "d", "project_id": "p", "title": "Fonts",
+                    "created_at": "0", "updated_at": "0",
+                    "pages": [{"id": "page", "name": "Main", "nodes": nodes, "ordered_root_ids": order}],
+                    "active_branch": null, "revision": 1,
+                },
+                "tokens": tokens, "components": components,
+            }))
+            .expect("document");
+            document.fonts = vec![font("aa", "Box Sans", 400), font("bb", "Box Sans", 700)];
+            document
+        };
+        let uses = |document: &Document, sha: &str| font_uses(document, &sha.repeat(32));
+
+        let family = node(
+            "title",
+            inter,
+            serde_json::json!({"token_bindings": {"font_family": "family"}}),
+        );
+        assert_eq!(
+            uses(&document(vec![family], serde_json::json!([])), "aa"),
+            ["title"]
+        );
+        let weight = node(
+            "title",
+            &regular,
+            serde_json::json!({"token_bindings": {"font_weight": "bold"}}),
+        );
+        assert_eq!(
+            uses(&document(vec![weight], serde_json::json!([])), "bb"),
+            ["title"]
+        );
+
+        // An instance sets the weight of a layer of its component.
+        let chip = serde_json::json!([{
+            "id": "chip", "name": "Chip", "root_node_id": "label",
+            "nodes": [node("label", &regular, serde_json::json!({}))], "overrides_whitelist": [],
+        }]);
+        let instance = node(
+            "use",
+            inter,
+            serde_json::json!({
+                "kind": "instance", "text": null, "component_ref": "chip",
+                "overrides": {"label.token_bindings.font_weight": {"token_id": "bold"}},
+            }),
+        );
+        assert_eq!(uses(&document(vec![instance], chip), "bb"), ["use"]);
     }
 }

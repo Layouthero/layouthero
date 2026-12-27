@@ -1,0 +1,20 @@
+{
+  "files": [
+    {
+      "name": "variables",
+      "file": "packages/core/src/__fixtures__/v41-variables/variables.lhproj",
+      "origin": "scripts/v5-f05/make-variables-set.ts",
+      "stored": "variables.json",
+      "pictures": [
+        "variables.png"
+      ],
+      "features": [
+        "document.format.1",
+        "text.body",
+        "tokens.bindings.2",
+        "tokens.modes",
+        "tokens.types.1"
+      ]
+    }
+  ]
+}

@@ -98,6 +98,8 @@ export function textCss(
   color: string | null,
   fonts?: readonly ProjectFont[],
   metrics?: FontMetricsMap,
+  /** Whether the text is written with a clamp; without one there is no sign to make room for beside it. */
+  clamped = true,
 ): Record<string, string> {
   const font = textFont(node, typography, fonts);
   const style: Record<string, string> = { color: color ?? "transparent", overflow: "hidden" };
@@ -131,6 +133,6 @@ export function textCss(
   const trim = layerTrim(node, typography, fonts, metrics);
   // The lines the trim is counted with; a font of the project states its own as "normal".
   if (trim && px === undefined) style.lineHeight = `${num(trim.lineHeight)}px`;
-  Object.assign(style, paragraphElementCss(node, trim));
+  Object.assign(style, paragraphElementCss(node, trim, clamped));
   return style;
 }

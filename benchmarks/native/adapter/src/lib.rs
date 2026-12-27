@@ -128,6 +128,8 @@ pub fn run_responsive_oracle(doc: &Document) -> Result<ResponsiveOracleResult, A
     }
 
     let artwork_theme = effective_artwork_theme(doc);
+    let bound = lh_core::with_bound_values(doc);
+    let doc: &Document = &bound;
     for &width in &WIDTHS {
         let mut engine = LayoutEngine::new(width as f32, 1000.0);
         engine.set_breakpoints(&doc.manifest.breakpoints);
@@ -356,6 +358,8 @@ mod tests {
                     prototype: None,
                     canvas_color: None,
                     ordered_root_ids: vec![],
+                    export_areas: Vec::new(),
+                    sections: Vec::new(),
                 }],
                 active_branch: None,
                 revision: 1,
@@ -429,6 +433,8 @@ mod tests {
                 opacity: None,
                 clip_content: None,
                 icon: None,
+                baseline_grid: None,
+                layout_grids: Vec::new(),
             });
         }
 
@@ -552,6 +558,8 @@ mod tests {
                     opacity: None,
                     clip_content: None,
                     icon: None,
+                    baseline_grid: None,
+                    layout_grids: Vec::new(),
                 }
             };
 

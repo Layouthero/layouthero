@@ -5,7 +5,7 @@ import type { DirectionPreviewState } from "../ai/explorePreview.ts";
 import { Button } from "../components/Button";
 import { ConfirmDialog } from "../components/ConfirmDialog.tsx";
 import { useI18n } from "../i18n/index.ts";
-import { PreviewImage } from "./ExploreMerge.tsx";
+import { PreviewImage, PreviewLeftOut } from "./ExploreMerge.tsx";
 
 export interface ViewerItem {
   id: string;
@@ -69,6 +69,7 @@ export function ExploreViewer({ items, shown, mark = null, picked, onShow, onPic
           <PreviewImage state={item.state} alt={item.alt} />
           <Mark state={item.state} id={mark} />
         </div>
+        <PreviewLeftOut state={item.state} />
       </div>
     </ConfirmDialog>
   );

@@ -10,6 +10,7 @@ import { AI_REQUEST_TIMEOUT_MS, runAiProposal, type AiFailure } from "./aiPipeli
 import type { SavedAiProfile } from "./aiProfiles.ts";
 import { closeAiRuns, spentByTask, usageCounts } from "./aiRuns.ts";
 import { EXPLORE_MAX_CONCURRENCY } from "./exploreDirections.ts";
+import { keptTextsNote } from "./AiKeptTexts.tsx";
 
 export const MIN_TASKS = 2;
 export const MAX_TASKS = 4;
@@ -115,7 +116,7 @@ export async function runAiTasks(input: {
           known.failure = result.failure;
           throw new Error(result.failure.message);
         }
-        known.summary = result.summary;
+        known.summary = [result.summary, keptTextsNote(result.keptTexts)].filter(Boolean).join(" ");
         // The branch is what is decided on; this copy of the proposal is not used further.
         engine.rejectProposal(result.proposal.id);
         return { operations: result.proposal.operations, rationale: result.summary || task.command, tradeoffs: task.frameId };

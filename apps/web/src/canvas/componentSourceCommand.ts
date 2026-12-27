@@ -21,6 +21,7 @@ import {
   type Page,
 } from "@layouthero/core";
 import { translateNow } from "../i18n/index.ts";
+import { storedDocumentOf } from "./boundValues.ts";
 import type { CanvasBatch } from "./types.ts";
 
 /** A component whose source is the asked layer, or has it inside. */
@@ -35,8 +36,9 @@ export interface SourceOf {
 }
 
 /** The components made from the layer, or from the nearest layer around it that is a source. */
-export function sourcesAt(document: Document, pageId: string, nodeId: string, sources = componentsBySource(document)): SourceOf[] {
+export function sourcesAt(shown: Document, pageId: string, nodeId: string, sources = componentsBySource(shown)): SourceOf[] {
   if (sources.size === 0) return [];
+  const document = storedDocumentOf(shown);
   const page = document.manifest.pages.find((item) => item.id.value === pageId);
   const byId = new Map(page?.nodes.map((node) => [node.id.value, node]));
   const seen = new Set<string>();
@@ -78,7 +80,8 @@ function lockedAt({ page, root }: ComponentSource): Node | undefined {
 export type SourceUpdate = { ok: true; batch: CanvasBatch; components: Component[]; losses: ComponentLoss[] } | { ok: false; message: string };
 
 /** Gives the components the layers of their sources, in one step. `losses` are to be shown before the batch is run. */
-export function updateFromSourceCommand(document: Document, componentIds: readonly string[]): SourceUpdate {
+export function updateFromSourceCommand(shown: Document, componentIds: readonly string[]): SourceUpdate {
+  const document = storedDocumentOf(shown);
   const operations: Operation[] = [];
   const updated: Component[] = [];
   const losses: ComponentLoss[] = [];
@@ -137,7 +140,8 @@ const OF_THE_PAGE = new Set(["name", "visible", "locked", "geometry"]);
  * The same change for the source, so that the next update from it does not take the change back. A value that the
  * source already has different is left: that is work of the user which waits for an update.
  */
-export function sourceOperations(document: Document, component: Component, patches: ComponentPatch["node_patches"]): Operation[] {
+export function sourceOperations(shown: Document, component: Component, patches: ComponentPatch["node_patches"]): Operation[] {
+  const document = storedDocumentOf(shown);
   const source = patches?.length ? componentSource(document, component) : null;
   if (!source) return [];
   const layers = sourceLayers(component, source);

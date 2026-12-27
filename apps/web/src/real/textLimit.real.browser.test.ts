@@ -14,7 +14,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Page } from "playwright";
 import type { Document, Node } from "@layouthero/core";
 import { makeInspectDocument } from "../test/exportDocFixture.ts";
-import { importFile, nodesOf, pack, select, startRealApp, storedProject, storedWhen, withScreen, type RealApp, type StoredNode } from "../test/realApp.ts";
+import { cutOffByNextPage, importFile, nodesOf, pack, select, startRealApp, storedProject, storedWhen, withScreen, type RealApp, type StoredNode } from "../test/realApp.ts";
 import { endsInEllipsis, exportedPage, inkOf, playPicture, unmatched } from "../test/textWalk.ts";
 
 const OUT = process.env.V5F03_WRITE === "1" ? path.resolve("../../docs/production-plan/evidence/V5-F03") : null;
@@ -179,8 +179,8 @@ describe("a line limit and the way lines wrap", () => {
     const context = await app.context();
     const page = await context.newPage();
     const errors: string[] = [];
-    page.on("pageerror", (error) => errors.push(String(error)));
-    page.on("console", (message) => void (message.type() === "error" && errors.push(message.text())));
+    page.on("pageerror", (error) => void (cutOffByNextPage(app.engine, app.base, String(error)) || errors.push(String(error))));
+    page.on("console", (message) => void (message.type() === "error" && !cutOffByNextPage(app.engine, app.base, message.text()) && errors.push(message.text())));
     try {
       const id = await importFile(page, app.base, await pack(design()));
 

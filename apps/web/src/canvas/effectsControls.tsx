@@ -3,6 +3,8 @@ import * as React from "react";
 import { Minus } from "lucide-react";
 import { KNOWN_BLEND_MODES, type BlurEffect, type NodeSurface } from "@layouthero/core";
 import { useI18n, type MessageKey } from "../i18n/index.ts";
+import type { NumberFieldInvalidReason } from "../components/NumberField.tsx";
+import type { NumberLimits } from "../components/numberProblem.ts";
 import { Cell, NumberField, Tool } from "./SurfaceInspector.tsx";
 import { DOWN_THE_LAYER } from "./effectsCommand.ts";
 
@@ -74,7 +76,7 @@ interface BlurRowsProps {
   behindToo: boolean;
   disabled: boolean;
   onChange: (blurs: BlurEffect[]) => boolean;
-  onInvalid: () => void;
+  onInvalid: (reason: NumberFieldInvalidReason, limits: NumberLimits) => void;
 }
 
 export const BlurRows: React.FC<BlurRowsProps> = ({ surface, behindToo, disabled, onChange, onInvalid }) => {
@@ -82,8 +84,8 @@ export const BlurRows: React.FC<BlurRowsProps> = ({ surface, behindToo, disabled
   const blurs = blursOfSurface(surface);
   const kinds: BlurEffect["kind"][] = behindToo ? ["background", "layer"] : ["layer"];
   const patch = (index: number, next: BlurEffect) => onChange(blurs.map((blur, i) => (i === index ? next : blur)));
-  const number = (label: string, value: number, commit: (value: number) => boolean) => (
-    <NumberField label={label} value={value} step={undefined} disabled={disabled} onInvalid={onInvalid} onCommit={commit} />
+  const number = (label: string, value: number, commit: (value: number) => boolean, limits?: NumberLimits) => (
+    <NumberField label={label} value={value} step={undefined} {...limits} disabled={disabled} onInvalid={onInvalid} onCommit={commit} />
   );
   return (
     <>
@@ -117,7 +119,7 @@ export const BlurRows: React.FC<BlurRowsProps> = ({ surface, behindToo, disabled
               </select>
               {blur ? (
                 <Cell short={t("surface.blur.radiusShort")}>
-                  {number(index === 0 ? t("surface.blur.radius") : t("surface.blur.nthRadius", { n }), blur.radius, (radius) => patch(index, { ...blur, radius }))}
+                  {number(index === 0 ? t("surface.blur.radius") : t("surface.blur.nthRadius", { n }), blur.radius, (radius) => patch(index, { ...blur, radius }), { min: 0 })}
                 </Cell>
               ) : null}
               {blurs.length > 1 ? (
@@ -144,7 +146,7 @@ export const BlurRows: React.FC<BlurRowsProps> = ({ surface, behindToo, disabled
               <>
               <div className="lh-surface-row">
                 <Cell short={t("surface.blur.startShort")}>
-                  {number(t("surface.blur.start", { n }), progressive.start, (start) => patch(index, { ...blur, progressive: { ...progressive, start } }))}
+                  {number(t("surface.blur.start", { n }), progressive.start, (start) => patch(index, { ...blur, progressive: { ...progressive, start } }), { min: 0 })}
                 </Cell>
               </div>
               <div className="lh-surface-cells">

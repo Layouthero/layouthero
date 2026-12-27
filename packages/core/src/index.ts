@@ -43,6 +43,8 @@ import { projectFontsError, type ProjectFont } from "./projectFonts";
 import {
   isTokenTier,
   validateTokensAndBindings,
+  isTokenBindingProperty,
+  TOKEN_BINDING_PROPERTIES,
   type ArtworkTheme,
   type TokenBindings,
   type TokenModes,
@@ -295,7 +297,25 @@ export interface TokenKindTypography {
 export interface TokenKindRadius {
   kind: "radius";
 }
-export type TokenKind = TokenKindColor | TokenKindSpacing | TokenKindTypography | TokenKindRadius;
+/** A plain number: it fits every number a layer takes. */
+export interface TokenKindNumber {
+  kind: "number";
+}
+export interface TokenKindText {
+  kind: "text";
+}
+/** On or off. */
+export interface TokenKindBoolean {
+  kind: "boolean";
+}
+export type TokenKind =
+  | TokenKindColor
+  | TokenKindSpacing
+  | TokenKindTypography
+  | TokenKindRadius
+  | TokenKindNumber
+  | TokenKindText
+  | TokenKindBoolean;
 
 export interface Token {
   id: Id;
@@ -538,7 +558,7 @@ const VALID_NODE_KINDS = new Set<string>([
 ]);
 const VALID_SIZE_MODES = new Set<string>(["fixed", "fill", "hug"]);
 const VALID_ALIGNMENTS = new Set<string>(["start", "center", "end", "justify"]);
-const VALID_TOKEN_KINDS = new Set<string>(["color", "spacing", "typography", "radius"]);
+const VALID_TOKEN_KINDS = new Set<string>(["color", "spacing", "typography", "radius", "number", "text", "boolean"]);
 
 function fail(
   code: ValidationError["code"],
@@ -732,13 +752,7 @@ function validateNodeStructure(raw: unknown, context: string): ValidationError |
       return fail("INVALID_TYPE", `Expected object at ${context}.token_bindings`, { context });
     }
     for (const key of Object.keys(raw.token_bindings)) {
-      if (
-        key !== "fill" &&
-        key !== "typography" &&
-        key !== "gap" &&
-        key !== "padding" &&
-        key !== "radius"
-      ) {
+      if (!isTokenBindingProperty(key)) {
         return fail("INVALID_TYPE", `Unexpected key '${key}' at ${context}.token_bindings`, {
           context,
         });
@@ -2116,7 +2130,7 @@ export function nodeToRustWire(node: DeepReadonly<Node>): Record<string, unknown
   }
   if (node.token_bindings != null) {
     const tb: Record<string, string> = {};
-    for (const prop of ["fill", "typography", "gap", "padding", "radius"] as const) {
+    for (const prop of TOKEN_BINDING_PROPERTIES) {
       const ref = node.token_bindings[prop];
       if (ref != null) tb[prop] = ref.value;
     }
@@ -2742,13 +2756,7 @@ function readOptionalRustTokenBindings(
   }
   const out: TokenBindings = {};
   for (const key of Object.keys(raw)) {
-    if (
-      key !== "fill" &&
-      key !== "typography" &&
-      key !== "gap" &&
-      key !== "padding" &&
-      key !== "radius"
-    ) {
+    if (!isTokenBindingProperty(key)) {
       return err(
         fail("INVALID_TYPE", `Unexpected key '${key}' at ${context}.token_bindings`, { context })
       );
@@ -4007,6 +4015,8 @@ export * from "./surface";
 export * from "./placement";
 export * from "./distribution";
 export * from "./gridSpan";
+export * from "./withheld";
+export * from "./withoutPrivateLayers";
 export * from "./textParagraph";
 export * from "./opacity";
 export * from "./paintFields";
@@ -4025,6 +4035,9 @@ export * from "./snapshot";
 export * from "./components";
 export * from "./componentSource";
 export * from "./tokens";
+export * from "./variables";
+export * from "./hiddenByTokens";
+export * from "./variableRanges";
 export * from "./dtcg";
 export * from "./tokenMerge";
 export * from "./layout";
@@ -4215,3 +4228,4 @@ export {
 
 export * from "./fontFile";
 export * from "./projectFonts";
+export * from "./fontUses";

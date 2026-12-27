@@ -1,7 +1,7 @@
 {
   "schema": "layouthero.go14-route-matrix.v2",
-  "revision": "06ea567e",
-  "sources": "0cebd286cabab78a66f5d194255075521df7157e03aa1801381c181500d45f42",
+  "revision": "0.3.0",
+  "sources": "b0b3a8a617969c5eecf87775e2af8c3768e71a3806b5a17da6a1d92c49a33d93",
   "routes": {
     "summary": {
       "total": 65,
@@ -149,7 +149,7 @@
           "observation": {
             "entry": "heading Projekty at /projects",
             "change": "none: listing of repository content (seeded one project)",
-            "output": "card \"GO14 Alfa\" links to /p/736d3779-4738-4755-8462-13bbe30fde5b",
+            "output": "card \"GO14 Alfa\" links to /p/2b8627da-b9e8-4b17-8ab2-f0a838af8013",
             "effects": []
           },
           "status": "partial",
@@ -1651,7 +1651,7 @@
           "observation": {
             "entry": "recovery command on project card",
             "change": "file with the project and its document downloaded",
-            "output": "layouthero-recovery-8a19aa00-06f3-464a-8187-dc16be68c35a.json",
+            "output": "layouthero-recovery-78218663-735c-4fe6-8f43-49d796cca583.json",
             "effects": [
               "file"
             ]

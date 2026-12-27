@@ -11,7 +11,7 @@ import type { Document } from "@layouthero/core";
 import { sha256Hex } from "@layouthero/core";
 import { encodePng, gridRgba } from "../test/pngFixture.ts";
 import { documentOf, layer, words } from "../test/realDoc.ts";
-import { canvasOf, close, coloursAt, createBlank, draw, importFile, layerNames, nodesOf, pack, pointAt, readDb, saved, select, startRealApp, storedProject, storedWhen, until, withScreen, type RealApp, type StoredNode } from "../test/realApp.ts";
+import { canvasOf, close, coloursAt, createBlank, cutOffByNextPage, draw, importFile, layerNames, nodesOf, pack, pointAt, readDb, saved, select, startRealApp, storedProject, storedWhen, until, withScreen, type RealApp, type StoredNode } from "../test/realApp.ts";
 
 let app: RealApp;
 beforeAll(async () => {
@@ -28,7 +28,7 @@ async function inContext(run: (page: Page, context: BrowserContext) => Promise<v
   if (clipboard) await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: app.base });
   const page = await context.newPage();
   const problems: string[] = [];
-  page.on("pageerror", (error) => problems.push(String(error)));
+  page.on("pageerror", (error) => void (cutOffByNextPage(app.engine, app.base, String(error)) || problems.push(String(error))));
   try {
     await run(page, context);
     expect(problems).toEqual([]);
@@ -226,7 +226,10 @@ describe("editing on the real path", () => {
             transfer.items.add(new File([bytes], item.name ?? "pasted", { type: item.type }));
           }
           (canvas as HTMLElement).focus();
-          canvas.dispatchEvent(new ClipboardEvent("paste", { clipboardData: transfer, bubbles: true, cancelable: true }));
+          const made = new ClipboardEvent("paste", { clipboardData: transfer, bubbles: true, cancelable: true });
+          // Firefox leaves the data out of an event made by a script.
+          if (!made.clipboardData?.files.length) Object.defineProperty(made, "clipboardData", { value: transfer });
+          canvas.dispatchEvent(made);
         }, items);
       const png = Buffer.from(encodePng(30, 20, gridRgba(30, 20, () => [250, 10, 10, 255]))).toString("base64");
       const svg = (body: string) => Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="50" height="40" viewBox="0 0 50 40">${body}</svg>`).toString("base64");
@@ -678,7 +681,9 @@ describe("editing on the real path", () => {
       const middle: [number, number] = [panel.x + panel.width / 2, 700];
       await page.mouse.move(...middle);
       for (let turn = 0; turn < 5; turn += 1) {
-        await page.mouse.wheel(0, 20_000);
+        // Firefox moves one page at most for one turn of the wheel, so there the same way is made of small turns.
+        if (app.engine !== "firefox") await page.mouse.wheel(0, 20_000);
+        else for (let step = 0; step < 40; step += 1) await page.mouse.wheel(0, 500);
         await until(() => page.evaluate(([x, y]) => document.elementFromPoint(x!, y!)?.closest("[role=treeitem]")?.getAttribute("aria-posinset") ?? "", middle), (at) => Number(at) > 500 * (turn + 1), `rows after turn ${turn + 1}`);
       }
     }));
@@ -697,7 +702,7 @@ describe("editing on the real path", () => {
         const tree = document.querySelector("[role=tree]")!.getBoundingClientRect();
         const top = Math.max(tree.top, document.querySelector(".lh-layer-filter")!.getBoundingClientRect().bottom + 9);
         let empty = 0;
-        for (let y = top + 4; y < Math.min(panel.bottom, tree.bottom, innerHeight, document.querySelector(".lh-page-sections")?.getBoundingClientRect().top ?? innerHeight) - 30; y += 10) {
+        for (let y = top + 4; y < Math.min(panel.bottom, tree.bottom, innerHeight, document.querySelector(".lh-layer-foot")?.getBoundingClientRect().top ?? innerHeight) - 30; y += 10) {
           // Two points: one of them can be in the line between two rows.
           if (![y, y + 3].some((at) => document.elementFromPoint(panel.x + panel.width / 2, at)?.closest("[role=treeitem]"))) empty += 1;
         }
@@ -711,7 +716,7 @@ describe("editing on the real path", () => {
       // A row picked at the lower edge of a list that was scrolled there.
       const panel = (await page.locator("aside[data-panel=layers]").boundingBox())!;
       // The button for a new section stays at the foot of the panel, under the last row in sight.
-      const edge = (await page.locator(".lh-page-sections").boundingBox())!.y - 14;
+      const edge = (await page.locator(".lh-layer-foot").boundingBox())!.y - 14;
       for (const [turn, y] of [[-20_000, edge], [600, edge], [600, 420]] as const) {
         await page.mouse.move(panel.x + panel.width / 2, y);
         await page.mouse.wheel(0, turn);
@@ -725,5 +730,29 @@ describe("editing on the real path", () => {
       await until(list80, (seen) => seen.empty === 0, "rows after the wheel", 4000);
       await draw(page, "r", [20, 200], [60, 240]);
       await until(list80, (seen) => seen.empty === 0, "rows after a new layer", 4000);
+    }));
+
+  it("what the list says after a layer is hidden can be read, under a short and a long list", T, () =>
+    inContext(async (page) => {
+      for (const count of [3, 80]) {
+        const list = [layer("frame", "All", [0, 0, 1000, 900], { rgb: [255, 255, 255] })];
+        for (let index = 0; index < count; index += 1) list.push(layer("rect", `L${index}`, [(index % 10) * 100, Math.floor(index / 10) * 100, 80, 80], { inside: "All", rgb: [90, 120, 200] }));
+        await open(page, documentOf("Words", [list]));
+        const hide = page.getByRole("button", { name: /^Hide L\d+$/ }).first();
+        await hide.hover();
+        await hide.click();
+        const seen = () => page.evaluate(() => {
+          const line = document.querySelector<HTMLElement>("aside[data-panel=layers] .lh-layer-status");
+          if (!line?.textContent) return "no words";
+          const box = line.getBoundingClientRect();
+          if (box.bottom > document.querySelector("aside[data-panel=layers]")!.getBoundingClientRect().bottom) return "below the panel";
+          // Nothing else lies over it, from its first line of pixels to its last.
+          const over = [box.top + 1, (box.top + box.bottom) / 2, box.bottom - 1].map((y) => document.elementFromPoint(box.x + 8, y)).find((at) => at !== line);
+          const above = line.previousElementSibling;
+          const shade = above ? getComputedStyle(above).boxShadow : "none";
+          return over ? `under ${over.className}` : shade === "none" ? line.textContent : `in the shade ${shade}`;
+        });
+        await until(seen, (words) => /^Hid L\d+\.$/.test(words), `the words under ${count} layers`, 4000);
+      }
     }));
 });

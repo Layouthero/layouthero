@@ -42,7 +42,7 @@ const within = <T>(work: Promise<T>, ms: number): Promise<T | null> => Promise.r
 /**
  * Chromium on Linux rounds the width of every letter to whole pixels: a line of 538.67 px takes 541. On macOS it
  * does not. These tests compare places and pictures with the engine, so they measure with the true widths everywhere.
- * What people on Linux see is a known limit in the change list.
+ * Exported pages and the text editor ask for the true widths themselves (`text-rendering`); the rest of the app does not.
  *
  * It also smooths letters with colored edges, one color for each third of a pixel. The engine and macOS smooth them in
  * gray, so the pictures are compared in gray.
@@ -118,6 +118,25 @@ export async function startRealApp(engine: Engine = ENGINE, served?: ServedApp):
     close: async () => {
       await browser.close();
       if (!served) await app.close();
+    },
+  };
+}
+
+/** Why a walkthrough that drives the browser over the Chrome DevTools protocol is skipped in another engine. */
+export const NEEDS_DEVTOOLS = "needs a Chrome DevTools session, which only Chromium has";
+
+/**
+ * A server of its own for the build of `app`, for a walkthrough that takes the network away. `cut` stops it, and then
+ * nothing can be fetched any more. Only Chromium is also told that it is offline: the Firefox of the tests, told so,
+ * keeps the app's own offline copy away as well.
+ */
+export async function ownServer(app: RealApp): Promise<{ base: string; cut: (context: BrowserContext) => Promise<void> }> {
+  const served = await serveApp(app.dist);
+  return {
+    base: served.base,
+    cut: async (context) => {
+      if (app.engine === "chromium") await context.setOffline(true);
+      await served.close();
     },
   };
 }
@@ -243,10 +262,16 @@ export async function saved(page: Page): Promise<void> {
   await page.locator(".lh-statusbar-save > span").filter({ hasText: /Saved locally/ }).first().waitFor();
 }
 
-/** Reads a downloaded file. */
+/** Reads a downloaded file. `saveAs` waits for the file to be complete; `path()` can hand back a file still being written. */
 export async function downloadOf(page: Page, click: () => Promise<void>): Promise<{ name: string; bytes: Buffer }> {
   const [download] = await Promise.all([page.waitForEvent("download"), click()]);
-  return { name: download.suggestedFilename(), bytes: fs.readFileSync((await download.path())!) };
+  const target = path.join(os.tmpdir(), `layouthero-download-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}.bin`);
+  await download.saveAs(target);
+  try {
+    return { name: download.suggestedFilename(), bytes: fs.readFileSync(target) };
+  } finally {
+    fs.rmSync(target, { force: true });
+  }
 }
 
 /** Presses the button that makes the PNG files of all areas and waits until the browser has got every one of them. */

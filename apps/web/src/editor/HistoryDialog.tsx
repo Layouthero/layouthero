@@ -5,7 +5,7 @@ import { previewPageId, useDirectionPreviews, type PreviewRendererLoader } from 
 import { countNodes, historyTitle, type RevisionComparison, type SessionHistoryEntry } from "./history.ts";
 import type { EditorSession } from "./useEditorSession.ts";
 import { EditorDialog } from "./EditorDialog.tsx";
-import { PreviewImage } from "../routes/ExploreMerge.tsx";
+import { PreviewImage, PreviewLeftOut } from "../routes/ExploreMerge.tsx";
 import { formatMoment } from "../i18n/format.ts";
 import { pluralLayers, useI18n, type MessageKey } from "../i18n/index.ts";
 
@@ -101,9 +101,12 @@ function RevisionPicture({ document, revision, title, pageId, assetUrls, loadRen
   const key = `rev-${revision}`;
   const states = useDirectionPreviews([{ key, document }], page, { assetUrls, loadRenderer });
   return (
-    <div className="lh-history-picture">
-      <PreviewImage state={states[key]} alt={t("history.pictureAlt", { revision, title })} />
-    </div>
+    <>
+      <div className="lh-history-picture">
+        <PreviewImage state={states[key]} alt={t("history.pictureAlt", { revision, title })} />
+      </div>
+      <PreviewLeftOut state={states[key]} />
+    </>
   );
 }
 

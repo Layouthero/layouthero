@@ -9,7 +9,7 @@ import type { Page } from "playwright";
 import { parseId, type Document } from "@layouthero/core";
 import { encodePng, gridRgba } from "../test/pngFixture.ts";
 import { makeNode, makeTwoFrameDocument } from "../product/go14.browserFixtures.ts";
-import { canvasOf, close, coloursAt, createBlank, downloadOf, draw, importFile, layerNames, nodesOf, pack, projectIdOf, readDb, saved, select, startRealApp, storedProject, storedWhen, until, type RealApp } from "../test/realApp.ts";
+import { canvasOf, close, coloursAt, createBlank, cutOffByNextPage, downloadOf, draw, importFile, layerNames, nodesOf, pack, projectIdOf, readDb, saved, select, startRealApp, storedProject, storedWhen, until, type RealApp } from "../test/realApp.ts";
 
 let app: RealApp;
 beforeAll(async () => {
@@ -29,7 +29,7 @@ async function open(): Promise<{ page: Page; end: () => Promise<void> }> {
     await context.close();
   });
   const problems: string[] = [];
-  page.on("pageerror", (error) => problems.push(String(error)));
+  page.on("pageerror", (error) => void (cutOffByNextPage(app.engine, app.base, String(error)) || problems.push(String(error))));
   return {
     page,
     end: async () => {

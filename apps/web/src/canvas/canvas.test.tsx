@@ -403,7 +403,7 @@ describe("Design canvas on the fixture", () => {
     }
   });
 
-  it("selects from the keyboard tree, skips locked and hidden nodes, and creates a frame through the command service", async () => {
+  it("selects from the keyboard tree, skips locked nodes, takes a hidden one, and creates a frame through the command service", async () => {
     const { document } = loadFixture();
     const store = new DocumentStore({ document });
     const batches: number[] = [];
@@ -462,8 +462,9 @@ describe("Design canvas on the fixture", () => {
 
     fireEvent.keyDown(tree, { key: "Home" });
     fireEvent.keyDown(tree, { key: "Enter" });
-    expect(screen.getByText("Ghost jest ukryta.")).toBeInTheDocument();
-    expect(screen.getByRole("treeitem", { name: /Ghost/ })).toHaveAttribute("aria-selected", "false");
+    expect(screen.getByRole("treeitem", { name: /Ghost/ })).toHaveAttribute("aria-selected", "true");
+    // Back to Card: what follows is about a layer that the canvas shows.
+    fireEvent.click(screen.getByRole("treeitem", { name: /Card/ }));
 
     const zoom = () => within(screen.getByRole("group", { name: "Powiększenie i dopasowanie" })).getByText(/\d+%/).textContent;
     const fitZoom = zoom();
@@ -756,7 +757,10 @@ describe("Design keyboard actions on the fixture", () => {
   });
 
   it("nudges a single selected node with arrow keys", () => {
-    const { store, commands, render } = harness(loadFixture().document);
+    const { document } = loadFixture();
+    // The card stands on its own X and Y: one held by an auto layout does not move with the arrows.
+    for (const node of document.manifest.pages[0]!.nodes) node.layout = { kind: "none" };
+    const { store, commands, render } = harness(document);
     render();
     const view = screen.getByRole("application", { name: "Płótno projektu" });
     fireEvent.keyDown(view, { key: "ArrowRight" });

@@ -13,6 +13,7 @@ mod added_features;
 pub mod components;
 pub mod distribution;
 pub mod dtcg;
+pub mod editor_fields;
 pub mod grid_span;
 pub mod icons;
 pub mod library;
@@ -31,6 +32,8 @@ mod text_runs;
 pub use text_runs::*;
 pub mod text_weight;
 pub mod tokens;
+pub mod variable_features;
+pub mod variables;
 pub mod width_overrides;
 
 pub use components::{
@@ -75,12 +78,15 @@ pub use text_weight::{
 };
 pub use tokens::{
     ArtworkTheme, ColorValue, ResolvedToken, TokenBindingProperty, TokenBindings, TokenModes,
-    TokenNodeBindingRef, TokenUsage, TypedTokenValue, TypographyValue, contrast_ratio,
-    corners_with_radius, effective_artwork_theme, parse_color_value, parse_hex_color,
-    parse_mode_alias, parse_non_negative_scalar, parse_typed_token_value, parse_typography_value,
-    resolve_node_corners, resolve_node_layout, resolve_node_paint, resolve_node_radius,
-    resolve_node_typography, resolve_token, token_usage, would_create_alias_cycle,
+    TokenNodeBindingRef, TokenUsage, TypedTokenValue, TypographyValue, bound_token_id,
+    contrast_ratio, corners_with_radius, effective_artwork_theme, parse_color_value,
+    parse_hex_color, parse_mode_alias, parse_non_negative_scalar, parse_typed_token_value,
+    parse_typography_value, resolve_node_corners, resolve_node_layout, resolve_node_paint,
+    resolve_node_radius, resolve_node_typography, resolve_token, token_usage,
+    would_create_alias_cycle,
 };
+pub use variable_features::{TOKEN_BINDINGS_FEATURE, TOKEN_TYPES_FEATURE};
+pub use variables::{ResolvedValues, bound_node, with_bound_values};
 
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -320,6 +326,16 @@ pub struct Node {
     /// A value that is no record is kept as written and has no effect.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub icon: Option<serde_json::Value>,
+    /// Layout grids of a frame, for the person who draws.
+    #[serde(
+        default,
+        deserialize_with = "editor_fields::null_as_empty",
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    pub layout_grids: Vec<editor_fields::FrameLayoutGrid>,
+    /// Baseline grid of a frame, for the person who draws.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub baseline_grid: Option<editor_fields::BaselineGrid>,
 }
 
 /// Unpublished text body carried on [`Node::text`] and on the wire.
@@ -600,6 +616,26 @@ pub enum TokenKind {
     Spacing,
     Typography,
     Radius,
+    /// A plain number: it fits every number a layer takes.
+    Number,
+    Text,
+    /// On or off.
+    Boolean,
+}
+
+impl TokenKind {
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Color => "color",
+            Self::Spacing => "spacing",
+            Self::Typography => "typography",
+            Self::Radius => "radius",
+            Self::Number => "number",
+            Self::Text => "text",
+            Self::Boolean => "boolean",
+        }
+    }
 }
 
 /// Component definition isolated from instances; instances reference definition.
@@ -634,6 +670,20 @@ pub struct Page {
     pub name: String,
     pub nodes: Vec<Node>,
     pub ordered_root_ids: Vec<Id>,
+    /// Named groups of frames.
+    #[serde(
+        default,
+        deserialize_with = "editor_fields::null_as_empty",
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    pub sections: Vec<editor_fields::PageSection>,
+    /// Named rectangles to export, apart from the layers.
+    #[serde(
+        default,
+        deserialize_with = "editor_fields::null_as_empty",
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    pub export_areas: Vec<editor_fields::ExportArea>,
     /// Optional start frame and hotspot links. Omitted by documents without prototype data.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prototype: Option<prototype::PagePrototype>,
@@ -718,6 +768,12 @@ pub enum ValidationError {
     InvalidDimension(Id, String),
     #[error("token alias cycle involving {0}")]
     AliasCycle(Id),
+    /// A value of a layer was bound to a token it does not take.
+    #[error("{0}")]
+    BindingRefused(String),
+    /// A token that is to be deleted and is still used. The text names where.
+    #[error("token '{0}' is still used by: {1}")]
+    TokenInUse(String, String),
     #[error("unknown token alias {0}")]
     UnknownAlias(Id),
     #[error("token alias type mismatch involving {0}")]
@@ -860,6 +916,7 @@ pub fn validate_sized(document: &Document) -> Result<usize> {
     for page in &manifest.pages {
         validate_node_graph(&page.nodes, &page.ordered_root_ids, &component_ids)?;
         prototype::validate_page_prototype(page, &mut seen_ids)?;
+        editor_fields::validate_page_fields(page, &mut seen_ids)?;
         paint_fields::validate_canvas_color(page.canvas_color)?;
     }
 
@@ -950,7 +1007,7 @@ pub fn validate_strict_sized(document: &Document) -> Result<usize> {
     Ok(size)
 }
 
-fn insert_id(seen: &mut HashSet<String>, id: &Id) -> Result<()> {
+pub(crate) fn insert_id(seen: &mut HashSet<String>, id: &Id) -> Result<()> {
     let parsed = Id::parse(id.as_str())?;
     if !seen.insert(parsed.as_str().to_string()) {
         return Err(ValidationError::DuplicateId(parsed));
@@ -1054,6 +1111,7 @@ fn validate_node_fields(
             node.id
         )));
     }
+    editor_fields::validate_node_grids(node)?;
     placement::validate_placement(node)?;
     grid_span::validate_grid_span(node)?;
     width_overrides::validate_width_override_shape(node)?;
@@ -1556,6 +1614,8 @@ pub const SUPPORTED_FORMAT_FEATURES: &[&str] = &[
     "paint.blend.2",
     "paint.effects.2",
     "icons.1",
+    "tokens.types.1",
+    "tokens.bindings.2",
 ];
 
 /// Refuse a document that declares a feature this build does not have, instead of dropping what
@@ -2361,6 +2421,8 @@ mod tests {
             opacity: None,
             clip_content: None,
             icon: None,
+            baseline_grid: None,
+            layout_grids: Vec::new(),
         }
     }
 
@@ -2381,6 +2443,8 @@ mod tests {
                     prototype: None,
                     canvas_color: None,
                     ordered_root_ids: vec![root],
+                    export_areas: Vec::new(),
+                    sections: Vec::new(),
                 }],
                 active_branch: None,
                 revision: 1,
@@ -2596,6 +2660,8 @@ mod tests {
             prototype: None,
             canvas_color: None,
             ordered_root_ids: vec![],
+            export_areas: Vec::new(),
+            sections: Vec::new(),
         });
         assert!(matches!(
             validate(&doc),

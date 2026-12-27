@@ -388,7 +388,7 @@ describe("M2-03.01 / M2-03.03 acceptance", () => {
       token_id: parseId("tok-surface"),
     });
     expect(colourInGap.ok ? "" : colourInGap.error.message).toBe(
-      "Token surface.card ma rodzaj „kolor”, a to pole przyjmuje rodzaj „odstęp”. Nic nie zmieniono.",
+      "Token surface.card ma rodzaj „kolor”, a to pole przyjmuje jeden z rodzajów: liczba, odstęp, zaokrąglenie. Nic nie zmieniono.",
     );
 
     const bToA = attempt({ kind: "UpdateToken", id: parseId("tok-surface"), patch: { alias: parseId("tok-action") } });

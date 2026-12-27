@@ -309,6 +309,11 @@ impl Mask {
         mask
     }
 
+    /// The coverage of every pixel, `0..=1`, row by row.
+    pub(crate) fn values(&self) -> Vec<f32> {
+        self.cover.iter().map(|c| f32::from(*c) / 255.0).collect()
+    }
+
     /// Put this mask and one over the same area together, pixel by pixel.
     pub(crate) fn combine(mut self, other: &Self, mix: impl Fn(u8, u8) -> u8) -> Self {
         debug_assert_eq!(self.area, other.area);

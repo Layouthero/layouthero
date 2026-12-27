@@ -14,7 +14,7 @@ import { SourceLink } from "./SourceLink";
 import { NoticesLink } from "./NoticesLink";
 import { TechnicalDetails } from "./TechnicalDetails.tsx";
 import { translateNow, useI18n } from "../i18n/index.ts";
-import { currentBuildIdentity } from "../product/buildIdentity";
+import { currentBuildIdentity, currentBuildVersion } from "../product/buildIdentity";
 
 export interface HelpTutorialControls {
   status: TutorialStatus | "not-started";
@@ -167,6 +167,9 @@ export const HelpDrawer: React.FC<HelpDrawerProps> = ({ isOpen, onClose, trigger
         </p>
         <p className="lh-help-hint">
           {t("help.aboutBody2")}
+        </p>
+        <p className="lh-help-hint" data-testid="help-version">
+          {t("help.version", { version: currentBuildVersion() })}
         </p>
         <p className="lh-help-hint" data-testid="help-build-identity">
           {t("build.identity.label")}: {buildIdentityText}

@@ -11,7 +11,7 @@ import { instanceOf, makeDsDoc, plainComponent } from "../canvas/dsUi.fixture.ts
 import { makeNode } from "../product/go14.browserFixtures.ts";
 import { formatShortcut } from "../editor/commands.ts";
 import { encodePng, gridRgba } from "../test/pngFixture.ts";
-import { canvasOf, chooseFile, close, coloursAt, createBlank, downloadOf, draw, importFile, layerNames, nodesOf, pack, projectIdOf, readDb, saved, startRealApp, storedJson as storedProject, storedJsonWhen as storedWhen, until, type RealApp, type StoredDocument, type StoredNode } from "../test/realApp.ts";
+import { canvasOf, chooseFile, close, coloursAt, createBlank, cutOffByNextPage, downloadOf, draw, importFile, layerNames, nodesOf, ownServer, pack, projectIdOf, readDb, saved, startRealApp, storedJson as storedProject, storedJsonWhen as storedWhen, until, type RealApp, type StoredDocument, type StoredNode } from "../test/realApp.ts";
 
 let app: RealApp;
 beforeAll(async () => {
@@ -30,7 +30,7 @@ async function open(): Promise<{ page: Page; end: () => Promise<void> }> {
     await context.close();
   });
   const problems: string[] = [];
-  page.on("pageerror", (error) => problems.push(String(error)));
+  page.on("pageerror", (error) => void (cutOffByNextPage(app.engine, app.base, String(error)) || problems.push(String(error))));
   return {
     page,
     end: async () => {
@@ -514,12 +514,13 @@ describe("UX recheck on the real path, UX09–UX12", () => {
     const clean = await app.context();
     clean.setDefaultTimeout(15_000);
     const offline = await clean.newPage();
-    await offline.goto(`${app.base}/projects`);
+    const own = await ownServer(app);
+    await offline.goto(`${own.base}/projects`);
     await offline.getByTestId("library-trash").waitFor();
     await offline.evaluate(async () => void (await navigator.serviceWorker.ready));
     await offline.reload();
     await offline.getByTestId("library-trash").waitFor();
-    await clean.setOffline(true);
+    await own.cut(clean);
     await offline.getByLabel(".lhproj archive file").setInputFiles({ name: file.name, mimeType: "application/octet-stream", buffer: file.bytes });
     await offline.waitForURL(/\/p\/[^/]+\/design\//);
     await canvasOf(offline).waitFor();

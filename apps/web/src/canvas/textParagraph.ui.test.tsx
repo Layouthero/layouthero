@@ -264,6 +264,8 @@ describe("the editor on the canvas", () => {
     );
     expect(screen.getByLabelText("Edytuj tekst: A")).toHaveStyle({ fontSize: "40px", lineHeight: "60px", textAlign: "center" });
     expect(screen.getByLabelText("Edytuj tekst: A").style.fontOpticalSizing).toBe("none");
+    // Chrome on Linux rounds the width of every letter otherwise.
+    expect(screen.getByLabelText("Edytuj tekst: A").style.textRendering.toLowerCase()).toBe("geometricprecision");
   });
 
   it("sets the lines of a project font as the font itself does, unless a height was chosen", () => {

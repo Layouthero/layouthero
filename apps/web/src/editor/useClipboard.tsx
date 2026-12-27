@@ -6,6 +6,7 @@ import {
   MAX_ASSET_BYTES,
   importSystemClipboard,
   parseClipboardPayload,
+  pictureRefs,
   parseClipboardStyle,
   planClipboardPaste,
   planSystemClipboardPaste,
@@ -481,8 +482,14 @@ export function useEditorClipboard(options: EditorClipboardOptions): EditorClipb
         ? tr("clip.pastedInto", { name: place.parentName })
         : plan.mode === "in-place" ? tr("clip.pastedInPlace") : tr("clip.pasted");
       const missing = [...plan.missing_fonts, ...[...lost].map((hash) => fonts.get(hash)!)];
-      if (missing.length === 0) current.notify(said, "done");
-      else current.notify(`${said} ${tr("clip.fontsMissing", { names: missing.join(", ") })}`, "error");
+      // Layers, those of components too, whose fill or stroke names a picture the project did not get.
+      const written = operations.flatMap((op) => (op.kind === "CreateNode" ? [op.node] : op.kind === "CreateComponent" ? op.component.nodes : op.kind === "UpdateComponent" ? (op.patch.nodes ?? []) : []));
+      const bare = [...new Set(written.filter((node) => [...pictureRefs(node)].some((hash) => !storedHashes.has(hash))).map((node) => node.name))].sort();
+      const notes = [
+        ...(missing.length > 0 ? [tr("clip.fontsMissing", { names: missing.join(", ") })] : []),
+        ...(bare.length > 0 ? [tr("clip.picturesMissing", { names: bare.join(", ") })] : []),
+      ];
+      current.notify([said, ...notes].join(" "), notes.length === 0 ? "done" : "error");
     },
     [storeAsset],
   );

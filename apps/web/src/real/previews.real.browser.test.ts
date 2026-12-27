@@ -13,7 +13,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Page } from "playwright";
 import { parseId, type Document, type Node } from "@layouthero/core";
 import { makeInspectDocument } from "../test/exportDocFixture.ts";
-import { canvasOf, close, coloursAt, createBlank, importFile, pack, pointAt, projectIdOf, saved, select, startRealApp, storedProject, until, type RealApp } from "../test/realApp.ts";
+import { canvasOf, close, coloursAt, createBlank, cutOffByNextPage, importFile, pack, pointAt, projectIdOf, saved, select, startRealApp, storedProject, until, type RealApp } from "../test/realApp.ts";
 import { closeStorageNotice } from "../test/browserApp.ts";
 
 const OUT = process.env.P1B04_WRITE ? path.resolve("../../docs/production-plan/evidence/P1-B-04", process.env.P1B04_WRITE) : null;
@@ -80,8 +80,8 @@ async function opened(document: Document | null, run: (page: Page) => Promise<vo
   const errors: string[] = [];
   try {
     const page = await context.newPage();
-    page.on("pageerror", (error) => errors.push(String(error)));
-    page.on("console", (message) => message.type() === "error" && errors.push(message.text()));
+    page.on("pageerror", (error) => void (cutOffByNextPage(app.engine, app.base, String(error)) || errors.push(String(error))));
+    page.on("console", (message) => void (message.type() === "error" && !cutOffByNextPage(app.engine, app.base, message.text()) && errors.push(message.text())));
     if (document) {
       await importFile(page, app.base, await pack(document));
       await page.locator('[data-scene-revision]:not([data-scene-revision="none"])').first().waitFor();

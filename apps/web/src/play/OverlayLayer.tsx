@@ -10,6 +10,7 @@ import { hotspotsForFrame, type PlayHotspot } from "./hotspots.ts";
 import type { PlayOverlay, PlayVariants } from "./playNavigation.ts";
 import { useFrameRaster } from "./useFrameRaster.ts";
 import { useSharpPicture, type DrawExact } from "./useSharpPicture.ts";
+import { LeftOutNote } from "../components/LeftOutNote.tsx";
 
 export interface OverlayLayerProps {
   document: Document;
@@ -97,26 +98,30 @@ export const OverlayLayer: React.FC<OverlayLayerProps> = (props) => {
           data-frame-id={overlay.frameId}
         >
           {raster ? (
-            <div className="lh-play-frame-wrap" data-pending={pending || undefined}>
-              <img
-                className="lh-play-frame"
-                src={sharp?.src ?? raster.src}
-                alt={t("play.stageAria", { frame: frameName })}
-                data-testid="play-overlay-img"
-                data-frame-id={raster.frameId}
-                data-sharp={sharp ? "" : undefined}
-              />
-              <HotspotOverlay
-                frameId={overlay.frameId}
-                hotspots={hotspotsForFrame(document, overlay.frameId, raster.nodeRects ?? {}, variants)}
-                frameWidth={raster.width}
-                frameHeight={raster.height}
-                onActivate={onActivate}
-                canClose
-                testId="play-overlay-hotspots"
-              />
-              <TextLinkOverlay links={raster.textLinks ?? []} frameWidth={raster.width} frameHeight={raster.height} />
-            </div>
+            <>
+              <div className="lh-play-frame-wrap" data-pending={pending || undefined}>
+                <img
+                  className="lh-play-frame"
+                  src={sharp?.src ?? raster.src}
+                  alt={t("play.stageAria", { frame: frameName })}
+                  data-testid="play-overlay-img"
+                  data-frame-id={raster.frameId}
+                  data-sharp={sharp ? "" : undefined}
+                />
+                <HotspotOverlay
+                  frameId={overlay.frameId}
+                  hotspots={hotspotsForFrame(document, overlay.frameId, raster.nodeRects ?? {}, variants)}
+                  frameWidth={raster.width}
+                  frameHeight={raster.height}
+                  onActivate={onActivate}
+                  canClose
+                  testId="play-overlay-hotspots"
+                />
+                <TextLinkOverlay links={raster.textLinks ?? []} frameWidth={raster.width} frameHeight={raster.height} />
+              </div>
+              {/* The frame under an overlay says its own; this one is about the overlay. */}
+              <LeftOutNote names={raster.leftOut} />
+            </>
           ) : shown && !shown.ok ? (
             <p className="lh-brief-error" role="alert">
               {t("play.renderFailed", { frame: frameName, message: errorText(shown.error) })}

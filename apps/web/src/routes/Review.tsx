@@ -26,6 +26,7 @@ import {
   type Document,
   type Node,
   type Operation,
+  hiddenLayers,
   snapshotView,
 } from "@layouthero/core";
 import {
@@ -91,6 +92,8 @@ import { AiBudgetControl } from "../ai/AiBudgetControl.tsx";
 import { AiRunProgress } from "../ai/AiRunProgress.tsx";
 import { AiLayerDiff, AiRenderDiff } from "../ai/AiRenderDiff.tsx";
 import { AiOperationText } from "../ai/AiOperationText.tsx";
+import { AiKeptTexts } from "../ai/AiKeptTexts.tsx";
+import type { KeptText } from "../ai/aiTextGuard.ts";
 import { nameLookup } from "./ExploreMerge.tsx";
 import { AiStaleConflict } from "../ai/AiStaleConflict.tsx";
 import type { PreviewAssetLoader } from "../ai/explorePreview.ts";
@@ -217,6 +220,9 @@ function layerNameIndex(document: Document): Map<string, string> {
   }
   return names;
 }
+
+/** After this long without a result, something is stuck (a download that hangs), and the other parts are shown anyway. */
+const STUCK_MS = 60_000;
 
 /** Quality audit state and runner. Lives above the panel so the title bar can own the run button. */
 function useQualityAudit(project: LocalProject): QualityAuditController {
@@ -407,6 +413,15 @@ function QualityAuditPanel({
   const shownPage = document.manifest.pages.find((page) => page.id.value === shownPageId);
   const drawn = usePagePicture(project, document, report ? shownPageId : null, undefined, true);
   const marks = shownIssue ? issueNodeIds(shownIssue) : [];
+  // Until the first result and its picture stand, only the card with its message is seen: whatever stood on the screen
+  // would move away under a click. A slow computer needs many seconds for it, so no short limit ends the wait.
+  const stands = React.useRef(false);
+  stands.current ||= Boolean(audit.error) || (report !== null && (drawn.picture !== null || drawn.failed || !shownPage));
+  const [waited, setWaited] = React.useState(false);
+  React.useEffect(() => {
+    const timer = window.setTimeout(() => setWaited(true), STUCK_MS);
+    return () => window.clearTimeout(timer);
+  }, []);
   const [wholePage, setWholePage] = React.useState(false);
   const place = drawn.picture ? placeAround(marks.flatMap((id) => drawn.picture!.boxes.get(id) ?? []), drawn.picture) : null;
   const pagePicture = (part: typeof place) => (
@@ -439,6 +454,7 @@ function QualityAuditPanel({
       className="lh-review-card lh-review-panel lh-audit"
       aria-labelledby="quality-audit-heading"
       data-testid="quality-audit"
+      data-first={stands.current ? undefined : waited ? "late" : "wait"}
     >
       <div className="lh-card-head">
         <div>
@@ -884,6 +900,7 @@ function ContextPreviewPanel({ project, document, excluded, setExcluded }: { pro
   }>({ status: "idle", text: null });
 
   const roots = React.useMemo(() => rootNodesOf(document), [document]);
+  const isHidden = React.useMemo(() => hiddenLayers(document), [document]);
   const frameIds = React.useMemo(() => roots.map((node) => node.id.value), [roots]);
 
   React.useEffect(() => {
@@ -1031,13 +1048,14 @@ function ContextPreviewPanel({ project, document, excluded, setExcluded }: { pro
           roots.map((node) => {
             const isPrivate =
               node.semantic_role === "private" || node.semantic_role === "confidential";
-            const note = !node.visible ? t("review.context.hiddenLayer") : isPrivate ? t("review.context.privateLayer") : "";
+            const hidden = isHidden(node);
+            const note = hidden ? t("review.context.hiddenLayer") : isPrivate ? t("review.context.privateLayer") : "";
             return (
               <label key={node.id.value} className="lh-checkbox-row">
                 <input
                   type="checkbox"
-                  checked={node.visible && !excluded.includes(node.id.value)}
-                  disabled={!node.visible}
+                  checked={!hidden && !excluded.includes(node.id.value)}
+                  disabled={hidden}
                   onChange={() => toggleLayer(node.id.value)}
                 />
                 <span>
@@ -1239,6 +1257,8 @@ function AiApprovalPanel({
   const graphsRef = React.useRef(new Map<string, ProposalDependencyGraph>());
   /** Proposal id -> the document it was made from. */
   const basesRef = React.useRef(new Map<string, Document>());
+  /** Per proposal: the texts whose new words were left out. */
+  const keptRef = React.useRef(new Map<string, KeptText[]>());
   /** Proposal id -> the AI task it came from; any decision on the proposal closes the task. */
   const tasksRef = React.useRef(new Map<string, string>());
   const decided = React.useCallback((proposalId: string) => {
@@ -1341,6 +1361,7 @@ function AiApprovalPanel({
         status: "done",
       });
       graphsRef.current.set(created.id, result.graph);
+      keptRef.current.set(created.id, result.keptTexts);
       basesRef.current.set(created.id, result.base);
       expectedRevisionsRef.current.set(created.id, created.base_revision);
       setResolutions((prev) => {
@@ -1395,6 +1416,7 @@ function AiApprovalPanel({
     activeEngine.rejectProposal(active.id);
     const taskId = tasksRef.current.get(active.id);
     if (taskId) tasksRef.current.set(rebased.value.id, taskId);
+    keptRef.current.set(rebased.value.id, keptRef.current.get(active.id) ?? []);
     graphsRef.current.set(rebased.value.id, graph.graph);
     basesRef.current.set(rebased.value.id, current);
     expectedRevisionsRef.current.set(rebased.value.id, rebased.value.base_revision);
@@ -1776,6 +1798,7 @@ function AiApprovalPanel({
           <p>
             {t("review.ai.proposal", { id: active.id, status: stateLabel(locale, "review.status", active.status), base: active.base_revision })}
           </p>
+          <AiKeptTexts texts={keptRef.current.get(active.id) ?? []} />
           <p data-testid="ai-diff">
             {t("review.ai.diff", { modified: active.diff.modified_ids.map((id) => names.get(id.value) ?? id.value).join(", ") || t("review.none"), frames: active.diff.affected_frame_ids.map((id) => names.get(id.value) ?? id.value).join(", ") || t("review.none") })}
           </p>

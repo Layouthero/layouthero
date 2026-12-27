@@ -5,7 +5,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it, onTestFailed } from "vitest";
 import type { Page } from "playwright";
-import { canvasOf, close, coloursAt, createBlank, draw, layerNames, nodesOf, pointAt, saved, select, startRealApp, storedJson as storedProject, storedJsonWhen as storedWhen, until, type RealApp, type StoredNode } from "../test/realApp.ts";
+import { NEEDS_DEVTOOLS, canvasOf, close, coloursAt, createBlank, cutOffByNextPage, draw, layerNames, nodesOf, pointAt, saved, select, startRealApp, storedJson as storedProject, storedJsonWhen as storedWhen, until, type RealApp, type StoredNode } from "../test/realApp.ts";
 
 let app: RealApp;
 beforeAll(async () => {
@@ -25,7 +25,7 @@ async function open(): Promise<{ page: Page; end: () => Promise<void> }> {
     await context.close();
   });
   const problems: string[] = [];
-  page.on("pageerror", (error) => problems.push(String(error)));
+  page.on("pageerror", (error) => void (cutOffByNextPage(app.engine, app.base, String(error)) || problems.push(String(error))));
   return {
     page,
     end: async () => {
@@ -407,7 +407,7 @@ describe("UX recheck on the real path, UX05–UX08", () => {
     await end();
   });
 
-  it("UX08: mixed values, typed and scrubbed numbers, Polish text and IME are stored; a wrong value or a broken composition changes nothing", { timeout: 180_000 }, async () => {
+  it("UX08: mixed values, typed and scrubbed numbers, Polish text and IME are stored; a wrong value or a broken composition changes nothing", { timeout: 180_000 }, async ({ skip }) => {
     const { page, end } = await open();
     const id = await scene(page, "Values");
     const nodes = async () => nodesOf((await storedProject(page, id)).document);
@@ -461,6 +461,11 @@ describe("UX recheck on the real path, UX05–UX08", () => {
     await storedWhen(page, id, (list) => list.some((node) => (node.text as { characters?: string } | undefined)?.characters === "Zażółć gęślą jaźń"), "Polish text");
     await text.focus();
     await page.keyboard.press("End");
+    // Everything above is walked in every engine; the composition of an input method only where it can be made.
+    if (app.engine !== "chromium") {
+      await end();
+      skip(true, NEEDS_DEVTOOLS);
+    }
     const ime = await page.context().newCDPSession(page);
     const count = (await nodes()).length;
     await ime.send("Input.imeSetComposition", { text: "に", selectionStart: 1, selectionEnd: 1 });

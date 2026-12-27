@@ -4,8 +4,9 @@ import {
   type Component,
   type Document,
   type Node,
+  seenLayer,
 } from "@layouthero/core";
-import type { RustRenderer } from "@layouthero/renderer";
+import { layersLeftOut, type RendererScene, type RustRenderer } from "@layouthero/renderer";
 import { buildLongLabelOverride } from "./componentMatrix.ts";
 import { MAX_VIEW_EDGE } from "./widthViews.ts";
 
@@ -53,8 +54,9 @@ export function planMatrixRender(
     if (!built) return { ok: false, reason: "no-long-label" };
     overrides = built;
   }
-  const width = Math.max(1, Math.round(root.geometry.width * variant.widthScale));
-  const height = Math.max(1, Math.round(root.geometry.height));
+  const size = seenLayer(document, root).geometry;
+  const width = Math.max(1, Math.round(size.width * variant.widthScale));
+  const height = Math.max(1, Math.round(size.height));
   const surfaceW = width + MATRIX_RENDER_PADDING * 2;
   const surfaceH = height + MATRIX_RENDER_PADDING * 2;
   if (surfaceW > MAX_RENDER_EDGE || surfaceH > MAX_RENDER_EDGE) return { ok: false, reason: "too-large" };
@@ -102,9 +104,25 @@ export function planMatrixRender(
 }
 
 export type MatrixRenderResult =
-  | { status: "ready"; png: Uint8Array; rgba: Uint8Array; width: number; height: number; /** The size of the component itself, as the canvas has it. */ own: readonly [number, number] }
+  | { status: "ready"; png: Uint8Array; rgba: Uint8Array; width: number; height: number; /** The size of the component itself, as the canvas has it. */ own: readonly [number, number]; /** Names of the layers of the component that could not be drawn. */ leftOut?: string[] }
   | { status: "skipped"; reason: "no-long-label" | "too-large" | "no-root" }
   | { status: "error"; message: string };
+
+/** The layers of the drawn component that are not in the picture; the component itself when nothing of it is. */
+function partsLeftOut(document: Document, scene: RendererScene): string[] {
+  const { nodes, diagnostics } = scene;
+  const within = `${INSTANCE_ID}__`;
+  const component = document.components.find((item) => item.id.value === document.manifest.pages[0]!.nodes[0]!.component_ref?.value);
+  const pages = [{ ...document.manifest.pages[0]!, nodes: component?.nodes ?? [] }];
+  const parts = layersLeftOut(
+    { manifest: { ...document.manifest, pages } },
+    {
+      nodes: nodes.filter((node) => node.id.startsWith(within)).map((node) => ({ ...node, id: node.id.slice(within.length) })),
+      diagnostics: (diagnostics ?? []).filter((entry) => entry.nodeId?.startsWith(within)).map((entry) => ({ ...entry, nodeId: entry.nodeId!.slice(within.length) })),
+    },
+  );
+  return (parts.length > 0 ? parts : layersLeftOut(document, scene)).map((layer) => layer.name);
+}
 
 /**
  * Render one plan with `renderer`. Never fabricates pixels: failures are returned as such. `density` is the
@@ -135,7 +153,8 @@ export function renderMatrixPlan(renderer: RustRenderer, plan: MatrixRenderPlan,
         return renderMatrixPlan(renderer, { ...plan, width: own, height: tall }, density, true);
       }
     }
-    return { status: "ready", png: scene.png, rgba: scene.rgba, width, height, own: drawn ? [drawn.width, drawn.height] : [width - MATRIX_RENDER_PADDING * 2, height - MATRIX_RENDER_PADDING * 2] };
+    const leftOut = partsLeftOut(document, scene);
+    return { status: "ready", ...(leftOut.length > 0 ? { leftOut } : {}), png: scene.png, rgba: scene.rgba, width, height, own: drawn ? [drawn.width, drawn.height] : [width - MATRIX_RENDER_PADDING * 2, height - MATRIX_RENDER_PADDING * 2] };
   } catch (error) {
     return { status: "error", message: error instanceof Error ? error.message : String(error) };
   }

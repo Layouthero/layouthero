@@ -2,7 +2,7 @@
 // the same functions, so what the person sees is what leaves the device. The size limit is applied to
 // whole fragments (a layer, a text, a token): nothing is cut in the middle, what does not fit is listed,
 // and when the part that must be there does not fit nothing is sent at all.
-import type { Document, Node } from "@layouthero/core";
+import { withheldLayerIds, type Document } from "@layouthero/core";
 import {
   buildContextPreview,
   estimateTokensFromText,
@@ -17,10 +17,10 @@ import { decisionsFor, type SentDecision } from "./aiDecisions.ts";
 import { aiModelSettings } from "./aiModelSettings.ts";
 import { profileApi, type SavedAiProfile } from "./aiProfiles.ts";
 import { buildOpenAiSystemPrompt, summaryLanguage } from "./aiSystemPrompt.ts";
+import { MAX_TEXT_CHARS, allNodes } from "./aiTextGuard.ts";
 
 /** Room for the document (about 12 000 characters) while the person has set no limit for the model. */
 export const DEFAULT_DOCUMENT_TOKENS = 3_000;
-const MAX_TEXT_CHARS = 400;
 
 export interface OmittedLayer {
   id: string;
@@ -86,16 +86,11 @@ export interface AiContextSummary {
 export type AiContextResult = {
   text: string;
   summary: AiContextSummary;
+  /** Layers whose whole text is in `text`; only their words may an answer replace. */
+  wholeTexts: string[];
   /** Set when the mandatory part does not fit; `text` is empty then and nothing may be sent. */
   tooLarge?: { needed: number; available: number };
 };
-
-function allNodes(document: Document): Map<string, Node> {
-  const map = new Map<string, Node>();
-  for (const page of document.manifest.pages) for (const node of page.nodes) map.set(node.id.value, node);
-  for (const component of document.components) for (const node of component.nodes) map.set(node.id.value, node);
-  return map;
-}
 
 export function privateRootIds(document: Document): string[] {
   const ids: string[] = [];
@@ -110,22 +105,7 @@ export function privateRootIds(document: Document): string[] {
 
 /** Every layer that must never leave the device: private, confidential or hidden ones and all they contain. */
 export function privateLayerIds(document: Document): string[] {
-  const nodes = allNodes(document);
-  const hidden = new Map<string, boolean>();
-  const isHidden = (node: Node, seen: Set<string>): boolean => {
-    const id = node.id.value;
-    const known = hidden.get(id);
-    if (known !== undefined) return known;
-    const parent = node.parent_id ? nodes.get(node.parent_id.value) : undefined;
-    const result =
-      !node.visible ||
-      node.semantic_role === "private" ||
-      node.semantic_role === "confidential" ||
-      (parent !== undefined && !seen.has(id) && isHidden(parent, seen.add(id)));
-    hidden.set(id, result);
-    return result;
-  };
-  return [...nodes.values()].filter((node) => isHidden(node, new Set())).map((node) => node.id.value);
+  return withheldLayerIds(document);
 }
 
 /** Hidden layers, and private ones that sit inside a public root: no checkbox offers them, so they are never included. */
@@ -302,9 +282,11 @@ export async function buildAiContext(document: Document, selectionIds: readonly 
     { id: "tokens", role: "data", count: tokens.length, tokens: sum(tokens), commandLike: commandLike(tokens, (entry) => entry.owner.name) },
   ];
   const owners = (entries: Fragment[]) => entries.map((entry) => entry.owner);
+  const isLong = (entry: Fragment) => (known.get(entry.owner.id)?.text?.characters.length ?? 0) > MAX_TEXT_CHARS;
 
   return {
     text,
+    wholeTexts: texts.filter((entry) => !isLong(entry)).map((entry) => entry.owner.id),
     summary: {
       frameIds,
       nodeCount: layers.length,
@@ -324,7 +306,7 @@ export async function buildAiContext(document: Document, selectionIds: readonly 
         layersShortened: owners(shortened),
         layersOmitted: owners(inState("layer", "omitted")),
         textsOmitted: owners(inState("text", "omitted")),
-        textsShortened: owners(texts.filter((entry) => (known.get(entry.owner.id)?.text?.characters.length ?? 0) > MAX_TEXT_CHARS)),
+        textsShortened: owners(texts.filter(isLong)),
         tokensOmitted: inState("token", "omitted").map((entry) => entry.owner.name),
       },
       budget: { limit, answerReserve, mandatory: fitted.balance.mandatory_tokens, used: fitted.balance.used_input_tokens, ownLimit: Boolean(budget.contextTokens) },

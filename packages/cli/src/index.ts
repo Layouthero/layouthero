@@ -7,9 +7,12 @@ import { realpathSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createInterface } from "node:readline";
-import { BUNDLED_FACES, DocumentStore, createOwnerActor, fileNamePart, packArchive, type Document } from "@layouthero/core";
+import { BUNDLED_FACES, DocumentStore, createOwnerActor, fileNamePart, packArchive, withoutPrivateLayers, type Document, type LeftOutLayer } from "@layouthero/core";
+// The one version of the release, for the app and the command line: the build writes it in.
+import rootPackage from "../../../package.json";
 import type { ApprovalChannel } from "./approvals";
 import { writeInside } from "./args";
+import { safeText } from "./changePreview";
 import { readDesign, readValidDesign } from "./designFile";
 import { DocumentFile } from "./documentFile";
 import { cmdIcons, ICON_USAGE, loadIconSets } from "./icons";
@@ -22,17 +25,20 @@ function printUsage(): void {
   console.log(
     "Usage: layouthero <command> [args]\n\n" +
     "Commands:\n" +
+    "  --version               Show which version this is\n" +
     "  init <dir>              Write a blank project as <dir>/<name>.lhproj; never replaces a file\n" +
     "  inspect <file>          Show document metadata of a .lhproj or .json\n" +
     "  audit <file> [--engine <wasm>]  Run the Review rules on a .json or .lhproj\n" +
-    "  export <file> --target html|react|tailwind [--out <dir>] [--engine <wasm>]\n" +
+    "  export <file> --target html|react|tailwind [--out <dir>] [--engine <wasm>] [--include-private]\n" +
     "                          Export to HTML/CSS, React TSX or Tailwind CSS, with the images of a .lhproj and the fonts\n" +
-    "  bundle <file> --out <dir> [--requirements <json>] [--screenshot <frame>=<png>]\n" +
+    "  bundle <file> --out <dir> [--requirements <json>] [--screenshot <frame>=<png>] [--include-private]\n" +
     "                          Build verified delivery bundle (tokens/manifest/screenshots/issues/source)\n" +
+    "                          Private and confidential layers are left out of export, bundle and code propose\n" +
+    "                          unless --include-private is given.\n" +
     "  code check <file> --repo <dir> --mapping <json> [--base <branch>] [--page <page>] [--app <address>] [--pin]\n" +
     "                          Compare the components of a design with those of a local Git repository\n" +
     "  code propose <file> --repo <dir> --mapping <json> --into <path.tsx> --branch <new> --out <change.json>\n" +
-    "               [--include <folder>=<path in the repository>]... [--component <name>] [--message <text>]\n" +
+    "               [--include <folder>=<path in the repository>]... [--component <name>] [--message <text>] [--include-private]\n" +
     "                          Write a page that uses the repository's own components as a change file;\n" +
     "                          --include adds the text files of a folder, for example an export\n" +
     "  code apply <change.json> --repo <dir> [--only <path>]...\n" +
@@ -48,6 +54,8 @@ function printUsage(): void {
     "                          Show the differences, ask, then make the current pictures the approved ones\n" +
     ICON_USAGE +
     "  mcp serve --file <file> Start MCP server (stdio JSON-RPC 2.0) on a .lhproj or .json\n" +
+    "                          Private, confidential and hidden layers are withheld from the agent;\n" +
+    "                          --include-hidden lets it see the hidden ones\n" +
     "  mcp serve --file <file> --http [--port <n>] [--minutes <n>]\n" +
     "                          The same over HTTP for a program on this computer; shows an access token once\n" +
     "  mcp remote list|revoke [<id>] --file <file>  End an access given with --http\n" +
@@ -127,6 +135,26 @@ function flag(args: string[], name: string): string | undefined {
 
 function printJson(value: unknown): void {
   console.log(JSON.stringify(value, null, 2));
+}
+
+/** The line on stderr when an export leaves layers out: names, at most five, then how many more. */
+function leftOutNotice(left: LeftOutLayer[]): string {
+  const shown = left.slice(0, 5).map(
+    (entry) => `"${safeText(entry.name)}" (${entry.where === "page" ? `page "${safeText(entry.holderName)}"` : `component "${safeText(entry.holderName)}"`})`,
+  );
+  const more = left.length > 5 ? `, and ${left.length - 5} more` : "";
+  return `Left out ${left.length} ${left.length === 1 ? "layer" : "layers"} marked private or confidential: ${shown.join(", ")}${more}. Add --include-private to write them.`;
+}
+
+/**
+ * The document an export writes: private and confidential layers left out, unless `--include-private`.
+ * `left` holds the outermost layers left out (empty when the flag is given); the notice goes to stderr.
+ */
+function forExport(document: Document, args: string[]): { document: Document; left: LeftOutLayer[] } {
+  if (args.includes("--include-private")) return { document, left: [] };
+  const reduced = withoutPrivateLayers(document);
+  if (reduced.left.length > 0) console.error(leftOutNotice(reduced.left));
+  return reduced;
 }
 
 async function cmdInit(args: string[]): Promise<number> {
@@ -211,9 +239,10 @@ async function cmdExport(args: string[]): Promise<number> {
   }
   try {
     const { document, assets } = await readValidDesign(file);
+    const exported = forExport(document, args);
     const { exportHtml, exportReact, exportTailwind } = await import("@layouthero/export");
     if (!["html", "react", "tailwind"].includes(target ?? "")) throw new Error(`unknown export target "${target}"; use html, react or tailwind`);
-    const page = await (await import("./pageFiles")).pageFiles(document, assets, engineFonts(flag(args, "--engine")));
+    const page = await (await import("./pageFiles")).pageFiles(exported.document, assets, engineFonts(flag(args, "--engine")), async () => openEngine(flag(args, "--engine")));
     const doc = page.document;
     // The same options as the Deliver view's bundle.
     const base = { width: 1440, includeTokens: true, includeComponents: true, prettyPrint: true, ...page.options };
@@ -233,6 +262,7 @@ async function cmdExport(args: string[]): Promise<number> {
       supported: result.supported,
       diagnostics: page.findings(result.diagnostics),
       fileCount: files.length,
+      leftOut: exported.left.length,
     });
     return result.supported ? EXIT_SUCCESS : EXIT_FINDINGS;
   } catch (err: any) {
@@ -285,12 +315,13 @@ async function cmdBundle(args: string[]): Promise<number> {
   try {
     await assertReplaceable(target);
     const { document, archive: source } = await readDesign(file);
-    const doc = document as any;
+    const exported = forExport(document as Document, args);
+    const doc = exported.document as any;
     const { auditDocument } = await import("@layouthero/quality");
-    const { exportHtml, exportReact } = await import("@layouthero/export");
+    const { assetsLeftOut, exportHtml, exportReact } = await import("@layouthero/export");
     // The inputs of `audit` on the same file, so both report the same quality findings.
     const quality = auditDocument(doc, { layoutProjections: await engineLayout(doc, undefined), ...(source ? { assetHashes: Object.keys(source.assets) } : {}) });
-    const page = await (await import("./pageFiles")).pageFiles(doc, source?.assets, engineFonts(undefined));
+    const page = await (await import("./pageFiles")).pageFiles(doc, source?.assets, engineFonts(undefined), async () => openEngine(undefined));
     const html = exportHtml(page.document, { format: "html", width: 1440, ...page.options });
     const react = exportReact(page.document, { format: "react", width: 1440, ...page.options });
     const pages = page.with([...html.files, ...react.files]);
@@ -379,7 +410,15 @@ async function cmdBundle(args: string[]): Promise<number> {
     }
 
     const tokensJson = JSON.stringify({ schema: "layouthero-tokens-v1", revision: doc.manifest.revision, tokens: doc.tokens }, null, 2) + "\n";
-    const archive = await packArchive({ document: doc, assets: source?.assets ?? {}, manifest: source?.manifest ?? { assets: {} }, brief: source?.brief });
+    // The archive holds the reduced document, and an asset that only left-out layers use is not packed with it.
+    const hidden = assetsLeftOut(document as Document, doc);
+    const packed = <T>(assets: Record<string, T>): Record<string, T> => Object.fromEntries(Object.entries(assets).filter(([hash]) => !hidden.has(hash)));
+    const archive = await packArchive({
+      document: doc,
+      assets: packed(source?.assets ?? {}),
+      manifest: source ? { ...source.manifest, assets: packed(source.manifest.assets ?? {}) } : { assets: {} },
+      brief: source?.brief,
+    });
     if (!archive.ok || !archive.bytes) throw new Error(`source archive failed: ${archive.errors.join("; ")}`);
     const archiveBytes = Buffer.from(archive.bytes);
     await writeFile(join(outDir, "tokens.json"), tokensJson, "utf-8");
@@ -473,10 +512,11 @@ async function publishDirAtomic(staging: string, target: string): Promise<void> 
  * issues them with `mcp approvals`; without one the server is propose-only.
  * Applied changes are saved to `path` first, and only if the file is still the one the server read
  * (see documentFile.ts); `reload` reads it again. `remote` changes the name of the client and nothing else.
+ * Private, confidential and hidden layers are withheld from the client; `includeHidden` lets it see the hidden ones.
  */
-async function buildMcpServeServer(path: string, channel?: ApprovalChannel, remote = false) {
+async function buildMcpServeServer(path: string, channel?: ApprovalChannel, remote = false, includeHidden = false) {
   const { ProposalEngine } = await import("@layouthero/proposal");
-  const { createMcpServer, buildDefaultTools, buildInspectTool, buildIconTool } = await import("@layouthero/mcp");
+  const { createMcpServer, buildDefaultTools, buildInspectTool, buildIconTool, withholding, mayTell } = await import("@layouthero/mcp");
   const { createPermissionManager } = await import("@layouthero/permissions");
   const { generateHandoffReport } = await import("@layouthero/handoff");
   const { connectApprovals } = await import("./approvals");
@@ -497,6 +537,13 @@ async function buildMcpServeServer(path: string, channel?: ApprovalChannel, remo
     }
   };
 
+  /** The pages as the agent sees them: a tool that looks a layer up answers for a withheld one as for a missing one. */
+  const seen = (document: Document): Document => {
+    const withheld = withholding(document, { includeHidden });
+    const pages = document.manifest.pages.map((page) => ({ ...page, nodes: page.nodes.filter((node) => !withheld.has(node.id.value)) }));
+    return { ...document, manifest: { ...document.manifest, pages } };
+  };
+
   /** Everything that belongs to one reading of the file. Proposals made for an earlier one do not survive it. */
   const openSession = (document: Document) => {
     const store = new DocumentStore({ document, defaultActor: createOwnerActor("owner-1") });
@@ -504,6 +551,7 @@ async function buildMcpServeServer(path: string, channel?: ApprovalChannel, remo
     // No provider: there is no real renderer in the CLI, so `render` is not offered (no mock output).
     const defaults = buildDefaultTools(store, null, engine, {
       approval: { permissions: approvals, issued_by: "host" },
+      includeHidden,
       beforeCommit: (next) => guarded(() => file.save(next as Document)),
     });
     const connected = channel ? connectApprovals(defaults, { channel, store, engine, approvals, actorId }) : { tools: defaults, close: () => {} };
@@ -522,9 +570,9 @@ async function buildMcpServeServer(path: string, channel?: ApprovalChannel, remo
       };
       server.registerTool(checked);
       // An icon that is inserted or swapped is a proposal like any other.
-      if (tool.name === "propose") server.registerTool(buildIconTool(() => store.getDocument(), loadIconSets, checked));
+      if (tool.name === "propose") server.registerTool(buildIconTool(() => seen(store.getDocument()), loadIconSets, checked));
     }
-    server.registerTool(buildInspectTool(store));
+    server.registerTool(buildInspectTool(store, { includeHidden }));
     return { store, engine, close: connected.close };
   };
   let session = openSession(await file.load());
@@ -557,13 +605,19 @@ async function buildMcpServeServer(path: string, channel?: ApprovalChannel, remo
         includeUnresolved: true,
         failOnErrors: true,
       });
+      // The rules run over the whole document; what they say about withheld layers is not passed on. Without the
+      // export, `findings` are the quality issues one for one, and only those say which layers they are about.
+      const withheld = withholding(current as Document, { includeHidden });
+      const findings = report.qualityReport.issues.flatMap((issue, at) => (mayTell(issue, withheld) ? [report.findings[at]!] : []));
+      const told = new Set(findings.map((finding) => `${finding.ruleId} ${finding.message}`));
       return {
         revision: current.manifest.revision,
-        status: report.status,
-        finding_count: report.findings.length,
-        findings: report.findings.slice(0, 100),
-        unresolved_count: report.unresolved.length,
-        truncated: report.findings.length > 100,
+        status: findings.some((f) => f.severity === "error") ? "blocked" : findings.some((f) => f.severity === "warning") ? "partial" : "complete",
+        finding_count: findings.length,
+        findings: findings.slice(0, 100),
+        unresolved_count: report.unresolved.filter((item) => told.has(`${item.ruleId} ${item.message}`)).length,
+        truncated: findings.length > 100,
+        ...withheld.notice,
       };
     },
   });
@@ -630,7 +684,7 @@ async function serveRemote(args: string[], file: string, channel: ApprovalChanne
   if (process.stdout.isTTY !== true) {
     throw new Error("NOT_INTERACTIVE: --http shows its access token once on a terminal; output must not be redirected to a file or a program");
   }
-  const { server, close } = await buildMcpServeServer(file, channel, true);
+  const { server, close } = await buildMcpServeServer(file, channel, true, args.includes("--include-hidden"));
   const id = randomBytes(4).toString("hex");
   const expiresAt = Date.now() + minutes * 60_000;
   const token = createToken();
@@ -666,7 +720,7 @@ async function cmdMcpServe(args: string[] = []): Promise<number> {
     const { serveStdio } = await import("@layouthero/mcp");
     const { ApprovalChannel } = await import("./approvals");
     if (args.includes("--http")) return await serveRemote(args, file, new ApprovalChannel(file));
-    const { server, close } = await buildMcpServeServer(file, new ApprovalChannel(file));
+    const { server, close } = await buildMcpServeServer(file, new ApprovalChannel(file), false, args.includes("--include-hidden"));
     const rl = createInterface({ input: process.stdin, crlfDelay: Infinity });
     try {
       await serveStdio(server, {
@@ -738,7 +792,8 @@ async function cmdCode(args: string[]): Promise<number> {
     const run = action === "check" ? code.runCheck : action === "propose" ? code.runPropose : null;
     if (!run || !rest[0]) throw new Error("code requires check, propose, apply, import or compare, and a file");
     const { document } = await readValidDesign(rest[0]);
-    return run(document, rest.slice(1), print) ? EXIT_SUCCESS : EXIT_FINDINGS;
+    const exported = action === "propose" ? forExport(document, rest) : { document };
+    return run(exported.document, rest.slice(1), print) ? EXIT_SUCCESS : EXIT_FINDINGS;
   } catch (err: any) {
     console.error(`Error: ${err.message}`);
     return EXIT_FATAL;
@@ -792,6 +847,10 @@ async function main(argv: string[]): Promise<number> {
   const [command, ...args] = argv;
   if (!command || command === "--help" || command === "-h") {
     printUsage();
+    return EXIT_SUCCESS;
+  }
+  if (command === "--version" || command === "-v") {
+    console.log(`layouthero ${rootPackage.version}`);
     return EXIT_SUCCESS;
   }
   const handler = COMMANDS[command];

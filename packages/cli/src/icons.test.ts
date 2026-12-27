@@ -64,6 +64,17 @@ describe("layouthero icons", () => {
     expect(layer(id).paint).toEqual({ kind: "solid", r: 200, g: 20, b: 20, a: 255 });
   });
 
+  it("gives a swapped icon the label it is given", async () => {
+    expect(await main(["icons", "insert", file, "--icon", "lucide:house", "--label", "Home"])).toBe(0);
+    const [id] = last().layers;
+    expect(layer(id).icon).toMatchObject({ set: "lucide", name: "house", label: "Home" });
+    expect(await main(["icons", "swap", file, "--icon", "phosphor:bell", "--layer", id, "--label", "Ring"])).toBe(0);
+    expect(layer(id).icon).toMatchObject({ set: "phosphor", name: "bell", label: "Ring" });
+    // A swap without a label keeps the one the layer had.
+    expect(await main(["icons", "swap", file, "--icon", "lucide:bell", "--layer", id])).toBe(0);
+    expect(layer(id).icon).toMatchObject({ set: "lucide", name: "bell", label: "Ring" });
+  });
+
   it("writes nothing when one layer of a swap is no icon", async () => {
     await main(["icons", "insert", file, "--icon", "lucide:house"]);
     const [id] = last().layers;
@@ -115,6 +126,19 @@ describe("the icons tool of mcp serve", () => {
     expect(value(await server.call("apply", { proposal_id: proposed.proposal_id, actor_id: "agent" }))).toMatchObject({ status: "applied" });
     expect(layer(proposed.layer_id).icon).toMatchObject({ set: "phosphor", name: "bell", license: "MIT" });
     expect(layer(proposed.layer_id).geometry).toMatchObject({ width: 32, height: 32 });
+    server.close();
+  });
+
+  it("gives a swapped icon the label it is given, as a proposal", async () => {
+    expect(await main(["icons", "insert", file, "--icon", "lucide:house"])).toBe(0);
+    const [id] = last().layers;
+    const server = await serve();
+    const proposed = value(await server.call("icons", { action: "swap", icon: "phosphor:bell", layer_ids: [id], label: "Ring" }));
+    expect(proposed).toMatchObject({ requires_approval: true });
+    expect(layer(id).icon).toMatchObject({ set: "lucide", name: "house" });
+    await approve(proposed.proposal_id);
+    expect(value(await server.call("apply", { proposal_id: proposed.proposal_id, actor_id: "agent" }))).toMatchObject({ status: "applied" });
+    expect(layer(id).icon).toMatchObject({ set: "phosphor", name: "bell", label: "Ring" });
     server.close();
   });
 

@@ -2,6 +2,8 @@
 import * as React from "react";
 import { Check, Frame, Plus } from "lucide-react";
 import type { LocalProject } from "../components/LocalProjectContext.ts";
+import type { Document } from "@layouthero/core";
+import { LeftOutMark, leftOutWords } from "../components/LeftOutNote.tsx";
 import { onePiece, useI18n } from "../i18n/index.ts";
 import { pictureShape, useFramePictures } from "../play/useFramePictures.ts";
 import { useFrameRenderer } from "../play/useFrameRenderer.ts";
@@ -15,11 +17,11 @@ export interface ExportFrame {
   added?: string;
 }
 
-export function ExportFrames({ project, frames, onPress }: { project: LocalProject; frames: readonly ExportFrame[]; onPress: (frame: ExportFrame) => void }): React.ReactElement {
+export function ExportFrames({ project, frames, reduce, onPress }: { project: LocalProject; frames: readonly ExportFrame[]; /** Draw the picture from this document instead of the whole project, e.g. with private layers left out. */ reduce?: (document: Document) => Document; onPress: (frame: ExportFrame) => void }): React.ReactElement {
   const { t } = useI18n();
   const { near, observe } = useNearViewport();
   const { draw: drawFrame } = useFrameRenderer(project);
-  const draw = React.useCallback((frameId: string) => drawFrame(frameId, { maxScale: 1 }), [drawFrame]);
+  const draw = React.useCallback((frameId: string) => drawFrame(frameId, { maxScale: 1, ...(reduce ? { change: reduce } : {}) }), [drawFrame, reduce]);
   const pictures = useFramePictures(near, draw);
   return (
     <ul className="lh-export-frames" aria-label={t("exportAreas.frames")} data-testid="export-area-frames">
@@ -32,11 +34,12 @@ export function ExportFrames({ project, frames, onPress }: { project: LocalProje
               type="button"
               className="lh-export-frame"
               data-added={frame.added ? true : undefined}
-              aria-label={t(frame.added ? "exportAreas.frameAdded" : "exportAreas.addFrame", { name: frame.name })}
+              aria-label={[t(frame.added ? "exportAreas.frameAdded" : "exportAreas.addFrame", { name: frame.name }), picture?.ok ? leftOutWords(t, picture.raster.leftOut) : ""].filter(Boolean).join(". ")}
               onClick={() => onPress(frame)}
             >
               <span className="lh-plan-screen-picture" data-picture={picture ? (picture.ok ? "ready" : "failed") : "loading"} data-fit={shape?.fit}>
                 {picture?.ok ? <img src={picture.raster.src} alt="" style={shape?.style} draggable={false} /> : picture ? <Frame size={18} aria-hidden="true" /> : null}
+                {picture?.ok ? <LeftOutMark names={picture.raster.leftOut} /> : null}
               </span>
               {/* The whole card is the button; the word says so where a picture alone did not. */}
               <span className="lh-export-frame-mark" aria-hidden="true">{frame.added ? <Check size={14} /> : <Plus size={14} />}{t(frame.added ? "exportAreas.frameOn" : "exportAreas.frameOff")}</span>

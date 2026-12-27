@@ -18,6 +18,7 @@ import {
   parseDimensionValue,
   resolveToken,
   TOKEN_TIERS,
+  releasedTokenPlaces,
   tokenUsage,
   wouldCreateAliasCycle,
   type ApplyResult,
@@ -33,11 +34,12 @@ import {
   type TypographyValue,
 } from "@layouthero/core";
 import type { RustRenderer } from "@layouthero/renderer";
-import type { CanvasBatch } from "./types.ts";
+import type { CanvasBatch, SceneBox } from "./types.ts";
 import {
   bindNodeTokenCommand,
   createTokenCommand,
   deleteTokenCommand,
+  tokenUseCount,
   evaluateColorContrast,
   setArtworkThemeCommand,
   updateTokenCommand,
@@ -49,6 +51,8 @@ import { LibraryEditor } from "./LibraryEditor.tsx";
 import { Button } from "../components/Button.tsx";
 import { ConfirmDialog } from "../components/ConfirmDialog.tsx";
 import { hexCode, MetricSample, SwatchLegend, TokenRow, TokenSwatches, TypeSample } from "./TokenRow.tsx";
+import { ValueLibrary } from "./ValueLibrary.tsx";
+import { layersUsing } from "./variableEdits.ts";
 import { linkColorCommand, unlinkedColors } from "./unlinkedColors.ts";
 import { ComponentLibrarySection } from "./ComponentLibrarySection.tsx";
 import { LibraryComponentCards } from "./LibraryComponentCards.tsx";
@@ -61,7 +65,7 @@ import { useI18n, type MessageKey } from "../i18n/index.ts";
 /** What a token of the library can be given to on the selected layer. */
 type BoundProperty = Extract<TokenBindingProperty, "fill" | "gap" | "radius" | "typography">;
 
-export type LibrarySection = "overview" | "icons" | "colors" | "typography" | "spacing" | "components" | "system" | "versions";
+export type LibrarySection = "overview" | "icons" | "colors" | "typography" | "spacing" | "values" | "components" | "system" | "versions";
 
 export interface LibraryPanelProps {
   document: Document;
@@ -72,6 +76,8 @@ export interface LibraryPanelProps {
   onSelectionChange?: (ids: string[]) => void;
   /** P1-B-05: adds a new instance where it can be seen and covers nothing. */
   onInsert?: InsertOnCanvas;
+  /** The boxes drawn on the page: a component is as large as its layer is seen. */
+  sceneNodes?: readonly SceneBox[] | null;
   onStatus?: (message: string) => void;
   /** Renderer for component previews (DS14); defaults to the canvas WASM renderer. */
   loadRenderer?: (signal?: AbortSignal) => Promise<RustRenderer>;
@@ -80,6 +86,9 @@ export interface LibraryPanelProps {
   editorHost?: HTMLElement | null;
   /** V5-F09: the built-in icons; without it the panel has no section of them. */
   icons?: IconLibraryProps;
+  /** A section another part of the editor asks for; `onSectionShown` says that it is open. */
+  wantedSection?: LibrarySection | null;
+  onSectionShown?: () => void;
 }
 
 // The icons, their search and their data are read when somebody opens them.
@@ -95,6 +104,7 @@ const LIBRARY_SECTIONS: ReadonlyArray<readonly [LibrarySection, MessageKey]> = [
   ["colors", "library.tab.colors"],
   ["typography", "library.tab.type"],
   ["spacing", "library.tab.spacing"],
+  ["values", "library.tab.values"],
   ["system", "library.tab.system"],
   ["versions", "library.tab.versions"],
 ];
@@ -123,11 +133,14 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
   onPreview,
   onSelectionChange,
   onInsert,
+  sceneNodes,
   onStatus,
   loadRenderer,
   assetUrls,
   editorHost = null,
   icons,
+  wantedSection = null,
+  onSectionShown,
 }) => {
   const { t, locale } = useI18n();
   const idPrefix = React.useId();
@@ -142,6 +155,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
   }, [iconsWanted, iconsShown]);
   const [status, setStatus] = React.useState<{ text: string; isError: boolean } | null>(null);
   const [selectedTokenId, setSelectedTokenId] = React.useState<string | null>(null);
+  const [valueEditId, setValueEditId] = React.useState<string | null>(null);
 
   // DTCG export / import UI state
   const [dtcgExportJson, setDtcgExportJson] = React.useState<string | null>(null);
@@ -161,6 +175,14 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
     // The list may lie under the form; it has to be there again to take the focus.
     flushSync(() => setAside(false));
     opener.current?.focus();
+  };
+  const sectionList = React.useRef<HTMLSelectElement>(null);
+  // Deleting the token in its form closes the form too. The row that opened it is gone, so the focus
+  // falls back to the section list when the opener is no longer in the document.
+  const closeAsideAfterDelete = () => {
+    flushSync(() => setAside(false));
+    if (opener.current?.isConnected) opener.current.focus();
+    else sectionList.current?.focus();
   };
   // A layer that is chosen on the canvas wants its properties there. An example of a component that was just inserted is
   // chosen too, but then the user is still among the examples.
@@ -303,6 +325,12 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
     setSection(next);
     setAside(false);
   };
+
+  React.useEffect(() => {
+    if (!wantedSection) return;
+    openSection(wantedSection);
+    onSectionShown?.();
+  });
 
   const switchArtworkTheme = (theme: ArtworkTheme) => {
     if (theme === artworkTheme) return;
@@ -712,9 +740,9 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
   /** A token that is in use is deleted after a question: what uses it keeps its look. */
   const [tokenToDelete, setTokenToDelete] = React.useState<{ id: string; name: string; uses: number } | null>(null);
   const askDeleteToken = (tokenId: string) => {
-    const usage = tokenUsage(document, { value: tokenId });
-    const uses = usage.node_bindings.length + usage.aliased_by.length;
-    if (uses === 0) handleDeleteToken(tokenId);
+    const uses = tokenUseCount(document, { value: tokenId });
+    // A token that a release uses cannot be deleted: there is nothing to ask, only to say.
+    if (uses === 0 || releasedTokenPlaces(document, { value: tokenId }).length > 0) handleDeleteToken(tokenId);
     else setTokenToDelete({ id: tokenId, name: document.tokens.find((token) => token.id.value === tokenId)?.name ?? "", uses });
   };
 
@@ -726,10 +754,13 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
       t(detach ? "library.msg.detached" : "library.msg.deleted"),
     );
     if (ok) {
+      const editing = colorEditId === tokenId || typoEditId === tokenId || metricEditId === tokenId || valueEditId === tokenId;
       if (selectedTokenId === tokenId) setSelectedTokenId(null);
       if (colorEditId === tokenId) resetColorForm();
       if (typoEditId === tokenId) resetTypoForm();
       if (metricEditId === tokenId) resetMetricForm();
+      if (valueEditId === tokenId) setValueEditId(null);
+      if (editing && aside) closeAsideAfterDelete();
     }
   };
 
@@ -982,7 +1013,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
   ) : null;
 
   /** The token whose form is open: what was said about saving it stands in the form, under the button that did it. */
-  const editedToken = section === "colors" ? colorEditId : section === "typography" ? typoEditId : section === "spacing" ? metricEditId : null;
+  const editedToken = section === "colors" ? colorEditId : section === "typography" ? typoEditId : section === "spacing" ? metricEditId : section === "values" ? valueEditId : null;
   const form = JSON.stringify([
     tokenTier,
     ...(section === "colors"
@@ -995,7 +1026,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
   if (clean.load !== formLoads) setClean({ load: formLoads, form, token: storedToken });
   // An undo changes the token under the open form: then the form can be saved again.
   const unchanged = editedToken !== null && clean.form === form && clean.token === storedToken;
-  const statusInForm = editorHost ? aside && (section === "colors" || section === "typography" || section === "spacing") : editedToken !== null;
+  const statusInForm = editorHost ? aside && (section === "colors" || section === "typography" || section === "spacing" || section === "values") : editedToken !== null;
   const formActions = (editing: string | null, save: string, onNew: () => void) => (
     <>
       <div className="lh-inspector-actions">
@@ -1053,15 +1084,23 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
     );
   };
 
+  /** The layers that show the token that is about to be deleted, and those of them on the open page. */
+  const usedBy = tokenToDelete ? layersUsing(document, tokenToDelete.id) : [];
+  const usedHere = usedBy.filter((use) => use.pageId === pageId).map((use) => use.nodeId);
+
   const [, sectionLabel] = LIBRARY_SECTIONS.find(([key]) => key === section)!;
   const sectionNameId = `${idPrefix}-section`;
 
+  // The question about deleting a token stands beside the list, not in it: in a narrow window the list is hidden
+  // while the form lies over it (index.css), and a dialog inside it would be hidden too.
   return (
+    <>
     <div className="lh-library" data-testid="library-panel">
       <div className="lh-library-head">
       {/* One list of the sections: the whole panel is left for what is in them. */}
       <div className="lh-library-pick">
         <select
+          ref={sectionList}
           className="lh-library-pick-list"
           aria-label={t("library.sectionAria")}
           aria-controls={`${idPrefix}-panel-${section}`}
@@ -1076,7 +1115,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
         <span id={sectionNameId} hidden>{t(sectionLabel)}</span>
       </div>
       {/* What the values and the pictures below are shown in: here only for the sections that show some. It is not one of them. */}
-      {section === "overview" || section === "components" || section === "colors" ? (
+      {section === "overview" || section === "components" || section === "colors" || section === "values" ? (
         <div className="lh-library-theme">
           <div className="lh-library-segmented" role="group" aria-label={t("library.artworkThemeAria")} data-testid="artwork-theme-switcher">
               {(
@@ -1699,6 +1738,27 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
         </React.Suspense>
       ) : null}
 
+      {section === "values" && (
+        <ValueLibrary
+          document={document}
+          theme={artworkTheme}
+          pageId={pageId}
+          panelId={`${idPrefix}-panel-values`}
+          labelledById={sectionNameId}
+          editId={valueEditId}
+          onEditId={setValueEditId}
+          run={runTokenCommand}
+          report={report}
+          onDelete={askDeleteToken}
+          onShowLayers={onSelectionChange ?? null}
+          editor={editor}
+          onOpen={() => {
+            if (editorHost) openAside();
+          }}
+          status={statusInForm ? statusLine : null}
+        />
+      )}
+
       {section === "components" && (
         <ComponentLibrarySection
           document={document}
@@ -1708,6 +1768,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
           onPreview={onPreview}
           onSelectionChange={onSelectionChange}
           onInsert={onInsert}
+          sceneNodes={sceneNodes}
           report={report}
           initialComponentId={componentId}
           asideHost={editorHost}
@@ -1746,25 +1807,40 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
       )}
 
       {(editorHost && aside) || statusInForm ? null : statusLine}
-
-      <ConfirmDialog
-        open={tokenToDelete !== null}
-        onClose={() => setTokenToDelete(null)}
-        tone="danger"
-        title={t("library.deleteToken.title", { name: tokenToDelete?.name ?? "" })}
-        actions={
-          <>
-            <Button variant="ghost" data-autofocus onClick={() => setTokenToDelete(null)}>
-              {t("complib.removeAxisCancel")}
-            </Button>
-            <Button variant="danger" onClick={() => tokenToDelete && handleDeleteToken(tokenToDelete.id)}>
-              {t("sections.delete")}
-            </Button>
-          </>
-        }
-      >
-        <p>{t("library.deleteToken.body", { count: tokenToDelete?.uses ?? 0 })}</p>
-      </ConfirmDialog>
     </div>
+    <ConfirmDialog
+      open={tokenToDelete !== null}
+      onClose={() => setTokenToDelete(null)}
+      tone="danger"
+      title={t("library.deleteToken.title", { name: tokenToDelete?.name ?? "" })}
+      actions={
+        <>
+          <Button variant="ghost" data-autofocus onClick={() => setTokenToDelete(null)}>
+            {t("complib.removeAxisCancel")}
+          </Button>
+          <Button variant="danger" onClick={() => tokenToDelete && handleDeleteToken(tokenToDelete.id)}>
+            {t("sections.delete")}
+          </Button>
+        </>
+      }
+    >
+      <p>{t("library.deleteToken.body", { count: tokenToDelete?.uses ?? 0 })}</p>
+      {usedBy.length > 0 ? (
+        <p>{t("library.deleteToken.layers", { layers: usedBy.slice(0, 8).map((use) => use.label).join(", ") + (usedBy.length > 8 ? "…" : "") })}</p>
+      ) : null}
+      {usedHere.length > 0 && onSelectionChange ? (
+        <button
+          type="button"
+          className="lh-inspector-button"
+          onClick={() => {
+            setTokenToDelete(null);
+            onSelectionChange(usedHere);
+          }}
+        >
+          {t("library.values.showLayers")}
+        </button>
+      ) : null}
+    </ConfirmDialog>
+    </>
   );
 };

@@ -490,3 +490,48 @@ fn a_damaged_image_keeps_the_last_good_picture_corrected() {
     assert_eq!(at(&session, 10, 10), [80, 60, 40, 255]);
     assert_eq!(codes(&session)[0].0, "ASSET_UNDECODABLE");
 }
+
+#[test]
+fn an_image_that_arrives_while_the_view_moves_is_drawn() {
+    let transparent = [0; 4];
+    register_flat("il-moved-in", transparent);
+    register_flat("il-moved-far", transparent);
+    let document = page(
+        vec![
+            image("pic", "root", "il-moved-in", [30.0, 30.0, 20.0, 20.0, 0.0]),
+            image("low", "root", "il-moved-far", [30.0, 70.0, 20.0, 20.0, 0.0]),
+        ],
+        vec![],
+    );
+    let part = |y: f32| RenderRegion::new(0.0, y, 60.0, 60.0).unwrap();
+    let mut session = ProjectionSession::open_frame_region(
+        &document.to_string(),
+        SIZE as f32,
+        SIZE as f32,
+        ProjectionProfile::Shapes,
+        true,
+        Some(part(0.0)),
+    )
+    .unwrap();
+    let pixel = |session: &ProjectionSession, x: usize, y: usize| -> [u8; 4] {
+        let i = (y * 60 + x) * 4;
+        session.rgba().unwrap()[i..i + 4].try_into().unwrap()
+    };
+    assert_eq!(pixel(&session, 40, 40), WHITE);
+
+    register_flat("il-moved-in", RED);
+    session.set_region(part(5.0)).unwrap();
+    session.rasterize_pending();
+    assert_eq!(pixel(&session, 40, 35), RED);
+    assert!(!session.stats().full_redraw, "the other pixels are kept");
+    assert!(session.stats().pixels_redrawn < 60 * 60);
+
+    // One that is not to be seen yet is there when the view comes to it.
+    register_flat("il-moved-far", BLUE);
+    session.set_region(part(6.0)).unwrap();
+    session.rasterize_pending();
+    session.set_region(part(30.0)).unwrap();
+    session.rasterize_pending();
+    assert_eq!(pixel(&session, 40, 45), BLUE);
+    assert_eq!(pixel(&session, 40, 10), RED);
+}

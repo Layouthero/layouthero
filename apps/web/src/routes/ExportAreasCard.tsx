@@ -13,8 +13,9 @@ import {
   deleteExportAreaCommand,
   updateExportAreaCommand,
   EXPORT_AREA_SCALES,
-  type ExportAreaScale,
   snapshotView,
+  withoutPrivateLayers,
+  type ExportAreaScale,
 } from "@layouthero/core";
 import type { RustRenderer } from "@layouthero/renderer";
 import { Button } from "../components/Button.tsx";
@@ -32,6 +33,8 @@ import { startExportAreas, startPdf, type ExportRun, type ExportRunInfo } from "
 export interface ExportAreasCardProps {
   project: LocalProject;
   loadRenderer?: (signal?: AbortSignal) => Promise<RustRenderer>;
+  /** When off, the pictures and the PDF are made from the document with private layers left out. */
+  includePrivate?: boolean;
 }
 
 interface RunProgress {
@@ -53,13 +56,16 @@ interface ShadowCut {
   areaName: string;
   layers: string[];
   scales: number[];
-  cut: ExportAreaWarning["cut"];
+  cut: ShadowWarning["cut"];
 }
+
+type ShadowWarning = Extract<ExportAreaWarning, { kind: "shadow-clipped" }>;
 
 function collectCuts(runs: ReadonlyArray<{ scale: number; warnings: readonly ExportAreaWarning[] }>): ShadowCut[] {
   const cuts = new Map<string, ShadowCut>();
   for (const { scale, warnings } of runs) {
     for (const warning of warnings) {
+      if (warning.kind !== "shadow-clipped") continue;
       const known = cuts.get(warning.areaId) ?? { areaId: warning.areaId, areaName: warning.areaName, layers: [], scales: [], cut: { left: 0, top: 0, right: 0, bottom: 0 } };
       if (!known.layers.includes(warning.nodeName)) known.layers.push(warning.nodeName);
       if (!known.scales.includes(scale)) known.scales.push(scale);
@@ -68,6 +74,17 @@ function collectCuts(runs: ReadonlyArray<{ scale: number; warnings: readonly Exp
     }
   }
   return [...cuts.values()];
+}
+
+/** The layers one area is saved without, said once for all its scales. */
+function collectLeftOut(runs: ReadonlyArray<{ warnings: readonly ExportAreaWarning[] }>): Array<{ areaId: string; areaName: string; layers: string[] }> {
+  const areas = new Map<string, { areaId: string; areaName: string; layers: string[] }>();
+  for (const { warnings } of runs) {
+    for (const warning of warnings) {
+      if (warning.kind === "layers-left-out") areas.set(warning.areaId, warning);
+    }
+  }
+  return [...areas.values()];
 }
 
 const DOWNLOAD_GAP_MS = 150;
@@ -82,9 +99,12 @@ function parseExportScale(raw: string): ExportAreaScale {
   return EXPORT_AREA_SCALES.find((option) => option === value) ?? 2;
 }
 
-export const ExportAreasCard: React.FC<ExportAreasCardProps> = ({ project, loadRenderer }) => {
+export const ExportAreasCard: React.FC<ExportAreasCardProps> = ({ project, loadRenderer, includePrivate = false }) => {
   const { t, tCount, locale } = useI18n();
   const [document, setDocument] = React.useState(() => snapshotView(project.commands.getSnapshot()));
+  // Commands and the list of areas work on the whole document; only what is drawn uses the reduced one.
+  const reduced = React.useMemo(() => withoutPrivateLayers(document), [document]);
+  const exportDocument = includePrivate ? document : reduced.document;
   const initialPageId = document.manifest.pages[0]?.id.value ?? "";
   const [pageId, setPageId] = React.useState(initialPageId);
   const [name, setName] = React.useState("");
@@ -99,6 +119,7 @@ export const ExportAreasCard: React.FC<ExportAreasCardProps> = ({ project, loadR
   const [exporting, setExporting] = React.useState(false);
   const [exported, setExported] = React.useState<ExportAreasState | null>(null);
   const [cuts, setCuts] = React.useState<ShadowCut[]>([]);
+  const [leftOut, setLeftOut] = React.useState<ReturnType<typeof collectLeftOut>>([]);
   const [progress, setProgress] = React.useState<RunProgress | null>(null);
   const [runner, setRunner] = React.useState<ExportRunInfo | null>(null);
   // PF23: the run in progress (export or PDF); Cancel and Escape stop it.
@@ -152,9 +173,11 @@ export const ExportAreasCard: React.FC<ExportAreasCardProps> = ({ project, loadR
     if (createArea(name.trim(), rect)) setName("");
   };
 
-  /** The frames of the page, each one a picture that is one press away. */
-  const frames = (page?.ordered_root_ids ?? []).flatMap((id) => {
-    const node = page?.nodes.find((item) => item.id.value === id.value);
+  /** The frames of the page, each one a picture that is one press away. From the reduced document, so a frame
+   *  that is left out is not offered when the choice is off, and its picture is drawn from the same document. */
+  const exportPage = exportDocument.manifest.pages.find((item) => item.id.value === pageId) ?? null;
+  const frames = (exportPage?.ordered_root_ids ?? []).flatMap((id) => {
+    const node = exportPage?.nodes.find((item) => item.id.value === id.value);
     if (!node || node.kind !== "frame" || !node.visible) return [];
     const left = Math.floor(node.geometry.x);
     const top = Math.floor(node.geometry.y);
@@ -208,6 +231,18 @@ export const ExportAreasCard: React.FC<ExportAreasCardProps> = ({ project, loadR
     setStatus({ text: t("exportAreas.msg.enlarged", { name: areaName }), isError: false });
   };
 
+  // A change of the choice takes away files made before, and stops a run in progress.
+  React.useEffect(() => {
+    activeRun.current?.cancel();
+    setExported(null);
+    setCuts([]);
+    setLeftOut([]);
+    setProgress(null);
+    setExporting(false);
+    // Only the choice clears the files; the first run of the effect has nothing to clear.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [includePrivate]);
+
   // Rendering may finish after the card unmounts; never set state then.
   const mounted = React.useRef(true);
   React.useEffect(() => {
@@ -218,9 +253,16 @@ export const ExportAreasCard: React.FC<ExportAreasCardProps> = ({ project, loadR
     };
   }, []);
 
+  // The choice as it stands now, for runs that awaited while it changed: a run that started
+  // under one choice must not save a file made for the other one.
+  const includePrivateRef = React.useRef(includePrivate);
+  includePrivateRef.current = includePrivate;
+  const choiceChanged = (startedWith: boolean) => includePrivateRef.current !== startedWith;
+
   const cancelRun = () => activeRun.current?.cancel();
   /** One page per area, in the order of the list; the page is the area's 1x size, the chosen scale is how sharp it is. */
-  const downloadPdf = async (files: ExportAreasState["files"]) => {
+  const downloadPdf = async (files: ExportAreasState["files"], startedWith: boolean) => {
+    if (choiceChanged(startedWith)) return;
     const run = startPdf(
       files.map((file) => ({ png: file.bytes, widthPx: file.width / file.scale, heightPx: file.height / file.scale })),
       {
@@ -237,6 +279,7 @@ export const ExportAreasCard: React.FC<ExportAreasCardProps> = ({ project, loadR
       const result = await run.promise;
       if (!mounted.current) return;
       if (result.ok) {
+        if (choiceChanged(startedWith)) return;
         saveFile("export-areas.pdf", new Blob([new Uint8Array(result.bytes).buffer], { type: "application/pdf" }));
         setStatus({ text: tCount("exportAreas.msg.pdfReady", files.length), isError: false });
       } else if (result.cancelled) {
@@ -268,18 +311,19 @@ export const ExportAreasCard: React.FC<ExportAreasCardProps> = ({ project, loadR
   // after any other error nothing is downloaded.
   const downloadPackage = async () => {
     if (!page) return;
+    const startedWith = includePrivateRef.current;
     setStatus(null);
     setExporting(true);
     try {
       const assets = await loadAssets();
-      if (!assets) return;
+      if (!assets || choiceChanged(startedWith)) return;
       const entries: ZipEntry[] = [];
       const skipped: ExportAreaScale[] = [];
       const notes = new Set<string>();
       const runs: Array<{ scale: number; warnings: ExportAreaWarning[] }> = [];
       for (const packageScale of [1, 2, 3] as const) {
         const run = startExportAreas(
-          { document, pageId: page.id.value, scale: packageScale, assets, includeShadows },
+          { document: exportDocument, pageId: page.id.value, scale: packageScale, assets, includeShadows },
           {
             ...(loadRenderer ? { loadRenderer } : {}),
             onProgress: (next) => {
@@ -290,7 +334,7 @@ export const ExportAreasCard: React.FC<ExportAreasCardProps> = ({ project, loadR
         activeRun.current = run;
         setRunner({ ...run.info });
         const result = await run.promise;
-        if (!mounted.current) return;
+        if (!mounted.current || choiceChanged(startedWith)) return;
         if (!result.ok && result.tooLarge && entries.length > 0) {
           skipped.push(packageScale);
           notes.add(result.error);
@@ -305,11 +349,13 @@ export const ExportAreasCard: React.FC<ExportAreasCardProps> = ({ project, loadR
           entries.push({ path: file.fileName.replace(/\.png$/i, `@${packageScale}x.png`), bytes: file.bytes });
         }
       }
+      if (choiceChanged(startedWith)) return;
       saveFile("export-areas-1x-3x.zip", new Blob([new Uint8Array(writeZip(entries)).buffer], { type: "application/zip" }));
       const count = entries.length;
       const scales = skipped.map((item) => `${item}×`).join(", ");
       const ready = skipped.length > 0 ? tCount("exportAreas.msg.packagePartial", count, { scales }) : tCount("exportAreas.msg.packageReady", count);
       setCuts(collectCuts(runs));
+      setLeftOut(collectLeftOut(runs));
       setStatus({ text: [ready, ...notes].join(" "), isError: false });
     } catch {
       if (mounted.current) {
@@ -327,15 +373,16 @@ export const ExportAreasCard: React.FC<ExportAreasCardProps> = ({ project, loadR
   /** Makes every area of the list and saves it: a PNG each, or one PDF. */
   const take = async () => {
     if (!page) return;
+    const startedWith = includePrivateRef.current;
     setStatus(null);
     setExporting(true);
     let run: ExportRun<Awaited<ReturnType<typeof startExportAreas>["promise"]>> | null = null;
     try {
       const assets = await loadAssets();
-      if (!assets) return;
+      if (!assets || choiceChanged(startedWith)) return;
       const total = areas.length;
       run = startExportAreas(
-        { document, pageId: page.id.value, scale, assets, includeShadows },
+        { document: exportDocument, pageId: page.id.value, scale, assets, includeShadows },
         {
           ...(loadRenderer ? { loadRenderer } : {}),
           onProgress: (next) => {
@@ -347,15 +394,16 @@ export const ExportAreasCard: React.FC<ExportAreasCardProps> = ({ project, loadR
       setRunner({ ...run.info });
       setProgress({ kind: "export", done: 0, total, areaName: areas[0]?.name ?? "" });
       const result = await run.promise;
-      if (!mounted.current) return;
+      if (!mounted.current || choiceChanged(startedWith)) return;
       setRunner({ ...run.info });
       if (!result.ok) {
         setStatus({ text: result.error, isError: !result.cancelled });
         return;
       }
       setCuts(collectCuts([{ scale, warnings: result.warnings }]));
+      setLeftOut(collectLeftOut([result]));
       if (format === "pdf") {
-        await downloadPdf(result.files);
+        await downloadPdf(result.files, startedWith);
         return;
       }
       setExported({
@@ -364,8 +412,10 @@ export const ExportAreasCard: React.FC<ExportAreasCardProps> = ({ project, loadR
         manifestText: result.manifestText,
       });
       for (const [index, file] of result.files.entries()) {
+        if (choiceChanged(startedWith)) return;
         // A browser drops some of the files that start in the same moment.
         if (index > 0) await new Promise((resolve) => setTimeout(resolve, DOWNLOAD_GAP_MS));
+        if (choiceChanged(startedWith)) return;
         downloadPng(file);
       }
       if (!mounted.current) return;
@@ -434,8 +484,10 @@ export const ExportAreasCard: React.FC<ExportAreasCardProps> = ({ project, loadR
       ) : null}
       {frames.length > 0 ? (
         <ExportFrames
+          key={String(includePrivate)}
           project={project}
           frames={frames}
+          reduce={includePrivate ? undefined : (document) => withoutPrivateLayers(document).document}
           onPress={(frame) => {
             if (frame.added) return removeArea(frame.added);
             setStatus(null);
@@ -622,6 +674,15 @@ export const ExportAreasCard: React.FC<ExportAreasCardProps> = ({ project, loadR
         >
           {status.text}
         </p>
+      ) : null}
+      {leftOut.length > 0 ? (
+        <ul className="lh-export-cuts" role="alert" data-testid="export-area-left-out">
+          {leftOut.map((item) => (
+            <li key={item.areaId}>
+              <span>{t("exportAreas.leftOut", { areaName: item.areaName, layers: item.layers.join(", ") })}</span>
+            </li>
+          ))}
+        </ul>
       ) : null}
       {cuts.length > 0 ? (
         <ul className="lh-export-cuts" data-testid="export-area-cuts">

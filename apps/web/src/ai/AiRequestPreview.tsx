@@ -4,7 +4,7 @@ import * as React from "react";
 import { colorValueToHex, type ColorValue, type Document } from "@layouthero/core";
 import type { ContextTokenFacts } from "@layouthero/task-composer";
 import { useI18n } from "../i18n/index.ts";
-import { PreviewImage } from "../routes/ExploreMerge.tsx";
+import { PreviewImage, PreviewLeftOut } from "../routes/ExploreMerge.tsx";
 import { privateLayerIds, type PreparedAiRequest } from "./aiContext.ts";
 import { AiContextNotice, usePreparedAiRequest } from "./AiRequestContext.tsx";
 import { AiContextSources } from "./AiContextSources.tsx";
@@ -92,6 +92,7 @@ function Body({ request, document, selectionIds, loadRenderer, assetUrls }: Omit
       {built.tokensOmitted > 0 ? <p className="lh-hint" data-testid="ai-request-tokens-omitted">{t("ai.request.tokensOmitted", { count: built.tokensOmitted })}</p> : null}
       <div className="lh-ai-diff-side" data-testid="ai-request-thumbnail">
         <PreviewImage state={items[0] ? images[items[0].key] : undefined} alt={t("ai.request.thumbnailAlt")} />
+        <PreviewLeftOut state={items[0] ? images[items[0].key] : undefined} />
       </div>
       <p className="lh-hint">{t("ai.request.thumbnailNote")}</p>
     </>

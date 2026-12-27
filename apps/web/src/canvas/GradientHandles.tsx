@@ -4,6 +4,7 @@ import * as React from "react";
 import { removeGradientStop, type ApplyResult, type CommandResult, type Document, type Gradient, type PreviewResult } from "@layouthero/core";
 import { LiveEditContext } from "../components/liveEdit.ts";
 import { useI18n } from "../i18n/index.ts";
+import { coreMessageText } from "../i18n/coreMessages.ts";
 import { worldToScreen } from "./camera.ts";
 import { addStopAfter, handlePoints, moveHandle, nudgeHandle, type Handle, type HandleId, type Point } from "./gradientEdit.ts";
 import { GradientEditContext } from "./gradientTarget.ts";
@@ -241,7 +242,7 @@ export const GradientHandles: React.FC<GradientHandlesProps> = (props) => {
     } else if (event.key === "Delete" || event.key === "Backspace") {
       const removed = removeGradientStop(stored, stopId);
       if (!removed.ok) {
-        report(removed.message);
+        report(coreMessageText(removed.message));
         return;
       }
       const index = stops.findIndex((stop) => stop.id === stopId);

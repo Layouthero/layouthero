@@ -675,6 +675,85 @@ describe("D42 Shift selection on the canvas", () => {
   });
 });
 
+describe("Arrow keys and layers that do not stand on their own X and Y", () => {
+  const box = { x: 0, y: 0, width: 40, height: 30, rotation: 0 };
+  async function setup(selection: string[]) {
+    const store = new DocumentStore({
+      document: makeDocument([
+        makePage(
+          "page-1",
+          "Page",
+          [
+            {
+              ...makeNode("stack", null, ["held"], { kind: "frame", name: "Stack", geometry: { ...box, width: 200, height: 200 } }),
+              layout: { kind: "row", gap: 8, align: "start", padding: { top: 0, right: 0, bottom: 0, left: 0 } },
+            },
+            makeNode("held", "stack", [], { name: "Held", geometry: box }),
+            makeNode("frame", null, ["pinned"], { kind: "frame", name: "Frame", geometry: { ...box, x: 300, width: 200, height: 200 } }),
+            { ...makeNode("pinned", "frame", [], { name: "Pinned", geometry: box }), placement: { x: { kind: "end", offset: 12 }, y: { kind: "start", offset: 5 } } },
+            makeNode("free", null, [], { name: "Free", geometry: { ...box, y: 300 } }),
+          ],
+          ["stack", "frame", "free"],
+        ),
+      ]),
+    });
+    const Harness = () => {
+      const [doc, setDoc] = React.useState(() => store.getDocument());
+      const load = React.useCallback(async () => fakeRenderer(), []);
+      return (
+        <CanvasViewport
+          document={doc}
+          pageId="page-1"
+          tool="select"
+          onToolChange={() => {}}
+          selection={selection}
+          onSelectionChange={() => {}}
+          loadRenderer={load}
+          onCommand={(batch: CanvasBatch) => {
+            const result = applyCanvasCommand(store, batch);
+            if (result.ok) setDoc(store.getDocument());
+            return result;
+          }}
+        />
+      );
+    };
+    render(<Harness />);
+    await waitFor(() => expect(screen.getByText("Płótno gotowe.")).toBeInTheDocument());
+    const view = screen.getByRole("application", { name: "Płótno projektu" });
+    view.focus();
+    const node = (id: string) => store.getDocument().manifest.pages[0]!.nodes.find((item) => item.id.value === id)!;
+    const revision = () => store.getDocument().manifest.revision;
+    return { view, node, revision, said: () => screen.getByRole("status").textContent };
+  }
+
+  it("writes nothing for a layer in an auto layout and says why", async () => {
+    const { view, node, revision, said } = await setup(["held"]);
+    const before = revision();
+    fireEvent.keyDown(view, { key: "ArrowRight" });
+    expect(node("held").geometry).toEqual(box);
+    expect(revision()).toBe(before);
+    expect(said()).toContain("Warstwę Held ustawia układ jej ramki, więc nie została przesunięta.");
+  });
+
+  it("moves a pinned layer by its distances, as a drag does", async () => {
+    const { view, node, said } = await setup(["pinned"]);
+    fireEvent.keyDown(view, { key: "ArrowRight" });
+    fireEvent.keyDown(view, { key: "ArrowDown", shiftKey: true });
+    expect(node("pinned").placement).toEqual({ x: { kind: "end", offset: 11 }, y: { kind: "start", offset: 15 } });
+    expect(node("pinned").geometry).toEqual(box);
+    expect(said()).toContain("Przesunięto Pinned o 10 px w dół.");
+  });
+
+  it("moves only the free layers of a mixed selection and counts only them", async () => {
+    const { view, node, said } = await setup(["held", "pinned", "free"]);
+    fireEvent.keyDown(view, { key: "ArrowRight" });
+    expect(node("held").geometry).toEqual(box);
+    expect(node("pinned").placement!.x).toEqual({ kind: "end", offset: 11 });
+    expect(node("free").geometry.x).toBe(1);
+    expect(said()).toContain("Przesunięto warstwy: 2 o 1 px w prawo.");
+  });
+});
+
 describe("ED13 pixel snapping UI", () => {
   function PixelSnapHarness({
     store,

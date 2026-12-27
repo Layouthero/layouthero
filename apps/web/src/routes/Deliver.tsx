@@ -1,11 +1,12 @@
 import { saveFile } from "../support/saveFile.ts";
 import { ruleName } from "../i18n/ruleName.ts";
 import { PagePicture, usePagePicture } from "../components/PagePicture.tsx";
+import { PrivateLayersNote } from "../components/PrivateLayersNote.tsx";
 import { TechnicalDetails } from "../components/TechnicalDetails.tsx";
 import { exportedPageSize, fittedScreens } from "@layouthero/export";
 import { formatBytes } from "../components/formatBytes.ts";
 import { formatLocaleNumber } from "../i18n/format.ts";
-import { snapshotView } from "@layouthero/core";
+import { snapshotView, withoutPrivateLayers } from "@layouthero/core";
 import * as React from "react";
 import { Atom, ChevronLeft, ChevronRight, Code, Download, Eye, FileText, Globe, Image, type LucideIcon, MessageSquareWarning, MonitorSmartphone, Package, Wind } from "lucide-react";
 import type { RustRenderer } from "@layouthero/renderer";
@@ -104,6 +105,8 @@ function DeliverWorkspace({
     error: null,
   });
   const [downloadError, setDownloadError] = React.useState<string | null>(null);
+  // The choice is never stored: it lives only while this page is open, and starts off.
+  const [includePrivate, setIncludePrivate] = React.useState(false);
 
   // An export may finish after the workspace unmounts; never set state then.
   const mounted = React.useRef(true);
@@ -118,12 +121,15 @@ function DeliverWorkspace({
   const loadRendererRef = React.useRef(loadRenderer);
   loadRendererRef.current = loadRenderer;
 
-  const generate = React.useCallback(async () => {
+  // Runs may overlap (a toggle, then another): only the newest run may set the state.
+  const runRef = React.useRef(0);
+  const generate = React.useCallback(async (include: boolean) => {
+    const run = ++runRef.current;
     setState((prev) => ({ ...prev, status: "loading", error: null, detail: null }));
     setDownloadError(null);
     const document = snapshotView(project.commands.getSnapshot());
-    const result = await buildExportBundle(document, project.session, () => (loadRendererRef.current ?? loadCanvasRenderer)(), loadCanvasRenderer, engineFontFiles);
-    if (!mounted.current) return;
+    const result = await buildExportBundle(document, project.session, () => (loadRendererRef.current ?? loadCanvasRenderer)(), loadCanvasRenderer, engineFontFiles, { includePrivate: include });
+    if (!mounted.current || run !== runRef.current) return;
     if (result.ok) {
       setState({ status: "ready", bundle: result.value, error: null, detail: null });
     } else {
@@ -132,8 +138,13 @@ function DeliverWorkspace({
   }, [project]);
 
   React.useEffect(() => {
-    void generate();
+    void generate(false);
   }, [generate]);
+
+  const changeIncludePrivate = (next: boolean) => {
+    setIncludePrivate(next);
+    void generate(next);
+  };
 
   const downloadFile = (file: ExportFileEntry) => {
     setDownloadError(null);
@@ -169,9 +180,14 @@ function DeliverWorkspace({
     }
     return names;
   }, [bundle, project]);
+  // The reduced document, made once per snapshot: what the page shows when the choice is off.
+  // Remarks keep their names from the whole project; only the views of the export use this.
+  const reduced = React.useMemo(() => withoutPrivateLayers(current), [current]);
+  const displayDocument = includePrivate ? current : reduced.document;
+  const displayPages = displayDocument.manifest.pages;
   const codeLayers = React.useMemo<CodeInspectorLayer[]>(
-    () => Array.from(layerNames, ([id, name]) => ({ id, name })),
-    [layerNames],
+    () => displayPages.flatMap((page) => page.nodes.map((node) => ({ id: node.id.value, name: node.name.trim() }))),
+    [displayPages],
   );
   const tokenNames = React.useMemo(() => new Map(bundle ? snapshotView(project.commands.getSnapshot()).tokens.map((token) => [token.id.value, token.name]) : []), [bundle, project]);
   /** A layer of the pages by its name, one inside a component by the component layer's name, else by its id. */
@@ -184,7 +200,8 @@ function DeliverWorkspace({
     }
     for (const [id, name] of layerNames) names.set(id, name);
     const layer = (id: string) => names.get(id) || id;
-    return { names, layer, readable: (text: string) => namesInText(text, (id) => names.get(id)) };
+    const spacedIds = [...names.keys()].filter((id) => /\s/.test(id));
+    return { names, layer, readable: (text: string) => namesInText(text, (id) => names.get(id)), spacedIds };
   }, [bundle, layerNames, project]);
   const layerName = (nodeId: string) => {
     const name = messageNames.names.get(nodeId);
@@ -212,12 +229,12 @@ function DeliverWorkspace({
       </li>
     );
   };
-  const shownPage = pages[pageIndex] ?? pages[0];
-  const drawn = usePagePicture(project, current, bundle ? (shownPage?.id.value ?? null) : null, loadRenderer);
+  const shownPage = displayPages[pageIndex] ?? displayPages[0];
+  const drawn = usePagePicture(project, displayDocument, bundle ? (shownPage?.id.value ?? null) : null, loadRenderer, false, includePrivate ? "private" : "public");
   // Every page of the website is as wide as everything on its canvas, whatever the screen it is read on.
-  const pageWidth = Math.max(0, ...pages.map((page) => exportedPageSize(page).width));
+  const pageWidth = Math.max(0, ...displayPages.map((page) => exportedPageSize(page).width));
   // Why it is that wide, when no frame is: they stand beside each other. The names are those of the widest page.
-  const widest = pages.find((page) => exportedPageSize(page).width === pageWidth);
+  const widest = displayPages.find((page) => exportedPageSize(page).width === pageWidth);
   const sideBySide = widest?.nodes.filter((node) => node.visible && widest.ordered_root_ids.some((id) => id.value === node.id.value)) ?? [];
   const besideNames = sideBySide.length > 1 && sideBySide.every((node) => node.geometry.width < pageWidth) ? sideBySide.map((node) => node.name) : [];
   const shownNames = besideNames.slice(0, 3).join(", ");
@@ -233,8 +250,11 @@ function DeliverWorkspace({
     if (diagnostic.nodeId && !note.nodeIds.includes(diagnostic.nodeId)) note.nodeIds.push(diagnostic.nodeId);
   }
   notes.sort((a, b) => SEVERITY_ORDER.indexOf(a.severity) - SEVERITY_ORDER.indexOf(b.severity));
+  // A package made for the other choice must never be saved by mistake: while the bundle
+  // does not match the choice, every download of it is off except the .lhproj, which is always whole.
+  const bundleStale = bundle !== null && bundle.includesPrivate !== includePrivate;
   const downloadButton = (file: ExportFileEntry, variant: "primary" | "ghost") => (
-    <Button variant={variant} size="compact" data-download={file.path} aria-label={t("deliver.download", { path: file.saveAs ?? file.path })} title={file.saveAs ?? file.path} onClick={() => downloadFile(file)}>
+    <Button variant={variant} size="compact" disabled={bundleStale && file.kind !== "lhproj"} data-download={file.path} aria-label={t("deliver.download", { path: file.saveAs ?? file.path })} title={file.saveAs ?? file.path} onClick={() => downloadFile(file)}>
       {t("deliver.downloadShort")}
     </Button>
   );
@@ -277,7 +297,7 @@ function DeliverWorkspace({
     const more: React.ReactNode[] = [];
     if (fixed || allFrames) more.push(<span key="body">{t(`deliver.package.${role}.body`)}</span>);
     if (fixed && frameNames) more.push(<span key="why" data-testid="web-side-why">{t("deliver.package.web.why", { frames: frameNames })}</span>);
-    if (role === "web" && bundle.fitted.screens.length === 0 && pages.some((page) => page.ordered_root_ids.length > 1)) more.push(<span key="how">{t("deliver.package.web.howToFit")}</span>);
+    if (role === "web" && bundle.fitted.screens.length === 0 && displayPages.some((page) => page.ordered_root_ids.length > 1)) more.push(<span key="how">{t("deliver.package.web.howToFit")}</span>);
     if (role === "web-fit") {
       more.push(
         <span key="widths" data-testid="web-fit-widths">
@@ -330,7 +350,7 @@ function DeliverWorkspace({
           disabled={loading}
           aria-busy={loading}
           data-testid="deliver-generate-export"
-          onClick={() => void generate()}
+          onClick={() => void generate(includePrivate)}
         >
           {t(bundle ? "deliver.refresh" : "deliver.generate")}
         </Button>
@@ -403,6 +423,14 @@ function DeliverWorkspace({
                   <dd>{bundle.assetCount}</dd>
                 </div>
               </dl>
+              <PrivateLayersNote
+                leftOut={bundle.leftOut}
+                included={includePrivate}
+                onChange={changeIncludePrivate}
+                showProjectNote
+                pageOf={inRouter ? pageOf : undefined}
+                projectId={project.opened.projectId}
+              />
               <div data-testid="export-files">
                 {PACKAGE_GROUPS.map((group) => (
                   <section key={group.id} className="lh-export-group" aria-labelledby={`deliver-group-${group.id}`}>
@@ -450,13 +478,13 @@ function DeliverWorkspace({
         <div className="lh-deliver-side">
         <article className="lh-deliver-card lh-deliver-picture" aria-labelledby="deliver-picture-heading">
           <h2 id="deliver-picture-heading" title={onePiece(shownPage?.name ?? "")}>{shownPage ? onePiece(shownPage.name) : t("review.picture.title")}</h2>
-          {pages.length > 1 ? (
+          {displayPages.length > 1 ? (
             <div className="lh-page-pager">
               <Button variant="ghost" size="compact" aria-label={t("deliver.picture.previous")} disabled={pageIndex === 0} onClick={() => setPageIndex(pageIndex - 1)}>
                 <ChevronLeft size={15} aria-hidden="true" />
               </Button>
-              <bdi>{t("deliver.picture.of", { index: pageIndex + 1, count: pages.length })}</bdi>
-              <Button variant="ghost" size="compact" aria-label={t("deliver.picture.next")} disabled={pageIndex >= pages.length - 1} onClick={() => setPageIndex(pageIndex + 1)}>
+              <bdi>{t("deliver.picture.of", { index: pageIndex + 1, count: displayPages.length })}</bdi>
+              <Button variant="ghost" size="compact" aria-label={t("deliver.picture.next")} disabled={pageIndex >= displayPages.length - 1} onClick={() => setPageIndex(pageIndex + 1)}>
                 <ChevronRight size={15} aria-hidden="true" />
               </Button>
             </div>
@@ -512,7 +540,7 @@ function DeliverWorkspace({
         <article className="lh-deliver-card lh-deliver-wide" aria-labelledby="deliver-preview-heading">
           <h2 id="deliver-preview-heading">{t("deliver.preview.title")}</h2>
           <p>{t("deliver.preview.body")}</p>
-          {bundle ? (view === "preview" ? <ExportPreview key={`${bundle.generatedAt}:${pageIndex}`} bundle={bundle} pageIndex={pageIndex} pageWidths={pages.map((page) => exportedPageSize(page).width)} screen={shownPage ? fittedScreens({ ...current, manifest: { ...current.manifest, pages: [shownPage] } })[0]?.name : undefined} /> : null) : <p className="lh-hint">{t("deliver.code.empty")}</p>}
+          {bundle ? (view === "preview" ? <ExportPreview key={`${bundle.generatedAt}:${pageIndex}`} bundle={bundle} pageIndex={pageIndex} pageWidths={displayPages.map((page) => exportedPageSize(page).width)} screen={shownPage ? fittedScreens({ ...displayDocument, manifest: { ...displayDocument.manifest, pages: [shownPage] } })[0]?.name : undefined} /> : null) : <p className="lh-hint">{t("deliver.code.empty")}</p>}
         </article>
       </StageView>
       <StageView name="code" className="lh-deliver-layout">
@@ -532,7 +560,16 @@ function DeliverWorkspace({
       </StageView>
       <StageView name="images" className="lh-deliver-layout">
         <div className="lh-deliver-wide">
-          <ExportAreasCard project={project} loadRenderer={loadRenderer} />
+          {/* From the current document, not the bundle: when no package could be made there is
+              still a switch, and the pictures below leave the same layers out. */}
+          <PrivateLayersNote
+            leftOut={reduced.left}
+            included={includePrivate}
+            onChange={changeIncludePrivate}
+            pageOf={inRouter ? pageOf : undefined}
+            projectId={project.opened.projectId}
+          />
+          <ExportAreasCard project={project} loadRenderer={loadRenderer} includePrivate={includePrivate} />
         </div>
       </StageView>
     </StageLayout>

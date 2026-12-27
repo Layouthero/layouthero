@@ -56,17 +56,13 @@ export const EditAuditPanel: React.FC<{
         : t("audit.fix.resolved")
       : null;
 
+  const checking = !audit.failed && result !== null && !current ? t("audit.countStale", { count: issues.length }) : undefined;
+
   return (
     <div className="lh-edit-audit" data-edit-audit={current ? "ready" : "pending"}>
-      <Button variant="ghost" size="compact" aria-expanded={open} data-testid="edit-audit-toggle" data-found={issues.length > 0 || undefined} onClick={() => setOpen(!open)}>
+      <Button variant="ghost" size="compact" aria-expanded={open} data-testid="edit-audit-toggle" data-found={issues.length > 0 || undefined} data-checking={checking ? true : undefined} title={checking} onClick={() => setOpen(!open)}>
         <ListChecks size={14} aria-hidden="true" />
-        <span>
-          {audit.failed
-            ? t("audit.failed")
-            : !result
-              ? t("audit.checking")
-              : t(current ? "audit.count" : "audit.countStale", { count: issues.length })}
-        </span>
+        <span>{audit.failed ? t("audit.failed") : !result ? t("audit.checking") : (checking ?? t("audit.count", { count: issues.length }))}</span>
       </Button>
       <span className="lh-sr-only" aria-live="polite">
         {outcome ?? (current ? t("audit.count", { count: issues.length }) : "")}

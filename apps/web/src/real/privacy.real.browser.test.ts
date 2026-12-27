@@ -12,7 +12,7 @@ import type { Page } from "playwright";
 import { decodeArchiveBytes, parseId, type Node } from "@layouthero/core";
 import { startStub, type StubOptions } from "../test/aiStubServer.ts";
 import { documentOf, layer, words } from "../test/realDoc.ts";
-import { canvasOf, close, coloursAt, exportProject, importFile, nodesOf, pack, readDb, startRealApp, storedProject, storedWhen, until, type RealApp } from "../test/realApp.ts";
+import { canvasOf, close, coloursAt, cutOffByNextPage, exportProject, importFile, nodesOf, pack, readDb, startRealApp, storedProject, storedWhen, until, type RealApp } from "../test/realApp.ts";
 import { openAddModel } from "../test/addModel.ts";
 
 let app: RealApp;
@@ -52,7 +52,7 @@ async function withModel(options: StubOptions, run: (page: Page, stub: Awaited<R
   const context = await app.context();
   const page = await context.newPage();
   const problems: string[] = [];
-  page.on("pageerror", (error) => problems.push(String(error)));
+  page.on("pageerror", (error) => void (cutOffByNextPage(app.engine, app.base, String(error)) || problems.push(String(error))));
   try {
     const id = await importFile(page, app.base, await pack(scene("Privacy")));
     await addProfile(page, stub.profile.endpoint);
@@ -68,6 +68,8 @@ async function withModel(options: StubOptions, run: (page: Page, stub: Awaited<R
 }
 /** The form for a new proposal waits closed in Review. */
 const openRequest = async (page: Page) => {
+  // The first result of the quality check takes its place above this form.
+  await page.locator('[data-testid="quality-audit"]:not([data-first])').waitFor();
   await page.getByTestId("ai-approval").locator("> details > summary").click();
   await page.getByTestId("ai-request").locator("> summary").click();
   await page.getByTestId("ai-provider").waitFor();

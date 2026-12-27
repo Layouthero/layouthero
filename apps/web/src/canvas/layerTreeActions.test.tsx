@@ -327,6 +327,68 @@ describe("D38 inline rename", () => {
   });
 });
 
+describe("the row of a hidden layer", () => {
+  const eye = (id: string) => screen.getByTestId(`layer-visibility-${id}`);
+  const rename = (id: string, name: string) => {
+    fireEvent.keyDown(tree(), { key: "F2" });
+    const input = screen.getByTestId(`layer-rename-${id}`);
+    fireEvent.change(input, { target: { value: name } });
+    fireEvent.keyDown(input, { key: "Enter" });
+  };
+
+  it("selects, renames and shows the layer", () => {
+    const { byId } = harness();
+    fireEvent.click(eye("r2"));
+    expect(row("r2").getAttribute("aria-disabled")).toBeNull();
+    expect(row("r2").className).not.toContain("lh-layer-row--blocked");
+    tree().focus();
+    fireEvent.click(row("r2"));
+    expect(selected()).toEqual(["r2"]);
+    rename("r2", "Ukryta");
+    expect(byId("r2")!.name).toBe("Ukryta");
+    fireEvent.click(eye("r2"));
+    expect(byId("r2")!.visible).toBe(true);
+  });
+
+  it("renames a layer inside a hidden one", () => {
+    const { byId } = harness();
+    fireEvent.click(eye("F1"));
+    tree().focus();
+    fireEvent.click(row("r1"));
+    expect(selected()).toEqual(["r1"]);
+    rename("r1", "W ukrytej");
+    expect(byId("r1")!.name).toBe("W ukrytej");
+  });
+
+  it("offers in its menu what a hidden layer can do", () => {
+    harness();
+    fireEvent.click(eye("r2"));
+    fireEvent.contextMenu(row("r2"));
+    expect(selected()).toEqual(["r2"]);
+    for (const id of ["rename", "visibility", "lock"]) expect(screen.getByTestId(`layer-menu-${id}`)).not.toBeDisabled();
+    // Hidden layers are still refused by these edits, so the menu does not offer them.
+    for (const id of ["duplicate", "stack-front", "group", "delete"]) expect(screen.getByTestId(`layer-menu-${id}`)).toBeDisabled();
+  });
+
+  it("stays closed when it is locked as well", () => {
+    harness();
+    fireEvent.click(eye("lr"));
+    fireEvent.click(row("lr"));
+    expect(selected()).toEqual([]);
+    expect(row("lr").getAttribute("aria-disabled")).toBe("true");
+  });
+
+  it("is taken into a range only where the range starts or ends on it", () => {
+    harness();
+    fireEvent.click(eye("mid"));
+    fireEvent.click(row("r1"));
+    fireEvent.click(row("r1b"), { shiftKey: true });
+    expect(selected()).toEqual(["r1b", "r1"]);
+    fireEvent.click(row("mid"), { shiftKey: true });
+    expect(selected()).toEqual(["mid", "r1"]);
+  });
+});
+
 describe("D38 delete and duplicate", () => {
   it("Delete removes the selection as ONE transaction, keeps focus on the next row, undo restores", () => {
     const { store, page } = harness();

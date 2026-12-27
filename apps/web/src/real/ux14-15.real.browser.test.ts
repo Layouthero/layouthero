@@ -10,7 +10,7 @@ import { parseId, type Document } from "@layouthero/core";
 import { makeNode, makeTwoFrameDocument } from "../product/go14.browserFixtures.ts";
 import { openDeliverPart } from "../test/browserApp.ts";
 import { startStub } from "../test/aiStubServer.ts";
-import { canvasOf, close, coloursOf, createBlank, downloadOf, draw, importFile, nodesOf, pack, saved, startRealApp, storedJson as storedProject, storedJsonWhen as storedWhen, until, type RealApp, type StoredNode } from "../test/realApp.ts";
+import { canvasOf, close, coloursOf, createBlank, cutOffByNextPage, downloadOf, draw, importFile, nodesOf, pack, saved, startRealApp, storedJson as storedProject, storedJsonWhen as storedWhen, until, type RealApp, type StoredNode } from "../test/realApp.ts";
 
 let app: RealApp;
 beforeAll(async () => {
@@ -30,7 +30,7 @@ async function open(): Promise<{ page: Page; requests: string[]; end: () => Prom
   });
   const problems: string[] = [];
   const requests: string[] = [];
-  page.on("pageerror", (error) => problems.push(String(error)));
+  page.on("pageerror", (error) => void (cutOffByNextPage(app.engine, app.base, String(error)) || problems.push(String(error))));
   page.on("request", (request) => requests.push(`${request.method()} ${request.url()}`));
   return {
     page,

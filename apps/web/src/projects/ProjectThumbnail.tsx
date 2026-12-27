@@ -1,5 +1,6 @@
 import * as React from "react";
 import { TriangleAlert } from "lucide-react";
+import { LeftOutMark } from "../components/LeftOutNote.tsx";
 import {
   projectThumbnailKey,
   type ProjectThumbnailState,
@@ -84,6 +85,7 @@ export const ProjectThumbnail: React.FC<{
           {t("thumb.loading")}
         </span>
       )}
+      {state?.status === "ready" ? <LeftOutMark names={state.leftOut} /> : null}
     </div>
   );
 };

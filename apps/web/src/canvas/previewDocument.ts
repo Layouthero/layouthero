@@ -6,6 +6,7 @@
  * operations that a drag, a resize and the fields of the inspector are made of; for any other it answers null, and
  * the picture waits.
  */
+import { withHandDetach } from "./handDetach.ts";
 import { sizeModesForPlacement, type Document, type Id, type Node, type Operation } from "@layouthero/core";
 
 /** The fields of a layer that an edit replaces as a whole. */
@@ -32,7 +33,9 @@ export function previewDocument(document: Document, pageId: string, operations: 
     else change(parentId, { children });
   };
 
-  for (const operation of operations) {
+  // A value that is being changed by hand lets go of its token, so that the change is seen.
+  const shown = withHandDetach(document, { expected_revision: document.manifest.revision, operations: [...operations] }).batch.operations;
+  for (const operation of shown) {
     if (operation.kind === "CreateNode") {
       const { node } = operation;
       places.set(node.id.value, nodes.length);

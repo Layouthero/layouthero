@@ -1,7 +1,7 @@
 // DS07: HTML/React export renders component instances as the same tree the engine does.
 import { describe, expect, it } from "vitest";
 import { parseId, type Component, type Document, type Node } from "@layouthero/core";
-import { exportHtml, exportReact } from "./index";
+import { exportHtml, exportReact, exportTailwind } from "./index";
 
 const solid = (r: number, g: number, b: number) => ({ kind: "solid" as const, r, g, b, a: 255 });
 
@@ -73,6 +73,18 @@ const css = (document: Document) =>
 const html = (document: Document) => exportHtml(document, { format: "html" }).files[0]!.content;
 const rule = (sheet: string, id: string) => sheet.match(new RegExp(`\\.lh-${id} \\{[^}]*\\}`))?.[0] ?? "";
 
+describe("letter widths", () => {
+  it("every export asks for the true widths, which Chrome on Linux rounds to whole pixels otherwise", () => {
+    const document = doc([node("plain", null, ["inside"]), node("inside", "plain", [])], []);
+    const own = ".lh__letters { text-rendering: geometricPrecision; line-height: 0; }";
+    expect(css(document)).toContain(own);
+    expect(exportTailwind(document).files.find((file) => file.path === "tailwind.css")!.content).toContain(own);
+    // Only the letters ask: on the block around them it would lift the lines by a pixel there.
+    expect(css(document).match(/text-rendering/g)).toHaveLength(1);
+    expect(exportReact(document, { format: "react" }).files[0]!.content).not.toContain("textRendering");
+  });
+});
+
 describe("instance export", () => {
   it("renders instances nested two levels deep, in HTML and React", () => {
     const sheet = css(nested());
@@ -86,6 +98,32 @@ describe("instance export", () => {
     const react = exportReact(nested(), { format: "react" }).files[0]!.content;
     expect(react).toContain("LHinst__b_inst__c_inst__c_dot = ");
     expect(react).toContain("rgb(9,9,9)");
+  });
+
+  it("points a remark about a layer inside a component to the instance on the page and to the component's layer", () => {
+    const shape = { boolean: { operation: "union" } } as unknown as Node["surface"];
+    const document = nested();
+    document.components[2]!.nodes[1]!.surface = shape;
+    document.manifest.pages[0]!.nodes.push(node("own", null, [], { surface: shape }));
+    document.manifest.pages[0]!.ordered_root_ids.push(parseId("own"));
+    for (const result of [exportHtml(document, { format: "html" }), exportReact(document, { format: "react" }), exportTailwind(document)]) {
+      const remarks = result.diagnostics.filter((item) => item.ruleId === "SURFACE_BOOLEAN_NOT_EXPORTED");
+      expect(remarks.map((item) => [item.nodeId?.value, item.message]).sort()).toEqual([
+        ["inst", "Boolean shapes on c-dot cannot be written as CSS and are not part of this export."],
+        ["own", "Boolean shapes on own cannot be written as CSS and are not part of this export."],
+      ]);
+    }
+  });
+
+  it("points such a remark there also when the ids have spaces", () => {
+    const shape = { boolean: { operation: "union" } } as unknown as Node["surface"];
+    const document = doc(
+      [instance("Badge copy", null, "Badge", { geometry: box(0, 0, 50, 50) })],
+      [component("Badge", [node("Badge root", null, ["Round shape"]), node("Round shape", "Badge root", [], { surface: shape })])],
+    );
+    const remark = exportHtml(document, { format: "html" }).diagnostics.find((item) => item.ruleId === "SURFACE_BOOLEAN_NOT_EXPORTED")!;
+    expect(remark.nodeId?.value).toBe("Badge copy");
+    expect(remark.message).toBe("Boolean shapes on Round shape cannot be written as CSS and are not part of this export.");
   });
 
   it("applies a path override by stable ids over the template's own", () => {

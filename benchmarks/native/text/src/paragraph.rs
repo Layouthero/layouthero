@@ -22,6 +22,8 @@ pub(crate) const AFTER_MARKER_EM: f32 = 0.4;
 pub(crate) const ELLIPSIS: &str = "\u{2026}";
 /// Most lines a paragraph is balanced with, as in a browser.
 const BALANCED_LINES: usize = 6;
+/// Rounding allowance for a line limit: a sum of word widths and the whole-line width are `f32` in a different order, so a line exactly as wide as its box can sum a last bit wider.
+const ROUNDING: f32 = 1e-5;
 
 /// A paragraph that is an item of a list.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -115,6 +117,16 @@ struct Room {
     rest: f32,
 }
 
+/// The room a line may use: the room itself, plus a rounding allowance that grows with it
+/// and stays under 1/64 px below 1,000 px, so a line exactly as wide as its hug box fits.
+fn rounded_room(room: f32) -> f32 {
+    if room.is_finite() && room > 0.0 {
+        room + room * ROUNDING + 0.001
+    } else {
+        room
+    }
+}
+
 pub(crate) fn plan_paragraph_lines(
     bidi: &BidiParagraph,
     shaper: &Shaper<'_>,
@@ -155,8 +167,8 @@ pub(crate) fn plan_paragraph_lines(
         for (index, piece) in pieces.into_iter().enumerate() {
             let pad = if index == 0 { block.first } else { block.rest };
             let room = Room {
-                first: max_width - pad,
-                rest: max_width - block.rest,
+                first: rounded_room(max_width - pad),
+                rest: rounded_room(max_width - block.rest),
             };
             let tokens = tokens(bidi, shaper, piece.clone(), joint, opts)?;
             let lines = fit(

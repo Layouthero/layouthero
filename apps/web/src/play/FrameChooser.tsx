@@ -1,5 +1,6 @@
 import * as React from "react";
 import { Link } from "react-router-dom";
+import { LeftOutMark } from "../components/LeftOutNote.tsx";
 import { useI18n } from "../i18n/index.ts";
 import { useNearViewport } from "../projects/useNearViewport.ts";
 import type { DocumentFrame, FrameRasterResult } from "./framePreview.ts";
@@ -39,6 +40,7 @@ export const FrameChooser: React.FC<{
                   ) : picture ? (
                     <span>{t("play.chooser.noPicture")}</span>
                   ) : null}
+                  {picture?.ok ? <LeftOutMark names={picture.raster.leftOut} /> : null}
                 </span>{" "}
                 <span className="lh-play-choice-text">
                   <strong>{choice.screenName ?? choice.name}</strong>

@@ -337,11 +337,12 @@ pub fn drawing_box_value(grid: &DrawingBox) -> Value {
     Value::Object(map)
 }
 
-/// Put a drawing on a layer exactly as it says. The layer's label stays; the drawing does not bring one.
+/// Put a drawing on a layer exactly as it says. A label the drawing brings is the layer's; without one the layer's stays.
 pub fn apply_icon_drawing(node: &mut Node, drawing: &IconDrawing) {
-    let label = icon_of(node)
-        .and_then(|map| map.get("label"))
-        .or_else(|| drawing.record.get("label"))
+    let label = drawing
+        .record
+        .get("label")
+        .or_else(|| icon_of(node).and_then(|map| map.get("label")))
         .cloned();
     let mut icon = drawing.record.clone();
     icon.remove("detached");
@@ -385,6 +386,18 @@ pub(crate) fn apply_swapped_drawing(node: &mut Node, drawing: &IconDrawing) {
         next.drawing_box = map;
     }
     apply_icon_drawing(node, &next);
+}
+
+/// The icon an instance puts in place of the component's. The component's label names the
+/// component's icon, so another icon does not take it: a screen reader would hear the old one.
+pub(crate) fn apply_instance_icon(node: &mut Node, drawing: &IconDrawing) {
+    if let Some(Value::Object(icon)) = node.icon.as_mut()
+        && (icon.get("set") != drawing.record.get("set")
+            || icon.get("name") != drawing.record.get("name"))
+    {
+        icon.remove("label");
+    }
+    apply_swapped_drawing(node, drawing);
 }
 
 /// Swap the icon of a layer and keep the rest of it.
@@ -791,5 +804,42 @@ mod tests {
         // The resolved layer also keeps the override of its paint; the web editor keeps it elsewhere.
         actual["overrides"] = after["overrides"].clone();
         same(&actual, &after, "mark");
+    }
+
+    #[test]
+    fn an_instance_takes_the_label_of_the_component_only_with_its_icon() {
+        let cases = cases();
+        let id = cases["instance"]["id"].as_str().unwrap();
+        for (other, own, wanted) in [
+            (true, None, None),
+            (false, None, Some("Close")),
+            (true, Some("Stop"), Some("Stop")),
+        ] {
+            let mut document = document();
+            document.components[0].nodes[1].icon.as_mut().unwrap()["label"] = "Close".into();
+            let kept = document.components[0].nodes[1].icon.clone().unwrap();
+            let mut instance = layer(&document, id);
+            let drawing = instance.overrides.get_mut("mark.icon").unwrap();
+            drawing["icon"]["set"] = kept["set"].clone();
+            drawing["icon"]["name"] = kept["name"].clone();
+            if other {
+                drawing["icon"]["name"] = "ring".into();
+            }
+            if let Some(own) = own {
+                drawing["icon"]["label"] = own.into();
+            }
+            let resolved = crate::components::resolve_instance(
+                &document,
+                &instance,
+                crate::tokens::ArtworkTheme::Light,
+            );
+            let mark = resolved
+                .resolved_nodes
+                .iter()
+                .find(|item| item.node.id.as_str() == "mark")
+                .unwrap();
+            let label = mark.node.icon.as_ref().and_then(|icon| icon.get("label"));
+            assert_eq!(label.and_then(Value::as_str), wanted, "{other} {own:?}");
+        }
     }
 }

@@ -21,7 +21,7 @@ function node(id: string, surface: NodeSurface | null, over: Partial<Node> = {})
     min: [0, 0],
     max: [1000, 1000],
     paint: over.paint ?? { kind: "none" },
-    asset_ref: null,
+    asset_ref: over.asset_ref ?? null,
     component_ref: null,
     overrides: {},
     semantic_role: null,
@@ -168,6 +168,32 @@ describe("D09 surface export", () => {
     expect(lonely.diag("SURFACE_FILL_BLEND_ALPHA")).toHaveLength(1);
   });
 
+  it("fill blend: a mode that comes out the same as on the canvas is not reported", () => {
+    const solid = (id: string, color: Rgba, over: Partial<FillLayer> = {}) => fill({ id, paint: { kind: "solid", color }, ...over });
+    const paint = { kind: "solid" as const, r: 200, g: 200, b: 200, a: 255 };
+    const warned = (fills: FillLayer[], over: Partial<Node> = {}) => css({ fills }, over).diag("SURFACE_FILL_BLEND_ALPHA").length;
+    // The color of the layer lies under the fills, so it is a solid backdrop.
+    for (const mode of ["multiply", "screen", "color"]) expect(warned([solid("a", blue, { blend: mode })], { paint }), mode).toBe(0);
+    expect(warned([solid("a", blue, { blend: "multiply", opacity: 0.5 })], { paint })).toBe(0);
+    expect(warned([solid("a", red), solid("b", blue, { blend: "screen", opacity: 0.5 })])).toBe(0);
+    // The newer modes follow the order of CSS over anything: nothing, or a see-through color.
+    expect(warned([solid("a", blue, { blend: "overlay" })])).toBe(0);
+    expect(warned([solid("a", red, { opacity: 0.4 }), solid("b", blue, { blend: "luminosity" })])).toBe(0);
+  });
+
+  it("fill blend: multiply and screen over nothing solid stay reported", () => {
+    const solid = (id: string, color: Rgba, over: Partial<FillLayer> = {}) => fill({ id, paint: { kind: "solid", color }, ...over });
+    const veil = { kind: "solid" as const, r: 200, g: 200, b: 200, a: 128 };
+    for (const mode of ["multiply", "screen"]) {
+      const top = solid("top", blue, { blend: mode });
+      expect(css({ fills: [top] }).diag("SURFACE_FILL_BLEND_ALPHA"), mode).toHaveLength(1);
+      expect(css({ fills: [top] }, { paint: veil }).diag("SURFACE_FILL_BLEND_ALPHA"), mode).toHaveLength(1);
+      expect(css({ fills: [solid("base", red, { opacity: 0.4 }), top] }).diag("SURFACE_FILL_BLEND_ALPHA"), mode).toHaveLength(1);
+      // A picture under the fills may let the page through.
+      expect(css({ fills: [top], on_content: true }, { kind: "image", asset_ref: "sha256:abc" }).diag("SURFACE_FILL_BLEND_ALPHA"), mode).toHaveLength(1);
+    }
+  });
+
   it("fill blend: an unknown token is skipped like the editor does, and reported", () => {
     const { rule, diag } = css({ fills: [fill({ blend: "vivid-light", paint: { kind: "solid", color: red } })] });
     expect(rule).not.toContain("background-image");
@@ -203,6 +229,14 @@ describe("D09 surface export", () => {
     expect(layer.diag("SURFACE_BLUR_KERNEL")[0]!.severity).toBe("info");
     const glass = css({ blur: { kind: "background", radius: 12 } });
     expect(glass.rule).toContain("backdrop-filter: blur(7.2111px);");
+  });
+
+  it("blur: the background blur is written for Safari before 18 too, prefixed first", () => {
+    const item = node("n1", { blur: { kind: "background", radius: 12 } });
+    const glass = css(item.surface!);
+    expect(glass.rule).toContain("  -webkit-backdrop-filter: blur(7.2111px);\n  backdrop-filter: blur(7.2111px);\n");
+    const react = exportReact(documentOf([item]), { format: "react" }).files[0]!.content;
+    expect(react).toMatch(/WebkitBackdropFilter: "blur\(7\.2111px\)",\s*backdropFilter: "blur\(7\.2111px\)"/);
   });
 
   it("blend mode: known modes become mix-blend-mode, isolation is kept, unknown is reported", () => {

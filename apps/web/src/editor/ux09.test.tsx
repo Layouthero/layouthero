@@ -327,7 +327,10 @@ describe("UX09 viewport nudge and pixel snap (standalone fallback uses the same 
     throw new Error("Rust renderer WASM is unavailable (test)");
   }
   function mountViewport(selection: string[]) {
-    const store = new DocumentStore({ document: fromJson(fs.readFileSync(fixturePath, "utf8")) });
+    const document = fromJson(fs.readFileSync(fixturePath, "utf8"));
+    // The layers stand on their own X and Y: one held by an auto layout does not move with the arrows.
+    for (const node of document.manifest.pages[0]!.nodes) node.layout = { kind: "none" };
+    const store = new DocumentStore({ document });
     const commands = vi.fn((batch: CanvasBatch) => applyCanvasCommand(store, batch));
     const pageId = store.getDocument().manifest.pages[0]!.id.value;
     function Harness() {

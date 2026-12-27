@@ -55,7 +55,7 @@ export function textTrimBox(
   return own ? textTrimOfFace(own, face.size, px) : null;
 }
 
-const RIGHT_TO_LEFT = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/u;
+export const RIGHT_TO_LEFT = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/u;
 /** Spaces that `pre-line` would not keep: tabs, two in a row, and one at the start or end of a line. */
 const COLLAPSIBLE = /\t| {2}|(^|[\n\u2028]) | ($|[\n\u2028])/u;
 
@@ -69,10 +69,11 @@ function hangingReach(text: NonNullable<Node["text"]>): number {
 
 /**
  * Em the paragraphs of a limited text may stick out of its box. WebKit places the ellipsis at the end of a list
- * item as if the items around it had no padding, so it needs as much room as they add up to.
+ * item as if the items around it had no padding, so it needs as much room as they add up to. `clamped` is
+ * whether the text is written with a clamp at all: without one there is no sign to make room for.
  */
-function itemsReach(text: NonNullable<Node["text"]>): number {
-  if (textLineLimitOf(text) === undefined) return 0;
+function itemsReach(text: NonNullable<Node["text"]>, clamped = true): number {
+  if (!clamped || textLineLimitOf(text) === undefined) return 0;
   const deepest: number[] = [];
   for (const marker of listMarkers(listItemsOf(text), paragraphCount(text.characters))) {
     // Hanging markers: the outer items have no padding.
@@ -85,26 +86,26 @@ function itemsReach(text: NonNullable<Node["text"]>): number {
  * Em beside a limited text that is placed by its alignment. Chromium centres such a line, or sets it at the right,
  * as if it had no ellipsis, so the sign stands past the box by up to its own width.
  */
-const ellipsisReach = (text: NonNullable<Node["text"]>): number =>
-  textLineLimitOf(text) !== undefined && textAlignOf(text) !== undefined ? 1 : 0;
+const ellipsisReach = (text: NonNullable<Node["text"]>, clamped = true): number =>
+  clamped && textLineLimitOf(text) !== undefined && textAlignOf(text) !== undefined ? 1 : 0;
 
 /** Em the box of a text is open to at its sides. */
-const sideReach = (text: NonNullable<Node["text"]>): number =>
-  Math.max(hangingReach(text), itemsReach(text), ellipsisReach(text));
+const sideReach = (text: NonNullable<Node["text"]>, clamped = true): number =>
+  Math.max(hangingReach(text), itemsReach(text, clamped), ellipsisReach(text, clamped));
 
 /**
  * Px the letters of a text stand out of its box, above and below (a trim) and at the sides (hanging markers, an
  * ellipsis); undefined: they stay inside. `size` is the font size.
  */
-export function textReach(node: Node, trim: TextTrimBox | null | undefined, size: number): { x: number; y: number } | undefined {
+export function textReach(node: Node, trim: TextTrimBox | null | undefined, size: number, clamped = true): { x: number; y: number } | undefined {
   if (!node.text) return undefined;
-  const x = sideReach(node.text) * size;
+  const x = sideReach(node.text, clamped) * size;
   const y = trim ? Math.max(trim.top, trim.bottom, 0) : 0;
   return x > 0 || y > 0 ? { x, y } : undefined;
 }
 
 /** The declarations the element of a layer takes besides those of its text. */
-export function paragraphElementCss(node: Node, trim: TextTrimBox | null | undefined): Record<string, string> {
+export function paragraphElementCss(node: Node, trim: TextTrimBox | null | undefined, clamped = true): Record<string, string> {
   const text = node.text;
   if (!text) return {};
   const style: Record<string, string> = {};
@@ -120,7 +121,7 @@ export function paragraphElementCss(node: Node, trim: TextTrimBox | null | undef
   }
   // Auto margins and negative margins of the wrappers need a column that does not collapse them.
   if (textVerticalAlignOf(text) !== undefined || trim) Object.assign(style, { display: "flex", flexDirection: "column" });
-  const reach = sideReach(text);
+  const reach = sideReach(text, clamped);
   if (trim || reach > 0) {
     // The letters above and below a trimmed box are kept, and what hangs beside it (markers, or an ellipsis);
     // what else sticks out is cut, as before.
@@ -135,8 +136,8 @@ export function paragraphElementCss(node: Node, trim: TextTrimBox | null | undef
  * WebKit draws letters past the ellipsis of a justified clamped box, however its lines are styled. There, and only
  * there, the box of a limited text is not justified: the two features asked for are found together in WebKit only.
  */
-export function webkitRagged(node: Node, name: string): string | undefined {
-  if (!node.text || textLineLimitOf(node.text) === undefined || !textJustified(node.text)) return undefined;
+export function webkitRagged(node: Node, name: string, clamped = true): string | undefined {
+  if (!clamped || !node.text || textLineLimitOf(node.text) === undefined || !textJustified(node.text)) return undefined;
   return [
     "@supports (font: -apple-system-body) and (-webkit-appearance: none) {",
     `  .${name}__c {`,
@@ -161,7 +162,7 @@ export function prettyNode(node: Node): Node {
 }
 
 /** Elements around the text of a layer, outermost first; each a name for its class and its declarations. */
-export function textWrappers(node: Node, trim: TextTrimBox | null | undefined): { name: string; style: Record<string, string> }[] {
+export function textWrappers(node: Node, trim: TextTrimBox | null | undefined, clamped = true): { name: string; style: Record<string, string> }[] {
   const align = textVerticalAlignOf(node.text);
   const wrappers: { name: string; style: Record<string, string> }[] = [];
   // Text higher than its box starts at the top: auto margins are zero then.
@@ -174,10 +175,10 @@ export function textWrappers(node: Node, trim: TextTrimBox | null | undefined): 
   if (trim) {
     wrappers.push({ name: "t", style: { display: "block", marginTop: `${num(-trim.top)}px`, marginBottom: `${num(-trim.bottom)}px` } });
   }
-  const limit = textLineLimitOf(node.text);
+  const limit = clamped ? textLineLimitOf(node.text) : undefined;
   if (limit !== undefined) {
     // The box is as many lines high; the browser writes the ellipsis. What hangs beside it stays inside what is cut.
-    const reach = node.text ? sideReach(node.text) : 0;
+    const reach = node.text ? sideReach(node.text, clamped) : 0;
     wrappers.push({
       name: "c",
       style: {

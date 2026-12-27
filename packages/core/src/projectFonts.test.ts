@@ -207,3 +207,72 @@ describe("font commands", () => {
     expect(apply(target, { kind: "RemoveProjectFont", sha256: sha("bb") }).ok).toBe(true);
   });
 });
+
+describe("a font that only a variable names is in use", () => {
+  const variable = (id: string, kind: "text" | "number", value: string | number, dark?: string | number): Operation => ({
+    kind: "CreateToken",
+    token: { id: parseId(id), name: id, kind: { kind }, value, alias: null, ...(dark === undefined ? {} : { modes: { dark } }) },
+  });
+  const bind = (node: string, property: "font_family" | "font_weight", token: string): Operation =>
+    ({ kind: "BindToken", node_id: parseId(node), property, token_id: parseId(token) });
+  const fonts = [font("aa", "Box Sans"), font("bb", "Box Sans", 700), font("cc", "Box Spare")];
+  const made = (document: Document, ...operations: Operation[]): DocumentStore => {
+    const target = store(document);
+    for (const operation of operations) {
+      const result = apply(target, operation);
+      if (!result.ok) throw new Error(`${operation.kind}: ${result.error.message}`);
+    }
+    return target;
+  };
+  /** The names of the layers that keep the file `byte`; null: nothing does and it is removed. */
+  const keeps = (target: DocumentStore, byte: string): string[] | null => {
+    const result = apply(target, { kind: "RemoveProjectFont", sha256: sha(byte) });
+    if (result.ok) return null;
+    expect(result.error.code).toBe("FONT_IN_USE");
+    return (result.error.details as { layers: { name: string }[] }).layers.map((layer) => layer.name);
+  };
+  const plain = () => withLayers([textNode("title", "inter-regular-4.0")], { fonts });
+
+  it("by the family of a layer, also when only the dark theme names it", () => {
+    for (const family of [variable("v-family", "text", "Box Sans"), variable("v-family", "text", "Inter", "Box Sans")]) {
+      const target = made(plain(), family, bind("title", "font_family", "v-family"));
+      expect(keeps(target, "aa")).toEqual(["title"]);
+      expect(keeps(target, "cc")).toBeNull();
+    }
+  });
+
+  it("by the weight of a layer set in that family", () => {
+    const target = made(withLayers([textNode("title", projectFaceId(sha("aa"), 400))], { fonts }), variable("v-bold", "number", 700), bind("title", "font_weight", "v-bold"));
+    expect(keeps(target, "bb")).toEqual(["title"]);
+  });
+
+  const chip = [
+    { ...textNode("chip-root", "inter-regular-4.0"), kind: "frame" as const, text: undefined, children: [parseId("chip-label")] },
+    textNode("chip-label", projectFaceId(sha("aa"), 400), { parent_id: parseId("chip-root") }),
+  ];
+  const withChip: Operation[] = [
+    { kind: "CreateComponent", component: { id: parseId("chip"), name: "Chip", root_node_id: parseId("chip-root"), nodes: chip, overrides_whitelist: ["chip-label.token_bindings.font_family", "chip-label.token_bindings.font_weight"] } },
+    { kind: "CreateInstance", id: parseId("chip-use"), component_id: parseId("chip"), page_id: parseId("page") },
+  ];
+  const set = (property: string, token: string): Operation =>
+    ({ kind: "SetOverride", instance_id: parseId("chip-use"), key: `chip-label.token_bindings.${property}`, value: { token_id: token } });
+
+  it("by a family or a weight that an instance sets", () => {
+    const family = made(withLayers([], { fonts }), ...withChip, variable("v-family", "text", "Box Spare"), set("font_family", "v-family"));
+    expect(keeps(family, "cc")).toEqual(["Chip Instance"]);
+    const weight = made(withLayers([], { fonts }), ...withChip, variable("v-bold", "number", 700), set("font_weight", "v-bold"));
+    expect(keeps(weight, "bb")).toEqual(["Chip Instance"]);
+    expect(keeps(weight, "cc")).toBeNull();
+  });
+
+  it("by the family of a component layer and of a published release of it", () => {
+    const target = made(
+      withLayers([], { fonts }),
+      withChip[0]!, variable("v-family", "text", "Box Spare"), bind("chip-label", "font_family", "v-family"),
+      { kind: "PublishLibraryRelease", version: "1.0.0" },
+    );
+    expect(keeps(target, "cc")).toContain("chip-label");
+    expect(apply(target, { kind: "BindToken", node_id: parseId("chip-label"), property: "font_family", token_id: null }).ok).toBe(true);
+    expect(keeps(target, "cc")).toContain("chip-label");
+  });
+});

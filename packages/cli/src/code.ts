@@ -2,7 +2,7 @@
 // and turn a page into one commit on a new local branch that a person has read and confirmed.
 import { existsSync, lstatSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { documentInUse, resolveInstance, type Document, type Node } from "@layouthero/core";
+import { documentInUse, hiddenLayers, resolveInstance, type Document, type Node } from "@layouthero/core";
 import {
   buildMappingManifest,
   createMappingReadGate,
@@ -101,11 +101,12 @@ export function codeInstances(document: Document, page: string | undefined, app:
   if (pages.length === 0) throw new Error(`no page "${safeText(page ?? "")}" in the design`);
   if (page !== undefined && pages.length > 1) throw new Error(`more than one page is called "${safeText(page)}"; use its id`);
   const names = new Map(document.components.map((component) => [component.id.value, component.name]));
+  const hidden = hiddenLayers(document);
   const out: CodeInstance[] = [];
   for (const entry of pages) {
     const nodes = new Map(entry.nodes.map((node) => [node.id.value, node]));
     const visit = (node: Node | undefined): void => {
-      if (!node || node.visible === false) return;
+      if (!node || hidden(node)) return;
       if (node.component_ref) {
         const resolved = resolveInstance(documentInUse(document), node);
         const id = node.component_ref.value;

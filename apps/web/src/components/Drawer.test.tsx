@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { render } from "@testing-library/react";
 import { Drawer } from "./Drawer";
+import { ConfirmDialog } from "./ConfirmDialog";
 
 describe("Drawer header offset", () => {
   afterEach(() => {
@@ -57,5 +58,19 @@ describe("Drawer header offset", () => {
     view.rerender(<Drawer isOpen onClose={() => calls.push("new")} title="Assets"><p>x</p></Drawer>);
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     expect(calls).toEqual(["new"]);
+  });
+
+  it("leaves Escape to a dialog that was opened inside it", () => {
+    const calls: string[] = [];
+    const panel = (asks: boolean) => (
+      <Drawer isOpen onClose={() => calls.push("panel")} title="Inspector">
+        <ConfirmDialog open={asks} onClose={() => calls.push("dialog")} title="Delete?" actions={null}><p>x</p></ConfirmDialog>
+      </Drawer>
+    );
+    const view = render(panel(false));
+    // The panel listens first, as it does in the app: the question opens later.
+    view.rerender(panel(true));
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    expect(calls).toEqual(["dialog"]);
   });
 });

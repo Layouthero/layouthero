@@ -1,0 +1,74 @@
+// V5-F05: a picture at 2x scales the number variables that are lengths, and only those.
+import { describe, expect, it } from "vitest";
+import {
+  boundNode,
+  FORMAT_VERSION,
+  parseId,
+  resolveInstance,
+  resolveNodeLayout,
+  resolveNodeRadius,
+  validate,
+  type Document,
+  type Node,
+  type Token,
+} from "@layouthero/core";
+import { buildPixelPreviewDocument } from "./pixelPreview.ts";
+
+const node = (id: string, extra: Partial<Node> = {}): Node => ({
+  id: parseId(id), kind: "frame", name: id, parent_id: null, children: [], visible: true, locked: false,
+  geometry: { x: 0, y: 0, width: 100, height: 80, rotation: 0 }, layout: { kind: "none" }, size_mode: ["fixed", "fixed"],
+  min: [0, 0], max: [10000, 10000], paint: { kind: "solid", r: 1, g: 2, b: 3, a: 255 }, asset_ref: null, component_ref: null, overrides: {}, semantic_role: null, ...extra,
+});
+const number = (id: string, value: number, extra: Partial<Token> = {}): Token => ({ id: parseId(id), name: id, kind: { kind: "number" }, value, alias: null, ...extra });
+const bind = (map: Record<string, string>) => Object.fromEntries(Object.entries(map).map(([key, id]) => [key, parseId(id)])) as Node["token_bindings"];
+const textBody = { characters: "Hi", font_size: 16, font_id: "inter-regular-4.0" };
+
+const document = (): Document => {
+  const nodes = [
+    node("box", { layout: { kind: "column", gap: 1, padding: { top: 1, right: 1, bottom: 1, left: 1 }, align: "start" }, token_bindings: bind({ width: "w", gap: "space", padding: "space", radius: "space" }) }),
+    node("label", { kind: "text", text: textBody, token_bindings: bind({ font_size: "size", line_height: "linked", font_weight: "weight", width: "weight" }) }),
+    node("plain-one", { kind: "instance", component_ref: parseId("chip"), geometry: { x: 0, y: 0, width: 0, height: 0, rotation: 0 } }),
+    node("changed", { kind: "instance", component_ref: parseId("chip"), geometry: { x: 0, y: 0, width: 0, height: 0, rotation: 0 }, overrides: { "part.token_bindings.width": { token_id: "w" } } }),
+  ];
+  return {
+    manifest: { format_version: FORMAT_VERSION, document_id: parseId("doc"), project_id: parseId("proj"), title: "t", created_at: "0", updated_at: "0", pages: [{ id: parseId("page"), name: "Page 1", nodes, ordered_root_ids: nodes.map((item) => item.id) }], active_branch: null, revision: 1 },
+    tokens: [number("w", 240), number("space", 8, { modes: { dark: 12 } }), number("size", 20), number("linked", 1, { alias: parseId("line") }), number("line", 30), number("weight", 400)],
+    components: [{
+      id: parseId("chip"), name: "Chip", root_node_id: parseId("chip-root"), overrides_whitelist: ["part.token_bindings.width"],
+      nodes: [node("chip-root", { children: [parseId("part")] }), node("part", { parent_id: parseId("chip-root"), token_bindings: bind({ height: "size" }) })],
+    }],
+  };
+};
+
+const layer = (doc: Document, id: string) => doc.manifest.pages[0]!.nodes.find((item) => item.id.value === id)!;
+
+describe("number variables in a picture at 2x", () => {
+  const twice = buildPixelPreviewDocument(document(), 2);
+
+  it("are doubled where they are lengths, in every theme and through a reference", () => {
+    expect(boundNode(twice, layer(twice, "box"), "light").geometry.width).toBe(480);
+    expect(resolveNodeLayout(twice, layer(twice, "box"), "light")).toMatchObject({ gap: 16, padding: { top: 16, left: 16 } });
+    expect(resolveNodeLayout(twice, layer(twice, "box"), "dark")).toMatchObject({ gap: 24 });
+    expect(resolveNodeRadius(twice, layer(twice, "box"), "light")).toBe(16);
+    expect(boundNode(twice, layer(twice, "label"), "light").text).toMatchObject({ font_size: 40, line_height: 60 });
+  });
+
+  it("stay as they are where they are not: the same variable is a weight and a width", () => {
+    const label = boundNode(twice, layer(twice, "label"), "light");
+    expect(label.geometry.width).toBe(800);
+    expect(label.text!.font_id).toBe(boundNode(document(), layer(document(), "label"), "light").text!.font_id);
+  });
+
+  it("are doubled inside an instance, also the one the instance chose", () => {
+    const parts = (id: string) => resolveInstance(twice, layer(twice, id), "light").resolved_nodes[1]!.node.geometry;
+    expect(parts("plain-one").height).toBe(40);
+    expect(parts("changed")).toMatchObject({ width: 480, height: 40 });
+  });
+
+  it("leaves a document that can still be read, and the one given as it was", () => {
+    const given = document();
+    const made = buildPixelPreviewDocument(given, 2);
+    expect(validate(made).ok ? "" : JSON.stringify(validate(made))).toBe("");
+    expect(given).toEqual(document());
+  });
+});

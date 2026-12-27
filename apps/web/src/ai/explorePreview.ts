@@ -2,7 +2,7 @@
 // as the canvas and the project thumbnails (`projectShapes` -> PNG). No screenshot, no mock.
 import * as React from "react";
 import type { Document, Page } from "@layouthero/core";
-import type { RustRenderer } from "@layouthero/renderer";
+import { layersLeftOut, type RustRenderer } from "@layouthero/renderer";
 import { surfaceForPage } from "../canvas/surface.ts";
 import { assetDataUrl, documentImageLayerAssets } from "../canvas/assetLayers.ts";
 import { loadCanvasRenderer } from "../canvas/wasmArtifact.ts";
@@ -22,7 +22,7 @@ export type PreviewBoxes = ReadonlyMap<string, { x: number; y: number; width: nu
 
 export type DirectionPreviewState =
   | { status: "loading" }
-  | { status: "ready"; src: string; width: number; height: number; boxes?: PreviewBoxes }
+  | { status: "ready"; src: string; width: number; height: number; boxes?: PreviewBoxes; /** Names of the layers that could not be drawn. */ leftOut?: string[] }
   | { status: "unavailable"; reason: DirectionPreviewReason };
 
 export type PreviewRendererLoader = (signal?: AbortSignal) => Promise<RustRenderer>;
@@ -70,7 +70,8 @@ export async function renderDocumentPreview(
     }
     if (scene.png.byteLength > MAX_THUMBNAIL_PNG_BYTES) return { status: "unavailable", reason: "too-heavy" };
     const boxes: PreviewBoxes = new Map((scene.nodes ?? []).map(({ id, x, y, width, height }) => [id, { x, y, width, height }]));
-    return { status: "ready", src: pngBytesToDataUrl(scene.png), width: scene.width, height: scene.height, boxes };
+    const leftOut = layersLeftOut(pageDocument, scene).map((layer) => layer.name);
+    return { status: "ready", src: pngBytesToDataUrl(scene.png), width: scene.width, height: scene.height, boxes, ...(leftOut.length > 0 ? { leftOut } : {}) };
   } catch {
     return { status: "unavailable", reason: "render-failed" };
   }
