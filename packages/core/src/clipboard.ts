@@ -1068,7 +1068,8 @@ function uniqueName(base: string, existing: Set<string>): string {
   return `${base} ${index}`;
 }
 
-function rewriteComponentKeys(keys: readonly string[], nodeIdMap: Record<string, string>): string[] {
+/** Rename the layer id at the start of each key (`layer.text.characters`): the rest of the key stays. */
+export function rewriteComponentKeys(keys: readonly string[], nodeIdMap: Record<string, string>): string[] {
   return keys.map((key) => {
     const dot = key.indexOf(".");
     if (dot <= 0) return key;

@@ -5,6 +5,7 @@
 // newer warning. The merged issues are compared with a full audit in tests.
 
 import { canonicalJson, type Document, type Node, TOKEN_BINDING_PROPERTIES } from "@layouthero/core";
+import { inactiveLayers } from "./inactiveControls";
 import { auditDocument, auditDocumentScoped } from "./rules";
 import {
   makeEvidence,
@@ -93,6 +94,8 @@ export function computeIncrementalFingerprints(document: Document): IncrementalA
   const node_component_owner: Record<string, string> = {};
   const root_page: Record<string, string> = {};
   const topLevelRoots = new Set<string>();
+  // Naming a value of a set the disabled look changes what is asked of its layers, though not the layers themselves.
+  const inactive = inactiveLayers(document);
 
   for (const token of document.tokens) {
     tokens[token.id.value] = canonicalJson(token);
@@ -116,7 +119,7 @@ export function computeIncrementalFingerprints(document: Document): IncrementalA
       }
     }
     for (const node of page.nodes) {
-      nodes[node.id.value] = canonicalJson(node);
+      nodes[node.id.value] = inactive.has(node.id.value) ? `inactive ${canonicalJson(node)}` : canonicalJson(node);
       let current: Node = node;
       const seen = new Set<string>([node.id.value]);
       while (current.parent_id) {

@@ -4,7 +4,7 @@
 import { iconNoticeFiles } from "./iconNotice";
 import type { Document } from "@layouthero/core";
 import type { ExportDiagnostic, ExportOptions } from "./types";
-import { exportBaseCss, exportReact, exportReactResponsiveCss, htmlPage, reactRootComponentNames } from "./html";
+import { exportBaseCss, exportReact, exportReactResponsiveCss, exportReactStateCss, htmlPage, reactRootComponentNames } from "./html";
 import { exportPages, pageClass, slugOf } from "./pages";
 
 /** Exact versions of the toolchain LayoutHero's own web app builds with. */
@@ -38,7 +38,7 @@ function sortedObject(input: Readonly<Record<string, string>>): Record<string, s
 export function exportReactProject(document: Document, options: Omit<ExportOptions, "format"> = {}): ReactProjectResult {
   const opts: ExportOptions = { width: 1440, includeTokens: true, includeComponents: true, prettyPrint: true, ...options, format: "react" };
   const react = exportReact(document, opts);
-  const styles = exportBaseCss(document, opts) + exportReactResponsiveCss(document, opts);
+  const styles = exportBaseCss(document, opts) + exportReactResponsiveCss(document, opts) + exportReactStateCss(document, opts);
   const pages = exportPages(document);
   const title = document.manifest.title;
   const name = slugOf(title) || "layouthero-export";

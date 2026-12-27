@@ -7,10 +7,16 @@ What we are working on, what follows, and what comes later. The order can change
 One change reaches the whole product. One small version after another, in this order.
 
 - [x] Variables (0.3.0)
-- [ ] **Modes.** Your own modes, such as brand or density, next to light and dark.
-- [ ] **Components.** Properties for text, visibility and swapping, and more control over slots and overrides.
-- [ ] **Control states.** Hover, press, focus and disabled, in the preview and in the code.
-- [ ] **Emoji and more scripts.** Emoji, and text in Chinese, Japanese and Korean.
+- [x] Modes and saved styles (0.3.2)
+- [x] Component properties (0.3.3)
+- [x] Sets of variants (0.3.4)
+- [x] Slots (0.3.5)
+- [x] Changes on a copy (0.3.6)
+- [x] Finding components (0.3.7)
+- [x] States of a control (0.3.8)
+- [ ] **Color emoji.** Emoji in color in the editor, in the preview and in exports.
+- [ ] **Japanese and Korean text.** Fonts and line breaks for both languages.
+- [ ] **Chinese text.** Fonts and line breaks for simplified and traditional characters.
 
 ## Next
 

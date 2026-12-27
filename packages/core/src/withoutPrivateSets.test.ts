@@ -4,6 +4,7 @@ import {
   DocumentStore, PINNED_FONT_ID, parseDocumentJson, parseId, toJson, withoutPrivateLayers,
   type Component, type Document, type Node, type Operation,
 } from "./index";
+import { componentSetsIssue } from "./componentSets";
 
 const ID = parseId;
 const layer = (id: string, parent: string | null, extra: Partial<Node> = {}): Node => ({
@@ -89,6 +90,25 @@ describe("withoutPrivateLayers: sets of variants", () => {
     valid(result.document);
   });
 
+  it("drops a state whose value goes with a private variant, and keeps the states that stay", () => {
+    const document = file([button("calm", "nothing"), button("loud", "nothing"), button("hover", "root")], {});
+    document.component_sets = [{
+      id: ID("buttons"), name: "Button",
+      axes: [{ name: "State", values: ["Calm", "Loud", "Hover"], states: { hover: "Hover" } }],
+      members: [
+        { component_id: ID("calm"), values: ["Calm"] },
+        { component_id: ID("loud"), values: ["Loud"] },
+        { component_id: ID("hover"), values: ["Hover"] },
+      ],
+    }];
+    valid(document);
+    const result = withoutPrivateLayers(document);
+    const set = result.document.component_sets![0]!;
+    expect(set.axes[0]!.values).toEqual(["Calm", "Loud"]);
+    expect(set.axes[0]!.states).toBeUndefined();
+    valid(result.document);
+  });
+
   it("takes a private variant out of its set, with its value, what waited for it and the links that choose it", () => {
     const loud = button("loud", "root", { variant_axes: [{ name: "Tone", values: ["low", "high"], default_value: "low" }] });
     const document = file([button("calm", "nothing"), loud], { "loud-label.text.characters": "Secret" }, { variant: { Tone: "high" } });
@@ -160,5 +180,29 @@ describe("a variable that chooses the rule variant, on another member of a set",
     const [, apart] = run(choose({ State: "Calm" }), { kind: "DeleteComponentSet", id: ID("buttons"), confirm: true });
     expect(use(apart!).variant_tokens).toBeUndefined();
     valid(apart!);
+  });
+});
+
+describe("withoutPrivateLayers: a state value becomes the rest value", () => {
+  it("drops the look of the new rest value when the default member is private", () => {
+    const document = file([button("calm", "root"), button("loud", "nothing")], {});
+    document.component_sets![0]!.axes = [{ name: "State", values: ["Calm", "Loud"], states: { hover: "Loud" } }];
+    valid(document);
+    const result = withoutPrivateLayers(document);
+    const set = result.document.component_sets![0]!;
+    expect(set.members.map((member) => member.component_id.value)).toEqual(["loud"]);
+    expect(set.axes[0]!.states).toBeUndefined();
+    // The result is a document the core accepts.
+    expect(componentSetsIssue(result.document.component_sets, result.document.components)).toBeNull();
+    valid(result.document);
+  });
+
+  it("keeps a look that is not the new rest value", () => {
+    const document = file([button("calm", "root"), button("loud", "nothing"), button("focused", "nothing")], {});
+    document.component_sets![0]!.axes = [{ name: "State", values: ["Calm", "Loud", "Focus"], states: { hover: "Loud", focus: "Focus" } }];
+    document.component_sets![0]!.members.push({ component_id: ID("focused"), values: ["Focus"] });
+    valid(document);
+    const result = withoutPrivateLayers(document);
+    expect(result.document.component_sets![0]!.axes[0]!.states).toEqual({ focus: "Focus" });
   });
 });

@@ -16,7 +16,8 @@ import {
   type Document,
   type ProjectFont,
 } from "@layouthero/core";
-import { expandInstances, type ExpandedDocument } from "./expandInstances";
+import { expandWithLooks } from "./controlStates";
+import type { ExpandedDocument } from "./expandInstances";
 import type { ExportOptions } from "./types";
 
 /** Letters the main family does not have; the engine takes them from the face that does. */
@@ -85,14 +86,14 @@ function facesIn({ document }: Pick<ExpandedDocument, "document">): { bundled: B
   };
 }
 
-/** The bundled faces the texts of a document are drawn with, instances of components included. */
+/** The bundled faces the texts of a document are drawn with, instances of components and looks of controls included. */
 export function exportFaces(source: Document): BundledFace[] {
-  return facesIn(expandInstances(source)).bundled;
+  return facesIn(expandWithLooks(source)).bundled;
 }
 
 /** The project fonts the texts of a document are drawn with. */
 export function exportProjectFonts(source: Document): ProjectFont[] {
-  return facesIn(expandInstances(source)).project;
+  return facesIn(expandWithLooks(source)).project;
 }
 
 const rule = (family: string, weight: string, path: string): string =>

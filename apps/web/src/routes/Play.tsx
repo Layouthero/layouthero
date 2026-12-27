@@ -1,5 +1,5 @@
 import * as React from "react";
-import { defaultVariantMap, documentInUse, parseId, setPrototypeStartFrameBatch, snapshotView, type Document } from "@layouthero/core";
+import { defaultVariantMap, documentInUse, parseId, setPrototypeStartFrameBatch, snapshotView, stateMember, type ControlStateFlags, type Document } from "@layouthero/core";
 import { ArrowLeft, ChevronDown, CircleHelp, Layers2, List, Maximize, Minimize, MoreHorizontal, RotateCcw, X, type LucideIcon } from "lucide-react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Button } from "../components/Button";
@@ -10,12 +10,14 @@ import { onePiece, useI18n } from "../i18n/index.ts";
 import { commandErrorText } from "../i18n/commandErrors.ts";
 import { storageErrorMessage } from "../i18n/storageErrors.ts";
 import { collectDocumentFrames, nearestStartFrame, startFrameChoices, type DocumentFrame, type FrameRasterResult } from "../play/framePreview.ts";
+import { useLookRegion } from "../play/useLookRegion.ts";
+import { grownControls, LookLayer, underLook } from "../play/LookLayer.tsx";
 import { FrameChooser } from "../play/FrameChooser.tsx";
-import { HotspotOverlay } from "../play/HotspotOverlay.tsx";
+import { HotspotOverlay, type PlayControlOverlay } from "../play/HotspotOverlay.tsx";
+import { controlKey, controlsOfFrame, layerOrderOf, shownDocument, type PlayControl } from "../play/controls.ts";
 import { TextLinkOverlay } from "../play/TextLinkOverlay.tsx";
 import { distinctTextLinks } from "../play/textLinks.ts";
 import {
-  applyPlayVariants,
   documentHasLinks,
   documentHasOverlayLinks,
   hotspotsForFrame,
@@ -166,7 +168,12 @@ export const Play: React.FC<PlayProps> = ({ rasterize }) => {
   const fullScreen = useFullScreen(rootRef);
   const { takesEscape } = fullScreen;
   const viewportRef = React.useRef<HTMLElement | null>(null);
-  const [spaceRef, space] = useSpace(viewportRef);
+  const [spaceRef, measuredSpace] = useSpace(viewportRef);
+  // The room the frame is scaled to. It is held while a look makes the frame another size: a scrollbar that the
+  // larger frame brings would otherwise change the scale, which drops the look, which takes the scrollbar away.
+  const heldSpaceRef = React.useRef(measuredSpace);
+  const grownShownRef = React.useRef(false);
+  const space = grownShownRef.current ? heldSpaceRef.current : measuredSpace;
   const [sizeChoice, setSizeChoice] = React.useState<PlaySize | null>(null);
   const [listChoice, setListChoice] = React.useState<boolean | null>(null);
   // Which row of the list is under the pointer, and the places to press after a press beside them.
@@ -209,7 +216,7 @@ export const Play: React.FC<PlayProps> = ({ rasterize }) => {
       const dialogs = [...(stageRef.current?.querySelectorAll<HTMLElement>("[data-overlay-depth]") ?? [])].slice(lowestActive);
       if (dialogs.length === 0) return;
       event.preventDefault();
-      const items = dialogs.flatMap((dialog) => [...dialog.querySelectorAll<HTMLElement>("button:not([disabled])")]);
+      const items = dialogs.flatMap((dialog) => [...dialog.querySelectorAll<HTMLElement>("button:not([disabled]), a[role=\"link\"]:not([aria-disabled=\"true\"])")]);
       if (items.length === 0) {
         dialogs[dialogs.length - 1]!.focus();
         return;
@@ -222,28 +229,74 @@ export const Play: React.FC<PlayProps> = ({ rasterize }) => {
     return () => window.removeEventListener("keydown", onTab);
   }, [lowestActive, overlayKey]);
 
-  const { draw: drawFrame, exact: drawExact } = useFrameRenderer(project);
+  const { draw: drawFrame, exact: drawExact, region: drawRegion } = useFrameRenderer(project);
+  // Read again only for another document, frame or variant: `document` itself is a fresh object on every render.
+  const controlsHere = React.useMemo(
+    () => (document && currentFrame ? controlsOfFrame(document, currentFrame.id, variants) : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [project, document?.manifest.revision, currentFrame?.id, JSON.stringify(variants)],
+  );
+  // The look each control draws, per frame: only while a flag holds, never stored.
+  const [looksByFrame, setLooksByFrame] = React.useState<Record<string, Record<string, string>>>({});
+  const frameLayerOrder = React.useMemo(() => (document ? layerOrderOf(document, currentFrame?.id ?? "") : new Map<string, number>()), [document, currentFrame?.id]);
+  const handleControlFlags = React.useCallback((frameId: string, control: PlayControl, flags: ControlStateFlags) => {
+    const member = stateMember(control.set, control.values, flags);
+    const key = controlKey(control);
+    setLooksByFrame((previous) => {
+      const frameLooks = { ...(previous[frameId] ?? {}) };
+      if (member && member.component_id.value !== control.componentId) frameLooks[key] = member.component_id.value;
+      else delete frameLooks[key];
+      const before = previous[frameId] ?? {};
+      if (Object.keys(frameLooks).length === Object.keys(before).length && Object.entries(frameLooks).every(([entryKey, value]) => before[entryKey] === value)) return previous;
+      return { ...previous, [frameId]: frameLooks };
+    });
+  }, []);
+  // The drawing reads the variant values from a ref, so its identity changes only with its sources
+  // (the project, fonts, pictures, theme): a variant value is an input the cache distinguishes, not
+  // a new drawing function. No picture of a frame carries looks: `useLookRegion` draws them over it.
+  const variantKeyRef = React.useRef(variantKey);
+  variantKeyRef.current = variantKey;
   const render = React.useCallback(
     (frameId: string, values: PlayVariants, maxScale?: 1): Promise<FrameRasterResult> =>
-      rasterize ? Promise.resolve(rasterize(frameId, values)) : drawFrame(frameId, { change: (document) => applyPlayVariants(document, values), ...(maxScale ? { maxScale } : {}) }),
+      rasterize
+        ? Promise.resolve(rasterize(frameId, values))
+        : drawFrame(frameId, { change: (document) => shownDocument(document, values), ...(maxScale ? { maxScale } : {}) }),
     [drawFrame, rasterize],
   );
-
-  // A new `draw` per set of variant values makes the shown frames draw again.
   const draw = React.useCallback(
-    (frameId: string) => render(frameId, JSON.parse(variantKey) as PlayVariants),
-    [render, variantKey],
+    (frameId: string) => render(frameId, JSON.parse(variantKeyRef.current) as PlayVariants),
+    [render],
   );
   const drawSmall = React.useCallback((frameId: string) => render(frameId, NO_VARIANTS, 1), [render]);
   const drawSharp = React.useMemo(
-    () => (rasterize ? null : (frameId: string, width: number) => drawExact(frameId, width, (document) => applyPlayVariants(document, JSON.parse(variantKey) as PlayVariants))),
-    [drawExact, rasterize, variantKey],
+    () =>
+      rasterize
+        ? null
+        : (frameId: string, width: number) =>
+            drawExact(frameId, width, (document) => shownDocument(document, JSON.parse(variantKeyRef.current) as PlayVariants)),
+    [drawExact, rasterize],
   );
-  const { result: shown, pending } = useFrameRaster(currentId, draw);
+  // Pictures are cached by their inputs; a changed document forgets them. The revision is the
+  // document's own word for a change: `document` itself is a fresh object on every render.
+  const documentKey = document?.manifest.revision ?? 0;
+  const { result: shown, pending } = useFrameRaster(currentId, draw, `${documentKey}|${currentId ?? ""}|${variantKey}`);
   const raster = shown?.ok ? shown.raster : null;
   const fitted = raster && space ? playScale(raster, space, sizeChoice) : null;
   const shownWidth = raster && fitted ? Math.floor(raster.width * fitted.scale) : null;
   const sharp = useSharpPicture(pending ? null : raster, shownWidth, drawSharp);
+  const lookRegion = useLookRegion({
+    drawRegion: rasterize ? null : drawRegion,
+    frameId: currentId,
+    looks: currentId ? (looksByFrame[currentId] ?? {}) : {},
+    variants,
+    shownWidth: pending || shownWidth === null ? null : Math.round(shownWidth * (window.devicePixelRatio || 1)),
+    documentKey,
+  });
+  // A look can make the frame another size: it is then shown that much larger or smaller, at the same scale.
+  const grown = lookRegion?.grown;
+  grownShownRef.current = Boolean(grown);
+  if (!grown) heldSpaceRef.current = measuredSpace;
+  const [wider, taller] = grown && raster ? [grown.width / raster.width, grown.height / raster.height] : [1, 1];
   // A new frame starts at its top. The leaving picture keeps the place where it was seen.
   React.useLayoutEffect(() => {
     const viewport = viewportRef.current;
@@ -516,6 +569,12 @@ export const Play: React.FC<PlayProps> = ({ rasterize }) => {
     shown?.ok ? (shown.raster.nodeRects ?? {}) : {},
     variants,
   );
+  const frameControls: PlayControlOverlay[] = shown?.ok
+    ? controlsHere
+        .filter((control) => (shown.raster.controlRects ?? {})[controlKey(control)])
+        .map((control) => ({ control, rect: (shown.raster.controlRects ?? {})[controlKey(control)]! }))
+    : [];
+  const disabledControlIds = new Set(frameControls.filter((entry) => entry.control.path.length === 0 && entry.control.disabled).map((entry) => entry.control.instanceId));
   const activateHotspot = (hotspot: PlayHotspot, element: HTMLElement) => {
     if (hotspot.action === "open_overlay") openersRef.current.set(hotspot.linkId, element);
     follow(hotspot);
@@ -555,7 +614,7 @@ export const Play: React.FC<PlayProps> = ({ rasterize }) => {
   const listOpen = listChoice ?? (hotspots.length === 0 && transitions.length > 0);
   const webLinks = raster ? distinctTextLinks(raster.textLinks ?? [], raster.width, raster.height) : [];
   const linkCount = (hotspots.length || transitions.length) + webLinks.length;
-  const scrolls = Boolean(raster && fitted && space && (raster.width * fitted.scale > space.width || raster.height * fitted.scale > space.height));
+  const scrolls = Boolean(raster && fitted && space && (raster.width * wider * fitted.scale > space.width || raster.height * taller * fitted.scale > space.height));
   /** A press on nothing shows where one can press. A press that closes an overlay has done its work. */
   const showPlaces = (event: React.MouseEvent) => {
     const target = event.target as Element;
@@ -725,9 +784,9 @@ export const Play: React.FC<PlayProps> = ({ rasterize }) => {
             className="lh-play-screen"
             style={
               shownWidth !== null && space
-                ? ({ width: `${shownWidth}px`, "--play-window-width": `${space.width}px`, "--play-window-height": `${space.height}px` } as React.CSSProperties)
+                ? ({ width: `${grown ? grown.width * fitted!.scale : shownWidth}px`, "--play-window-width": `${space.width}px`, "--play-window-height": `${space.height}px` } as React.CSSProperties)
                 : raster
-                  ? { maxWidth: `${raster.width}px` }
+                  ? { maxWidth: `${raster.width * wider}px` }
                   : undefined
             }
             onClick={(event) => {
@@ -741,7 +800,8 @@ export const Play: React.FC<PlayProps> = ({ rasterize }) => {
             {shown?.ok ? (
               <div
                 className="lh-play-frame-wrap"
-                style={sharp ? { width: `${sharp.width}px`, height: `${sharp.height}px` } : { aspectRatio: `${shown.raster.width} / ${shown.raster.height}`, maxWidth: `${shown.raster.width}px` }}
+                style={sharp ? { width: `${sharp.width * wider}px`, height: `${sharp.height * taller}px` } : { aspectRatio: `${shown.raster.width * wider} / ${shown.raster.height * taller}`, maxWidth: `${shown.raster.width * wider}px` }}
+                data-grown={grown ? "" : undefined}
                 inert={screenInert}
                 data-pending={pending || undefined}
               >
@@ -755,17 +815,25 @@ export const Play: React.FC<PlayProps> = ({ rasterize }) => {
                   data-frame-id={shown.raster.frameId}
                   data-raster-scale={sharp?.scale ?? shown.raster.scale}
                   data-sharp={sharp ? "" : undefined}
+                  style={underLook(lookRegion)}
                 />
+                <LookLayer picture={lookRegion} />
                 <HotspotOverlay
-                  frameId={`${currentFrame.id} ${overlayKey} ${variantKey}`}
-                  hotspots={hotspots}
-                  frameWidth={shown.raster.width}
-                  frameHeight={shown.raster.height}
+                  // The variant key is left out: a variant change keeps the flags, and the
+                  // overlay above still ends them when it covers the control.
+                  frameId={`${currentFrame.id} ${overlayKey}`}
+                  hotspots={grown ? hotspotsForFrame(document!, currentFrame.id, grown.nodeRects, variants) : hotspots}
+                  frameWidth={grown?.width ?? shown.raster.width}
+                  frameHeight={grown?.height ?? shown.raster.height}
+                  grown={Boolean(grown)}
                   onActivate={activateHotspot}
                   canClose={overlays.length > 0}
                   pointed={pointed}
+                  controls={grownControls(frameControls, grown)}
+                  orderOf={(nodeId) => frameLayerOrder.get(nodeId) ?? Number.MAX_SAFE_INTEGER}
+                  onControlFlags={(control, flags) => handleControlFlags(currentFrame.id, control, flags)}
                 />
-                <TextLinkOverlay links={shown.raster.textLinks ?? []} frameWidth={shown.raster.width} frameHeight={shown.raster.height} />
+                <TextLinkOverlay links={grown?.textLinks ?? shown.raster.textLinks ?? []} frameWidth={grown?.width ?? shown.raster.width} frameHeight={grown?.height ?? shown.raster.height} />
               </div>
             ) : shown ? (
               <p className="lh-brief-error" role="alert" data-testid="play-render-error">
@@ -785,7 +853,11 @@ export const Play: React.FC<PlayProps> = ({ rasterize }) => {
                 view={fitted && space ? { scale: fitted.scale, ...space } : null}
                 draw={draw}
                 drawSharp={drawSharp}
+                drawRegion={rasterize ? null : drawRegion}
                 variants={variants}
+                looks={looksByFrame[entry.frameId] ?? {}}
+                documentKey={documentKey}
+                onControlFlags={(control, flags) => handleControlFlags(entry.frameId, control, flags)}
                 onDrawn={dissolve.settle}
                 inert={index < lowestActive}
                 top={index === overlays.length - 1}
@@ -843,7 +915,7 @@ export const Play: React.FC<PlayProps> = ({ rasterize }) => {
                         <Button
                           variant="ghost"
                           size="comfortable"
-                          disabled={hotspot.blocked || idle}
+                          disabled={hotspot.blocked || idle || disabledControlIds.has(hotspot.nodeId)}
                           aria-describedby={hotspot.problem ? reasonId : undefined}
                           onClick={(event) => activateHotspot(hotspot, event.currentTarget)}
                           data-link-opener={hotspot.linkId}
@@ -855,6 +927,8 @@ export const Play: React.FC<PlayProps> = ({ rasterize }) => {
                           <p id={reasonId} className="lh-brief-error" data-code={hotspot.problem}>
                             {t(`proto.variantProblem.${hotspot.problem}`)}
                           </p>
+                        ) : disabledControlIds.has(hotspot.nodeId) ? (
+                          <p className="lh-brief-error">{t("play.control.disabled")}</p>
                         ) : null}
                       </li>
                     );
@@ -903,6 +977,19 @@ export const Play: React.FC<PlayProps> = ({ rasterize }) => {
               )}
             </section>
             )}
+            {frameControls.length > 0 ? (
+              <section className="lh-plan-card lh-play-transitions" aria-labelledby="play-controls-heading" data-testid="play-controls-list" inert={screenInert}>
+                <h2 id="play-controls-heading">{t("play.controls.title")}</h2>
+                <ul className="lh-play-transition-list" aria-label={t("play.controls.aria")}>
+                  {frameControls.map((entry) => (
+                    <li key={controlKey(entry.control)} data-disabled={entry.control.disabled || undefined}>
+                      {t(entry.control.role === "link" ? "play.controls.link" : entry.control.role === "button" ? "play.controls.button" : "play.controls.plain", { name: entry.control.name })}
+                      {entry.control.disabled ? <p className="lh-brief-error">{t("play.control.disabled")}</p> : null}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ) : null}
             {webLinks.length > 0 ? (
               <section className="lh-plan-card lh-play-transitions" aria-labelledby="play-weblinks-heading" data-testid="play-weblink-list" inert={screenInert}>
                 <h2 id="play-weblinks-heading">{t("play.webLinks.title")}</h2>

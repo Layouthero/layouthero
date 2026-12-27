@@ -1,6 +1,7 @@
 // node.surface -> CSS (D09). Everything CSS can express faithfully is written; anything it
 // cannot express exactly gets an explicit diagnostic so a loss is never silent.
-import { blendDiagnostic, blurDraws, compositeFills, fileNamePart, isKnownBlend, resolveCornerRadii, sampleGradient, type FillImage, type FillLayer, type Document, type Gradient, type GradientStop, type Node, type Rgba, type StrokeLayer, grownRadius, type BlurEffect, type ShadowEffect } from "@layouthero/core";
+import { blendDiagnostic, blurDraws, compositeFills, fileNamePart, isKnownBlend, resolveCornerRadii, sampleGradient, type FillImage, type FillLayer, type Document, type Gradient, type GradientStop, type Node, type Rgba, type StrokeLayer, grownRadius, type BlurEffect, type ShadowEffect, parseId } from "@layouthero/core";
+import { statePlan } from "./controlStates";
 import { expandInstances } from "./expandInstances";
 import { blendsUnlikeCss, imageLayerAsset, isNetworkNode, surfaceWithoutNetwork } from "./networkSvg";
 import { needsOwnBox, ownStrokeBoxes, type ExtraRule } from "./strokeBox";
@@ -190,33 +191,58 @@ function mixedColour(fills: readonly FillLayer[]): FillLayer | null {
   return { id: "text-mix", visible: true, opacity: 1, blend: "normal", paint: { kind: "solid", color } };
 }
 
+const turns = (node: Node): boolean => node.surface?.fills?.some((fill) => fill.paint.kind === "gradient" && fill.paint.gradient.kind === "angular") ?? false;
+const turned = (node: Node): string => JSON.stringify([node.surface, node.geometry.width, node.geometry.height]);
+
+/**
+ * The layer a look of a control draws, under a name of its own for the picture of an angular gradient where it draws
+ * another than `atRest`, the layer of the same name in the page. A layer without one stays as it is.
+ */
+export function lookRasterNode(node: Node, atRest: Node | undefined): Node {
+  if (!turns(node) || (atRest && turned(atRest) === turned(node))) return node;
+  const drawn = turned(node);
+  let hash = 2166136261;
+  for (let at = 0; at < drawn.length; at += 1) hash = Math.imul(hash ^ drawn.charCodeAt(at), 16777619) >>> 0;
+  return { ...node, id: parseId(`${node.id.value.slice(0, 110)}~${hash.toString(36)}`) };
+}
+
 /** Visible, non-exact angular gradient fills of the exported layers (instances expanded), in document order. */
 export function angularRasterTargets(document: Document): AngularRasterTarget[] {
   const out: AngularRasterTarget[] = [];
-  for (const page of expandInstances(document).document.manifest.pages) {
-    for (const node of page.nodes) {
-      if (node.kind === "text") continue; // only its glyphs are drawn
-      for (const fill of node.surface?.fills ?? []) {
-        if (!fill.visible || fill.opacity <= 0) continue;
-        if (fill.blend !== "normal" && !isKnownBlend(fill.blend)) continue;
-        if (fill.paint.kind !== "gradient" || fill.paint.gradient.kind !== "angular") continue;
-        if (angularGradientExport(node).exact) continue;
-        const fixed = fixedSize(node);
-        const width = fixed?.w ?? node.geometry.width;
-        const height = fixed?.h ?? node.geometry.height;
-        if (!(width > 0) || !(height > 0)) continue;
-        out.push({
-          key: angularRasterKey(node.id.value, fill.id),
-          nodeId: node.id.value,
-          fillId: fill.id,
-          width,
-          height,
-          fixed: fixed !== null,
-          path: rasterFileName(node.id.value, fill.id),
-          node,
-          fill,
-        });
-      }
+  const expanded = expandInstances(document);
+  // With controls: the layers that only looks have, and the looks that draw another gradient than the page.
+  const plan = statePlan(document, expanded, expanded.document, (part) => part);
+  const nodes = (plan ? plan.document() : expanded.document).manifest.pages.flatMap((page) => page.nodes);
+  const atRest = new Map(plan ? nodes.map((node) => [node.id.value, node]) : []);
+  const looks = (plan?.lookNodes ?? []).map((node) => {
+    const id = node.id.value.replace(/~\d+$/, "");
+    return lookRasterNode({ ...node, id: parseId(id) }, atRest.get(id));
+  });
+  const seen = new Set<string>();
+  for (const node of [...nodes, ...looks]) {
+    if (node.kind === "text") continue; // only its glyphs are drawn
+    for (const fill of node.surface?.fills ?? []) {
+      if (!fill.visible || fill.opacity <= 0) continue;
+      if (fill.blend !== "normal" && !isKnownBlend(fill.blend)) continue;
+      if (fill.paint.kind !== "gradient" || fill.paint.gradient.kind !== "angular") continue;
+      if (angularGradientExport(node).exact) continue;
+      const fixed = fixedSize(node);
+      const width = fixed?.w ?? node.geometry.width;
+      const height = fixed?.h ?? node.geometry.height;
+      if (!(width > 0) || !(height > 0)) continue;
+      if (seen.has(angularRasterKey(node.id.value, fill.id))) continue;
+      seen.add(angularRasterKey(node.id.value, fill.id));
+      out.push({
+        key: angularRasterKey(node.id.value, fill.id),
+        nodeId: node.id.value,
+        fillId: fill.id,
+        width,
+        height,
+        fixed: fixed !== null,
+        path: rasterFileName(node.id.value, fill.id),
+        node,
+        fill,
+      });
     }
   }
   return out;
@@ -845,7 +871,7 @@ function shadowSvg(node: Node, surface: NonNullable<Node["surface"]>, w: number,
 }
 
 /** The id of the filter of a layer's letters; every character of the layer's id stays apart. */
-const filterId = (node: Node): string => `lh-fx-${node.id.value.replace(/[^A-Za-z0-9-]/g, (c) => `_${c.charCodeAt(0).toString(16)}`)}`;
+export const filterId = (node: Node): string => `lh-fx-${node.id.value.replace(/[^A-Za-z0-9-]/g, (c) => `_${c.charCodeAt(0).toString(16)}`)}`;
 
 /**
  * The shadows of letters (`paint.on-content.2`) as one SVG filter, composed as the editor composes

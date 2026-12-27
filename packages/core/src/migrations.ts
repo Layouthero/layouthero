@@ -127,6 +127,8 @@ export const SUPPORTED_FORMAT_FEATURES = [
   // Own size (0.3.6): `own_size` on an instance. An older build would size the instance by its component.
   "components.sizing.1",
   "components.description.1",
+  // One axis of a set may name the looks of a control (V5-F06). An older build refuses the document.
+  "components.states.1",
 ] as const;
 
 export interface ArchiveMigrationOptions {

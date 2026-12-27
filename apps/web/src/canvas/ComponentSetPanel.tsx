@@ -1,12 +1,32 @@
 import * as React from "react";
 import { Fieldset } from "../components/Fieldset.tsx";
-import { componentUsage, setOfComponent, type ApplyResult, type CommandResult, type Document, type Id, type Operation } from "@layouthero/core";
+import { componentUsage, setOfComponent, type ApplyResult, type CommandResult, type ComponentSetStates, type Document, type Id, type Operation } from "@layouthero/core";
 import { Button } from "../components/Button.tsx";
 import { ConfirmDialog } from "../components/ConfirmDialog.tsx";
 import { commandErrorText } from "../i18n/commandErrors.ts";
-import { useI18n } from "../i18n/index.ts";
+import { useI18n, type MessageKey } from "../i18n/index.ts";
 import type { CanvasBatch } from "./types.ts";
-import { addVariant, renameAxis, renameSet, renameValue, setMemberValues, switchAxis, takeOutOfSet, variantWord } from "./variantSetEdits.ts";
+import {
+  addVariant,
+  assignLook,
+  commonRole,
+  CONTROL_LOOKS,
+  guessStates,
+  initialRole,
+  isStateAxisName,
+  renameAxis,
+  renameSet,
+  renameValue,
+  roleKeptBy,
+  roleOperations,
+  separateLayers,
+  setAxisStates,
+  setMemberValues,
+  switchAxis,
+  takeOutOfSet,
+  type ControlLook,
+  variantWord,
+} from "./variantSetEdits.ts";
 import "./variantSets.css";
 
 export interface ComponentSetPanelProps {
@@ -62,6 +82,9 @@ export const ComponentSetPanel: React.FC<ComponentSetPanelProps> = ({ document, 
   const idPrefix = React.useId();
   const [asked, setAsked] = React.useState<Asked | null>(null);
   const [added, setAdded] = React.useState<Record<string, string>>({});
+  // A state axis turned on with no look guessed by name: the choice stays on the screen until
+  // the first look is chosen, because the core refuses an empty states object.
+  const [pending, setPending] = React.useState<{ axis: number; states: ComponentSetStates; role: "button" | "link" | null | undefined } | null>(null);
   const place = setOfComponent(document.component_sets, componentId);
   if (!place) return null;
   const { set, member } = place;
@@ -77,6 +100,45 @@ export const ComponentSetPanel: React.FC<ComponentSetPanelProps> = ({ document, 
     return applied.ok;
   };
   const changed = (operation: Operation) => send([operation], t("sets.changed", { name: set.name }));
+  const stateAxisAt = set.axes.findIndex((axis) => axis.states !== undefined);
+  const toggleStateAxis = (at: number, on: boolean) => {
+    if (!on) {
+      if (pending?.axis === at) return setPending(null);
+      return send(setAxisStates(document, set, at, null), t("sets.statesOff", { axis: set.axes[at]!.name }));
+    }
+    setPending(null);
+    const guessed = guessStates(set.axes[at]!, set.members[0]?.values[at] ?? "");
+    const role = initialRole(set, document);
+    if (Object.keys(guessed).length === 0) return setPending({ axis: at, states: {}, role });
+    send(setAxisStates(document, set, at, guessed, role), t("sets.statesOn", { axis: set.axes[at]!.name }));
+  };
+  const chooseLook = (at: number, value: string, choice: string) => {
+    if (pending?.axis === at) {
+      const next: ComponentSetStates = {};
+      for (const [name, held] of Object.entries(pending.states)) if (held !== value) next[name as ControlLook] = held;
+      if (choice !== "nothing") next[choice as ControlLook] = value;
+      if (Object.keys(next).length === 0) return setPending({ ...pending, states: next });
+      if (send(setAxisStates(document, set, at, next, pending.role), t("sets.statesOn", { axis: set.axes[at]!.name }))) setPending(null);
+      return;
+    }
+    if (choice === "nothing" && Object.values(set.axes[at]?.states ?? {}).filter((held) => held !== value).length === 0) {
+      // Taking the last look away is one undo step, but the panel stays open as it does
+      // before the first look is chosen: only the checkbox turns the axis off.
+      if (changed(assignLook(set, at, value, null))) {
+        const common = commonRole(set, document);
+        setPending({ axis: at, states: {}, role: common === "button" || common === "link" ? common : undefined });
+      }
+      return;
+    }
+    changed(assignLook(set, at, value, choice === "nothing" ? null : (choice as ControlLook)));
+  };
+  const chooseRole = (at: number, value: string) => {
+    const role = value === "notSaid" ? null : (value as "button" | "link");
+    if (pending?.axis === at) return setPending({ ...pending, role });
+    const operations = roleOperations(document, set, role);
+    if (operations.length === 0) return report(t("sets.roleChanged", { role: t((role === null ? "sets.itIs.notSaid" : `sets.itIs.${role}`) as MessageKey) }), false);
+    send(operations, t("sets.roleChanged", { role: t((role === null ? "sets.itIs.notSaid" : `sets.itIs.${role}`) as MessageKey) }));
+  };
   /** A step that may take something from instances: they are listed, and it is done after a yes. */
   const guarded = (ask: Omit<Asked, "instances">) => {
     const applied = onCommand({ expected_revision: document.manifest.revision, operations: [ask.operation] });
@@ -107,6 +169,25 @@ export const ComponentSetPanel: React.FC<ComponentSetPanelProps> = ({ document, 
       return [];
     });
 
+  // Layers a state member has that match none at rest, matched in one walk per axis.
+  const separateByAxis = React.useMemo(
+    () =>
+      set.axes.map((axis, at) => {
+        const states = axis.states ?? (pending?.axis === at ? pending.states : undefined);
+        if (!states) return [];
+        return Object.entries(states).flatMap(([look, value]) => {
+          const stateMember = set.members.find((entry) => entry.values[at] === value);
+          const restMember = set.members[0];
+          if (!stateMember || !restMember || stateMember === restMember) return [];
+          const rest = document.components.find((item) => item.id.value === restMember.component_id.value);
+          const state = document.components.find((item) => item.id.value === stateMember.component_id.value);
+          if (!rest || !state) return [];
+          const layers = separateLayers(rest, state);
+          return layers.length > 0 ? [{ key: `${look}-${value}`, value, layers }] : [];
+        });
+      }),
+    [set, document, pending],
+  );
   const wanted = set.axes.map((axis, at) => variantWord(added[axis.name] ?? member.values[at]!));
   const taken = set.members.some((item) => item.values.every((value, at) => value === wanted[at]));
   const combinations = set.axes.reduce((total, axis) => total * axis.values.length, 1);
@@ -163,7 +244,14 @@ export const ComponentSetPanel: React.FC<ComponentSetPanelProps> = ({ document, 
         <Word id={`${idPrefix}-set`} label={t("sets.name")} value={set.name} onStore={(name) => changed(renameSet(set, name))} />
       </div>
 
-      {set.axes.map((axis, at) => (
+      {set.axes.map((axis, at) => {
+        const draft = pending?.axis === at ? pending : null;
+        const effectiveStates = axis.states ?? draft?.states;
+        const isState = effectiveStates !== undefined;
+        const restValue = set.members[0]?.values[at];
+        const lookOf = (value: string): string =>
+          value === restValue ? "rest" : (Object.entries(effectiveStates ?? {}).find(([, held]) => held === value)?.[0] ?? "nothing");
+        return (
         <Fieldset key={at} data-axis={axis.name}>
           <legend>{axis.name}</legend>
           <div className="lh-sets-line">
@@ -192,8 +280,86 @@ export const ComponentSetPanel: React.FC<ComponentSetPanelProps> = ({ document, 
               </select>
             </div>
           ) : null}
+          {stateAxisAt >= 0 && stateAxisAt !== at ? (
+            <p className="lh-inspector-hint">{t("sets.stateAxisOnOther", { axis: set.axes[stateAxisAt]!.name })}</p>
+          ) : (
+            <label className={`lh-sets-check${isStateAxisName(axis.name) ? " lh-sets-check--state" : ""}`}>
+              <input type="checkbox" checked={isState} onChange={(event) => toggleStateAxis(at, event.currentTarget.checked)} />
+              {t("sets.stateAxis")}
+            </label>
+          )}
+          {isState ? (
+            <>
+              <div className="lh-sets-line lh-sets-looks">
+                {axis.values.map((value) => (
+                  <div key={value} className="lh-sets-look-cell">
+                    <label className="lh-sets-look">
+                      <span dir="auto">{value}</span>
+                      <select
+                        className="lh-inspector-input"
+                        aria-label={t("sets.lookOf", { value })}
+                        aria-describedby={value === restValue ? `${idPrefix}-rest-hint-${at}` : undefined}
+                        value={lookOf(value)}
+                        disabled={value === restValue}
+                        onChange={(event) => chooseLook(at, value, event.currentTarget.value)}
+                      >
+                        <option value="rest">{t("sets.look.rest")}</option>
+                        {CONTROL_LOOKS.map((look) => (
+                          <option key={look} value={look}>
+                            {t(`sets.look.${look}` as MessageKey)}
+                          </option>
+                        ))}
+                        <option value="nothing">{t("sets.look.nothing")}</option>
+                      </select>
+                    </label>
+                    {value === restValue ? (
+                      <p id={`${idPrefix}-rest-hint-${at}`} className="lh-inspector-hint">
+                        {t("sets.look.restHint", { value })}
+                      </p>
+                    ) : null}
+                  </div>
+                ))}
+              </div>
+              {draft && Object.keys(draft.states).length === 0 ? <p className="lh-inspector-hint">{t("sets.look.pick")}</p> : null}
+              <div className="lh-sets-line">
+                <label htmlFor={`${idPrefix}-role-${at}`}>{t("sets.itIs")}</label>
+                <select
+                  id={`${idPrefix}-role-${at}`}
+                  className="lh-inspector-input"
+                  value={draft ? (draft.role === undefined ? "" : draft.role === null ? "notSaid" : draft.role) : (commonRole(set, document) ?? "")}
+                  onChange={(event) => chooseRole(at, event.currentTarget.value)}
+                >
+                  <option value="" disabled>
+                    {t("sets.itIs.different")}
+                  </option>
+                  <option value="button">{t("sets.itIs.button")}</option>
+                  <option value="link">{t("sets.itIs.link")}</option>
+                  <option value="notSaid">{t("sets.itIs.notSaid")}</option>
+                </select>
+                {roleKeptBy(set, document).total > 0 ? <p className="lh-inspector-hint">{t("sets.roleKept", { count: roleKeptBy(set, document).total })}</p> : null}
+              </div>
+              {separateByAxis[at]?.map(({ key, value, layers }) => (
+                <div key={key}>
+                  <p className="lh-inspector-hint">
+                    {t("sets.separate")} — {t("sets.separateOf", { value })}
+                  </p>
+                  <ul className="lh-sets-pick">
+                    {layers.slice(0, 8).map((layer) => (
+                      <li key={layer.id}>
+                        <button type="button" className="lh-inspector-button" onClick={() => onOpen(set.members.find((entry) => entry.values[at] === value)!.component_id.value)}>
+                          {layer.path}
+                        </button>
+                      </li>
+                    ))}
+                    {layers.length > 8 ? <li>{t("sets.separateMore", { count: layers.length - 8 })}</li> : null}
+                  </ul>
+                </div>
+              ))}
+            </>
+          ) : null}
         </Fieldset>
-      ))}
+        );
+      })}
 
       <Fieldset>
         <legend>{t("sets.variants", { count: set.members.length })}</legend>

@@ -1351,6 +1351,50 @@ mod tests {
     }
 
     #[test]
+    fn a_release_records_states_and_the_hash_changes_only_with_them() {
+        let mut document = doc_with(vec![
+            card("v0", "Default", false),
+            card("v1", "Hover", false),
+        ]);
+        let set: crate::component_sets::ComponentSet = serde_json::from_value(json!({
+            "id": "buttons", "name": "Button",
+            "axes": [{ "name": "State", "values": ["Default", "Hover"], "states": { "hover": "Hover" } }],
+            "members": [
+                { "component_id": "v0", "values": ["Default"] },
+                { "component_id": "v1", "values": ["Hover"] }
+            ]
+        })).expect("a set with states");
+        document.component_sets = vec![set.clone()];
+        let v1 = super::publish_library_release(&mut document, "v1").unwrap();
+        assert_eq!(
+            document.library.as_ref().unwrap().releases[0].component_sets[0].axes[0].states,
+            set.axes[0].states
+        );
+        super::pin_library_release(&mut document, Some("v1")).unwrap();
+        assert_eq!(
+            crate::component_sets::sets_in_use(&document)[0].axes[0].states,
+            set.axes[0].states
+        );
+        // The same set without states hashes as it did before there were any.
+        let plain: crate::component_sets::ComponentSet = serde_json::from_value(json!({
+            "id": "buttons", "name": "Button",
+            "axes": [{ "name": "State", "values": ["Default", "Hover"] }],
+            "members": [
+                { "component_id": "v0", "values": ["Default"] },
+                { "component_id": "v1", "values": ["Hover"] }
+            ]
+        }))
+        .expect("a set without states");
+        assert_ne!(
+            super::library_content_hash(&document.components, std::slice::from_ref(&set)),
+            super::library_content_hash(&document.components, std::slice::from_ref(&plain))
+        );
+        document.component_sets = vec![plain];
+        let v2 = super::publish_library_release(&mut document, "v2").unwrap();
+        assert_ne!(v1, v2);
+    }
+
+    #[test]
     fn ds12_suggests_replacement_without_removing_the_source() {
         let mut source = card("comp-old", "Old", false);
         let replacement = card("comp-new", "New", false);

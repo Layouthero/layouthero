@@ -1,7 +1,35 @@
 import { describe, expect, it } from "vitest";
 import { parseId, type Document, type Node } from "@layouthero/core";
-import { collectDocumentFrames, frameForSelection, nearestStartFrame, rasterizeFrame, startFrameChoices } from "./framePreview.ts";
+import { collectDocumentFrames, controlRectsFor, frameForSelection, nearestStartFrame, rasterizeFrame, startFrameChoices } from "./framePreview.ts";
+import type { PlayControl } from "./controls.ts";
+import type { ProjectedNode } from "@layouthero/renderer";
 import { hotspotsForFrame } from "./hotspots.ts";
+
+const box = (id: string, x: number, path?: string[]): ProjectedNode =>
+  ({ id, kind: "instance", x, y: 10, width: 40, height: 20, painted: true, ...(path ? { path } : {}) }) as ProjectedNode;
+
+const aControl = (instanceId: string, path: string[]): PlayControl => ({ instanceId, path }) as unknown as PlayControl;
+
+describe("controlRectsFor", () => {
+  it("gives a nested control the box of its own way, not a shorter one around it", () => {
+    const rects = controlRectsFor(
+      [box("card-btn", 5, ["page-card"]), box("card-btn", 9, ["page-card", "card-btn"])],
+      [aControl("page-card", ["card-btn"])],
+      { x: 0, y: 0 },
+    );
+    expect(rects["page-card/card-btn"]).toEqual({ x: 9, y: 10, width: 40, height: 20 });
+  });
+
+  it("matches a look's session ids through the map, not by cutting at a colon", () => {
+    const rects = controlRectsFor(
+      [box("lib:btn", 7, ["page-card", "play-card:lib:btn"])],
+      [aControl("page-card", ["lib:btn"])],
+      { x: 0, y: 0 },
+      new Map([["lib:btn", "play-card:lib:btn"]]),
+    );
+    expect(rects["page-card/lib:btn"]).toEqual({ x: 7, y: 10, width: 40, height: 20 });
+  });
+});
 
 function node(id: string, kind: Node["kind"], parent: string | null, children: string[] = []): Node {
   return {

@@ -401,6 +401,11 @@ pub struct SceneNode {
     /// Where the slots of an instance stand (`components.slots.2`). Absent for every other layer.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub slots: Vec<SceneSlot>,
+    /// The way of ids from the page instance to a nested instance: the page instance's id, then
+    /// the template layer ids down to the instance layer. Only on a nested instance, whose id
+    /// (`<instance>__<layer>`) cannot be built again safely.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub path: Option<Vec<String>>,
 }
 
 /// The frame of one slot of an instance, in canvas px: an upright box turned by `rotation` degrees
@@ -1947,6 +1952,7 @@ impl ProjectionSession {
                     hit,
                     links: Vec::new(),
                     slots: Vec::new(),
+                    path: None,
                 };
 
                 if profile == ProjectionProfile::Shapes && node.kind == NodeKind::Instance {
@@ -1991,6 +1997,37 @@ impl ProjectionSession {
                         drawn.slots = place_slots(&tree, &expansion.slot_frames);
                     }
                     nodes.push(drawn);
+                    if let Some(expansion) = instance_expansions.get(node.id.as_str()) {
+                        for (synth, way) in &expansion.nested {
+                            let Some(placed) = tree.placed(synth) else {
+                                continue;
+                            };
+                            let Some(layer) = expansion
+                                .layout_nodes
+                                .iter()
+                                .find(|(layer, _)| &layer.id == synth)
+                            else {
+                                continue;
+                            };
+                            let mut nested_drawn = scene_node(
+                                tree.visible(synth) && !tree.in_hidden_layer(synth),
+                                None,
+                            );
+                            nested_drawn.id = synth.as_str().to_string();
+                            nested_drawn.kind = kind_name(layer.0.kind).to_string();
+                            nested_drawn.x = placed.x;
+                            nested_drawn.y = placed.y;
+                            nested_drawn.width = placed.width;
+                            nested_drawn.height = placed.height;
+                            nested_drawn.rotation = placed.rotation;
+                            nested_drawn.path = Some(
+                                std::iter::once(node.id.as_str().to_string())
+                                    .chain(way.iter().map(|step| step.as_str().to_string()))
+                                    .collect(),
+                            );
+                            nodes.push(nested_drawn);
+                        }
+                    }
                     continue;
                 }
 
@@ -3621,6 +3658,9 @@ struct InstanceExpansion {
     /// The frames of the component's slots that have an `id`. Those of nested components are not
     /// among them: the editor fills only the slots of the instance itself.
     slot_frames: Vec<SlotFrame>,
+    /// Nested instances, by the id their root carries in `layout_nodes`: the way of template
+    /// layer ids from this instance's component down to the instance layer.
+    nested: Vec<(Id, Vec<Id>)>,
 }
 
 struct SlotFrame {
@@ -3734,6 +3774,7 @@ fn expand_instance(
     let mut looks = BTreeMap::new();
     let mut diagnostics = Vec::new();
     let mut adopted = Vec::new();
+    let mut nested: Vec<(Id, Vec<Id>)> = Vec::new();
     let mut synth_id_by_tpl = BTreeMap::new();
     synth_id_by_tpl.insert(root_tpl_id.as_str().to_string(), inst_node.id.clone());
 
@@ -3852,6 +3893,16 @@ fn expand_instance(
                 )
             {
                 // The nested component's root takes the place of the instance node.
+                let way = std::mem::take(&mut child.nested);
+                nested.push((lnode.id.clone(), vec![item.template_node_id.clone()]));
+                for (synth, sub) in way {
+                    nested.push((
+                        synth,
+                        std::iter::once(item.template_node_id.clone())
+                            .chain(sub)
+                            .collect(),
+                    ));
+                }
                 layout_nodes.append(&mut child.layout_nodes);
                 looks.append(&mut child.looks);
                 adopted.append(&mut child.adopted);
@@ -3893,6 +3944,7 @@ fn expand_instance(
         diagnostics,
         adopted,
         slot_frames,
+        nested,
     })
 }
 
@@ -7211,6 +7263,7 @@ mod d05_region_tests {
         let mut nodes = vec![SceneNode {
             links: Vec::new(),
             slots: Vec::new(),
+            path: None,
             id: "p".into(),
             kind: "vector".into(),
             x: 1.0,
@@ -9138,6 +9191,37 @@ mod image_scale_tests {
         }));
         assert_eq!(pixel_of(&document, 27, 27), [255, 0, 255]);
         assert_eq!(pixel_of(&document, 22, 22), [255, 0, 0]);
+    }
+
+    #[test]
+    fn scene_nodes_of_nested_instances_carry_the_way_of_ids() {
+        let document = nested_instance_doc(serde_json::json!({}));
+        let session = ProjectionSession::open_profile(
+            &document.to_string(),
+            100.0,
+            100.0,
+            ProjectionProfile::Shapes,
+        )
+        .unwrap();
+        let scene = serde_json::to_value(session.scene().unwrap()).unwrap();
+        let paths: Vec<Value> = scene["nodes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|node| node.get("path").cloned())
+            .collect();
+        assert_eq!(
+            paths,
+            vec![
+                serde_json::json!(["inst", "b-inst"]),
+                serde_json::json!(["inst", "b-inst", "c-inst"]),
+            ],
+            "nested instances only, by the way of ids from the page instance"
+        );
+        assert!(
+            scene["nodes"][0].get("path").is_none(),
+            "the page instance itself has no path"
+        );
     }
 
     #[test]

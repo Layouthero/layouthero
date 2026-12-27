@@ -27,6 +27,9 @@ export interface InsertComponentDialogProps {
   assetUrls?: Readonly<Record<string, string>> | undefined;
 }
 
+/** The rows drawn with the dialog itself; more than fit a screen. The rest follow at once, so a large library opens as fast as a small one. */
+const FIRST_ROWS = 60;
+
 export const InsertComponentDialog: React.FC<InsertComponentDialogProps> = (props) =>
   props.open ? <InsertList {...props} /> : null;
 
@@ -62,6 +65,9 @@ const InsertList: React.FC<InsertComponentDialogProps> = ({ document, onClose, o
   const shown = findComponents(components, query).map((found) => found.component);
   const bounded = shown.length === 0 ? 0 : Math.min(active, shown.length - 1);
   const chosen = shown[bounded];
+  const [allRows, setAllRows] = React.useState(false);
+  React.useEffect(() => React.startTransition(() => setAllRows(true)), []);
+  const rows = allRows || bounded >= FIRST_ROWS ? shown : shown.slice(0, FIRST_ROWS);
   const optionId = (component: Component) => `${listId}-${component.id.value}`;
   const chosenId = chosen ? optionId(chosen) : undefined;
 
@@ -163,7 +169,7 @@ const InsertList: React.FC<InsertComponentDialogProps> = ({ document, onClose, o
           <p className="lh-insert-empty">{components.length === 0 ? t("insert.empty") : t("insert.none", { query: query.trim() })}</p>
         ) : (
           <ul id={listId} ref={list} className="lh-insert-list" role="listbox" aria-label={title}>
-            {shown.map((component, index) => {
+            {rows.map((component, index) => {
               const id = component.id.value;
               const picture = pictures[id];
               const describedBy = component.description ? `${optionId(component)}-about` : undefined;

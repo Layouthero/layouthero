@@ -460,12 +460,34 @@ fn blank_document() -> lh_core::Document {
     }
 }
 
+/// The axes with states, as `{"set", "axis", "states"}` entries in document order.
+fn set_states(doc: &lh_core::Document) -> Vec<Value> {
+    doc.component_sets
+        .iter()
+        .flat_map(|set| {
+            set.axes.iter().filter_map(move |axis| {
+                let states = axis.states.as_ref()?;
+                if states.is_empty() {
+                    return None;
+                }
+                Some(json!({ "set": set.name, "axis": axis.name, "states": states }))
+            })
+        })
+        .collect()
+}
+
 fn human_inspect(doc: &lh_core::Document, path: &Path) {
     println!("{} (revision {})", path.display(), doc.manifest.revision);
     println!(
         "  document_id={} project_id={} title={}",
         doc.manifest.document_id, doc.manifest.project_id, doc.manifest.title
     );
+    for state in set_states(doc) {
+        println!(
+            "  set '{}' axis '{}' states: {}",
+            state["set"], state["axis"], state["states"]
+        );
+    }
     for page in &doc.manifest.pages {
         println!(
             "  page {}: {} nodes, {} roots",
@@ -521,17 +543,19 @@ fn cmd_inspect(args: &[String], root: &Option<PathBuf>, json: bool) -> Result<()
         let pages: Vec<Value> = doc.manifest.pages.iter().map(|page| {
             json!({"id": page.id.as_str(), "name": page.name, "nodes": page.nodes.len(), "roots": page.ordered_root_ids.len()})
         }).collect();
-        let out = json!({
-            "ok": true,
-            "inspect": {
-                "path": target.to_string_lossy(),
-                "revision": doc.manifest.revision,
-                "document_id": doc.manifest.document_id.as_str(),
-                "project_id": doc.manifest.project_id.as_str(),
-                "title": doc.manifest.title,
-                "pages": pages,
-            }
+        let mut inspect = json!({
+            "path": target.to_string_lossy(),
+            "revision": doc.manifest.revision,
+            "document_id": doc.manifest.document_id.as_str(),
+            "project_id": doc.manifest.project_id.as_str(),
+            "title": doc.manifest.title,
+            "pages": pages,
         });
+        let states = set_states(&doc);
+        if !states.is_empty() {
+            inspect["states"] = Value::Array(states);
+        }
+        let out = json!({ "ok": true, "inspect": inspect });
         println!("{}", serde_json::to_string(&out).expect("json"));
     } else {
         human_inspect(&doc, &target);

@@ -15,6 +15,21 @@
         "document.format.1",
         "text.body"
       ]
+    },
+    {
+      "name": "states",
+      "file": "packages/core/src/__fixtures__/v41-component-sets/states.json",
+      "origin": "packages/core/src/componentStates.test.ts",
+      "stored": "states.json",
+      "pictures": [],
+      "features": [
+        "components.properties",
+        "components.properties.2",
+        "components.sets.1",
+        "components.states.1",
+        "document.format.1",
+        "text.body"
+      ]
     }
   ]
 }

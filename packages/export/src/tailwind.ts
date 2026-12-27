@@ -8,6 +8,8 @@ import { effectiveArtworkTheme, resolveToken, type Document } from "@layouthero/
 import { iconNoticeFiles } from "./iconNotice";
 import { cssClassName, htmlPage, htmlParts, resolveTokenValue, type NodeCssLine, type NodeRuleWriter } from "./html";
 import { exportPages } from "./pages";
+import { rulesCss } from "./stateRules";
+import { stateUtilities } from "./stateUtilities";
 import type { ExportDiagnostic, ExportOptions, ExportResult } from "./types";
 
 /** The Tailwind release the generated project asks for. LayoutHero itself does not contain Tailwind. */
@@ -184,7 +186,20 @@ export function exportTailwind(source: Document, options: Omit<ExportOptions, "f
   const fonts = new Map<string, string>();
   const arbitrary = new Map<string, { example: string; layers: Set<string> }>();
 
-  const writeRule: NodeRuleWriter = (node, lines, diags) => {
+  const states = stateUtilities();
+  const fontName = (value: string): string => {
+    const name = fonts.get(value) ?? `lh-font-${fonts.size + 1}`;
+    fonts.set(value, name);
+    return name;
+  };
+  const note = (property: string, found: { name: string; arbitrary: boolean }, layer: string) => {
+    if (!found.arbitrary) return;
+    const entry = arbitrary.get(property) ?? { example: found.name, layers: new Set<string>() };
+    entry.layers.add(layer);
+    arbitrary.set(property, entry);
+  };
+
+  const writeRule: NodeRuleWriter = (node, lines, diags, context) => {
     const className = cssClassName(node);
     const classes: string[] = [];
     const plain: NodeCssLine[] = [];
@@ -200,9 +215,7 @@ export function exportTailwind(source: Document, options: Omit<ExportOptions, "f
       }
       if (property === "font-family") {
         // Font names need quotes, which a class cannot hold: they live in the theme.
-        const name = fonts.get(value) ?? `lh-font-${fonts.size + 1}`;
-        fonts.set(value, name);
-        classes.push(`font-${name}`);
+        classes.push(`font-${fontName(value)}`);
         continue;
       }
       const found = line.source === "token" ? null : utility(property, value);
@@ -211,12 +224,16 @@ export function exportTailwind(source: Document, options: Omit<ExportOptions, "f
         continue;
       }
       classes.push(found.name);
-      if (found.arbitrary) {
-        const entry = arbitrary.get(property) ?? { example: found.name, layers: new Set<string>() };
-        entry.layers.add(node.id.value);
-        arbitrary.set(property, entry);
-      }
+      note(property, found, node.id.value);
     }
+    classes.push(
+      ...states.classes(node.id.value, new Set(plain.map((line) => line.property)), context, (property, value) => {
+        // `revert` takes back what a class of another look set: no utility says it for every property.
+        const found = value === "revert" ? { name: `[${property}:revert]`, arbitrary: true } : property === "font-family" ? { name: `font-${fontName(value)}`, arbitrary: false } : utility(property, value);
+        if (found) note(property, found, node.id.value);
+        return found?.name ?? null;
+      }),
+    );
     if (plain.length > 0) {
       diags.push({
         ruleId: "TAILWIND_VALUE_IN_CSS",
@@ -235,8 +252,10 @@ export function exportTailwind(source: Document, options: Omit<ExportOptions, "f
   const parts = htmlParts(source, { ...options, format: "tailwind" }, writeRule);
   const { document } = parts;
   const pages = exportPages(source);
+  // The rules of the looks that are no classes come last, as in the HTML export.
+  const stateCss = parts.lookCss + rulesCss(states.left(parts.stateRules), parts.stateWords);
   // Tokens a layer uses although the theme cannot hold them keep the variable of the HTML export.
-  const unmapped = parts.nodeCss.includes("var(--lh-token-") ? parts.tokenCss : "";
+  const unmapped = `${parts.nodeCss}${stateCss}`.includes("var(--lh-token-") ? parts.tokenCss : "";
   const fontTheme = fonts.size > 0 ? `@theme static {\n${[...fonts].map(([value, name]) => `  --font-${name}: ${value};`).join("\n")}\n}\n` : "";
   // The variables of the theme take the values of a mode under the same attributes as those of the other export.
   const themeModes = parts.modeCss((id, choice) => {
@@ -272,7 +291,7 @@ export function exportTailwind(source: Document, options: Omit<ExportOptions, "f
     `@layer base {\n${parts.boxCss.trimEnd()}\n}`,
     "",
     "/* Outside the layers, so these win over the classes. */",
-    unmapped + parts.nodeCss + parts.responsiveCss,
+    unmapped + parts.nodeCss + parts.responsiveCss + stateCss,
   ].join("\n");
 
   const { document_id, revision } = document.manifest;

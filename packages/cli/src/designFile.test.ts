@@ -81,6 +81,26 @@ describe("designs as files", () => {
     expect((await inspect(file)).shown).not.toHaveProperty("componentSetCount");
   });
 
+  it("inspect shows the states of a set that has them", async () => {
+    const json = path.join(dir, "states.json");
+    const layer = node("button", { kind: "frame" });
+    fs.writeFileSync(json, JSON.stringify({
+      ...makeDoc(),
+      components: [{ id: parseId("dark"), name: "Button/Dark", root_node_id: parseId("button"), nodes: [layer], overrides_whitelist: [] }],
+      component_sets: [{
+        id: parseId("buttons"), name: "Button",
+        axes: [{ name: "State", values: ["Dark", "Hover"], states: { hover: "Hover" } }],
+        members: [{ component_id: parseId("dark"), values: ["Dark"] }],
+      }],
+    }));
+    const { shown, error } = await inspect(json);
+    expect(error).toBe("");
+    expect(shown).toMatchObject({
+      componentSetStates: [{ set: "Button", axis: "State", states: { hover: "Hover" } }],
+    });
+    expect((await inspect(file)).shown).not.toHaveProperty("componentSetStates");
+  });
+
   it("a damaged, missing or newer file is refused with the reason, and stays as it is", async () => {
     const good = fs.readFileSync(file);
     const changedByte = Buffer.from(good);

@@ -72,7 +72,9 @@ const rasterize: PlayRasterize = async (frameId, variants) => {
   return {
     ok: true,
     raster: {
-      frameId, src: `data:image/png;base64,${frameId}`, width: 200, height: 120, scale: 2,
+      frameId,
+      src: `data:image/png;base64,${frameId}:${Object.entries(variants).map(([instance, values]) => `${instance}=${Object.values(values).join("/")}`).join(",")}`,
+      width: 200, height: 120, scale: 2,
       nodeRects: frameId === "fa" ? { on: box(10), go: box(60) } : { ret: box(10) },
     },
   };
@@ -146,7 +148,9 @@ describe("Play with variant changes and transitions", () => {
     // The same values again are not a step.
     await press(user, "von");
     await user.click(screen.getByTestId("play-back"));
-    await waitFor(() => expect(lastState()).toBe("off"));
+    // The values are back at rest; the frame is already drawn for them, so the picture
+    // comes from the cache and no new draw is made.
+    await waitFor(() => expect(live()).toHaveTextContent("Zmieniono wariant: Lampka, state = off."));
     expect(live()).toHaveTextContent("Zmieniono wariant: Lampka, state = off.");
     expect(screen.getByTestId("play-back")).toBeDisabled();
 
@@ -155,9 +159,10 @@ describe("Play with variant changes and transitions", () => {
     await press(user, "nav");
     await waitFor(() => expect(screen.getByTestId("play-frame-name")).toHaveTextContent("Ramka B"));
     await press(user, "back");
-    await waitFor(() => expect(drawn[drawn.length - 1]).toEqual(["fa", { sw: { state: "on" } }]));
+    // The values survived: the frame draws them again, from the cache if it was drawn before.
+    await waitFor(() => expect(screen.getByTestId("play-frame-img").getAttribute("src")).toContain("fa:sw=on"));
     await user.click(screen.getByTestId("play-restart"));
-    await waitFor(() => expect(drawn[drawn.length - 1]).toEqual(["fa", {}]));
+    await waitFor(() => expect(screen.getByTestId("play-frame-img").getAttribute("src")).toBe("data:image/png;base64,fa:"));
     expect(toJson(document)).toBe(before);
   });
 
@@ -188,7 +193,7 @@ describe("Play with variant changes and transitions", () => {
     expect(animations[0]!.cancelled).toBe(true);
     await waitFor(() => expect(animations).toHaveLength(2));
     expect(ghosts()).toHaveLength(1);
-    expect(ghosts()[0]!.querySelector("img")).toHaveAttribute("src", "data:image/png;base64,fa");
+    expect(ghosts()[0]!.querySelector("img")).toHaveAttribute("src", "data:image/png;base64,fa:sw=on");
     expect(screen.getByTestId("play-frame-img")).toHaveAttribute("data-frame-id", "fb");
 
     act(() => animations[1]!.onfinish!());
@@ -203,7 +208,8 @@ describe("Play with variant changes and transitions", () => {
     await user.click(screen.getByTestId("play-back"));
     expect(animations[0]!.cancelled).toBe(true);
     expect(ghosts()).toHaveLength(0);
-    await waitFor(() => expect(lastState()).toBe("off"));
+    // Back to the rest values: already drawn, so the picture comes from the cache.
+    await waitFor(() => expect(live()).toHaveTextContent("Zmieniono wariant: Lampka, state = off."));
   });
 
   it("with reduced motion the change is instant and ends in the same state", async () => {

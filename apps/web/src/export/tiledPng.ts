@@ -84,7 +84,7 @@ function chunk(type: string, data: Uint8Array): Uint8Array<ArrayBuffer> {
 }
 
 /** `bands` gives whole rows of RGBA, top to bottom. Every row uses the PNG filter "Up". */
-async function encodePng(width: number, height: number, bands: AsyncGenerator<Uint8Array>): Promise<Uint8Array> {
+export async function encodePng(width: number, height: number, bands: AsyncIterable<Uint8Array> | Iterable<Uint8Array>): Promise<Uint8Array> {
   const head = new Uint8Array(13);
   const view = new DataView(head.buffer);
   view.setUint32(0, width);
@@ -128,7 +128,7 @@ async function encodePng(width: number, height: number, bands: AsyncGenerator<Ui
  * Draw `region` of the document as one PNG. `width` x `height` is the layout viewport of the whole picture.
  * With `scale` the region counts raster pixels, that many per pixel of the document.
  */
-export function tiledPng(input: {
+export interface TiledInput {
   renderer: RustRenderer;
   document: Document;
   width: number;
@@ -137,7 +137,14 @@ export function tiledPng(input: {
   scale?: number;
   tileSide?: number;
   signal?: AbortSignal;
-}): Promise<Uint8Array> {
+}
+
+export function tiledPng(input: TiledInput): Promise<Uint8Array> {
+  return encodePng(input.region.width, input.region.height, tiledPixels(input));
+}
+
+/** The raw RGBA of `region`, top to bottom in bands of `tileSide` rows; each band is the caller's to keep. */
+export function tiledPixels(input: TiledInput): AsyncGenerator<Uint8Array> {
   const { renderer, region } = input;
   const document = documentInUse(input.document);
   const side = input.tileSide ?? TILE_SIDE;
@@ -170,5 +177,5 @@ export function tiledPng(input: {
       yield band;
     }
   }
-  return encodePng(region.width, region.height, bands());
+  return bands();
 }

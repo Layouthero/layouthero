@@ -1788,6 +1788,7 @@ pub const SUPPORTED_FORMAT_FEATURES: &[&str] = &[
     // Own size (0.3.6): `own_size` on an instance.
     own_size::OWN_SIZE_FEATURE,
     "components.description.1",
+    "components.states.1",
 ];
 
 /// Refuse a document that declares a feature this build does not have, instead of dropping what

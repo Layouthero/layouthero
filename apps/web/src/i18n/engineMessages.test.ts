@@ -31,6 +31,8 @@ describe("GO02 audit findings in the chosen language", () => {
     ["TOKEN_UNKNOWN_ALIAS", "Token references unknown alias t9.", "t9"],
     ["MISSING_ASSET", "Asset abc is referenced by 2 node(s) but missing from project storage.", "2"],
     ["COMPONENT_MISSING_STATES", "Component c is missing 4 variant combination(s).", "4"],
+    ["CONTROL_NO_FOCUS_STATE", "Set 'Button' has states but no focus look.", "Button"],
+    ["CONTROL_NO_FOCUS_STATE", "Set 'Tom's button' has states but no focus look.", "Tom's button"],
     ["KEYBOARD_PATH_MISSING", "Interactive node a (button) has no accessible name for keyboard path.", "L-a"],
     ["COORDINATE_OUT_OF_BOUNDS", "geometry.x 9 is out of bounds for node a.", "geometry.x"],
     ["WIDTH_INVALID", "min exceeds max for node a.", "L-a"],

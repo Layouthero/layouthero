@@ -62,6 +62,60 @@ fn init_and_inspect_emit_machine_readable_json() {
 }
 
 #[test]
+fn inspect_shows_the_states_of_a_set() {
+    let root = temp_dir();
+    fs::create_dir(&root).unwrap();
+    let doc = root.join("states.json");
+    // A document with one set whose State axis names a hover look.
+    let init = run(&[
+        "--root",
+        root.to_str().unwrap(),
+        "--json",
+        "init",
+        doc.to_str().unwrap(),
+    ]);
+    assert!(
+        init.status.success(),
+        "init failed: {}",
+        String::from_utf8_lossy(&init.stderr)
+    );
+    let text = fs::read_to_string(&doc).unwrap();
+    let mut value: serde_json::Value = serde_json::from_str(&text).unwrap();
+    value["components"] = serde_json::json!([{
+        "id": "v0", "name": "Button/Default", "root_node_id": "v0-root", "overrides_whitelist": [],
+        "nodes": [{ "id": "v0-root", "kind": "frame", "name": "Root", "parent_id": null, "children": [],
+            "visible": true, "locked": false, "geometry": { "x": 0, "y": 0, "width": 1, "height": 1, "rotation": 0 },
+            "layout": "none", "size_mode": ["fixed", "fixed"], "min": [0, 0], "max": [10, 10], "paint": "none",
+            "asset_ref": null, "component_ref": null, "overrides": {} }]
+    }]);
+    value["component_sets"] = serde_json::json!([{
+        "id": "buttons", "name": "Button",
+        "axes": [{ "name": "State", "values": ["Default", "Hover"], "states": { "hover": "Hover" } }],
+        "members": [{ "component_id": "v0", "values": ["Default"] }]
+    }]);
+    fs::write(&doc, serde_json::to_string(&value).unwrap()).unwrap();
+    let out = run(&[
+        "--root",
+        root.to_str().unwrap(),
+        "--json",
+        "inspect",
+        doc.to_str().unwrap(),
+    ]);
+    assert!(
+        out.status.success(),
+        "inspect failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let body: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(
+        body["inspect"]["states"],
+        serde_json::json!([
+            { "set": "Button", "axis": "State", "states": { "hover": "Hover" } }
+        ])
+    );
+}
+
+#[test]
 fn init_refuses_to_overwrite_without_force() {
     let root = temp_dir();
     fs::create_dir(&root).unwrap();
