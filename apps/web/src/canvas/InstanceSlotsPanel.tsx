@@ -7,6 +7,7 @@ import {
   type ComponentCommandResult,
 } from "./componentCommand.ts";
 import { useI18n } from "../i18n/index.ts";
+import { layerKindText } from "../i18n/layerKind.ts";
 
 export interface InstanceSlotsPanelProps {
   document: Document;
@@ -51,7 +52,7 @@ export const InstanceSlotsPanel: React.FC<InstanceSlotsPanelProps> = ({
         const options: Array<{ value: string; label: string }> = [];
         for (const kind of def.allowed_kinds) {
           if (kind === "instance") continue;
-          options.push({ value: `kind:${kind}`, label: t("slots.optionKind", { kind }) });
+          options.push({ value: `kind:${kind}`, label: t("slots.optionKind", { kind: layerKindText(t, kind) }) });
         }
         if (def.allowed_kinds.includes("instance")) {
           const allowedIds = def.allowed_components?.map((c) => c.value);

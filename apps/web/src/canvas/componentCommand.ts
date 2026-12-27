@@ -5,6 +5,7 @@ import {
   defaultOverrideKeys,
   defaultVariantMap,
   detectComponentCycles,
+  resolveInstance,
   validateComponentDefinition,
   validateOverrideEntry,
   validateVariantSelection,
@@ -23,6 +24,7 @@ import { storedDocumentOf } from "./boundValues.ts";
 import { sourceOperations } from "./componentSourceCommand.ts";
 import { createNodeCommand } from "./frameCommand.ts";
 import { translateNow, type MessageKey } from "../i18n/index.ts";
+import { layerKindText } from "../i18n/layerKind.ts";
 import { variableKeyProperty } from "./variableEdits.ts";
 
 export type ComponentCommandResult =
@@ -315,6 +317,23 @@ export function detachInstanceCommand(input: {
   };
 }
 
+/**
+ * A text added to a slot is as large as its words, so it squeezes nothing beside it in a row. In a column with a
+ * width of its own it fills that width, so that longer words break there instead of running out of it.
+ */
+function slotTextSize(input: { document: Document; pageId: string; instanceId: string }): Node["size_mode"] {
+  const instance = input.document.manifest.pages
+    .find((page) => page.id.value === input.pageId)
+    ?.nodes.find((node) => node.id.value === input.instanceId);
+  if (!instance?.component_ref) return ["hug", "hug"];
+  // The content of a slot stands in the root of the component.
+  const root = input.document.components.find((item) => item.id.value === instance.component_ref!.value)?.root_node_id.value;
+  const frame = resolveInstance(input.document, instance).resolved_nodes.find((layer) => layer.template_node_id.value === root);
+  const own = frame?.node.size_mode[0];
+  const width = own === "fill" || instance.size_mode[0] === "fill" ? instance.size_mode[0] : own;
+  return [frame?.effective_layout.kind === "column" && width !== "hug" ? "fill" : "hug", "hug"];
+}
+
 /** DS06: add a new node (non-instance kind) as slot content of an instance. */
 export function addSlotFillNodeCommand(input: {
   document: Document;
@@ -325,7 +344,7 @@ export function addSlotFillNodeCommand(input: {
   const built = createNodeCommand({
     document: input.document,
     pageId: input.pageId,
-    name: translateNow("layer.defaultName.slot", { kind: input.kind }),
+    name: translateNow("layer.defaultName.slot", { kind: layerKindText(translateNow, input.kind) }),
     kind: input.kind,
     geometry: { x: 0, y: 0, width: 120, height: 40 },
     ...(input.kind === "text"
@@ -335,7 +354,14 @@ export function addSlotFillNodeCommand(input: {
   if (!built.ok) return { ok: false, message: built.message };
   const ops = built.batch.operations.map((op) =>
     op.kind === "CreateNode"
-      ? { ...op, node: { ...op.node, parent_id: { value: input.instanceId } } }
+      ? {
+          ...op,
+          node: {
+            ...op.node,
+            parent_id: { value: input.instanceId },
+            ...(input.kind === "text" ? { size_mode: slotTextSize(input) } : {}),
+          },
+        }
       : op,
   );
   return {

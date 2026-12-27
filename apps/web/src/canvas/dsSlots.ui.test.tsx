@@ -1,7 +1,7 @@
 import * as React from "react";
 import { describe, expect, it } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { canonicalJson, resolveInstanceSlots, validateStrict } from "@layouthero/core";
+import { canonicalJson, resolveInstanceSlots, validateStrict, type Node } from "@layouthero/core";
 import { ComponentInstanceInspector } from "./ComponentInstanceInspector.tsx";
 import { StoreHarness, createApi, makeDsDoc } from "./dsUi.fixture.tsx";
 
@@ -87,5 +87,44 @@ describe("DS06 UI: content slots", () => {
     expect(panel.getByText(/Limit slotu osiągnięty \(2\)/)).toBeInTheDocument();
     expect(canonicalJson(api.store.getDocument())).toBe(before);
     expect(api.store.getDocument().manifest.revision).toBe(revision);
+  });
+});
+
+describe("a layer added to a slot", () => {
+  const padding = { top: 0, right: 0, bottom: 0, left: 0 };
+  /** What Add puts into the slot of a card whose content stands in this layout, with this width. */
+  const added = (kind: "text" | "frame", layout: Node["layout"], width: Node["size_mode"][0], placed: Node["size_mode"][0] = "fixed"): Node => {
+    const doc = makeDsDoc();
+    const root = doc.components.find((c) => c.id.value === "comp-card")!.nodes.find((n) => n.id.value === "card-root")!;
+    root.layout = layout;
+    root.size_mode = [width, root.size_mode[1]];
+    const card = doc.manifest.pages[0]!.nodes.find((n) => n.id.value === "inst-card-1")!;
+    card.size_mode = [placed, card.size_mode[1]];
+    const api = createApi(doc);
+    const shown = mount(api, "inst-card-1");
+    const panel = within(screen.getByTestId("instance-slots"));
+    fireEvent.change(panel.getByLabelText("Typ treści slotu content"), { target: { value: `kind:${kind}` } });
+    fireEvent.click(panel.getByRole("button", { name: "Dodaj do slotu content" }));
+    expect(api.errors).toEqual([]);
+    const [id] = slotsOf(api).fill_node_ids;
+    shown.unmount();
+    return api.store.getDocument().manifest.pages[0]!.nodes.find((n) => n.id.value === id!.value)!;
+  };
+
+  it("a text takes the width of its words, so that it squeezes nothing beside it", () => {
+    expect(added("text", { kind: "row", gap: 8, padding, align: "start" }, "hug").size_mode).toEqual(["hug", "hug"]);
+    expect(added("text", { kind: "row", gap: 8, padding, align: "start" }, "fixed").size_mode).toEqual(["hug", "hug"]);
+    expect(added("text", { kind: "none" }, "fixed").size_mode).toEqual(["hug", "hug"]);
+  });
+
+  it("a text fills the width of a column that has one of its own, and is as high as its lines", () => {
+    const column: Node["layout"] = { kind: "column", gap: 8, padding, align: "start" };
+    expect(added("text", column, "fixed").size_mode).toEqual(["fill", "hug"]);
+    expect(added("text", column, "hug", "fill").size_mode).toEqual(["fill", "hug"]);
+    expect(added("text", column, "hug").size_mode).toEqual(["hug", "hug"]);
+  });
+
+  it("is named by its kind in the language of the interface", () => {
+    expect(added("frame", { kind: "none" }, "fixed").name).toBe("Treść slotu (ramka)");
   });
 });
