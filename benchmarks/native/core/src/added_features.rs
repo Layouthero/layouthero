@@ -131,6 +131,24 @@ pub(crate) const ADDED_FEATURES: &[AddedFeature] = &[
         component: paint_fields::no_component_field,
         document: variable_features::document_uses_token_bindings_3,
     },
+    AddedFeature {
+        name: "tokens.modes.2",
+        node: |node| !node.modes.is_empty(),
+        component: paint_fields::no_component_field,
+        document: crate::modes::document_uses_modes,
+    },
+    AddedFeature {
+        name: "tokens.bindings.4",
+        node: |node| !node.variant_tokens.is_empty(),
+        component: paint_fields::no_component_field,
+        document: |_| false,
+    },
+    AddedFeature {
+        name: "styles.saved.1",
+        node: |node| node.style.is_some() || node.effect_style.is_some(),
+        component: paint_fields::no_component_field,
+        document: |document| !document.styles.is_empty(),
+    },
 ];
 
 /// The names of `added` that the content of `document` needs.
@@ -213,5 +231,39 @@ mod tests {
         let mut whole = minimal();
         whole["manifest"]["title"] = json!("probe");
         assert_eq!(found(&whole), ["probe.1"]);
+    }
+
+    /// The Web test "names each where it is used" holds the same cases.
+    #[test]
+    fn names_of_modes_styles_and_chosen_variants() {
+        let names = ["tokens.modes.2", "tokens.bindings.4", "styles.saved.1"];
+        let needs = |change: &dyn Fn(&mut Value)| {
+            let mut doc = minimal();
+            change(&mut doc);
+            let mut found = features_of(&from_json(&doc.to_string()).unwrap(), ADDED_FEATURES);
+            found.retain(|name| names.contains(name));
+            found
+        };
+        let node = |field: &'static str, value: Value| {
+            move |doc: &mut Value| doc["manifest"]["pages"][0]["nodes"][0][field] = value.clone()
+        };
+        assert_eq!(needs(&node("modes", json!({"c": "m"}))), ["tokens.modes.2"]);
+        assert_eq!(
+            needs(&node("variant_tokens", json!({"size": "t"}))),
+            ["tokens.bindings.4"]
+        );
+        assert_eq!(needs(&node("style", json!("s"))), ["styles.saved.1"]);
+        assert_eq!(needs(&node("effect_style", json!("s"))), ["styles.saved.1"]);
+        assert_eq!(
+            needs(&|doc| doc["manifest"]["pages"][0]["modes"] = json!({"c": "m"})),
+            ["tokens.modes.2"]
+        );
+        assert_eq!(
+            needs(&|doc| doc["token_collections"] =
+                json!([{"id": "c", "name": "C", "modes": [{"id": "m", "name": "M"}]}])),
+            ["tokens.modes.2"]
+        );
+        assert_eq!(needs(&node("modes", json!({}))), [""; 0]);
+        assert_eq!(needs(&node("variant_tokens", json!({}))), [""; 0]);
     }
 }

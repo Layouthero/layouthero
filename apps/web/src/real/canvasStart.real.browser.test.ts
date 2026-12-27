@@ -4,7 +4,7 @@
  * The first seconds of the canvas on a slow line: the engine file is held back, in the built app.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { canvasOf, createBlank, layerNames, startRealApp, until, withScreen, type RealApp } from "../test/realApp.ts";
+import { createBlank, layerNames, startRealApp, until, withScreen, type RealApp } from "../test/realApp.ts";
 
 let app: RealApp;
 beforeAll(async () => {
@@ -23,8 +23,8 @@ describe("the canvas before the engine is there", () => {
         await held;
         await route.continue();
       });
-      await createBlank(page, app.base, "Slow line");
-      const canvas = canvasOf(page);
+      await createBlank(page, app.base, "Slow line", false);
+      const canvas = page.getByRole("application", { name: "Design canvas" });
       const loading = page.getByTestId("canvas-loading");
       await loading.waitFor();
       expect(await loading.innerText()).toBe("Loading the canvas…");

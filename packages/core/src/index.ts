@@ -34,6 +34,7 @@ import type { DeepReadonly, DocumentSnapshot } from "./snapshot";
 import {
   validateComponents,
   validateDocumentSlots,
+  validateVariantTokens,
   type ComponentProperty,
   type ComponentSlot,
   type ComponentVariant,
@@ -52,6 +53,8 @@ import {
   type TokenTier,
 } from "./tokens";
 import { validateTokenLibrary, type TokenCollection, type TokenScope } from "./tokenLibrary";
+import { styleShapeError, validateStyles, type SavedStyle } from "./styles";
+import { modeListShapeError, modeMapShapeError, modeValuesShapeError, validateModes, type ModeMap, type ModeValue } from "./modes";
 import {
   computeRequiredFeatures,
   createNewerFormatNotice,
@@ -259,6 +262,13 @@ export interface Node {
   /** Absent on documents written before the unpublished text body. */
   text?: TextBody | null;
   token_bindings?: TokenBindings | null;
+  /** The modes this layer and what is inside it are seen in, by collection (`tokens.modes.2`). */
+  modes?: ModeMap | null;
+  /** A saved appearance and a saved effect style (`styles.saved.1`), by id. */
+  style?: string | null;
+  effect_style?: string | null;
+  /** The variables that choose the variant of an instance, by the name of the axis (`tokens.bindings.4`). */
+  variant_tokens?: Record<string, string>;
   variant?: Record<string, string> | null;
   /** Editor-only column layout grids stored per frame outside print/export content. */
   layout_grids?: FrameLayoutGrid[] | null;
@@ -355,6 +365,8 @@ export interface Token {
   description?: string | null;
   /** Where the token may be used; absent: everywhere its kind fits. */
   scopes?: TokenScope[] | null;
+  /** Its values in the modes of its collection that are not the default one (`tokens.modes.2`). */
+  mode_values?: Record<string, ModeValue> | null;
 }
 
 export interface Component {
@@ -467,6 +479,8 @@ export interface Page {
   prototype?: PagePrototype;
   /** Opaque color behind the frames in the editor (page.canvas.1). Not part of any export. */
   canvas_color?: Rgba;
+  /** The modes the page is seen in, by collection (`tokens.modes.2`). */
+  modes?: ModeMap | null;
 }
 
 export interface Manifest {
@@ -511,6 +525,8 @@ export interface Document {
   fonts?: ProjectFont[];
   /** Sets of tokens, in their order (`tokens.library.1`). Absent when there are none. */
   token_collections?: TokenCollection[];
+  /** Saved styles (`styles.saved.1`), in the order they are listed. */
+  styles?: SavedStyle[];
 }
 
 export class ValidationError extends Error {
@@ -792,6 +808,17 @@ function validateNodeStructure(raw: unknown, context: string): ValidationError |
         if (idErr) return idErr;
       }
     }
+  }
+  if (raw.modes !== undefined && raw.modes !== null) {
+    const modesErr = modeMapShapeError(raw.modes);
+    if (modesErr) return fail("INVALID_TYPE", `${context}.modes ${modesErr}`, { context });
+  }
+  for (const field of ["style", "effect_style"] as const) {
+    const id = raw[field];
+    if (id !== undefined && id !== null && typeof id !== "string") return fail("INVALID_TYPE", `${context}.${field} must be a style id`, { context });
+  }
+  if (raw.variant_tokens != null && (!isPlainObject(raw.variant_tokens) || !Object.values(raw.variant_tokens).every((id) => typeof id === "string"))) {
+    return fail("INVALID_TYPE", `Expected an object of token ids at ${context}.variant_tokens`, { context });
   }
   if (raw.variant != null) {
     if (!isPlainObject(raw.variant)) {
@@ -1194,6 +1221,10 @@ function validateDocumentStructure(raw: unknown): ValidationError | null {
       const canvasErr = canvasColorError(p.canvas_color, `manifest.pages[${pi}].canvas_color`);
       if (canvasErr) return fail("INVALID_TYPE", canvasErr);
     }
+    if (p.modes !== undefined && p.modes !== null) {
+      const modesErr = modeMapShapeError(p.modes);
+      if (modesErr) return fail("INVALID_TYPE", `manifest.pages[${pi}].modes ${modesErr}`);
+    }
   }
 
   if (!Array.isArray(raw.tokens)) {
@@ -1247,6 +1278,16 @@ function validateDocumentStructure(raw: unknown): ValidationError | null {
       if (cidErr) return cidErr;
       const named = collectionFieldsError(collection);
       if (named) return fail("INVALID_TYPE", `token_collections[${ci}].${named}`);
+    }
+  }
+
+  if (raw.styles !== undefined) {
+    if (!Array.isArray(raw.styles)) return fail("INVALID_TYPE", "document.styles must be an array");
+    for (const [si, style] of raw.styles.entries()) {
+      const wrong = styleShapeError(style);
+      if (wrong) return fail("INVALID_TYPE", `styles[${si}] ${wrong}`);
+      const sidErr = checkIdShape((style as { id?: unknown }).id, `styles[${si}].id`);
+      if (sidErr) return sidErr;
     }
   }
 
@@ -1959,7 +2000,7 @@ export function validate(document: Document): ValidationResult<Document> {
     }
   }
 
-  for (const token of [...document.tokens, ...(document.token_collections ?? [])]) {
+  for (const token of [...document.tokens, ...(document.token_collections ?? []), ...(document.styles ?? [])]) {
     const tokenErr = addId(token.id);
     if (tokenErr) return { ok: false, error: tokenErr };
   }
@@ -2056,6 +2097,12 @@ export function validate(document: Document): ValidationResult<Document> {
   if (tokErr) return { ok: false, error: tokErr };
   const libraryErr = validateTokenLibrary(document);
   if (libraryErr) return { ok: false, error: libraryErr };
+  const modesErr = validateModes(document);
+  if (modesErr) return { ok: false, error: modesErr };
+  const stylesErr = validateStyles(document);
+  if (stylesErr) return { ok: false, error: stylesErr };
+  const variantTokensErr = validateVariantTokens(document);
+  if (variantTokensErr) return { ok: false, error: variantTokensErr };
 
   const compErr = validateComponents(document.components, document.tokens);
   if (!compErr.ok) {
@@ -2186,6 +2233,10 @@ export function nodeToRustWire(node: DeepReadonly<Node>): Record<string, unknown
       wire.token_bindings = tb;
     }
   }
+  if (node.modes && Object.keys(node.modes).length > 0) wire.modes = node.modes;
+  if (node.style) wire.style = node.style;
+  if (node.effect_style) wire.effect_style = node.effect_style;
+  if (node.variant_tokens && Object.keys(node.variant_tokens).length > 0) wire.variant_tokens = node.variant_tokens;
   if (node.variant != null) {
     wire.variant = node.variant;
   }
@@ -2273,6 +2324,7 @@ function documentToRustWire(document: DocumentSnapshot): Record<string, unknown>
         const { r, g, b, a } = page.canvas_color;
         pw.canvas_color = { r, g, b, a };
       }
+      if (page.modes && Object.keys(page.modes).length > 0) pw.modes = page.modes;
       if (page.prototype && (page.prototype.start_frame_id || page.prototype.links.length > 0)) {
         pw.prototype = {
           ...(page.prototype.start_frame_id
@@ -2348,6 +2400,7 @@ function documentToRustWire(document: DocumentSnapshot): Record<string, unknown>
       if (token.collection) tw.collection = token.collection.value;
       if (token.description != null) tw.description = token.description;
       if (token.scopes != null) tw.scopes = token.scopes;
+      if (token.mode_values && Object.keys(token.mode_values).length > 0) tw.mode_values = token.mode_values;
       return tw;
     }),
     components: document.components.map((component) => {
@@ -2448,7 +2501,12 @@ function documentToRustWire(document: DocumentSnapshot): Record<string, unknown>
       id: collection.id.value,
       name: collection.name,
       ...(collection.description !== undefined ? { description: collection.description } : {}),
+      ...(collection.modes !== undefined ? { modes: collection.modes.map(({ id, name }) => ({ id, name })) } : {}),
+      ...(collection.default_mode !== undefined ? { default_mode: collection.default_mode } : {}),
     }));
+  }
+  if (document.styles && document.styles.length > 0) {
+    wire.styles = document.styles.map(({ id, ...style }) => ({ id: id.value, ...style }));
   }
   if (document.fonts && document.fonts.length > 0) {
     wire.fonts = document.fonts.map((font) => ({
@@ -2792,6 +2850,11 @@ function readRustNode(raw: unknown, context: string): ValidationResult<Node> {
     text: text.value,
     ...(tokenBindings.value !== undefined ? { token_bindings: tokenBindings.value } : {}),
     ...(variant !== undefined ? { variant } : {}),
+    // Checked with the raw document, before this conversion.
+    ...(raw.modes !== undefined && raw.modes !== null ? { modes: raw.modes as ModeMap } : {}),
+    ...(typeof raw.style === "string" ? { style: raw.style } : {}),
+    ...(typeof raw.effect_style === "string" ? { effect_style: raw.effect_style } : {}),
+    ...(isPlainObject(raw.variant_tokens) && Object.keys(raw.variant_tokens).length > 0 ? { variant_tokens: raw.variant_tokens as Record<string, string> } : {}),
     ...(layoutGrids !== undefined && layoutGrids.length > 0 ? { layout_grids: layoutGrids } : {}),
     ...(baselineGrid !== undefined ? { baseline_grid: baselineGrid } : {}),
     ...(surface !== undefined ? { surface } : {}),
@@ -2844,11 +2907,20 @@ function tokenListFieldsError(token: Record<string, unknown>): string | null {
   if (scopes !== undefined && scopes !== null && !(Array.isArray(scopes) && scopes.every((scope) => typeof scope === "string"))) {
     return "scopes must be a list of names";
   }
+  if (token.mode_values !== undefined && token.mode_values !== null) {
+    const wrong = modeValuesShapeError(token.mode_values);
+    if (wrong) return `mode_values ${wrong}`;
+  }
   return null;
 }
 
 function collectionFieldsError(collection: Record<string, unknown>): string | null {
   if (typeof collection.name !== "string") return "name must be a string";
+  if (collection.modes !== undefined) {
+    const wrong = modeListShapeError(collection.modes);
+    if (wrong) return `modes ${wrong}`;
+  }
+  if (collection.default_mode !== undefined && typeof collection.default_mode !== "string") return "default_mode must be a string";
   return collection.description === undefined || typeof collection.description === "string" ? null : "description must be a string";
 }
 
@@ -2866,6 +2938,8 @@ function readRustCollections(raw: unknown): ValidationResult<TokenCollection[]> 
       id: id.value,
       name: entry.name as string,
       ...(entry.description !== undefined ? { description: entry.description as string } : {}),
+      ...(entry.modes !== undefined ? { modes: (entry.modes as { id: string; name: string }[]).map(({ id, name }) => ({ id, name })) } : {}),
+      ...(typeof entry.default_mode === "string" ? { default_mode: entry.default_mode } : {}),
     });
   }
   return ok(collections);
@@ -2920,6 +2994,7 @@ function readRustToken(raw: unknown, index: number): ValidationResult<Token> {
     ...(collection.value ? { collection: collection.value } : {}),
     ...(typeof raw.description === "string" ? { description: raw.description } : {}),
     ...(Array.isArray(raw.scopes) ? { scopes: raw.scopes as TokenScope[] } : {}),
+    ...(raw.mode_values !== undefined && raw.mode_values !== null ? { mode_values: raw.mode_values as Record<string, ModeValue> } : {}),
   });
 }
 
@@ -3083,6 +3158,7 @@ function readRustPage(raw: unknown, index: number): ValidationResult<Page> {
     ...(prototype !== undefined ? { prototype } : {}),
     // Checked with the raw document, before this conversion.
     ...(raw.canvas_color !== undefined ? { canvas_color: raw.canvas_color as Rgba } : {}),
+    ...(raw.modes !== undefined && raw.modes !== null ? { modes: raw.modes as ModeMap } : {}),
   });
 }
 
@@ -3336,6 +3412,8 @@ function rustWireToDocument(raw: Record<string, unknown>): ValidationResult<Docu
     ...(qualityReviews !== undefined ? { quality_reviews: qualityReviews } : {}),
     ...(fonts && fonts.length > 0 ? { fonts } : {}),
     ...(tokenCollections ? { token_collections: tokenCollections } : {}),
+    // Checked with the raw document, before this conversion.
+    ...(Array.isArray(raw.styles) ? { styles: (raw.styles as Array<Omit<SavedStyle, "id"> & { id: string }>).map(({ id, ...style }) => ({ id: { value: id }, ...style })) } : {}),
   });
 }
 
@@ -4041,7 +4119,7 @@ export function repairLegacyDocumentWithBackup(
       seenIds.add(node.id.value);
     }
   }
-  for (const token of [...doc.tokens, ...(doc.token_collections ?? [])]) {
+  for (const token of [...doc.tokens, ...(doc.token_collections ?? []), ...(doc.styles ?? [])]) {
     if (!isValidId(token.id.value)) return err(fail("INVALID_ID", `Invalid id "${token.id.value}"`));
     if (seenIds.has(token.id.value)) return err(fail("DUPLICATE_ID", `Duplicate id ${token.id.value}`));
     seenIds.add(token.id.value);
@@ -4145,9 +4223,13 @@ export * from "./tokens";
 export * from "./tokenLibrary";
 export * from "./surfaceTokens";
 export * from "./variables";
+export * from "./modes";
+export * from "./styles";
 export * from "./hiddenByTokens";
 export * from "./variableRanges";
 export * from "./dtcg";
+export * from "./tokensStudio";
+export * from "./dtcgModeFiles";
 export * from "./tokenMerge";
 export * from "./layout";
 export * from "./turnedBox";

@@ -6,11 +6,14 @@ import {
   boundNode,
   dropTokenReferences,
   nodeForRange,
+  hiddenByStyles,
+  hiddenByStyleMessage,
   hiddenByTokens,
   hiddenByTokenMessage,
   hiddenByTokenMessages,
   itemTokenUses,
   parseId,
+  type Document,
   type Node,
   type NodeSurface,
   type Operation,
@@ -151,31 +154,6 @@ describe("a value of one width range", () => {
   });
 });
 
-describe("formatting of a text that a variable gives", () => {
-  const label = (): Node => ({
-    ...node("label", "Label"), kind: "text",
-    text: { characters: "Typed words", font_size: 16, font_id: "inter-regular-4.0" },
-  });
-
-  it.each<[string, Operation]>([
-    ["a part", { kind: "FormatText", id: parseId("label"), start: 0, end: 5, format: { underline: true } }],
-    ["a list", { kind: "FormatList", id: parseId("label"), from: 0, to: 1, list: { kind: "bullet" } }],
-  ])("is told for %s, since it does not show", (_, operation) => {
-    const on = store();
-    apply(on, [
-      { kind: "CreateToken", token: token("words", "card.words", "text", "From a variable") },
-      { kind: "CreateNode", page_id: parseId("page-1"), node: label() },
-      { kind: "BindToken", node_id: parseId("label"), property: "characters", token_id: parseId("words") },
-    ]);
-    const before = on.getDocument();
-    apply(on, [operation]);
-    const [found, ...more] = hiddenByTokens(before, on.getDocument());
-    expect(more).toEqual([]);
-    expect(found).toMatchObject({ layer: "Label", field: "characters", token: "card.words" });
-    expect(hiddenByTokenMessage(found!)).toContain("the text or its formatting was stored but does not show");
-  });
-});
-
 describe("references of a kind", () => {
   it("are removed from the fields and the items in one call", () => {
     const on = store();
@@ -203,5 +181,72 @@ describe("a change that hides many values", () => {
     expect(said[0]).toBe(hiddenByTokenMessage(item(0)));
     expect(said[19]).toBe(hiddenByTokenMessage(item(19)));
     expect(said[20]).toBe("Not listed: 1983 more values that were stored and do not show because a token sets them.");
+  });
+});
+
+describe("formatting of a text that a variable gives", () => {
+  const label = (): Node => ({
+    ...node("label", "Label"), kind: "text",
+    text: { characters: "Typed words", font_size: 16, font_id: "inter-regular-4.0" },
+  });
+
+  it.each<[string, Operation]>([
+    ["a part", { kind: "FormatText", id: parseId("label"), start: 0, end: 5, format: { underline: true } }],
+    ["a list", { kind: "FormatList", id: parseId("label"), from: 0, to: 1, list: { kind: "bullet" } }],
+  ])("is told for %s, since it does not show", (_, operation) => {
+    const on = store();
+    apply(on, [
+      { kind: "CreateToken", token: token("words", "card.words", "text", "From a variable") },
+      { kind: "CreateNode", page_id: parseId("page-1"), node: label() },
+      { kind: "BindToken", node_id: parseId("label"), property: "characters", token_id: parseId("words") },
+    ]);
+    const before = on.getDocument();
+    apply(on, [operation]);
+    const [found, ...more] = hiddenByTokens(before, on.getDocument());
+    expect(more).toEqual([]);
+    expect(found).toMatchObject({ layer: "Label", field: "characters", token: "card.words" });
+    expect(hiddenByTokenMessage(found!)).toContain("the text or its formatting was stored but does not show");
+  });
+});
+
+// V5-F05 (0.3.2): the same for what a saved style gives.
+describe("a value written where a saved style gives it", () => {
+  const styled = (extra: Partial<Node> = {}): Document => ({
+    manifest: {
+      format_version: FORMAT_VERSION, document_id: parseId("doc"), project_id: parseId("proj"), title: "T", created_at: "0", updated_at: "0",
+      pages: [{ id: parseId("p"), name: "P", nodes: [{ ...node("r", "Card"), style: "s1", ...extra }], ordered_root_ids: [parseId("r")] }],
+      active_branch: null, revision: 1,
+    },
+    styles: [
+      { id: parseId("s1"), name: "Panel", kind: "appearance", fills: [] },
+      { id: parseId("s2"), name: "Lift", kind: "effects", shadows: [] },
+    ],
+    tokens: [], components: [],
+  });
+  const after = (patch: Partial<Node>, extra: Partial<Node> = {}) => {
+    const before = styled(extra);
+    const next = structuredClone(before);
+    Object.assign(next.manifest.pages[0]!.nodes[0]!, patch);
+    return hiddenByStyles(before, next);
+  };
+  const paint = { kind: "solid", r: 9, g: 9, b: 9, a: 255 } as const;
+
+  it("is told with the style and how to take it off", () => {
+    const [found] = after({ paint });
+    expect(found).toMatchObject({ node_id: "r", layer: "Card", field: "paint", style: "Panel", detach: { kind: "UpdateNode", id: parseId("r"), patch: { style: null } } });
+    expect(hiddenByStyleMessage(found!)).toBe(
+      'Layer "Card" (r): paint was stored but does not show, because the saved style "Panel" gives it. To show the new value, take the style off the layer first: UpdateNode with id "r" and patch {"style":null}.',
+    );
+  });
+
+  it("names the style that gives the shadows", () => {
+    const shadows = { surface: { shadows: [{ id: "a", kind: "outer" as const, visible: true, offset_x: 1, offset_y: 1, blur: 0, spread: 0, color: BLACK }] } };
+    expect(after(shadows).map((item) => item.style)).toEqual(["Panel"]);
+    expect(after(shadows, { effect_style: "s2" }).map((item) => [item.style, item.detach.patch])).toEqual([["Lift", { effect_style: null }]]);
+  });
+
+  it("says nothing when the style changes with the value, or the value is not the style's", () => {
+    expect(after({ paint, style: "other" })).toEqual([]);
+    expect(after({ name: "Other", opacity: 0.5 })).toEqual([]);
   });
 });

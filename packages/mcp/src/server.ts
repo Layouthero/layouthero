@@ -494,6 +494,7 @@ export function buildInspectTool(store: DocumentStore, options: { includeHidden?
       const pages = shown.slice(0, cap).map(({ page, nodes }) => ({
         id: page.id.value,
         name: page.name,
+        ...(page.modes ? { modes: page.modes } : {}),
         node_count: nodes.length,
         root_ids: withheld.visible(page.ordered_root_ids).slice(0, cap).map((id) => id.value),
         nodes: nodes.slice(0, cap).map((node) => ({
@@ -501,6 +502,10 @@ export function buildInspectTool(store: DocumentStore, options: { includeHidden?
           kind: node.kind,
           name: node.name,
           parent_id: node.parent_id ? node.parent_id.value : null,
+          ...(node.modes ? { modes: node.modes } : {}),
+          ...(node.style ? { style: node.style } : {}),
+          ...(node.effect_style ? { effect_style: node.effect_style } : {}),
+          ...(node.variant_tokens ? { variant_tokens: node.variant_tokens } : {}),
           // The items of the appearance by name, so that a token can be bound to one with BindItemToken.
           ...(itemPlaces(node.surface).length > 0 ? { items: itemPlaces(node.surface).slice(0, cap) } : {}),
         })),
@@ -511,6 +516,17 @@ export function buildInspectTool(store: DocumentStore, options: { includeHidden?
         page_count: doc.manifest.pages.length,
         token_count: doc.tokens.length,
         component_count: doc.components.length,
+        // Present only where the project has modes or saved styles.
+        ...(doc.token_collections?.some((collection) => collection.modes)
+          ? {
+              token_collections: doc.token_collections.slice(0, cap).map((collection) => ({
+                id: collection.id.value,
+                name: collection.name,
+                ...(collection.modes ? { modes: collection.modes, default_mode: collection.default_mode ?? collection.modes[0]!.id } : {}),
+              })),
+            }
+          : {}),
+        ...(doc.styles?.length ? { styles: doc.styles.slice(0, cap).map((style) => ({ id: style.id.value, name: style.name, kind: style.kind })) } : {}),
         pages,
         truncated: shown.length > cap || shown.some(({ nodes }) => nodes.length > cap),
         ...withheld.notice,

@@ -5,6 +5,8 @@
 
 import type { Document, Node, ShadowEffect, TextBody } from "./index";
 import { boundTokenId, effectiveArtworkTheme, resolveToken, type ArtworkTheme, type TokenBindingProperty, type TokenTextCase, type TypedTokenValue } from "./tokens";
+import { keepModes, modeKey, modesAt, type ModeChoice } from "./modes";
+import { styledNode } from "./styles";
 import { keepListItems } from "./textLists";
 import { charLength, formatRuns, runsOf } from "./textRuns";
 import { drawnFace } from "./textWeight";
@@ -45,32 +47,55 @@ export const VALUE_BINDING_PROPERTIES: readonly TokenBindingProperty[] = [
 /** Values of the tokens already asked for, so that each is resolved once. */
 export type ResolvedValues = Map<string, TypedTokenValue | null>;
 
+/** The value a token gives in these modes; `mode` is their `modeKey`. */
+function typedValue(
+  document: Document,
+  tokenId: string,
+  theme: ArtworkTheme,
+  cache: ResolvedValues,
+  choice: ModeChoice,
+  mode: string,
+): TypedTokenValue | null {
+  const key = mode ? `${tokenId} ${mode}` : tokenId;
+  let typed = cache.get(key);
+  if (typed === undefined) {
+    const resolved = resolveToken(document.tokens, { value: tokenId }, theme, choice);
+    typed = resolved.ok ? resolved.value.typed : null;
+    cache.set(key, typed);
+  }
+  return typed;
+}
+
 /**
  * `node` with the values its variables give it; the node itself when no variable sets one. A value
  * that a variable cannot give (no value for the theme) stays as stored.
  */
 export function boundNode(
   document: Document,
-  node: Node,
+  stored: Node,
   theme: ArtworkTheme,
   cache: ResolvedValues = new Map(),
+  choice: ModeChoice = modesAt(document, stored),
 ): Node {
+  // A saved style first: the variables of its items are then taken as those of the layer's own.
+  const node = styledNode(document, stored);
+  const mode = modeKey(choice);
   const values = new Map<TokenBindingProperty, TypedTokenValue>();
   let shadowId = "";
   for (const property of VALUE_BINDING_PROPERTIES) {
     const id = boundTokenId(node, property);
     if (!id) continue;
-    let typed = cache.get(id.value);
-    if (typed === undefined) {
-      const resolved = resolveToken(document.tokens, id, theme);
-      typed = resolved.ok ? resolved.value.typed : null;
-      cache.set(id.value, typed);
-    }
+    const typed = typedValue(document, id.value, theme, cache, choice, mode);
     if (typed) values.set(property, typed);
     if (typed?.kind === "shadow") shadowId = id.value;
   }
-  const bound = node.surface ? boundItems(document, node.surface, theme, cache) : node.surface;
-  if (values.size === 0) return bound === node.surface ? node : { ...node, surface: bound };
+  const bound = node.surface ? boundItems(document, node.surface, theme, cache, choice, mode) : node.surface;
+  if (values.size === 0) {
+    if (bound === node.surface) return node;
+    const painted = { ...node, surface: bound };
+    keepModes(node, painted);
+    return painted;
+  }
 
   const number = (property: TokenBindingProperty): number | null => {
     const typed = values.get(property);
@@ -82,6 +107,7 @@ export function boundNode(
   };
 
   const out: Node = { ...node };
+  keepModes(node, out);
   if (bound !== node.surface) out.surface = bound;
   const visible = values.get("visible");
   if (visible?.kind === "boolean") out.visible = visible.value;
@@ -127,16 +153,15 @@ export function boundNode(
 }
 
 /** The colors and widths that the items of a surface take from tokens. */
-function boundItems(document: Document, surface: NonNullable<Node["surface"]>, theme: ArtworkTheme, cache: ResolvedValues): NonNullable<Node["surface"]> {
-  const typedOf = (tokenId: string): TypedTokenValue | null => {
-    let typed = cache.get(tokenId);
-    if (typed === undefined) {
-      const resolved = resolveToken(document.tokens, { value: tokenId }, theme);
-      typed = resolved.ok ? resolved.value.typed : null;
-      cache.set(tokenId, typed);
-    }
-    return typed;
-  };
+function boundItems(
+  document: Document,
+  surface: NonNullable<Node["surface"]>,
+  theme: ArtworkTheme,
+  cache: ResolvedValues,
+  choice: ModeChoice,
+  mode: string,
+): NonNullable<Node["surface"]> {
+  const typedOf = (tokenId: string): TypedTokenValue | null => typedValue(document, tokenId, theme, cache, choice, mode);
   return withItemValues(
     surface,
     (id) => {

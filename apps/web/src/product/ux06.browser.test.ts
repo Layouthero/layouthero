@@ -128,7 +128,7 @@ describe("UX06/UX07 browser: Alt-drag duplicate, undo, Alt-hover measure", () =>
       await page.getByTestId("starter-option-blank").click();
       await page.getByRole("button", { name: /Utwórz (pusty )?projekt/i }).click();
       await page.waitForURL(/\/p\/[^/]+\/design\/[^/]+/);
-      const canvas = page.getByRole("application", { name: "Płótno projektu" });
+      const canvas = page.locator('[role="application"][aria-label*="Płótno projektu"]:not([aria-busy])');
       await canvas.waitFor();
       const box = (await canvas.boundingBox())!;
       fs.mkdirSync(OUT, { recursive: true });

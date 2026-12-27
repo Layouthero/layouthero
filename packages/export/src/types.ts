@@ -1,6 +1,7 @@
 // Export types — M4-02.
 // HTML/CSS and React export from LayoutHero Document model.
-import type { BundledFace, ProjectFont, Document, Id, FontVerticalMetrics } from "@layouthero/core";
+import type { BundledFace, ProjectFont, Document, Id, FontVerticalMetrics, ModeMap } from "@layouthero/core";
+import type { ModeAxes } from "./modeCss";
 
 export type ExportFormat = "html" | "react" | "tailwind";
 
@@ -90,6 +91,8 @@ export interface ExportContext {
   diagnostics: ExportDiagnostic[];
   /** The frames that are cut at their own edge; see `cutAtItsEdge`. */
   cutAtEdge?: ReadonlySet<string>;
+  /** Modes of the pages being written: what the tokens depend on, the tokens layers use, and what elements say. */
+  modes?: { axes: ModeAxes; used: ReadonlySet<string>; said: ModeMap[] };
   /** The language of the page being written. */
   language?: string;
 }

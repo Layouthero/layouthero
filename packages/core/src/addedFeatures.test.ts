@@ -45,3 +45,22 @@ describe("features added since V4.0", () => {
     }
   });
 });
+
+// V5-F05 (0.3.2): the Rust test `names_of_modes_styles_and_chosen_variants` holds the same cases.
+describe("modes, saved styles and variants chosen by a variable", () => {
+  const needs = (document: unknown) => addedFeaturesOf(document).filter((name) => ["tokens.modes.2", "tokens.bindings.4", "styles.saved.1"].includes(name));
+  const page = (extra: Record<string, unknown>, node: Record<string, unknown> = {}) => ({ manifest: { pages: [{ nodes: [layer(node)], ...extra }] } });
+
+  it("names each where it is used, and nothing where it is empty", () => {
+    expect(needs({ token_collections: [{ id: "c", name: "C", modes: [{ id: "m", name: "M" }] }] })).toEqual(["tokens.modes.2"]);
+    expect(needs({ tokens: [{ mode_values: { m: { value: 1 } } }] })).toEqual(["tokens.modes.2"]);
+    expect(needs(page({ modes: { c: "m" } }))).toEqual(["tokens.modes.2"]);
+    expect(needs(page({}, { modes: { c: "m" } }))).toEqual(["tokens.modes.2"]);
+    expect(needs(releases({ nodes: [layer({ modes: { c: "m" } })] }))).toEqual(["tokens.modes.2"]);
+    expect(needs(page({}, { variant_tokens: { size: "t" } }))).toEqual(["tokens.bindings.4"]);
+    expect(needs({ styles: [{ id: "s" }] })).toEqual(["styles.saved.1"]);
+    expect(needs(page({}, { style: "s" }))).toEqual(["styles.saved.1"]);
+    expect(needs(releases({ nodes: [layer({ effect_style: "s" })] }))).toEqual(["styles.saved.1"]);
+    expect(needs({ ...page({ modes: {} }, { modes: {}, variant_tokens: {}, style: null }), styles: [], tokens: [{ mode_values: {} }], token_collections: [{ id: "c", name: "C" }] })).toEqual([]);
+  });
+});

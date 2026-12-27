@@ -110,7 +110,7 @@ describe("UX09 browser: rebind Duplicate, reload, use it, undo", () => {
       // UX01: a new blank project opens Design directly.
       await page.waitForURL(/\/p\/[^/]+\/design\/[^/]+/);
       const designUrl = page.url();
-      const canvas = page.getByRole("application", { name: "Płótno projektu" });
+      const canvas = page.locator('[role="application"][aria-label*="Płótno projektu"]:not([aria-busy])');
       await canvas.waitFor();
       const box = (await canvas.boundingBox())!;
       await page.getByRole("button", { name: "Prostokąt (R)", exact: true }).click();

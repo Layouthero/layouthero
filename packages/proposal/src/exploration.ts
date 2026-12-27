@@ -438,6 +438,14 @@ function splitChanges(operations: readonly Operation[], base: Document): BranchC
       case "SetProjectFontLicense":
         add(op.sha256, "font", op);
         break;
+      // One value per saved style, so a change and a deletion of one clash.
+      case "CreateStyle":
+        add(op.style.id.value, "style", op);
+        break;
+      case "UpdateStyle":
+      case "DeleteStyle":
+        add(op.id.value, "style", op);
+        break;
       default: {
         const loose = op as { id?: { value: string }; node_id?: { value: string }; instance_id?: { value: string } };
         add(loose.id?.value ?? loose.node_id?.value ?? loose.instance_id?.value ?? documentId, op.kind, op);

@@ -109,6 +109,21 @@ function scaleToken(token: Token, factor: number): Token {
     ...token,
     value,
     ...(token.modes ? { modes: themes(token.modes) } : {}),
+    // What the token is in the other modes of its collection.
+    ...(token.mode_values
+      ? {
+          mode_values: Object.fromEntries(
+            Object.entries(token.mode_values).map(([mode, entry]) => [
+              mode,
+              {
+                ...entry,
+                ...(entry.value !== undefined ? { value: scaleTokenModeEntry(token.kind.kind, entry.value, factor) } : {}),
+                ...(entry.modes ? { modes: themes(entry.modes) } : {}),
+              },
+            ]),
+          ),
+        }
+      : {}),
   };
 }
 
@@ -291,6 +306,19 @@ function scaleTheRest(document: Document, scale: number): Document {
     }));
   return {
     ...document,
+    ...(document.styles
+      ? {
+          styles: document.styles.map((style) =>
+            style.fills || style.strokes
+              ? {
+                  ...style,
+                  ...(style.fills ? { fills: style.fills.map(repeated) } : {}),
+                  ...(style.strokes ? { strokes: style.strokes.map(repeated) } : {}),
+                }
+              : style,
+          ),
+        }
+      : {}),
     components: document.components.map((component) => ({ ...component, nodes: nodesOf(component.nodes) })),
     manifest: {
       ...document.manifest,
@@ -351,6 +379,19 @@ function withCopiedVariables(document: Document, factor: number): Document {
     made.value = scaled(token.value) as Token["value"];
     if (token.alias) made.alias = { value: copyOf(token.alias.value, length) };
     if (token.modes) made.modes = themes(token.modes);
+    if (token.mode_values) {
+      made.mode_values = Object.fromEntries(
+        Object.entries(token.mode_values).map(([mode, entry]) => [
+          mode,
+          {
+            ...entry,
+            ...(entry.value !== undefined ? { value: scaled(entry.value) } : {}),
+            ...(entry.alias !== undefined ? { alias: copyOf(entry.alias, length) } : {}),
+            ...(entry.modes ? { modes: themes(entry.modes) } : {}),
+          },
+        ]),
+      );
+    }
     return next;
   };
 
@@ -366,7 +407,7 @@ function withCopiedVariables(document: Document, factor: number): Document {
         return property && typeof id === "string" ? [key, { token_id: used(property, id) }] : [key, value];
       }),
     );
-  /** A stroke takes its width from a variable of its own. */
+  /** A stroke takes its width from a variable of its own, on a layer and in a saved style. */
   const strokes = <T extends { width_token?: string }>(list: T[]): T[] =>
     list.map((stroke) => (stroke.width_token ? { ...stroke, width_token: copyOf(stroke.width_token, true) } : stroke));
   const layer = (node: Node): Node => ({
@@ -387,7 +428,8 @@ function withCopiedVariables(document: Document, factor: number): Document {
     ...(component.variants ? { variants: component.variants.map((variant) => ({ ...variant, properties: properties(variant.properties) })) } : {}),
   }));
   const pages = document.manifest.pages.map((page) => ({ ...page, nodes: page.nodes.map(layer) }));
-  return { ...document, tokens: [...document.tokens, ...copies.values()], components, manifest: { ...document.manifest, pages } };
+  const styles = document.styles?.map((style) => (style.strokes ? { ...style, strokes: strokes(style.strokes) } : style));
+  return { ...document, tokens: [...document.tokens, ...copies.values()], ...(styles ? { styles } : {}), components, manifest: { ...document.manifest, pages } };
 }
 
 /**
@@ -400,6 +442,8 @@ export function scaledDocument(stored: Document, scale: number): Document {
   const numbered = withCopiedVariables(document, scale);
   return scaleTheRest({
     ...numbered,
+    // A saved style holds lengths as a surface does.
+    ...(numbered.styles ? { styles: numbered.styles.map((style) => scaleSurface(style as unknown as NodeSurface, scale) as unknown as typeof style) } : {}),
     tokens: numbered.tokens.map((token) => scaleToken(token, scale)),
     components: numbered.components.map((component) => ({
       ...component,

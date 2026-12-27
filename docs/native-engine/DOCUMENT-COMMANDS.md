@@ -175,6 +175,17 @@ Tokens of kind `number`, `text` and `boolean` stand in `Document.tokens` next to
 - Written as the value, with `VARIABLE_WRITTEN_AS_VALUE`: a gradient that fades (CSS needs extra fixed stops), title case, text shadows, and strokes that need a box of their own (their width).
 - Tailwind and React write the values of these, as they do for other variables without a theme class. The token file of a delivery bundle carries `token_collections` beside the tokens.
 
+## Modes, chosen variants and saved styles (`tokens.modes.2`, `tokens.bindings.4`, `styles.saved.1`)
+Optional fields. Without them a layer keeps its bytes, its drawing and its exported markup.
+
+- `TokenCollection.modes` = `[{ id, name }]` in order, and `default_mode` (absent: the first). A token's `value`, `alias` and `modes` (light and dark) are its values in the default mode; `mode_values: { <mode id>: { value?, alias?, modes? } }` holds every other mode. A mode without an entry takes the default.
+- `Page.modes` and `Node.modes` = `{ <collection id>: <mode id> }`. The nearest wins: layer, its ancestors, page, default. Inside an instance the place of the instance counts. `SetPageModes` sets a page's, `UpdateNode` a layer's. An instance takes its size from the default mode, and a layer inside a nested instance cannot name a mode of its own.
+- `Node.variant_tokens` = `{ <axis>: <token id> }` on an instance, with a text or an on/off token. A value the component lacks leaves the stored `variant`. Setting a variant by hand takes the reference of that axis off.
+- `Document.styles` = `[{ id, name, description?, kind: "appearance" | "effects", fills?, strokes?, shadows?, blur?, more_blur? }]`, and `Node.style` / `Node.effect_style` = a style id. The layer keeps its own appearance underneath; an effect style wins for shadows and blurs; a layer takes from a style only what its kind can hold. `CreateStyle`, `UpdateStyle` and `DeleteStyle` change the list.
+- Limits: 128 modes in a collection, 1,000 styles.
+- A mode or a style in use is not deleted (`MODE_IN_USE`, `STYLE_IN_USE`) unless the command says `detach`; layers then keep what they showed. A mode or a style that a published release uses is not deleted.
+- Detection: `tokens.modes.2` for modes on a collection, `mode_values`, or `modes` on a page or layer; `tokens.bindings.4` for `variant_tokens`; `styles.saved.1` for `styles`, `style` or `effect_style`. Empty maps and lists declare nothing.
+
 ## Invariants and numeric decisions to test
 - Unique IDs globally per document; exactly one parent for nonroot, matching child links, roots owned by one page, no cycles, bounded tree/refs/count. No implicit cross-document reference. Copy/paste must remap IDs and asset refs atomically. Deleted IDs cannot be silently reallocated; define undo restoration explicitly.
 - Propose signed integer fixed units `1/1024` logical CSS px for canonical lengths/positions with checked range <= 2^40 units (safe integers at JS JSON interface). Nonnegative dimensions; percentages, scale/rotation and color channels get explicit fixed representation and bounded range, rather than ambiguous mixed floats. Use checked widened arithmetic for intermediate sizes; overflow returns diagnostic, never wraps/clamps silently. Derived transforms, paths, raster and font metrics may use validated f64/f32 where necessary; tolerances defined in benchmark contract. Quantization at boundaries only; no repeated rounding of canonical inputs. Trial this encoding against design precision and compatibility in N0-02 before format commitment.

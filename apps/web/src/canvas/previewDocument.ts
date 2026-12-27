@@ -62,6 +62,13 @@ export function previewDocument(document: Document, pageId: string, operations: 
       if (operation.placement) next.placement = operation.placement;
       if (operation.position) next.geometry = { ...node.geometry, ...operation.position };
       nodes[places.get(operation.id.value)!] = next;
+    } else if (operation.kind === "UpdateNode" && (operation.patch.style === null || operation.patch.effect_style === null)) {
+      // A saved style that a hand change takes off: the layer holds the values from here on.
+      const node = nodeOf(operation.id.value);
+      if (!node) return null;
+      const next = { ...node, ...operation.patch } as unknown as Record<string, unknown>;
+      for (const [field, value] of Object.entries(operation.patch)) if (value === null) delete next[field];
+      nodes[places.get(operation.id.value)!] = next as unknown as Node;
     } else if (operation.kind === "UpdateNode") {
       const { patch } = operation;
       if (Object.keys(patch).some((field) => !SHOWN_FIELDS.has(field))) return null;

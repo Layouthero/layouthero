@@ -52,4 +52,5 @@ export { ANGULAR_GRADIENT_FORMATS, angularGradientExport, angularRasterKey, angu
 export { expandInstances, type ExpandedDocument } from "./expandInstances";
 export { cutTextOptions, cutTextsOf, type CutEngine } from "./cutTexts";
 export { ICON_NOTICE_PATH, iconNotice } from "./iconNotice";
+export { exportTokenFiles, type TokenFile } from "./tokenFiles";
 export { scaledDocument } from "./scaleDocument";

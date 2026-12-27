@@ -1,0 +1,924 @@
+{
+ "documents": [
+  {
+   "components": [
+    {
+     "id": "chip",
+     "name": "Chip",
+     "nodes": [
+      {
+       "asset_ref": null,
+       "children": [],
+       "component_ref": null,
+       "geometry": {
+        "height": 80,
+        "rotation": 0,
+        "width": 100,
+        "x": 0,
+        "y": 0
+       },
+       "id": "chip-root",
+       "kind": "frame",
+       "layout": "none",
+       "locked": false,
+       "max": [
+        10000,
+        10000
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "name": "chip-root",
+       "overrides": {},
+       "paint": {
+        "solid": {
+         "a": 255,
+         "b": 3,
+         "g": 2,
+         "r": 1
+        }
+       },
+       "parent_id": null,
+       "semantic_role": null,
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "visible": true
+      }
+     ],
+     "overrides_whitelist": [],
+     "root_node_id": "chip-root",
+     "variant_axes": [
+      {
+       "default_value": "primary",
+       "name": "tone",
+       "values": [
+        "primary",
+        "secondary"
+       ]
+      },
+      {
+       "default_value": "off",
+       "name": "wide",
+       "values": [
+        "off",
+        "on"
+       ]
+      }
+     ],
+     "variants": [
+      {
+       "combination": {
+        "tone": "primary",
+        "wide": "off"
+       },
+       "properties": {
+        "paint": {
+         "solid": {
+          "a": 255,
+          "b": 0,
+          "g": 0,
+          "r": 10
+         }
+        }
+       }
+      },
+      {
+       "combination": {
+        "tone": "primary",
+        "wide": "on"
+       },
+       "properties": {
+        "paint": {
+         "solid": {
+          "a": 255,
+          "b": 0,
+          "g": 0,
+          "r": 11
+         }
+        }
+       }
+      },
+      {
+       "combination": {
+        "tone": "secondary",
+        "wide": "off"
+       },
+       "properties": {
+        "paint": {
+         "solid": {
+          "a": 255,
+          "b": 0,
+          "g": 0,
+          "r": 12
+         }
+        }
+       }
+      },
+      {
+       "combination": {
+        "tone": "secondary",
+        "wide": "on"
+       },
+       "properties": {
+        "paint": {
+         "solid": {
+          "a": 255,
+          "b": 0,
+          "g": 0,
+          "r": 13
+         }
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "manifest": {
+    "active_branch": null,
+    "created_at": "0",
+    "document_id": "doc",
+    "format_version": 1,
+    "pages": [
+     {
+      "id": "page",
+      "name": "Page 1",
+      "nodes": [
+       {
+        "asset_ref": null,
+        "children": [],
+        "component_ref": "chip",
+        "geometry": {
+         "height": 80,
+         "rotation": 0,
+         "width": 100,
+         "x": 0,
+         "y": 0
+        },
+        "id": "outside",
+        "kind": "instance",
+        "layout": "none",
+        "locked": false,
+        "max": [
+         10000,
+         10000
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "name": "outside",
+        "overrides": {},
+        "paint": {
+         "solid": {
+          "a": 255,
+          "b": 3,
+          "g": 2,
+          "r": 1
+         }
+        },
+        "parent_id": null,
+        "semantic_role": null,
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "variant_tokens": {
+         "tone": "tone",
+         "wide": "wide"
+        },
+        "visible": true
+       },
+       {
+        "asset_ref": null,
+        "children": [
+         "inside"
+        ],
+        "component_ref": null,
+        "geometry": {
+         "height": 80,
+         "rotation": 0,
+         "width": 100,
+         "x": 0,
+         "y": 0
+        },
+        "id": "framed",
+        "kind": "frame",
+        "layout": "none",
+        "locked": false,
+        "max": [
+         10000,
+         10000
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "modes": {
+         "brand": "b"
+        },
+        "name": "framed",
+        "overrides": {},
+        "paint": {
+         "solid": {
+          "a": 255,
+          "b": 3,
+          "g": 2,
+          "r": 1
+         }
+        },
+        "parent_id": null,
+        "semantic_role": null,
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "visible": true
+       },
+       {
+        "asset_ref": null,
+        "children": [],
+        "component_ref": "chip",
+        "geometry": {
+         "height": 80,
+         "rotation": 0,
+         "width": 100,
+         "x": 0,
+         "y": 0
+        },
+        "id": "inside",
+        "kind": "instance",
+        "layout": "none",
+        "locked": false,
+        "max": [
+         10000,
+         10000
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "name": "inside",
+        "overrides": {},
+        "paint": {
+         "solid": {
+          "a": 255,
+          "b": 3,
+          "g": 2,
+          "r": 1
+         }
+        },
+        "parent_id": "framed",
+        "semantic_role": null,
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "variant_tokens": {
+         "tone": "tone",
+         "wide": "wide"
+        },
+        "visible": true
+       }
+      ],
+      "ordered_root_ids": [
+       "outside",
+       "framed"
+      ]
+     }
+    ],
+    "project_id": "proj",
+    "required_features": [
+     "tokens.bindings.4",
+     "tokens.library.1",
+     "tokens.modes.2",
+     "tokens.types.1"
+    ],
+    "revision": 1,
+    "title": "t",
+    "updated_at": "0"
+   },
+   "token_collections": [
+    {
+     "id": "brand",
+     "modes": [
+      {
+       "id": "a",
+       "name": "A"
+      },
+      {
+       "id": "b",
+       "name": "B"
+      }
+     ],
+     "name": "brand"
+    }
+   ],
+   "tokens": [
+    {
+     "alias": null,
+     "collection": "brand",
+     "id": "tone",
+     "kind": "text",
+     "mode_values": {
+      "b": {
+       "value": "secondary"
+      }
+     },
+     "name": "tone",
+     "value": "primary"
+    },
+    {
+     "alias": null,
+     "collection": "brand",
+     "id": "wide",
+     "kind": "boolean",
+     "mode_values": {
+      "b": {
+       "value": true
+      }
+     },
+     "name": "wide",
+     "value": false
+    },
+    {
+     "alias": null,
+     "id": "size",
+     "kind": "number",
+     "name": "size",
+     "value": 4
+    }
+   ]
+  },
+  {
+   "components": [
+    {
+     "id": "chip",
+     "name": "Chip",
+     "nodes": [
+      {
+       "asset_ref": null,
+       "children": [],
+       "component_ref": null,
+       "geometry": {
+        "height": 80,
+        "rotation": 0,
+        "width": 100,
+        "x": 0,
+        "y": 0
+       },
+       "id": "chip-root",
+       "kind": "frame",
+       "layout": "none",
+       "locked": false,
+       "max": [
+        10000,
+        10000
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "name": "chip-root",
+       "overrides": {},
+       "paint": {
+        "solid": {
+         "a": 255,
+         "b": 3,
+         "g": 2,
+         "r": 1
+        }
+       },
+       "parent_id": null,
+       "semantic_role": null,
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "visible": true
+      }
+     ],
+     "overrides_whitelist": [],
+     "root_node_id": "chip-root",
+     "variant_axes": [
+      {
+       "default_value": "primary",
+       "name": "tone",
+       "values": [
+        "primary",
+        "secondary"
+       ]
+      },
+      {
+       "default_value": "off",
+       "name": "wide",
+       "values": [
+        "off",
+        "on"
+       ]
+      }
+     ],
+     "variants": [
+      {
+       "combination": {
+        "tone": "primary",
+        "wide": "off"
+       },
+       "properties": {
+        "paint": {
+         "solid": {
+          "a": 255,
+          "b": 0,
+          "g": 0,
+          "r": 10
+         }
+        }
+       }
+      },
+      {
+       "combination": {
+        "tone": "primary",
+        "wide": "on"
+       },
+       "properties": {
+        "paint": {
+         "solid": {
+          "a": 255,
+          "b": 0,
+          "g": 0,
+          "r": 11
+         }
+        }
+       }
+      },
+      {
+       "combination": {
+        "tone": "secondary",
+        "wide": "off"
+       },
+       "properties": {
+        "paint": {
+         "solid": {
+          "a": 255,
+          "b": 0,
+          "g": 0,
+          "r": 12
+         }
+        }
+       }
+      },
+      {
+       "combination": {
+        "tone": "secondary",
+        "wide": "on"
+       },
+       "properties": {
+        "paint": {
+         "solid": {
+          "a": 255,
+          "b": 0,
+          "g": 0,
+          "r": 13
+         }
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "manifest": {
+    "active_branch": null,
+    "created_at": "0",
+    "document_id": "doc",
+    "format_version": 1,
+    "pages": [
+     {
+      "id": "page",
+      "name": "Page 1",
+      "nodes": [
+       {
+        "asset_ref": null,
+        "children": [],
+        "component_ref": "chip",
+        "geometry": {
+         "height": 80,
+         "rotation": 0,
+         "width": 100,
+         "x": 0,
+         "y": 0
+        },
+        "id": "outside",
+        "kind": "instance",
+        "layout": "none",
+        "locked": false,
+        "max": [
+         10000,
+         10000
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "name": "outside",
+        "overrides": {},
+        "paint": {
+         "solid": {
+          "a": 255,
+          "b": 3,
+          "g": 2,
+          "r": 1
+         }
+        },
+        "parent_id": null,
+        "semantic_role": null,
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "variant_tokens": {
+         "tone": "tone",
+         "wide": "wide"
+        },
+        "visible": true
+       },
+       {
+        "asset_ref": null,
+        "children": [
+         "inside"
+        ],
+        "component_ref": null,
+        "geometry": {
+         "height": 80,
+         "rotation": 0,
+         "width": 100,
+         "x": 0,
+         "y": 0
+        },
+        "id": "framed",
+        "kind": "frame",
+        "layout": "none",
+        "locked": false,
+        "max": [
+         10000,
+         10000
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "modes": {
+         "brand": "b"
+        },
+        "name": "framed",
+        "overrides": {},
+        "paint": {
+         "solid": {
+          "a": 255,
+          "b": 3,
+          "g": 2,
+          "r": 1
+         }
+        },
+        "parent_id": null,
+        "semantic_role": null,
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "visible": true
+       },
+       {
+        "asset_ref": null,
+        "children": [],
+        "component_ref": "chip",
+        "geometry": {
+         "height": 80,
+         "rotation": 0,
+         "width": 100,
+         "x": 0,
+         "y": 0
+        },
+        "id": "inside",
+        "kind": "instance",
+        "layout": "none",
+        "locked": false,
+        "max": [
+         10000,
+         10000
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "name": "inside",
+        "overrides": {},
+        "paint": {
+         "solid": {
+          "a": 255,
+          "b": 3,
+          "g": 2,
+          "r": 1
+         }
+        },
+        "parent_id": "framed",
+        "semantic_role": null,
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "variant_tokens": {
+         "tone": "tone",
+         "wide": "wide"
+        },
+        "visible": true
+       }
+      ],
+      "ordered_root_ids": [
+       "outside",
+       "framed"
+      ]
+     }
+    ],
+    "project_id": "proj",
+    "required_features": [
+     "tokens.bindings.4",
+     "tokens.library.1",
+     "tokens.modes.2",
+     "tokens.types.1"
+    ],
+    "revision": 1,
+    "title": "t",
+    "updated_at": "0"
+   },
+   "token_collections": [
+    {
+     "id": "brand",
+     "modes": [
+      {
+       "id": "a",
+       "name": "A"
+      },
+      {
+       "id": "b",
+       "name": "B"
+      }
+     ],
+     "name": "brand"
+    }
+   ],
+   "tokens": [
+    {
+     "alias": null,
+     "collection": "brand",
+     "id": "tone",
+     "kind": "text",
+     "mode_values": {
+      "b": {
+       "value": "loud"
+      }
+     },
+     "name": "tone",
+     "value": "primary"
+    },
+    {
+     "alias": null,
+     "collection": "brand",
+     "id": "wide",
+     "kind": "boolean",
+     "mode_values": {
+      "b": {
+       "value": true
+      }
+     },
+     "name": "wide",
+     "value": false
+    },
+    {
+     "alias": null,
+     "id": "size",
+     "kind": "number",
+     "name": "size",
+     "value": 4
+    }
+   ]
+  }
+ ],
+ "shown": [
+  {
+   "outside": {
+    "variant": {
+     "tone": "primary",
+     "wide": "off"
+    },
+    "problems": [],
+    "variant_tokens": {
+     "tone": "tone",
+     "wide": "wide"
+    },
+    "stored": null
+   },
+   "inside": {
+    "variant": {
+     "tone": "secondary",
+     "wide": "on"
+    },
+    "problems": [],
+    "variant_tokens": {
+     "tone": "tone",
+     "wide": "wide"
+    },
+    "stored": null
+   }
+  },
+  {
+   "outside": {
+    "variant": {
+     "tone": "primary",
+     "wide": "off"
+    },
+    "problems": [],
+    "variant_tokens": {
+     "tone": "tone",
+     "wide": "wide"
+    },
+    "stored": null
+   },
+   "inside": {
+    "variant": {
+     "tone": "primary",
+     "wide": "on"
+    },
+    "problems": [
+     "variant 'tone' of 'Chip' has no value 'loud'"
+    ],
+    "variant_tokens": {
+     "tone": "tone",
+     "wide": "wide"
+    },
+    "stored": null
+   }
+  }
+ ],
+ "steps": [
+  {
+   "operation": {
+    "kind": "DeleteToken",
+    "id": "tone"
+   },
+   "refused": "TOKEN_IN_USE"
+  },
+  {
+   "operation": {
+    "kind": "SetInstanceVariant",
+    "instance_id": "inside",
+    "variant": {
+     "tone": "primary"
+    }
+   },
+   "after": {
+    "outside": {
+     "variant": {
+      "tone": "primary",
+      "wide": "off"
+     },
+     "problems": [],
+     "variant_tokens": {
+      "tone": "tone",
+      "wide": "wide"
+     },
+     "stored": null
+    },
+    "inside": {
+     "variant": {
+      "tone": "primary",
+      "wide": "on"
+     },
+     "problems": [],
+     "variant_tokens": {
+      "wide": "wide"
+     },
+     "stored": {
+      "tone": "primary",
+      "wide": "on"
+     }
+    }
+   }
+  },
+  {
+   "operation": {
+    "kind": "UpdateNode",
+    "id": "outside",
+    "patch": {
+     "variant_tokens": null
+    }
+   },
+   "after": {
+    "outside": {
+     "variant": {
+      "tone": "primary",
+      "wide": "off"
+     },
+     "problems": [],
+     "variant_tokens": null,
+     "stored": null
+    },
+    "inside": {
+     "variant": {
+      "tone": "primary",
+      "wide": "on"
+     },
+     "problems": [],
+     "variant_tokens": {
+      "wide": "wide"
+     },
+     "stored": {
+      "tone": "primary",
+      "wide": "on"
+     }
+    }
+   }
+  },
+  {
+   "operation": {
+    "kind": "UpdateNode",
+    "id": "outside",
+    "patch": {
+     "variant_tokens": {
+      "tone": "tone",
+      "wide": "wide"
+     }
+    }
+   },
+   "after": {
+    "outside": {
+     "variant": {
+      "tone": "primary",
+      "wide": "off"
+     },
+     "problems": [],
+     "variant_tokens": {
+      "tone": "tone",
+      "wide": "wide"
+     },
+     "stored": null
+    },
+    "inside": {
+     "variant": {
+      "tone": "primary",
+      "wide": "on"
+     },
+     "problems": [],
+     "variant_tokens": {
+      "wide": "wide"
+     },
+     "stored": {
+      "tone": "primary",
+      "wide": "on"
+     }
+    }
+   }
+  },
+  {
+   "operation": {
+    "kind": "UpdateNode",
+    "id": "outside",
+    "patch": {
+     "variant": {
+      "wide": "on"
+     }
+    }
+   },
+   "after": {
+    "outside": {
+     "variant": {
+      "tone": "primary",
+      "wide": "on"
+     },
+     "problems": [],
+     "variant_tokens": {
+      "tone": "tone"
+     },
+     "stored": {
+      "wide": "on"
+     }
+    },
+    "inside": {
+     "variant": {
+      "tone": "primary",
+      "wide": "on"
+     },
+     "problems": [],
+     "variant_tokens": {
+      "wide": "wide"
+     },
+     "stored": {
+      "tone": "primary",
+      "wide": "on"
+     }
+    }
+   }
+  }
+ ]
+}

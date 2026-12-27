@@ -1,6 +1,7 @@
 // Typed design tokens, alias cycle rejection, light/dark artwork themes,
 // and node token binding resolution. Framework-independent.
 
+import { modesAt, tokenInMode, type ModeChoice } from "./modes";
 import type { ShadowEffect } from "./surface";
 import { colorWithFactor, describeItem, itemTokenUses, type SurfaceItemRef } from "./surfaceTokens";
 import {
@@ -211,7 +212,9 @@ export interface TokenNodeBindingRef {
   page_id?: Id;
   component_id?: Id;
   node_id: Id;
-  property: TokenBindingProperty;
+  property: TokenBindingProperty | "variant";
+  /** With `property` "variant": the axis of the instance that the token chooses. */
+  variant_axis?: string;
   /** The baseline grid of the frame uses the token, not its text. */
   baseline_grid?: true;
   /** The layer uses the token through an override, stored under this key. */
@@ -567,13 +570,37 @@ function isEmptyJsonObjectOrNull(value: unknown): boolean {
   return isPlainObject(value) && Object.keys(value).length === 0;
 }
 
-function effectiveModeAlias(token: Token, theme: ArtworkTheme): Id | null {
+export function effectiveModeAlias(token: Token, theme: ArtworkTheme): Id | null {
   const modeEntry = token.modes?.[theme];
   if (modeEntry !== undefined && modeEntry !== null) {
     const parsed = parseModeAlias(modeEntry);
     return parsed && parsed.ok ? parsed.id : null;
   }
   return token.alias;
+}
+
+const tierOf = (token: Token): TokenTier | null => (isTokenTier(token.tier) ? token.tier : null);
+
+/** What the tiers allow a token to take its value from (DS01). */
+export function tierAliasError(source: Token, target: Token | undefined, path: string, targetId = target?.id.value ?? ""): ValidationError | null {
+  const sourceTier = tierOf(source);
+  if (!sourceTier) return null;
+  const targetTier = target ? tierOf(target) : null;
+  if (sourceTier === "base") {
+    return new ValidationError(
+      "TIER_VIOLATION",
+      `Token '${source.name}' (${path}): base token cannot alias token '${targetId}'; base tier must hold concrete values`,
+      { id: source.id.value, path, tier: sourceTier },
+    );
+  }
+  if (sourceTier === "semantic" && targetTier === "component") {
+    return new ValidationError(
+      "TIER_VIOLATION",
+      `Token '${source.name}' (${path}): semantic token cannot alias component token '${targetId}'`,
+      { id: source.id.value, path, tier: sourceTier, targetTier },
+    );
+  }
+  return null;
 }
 
 export function validateTokensAndBindings(
@@ -586,32 +613,7 @@ export function validateTokensAndBindings(
     tokenMap.set(token.id.value, token);
   }
 
-  const tierOf = (token: Token): TokenTier | null => (isTokenTier(token.tier) ? token.tier : null);
-  const checkTierAlias = (
-    source: Token,
-    targetId: Id,
-    path: string,
-  ): ValidationError | null => {
-    const sourceTier = tierOf(source);
-    if (!sourceTier) return null;
-    const target = tokenMap.get(targetId.value);
-    const targetTier = target ? tierOf(target) : null;
-    if (sourceTier === "base") {
-      return new ValidationError(
-        "TIER_VIOLATION",
-        `Token '${source.name}' (${path}): base token cannot alias token '${targetId.value}'; base tier must hold concrete values`,
-        { id: source.id.value, path, tier: sourceTier },
-      );
-    }
-    if (sourceTier === "semantic" && targetTier === "component") {
-      return new ValidationError(
-        "TIER_VIOLATION",
-        `Token '${source.name}' (${path}): semantic token cannot alias component token '${targetId.value}'`,
-        { id: source.id.value, path, tier: sourceTier, targetTier },
-      );
-    }
-    return null;
-  };
+  const checkTierAlias = (source: Token, targetId: Id, path: string): ValidationError | null => tierAliasError(source, tokenMap.get(targetId.value), path, targetId.value);
 
   for (let ti = 0; ti < tokens.length; ti++) {
     const token = tokens[ti]!;
@@ -877,8 +879,14 @@ function walkTokenResolution(
   map: ReadonlyMap<string, Token>,
   tokenId: Id,
   theme: ArtworkTheme,
+  choice?: ModeChoice,
 ): TokenWalkResult {
-  const start = map.get(tokenId.value);
+  // A token is looked at as it is in the modes in force.
+  const at = (id: string): Token | undefined => {
+    const token = map.get(id);
+    return token && choice ? tokenInMode(token, choice, theme) : token;
+  };
+  const start = at(tokenId.value);
   if (!start) {
     return {
       ok: false,
@@ -940,7 +948,7 @@ function walkTokenResolution(
             });
             return fail(new ValidationError("INVALID_FORMAT", `${tokenPath}: ${aliasParsed.error}`));
           }
-          const next = map.get(aliasParsed.id.value);
+          const next = at(aliasParsed.id.value);
           if (!next) {
             rows.push({
               id: current.id,
@@ -1059,7 +1067,7 @@ function walkTokenResolution(
     }
 
     if (current.alias) {
-      const next = map.get(current.alias.value);
+      const next = at(current.alias.value);
       if (!next) {
         rows.push({
           id: current.id,
@@ -1181,8 +1189,10 @@ export function resolveToken(
   tokens: readonly Token[],
   tokenId: Id,
   theme: ArtworkTheme,
+  /** The modes in force where the value is used (`modesAt`); absent: the default ones. */
+  choice?: ModeChoice,
 ): { ok: true; value: ResolvedToken } | { ok: false; error: ValidationError } {
-  const walked = walkTokenResolution(byId(tokens), tokenId, theme);
+  const walked = walkTokenResolution(byId(tokens), tokenId, theme, choice);
   return walked.ok ? { ok: true, value: walked.resolved } : { ok: false, error: walked.error };
 }
 
@@ -1196,8 +1206,8 @@ export function tokenResolver(tokens: readonly Token[]) {
   const map = byId(tokens);
   return {
     get: (tokenId: string): Token | undefined => map.get(tokenId),
-    resolve: (tokenId: Id, theme: ArtworkTheme): ReturnType<typeof resolveToken> => {
-      const walked = walkTokenResolution(map, tokenId, theme);
+    resolve: (tokenId: Id, theme: ArtworkTheme, choice?: ModeChoice): ReturnType<typeof resolveToken> => {
+      const walked = walkTokenResolution(map, tokenId, theme, choice);
       return walked.ok ? { ok: true, value: walked.resolved } : { ok: false, error: walked.error };
     },
   };
@@ -1308,18 +1318,25 @@ export function releasedTokenPlaces(document: Document, tokenId: Id): { version:
   });
 }
 
-/** The tokens that `token` takes its value from, by an alias of its own or of a theme. */
+/** The tokens that `token` takes its value from: by an alias of its own, of a theme or of a mode. */
 export function tokenAliasTargets(token: Token): string[] {
   const targets = token.alias ? [token.alias.value] : [];
-  for (const mode of [token.modes?.light, token.modes?.dark]) {
-    const parsed = parseModeAlias(mode);
-    if (parsed?.ok) targets.push(parsed.id.value);
+  const ofThemes = (modes: Token["modes"]) => {
+    for (const mode of [modes?.light, modes?.dark]) {
+      const parsed = parseModeAlias(mode);
+      if (parsed?.ok) targets.push(parsed.id.value);
+    }
+  };
+  ofThemes(token.modes);
+  for (const entry of Object.values(token.mode_values ?? {})) {
+    if (entry.alias) targets.push(entry.alias);
+    ofThemes(entry.modes);
   }
   return targets;
 }
 
 /** One place of a layer that names a token. */
-export type NodeTokenRef = { tokenId: string } & Pick<TokenNodeBindingRef, "property" | "override_key" | "baseline_grid">;
+export type NodeTokenRef = { tokenId: string } & Pick<TokenNodeBindingRef, "property" | "variant_axis" | "override_key" | "baseline_grid" | "item">;
 
 export function nodeTokenRefs(node: Node): NodeTokenRef[] {
   const refs: NodeTokenRef[] = [];
@@ -1333,8 +1350,15 @@ export function nodeTokenRefs(node: Node): NodeTokenRef[] {
     if (!key.includes("token_bindings.") || !isTokenBindingProperty(property)) continue;
     if (isPlainObject(value) && typeof value.token_id === "string") refs.push({ tokenId: value.token_id, property, override_key: key });
   }
+  for (const [axis, tokenId] of Object.entries(node.variant_tokens ?? {})) {
+    refs.push({ tokenId, property: "variant", variant_axis: axis });
+  }
   const grid = node.baseline_grid?.typography_token_id?.value;
   if (grid !== undefined) refs.push({ tokenId: grid, property: "typography", baseline_grid: true });
+  for (const use of itemTokenUses(node.surface)) {
+    const item: SurfaceItemRef = { list: use.list, item: use.item, ...(use.stop ? { stop: use.stop } : {}) };
+    refs.push({ tokenId: use.token_id, property: use.property === "width" ? "width" : "fill", item });
+  }
   return refs;
 }
 
@@ -1345,11 +1369,6 @@ export function tokenUsage(document: Document, tokenId: Id): TokenUsage {
   const collect = (node: Node, owner: { page_id: Id } | { component_id: Id }): void => {
     for (const { tokenId: named, ...ref } of nodeTokenRefs(node)) {
       if (named === tokenId.value) node_bindings.push({ ...owner, node_id: node.id, ...ref });
-    }
-    for (const use of itemTokenUses(node.surface)) {
-      if (use.token_id !== tokenId.value) continue;
-      const item: SurfaceItemRef = { list: use.list, item: use.item, ...(use.stop ? { stop: use.stop } : {}) };
-      node_bindings.push({ ...owner, node_id: node.id, property: use.property === "width" ? "width" : "fill", item });
     }
   };
   for (const page of document.manifest.pages) {
@@ -1375,22 +1394,22 @@ export function boundTokenId(node: Node, property: TokenBindingProperty): Id | n
 }
 
 /** The number a token gives a value of a layer; null: no binding, or no value for this theme. */
-function boundNumber(document: Document, node: Node, property: TokenBindingProperty, theme: ArtworkTheme): number | null {
+function boundNumber(document: Document, node: Node, property: TokenBindingProperty, theme: ArtworkTheme, choice: ModeChoice): number | null {
   const tid = boundTokenId(node, property);
   if (!tid) return null;
-  const res = resolveToken(document.tokens, tid, theme);
+  const res = resolveToken(document.tokens, tid, theme, choice);
   if (!res.ok) return null;
   const { typed } = res.value;
   return typed.kind === "number" || typed.kind === "spacing" || typed.kind === "radius" || typed.kind === "font_weight" ? typed.value : null;
 }
 
 /** A gap or a padding: a variable may hold a negative number, the field may not. */
-const boundSpace = (document: Document, node: Node, property: TokenBindingProperty, theme: ArtworkTheme): number | null => {
-  const value = boundNumber(document, node, property, theme);
+const boundSpace = (document: Document, node: Node, property: TokenBindingProperty, theme: ArtworkTheme, choice: ModeChoice): number | null => {
+  const value = boundNumber(document, node, property, theme, choice);
   return value === null ? null : Math.max(0, value);
 };
 
-export function resolveNodePaint(document: Document, node: Node, theme: ArtworkTheme): Paint {
+export function resolveNodePaint(document: Document, node: Node, theme: ArtworkTheme, choice?: ModeChoice): Paint {
   const local = node.overrides.paint;
   if (isPlainObject(local) && local.kind === "solid") {
     const parsed = parseColorValue({ r: local.r, g: local.g, b: local.b, a: local.a });
@@ -1407,7 +1426,7 @@ export function resolveNodePaint(document: Document, node: Node, theme: ArtworkT
   }
   const tid = overrideTokenId(node, "token_bindings.fill") ?? node.token_bindings?.fill ?? null;
   if (tid) {
-    const res = resolveToken(document.tokens, tid, theme);
+    const res = resolveToken(document.tokens, tid, theme, choice ?? modesAt(document, node));
     if (res.ok && res.value.typed.kind === "color") {
       return { kind: "solid", ...colorWithFactor(res.value.typed.value, node.fill_color_opacity) };
     }
@@ -1423,12 +1442,13 @@ export function resolveNodeTypography(
   document: Document,
   node: Node,
   theme: ArtworkTheme,
+  choice: ModeChoice = modesAt(document, node),
 ): TypographyValue | null {
-  const style = nodeTextStyle(document, node, theme);
-  return style ? withTextVariables(document, node, style, theme) : null;
+  const style = nodeTextStyle(document, node, theme, choice);
+  return style ? withTextVariables(document, node, style, theme, choice) : null;
 }
 
-function nodeTextStyle(document: Document, node: Node, theme: ArtworkTheme): TypographyValue | null {
+function nodeTextStyle(document: Document, node: Node, theme: ArtworkTheme, choice: ModeChoice): TypographyValue | null {
   const local = node.overrides.typography;
   if (local !== undefined) {
     const parsed = parseTypographyValue(local);
@@ -1436,7 +1456,7 @@ function nodeTextStyle(document: Document, node: Node, theme: ArtworkTheme): Typ
   }
   const tid = boundTokenId(node, "typography");
   if (tid) {
-    const res = resolveToken(document.tokens, tid, theme);
+    const res = resolveToken(document.tokens, tid, theme, choice);
     if (res.ok && res.value.typed.kind === "typography") {
       return res.value.typed.value;
     }
@@ -1449,13 +1469,14 @@ function withTextVariables(
   node: Node,
   style: TypographyValue,
   theme: ArtworkTheme,
+  choice: ModeChoice,
 ): TypographyValue {
-  const size = boundNumber(document, node, "font_size", theme);
-  const lineHeight = boundNumber(document, node, "line_height", theme);
-  const letterSpacing = boundNumber(document, node, "letter_spacing", theme);
-  const weight = boundNumber(document, node, "font_weight", theme);
+  const size = boundNumber(document, node, "font_size", theme, choice);
+  const lineHeight = boundNumber(document, node, "line_height", theme, choice);
+  const letterSpacing = boundNumber(document, node, "letter_spacing", theme, choice);
+  const weight = boundNumber(document, node, "font_weight", theme, choice);
   const familyId = boundTokenId(node, "font_family");
-  const family = familyId ? resolveToken(document.tokens, familyId, theme) : null;
+  const family = familyId ? resolveToken(document.tokens, familyId, theme, choice) : null;
   const familyName = family?.ok && (family.value.typed.kind === "text" || family.value.typed.kind === "font_family") ? family.value.typed.value : null;
   if (size === null && lineHeight === null && letterSpacing === null && weight === null && familyName === null) {
     return style;
@@ -1470,14 +1491,15 @@ function withTextVariables(
   return out;
 }
 
-export function resolveNodeLayout(document: Document, node: Node, theme: ArtworkTheme): Layout {
+export function resolveNodeLayout(document: Document, node: Node, theme: ArtworkTheme, choice?: ModeChoice): Layout {
   if (node.layout.kind === "none") return node.layout;
-  const gap = boundSpace(document, node, "gap", theme) ?? node.layout.gap;
-  const all = boundSpace(document, node, "padding", theme);
+  const modes = choice ?? modesAt(document, node);
+  const gap = boundSpace(document, node, "gap", theme, modes) ?? node.layout.gap;
+  const all = boundSpace(document, node, "padding", theme, modes);
   // A side that no token sets stays as stored. The token of one side wins over the one of the whole padding.
   const padding = { ...node.layout.padding };
   for (const name of ["top", "right", "bottom", "left"] as const) {
-    const bound = boundSpace(document, node, `padding_${name}`, theme) ?? all;
+    const bound = boundSpace(document, node, `padding_${name}`, theme, modes) ?? all;
     if (bound !== null) padding[name] = bound;
   }
 
@@ -1485,7 +1507,7 @@ export function resolveNodeLayout(document: Document, node: Node, theme: Artwork
     return {
       kind: "wrap",
       gap,
-      row_gap: boundSpace(document, node, "row_gap", theme) ?? node.layout.row_gap,
+      row_gap: boundSpace(document, node, "row_gap", theme, modes) ?? node.layout.row_gap,
       padding,
       align: node.layout.align,
       ...distributionField(node.layout),
@@ -1496,7 +1518,7 @@ export function resolveNodeLayout(document: Document, node: Node, theme: Artwork
       kind: "grid",
       columns: node.layout.columns,
       gap,
-      row_gap: boundSpace(document, node, "row_gap", theme) ?? node.layout.row_gap,
+      row_gap: boundSpace(document, node, "row_gap", theme, modes) ?? node.layout.row_gap,
       padding,
       align: node.layout.align,
     };
@@ -1514,13 +1536,14 @@ export function resolveNodeRadius(
   document: Document,
   node: Node,
   theme: ArtworkTheme,
+  choice?: ModeChoice,
 ): number | null {
   const local = node.overrides.radius;
   if (local !== undefined) {
     const parsed = parseNonNegativeScalar(local, "radius");
     if (parsed.ok) return parsed.value;
   }
-  return boundSpace(document, node, "radius", theme);
+  return boundSpace(document, node, "radius", theme, choice ?? modesAt(document, node));
 }
 
 /**
@@ -1531,8 +1554,9 @@ export function resolveNodeCorners(
   document: Document,
   node: Node,
   theme: ArtworkTheme,
+  choice?: ModeChoice,
 ): CornerRadii | null {
-  const radius = resolveNodeRadius(document, node, theme);
+  const radius = resolveNodeRadius(document, node, theme, choice);
   const own = node.surface?.corners;
   if (radius === null || (!own && radius === 0)) return null;
   return {

@@ -31,6 +31,8 @@ function printUsage(): void {
     "  audit <file> [--engine <wasm>]  Run the Review rules on a .json or .lhproj\n" +
     "  export <file> --target html|react|tailwind [--out <dir>] [--engine <wasm>] [--include-private]\n" +
     "                          Export to HTML/CSS, React TSX or Tailwind CSS, with the images of a .lhproj and the fonts\n" +
+    "  tokens <file> --out <dir>\n" +
+    "                          Write the variables as tokens.css, tokens.ts and tokens.json, with every mode\n" +
     "  bundle <file> --out <dir> [--requirements <json>] [--screenshot <frame>=<png>] [--include-private]\n" +
     "                          Build verified delivery bundle (tokens/manifest/screenshots/issues/source)\n" +
     "                          Private and confidential layers are left out of export, bundle and code propose\n" +
@@ -287,6 +289,27 @@ function collectDescendants(doc: any, page: any, frameId: string): string[] {
   if (!node) out.length = 0;
   void doc;
   return out;
+}
+
+async function cmdTokens(args: string[]): Promise<number> {
+  const file = args[0];
+  const out = flag(args, "--out");
+  if (!file || !out) {
+    console.error("Error: tokens requires <file> --out <dir>");
+    printUsage();
+    return EXIT_FATAL;
+  }
+  try {
+    const { document } = await readValidDesign(file);
+    const { exportTokenFiles } = await import("@layouthero/export");
+    const { files, diagnostics } = exportTokenFiles(document);
+    writeInside(out, files);
+    printJson({ revision: document.manifest.revision, documentId: document.manifest.document_id, fileCount: files.length, diagnostics });
+    return diagnostics.length > 0 ? EXIT_FINDINGS : EXIT_SUCCESS;
+  } catch (err: any) {
+    console.error(`Error: ${err.message}`);
+    return EXIT_FATAL;
+  }
 }
 
 async function cmdBundle(args: string[]): Promise<number> {
@@ -830,6 +853,7 @@ const COMMANDS: Record<string, (args: string[]) => Promise<number>> = {
   inspect: cmdInspect,
   audit: cmdAudit,
   export: cmdExport,
+  tokens: cmdTokens,
   bundle: cmdBundle,
   check: cmdCheck,
   code: cmdCode,

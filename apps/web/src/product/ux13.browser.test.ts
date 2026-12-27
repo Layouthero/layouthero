@@ -145,7 +145,7 @@ async function renameSelected(page: Page, name: string): Promise<void> {
 }
 
 async function saveWithKeyboard(page: Page): Promise<void> {
-  await page.getByRole("application", { name: "Płótno projektu" }).focus();
+  await page.locator('[role="application"][aria-label*="Płótno projektu"]:not([aria-busy])').focus();
   await page.keyboard.press("Control+s");
 }
 
@@ -200,7 +200,7 @@ describe("UX13 browser: save, reopen, history, restore, stale tab, quota", () =>
       await page.getByRole("button", { name: /Utwórz (pusty )?projekt/i }).click();
       await page.waitForURL(/\/p\/[^/]+\/design\/[^/]+/);
       const projectUrl = page.url();
-      const canvas = page.getByRole("application", { name: "Płótno projektu" });
+      const canvas = page.locator('[role="application"][aria-label*="Płótno projektu"]:not([aria-busy])');
       await canvas.waitFor();
       const box = (await canvas.boundingBox())!;
       await page.getByRole("button", { name: "Ramka (F)", exact: true }).click();
@@ -307,7 +307,7 @@ describe("UX13 browser: save, reopen, history, restore, stale tab, quota", () =>
       // (opened before tab 1 edits, so autosave in tab 1 cannot race the setup).
       const page2 = await context.newPage();
       await page2.goto(projectUrl);
-      await page2.getByRole("application", { name: "Płótno projektu" }).waitFor();
+      await page2.locator('[role="application"][aria-label*="Płótno projektu"]:not([aria-busy])').waitFor();
       await waitNames(page2, ["Wersja B"]);
       await selectLayer(page, "Wersja B");
       await renameSelected(page, "Z karty 1");

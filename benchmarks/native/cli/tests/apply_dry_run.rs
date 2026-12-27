@@ -405,6 +405,11 @@ fn limit_exceeded_is_uniform_across_inspect_apply_and_render() {
             last_node.children.push(id.clone());
         }
         nodes.push(lh_core::Node {
+            variant_tokens: std::collections::BTreeMap::new(),
+            effect_style: None,
+            style: None,
+            modes_in_force: None,
+            modes: Default::default(),
             id: id.clone(),
             kind: lh_core::NodeKind::Frame,
             name: format!("N{i}"),
@@ -445,6 +450,7 @@ fn limit_exceeded_is_uniform_across_inspect_apply_and_render() {
         prev_id = Some(id);
     }
     let deep_doc = lh_core::Document {
+        styles: Default::default(),
         manifest: lh_core::Manifest {
             format_version: lh_core::FORMAT_VERSION,
             document_id: lh_core::Id::new(),
@@ -453,6 +459,7 @@ fn limit_exceeded_is_uniform_across_inspect_apply_and_render() {
             created_at: "0".to_string(),
             updated_at: "0".to_string(),
             pages: vec![lh_core::Page {
+                modes: Default::default(),
                 id: lh_core::Id::new(),
                 name: "Page 1".to_string(),
                 canvas_color: None,

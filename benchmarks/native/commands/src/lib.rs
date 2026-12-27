@@ -11,7 +11,12 @@
 mod text_lists;
 mod text_runs;
 
+use lh_core::modes::{
+    ModeMap, ModeValue, ModesInUse, TokenMode, change_modes, mode_values_in, release_modes,
+    release_using,
+};
 use lh_core::placement::{AxisAnchor, Placement};
+use lh_core::styles::{SavedStyle, StyleField, detach_styles};
 use lh_core::surface::NodeSurface;
 use lh_core::surface_tokens::{
     ItemList, ItemTokenProperty, SurfaceItemRef, item_token_uses, with_item_token,
@@ -259,6 +264,27 @@ pub enum Operation {
         #[serde(deserialize_with = "Deserialize::deserialize")]
         color: Option<lh_core::surface::Rgba>,
     },
+    CreateStyle {
+        style: SavedStyle,
+    },
+    /// `null` removes the description, a list or the blur. The kind of a style stays.
+    UpdateStyle {
+        id: Id,
+        patch: StylePatch,
+    },
+    /// A style that layers have is deleted only with `detach`; they keep the look it gave them.
+    DeleteStyle {
+        id: Id,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        detach: bool,
+    },
+    /// The modes a page is seen in (`tokens.modes.2`); `null` and `{}` remove them.
+    SetPageModes {
+        id: Id,
+        /// Written always: a command without it says nothing.
+        #[serde(deserialize_with = "Deserialize::deserialize")]
+        modes: Option<ModeMap>,
+    },
     CreateNode {
         node: Node,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -369,10 +395,16 @@ pub enum Operation {
     UpdateTokenCollection {
         id: Id,
         patch: CollectionPatch,
+        /// Removes modes that pages and layers name; they follow the default afterwards.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        detach: bool,
     },
     /// Its tokens stay, in no collection.
     DeleteTokenCollection {
         id: Id,
+        /// Deletes a collection whose modes pages and layers name.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        detach: bool,
     },
     /// Put a collection before another one; `None` puts it last.
     MoveTokenCollection {
@@ -555,6 +587,55 @@ pub struct TokenPatch {
         deserialize_with = "deserialize_double_option"
     )]
     pub scopes: Option<Option<Vec<String>>>,
+    /// The values of the modes other than the default (`tokens.modes.2`); `null` and `{}` remove them.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_double_option"
+    )]
+    pub mode_values: Option<Option<BTreeMap<String, ModeValue>>>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct StylePatch {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_double_option"
+    )]
+    pub description: Option<Option<String>>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_double_option"
+    )]
+    pub fills: Option<Option<Vec<lh_core::surface::FillLayer>>>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_double_option"
+    )]
+    pub strokes: Option<Option<Vec<lh_core::surface::StrokeLayer>>>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_double_option"
+    )]
+    pub shadows: Option<Option<Vec<lh_core::surface::ShadowEffect>>>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_double_option"
+    )]
+    pub blur: Option<Option<lh_core::surface::BlurEffect>>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_double_option"
+    )]
+    pub more_blur: Option<Option<Vec<lh_core::surface::BlurEffect>>>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -567,6 +648,18 @@ pub struct CollectionPatch {
         deserialize_with = "deserialize_double_option"
     )]
     pub description: Option<Option<String>>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_double_option"
+    )]
+    pub modes: Option<Option<Vec<TokenMode>>>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_double_option"
+    )]
+    pub default_mode: Option<Option<String>>,
 }
 
 fn deserialize_double_option<'de, D, T>(
@@ -666,6 +759,33 @@ pub struct NodePatch {
         deserialize_with = "deserialize_double_option"
     )]
     pub baseline_grid: Option<Option<lh_core::editor_fields::BaselineGrid>>,
+    /// The modes the layer is seen in, by collection (`tokens.modes.2`); `null` and `{}` remove the field.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_double_option"
+    )]
+    pub modes: Option<Option<ModeMap>>,
+    /// A saved appearance and a saved effect style (`styles.saved.1`); `null` takes it off.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_double_option"
+    )]
+    pub style: Option<Option<String>>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_double_option"
+    )]
+    pub effect_style: Option<Option<String>>,
+    /// The variables that choose the variant of an instance (`tokens.bindings.4`); `null` and `{}` remove them.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_double_option"
+    )]
+    pub variant_tokens: Option<Option<BTreeMap<String, String>>>,
 }
 
 impl NodePatch {
@@ -693,6 +813,10 @@ impl NodePatch {
             && self.icon.is_none()
             && self.layout_grids.is_none()
             && self.baseline_grid.is_none()
+            && self.modes.is_none()
+            && self.style.is_none()
+            && self.effect_style.is_none()
+            && self.variant_tokens.is_none()
     }
 }
 
@@ -893,6 +1017,29 @@ fn token_places(document: &lh_core::Document, token_id: &Id) -> Vec<String> {
     }
     for place in released_token_places(document, token_id) {
         add(place);
+    }
+    // The variables on the variants of instances.
+    let named = |node: &&Node| {
+        node.variant_tokens
+            .values()
+            .any(|id| id == token_id.as_str())
+    };
+    let pages = document.manifest.pages.iter().flat_map(|page| &page.nodes);
+    for node in pages.filter(named) {
+        add(node.name.clone());
+    }
+    for component in &document.components {
+        for node in component.nodes.iter().filter(named) {
+            add(format!("{} › {}", component.name, node.name));
+        }
+    }
+    for style in &document.styles {
+        let used = lh_core::surface_tokens::item_token_uses(&style.items())
+            .iter()
+            .any(|used| used.token_id == token_id.as_str());
+        if used {
+            add(format!("style {}", style.name));
+        }
     }
     for id in &usage.aliased_by {
         let name = document.tokens.iter().find(|t| &t.id == id);
@@ -1411,6 +1558,7 @@ impl DocumentStore {
                     )));
                 }
                 doc.manifest.pages.push(lh_core::Page {
+                    modes: Default::default(),
                     id: id.clone(),
                     name: trimmed,
                     nodes: Vec::new(),
@@ -1445,6 +1593,37 @@ impl DocumentStore {
                     .find(|page| &page.id == id)
                     .ok_or_else(|| CommandError::NodeNotFound(id.clone()))?;
                 page.canvas_color = *color;
+                changed_ids.push(id.clone());
+                Ok(())
+            }
+            Operation::CreateStyle { style } => {
+                if id_exists_in_document(doc, &style.id) {
+                    return Err(CommandError::Validation(ValidationError::DuplicateId(
+                        style.id.clone(),
+                    )));
+                }
+                doc.styles.push(style.clone());
+                changed_ids.push(style.id.clone());
+                Ok(())
+            }
+            Operation::UpdateStyle { id, patch } => {
+                update_style(doc, id, patch)?;
+                changed_ids.push(id.clone());
+                Ok(())
+            }
+            Operation::DeleteStyle { id, detach } => {
+                delete_style(doc, id, *detach)?;
+                changed_ids.push(id.clone());
+                Ok(())
+            }
+            Operation::SetPageModes { id, modes } => {
+                let page = doc
+                    .manifest
+                    .pages
+                    .iter_mut()
+                    .find(|page| &page.id == id)
+                    .ok_or_else(|| CommandError::NodeNotFound(id.clone()))?;
+                page.modes = modes.clone().unwrap_or_default();
                 changed_ids.push(id.clone());
                 Ok(())
             }
@@ -1885,11 +2064,15 @@ impl DocumentStore {
                 Ok(())
             }
             Operation::UpdateToken { id, patch } => {
+                let mode_values = moved_mode_values(doc, id, patch)?;
                 let token = doc
                     .tokens
                     .iter_mut()
                     .find(|t| &t.id == id)
                     .ok_or_else(|| CommandError::TokenNotFound(id.clone()))?;
+                if let Some(values) = mode_values {
+                    token.mode_values = values;
+                }
                 if let Some(name) = &patch.name {
                     token.name = name.clone();
                 }
@@ -1934,29 +2117,13 @@ impl DocumentStore {
                 changed_ids.push(collection.id.clone());
                 Ok(())
             }
-            Operation::UpdateTokenCollection { id, patch } => {
-                let collection = doc
-                    .token_collections
-                    .iter_mut()
-                    .find(|c| &c.id == id)
-                    .ok_or_else(|| CommandError::TokenNotFound(id.clone()))?;
-                if let Some(name) = &patch.name {
-                    collection.name = name.clone();
-                }
-                if let Some(description) = &patch.description {
-                    collection.description = description.clone();
-                }
+            Operation::UpdateTokenCollection { id, patch, detach } => {
+                update_token_collection(doc, id, patch, *detach)?;
                 changed_ids.push(id.clone());
                 Ok(())
             }
-            Operation::DeleteTokenCollection { id } => {
-                let at = collection_at(doc, id)?;
-                doc.token_collections.remove(at);
-                for token in &mut doc.tokens {
-                    if token.collection.as_ref() == Some(id) {
-                        token.collection = None;
-                    }
-                }
+            Operation::DeleteTokenCollection { id, detach } => {
+                delete_token_collection(doc, id, *detach)?;
                 changed_ids.push(id.clone());
                 Ok(())
             }
@@ -2325,16 +2492,30 @@ impl DocumentStore {
                     )
                     .map_err(CommandError::InvalidOverride)?;
                 }
-                // The size and limits that are seen: a variable of the component may give them.
+                // The size and limits that are seen where it goes: a variable of the component may give them.
+                // A place that does not exist is refused below.
                 let theme = lh_core::effective_artwork_theme(doc);
+                let parent = parent_id.as_ref().and_then(|pid| {
+                    find_node_in_container(doc, find_node_container(doc, pid)?, pid)
+                });
+                let page = match page_id {
+                    Some(id) => doc.manifest.pages.iter().find(|page| page.id == *id),
+                    None => doc.manifest.pages.first(),
+                };
+                let placed = lh_core::modes::standing_in(doc, root_tpl, parent, page);
                 let seen =
-                    lh_core::bound_node(doc, root_tpl, theme, &mut lh_core::ResolvedValues::new())
+                    lh_core::bound_node(doc, &placed, theme, &mut lh_core::ResolvedValues::new())
                         .into_owned();
                 let inst_geom = geometry.unwrap_or(seen.geometry);
                 let inst_name = name
                     .clone()
                     .unwrap_or_else(|| format!("{} Instance", component.name));
                 let inst_node = Node {
+                    variant_tokens: std::collections::BTreeMap::new(),
+                    effect_style: None,
+                    style: None,
+                    modes_in_force: None,
+                    modes: Default::default(),
                     id: id.clone(),
                     kind: NodeKind::Instance,
                     name: inst_name,
@@ -2487,7 +2668,14 @@ impl DocumentStore {
                     .find(|c| &c.id == comp_id)
                     .ok_or_else(|| CommandError::MissingSource(comp_id.clone()))?
                     .clone();
-                let mut merged = node.variant.clone().unwrap_or_default();
+                // With a variable on an axis the others count from what is seen, so that the choice can be
+                // checked.
+                let mut merged = if node.variant_tokens.is_empty() {
+                    node.variant.clone().unwrap_or_default()
+                } else {
+                    let theme = doc.manifest.artwork_theme.unwrap_or_default();
+                    lh_core::resolve_instance(doc, node, theme).variant
+                };
                 for (k, v) in variant {
                     merged.insert(k.clone(), v.clone());
                 }
@@ -2495,6 +2683,9 @@ impl DocumentStore {
                     .map_err(CommandError::InvalidVariant)?;
                 let node_mut = find_node_in_container_mut(doc, container, instance_id)
                     .ok_or_else(|| CommandError::NodeNotFound(instance_id.clone()))?;
+                node_mut
+                    .variant_tokens
+                    .retain(|axis, _| !variant.contains_key(axis));
                 node_mut.variant = if validated.is_empty() {
                     None
                 } else {
@@ -2669,6 +2860,199 @@ fn refuse_unusable_text(doc: &lh_core::Document, op: &Operation) -> CommandResul
     })
 }
 
+fn style_at(doc: &lh_core::Document, id: &Id) -> CommandResult<usize> {
+    doc.styles
+        .iter()
+        .position(|style| &style.id == id)
+        .ok_or_else(|| {
+            CommandError::Validation(ValidationError::InvalidFormat(format!(
+                "style {id} not found"
+            )))
+        })
+}
+
+fn update_style(doc: &mut lh_core::Document, id: &Id, patch: &StylePatch) -> CommandResult<()> {
+    let at = style_at(doc, id)?;
+    let style = &mut doc.styles[at];
+    if let Some(name) = &patch.name {
+        style.name.clone_from(name);
+    }
+    if let Some(description) = &patch.description {
+        style.description.clone_from(description);
+    }
+    if let Some(fills) = &patch.fills {
+        style.fills.clone_from(fills);
+    }
+    if let Some(strokes) = &patch.strokes {
+        style.strokes.clone_from(strokes);
+    }
+    if let Some(shadows) = &patch.shadows {
+        style.shadows.clone_from(shadows);
+    }
+    if let Some(blur) = &patch.blur {
+        style.blur.clone_from(blur);
+    }
+    if let Some(more_blur) = &patch.more_blur {
+        style.more_blur.clone_from(more_blur);
+    }
+    Ok(())
+}
+
+fn delete_style(doc: &mut lh_core::Document, id: &Id, detach: bool) -> CommandResult<()> {
+    let at = style_at(doc, id)?;
+    let named = |node: &Node| {
+        node.style.as_deref() == Some(id.as_str())
+            || node.effect_style.as_deref() == Some(id.as_str())
+    };
+    if let Some((release, _)) = release_using(doc, named) {
+        return Err(CommandError::Validation(ValidationError::StyleInUse(
+            doc.styles[at].name.clone(),
+            format!("the published release {release}"),
+        )));
+    }
+    let pages = doc.manifest.pages.iter().flat_map(|page| &page.nodes);
+    let components = doc.components.iter().flat_map(|component| &component.nodes);
+    let used: Vec<&str> = pages
+        .chain(components)
+        .filter(|node| named(node))
+        .map(|node| node.name.as_str())
+        .collect();
+    if !used.is_empty() && !detach {
+        let mut shown = used[..used.len().min(5)].join(", ");
+        if used.len() > 5 {
+            shown = format!("{shown} and {} more", used.len() - 5);
+        }
+        return Err(CommandError::Validation(ValidationError::StyleInUse(
+            doc.styles[at].name.clone(),
+            shown,
+        )));
+    }
+    // The look is taken while the style is still there.
+    let seen = doc.clone();
+    let pages = doc
+        .manifest
+        .pages
+        .iter_mut()
+        .flat_map(|page| &mut page.nodes);
+    let components = doc
+        .components
+        .iter_mut()
+        .flat_map(|component| &mut component.nodes);
+    for node in pages.chain(components).filter(|node| named(node)) {
+        let fields: Vec<StyleField> = [
+            (&node.style, StyleField::Style),
+            (&node.effect_style, StyleField::EffectStyle),
+        ]
+        .into_iter()
+        .filter(|(named, _)| named.as_deref() == Some(id.as_str()))
+        .map(|(_, field)| field)
+        .collect();
+        detach_styles(&seen, node, &fields);
+    }
+    doc.styles.remove(at);
+    Ok(())
+}
+
+/// The values of the modes a token has after a patch; `None`: they stay as they are.
+fn moved_mode_values(
+    doc: &lh_core::Document,
+    id: &Id,
+    patch: &TokenPatch,
+) -> CommandResult<Option<BTreeMap<String, ModeValue>>> {
+    if let Some(values) = &patch.mode_values {
+        return Ok(Some(values.clone().unwrap_or_default()));
+    }
+    let (Some(token), Some(to)) = (doc.tokens.iter().find(|t| &t.id == id), &patch.collection)
+    else {
+        return Ok(None);
+    };
+    if token.mode_values.is_empty() || *to == token.collection {
+        return Ok(None);
+    }
+    let of = |id: Option<&Id>| {
+        doc.token_collections
+            .iter()
+            .find(|collection| Some(&collection.id) == id)
+    };
+    mode_values_in(token, of(token.collection.as_ref()), of(to.as_ref()))
+        .map(Some)
+        .map_err(|missing| {
+            CommandError::Validation(ValidationError::InvalidFormat(format!(
+                "token '{}' would lose its values of the modes {}; give its mode_values with the move",
+                token.name,
+                missing.join(", ")
+            )))
+        })
+}
+
+fn mode_in_use(name: &str, used: &ModesInUse) -> CommandError {
+    let mut shown = used.names[..used.names.len().min(5)].join(", ");
+    if used.names.len() > 5 {
+        shown = format!("{shown} and {} more", used.names.len() - 5);
+    }
+    if let Some(release) = &used.release {
+        shown = format!("the published release {release}");
+    }
+    let modes: Vec<String> = used.modes.iter().map(|name| format!("'{name}'")).collect();
+    CommandError::Validation(ValidationError::ModeInUse(
+        modes.join(", "),
+        name.to_string(),
+        shown,
+    ))
+}
+
+fn update_token_collection(
+    doc: &mut lh_core::Document,
+    id: &Id,
+    patch: &CollectionPatch,
+    detach: bool,
+) -> CommandResult<()> {
+    let at = collection_at(doc, id)?;
+    let mut collection = doc.token_collections[at].clone();
+    if let Some(name) = &patch.name {
+        collection.name.clone_from(name);
+    }
+    if let Some(description) = &patch.description {
+        collection.description.clone_from(description);
+    }
+    if patch.modes.is_some() || patch.default_mode.is_some() {
+        let name = collection.name.clone();
+        change_modes(
+            doc,
+            &mut collection,
+            patch.modes.as_ref().map(Option::as_deref),
+            patch.default_mode.as_ref().map(Option::as_deref),
+            detach,
+        )
+        .map_err(|used| mode_in_use(&name, &used))?;
+    }
+    doc.token_collections[at] = collection;
+    Ok(())
+}
+
+fn delete_token_collection(
+    doc: &mut lh_core::Document,
+    id: &Id,
+    detach: bool,
+) -> CommandResult<()> {
+    let at = collection_at(doc, id)?;
+    let gone = doc.token_collections[at].clone();
+    let modes: std::collections::HashSet<String> = gone
+        .mode_list()
+        .iter()
+        .map(|mode| mode.id.clone())
+        .collect();
+    release_modes(doc, &gone, &modes, detach).map_err(|used| mode_in_use(&gone.name, &used))?;
+    doc.token_collections.remove(at);
+    for token in &mut doc.tokens {
+        if token.collection.as_ref() == Some(id) {
+            token.collection = None;
+            token.mode_values.clear();
+        }
+    }
+    Ok(())
+}
+
 fn apply_node_patch_fields(node: &mut Node, patch: &NodePatch) {
     if let Some(name) = &patch.name {
         node.name = name.clone();
@@ -2716,7 +3100,17 @@ fn apply_node_patch_fields(node: &mut Node, patch: &NodePatch) {
         node.token_bindings = tb.clone();
     }
     if let Some(var_opt) = &patch.variant {
+        // What is set by hand is no longer chosen by a variable.
+        match var_opt {
+            Some(set) => node
+                .variant_tokens
+                .retain(|axis, _| !set.contains_key(axis)),
+            None => node.variant_tokens.clear(),
+        }
         node.variant = var_opt.clone();
+    }
+    if let Some(tokens) = &patch.variant_tokens {
+        node.variant_tokens = tokens.clone().unwrap_or_default();
     }
     if let Some(icon) = &patch.icon {
         node.icon = icon.clone().filter(|value| !value.is_null());
@@ -2744,6 +3138,15 @@ fn apply_node_patch_fields(node: &mut Node, patch: &NodePatch) {
     if let Some(clip) = patch.clip_content {
         // Clipping is what a frame without the field does.
         node.clip_content = clip.filter(|clip| !clip);
+    }
+    if let Some(style) = &patch.style {
+        node.style.clone_from(style);
+    }
+    if let Some(style) = &patch.effect_style {
+        node.effect_style.clone_from(style);
+    }
+    if let Some(modes) = &patch.modes {
+        node.modes = modes.clone().unwrap_or_default();
     }
     if let Some(opacity) = &patch.opacity {
         // 1 is what a layer without the field has.
@@ -3007,6 +3410,7 @@ fn collect_target_ids(operations: &[Operation]) -> Vec<Id> {
             Operation::CreateNode { node, .. } => Some(node.id.clone()),
             Operation::CreateToken { token } => Some(token.id.clone()),
             Operation::CreateTokenCollection { collection } => Some(collection.id.clone()),
+            Operation::CreateStyle { style } => Some(style.id.clone()),
             Operation::MoveTokens { ids, .. } => {
                 ids.first().cloned().or_else(|| Id::parse("tokens").ok())
             }
@@ -3019,6 +3423,9 @@ fn collect_target_ids(operations: &[Operation]) -> Vec<Id> {
             Operation::CreatePage { id, .. }
             | Operation::RenamePage { id, .. }
             | Operation::SetPageCanvas { id, .. }
+            | Operation::SetPageModes { id, .. }
+            | Operation::UpdateStyle { id, .. }
+            | Operation::DeleteStyle { id, .. }
             | Operation::UpdateNode { id, .. }
             | Operation::FormatText { id, .. }
             | Operation::SetTextRuns { id, .. }
@@ -3037,7 +3444,7 @@ fn collect_target_ids(operations: &[Operation]) -> Vec<Id> {
             | Operation::UpdateToken { id, .. }
             | Operation::DeleteToken { id }
             | Operation::UpdateTokenCollection { id, .. }
-            | Operation::DeleteTokenCollection { id }
+            | Operation::DeleteTokenCollection { id, .. }
             | Operation::MoveTokenCollection { id, .. }
             | Operation::UpdateComponent { id, .. }
             | Operation::DeleteComponent { id, .. } => Some(id.clone()),
@@ -3313,7 +3720,10 @@ fn id_exists_in_document(doc: &lh_core::Document, id: &Id) -> bool {
     {
         return true;
     }
-    if doc.tokens.iter().any(|t| &t.id == id) || doc.token_collections.iter().any(|c| &c.id == id) {
+    if doc.tokens.iter().any(|t| &t.id == id)
+        || doc.token_collections.iter().any(|c| &c.id == id)
+        || doc.styles.iter().any(|s| &s.id == id)
+    {
         return true;
     }
     if doc
@@ -3489,6 +3899,11 @@ mod tests {
 
     fn make_node(id: Id, kind: NodeKind, parent_id: Option<Id>) -> Node {
         Node {
+            variant_tokens: std::collections::BTreeMap::new(),
+            effect_style: None,
+            style: None,
+            modes_in_force: None,
+            modes: Default::default(),
             id,
             kind,
             name: "node".to_string(),
@@ -3533,6 +3948,7 @@ mod tests {
         let mut root_node = make_node(root.clone(), NodeKind::Rect, None);
         root_node.name = "r".to_string();
         let doc = lh_core::Document {
+            styles: Default::default(),
             manifest: lh_core::Manifest {
                 format_version: lh_core::FORMAT_VERSION,
                 document_id: Id::new(),
@@ -3541,6 +3957,7 @@ mod tests {
                 created_at: "0".to_string(),
                 updated_at: "0".to_string(),
                 pages: vec![lh_core::Page {
+                    modes: Default::default(),
                     id: Id::new(),
                     name: "Page 1".to_string(),
                     nodes: vec![root_node],
@@ -4528,6 +4945,10 @@ mod tests {
                 operations: vec![Operation::UpdateNode {
                     id: root_id.clone(),
                     patch: NodePatch {
+                        variant_tokens: None,
+                        effect_style: None,
+                        style: None,
+                        modes: None,
                         name: None,
                         visible: None,
                         locked: Some(true),
@@ -4576,6 +4997,10 @@ mod tests {
                 operations: vec![Operation::UpdateNode {
                     id: root_id,
                     patch: NodePatch {
+                        variant_tokens: None,
+                        effect_style: None,
+                        style: None,
+                        modes: None,
                         name: None,
                         visible: None,
                         locked: Some(false),
@@ -4613,6 +5038,7 @@ mod tests {
         let mut doc = store.current.clone();
         doc.tokens = vec![
             lh_core::Token {
+                mode_values: Default::default(),
                 id: a.clone(),
                 name: "A".to_string(),
                 kind: TokenKind::Color,
@@ -4626,6 +5052,7 @@ mod tests {
                 scopes: None,
             },
             lh_core::Token {
+                mode_values: Default::default(),
                 id: b,
                 name: "B".to_string(),
                 kind: TokenKind::Color,
@@ -4793,6 +5220,10 @@ mod tests {
                             ops.push(Operation::UpdateNode {
                                 id: target.id.clone(),
                                 patch: NodePatch {
+                                    variant_tokens: None,
+                                    effect_style: None,
+                                    style: None,
+                                    modes: None,
                                     name: Some(format!("n-{step}-{}", rng.range(100))),
                                     visible: Some(rng.range(2) == 0),
                                     locked: None,
@@ -4984,6 +5415,10 @@ mod tests {
                         Operation::UpdateNode {
                             id: locked_id.clone(),
                             patch: NodePatch {
+                                variant_tokens: None,
+                                effect_style: None,
+                                style: None,
+                                modes: None,
                                 name: None,
                                 visible: None,
                                 locked: Some(false),
@@ -5020,6 +5455,10 @@ mod tests {
                         Operation::UpdateNode {
                             id: locked_id.clone(),
                             patch: NodePatch {
+                                variant_tokens: None,
+                                effect_style: None,
+                                style: None,
+                                modes: None,
                                 name: None,
                                 visible: None,
                                 locked: Some(true),
@@ -5203,6 +5642,10 @@ mod tests {
         let owner_ops = vec![Operation::UpdateNode {
             id: root_id.clone(),
             patch: NodePatch {
+                variant_tokens: None,
+                effect_style: None,
+                style: None,
+                modes: None,
                 name: Some("edited".to_string()),
                 visible: None,
                 locked: None,
@@ -6012,6 +6455,7 @@ mod tests {
                 operations: vec![
                     Operation::CreateToken {
                         token: Token {
+                            mode_values: Default::default(),
                             id: tok_base.clone(),
                             name: "palette.brand".to_string(),
                             kind: lh_core::TokenKind::Color,
@@ -6034,6 +6478,7 @@ mod tests {
                     },
                     Operation::CreateToken {
                         token: Token {
+                            mode_values: Default::default(),
                             id: tok_sem.clone(),
                             name: "semantic.accent".to_string(),
                             kind: lh_core::TokenKind::Color,
@@ -6143,6 +6588,7 @@ mod tests {
     fn variable(id: &str, kind: TokenKind, value: serde_json::Value) -> Operation {
         Operation::CreateToken {
             token: Token {
+                mode_values: Default::default(),
                 id: Id::parse(id).unwrap(),
                 name: format!("card.{id}"),
                 kind,
@@ -6251,6 +6697,7 @@ mod tests {
                 operations: vec![
                     Operation::CreateToken {
                         token: Token {
+                            mode_values: Default::default(),
                             id: tok_primary.clone(),
                             name: "brand.primary".to_string(),
                             kind: TokenKind::Color,
@@ -6266,6 +6713,7 @@ mod tests {
                     },
                     Operation::CreateToken {
                         token: Token {
+                            mode_values: Default::default(),
                             id: tok_alt.clone(),
                             name: "brand.alt".to_string(),
                             kind: TokenKind::Color,

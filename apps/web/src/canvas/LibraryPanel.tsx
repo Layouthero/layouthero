@@ -55,6 +55,7 @@ import { ConfirmDialog } from "../components/ConfirmDialog.tsx";
 import { hexCode, MetricSample, SwatchLegend, TokenRow, TokenSwatches, TypeSample } from "./TokenRow.tsx";
 import { ValueLibrary } from "./ValueLibrary.tsx";
 import { TokenList } from "./TokenList.tsx";
+import { StyleList } from "./StyleList.tsx";
 import { TokenMore } from "./TokenMore.tsx";
 import { tokenValueText } from "./tokenValueText.ts";
 import { layersUsing } from "./variableEdits.ts";
@@ -72,7 +73,7 @@ type BoundProperty = Extract<TokenBindingProperty, "fill" | "gap" | "radius" | "
 
 /** What of a form is drawn: in the list of all tokens one way to a new token serves every kind. */
 type EditorPart = "both" | "button" | "form";
-export type LibrarySection = "overview" | "icons" | "colors" | "typography" | "spacing" | "values" | "components" | "system" | "versions";
+export type LibrarySection = "overview" | "icons" | "colors" | "typography" | "spacing" | "values" | "styles" | "components" | "system" | "versions";
 
 export interface LibraryPanelProps {
   document: Document;
@@ -112,6 +113,7 @@ const LIBRARY_SECTIONS: ReadonlyArray<readonly [LibrarySection, MessageKey]> = [
   ["typography", "library.tab.type"],
   ["spacing", "library.tab.spacing"],
   ["values", "library.tab.values"],
+  ["styles", "styles.tab"],
   ["system", "library.tab.system"],
   ["versions", "library.tab.versions"],
 ];
@@ -1444,7 +1446,8 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
           data-testid="library-section"
           onChange={(event) => openSection(event.currentTarget.value as LibrarySection)}
         >
-          {LIBRARY_SECTIONS.filter(([key]) => key !== "icons" || icons).map(([key, labelKey]) => (
+          {/* Saved styles are listed once there is one. */}
+          {LIBRARY_SECTIONS.filter(([key]) => (key !== "icons" || icons) && (key !== "styles" || section === "styles" || (document.styles?.length ?? 0) > 0)).map(([key, labelKey]) => (
             <option key={key} value={key}>{t(labelKey)}</option>
           ))}
         </select>
@@ -1828,6 +1831,13 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
             )}
           </ValueLibrary>
           {allForm === "colors" ? colorEditor("form") : allForm === "typography" ? typoEditor("form") : allForm === "spacing" ? metricEditor("form") : null}
+        </div>
+      )}
+
+      {section === "styles" && (
+        <div id={`${idPrefix}-panel-styles`} className="lh-library-section" role="region" aria-labelledby={sectionNameId}>
+          <StyleList document={document} pageId={pageId} selectedNode={selectedNode} run={runTokenCommand} onShowLayers={onSelectionChange ?? null} />
+          {statusLine}
         </div>
       )}
 

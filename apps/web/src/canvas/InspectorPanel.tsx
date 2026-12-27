@@ -107,6 +107,9 @@ import { shownSurface } from "./surfaceEdit.ts";
 import { SurfaceInspector } from "./SurfaceInspector.tsx";
 import { ClipContentField } from "./ClipContentField.tsx";
 import { PageCanvasField } from "./PageCanvasField.tsx";
+import { ModeFields } from "./ModeFields.tsx";
+import { StyleFields } from "./StyleFields.tsx";
+import { storedDocumentOf } from "./boundValues.ts";
 import { DEFAULT_CORNERS, buildRadiiCommand } from "./surfaceEdit.ts";
 import { ImageAdjustInspector } from "./ImageAdjustInspector.tsx";
 import { PrototypeInspector } from "./PrototypeInspector.tsx";
@@ -780,6 +783,7 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
           <p className="lh-inspector-empty-hint">{t(tab === "design" ? "inspector.empty.hint" : `inspector.empty.${tab}`)}</p>
         </div>
         {tab === "design" ? <PageCanvasField document={document} page={page} apply={apply} /> : null}
+        {tab === "design" ? <ModeFields document={document} page={page} disabled={false} idPrefix={idPrefix} apply={apply} /> : null}
         {status?.isError ? (
           <p className="lh-inspector-status lh-inspector-status--error" role="alert">
             {status.text}
@@ -1717,6 +1721,19 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
           )}
         </>
       ) : null}
+      {/* Saved styles set the paint, so they stand after Fill and Opacity, not above them. */}
+      <StyleFields
+        document={document}
+        stored={storedDocumentOf(document)}
+        nodes={[node]}
+        disabled={disabled}
+        idPrefix={idPrefix}
+        apply={(operations, message) => {
+          const ok = apply({ ok: true, batch: { expected_revision: document.manifest.revision, operations } });
+          if (ok) reportInfo(message);
+          return ok;
+        }}
+      />
       {!node.surface?.drawing_box && ((node.surface?.curves?.length ?? 0) > 0 || node.surface?.network) && (
         <VectorInspector
           document={document}
@@ -1757,6 +1774,7 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
       )}
       <GridSpanInspector document={document} node={node} disabled={disabled} apply={apply} onInvalid={reportError} />
       <PlacementInspector document={document} node={node} disabled={disabled} apply={apply} onInvalid={reportError} projectedNodes={projectedNodes} />
+      <ModeFields document={document} page={page} node={node} disabled={disabled} idPrefix={idPrefix} apply={apply} />
       <VariableFields
         document={document}
         nodes={[node]}

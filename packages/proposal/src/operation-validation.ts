@@ -61,7 +61,11 @@ export type OperationKind =
   | "DetachInstance"
   | "AddProjectFont"
   | "RemoveProjectFont"
-  | "SetProjectFontLicense";
+  | "SetProjectFontLicense"
+  | "CreateStyle"
+  | "UpdateStyle"
+  | "DeleteStyle"
+  | "SetPageModes";
 
 export const OPERATION_COMMAND_LIST: Record<SupportedSchemaVersion, readonly OperationKind[]> = {
   "1": [
@@ -106,6 +110,10 @@ export const OPERATION_COMMAND_LIST: Record<SupportedSchemaVersion, readonly Ope
     "AddProjectFont",
     "RemoveProjectFont",
     "SetProjectFontLicense",
+    "CreateStyle",
+    "UpdateStyle",
+    "DeleteStyle",
+    "SetPageModes",
   ],
 };
 
@@ -151,6 +159,10 @@ const REQUIRED_FIELDS: Record<OperationKind, readonly string[]> = {
   AddProjectFont: ["font"],
   RemoveProjectFont: ["sha256"],
   SetProjectFontLicense: ["sha256", "license"],
+  CreateStyle: ["style"],
+  UpdateStyle: ["id", "patch"],
+  DeleteStyle: ["id"],
+  SetPageModes: ["id", "modes"],
 };
 
 export interface OperationValidationLimits {
@@ -349,6 +361,7 @@ function validateFieldType(
   basePath: string,
   index: number,
   commandId: string | undefined,
+  kind: string,
 ): OperationValidationIssue | null {
   const issue = (path: string, reason: string): OperationValidationIssue => ({
     index,
@@ -420,7 +433,10 @@ function validateFieldType(
       ? null
       : issue(field, 'Field "ids" must be a non-empty array of id objects.');
   }
-  if (field === "node" || field === "token" || field === "component" || field === "collection") {
+  if (field === "modes") {
+    return value === null || isPlainObject(value) ? null : issue(field, 'Field "modes" must be an object or null.');
+  }
+  if (field === "node" || field === "token" || field === "component" || field === "collection" || (field === "style" && kind === "CreateStyle")) {
     if (!isPlainObject(value)) return issue(field, `Field "${field}" must be an object.`);
     if (!isIdObject(value["id"])) {
       return issue(`${field}.id`, `Field "${field}.id" must be an id object { value: string }.`);
@@ -656,7 +672,7 @@ export function validateOperationBatch(
         });
         continue;
       }
-      const typeIssue = validateFieldType(field, commandRaw[field], basePath, index, commandId);
+      const typeIssue = validateFieldType(field, commandRaw[field], basePath, index, commandId, kind);
       if (typeIssue) issues.push(typeIssue);
     }
     if (kind === "SetPlacement" && commandRaw["position"] !== undefined) {

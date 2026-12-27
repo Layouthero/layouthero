@@ -173,7 +173,7 @@ describe("D06 browser: image fills and image layers carry real pixels", () => {
       await page.waitForURL(/\/p\/[^/]+\/design\/[^/]+/);
       const designUrl = page.url();
       const projectId = designUrl.match(/\/p\/([^/]+)\//)![1]!;
-      const canvas = page.getByRole("application", { name: "Płótno projektu" });
+      const canvas = page.locator('[role="application"][aria-label*="Płótno projektu"]:not([aria-busy])');
       await canvas.waitFor();
       const settle = (ms = 500) => page.waitForTimeout(ms);
       const setNum = async (label: string, value: number) => {

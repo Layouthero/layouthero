@@ -1,12 +1,19 @@
 import * as React from "react";
 import { hexCode, TokenSwatches } from "./TokenRow.tsx";
 import { FileField } from "../components/FileField.tsx";
+import { exportTokenFiles } from "@layouthero/export";
+import { writeZip } from "../export/zip.ts";
+import { downloadFile } from "../support/downloadText.ts";
+import { exportDiagnosticText } from "../i18n/exportMessages.ts";
 import { InspectorHelpButton } from "./InspectorHelp.tsx";
 import { formatLocaleNumber } from "../i18n/format.ts";
 import { numberDraft } from "../components/LocaleNumberInput.tsx";
 import {
   TOKEN_TIERS,
   exportTokenExchangePackage,
+  importDtcgModeFiles,
+  importTokensStudio,
+  type DtcgImportResult,
   explainTokenResolution,
   importTokenExchangePackage,
   importTokensFromDtcg,
@@ -407,6 +414,20 @@ interface ImportState {
   warnings: string[];
 }
 
+/** The sets or themes of a Tokens Studio file; null for any other text. */
+function studioNames(text: string): string[] | null {
+  if (!text.includes("$themes") && !text.includes("$metadata")) return null;
+  try {
+    const raw = JSON.parse(text) as Record<string, unknown>;
+    const themes = Array.isArray(raw["$themes"]) ? (raw["$themes"] as Array<{ name?: unknown }>).map((theme) => theme?.name).filter((name): name is string => typeof name === "string") : [];
+    if (themes.length > 0) return themes;
+    if (!raw["$themes"] && !(raw["$metadata"] as { tokenSetOrder?: unknown } | undefined)?.tokenSetOrder) return null;
+    return Object.keys(raw).filter((key) => !key.startsWith("$"));
+  } catch {
+    return null;
+  }
+}
+
 const RESOLUTION_OPTIONS: ReadonlyArray<readonly [TokenMergeResolution | "", MessageKey]> = [
   ["", "tokens.merge.resolution.none"],
   ["keep_base", "tokens.merge.resolution.keep_base"],
@@ -419,7 +440,7 @@ const TokenExchange: React.FC<{
   run: TokenSystemPanelProps["run"];
   report: TokenSystemPanelProps["report"];
 }> = ({ document, run, report }) => {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const idPrefix = React.useId();
   const [open, setOpen] = React.useState(false);
   const [exported, setExported] = React.useState<ReturnType<typeof exportTokenExchangePackage> | null>(null);
@@ -427,13 +448,46 @@ const TokenExchange: React.FC<{
   const [policy, setPolicy] = React.useState<UnknownPolicy>("preserve");
   const [incoming, setIncoming] = React.useState<ImportState | null>(null);
   const [resolutions, setResolutions] = React.useState<Record<string, TokenMergeResolution>>({});
+  /** Several files, each read as one mode of a collection. */
+  const [modeFiles, setModeFiles] = React.useState<{ file: string; mode: string; text: string }[]>([]);
+  const [collectionName, setCollectionName] = React.useState("");
+  /** The set, theme or file whose values are those of the light and of the dark theme. */
+  const [themed, setThemed] = React.useState({ light: "", dark: "" });
+  const [codeNotes, setCodeNotes] = React.useState<string[]>([]);
+  const studio = React.useMemo(() => studioNames(importText), [importText]);
+  const themeChoices = modeFiles.length > 0 ? modeFiles.map((file) => file.mode) : (studio ?? []);
 
   const exportJson = React.useMemo(
     () => (exported ? JSON.stringify(exported.package, null, 2) : ""),
     [exported],
   );
 
+  const show = (result: DtcgImportResult, label: string) => {
+    setResolutions({});
+    setIncoming({
+      label,
+      tokens: result.tokens,
+      collections: result.collections,
+      errors: result.errors.map((e) => `[${e.code}] ${e.message}`),
+      warnings: result.warnings.map((w) => `[${w.code}] ${w.message}`),
+    });
+  };
+
   const prepare = () => {
+    // A theme is named only among what is read.
+    const named = {
+      ...(themeChoices.includes(themed.light) ? { light: themed.light } : {}),
+      ...(themeChoices.includes(themed.dark) ? { dark: themed.dark } : {}),
+    };
+    if (modeFiles.length > 0) {
+      const collection = collectionName.trim() || t("tokens.exchange.defaultCollection");
+      show(importDtcgModeFiles(modeFiles.map(({ mode, text }) => ({ mode: mode.trim(), text })), { collection, ...named }), collection);
+      return;
+    }
+    if (studio) {
+      show(importTokensStudio(importText, named), t("tokens.exchange.defaultLabel"));
+      return;
+    }
     let raw: unknown;
     try {
       raw = JSON.parse(importText);
@@ -444,16 +498,7 @@ const TokenExchange: React.FC<{
     const isPackage = typeof raw === "object" && raw !== null && "profile" in raw;
     const options = { unknown_extensions: policy } as const;
     const pkg = isPackage ? importTokenExchangePackage(raw, options) : null;
-    const result = pkg ?? importTokensFromDtcg(raw, options);
-    const label = pkg?.source?.title ? pkg.source.title : t("tokens.exchange.defaultLabel");
-    setResolutions({});
-    setIncoming({
-      label,
-      tokens: result.tokens,
-      collections: result.collections,
-      errors: result.errors.map((e) => `[${e.code}] ${e.message}`),
-      warnings: result.warnings.map((w) => `[${w.code}] ${w.message}`),
-    });
+    show(pkg ?? importTokensFromDtcg(raw, options), pkg?.source?.title ? pkg.source.title : t("tokens.exchange.defaultLabel"));
   };
 
   const plan = React.useMemo(
@@ -482,6 +527,7 @@ const TokenExchange: React.FC<{
       setIncoming(null);
       setResolutions({});
       setImportText("");
+      setModeFiles([]);
     }
   };
 
@@ -492,7 +538,24 @@ const TokenExchange: React.FC<{
   };
 
   const onFile = async (file: File) => {
+    setModeFiles([]);
+    setIncoming(null);
     setImportText(await file.text());
+  };
+
+  const onFiles = async (files: File[]) => {
+    setImportText("");
+    setIncoming(null);
+    setModeFiles(await Promise.all(files.map(async (file) => ({ file: file.name, mode: file.name.replace(/(\.tokens)?\.json$/i, ""), text: await file.text() }))));
+  };
+
+  /** `tokens.css`, `tokens.ts` and `tokens.json` in one archive. */
+  const downloadCode = () => {
+    const { files, diagnostics } = exportTokenFiles(document);
+    const encoder = new TextEncoder();
+    const zip = writeZip(files.map((file) => ({ path: file.path, bytes: encoder.encode(file.content) })));
+    downloadFile(`${document.manifest.title || "tokens"}-tokens.zip`, new Blob([zip.slice()], { type: "application/zip" }));
+    setCodeNotes(diagnostics.map((diagnostic) => exportDiagnosticText(diagnostic, locale, { layer: (id) => id, readable: (message) => message })));
   };
 
   const stats = exported?.package.stats;
@@ -513,7 +576,17 @@ const TokenExchange: React.FC<{
         >
           {t("tokens.exchange.export")}
         </button>
+        <button type="button" className="lh-inspector-button" disabled={document.tokens.length === 0} onClick={downloadCode}>
+          {t("tokens.exchange.code")}
+        </button>
       </div>
+      {codeNotes.length > 0 ? (
+        <ul className="lh-library-warnings" data-testid="token-code-notes">
+          {codeNotes.map((note, index) => (
+            <li key={index}>{note}</li>
+          ))}
+        </ul>
+      ) : null}
       {exported && stats && (
         <div data-testid="token-exchange-export">
           <p className="lh-inspector-hint" data-testid="token-exchange-stats">
@@ -559,9 +632,51 @@ const TokenExchange: React.FC<{
         </div>
       )}
 
-      <FileField id={`${idPrefix}-file`} label={t("tokens.exchange.file")} accept="application/json,.json" onFile={(file) => void onFile(file)} />
+      <FileField id={`${idPrefix}-file`} label={t("tokens.exchange.file")} accept="application/json,.json" onFile={(file) => void onFile(file)} onFiles={(files) => void onFiles(files)} />
+      <p className="lh-inspector-hint">{t("tokens.exchange.fileHint")}</p>
+      {modeFiles.length > 0 ? (
+        <fieldset className="lh-mode-files">
+          <legend>{t("tokens.exchange.modeFiles")}</legend>
+          <label className="lh-inspector-field">
+            {t("tokens.list.collectionName")}
+            <input className="lh-inspector-input" value={collectionName} placeholder={t("tokens.exchange.defaultCollection")} onChange={(event) => setCollectionName(event.currentTarget.value)} />
+          </label>
+          {modeFiles.map((entry, index) => (
+            <label key={entry.file} className="lh-inspector-field">
+              {t("tokens.exchange.modeOf", { file: entry.file })}
+              <input
+                className="lh-inspector-input"
+                value={entry.mode}
+                onChange={(event) => {
+                  const mode = event.currentTarget.value;
+                  setModeFiles((before) => before.map((item, at) => (at === index ? { ...item, mode } : item)));
+                }}
+              />
+            </label>
+          ))}
+        </fieldset>
+      ) : null}
+      {themeChoices.length > 1 ? (
+        <div className="lh-inspector-grid">
+          {(["light", "dark"] as const).map((theme) => (
+            <label key={theme} className="lh-inspector-field">
+              {t(`tokens.exchange.theme.${theme}`)}
+              <select className="lh-inspector-input" data-import-theme={theme} value={themed[theme]} onChange={(event) => setThemed({ ...themed, [theme]: event.currentTarget.value })}>
+                <option value="">{t("inspector.variables.none")}</option>
+                {themeChoices.map((name) => (
+                  <option key={name} value={name}>{name}</option>
+                ))}
+              </select>
+            </label>
+          ))}
+        </div>
+      ) : null}
       {/* How to read a file is a question only once there is one. */}
-      {importText.trim() ? (
+      {modeFiles.length > 0 || studio ? (
+        <button type="button" className="lh-inspector-button" onClick={prepare}>
+          {t("tokens.exchange.prepare")}
+        </button>
+      ) : importText.trim() ? (
         <>
           <label htmlFor={`${idPrefix}-policy`}>{t("tokens.exchange.policy")}</label>
           <select

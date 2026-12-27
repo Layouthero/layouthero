@@ -231,6 +231,42 @@ pub(crate) fn no_component_field(_: &Component) -> bool {
     false
 }
 
+/// Leaves out of `surface`, a copy that the caller owns, what a layer of this kind cannot hold, as
+/// `validate_paint_fields` says: what a saved style gives is made for any layer. Mirrors `fitPaintFields`.
+pub(crate) fn fit_paint_fields(surface: &mut NodeSurface, kind: NodeKind) {
+    let path = follows_path(surface);
+    if kind == NodeKind::Text {
+        for stroke in surface.strokes.iter_mut().flatten() {
+            stroke.dash.clear();
+        }
+        // Letters cast a shadow with no spread, behind them as it is, and blur nothing that is behind them.
+        for shadow in surface.shadows.iter_mut().flatten() {
+            shadow.spread = 0.0;
+        }
+        let mut blurs: Vec<BlurEffect> = Vec::new();
+        if let Some(blur) = &surface.blur {
+            blurs.push(blur.clone());
+        }
+        blurs.extend(surface.more_blur.iter().flatten().cloned());
+        let mut blurs = blurs.into_iter().filter(|blur| blur.kind != "background");
+        surface.blur = blurs.next();
+        let rest: Vec<BlurEffect> = blurs.collect();
+        surface.more_blur = if rest.is_empty() { None } else { Some(rest) };
+    }
+    let sided = matches!(kind, NodeKind::Frame | NodeKind::Rect | NodeKind::Image);
+    if !sided || path {
+        for stroke in surface.strokes.iter_mut().flatten() {
+            stroke.sides = None;
+            stroke.dash_fit = None;
+        }
+    }
+    if kind == NodeKind::Text || (kind != NodeKind::Image && path) {
+        for shadow in surface.shadows.iter_mut().flatten() {
+            shadow.behind = None;
+        }
+    }
+}
+
 impl NodeSurface {
     /// The surface as commands write it: four chosen sides are none, and drawing on content with
     /// nothing to draw is none. Mirrors `normalizedPaintFields`.

@@ -90,7 +90,7 @@ async function newProject(page: Page, name: string): Promise<string> {
   await page.getByTestId("starter-option-blank").click();
   await page.getByRole("button", { name: /Utwórz (pusty )?projekt/i }).click();
   await page.waitForURL(/\/p\/[^/]+\/design\/[^/]+/);
-  await page.getByRole("application", { name: "Płótno projektu" }).waitFor();
+  await page.locator('[role="application"][aria-label*="Płótno projektu"]:not([aria-busy])').waitFor();
   return page.url();
 }
 
@@ -130,7 +130,7 @@ describe("D28 browser: image layer copied in one tab pastes in another", () => {
       const pageB = await context.newPage();
       await newProject(pageB, "D28 cel");
       expect(await pageB.getByRole("treeitem").count()).toBe(0);
-      await pageB.getByRole("application", { name: "Płótno projektu" }).click({ position: { x: 300, y: 300 } });
+      await pageB.locator('[role="application"][aria-label*="Płótno projektu"]:not([aria-busy])').click({ position: { x: 300, y: 300 } });
       await pageB.keyboard.press("ControlOrMeta+v");
       await pageB.getByRole("treeitem").first().waitFor();
       expect(await pageB.getByRole("treeitem").evaluateAll((rows) => rows.map((row) => row.getAttribute("aria-label")))).toEqual(["Obraz, obraz"]);
@@ -162,7 +162,7 @@ describe("D28 browser: image layer copied in one tab pastes in another", () => {
       });
       const pageC = await context.newPage();
       await newProject(pageC, "D28 cel 2");
-      await pageC.getByRole("application", { name: "Płótno projektu" }).click({ position: { x: 300, y: 300 } });
+      await pageC.locator('[role="application"][aria-label*="Płótno projektu"]:not([aria-busy])').click({ position: { x: 300, y: 300 } });
       await pageC.keyboard.press("ControlOrMeta+v");
       await pageC.getByText(/Plik obrazu jest uszkodzony/).first().waitFor();
       expect(await pageC.getByRole("treeitem").count()).toBe(0);

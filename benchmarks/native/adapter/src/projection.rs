@@ -69,6 +69,10 @@ const NODE_KEYS_SHAPES: &[&str] = &[
     "text",
     "token_bindings",
     "variant",
+    "variant_tokens",
+    "modes",
+    "style",
+    "effect_style",
     "surface",
     "opacity",
     "icon",
@@ -298,6 +302,60 @@ const NODE_KEYS: &[&str] = &[
     // Help for the person who draws: known, and never drawn.
     "layout_grids",
     "baseline_grid",
+];
+
+const DOCUMENT_KEYS: &[&str] = &[
+    "manifest",
+    "tokens",
+    "components",
+    "quality_reviews",
+    "library",
+    "fonts",
+    "token_collections",
+    "styles",
+];
+
+const MANIFEST_KEYS: &[&str] = &[
+    "format_version",
+    "document_id",
+    "project_id",
+    "title",
+    "created_at",
+    "updated_at",
+    "pages",
+    "active_branch",
+    "revision",
+    "artwork_theme",
+    "breakpoints",
+    "required_features",
+];
+
+const PAGE_KEYS: &[&str] = &[
+    "id",
+    "name",
+    "nodes",
+    "ordered_root_ids",
+    "prototype",
+    "canvas_color",
+    "modes",
+    // Editor data of a page: known, and never drawn.
+    "sections",
+    "export_areas",
+];
+
+const TOKEN_KEYS: &[&str] = &[
+    "id",
+    "name",
+    "kind",
+    "value",
+    "alias",
+    "modes",
+    "tier",
+    "extensions",
+    "collection",
+    "description",
+    "scopes",
+    "mode_values",
 ];
 
 const GEOMETRY_KEYS: &[&str] = &["x", "y", "width", "height", "rotation"];
@@ -622,6 +680,8 @@ fn changed_nodes<'a>(old: &'a Document, new: &'a Document) -> Option<Vec<&'a str
     let same_ground = old.tokens == new.tokens
         && old.components == new.components
         && old.library == new.library
+        // A saved style, like a page's mode below, reaches layers that did not change themselves.
+        && old.styles == new.styles
         && a.document_id == b.document_id
         && a.artwork_theme == b.artwork_theme
         && a.breakpoints == b.breakpoints
@@ -631,7 +691,10 @@ fn changed_nodes<'a>(old: &'a Document, new: &'a Document) -> Option<Vec<&'a str
     }
     let mut changed = Vec::new();
     for (before, after) in a.pages.iter().zip(&b.pages) {
-        if before.id != after.id || !same_order(&before.ordered_root_ids, &after.ordered_root_ids) {
+        if before.id != after.id
+            || before.modes != after.modes
+            || !same_order(&before.ordered_root_ids, &after.ordered_root_ids)
+        {
             return None;
         }
         let old_nodes: HashMap<&Id, &Node> = before.nodes.iter().map(|n| (&n.id, n)).collect();
@@ -4172,37 +4235,11 @@ fn scan_fields(value: &Value, profile: ProjectionProfile) -> FieldScan {
     };
     // `quality_reviews` (manual-review marks), `library` (published component versions) and other
     // records that `lh_core` knows change no pixel, so they are not reported as unknown fields.
-    extra_keys(
-        root,
-        &[
-            "manifest",
-            "tokens",
-            "components",
-            "quality_reviews",
-            "library",
-            "fonts",
-            "token_collections",
-        ],
-        "",
-        &mut scan.document_extra,
-    );
+    extra_keys(root, DOCUMENT_KEYS, "", &mut scan.document_extra);
     if let Some(manifest) = root.get("manifest").and_then(Value::as_object) {
         extra_keys(
             manifest,
-            &[
-                "format_version",
-                "document_id",
-                "project_id",
-                "title",
-                "created_at",
-                "updated_at",
-                "pages",
-                "active_branch",
-                "revision",
-                "artwork_theme",
-                "breakpoints",
-                "required_features",
-            ],
+            MANIFEST_KEYS,
             "manifest",
             &mut scan.document_extra,
         );
@@ -4217,19 +4254,7 @@ fn scan_fields(value: &Value, profile: ProjectionProfile) -> FieldScan {
             if let Some(obj) = token.as_object() {
                 extra_keys(
                     obj,
-                    &[
-                        "id",
-                        "name",
-                        "kind",
-                        "value",
-                        "alias",
-                        "modes",
-                        "tier",
-                        "extensions",
-                        "collection",
-                        "description",
-                        "scopes",
-                    ],
+                    TOKEN_KEYS,
                     &format!("tokens[{index}]"),
                     &mut scan.document_extra,
                 );
@@ -4257,19 +4282,7 @@ fn scan_page(page: &Value, index: usize, profile: ProjectionProfile, scan: &mut 
         return;
     };
     let prefix = format!("manifest.pages[{index}]");
-    extra_keys(
-        obj,
-        &[
-            "id",
-            "name",
-            "nodes",
-            "ordered_root_ids",
-            "prototype",
-            "canvas_color",
-        ],
-        &prefix,
-        &mut scan.document_extra,
-    );
+    extra_keys(obj, PAGE_KEYS, &prefix, &mut scan.document_extra);
     if let Some(nodes) = obj.get("nodes").and_then(Value::as_array) {
         for node in nodes {
             scan_node(node, profile, scan);
@@ -8168,6 +8181,53 @@ mod k07_commit_tests {
                 .as_array_mut()
                 .unwrap()
                 .retain(|child| !gone.contains(child));
+        }
+    }
+
+    #[test]
+    fn reopening_after_a_change_of_modes_or_saved_styles_equals_a_fresh_session() {
+        // V5-F05: what a page or a saved style says reaches layers that did not change
+        // themselves, among them the layers inside instances.
+        let mut base: Value = serde_json::from_str(include_str!(
+            "../../../../packages/core/src/__fixtures__/v41-modes/modes.json"
+        ))
+        .unwrap();
+        base["components"][0]["nodes"][0]["style"] = serde_json::json!("panel");
+        type Change = fn(&mut Value);
+        let changes: [(&str, Change); 2] = [
+            ("the mode of the page", |value| {
+                value["manifest"]["pages"][0]["modes"] =
+                    serde_json::json!({ "brand": "south", "density": "compact" });
+            }),
+            ("a saved style", |value| {
+                value["styles"][0]["strokes"][0]["thickness"] = serde_json::json!(8);
+            }),
+        ];
+        for (what, change) in changes {
+            let session = open_at(&base, None);
+            let mut value = base.clone();
+            change(&mut value);
+            let revision = session.document().unwrap().manifest.revision + 1;
+            value["manifest"]["revision"] = serde_json::json!(revision);
+            let session = session
+                .reopen(
+                    &value.to_string(),
+                    360.0,
+                    300.0,
+                    ProjectionProfile::Shapes,
+                    true,
+                    None,
+                )
+                .unwrap();
+            let fresh = open_at(&value, None);
+            assert!(
+                fresh.rgba().unwrap() != open_at(&base, None).rgba().unwrap(),
+                "{what} changes the picture"
+            );
+            assert!(
+                session.rgba().unwrap() == fresh.rgba().unwrap(),
+                "pixels after a change of {what}"
+            );
         }
     }
 

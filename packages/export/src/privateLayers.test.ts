@@ -1,17 +1,108 @@
 import { describe, expect, it } from "vitest";
 import kindsRaw from "../../core/src/__fixtures__/v41-kinds/kinds.json?raw";
-import { parseDocumentJson, PINNED_FONT_ID, parseId, withoutPrivateLayers, type Component, type Document, type Node, type Page, type Token } from "@layouthero/core";
-import {
-  assetsLeftOut,
-  exportFittedWebsite,
-  exportHtml,
-  exportNodeCss,
-  exportReact,
-  exportReactProject,
-  exportTailwind,
-} from "./index";
+import { assetsLeftOut, exportFittedWebsite, exportNodeCss } from "./index";
+import { parseDocumentJson, PINNED_FONT_ID, parseId, withoutPrivateLayers, type Document, type Node, type Page, type Token } from "@layouthero/core";
+import { exportHtml, exportReact, exportReactProject, exportTailwind } from "./index";
 
-function layer(id: string, kind: Node["kind"] = "frame", parent: string | null = null, extra: Partial<Node> = {}): Node {
+type Spec = Partial<Omit<Node, "id" | "children">> & { id: string; in?: Spec[] };
+
+function layer(spec: Spec, parent: string | null): Node[] {
+  const { id, in: inside = [], ...over } = spec;
+  const node = {
+    id: parseId(id), kind: "frame", name: `SECRET ${id}`, parent_id: parent ? parseId(parent) : null,
+    children: inside.map((child) => parseId(child.id)), visible: true, locked: false,
+    geometry: { x: 0, y: 0, width: 200, height: 40, rotation: 0 }, layout: { kind: "none" }, size_mode: ["fixed", "fixed"],
+    min: [0, 0], max: [1000, 1000], paint: { kind: "none" }, asset_ref: null, component_ref: null, overrides: {}, semantic_role: null,
+    ...over,
+  } as Node;
+  return [node, ...inside.flatMap((child) => layer(child, id))];
+}
+
+type Component = Document["components"][number];
+const component = (id: string, root: Spec): Component =>
+  ({ id: parseId(id), name: id, root_node_id: parseId(root.id), nodes: layer(root, null), overrides_whitelist: [] }) as unknown as Component;
+
+function documentOf(roots: Spec[], components: Component[] = [], token_collections: unknown[] = []): Document {
+  return {
+    manifest: {
+      format_version: 1, document_id: parseId("d"), project_id: parseId("p"), title: "T",
+      created_at: "2026-12-26T00:00:00Z", updated_at: "2026-12-26T00:00:00Z",
+      pages: [{ id: parseId("pg"), name: "P", ordered_root_ids: roots.map((root) => parseId(root.id)), nodes: roots.flatMap((root) => layer(root, null)) }],
+      active_branch: null, revision: 1,
+    },
+    tokens: [], components, token_collections,
+  } as unknown as Document;
+}
+
+const box = (id: string, over: Omit<Spec, "id" | "in">, ...inside: Spec[]): Spec => ({ id, ...over, in: inside });
+const curve = { id: "c1", p0: { x: 3, y: 3 }, p1: { x: 21, y: 3 }, c1: { x: 9, y: 3 }, c2: { x: 15, y: 3 } };
+const icon = (id: string, label: string, over: Omit<Spec, "id" | "in" | "kind"> = {}): Spec => ({
+  id, kind: "rect", icon: { set: "lucide", name: "search", version: "1", license: "ISC", label },
+  surface: { curves: [curve], drawing_box: { width: 24, height: 24, line_width: 2 } } as Node["surface"], ...over,
+});
+
+const options = { width: 1440, includeTokens: true, includeComponents: true, prettyPrint: true } as const;
+/** Every file of every package, as one text. */
+const everything = (document: Document): string =>
+  [
+    ...exportHtml(document, { ...options, format: "html" }).files,
+    ...exportReact(document, { ...options, format: "react" }).files,
+    ...exportReactProject(document, {}).files,
+    ...exportTailwind(document, {}).files,
+  ].map((file) => `${file.path}\n${file.content}`).join("\n");
+
+const words = (id: string, characters: string): Spec => ({ id, kind: "text", text: { characters, font_size: 16, font_id: "inter-regular-4.0" }, paint: { kind: "solid", r: 0, g: 0, b: 0, a: 255 } });
+const names = (files: readonly { content: string }[]) =>
+  files.flatMap((file) => [...file.content.matchAll(/aria-label"?[=:] ?"([^"]*)"/g)].map((found) => found[1]!)).sort();
+const namesIn = (document: Document) => [
+  names(exportHtml(document, { ...options, format: "html" }).files),
+  names(exportReact(document, { ...options, format: "react" }).files),
+];
+
+describe("what a private layer is called", () => {
+  const document = documentOf(
+    [
+      icon("own", "SECRET plan", { semantic_role: "private" }),
+      box("vault", { semantic_role: "confidential", modes: { brand: "south" } }, icon("in", "SECRET inside"), box("press", { semantic_role: "button" })),
+      { id: "use", kind: "instance", component_ref: parseId("closed") },
+      { id: "marked", kind: "instance", component_ref: parseId("open"), semantic_role: "private" },
+      icon("public", "Search the shop"),
+    ],
+    [component("closed", box("closed-root", { semantic_role: "private" }, icon("closed-art", "SECRET drawn"))), component("open", icon("open-root", "SECRET marked"))],
+    [{ id: parseId("brand"), name: "Brand", modes: [{ id: "north", name: "North" }, { id: "south", name: "South" }] }],
+  );
+
+  it("is in no package when it is left out", () => {
+    const written = everything(withoutPrivateLayers(document).document);
+    expect(written).not.toMatch(/SECRET (plan|inside|drawn|marked|press)/);
+    expect(written).toContain('aria-label="Search the shop"');
+  });
+
+  it("is what any other layer would be called when it is included on purpose", () => {
+    const all = ["SECRET drawn", "SECRET inside", "SECRET marked", "SECRET plan", "SECRET press", "Search the shop"];
+    expect(namesIn(document)).toEqual([all, all]);
+    for (const label of all) expect(everything(document)).toContain(label);
+  });
+});
+
+describe("the name of a button or a link", () => {
+  it("is its layer name only when nothing in it can be read out", () => {
+    const document = documentOf([
+      box("silent", { semantic_role: "button", name: "Close the window" }),
+      box("worded", { semantic_role: "button", name: "Primary button" }, words("inside", "Buy now")),
+      box("drawn", { semantic_role: "link", name: "Link layer" }, icon("home", "Home page")),
+      box("hollow", { semantic_role: "button", name: "Open the menu" }, box("bar", {})),
+      // A picture is written without a text of its own, so it does not name what holds it.
+      box("photo", { kind: "image", semantic_role: "link", name: "Open the gallery" }),
+      box("framed", { semantic_role: "link", name: "See the offer" }, box("inner", { kind: "image" })),
+    ]);
+    const expected = ["Close the window", "Home page", "Open the gallery", "Open the menu", "See the offer"];
+    expect(namesIn(document)).toEqual([expected, expected]);
+    expect(everything(document)).toContain("Buy now");
+  });
+});
+
+function layer31(id: string, kind: Node["kind"] = "frame", parent: string | null = null, extra: Partial<Node> = {}): Node {
   return {
     id: parseId(id),
     kind,
@@ -38,21 +129,27 @@ function layer(id: string, kind: Node["kind"] = "frame", parent: string | null =
   };
 }
 
-const text = (id: string, parent: string | null, characters: string, extra: Partial<Node> = {}): Node =>
-  layer(id, "text", parent, { text: { characters, font_size: 14, font_id: PINNED_FONT_ID }, ...extra });
+const text31 = (id: string, parent: string | null, characters: string, extra: Partial<Node> = {}): Node =>
+  layer31(id, "text", parent, { text: { characters, font_size: 14, font_id: PINNED_FONT_ID }, ...extra });
 
-function page(id: string, name: string, nodes: Node[]): Page {
-  return { id: parseId(id), name, nodes, ordered_root_ids: nodes.filter((n) => n.parent_id === null).map((n) => n.id) };
+function page31(id: string, name: string, nodes: Node[], extra: Partial<Page> = {}): Page {
+  return {
+    id: parseId(id),
+    name,
+    nodes,
+    ordered_root_ids: nodes.filter((n) => n.parent_id === null).map((n) => n.id),
+    ...(extra.modes !== undefined ? { modes: extra.modes } : {}),
+  };
 }
 
-function secretDocument(): Document {
+function secret031Document(): Document {
   const secretComponent: Component = {
     id: parseId("comp-secret"),
     name: "SECRET component",
     root_node_id: parseId("comp-secret-root"),
     nodes: [
-      layer("comp-secret-root", "frame", null, { children: [parseId("comp-secret-text")] }),
-      text("comp-secret-text", "comp-secret-root", "SECRET component text"),
+      layer31("comp-secret-root", "frame", null, { children: [parseId("comp-secret-text")] }),
+      text31("comp-secret-text", "comp-secret-root", "SECRET component text"),
     ],
     overrides_whitelist: ["comp-secret-text.text.characters"],
   };
@@ -65,16 +162,16 @@ function secretDocument(): Document {
       created_at: "2026-12-21T00:00:00Z",
       updated_at: "2026-12-21T00:00:00Z",
       pages: [
-        page("page-1", "Home", [
-          layer("home-desktop", "frame", null, { name: "Home / Desktop", geometry: { x: 0, y: 0, width: 1440, height: 900, rotation: 0 }, children: [parseId("public-text")] }),
-          text("public-text", "home-desktop", "Hello"),
-          layer("home-mobile", "frame", null, { name: "Home / Mobile", geometry: { x: 0, y: 0, width: 390, height: 844, rotation: 0 } }),
-          layer("secret-frame", "frame", null, {
+        page31("page-1", "Home", [
+          layer31("home-desktop", "frame", null, { name: "Home / Desktop", geometry: { x: 0, y: 0, width: 1440, height: 900, rotation: 0 }, children: [parseId("public-text")] }),
+          text31("public-text", "home-desktop", "Hello"),
+          layer31("home-mobile", "frame", null, { name: "Home / Mobile", geometry: { x: 0, y: 0, width: 390, height: 844, rotation: 0 } }),
+          layer31("secret-frame", "frame", null, {
             name: "SECRET private frame",
             semantic_role: "private",
             children: [parseId("secret-text"), parseId("secret-image"), parseId("secret-icon"), parseId("use-secret")],
           }),
-          text("secret-text", "secret-frame", "SECRET secret text", {
+          text31("secret-text", "secret-frame", "SECRET secret text", {
             text: {
               characters: "SECRET secret text",
               font_size: 14,
@@ -82,18 +179,18 @@ function secretDocument(): Document {
               runs: [{ start: 0, end: 6, link: "https://SECRET.example.test" }],
             },
           }),
-          layer("secret-image", "image", "secret-frame", {
+          layer31("secret-image", "image", "secret-frame", {
             name: "SECRET alt text",
             asset_ref: "a".repeat(64),
           }),
-          layer("secret-icon", "rect", "secret-frame", {
+          layer31("secret-icon", "rect", "secret-frame", {
             icon: { set: "set", name: "SECRET icon", version: "1", license: "MIT", label: "SECRET icon label" },
           }),
-          layer("use-secret", "instance", "secret-frame", {
+          layer31("use-secret", "instance", "secret-frame", {
             component_ref: parseId("comp-secret"),
             overrides: { "comp-secret-text.text.characters": "SECRET override text" },
           }),
-          layer("home-secret", "frame", null, { name: "Home / SECRET" }),
+          layer31("home-secret", "frame", null, { name: "Home / SECRET" }),
         ]),
       ],
       active_branch: null,
@@ -104,9 +201,10 @@ function secretDocument(): Document {
   };
 }
 
+
 describe("exports of a document without private layers", () => {
   it("write no SECRET anywhere, in files, paths, diagnostics or provenance", () => {
-    const document = secretDocument();
+    const document = secret031Document();
     // The fixture really leaks without the reduction.
     expect(exportHtml(document, { format: "html", width: 1440 }).files.map((f) => f.content).join("\n")).toContain("SECRET");
     const publicDocument = withoutPrivateLayers(document).document;
@@ -129,51 +227,6 @@ describe("exports of a document without private layers", () => {
     expect(JSON.stringify(fitted!.files)).not.toContain("SECRET");
     expect(JSON.stringify(fitted!.diagnostics)).not.toContain("SECRET");
     expect(JSON.stringify([...nodeCss.entries()])).not.toContain("SECRET");
-  });
-
-  it("name the private layers like any other when they are included on purpose", () => {
-    const document = secretDocument();
-    const page = document.manifest.pages[0]!;
-    page.nodes.find((node) => node.id.value === "secret-frame")!.children.push(parseId("secret-button"));
-    page.nodes.push(layer("secret-button", "rect", "secret-frame", { name: "Approve the offer", semantic_role: "button" }));
-    const written = [
-      exportHtml(document, { format: "html", width: 1440 }),
-      exportReact(document, { format: "react", width: 1440 }),
-      exportTailwind(document, { width: 1440 }),
-    ].map((result) => result.files.map((file) => file.content).join("\n"));
-    for (const code of written) expect(code).toContain("Approve the offer");
-  });
-});
-
-describe("the name of a button or a link", () => {
-  const withButtons = (): Document => {
-    const document = secretDocument();
-    const page = document.manifest.pages[0]!;
-    page.nodes = page.nodes.filter((node) => node.id.value === "home-desktop" || node.id.value === "public-text");
-    page.ordered_root_ids = [parseId("home-desktop")];
-    page.nodes[0]!.children.push(...["silent", "worded", "hollow", "photo", "framed"].map(parseId));
-    page.nodes.push(
-      layer("silent", "rect", "home-desktop", { name: "Close the window", semantic_role: "button" }),
-      layer("worded", "frame", "home-desktop", { name: "Primary button", semantic_role: "button", children: [parseId("words")] }),
-      text("words", "worded", "Buy now"),
-      layer("hollow", "frame", "home-desktop", { name: "Open the menu", semantic_role: "button", children: [parseId("bar")] }),
-      layer("bar", "rect", "hollow", { name: "Bar" }),
-      // A picture is written without a text of its own, so it does not name what holds it.
-      layer("photo", "image", "home-desktop", { name: "Open the gallery", semantic_role: "link" }),
-      layer("framed", "frame", "home-desktop", { name: "See the offer", semantic_role: "link", children: [parseId("inner")] }),
-      layer("inner", "image", "framed", { name: "Inner" }),
-    );
-    return document;
-  };
-
-  it("is its layer name only when nothing in it can be read out", () => {
-    const document = withButtons();
-    for (const result of [exportHtml(document, { format: "html", width: 1440 }), exportReact(document, { format: "react", width: 1440 }), exportTailwind(document, { width: 1440 })]) {
-      const code = result.files.map((file) => file.content).join("\n");
-      const labels = [...code.matchAll(/aria-label["']?\s*[:=]\s*"([^"]+)"/g)].map((match) => match[1]);
-      expect(labels.sort()).toEqual(["Close the window", "Open the gallery", "Open the menu", "See the offer"]);
-      expect(code).toContain("Buy now");
-    }
   });
 });
 
@@ -198,9 +251,9 @@ describe("exports of a reduced document with the 0.3.1 variable kinds", () => {
         created_at: "2026-12-21T00:00:00Z",
         updated_at: "2026-12-21T00:00:00Z",
         pages: [
-          page("page-1", "Home", [
-            text("public", null, "Hello public"),
-            text("secret", null, "SECRET031 page text", {
+          page31("page-1", "Home", [
+            text31("public", null, "Hello public"),
+            text31("secret", null, "SECRET031 page text", {
               name: "SECRET031 frame",
               semantic_role: "confidential",
               visible: false,
@@ -279,5 +332,52 @@ describe("a project without private layers exports byte for byte as before", () 
     expect(text).toContain("--lh-token-caps: uppercase;");
     expect(exportReact(document, { format: "react", width: 1440 }).files).toEqual(exportReact(document, { format: "react", width: 1440 }).files);
     expect(exportTailwind(document, { width: 1440 }).files).toEqual(exportTailwind(document, { width: 1440 }).files);
+  });
+});
+
+describe("exports of a reduced document with saved styles and modes", () => {
+  it("leaves out the private layer that names a style and a mode, and keeps the style", () => {
+    const document: Document = {
+      manifest: {
+        format_version: 1,
+        document_id: parseId("doc-032"),
+        project_id: parseId("proj-032"),
+        title: "032 test",
+        created_at: "2026-12-21T00:00:00Z",
+        updated_at: "2026-12-21T00:00:00Z",
+        pages: [
+          page31("page-1", "Home", [
+            layer31("public", "frame", null, { style: "style-1", modes: { brand: "south" } }),
+            layer31("secret", "frame", null, {
+              name: "SECRET032 frame",
+              semantic_role: "private",
+              style: "style-1",
+              effect_style: "effect-1",
+              modes: { brand: "north" },
+            }),
+          ], { modes: { brand: "south" } }),
+        ],
+        active_branch: null,
+        revision: 3,
+      },
+      tokens: [],
+      components: [],
+      token_collections: [{ id: parseId("brand"), name: "Brand", modes: [{ id: "north", name: "North" }, { id: "south", name: "South" }] }],
+      styles: [
+        { id: parseId("style-1"), name: "Card", kind: "appearance", fills: [{ id: "fill-1", visible: true, opacity: 1, blend: "normal", paint: { kind: "solid", color: { r: 10, g: 20, b: 30, a: 255 } } }] },
+        { id: parseId("effect-1"), name: "Lift", kind: "effects", shadows: [{ id: "shadow-1", visible: true, kind: "outer", offset_x: 1, offset_y: 2, blur: 3, spread: 0, color: { r: 0, g: 0, b: 0, a: 255 } }] },
+      ],
+    };
+    const reduced = withoutPrivateLayers(document);
+    expect(reduced.left.map((entry) => entry.id)).toEqual(["secret"]);
+    expect(reduced.document.styles!.map((style) => style.id.value)).toEqual(["style-1", "effect-1"]);
+    const html = exportHtml(reduced.document, { format: "html", width: 1440, includeTokens: true, includeComponents: true });
+    const react = exportReact(reduced.document, { format: "react", width: 1440, includeTokens: true, includeComponents: true });
+    const tailwind = exportTailwind(reduced.document, { width: 1440, includeTokens: true, includeComponents: true });
+    for (const result of [html, react, tailwind]) {
+      expect(JSON.stringify(result.files)).not.toContain("SECRET032");
+      expect(JSON.stringify(result.diagnostics)).not.toContain("SECRET032");
+      expect(JSON.stringify(result.provenance)).not.toContain("SECRET032");
+    }
   });
 });

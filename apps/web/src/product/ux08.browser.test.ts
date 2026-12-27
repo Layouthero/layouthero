@@ -106,7 +106,7 @@ describe("UX08 browser: scrub W, Esc cancels, held arrow, one undo", () => {
       await page.getByRole("button", { name: /Utwórz (pusty )?projekt/i }).click();
       // UX01: a new blank project opens Design directly.
       await page.waitForURL(/\/p\/[^/]+\/design\/[^/]+/);
-      const canvas = page.getByRole("application", { name: "Płótno projektu" });
+      const canvas = page.locator('[role="application"][aria-label*="Płótno projektu"]:not([aria-busy])');
       await canvas.waitFor();
       const box = (await canvas.boundingBox())!;
       await page.getByRole("button", { name: "Prostokąt (R)", exact: true }).click();

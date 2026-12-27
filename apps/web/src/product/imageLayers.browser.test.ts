@@ -159,7 +159,7 @@ describe("image layers in the app", () => {
       await page.goto(`${base}/projects`);
       await page.getByLabel("Plik archiwum .lhproj").setInputFiles({ name: "images.lhproj", mimeType: "application/octet-stream", buffer: await archive() });
       await page.waitForURL(/\/p\/[^/]+\/design\/[^/]+/);
-      const canvas = page.getByRole("application", { name: "Płótno projektu" });
+      const canvas = page.locator('[role="application"][aria-label*="Płótno projektu"]:not([aria-busy])');
       await canvas.waitFor();
 
       /** Colours at world points, from a screenshot of the canvas: what a person sees. */

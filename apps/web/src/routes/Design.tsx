@@ -288,10 +288,14 @@ export const Design: React.FC<DesignProps> = ({
       ((batch: CanvasBatch): CommandResult<ApplyResult> => {
         const { document: before, storedDocument: stored, projectedNodes: nodes } = fitGroups.current;
         const fitted = before ? withFittedGroups(before, batch, nodes) : batch;
-        const edit = stored ? withHandDetach(stored, fitted) : { batch: fitted, detached: [] };
+        const edit = stored ? withHandDetach(stored, fitted) : { batch: fitted, detached: [], styles: [] };
         if (!onlyShown.current) {
           const result = onEdit(edit.batch);
-          if (result.ok && edit.detached.length > 0) notifyAsset.current?.(translateNow("editor.detachedTokens", { names: edit.detached.join(", ") }), "info");
+          const said = [
+            edit.detached.length > 0 ? translateNow("editor.detachedTokens", { names: edit.detached.join(", ") }) : "",
+            edit.styles.length > 0 ? translateNow("editor.detachedStyles", { names: edit.styles.join(", ") }) : "",
+          ].filter(Boolean);
+          if (result.ok && said.length > 0) notifyAsset.current?.(said.join(" "), "info");
           return result;
         }
         const { revision } = before!.manifest;

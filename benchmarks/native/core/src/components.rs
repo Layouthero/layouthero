@@ -2,16 +2,18 @@
 //! instance resolution, propagation diagnostics, and dependency graphs (M2-04 / C2-03).
 
 use crate::distribution::parse_distribution;
+use crate::modes::{modes_at, set_instance_modes};
 use crate::tokens::{
-    ArtworkTheme, TokenBindingProperty, TypographyValue, bound_token_id, effective_artwork_theme,
-    parse_color_value, parse_non_negative_scalar, parse_typography_value, resolve_node_layout,
-    resolve_node_paint, resolve_node_radius, resolve_node_typography, resolve_token,
+    ArtworkTheme, TokenBindingProperty, TypedTokenValue, TypographyValue, bound_token_id,
+    effective_artwork_theme, parse_color_value, parse_non_negative_scalar, parse_typography_value,
+    resolve_node_layout, resolve_node_paint, resolve_node_radius, resolve_node_typography,
+    resolve_token_in,
 };
 use crate::variables::{ResolvedValues, bound_node};
 use crate::{
     Alignment, Component, Document, Geometry, Id, Layout, MAX_COORDINATE, MAX_GRID_COLUMNS, Node,
-    NodeKind, Padding, Paint, TextBody, Token, ValidationError, parse_opacity, parse_text_align,
-    parse_text_letter_spacing, parse_text_line_height,
+    NodeKind, Padding, Paint, TextBody, Token, TokenKind, ValidationError, parse_opacity,
+    parse_text_align, parse_text_letter_spacing, parse_text_line_height,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -1549,6 +1551,122 @@ pub fn default_variant_map(component: &Component) -> BTreeMap<String, String> {
     out
 }
 
+/// How a value of an on/off variable is written among the values of a variant axis.
+const fn switch_words(on: bool) -> [&'static str; 3] {
+    if on {
+        ["true", "on", "yes"]
+    } else {
+        ["false", "off", "no"]
+    }
+}
+
+/// The variant of an instance with the values its variables choose. A value the component does not have, or a
+/// combination it does not define, leaves the stored variant and is said in the second part.
+#[must_use]
+pub fn variant_by_tokens(
+    document: &Document,
+    instance_node: &Node,
+    component: &Component,
+    stored: &BTreeMap<String, String>,
+    theme: ArtworkTheme,
+) -> (BTreeMap<String, String>, Vec<(String, String)>) {
+    let mut picked = stored.clone();
+    let mut problems = Vec::new();
+    let mut choice = modes_at(document, instance_node);
+    choice.extend(instance_node.modes.clone());
+    let axes = component.variant_axes.as_deref().unwrap_or(&[]);
+    for (axis, token_id) in &instance_node.variant_tokens {
+        let Some(allowed) = axes
+            .iter()
+            .find(|item| &item.name == axis)
+            .map(|a| &a.values)
+        else {
+            problems.push((
+                axis.clone(),
+                format!("component '{}' has no variant '{axis}'", component.name),
+            ));
+            continue;
+        };
+        let typed = Id::parse(token_id)
+            .ok()
+            .and_then(|id| resolve_token_in(&document.tokens, &id, theme, &choice).ok())
+            .map(|resolved| resolved.value);
+        let (value, written) = match typed {
+            Some(TypedTokenValue::Text(text)) => {
+                (allowed.iter().find(|item| **item == text), Some(text))
+            }
+            Some(TypedTokenValue::Boolean(on)) => (
+                allowed
+                    .iter()
+                    .find(|item| switch_words(on).contains(&item.to_lowercase().as_str())),
+                Some(on.to_string()),
+            ),
+            _ => (None, None),
+        };
+        if let Some(value) = value {
+            picked.insert(axis.clone(), value.clone());
+        } else {
+            let what =
+                written.map_or_else(|| "for this variable".to_string(), |v| format!("'{v}'"));
+            problems.push((
+                axis.clone(),
+                format!(
+                    "variant '{axis}' of '{}' has no value {what}",
+                    component.name
+                ),
+            ));
+        }
+    }
+    match validate_variant_selection(component, &picked) {
+        Ok(checked) => (checked, problems),
+        Err(message) => {
+            let first = instance_node.variant_tokens.keys().next();
+            problems.push((first.cloned().unwrap_or_default(), message));
+            (stored.clone(), problems)
+        }
+    }
+}
+
+/// A variable on a variant axis: on an instance, of a text or an on/off token.
+pub(crate) fn validate_variant_tokens(document: &Document) -> Result<(), ValidationError> {
+    let kinds: HashMap<&str, TokenKind> = document
+        .tokens
+        .iter()
+        .map(|token| (token.id.as_str(), token.kind))
+        .collect();
+    let pages = document.manifest.pages.iter().flat_map(|page| &page.nodes);
+    let components = document
+        .components
+        .iter()
+        .flat_map(|component| &component.nodes);
+    for node in pages.chain(components) {
+        if node.variant_tokens.is_empty() {
+            continue;
+        }
+        if node.kind != NodeKind::Instance {
+            return Err(ValidationError::InvalidFormat(format!(
+                "layer '{}': only an instance has variables on its variants",
+                node.name
+            )));
+        }
+        for (axis, token_id) in &node.variant_tokens {
+            let Some(kind) = kinds.get(token_id.as_str()) else {
+                return Err(ValidationError::InvalidFormat(format!(
+                    "layer '{}': the variant '{axis}' uses the unknown token {token_id}",
+                    node.name
+                )));
+            };
+            if !matches!(kind, TokenKind::Text | TokenKind::Boolean) {
+                return Err(ValidationError::InvalidFormat(format!(
+                    "layer '{}': the variant '{axis}' needs a text or an on/off token",
+                    node.name
+                )));
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Merge `selection` with `component` defaults and validate axes, values, and combinations.
 ///
 /// # Errors
@@ -2163,7 +2281,7 @@ pub fn resolve_instance(
     };
 
     let raw_variant = instance_node.variant.clone().unwrap_or_default();
-    let effective_variant = match validate_variant_selection(component, &raw_variant) {
+    let mut effective_variant = match validate_variant_selection(component, &raw_variant) {
         Ok(merged) => merged,
         Err(msg) => {
             diagnostics.push(ComponentDiagnostic {
@@ -2180,6 +2298,26 @@ pub fn resolve_instance(
             fallback
         }
     };
+    // A variable may choose the value of an axis, by the mode in force where the instance stands.
+    if !instance_node.variant_tokens.is_empty() {
+        let (chosen, problems) = variant_by_tokens(
+            document,
+            instance_node,
+            component,
+            &effective_variant,
+            theme,
+        );
+        effective_variant = chosen;
+        for (axis, message) in problems {
+            diagnostics.push(ComponentDiagnostic {
+                code: ComponentDiagnosticCode::InvalidVariant,
+                component_id: Some(component.id.clone()),
+                node_id: Some(instance_node.id.clone()),
+                key: Some(axis),
+                message,
+            });
+        }
+    }
 
     let mut cloned_nodes: Vec<Node> = component.nodes.clone();
     // Clear any inherited master override metadata on cloned templates before applying variant/instance overrides
@@ -2383,11 +2521,30 @@ pub fn resolve_instance(
             root.token_bindings = Some(merged);
         }
     }
+    // A style put on the instance is put on the component's root, which the instance stands for.
+    if let Some(root) = cloned_nodes
+        .iter_mut()
+        .find(|node| node.id == component.root_node_id)
+    {
+        root.style = instance_node.style.clone().or_else(|| root.style.take());
+        root.effect_style = instance_node
+            .effect_style
+            .clone()
+            .or_else(|| root.effect_style.take());
+    }
     for node in &mut cloned_nodes {
         if let Some(properties) = replaced_by_instance.get(node.id.as_str()) {
             drop_bindings(node, properties);
         }
     }
+
+    // The modes of the instance's place count inside it; a layer of the component that names one keeps it.
+    set_instance_modes(
+        document,
+        instance_node,
+        &mut cloned_nodes,
+        &component.root_node_id,
+    );
 
     let mut token_dep_set = BTreeSet::new();
     let mut resolved_nodes = Vec::with_capacity(cloned_nodes.len());
@@ -2397,7 +2554,9 @@ pub fn resolve_instance(
         if let Some(tb) = &node.token_bindings {
             for (_, tid) in tb.ids() {
                 token_dep_set.insert(tid.clone());
-                if let Ok(resolved_tok) = resolve_token(&document.tokens, tid, theme) {
+                if let Ok(resolved_tok) =
+                    resolve_token_in(&document.tokens, tid, theme, &modes_at(document, &node))
+                {
                     for trail_id in resolved_tok.alias_trail {
                         token_dep_set.insert(trail_id);
                     }
@@ -2614,7 +2773,10 @@ pub fn build_detached_subtree(
         }
         concrete.overrides.clear();
         concrete.component_ref = None;
+        // The layers go on taking the modes of where they stand.
+        concrete.modes_in_force = None;
         concrete.variant = None;
+        concrete.variant_tokens.clear();
         concrete.children = concrete
             .children
             .iter()
@@ -2718,6 +2880,11 @@ mod tests {
 
     fn make_base_node(id: &str, kind: NodeKind, parent: Option<&str>) -> Node {
         Node {
+            variant_tokens: std::collections::BTreeMap::new(),
+            effect_style: None,
+            style: None,
+            modes_in_force: None,
+            modes: std::collections::BTreeMap::new(),
             id: Id::parse(id).unwrap(),
             kind,
             name: id.to_string(),
@@ -2855,6 +3022,7 @@ mod tests {
         );
 
         Document {
+            styles: Vec::new(),
             manifest: Manifest {
                 format_version: crate::FORMAT_VERSION,
                 document_id: Id::parse("doc-comp").unwrap(),
@@ -2863,6 +3031,7 @@ mod tests {
                 created_at: "0".to_string(),
                 updated_at: "0".to_string(),
                 pages: vec![Page {
+                    modes: std::collections::BTreeMap::new(),
                     id: Id::parse("page-1").unwrap(),
                     name: "Main".to_string(),
                     nodes: vec![inst1, inst2],
@@ -2882,6 +3051,7 @@ mod tests {
             },
             tokens: vec![
                 Token {
+                    mode_values: std::collections::BTreeMap::new(),
                     id: Id::parse("tok-primary").unwrap(),
                     name: "brand.primary".to_string(),
                     kind: TokenKind::Color,
@@ -2898,6 +3068,7 @@ mod tests {
                     scopes: None,
                 },
                 Token {
+                    mode_values: std::collections::BTreeMap::new(),
                     id: Id::parse("tok-secondary").unwrap(),
                     name: "brand.secondary".to_string(),
                     kind: TokenKind::Color,
@@ -3497,6 +3668,7 @@ mod tests {
         let unused = make_base_node("frame-unused", NodeKind::Frame, None);
 
         let doc = Document {
+            styles: Vec::new(),
             manifest: Manifest {
                 format_version: crate::FORMAT_VERSION,
                 document_id: Id::parse("doc-ds09").unwrap(),
@@ -3505,6 +3677,7 @@ mod tests {
                 created_at: "0".to_string(),
                 updated_at: "0".to_string(),
                 pages: vec![Page {
+                    modes: std::collections::BTreeMap::new(),
                     id: Id::parse("page-1").unwrap(),
                     name: "Main".to_string(),
                     nodes: vec![

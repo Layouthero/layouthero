@@ -9,6 +9,7 @@ import {
   parseId,
   resolveInstance,
   setOverrideValues,
+  keepModes,
   withBoundValues,
   type Component,
   type ComponentDiagnosticCode,
@@ -45,7 +46,15 @@ const RESOLVE_RULES: Partial<Record<ComponentDiagnosticCode, string>> = {
 };
 
 /** What the instance asks for and does not get, as the engine reports it. */
-function reportResolution(resolved: ResolvedInstance, state: Expansion): void {
+function reportResolution(instance: Node, resolved: ResolvedInstance, state: Expansion): void {
+  if (instance.variant_tokens) {
+    state.diagnostics.push({
+      ruleId: "VARIANT_WRITTEN_AS_CHOSEN",
+      severity: "info",
+      nodeId: state.pageInstance,
+      message: `A variable chooses the variant of instance ${instance.id.value}; the export writes the variant chosen now.`,
+    });
+  }
   for (const item of resolved.diagnostics) {
     state.diagnostics.push({
       ruleId: RESOLVE_RULES[item.code] ?? "INSTANCE_INVALID",
@@ -154,6 +163,8 @@ function expand(document: Document, instance: Node, resolved: ResolvedInstance, 
       children: item.node.children.filter((c) => !fallback.has(c.value)).flatMap((c) => ids.get(c.value) ?? []),
       parent_id: item.node.parent_id ? (ids.get(item.node.parent_id.value) ?? null) : null,
     };
+    // A nested instance is resolved before its layer stands in a page: the modes in force go with it.
+    keepModes(item.node, layer);
     if (template === rootTemplate) {
       // The instance, not the template root, is the layer placed in its parent.
       const { width, height } = instance.geometry;
@@ -227,8 +238,9 @@ function expandNested(
     if (key.startsWith(prefix) && outerResolved.overridden_keys.includes(key)) overrides[key.slice(prefix.length)] = value;
   }
   const instance: Node = { ...placed, overrides };
+  keepModes(placed, instance);
   const resolved = resolveInstance(document, instance, effectiveArtworkTheme(document));
-  reportResolution(resolved, state);
+  reportResolution(instance, resolved, state);
   return expand(document, instance, resolved, state);
 }
 
@@ -269,7 +281,7 @@ export function expandInstances(stored: Document): ExpandedDocument {
       if (node.kind === "instance") {
         const state: Expansion = { used: new Set([node.id.value]), chain: [], nodes: 0, out: [], templates, pageInstance: node.id, diagnostics };
         const resolved = resolveInstance(document, node, effectiveArtworkTheme(document));
-        reportResolution(resolved, state);
+        reportResolution(node, resolved, state);
         if (expand(document, node, resolved, state)) {
           for (const layer of state.out) {
             templateLayers.set(layer.id.value, node.id);

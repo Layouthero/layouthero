@@ -1,6 +1,7 @@
 // W3C Design Tokens Community Group (DTCG) compatible export and import subset
 // with explicit diagnostics/warnings for unsupported constructs.
 
+import { defaultModeId, modeListShapeError, modeValuesShapeError, validateModes } from "./modes";
 import { canonicalJson, isValidId, type Document, type Id, type Node, type Token, type TokenKind } from "./index";
 import {
   colorValueToHex,
@@ -356,6 +357,9 @@ export function exportTokensToDtcg(
       if (token.collection) {
         lhExt.collection = token.collection.value;
       }
+      if (token.mode_values) {
+        lhExt.mode_values = token.mode_values;
+      }
       if (token.scopes) {
         lhExt.scopes = token.scopes;
       }
@@ -398,6 +402,8 @@ export function exportTokensToDtcg(
           id: collection.id.value,
           name: collection.name,
           ...(collection.description !== undefined ? { description: collection.description } : {}),
+          ...(collection.modes ? { modes: collection.modes } : {}),
+          ...(collection.default_mode !== undefined ? { default_mode: collection.default_mode } : {}),
         })),
       },
     };
@@ -433,6 +439,7 @@ interface CollectedEntry {
   tier?: TokenTier;
   extensions?: Record<string, unknown>;
   collection?: Id;
+  mode_values?: Token["mode_values"];
   description?: string;
   scopes?: TokenScope[];
   extAliasId?: string;
@@ -459,11 +466,20 @@ function readCollections(root: Record<string, unknown>, warnings: DtcgDiagnostic
       warnings.push({ code: "UNSUPPORTED_COLLECTION", message: "a collection without a usable id and name was skipped" });
       continue;
     }
-    collections.push({
+    const collection: TokenCollection = {
       id: { value: id },
       name,
       ...(typeof description === "string" && tokenDescriptionError(description) === null ? { description } : {}),
-    });
+    };
+    if (item.modes !== undefined) {
+      const modes = item.modes as NonNullable<TokenCollection["modes"]>;
+      const given = typeof item.default_mode === "string" ? item.default_mode : undefined;
+      const read: TokenCollection = { ...collection, modes, ...(given !== undefined ? { default_mode: given } : {}) };
+      const wrong = modeListShapeError(modes) ?? validateModes({ tokens: [], token_collections: [read], manifest: { pages: [] } as unknown as Document["manifest"], components: [] })?.message;
+      if (wrong) warnings.push({ code: "UNSUPPORTED_MODES", message: `the modes of the collection '${name}' were left out: ${wrong}` });
+      else Object.assign(collection, read);
+    }
+    collections.push(collection);
   }
   return collections;
 }
@@ -679,6 +695,8 @@ export function importTokensFromDtcg(
 
   const collections = readCollections(raw, warnings);
   const collectionIds = new Set(collections.map((collection) => collection.id.value));
+  /** The modes beside the default one of each collection that has them. */
+  const otherModes = new Map(collections.map((collection) => [collection.id.value, new Set((collection.modes ?? []).map((mode) => mode.id).filter((mode) => mode !== defaultModeId(collection)))]));
   const entries: CollectedEntry[] = [];
   const walk = (
     obj: Record<string, unknown>,
@@ -791,6 +809,17 @@ export function importTokensFromDtcg(
       const named_scopes = Array.isArray(own.scopes) ? own.scopes : [];
       const scopes = [...new Set(named_scopes.filter((scope): scope is TokenScope => fitting.includes(scope as string)))];
       if (scopes.length !== named_scopes.length) dropped("UNSUPPORTED_SCOPE", `a scope of '${path}' does not fit a ${kind} token and was left out`);
+      let mode_values: Token["mode_values"];
+      if (own.mode_values !== undefined) {
+        if (modeValuesShapeError(own.mode_values) !== null) {
+          dropped("UNSUPPORTED_MODE_VALUES", `the values of the modes of '${path}' were left out: they are not one entry for each mode`);
+        } else {
+          const given = Object.entries(own.mode_values as NonNullable<Token["mode_values"]>);
+          const known = given.filter(([mode]) => collection && otherModes.get(collection.value)?.has(mode));
+          if (known.length !== given.length) dropped("UNKNOWN_MODE", `values of '${path}' for a mode its collection does not have were left out`);
+          if (known.length > 0) mode_values = Object.fromEntries(known);
+        }
+      }
       let description: string | undefined;
       if (typeof obj.$description === "string") {
         const tooLong = tokenDescriptionError(obj.$description);
@@ -810,6 +839,7 @@ export function importTokensFromDtcg(
         ...(typeof own.order === "number" ? { order: own.order } : {}),
         ...(Object.keys(preservedExtensions).length > 0 ? { extensions: preservedExtensions } : {}),
         ...(collection ? { collection } : {}),
+        ...(mode_values ? { mode_values } : {}),
         ...(description !== undefined ? { description } : {}),
         ...(scopes.length > 0 ? { scopes } : {}),
       };
@@ -933,12 +963,16 @@ export function importTokensFromDtcg(
       ...(entry.tier ? { tier: entry.tier } : {}),
       ...(entry.extensions ? { extensions: entry.extensions } : {}),
       ...(entry.collection ? { collection: entry.collection } : {}),
+      ...(entry.mode_values ? { mode_values: entry.mode_values } : {}),
       ...(entry.description !== undefined ? { description: entry.description } : {}),
       ...(entry.scopes ? { scopes: entry.scopes } : {}),
     });
   }
 
-  const valErr = validateTokensAndBindings(tokens, [], []) ?? validateTokenLibrary({ tokens, token_collections: collections });
+  const valErr =
+    validateTokensAndBindings(tokens, [], []) ??
+    validateTokenLibrary({ tokens, token_collections: collections }) ??
+    validateModes({ tokens, token_collections: collections, manifest: { pages: [] } as unknown as Document["manifest"], components: [] });
   if (valErr) {
     errors.push({
       code: valErr.code,

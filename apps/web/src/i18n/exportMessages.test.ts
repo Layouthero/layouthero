@@ -3,7 +3,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { describe, expect, it } from "vitest";
 import { BUNDLED_FACES, parseId, type Component, type Document, type FillLayer, type Node, type NodeSurface, type StrokeLayer } from "@layouthero/core";
-import { exportFittedWebsite, exportHtml, exportReact, exportTailwind, type ExportDiagnostic } from "@layouthero/export";
+import { exportFittedWebsite, exportHtml, exportReact, exportTailwind, exportTokenFiles, type ExportDiagnostic } from "@layouthero/export";
 import { buildExportBundle } from "../export/exportBundle.ts";
 import { en } from "./en.ts";
 import { pl } from "./pl.ts";
@@ -131,6 +131,7 @@ const instances = documentOf(
     instance("ghosted", "comp-a", { "ghost/b-dot.visible": false }),
     instance("loop", "comp-loop"),
     { ...instance("odd-variant", "comp-a"), variant: { size: "xl" } } as Node,
+    { ...instance("chosen-by-token", "comp-a"), variant_tokens: { size: parseId("v-size") } } as Node,
   ],
   [
     component("comp-a", [layer("a-root", { kind: "frame", children: [parseId("a-dot")] }), layer("a-dot")]),
@@ -179,6 +180,15 @@ const fading = documentOf([
 ]);
 fading.tokens = [{ id: parseId("v-ink"), name: "ink", kind: { kind: "color" }, value: { r: 10, g: 20, b: 30, a: 255 } }] as unknown as Document["tokens"];
 
+// Two collections with more combinations of modes than the token files write.
+const modes = Array.from({ length: 9 }, (_, index) => ({ id: `m${index}`, name: `M${index}` }));
+const manyModes = documentOf([]);
+manyModes.token_collections = [{ id: parseId("one"), name: "One", modes }, { id: parseId("two"), name: "Two", modes }];
+manyModes.tokens = [
+  { id: parseId("v-a"), name: "a", kind: { kind: "number" }, value: 1, collection: parseId("one"), mode_values: { m1: { value: 2 } } },
+  { id: parseId("v-b"), name: "b", kind: { kind: "number" }, value: null, alias: parseId("v-a"), collection: parseId("two"), mode_values: { m1: { value: 5 } } },
+] as unknown as Document["tokens"];
+
 function exported(document: Document): ExportDiagnostic[] {
   return [
     ...exportHtml(document, { format: "html" }).diagnostics,
@@ -212,7 +222,7 @@ const names: LayerNames = { layer: (id) => `L-${id}`, readable: (value) => value
 
 const isChild = (node: Node) => surfaces.some((other) => other.children.some((id) => id.value === node.id.value));
 const root = layer("root", { kind: "frame", children: surfaces.filter((node) => !isChild(node)).map((node) => node.id) });
-const real = [...[documentOf([root, ...surfaces]), instances, ranges, tokens, trimmed, listed, variables, fading].flatMap(exported), ...exportHtml(documentOf([layer("plain", text("Kawa"))]), { format: "html", fonts: BUNDLED_FACES }).diagnostics, ...(await angularFills())];
+const real = [...[documentOf([root, ...surfaces]), instances, ranges, tokens, trimmed, listed, variables, fading].flatMap(exported), ...exportHtml(documentOf([layer("plain", text("Kawa"))]), { format: "html", fonts: BUNDLED_FACES }).diagnostics, ...(await angularFills()), ...exportTokenFiles(tokens).diagnostics, ...exportTokenFiles(manyModes).diagnostics];
 
 describe("the export's diagnostics in the chosen language", () => {
   it("says every sentence of real exports in Polish and in English, with the layer's name", () => {

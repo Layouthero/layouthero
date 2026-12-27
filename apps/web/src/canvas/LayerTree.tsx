@@ -106,6 +106,8 @@ export interface Row {
   context: boolean;
   /** The name of the token that hides the layer, or null. */
   hiddenBy: string | null;
+  /** The modes the layer switches to, as "Collection: Mode", or null. */
+  modes: string | null;
   selectable: boolean;
   /** Whether the layer can be changed as on the canvas: neither locked nor hidden, itself or around it. */
   editable: boolean;
@@ -148,6 +150,16 @@ interface BlockEntry {
   reused: boolean;
 }
 
+/** "Density: Roomy, Brand: Night" for the modes a layer names itself. */
+function modeNames(collections: Document["token_collections"], own: Record<string, string> | null | undefined): string | null {
+  if (!own || !collections) return null;
+  const named = collections.flatMap((collection) => {
+    const mode = collection.modes?.find((entry) => entry.id === own[collection.id.value]);
+    return mode ? [`${collection.name}: ${mode.name}`] : [];
+  });
+  return named.length > 0 ? named.join(", ") : null;
+}
+
 function sameRow(a: Row, b: Row): boolean {
   return (
     a.id === b.id &&
@@ -160,6 +172,7 @@ function sameRow(a: Row, b: Row): boolean {
     a.locked === b.locked &&
     a.hidden === b.hidden &&
     a.hiddenBy === b.hiddenBy &&
+    a.modes === b.modes &&
     a.context === b.context &&
     a.selectable === b.selectable &&
     a.editable === b.editable &&
@@ -345,6 +358,7 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
         locked: node.locked,
         hidden: !node.visible,
         hiddenBy: node.visible ? null : (document.tokens.find((token) => token.id.value === boundTokenId(node, "visible")?.value)?.name ?? null),
+        modes: modeNames(document.token_collections, node.modes),
         context: Boolean(matched && !matched.has(id)),
         // A hidden layer is selected, named and shown from its row; only a lock closes the row.
         selectable: block.ok || selectionBlockIn(byId, id, true).ok,
@@ -376,7 +390,7 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
     previousRowsRef.current = kept;
     previousBlocksRef.current = blocks;
     return stable;
-  }, [page, expanded, filterActive, filterText, sources]);
+  }, [page, expanded, filterActive, filterText, sources, document.token_collections]);
 
   const foundActiveIndex = activeId ? rows.findIndex((row) => row.id === activeId) : -1;
   const activeIndex = foundActiveIndex >= 0 ? foundActiveIndex : 0;

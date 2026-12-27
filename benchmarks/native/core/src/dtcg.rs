@@ -496,6 +496,7 @@ pub fn import_tokens_from_dtcg(raw: &Value) -> DtcgImportResult {
         }
 
         let token = Token {
+            mode_values: std::collections::BTreeMap::new(),
             id: entry.id.clone(),
             name: entry.path.clone(),
             kind: entry.kind,

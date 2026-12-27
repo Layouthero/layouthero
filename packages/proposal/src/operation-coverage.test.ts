@@ -103,7 +103,8 @@ function makeDoc(): Document {
       active_branch: null, revision: 1, artwork_theme: "light",
       breakpoints: [{ id: id("bp-mobile"), name: "Mobile", min_width: 0, max_width: 600 }],
     },
-    token_collections: [{ id: id("col-1"), name: "Brand" }, { id: id("col-2"), name: "Sizes" }],
+    token_collections: [{ id: id("col-1"), name: "Brand" }, { id: id("col-2"), name: "Sizes", modes: [{ id: "s", name: "S" }, { id: "l", name: "L" }] }],
+    styles: [{ id: id("style-1"), name: "Panel", kind: "appearance", fills: [] }],
     tokens: [color("brand.primary", "tok-primary", 88), color("brand.secondary", "tok-secondary", 226), color("brand.spare", "tok-spare", 5)],
     components: [component("comp-btn", "btn-root", "btn-label"), component("comp-spare", "spare-root", "spare-label")],
     fonts: [font("aa", "Box Sans")],
@@ -155,6 +156,10 @@ const CASES: Record<OperationKind, Operation[]> = {
   SetProjectFontLicense: [{ kind: "SetProjectFontLicense", sha256: "aa".repeat(32), license: "SIL OFL 1.1" }],
   SwapIcon: [{ kind: "SwapIcon", id: id("mark-1"), drawing: drawingOf("fall") }],
   SetIconStyle: [{ kind: "SetIconStyle", id: id("mark-1"), style: { color: { r: 9, g: 99, b: 199, a: 255 }, line_width: 1, label: "Fall" } }],
+  CreateStyle: [{ kind: "CreateStyle", style: { id: id("style-new"), name: "Lift", kind: "effects", shadows: [] } }],
+  UpdateStyle: [{ kind: "UpdateStyle", id: id("style-1"), patch: { name: "Card" } }],
+  DeleteStyle: [{ kind: "DeleteStyle", id: id("style-1") }],
+  SetPageModes: [{ kind: "SetPageModes", id: id("page-1"), modes: { "col-2": "l" } }],
 };
 
 /** Commit stamp differs by design; everything else must match. */
@@ -383,6 +388,19 @@ describe("a proposal that creates a width range", () => {
     expect(engine.createProposal(makeDoc(), [define(599, 1024)], ctx).ok).toBe(false);
     expect(engine.createProposal(makeDoc(), [use, define(600, 1024)], ctx).ok).toBe(false);
     expect(engine.size).toBe(0);
+  });
+
+  it("deselecting a new style makes the layer change that uses it unavailable", () => {
+    const operations: Operation[] = [
+      { kind: "CreateStyle", style: { id: id("style-new"), name: "Lift", kind: "effects", shadows: [] } },
+      { kind: "UpdateNode", id: id("rect-1"), patch: { effect_style: "style-new" } },
+    ];
+    const built = buildProposalDependencyGraph(operations, collectExistingIds(makeDoc()));
+    if (!built.ok) throw new Error(built.error.message);
+    expect(evaluateProposalSelection(built.graph, operations, ["cmd-1"]).can_approve).toBe(false);
+    expect(evaluateProposalSelection(built.graph, operations, ["cmd-0", "cmd-1"]).operations).toHaveLength(2);
+    // A style that nothing makes is refused.
+    expect(buildProposalDependencyGraph([operations[1]!], collectExistingIds(makeDoc())).ok).toBe(false);
   });
 
   it("deselecting the range makes the override that uses it unavailable", () => {

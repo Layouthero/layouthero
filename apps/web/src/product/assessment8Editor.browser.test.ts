@@ -47,7 +47,7 @@ async function onExample(options: BrowserContextOptions, visit: (page: Page) => 
     await page.getByLabel(/Nazwa projektu/).fill("Pracownia");
     await page.getByTestId("starter-option-example-landing").click();
     await page.locator("form button[type=submit]").first().click();
-    await page.getByRole("application", { name: "Płótno projektu" }).waitFor();
+    await page.locator('[role="application"][aria-label*="Płótno projektu"]:not([aria-busy])').waitFor();
     await page.getByRole("button", { name: "Pomiń samouczek" }).click();
     await visit(page);
   } finally {
@@ -194,7 +194,7 @@ describe("on a phone", () => {
 
   it("a menu names its commands without the keys", async () => {
     await onExample({ viewport: { width: 390, height: 780 } }, async (page) => {
-      await page.getByRole("application", { name: "Płótno projektu" }).click({ button: "right", position: { x: 150, y: 260 } });
+      await page.locator('[role="application"][aria-label*="Płótno projektu"]:not([aria-busy])').click({ button: "right", position: { x: 150, y: 260 } });
       const menu = page.getByRole("menu").first();
       await menu.waitFor();
       expect(await menu.locator(".lh-keycap:visible").count()).toBe(0);

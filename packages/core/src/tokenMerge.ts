@@ -3,7 +3,8 @@
 // Pure planning: no mutation happens until the caller applies the operations
 // through the document command/transaction API.
 
-import { createId, type Id, type Operation, type Token } from "./index";
+import { createId, type Id, type ModeValue, type Operation, type Token, type TokenMode } from "./index";
+import { defaultModeId } from "./modes";
 import type { TokenCollection } from "./tokenLibrary";
 
 export type TokenMergeConflictType = "same_id_different_content" | "same_name_different_id";
@@ -106,6 +107,7 @@ function tokenDefinition(token: Token): Record<string, unknown> {
     collection: normalizeNullish(token.collection),
     description: normalizeNullish(token.description),
     scopes: normalizeNullish(token.scopes && [...token.scopes].sort()),
+    mode_values: Object.keys(token.mode_values ?? {}).length > 0 ? token.mode_values : null,
   };
 }
 
@@ -113,7 +115,7 @@ function definitionDifferences(base: Token, incoming: Token): string[] {
   const a = tokenDefinition(base);
   const b = tokenDefinition(incoming);
   const differences: string[] = [];
-  for (const field of ["kind", "value", "alias", "modes", "tier", "extensions", "collection", "description", "scopes"] as const) {
+  for (const field of ["kind", "value", "alias", "modes", "tier", "extensions", "collection", "description", "scopes", "mode_values"] as const) {
     if (stableCanonical(a[field]) !== stableCanonical(b[field])) {
       differences.push(field);
     }
@@ -136,27 +138,128 @@ function uniqueName(candidate: string, taken: Set<string>): string {
   return `${candidate}-${index}`;
 }
 
+/** How the modes of a collection of a file meet those of the collection it joins. */
+interface JoinedModes {
+  /** The mode of the document for each mode of the file. */
+  to: ReadonlyMap<string, string>;
+  /** The modes of the file, as the document names them. */
+  covered: ReadonlySet<string>;
+  /** The modes the collection has after the merge. */
+  all: readonly string[];
+  fileDefault: string | null;
+  ownDefault: string | null;
+}
+
+/** What a token is in its default mode, as an entry of a mode. */
+function ownValue(token: Token): ModeValue {
+  return {
+    ...(token.value !== undefined && token.value !== null ? { value: token.value } : {}),
+    ...(token.alias ? { alias: token.alias.value } : {}),
+    ...(token.modes ? { modes: token.modes } : {}),
+  };
+}
+
+function withOwnValue(token: Token, entry: ModeValue): Token {
+  const next: Token = { ...token, value: entry.value ?? null, alias: entry.alias ? { value: entry.alias } : null };
+  if (entry.modes) next.modes = entry.modes;
+  else delete next.modes;
+  return next;
+}
+
+function withModeValues(token: Token, values: ReadonlyMap<string, ModeValue>): Token {
+  const next = { ...token };
+  if (values.size > 0) next.mode_values = Object.fromEntries(values);
+  else delete next.mode_values;
+  return next;
+}
+
+/** A token of a file as the modes of the document hold it: each value stays in its mode, whichever is the default. */
+function placeModes(token: Token, modes: JoinedModes): Token {
+  const values = new Map(Object.entries(token.mode_values ?? {}).map(([mode, entry]) => [modes.to.get(mode) ?? mode, entry]));
+  const own = modes.ownDefault === null ? undefined : values.get(modes.ownDefault);
+  if (modes.fileDefault === modes.ownDefault || !own) return withModeValues(token, values);
+  // The other default of the file: modes that followed it now need the value themselves.
+  const followed = ownValue(token);
+  for (const mode of modes.covered) if (!values.has(mode)) values.set(mode, followed);
+  values.delete(modes.ownDefault!);
+  return withModeValues(withOwnValue(token, own), values);
+}
+
+/** What the document has in modes a file does not know stays with the token. */
+function keepUnknownModes(base: Token, incoming: Token, modes: JoinedModes): Token {
+  let next = incoming;
+  const values = new Map(Object.entries(incoming.mode_values ?? {}));
+  if (modes.ownDefault !== null && modes.fileDefault !== null && !modes.covered.has(modes.ownDefault)) {
+    values.set(modes.fileDefault, ownValue(incoming));
+    next = withOwnValue(next, ownValue(base));
+  }
+  for (const mode of modes.all) {
+    const held = base.mode_values?.[mode];
+    if (held && !modes.covered.has(mode) && mode !== modes.ownDefault) values.set(mode, held);
+  }
+  return withModeValues(next, values);
+}
+
 /**
  * How the collections of a file meet those of a document: the missing ones are to be made, and `place` puts a
- * token of the file where its collection went.
+ * token of the file where its collection went. A collection of the file joins the one with its id or name, and
+ * so do its modes; the modes the document lacks are added to it.
  */
 export function joinCollections(
   base: readonly TokenCollection[],
   incoming: readonly TokenCollection[],
-): { operations: Operation[]; place: (token: Token) => Token } {
+): { operations: Operation[]; place: (token: Token) => Token; modesOf: (token: Token) => JoinedModes | undefined } {
   const joined = new Map<string, Id>();
+  const joinedModes = new Map<string, JoinedModes>();
   const operations: Operation[] = [];
   for (const collection of incoming) {
-    if (base.some((item) => item.id.value === collection.id.value)) continue;
-    const sameName = base.find((item) => item.name === collection.name);
-    if (sameName) joined.set(collection.id.value, sameName.id);
-    else operations.push({ kind: "CreateTokenCollection", collection: { ...collection } });
+    const target = base.find((item) => item.id.value === collection.id.value) ?? base.find((item) => item.name === collection.name);
+    if (!target) {
+      operations.push({ kind: "CreateTokenCollection", collection: { ...collection } });
+      continue;
+    }
+    joined.set(collection.id.value, target.id);
+    const held = target.modes ?? [];
+    const to = new Map<string, string>();
+    const matched = new Set<string>();
+    const match = (mode: TokenMode, found: TokenMode | undefined) => {
+      if (!found || to.has(mode.id) || matched.has(found.id)) return;
+      to.set(mode.id, found.id);
+      matched.add(found.id);
+    };
+    const theirs = collection.modes ?? [];
+    for (const mode of theirs) match(mode, held.find((item) => item.id === mode.id));
+    for (const mode of theirs) match(mode, held.find((item) => item.name === mode.name));
+    const added: TokenMode[] = [];
+    for (const mode of theirs) {
+      if (to.has(mode.id)) continue;
+      const taken = [...held, ...added];
+      const id = taken.some((item) => item.id === mode.id) ? createId().value : mode.id;
+      added.push({ id, name: uniqueName(mode.name, new Set(taken.map((item) => item.name))) });
+      to.set(mode.id, id);
+    }
+    if (added.length > 0) {
+      const first = held.length === 0 && collection.default_mode !== undefined ? { default_mode: to.get(collection.default_mode)! } : {};
+      operations.push({ kind: "UpdateTokenCollection", id: target.id, patch: { modes: [...held, ...added], ...first } });
+    }
+    const fileDefault = theirs.length > 0 ? to.get(defaultModeId(collection)!)! : null;
+    const all = [...held, ...added].map((mode) => mode.id);
+    joinedModes.set(collection.id.value, {
+      to,
+      covered: new Set(to.values()),
+      all,
+      fileDefault,
+      ownDefault: held.length > 0 ? defaultModeId(target) : fileDefault,
+    });
   }
+  const modesOf = (token: Token): JoinedModes | undefined => (token.collection ? joinedModes.get(token.collection.value) : undefined);
   const place = (token: Token): Token => {
     const target = token.collection ? joined.get(token.collection.value) : undefined;
-    return target ? { ...token, collection: target } : token;
+    if (!target) return token;
+    const modes = modesOf(token);
+    return { ...(modes ? placeModes(token, modes) : token), collection: target };
   };
-  return { operations, place };
+  return { operations, place, modesOf };
 }
 
 /**
@@ -179,16 +282,21 @@ export function planTokenMerge(options: TokenMergePlanOptions): TokenMergePlan {
 
   const collections = joinCollections(options.base_collections ?? [], options.incoming_collections ?? []);
   const baseById = new Map(options.base_tokens.map((token) => [token.id.value, token]));
-  // A file that lists no collection says nothing about the one a token is in, nor about where it may be used.
+  // A file that lists no collection says nothing about the one a token is in, its modes, or where it may be used.
   const plain = (options.incoming_collections ?? []).length === 0;
   const incomingTokens = options.incoming_tokens.map((token) => {
     const placed = collections.place(token);
-    const held = plain && !placed.collection ? baseById.get(token.id.value) : undefined;
-    return {
-      ...placed,
-      ...(held?.collection ? { collection: held.collection } : {}),
-      ...(held?.scopes && !placed.scopes ? { scopes: held.scopes } : {}),
-    };
+    const held = baseById.get(token.id.value);
+    const modes = collections.modesOf(token);
+    if (held && !placed.collection && (plain || held.mode_values)) {
+      return {
+        ...placed,
+        ...(held.collection ? { collection: held.collection } : {}),
+        ...(held.mode_values ? { mode_values: held.mode_values } : {}),
+        ...(plain && held.scopes && !placed.scopes ? { scopes: held.scopes } : {}),
+      };
+    }
+    return held && modes && held.collection?.value === placed.collection?.value ? keepUnknownModes(held, placed, modes) : placed;
   });
   const baseByName = new Map(options.base_tokens.map((token) => [token.name, token]));
   const takenNames = new Set(options.base_tokens.map((token) => token.name));
@@ -241,6 +349,7 @@ export function planTokenMerge(options: TokenMergePlanOptions): TokenMergePlan {
           collection: incoming.collection ?? null,
           description: incoming.description ?? null,
           scopes: incoming.scopes ?? null,
+          mode_values: incoming.mode_values ?? null,
         },
       },
     };
@@ -447,10 +556,13 @@ export function planTokenMerge(options: TokenMergePlanOptions): TokenMergePlan {
 
   if (copiedIds.size > 0) {
     const remap = (id: Id | null): Id | null => (id ? (copiedIds.get(id.value) ?? id) : id);
+    const remapModes = (values: Record<string, ModeValue>): Record<string, ModeValue> =>
+      Object.fromEntries(Object.entries(values).map(([mode, entry]) => [mode, entry.alias ? { ...entry, alias: copiedIds.get(entry.alias)?.value ?? entry.alias } : entry]));
     for (const op of operations) {
       if (op.kind === "CreateToken") {
         const token = op.token;
         token.alias = remap(token.alias);
+        if (token.mode_values) token.mode_values = remapModes(token.mode_values);
         for (const theme of ["light", "dark"] as const) {
           const entry = token.modes?.[theme];
           if (entry && typeof entry === "object" && "alias" in entry && typeof entry.alias === "string") {
@@ -460,6 +572,7 @@ export function planTokenMerge(options: TokenMergePlanOptions): TokenMergePlan {
         }
       } else if (op.kind === "UpdateToken") {
         if (op.patch.alias) op.patch.alias = remap(op.patch.alias);
+        if (op.patch.mode_values) op.patch.mode_values = remapModes(op.patch.mode_values);
       }
     }
   }

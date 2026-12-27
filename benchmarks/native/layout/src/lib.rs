@@ -1776,6 +1776,11 @@ mod tests {
 
     fn rect(id: &str, x: f32, y: f32, w: f32, h: f32) -> Node {
         Node {
+            variant_tokens: std::collections::BTreeMap::new(),
+            effect_style: None,
+            style: None,
+            modes_in_force: None,
+            modes: Default::default(),
             id: Id::parse(id).unwrap(),
             kind: NodeKind::Rect,
             name: id.to_string(),
@@ -3298,6 +3303,11 @@ mod tests {
         let catalog = lh_text::FontCatalog::new();
         let mut cache = lh_text::TextCache::new(64);
         let text_node = Node {
+            variant_tokens: std::collections::BTreeMap::new(),
+            effect_style: None,
+            style: None,
+            modes_in_force: None,
+            modes: Default::default(),
             id: Id::parse("txt-cached").unwrap(),
             kind: NodeKind::Text,
             name: "Cached".to_string(),

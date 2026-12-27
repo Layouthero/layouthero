@@ -48,7 +48,7 @@ interface Named {
 function subjectOf(operation: Operation, names: ReadonlyMap<string, string>): string {
   const name = (id: string) => names.get(id)?.trim() || id;
   const part = operation as unknown as Record<string, Named | undefined>;
-  const made = part.node ?? part.token ?? part.component ?? part.breakpoint;
+  const made = part.node ?? part.token ?? part.component ?? part.breakpoint ?? part.style;
   if (made?.id) return made.name?.trim() || name(made.id.value);
   const id = part.id?.value ?? part.instance_id?.value ?? part.node_id?.value;
   return id ? name(id) : "";

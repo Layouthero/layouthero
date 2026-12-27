@@ -17,11 +17,13 @@ pub mod editor_fields;
 pub mod grid_span;
 pub mod icons;
 pub mod library;
+pub mod modes;
 pub mod opacity;
 pub mod paint_fields;
 pub mod placement;
 pub mod project_fonts;
 pub mod prototype;
+pub mod styles;
 pub mod surface;
 pub mod surface_tokens;
 mod text_layout;
@@ -85,7 +87,7 @@ pub use tokens::{
     contrast_ratio, corners_with_radius, effective_artwork_theme, parse_color_value,
     parse_hex_color, parse_mode_alias, parse_non_negative_scalar, parse_typed_token_value,
     parse_typography_value, resolve_node_corners, resolve_node_layout, resolve_node_paint,
-    resolve_node_radius, resolve_node_typography, resolve_token, token_usage,
+    resolve_node_radius, resolve_node_typography, resolve_token, resolve_token_in, token_usage,
     would_create_alias_cycle,
 };
 pub use variable_features::{
@@ -308,6 +310,21 @@ pub struct Node {
     pub token_bindings: Option<TokenBindings>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub variant: Option<BTreeMap<String, String>>,
+    /// The variables that choose the variant of an instance, by the name of the axis (`tokens.bindings.4`).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub variant_tokens: BTreeMap<String, String>,
+    /// The modes this layer and what is inside it are seen in, by collection (`tokens.modes.2`).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub modes: modes::ModeMap,
+    /// A saved appearance and a saved effect style (`styles.saved.1`), by id.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub style: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effect_style: Option<String>,
+    /// Only on a copy made for drawing or resolving: the modes in force at the layer, so that it need not be looked
+    /// up again, also where the copy stands in no page. Never saved.
+    #[serde(skip)]
+    pub modes_in_force: Option<std::sync::Arc<modes::ModeMap>>,
     /// Paint, vector and text effects. Omitted by documents written before ED21–ED35.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub surface: Option<surface::NodeSurface>,
@@ -623,6 +640,9 @@ pub struct Token {
     /// Where the token may be used; absent: everywhere its kind fits.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scopes: Option<Vec<String>>,
+    /// Its values in the modes of its collection that are not the default one (`tokens.modes.2`).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub mode_values: BTreeMap<String, modes::ModeValue>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -720,6 +740,9 @@ pub struct Page {
         deserialize_with = "surface::present"
     )]
     pub canvas_color: Option<surface::Rgba>,
+    /// The modes the page is seen in, by collection (`tokens.modes.2`).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub modes: modes::ModeMap,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -758,6 +781,9 @@ pub struct Document {
     /// Sets of tokens, in their order (`tokens.library.1`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub token_collections: Vec<TokenCollection>,
+    /// Saved styles, in their order (`styles.saved.1`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub styles: Vec<styles::SavedStyle>,
 }
 
 /// One manual-review mark; `fingerprint` is the judged content of `node_id` at marking time.
@@ -803,6 +829,12 @@ pub enum ValidationError {
     /// A token that is to be deleted and is still used. The text names where.
     #[error("token '{0}' is still used by: {1}")]
     TokenInUse(String, String),
+    /// Modes that are to be removed and that pages or layers still name.
+    #[error("mode {0} of '{1}' is still named by: {2}")]
+    ModeInUse(String, String, String),
+    /// A style that is to be deleted and that layers have.
+    #[error("style '{0}' is still used by: {1}")]
+    StyleInUse(String, String),
     #[error("unknown token alias {0}")]
     UnknownAlias(Id),
     #[error("token alias type mismatch involving {0}")]
@@ -922,6 +954,9 @@ pub fn validate_sized(document: &Document) -> Result<usize> {
     for collection in &document.token_collections {
         insert_id(&mut seen_ids, &collection.id)?;
     }
+    for style in &document.styles {
+        insert_id(&mut seen_ids, &style.id)?;
+    }
 
     width_overrides::validate_breakpoints(&manifest.breakpoints)?;
     for range in &manifest.breakpoints {
@@ -963,6 +998,9 @@ pub fn validate_sized(document: &Document) -> Result<usize> {
     // Token typed values, theme modes, alias acyclicity, and node token bindings.
     tokens::validate_tokens(&document.tokens, &manifest.pages, &document.components)?;
     token_library::validate_token_library(document)?;
+    modes::validate_modes(document)?;
+    styles::validate_styles(document)?;
+    components::validate_variant_tokens(document)?;
     // Component definitions, variant axes/combinations, and whitelist paths.
     components::validate_components(&document.components, &document.tokens)?;
     // Slot references and instance slot fill constraints.
@@ -1652,6 +1690,9 @@ pub const SUPPORTED_FORMAT_FEATURES: &[&str] = &[
     "tokens.library.1",
     "tokens.types.2",
     "tokens.bindings.3",
+    "tokens.modes.2",
+    "tokens.bindings.4",
+    "styles.saved.1",
 ];
 
 /// Refuse a document that declares a feature this build does not have, instead of dropping what
@@ -1918,6 +1959,9 @@ fn repair_unambiguous_document_graph(
     }
     for collection in &document.token_collections {
         insert_id(&mut seen_ids, &collection.id)?;
+    }
+    for style in &document.styles {
+        insert_id(&mut seen_ids, &style.id)?;
     }
     let mut component_ids: HashSet<String> = HashSet::new();
     for component in &document.components {
@@ -2427,6 +2471,11 @@ mod tests {
 
     fn rect_node(id: Id) -> Node {
         Node {
+            variant_tokens: std::collections::BTreeMap::new(),
+            effect_style: None,
+            style: None,
+            modes_in_force: None,
+            modes: std::collections::BTreeMap::new(),
             id,
             kind: NodeKind::Rect,
             name: "rect".to_string(),
@@ -2469,6 +2518,7 @@ mod tests {
     fn basic_document() -> Document {
         let root = Id::new();
         Document {
+            styles: Vec::new(),
             manifest: Manifest {
                 format_version: FORMAT_VERSION,
                 document_id: Id::new(),
@@ -2477,6 +2527,7 @@ mod tests {
                 created_at: "2026-12-16T00:00:00Z".to_string(),
                 updated_at: "2026-12-16T00:00:00Z".to_string(),
                 pages: vec![Page {
+                    modes: std::collections::BTreeMap::new(),
                     id: Id::new(),
                     name: "Page 1".to_string(),
                     nodes: vec![rect_node(root.clone())],
@@ -2645,6 +2696,7 @@ mod tests {
         let mut doc = basic_document();
         doc.tokens = vec![
             Token {
+                mode_values: std::collections::BTreeMap::new(),
                 id: a.clone(),
                 name: "A".to_string(),
                 kind: TokenKind::Color,
@@ -2658,6 +2710,7 @@ mod tests {
                 scopes: None,
             },
             Token {
+                mode_values: std::collections::BTreeMap::new(),
                 id: b.clone(),
                 name: "B".to_string(),
                 kind: TokenKind::Color,
@@ -2681,6 +2734,7 @@ mod tests {
     fn rejects_unknown_token_alias() {
         let mut doc = basic_document();
         doc.tokens.push(Token {
+            mode_values: std::collections::BTreeMap::new(),
             id: Id::new(),
             name: "T".to_string(),
             kind: TokenKind::Color,
@@ -2704,6 +2758,7 @@ mod tests {
         let mut doc = basic_document();
         let dup = doc.manifest.pages[0].id.clone();
         doc.manifest.pages.push(Page {
+            modes: std::collections::BTreeMap::new(),
             id: dup,
             name: "Page 2".to_string(),
             nodes: vec![],
@@ -3078,6 +3133,7 @@ mod tests {
         let bad_id = Id::parse("tok-color").unwrap();
         doc.tokens = vec![
             Token {
+                mode_values: std::collections::BTreeMap::new(),
                 id: base_id.clone(),
                 name: "Space".to_string(),
                 kind: TokenKind::Spacing,
@@ -3091,6 +3147,7 @@ mod tests {
                 scopes: None,
             },
             Token {
+                mode_values: std::collections::BTreeMap::new(),
                 id: bad_id.clone(),
                 name: "Color".to_string(),
                 kind: TokenKind::Color,
@@ -3696,6 +3753,7 @@ mod tests {
 
         doc.tokens = vec![
             Token {
+                mode_values: std::collections::BTreeMap::new(),
                 id: tok_base.clone(),
                 name: "palette.brand".to_string(),
                 kind: TokenKind::Color,
@@ -3712,6 +3770,7 @@ mod tests {
                 scopes: None,
             },
             Token {
+                mode_values: std::collections::BTreeMap::new(),
                 id: tok_mid.clone(),
                 name: "alias.mid".to_string(),
                 kind: TokenKind::Color,
@@ -3725,6 +3784,7 @@ mod tests {
                 scopes: None,
             },
             Token {
+                mode_values: std::collections::BTreeMap::new(),
                 id: tok_top.clone(),
                 name: "semantic.accent".to_string(),
                 kind: TokenKind::Color,
@@ -3738,6 +3798,7 @@ mod tests {
                 scopes: None,
             },
             Token {
+                mode_values: std::collections::BTreeMap::new(),
                 id: tok_type.clone(),
                 name: "type.body".to_string(),
                 kind: TokenKind::Typography,
@@ -3756,6 +3817,7 @@ mod tests {
                 scopes: None,
             },
             Token {
+                mode_values: std::collections::BTreeMap::new(),
                 id: tok_space.clone(),
                 name: "space.md".to_string(),
                 kind: TokenKind::Spacing,
@@ -3769,6 +3831,7 @@ mod tests {
                 scopes: None,
             },
             Token {
+                mode_values: std::collections::BTreeMap::new(),
                 id: tok_rad.clone(),
                 name: "radius.card".to_string(),
                 kind: TokenKind::Radius,
@@ -3892,6 +3955,7 @@ mod tests {
         let tok_component = Id::parse("tok-component-gap").unwrap();
         doc.tokens = vec![
             Token {
+                mode_values: std::collections::BTreeMap::new(),
                 id: tok_base.clone(),
                 name: "space.base".to_string(),
                 kind: TokenKind::Spacing,
@@ -3905,6 +3969,7 @@ mod tests {
                 scopes: None,
             },
             Token {
+                mode_values: std::collections::BTreeMap::new(),
                 id: tok_semantic.clone(),
                 name: "semantic.gap".to_string(),
                 kind: TokenKind::Spacing,
@@ -3918,6 +3983,7 @@ mod tests {
                 scopes: None,
             },
             Token {
+                mode_values: std::collections::BTreeMap::new(),
                 id: tok_component.clone(),
                 name: "component.card.gap".to_string(),
                 kind: TokenKind::Spacing,
@@ -3960,6 +4026,7 @@ mod tests {
         // Mode-only token: light resolves, dark reports missing value instead of black.
         let tok_mode = Id::parse("tok-light-only").unwrap();
         let mode_tokens = vec![Token {
+            mode_values: std::collections::BTreeMap::new(),
             id: tok_mode.clone(),
             name: "surface.light_only".to_string(),
             kind: TokenKind::Color,

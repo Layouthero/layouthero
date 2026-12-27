@@ -289,7 +289,7 @@ async function openDesign(page: Page, projectId: string): Promise<void> {
   await page.getByRole("button", { name: "Ramka (F)", exact: true }).waitFor();
 }
 
-const canvasOf = (page: Page): Locator => page.getByRole("application", { name: "Płótno projektu" });
+const canvasOf = (page: Page): Locator => page.locator('[role="application"][aria-label*="Płótno projektu"]:not([aria-busy])');
 const treeItems = (page: Page): Locator => page.getByRole("treeitem");
 
 /** Below 1000px the Layers/Inspector panels live in modal drawers opened by toolbar buttons. */

@@ -100,8 +100,8 @@ function tokenIdsFromBindings(bindings: TokenBindings | null | undefined): strin
 
 /** Collect all IDs that already exist in a document (used for dependency satisfaction). */
 export function collectExistingIds(document: Document): NormalizedExistingIds {
-  // Collections share the id space of tokens and are referred to the same way.
-  const tokenIds = [...document.tokens, ...(document.token_collections ?? [])].map((entry) => entry.id.value);
+  // Collections and saved styles share the id space of tokens and are referred to the same way.
+  const tokenIds = [...document.tokens, ...(document.token_collections ?? []), ...(document.styles ?? [])].map((entry) => entry.id.value);
   const componentIds = document.components.map((component) => component.id.value);
   const nodeIds = new Set<string>();
   const instanceIds = new Set<string>();
@@ -284,6 +284,22 @@ function describeOperation(op: Operation, index: number): OperationDescriptor {
       addRef("component", op.target_component_id.value);
       label = `SwapInstance ${op.instance_id.value}`;
       break;
+    case "CreateStyle":
+      creates = { kind: "token", id: op.style.id.value };
+      targetId = op.style.id.value;
+      label = `CreateStyle ${op.style.name}`;
+      break;
+    case "UpdateStyle":
+    case "DeleteStyle":
+      targetId = op.id.value;
+      addTarget("token", op.id.value);
+      label = `${op.kind} ${op.id.value}`;
+      break;
+    case "SetPageModes":
+      targetId = op.id.value;
+      addTarget("page", op.id.value);
+      label = `SetPageModes ${op.id.value}`;
+      break;
     case "AddProjectFont":
       targetId = op.font.sha256;
       label = `AddProjectFont ${op.font.family}`;
@@ -320,6 +336,8 @@ function describeOperation(op: Operation, index: number): OperationDescriptor {
       addRef("page", op.page_id?.value);
       addRef("component", op.node.component_ref?.value);
       for (const tokenId of tokenIdsFromBindings(op.node.token_bindings)) addRef("token", tokenId);
+      addRef("token", op.node.style);
+      addRef("token", op.node.effect_style);
       break;
     case "FormatText":
     case "SetTextRuns":
@@ -338,6 +356,8 @@ function describeOperation(op: Operation, index: number): OperationDescriptor {
       for (const tokenId of tokenIdsFromBindings(op.patch.token_bindings ?? undefined)) {
         addRef("token", tokenId);
       }
+      addRef("token", op.patch.style);
+      addRef("token", op.patch.effect_style);
       break;
     case "MoveNode":
       targetId = op.id.value;

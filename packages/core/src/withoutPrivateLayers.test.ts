@@ -40,6 +40,10 @@ function layer(
     ...(extra.surface !== undefined ? { surface: extra.surface } : {}),
     ...(extra.token_bindings !== undefined ? { token_bindings: extra.token_bindings } : {}),
     ...(extra.fill_color_opacity !== undefined ? { fill_color_opacity: extra.fill_color_opacity } : {}),
+    ...(extra.style !== undefined ? { style: extra.style } : {}),
+    ...(extra.effect_style !== undefined ? { effect_style: extra.effect_style } : {}),
+    ...(extra.modes !== undefined ? { modes: extra.modes } : {}),
+    ...(extra.variant_tokens !== undefined ? { variant_tokens: extra.variant_tokens } : {}),
   };
 }
 
@@ -72,6 +76,7 @@ function page(id: string, name: string, nodes: Node[], extra: Partial<Page> = {}
     ordered_root_ids: extra.ordered_root_ids ?? nodes.filter((n) => n.parent_id === null).map((n) => n.id),
     ...(extra.sections !== undefined ? { sections: extra.sections } : {}),
     ...(extra.prototype !== undefined ? { prototype: extra.prototype } : {}),
+    ...(extra.modes !== undefined ? { modes: extra.modes } : {}),
   };
 }
 
@@ -670,6 +675,95 @@ describe("withoutPrivateLayers", () => {
     expect(JSON.stringify(result.document)).not.toContain("SECRET");
     expectPublicValid(result);
     expect(result.document.manifest.pages[0]!.nodes[0]!.overrides).toEqual({});
+  });
+
+  it("leaves out a private layer that names a style and a mode, and keeps the style itself", () => {
+    const document = doc([
+      page("page-1", "Home", [
+        text("public", null, "Hello", { style: "style-1", modes: { brand: "south" } }),
+        text("secret", null, "SECRET032 styled", {
+          name: "SECRET032 frame",
+          semantic_role: "private",
+          style: "style-1",
+          effect_style: "effect-1",
+          modes: { brand: "north" },
+        }),
+      ], { modes: { brand: "south" } } as Partial<Page>),
+    ], [], {
+      token_collections: [{ id: parseId("brand"), name: "Brand", modes: [{ id: "north", name: "North" }, { id: "south", name: "South" }] }],
+      styles: [
+        { id: parseId("style-1"), name: "Card", kind: "appearance", fills: [{ id: "fill-1", visible: true, opacity: 1, blend: "normal", paint: { kind: "image", asset_ref: "f".repeat(64), status: "ok" } }] },
+        { id: parseId("effect-1"), name: "Lift", kind: "effects", shadows: [{ id: "shadow-1", visible: true, kind: "outer", offset_x: 1, offset_y: 2, blur: 3, spread: 0, color: { r: 0, g: 0, b: 0, a: 255 } }] },
+      ],
+    });
+    const result = withoutPrivateLayers(document);
+    expect(JSON.stringify(result.document)).not.toContain("SECRET");
+    expect(result.left.map((entry) => entry.id)).toEqual(["secret"]);
+    expectPublicValid(result);
+    // A saved style is not private, like a variable: both styles stay, with their fills.
+    expect(result.document.styles!.map((style) => style.id.value)).toEqual(["style-1", "effect-1"]);
+    expect(result.document.styles![0]!.fills![0]!.paint).toMatchObject({ kind: "image", asset_ref: "f".repeat(64) });
+    expect(result.document.manifest.pages[0]!.nodes.find((n) => n.id.value === "public")!.modes).toEqual({ brand: "south" });
+    expect(result.document.manifest.pages[0]!.modes).toEqual({ brand: "south" });
+  });
+
+  it("drops style overrides, whitelist entries, properties and variants that name a private layer", () => {
+    const comp = component("comp-card", "Card", "card-root", [
+      layer("card-root", "frame", null, { children: [parseId("card-title"), parseId("card-secret")] }),
+      text("card-title", "card-root", "Title"),
+      text("card-secret", "card-root", "SECRET032 card secret", { semantic_role: "private" }),
+    ], {
+      overrides_whitelist: ["card-secret.style", "card-secret.effect_style", "card-title.text.characters"],
+      properties: [
+        { name: "secretStyle", type: "text", default: "style-1", target: "card-secret.style" },
+        { name: "title", type: "text", default: "Title", target: "card-title.text.characters" },
+      ],
+      variant_axes: [{ name: "tone", values: ["a", "b"], default_value: "a" }],
+      variants: [
+        { combination: { tone: "a" }, properties: {} },
+        { combination: { tone: "b" }, properties: { "card-secret.style": "style-1", "card-secret.text.characters": "SECRET032 variant" } },
+      ],
+    });
+    const document = doc([
+      page("page-1", "Home", [
+        instance("use-1", "comp-card", null, {
+          overrides: { "card-secret.style": "style-1", "card-secret.effect_style": "effect-1", secretStyle: "style-1", title: "Kept" },
+        }),
+      ]),
+    ], [comp], { styles: [{ id: parseId("style-1"), name: "Card", kind: "appearance" }] });
+    const result = withoutPrivateLayers(document);
+    expect(JSON.stringify(result.document)).not.toContain("SECRET");
+    expectPublicValid(result);
+    const kept = result.document.components.find((c) => c.id.value === "comp-card")!;
+    expect(kept.overrides_whitelist).toEqual(["card-title.text.characters"]);
+    expect(kept.properties!.map((p) => p.name)).toEqual(["title"]);
+    expect(kept.variants![1]!.properties).toEqual({});
+    expect(result.document.manifest.pages[0]!.nodes.find((n) => n.id.value === "use-1")!.overrides).toEqual({ title: "Kept" });
+    expect(result.document.styles).toEqual([{ id: parseId("style-1"), name: "Card", kind: "appearance" }]);
+  });
+
+  it("keeps a variant choice by variable on an instance, with the variant that sets a private layer cleaned", () => {
+    const comp = component("comp-card", "Card", "card-root", [
+      layer("card-root", "frame", null, { children: [parseId("card-title"), parseId("card-secret")] }),
+      text("card-title", "card-root", "Title"),
+      text("card-secret", "card-root", "SECRET032 card secret", { semantic_role: "private" }),
+    ], {
+      variant_axes: [{ name: "tone", values: ["a", "b"], default_value: "a" }],
+      variants: [
+        { combination: { tone: "a" }, properties: {} },
+        { combination: { tone: "b" }, properties: { "card-secret.text.characters": "SECRET032 variant", "card-title.text.characters": "Alt title" } },
+      ],
+    });
+    const document = doc([
+      page("page-1", "Home", [
+        instance("use-1", "comp-card", null, { variant_tokens: { tone: "tok-tone" } }),
+      ]),
+    ], [comp], { tokens: [{ id: parseId("tok-tone"), name: "tone", kind: { kind: "text" }, value: "b", alias: null }] });
+    const result = withoutPrivateLayers(document);
+    expect(JSON.stringify(result.document)).not.toContain("SECRET");
+    expectPublicValid(result);
+    expect(result.document.manifest.pages[0]!.nodes[0]!.variant_tokens).toEqual({ tone: "tok-tone" });
+    expect(result.document.components[0]!.variants![1]!.properties).toEqual({ "card-title.text.characters": "Alt title" });
   });
 
   it("handles 5,000 layers and 300 instances under a second", () => {

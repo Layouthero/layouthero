@@ -1,11 +1,13 @@
 // P1-B-05, P1-B-06, P1-B-07: the frame, the place, the colour and the first text of a new layer.
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { contrastRatio, DocumentStore, type ColorValue, type Node } from "@layouthero/core";
+import { contrastRatio, DocumentStore, parseDocumentJson, type ColorValue, type Node } from "@layouthero/core";
 import { documentOf, layer } from "../test/realDoc.ts";
+import { createInstanceCommand } from "./componentCommand.ts";
 import { applyCanvasCommand } from "./connectCanvas.ts";
 import { dropFinder } from "./dropTarget.ts";
 import { createNodeCommand, createRectCommand } from "./frameCommand.ts";
-import { colourAt, freeSpot, iconInk, newLayerPaint, placeAt, putInFrame } from "./newLayer.ts";
+import { colourAt, freeSpot, iconInk, newLayerPaint, placeAt, putInFrame, sizeInPlace, spotInModes } from "./newLayer.ts";
 import { newTextOperations } from "./newText.ts";
 import type { Rect, SceneBox } from "./types.ts";
 
@@ -190,5 +192,23 @@ describe("the color of a new icon", () => {
     expect(iconInk(white)).toEqual(dark);
     expect(iconInk({ r: 0, g: 0, b: 0, a: 255 })).toEqual(white);
     expect(contrastRatio(iconInk({ r: 20, g: 24, b: 40, a: 255 }), { r: 20, g: 24, b: 40, a: 255 })).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe("a component put into a frame in a mode", () => {
+  const file = JSON.parse(readFileSync("../../packages/core/src/__fixtures__/instance-in-mode-parity.json", "utf8")) as { document: unknown };
+  const parsed = parseDocumentJson(JSON.stringify(file.document));
+  if (!parsed.ok) throw parsed.error;
+  const document = parsed.value;
+  const page = document.manifest.pages[0]!;
+  const built = createInstanceCommand({ document, pageId: page.id.value, componentId: "card" });
+  if (!built.ok) throw new Error(built.message);
+
+  it("is as large as it is seen there, and stays under the pointer", () => {
+    const size = { width: 240, height: 60 };
+    expect(sizeInPlace(document, page, built.batch, null, size)).toEqual(size);
+    expect(sizeInPlace(document, page, built.batch, "board", size)).toEqual({ width: 240, height: 40 });
+    const spot = { place: { parentId: "inner", before: null, line: null }, rect: { x: 10, y: 20, ...size } };
+    expect(spotInModes(document, page, built.batch, spot).rect).toEqual({ x: 10, y: 30, width: 240, height: 40 });
   });
 });

@@ -142,7 +142,7 @@ describe("a font of one's own", () => {
       await shot(page, "1440-editor");
 
       // Writing on the canvas uses the same file, so the text does not change its letters.
-      const canvas = page.getByRole("application", { name: "Design canvas" });
+      const canvas = page.locator('[role="application"][aria-label*="Design canvas"]:not([aria-busy])');
       await select(page, "Title");
       await canvas.focus();
       await page.keyboard.press("Enter");
@@ -314,7 +314,7 @@ describe("a font of one's own", () => {
             data.items.add(new File([bytes], "a-font-file-with-quite-a-long-name-Regular.ttf", { type: "font/ttf" }));
             return data;
           }, fs.readFileSync(boxFont("box-regular.ttf")).toString("base64"));
-          await page.getByRole("application", { name: "Design canvas" }).waitFor();
+          await page.locator('[role="application"][aria-label*="Design canvas"]:not([aria-busy])').waitFor();
           await page.locator("header").first().dispatchEvent("drop", { dataTransfer: transfer });
           await dialog(page).getByRole("button", { name: "Add to project" }).waitFor();
           await shot(page, `${width}-${colorScheme}-add`);
@@ -424,11 +424,11 @@ describe("a typeface of Google Fonts", () => {
 
       // A layer pasted into another project takes its font along.
       await select(page, "Title");
-      await page.getByRole("application", { name: "Design canvas" }).focus();
+      await page.locator('[role="application"][aria-label*="Design canvas"]:not([aria-busy])').focus();
       await page.keyboard.press("ControlOrMeta+c");
       await page.getByText("Copied to the clipboard.").first().waitFor();
       const other = await createBlank(page, app.base, "Other");
-      await page.getByRole("application", { name: "Design canvas" }).focus();
+      await page.locator('[role="application"][aria-label*="Design canvas"]:not([aria-busy])').focus();
       await page.keyboard.press("ControlOrMeta+v");
       const pasted = await storedWhen(page, other, (nodes) => nodes.some((node) => node.name === "Title"), "the layer is in the other project");
       expect((pasted as unknown as Fonts).fonts?.map((font) => [font.family, font.source.kind])).toEqual([["Lato", "google_fonts"]]);
@@ -503,7 +503,7 @@ describe("a typeface of Google Fonts", () => {
             data.items.add(new File([bytes], "box-polish.ttf", { type: "font/ttf" }));
             return data;
           }, fs.readFileSync(boxFont("box-polish.ttf")).toString("base64"));
-          await page.getByRole("application", { name: "Design canvas" }).waitFor();
+          await page.locator('[role="application"][aria-label*="Design canvas"]:not([aria-busy])').waitFor();
           await page.locator("header").first().dispatchEvent("drop", { dataTransfer: transfer });
           await dialog(page).getByRole("button", { name: "Cancel" }).click();
           await dialog(page).getByRole("button", { name: "Google Fonts", exact: true }).click();

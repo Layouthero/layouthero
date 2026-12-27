@@ -101,7 +101,7 @@ describe("D39 browser: keymap profile selector changes which key runs which comm
       await page.getByRole("button", { name: /Utwórz (pusty )?projekt/i }).click();
       await page.waitForURL(/\/p\/[^/]+\/design\/[^/]+/);
       const designUrl = page.url();
-      const canvas = page.getByRole("application", { name: "Płótno projektu" });
+      const canvas = page.locator('[role="application"][aria-label*="Płótno projektu"]:not([aria-busy])');
       await canvas.waitFor();
 
       // Default profile: F selects Frame.

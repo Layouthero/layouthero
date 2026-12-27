@@ -35,7 +35,7 @@ async function onExample(options: BrowserContextOptions, visit: (page: Page) => 
     await page.getByLabel(/Nazwa projektu/).fill("Strona pracowni ceramiki");
     await page.getByTestId("starter-option-example-landing").click();
     await page.locator("form button[type=submit]").first().click();
-    await page.getByRole("application", { name: "Płótno projektu" }).waitFor();
+    await page.locator('[role="application"][aria-label*="Płótno projektu"]:not([aria-busy])').waitFor();
     await page.getByRole("button", { name: "Pomiń samouczek" }).click();
     await visit(page);
   } finally {
@@ -74,7 +74,7 @@ describe("a tablet under a finger", () => {
   it("the whole menu of a layer is in the window, and no command is broken inside a word", async () => {
     await onExample(TABLET, async (page) => {
       await page.getByRole("treeitem", { name: /^Zapowiedź/ }).first().click();
-      await page.getByRole("application", { name: "Płótno projektu" }).focus();
+      await page.locator('[role="application"][aria-label*="Płótno projektu"]:not([aria-busy])').focus();
       await page.keyboard.press("Shift+F10");
       const menu = page.getByRole("menu");
       await menu.waitFor();

@@ -344,6 +344,7 @@ mod tests {
     #[test]
     fn no_root_nodes_returns_error() {
         let doc = Document {
+            styles: Default::default(),
             manifest: Manifest {
                 format_version: lh_core::FORMAT_VERSION,
                 document_id: Id::new(),
@@ -352,6 +353,7 @@ mod tests {
                 created_at: "0".to_string(),
                 updated_at: "0".to_string(),
                 pages: vec![Page {
+                    modes: Default::default(),
                     id: Id::new(),
                     name: "Empty".to_string(),
                     nodes: vec![],
@@ -401,6 +403,11 @@ mod tests {
 
         for cid in ["c1", "c2"] {
             page.nodes.push(Node {
+                variant_tokens: std::collections::BTreeMap::new(),
+                effect_style: None,
+                style: None,
+                modes_in_force: None,
+                modes: Default::default(),
                 id: Id::parse(cid).unwrap(),
                 kind: NodeKind::Rect,
                 name: cid.to_string(),
@@ -523,6 +530,11 @@ mod tests {
         let make_box =
             |id: &str, parent: &str, w: f32, h: f32, layout: Layout, sm: (SizeMode, SizeMode)| {
                 Node {
+                    variant_tokens: std::collections::BTreeMap::new(),
+                    effect_style: None,
+                    style: None,
+                    modes_in_force: None,
+                    modes: Default::default(),
                     id: Id::parse(id).unwrap(),
                     kind: if matches!(layout, Layout::None) {
                         NodeKind::Rect

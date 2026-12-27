@@ -5,6 +5,7 @@ use std::collections::HashSet;
 
 use serde::{Deserialize, Serialize};
 
+use crate::modes::TokenMode;
 use crate::{Document, Id, Token, TokenBindingProperty, TokenKind, ValidationError};
 
 pub const TOKEN_LIBRARY_FEATURE: &str = "tokens.library.1";
@@ -18,6 +19,12 @@ pub struct TokenCollection {
     pub name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
+    /// Its modes, in the order they are shown. A collection with modes is one axis (`tokens.modes.2`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub modes: Option<Vec<TokenMode>>,
+    /// The mode that holds the tokens' own values; absent: the first one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default_mode: Option<String>,
 }
 
 /// The scopes a token of this kind may name; none for a kind that has one place only.

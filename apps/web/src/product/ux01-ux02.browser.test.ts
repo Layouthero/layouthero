@@ -96,7 +96,7 @@ describe("UX01/UX02 browser", () => {
       return route.abort();
     });
     const page = await context.newPage();
-    const canvas = page.getByRole("application", { name: "Płótno projektu" });
+    const canvas = page.locator('[role="application"][aria-label*="Płótno projektu"]:not([aria-busy])');
     const camera = async () => (await canvas.getAttribute("data-camera")) ?? "";
     const main = async () => (await page.getByRole("main").textContent()) ?? "";
 

@@ -83,10 +83,10 @@ describe("M5-02.02 restore after a volume failure", () => {
     const first = await launch("original");
     await importKit(first.page, app.url, "kit-saas", "M5-02 restore");
     await first.page.goto(`${app.url}/p/${new URL(first.page.url()).pathname.split("/")[2]}`);
-    await first.page.getByRole("application", { name: "Płótno projektu" }).waitFor();
+    await first.page.locator('[role="application"][aria-label*="Płótno projektu"]:not([aria-busy])').waitFor();
     const kit = await stored(first.page);
     await first.page.getByRole("button", { name: "Ramka (F)", exact: true }).click();
-    await first.page.getByRole("application", { name: "Płótno projektu" }).focus();
+    await first.page.locator('[role="application"][aria-label*="Płótno projektu"]:not([aria-busy])').focus();
     await first.page.keyboard.press("Enter");
     // The layer is there at once; the project is saved after half a second of rest, which leaves a busy computer
     // no room in the one second that a poll waits by itself.
@@ -105,7 +105,7 @@ describe("M5-02.02 restore after a volume failure", () => {
     await importBackup(second.page, backup);
     // A clean import opens the restored project in Design.
     await second.page.waitForURL(/\/p\/[^/]+\/design\/[^/]+$/);
-    await second.page.getByRole("application", { name: "Płótno projektu" }).waitFor();
+    await second.page.locator('[role="application"][aria-label*="Płótno projektu"]:not([aria-busy])').waitFor();
     const restored = await stored(second.page);
     expect(restored.assets).toEqual(original.assets);
     expect(restored.projects).toEqual(original.projects);

@@ -150,17 +150,18 @@ export function projectIdOf(page: Page): string {
 }
 
 /** Creates an empty project through the form and waits for the editor. */
-export async function createBlank(page: Page, base: string, title: string): Promise<string> {
+export async function createBlank(page: Page, base: string, title: string, waitForEngine = true): Promise<string> {
   await page.goto(`${base}/projects/new`);
   await page.getByLabel(/Project name/i).fill(title);
   await page.getByTestId("starter-option-blank").click();
   await page.getByRole("button", { name: /Create (empty )?project/i }).click();
   await page.waitForURL(/\/p\/[^/]+\/design\/[^/]+/);
-  await canvasOf(page).waitFor();
+  if (waitForEngine) await canvasOf(page).waitFor();
   return projectIdOf(page);
 }
 
-export const canvasOf = (page: Page) => page.getByRole("application", { name: "Design canvas" });
+/** The canvas once its engine is there; before that it takes no drawing. */
+export const canvasOf = (page: Page) => page.locator('[role="application"][aria-label*="Design canvas"]:not([aria-busy])');
 
 /** Draws with the tool on the given key, by mouse, from one canvas point to the other. */
 export async function draw(page: Page, key: "f" | "r" | "o" | "t", from: [number, number], to: [number, number]): Promise<void> {

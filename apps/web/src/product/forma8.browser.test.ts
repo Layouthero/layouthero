@@ -91,7 +91,7 @@ async function createProject(page: Page, name: string, starter: "blank" | "kit-s
     await page.getByRole("button", { name: /Utwórz (pusty )?projekt/i }).click();
     await page.waitForURL(/\/p\/[^/]+\/design\/[^/]+/);
   }
-  await page.getByRole("application", { name: "Płótno projektu" }).waitFor();
+  await page.locator('[role="application"][aria-label*="Płótno projektu"]:not([aria-busy])').waitFor();
   await page.getByRole("button", { name: "Pomiń samouczek" }).click({ timeout: 1500 }).catch(() => {});
   await page.getByRole("button", { name: /Zamknij powiadomienie o magazynie/ }).click({ timeout: 800 }).catch(() => {});
 }
@@ -257,7 +257,7 @@ describe("Forma stage 8: renderer failure retry (browser)", () => {
       await page.getByTestId("renderer-failed").waitFor({ state: "detached" });
       await page.getByText(pl["viewport.rendererReady"], { exact: true }).waitFor();
       // the canvas shows drawn pixels, not a blank surface
-      const painted = await page.getByRole("application", { name: "Płótno projektu" }).evaluate((el) => {
+      const painted = await page.locator('[role="application"][aria-label*="Płótno projektu"]:not([aria-busy])').evaluate((el) => {
         const canvas = el.querySelector("canvas") as HTMLCanvasElement | null;
         if (!canvas) return false;
         const data = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height).data;

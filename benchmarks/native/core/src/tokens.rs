@@ -1,6 +1,7 @@
 //! Typed design tokens, alias cycle rejection, light/dark artwork themes,
 //! and node token binding resolution.
 
+use crate::modes::{ModeMap, modes_at, token_in_mode};
 use crate::surface::CornerRadii;
 use crate::surface::Rgba;
 use crate::surface_tokens::{
@@ -830,6 +831,29 @@ fn is_empty_json_object_or_null(value: &Value) -> bool {
     value.is_null() || value.as_object().is_some_and(Map::is_empty)
 }
 
+/// What the tiers allow a token to take its value from (DS01).
+pub(crate) fn tier_alias_error(
+    source: &Token,
+    target: Option<&Token>,
+    target_id: &Id,
+    path: &str,
+) -> crate::Result<()> {
+    let target_tier = target.and_then(|t| t.tier.as_deref());
+    if source.tier.as_deref() == Some("base") {
+        return Err(ValidationError::InvalidFormat(format!(
+            "token '{}' ({path}): base token cannot alias token '{}'; base tier must hold concrete values",
+            source.name, target_id
+        )));
+    }
+    if source.tier.as_deref() == Some("semantic") && target_tier == Some("component") {
+        return Err(ValidationError::InvalidFormat(format!(
+            "token '{}' ({path}): semantic token cannot alias component token '{}'",
+            source.name, target_id
+        )));
+    }
+    Ok(())
+}
+
 /// Validate all tokens, alias graphs (top-level and per-theme), and node token bindings.
 ///
 /// # Errors
@@ -852,25 +876,12 @@ pub fn validate_tokens(
         ))),
     };
     let check_tier_alias = |source: &Token, target_id: &Id, path: &str| -> crate::Result<()> {
-        let Some(source_tier) = valid_tier(&source.tier)? else {
-            return Ok(());
-        };
-        let target_tier = token_map
-            .get(target_id.as_str())
-            .and_then(|t| t.tier.as_deref());
-        if source_tier == "base" {
-            return Err(ValidationError::InvalidFormat(format!(
-                "token '{}' ({path}): base token cannot alias token '{}'; base tier must hold concrete values",
-                source.name, target_id
-            )));
-        }
-        if source_tier == "semantic" && target_tier == Some("component") {
-            return Err(ValidationError::InvalidFormat(format!(
-                "token '{}' ({path}): semantic token cannot alias component token '{}'",
-                source.name, target_id
-            )));
-        }
-        Ok(())
+        tier_alias_error(
+            source,
+            token_map.get(target_id.as_str()).copied(),
+            target_id,
+            path,
+        )
     };
 
     for (ti, token) in tokens.iter().enumerate() {
@@ -979,7 +990,7 @@ fn check_top_level_alias_acyclic(token: &Token, map: &BTreeMap<&str, &Token>) ->
     Ok(())
 }
 
-fn effective_mode_alias(token: &Token, theme: ArtworkTheme) -> Option<Id> {
+pub(crate) fn effective_mode_alias(token: &Token, theme: ArtworkTheme) -> Option<Id> {
     if let Some(modes) = &token.modes
         && let Some(entry) = modes.get(theme)
     {
@@ -1060,6 +1071,17 @@ fn validate_nodes_token_bindings(
     Ok(())
 }
 
+fn empty_mode_value(name: &str, theme: ArtworkTheme, trail: &[Id]) -> ValidationError {
+    let chain = trail
+        .iter()
+        .map(Id::as_str)
+        .collect::<Vec<_>>()
+        .join(" -> ");
+    ValidationError::InvalidFormat(format!(
+        "token '{name}' has an empty {theme:?} mode value; chain: {chain}"
+    ))
+}
+
 /// Resolve a token's typed value for the specified [`ArtworkTheme`].
 ///
 /// Follows top-level and per-theme alias chains with cycle protection.
@@ -1072,7 +1094,22 @@ pub fn resolve_token(
     token_id: &Id,
     theme: ArtworkTheme,
 ) -> crate::Result<ResolvedToken> {
+    resolve_token_in(tokens, token_id, theme, &ModeMap::new())
+}
+
+/// [`resolve_token`] in the modes in force where the value is used (`modes::modes_at`).
+///
+/// # Errors
+/// As [`resolve_token`].
+pub fn resolve_token_in(
+    tokens: &[Token],
+    token_id: &Id,
+    theme: ArtworkTheme,
+    choice: &ModeMap,
+) -> crate::Result<ResolvedToken> {
     let map: BTreeMap<&str, &Token> = tokens.iter().map(|t| (t.id.as_str(), t)).collect();
+    // A token is looked at as it is in the modes in force.
+    let at = |id: &str| map.get(id).map(|token| token_in_mode(token, choice, theme));
     let start = map
         .get(token_id.as_str())
         .copied()
@@ -1083,7 +1120,7 @@ pub fn resolve_token(
         ArtworkTheme::Dark => ArtworkTheme::Light,
     };
 
-    let mut current = start;
+    let mut current = token_in_mode(start, choice, theme);
     let mut visited: HashSet<String> = HashSet::new();
     let mut trail: Vec<Id> = vec![start.id.clone()];
     let mut missing_theme_value = false;
@@ -1097,21 +1134,11 @@ pub fn resolve_token(
         if let Some(modes) = &current.modes {
             if let Some(entry) = modes.get(theme) {
                 if is_empty_json_object_or_null(entry) {
-                    let chain = trail
-                        .iter()
-                        .map(Id::as_str)
-                        .collect::<Vec<_>>()
-                        .join(" -> ");
-                    return Err(ValidationError::InvalidFormat(format!(
-                        "token '{}' has an empty {:?} mode value; chain: {chain}",
-                        current.name, theme
-                    )));
+                    return Err(empty_mode_value(&current.name, theme, &trail));
                 }
                 if let Some(alias_res) = parse_mode_alias(entry) {
                     let next_id = alias_res.map_err(ValidationError::InvalidFormat)?;
-                    let next = map
-                        .get(next_id.as_str())
-                        .copied()
+                    let next = at(next_id.as_str())
                         .ok_or_else(|| ValidationError::UnknownAlias(next_id.clone()))?;
                     if next.kind != current.kind {
                         return Err(ValidationError::AliasTypeMismatch(current.id.clone()));
@@ -1142,9 +1169,7 @@ pub fn resolve_token(
         }
 
         if let Some(alias_id) = &current.alias {
-            let next = map
-                .get(alias_id.as_str())
-                .copied()
+            let next = at(alias_id.as_str())
                 .ok_or_else(|| ValidationError::UnknownAlias(alias_id.clone()))?;
             if next.kind != current.kind {
                 return Err(ValidationError::AliasTypeMismatch(current.id.clone()));
@@ -1265,7 +1290,18 @@ pub fn token_usage(document: &Document, token_id: &Id) -> TokenUsage {
                 parse_mode_alias(entry).and_then(Result::ok).as_ref() == Some(token_id)
             })
         });
-        if aliases_directly || aliases_in_mode {
+        let aliases_in_value = token.mode_values.values().any(|entry| {
+            let themed = entry
+                .modes
+                .iter()
+                .flat_map(|m| [&m.light, &m.dark])
+                .flatten();
+            entry.alias.as_ref() == Some(token_id)
+                || themed
+                    .filter_map(|value| parse_mode_alias(value).and_then(Result::ok))
+                    .any(|alias| alias == *token_id)
+        });
+        if aliases_directly || aliases_in_mode || aliases_in_value {
             usage.aliased_by.push(token.id.clone());
         }
     }
@@ -1360,7 +1396,7 @@ fn bound_value(
     theme: ArtworkTheme,
 ) -> Option<TypedTokenValue> {
     let id = bound_token_id(node, property)?;
-    resolve_token(&document.tokens, &id, theme)
+    resolve_token_in(&document.tokens, &id, theme, &modes_at(document, node))
         .ok()
         .map(|resolved| resolved.value)
 }

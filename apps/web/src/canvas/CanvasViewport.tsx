@@ -37,7 +37,7 @@ import { CORNERS, HANDLES, SIDES, handleAt, handlesFor } from "./resizeHandles.t
 import { createInstanceCommand } from "./componentCommand.ts";
 import { draggedComponent, type DraggedComponent } from "./libraryDrag.ts";
 import { draggedIcon } from "./iconDrag.ts";
-import { colourAt, editorColours, freeSpot, iconInk, newLayerPaint, placeAt, putInFrame, spotAt, type FreeSpot, type InsertOnCanvas, type NewLayerPlace } from "./newLayer.ts";
+import { colourAt, editorColours, freeSpot, iconInk, newLayerPaint, placeAt, putInFrame, sizeInPlace, spotAt, spotInModes, type FreeSpot, type InsertOnCanvas, type NewLayerPlace } from "./newLayer.ts";
 import { engineFontFamily, followProjectFaces, loadEngineFaces } from "./engineFaces.ts";
 import { FONT_LINE_RATIO, drawnText, primeProjectFontMetricsFromDataUrl } from "./textParagraphCommand.ts";
 import { newTextOperations, type TextDraft } from "./newText.ts";
@@ -3416,8 +3416,12 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     if (bounds) bringIntoView(bounds);
   };
 
-  const insertLayer: InsertOnCanvas = (batch, size, name) =>
-    insertAt(batch, name, freeSpot({ page, sceneNodes: shownScene?.nodes ?? null, view: worldInSight(), selection, size }));
+  const insertLayer: InsertOnCanvas = (batch, size, name) => {
+    const free = { page, sceneNodes: shownScene?.nodes ?? null, view: worldInSight(), selection };
+    const spot = freeSpot({ ...free, size });
+    const seen = sizeInPlace(document, page, batch, spot.place.parentId, size);
+    return insertAt(batch, name, seen.width === size.width && seen.height === size.height ? spot : freeSpot({ ...free, size: seen, parentId: spot.place.parentId }));
+  };
 
   const insertAt = (batch: CanvasBatch, name: string, { place, rect }: FreeSpot): string | null => insertAll([{ batch, rect }], name, place);
 
@@ -3527,7 +3531,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     }
     if (!drop) return;
     const built = createInstanceCommand({ document, pageId, ...drop.dragged });
-    const fault = built.ok ? insertAt(built.batch, drop.name, drop.spot) : built.message;
+    const fault = built.ok ? insertAt(built.batch, drop.name, spotInModes(document, page, built.batch, drop.spot)) : built.message;
     if (fault !== null) return report(fault);
     viewRef.current?.focus({ preventScroll: true });
   };

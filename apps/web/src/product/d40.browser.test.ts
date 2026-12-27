@@ -88,7 +88,7 @@ afterAll(async () => {
 
 async function createProject(page: Page, name: string): Promise<string> {
   await importKit(page, base, "kit-saas", name);
-  await page.getByRole("application", { name: "Płótno projektu" }).waitFor();
+  await page.locator('[role="application"][aria-label*="Płótno projektu"]:not([aria-busy])').waitFor();
   await page.getByRole("button", { name: "Pomiń samouczek" }).click({ timeout: 1500 }).catch(() => {});
   return page.url().match(/\/p\/([^/]+)\//)![1]!;
 }

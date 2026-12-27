@@ -4,6 +4,8 @@
 // payload-mismatch checks, actor/permission hooks, locked-node protection, and undo/redo as
 // new monotonic revisions. Framework-independent: no DOM, React, SDK, or network imports.
 import { markRedrawnIcon, styleIcon, swapIcon, type IconDrawing, type IconRef, type IconStyle } from "./icons";
+import { detachedStylePatch, stylePlaces, type SavedStyle } from "./styles";
+import { changeModes, modeValuesIn, releaseModes, releaseUsing, type ModeMap, type ModesInUse, type ModeValue, type TokenMode } from "./modes";
 import type {
   BaselineGrid,
   NodeSurface,
@@ -76,12 +78,14 @@ import {
   buildDetachedSubtree,
   componentUsage,
   planInstanceSwap,
+  resolveInstance,
   validateOverrideEntry,
   validateSlotInsertion,
   validateVariantSelection,
   type ComponentSlot,
   type ComponentVariant,
   type VariantAxis,
+  seenInPlace,
   seenLayer,
 } from "./components";
 import { planComponentLayers } from "./componentSource";
@@ -110,7 +114,7 @@ import {
   type TokenModes,
   type TokenTier,
 } from "./tokens";
-import { describeItem, itemTokenUses, withItemToken, type ItemTokenProperty, type SurfaceItemRef } from "./surfaceTokens";
+import { describeItem, itemTokenIds, itemTokenUses, withItemToken, type ItemTokenProperty, type SurfaceItemRef } from "./surfaceTokens";
 import { scopeAllows, scopeOfBinding, type TokenCollection, type TokenScope } from "./tokenLibrary";
 
 export type Revision = number;
@@ -246,6 +250,13 @@ export interface NodePatch {
   fill_color_opacity?: number | null;
   /** `false`: the frame no longer clips (`paint.clip.1`); `true` and `null` remove the field. */
   clip_content?: boolean | null;
+  /** The modes the layer is seen in, by collection (`tokens.modes.2`); `null` and `{}` remove the field. */
+  modes?: ModeMap | null;
+  /** A saved appearance and a saved effect style (`styles.saved.1`); `null` takes it off. */
+  style?: string | null;
+  effect_style?: string | null;
+  /** The variables that choose the variant of an instance; `null` and `{}` remove the field. */
+  variant_tokens?: Record<string, string> | null;
   /** The icon record (`icons.1`); `null` removes it. A patch that redraws an icon without it marks the icon detached. */
   icon?: IconRef | null;
 }
@@ -298,6 +309,8 @@ export interface TokenPatch {
   collection?: Id | null;
   description?: string | null;
   scopes?: TokenScope[] | null;
+  /** The values of the modes other than the default (`tokens.modes.2`); `null` and `{}` remove them. */
+  mode_values?: Record<string, ModeValue> | null;
 }
 
 export interface OperationCreateTokenCollection {
@@ -308,13 +321,17 @@ export interface OperationCreateTokenCollection {
 export interface OperationUpdateTokenCollection {
   kind: "UpdateTokenCollection";
   id: Id;
-  patch: { name?: string; description?: string | null };
+  patch: { name?: string; description?: string | null; modes?: TokenMode[] | null; default_mode?: string | null };
+  /** Removes modes that pages and layers name; they follow the default afterwards. */
+  detach?: boolean;
 }
 
 /** Its tokens stay, in no collection. */
 export interface OperationDeleteTokenCollection {
   kind: "DeleteTokenCollection";
   id: Id;
+  /** Deletes a collection whose modes pages and layers name. */
+  detach?: boolean;
 }
 
 /** Puts a collection before another one; `null` puts it last. */
@@ -474,6 +491,32 @@ export interface OperationSetPageCanvas {
   kind: "SetPageCanvas";
   id: Id;
   color: Rgba | null;
+}
+
+export interface OperationCreateStyle {
+  kind: "CreateStyle";
+  style: SavedStyle;
+}
+
+/** `null` removes the description, a list or the blur. The kind of a style stays. */
+export interface OperationUpdateStyle {
+  kind: "UpdateStyle";
+  id: Id;
+  patch: { name?: string; description?: string | null; fills?: SavedStyle["fills"] | null; strokes?: SavedStyle["strokes"] | null; shadows?: SavedStyle["shadows"] | null; blur?: SavedStyle["blur"] | null; more_blur?: SavedStyle["more_blur"] | null };
+}
+
+export interface OperationDeleteStyle {
+  kind: "DeleteStyle";
+  id: Id;
+  /** Deletes a style that layers have; they keep the look it gave them. */
+  detach?: boolean;
+}
+
+/** The modes a page is seen in (`tokens.modes.2`); `null` and `{}` remove them. */
+export interface OperationSetPageModes {
+  kind: "SetPageModes";
+  id: Id;
+  modes: ModeMap | null;
 }
 
 export interface OperationReorderPage {
@@ -730,6 +773,10 @@ export type Operation =
   | OperationCreatePage
   | OperationRenamePage
   | OperationSetPageCanvas
+  | OperationSetPageModes
+  | OperationCreateStyle
+  | OperationUpdateStyle
+  | OperationDeleteStyle
   | OperationReorderPage
   | OperationDeletePage
   | OperationCreateSection
@@ -830,6 +877,8 @@ export class CommandError extends Error {
     | "TOKEN_NOT_FOUND"
     | "TOKEN_IN_USE"
     | "TOKEN_OUT_OF_SCOPE"
+    | "MODE_IN_USE"
+    | "STYLE_IN_USE"
     | "COMPONENT_NOT_FOUND"
     | "MISSING_SOURCE"
     | "INVALID_VARIANT"
@@ -894,12 +943,17 @@ export function tokenPlaces(document: Document, tokenId: Id): string[] {
   for (const component of document.components) {
     if (variantUsesToken(component, tokenId)) places.add(`${component.name} (variant)`);
   }
+  for (const style of document.styles ?? []) {
+    if (itemTokenIds({ fills: style.fills, strokes: style.strokes, shadows: style.shadows }).includes(tokenId.value)) places.add(`style ${style.name}`);
+  }
   for (const { version, layer } of releasedTokenPlaces(document, tokenId)) places.add(`release ${version}: ${layer}`);
   for (const id of aliased_by) {
     places.add(`token ${document.tokens.find((t) => t.id.value === id.value)?.name ?? id.value}`);
   }
   return [...places];
 }
+
+const shownPlaces = (names: readonly string[]): string => (names.length > 5 ? `${names.slice(0, 5).join(", ")} and ${names.length - 5} more` : names.join(", "));
 
 /** A token that a batch deletes and something still uses: the refusal names where. */
 function tokenInUseError(before: Document, after: Document, operations: readonly Operation[]): CommandError | null {
@@ -908,8 +962,7 @@ function tokenInUseError(before: Document, after: Document, operations: readonly
     const layers = tokenPlaces(after, op.id);
     if (layers.length === 0) continue;
     const name = before.tokens.find((t) => t.id.value === op.id.value)?.name ?? op.id.value;
-    const shown = layers.length > 5 ? `${layers.slice(0, 5).join(", ")} and ${layers.length - 5} more` : layers.join(", ");
-    return commandError("TOKEN_IN_USE", `Token '${name}' is still used by: ${shown}`, {
+    return commandError("TOKEN_IN_USE", `Token '${name}' is still used by: ${shownPlaces(layers)}`, {
       id: op.id.value,
       tokenName: name,
       layers,
@@ -971,6 +1024,20 @@ interface IdempotencyEntry {
   undone_revision?: Revision;
 }
 
+/** Takes the variables off the axes of an instance. */
+function releaseVariantTokens(node: Node, axes: readonly string[]): void {
+  if (!node.variant_tokens) return;
+  const left = Object.fromEntries(Object.entries(node.variant_tokens).filter(([axis]) => !axes.includes(axis)));
+  if (Object.keys(left).length > 0) node.variant_tokens = left;
+  else delete node.variant_tokens;
+}
+
+/** After a change of component, only the axes it has keep their variable. */
+function keepVariantTokens(node: Node, component: Component): void {
+  const axes = new Set((component.variant_axes ?? []).map((axis) => axis.name));
+  releaseVariantTokens(node, Object.keys(node.variant_tokens ?? {}).filter((axis) => !axes.has(axis)));
+}
+
 function isUnlockOnlyPatch(patch: NodePatch): boolean {
   return (
     patch.locked === false &&
@@ -993,7 +1060,11 @@ function isUnlockOnlyPatch(patch: NodePatch): boolean {
     patch.baseline_grid === undefined &&
     patch.opacity === undefined &&
     patch.fill_color_opacity === undefined &&
-    patch.clip_content === undefined
+    patch.clip_content === undefined &&
+    patch.modes === undefined &&
+    patch.style === undefined &&
+    patch.effect_style === undefined &&
+    patch.variant_tokens === undefined
   );
 }
 
@@ -1446,6 +1517,7 @@ function collectTargetIds(operations: Operation[]): Id[] {
       case "CreatePage":
       case "RenamePage":
       case "SetPageCanvas":
+      case "SetPageModes":
       case "ReorderPage":
       case "DeletePage":
       case "CreateSection":
@@ -1466,6 +1538,8 @@ function collectTargetIds(operations: Operation[]): Id[] {
         return op.token.id;
       case "CreateTokenCollection":
         return op.collection.id;
+      case "CreateStyle":
+        return op.style.id;
       case "MoveTokens":
         return op.ids[0] ?? { value: "tokens" };
       case "BindToken":
@@ -3029,6 +3103,61 @@ export class DocumentStore {
         changedIds.push(deepClone(newNode.id));
         return null;
       }
+      case "CreateStyle": {
+        if (idExistsInDocument(doc, op.style.id)) return commandError("VALIDATION", `Duplicate style id ${op.style.id.value}`, { id: op.style.id.value });
+        doc.styles = [...(doc.styles ?? []), deepClone(op.style)];
+        changedIds.push(deepClone(op.style.id));
+        return null;
+      }
+      case "UpdateStyle":
+      case "DeleteStyle": {
+        const styles = [...(doc.styles ?? [])];
+        const index = styles.findIndex((item) => item.id.value === op.id.value);
+        if (index < 0) return commandError("VALIDATION", `Style ${op.id.value} not found`, { id: op.id.value });
+        if (op.kind === "UpdateStyle") {
+          const next: Record<string, unknown> = { ...styles[index]! };
+          for (const [key, value] of Object.entries(deepClone(op.patch))) {
+            if (value === null) delete next[key];
+            else if (value !== undefined) next[key] = value;
+          }
+          styles[index] = next as unknown as SavedStyle;
+        } else {
+          const published = releaseUsing(doc, (node) => node.style === op.id.value || node.effect_style === op.id.value);
+          if (published) {
+            return commandError("STYLE_IN_USE", `Style '${styles[index]!.name}' is used by the published release ${published.version}`, {
+              id: op.id.value,
+              release: published.version,
+              layers: published.nodes.map((node) => node.name),
+              node_ids: published.nodes.map((node) => node.id.value),
+            });
+          }
+          const layers = stylePlaces(doc, op.id.value);
+          if (layers.length > 0 && op.detach !== true) {
+            return commandError("STYLE_IN_USE", `Style '${styles[index]!.name}' is still used by: ${shownPlaces(layers.map((node) => node.name))}`, {
+              id: op.id.value,
+              layers: layers.map((node) => node.name),
+              node_ids: layers.map((node) => node.id.value),
+            });
+          }
+          for (const node of layers) {
+            const fields = (["style", "effect_style"] as const).filter((field) => node[field] === op.id.value);
+            applyNodePatchFields(node, detachedStylePatch(doc, node, fields));
+          }
+          styles.splice(index, 1);
+        }
+        if (styles.length > 0) doc.styles = styles;
+        else delete doc.styles;
+        changedIds.push(deepClone(op.id));
+        return null;
+      }
+      case "SetPageModes": {
+        const page = doc.manifest.pages.find((item) => item.id.value === op.id.value);
+        if (!page) return commandError("NODE_NOT_FOUND", `Page ${op.id.value} not found`, { id: op.id.value });
+        if (op.modes && Object.keys(op.modes).length > 0) page.modes = { ...op.modes };
+        else delete page.modes;
+        changedIds.push(deepClone(op.id));
+        return null;
+      }
       case "UpdateNode": {
         const loc = findNodeContainer(doc, op.id);
         if (!loc) {
@@ -3428,6 +3557,17 @@ export class DocumentStore {
           if (patch.tier === null) delete token.tier;
           else token.tier = patch.tier;
         }
+        if (patch.mode_values !== undefined) {
+          if (patch.mode_values && Object.keys(patch.mode_values).length > 0) token.mode_values = patch.mode_values;
+          else delete token.mode_values;
+        } else if (patch.collection !== undefined && token.mode_values && patch.collection?.value !== token.collection?.value) {
+          const of = (id: Id | null | undefined) => doc.token_collections?.find((item) => item.id.value === id?.value);
+          const moved = modeValuesIn(token, of(token.collection), of(patch.collection));
+          if ("missing" in moved) {
+            return commandError("VALIDATION", `Token '${token.name}' would lose its values of the modes ${moved.missing.join(", ")}; give its mode_values with the move`, { id: op.id.value, modes: moved.missing });
+          }
+          token.mode_values = moved.values;
+        }
         if (patch.collection === null) delete token.collection;
         else if (patch.collection !== undefined) token.collection = patch.collection;
         if (patch.description === null) delete token.description;
@@ -3463,21 +3603,39 @@ export class DocumentStore {
         const index = collections.findIndex((item) => item.id.value === op.id.value);
         const missing = (id: Id) => commandError("TOKEN_NOT_FOUND", `Token collection ${id.value} not found`, { id: id.value });
         if (index < 0) return missing(op.id);
+        const refuse = (used: ModesInUse) =>
+          commandError("MODE_IN_USE", `Mode ${used.modes.map((name) => `'${name}'`).join(", ")} of '${collections[index]!.name}' is still named by: ${used.release ? `the published release ${used.release}` : shownPlaces(used.names)}`, {
+            id: op.id.value,
+            ...(used.release ? { release: used.release } : {}),
+            modes: used.modes,
+            layers: used.names,
+            node_ids: used.ids,
+          });
         if (op.kind === "UpdateTokenCollection") {
           const next = { ...collections[index]! };
           if (op.patch.name !== undefined) next.name = op.patch.name;
           if (op.patch.description === null) delete next.description;
           else if (op.patch.description !== undefined) next.description = op.patch.description;
+          if (op.patch.modes !== undefined || op.patch.default_mode !== undefined) {
+            const used = changeModes(doc, next, op.patch, op.detach === true);
+            if (used) return refuse(used);
+          }
           collections[index] = next;
+        } else if (op.kind === "DeleteTokenCollection") {
+          const gone = collections[index]!;
+          const used = releaseModes(doc, gone, new Set((gone.modes ?? []).map((mode) => mode.id)), op.detach === true);
+          if (used) return refuse(used);
+          collections.splice(index, 1);
+          for (const token of doc.tokens) {
+            if (token.collection?.value !== op.id.value) continue;
+            delete token.collection;
+            delete token.mode_values;
+          }
         } else {
           const [moved] = collections.splice(index, 1);
-          if (op.kind === "DeleteTokenCollection") {
-            for (const token of doc.tokens) if (token.collection?.value === op.id.value) delete token.collection;
-          } else {
-            const at = op.before ? collections.findIndex((item) => item.id.value === op.before!.value) : collections.length;
-            if (at < 0) return missing(op.before!);
-            collections.splice(at, 0, moved!);
-          }
+          const at = op.before ? collections.findIndex((item) => item.id.value === op.before!.value) : collections.length;
+          if (at < 0) return missing(op.before!);
+          collections.splice(at, 0, moved!);
         }
         if (collections.length > 0) doc.token_collections = collections;
         else delete doc.token_collections;
@@ -3801,7 +3959,12 @@ export class DocumentStore {
             });
           }
         }
-        const seen = seenLayer(doc, rootTpl);
+        // As it is seen where it goes; a place that does not exist is refused below.
+        const into = op.parent_id ? findNodeContainer(doc, op.parent_id) : null;
+        const place = op.parent_id
+          ? into && findNodeInContainer(doc, into, op.parent_id)
+          : op.page_id ? doc.manifest.pages.find((page) => page.id.value === op.page_id!.value) : doc.manifest.pages[0];
+        const seen = place ? seenInPlace(doc, rootTpl, place) : seenLayer(doc, rootTpl);
         const instNode: Node = {
           id: deepClone(op.id),
           kind: "instance",
@@ -3970,7 +4133,9 @@ export class DocumentStore {
             { id: node.component_ref.value }
           );
         }
-        const merged = { ...(node.variant ?? {}), ...op.variant };
+        // With a variable on an axis the others count from what is seen, so that the choice can be checked.
+        const seen = node.variant_tokens ? resolveInstance(doc, node).variant : node.variant;
+        const merged = { ...(seen ?? {}), ...op.variant };
         const validated = validateVariantSelection(comp, merged);
         if (!validated.ok) {
           return commandError("INVALID_VARIANT", validated.error, {
@@ -3983,6 +4148,7 @@ export class DocumentStore {
         } else {
           node.variant = validated.value;
         }
+        releaseVariantTokens(node, Object.keys(op.variant));
         changedIds.push(deepClone(op.instance_id));
         return null;
       }
@@ -4046,6 +4212,7 @@ export class DocumentStore {
           );
         }
         node.component_ref = { value: target.id.value };
+        keepVariantTokens(node, target);
         node.overrides = deepClone(plan.result_overrides);
         if (Object.keys(plan.result_variant).length > 0) {
           node.variant = deepClone(plan.result_variant);
@@ -4146,6 +4313,7 @@ export class DocumentStore {
             );
           }
           node.component_ref = { value: op.target_component_id.value };
+          if (target) keepVariantTokens(node, target);
           node.overrides = deepClone(item.result_overrides);
           if (Object.keys(item.result_variant).length > 0) node.variant = deepClone(item.result_variant);
           else delete node.variant;
@@ -4412,12 +4580,27 @@ function applyNodePatchFields(node: Node, patch: NodePatch): void {
       node.token_bindings = cloned.token_bindings;
     }
   }
+  for (const field of ["style", "effect_style"] as const) {
+    if (cloned[field] === undefined) continue;
+    if (cloned[field]) node[field] = cloned[field];
+    else delete node[field];
+  }
+  if (cloned.modes !== undefined) {
+    if (cloned.modes && Object.keys(cloned.modes).length > 0) node.modes = cloned.modes;
+    else delete node.modes;
+  }
   if (cloned.variant !== undefined) {
+    // What is set by hand is no longer chosen by a variable.
+    releaseVariantTokens(node, cloned.variant === null ? Object.keys(node.variant_tokens ?? {}) : Object.keys(cloned.variant));
     if (cloned.variant === null) {
       delete node.variant;
     } else {
       node.variant = cloned.variant;
     }
+  }
+  if (cloned.variant_tokens !== undefined) {
+    if (cloned.variant_tokens && Object.keys(cloned.variant_tokens).length > 0) node.variant_tokens = cloned.variant_tokens;
+    else delete node.variant_tokens;
   }
   if (cloned.layout_grids !== undefined) {
     if (cloned.layout_grids === null || cloned.layout_grids.length === 0) {
@@ -4522,6 +4705,8 @@ export interface CommandErrorCodes {
   TOKEN_NOT_FOUND: "TOKEN_NOT_FOUND";
   TOKEN_IN_USE: "TOKEN_IN_USE";
   TOKEN_OUT_OF_SCOPE: "TOKEN_OUT_OF_SCOPE";
+  MODE_IN_USE: "MODE_IN_USE";
+  STYLE_IN_USE: "STYLE_IN_USE";
   COMPONENT_NOT_FOUND: "COMPONENT_NOT_FOUND";
   MISSING_SOURCE: "MISSING_SOURCE";
   INVALID_VARIANT: "INVALID_VARIANT";
@@ -4542,6 +4727,8 @@ export const ERROR_CODES: CommandErrorCodes = {
   TOKEN_NOT_FOUND: "TOKEN_NOT_FOUND",
   TOKEN_IN_USE: "TOKEN_IN_USE",
   TOKEN_OUT_OF_SCOPE: "TOKEN_OUT_OF_SCOPE",
+  MODE_IN_USE: "MODE_IN_USE",
+  STYLE_IN_USE: "STYLE_IN_USE",
   COMPONENT_NOT_FOUND: "COMPONENT_NOT_FOUND",
   MISSING_SOURCE: "MISSING_SOURCE",
   INVALID_VARIANT: "INVALID_VARIANT",
