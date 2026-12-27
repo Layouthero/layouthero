@@ -27,6 +27,8 @@ export interface EditorChromeProps {
   tool: CanvasTool;
   onTool: (tool: CanvasTool) => void;
   canvasActions: React.RefObject<CanvasActions | null>;
+  /** While the components view is open, canvas keys must not reach layers a person cannot see. */
+  viewOpenRef?: React.RefObject<boolean>;
   onOpenCopyProject?: (projectId: string, pageId: string) => void;
   clipboard?: ClipboardCommandActions;
   onFocusLayers?: () => void;
@@ -76,6 +78,10 @@ export interface EditorChromeProps {
   };
   /** Windows of the project menu, for the palette. */
   windowCommands?: readonly EditorCommand[];
+  /** Open the list of components to insert; omit to leave the command out. */
+  onInsertComponent?: (() => void) | undefined;
+  /** The components the palette finds by the words typed into it. */
+  findComponents?: ((query: string) => readonly EditorCommand[]) | undefined;
   /** Filled with the way to open the history, for the project menu. */
   openHistoryRef?: React.Ref<() => void>;
   /** The same for the list of commands. */
@@ -104,6 +110,7 @@ export const EditorChrome: React.FC<EditorChromeProps> = ({
   tool,
   onTool,
   canvasActions,
+  viewOpenRef,
   onOpenCopyProject,
   clipboard,
   onFocusLayers,
@@ -125,6 +132,8 @@ export const EditorChrome: React.FC<EditorChromeProps> = ({
   toolbarTarget,
   canvasMenu,
   windowCommands,
+  onInsertComponent,
+  findComponents,
   openHistoryRef,
   openPaletteRef,
   shortToolbar = false,
@@ -197,6 +206,7 @@ export const EditorChrome: React.FC<EditorChromeProps> = ({
       frameSelection: () => canvasActions.current?.frameSelection(),
       autoLayout: () => canvasActions.current?.autoLayoutSelection(),
       createComponent: onCreateComponent,
+      insertComponent: onInsertComponent,
       updateComponent: onUpdateComponent,
       editComponent: onEditComponent,
       toggleFlag: (field) => canvasActions.current?.toggleFlag(field),
@@ -225,6 +235,7 @@ export const EditorChrome: React.FC<EditorChromeProps> = ({
       },
       notify: (message) => editorRef.current?.notify(message),
       isSuspended: () => suspendedRef.current,
+      viewOpen: () => viewOpenRef?.current ?? false,
     });
   }
 
@@ -327,7 +338,7 @@ export const EditorChrome: React.FC<EditorChromeProps> = ({
         <Notice key={`${editor.noticeLevel}:${editor.notice}`} level={editor.noticeLevel} onClose={editor.dismissNotice}>{editor.notice}</Notice>
       ) : null}
       {canvasMenu ? <CanvasMenu opener={canvasMenu} commands={allCommands} selected={selectionCount} focusCanvas={() => canvasActions.current?.focus()} detach={detach} /> : null}
-      <CommandPalette open={paletteOpen} commands={allCommands} selected={selectionCount} onClose={() => setPaletteOpen(false)} />
+      <CommandPalette open={paletteOpen} commands={allCommands} selected={selectionCount} findComponents={findComponents} onClose={() => setPaletteOpen(false)} />
       {editor ? (
         <HistoryDialog
           open={historyOpen}

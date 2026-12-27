@@ -4423,6 +4423,8 @@ const COMPONENT_KEYS_SHAPES: &[&str] = &[
     "properties",
     "nested_properties",
     "deprecation",
+    "description",
+    "keywords",
 ];
 
 fn scan_component(

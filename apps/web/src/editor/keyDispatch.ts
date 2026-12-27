@@ -17,6 +17,8 @@ export interface KeyDispatcherOptions {
   applyNudge: (dx: number, dy: number) => void;
   notify: (message: string) => void;
   isSuspended?: () => boolean;
+  /** The components view is open: canvas keys must not reach layers a person cannot see. */
+  viewOpen?: () => boolean;
   /**
    * A110: a digit where layers are selected. Returns true when it was taken as their opacity; otherwise the key keeps
    * the command it has.
@@ -40,8 +42,15 @@ export function createKeyDispatcher(options: KeyDispatcherOptions): KeyDispatche
     if (!pending) return;
     const { dx, dy } = pending;
     pending = null;
-    if (dx !== 0 || dy !== 0) options.applyNudge(dx, dy);
+    if ((dx !== 0 || dy !== 0) && !options.viewOpen?.()) options.applyNudge(dx, dy);
   };
+
+  /** What still works while the components view is open: history, the command list, layout, help, save. */
+  const VIEW_OPEN_ALLOWED = new Set([
+    "undo", "redo", "save", "palette", "history",
+    "toggle-left-panel", "toggle-right-panel", "toggle-focus", "reset-layout",
+  ]);
+  const viewOpen = () => options.viewOpen?.() ?? false;
 
   /**
    * Save works from every field, else the browser offers to save its page. What is typed is part of what is saved:
@@ -79,10 +88,11 @@ export function createKeyDispatcher(options: KeyDispatcherOptions): KeyDispatche
     const combo = eventToCombo(event);
     if (!combo) return false;
     const found = commandForShortcut(options.getCommands(), combo);
+    if (viewOpen() && found !== "conflict" && !VIEW_OPEN_ALLOWED.has(found?.id ?? "")) return false;
     // A digit is opacity only where the person has not given it another command.
     const free = !found || (found !== "conflict" && found.id.startsWith("preview-"));
     const plain = !(event.ctrlKey || event.metaKey || event.altKey || event.shiftKey);
-    if (free && plain && /^[0-9]$/.test(event.key) && options.typeDigit?.(Number(event.key), event.repeat)) {
+    if (!viewOpen() && free && plain && /^[0-9]$/.test(event.key) && options.typeDigit?.(Number(event.key), event.repeat)) {
       event.preventDefault();
       return true;
     }

@@ -39,6 +39,19 @@ export const Shell: React.FC<ShellProps> = ({
   const [sidebarOpen, setSidebarOpen] = React.useState(false);
   const [statusSlot, setStatusSlot] = React.useState<HTMLElement | null>(null);
   const [noticeDock, setNoticeDock] = React.useState<HTMLElement | null>(null);
+  // The strip above the status bar takes room from the page; the messages, which float, stand above it too.
+  React.useLayoutEffect(() => {
+    if (!noticeDock) return undefined;
+    const root = document.documentElement;
+    const publish = () => root.style.setProperty("--notice-room", `${noticeDock.offsetHeight}px`);
+    publish();
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(publish);
+    observer?.observe(noticeDock);
+    return () => {
+      observer?.disconnect();
+      root.style.removeProperty("--notice-room");
+    };
+  }, [noticeDock]);
   const [desktopSections, setDesktopSections] = React.useState<HTMLElement | null>(null);
   const [drawerSections, setDrawerSections] = React.useState<HTMLElement | null>(null);
   const sidebarSections = React.useMemo(

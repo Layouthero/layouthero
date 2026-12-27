@@ -96,7 +96,8 @@ describe("DS14 UI: previews come from the renderer", () => {
   it("a component without a text override gets no fabricated long-label render", async () => {
     const calls: Call[] = [];
     const document = makeDsDoc();
-    const component = { ...document.components.find((c) => c.id.value === "comp-btn")!, overrides_whitelist: [] };
+    const button = document.components.find((c) => c.id.value === "comp-btn")!;
+    const component = { ...button, overrides_whitelist: [], properties: button.properties!.filter((property) => property.type !== "text") };
     render(
       <ComponentMatrixSection
         document={document}

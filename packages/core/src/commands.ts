@@ -101,8 +101,10 @@ import {
   type VariantAxis,
   seenInPlace,
   seenLayer,
+  swapValues,
 } from "./components";
 import { resolvePinnedLibrary } from "./library";
+import { tidyWords } from "./componentDescription";
 import { applySlotKeys, followingSlots, keepBeside, placeInSlot, planSlotSettle, sameSlotOf, slotRefusalDetails } from "./slotCommands";
 import { carrySlotContent, noSlotFor } from "./slots";
 import { componentLayersFromSource, componentSource, sameLayerValue, planComponentLayers, sourceLayers, writeIntoSource } from "./componentSource";
@@ -331,6 +333,10 @@ export interface ComponentNodePatch {
 export interface ComponentPatch {
   name?: string;
   group?: string | null;
+  /** Null or an empty text removes the description. */
+  description?: string | null;
+  /** All words to find the component by; null or an empty list removes them. */
+  keywords?: string[] | null;
   overrides_whitelist?: string[];
   variant_axes?: VariantAxis[] | null;
   variants?: ComponentVariant[] | null;
@@ -4314,6 +4320,7 @@ export class DocumentStore {
           }
         }
         const made = deepClone(op.component);
+        tidyWords(made);
         doc.components.push(made);
         // A new component draws the defaults of its properties, like a changed one. A definition that is
         // wrong writes nothing; the check of the whole document refuses it.
@@ -4332,6 +4339,10 @@ export class DocumentStore {
         // What the content of instances is judged against after the change.
         const before = patch.slots !== undefined || patch.nodes !== undefined ? deepClone(comp) : null;
         if (patch.name !== undefined) comp.name = patch.name;
+        // A value of a wrong kind is written and then refused by the check of the whole document.
+        if (patch.description !== undefined) comp.description = patch.description as string;
+        if (patch.keywords !== undefined) comp.keywords = patch.keywords as string[];
+        if (patch.description !== undefined || patch.keywords !== undefined) tidyWords(comp);
         if (patch.group !== undefined) {
           if (patch.group === null) {
             delete comp.group;
@@ -4423,6 +4434,68 @@ export class DocumentStore {
           return commandError("COMPONENT_NOT_FOUND", `Component ${op.id.value} not found`, {
             id: op.id.value,
           });
+        }
+        // A component another component names, or holds inside itself, is refused before anything moves:
+        // deleting it would leave a property, a slot or a nested instance pointing at nothing.
+        const targetName = doc.components[compIdx]!.name;
+        for (const other of doc.components) {
+          if (other.id.value === op.id.value) continue;
+          for (const property of other.properties ?? []) {
+            // A preferred component is only an ordering: deleting it takes it out of the list.
+            if (typeof property.default === "string" && property.default === op.id.value) {
+              return commandError("VALIDATION", `Component '${targetName}' is named by the property '${property.name}' of component '${other.name}'`, { id: op.id.value, place: `${other.name} · ${property.name}`, kind: "component-named", component: targetName });
+            }
+          }
+          for (const slot of other.slots ?? []) {
+            // A preferred component is only an ordering: deleting it takes it out of the list.
+            if (slot.allowed_components?.some((item) => item.value === op.id.value)) {
+              return commandError("VALIDATION", `Component '${targetName}' is named by the slot '${slot.name}' of component '${other.name}'`, { id: op.id.value, place: `${other.name} · ${slot.name}`, kind: "component-named", component: targetName });
+            }
+          }
+        }
+        // A value on an instance that names this component (an instance-swap property, or a nested
+        // one) would point at nothing once it goes: pages, slot content, other components and
+        // variant rules alike are scanned for it.
+        const allComponents = componentsInUse(doc);
+        const namesByValue = (values: Record<string, unknown>, ownerId: string, place: string) =>
+          swapValues(ownerId, values, allComponents).some((swap) => swap.componentId === op.id.value)
+            ? commandError("VALIDATION", `Component '${targetName}' is named by a value on ${place}`, { id: op.id.value, place, kind: "component-named", component: targetName })
+            : null;
+        for (const page of doc.manifest.pages) {
+          for (const node of page.nodes) {
+            if (node.kind !== "instance" || !node.component_ref) continue;
+            const fault = namesByValue(node.overrides, node.component_ref.value, `'${node.name}' on page '${page.name}'`);
+            if (fault) return fault;
+          }
+        }
+        for (const other of doc.components) {
+          for (const node of other.nodes) {
+            if (node.kind !== "instance" || !node.component_ref) continue;
+            const fault = namesByValue(node.overrides, node.component_ref.value, `'${node.name}' in component '${other.name}'`);
+            if (fault) return fault;
+          }
+          for (const variant of other.variants ?? []) {
+            // Variant rules use layer paths (`cta-mark.component`), not property names; a property
+            // key of an instance property names one too.
+            for (const [key, value] of Object.entries(variant.properties)) {
+              const parsed = parsePropertyPath(other, key);
+              const isSwap = (parsed.ok && parsed.propName === "component") || findComponentProperty(other, key)?.type === "instance";
+              if (isSwap && value === op.id.value) {
+                return commandError("VALIDATION", `Component '${targetName}' is named by a value in a variant of component '${other.name}'`, { id: op.id.value, place: other.name, kind: "component-named", component: targetName });
+              }
+            }
+          }
+        }
+        // A variant of a set with confirm moves its nested instances to the nearest variant instead
+        // (removeFromSet below), so only a non-set component is refused for being contained.
+        const isSetMember = (doc.component_sets ?? []).some((set) => set.members.some((member) => member.component_id.value === op.id.value));
+        if (!(isSetMember && op.confirm === true)) {
+          for (const other of doc.components) {
+            if (other.id.value === op.id.value) continue;
+            if (other.nodes.some((node) => node.kind === "instance" && node.component_ref?.value === op.id.value)) {
+              return commandError("VALIDATION", `Component '${targetName}' is used inside component '${other.name}'`, { id: op.id.value, place: other.name, kind: "component-inside", component: targetName });
+            }
+          }
         }
         if (op.detach_instances) {
           const instanceIds: Id[] = [];

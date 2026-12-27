@@ -1,0 +1,49 @@
+/* V5-F10 (0.3.7, C072): the playground under a component's details in the components view. */
+.lh-playground {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3, 12px);
+  border-top: 1px solid var(--line);
+  padding-top: var(--space-3, 12px);
+}
+
+.lh-playground h4 { margin: 0; }
+
+.lh-playground-picture {
+  display: grid;
+  place-items: center;
+  min-height: 96px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #eceef5;
+  color: #58637b;
+  overflow: hidden;
+}
+
+.lh-playground-picture[data-ground="dark"] { background: #1f212c; color: #b6bdcf; }
+
+.lh-playground-picture img { max-width: 100%; height: auto; display: block; }
+
+.lh-playground-picture p { margin: 0; padding: var(--space-3, 12px); }
+
+.lh-playground-controls { display: flex; flex-direction: column; gap: var(--space-2, 8px); }
+
+.lh-playground-toggles {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: var(--space-3, 12px);
+}
+
+.lh-playground-toggles .lh-library-segmented { margin-bottom: 0; }
+@media (pointer: coarse) { .lh-playground-toggles .lh-library-seg { min-width: var(--touch-target, 44px); min-height: var(--touch-target, 44px); } }
+
+.lh-playground-long { display: inline-flex; align-items: center; gap: 6px; min-height: var(--touch-target, 44px); }
+
+.lh-playground-slots ul { margin: 0; padding-inline-start: 18px; }
+
+.lh-playground-hint { margin: 0; color: var(--muted); font-size: 13px; }
+
+.lh-playground-actions { display: flex; flex-wrap: wrap; gap: var(--space-2, 8px); }
+
+.lh-playground-insert-fault { margin: 0; color: var(--danger, #b3261e); }

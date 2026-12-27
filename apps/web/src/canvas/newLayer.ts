@@ -166,10 +166,15 @@ export function freeSpot(input: {
   const byId = new Map(page.nodes.map((node) => [node.id.value, node]));
   const middleOf = (area: Rect) => ({ x: area.x + area.width / 2, y: area.y + area.height / 2 });
   const chosen = input.selection.length === 1 ? byId.get(input.selection[0]!) : undefined;
-  const chosenBox = chosen?.kind === "frame" ? boxes.get(chosen.id.value) : undefined;
+  const chosenBox = chosen?.kind === "frame" && !chosen.locked ? boxes.get(chosen.id.value) : undefined;
   const larger = chosenBox && (chosenBox.width > size.width || chosenBox.height > size.height);
+  // A layer inside a frame takes the new layer into that frame, beside it; a locked frame takes nothing.
+  const chosenParent =
+    chosen && !chosen.locked && chosen.parent_id ? byId.get(chosen.parent_id.value) : undefined;
+  const inChosen = chosenParent?.kind === "frame" && !chosenParent.locked ? chosenParent : undefined;
   const middle = middleOf(view);
-  const parentId = input.parentId !== undefined ? input.parentId : chosen && larger ? chosen.id.value : finder.frameAt(middle.x, middle.y);
+  const parentId =
+    input.parentId !== undefined ? input.parentId : chosen && larger ? chosen.id.value : inChosen ? inChosen.id.value : finder.frameAt(middle.x, middle.y);
 
   const frame = parentId === null ? undefined : boxes.get(parentId);
   const centred = (area: Rect): Rect => {
@@ -179,8 +184,10 @@ export function freeSpot(input: {
   if (parentId !== null && frame) {
     const at = middleOf(shared(frame, view) ?? frame);
     if (byId.get(parentId)!.layout.kind !== "none") {
-      // The auto layout gives the place; the last one, so that nothing moves away under the eyes.
-      return { place: { parentId, before: null, line: null }, rect: centred(frame) };
+      // The auto layout gives the place: after the chosen layer when the chosen layer stands here, the last one otherwise.
+      const siblings = byId.get(parentId)!.children.map(({ value }) => value);
+      const at = chosen && chosen.parent_id?.value === parentId ? siblings.indexOf(chosen.id.value) : -1;
+      return { place: { parentId, before: at >= 0 ? siblings[at + 1] ?? null : null, line: null }, rect: centred(frame) };
     }
     const taken = byId.get(parentId)!.children.flatMap(({ value }) => (byId.get(value)?.visible ? (boxes.get(value) ?? []) : []));
     const wanted = centred(shared(frame, view) ?? frame);

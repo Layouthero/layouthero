@@ -423,11 +423,8 @@ export const InstanceLookPanel: React.FC<InstanceLookPanelProps> = ({
       <InspectorSection id="instance-look" title={t("instLook.title")} open>
         <p className="lh-inspector-hint">{t("instLook.hint")}</p>
         <div className="lh-inspector-token-row lh-inspector-subhead">
-          {Object.keys(node.overrides).length > 0 ? (
-            <span className="lh-inspector-group-label">
-              {t("instInsp.overrides", { active: Object.keys(node.overrides).length })}
-            </span>
-          ) : null}
+          {/* Also at none: the row keeps its height, and an empty one looks like something missing. */}
+          <span className="lh-inspector-group-label">{t("instInsp.overrides", { active: Object.keys(node.overrides).length })}</span>
           {Object.keys(node.overrides).length > 0 ? (
             <button
               type="button"

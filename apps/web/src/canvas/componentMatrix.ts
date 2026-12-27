@@ -1,5 +1,5 @@
 import { translateNow } from "../i18n/index.ts";
-import { validateVariantSelection, type Component, type Document } from "@layouthero/core";
+import { propertyKey, validateVariantSelection, type Component, type Document } from "@layouthero/core";
 
 /** The sample that shows how a long label wraps, in the language of the interface. */
 export const longLabelText = (): string => translateNow("matrix.longLabelSample");
@@ -49,6 +49,14 @@ export function combinationLabel(combination: Record<string, string>): string {
   return entries.map(([key, value]) => `${key}=${value}`).join(", ");
 }
 
+/** The text properties of a component: what an instance is meant to change its words by. */
+const textPropertyKeys = (component: Component): string[] =>
+  (component.properties ?? []).filter((property) => property.type === "text").map(propertyKey);
+
+/** Whether an instance can carry a long text at all. */
+export const takesLongLabel = (component: Component): boolean =>
+  textPropertyKeys(component).length > 0 || longLabelOverrideKey(component) !== null;
+
 /** Find an override key that can carry a long label without detaching the instance. */
 export function longLabelOverrideKey(component: Component): string | null {
   const whitelist = component.overrides_whitelist;
@@ -64,6 +72,8 @@ export function buildLongLabelOverride(
   component: Component,
   longLabel: string = longLabelText(),
 ): Record<string, unknown> | null {
+  const properties = textPropertyKeys(component);
+  if (properties.length > 0) return Object.fromEntries(properties.map((key) => [key, longLabel]));
   const key = longLabelOverrideKey(component);
   if (!key) return null;
   if (key === "text") {
@@ -98,7 +108,7 @@ export function buildComponentMatrix(
       error: validation.ok ? null : validation.error,
       standardLabel,
       longLabel: longLabelText(),
-      hasLongLabelOverride: longLabelOverrideKey(component) !== null,
+      hasLongLabelOverride: takesLongLabel(component),
     };
   });
 }

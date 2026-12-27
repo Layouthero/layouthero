@@ -1,0 +1,18 @@
+{
+  "files": [
+    {
+      "name": "words",
+      "file": "packages/core/src/__fixtures__/v41-component-words/words.lhproj",
+      "origin": "scripts/v5-f10/make-description-set.ts",
+      "stored": "words.json",
+      "pictures": [
+        "words.png"
+      ],
+      "features": [
+        "components.description.1",
+        "document.format.1",
+        "text.body"
+      ]
+    }
+  ]
+}

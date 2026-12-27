@@ -1,15 +1,15 @@
 {
   "schema": "layouthero-provenance-register/1",
-  "generatedAt": "2026-12-27T17:30:35.876Z",
+  "generatedAt": "2026-12-27T19:07:38.111Z",
   "baseCommit": "0000000000000000000000000000000000000000",
   "method": "pnpm-lock.yaml + Cargo.lock pins; licenses from installed package.json manifests and cached crate Cargo.toml; shipping crate graph from cargo tree -e normal (wasm32 lh-adapter + host lh-cli); materials from repo asset scan",
   "counts": {
-    "entries": 517,
-    "shipping": 171,
-    "approvedShipping": 171,
+    "entries": 518,
+    "shipping": 172,
+    "approvedShipping": 172,
     "excluded": 51,
     "unresolvedShipping": 0,
-    "assetFilesScanned": 61
+    "assetFilesScanned": 62
   },
   "gate": {
     "ok": true,
@@ -241,6 +241,18 @@
       "license": "AGPL-3.0-only",
       "licenseStatus": "approved",
       "distribution": "this repository (packages/core/src/__fixtures__/v41-component-slots)",
+      "integrity": null,
+      "shipping": true
+    },
+    {
+      "id": "material:packages/core/src/__fixtures__/v41-component-words",
+      "kind": "material",
+      "name": "Component words baseline: an invented design and its rendered picture (original)",
+      "version": null,
+      "author": "whereapp",
+      "license": "AGPL-3.0-only",
+      "licenseStatus": "approved",
+      "distribution": "this repository (packages/core/src/__fixtures__/v41-component-words)",
       "integrity": null,
       "shipping": true
     },

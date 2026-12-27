@@ -90,6 +90,8 @@ export interface EditorClipboardOptions {
   selection: string[];
   setSelection: (ids: string[]) => void;
   onCommand?: (batch: CanvasBatch) => CommandResult<ApplyResult>;
+  /** The components view is open: nothing pastes behind it. Its fields still take words. */
+  viewOpen?: () => boolean;
   canEdit: boolean;
   notify: (message: string, level?: NoticeLevel) => void;
   assets: readonly ClipboardAssetView[];
@@ -762,6 +764,7 @@ export function useEditorClipboard(options: EditorClipboardOptions): EditorClipb
   const paste = React.useCallback((): void => {
     const now = async (): Promise<void> => {
       const opts = latest.current;
+      if (opts.viewOpen?.()) return;
       if (!opts.canEdit || !opts.document || !opts.pageId) return;
       const read = newerSessionStructure() ? null : await readSystemClipboardItems();
       if (read?.state === "items") {
@@ -784,6 +787,7 @@ export function useEditorClipboard(options: EditorClipboardOptions): EditorClipb
   const pasteInPlace = React.useCallback((): void => {
     const now = async (): Promise<void> => {
       const opts = latest.current;
+      if (opts.viewOpen?.()) return;
       if (!opts.canEdit || !opts.document || !opts.pageId) return;
       const read = newerSessionStructure() ? null : await readSystemClipboardItems();
       if (read?.state === "items") {
@@ -904,6 +908,8 @@ export function useEditorClipboard(options: EditorClipboardOptions): EditorClipb
       const opts = latest.current;
       if (!opts.canEdit || !opts.document || !opts.pageId) return;
       if (isEditablePasteTarget(event.target)) return;
+      // Behind the components view there is no canvas a person can see: leave the paste alone.
+      if (opts.viewOpen?.()) return;
       const data = event.clipboardData;
       if (!data) return;
       event.preventDefault();

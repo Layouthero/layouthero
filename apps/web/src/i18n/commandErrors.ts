@@ -32,9 +32,9 @@ const COMMAND_ERROR_KEYS: Record<string, MessageKey> = {
 /** Why layers do not go into a slot, with their names and what to do. A hidden layer is counted, not named. */
 export function slotProblemText(problem: SlotProblem): string {
   if (problem.why === "not_taken") return translateNow("cmdErr.slot.notTaken", { slot: problem.slot, name: problem.name });
+  const names = problem.layers.slice(0, 5).map((name) => translateNow("cmdErr.slot.layer", { name }));
   const layers = [
-    ...problem.layers.slice(0, 5).map((name) => translateNow("cmdErr.slot.layer", { name })),
-    ...(problem.layers.length > 5 ? [translateNow("cmdErr.slot.more", { count: problem.layers.length - 5 })] : []),
+    ...(problem.layers.length > 5 ? [translateNow("cmdErr.slot.more", { names: names.join(", "), count: problem.layers.length - 5 })] : names),
     ...(problem.hidden > 0 ? [translateNow("cmdErr.slot.hidden", { count: problem.hidden })] : []),
   ].join(", ");
   if (problem.why === "full") return translateNow("cmdErr.slot.full", { slot: problem.slot, max: problem.max, layers });
@@ -45,6 +45,9 @@ export function slotProblemText(problem: SlotProblem): string {
 
 export function commandErrorText(error: { code?: string; details?: unknown }): string {
   const details = (error.details ?? {}) as {
+    kind?: unknown;
+    component?: unknown;
+    place?: unknown;
     path?: unknown;
     tokenName?: unknown;
     expectedKinds?: unknown;
@@ -85,6 +88,13 @@ export function commandErrorText(error: { code?: string; details?: unknown }): s
   if (error.code === "TOKEN_OUT_OF_SCOPE" && Array.isArray(details.allowed)) {
     const scope = (name: unknown) => translateNow(`library.scope.${name as TokenScope}`);
     return translateNow("cmdErr.tokenOutOfScope", { token: String(details.tokenName), scope: scope(details.scope), allowed: details.allowed.map(scope).join(", ") });
+  }
+  // A component another one names, or holds inside itself, is refused with the place named.
+  if (details.kind === "component-named" && typeof details.component === "string" && typeof details.place === "string") {
+    return translateNow("cmdErr.componentNamed", { component: details.component, place: details.place });
+  }
+  if (details.kind === "component-inside" && typeof details.component === "string" && typeof details.place === "string") {
+    return translateNow("cmdErr.componentInside", { component: details.component, place: details.place });
   }
   return translateNow(COMMAND_ERROR_KEYS[error.code ?? ""] ?? "cmdErr.unknown");
 }

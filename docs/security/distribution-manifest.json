@@ -1,6 +1,6 @@
 {
   "schema": "layouthero-distribution-manifest/1",
-  "generatedAt": "2026-12-27T17:30:35.876Z",
+  "generatedAt": "2026-12-27T19:07:38.111Z",
   "baseCommit": "0000000000000000000000000000000000000000",
   "components": [
     {
@@ -228,6 +228,18 @@
       "license": "AGPL-3.0-only",
       "licenseStatus": "approved",
       "distribution": "this repository (packages/core/src/__fixtures__/v41-component-slots)",
+      "integrity": null,
+      "shipping": true
+    },
+    {
+      "id": "material:packages/core/src/__fixtures__/v41-component-words",
+      "kind": "material",
+      "name": "Component words baseline: an invented design and its rendered picture (original)",
+      "version": null,
+      "author": "whereapp",
+      "license": "AGPL-3.0-only",
+      "licenseStatus": "approved",
+      "distribution": "this repository (packages/core/src/__fixtures__/v41-component-words)",
       "integrity": null,
       "shipping": true
     },

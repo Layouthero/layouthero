@@ -50,6 +50,10 @@ const SHARED_VALUES = new Set<string>([
  * translatable prose of their own.
  */
 const SHARED_KEYS = new Set<string>([
+  // A place that is just a component's name.
+  "delete.placeItem.inside",
+  "delete.placeItem.variant",
+  "delete.placeItem.set",
   // Two numbers and a unit.
   "ranges.widths",
   // The short sign of the assistant.

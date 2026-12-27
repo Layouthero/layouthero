@@ -53,7 +53,7 @@ function markTexts(t: Translate, slot: ResolvedSlot, names: (id: string) => stri
 }
 
 /** What Add offers: the preferred components first, then layer kinds, then the other components the slot takes. */
-function addOptions(t: Translate, document: Document, def: ComponentSlot): Array<{ value: string; label: string }> {
+export function addOptions(t: Translate, document: Document, def: ComponentSlot): Array<{ value: string; label: string }> {
   const kinds = def.allowed_kinds.filter((kind) => kind !== "instance").map((kind) => ({ value: `kind:${kind}`, label: t("slots.optionKind", { kind: layerKindText(t, kind) }) }));
   const allowed = def.allowed_components?.map((c) => c.value);
   const components = def.allowed_kinds.includes("instance")

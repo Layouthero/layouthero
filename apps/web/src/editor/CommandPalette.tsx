@@ -12,6 +12,8 @@ export interface CommandPaletteProps {
   commands: readonly EditorCommand[];
   /** How many layers are selected: with some, the commands for them come first. */
   selected?: number;
+  /** The components that the words find, as commands that insert them; asked only when there are words. */
+  findComponents?: ((query: string) => readonly EditorCommand[]) | undefined;
   onClose: () => void;
 }
 
@@ -24,10 +26,11 @@ const GROUP_KEYS = {
   project: "command.group.project",
   view: "command.group.view",
   panels: "command.group.panels",
+  components: "command.group.components",
 } as const;
 
 interface PaletteGroup {
-  id: CommandGroupId | "best" | "recent" | "selection";
+  id: CommandGroupId | "best" | "recent" | "selection" | "components";
   commands: EditorCommand[];
 }
 
@@ -39,7 +42,11 @@ const RECENT_COUNT = 4;
 /** Commands run from the palette, the last one first. Kept while the app is open. */
 let recentIds: readonly string[] = [];
 
-function groupCommands(commands: readonly EditorCommand[], first: { best: readonly string[]; recent: readonly string[]; selection: boolean }): PaletteGroup[] {
+function groupCommands(
+  commands: readonly EditorCommand[],
+  first: { best: readonly string[]; recent: readonly string[]; selection: boolean },
+  components: readonly EditorCommand[],
+): PaletteGroup[] {
   const taken = new Set<string>();
   const pick = (ids: readonly string[], most: number) => {
     const found = ids.flatMap((id) => commands.find((command) => command.id === id && command.available && !taken.has(id)) ?? []).slice(0, most);
@@ -50,6 +57,8 @@ function groupCommands(commands: readonly EditorCommand[], first: { best: readon
     { id: "best", commands: pick(first.best, first.best.length) },
     { id: "recent", commands: pick(first.recent, RECENT_COUNT) },
     { id: "selection", commands: first.selection ? pick(FOR_SELECTION, FOR_SELECTION.length) : [] },
+    // After what the words name exactly: a person who types the name of a component wants it.
+    { id: "components", commands: [...components] },
   ];
   // In a group, what can be done now comes before what cannot.
   return [
@@ -61,7 +70,7 @@ function groupCommands(commands: readonly EditorCommand[], first: { best: readon
   ].filter((group) => group.commands.length > 0);
 }
 
-export const CommandPalette: React.FC<CommandPaletteProps> = ({ open, commands, selected = 0, onClose }) => {
+export const CommandPalette: React.FC<CommandPaletteProps> = ({ open, commands, selected = 0, findComponents, onClose }) => {
   const [query, setQuery] = React.useState("");
   const { t } = useI18n();
   const [active, setActive] = React.useState(0);
@@ -70,6 +79,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ open, commands, 
   const groups = groupCommands(
     searchCommands(commands, query),
     query.trim() === "" ? { best: [], recent: recentIds, selection: selected > 0 } : { best: namedCommands(commands, query).map(({ id }) => id), recent: [], selection: false },
+    open && query.trim() !== "" ? (findComponents?.(query) ?? []) : [],
   );
   // Arrow keys follow the visual order (grouped), not the registry order.
   const ordered = groups.flatMap((group) => group.commands);

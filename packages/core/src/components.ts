@@ -15,6 +15,7 @@ import {
   propertyValueIssue,
   tokenValueId,
 } from "./componentProperties";
+import { componentWordsIssue } from "./componentDescription";
 import { isRestingValue, ownRuleChoices, siblingsOf } from "./componentSets";
 import { componentsInUse, setsForValues } from "./library";
 import { contentBySlot, hasSlotIds, slotAddIssue, slotDefinitionIssue, slotIndexOf, slotMarks, slotPlacement, type SlotMarks } from "./slots";
@@ -1032,6 +1033,8 @@ export function validateComponentDefinition(
       message: `component ${component.id.value} group cannot be blank when provided`,
     };
   }
+  const words = componentWordsIssue(component);
+  if (words) return { ok: false, message: `component ${component.id.value} ${words}` };
   for (const key of component.overrides_whitelist) {
     const p = parsePropertyPath(component, key);
     if (!p.ok) return { ok: false, message: `whitelist: ${p.error}` };

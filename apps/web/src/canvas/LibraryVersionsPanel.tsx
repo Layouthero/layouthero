@@ -16,6 +16,8 @@ import {
 } from "@layouthero/core";
 import type { TokenCommandResult } from "./tokenCommand.ts";
 import { removedFields } from "./removedFields.ts";
+import { ReleasePictures } from "./ReleasePictures.tsx";
+import type { MatrixRenderLoader } from "./useMatrixRenders.ts";
 import { useI18n, type MessageKey } from "../i18n/index.ts";
 
 export interface LibraryVersionsPanelProps {
@@ -26,6 +28,8 @@ export interface LibraryVersionsPanelProps {
   /** Validates + previews + applies one batch (one undoable revision). Returns true when applied. */
   run: (built: TokenCommandResult, successMessage?: string) => boolean;
   onSelectionChange?: (ids: string[]) => void;
+  loadRenderer?: MatrixRenderLoader | undefined;
+  assetUrls?: Readonly<Record<string, string>> | undefined;
 }
 
 const LIVE = "__live__";
@@ -42,6 +46,8 @@ export const LibraryVersionsPanel: React.FC<LibraryVersionsPanelProps> = ({
   labelledById,
   run,
   onSelectionChange,
+  loadRenderer,
+  assetUrls,
 }) => {
   const { t } = useI18n();
   const idPrefix = React.useId();
@@ -244,7 +250,7 @@ export const LibraryVersionsPanel: React.FC<LibraryVersionsPanelProps> = ({
             {releases.map((release) => (
               <li key={release.version} data-testid="release-row" data-version={release.version}>
                 <div className="lh-library-row">
-                  <span>{release.version}</span>
+                  <span className="lh-release-version">{release.version}</span>
                   <span className="lh-library-meta">
                     {t("versions.releases.meta", {
                       count: release.manifest.components.length,
@@ -263,6 +269,7 @@ export const LibraryVersionsPanel: React.FC<LibraryVersionsPanelProps> = ({
                     {t("versions.pin.short")}
                   </button>
                 )}
+                <ReleasePictures document={document} release={release} loadRenderer={loadRenderer} assetUrls={assetUrls} />
               </li>
             ))}
           </ul>

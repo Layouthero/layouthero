@@ -7020,6 +7020,119 @@
           }
         }
       }
-    }
+    },
+  {
+    "name": "deleting a component another component contains is refused",
+    "operations": [],
+    "then": [
+      {
+        "kind": "DeleteComponent",
+        "id": "button",
+        "detach_instances": true
+      }
+    ],
+    "refused": "inside component"
+  },
+  {
+    "name": "deleting a component a property names as its default is refused",
+    "operations": [],
+    "then": [
+      {
+        "kind": "DeleteComponent",
+        "id": "dot",
+        "detach_instances": true
+      }
+    ],
+    "refused": "named by"
+  },
+  {
+    "name": "deleting a component a slot allows is refused",
+    "operations": [
+      {
+        "kind": "UpdateComponent",
+        "id": "box",
+        "patch": {
+          "slots": [
+            {
+              "name": "content",
+              "node_id": "box-host",
+              "allowed_kinds": [
+                "rect",
+                "instance"
+              ],
+              "allowed_components": [
+                "tag"
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "then": [
+      {
+        "kind": "DeleteComponent",
+        "id": "tag",
+        "detach_instances": true
+      }
+    ],
+    "refused": "named by"
+  },
+  {
+    "name": "deleting a component with only page instances detaches them and goes",
+    "operations": [],
+    "then": [
+      {
+        "kind": "DeleteComponent",
+        "id": "tag",
+        "detach_instances": true
+      }
+    ],
+    "components": [
+      "button",
+      "card",
+      "dot",
+      "star",
+      "cta",
+      "box"
+    ]
+  },
+  {
+    "name": "deleting a component a property only prefers takes it out of the list",
+    "operations": [],
+    "then": [
+      {
+        "kind": "DeleteComponent",
+        "id": "star",
+        "detach_instances": true
+      }
+    ],
+    "components": [
+      "button",
+      "card",
+      "tag",
+      "dot",
+      "cta",
+      "box"
+    ]
+  },
+  {
+    "name": "deleting a component an instance value names is refused",
+    "operations": [
+      {
+        "kind": "SetOverride",
+        "instance_id": "cta-one",
+        "key": "mark",
+        "value": "star"
+      }
+    ],
+    "then": [
+      {
+        "kind": "DeleteComponent",
+        "id": "star",
+        "detach_instances": true
+      }
+    ],
+    "refused": "named by"
+  }
   ]
 }

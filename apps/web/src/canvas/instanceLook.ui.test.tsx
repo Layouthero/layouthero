@@ -78,7 +78,7 @@ function renderPanelWithReplace() {
 }
 
 describe("InstanceLookPanel", () => {
-  it("says how many values changed, and nothing when none did", () => {
+  it("says how many values changed, also none, so that its row is never empty", () => {
     const { document, component, instance } = makeDocument();
     const { unmount } = render(
       <InstanceLookPanel
@@ -92,7 +92,7 @@ describe("InstanceLookPanel", () => {
         onError={vi.fn()}
       />,
     );
-    expect(screen.queryByText(/Zmienione:/)).toBeNull();
+    expect(screen.getByText("Zmienione: 0")).toBeTruthy();
     unmount();
     renderPanel({ "box.paint": { kind: "solid", r: 1, g: 2, b: 3, a: 255 } });
     expect(screen.getByText("Zmienione: 1")).toBeTruthy();

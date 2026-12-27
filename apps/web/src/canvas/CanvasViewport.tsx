@@ -10,7 +10,7 @@ import { resolveBinding } from "../editor/keymap.ts";
 import { getKeymapSnapshot, useKeymap } from "../preferences.ts";
 import { DEFAULT_ICON_SIZE, iconLayer, type IconDrawing } from "@layouthero/core";
 import type { ApplyResult, ClipboardPagePlace, CommandResult, CornerRadii, Document, Node, Operation, Page, PreviewResult, TextBody } from "@layouthero/core";
-import { CommandError, PINNED_FONT_ID, effectiveArtworkTheme, resolveNodeCorners, resolveNodeTypography, runsOf,
+import { CommandError, PINNED_FONT_ID, componentsInUse, effectiveArtworkTheme, resolveNodeCorners, resolveNodeTypography, runsOf,
   carryListItems,
   listItemsOf,
   type TextListItem, textLineHeightOf, toJson, type StyledRange,
@@ -494,6 +494,8 @@ export interface CanvasViewportProps {
   assetUrls?: Readonly<Record<string, string>>;
   /** Files from the computer let go on the canvas, with the place on the page. */
   onDropFiles?: (files: readonly File[], at: { x: number; y: number }) => void;
+  /** The components view stands in place of the canvas: drops and right clicks take no effect. */
+  viewOpen?: boolean;
   /** True while the project asset list is still loading; suppresses missing-asset placeholders. */
   assetsLoading?: boolean;
   /** Save/validate a replacement image for a missing asset layer and update its asset_ref. */
@@ -566,6 +568,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   assetsLoading = false,
   onReattachAsset,
   onDropFiles,
+  viewOpen,
   toolbarLead,
   toolbarEnd,
   overlay,
@@ -3168,6 +3171,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   const onContextMenu = (event: React.MouseEvent<HTMLDivElement>) => {
     // The text that is being written has the menu of the browser, with its spelling and its clipboard.
     if (!onMenu || inlineEditRef.current) return;
+    if (viewOpen) return;
     event.preventDefault();
     if (loading) return;
     cancelInteractions();
@@ -3188,6 +3192,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   };
 
   const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (viewOpen) return;
     if (event.target !== event.currentTarget) return;
     if (inlineEditRef.current) {
       if (event.key === "Escape") {
@@ -3470,7 +3475,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   /** A component of the library over the canvas: the frame that takes it is marked, letting go puts it there. */
   const libraryDrop = (event: React.DragEvent<HTMLDivElement>): { dragged: DraggedComponent; name: string; spot: FreeSpot } | null => {
     const dragged = editLocked ? null : draggedComponent(event);
-    const component = dragged && document.components.find((item) => item.id.value === dragged.componentId);
+    const component = dragged && componentsInUse(document).find((item) => item.id.value === dragged.componentId);
     const root = component?.nodes.find((node) => node.id.value === component.root_node_id.value);
     if (!dragged || !component || !root) return null;
     event.preventDefault();
@@ -3513,11 +3518,13 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   };
 
   const onLibraryDragOver = (event: React.DragEvent<HTMLDivElement>) => {
+    if (viewOpen) return;
     const place = iconDrop(event)?.place ?? libraryDrop(event)?.spot.place ?? fileDrop(event)?.place;
     if (place) setDropHint(place.parentId === null ? null : { target: place.parentId, line: place.line });
   };
 
   const onLibraryDrop = (event: React.DragEvent<HTMLDivElement>) => {
+    if (viewOpen) return;
     const icon = iconDrop(event);
     if (icon) {
       setDropHint(null);

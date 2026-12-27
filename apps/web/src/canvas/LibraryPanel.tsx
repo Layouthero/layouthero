@@ -82,6 +82,12 @@ export interface LibraryPanelProps {
   onCommand: (batch: CanvasBatch) => CommandResult<ApplyResult>;
   onPreview?: (batch: CanvasBatch) => CommandResult<PreviewResult>;
   onSelectionChange?: (ids: string[]) => void;
+  /** Selects the instances of a component; for another page, opens that page. */
+  onSelectInstances?: (pageId: string, ids: string[]) => void;
+  /** Applies a delete batch; the text says why it could not. */
+  onDeleteComponent?: import("./DeleteComponentDialog.tsx").DeleteComponentDialogProps["onDelete"];
+  /** Opens the components view, where every component stands as a card. */
+  onSeeAllComponents?: () => void;
   /** P1-B-05: adds a new instance where it can be seen and covers nothing. */
   onInsert?: InsertOnCanvas;
   /** The boxes drawn on the page: a component is as large as its layer is seen. */
@@ -141,6 +147,9 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
   onCommand,
   onPreview,
   onSelectionChange,
+  onSelectInstances,
+  onDeleteComponent,
+  onSeeAllComponents,
   onInsert,
   sceneNodes,
   onStatus,
@@ -979,6 +988,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
           group={group}
           value={text}
           detail={detail}
+          about={token.description}
           uses={t("library.refs", { count: usage.aliased_by.length + usage.node_bindings.length })}
           active={open}
           expanded={open}
@@ -1703,6 +1713,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
                 name={token.name}
                 group={group}
                 value={text}
+                about={token.description}
                 uses={t("library.refs", { count: tokenUsage(document, token.id).node_bindings.length })}
                 active={colorEditId === token.id.value}
                 onOpen={() => loadColorForEdit(token)}
@@ -1736,6 +1747,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
                   name={token.name}
                   value={text}
                   detail={detail}
+                  about={token.description}
                   uses={t("library.refs", { count: usage.node_bindings.length })}
                   active={typoEditId === token.id.value}
                   onOpen={() => loadTypoForEdit(token)}
@@ -1769,6 +1781,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
                   key={token.id.value}
                   name={token.name}
                   value={text}
+                  about={token.description}
                   uses={`${t(`library.kind.${token.kind.kind}`)} · ${t("library.refs", { count: usage.node_bindings.length })}`}
                   active={metricEditId === token.id.value}
                   onOpen={() => loadMetricForEdit(token)}
@@ -1846,9 +1859,13 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
           document={document}
           pageId={pageId}
           selectedNode={selectedNode}
+          selection={selection}
           onCommand={onCommand}
           onPreview={onPreview}
           onSelectionChange={onSelectionChange}
+          onSelectInstances={onSelectInstances}
+          onDeleteComponent={onDeleteComponent}
+          onSeeAllComponents={onSeeAllComponents}
           onInsert={onInsert}
           sceneNodes={sceneNodes}
           report={report}
@@ -1885,6 +1902,8 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
           labelledById={sectionNameId}
           run={runTokenCommand}
           onSelectionChange={onSelectionChange}
+          loadRenderer={loadRenderer}
+          assetUrls={assetUrls}
         />
       )}
 

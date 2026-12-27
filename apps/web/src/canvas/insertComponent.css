@@ -1,0 +1,42 @@
+/* V5-F10 (C004): the list of components to insert. Two columns of pictures in a window; a full sheet on a phone. */
+.lh-editor-dialog.lh-editor-dialog--insert { width: min(640px, calc(100vw - 32px)); padding: 0; overflow: hidden; display: flex; flex-direction: column; }
+.lh-insert { display: flex; flex-direction: column; min-height: 0; max-height: inherit; }
+.lh-insert-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4); border-bottom: 1px solid var(--line); }
+.lh-editor-dialog .lh-insert-head > h2 { margin: 0; padding: 0; border: 0; font-size: 15px; }
+.lh-insert-close { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border: 0; border-radius: 6px; background: none; color: var(--muted); cursor: pointer; }
+.lh-insert-close:hover { background: var(--hover); color: var(--text); }
+.lh-insert-search { display: flex; align-items: center; gap: var(--space-2); padding-inline: var(--space-4); border-bottom: 1px solid var(--line); color: var(--muted); }
+.lh-insert-search > input { flex: 1; min-width: 0; min-height: 44px; border: 0; background: none; color: var(--text); font: inherit; font-size: 15px; }
+.lh-insert-search > input:focus-visible { outline: 0; }
+.lh-insert-search:focus-within { border-bottom-color: var(--accent); box-shadow: inset 0 -1px 0 var(--accent); }
+.lh-insert-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; gap: var(--space-2); flex: 1; min-height: 0; margin: 0; padding: var(--space-3); overflow: auto; overscroll-behavior: contain; list-style: none; }
+.lh-insert-option { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; min-height: var(--touch-target, 44px); padding: 6px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; content-visibility: auto; contain-intrinsic-size: auto 110px; }
+.lh-insert-option[aria-selected="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.lh-insert-about { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; padding-inline: 4px; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.lh-insert-empty { flex: 1; margin: 0; padding: var(--space-4); color: var(--muted); }
+.lh-insert-fault { margin: 0; padding: var(--space-2) var(--space-4); border-top: 1px solid var(--line); color: var(--danger); font-size: 13px; }
+.lh-insert-confirm { padding: var(--space-3) var(--space-4); border-top: 1px solid var(--line); background: var(--hover); }
+.lh-insert-confirm p { margin: 0 0 var(--space-2); font-size: 13px; }
+.lh-insert-confirm-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+.lh-insert-confirm-actions button { min-height: var(--touch-target, 44px); padding-inline: var(--space-3); border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--text); font: inherit; cursor: pointer; }
+.lh-insert-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin: 0; min-height: 36px; padding: 0 var(--space-4); border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+.lh-insert-keys { margin-inline-start: auto; }
+
+/* With nothing to say and no keys to name there is no bar. It stays in the page, so that what arrives in it is heard. */
+@media (pointer: coarse), (max-width: 600px) {
+  .lh-insert-foot:has(> [role="status"]:empty) { height: 0; min-height: 0; border: 0; overflow: hidden; }
+}
+
+@media (pointer: coarse) {
+  .lh-insert-close { width: var(--touch-target, 44px); height: var(--touch-target, 44px); }
+  .lh-insert-keys { display: none; }
+}
+
+@media (max-width: 600px) {
+  .lh-editor-dialog.lh-editor-dialog--insert { top: 0; left: 0; width: 100vw; height: 100dvh; max-height: 100dvh; transform: none; border: 0; border-radius: 0; }
+  .lh-insert { height: 100%; }
+  .lh-insert-list { grid-template-columns: minmax(0, 1fr); }
+  .lh-insert-option { display: grid; grid-template-columns: 104px minmax(0, 1fr); grid-auto-rows: min-content; align-content: center; column-gap: var(--space-2); contain-intrinsic-size: auto 78px; }
+  .lh-insert-option > .lh-component-picture { grid-row: 1 / span 2; }
+  .lh-insert-keys { display: none; }
+}

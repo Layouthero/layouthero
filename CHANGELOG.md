@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.3.7, pre-alpha, 2026-12-27
+
+- **Insert component**: a list of pictures you can search, opened with Shift+I or from the tools. Arrows and Enter are enough; Shift+Enter keeps it open. On a phone it fills the screen.
+- **Find by your own words**: give a component a description and up to 20 words. The search reads them with the name and the group, and the command list finds the same components.
+- **Pictures**: kept until something in them changes, so large libraries stay quick. A published version of the library shows its components.
+- **Saved styles** show their description in the lists.
+- **Replace with a component**: "Replace with component…" in the layer list, where Enter or a click replaces, or Alt+Enter and Alt+click in the insert list. The instance takes the place of the layer and has the size of the component; a side that fills its container in the component fills it here too.
+- **Select all instances** of a component from its details or from an instance, page by page.
+- **Delete a component** with everything that holds it: the window lists instances and places that name it, and refuses while another component contains it.
+- **Several components at once** from the chosen layers, in one step to undo.
+- **See all components**: every component as a card, grouped as in the library, in place of the canvas. Search it the same way as the insert list.
+- **Try a component**: change its variant, properties, long text and theme before inserting it. Nothing is stored until you insert it.
+- **Repaired: in a narrow window the notes about the canvas make room** while you write a text. They stood under the buttons of the text field.
+- **Repaired: a message stands above the tools** also while the strip about storage is shown at the bottom. It covered them.
+
+A project with a description or search words needs 0.3.7 or later: older versions refuse to open it and leave the file as it is.
+
 ## 0.3.6, pre-alpha, 2026-12-27
 
 - **Layers inside**: pick a layer of a component in the inspector of an instance and change its fill, stroke, effects, saved style or picture, or its text with the size, alignment and spacing, including layers of instances inside it. Each change is one step to undo.

@@ -78,6 +78,8 @@ export const TokenRow: React.FC<{
   value: string;
   /** More about the value, read with the row and shown with its whole name: the family and the weight of a style. */
   detail?: string;
+  /** What the person who saved it wrote about it, under its value. */
+  about?: string | null | undefined;
   /** How often the token is used. Read with the row and shown when the pointer rests on it. */
   uses: string;
   active: boolean;
@@ -93,7 +95,7 @@ export const TokenRow: React.FC<{
   check?: { label: string; checked: boolean; onChange: () => void } | null;
   /** How the token looks, in front of the name. */
   children?: React.ReactNode;
-}> = ({ name, group, value, detail, uses, active, expanded, onOpen, bind, title, warn, check, children }) => (
+}> = ({ name, group, value, detail, about, uses, active, expanded, onOpen, bind, title, warn, check, children }) => (
   <li className="lh-library-token-item">
     {check ? (
       <label className="lh-token-check">
@@ -101,7 +103,7 @@ export const TokenRow: React.FC<{
         <span className="lh-sr-only">{check.label}</span>
       </label>
     ) : null}
-    <button type="button" className={`lh-library-row ${active ? "lh-library-row--active" : ""}`} title={[title ?? name, value, detail, uses].filter(Boolean).join(" · ")} aria-expanded={expanded} onClick={onOpen}>
+    <button type="button" className={`lh-library-row ${active ? "lh-library-row--active" : ""}`} title={[title ?? name, value, detail, about, uses].filter(Boolean).join(" · ")} aria-expanded={expanded} onClick={onOpen}>
       {children}
       {warn ? <TriangleAlert className="lh-token-warn" size={13} aria-hidden="true" /> : null}
       <span className="lh-library-text">
@@ -121,6 +123,11 @@ export const TokenRow: React.FC<{
           <bdi>{value}</bdi>
           <span className="lh-sr-only">{detail ? ` · ${detail}` : ""} · {uses}</span>
         </span>
+        {about ? (
+          <span className="lh-library-about" dir="auto">
+            {about}
+          </span>
+        ) : null}
       </span>
     </button>
     {bind ? (

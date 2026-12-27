@@ -204,6 +204,12 @@ pub(crate) const ADDED_FEATURES: &[AddedFeature] = &[
         component: |_| false,
         document: |_| false,
     },
+    AddedFeature {
+        name: crate::component_description::COMPONENT_DESCRIPTION_FEATURE,
+        node: |_| false,
+        component: crate::component_description::component_uses_description,
+        document: |_| false,
+    },
 ];
 
 /// The names of `added` that the content of `document` needs.

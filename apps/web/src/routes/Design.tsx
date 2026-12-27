@@ -6,9 +6,9 @@ import { assetDataUrl } from "../canvas/assetLayers.ts";
 import { primeProjectFontMetrics } from "../canvas/textParagraphCommand.ts";
 import { layerKindText } from "../i18n/layerKind.ts";
 import { createPortal } from "react-dom";
-import { Circle, Columns3, Command, Ellipsis, Eye, Frame, Hand, Layers, LibraryBig, Monitor, MonitorSmartphone, MousePointer2, PanelLeftOpen, PanelRightOpen, PenTool, SlidersHorizontal, Slash, Smartphone, Sparkles, Square, Type } from "lucide-react";
+import { Circle, Columns3, Command, Ellipsis, Eye, Frame, Hand, Layers, LibraryBig, Monitor, MonitorSmartphone, MousePointer2, PanelLeftOpen, PanelRightOpen, PenTool, SlidersHorizontal, Slash, Smartphone, Sparkles, Square, SquarePlus, Type } from "lucide-react";
 import { translateNow, useI18n } from "../i18n/index.ts";
-import { commandErrorText } from "../i18n/commandErrors.ts";
+import { commandErrorText, localizeCommandResult } from "../i18n/commandErrors.ts";
 import { storageErrorMessage } from "../i18n/storageErrors.ts";
 import {
   effectiveArtworkTheme,
@@ -26,6 +26,10 @@ import {
   validateImage,
   unpackArchiveBytes,
   validateStrict,
+  componentsInUse,
+  findComponents,
+  componentSource,
+  type Component,
   iconLayer,
 } from "@layouthero/core";
 import { Button } from "../components/Button";
@@ -65,6 +69,7 @@ import type { InsertOnCanvas } from "../canvas/newLayer.ts";
 import type { TextDraft } from "../canvas/newText.ts";
 import { previewDocument } from "../canvas/previewDocument.ts";
 import { LayerTree } from "../canvas/LayerTree.tsx";
+import { ComponentsView } from "../canvas/ComponentsView.tsx";
 import { LibraryPanel } from "../canvas/LibraryPanel.tsx";
 import { IconSwapContext, useIconLibrary } from "../canvas/iconLibrary.ts";
 import { LibraryInPlace } from "../canvas/LibraryAside.tsx";
@@ -84,7 +89,7 @@ import type { RendererDiagnostic } from "@layouthero/renderer";
 import type { Camera, CanvasBatch, CanvasTool, SceneBox } from "../canvas/types.ts";
 import type { RustRenderer } from "@layouthero/renderer";
 import { EditorChrome } from "../editor/EditorChrome.tsx";
-import { windowCommand, defaultShortcutFor, formatShortcut, labelWithBinding } from "../editor/commands.ts";
+import { windowCommand, defaultShortcutFor, formatShortcut, labelWithBinding, type EditorCommand } from "../editor/commands.ts";
 import { useViewMenu, ViewSwitch } from "../editor/ViewMenu.tsx";
 import { usePanelNames } from "../editor/usePanelNames.ts";
 import { resolveBinding } from "../editor/keymap.ts";
@@ -94,7 +99,11 @@ import { hasAnySafeMode } from "../components/viewSafeMode.ts";
 import type { OpenCanvasMenu } from "../editor/CanvasMenu.tsx";
 import { CommandIcon } from "../editor/commandIcons.tsx";
 import { useEditorClipboard } from "../editor/useClipboard.tsx";
-import { createComponentFromNodeCommand, setInstanceOverrideCommand } from "../canvas/componentCommand.ts";
+import { createComponentFromNodeCommand, createInstanceCommand, setInstanceOverrideCommand } from "../canvas/componentCommand.ts";
+import { replaceWithComponentCommand } from "../canvas/replaceWithComponent.ts";
+import type { DeleteComponentResult } from "../canvas/deleteComponent.ts";
+import { InsertComponentDialog } from "../canvas/InsertComponentDialog.tsx";
+import { COMPONENT_COMMAND } from "../editor/commandIcons.tsx";
 import { useSelectionSurface } from "../canvas/useSelectionSurface.ts";
 import type { EditorSession } from "../editor/useEditorSession.ts";
 import {
@@ -123,7 +132,7 @@ const TOUCH_PHONE_QUERY = "(max-width: 600px) and (pointer: coarse)";
 /** Where the widths of the page and the zoom do not fit beside each other as rows of buttons. */
 const NARROW_CANVAS_QUERY = "(max-width: 600px), (min-width: 1000px) and (max-width: 1100px) and (pointer: coarse)";
 const TOUCH_TABLET_QUERY = "(min-width: 1000px) and (max-width: 1100px) and (pointer: coarse)";
-type ToolKey = "command.select" | "command.frame" | "command.rect" | "command.ellipse" | "command.line" | "command.text" | "command.hand" | "command.pen";
+type ToolKey = "command.select" | "command.frame" | "command.rect" | "command.ellipse" | "command.line" | "command.text" | "command.hand" | "command.pen" | "insert.title";
 /** The tools that draw one thing each; where the row is short they share one button. */
 const DRAWING_TOOLS = [
   { id: "rect", key: "command.rect", Icon: Square },
@@ -709,7 +718,7 @@ export const Design: React.FC<DesignProps> = ({
     canvasActions.current = actions;
     setCanvasReady(actions !== null);
   }, []);
-  const { t, locale } = useI18n();
+  const { t, tCount, locale } = useI18n();
   const keymap = useKeymap();
   const shortcutOf = (id: string) => formatShortcut(resolveBinding(id, defaultShortcutFor(id), keymap));
   const routeRef = React.useRef<HTMLDivElement>(null);
@@ -970,6 +979,7 @@ export const Design: React.FC<DesignProps> = ({
     selection,
     setSelection,
     onCommand,
+    viewOpen: () => componentsViewOpenRef.current,
     canEdit,
     notify: (message, level) => editor?.notify?.(message, level),
     assets,
@@ -1009,6 +1019,128 @@ export const Design: React.FC<DesignProps> = ({
     const fault = built.ok ? (applied!.ok ? null : applied!.error.message) : built.message;
     editor?.notify?.(fault ?? t("complib.msg.created", { name: source.name }), fault === null ? "done" : "error");
   };
+
+  const [insertOpen, setInsertOpen] = React.useState(false);
+  const [replaceIds, setReplaceIds] = React.useState<readonly string[] | null>(null);
+  // The components view takes the place of the canvas; the canvas stays mounted, hidden, so its
+  // camera, selection and focus come back as they were. Declared before the clipboard, which asks
+  // whether the view is open, so the ref already exists when the clipboard is built.
+  const [componentsViewOpen, setComponentsViewOpen] = React.useState(false);
+  const componentsViewOpenRef = React.useRef(false);
+  React.useEffect(() => {
+    componentsViewOpenRef.current = componentsViewOpen;
+  }, [componentsViewOpen]);
+  const componentsViewReturnFocus = React.useRef<HTMLElement | null>(null);
+  const openComponentsView = () => {
+    componentsViewReturnFocus.current = window.document.activeElement instanceof HTMLElement ? window.document.activeElement : null;
+    setActivePanel(null);
+    setComponentsViewOpen(true);
+    window.requestAnimationFrame(() => window.document.querySelector<HTMLElement>('[data-testid="view-search"]')?.focus());
+  };
+  const closeComponentsView = () => {
+    setComponentsViewOpen(false);
+    window.requestAnimationFrame(() => componentsViewReturnFocus.current?.focus());
+  };
+  React.useEffect(() => {
+    if (componentsViewOpen) setComponentsViewOpen(false);
+  }, [pageId]);
+  const [replaceTitle, setReplaceTitle] = React.useState(false);
+  const openInsert = (ids: readonly string[] | null, asReplace: boolean) => {
+    setReplaceIds(ids && ids.length > 0 ? ids : null);
+    setReplaceTitle(asReplace);
+    setInsertOpen(true);
+  };
+  const closeInsert = () => {
+    setInsertOpen(false);
+    setReplaceIds(null);
+    setReplaceTitle(false);
+  };
+  /** The view's “Go to source”: the source page and its root layer, then back to the canvas. */
+  const openComponentSource = (component: Component) => {
+    const source = document ? componentSource(document, component) : null;
+    closeComponentsView();
+    if (!source) return;
+    // The address names the page to open; on the page that is open it would change nothing.
+    if (source.page.id.value !== pageId) {
+      onOpenLayer?.(source.page.id.value, source.root.id.value);
+      return;
+    }
+    setSelection([source.root.id.value]);
+    closePanel();
+    window.requestAnimationFrame(() => canvasActions.current?.revealSelection());
+  };
+  /** One instance as the playground left it: the variant and the property values, one undo step. */
+  const insertWithValues = (component: Component, combination: Record<string, string>, propertyValues: Record<string, unknown>): string | null => {
+    if (!document || !pageId) return null;
+    const built = createInstanceCommand({ document, pageId, componentId: component.id.value, variant: combination, overrides: propertyValues });
+    if (!built.ok) return built.message;
+    const root = component.nodes.find((node) => node.id.value === component.root_node_id.value);
+    const fault = root ? insertOnCanvas(built.batch, root.geometry, component.name) : null;
+    if (!fault) editor?.notify?.(t("view.inserted", { name: component.name }));
+    return fault;
+  };
+  /** One instance of a component onto the canvas, as the plus button of the library puts it; the text says why not. */
+  const insertComponent = (component: Component): string | null => {
+    if (!document || !pageId) return null;
+    const built = createInstanceCommand({ document, pageId, componentId: component.id.value });
+    if (!built.ok) return built.message;
+    const root = component.nodes.find((node) => node.id.value === component.root_node_id.value);
+    const fault = root ? insertOnCanvas(built.batch, root.geometry, component.name) : null;
+    if (!fault) editor?.notify?.(t("view.inserted", { name: component.name }));
+    return fault;
+  };
+  /** Applies a delete batch from the component details; the text says why not. */
+  const deleteComponent = (built: Extract<DeleteComponentResult, { ok: true }>) => {
+    if (!onCommand) return t("delete.fault.missing", { componentId: "" });
+    const applied = localizeCommandResult(onCommand(built.batch));
+    if (!applied.ok) {
+      editor?.notify?.(applied.error.message, "error");
+      return applied.error.message;
+    }
+    return null;
+  };
+  /** Select the instances of a component; another page is opened on its first instance. */
+  const selectInstances = (targetPageId: string, ids: string[]) => {
+    if (targetPageId === pageId) setSelection(ids);
+    else if (ids.length > 0) onOpenLayer?.(targetPageId, ids[0]!);
+  };
+  /** Replace the chosen layers with an instance of the component, in one step; the text says why not. */
+  const replaceComponent = (component: Component, confirm: boolean): string | null => {
+    if (!document || !onCommand || !replaceIds || replaceIds.length === 0) return t("replace.fault.none");
+    const built = replaceWithComponentCommand({ document, nodeIds: replaceIds, componentId: component.id.value, confirm });
+    if (!built.ok) {
+      editor?.notify?.(built.message, "error");
+      return built.message;
+    }
+    const applied = localizeCommandResult(onCommand(built.batch));
+    if (!applied.ok) {
+      editor?.notify?.(applied.error.message, "error");
+      return applied.error.message;
+    }
+    setSelection(built.instanceIds);
+    editor?.notify?.(built.skipped.length > 0 ? tCount("replace.doneSkipped", built.instanceIds.length, { name: component.name, names: built.skipped.join(", ") }) : tCount("replace.done", built.instanceIds.length, { name: component.name }), "done");
+    return null;
+  };
+  /** The list of commands finds components too, the same ones in the same order as the list to insert from. */
+  const componentCommands = (query: string): EditorCommand[] =>
+    canEdit && document
+      ? findComponents(componentsInUse(document), query).map(({ component }) => ({
+          id: `${COMPONENT_COMMAND}${component.id.value}`,
+          label: component.deprecation ? `${component.name} (${t("complib.deprecated")})` : component.name,
+          keywords: "",
+          shortcut: null,
+          defaultShortcut: null,
+          available: true,
+          unavailableReason: null,
+          shortcutConflict: false,
+          repeatable: false,
+          rebindable: false,
+          run: () => {
+            const fault = insertComponent(component);
+            if (fault !== null) editor?.notify?.(fault, "error");
+          },
+        }))
+      : [];
 
   const { actions: sourceActions, dialog: sourceDialog } = useComponentSource({
     document,
@@ -1060,6 +1192,7 @@ export const Design: React.FC<DesignProps> = ({
       onSelectOnCanvas={selectOnCanvas}
       clipboard={clipboard.actions}
       onCreateComponent={createComponent}
+                onReplaceWithComponent={(ids) => openInsert(ids, true)}
     />
   ) : null;
 
@@ -1183,6 +1316,19 @@ export const Design: React.FC<DesignProps> = ({
         : DRAWING_TOOLS.map(({ id, key, Icon }) => toolButton(id, id, key, Icon))}
       {toolButton("text", "text", "command.text", Type)}
       {toolButton("hand", "hand", "command.hand", Hand)}
+      {canEdit && hasPage ? (
+        <Button
+          variant="ghost"
+          size="compact"
+          className="lh-tool"
+          aria-haspopup="dialog"
+          title={toolLabel("insert-component", "insert.title")}
+          onClick={() => openInsert(selection, false)}
+        >
+          <SquarePlus size={16} aria-hidden="true" />
+          <span className="lh-sr-only">{toolLabel("insert-component", "insert.title")}</span>
+        </Button>
+      ) : null}
       <span className="lh-tool-pill-sep" aria-hidden="true" />
       <span className="lh-tool-pill-slot" ref={setPillSlot} />
     </div>
@@ -1362,6 +1508,7 @@ export const Design: React.FC<DesignProps> = ({
           windowCommand("batch-rename", t("design.renameText"), () => setRenameOpen(true)),
           windowCommand("find-replace", t("design.findText"), () => setFindOpen(true)),
           windowCommand("export-project", t("design.export"), handleExportLhproj),
+          windowCommand("see-all-components", t("complib.viewAll"), openComponentsView),
         ]
       : [];
   const menuItem = (id: string) => {
@@ -1484,6 +1631,7 @@ export const Design: React.FC<DesignProps> = ({
         tool={tool}
         onTool={setTool}
         canvasActions={canvasActions}
+        viewOpenRef={componentsViewOpenRef}
         onOpenCopyProject={onOpenCopyProject}
         clipboard={clipboard.actions}
         onFocusLayers={focusLayersPanel}
@@ -1512,6 +1660,8 @@ export const Design: React.FC<DesignProps> = ({
         toolbarTarget={pillSlot}
         canvasMenu={canvasMenu}
         windowCommands={windowCommands}
+        {...(canEdit && hasPage ? { onInsertComponent: () => openInsert(selection, false) } : {})}
+        findComponents={componentCommands}
         openHistoryRef={openHistory}
         openPaletteRef={openPalette}
         shortToolbar={touchPhone && phoneBar}
@@ -1668,6 +1818,9 @@ export const Design: React.FC<DesignProps> = ({
                         onCommand={onCommand}
                         onPreview={onPreview}
                         onSelectionChange={setSelection}
+                        onSelectInstances={selectInstances}
+                        onDeleteComponent={deleteComponent}
+                        onSeeAllComponents={openComponentsView}
                         sceneNodes={projectedNodes}
                         onInsert={insertOnCanvas}
                         loadRenderer={loadRenderer}
@@ -1685,6 +1838,9 @@ export const Design: React.FC<DesignProps> = ({
           )}
         </aside>
         <section className="lh-design-canvas" aria-label={t("design.canvasAria")}>
+          {/* The canvas stays mounted behind the view, inert and hidden, so its camera,
+              selection and focus come back as they were and inserts use its live camera. */}
+          <div style={componentsViewOpen ? { display: "contents", visibility: "hidden" } : { display: "contents" }} inert={componentsViewOpen || undefined}>
           {!document ? (
             <>
               <div className="lh-canvas-placeholder">
@@ -1741,6 +1897,7 @@ export const Design: React.FC<DesignProps> = ({
                 assetsLoading={!assetsLoaded}
                 onReattachAsset={(nodeId, file) => replacePicture(nodeId, file, false)}
                 onDropFiles={(files, at) => void dropFiles(files, at)}
+                viewOpen={componentsViewOpen}
                 toolbarLead={viewportPresets}
                 toolbarEnd={
                   desktop && !focusMode && layout.rightCollapsed && !dockOpen ? (
@@ -1789,6 +1946,12 @@ export const Design: React.FC<DesignProps> = ({
               />
             </ViewErrorBoundary>
           ) : null}
+          </div>
+          {componentsViewOpen && document ? (
+            <div className="lh-components-view-overlay">
+              <ComponentsView document={document} onClose={closeComponentsView} onInsertWithValues={insertWithValues} onOpenSource={openComponentSource} loadRenderer={loadRenderer} assetUrls={assetUrls} />
+            </div>
+          ) : null}
           {viewMenu.panel}
         </section>
         <aside
@@ -1832,6 +1995,7 @@ export const Design: React.FC<DesignProps> = ({
                   onPreview={onPreview}
                   onSelectionChange={setSelection}
                   onArrange={(action) => canvasActions.current?.arrange(action)}
+                  onSelectInstances={selectInstances}
                   projectedNodes={projectedNodes}
                   rendererDiagnostics={rendererDiagnostics}
                   assets={pictureAssets}
@@ -1892,6 +2056,7 @@ export const Design: React.FC<DesignProps> = ({
                 onSelectOnCanvas={selectOnCanvas}
                 clipboard={clipboard.actions}
                 onCreateComponent={createComponent}
+                onReplaceWithComponent={(ids) => openInsert(ids, true)}
               />
             </ViewErrorBoundary>
           ) : activePanel === "library" && hasPage && onCommand ? (
@@ -1917,6 +2082,9 @@ export const Design: React.FC<DesignProps> = ({
                       onCommand={onCommand}
                       onPreview={onPreview}
                       onSelectionChange={setSelection}
+                      onSelectInstances={selectInstances}
+                        onDeleteComponent={deleteComponent}
+                        onSeeAllComponents={openComponentsView}
                       sceneNodes={projectedNodes}
                       onInsert={(...layer) => {
                         const fault = insertOnCanvas(...layer);
@@ -1959,6 +2127,7 @@ export const Design: React.FC<DesignProps> = ({
                   onPreview={onPreview}
                   onSelectionChange={setSelection}
                   onArrange={(action) => canvasActions.current?.arrange(action)}
+                  onSelectInstances={selectInstances}
                   projectedNodes={projectedNodes}
                   rendererDiagnostics={rendererDiagnostics}
                   assets={pictureAssets}
@@ -2016,6 +2185,9 @@ export const Design: React.FC<DesignProps> = ({
       {clipboard.dialog}
       {fontsDialog}
       {sourceDialog}
+      {document && canEdit ? (
+        <InsertComponentDialog open={insertOpen} document={document} onClose={closeInsert} onInsert={insertComponent} onReplace={replaceComponent} replaceNodeIds={replaceIds} replaceTitle={replaceTitle} assetUrls={assetUrls} />
+      ) : null}
       <ImportWizard
         isOpen={importOpen}
         onClose={() => setImportOpen(false)}

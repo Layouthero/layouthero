@@ -218,6 +218,14 @@ fn check_slots(document: &lh_core::Document, step: &Value, name: &str) {
     if let Some(expected) = step.get("roots") {
         assert_eq!(&json!(page.ordered_root_ids), expected, "{name}: roots");
     }
+    if let Some(expected) = step.get("components") {
+        let found: Vec<Value> = document
+            .components
+            .iter()
+            .map(|item| Value::String(item.id.as_str().to_string()))
+            .collect();
+        assert_eq!(&json!(found), expected, "{name}: components");
+    }
     for (id, expected) in step["slots"].as_object().into_iter().flatten() {
         let found: Vec<_> = component(id)
             .slots

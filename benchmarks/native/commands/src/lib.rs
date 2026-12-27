@@ -12,6 +12,7 @@ mod slot_commands;
 mod text_lists;
 mod text_runs;
 
+use lh_core::component_description::tidy_words;
 use lh_core::component_properties::{find_property, property_definitions_issue, token_value_id};
 use lh_core::component_property_change::{
     RenamedChoice, drop_direct_values, follow_defaults, plan_property_change,
@@ -23,7 +24,7 @@ use lh_core::component_sets::{
     member_for, nearest_member, orphaned_resting, own_rule_choices, resting_text, set_of_component,
     sets_for_instance, sets_for_values, siblings_of, variant_switch,
 };
-use lh_core::components::{ComponentProperty, component_at_path};
+use lh_core::components::{ComponentProperty, component_at_path, parse_property_path, swap_values};
 use lh_core::modes::{
     ModeMap, ModeValue, ModesInUse, TokenMode, change_modes, mode_values_in, release_modes,
     release_using,
@@ -604,6 +605,20 @@ pub struct ComponentPatch {
         deserialize_with = "deserialize_double_option"
     )]
     pub group: Option<Option<String>>,
+    /// Null or an empty text removes the description.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_double_option"
+    )]
+    pub description: Option<Option<String>>,
+    /// All words to find the component by; null or an empty list removes them.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_double_option"
+    )]
+    pub keywords: Option<Option<Vec<String>>>,
     pub overrides_whitelist: Option<Vec<String>>,
     #[serde(
         default,
@@ -3502,7 +3517,9 @@ impl DocumentStore {
                         )));
                     }
                 }
-                doc.components.push(component.clone());
+                let mut made = component.clone();
+                tidy_words(&mut made);
+                doc.components.push(made);
                 // A new component draws the defaults of its properties, like a changed one. A
                 // definition that is wrong writes nothing; the check of the document refuses it.
                 if property_definitions_issue(component).is_none() {
@@ -3536,6 +3553,15 @@ impl DocumentStore {
                 }
                 if let Some(group_opt) = &patch.group {
                     doc.components[comp_idx].group = group_opt.clone();
+                }
+                if let Some(description) = &patch.description {
+                    doc.components[comp_idx].description.clone_from(description);
+                }
+                if let Some(keywords) = &patch.keywords {
+                    doc.components[comp_idx].keywords.clone_from(keywords);
+                }
+                if patch.description.is_some() || patch.keywords.is_some() {
+                    tidy_words(&mut doc.components[comp_idx]);
                 }
                 if let Some(wl) = &patch.overrides_whitelist {
                     doc.components[comp_idx].overrides_whitelist = wl.clone();
@@ -3623,6 +3649,125 @@ impl DocumentStore {
                     .iter()
                     .position(|c| &c.id == id)
                     .ok_or_else(|| CommandError::ComponentNotFound(id.clone()))?;
+                // A component another component names, or holds inside itself, is refused before
+                // anything moves: deleting it would leave a property, a slot or a nested instance
+                // pointing at nothing. A preferred component is only an ordering and is taken out
+                // of the list below instead.
+                let target_name = doc.components[comp_idx].name.clone();
+                for other in &doc.components {
+                    if &other.id == id {
+                        continue;
+                    }
+                    for property in other.properties.iter().flatten() {
+                        if property.default.as_str() == Some(id.as_str()) {
+                            return Err(invalid_command(format!(
+                                "Component '{target_name}' is named by the property '{}' of component '{}'",
+                                property.name, other.name
+                            )));
+                        }
+                    }
+                    for slot in other.slots.iter().flatten() {
+                        if slot
+                            .allowed_components
+                            .as_ref()
+                            .is_some_and(|allowed| allowed.iter().any(|allowed| allowed == id))
+                        {
+                            return Err(invalid_command(format!(
+                                "Component '{target_name}' is named by the slot '{}' of component '{}'",
+                                slot.name, other.name
+                            )));
+                        }
+                    }
+                }
+                // A value on an instance that names this component (an instance-swap property,
+                // or a nested one) would point at nothing once it goes: pages, slot content,
+                // other components and variant rules alike are scanned for it.
+                let names_by_value =
+                    |values: &std::collections::BTreeMap<String, serde_json::Value>,
+                     owner_id: &str,
+                     place: &str|
+                     -> Option<CommandError> {
+                        let named = swap_values(owner_id, values, &doc.components)
+                            .iter()
+                            .any(|swap| swap.component_id == id.as_str());
+                        named.then(|| {
+                            invalid_command(format!(
+                                "Component '{target_name}' is named by a value on {place}"
+                            ))
+                        })
+                    };
+                for page in &doc.manifest.pages {
+                    for node in &page.nodes {
+                        if node.kind != NodeKind::Instance {
+                            continue;
+                        }
+                        let Some(reference) = node.component_ref.as_ref() else {
+                            continue;
+                        };
+                        if let Some(fault) = names_by_value(
+                            &node.overrides,
+                            reference.as_str(),
+                            &format!("'{}' on page '{}'", node.name, page.name),
+                        ) {
+                            return Err(fault);
+                        }
+                    }
+                }
+                for other in &doc.components {
+                    for node in &other.nodes {
+                        if node.kind != NodeKind::Instance {
+                            continue;
+                        }
+                        let Some(reference) = node.component_ref.as_ref() else {
+                            continue;
+                        };
+                        if let Some(fault) = names_by_value(
+                            &node.overrides,
+                            reference.as_str(),
+                            &format!("'{}' in component '{}'", node.name, other.name),
+                        ) {
+                            return Err(fault);
+                        }
+                    }
+                    for variant in other.variants.iter().flatten() {
+                        for (key, value) in &variant.properties {
+                            let is_swap = parse_property_path(other, key)
+                                .is_ok_and(|(_, prop)| prop == "component")
+                                || find_property(other, key).is_some_and(|property| {
+                                    property.prop_type == lh_core::ComponentPropertyType::Instance
+                                });
+                            if is_swap && value.as_str() == Some(id.as_str()) {
+                                return Err(invalid_command(format!(
+                                    "Component '{target_name}' is named by a value in a variant of component '{}'",
+                                    other.name
+                                )));
+                            }
+                        }
+                    }
+                }
+                // A variant of a set with confirm moves its nested instances to the nearest
+                // variant instead (remove_from_set below), so only a non-set component is
+                // refused for being contained.
+                let is_set_member = doc
+                    .component_sets
+                    .iter()
+                    .any(|set| set.members.iter().any(|member| &member.component_id == id));
+                if !(is_set_member && *confirm) {
+                    for other in &doc.components {
+                        if &other.id == id {
+                            continue;
+                        }
+                        if other.nodes.iter().any(|node| {
+                            node.kind == NodeKind::Instance
+                                && node.component_ref.as_ref() == Some(id)
+                        }) {
+                            return Err(invalid_command(format!(
+                                "Component '{target_name}' is used inside component '{}'",
+                                other.name
+                            )));
+                        }
+                    }
+                }
                 if *detach_instances {
                     let instance_ids: Vec<Id> = doc
                         .manifest
@@ -8706,6 +8851,8 @@ mod tests {
             ]),
             properties: None,
             slots: None,
+            description: None,
+            keywords: None,
             deprecation: None,
         };
 
@@ -8935,6 +9082,8 @@ mod tests {
             nested_properties: None,
             slots: None,
             deprecation: None,
+            description: None,
+            keywords: None,
         };
         for operation in [
             Operation::CreateComponent { component },

@@ -90,6 +90,8 @@ export interface EditorCommandActions {
   autoLayout?: () => void;
   /** Put the selected layer into the library as a component. Omit to hide the command. */
   createComponent?: () => void;
+  /** Open the list of components to put onto the canvas. Omit to hide the command. */
+  insertComponent?: () => void;
   /** Give the component the layers of its source, and lead from an instance to that source. Omit to hide the commands. */
   updateComponent?: () => void;
   editComponent?: () => void;
@@ -432,6 +434,15 @@ const SEEDS: readonly CommandSeed[] = [
     },
     run: (actions) => actions.createComponent?.(),
     requires: "createComponent",
+  },
+  {
+    id: "insert-component",
+    label: "insert.title",
+    shortcut: "Shift+I",
+    keywords: "component komponent wstaw insert dodaj add instancja instance biblioteka library",
+    unavailable: (ctx) => (ctx.canEdit ? null : EDITING),
+    run: (actions) => actions.insertComponent?.(),
+    requires: "insertComponent",
   },
   {
     id: "update-component",
@@ -908,6 +919,7 @@ const WINDOW_KEYWORDS = {
   "batch-rename": "nazwa warstwy rename layers",
   "find-replace": "szukaj tekst find replace text",
   "export-project": "zapisz plik kopia pobierz export download copy",
+  "see-all-components": "komponenty pokaż wszystkie components show all",
 } as const;
 
 /** A command that only the palette has: it opens a window of the project menu and has no key of its own. */

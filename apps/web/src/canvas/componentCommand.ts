@@ -1,5 +1,6 @@
 import {
   componentLayersFrom,
+  componentsInUse,
   componentWithUsableText,
   createId,
   defaultOverrideKeys,
@@ -41,7 +42,12 @@ function batch(document: Document, operations: Operation[]): CanvasBatch {
 const refusedOverride = (reason: string): string =>
   translateNow(reason.includes("overrides_whitelist") ? "cmdErr.OVERRIDE_LOCKED" : "cmdErr.INVALID_OVERRIDE");
 
-export function createComponentFromNodeCommand(input: {
+export type BuildComponentResult =
+  | { ok: true; component: Component; componentId: string }
+  | { ok: false; message: string };
+
+/** Builds one component from a layer, without a batch, so several can go in one. */
+export function buildComponentFromNode(input: {
   document: Document;
   pageId: string;
   sourceNodeId: string;
@@ -52,7 +58,7 @@ export function createComponentFromNodeCommand(input: {
   overridesWhitelist?: string[];
   variantAxes?: VariantAxis[] | null;
   variants?: ComponentVariant[] | null;
-}): ComponentCommandResult {
+}): BuildComponentResult {
   const page = storedDocumentOf(input.document).manifest.pages.find((p) => p.id.value === input.pageId);
   const sourceNode = page?.nodes.find((n) => n.id.value === input.sourceNodeId);
   if (!page || !sourceNode) {
@@ -93,10 +99,16 @@ export function createComponentFromNodeCommand(input: {
   const cycle = componentCycleMessage([...input.document.components, component], input.document);
   if (cycle) return { ok: false, message: cycle };
 
+  return { ok: true, component: componentWithUsableText(component), componentId: compId.value };
+}
+
+export function createComponentFromNodeCommand(input: Parameters<typeof buildComponentFromNode>[0]): ComponentCommandResult {
+  const built = buildComponentFromNode(input);
+  if (!built.ok) return built;
   return {
     ok: true,
-    componentId: compId.value,
-    batch: batch(input.document, [{ kind: "CreateComponent", component: componentWithUsableText(component) }]),
+    componentId: built.componentId,
+    batch: batch(input.document, [{ kind: "CreateComponent", component: built.component }]),
   };
 }
 
@@ -185,12 +197,14 @@ export function createInstanceCommand(input: {
   /** Under an instance: the id of the slot the new one goes into. */
   slot?: string;
 }): ComponentCommandResult {
-  const comp = input.document.components.find((c) => c.id.value === input.componentId);
+  // The components in use: under a pin a component the live document no longer holds still inserts, as the pinned release has it.
+  const comp = componentsInUse(input.document).find((c) => c.id.value === input.componentId);
   if (!comp) {
     return { ok: false, message: translateNow("cmd.component.nieZnalezionoKomponentu2", { componentId: input.componentId }) };
   }
   const variantRes = validateVariantSelection(comp, input.variant ?? {});
   if (!variantRes.ok) {
+    // A sentence from the catalog, never the core's developer text.
     return { ok: false, message: translateNow("cmdErr.INVALID_VARIANT") };
   }
   for (const [k, v] of Object.entries(input.overrides ?? {})) {

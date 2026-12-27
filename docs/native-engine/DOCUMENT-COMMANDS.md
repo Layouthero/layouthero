@@ -209,6 +209,14 @@ Optional fields. Without them a layer keeps its bytes, its drawing and its expor
 - A project that uses a set, live or in a release, declares `components.sets.1`, and a build without it refuses the file.
 - Shared command cases of both cores: `packages/core/src/__fixtures__/component-set-cases.json`.
 
+## Words of a component (`components.description.1`)
+Optional `description` (a text of at most 2,000 characters) and `keywords` (at most 20 words of at most 40 characters) on a component, and on a component in a library release. Characters are code points. Without them a component keeps its bytes; they change no drawing and no export. `format_version` stays `1`.
+
+- `CreateComponent` takes both; `UpdateComponent` takes them in its patch. Null, an empty or blank text and an empty list remove the key. A word given twice, also in other letter case, is kept once, as it was first given. A value over a limit, a blank word and a value of a wrong kind refuse the whole batch.
+- A file made elsewhere loses only what no command writes: a word that is blank, too long or no text, the words past the twentieth and a second copy of a word. A description or a list of another form is left out. An older version does not read these keys at all.
+- A release records them, so a pinned version shows the words it was published with. A copy of an instance takes them with its component.
+- Search (web) asks every word of the query and matches the name, the group, the keywords, the description and the id, in that order; deprecated components come last. Case and marks do not count, and `ł`, `đ`, `ø` match `l`, `d`, `o`.
+- Cases both cores must answer the same way: `packages/core/src/__fixtures__/component-description-cases.json`.
 
 ## Invariants and numeric decisions to test
 - Unique IDs globally per document; exactly one parent for nonroot, matching child links, roots owned by one page, no cycles, bounded tree/refs/count. No implicit cross-document reference. Copy/paste must remap IDs and asset refs atomically. Deleted IDs cannot be silently reallocated; define undo restoration explicitly.

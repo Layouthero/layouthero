@@ -1130,6 +1130,12 @@ pub fn validate_component_definition(component: &Component, tokens: &[Token]) ->
             component.id
         )));
     }
+    if let Some(issue) = crate::component_description::words_issue(component) {
+        return Err(ValidationError::InvalidFormat(format!(
+            "component {} {issue}",
+            component.id
+        )));
+    }
     for key in &component.overrides_whitelist {
         parse_property_path(component, key)
             .map_err(|msg| ValidationError::InvalidFormat(format!("whitelist: {msg}")))?;
@@ -1741,13 +1747,13 @@ pub fn component_at_path<'a>(
 }
 
 /// A swap value among the values of an instance: the component it names, and those on the way to it.
-struct SwapValue {
-    component_id: String,
+pub struct SwapValue {
+    pub component_id: String,
     chain: Vec<String>,
     key: String,
 }
 
-fn swap_values(
+pub fn swap_values(
     component_id: &str,
     values: &BTreeMap<String, Value>,
     components: &[Component],
@@ -3878,6 +3884,8 @@ mod tests {
             ]),
             properties: None,
             slots: None,
+            description: None,
+            keywords: None,
             deprecation: None,
         };
 
@@ -4249,6 +4257,8 @@ mod tests {
                 description: None,
                 preferred: None,
             }]),
+            description: None,
+            keywords: None,
             deprecation: None,
         });
 
@@ -4326,6 +4336,8 @@ mod tests {
             variants: None,
             properties: None,
             slots: None,
+            description: None,
+            keywords: None,
             deprecation: None,
         });
         // Add typed property 'label' to Button so nested path card-btn-2/label resolves.
@@ -4440,6 +4452,8 @@ mod tests {
                 description: None,
                 preferred: None,
             }]),
+            description: None,
+            keywords: None,
             deprecation: None,
         };
         let comp_b = Component {
@@ -4466,6 +4480,8 @@ mod tests {
                 description: None,
                 preferred: None,
             }]),
+            description: None,
+            keywords: None,
             deprecation: None,
         };
         let err = validate_components(&[comp_a, comp_b], &[]).unwrap_err();
@@ -4504,6 +4520,8 @@ mod tests {
             variants: None,
             properties: None,
             slots: None,
+            description: None,
+            keywords: None,
             deprecation: None,
         };
         let comp_f = Component {
@@ -4520,6 +4538,8 @@ mod tests {
             variants: None,
             properties: None,
             slots: None,
+            description: None,
+            keywords: None,
             deprecation: None,
         };
         let err_nested = validate_components(&[comp_e, comp_f], &[]).unwrap_err();
@@ -4560,6 +4580,8 @@ mod tests {
             variants: None,
             properties: None,
             slots: None,
+            description: None,
+            keywords: None,
             deprecation: None,
         };
         let button = Component {
@@ -4576,6 +4598,8 @@ mod tests {
             variants: None,
             properties: None,
             slots: None,
+            description: None,
+            keywords: None,
             deprecation: None,
         };
         let card = Component {
@@ -4592,6 +4616,8 @@ mod tests {
             variants: None,
             properties: None,
             slots: None,
+            description: None,
+            keywords: None,
             deprecation: None,
         };
 

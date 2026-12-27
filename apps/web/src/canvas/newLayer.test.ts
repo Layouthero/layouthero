@@ -76,6 +76,40 @@ describe("a new layer in its frame", () => {
   });
 });
 
+describe("the free place with a chosen layer inside a frame", () => {
+  const view = { x: 0, y: 0, width: 800, height: 600 };
+  const size = { width: 20, height: 20 };
+  const rowFrame = () => [
+    layer("frame", "Row", [0, 0, 400, 80], { layout: row }),
+    layer("rect", "A", [0, 0, 60, 60], { inside: "Row" }),
+    layer("rect", "B", [0, 0, 60, 60], { inside: "Row" }),
+    layer("rect", "C", [0, 0, 60, 60], { inside: "Row" }),
+  ];
+  const sceneOf = (page: ReturnType<typeof setup>["page"]) => page.nodes.map((node) => ({ id: node.id.value, kind: node.kind, painted: true, ...(page.nodes.find((n) => n.name === node.name)?.geometry ?? node.geometry) })) as unknown as SceneBox[];
+
+  it("goes into the auto layout after the chosen layer", () => {
+    const { page } = setup(rowFrame(), {});
+    const spot = freeSpot({ page, sceneNodes: sceneOf(page), view, selection: [page.nodes[2]!.id.value], size });
+    expect(spot.place).toEqual({ parentId: "Row", before: "C", line: null });
+  });
+
+  it("goes into the plain frame of a chosen layer", () => {
+    const { page } = setup(
+      [layer("frame", "Board", [0, 0, 400, 300]), layer("rect", "Taken", [140, 120, 120, 60], { inside: "Board" })],
+      {},
+    );
+    const spot = freeSpot({ page, sceneNodes: sceneOf(page), view, selection: [page.nodes[1]!.id.value], size });
+    expect(spot.place.parentId).toBe("Board");
+  });
+
+  it("does not target a locked chosen frame or a locked parent", () => {
+    const { page } = setup([{ ...layer("frame", "Board", [0, 0, 400, 300]), locked: true }], {});
+    expect(freeSpot({ page, sceneNodes: sceneOf(page), view, selection: [page.nodes[0]!.id.value], size: { width: 100, height: 40 } }).place.parentId).toBeNull();
+    const inner = setup([{ ...layer("frame", "Board", [0, 0, 400, 300]), locked: true }, layer("rect", "Taken", [10, 10, 50, 50], { inside: "Board" })], {});
+    expect(freeSpot({ page: inner.page, sceneNodes: sceneOf(inner.page), view, selection: [inner.page.nodes[1]!.id.value], size }).place.parentId).toBeNull();
+  });
+});
+
 describe("the colour of a new layer", () => {
   const grey = (value: number): ColorValue => ({ r: value, g: value, b: value, a: 255 });
   it("can be told from every grey it is drawn on", () => {
