@@ -33,6 +33,7 @@ import { canvasColorError, paintFieldsError } from "./paintFields";
 import type { DeepReadonly, DocumentSnapshot } from "./snapshot";
 import {
   validateComponents,
+  swapCycleIssue,
   validateDocumentSlots,
   validateVariantTokens,
   type ComponentProperty,
@@ -382,6 +383,8 @@ export interface Component {
   properties?: ComponentProperty[] | null;
   /** Named content slots (DS06). */
   slots?: ComponentSlot[] | null;
+  /** Nested instances whose properties the outer instance shows: paths of layer ids, `a` or `a/b`. */
+  nested_properties?: string[];
   /** Deprecation notice, replacement and date (DS12). Existing instances keep working. */
   deprecation?: ComponentDeprecation | null;
 }
@@ -1339,6 +1342,9 @@ function validateDocumentStructure(raw: unknown): ValidationError | null {
         if (axis.default_value != null && typeof axis.default_value !== "string") {
           return fail("INVALID_TYPE", `components[${ci}].variant_axes[${ai}].default_value must be string`);
         }
+        if (axis.switch_on !== undefined && typeof axis.switch_on !== "string") {
+          return fail("INVALID_TYPE", `components[${ci}].variant_axes[${ai}].switch_on must be string`);
+        }
       }
     }
     if (c.variants != null) {
@@ -1379,8 +1385,17 @@ function validateDocumentStructure(raw: unknown): ValidationError | null {
         if (typeof prop.name !== "string") {
           return fail("INVALID_TYPE", `${pctx}.name must be a string`);
         }
-        if (prop.type !== "boolean" && prop.type !== "text" && prop.type !== "select") {
-          return fail("INVALID_TYPE", `${pctx}.type must be boolean, text, or select`);
+        if (prop.type !== "boolean" && prop.type !== "text" && prop.type !== "select" && prop.type !== "instance") {
+          return fail("INVALID_TYPE", `${pctx}.type must be boolean, text, select, or instance`);
+        }
+        if (prop.id !== undefined && typeof prop.id !== "string") {
+          return fail("INVALID_TYPE", `${pctx}.id must be a string`);
+        }
+        for (const list of ["targets", "preferred"] as const) {
+          const value = prop[list];
+          if (value !== undefined && (!Array.isArray(value) || !value.every((item) => typeof item === "string"))) {
+            return fail("INVALID_TYPE", `${pctx}.${list} must be string[]`);
+          }
         }
         if (prop.type === "boolean") {
           if (typeof prop.default !== "boolean") {
@@ -1398,6 +1413,12 @@ function validateDocumentStructure(raw: unknown): ValidationError | null {
           return fail("INVALID_TYPE", `${pctx}.target must be a string`);
         }
       }
+    }
+    if (
+      c.nested_properties !== undefined &&
+      (!Array.isArray(c.nested_properties) || !c.nested_properties.every((path) => typeof path === "string"))
+    ) {
+      return fail("INVALID_TYPE", `components[${ci}].nested_properties must be string[]`);
     }
     if (c.slots != null) {
       if (!Array.isArray(c.slots)) {
@@ -2127,6 +2148,15 @@ export function validate(document: Document): ValidationResult<Document> {
     };
   }
 
+  // A value of an instance may not put a component inside itself; layers of components are checked above.
+  for (const page of manifest.pages) {
+    for (const node of page.nodes) {
+      if (node.kind !== "instance" || !node.component_ref) continue;
+      const cycle = swapCycleIssue(node.component_ref.value, node.overrides, document.components);
+      if (cycle) return { ok: false, error: fail("INVALID_FORMAT", `node ${node.id.value}: ${cycle}`, { nodeId: node.id.value }) };
+    }
+  }
+
   const slotErr = validateDocumentSlots(document);
   if (!slotErr.ok) {
     return {
@@ -2423,6 +2453,7 @@ function documentToRustWire(document: DocumentSnapshot): Record<string, unknown>
           if (axis.default_value != null) {
             aw.default_value = axis.default_value;
           }
+          if (axis.switch_on !== undefined) aw.switch_on = axis.switch_on;
           return aw;
         });
       }
@@ -2435,12 +2466,15 @@ function documentToRustWire(document: DocumentSnapshot): Record<string, unknown>
       if (component.properties != null && component.properties.length > 0) {
         cw.properties = component.properties.map((prop) => {
           const pw: Record<string, unknown> = {
+            ...(prop.id !== undefined ? { id: prop.id } : {}),
             name: prop.name,
             type: prop.type,
             default: prop.default,
           };
           if (prop.options !== undefined) pw.options = prop.options;
           if (prop.target !== undefined) pw.target = prop.target;
+          if (prop.targets !== undefined) pw.targets = prop.targets;
+          if (prop.preferred !== undefined) pw.preferred = prop.preferred;
           return pw;
         });
       }
@@ -2458,6 +2492,9 @@ function documentToRustWire(document: DocumentSnapshot): Record<string, unknown>
           if (slot.max !== undefined) sw.max = slot.max;
           return sw;
         });
+      }
+      if (component.nested_properties != null && component.nested_properties.length > 0) {
+        cw.nested_properties = component.nested_properties;
       }
       if (component.deprecation != null) {
         cw.deprecation = {
@@ -3205,6 +3242,7 @@ function readRustComponent(raw: unknown, index: number): ValidationResult<Compon
         return err(fail("INVALID_TYPE", `${pctx} must be an object`));
       }
       properties.push({
+        ...(typeof p.id === "string" ? { id: p.id } : {}),
         name: p.name as string,
         type: p.type as ComponentProperty["type"],
         default: p.default as boolean | string,
@@ -3214,6 +3252,8 @@ function readRustComponent(raw: unknown, index: number): ValidationResult<Compon
         ...(p.target !== undefined && p.target !== null
           ? { target: p.target as string }
           : {}),
+        ...(Array.isArray(p.targets) ? { targets: p.targets as string[] } : {}),
+        ...(Array.isArray(p.preferred) ? { preferred: p.preferred as string[] } : {}),
       });
     }
   }
@@ -3274,6 +3314,7 @@ function readRustComponent(raw: unknown, index: number): ValidationResult<Compon
     ...(raw.group !== undefined && raw.group !== null ? { group: raw.group as string } : {}),
     ...(properties !== undefined ? { properties } : {}),
     ...(slots !== undefined ? { slots } : {}),
+    ...(Array.isArray(raw.nested_properties) ? { nested_properties: raw.nested_properties as string[] } : {}),
     ...(raw.variant_axes !== undefined && raw.variant_axes !== null
       ? { variant_axes: raw.variant_axes as VariantAxis[] }
       : {}),
@@ -4219,6 +4260,8 @@ export * from "./commands";
 export * from "./snapshot";
 export * from "./components";
 export * from "./componentSource";
+export * from "./componentProperties";
+export { directKeys, writeDefaults } from "./componentPropertyChange";
 export * from "./tokens";
 export * from "./tokenLibrary";
 export * from "./surfaceTokens";

@@ -7,8 +7,7 @@ import {
   editableComponentCopy,
   planComponentLayers,
   resolvePinnedLibrary,
-  sameLayerValue,
-  sourceLayers,
+  sourcePatches,
   type Component,
   type ComponentLoss,
   type ComponentPatch,
@@ -63,7 +62,8 @@ export function sourcesAt(shown: Document, pageId: string, nodeId: string, sourc
   return [];
 }
 
-const pinnedAway = (document: Document, component: Component): string | null => {
+/** Why the component cannot be changed: instances show the version that is pinned. */
+export const pinnedAway = (document: Document, component: Component): string | null => {
   const pinned = resolvePinnedLibrary(document);
   return pinned.pinned && pinned.components.some(({ id }) => id.value === component.id.value)
     ? translateNow("compsrc.pinned", { name: component.name, version: pinned.version ?? "" })
@@ -133,25 +133,7 @@ export function editableCopyCommand(document: Document, page: Page, component: C
   return { ok: true, rootId: root.id.value, batch: { expected_revision: document.manifest.revision, operations } };
 }
 
-/** Where the source lies and what it is called on the page is not the component's matter. */
-const OF_THE_PAGE = new Set(["name", "visible", "locked", "geometry"]);
-
-/**
- * The same change for the source, so that the next update from it does not take the change back. A value that the
- * source already has different is left: that is work of the user which waits for an update.
- */
+/** The same change for the source, as operations; `sourcePatches` says what is written. */
 export function sourceOperations(shown: Document, component: Component, patches: ComponentPatch["node_patches"]): Operation[] {
-  const document = storedDocumentOf(shown);
-  const source = patches?.length ? componentSource(document, component) : null;
-  if (!source) return [];
-  const layers = sourceLayers(component, source);
-  return (patches ?? []).flatMap(({ id, patch }): Operation[] => {
-    const layer = layers.get(id.value);
-    const template = component.nodes.find((node) => node.id.value === id.value);
-    if (!layer || !template || lockedAt({ page: source.page, root: layer })) return [];
-    const kept = Object.entries(patch).filter(
-      ([key]) => !(layer === source.root && OF_THE_PAGE.has(key)) && sameLayerValue(layer[key as keyof Node], template[key as keyof Node]),
-    );
-    return kept.length > 0 ? [{ kind: "UpdateNode", id: layer.id, patch: Object.fromEntries(kept) as NodePatch }] : [];
-  });
+  return sourcePatches(storedDocumentOf(shown), component, patches ?? []).map(({ id, patch }): Operation => ({ kind: "UpdateNode", id, patch: patch as NodePatch }));
 }

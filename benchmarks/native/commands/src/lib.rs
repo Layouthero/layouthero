@@ -11,6 +11,12 @@
 mod text_lists;
 mod text_runs;
 
+use lh_core::component_properties::{find_property, property_definitions_issue, token_value_id};
+use lh_core::component_property_change::{
+    RenamedChoice, drop_direct_values, follow_defaults, plan_property_change,
+    property_reference_issue, renamed_choices_issue, write_defaults,
+};
+use lh_core::components::{ComponentProperty, component_at_path};
 use lh_core::modes::{
     ModeMap, ModeValue, ModesInUse, TokenMode, change_modes, mode_values_in, release_modes,
     release_using,
@@ -30,8 +36,7 @@ use lh_core::{
     MAX_DOCUMENT_BYTES, Node, NodeKind, Paint, SizeMode, TextBody, Token, TokenBindingProperty,
     TokenBindings, TokenCollection, TokenKind, TokenModes, ValidationError, VariantAxis,
     affected_instance_ids, bound_token_id, build_detached_subtree, component_usage, from_json,
-    validate_override_entry, validate_override_entry_with_components, validate_strict,
-    validate_variant_selection,
+    validate_override_entry_with_components, validate_strict, validate_variant_selection,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -443,6 +448,9 @@ pub enum Operation {
     UpdateComponent {
         id: Id,
         patch: ComponentPatch,
+        /// Agrees that instances lose what the change takes away.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        confirm: bool,
     },
     DeleteComponent {
         id: Id,
@@ -552,6 +560,26 @@ pub struct ComponentPatch {
     )]
     pub slots: Option<Option<Vec<ComponentSlot>>>,
     pub node_patches: Option<Vec<ComponentNodePatch>>,
+    /// All properties of the component, in their order; null removes them. What instances lose by
+    /// it is listed and refused without `confirm` on the operation. A new default is written into
+    /// the layers.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_double_option"
+    )]
+    pub properties: Option<Option<Vec<ComponentProperty>>>,
+    /// Choices that `properties` has under a new word: every instance that has the old word gets
+    /// the new one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub renamed_choices: Option<Vec<RenamedChoice>>,
+    /// Nested instances whose properties an instance of this component shows; null removes the list.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_double_option"
+    )]
+    pub nested_properties: Option<Option<Vec<String>>>,
 }
 
 /// Partial token fields updatable via `UpdateToken`.
@@ -1084,6 +1112,154 @@ fn refuse_token_in_use(
     Ok(())
 }
 
+/// A change of a layer of a component is a change of the default of a property that drives it.
+fn follow_property_defaults(before: &lh_core::Document, after: &mut lh_core::Document) {
+    let changed: Vec<usize> = after
+        .components
+        .iter()
+        .enumerate()
+        .filter(|(_, component)| {
+            component
+                .properties
+                .iter()
+                .flatten()
+                .any(|property| property.id.is_some())
+                && before
+                    .components
+                    .iter()
+                    .any(|c| c.id == component.id && c.nodes != component.nodes)
+        })
+        .map(|(index, _)| index)
+        .collect();
+    if changed.is_empty() {
+        return;
+    }
+    let components = after.components.clone();
+    for index in changed {
+        follow_defaults(&mut after.components[index], &components);
+    }
+}
+
+/// A value given to a property, or reset, takes with it the direct values of the layers that
+/// property drives.
+fn drop_property_direct_values(
+    component: &Component,
+    components: &[Component],
+    values: &mut BTreeMap<String, serde_json::Value>,
+    key: &str,
+    given: Option<&serde_json::Value>,
+) {
+    let cut = key.rfind('/').map_or(0, |at| at + 1);
+    let (prefix, last) = key.split_at(cut);
+    let way: Vec<&str> = prefix.split('/').filter(|s| !s.is_empty()).collect();
+    if let Some(owner) = component_at_path(component, &way, components, values)
+        && let Some(property) = find_property(owner, last)
+    {
+        drop_direct_values(owner, property, values, prefix, given);
+    }
+}
+
+/// `UpdateComponent` with properties: the new list, its defaults in the layers and the values of
+/// instances.
+fn replace_component_properties(
+    doc: &mut lh_core::Document,
+    comp_idx: usize,
+    patch: &ComponentPatch,
+    confirmed: bool,
+    changed_ids: &mut Vec<Id>,
+) -> CommandResult<()> {
+    let refuse =
+        |message: String| CommandError::Validation(ValidationError::InvalidFormat(message));
+    let before = doc.components[comp_idx].clone();
+    // Instances show the pinned definition, so a change here would only move their values under
+    // keys it does not have.
+    let (pinned, published) = lh_core::library::resolve_pinned_library(doc);
+    if pinned && published.iter().any(|item| item.id == before.id) {
+        let version = doc
+            .library
+            .as_ref()
+            .and_then(|library| library.pin.as_deref());
+        return Err(refuse(format!(
+            "The project shows the published library version {}, so the component “{}” would not change. Unpin that version in the library and try again.",
+            version.unwrap_or_default(),
+            before.name
+        )));
+    }
+    let component = &mut doc.components[comp_idx];
+    if let Some(list) = &patch.properties {
+        component.properties = list.clone().filter(|list| !list.is_empty());
+    }
+    if let Some(list) = &patch.nested_properties {
+        component.nested_properties = list.clone().filter(|list| !list.is_empty());
+    }
+    // The definitions are read by what follows, so they are checked first.
+    if let Some(issue) = property_definitions_issue(component) {
+        return Err(refuse(format!("component {} {issue}", before.id)));
+    }
+    if let Some(issue) =
+        property_reference_issue(&doc.components[comp_idx], &before, &doc.components)
+    {
+        return Err(refuse(issue));
+    }
+    let renames = patch.renamed_choices.as_deref().unwrap_or_default();
+    if let Some(issue) = renamed_choices_issue(&doc.components[comp_idx], renames) {
+        return Err(refuse(format!("component {}: {issue}", before.id)));
+    }
+    let components = doc.components.clone();
+    write_defaults(&mut doc.components[comp_idx], &before, &components);
+    let plan = plan_property_change(doc, &before, renames);
+    if !plan.losses.is_empty() && !confirmed {
+        let listed: Vec<String> = plan
+            .losses
+            .iter()
+            .map(|loss| {
+                let places: Vec<String> = loss
+                    .instances
+                    .iter()
+                    .map(|(container, name)| format!("{container} › {name}"))
+                    .collect();
+                format!(
+                    "property {} (layer {}, {} instances: {})",
+                    loss.name,
+                    loss.layer,
+                    loss.instances.len(),
+                    places.join(", ")
+                )
+            })
+            .collect();
+        return Err(refuse(format!(
+            "Updating component {} takes away what is still in use, without confirmation: {}",
+            before.id,
+            listed.join("; ")
+        )));
+    }
+    for change in plan.instances {
+        let Some(node) = doc
+            .manifest
+            .pages
+            .iter_mut()
+            .flat_map(|page| page.nodes.iter_mut())
+            .chain(
+                doc.components
+                    .iter_mut()
+                    .flat_map(|item| item.nodes.iter_mut()),
+            )
+            .find(|node| node.id == change.node_id)
+        else {
+            continue;
+        };
+        for key in &change.remove {
+            node.overrides.remove(key);
+        }
+        node.overrides.extend(change.set);
+        changed_ids.push(change.node_id);
+    }
+    changed_ids.extend(lh_core::component_source::write_into_source(
+        doc, &before, comp_idx,
+    ));
+    Ok(())
+}
+
 /// Compute a deterministic canonical digest string for a slice of operations.
 ///
 /// # Errors
@@ -1521,6 +1697,7 @@ impl DocumentStore {
         for page in &mut next.manifest.pages {
             lh_core::prototype::sync_own_frame_targets(page);
         }
+        follow_property_defaults(&self.current, &mut next);
 
         // Before the check of the whole document, which would only say that a reference dangles.
         refuse_token_in_use(&self.current, &next, operations)?;
@@ -2241,8 +2418,18 @@ impl DocumentStore {
                         let val = serde_json::json!({
                             "token_id": token_id.as_ref().map(Id::as_str).unwrap_or_default()
                         });
-                        validate_override_entry(comp, &trimmed, &val, &doc.tokens)
-                            .map_err(CommandError::InvalidOverride)?;
+                        let values = find_node_in_container(doc, container, node_id)
+                            .map(|node| node.overrides.clone())
+                            .unwrap_or_default();
+                        validate_override_entry_with_components(
+                            &doc.components,
+                            comp,
+                            &trimmed,
+                            &val,
+                            &doc.tokens,
+                            &values,
+                        )
+                        .map_err(CommandError::InvalidOverride)?;
                     }
                     let node_mut = find_node_in_container_mut(doc, container, node_id)
                         .ok_or_else(|| CommandError::NodeNotFound(node_id.clone()))?;
@@ -2361,10 +2548,20 @@ impl DocumentStore {
                     }
                 }
                 doc.components.push(component.clone());
+                // A new component draws the defaults of its properties, like a changed one. A
+                // definition that is wrong writes nothing; the check of the document refuses it.
+                if property_definitions_issue(component).is_none() {
+                    let mut before = component.clone();
+                    before.properties = None;
+                    let components = doc.components.clone();
+                    if let Some(made) = doc.components.last_mut() {
+                        write_defaults(made, &before, &components);
+                    }
+                }
                 changed_ids.push(component.id.clone());
                 Ok(())
             }
-            Operation::UpdateComponent { id, patch } => {
+            Operation::UpdateComponent { id, patch, confirm } => {
                 let comp_idx = doc
                     .components
                     .iter()
@@ -2409,6 +2606,12 @@ impl DocumentStore {
                         changed_ids.push(np.id.clone());
                     }
                 }
+                if patch.properties.is_some()
+                    || patch.nested_properties.is_some()
+                    || patch.renamed_choices.is_some()
+                {
+                    replace_component_properties(doc, comp_idx, patch, *confirm, changed_ids)?;
+                }
                 changed_ids.push(id.clone());
                 Ok(())
             }
@@ -2442,6 +2645,15 @@ impl DocumentStore {
                     .map(|n| n.id.clone())
                     .collect();
                 doc.components.remove(comp_idx);
+                for property in doc
+                    .components
+                    .iter_mut()
+                    .flat_map(|c| c.properties.iter_mut().flatten())
+                {
+                    if let Some(preferred) = &mut property.preferred {
+                        preferred.retain(|named| named != id.as_str());
+                    }
+                }
                 for nid in comp_node_ids {
                     batch_deleted.insert(nid.as_str().to_string());
                 }
@@ -2489,6 +2701,7 @@ impl DocumentStore {
                         k,
                         v,
                         &doc.tokens,
+                        &effective_overrides,
                     )
                     .map_err(CommandError::InvalidOverride)?;
                 }
@@ -2609,17 +2822,44 @@ impl DocumentStore {
                     .find(|c| &c.id == comp_id)
                     .ok_or_else(|| CommandError::MissingSource(comp_id.clone()))?
                     .clone();
+                let mut values = node.overrides.clone();
                 validate_override_entry_with_components(
                     &doc.components,
                     &component,
                     key,
                     value,
                     &doc.tokens,
+                    &values,
                 )
                 .map_err(CommandError::InvalidOverride)?;
+                // A text property takes a token as the words of a layer do, so only where the
+                // token may go.
+                let taken = token_value_id(value)
+                    .filter(|id| values.get(key).and_then(token_value_id) != Some(id))
+                    .filter(|_| !key.contains("token_bindings."));
+                if let Some(token) = taken
+                    .and_then(|id| doc.tokens.iter().find(|t| t.id.as_str() == id))
+                    .filter(|token| token.kind == TokenKind::Text)
+                    .filter(|token| !scope_allows(token, Some("content")))
+                {
+                    return Err(CommandError::TokenOutOfScope(format!(
+                        "Token '{}' is for {} only, not for content of layer '{}'",
+                        token.name,
+                        token.scopes.clone().unwrap_or_default().join(", "),
+                        node.name
+                    )));
+                }
+                drop_property_direct_values(
+                    &component,
+                    &doc.components,
+                    &mut values,
+                    key,
+                    Some(value),
+                );
+                values.insert(key.clone(), value.clone());
                 let node_mut = find_node_in_container_mut(doc, container, instance_id)
                     .ok_or_else(|| CommandError::NodeNotFound(instance_id.clone()))?;
-                node_mut.overrides.insert(key.clone(), value.clone());
+                node_mut.overrides = values;
                 changed_ids.push(instance_id.clone());
                 Ok(())
             }
@@ -2627,6 +2867,7 @@ impl DocumentStore {
                 let container = find_node_container(doc, instance_id)
                     .ok_or_else(|| CommandError::NodeNotFound(instance_id.clone()))?;
                 ensure_unlocked(doc, container, instance_id)?;
+                let components = doc.components.clone();
                 let node_mut = find_node_in_container_mut(doc, container, instance_id)
                     .ok_or_else(|| CommandError::NodeNotFound(instance_id.clone()))?;
                 if node_mut.kind != NodeKind::Instance {
@@ -2636,6 +2877,18 @@ impl DocumentStore {
                 }
                 match key {
                     Some(k) => {
+                        if let Some(component) = components
+                            .iter()
+                            .find(|c| Some(&c.id) == node_mut.component_ref.as_ref())
+                        {
+                            drop_property_direct_values(
+                                component,
+                                &components,
+                                &mut node_mut.overrides,
+                                k,
+                                None,
+                            );
+                        }
                         node_mut.overrides.remove(k);
                     }
                     None => {
@@ -2839,7 +3092,7 @@ fn refuse_unusable_text(doc: &lh_core::Document, op: &Operation) -> CommandResul
             .iter()
             .find_map(in_node)
             .or_else(|| in_variants(component.variants.as_ref(), None)),
-        Operation::UpdateComponent { id, patch } => {
+        Operation::UpdateComponent { id, patch, .. } => {
             let before = doc.components.iter().find(|component| &component.id == id);
             patch
                 .node_patches
@@ -6765,6 +7018,7 @@ mod tests {
         combo_alt.insert("tone".to_string(), "alt".to_string());
 
         let comp = Component {
+            nested_properties: None,
             id: comp_id.clone(),
             name: "CTA".to_string(),
             root_node_id: tpl_root_id.clone(),
@@ -6772,6 +7026,7 @@ mod tests {
             overrides_whitelist: vec!["cta-label.text.characters".to_string(), "paint".to_string()],
             group: Some("Actions".to_string()),
             variant_axes: Some(vec![VariantAxis {
+                switch_on: None,
                 name: "tone".to_string(),
                 values: vec!["primary".to_string(), "alt".to_string()],
                 default_value: Some("primary".to_string()),
@@ -7012,6 +7267,7 @@ mod tests {
             variant_axes: None,
             variants: None,
             properties: None,
+            nested_properties: None,
             slots: None,
             deprecation: None,
         };

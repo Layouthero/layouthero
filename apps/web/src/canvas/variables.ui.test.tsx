@@ -44,7 +44,7 @@ describe("an instance of a component with a bound layer", () => {
     );
     expect(drawn()).toBe("Pay");
     const select = within(screen.getByTestId("instance-overrides-controls")).getByRole("combobox");
-    expect(within(select).getAllByRole("option").map((option) => option.textContent)).toEqual(["Dziedziczony z definicji", "say", "other"]);
+    expect(within(select).getAllByRole("option").map((option) => option.textContent)).toEqual(["Dziedziczony", "say", "other"]);
     expect(screen.getByTestId("instance-overrides-controls")).toHaveTextContent("Label — treść tekstu: token");
     fireEvent.change(select, { target: { value: "other" } });
     expect(api.errors).toEqual([]);

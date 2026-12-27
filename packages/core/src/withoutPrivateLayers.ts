@@ -1,10 +1,13 @@
 // The document as an export may show it: private and confidential layers left out, by default.
 // The caller's document is never changed, and when nothing is private the same object comes back.
-import type { Component, Document, Node, Page } from "./index";
+import { parseId, type Component, type Document, type Node, type Page } from "./index";
+import { propertyTargets } from "./componentProperties";
 import {
   findComponentProperty,
   parsePropertyPath,
   resolveNestedOverridePath,
+  swapValues,
+  type ComponentProperty,
 } from "./components";
 import { documentInUse } from "./library";
 import { withheldLayerIds } from "./withheld";
@@ -39,31 +42,35 @@ function singleKeyNamesLeftOut(component: Component, key: string, left: Readonly
  * Whether a key names a layer that is left out, following nested paths through the components
  * (`a/b.text`: `a` is an instance layer in the component, `b` a layer of its component). A key that
  * cannot be resolved still goes when one of its parts is a left-out layer: an override not on the
- * whitelist can hold a value for such a layer.
+ * whitelist can hold a value for such a layer. `values` are those of the instance: a swap among them
+ * decides which component the path goes through. A value that rests for a component that is not chosen
+ * now goes whenever something is left out, because nothing says whose words it holds.
  */
 function keyNamesLeftOut(
   component: Component,
   key: string,
   components: readonly Component[],
   left: ReadonlySet<string>,
+  values: Record<string, unknown> = {},
 ): boolean {
   if (!key.includes("/")) return singleKeyNamesLeftOut(component, key, left);
-  const nested = resolveNestedOverridePath(component, key, components);
-  if (!nested.ok) return keyPartsNameLeftOut(key, left);
+  const nested = resolveNestedOverridePath(component, key, components, values);
+  if (!nested.ok) return nested.resting === true || keyPartsNameLeftOut(key, left);
   if (nested.chain.some((segment) => left.has(segment.value))) return true;
   const declared = findComponentProperty(nested.targetComponent, nested.finalKey);
-  if (declared) return declared.target !== undefined && keyNamesLeftOut(nested.targetComponent, declared.target, components, left);
+  if (declared) return onlyWritesLeftOut(nested.targetComponent, declared, components, left);
   return singleKeyNamesLeftOut(nested.targetComponent, nested.finalKey, left);
 }
 
-/** Whether a component property writes into a layer that is left out. */
-function propertyWritesLeftOut(
+/** Whether a component property has nothing to write to but layers that are left out. */
+function onlyWritesLeftOut(
   component: Component,
-  target: string | undefined,
+  property: ComponentProperty,
   components: readonly Component[],
   left: ReadonlySet<string>,
 ): boolean {
-  return target !== undefined && keyNamesLeftOut(component, target, components, left);
+  const targets = propertyTargets(property);
+  return targets.length > 0 && targets.every((target) => keyNamesLeftOut(component, target, components, left));
 }
 
 /** Whether an override key of an instance names a layer that is left out. */
@@ -72,10 +79,11 @@ function overrideNamesLeftOut(
   key: string,
   components: readonly Component[],
   left: ReadonlySet<string>,
+  values: Record<string, unknown>,
 ): boolean {
-  if (key.includes("/")) return keyNamesLeftOut(component, key, components, left);
+  if (key.includes("/")) return keyNamesLeftOut(component, key, components, left, values);
   const declared = findComponentProperty(component, key);
-  if (declared) return propertyWritesLeftOut(component, declared.target, components, left);
+  if (declared) return onlyWritesLeftOut(component, declared, components, left);
   return singleKeyNamesLeftOut(component, key, left);
 }
 
@@ -99,6 +107,43 @@ function hasPrivateInComponents(components: readonly Component[]): boolean {
   if (components.length === 0) return false;
   const probe = { manifest: { pages: [] }, components } as unknown as Document;
   return withheldLayerIds(probe, { includeHidden: true }).length > 0;
+}
+
+/** A component that draws nothing and takes no space, under ids nobody else has. */
+function emptyComponent(taken: ReadonlySet<string>): Component {
+  const free = (base: string): string => {
+    let id = base;
+    for (let index = 1; taken.has(id); index += 1) id = `${base}-${index}`;
+    return id;
+  };
+  const root = parseId(free("left-out-root"));
+  return {
+    id: parseId(free("left-out")),
+    name: "Left out",
+    root_node_id: root,
+    nodes: [
+      {
+        id: root,
+        kind: "frame",
+        name: "Left out",
+        parent_id: null,
+        children: [],
+        visible: false,
+        locked: false,
+        geometry: { x: 0, y: 0, width: 0, height: 0, rotation: 0 },
+        layout: { kind: "none" },
+        size_mode: ["fixed", "fixed"],
+        min: [0, 0],
+        max: [0, 0],
+        paint: { kind: "none" },
+        asset_ref: null,
+        component_ref: null,
+        overrides: {},
+        semantic_role: null,
+      },
+    ],
+    overrides_whitelist: [],
+  };
 }
 
 export function withoutPrivateLayers(document: Document): PublicDocument {
@@ -182,14 +227,25 @@ export function withoutPrivateLayers(document: Document): PublicDocument {
     used.components.filter((component) => left.has(component.root_node_id.value)).map((component) => component.id.value),
   );
 
+  // An instance may have swapped a left-out component in. The one that rests there by default was not seen, so an
+  // empty component takes the place, not that one.
+  let empty: Component | undefined;
+  const emptyComponentId = (): string => {
+    empty ??= emptyComponent(new Set([...byId.keys(), ...componentById.keys()]));
+    return empty.id.value;
+  };
+
   const cleanOverrides = (node: Node): Node => {
     if (node.kind !== "instance" || !node.component_ref || Object.keys(node.overrides).length === 0) return node;
     const component = componentById.get(node.component_ref.value);
     if (!component) return node;
-    const overrides = Object.fromEntries(
-      Object.entries(node.overrides).filter(([key]) => !overrideNamesLeftOut(component, key, used.components, left)),
+    const kept = Object.entries(node.overrides).filter(([key]) => !overrideNamesLeftOut(component, key, used.components, left, node.overrides));
+    const swappedOut = new Set(
+      swapValues(component.id.value, node.overrides, used.components).filter((swap) => goneComponents.has(swap.componentId)).map((swap) => swap.key),
     );
-    return Object.keys(overrides).length === Object.keys(node.overrides).length ? node : { ...node, overrides };
+    const swapped = kept.some(([key]) => swappedOut.has(key));
+    if (!swapped && kept.length === Object.keys(node.overrides).length) return node;
+    return { ...node, overrides: Object.fromEntries(kept.map(([key, value]) => [key, swappedOut.has(key) ? emptyComponentId() : value])) };
   };
 
   const cleanNode = (node: Node): Node => {
@@ -231,7 +287,16 @@ export function withoutPrivateLayers(document: Document): PublicDocument {
       overrides_whitelist: component.overrides_whitelist.filter((key) => !keyNamesLeftOut(component, key, used.components, left)),
     };
     if (component.properties) {
-      kept.properties = component.properties.filter((property) => !propertyWritesLeftOut(component, property.target, used.components, left));
+      kept.properties = component.properties
+        .filter((property) => !onlyWritesLeftOut(component, property, used.components, left))
+        .map((property) => ({
+          ...property,
+          ...(property.targets ? { targets: property.targets.filter((target) => !keyNamesLeftOut(component, target, used.components, left)) } : {}),
+          ...(property.preferred ? { preferred: property.preferred.filter((id) => !goneComponents.has(id)) } : {}),
+        }));
+    }
+    if (component.nested_properties) {
+      kept.nested_properties = component.nested_properties.filter((path) => !path.split("/").some((id) => left.has(id)));
     }
     if (component.variants) {
       kept.variants = component.variants.map((variant) => ({
@@ -257,11 +322,13 @@ export function withoutPrivateLayers(document: Document): PublicDocument {
     return kept;
   };
 
+  const pages = used.manifest.pages.map(cleanPage);
+  const components = used.components.filter((component) => !left.has(component.root_node_id.value)).map(cleanComponent);
   const result: PublicDocument = {
     document: {
       ...used,
-      manifest: { ...used.manifest, pages: used.manifest.pages.map(cleanPage) },
-      components: used.components.filter((component) => !left.has(component.root_node_id.value)).map(cleanComponent),
+      manifest: { ...used.manifest, pages },
+      components: empty ? [...components, empty] : components,
       ...(used.quality_reviews
         ? { quality_reviews: used.quality_reviews.filter((review) => !left.has(review.node_id.value)) }
         : {}),

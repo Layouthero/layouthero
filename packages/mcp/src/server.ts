@@ -1,7 +1,7 @@
 // MCP server — M3-07 / C3-05.
 // JSON-RPC 2.0 over stdio and remote (HTTP/SSE). Discovers versioned
 // read/propose/apply/reject/undo/render tools; tool scopes are enforced.
-import { canonicalJson, type DocumentStore, type Operation, itemPlaces } from "@layouthero/core";
+import { canonicalJson, type DocumentStore, type Operation, itemPlaces, parsePropertyPath, propertyTargets, withheldLayerIds, type Component, type ComponentProperty, type Document } from "@layouthero/core";
 import type { Provider } from "@layouthero/provider";
 import {
   ProposalEngine,
@@ -467,6 +467,74 @@ function renderTool(provider: Provider, store: DocumentStore): McpTool {
   };
 }
 
+/** How much of one list `inspect` names, how long one of its texts may be, and how much all of them may take. */
+const LISTED_VALUES = 20;
+const LISTED_TEXT = 200;
+const LISTED_PROPERTY_CHARS = 100_000;
+
+/**
+ * What an instance of each component can set, by the key `SetOverride` takes. A cut list says how long it is, a cut
+ * text is marked, and a component past the size of the answer is named with the number of its properties only.
+ *
+ * Of the `withheld` layers nothing is said: a component whose root is one is left out, so is a property that drives
+ * only such layers, and one that drives some of them is listed without its words. A yes/no property is part of what
+ * the component offers, also when its layer is off: it is left out only for a `confidential` layer, one that is private
+ * or confidential itself or stands in such a layer.
+ */
+function listedComponents(
+  all: ReturnType<DocumentStore["getSnapshot"]>["components"],
+  cap: number,
+  withheld: ReadonlySet<string>,
+  confidential: ReadonlySet<string>,
+): { components: unknown[]; cut: boolean } {
+  const components = all.filter((component) => !withheld.has(component.root_node_id.value));
+  const secret = new Set(all.filter((component) => withheld.has(component.root_node_id.value)).map((component) => component.id.value));
+  let cut = components.length > cap;
+  let room = LISTED_PROPERTY_CHARS;
+  const short = (value: unknown): unknown => {
+    if (typeof value !== "string" || value.length <= LISTED_TEXT) return value;
+    cut = true;
+    return `${value.slice(0, LISTED_TEXT)}…`;
+  };
+  const list = (field: "choices" | "preferred", count: "choice_count" | "preferred_count", values: readonly string[] | undefined) => {
+    if (!values) return {};
+    if (values.length <= LISTED_VALUES) return { [field]: values.map(short) };
+    cut = true;
+    return { [field]: values.slice(0, LISTED_VALUES).map(short), [count]: values.length };
+  };
+  const listed = components.slice(0, cap).map((component) => {
+    const all = (component.properties ?? []).flatMap((property) => {
+      const layers = propertyTargets(property as ComponentProperty).map((target) => {
+        const parsed = parsePropertyPath(component as Component, target);
+        return parsed.ok ? parsed.targetNodeId.value : component.root_node_id.value;
+      });
+      if (property.type === "boolean") return layers.some((id) => confidential.has(id)) ? [] : [{ property, silent: false }];
+      const held = layers.filter((id) => withheld.has(id)).length;
+      return held > 0 && held === layers.length ? [] : [{ property, silent: held > 0 }];
+    });
+    const named = { id: component.id.value, name: component.name };
+    const properties = [];
+    for (const { property, silent } of all) {
+      if (room <= 0) break;
+      const value = silent || (property.type === "instance" && secret.has(property.default as string)) ? {} : { default: short(property.default) };
+      const entry = {
+        key: property.id ?? property.name,
+        name: short(property.name),
+        kind: property.type,
+        ...value,
+        ...list("choices", "choice_count", silent ? undefined : property.options),
+        ...list("preferred", "preferred_count", property.preferred?.filter((id) => !secret.has(id))),
+      };
+      room -= JSON.stringify(entry).length;
+      properties.push(entry);
+    }
+    if (properties.length === all.length) return { ...named, properties };
+    cut = true;
+    return { ...named, property_count: all.length, ...(properties.length > 0 ? { properties } : {}) };
+  });
+  return { components: listed, cut };
+}
+
 /**
  * Read-only bounded document summary. Not part of `buildDefaultTools` (that list is the
  * stable AI19 surface); hosts such as `mcp serve` register it explicitly.
@@ -475,7 +543,7 @@ export function buildInspectTool(store: DocumentStore, options: { includeHidden?
   return {
     name: "inspect",
     version: "1.0.0",
-    description: "Summarise pages, frames, tokens and components (bounded, read-only)",
+    description: "Summarise pages, frames, tokens and components with their properties (bounded, read-only)",
     inputSchema: {
       type: "object",
       properties: {},
@@ -510,6 +578,13 @@ export function buildInspectTool(store: DocumentStore, options: { includeHidden?
           ...(itemPlaces(node.surface).length > 0 ? { items: itemPlaces(node.surface).slice(0, cap) } : {}),
         })),
       }));
+      const listed = listedComponents(
+        doc.components,
+        cap,
+        new Set(withheldLayerIds(doc as Document)),
+        // With hidden layers included, what stays withheld is what is private or confidential.
+        new Set(withheldLayerIds(doc as Document, { includeHidden: true })),
+      );
       return {
         revision: store.getRevision(),
         title: doc.manifest.title,
@@ -527,8 +602,9 @@ export function buildInspectTool(store: DocumentStore, options: { includeHidden?
             }
           : {}),
         ...(doc.styles?.length ? { styles: doc.styles.slice(0, cap).map((style) => ({ id: style.id.value, name: style.name, kind: style.kind })) } : {}),
+        components: listed.components,
         pages,
-        truncated: shown.length > cap || shown.some(({ nodes }) => nodes.length > cap),
+        truncated: listed.cut || shown.length > cap || shown.some(({ nodes }) => nodes.length > cap),
         ...withheld.notice,
       };
     },

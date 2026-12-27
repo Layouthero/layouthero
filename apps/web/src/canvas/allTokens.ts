@@ -7,6 +7,7 @@ import {
   itemTokenUses,
   scopeAllows,
   scopeOfBinding,
+  tokenValueId,
   scopesOfKind,
   type Document,
   type Id,
@@ -48,7 +49,12 @@ export function tokenUses(document: Document): Map<string, TokenUse> {
     for (const [property, id] of Object.entries(node.token_bindings ?? {})) {
       if (id) add((id as Id).value, node.id.value, scopeOfBinding(property as TokenBindingProperty));
     }
-    for (const [key, value] of Object.entries(node.overrides)) addKey(key, value, node.id.value);
+    for (const [key, value] of Object.entries(node.overrides)) {
+      addKey(key, value, node.id.value);
+      // A value of a property names no slot: a yes/no token shows a layer, any other gives its words.
+      const given = key.includes("token_bindings.") ? null : tokenValueId(value);
+      if (given !== null) add(given, node.id.value, tokens.get(given)?.kind.kind === "boolean" ? null : "content");
+    }
     for (const use of itemTokenUses(node.surface)) add(use.token_id, node.id.value, use.scope);
     if (node.baseline_grid?.typography_token_id) add(node.baseline_grid.typography_token_id.value, node.id.value, null);
   };

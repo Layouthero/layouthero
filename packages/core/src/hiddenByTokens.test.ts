@@ -165,6 +165,13 @@ describe("references of a kind", () => {
     expect(layer.token_bindings).toBeUndefined();
     expect(boundNode(on.getDocument(), layer, "light")).toBe(layer);
   });
+
+  it("are removed from the values of properties too", () => {
+    const layer = structuredClone(store().getDocument().manifest.pages[0]!.nodes[0]!);
+    layer.overrides = { p1: { token_id: "brand" }, "inner/p2": { token_id: "brand" }, p3: "brand", p4: { token_id: "wide" } };
+    expect(dropTokenReferences(layer, (id) => id === "brand")).toBe(4);
+    expect(layer.overrides).toEqual({ p3: "brand", p4: { token_id: "wide" } });
+  });
 });
 
 describe("a change that hides many values", () => {

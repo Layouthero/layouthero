@@ -3,6 +3,7 @@
 // looked at for them, and doing it now would change the bytes of old documents.
 // Mirrors `added_features.rs`.
 import { componentUsesIcons, nodeUsesIcons } from "./icons";
+import { componentUsesProperties2 } from "./componentProperties";
 import { componentUsesOpacity, nodeUsesOpacity } from "./opacity";
 import {
   documentUsesCanvasColor,
@@ -82,6 +83,7 @@ export const ADDED_FEATURES: readonly AddedFeature[] = [
     node: (node) => typeof node.style === "string" || typeof node.effect_style === "string",
     document: (document) => Array.isArray(document.styles) && document.styles.length > 0,
   },
+  { name: "components.properties.2", component: (component) => componentUsesProperties2(component) },
 ];
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>

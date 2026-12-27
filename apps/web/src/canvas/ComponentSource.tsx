@@ -1,11 +1,13 @@
 import * as React from "react";
-import { componentsBySource, componentSource, type ApplyResult, type CommandResult, type Component, type ComponentLoss, type Document } from "@layouthero/core";
+import { componentsBySource, componentSource, type ApplyResult, type CommandResult, type Component, type ComponentLoss, type Document, type Operation } from "@layouthero/core";
 import { Button } from "../components/Button.tsx";
 import { ConfirmDialog } from "../components/ConfirmDialog.tsx";
 import { commandErrorText } from "../i18n/commandErrors.ts";
 import { useI18n } from "../i18n/index.ts";
 import { overrideKeyLabel } from "./componentCommand.ts";
-import { editableCopyCommand, sourcesAt, updateFromSourceCommand, type SourceOf, type SourceUpdate } from "./componentSourceCommand.ts";
+import { LayerProperties, PropertyList } from "./ComponentProperties.tsx";
+import { templateLayerOf } from "./componentPropertyEdits.ts";
+import { editableCopyCommand, sourcesAt, updateFromSourceCommand, type SourceOf, type SourceUpdate, pinnedAway } from "./componentSourceCommand.ts";
 import { InspectorSection } from "./InspectorSection.tsx";
 import { boundsForIds } from "./selection.ts";
 import type { CanvasBatch, SceneBox } from "./types.ts";
@@ -15,6 +17,9 @@ import "./componentSource.css";
 const BESIDE = 80;
 
 export interface ComponentSourceActions {
+  document: Document;
+  /** Changes what a component is made of. A change that takes something in use away is listed and asked about first. */
+  change: (component: Component, operations: Operation[], done: string) => void;
   /** The components made from a layer or from what it lies in. */
   at: (nodeId: string) => SourceOf[];
   /** The components made from each layer that is a source. */
@@ -45,6 +50,7 @@ export function useComponentSource(options: ComponentSourceOptions): { actions: 
   const latest = React.useRef(options);
   latest.current = options;
   const [asked, setAsked] = React.useState<Extract<SourceUpdate, { ok: true }> | null>(null);
+  const [changing, setChanging] = React.useState<{ component: Component; operations: Operation[]; done: string; losses: ComponentLoss[] } | null>(null);
 
   const run = React.useCallback(
     (batch: CanvasBatch, done: string): boolean => {
@@ -59,10 +65,25 @@ export function useComponentSource(options: ComponentSourceOptions): { actions: 
     [t],
   );
 
+  const change = React.useCallback((component: Component, operations: Operation[], done: string) => {
+    const { document: current, onCommand: send, notify } = latest.current;
+    if (!current || !send || operations.length === 0) return;
+    // The same words as "Update component", in the language of the interface.
+    const pinned = pinnedAway(current, component);
+    if (pinned) return notify(pinned, "error");
+    const applied = send({ expected_revision: current.manifest.revision, operations });
+    if (applied.ok) return notify(done, "done");
+    const { losses } = (applied.error.details ?? {}) as { losses?: ComponentLoss[] };
+    if (losses?.length) setChanging({ component, operations, done, losses });
+    else notify(commandErrorText(applied.error), "error");
+  }, []);
+
   const actions = React.useMemo<ComponentSourceActions | null>(() => {
     if (!document || !pageId || !onCommand) return null;
     const sources = componentsBySource(document);
     return {
+      document,
+      change,
       sources,
       at: (nodeId) => sourcesAt(document, pageId, nodeId, sources),
       update: (list) => {
@@ -84,7 +105,7 @@ export function useComponentSource(options: ComponentSourceOptions): { actions: 
         if (run(built.batch, t("compsrc.laid", { name: component.name }))) show(built.rootId);
       },
     };
-  }, [document, onCommand, pageId, run, t, updated]);
+  }, [change, document, onCommand, pageId, run, t, updated]);
 
   const close = () => setAsked(null);
   const dialog = (
@@ -114,11 +135,42 @@ export function useComponentSource(options: ComponentSourceOptions): { actions: 
       {asked && document ? <Losses document={document} losses={asked.losses} components={asked.components} /> : null}
     </ConfirmDialog>
   );
-  return { actions, dialog };
+  const forget = () => setChanging(null);
+  const changeDialog = (
+    <ConfirmDialog
+      open={changing !== null}
+      onClose={forget}
+      tone="danger"
+      title={t("compprops.confirm.title", { name: changing?.component.name ?? "" })}
+      actions={
+        <>
+          <Button variant="ghost" data-autofocus onClick={forget}>
+            {t("complib.removeAxisCancel")}
+          </Button>
+          <Button
+            variant="danger"
+            data-testid="property-change-confirm"
+            onClick={() => {
+              if (changing) run({ expected_revision: latest.current.document!.manifest.revision, operations: confirmed(changing.operations) }, changing.done);
+              forget();
+            }}
+          >
+            {t("compprops.confirm.apply")}
+          </Button>
+        </>
+      }
+    >
+      {changing && document ? <Losses document={document} losses={changing.losses} components={[changing.component]} body={t("compprops.confirm.body")} /> : null}
+    </ConfirmDialog>
+  );
+  return { actions, dialog: <>{dialog}{changeDialog}</> };
 }
 
+const confirmed = (operations: readonly Operation[]): Operation[] =>
+  operations.map((operation) => (operation.kind === "UpdateComponent" ? { ...operation, confirm: true } : operation));
+
 /** What an update takes away, counted and by name. */
-const Losses: React.FC<{ document: Document; losses: readonly ComponentLoss[]; components: readonly Component[] }> = ({ document, losses, components }) => {
+const Losses: React.FC<{ document: Document; losses: readonly ComponentLoss[]; components: readonly Component[]; body?: string }> = ({ document, losses, components, body }) => {
   const { t } = useI18n();
   const all = [...components, ...document.components];
   /** The key of a layer in words; the last part of a key that leads through other components is the one that says what. */
@@ -132,12 +184,15 @@ const Losses: React.FC<{ document: Document; losses: readonly ComponentLoss[]; c
     const count = loss.instances.length;
     if (loss.kind === "override") return t("compsrc.loss.override", { what: what(loss), count });
     if (loss.kind === "variant_rule") return t("compsrc.loss.rule", { what: what(loss), variants: (loss.variants ?? []).map((variant) => Object.values(variant).join(" / ")).join(", ") });
-    return t(loss.kind === "property" ? "compsrc.loss.property" : "compsrc.loss.slot", { name: loss.key, layer: loss.layer, count });
+    if (loss.kind === "slot") return t("compsrc.loss.slot", { name: loss.key, layer: loss.layer, count });
+    // A property can lose one of its layers, or all of it.
+    const sentence = loss.layer ? t("compsrc.loss.property", { name: loss.key, layer: loss.layer, count }) : t("compprops.loss.property", { name: loss.key, count });
+    return loss.kept === undefined ? sentence : `${sentence}. ${t(loss.kept ? "compprops.loss.kept" : "compprops.loss.dropped")}`;
   };
   const overrides = losses.filter(({ kind }) => kind === "override").reduce((sum, { instances }) => sum + instances.length, 0);
   return (
     <>
-      <p>{t("compsrc.confirm.body")}</p>
+      <p>{body ?? t("compsrc.confirm.body")}</p>
       {overrides > 0 ? <p>{t("compsrc.confirm.count", { count: overrides })}</p> : null}
       <ul className="lh-source-losses" data-testid="source-losses">
         {losses.map((loss) => (
@@ -184,6 +239,44 @@ export const ComponentSourceSection: React.FC<{ nodeId: string }> = ({ nodeId })
         </div>
       ))}
     </InspectorSection>
+  );
+};
+
+/** The properties of the components made from the layers, for the layer itself and, at the source, for all of it. */
+export const ComponentPropertiesSection: React.FC<{ nodeId: string; disabled: boolean }> = ({ nodeId, disabled }) => {
+  const { t } = useI18n();
+  const actions = React.useContext(ComponentSourceContext);
+  const list = React.useMemo(() => actions?.at(nodeId) ?? [], [actions, nodeId]);
+  if (!actions || list.length === 0) return null;
+  return (
+    <InspectorSection id="component-properties" title={t("compprops.title")} open data-testid="component-properties">
+      {list.map(({ component, whole }) => {
+        const layer = templateLayerOf(actions.document, component, nodeId);
+        const editing = { document: actions.document, component, disabled, change: (operations: Operation[], done: string) => actions.change(component, operations, done) };
+        return (
+          <div key={component.id.value} className="lh-source" data-properties-of={component.id.value}>
+            {list.length > 1 ? <p className="lh-inspector-group-label">{component.name}</p> : null}
+            {layer ? (
+              // The root of a component offers a value of its own only when it is a text.
+              !whole || layer.kind === "text" ? <LayerProperties {...editing} layer={layer} /> : null
+            ) : (
+              <p className="lh-inspector-hint">{t("compprops.layer.notYet")}</p>
+            )}
+            {whole ? <PropertyList {...editing} /> : null}
+          </div>
+        );
+      })}
+    </InspectorSection>
+  );
+};
+
+/** The same list in the library, where the component is looked after without its source. */
+export const ComponentPropertiesEditor: React.FC<{ componentId: string; children: (editor: React.ReactNode) => React.ReactNode }> = ({ componentId, children }) => {
+  const actions = React.useContext(ComponentSourceContext);
+  const component = actions?.document.components.find(({ id }) => id.value === componentId);
+  if (!actions || !component) return null;
+  return children(
+    <PropertyList document={actions.document} component={component} disabled={false} change={(operations, done) => actions.change(component, operations, done)} />,
   );
 };
 

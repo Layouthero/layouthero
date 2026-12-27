@@ -1,8 +1,11 @@
 import { TechnicalDetails } from "../components/TechnicalDetails.tsx";
 import * as React from "react";
 import {
+  componentAtPath,
+  findProperty,
   parseId,
   planInstanceMigration,
+  propertyKey,
   type Component,
   type Document,
   type MigrationFieldMapEntry,
@@ -31,6 +34,22 @@ function pageInstances(document: Document, componentId: string): Node[] {
   return out;
 }
 
+/** How a person knows a stored key: the property's name, after the names of the parts it sits in. */
+function fieldName(document: Document, component: Component, key: string): string {
+  const path = key.split("/");
+  const last = path.pop()!;
+  const names: string[] = [];
+  let owner = component;
+  for (const segment of path) {
+    const layer = owner.nodes.find((n) => n.id.value === segment);
+    const inside = componentAtPath(owner, [segment], document.components, {});
+    if (!layer || !inside) return key;
+    names.push(layer.name);
+    owner = inside;
+  }
+  return [...names, findProperty(owner, last)?.name ?? last].join(" · ");
+}
+
 /** DS13: dry-run migration review of all instances with one approval; unresolved conflicts block it. */
 export const InstanceMigrationPanel: React.FC<InstanceMigrationPanelProps> = ({
   document,
@@ -54,8 +73,14 @@ export const InstanceMigrationPanel: React.FC<InstanceMigrationPanelProps> = ({
   const selected = instances.filter((n) => !excluded.has(n.id.value));
   const target = document.components.find((c) => c.id.value === targetId) ?? null;
   const fromKeys = [...new Set(selected.flatMap((n) => Object.keys(n.overrides)))].sort();
-  const toKeys = target
-    ? [...new Set([...(target.properties ?? []).map((p) => p.name), ...target.overrides_whitelist])].sort()
+  // The value of an option is the key that will be stored; the person reads the name.
+  const toFields = target
+    ? [
+        ...new Map([
+          ...target.overrides_whitelist.map((key) => [key, key] as const),
+          ...(target.properties ?? []).map((p) => [propertyKey(p), p.name] as const),
+        ]),
+      ].sort(([, a], [, b]) => a.localeCompare(b))
     : [];
   const fieldMap: MigrationFieldMapEntry[] = fromKeys.flatMap((from) => {
     const choice = mapping[from] ?? "";
@@ -120,7 +145,7 @@ export const InstanceMigrationPanel: React.FC<InstanceMigrationPanelProps> = ({
               <legend className="lh-inspector-group-label">{t("migration.fieldMap")}</legend>
               {fromKeys.map((from) => (
                 <div key={from} className="lh-inspector-token-row">
-                  <label htmlFor={`${idPrefix}-map-${from}`}>{t("migration.field", { name: from })}</label>
+                  <label htmlFor={`${idPrefix}-map-${from}`}>{t("migration.field", { name: fieldName(document, component, from) })}</label>
                   <select
                     id={`${idPrefix}-map-${from}`}
                     className="lh-inspector-input"
@@ -132,9 +157,9 @@ export const InstanceMigrationPanel: React.FC<InstanceMigrationPanelProps> = ({
                     }}
                   >
                     <option value="">{t("migration.keepName")}</option>
-                    {toKeys.map((k) => (
-                      <option key={k} value={k}>
-                        → {k}
+                    {toFields.map(([key, name]) => (
+                      <option key={key} value={key}>
+                        → {name}
                       </option>
                     ))}
                     <option value={DROP}>{t("migration.dropField")}</option>
@@ -184,11 +209,19 @@ export const InstanceMigrationPanel: React.FC<InstanceMigrationPanelProps> = ({
                 {plan.instances.map((item) => (
                   <li key={item.instance_id} className="lh-library-token-item" data-testid="migration-item">
                     <span>
-                      {nodeName(item.instance_id)}: {JSON.stringify(item.result_overrides)}
+                      {nodeName(item.instance_id)}:{" "}
+                      {JSON.stringify(
+                        Object.fromEntries(
+                          Object.entries(item.result_overrides).map(([key, value]) => [fieldName(document, target, key), value]),
+                        ),
+                      )}
                     </span>
                     {item.conflicts.map((c) => (
                       <span key={c.field} className="lh-library-warning" role="alert">
-                        {t("migration.conflict", { field: c.field, reason: c.reason })}
+                        {t("migration.conflict", {
+                          field: c.field.replace(/^override\.(.+)$/, (_, key: string) => `override.${fieldName(document, component, key)}`),
+                          reason: c.reason,
+                        })}
                       </span>
                     ))}
                   </li>

@@ -38,7 +38,9 @@ describe("DS05 UI: instance properties", () => {
     const group = within(screen.getByTestId("instance-properties"));
 
     fireEvent.click(group.getByLabelText(/showIcon/));
+    // A text is committed when the field is left, so that typing is one step.
     fireEvent.change(group.getByLabelText(/^label/), { target: { value: "Send invoice" } });
+    fireEvent.blur(group.getByLabelText(/^label/));
     fireEvent.change(group.getByLabelText(/^tone/), { target: { value: "secondary" } });
 
     let node = inst(api, "inst-btn-1");
@@ -79,16 +81,16 @@ describe("DS05 UI: instance properties", () => {
     mount(api, "inst-btn-1");
     const before = canonicalJson(api.store.getDocument());
     const revision = api.store.getDocument().manifest.revision;
-    fireEvent.change(
-      within(screen.getByTestId("instance-properties")).getByLabelText(/^label/),
-      { target: { value: "Zablokowane" } },
-    );
+    const field = within(screen.getByTestId("instance-properties")).getByLabelText(/^label/);
+    fireEvent.change(field, { target: { value: "Zablokowane" } });
+    fireEvent.blur(field);
     expect(api.errors.length).toBe(1);
+    expect(field).toHaveValue("Continue");
     expect(canonicalJson(api.store.getDocument())).toBe(before);
     expect(api.store.getDocument().manifest.revision).toBe(revision);
   });
 
-  it("counts a change made through a property among what can be changed", () => {
+  it("counts among the other changes only what no property holds", () => {
     const button = { ...buttonComponent(), overrides_whitelist: ["btn-label.text.characters"] };
     const api = createApi(
       makeDsDoc({
@@ -104,7 +106,9 @@ describe("DS05 UI: instance properties", () => {
       }),
     );
     mount(api, "inst-btn-1");
-    expect(screen.getByTestId("instance-overrides-controls")).toHaveTextContent("Zmienione: 2 z 2");
+    // `tone` is a property; the direct text wins over the property `label`, so it stays in sight.
+    expect(screen.getByTestId("instance-other-changes")).toHaveTextContent("Inne zmiany (1)");
+    expect(screen.getByTestId("instance-overrides-controls").querySelector('[data-override-key="btn-label.text.characters"]')).not.toBeNull();
   });
 
   it("disabled mode blocks the property controls", () => {

@@ -249,3 +249,30 @@ describe("an instance faded by a token", () => {
     expect(rule(css({ ...document, tokens: [half] } as unknown as Document), "use")).toContain("opacity: calc(var(--lh-token-half) * 1%);");
   });
 });
+
+describe("a swapped nested component (components.properties.2)", () => {
+  /** comp-a holds comp-b and may swap it for comp-c; each has a yes/no named "Dot" for its own dot. */
+  function swapped(overrides: Record<string, unknown>): Document {
+    const dot = (id: string, color: ReturnType<typeof solid>) => node(id, id.replace("dot", "root"), [], { geometry: box(5, 5, 10, 10), paint: color });
+    const holder = component("comp-a", [
+      node("a-root", null, ["b-inst"], { geometry: box(0, 0, 100, 100) }),
+      instance("b-inst", "a-root", "comp-b", { geometry: box(10, 10, 60, 60) }),
+    ]);
+    const first = component("comp-b", [node("b-root", null, ["b-dot"], { geometry: box(0, 0, 60, 60), paint: solid(0, 255, 0) }), dot("b-dot", solid(1, 2, 3))]);
+    const other = component("comp-c", [node("c-root", null, ["c-dot"], { geometry: box(0, 0, 30, 30), paint: solid(255, 0, 0) }), dot("c-dot", solid(4, 5, 6))]);
+    holder.properties = [{ id: "mark", name: "Mark", type: "instance", default: "comp-b", targets: ["b-inst.component"] }];
+    first.properties = [{ id: "b-shown", name: "Dot", type: "boolean", default: true, targets: ["b-dot.visible"] }];
+    other.properties = [{ id: "c-shown", name: "Dot", type: "boolean", default: true, targets: ["c-dot.visible"] }];
+    return doc([instance("inst", null, "comp-a", { geometry: box(0, 0, 100, 100), overrides })], [holder, first, other]);
+  }
+
+  it("draws the chosen component at its size, with the value moved to its property of the same name", () => {
+    const before = css(swapped({ "b-inst/b-shown": false }));
+    expect(rule(before, "inst__b-inst")).toContain("background-color: rgb(0,255,0)");
+    const document = swapped({ mark: "comp-c", "b-inst/b-shown": false });
+    const sheet = css(document);
+    expect(rule(sheet, "inst__b-inst")).toContain("background-color: rgb(255,0,0)");
+    expect(rule(sheet, "inst__b-inst")).toContain("width: 30px");
+    expect(rule(sheet, "inst__b-inst__c-dot")).toContain("display: none");
+  });
+});

@@ -1,0 +1,20 @@
+{
+  "files": [
+    {
+      "name": "components",
+      "file": "packages/core/src/__fixtures__/v41-components/components.lhproj",
+      "origin": "scripts/v5-f10/make-properties-set.ts",
+      "stored": "components.json",
+      "pictures": [
+        "components.png"
+      ],
+      "features": [
+        "components.properties",
+        "components.properties.2",
+        "components.variants",
+        "document.format.1",
+        "text.body"
+      ]
+    }
+  ]
+}

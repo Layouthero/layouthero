@@ -1,0 +1,7025 @@
+{
+  "document": {
+    "components": [
+      {
+        "id": "button",
+        "name": "Button",
+        "root_node_id": "btn-root",
+        "nodes": [
+          {
+            "asset_ref": null,
+            "children": [
+              "btn-icon",
+              "btn-label"
+            ],
+            "component_ref": null,
+            "geometry": {
+              "x": 0,
+              "y": 0,
+              "width": 120,
+              "height": 40,
+              "rotation": 0
+            },
+            "id": "btn-root",
+            "kind": "frame",
+            "layout": "none",
+            "locked": false,
+            "max": [
+              10000,
+              10000
+            ],
+            "min": [
+              0,
+              0
+            ],
+            "name": "btn-root",
+            "overrides": {},
+            "paint": {
+              "solid": {
+                "r": 88,
+                "g": 73,
+                "b": 213,
+                "a": 255
+              }
+            },
+            "parent_id": null,
+            "semantic_role": null,
+            "size_mode": [
+              "fixed",
+              "fixed"
+            ],
+            "visible": true
+          },
+          {
+            "asset_ref": null,
+            "children": [],
+            "component_ref": null,
+            "geometry": {
+              "x": 0,
+              "y": 0,
+              "width": 120,
+              "height": 40,
+              "rotation": 0
+            },
+            "id": "btn-icon",
+            "kind": "rect",
+            "layout": "none",
+            "locked": false,
+            "max": [
+              10000,
+              10000
+            ],
+            "min": [
+              0,
+              0
+            ],
+            "name": "Icon",
+            "overrides": {},
+            "paint": {
+              "solid": {
+                "r": 88,
+                "g": 73,
+                "b": 213,
+                "a": 255
+              }
+            },
+            "parent_id": "btn-root",
+            "semantic_role": null,
+            "size_mode": [
+              "fixed",
+              "fixed"
+            ],
+            "visible": true
+          },
+          {
+            "asset_ref": null,
+            "children": [],
+            "component_ref": null,
+            "geometry": {
+              "x": 0,
+              "y": 0,
+              "width": 120,
+              "height": 40,
+              "rotation": 0
+            },
+            "id": "btn-label",
+            "kind": "text",
+            "layout": "none",
+            "locked": false,
+            "max": [
+              10000,
+              10000
+            ],
+            "min": [
+              0,
+              0
+            ],
+            "name": "Label",
+            "overrides": {},
+            "paint": {
+              "solid": {
+                "r": 88,
+                "g": 73,
+                "b": 213,
+                "a": 255
+              }
+            },
+            "parent_id": "btn-root",
+            "semantic_role": null,
+            "size_mode": [
+              "fixed",
+              "fixed"
+            ],
+            "visible": true,
+            "text": {
+              "characters": "Continue",
+              "font_size": 14,
+              "font_id": "inter-regular-4.0"
+            }
+          }
+        ],
+        "overrides_whitelist": [
+          "btn-label.text.characters",
+          "paint"
+        ],
+        "properties": [
+          {
+            "name": "showIcon",
+            "type": "boolean",
+            "default": true,
+            "target": "btn-icon.visible"
+          },
+          {
+            "name": "label",
+            "type": "text",
+            "default": "Continue",
+            "target": "btn-label.text.characters"
+          }
+        ],
+        "variant_axes": [
+          {
+            "name": "tone",
+            "values": [
+              "primary",
+              "secondary"
+            ],
+            "default_value": "primary"
+          }
+        ],
+        "variants": [
+          {
+            "combination": {
+              "tone": "primary"
+            },
+            "properties": {}
+          },
+          {
+            "combination": {
+              "tone": "secondary"
+            },
+            "properties": {
+              "paint": {
+                "solid": {
+                  "r": 226,
+                  "g": 232,
+                  "b": 240,
+                  "a": 255
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "card",
+        "name": "Card",
+        "root_node_id": "card-root",
+        "nodes": [
+          {
+            "asset_ref": null,
+            "children": [
+              "first",
+              "second"
+            ],
+            "component_ref": null,
+            "geometry": {
+              "x": 0,
+              "y": 0,
+              "width": 120,
+              "height": 40,
+              "rotation": 0
+            },
+            "id": "card-root",
+            "kind": "frame",
+            "layout": "none",
+            "locked": false,
+            "max": [
+              10000,
+              10000
+            ],
+            "min": [
+              0,
+              0
+            ],
+            "name": "card-root",
+            "overrides": {},
+            "paint": {
+              "solid": {
+                "r": 88,
+                "g": 73,
+                "b": 213,
+                "a": 255
+              }
+            },
+            "parent_id": null,
+            "semantic_role": null,
+            "size_mode": [
+              "fixed",
+              "fixed"
+            ],
+            "visible": true
+          },
+          {
+            "asset_ref": null,
+            "children": [],
+            "component_ref": "button",
+            "geometry": {
+              "x": 0,
+              "y": 0,
+              "width": 120,
+              "height": 40,
+              "rotation": 0
+            },
+            "id": "first",
+            "kind": "instance",
+            "layout": "none",
+            "locked": false,
+            "max": [
+              10000,
+              10000
+            ],
+            "min": [
+              0,
+              0
+            ],
+            "name": "first",
+            "overrides": {},
+            "paint": "none",
+            "parent_id": "card-root",
+            "semantic_role": null,
+            "size_mode": [
+              "fixed",
+              "fixed"
+            ],
+            "visible": true
+          },
+          {
+            "asset_ref": null,
+            "children": [],
+            "component_ref": "button",
+            "geometry": {
+              "x": 0,
+              "y": 0,
+              "width": 120,
+              "height": 40,
+              "rotation": 0
+            },
+            "id": "second",
+            "kind": "instance",
+            "layout": "none",
+            "locked": false,
+            "max": [
+              10000,
+              10000
+            ],
+            "min": [
+              0,
+              0
+            ],
+            "name": "second",
+            "overrides": {
+              "label": "Card label"
+            },
+            "paint": "none",
+            "parent_id": "card-root",
+            "semantic_role": null,
+            "size_mode": [
+              "fixed",
+              "fixed"
+            ],
+            "visible": true,
+            "variant": {
+              "tone": "secondary"
+            }
+          }
+        ],
+        "overrides_whitelist": []
+      },
+      {
+        "id": "tag",
+        "name": "Tag",
+        "root_node_id": "tag-root",
+        "nodes": [
+          {
+            "asset_ref": null,
+            "children": [],
+            "component_ref": null,
+            "geometry": {
+              "x": 0,
+              "y": 0,
+              "width": 120,
+              "height": 40,
+              "rotation": 0
+            },
+            "id": "tag-root",
+            "kind": "text",
+            "layout": "none",
+            "locked": false,
+            "max": [
+              10000,
+              10000
+            ],
+            "min": [
+              0,
+              0
+            ],
+            "name": "tag-root",
+            "overrides": {},
+            "paint": {
+              "solid": {
+                "r": 88,
+                "g": 73,
+                "b": 213,
+                "a": 255
+              }
+            },
+            "parent_id": null,
+            "semantic_role": null,
+            "size_mode": [
+              "fixed",
+              "fixed"
+            ],
+            "visible": true,
+            "text": {
+              "characters": "Tag",
+              "font_size": 14,
+              "font_id": "inter-regular-4.0"
+            }
+          }
+        ],
+        "overrides_whitelist": [
+          "text",
+          "text.characters"
+        ],
+        "variant_axes": [
+          {
+            "name": "size",
+            "values": [
+              "small",
+              "large"
+            ],
+            "default_value": "small"
+          }
+        ],
+        "variants": [
+          {
+            "combination": {
+              "size": "small"
+            },
+            "properties": {}
+          },
+          {
+            "combination": {
+              "size": "large"
+            },
+            "properties": {
+              "text.characters": "Part",
+              "text": {
+                "characters": "Whole",
+                "font_size": 14,
+                "font_id": "inter-regular-4.0"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "dot",
+        "name": "Dot",
+        "root_node_id": "dot-root",
+        "nodes": [
+          {
+            "asset_ref": null,
+            "children": [
+              "dot-glow"
+            ],
+            "component_ref": null,
+            "geometry": {
+              "x": 0,
+              "y": 0,
+              "width": 16,
+              "height": 16,
+              "rotation": 0
+            },
+            "id": "dot-root",
+            "kind": "frame",
+            "layout": "none",
+            "locked": false,
+            "max": [
+              10000,
+              10000
+            ],
+            "min": [
+              0,
+              0
+            ],
+            "name": "dot-root",
+            "overrides": {},
+            "paint": {
+              "solid": {
+                "r": 88,
+                "g": 73,
+                "b": 213,
+                "a": 255
+              }
+            },
+            "parent_id": null,
+            "semantic_role": null,
+            "size_mode": [
+              "fixed",
+              "fixed"
+            ],
+            "visible": true
+          },
+          {
+            "asset_ref": null,
+            "children": [],
+            "component_ref": null,
+            "geometry": {
+              "x": 0,
+              "y": 0,
+              "width": 8,
+              "height": 8,
+              "rotation": 0
+            },
+            "id": "dot-glow",
+            "kind": "rect",
+            "layout": "none",
+            "locked": false,
+            "max": [
+              10000,
+              10000
+            ],
+            "min": [
+              0,
+              0
+            ],
+            "name": "dot-glow",
+            "overrides": {},
+            "paint": {
+              "solid": {
+                "r": 88,
+                "g": 73,
+                "b": 213,
+                "a": 255
+              }
+            },
+            "parent_id": "dot-root",
+            "semantic_role": null,
+            "size_mode": [
+              "fixed",
+              "fixed"
+            ],
+            "visible": true
+          }
+        ],
+        "overrides_whitelist": [],
+        "properties": [
+          {
+            "id": "dot-glow-shown",
+            "name": "Glow",
+            "type": "boolean",
+            "default": true,
+            "targets": [
+              "dot-glow.visible"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "star",
+        "name": "Star",
+        "root_node_id": "star-root",
+        "nodes": [
+          {
+            "asset_ref": null,
+            "children": [
+              "star-glow"
+            ],
+            "component_ref": null,
+            "geometry": {
+              "x": 0,
+              "y": 0,
+              "width": 24,
+              "height": 24,
+              "rotation": 0
+            },
+            "id": "star-root",
+            "kind": "frame",
+            "layout": "none",
+            "locked": false,
+            "max": [
+              10000,
+              10000
+            ],
+            "min": [
+              0,
+              0
+            ],
+            "name": "star-root",
+            "overrides": {},
+            "paint": {
+              "solid": {
+                "r": 88,
+                "g": 73,
+                "b": 213,
+                "a": 255
+              }
+            },
+            "parent_id": null,
+            "semantic_role": null,
+            "size_mode": [
+              "fixed",
+              "fixed"
+            ],
+            "visible": true
+          },
+          {
+            "asset_ref": null,
+            "children": [],
+            "component_ref": null,
+            "geometry": {
+              "x": 0,
+              "y": 0,
+              "width": 8,
+              "height": 8,
+              "rotation": 0
+            },
+            "id": "star-glow",
+            "kind": "rect",
+            "layout": "none",
+            "locked": false,
+            "max": [
+              10000,
+              10000
+            ],
+            "min": [
+              0,
+              0
+            ],
+            "name": "star-glow",
+            "overrides": {},
+            "paint": {
+              "solid": {
+                "r": 88,
+                "g": 73,
+                "b": 213,
+                "a": 255
+              }
+            },
+            "parent_id": "star-root",
+            "semantic_role": null,
+            "size_mode": [
+              "fixed",
+              "fixed"
+            ],
+            "visible": true
+          }
+        ],
+        "overrides_whitelist": [],
+        "properties": [
+          {
+            "id": "star-glow-shown",
+            "name": "Glow",
+            "type": "boolean",
+            "default": true,
+            "targets": [
+              "star-glow.visible"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "cta",
+        "name": "Call to action",
+        "root_node_id": "cta-root",
+        "nodes": [
+          {
+            "asset_ref": null,
+            "children": [
+              "cta-mark",
+              "cta-label",
+              "cta-hint",
+              "cta-mood",
+              "cta-badge",
+              "cta-free"
+            ],
+            "component_ref": null,
+            "geometry": {
+              "x": 0,
+              "y": 0,
+              "width": 120,
+              "height": 40,
+              "rotation": 0
+            },
+            "id": "cta-root",
+            "kind": "frame",
+            "layout": "none",
+            "locked": false,
+            "max": [
+              10000,
+              10000
+            ],
+            "min": [
+              0,
+              0
+            ],
+            "name": "cta-root",
+            "overrides": {},
+            "paint": {
+              "solid": {
+                "r": 88,
+                "g": 73,
+                "b": 213,
+                "a": 255
+              }
+            },
+            "parent_id": null,
+            "semantic_role": null,
+            "size_mode": [
+              "fixed",
+              "fixed"
+            ],
+            "visible": true
+          },
+          {
+            "asset_ref": null,
+            "children": [],
+            "component_ref": "dot",
+            "geometry": {
+              "x": 0,
+              "y": 0,
+              "width": 16,
+              "height": 16,
+              "rotation": 0
+            },
+            "id": "cta-mark",
+            "kind": "instance",
+            "layout": "none",
+            "locked": false,
+            "max": [
+              10000,
+              10000
+            ],
+            "min": [
+              0,
+              0
+            ],
+            "name": "cta-mark",
+            "overrides": {},
+            "paint": "none",
+            "parent_id": "cta-root",
+            "semantic_role": null,
+            "size_mode": [
+              "fixed",
+              "fixed"
+            ],
+            "visible": true
+          },
+          {
+            "asset_ref": null,
+            "children": [],
+            "component_ref": null,
+            "geometry": {
+              "x": 0,
+              "y": 0,
+              "width": 120,
+              "height": 40,
+              "rotation": 0
+            },
+            "id": "cta-label",
+            "kind": "text",
+            "layout": "none",
+            "locked": false,
+            "max": [
+              10000,
+              10000
+            ],
+            "min": [
+              0,
+              0
+            ],
+            "name": "cta-label",
+            "overrides": {},
+            "paint": {
+              "solid": {
+                "r": 88,
+                "g": 73,
+                "b": 213,
+                "a": 255
+              }
+            },
+            "parent_id": "cta-root",
+            "semantic_role": null,
+            "size_mode": [
+              "fixed",
+              "fixed"
+            ],
+            "visible": true,
+            "text": {
+              "characters": "Go",
+              "font_size": 14,
+              "font_id": "inter-regular-4.0"
+            }
+          },
+          {
+            "asset_ref": null,
+            "children": [],
+            "component_ref": null,
+            "geometry": {
+              "x": 0,
+              "y": 0,
+              "width": 120,
+              "height": 40,
+              "rotation": 0
+            },
+            "id": "cta-hint",
+            "kind": "text",
+            "layout": "none",
+            "locked": false,
+            "max": [
+              10000,
+              10000
+            ],
+            "min": [
+              0,
+              0
+            ],
+            "name": "cta-hint",
+            "overrides": {},
+            "paint": {
+              "solid": {
+                "r": 88,
+                "g": 73,
+                "b": 213,
+                "a": 255
+              }
+            },
+            "parent_id": "cta-root",
+            "semantic_role": null,
+            "size_mode": [
+              "fixed",
+              "fixed"
+            ],
+            "visible": true,
+            "text": {
+              "characters": "Go",
+              "font_size": 14,
+              "font_id": "inter-regular-4.0"
+            }
+          },
+          {
+            "asset_ref": null,
+            "children": [],
+            "component_ref": null,
+            "geometry": {
+              "x": 0,
+              "y": 0,
+              "width": 120,
+              "height": 40,
+              "rotation": 0
+            },
+            "id": "cta-mood",
+            "kind": "text",
+            "layout": "none",
+            "locked": false,
+            "max": [
+              10000,
+              10000
+            ],
+            "min": [
+              0,
+              0
+            ],
+            "name": "cta-mood",
+            "overrides": {},
+            "paint": {
+              "solid": {
+                "r": 88,
+                "g": 73,
+                "b": 213,
+                "a": 255
+              }
+            },
+            "parent_id": "cta-root",
+            "semantic_role": null,
+            "size_mode": [
+              "fixed",
+              "fixed"
+            ],
+            "visible": true,
+            "text": {
+              "characters": "calm",
+              "font_size": 14,
+              "font_id": "inter-regular-4.0"
+            }
+          },
+          {
+            "asset_ref": null,
+            "children": [],
+            "component_ref": null,
+            "geometry": {
+              "x": 0,
+              "y": 0,
+              "width": 120,
+              "height": 40,
+              "rotation": 0
+            },
+            "id": "cta-badge",
+            "kind": "rect",
+            "layout": "none",
+            "locked": false,
+            "max": [
+              10000,
+              10000
+            ],
+            "min": [
+              0,
+              0
+            ],
+            "name": "cta-badge",
+            "overrides": {},
+            "paint": {
+              "solid": {
+                "r": 88,
+                "g": 73,
+                "b": 213,
+                "a": 255
+              }
+            },
+            "parent_id": "cta-root",
+            "semantic_role": null,
+            "size_mode": [
+              "fixed",
+              "fixed"
+            ],
+            "visible": true
+          },
+          {
+            "asset_ref": null,
+            "children": [],
+            "component_ref": null,
+            "geometry": {
+              "x": 0,
+              "y": 0,
+              "width": 120,
+              "height": 40,
+              "rotation": 0
+            },
+            "id": "cta-free",
+            "kind": "text",
+            "layout": "none",
+            "locked": false,
+            "max": [
+              10000,
+              10000
+            ],
+            "min": [
+              0,
+              0
+            ],
+            "name": "cta-free",
+            "overrides": {},
+            "paint": {
+              "solid": {
+                "r": 88,
+                "g": 73,
+                "b": 213,
+                "a": 255
+              }
+            },
+            "parent_id": "cta-root",
+            "semantic_role": null,
+            "size_mode": [
+              "fixed",
+              "fixed"
+            ],
+            "visible": true,
+            "text": {
+              "characters": "Free",
+              "font_size": 14,
+              "font_id": "inter-regular-4.0"
+            }
+          }
+        ],
+        "overrides_whitelist": [
+          "cta-label.text.characters",
+          "cta-badge.visible",
+          "cta-free.text.characters"
+        ],
+        "properties": [
+          {
+            "id": "caption",
+            "name": "Button text",
+            "type": "text",
+            "default": "Go",
+            "targets": [
+              "cta-label.text.characters",
+              "cta-hint.text.characters"
+            ]
+          },
+          {
+            "id": "badge",
+            "name": "Badge shown",
+            "type": "boolean",
+            "default": true,
+            "targets": [
+              "cta-badge.visible"
+            ]
+          },
+          {
+            "id": "mood",
+            "name": "Mood",
+            "type": "select",
+            "default": "calm",
+            "options": [
+              "calm",
+              "bold"
+            ],
+            "targets": [
+              "cta-mood.text.characters"
+            ]
+          },
+          {
+            "id": "mark",
+            "name": "Mark",
+            "type": "instance",
+            "default": "dot",
+            "targets": [
+              "cta-mark.component"
+            ],
+            "preferred": [
+              "star"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "box",
+        "name": "Box",
+        "root_node_id": "box-root",
+        "overrides_whitelist": [],
+        "nodes": [
+          {
+            "asset_ref": null,
+            "children": [
+              "box-head",
+              "box-host"
+            ],
+            "component_ref": null,
+            "geometry": {
+              "x": 0,
+              "y": 0,
+              "width": 120,
+              "height": 40,
+              "rotation": 0
+            },
+            "id": "box-root",
+            "kind": "frame",
+            "layout": "none",
+            "locked": false,
+            "max": [
+              10000,
+              10000
+            ],
+            "min": [
+              0,
+              0
+            ],
+            "name": "box-root",
+            "overrides": {},
+            "paint": {
+              "solid": {
+                "r": 88,
+                "g": 73,
+                "b": 213,
+                "a": 255
+              }
+            },
+            "parent_id": null,
+            "semantic_role": null,
+            "size_mode": [
+              "fixed",
+              "fixed"
+            ],
+            "visible": true
+          },
+          {
+            "asset_ref": null,
+            "children": [],
+            "component_ref": null,
+            "geometry": {
+              "x": 0,
+              "y": 0,
+              "width": 120,
+              "height": 40,
+              "rotation": 0
+            },
+            "id": "box-head",
+            "kind": "rect",
+            "layout": "none",
+            "locked": false,
+            "max": [
+              10000,
+              10000
+            ],
+            "min": [
+              0,
+              0
+            ],
+            "name": "box-head",
+            "overrides": {},
+            "paint": {
+              "solid": {
+                "r": 88,
+                "g": 73,
+                "b": 213,
+                "a": 255
+              }
+            },
+            "parent_id": "box-root",
+            "semantic_role": null,
+            "size_mode": [
+              "fixed",
+              "fixed"
+            ],
+            "visible": true
+          },
+          {
+            "asset_ref": null,
+            "children": [
+              "box-example"
+            ],
+            "component_ref": null,
+            "geometry": {
+              "x": 0,
+              "y": 0,
+              "width": 120,
+              "height": 40,
+              "rotation": 0
+            },
+            "id": "box-host",
+            "kind": "frame",
+            "layout": "none",
+            "locked": false,
+            "max": [
+              10000,
+              10000
+            ],
+            "min": [
+              0,
+              0
+            ],
+            "name": "box-host",
+            "overrides": {},
+            "paint": {
+              "solid": {
+                "r": 88,
+                "g": 73,
+                "b": 213,
+                "a": 255
+              }
+            },
+            "parent_id": "box-root",
+            "semantic_role": null,
+            "size_mode": [
+              "fixed",
+              "fixed"
+            ],
+            "visible": true
+          },
+          {
+            "asset_ref": null,
+            "children": [],
+            "component_ref": null,
+            "geometry": {
+              "x": 0,
+              "y": 0,
+              "width": 120,
+              "height": 40,
+              "rotation": 0
+            },
+            "id": "box-example",
+            "kind": "rect",
+            "layout": "none",
+            "locked": false,
+            "max": [
+              10000,
+              10000
+            ],
+            "min": [
+              0,
+              0
+            ],
+            "name": "box-example",
+            "overrides": {},
+            "paint": {
+              "solid": {
+                "r": 88,
+                "g": 73,
+                "b": 213,
+                "a": 255
+              }
+            },
+            "parent_id": "box-host",
+            "semantic_role": null,
+            "size_mode": [
+              "fixed",
+              "fixed"
+            ],
+            "visible": true
+          }
+        ],
+        "slots": [
+          {
+            "name": "content",
+            "node_id": "box-host",
+            "allowed_kinds": [
+              "rect"
+            ]
+          }
+        ]
+      }
+    ],
+    "manifest": {
+      "active_branch": null,
+      "created_at": "2026-12-25T00:00:00.000Z",
+      "document_id": "doc-components",
+      "format_version": 1,
+      "pages": [
+        {
+          "id": "page-1",
+          "name": "Page 1",
+          "nodes": [
+            {
+              "asset_ref": null,
+              "children": [],
+              "component_ref": "card",
+              "geometry": {
+                "x": 0,
+                "y": 0,
+                "width": 120,
+                "height": 40,
+                "rotation": 0
+              },
+              "id": "on-page",
+              "kind": "instance",
+              "layout": "none",
+              "locked": false,
+              "max": [
+                10000,
+                10000
+              ],
+              "min": [
+                0,
+                0
+              ],
+              "name": "on-page",
+              "overrides": {
+                "first/showIcon": false,
+                "second/label": "Pay"
+              },
+              "paint": "none",
+              "parent_id": null,
+              "semantic_role": null,
+              "size_mode": [
+                "fixed",
+                "fixed"
+              ],
+              "visible": true
+            },
+            {
+              "asset_ref": null,
+              "children": [],
+              "component_ref": "button",
+              "geometry": {
+                "x": 0,
+                "y": 0,
+                "width": 120,
+                "height": 40,
+                "rotation": 0
+              },
+              "id": "single",
+              "kind": "instance",
+              "layout": "none",
+              "locked": false,
+              "max": [
+                10000,
+                10000
+              ],
+              "min": [
+                0,
+                0
+              ],
+              "name": "single",
+              "overrides": {},
+              "paint": "none",
+              "parent_id": null,
+              "semantic_role": null,
+              "size_mode": [
+                "fixed",
+                "fixed"
+              ],
+              "visible": true
+            },
+            {
+              "asset_ref": null,
+              "children": [],
+              "component_ref": "tag",
+              "geometry": {
+                "x": 0,
+                "y": 0,
+                "width": 120,
+                "height": 40,
+                "rotation": 0
+              },
+              "id": "tagged",
+              "kind": "instance",
+              "layout": "none",
+              "locked": false,
+              "max": [
+                10000,
+                10000
+              ],
+              "min": [
+                0,
+                0
+              ],
+              "name": "tagged",
+              "overrides": {},
+              "paint": "none",
+              "parent_id": null,
+              "semantic_role": null,
+              "size_mode": [
+                "fixed",
+                "fixed"
+              ],
+              "visible": true,
+              "variant": {
+                "size": "large"
+              }
+            },
+            {
+              "asset_ref": null,
+              "children": [],
+              "component_ref": "cta",
+              "geometry": {
+                "x": 0,
+                "y": 0,
+                "width": 120,
+                "height": 40,
+                "rotation": 0
+              },
+              "id": "cta-one",
+              "kind": "instance",
+              "layout": "none",
+              "locked": false,
+              "max": [
+                10000,
+                10000
+              ],
+              "min": [
+                0,
+                0
+              ],
+              "name": "cta-one",
+              "overrides": {},
+              "paint": "none",
+              "parent_id": null,
+              "semantic_role": null,
+              "size_mode": [
+                "fixed",
+                "fixed"
+              ],
+              "visible": true
+            },
+            {
+              "asset_ref": null,
+              "children": [
+                "mine"
+              ],
+              "component_ref": "box",
+              "geometry": {
+                "x": 0,
+                "y": 0,
+                "width": 120,
+                "height": 40,
+                "rotation": 0
+              },
+              "id": "boxed",
+              "kind": "instance",
+              "layout": "none",
+              "locked": false,
+              "max": [
+                10000,
+                10000
+              ],
+              "min": [
+                0,
+                0
+              ],
+              "name": "boxed",
+              "overrides": {},
+              "paint": "none",
+              "parent_id": null,
+              "semantic_role": null,
+              "size_mode": [
+                "fixed",
+                "fixed"
+              ],
+              "visible": true
+            },
+            {
+              "asset_ref": null,
+              "children": [],
+              "component_ref": null,
+              "geometry": {
+                "x": 0,
+                "y": 0,
+                "width": 12,
+                "height": 12,
+                "rotation": 0
+              },
+              "id": "mine",
+              "kind": "rect",
+              "layout": "none",
+              "locked": false,
+              "max": [
+                10000,
+                10000
+              ],
+              "min": [
+                0,
+                0
+              ],
+              "name": "mine",
+              "overrides": {},
+              "paint": {
+                "solid": {
+                  "r": 88,
+                  "g": 73,
+                  "b": 213,
+                  "a": 255
+                }
+              },
+              "parent_id": "boxed",
+              "semantic_role": null,
+              "size_mode": [
+                "fixed",
+                "fixed"
+              ],
+              "visible": true
+            }
+          ],
+          "ordered_root_ids": [
+            "on-page",
+            "single",
+            "tagged",
+            "cta-one",
+            "boxed"
+          ]
+        }
+      ],
+      "project_id": "proj-components",
+      "revision": 1,
+      "title": "components",
+      "updated_at": "2026-12-25T00:00:00.000Z"
+    },
+    "tokens": [
+      {
+        "alias": null,
+        "id": "cta-word",
+        "kind": "text",
+        "name": "cta.word",
+        "value": "From a variable"
+      },
+      {
+        "alias": null,
+        "id": "cta-off",
+        "kind": "boolean",
+        "name": "cta.off",
+        "value": false
+      }
+    ]
+  },
+  "cases": [
+    {
+      "name": "a detached instance keeps the component, the variant and the values of its nested instances",
+      "operations": [
+        {
+          "kind": "DetachInstance",
+          "instance_id": "on-page"
+        }
+      ],
+      "layers": {
+        "on-page__detached__first": {
+          "kind": "instance",
+          "component_ref": "button",
+          "overrides": {
+            "showIcon": false
+          },
+          "variant": null
+        },
+        "on-page__detached__second": {
+          "kind": "instance",
+          "component_ref": "button",
+          "overrides": {
+            "label": "Pay"
+          },
+          "variant": {
+            "tone": "secondary"
+          }
+        }
+      }
+    },
+    {
+      "name": "a property and a direct value of one layer are applied in the order of their keys",
+      "operations": [
+        {
+          "kind": "SetOverride",
+          "instance_id": "single",
+          "key": "label",
+          "value": "From the property"
+        },
+        {
+          "kind": "SetOverride",
+          "instance_id": "single",
+          "key": "btn-label.text.characters",
+          "value": "Direct"
+        }
+      ],
+      "drawn": {
+        "single": {
+          "btn-label": {
+            "characters": "From the property"
+          }
+        }
+      }
+    },
+    {
+      "name": "the values of a variant are applied in the order of their keys",
+      "operations": [],
+      "drawn": {
+        "tagged": {
+          "tag-root": {
+            "characters": "Part"
+          }
+        }
+      }
+    },
+    {
+      "name": "a property drives all its layers, and a value set on one of them wins",
+      "operations": [
+        {
+          "kind": "SetOverride",
+          "instance_id": "cta-one",
+          "key": "caption",
+          "value": "Buy"
+        },
+        {
+          "kind": "SetOverride",
+          "instance_id": "cta-one",
+          "key": "cta-label.text.characters",
+          "value": "Direct"
+        }
+      ],
+      "drawn": {
+        "cta-one": {
+          "cta-label": {
+            "characters": "Direct"
+          },
+          "cta-hint": {
+            "characters": "Buy"
+          }
+        }
+      }
+    },
+    {
+      "name": "setting a property takes the direct values of its layers with it",
+      "operations": [
+        {
+          "kind": "SetOverride",
+          "instance_id": "cta-one",
+          "key": "cta-label.text.characters",
+          "value": "Direct"
+        },
+        {
+          "kind": "SetOverride",
+          "instance_id": "cta-one",
+          "key": "caption",
+          "value": "Buy"
+        }
+      ],
+      "layers": {
+        "cta-one": {
+          "overrides": {
+            "caption": "Buy"
+          }
+        }
+      },
+      "drawn": {
+        "cta-one": {
+          "cta-label": {
+            "characters": "Buy"
+          }
+        }
+      }
+    },
+    {
+      "name": "resetting a property resets the direct values of its layers too",
+      "operations": [
+        {
+          "kind": "SetOverride",
+          "instance_id": "cta-one",
+          "key": "caption",
+          "value": "Buy"
+        },
+        {
+          "kind": "SetOverride",
+          "instance_id": "cta-one",
+          "key": "cta-label.text.characters",
+          "value": "Direct"
+        },
+        {
+          "kind": "ResetOverride",
+          "instance_id": "cta-one",
+          "key": "caption"
+        }
+      ],
+      "layers": {
+        "cta-one": {
+          "overrides": {}
+        }
+      }
+    },
+    {
+      "name": "a swap changes the component of the nested layer and its size",
+      "operations": [
+        {
+          "kind": "SetOverride",
+          "instance_id": "cta-one",
+          "key": "mark",
+          "value": "star"
+        }
+      ],
+      "drawn": {
+        "cta-one": {
+          "cta-mark": {
+            "component": "star",
+            "width": 24
+          }
+        }
+      }
+    },
+    {
+      "name": "a value for the chosen component reaches it, and detaching keeps both",
+      "operations": [
+        {
+          "kind": "SetOverride",
+          "instance_id": "cta-one",
+          "key": "mark",
+          "value": "star"
+        },
+        {
+          "kind": "SetOverride",
+          "instance_id": "cta-one",
+          "key": "cta-mark/star-glow-shown",
+          "value": false
+        },
+        {
+          "kind": "DetachInstance",
+          "instance_id": "cta-one"
+        }
+      ],
+      "layers": {
+        "cta-one__detached__cta-mark": {
+          "component_ref": "star",
+          "overrides": {
+            "star-glow-shown": false
+          }
+        }
+      }
+    },
+    {
+      "name": "a value moves to the property of the same name after a swap",
+      "operations": [
+        {
+          "kind": "SetOverride",
+          "instance_id": "cta-one",
+          "key": "cta-mark/dot-glow-shown",
+          "value": false
+        },
+        {
+          "kind": "SetOverride",
+          "instance_id": "cta-one",
+          "key": "mark",
+          "value": "star"
+        },
+        {
+          "kind": "DetachInstance",
+          "instance_id": "cta-one"
+        }
+      ],
+      "layers": {
+        "cta-one__detached__cta-mark": {
+          "component_ref": "star",
+          "overrides": {
+            "star-glow-shown": false
+          }
+        }
+      }
+    },
+    {
+      "name": "a variable gives the value of a text and a yes/no property",
+      "operations": [
+        {
+          "kind": "SetOverride",
+          "instance_id": "cta-one",
+          "key": "caption",
+          "value": {
+            "token_id": "cta-word"
+          }
+        },
+        {
+          "kind": "SetOverride",
+          "instance_id": "cta-one",
+          "key": "badge",
+          "value": {
+            "token_id": "cta-off"
+          }
+        }
+      ],
+      "drawn": {
+        "cta-one": {
+          "cta-label": {
+            "characters": "From a variable"
+          },
+          "cta-badge": {
+            "visible": false
+          }
+        }
+      }
+    },
+    {
+      "name": "a variable that a property uses is in use",
+      "operations": [
+        {
+          "kind": "SetOverride",
+          "instance_id": "cta-one",
+          "key": "caption",
+          "value": {
+            "token_id": "cta-word"
+          }
+        }
+      ],
+      "then": [
+        {
+          "kind": "DeleteToken",
+          "id": "cta-word"
+        }
+      ],
+      "refused": "cta.word"
+    },
+    {
+      "name": "a swap to a component that contains this one is refused",
+      "operations": [],
+      "then": [
+        {
+          "kind": "UpdateComponent",
+          "id": "cta",
+          "patch": {
+            "properties": [
+              {
+                "id": "caption",
+                "name": "Button text",
+                "type": "text",
+                "default": "Go",
+                "targets": [
+                  "cta-label.text.characters",
+                  "cta-hint.text.characters"
+                ]
+              },
+              {
+                "id": "badge",
+                "name": "Badge shown",
+                "type": "boolean",
+                "default": true,
+                "targets": [
+                  "cta-badge.visible"
+                ]
+              },
+              {
+                "id": "mood",
+                "name": "Mood",
+                "type": "select",
+                "default": "calm",
+                "options": [
+                  "calm",
+                  "bold"
+                ],
+                "targets": [
+                  "cta-mood.text.characters"
+                ]
+              },
+              {
+                "id": "mark",
+                "name": "Mark",
+                "type": "instance",
+                "default": "dot",
+                "targets": [
+                  "cta-mark.component"
+                ],
+                "preferred": [
+                  "cta"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "refused": "inside itself"
+    },
+    {
+      "name": "a value that would put a component inside itself is refused",
+      "operations": [],
+      "then": [
+        {
+          "kind": "SetOverride",
+          "instance_id": "cta-one",
+          "key": "mark",
+          "value": "cta"
+        }
+      ],
+      "refused": "inside itself"
+    },
+    {
+      "name": "removing a property that an instance uses is refused without a confirmation",
+      "operations": [
+        {
+          "kind": "SetOverride",
+          "instance_id": "cta-one",
+          "key": "caption",
+          "value": "Buy"
+        }
+      ],
+      "then": [
+        {
+          "kind": "UpdateComponent",
+          "id": "cta",
+          "patch": {
+            "properties": [
+              {
+                "id": "badge",
+                "name": "Badge shown",
+                "type": "boolean",
+                "default": true,
+                "targets": [
+                  "cta-badge.visible"
+                ]
+              },
+              {
+                "id": "mood",
+                "name": "Mood",
+                "type": "select",
+                "default": "calm",
+                "options": [
+                  "calm",
+                  "bold"
+                ],
+                "targets": [
+                  "cta-mood.text.characters"
+                ]
+              },
+              {
+                "id": "mark",
+                "name": "Mark",
+                "type": "instance",
+                "default": "dot",
+                "targets": [
+                  "cta-mark.component"
+                ],
+                "preferred": [
+                  "star"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "refused": "without confirmation"
+    },
+    {
+      "name": "a confirmed removal keeps the text where the component lets the instance set it",
+      "operations": [
+        {
+          "kind": "SetOverride",
+          "instance_id": "cta-one",
+          "key": "caption",
+          "value": "Buy"
+        }
+      ],
+      "then": [
+        {
+          "kind": "UpdateComponent",
+          "id": "cta",
+          "patch": {
+            "properties": [
+              {
+                "id": "badge",
+                "name": "Badge shown",
+                "type": "boolean",
+                "default": true,
+                "targets": [
+                  "cta-badge.visible"
+                ]
+              },
+              {
+                "id": "mood",
+                "name": "Mood",
+                "type": "select",
+                "default": "calm",
+                "options": [
+                  "calm",
+                  "bold"
+                ],
+                "targets": [
+                  "cta-mood.text.characters"
+                ]
+              },
+              {
+                "id": "mark",
+                "name": "Mark",
+                "type": "instance",
+                "default": "dot",
+                "targets": [
+                  "cta-mark.component"
+                ],
+                "preferred": [
+                  "star"
+                ]
+              }
+            ]
+          },
+          "confirm": true
+        }
+      ],
+      "layers": {
+        "cta-one": {
+          "overrides": {
+            "cta-label.text.characters": "Buy"
+          }
+        }
+      },
+      "drawn": {
+        "cta-one": {
+          "cta-label": {
+            "characters": "Buy"
+          },
+          "cta-hint": {
+            "characters": "Go"
+          }
+        }
+      }
+    },
+    {
+      "name": "a removed choice is a loss",
+      "operations": [
+        {
+          "kind": "SetOverride",
+          "instance_id": "cta-one",
+          "key": "mood",
+          "value": "bold"
+        }
+      ],
+      "then": [
+        {
+          "kind": "UpdateComponent",
+          "id": "cta",
+          "patch": {
+            "properties": [
+              {
+                "id": "caption",
+                "name": "Button text",
+                "type": "text",
+                "default": "Go",
+                "targets": [
+                  "cta-label.text.characters",
+                  "cta-hint.text.characters"
+                ]
+              },
+              {
+                "id": "badge",
+                "name": "Badge shown",
+                "type": "boolean",
+                "default": true,
+                "targets": [
+                  "cta-badge.visible"
+                ]
+              },
+              {
+                "id": "mood",
+                "name": "Mood",
+                "type": "select",
+                "default": "calm",
+                "options": [
+                  "calm"
+                ],
+                "targets": [
+                  "cta-mood.text.characters"
+                ]
+              },
+              {
+                "id": "mark",
+                "name": "Mark",
+                "type": "instance",
+                "default": "dot",
+                "targets": [
+                  "cta-mark.component"
+                ],
+                "preferred": [
+                  "star"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "refused": "without confirmation"
+    },
+    {
+      "name": "a new default is written to the layers",
+      "operations": [
+        {
+          "kind": "UpdateComponent",
+          "id": "cta",
+          "patch": {
+            "properties": [
+              {
+                "id": "caption",
+                "name": "Button text",
+                "type": "text",
+                "default": "Start",
+                "targets": [
+                  "cta-label.text.characters",
+                  "cta-hint.text.characters"
+                ]
+              },
+              {
+                "id": "badge",
+                "name": "Badge shown",
+                "type": "boolean",
+                "default": true,
+                "targets": [
+                  "cta-badge.visible"
+                ]
+              },
+              {
+                "id": "mood",
+                "name": "Mood",
+                "type": "select",
+                "default": "calm",
+                "options": [
+                  "calm",
+                  "bold"
+                ],
+                "targets": [
+                  "cta-mood.text.characters"
+                ]
+              },
+              {
+                "id": "mark",
+                "name": "Mark",
+                "type": "instance",
+                "default": "dot",
+                "targets": [
+                  "cta-mark.component"
+                ],
+                "preferred": [
+                  "star"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "drawn": {
+        "cta-one": {
+          "cta-label": {
+            "characters": "Start"
+          },
+          "cta-hint": {
+            "characters": "Start"
+          }
+        }
+      }
+    },
+    {
+      "name": "a new name keeps the values",
+      "operations": [
+        {
+          "kind": "SetOverride",
+          "instance_id": "cta-one",
+          "key": "caption",
+          "value": "Buy"
+        },
+        {
+          "kind": "UpdateComponent",
+          "id": "cta",
+          "patch": {
+            "properties": [
+              {
+                "id": "caption",
+                "name": "Label",
+                "type": "text",
+                "default": "Go",
+                "targets": [
+                  "cta-label.text.characters",
+                  "cta-hint.text.characters"
+                ]
+              },
+              {
+                "id": "badge",
+                "name": "Badge shown",
+                "type": "boolean",
+                "default": true,
+                "targets": [
+                  "cta-badge.visible"
+                ]
+              },
+              {
+                "id": "mood",
+                "name": "Mood",
+                "type": "select",
+                "default": "calm",
+                "options": [
+                  "calm",
+                  "bold"
+                ],
+                "targets": [
+                  "cta-mood.text.characters"
+                ]
+              },
+              {
+                "id": "mark",
+                "name": "Mark",
+                "type": "instance",
+                "default": "dot",
+                "targets": [
+                  "cta-mark.component"
+                ],
+                "preferred": [
+                  "star"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "layers": {
+        "cta-one": {
+          "overrides": {
+            "caption": "Buy"
+          }
+        }
+      },
+      "drawn": {
+        "cta-one": {
+          "cta-label": {
+            "characters": "Buy"
+          }
+        }
+      }
+    },
+    {
+      "name": "an attached layer takes the direct value of an instance to the text property",
+      "operations": [
+        {
+          "kind": "SetOverride",
+          "instance_id": "cta-one",
+          "key": "cta-free.text.characters",
+          "value": "Mine"
+        },
+        {
+          "kind": "UpdateComponent",
+          "id": "cta",
+          "patch": {
+            "properties": [
+              {
+                "id": "caption",
+                "name": "Button text",
+                "type": "text",
+                "default": "Go",
+                "targets": [
+                  "cta-label.text.characters",
+                  "cta-hint.text.characters"
+                ]
+              },
+              {
+                "id": "badge",
+                "name": "Badge shown",
+                "type": "boolean",
+                "default": true,
+                "targets": [
+                  "cta-badge.visible"
+                ]
+              },
+              {
+                "id": "mood",
+                "name": "Mood",
+                "type": "select",
+                "default": "calm",
+                "options": [
+                  "calm",
+                  "bold"
+                ],
+                "targets": [
+                  "cta-mood.text.characters"
+                ]
+              },
+              {
+                "id": "mark",
+                "name": "Mark",
+                "type": "instance",
+                "default": "dot",
+                "targets": [
+                  "cta-mark.component"
+                ],
+                "preferred": [
+                  "star"
+                ]
+              },
+              {
+                "id": "note",
+                "name": "Note",
+                "type": "text",
+                "default": "Free",
+                "targets": [
+                  "cta-free.text.characters"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "layers": {
+        "cta-one": {
+          "overrides": {
+            "note": "Mine"
+          }
+        }
+      },
+      "drawn": {
+        "cta-one": {
+          "cta-free": {
+            "characters": "Mine"
+          }
+        }
+      }
+    },
+    {
+      "name": "an attached layer takes the direct value of an instance to the yes/no property",
+      "operations": [
+        {
+          "kind": "UpdateComponent",
+          "id": "cta",
+          "patch": {
+            "properties": [
+              {
+                "id": "caption",
+                "name": "Button text",
+                "type": "text",
+                "default": "Go",
+                "targets": [
+                  "cta-label.text.characters",
+                  "cta-hint.text.characters"
+                ]
+              },
+              {
+                "id": "mood",
+                "name": "Mood",
+                "type": "select",
+                "default": "calm",
+                "options": [
+                  "calm",
+                  "bold"
+                ],
+                "targets": [
+                  "cta-mood.text.characters"
+                ]
+              },
+              {
+                "id": "mark",
+                "name": "Mark",
+                "type": "instance",
+                "default": "dot",
+                "targets": [
+                  "cta-mark.component"
+                ],
+                "preferred": [
+                  "star"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "kind": "SetOverride",
+          "instance_id": "cta-one",
+          "key": "cta-badge.visible",
+          "value": false
+        },
+        {
+          "kind": "UpdateComponent",
+          "id": "cta",
+          "patch": {
+            "properties": [
+              {
+                "id": "caption",
+                "name": "Button text",
+                "type": "text",
+                "default": "Go",
+                "targets": [
+                  "cta-label.text.characters",
+                  "cta-hint.text.characters"
+                ]
+              },
+              {
+                "id": "badge",
+                "name": "Badge shown",
+                "type": "boolean",
+                "default": true,
+                "targets": [
+                  "cta-badge.visible"
+                ]
+              },
+              {
+                "id": "mood",
+                "name": "Mood",
+                "type": "select",
+                "default": "calm",
+                "options": [
+                  "calm",
+                  "bold"
+                ],
+                "targets": [
+                  "cta-mood.text.characters"
+                ]
+              },
+              {
+                "id": "mark",
+                "name": "Mark",
+                "type": "instance",
+                "default": "dot",
+                "targets": [
+                  "cta-mark.component"
+                ],
+                "preferred": [
+                  "star"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "layers": {
+        "cta-one": {
+          "overrides": {
+            "badge": false
+          }
+        }
+      }
+    },
+    {
+      "name": "an attached layer takes a direct value that is one of the choices",
+      "operations": [
+        {
+          "kind": "SetOverride",
+          "instance_id": "cta-one",
+          "key": "cta-free.text.characters",
+          "value": "Two"
+        },
+        {
+          "kind": "UpdateComponent",
+          "id": "cta",
+          "patch": {
+            "properties": [
+              {
+                "id": "caption",
+                "name": "Button text",
+                "type": "text",
+                "default": "Go",
+                "targets": [
+                  "cta-label.text.characters",
+                  "cta-hint.text.characters"
+                ]
+              },
+              {
+                "id": "badge",
+                "name": "Badge shown",
+                "type": "boolean",
+                "default": true,
+                "targets": [
+                  "cta-badge.visible"
+                ]
+              },
+              {
+                "id": "mood",
+                "name": "Mood",
+                "type": "select",
+                "default": "calm",
+                "options": [
+                  "calm",
+                  "bold"
+                ],
+                "targets": [
+                  "cta-mood.text.characters"
+                ]
+              },
+              {
+                "id": "mark",
+                "name": "Mark",
+                "type": "instance",
+                "default": "dot",
+                "targets": [
+                  "cta-mark.component"
+                ],
+                "preferred": [
+                  "star"
+                ]
+              },
+              {
+                "id": "pick",
+                "name": "Pick",
+                "type": "select",
+                "default": "Free",
+                "options": [
+                  "Free",
+                  "Two"
+                ],
+                "targets": [
+                  "cta-free.text.characters"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "layers": {
+        "cta-one": {
+          "overrides": {
+            "pick": "Two"
+          }
+        }
+      }
+    },
+    {
+      "name": "a direct value that is no choice stays on the layer",
+      "operations": [
+        {
+          "kind": "SetOverride",
+          "instance_id": "cta-one",
+          "key": "cta-free.text.characters",
+          "value": "Other"
+        },
+        {
+          "kind": "UpdateComponent",
+          "id": "cta",
+          "patch": {
+            "properties": [
+              {
+                "id": "caption",
+                "name": "Button text",
+                "type": "text",
+                "default": "Go",
+                "targets": [
+                  "cta-label.text.characters",
+                  "cta-hint.text.characters"
+                ]
+              },
+              {
+                "id": "badge",
+                "name": "Badge shown",
+                "type": "boolean",
+                "default": true,
+                "targets": [
+                  "cta-badge.visible"
+                ]
+              },
+              {
+                "id": "mood",
+                "name": "Mood",
+                "type": "select",
+                "default": "calm",
+                "options": [
+                  "calm",
+                  "bold"
+                ],
+                "targets": [
+                  "cta-mood.text.characters"
+                ]
+              },
+              {
+                "id": "mark",
+                "name": "Mark",
+                "type": "instance",
+                "default": "dot",
+                "targets": [
+                  "cta-mark.component"
+                ],
+                "preferred": [
+                  "star"
+                ]
+              },
+              {
+                "id": "pick",
+                "name": "Pick",
+                "type": "select",
+                "default": "Free",
+                "options": [
+                  "Free",
+                  "Two"
+                ],
+                "targets": [
+                  "cta-free.text.characters"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "layers": {
+        "cta-one": {
+          "overrides": {
+            "cta-free.text.characters": "Other"
+          }
+        }
+      },
+      "drawn": {
+        "cta-one": {
+          "cta-free": {
+            "characters": "Other"
+          }
+        }
+      }
+    },
+    {
+      "name": "a direct value stays on the layer where moving it would change another one",
+      "operations": [
+        {
+          "kind": "UpdateComponent",
+          "id": "cta",
+          "patch": {
+            "properties": [
+              {
+                "id": "badge",
+                "name": "Badge shown",
+                "type": "boolean",
+                "default": true,
+                "targets": [
+                  "cta-badge.visible"
+                ]
+              },
+              {
+                "id": "mood",
+                "name": "Mood",
+                "type": "select",
+                "default": "calm",
+                "options": [
+                  "calm",
+                  "bold"
+                ],
+                "targets": [
+                  "cta-mood.text.characters"
+                ]
+              },
+              {
+                "id": "mark",
+                "name": "Mark",
+                "type": "instance",
+                "default": "dot",
+                "targets": [
+                  "cta-mark.component"
+                ],
+                "preferred": [
+                  "star"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "kind": "SetOverride",
+          "instance_id": "cta-one",
+          "key": "cta-label.text.characters",
+          "value": "Only here"
+        },
+        {
+          "kind": "UpdateComponent",
+          "id": "cta",
+          "patch": {
+            "properties": [
+              {
+                "id": "caption",
+                "name": "Button text",
+                "type": "text",
+                "default": "Go",
+                "targets": [
+                  "cta-label.text.characters",
+                  "cta-hint.text.characters"
+                ]
+              },
+              {
+                "id": "badge",
+                "name": "Badge shown",
+                "type": "boolean",
+                "default": true,
+                "targets": [
+                  "cta-badge.visible"
+                ]
+              },
+              {
+                "id": "mood",
+                "name": "Mood",
+                "type": "select",
+                "default": "calm",
+                "options": [
+                  "calm",
+                  "bold"
+                ],
+                "targets": [
+                  "cta-mood.text.characters"
+                ]
+              },
+              {
+                "id": "mark",
+                "name": "Mark",
+                "type": "instance",
+                "default": "dot",
+                "targets": [
+                  "cta-mark.component"
+                ],
+                "preferred": [
+                  "star"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "layers": {
+        "cta-one": {
+          "overrides": {
+            "cta-label.text.characters": "Only here"
+          }
+        }
+      },
+      "drawn": {
+        "cta-one": {
+          "cta-label": {
+            "characters": "Only here"
+          },
+          "cta-hint": {
+            "characters": "Go"
+          }
+        }
+      }
+    },
+    {
+      "name": "a new component draws the defaults of its properties",
+      "operations": [
+        {
+          "kind": "CreateComponent",
+          "component": {
+            "id": "pill",
+            "name": "Pill",
+            "root_node_id": "pill-root",
+            "overrides_whitelist": [],
+            "nodes": [
+              {
+                "asset_ref": null,
+                "children": [
+                  "pill-label",
+                  "pill-badge",
+                  "pill-mark"
+                ],
+                "component_ref": null,
+                "geometry": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 120,
+                  "height": 40,
+                  "rotation": 0
+                },
+                "id": "pill-root",
+                "kind": "frame",
+                "layout": "none",
+                "locked": false,
+                "max": [
+                  10000,
+                  10000
+                ],
+                "min": [
+                  0,
+                  0
+                ],
+                "name": "pill-root",
+                "overrides": {},
+                "paint": {
+                  "solid": {
+                    "r": 88,
+                    "g": 73,
+                    "b": 213,
+                    "a": 255
+                  }
+                },
+                "parent_id": null,
+                "semantic_role": null,
+                "size_mode": [
+                  "fixed",
+                  "fixed"
+                ],
+                "visible": true
+              },
+              {
+                "asset_ref": null,
+                "children": [],
+                "component_ref": null,
+                "geometry": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 120,
+                  "height": 40,
+                  "rotation": 0
+                },
+                "id": "pill-label",
+                "kind": "text",
+                "layout": "none",
+                "locked": false,
+                "max": [
+                  10000,
+                  10000
+                ],
+                "min": [
+                  0,
+                  0
+                ],
+                "name": "pill-label",
+                "overrides": {},
+                "paint": {
+                  "solid": {
+                    "r": 88,
+                    "g": 73,
+                    "b": 213,
+                    "a": 255
+                  }
+                },
+                "parent_id": "pill-root",
+                "semantic_role": null,
+                "size_mode": [
+                  "fixed",
+                  "fixed"
+                ],
+                "visible": true,
+                "text": {
+                  "characters": "Label",
+                  "font_size": 14,
+                  "font_id": "inter-regular-4.0"
+                }
+              },
+              {
+                "asset_ref": null,
+                "children": [],
+                "component_ref": null,
+                "geometry": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 120,
+                  "height": 40,
+                  "rotation": 0
+                },
+                "id": "pill-badge",
+                "kind": "rect",
+                "layout": "none",
+                "locked": false,
+                "max": [
+                  10000,
+                  10000
+                ],
+                "min": [
+                  0,
+                  0
+                ],
+                "name": "pill-badge",
+                "overrides": {},
+                "paint": {
+                  "solid": {
+                    "r": 88,
+                    "g": 73,
+                    "b": 213,
+                    "a": 255
+                  }
+                },
+                "parent_id": "pill-root",
+                "semantic_role": null,
+                "size_mode": [
+                  "fixed",
+                  "fixed"
+                ],
+                "visible": true
+              },
+              {
+                "asset_ref": null,
+                "children": [],
+                "component_ref": "dot",
+                "geometry": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 16,
+                  "height": 16,
+                  "rotation": 0
+                },
+                "id": "pill-mark",
+                "kind": "instance",
+                "layout": "none",
+                "locked": false,
+                "max": [
+                  10000,
+                  10000
+                ],
+                "min": [
+                  0,
+                  0
+                ],
+                "name": "pill-mark",
+                "overrides": {},
+                "paint": "none",
+                "parent_id": "pill-root",
+                "semantic_role": null,
+                "size_mode": [
+                  "fixed",
+                  "fixed"
+                ],
+                "visible": true
+              }
+            ],
+            "properties": [
+              {
+                "id": "pill-text",
+                "name": "Text",
+                "type": "text",
+                "default": "Start",
+                "targets": [
+                  "pill-label.text.characters"
+                ]
+              },
+              {
+                "id": "pill-shown",
+                "name": "Badge",
+                "type": "boolean",
+                "default": false,
+                "targets": [
+                  "pill-badge.visible"
+                ]
+              },
+              {
+                "id": "pill-mark-of",
+                "name": "Mark",
+                "type": "instance",
+                "default": "star",
+                "targets": [
+                  "pill-mark.component"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "kind": "CreateInstance",
+          "id": "a-pill",
+          "component_id": "pill",
+          "page_id": "page-1"
+        }
+      ],
+      "drawn": {
+        "a-pill": {
+          "pill-label": {
+            "characters": "Start"
+          },
+          "pill-badge": {
+            "visible": false
+          },
+          "pill-mark": {
+            "component": "star",
+            "width": 24
+          }
+        }
+      }
+    },
+    {
+      "name": "a detached instance keeps the content of its slot, in the place where it was drawn",
+      "operations": [
+        {
+          "kind": "DetachInstance",
+          "instance_id": "boxed"
+        }
+      ],
+      "layers": {
+        "boxed": {
+          "kind": "frame",
+          "children": [
+            "boxed__detached__box-head",
+            "boxed__detached__box-host",
+            "mine"
+          ]
+        },
+        "boxed__detached__box-host": {
+          "children": []
+        },
+        "boxed__detached__box-example": {
+          "kind": null
+        },
+        "mine": {
+          "kind": "rect",
+          "parent_id": "boxed"
+        }
+      }
+    },
+    {"name": "a copy cannot be given a component that would put it inside itself", "operations": [{"kind": "SetOverride", "instance_id": "cta-one", "key": "mark", "value": "star"}], "then": [{"kind": "SetOverride", "instance_id": "cta-one", "key": "mark", "value": "cta"}], "refused": "inside itself", "drawn": {"cta-one": {"cta-mark": {"component": "star"}}}},
+    {"name": "nor can a part inside it be given a component that holds that part", "operations": [{"kind": "CreateComponent", "component": {"id": "shell", "name": "Shell", "root_node_id": "shell-root", "overrides_whitelist": [], "nodes": [{"asset_ref": null, "component_ref": null, "geometry": {"x": 0, "y": 0, "width": 120, "height": 40, "rotation": 0}, "layout": "none", "locked": false, "max": [10000, 10000], "min": [0, 0], "overrides": {}, "paint": "none", "semantic_role": null, "size_mode": ["fixed", "fixed"], "visible": true, "id": "shell-root", "name": "shell-root", "kind": "frame", "children": ["shell-cta"], "parent_id": null}, {"asset_ref": null, "component_ref": "cta", "geometry": {"x": 0, "y": 0, "width": 120, "height": 40, "rotation": 0}, "layout": "none", "locked": false, "max": [10000, 10000], "min": [0, 0], "overrides": {}, "paint": "none", "semantic_role": null, "size_mode": ["fixed", "fixed"], "visible": true, "id": "shell-cta", "name": "shell-cta", "kind": "instance", "children": [], "parent_id": "shell-root"}]}}, {"kind": "CreateInstance", "id": "shelled", "component_id": "shell", "page_id": "page-1", "geometry": {"x": 0, "y": 0, "width": 120, "height": 40, "rotation": 0}}, {"kind": "SetOverride", "instance_id": "shelled", "key": "shell-cta/mark", "value": "star"}], "then": [{"kind": "SetOverride", "instance_id": "shelled", "key": "shell-cta/mark", "value": "shell"}], "refused": "inside itself"},
+    {"name": "a token for typefaces only is not the text of a property", "operations": [{"kind": "CreateToken", "token": {"id": "face", "name": "face", "kind": "text", "value": "Inter", "alias": null, "scopes": ["typeface"]}}], "then": [{"kind": "SetOverride", "instance_id": "cta-one", "key": "caption", "value": {"token_id": "face"}}], "refused": "typeface only"},
+    {"name": "a token that a copy gives to a property is still used", "operations": [{"kind": "CreateToken", "token": {"id": "greeting", "name": "greeting", "kind": "text", "value": "Welcome", "alias": null}}, {"kind": "SetOverride", "instance_id": "cta-one", "key": "caption", "value": {"token_id": "greeting"}}], "then": [{"kind": "DeleteToken", "id": "greeting"}], "refused": "still used"},
+    {"name": "a renamed choice moves the word in every instance, also a locked one inside another component", "operations": [{"kind": "CreateComponent", "component": {"id": "shell", "name": "Shell", "root_node_id": "shell-root", "overrides_whitelist": [], "nodes": [{"asset_ref": null, "geometry": {"x": 0, "y": 0, "width": 120, "height": 40, "rotation": 0}, "layout": "none", "locked": false, "max": [10000, 10000], "min": [0, 0], "overrides": {}, "paint": "none", "semantic_role": null, "size_mode": ["fixed", "fixed"], "visible": true, "component_ref": null, "id": "shell-root", "name": "shell-root", "kind": "frame", "children": ["shell-cta"], "parent_id": null}, {"asset_ref": null, "geometry": {"x": 0, "y": 0, "width": 120, "height": 40, "rotation": 0}, "layout": "none", "locked": true, "max": [10000, 10000], "min": [0, 0], "overrides": {"mood": "bold"}, "paint": "none", "semantic_role": null, "size_mode": ["fixed", "fixed"], "visible": true, "component_ref": "cta", "id": "shell-cta", "name": "shell-cta", "kind": "instance", "children": [], "parent_id": "shell-root"}]}}, {"kind": "CreateInstance", "id": "shelled", "component_id": "shell", "page_id": "page-1", "geometry": {"x": 0, "y": 0, "width": 120, "height": 40, "rotation": 0}}, {"kind": "SetOverride", "instance_id": "shelled", "key": "shell-cta/mood", "value": "bold"}, {"kind": "SetOverride", "instance_id": "cta-one", "key": "mood", "value": "bold"}], "then": [{"kind": "UpdateComponent", "id": "cta", "patch": {"properties": [{"id": "caption", "name": "Button text", "type": "text", "default": "Go", "targets": ["cta-label.text.characters", "cta-hint.text.characters"]}, {"id": "badge", "name": "Badge shown", "type": "boolean", "default": true, "targets": ["cta-badge.visible"]}, {"id": "mood", "name": "Mood", "type": "select", "default": "calm", "options": ["calm", "loud"], "targets": ["cta-mood.text.characters"]}, {"id": "mark", "name": "Mark", "type": "instance", "default": "dot", "targets": ["cta-mark.component"], "preferred": ["star"]}], "renamed_choices": [{"property": "mood", "from": "bold", "to": "loud"}]}}], "layers": {"cta-one": {"overrides": {"mood": "loud"}}, "shelled": {"overrides": {"shell-cta/mood": "loud"}}}, "nodes": {"shell-cta": {"overrides": {"mood": "loud"}}}},
+    {"name": "a word that stays a choice is not renamed", "operations": [{"kind": "CreateComponent", "component": {"id": "shell", "name": "Shell", "root_node_id": "shell-root", "overrides_whitelist": [], "nodes": [{"asset_ref": null, "geometry": {"x": 0, "y": 0, "width": 120, "height": 40, "rotation": 0}, "layout": "none", "locked": false, "max": [10000, 10000], "min": [0, 0], "overrides": {}, "paint": "none", "semantic_role": null, "size_mode": ["fixed", "fixed"], "visible": true, "component_ref": null, "id": "shell-root", "name": "shell-root", "kind": "frame", "children": ["shell-cta"], "parent_id": null}, {"asset_ref": null, "geometry": {"x": 0, "y": 0, "width": 120, "height": 40, "rotation": 0}, "layout": "none", "locked": true, "max": [10000, 10000], "min": [0, 0], "overrides": {"mood": "bold"}, "paint": "none", "semantic_role": null, "size_mode": ["fixed", "fixed"], "visible": true, "component_ref": "cta", "id": "shell-cta", "name": "shell-cta", "kind": "instance", "children": [], "parent_id": "shell-root"}]}}, {"kind": "CreateInstance", "id": "shelled", "component_id": "shell", "page_id": "page-1", "geometry": {"x": 0, "y": 0, "width": 120, "height": 40, "rotation": 0}}, {"kind": "SetOverride", "instance_id": "shelled", "key": "shell-cta/mood", "value": "bold"}, {"kind": "SetOverride", "instance_id": "cta-one", "key": "mood", "value": "bold"}], "then": [{"kind": "UpdateComponent", "id": "cta", "patch": {"properties": [{"id": "caption", "name": "Button text", "type": "text", "default": "Go", "targets": ["cta-label.text.characters", "cta-hint.text.characters"]}, {"id": "badge", "name": "Badge shown", "type": "boolean", "default": true, "targets": ["cta-badge.visible"]}, {"id": "mood", "name": "Mood", "type": "select", "default": "calm", "options": ["calm", "loud", "bold"], "targets": ["cta-mood.text.characters"]}, {"id": "mark", "name": "Mark", "type": "instance", "default": "dot", "targets": ["cta-mark.component"], "preferred": ["star"]}], "renamed_choices": [{"property": "mood", "from": "bold", "to": "loud"}]}}], "refused": "renamed choice"},
+    {"name": "a choice is renamed to a word of the list only", "operations": [{"kind": "CreateComponent", "component": {"id": "shell", "name": "Shell", "root_node_id": "shell-root", "overrides_whitelist": [], "nodes": [{"asset_ref": null, "geometry": {"x": 0, "y": 0, "width": 120, "height": 40, "rotation": 0}, "layout": "none", "locked": false, "max": [10000, 10000], "min": [0, 0], "overrides": {}, "paint": "none", "semantic_role": null, "size_mode": ["fixed", "fixed"], "visible": true, "component_ref": null, "id": "shell-root", "name": "shell-root", "kind": "frame", "children": ["shell-cta"], "parent_id": null}, {"asset_ref": null, "geometry": {"x": 0, "y": 0, "width": 120, "height": 40, "rotation": 0}, "layout": "none", "locked": true, "max": [10000, 10000], "min": [0, 0], "overrides": {"mood": "bold"}, "paint": "none", "semantic_role": null, "size_mode": ["fixed", "fixed"], "visible": true, "component_ref": "cta", "id": "shell-cta", "name": "shell-cta", "kind": "instance", "children": [], "parent_id": "shell-root"}]}}, {"kind": "CreateInstance", "id": "shelled", "component_id": "shell", "page_id": "page-1", "geometry": {"x": 0, "y": 0, "width": 120, "height": 40, "rotation": 0}}, {"kind": "SetOverride", "instance_id": "shelled", "key": "shell-cta/mood", "value": "bold"}, {"kind": "SetOverride", "instance_id": "cta-one", "key": "mood", "value": "bold"}], "then": [{"kind": "UpdateComponent", "id": "cta", "patch": {"properties": [{"id": "caption", "name": "Button text", "type": "text", "default": "Go", "targets": ["cta-label.text.characters", "cta-hint.text.characters"]}, {"id": "badge", "name": "Badge shown", "type": "boolean", "default": true, "targets": ["cta-badge.visible"]}, {"id": "mood", "name": "Mood", "type": "select", "default": "calm", "options": ["calm", "loud"], "targets": ["cta-mood.text.characters"]}, {"id": "mark", "name": "Mark", "type": "instance", "default": "dot", "targets": ["cta-mark.component"], "preferred": ["star"]}], "renamed_choices": [{"property": "mood", "from": "bold", "to": "shout"}]}}], "refused": "renamed choice"},
+    {
+      "name": "a pinned release keeps the properties of its components from changing",
+      "operations": [
+        {
+          "kind": "SetOverride",
+          "instance_id": "cta-one",
+          "key": "caption",
+          "value": "Buy"
+        },
+        {
+          "kind": "PublishLibraryRelease",
+          "version": "1.0.0"
+        },
+        {
+          "kind": "PinLibraryRelease",
+          "version": "1.0.0"
+        }
+      ],
+      "then": [
+        {
+          "kind": "UpdateComponent",
+          "id": "cta",
+          "confirm": true,
+          "patch": {
+            "properties": [
+              {
+                "id": "badge",
+                "name": "Badge shown",
+                "type": "boolean",
+                "default": true,
+                "targets": [
+                  "cta-badge.visible"
+                ]
+              },
+              {
+                "id": "mood",
+                "name": "Mood",
+                "type": "select",
+                "default": "calm",
+                "options": [
+                  "calm",
+                  "bold"
+                ],
+                "targets": [
+                  "cta-mood.text.characters"
+                ]
+              },
+              {
+                "id": "mark",
+                "name": "Mark",
+                "type": "instance",
+                "default": "dot",
+                "targets": [
+                  "cta-mark.component"
+                ],
+                "preferred": [
+                  "star"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "refused": "so the component “Call to action” would not change. Unpin that version in the library and try again.",
+      "layers": {
+        "cta-one": {
+          "overrides": {
+            "caption": "Buy"
+          }
+        }
+      }
+    },
+    {
+      "name": "a choice renamed on a part that is swapped out is renamed there, and the part shown keeps its word",
+      "operations": [
+        {
+          "kind": "CreateComponent",
+          "component": {
+            "id": "chip-a",
+            "name": "Chip a",
+            "root_node_id": "a-root",
+            "overrides_whitelist": [],
+            "nodes": [
+              {
+                "asset_ref": null,
+                "geometry": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 120,
+                  "height": 40,
+                  "rotation": 0
+                },
+                "layout": "none",
+                "locked": false,
+                "max": [
+                  10000,
+                  10000
+                ],
+                "min": [
+                  0,
+                  0
+                ],
+                "overrides": {},
+                "paint": "none",
+                "semantic_role": null,
+                "size_mode": [
+                  "fixed",
+                  "fixed"
+                ],
+                "visible": true,
+                "component_ref": null,
+                "id": "a-root",
+                "name": "a-root",
+                "kind": "frame",
+                "children": [
+                  "a-label"
+                ],
+                "parent_id": null
+              },
+              {
+                "asset_ref": null,
+                "geometry": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 120,
+                  "height": 40,
+                  "rotation": 0
+                },
+                "layout": "none",
+                "locked": false,
+                "max": [
+                  10000,
+                  10000
+                ],
+                "min": [
+                  0,
+                  0
+                ],
+                "overrides": {},
+                "paint": "none",
+                "semantic_role": null,
+                "size_mode": [
+                  "fixed",
+                  "fixed"
+                ],
+                "visible": true,
+                "component_ref": null,
+                "id": "a-label",
+                "name": "a-label",
+                "kind": "text",
+                "children": [],
+                "parent_id": "a-root",
+                "text": {
+                  "characters": "Small",
+                  "font_id": "inter-regular-4.0",
+                  "font_size": 14
+                }
+              }
+            ],
+            "properties": [
+              {
+                "id": "pa",
+                "name": "Size",
+                "type": "select",
+                "default": "Small",
+                "options": [
+                  "Small",
+                  "Large"
+                ],
+                "targets": [
+                  "a-label.text.characters"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "kind": "CreateComponent",
+          "component": {
+            "id": "chip-b",
+            "name": "Chip b",
+            "root_node_id": "b-root",
+            "overrides_whitelist": [],
+            "nodes": [
+              {
+                "asset_ref": null,
+                "geometry": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 120,
+                  "height": 40,
+                  "rotation": 0
+                },
+                "layout": "none",
+                "locked": false,
+                "max": [
+                  10000,
+                  10000
+                ],
+                "min": [
+                  0,
+                  0
+                ],
+                "overrides": {},
+                "paint": "none",
+                "semantic_role": null,
+                "size_mode": [
+                  "fixed",
+                  "fixed"
+                ],
+                "visible": true,
+                "component_ref": null,
+                "id": "b-root",
+                "name": "b-root",
+                "kind": "frame",
+                "children": [
+                  "b-label"
+                ],
+                "parent_id": null
+              },
+              {
+                "asset_ref": null,
+                "geometry": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 120,
+                  "height": 40,
+                  "rotation": 0
+                },
+                "layout": "none",
+                "locked": false,
+                "max": [
+                  10000,
+                  10000
+                ],
+                "min": [
+                  0,
+                  0
+                ],
+                "overrides": {},
+                "paint": "none",
+                "semantic_role": null,
+                "size_mode": [
+                  "fixed",
+                  "fixed"
+                ],
+                "visible": true,
+                "component_ref": null,
+                "id": "b-label",
+                "name": "b-label",
+                "kind": "text",
+                "children": [],
+                "parent_id": "b-root",
+                "text": {
+                  "characters": "Small",
+                  "font_id": "inter-regular-4.0",
+                  "font_size": 14
+                }
+              }
+            ],
+            "properties": [
+              {
+                "id": "pb",
+                "name": "Size",
+                "type": "select",
+                "default": "Small",
+                "options": [
+                  "Small",
+                  "Large"
+                ],
+                "targets": [
+                  "b-label.text.characters"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "kind": "CreateComponent",
+          "component": {
+            "id": "holder",
+            "name": "Holder",
+            "root_node_id": "h-root",
+            "overrides_whitelist": [],
+            "nodes": [
+              {
+                "asset_ref": null,
+                "geometry": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 120,
+                  "height": 40,
+                  "rotation": 0
+                },
+                "layout": "none",
+                "locked": false,
+                "max": [
+                  10000,
+                  10000
+                ],
+                "min": [
+                  0,
+                  0
+                ],
+                "overrides": {},
+                "paint": "none",
+                "semantic_role": null,
+                "size_mode": [
+                  "fixed",
+                  "fixed"
+                ],
+                "visible": true,
+                "component_ref": null,
+                "id": "h-root",
+                "name": "h-root",
+                "kind": "frame",
+                "children": [
+                  "h-chip"
+                ],
+                "parent_id": null
+              },
+              {
+                "asset_ref": null,
+                "geometry": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 120,
+                  "height": 40,
+                  "rotation": 0
+                },
+                "layout": "none",
+                "locked": false,
+                "max": [
+                  10000,
+                  10000
+                ],
+                "min": [
+                  0,
+                  0
+                ],
+                "overrides": {},
+                "paint": "none",
+                "semantic_role": null,
+                "size_mode": [
+                  "fixed",
+                  "fixed"
+                ],
+                "visible": true,
+                "component_ref": "chip-a",
+                "id": "h-chip",
+                "name": "h-chip",
+                "kind": "instance",
+                "children": [],
+                "parent_id": "h-root"
+              }
+            ],
+            "properties": [
+              {
+                "id": "pick",
+                "name": "Chip",
+                "type": "instance",
+                "default": "chip-a",
+                "targets": [
+                  "h-chip.component"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "kind": "CreateInstance",
+          "id": "h1",
+          "component_id": "holder",
+          "page_id": "page-1"
+        },
+        {
+          "kind": "SetOverride",
+          "instance_id": "h1",
+          "key": "h-chip/pa",
+          "value": "Large"
+        },
+        {
+          "kind": "SetOverride",
+          "instance_id": "h1",
+          "key": "pick",
+          "value": "chip-b"
+        }
+      ],
+      "then": [
+        {
+          "kind": "UpdateComponent",
+          "id": "chip-a",
+          "patch": {
+            "properties": [
+              {
+                "id": "pa",
+                "name": "Size",
+                "type": "select",
+                "default": "Small",
+                "options": [
+                  "Small",
+                  "XL"
+                ],
+                "targets": [
+                  "a-label.text.characters"
+                ]
+              }
+            ],
+            "renamed_choices": [
+              {
+                "property": "pa",
+                "from": "Large",
+                "to": "XL"
+              }
+            ]
+          }
+        }
+      ],
+      "layers": {
+        "h1": {
+          "overrides": {
+            "pick": "chip-b",
+            "h-chip/pa": "XL",
+            "h-chip/pb": "Large"
+          }
+        }
+      }
+    },
+    {
+      "name": "a choice renamed on the part shown reaches the value it took over by name",
+      "operations": [
+        {
+          "kind": "CreateComponent",
+          "component": {
+            "id": "chip-a",
+            "name": "Chip a",
+            "root_node_id": "a-root",
+            "overrides_whitelist": [],
+            "nodes": [
+              {
+                "asset_ref": null,
+                "geometry": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 120,
+                  "height": 40,
+                  "rotation": 0
+                },
+                "layout": "none",
+                "locked": false,
+                "max": [
+                  10000,
+                  10000
+                ],
+                "min": [
+                  0,
+                  0
+                ],
+                "overrides": {},
+                "paint": "none",
+                "semantic_role": null,
+                "size_mode": [
+                  "fixed",
+                  "fixed"
+                ],
+                "visible": true,
+                "component_ref": null,
+                "id": "a-root",
+                "name": "a-root",
+                "kind": "frame",
+                "children": [
+                  "a-label"
+                ],
+                "parent_id": null
+              },
+              {
+                "asset_ref": null,
+                "geometry": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 120,
+                  "height": 40,
+                  "rotation": 0
+                },
+                "layout": "none",
+                "locked": false,
+                "max": [
+                  10000,
+                  10000
+                ],
+                "min": [
+                  0,
+                  0
+                ],
+                "overrides": {},
+                "paint": "none",
+                "semantic_role": null,
+                "size_mode": [
+                  "fixed",
+                  "fixed"
+                ],
+                "visible": true,
+                "component_ref": null,
+                "id": "a-label",
+                "name": "a-label",
+                "kind": "text",
+                "children": [],
+                "parent_id": "a-root",
+                "text": {
+                  "characters": "Small",
+                  "font_id": "inter-regular-4.0",
+                  "font_size": 14
+                }
+              }
+            ],
+            "properties": [
+              {
+                "id": "pa",
+                "name": "Size",
+                "type": "select",
+                "default": "Small",
+                "options": [
+                  "Small",
+                  "Large"
+                ],
+                "targets": [
+                  "a-label.text.characters"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "kind": "CreateComponent",
+          "component": {
+            "id": "chip-b",
+            "name": "Chip b",
+            "root_node_id": "b-root",
+            "overrides_whitelist": [],
+            "nodes": [
+              {
+                "asset_ref": null,
+                "geometry": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 120,
+                  "height": 40,
+                  "rotation": 0
+                },
+                "layout": "none",
+                "locked": false,
+                "max": [
+                  10000,
+                  10000
+                ],
+                "min": [
+                  0,
+                  0
+                ],
+                "overrides": {},
+                "paint": "none",
+                "semantic_role": null,
+                "size_mode": [
+                  "fixed",
+                  "fixed"
+                ],
+                "visible": true,
+                "component_ref": null,
+                "id": "b-root",
+                "name": "b-root",
+                "kind": "frame",
+                "children": [
+                  "b-label"
+                ],
+                "parent_id": null
+              },
+              {
+                "asset_ref": null,
+                "geometry": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 120,
+                  "height": 40,
+                  "rotation": 0
+                },
+                "layout": "none",
+                "locked": false,
+                "max": [
+                  10000,
+                  10000
+                ],
+                "min": [
+                  0,
+                  0
+                ],
+                "overrides": {},
+                "paint": "none",
+                "semantic_role": null,
+                "size_mode": [
+                  "fixed",
+                  "fixed"
+                ],
+                "visible": true,
+                "component_ref": null,
+                "id": "b-label",
+                "name": "b-label",
+                "kind": "text",
+                "children": [],
+                "parent_id": "b-root",
+                "text": {
+                  "characters": "Small",
+                  "font_id": "inter-regular-4.0",
+                  "font_size": 14
+                }
+              }
+            ],
+            "properties": [
+              {
+                "id": "pb",
+                "name": "Size",
+                "type": "select",
+                "default": "Small",
+                "options": [
+                  "Small",
+                  "Large"
+                ],
+                "targets": [
+                  "b-label.text.characters"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "kind": "CreateComponent",
+          "component": {
+            "id": "holder",
+            "name": "Holder",
+            "root_node_id": "h-root",
+            "overrides_whitelist": [],
+            "nodes": [
+              {
+                "asset_ref": null,
+                "geometry": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 120,
+                  "height": 40,
+                  "rotation": 0
+                },
+                "layout": "none",
+                "locked": false,
+                "max": [
+                  10000,
+                  10000
+                ],
+                "min": [
+                  0,
+                  0
+                ],
+                "overrides": {},
+                "paint": "none",
+                "semantic_role": null,
+                "size_mode": [
+                  "fixed",
+                  "fixed"
+                ],
+                "visible": true,
+                "component_ref": null,
+                "id": "h-root",
+                "name": "h-root",
+                "kind": "frame",
+                "children": [
+                  "h-chip"
+                ],
+                "parent_id": null
+              },
+              {
+                "asset_ref": null,
+                "geometry": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 120,
+                  "height": 40,
+                  "rotation": 0
+                },
+                "layout": "none",
+                "locked": false,
+                "max": [
+                  10000,
+                  10000
+                ],
+                "min": [
+                  0,
+                  0
+                ],
+                "overrides": {},
+                "paint": "none",
+                "semantic_role": null,
+                "size_mode": [
+                  "fixed",
+                  "fixed"
+                ],
+                "visible": true,
+                "component_ref": "chip-a",
+                "id": "h-chip",
+                "name": "h-chip",
+                "kind": "instance",
+                "children": [],
+                "parent_id": "h-root"
+              }
+            ],
+            "properties": [
+              {
+                "id": "pick",
+                "name": "Chip",
+                "type": "instance",
+                "default": "chip-a",
+                "targets": [
+                  "h-chip.component"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "kind": "CreateInstance",
+          "id": "h1",
+          "component_id": "holder",
+          "page_id": "page-1"
+        },
+        {
+          "kind": "SetOverride",
+          "instance_id": "h1",
+          "key": "h-chip/pa",
+          "value": "Large"
+        },
+        {
+          "kind": "SetOverride",
+          "instance_id": "h1",
+          "key": "pick",
+          "value": "chip-b"
+        }
+      ],
+      "then": [
+        {
+          "kind": "UpdateComponent",
+          "id": "chip-b",
+          "patch": {
+            "properties": [
+              {
+                "id": "pb",
+                "name": "Size",
+                "type": "select",
+                "default": "Small",
+                "options": [
+                  "Small",
+                  "XL"
+                ],
+                "targets": [
+                  "b-label.text.characters"
+                ]
+              }
+            ],
+            "renamed_choices": [
+              {
+                "property": "pb",
+                "from": "Large",
+                "to": "XL"
+              }
+            ]
+          }
+        }
+      ],
+      "layers": {
+        "h1": {
+          "overrides": {
+            "pick": "chip-b",
+            "h-chip/pa": "Large",
+            "h-chip/pb": "XL"
+          }
+        }
+      }
+    },
+    {
+      "name": "a property renamed on the part shown keeps the value it took over by name",
+      "operations": [
+        {
+          "kind": "CreateComponent",
+          "component": {
+            "id": "chip-a",
+            "name": "Chip a",
+            "root_node_id": "a-root",
+            "overrides_whitelist": [],
+            "nodes": [
+              {
+                "asset_ref": null,
+                "geometry": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 120,
+                  "height": 40,
+                  "rotation": 0
+                },
+                "layout": "none",
+                "locked": false,
+                "max": [
+                  10000,
+                  10000
+                ],
+                "min": [
+                  0,
+                  0
+                ],
+                "overrides": {},
+                "paint": "none",
+                "semantic_role": null,
+                "size_mode": [
+                  "fixed",
+                  "fixed"
+                ],
+                "visible": true,
+                "component_ref": null,
+                "id": "a-root",
+                "name": "a-root",
+                "kind": "frame",
+                "children": [
+                  "a-label"
+                ],
+                "parent_id": null
+              },
+              {
+                "asset_ref": null,
+                "geometry": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 120,
+                  "height": 40,
+                  "rotation": 0
+                },
+                "layout": "none",
+                "locked": false,
+                "max": [
+                  10000,
+                  10000
+                ],
+                "min": [
+                  0,
+                  0
+                ],
+                "overrides": {},
+                "paint": "none",
+                "semantic_role": null,
+                "size_mode": [
+                  "fixed",
+                  "fixed"
+                ],
+                "visible": true,
+                "component_ref": null,
+                "id": "a-label",
+                "name": "a-label",
+                "kind": "text",
+                "children": [],
+                "parent_id": "a-root",
+                "text": {
+                  "characters": "Small",
+                  "font_id": "inter-regular-4.0",
+                  "font_size": 14
+                }
+              }
+            ],
+            "properties": [
+              {
+                "id": "pa",
+                "name": "Size",
+                "type": "select",
+                "default": "Small",
+                "options": [
+                  "Small",
+                  "Large"
+                ],
+                "targets": [
+                  "a-label.text.characters"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "kind": "CreateComponent",
+          "component": {
+            "id": "chip-b",
+            "name": "Chip b",
+            "root_node_id": "b-root",
+            "overrides_whitelist": [],
+            "nodes": [
+              {
+                "asset_ref": null,
+                "geometry": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 120,
+                  "height": 40,
+                  "rotation": 0
+                },
+                "layout": "none",
+                "locked": false,
+                "max": [
+                  10000,
+                  10000
+                ],
+                "min": [
+                  0,
+                  0
+                ],
+                "overrides": {},
+                "paint": "none",
+                "semantic_role": null,
+                "size_mode": [
+                  "fixed",
+                  "fixed"
+                ],
+                "visible": true,
+                "component_ref": null,
+                "id": "b-root",
+                "name": "b-root",
+                "kind": "frame",
+                "children": [
+                  "b-label"
+                ],
+                "parent_id": null
+              },
+              {
+                "asset_ref": null,
+                "geometry": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 120,
+                  "height": 40,
+                  "rotation": 0
+                },
+                "layout": "none",
+                "locked": false,
+                "max": [
+                  10000,
+                  10000
+                ],
+                "min": [
+                  0,
+                  0
+                ],
+                "overrides": {},
+                "paint": "none",
+                "semantic_role": null,
+                "size_mode": [
+                  "fixed",
+                  "fixed"
+                ],
+                "visible": true,
+                "component_ref": null,
+                "id": "b-label",
+                "name": "b-label",
+                "kind": "text",
+                "children": [],
+                "parent_id": "b-root",
+                "text": {
+                  "characters": "Small",
+                  "font_id": "inter-regular-4.0",
+                  "font_size": 14
+                }
+              }
+            ],
+            "properties": [
+              {
+                "id": "pb",
+                "name": "Size",
+                "type": "select",
+                "default": "Small",
+                "options": [
+                  "Small",
+                  "Large"
+                ],
+                "targets": [
+                  "b-label.text.characters"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "kind": "CreateComponent",
+          "component": {
+            "id": "holder",
+            "name": "Holder",
+            "root_node_id": "h-root",
+            "overrides_whitelist": [],
+            "nodes": [
+              {
+                "asset_ref": null,
+                "geometry": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 120,
+                  "height": 40,
+                  "rotation": 0
+                },
+                "layout": "none",
+                "locked": false,
+                "max": [
+                  10000,
+                  10000
+                ],
+                "min": [
+                  0,
+                  0
+                ],
+                "overrides": {},
+                "paint": "none",
+                "semantic_role": null,
+                "size_mode": [
+                  "fixed",
+                  "fixed"
+                ],
+                "visible": true,
+                "component_ref": null,
+                "id": "h-root",
+                "name": "h-root",
+                "kind": "frame",
+                "children": [
+                  "h-chip"
+                ],
+                "parent_id": null
+              },
+              {
+                "asset_ref": null,
+                "geometry": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 120,
+                  "height": 40,
+                  "rotation": 0
+                },
+                "layout": "none",
+                "locked": false,
+                "max": [
+                  10000,
+                  10000
+                ],
+                "min": [
+                  0,
+                  0
+                ],
+                "overrides": {},
+                "paint": "none",
+                "semantic_role": null,
+                "size_mode": [
+                  "fixed",
+                  "fixed"
+                ],
+                "visible": true,
+                "component_ref": "chip-a",
+                "id": "h-chip",
+                "name": "h-chip",
+                "kind": "instance",
+                "children": [],
+                "parent_id": "h-root"
+              }
+            ],
+            "properties": [
+              {
+                "id": "pick",
+                "name": "Chip",
+                "type": "instance",
+                "default": "chip-a",
+                "targets": [
+                  "h-chip.component"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "kind": "CreateInstance",
+          "id": "h1",
+          "component_id": "holder",
+          "page_id": "page-1"
+        },
+        {
+          "kind": "SetOverride",
+          "instance_id": "h1",
+          "key": "h-chip/pa",
+          "value": "Large"
+        },
+        {
+          "kind": "SetOverride",
+          "instance_id": "h1",
+          "key": "pick",
+          "value": "chip-b"
+        }
+      ],
+      "then": [
+        {
+          "kind": "UpdateComponent",
+          "id": "chip-b",
+          "patch": {
+            "properties": [
+              {
+                "id": "pb",
+                "name": "Scale",
+                "type": "select",
+                "default": "Small",
+                "options": [
+                  "Small",
+                  "Large"
+                ],
+                "targets": [
+                  "b-label.text.characters"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "layers": {
+        "h1": {
+          "overrides": {
+            "pick": "chip-b",
+            "h-chip/pa": "Large",
+            "h-chip/pb": "Large"
+          }
+        }
+      }
+    },
+    {
+      "name": "removing a choice that the part shown took over by name is a loss",
+      "operations": [
+        {
+          "kind": "CreateComponent",
+          "component": {
+            "id": "chip-a",
+            "name": "Chip a",
+            "root_node_id": "a-root",
+            "overrides_whitelist": [],
+            "nodes": [
+              {
+                "asset_ref": null,
+                "geometry": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 120,
+                  "height": 40,
+                  "rotation": 0
+                },
+                "layout": "none",
+                "locked": false,
+                "max": [
+                  10000,
+                  10000
+                ],
+                "min": [
+                  0,
+                  0
+                ],
+                "overrides": {},
+                "paint": "none",
+                "semantic_role": null,
+                "size_mode": [
+                  "fixed",
+                  "fixed"
+                ],
+                "visible": true,
+                "component_ref": null,
+                "id": "a-root",
+                "name": "a-root",
+                "kind": "frame",
+                "children": [
+                  "a-label"
+                ],
+                "parent_id": null
+              },
+              {
+                "asset_ref": null,
+                "geometry": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 120,
+                  "height": 40,
+                  "rotation": 0
+                },
+                "layout": "none",
+                "locked": false,
+                "max": [
+                  10000,
+                  10000
+                ],
+                "min": [
+                  0,
+                  0
+                ],
+                "overrides": {},
+                "paint": "none",
+                "semantic_role": null,
+                "size_mode": [
+                  "fixed",
+                  "fixed"
+                ],
+                "visible": true,
+                "component_ref": null,
+                "id": "a-label",
+                "name": "a-label",
+                "kind": "text",
+                "children": [],
+                "parent_id": "a-root",
+                "text": {
+                  "characters": "Small",
+                  "font_id": "inter-regular-4.0",
+                  "font_size": 14
+                }
+              }
+            ],
+            "properties": [
+              {
+                "id": "pa",
+                "name": "Size",
+                "type": "select",
+                "default": "Small",
+                "options": [
+                  "Small",
+                  "Large"
+                ],
+                "targets": [
+                  "a-label.text.characters"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "kind": "CreateComponent",
+          "component": {
+            "id": "chip-b",
+            "name": "Chip b",
+            "root_node_id": "b-root",
+            "overrides_whitelist": [],
+            "nodes": [
+              {
+                "asset_ref": null,
+                "geometry": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 120,
+                  "height": 40,
+                  "rotation": 0
+                },
+                "layout": "none",
+                "locked": false,
+                "max": [
+                  10000,
+                  10000
+                ],
+                "min": [
+                  0,
+                  0
+                ],
+                "overrides": {},
+                "paint": "none",
+                "semantic_role": null,
+                "size_mode": [
+                  "fixed",
+                  "fixed"
+                ],
+                "visible": true,
+                "component_ref": null,
+                "id": "b-root",
+                "name": "b-root",
+                "kind": "frame",
+                "children": [
+                  "b-label"
+                ],
+                "parent_id": null
+              },
+              {
+                "asset_ref": null,
+                "geometry": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 120,
+                  "height": 40,
+                  "rotation": 0
+                },
+                "layout": "none",
+                "locked": false,
+                "max": [
+                  10000,
+                  10000
+                ],
+                "min": [
+                  0,
+                  0
+                ],
+                "overrides": {},
+                "paint": "none",
+                "semantic_role": null,
+                "size_mode": [
+                  "fixed",
+                  "fixed"
+                ],
+                "visible": true,
+                "component_ref": null,
+                "id": "b-label",
+                "name": "b-label",
+                "kind": "text",
+                "children": [],
+                "parent_id": "b-root",
+                "text": {
+                  "characters": "Small",
+                  "font_id": "inter-regular-4.0",
+                  "font_size": 14
+                }
+              }
+            ],
+            "properties": [
+              {
+                "id": "pb",
+                "name": "Size",
+                "type": "select",
+                "default": "Small",
+                "options": [
+                  "Small",
+                  "Large"
+                ],
+                "targets": [
+                  "b-label.text.characters"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "kind": "CreateComponent",
+          "component": {
+            "id": "holder",
+            "name": "Holder",
+            "root_node_id": "h-root",
+            "overrides_whitelist": [],
+            "nodes": [
+              {
+                "asset_ref": null,
+                "geometry": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 120,
+                  "height": 40,
+                  "rotation": 0
+                },
+                "layout": "none",
+                "locked": false,
+                "max": [
+                  10000,
+                  10000
+                ],
+                "min": [
+                  0,
+                  0
+                ],
+                "overrides": {},
+                "paint": "none",
+                "semantic_role": null,
+                "size_mode": [
+                  "fixed",
+                  "fixed"
+                ],
+                "visible": true,
+                "component_ref": null,
+                "id": "h-root",
+                "name": "h-root",
+                "kind": "frame",
+                "children": [
+                  "h-chip"
+                ],
+                "parent_id": null
+              },
+              {
+                "asset_ref": null,
+                "geometry": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 120,
+                  "height": 40,
+                  "rotation": 0
+                },
+                "layout": "none",
+                "locked": false,
+                "max": [
+                  10000,
+                  10000
+                ],
+                "min": [
+                  0,
+                  0
+                ],
+                "overrides": {},
+                "paint": "none",
+                "semantic_role": null,
+                "size_mode": [
+                  "fixed",
+                  "fixed"
+                ],
+                "visible": true,
+                "component_ref": "chip-a",
+                "id": "h-chip",
+                "name": "h-chip",
+                "kind": "instance",
+                "children": [],
+                "parent_id": "h-root"
+              }
+            ],
+            "properties": [
+              {
+                "id": "pick",
+                "name": "Chip",
+                "type": "instance",
+                "default": "chip-a",
+                "targets": [
+                  "h-chip.component"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "kind": "CreateInstance",
+          "id": "h1",
+          "component_id": "holder",
+          "page_id": "page-1"
+        },
+        {
+          "kind": "SetOverride",
+          "instance_id": "h1",
+          "key": "h-chip/pa",
+          "value": "Large"
+        },
+        {
+          "kind": "SetOverride",
+          "instance_id": "h1",
+          "key": "pick",
+          "value": "chip-b"
+        }
+      ],
+      "then": [
+        {
+          "kind": "UpdateComponent",
+          "id": "chip-b",
+          "patch": {
+            "properties": [
+              {
+                "id": "pb",
+                "name": "Size",
+                "type": "select",
+                "default": "Small",
+                "options": [
+                  "Small"
+                ],
+                "targets": [
+                  "b-label.text.characters"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "refused": "without confirmation"
+    },
+    {
+      "name": "removing a choice of a part that is swapped out is a loss",
+      "operations": [
+        {
+          "kind": "CreateComponent",
+          "component": {
+            "id": "chip-a",
+            "name": "Chip a",
+            "root_node_id": "a-root",
+            "overrides_whitelist": [],
+            "nodes": [
+              {
+                "asset_ref": null,
+                "geometry": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 120,
+                  "height": 40,
+                  "rotation": 0
+                },
+                "layout": "none",
+                "locked": false,
+                "max": [
+                  10000,
+                  10000
+                ],
+                "min": [
+                  0,
+                  0
+                ],
+                "overrides": {},
+                "paint": "none",
+                "semantic_role": null,
+                "size_mode": [
+                  "fixed",
+                  "fixed"
+                ],
+                "visible": true,
+                "component_ref": null,
+                "id": "a-root",
+                "name": "a-root",
+                "kind": "frame",
+                "children": [
+                  "a-label"
+                ],
+                "parent_id": null
+              },
+              {
+                "asset_ref": null,
+                "geometry": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 120,
+                  "height": 40,
+                  "rotation": 0
+                },
+                "layout": "none",
+                "locked": false,
+                "max": [
+                  10000,
+                  10000
+                ],
+                "min": [
+                  0,
+                  0
+                ],
+                "overrides": {},
+                "paint": "none",
+                "semantic_role": null,
+                "size_mode": [
+                  "fixed",
+                  "fixed"
+                ],
+                "visible": true,
+                "component_ref": null,
+                "id": "a-label",
+                "name": "a-label",
+                "kind": "text",
+                "children": [],
+                "parent_id": "a-root",
+                "text": {
+                  "characters": "Small",
+                  "font_id": "inter-regular-4.0",
+                  "font_size": 14
+                }
+              }
+            ],
+            "properties": [
+              {
+                "id": "pa",
+                "name": "Size",
+                "type": "select",
+                "default": "Small",
+                "options": [
+                  "Small",
+                  "Large"
+                ],
+                "targets": [
+                  "a-label.text.characters"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "kind": "CreateComponent",
+          "component": {
+            "id": "chip-b",
+            "name": "Chip b",
+            "root_node_id": "b-root",
+            "overrides_whitelist": [],
+            "nodes": [
+              {
+                "asset_ref": null,
+                "geometry": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 120,
+                  "height": 40,
+                  "rotation": 0
+                },
+                "layout": "none",
+                "locked": false,
+                "max": [
+                  10000,
+                  10000
+                ],
+                "min": [
+                  0,
+                  0
+                ],
+                "overrides": {},
+                "paint": "none",
+                "semantic_role": null,
+                "size_mode": [
+                  "fixed",
+                  "fixed"
+                ],
+                "visible": true,
+                "component_ref": null,
+                "id": "b-root",
+                "name": "b-root",
+                "kind": "frame",
+                "children": [
+                  "b-label"
+                ],
+                "parent_id": null
+              },
+              {
+                "asset_ref": null,
+                "geometry": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 120,
+                  "height": 40,
+                  "rotation": 0
+                },
+                "layout": "none",
+                "locked": false,
+                "max": [
+                  10000,
+                  10000
+                ],
+                "min": [
+                  0,
+                  0
+                ],
+                "overrides": {},
+                "paint": "none",
+                "semantic_role": null,
+                "size_mode": [
+                  "fixed",
+                  "fixed"
+                ],
+                "visible": true,
+                "component_ref": null,
+                "id": "b-label",
+                "name": "b-label",
+                "kind": "text",
+                "children": [],
+                "parent_id": "b-root",
+                "text": {
+                  "characters": "Small",
+                  "font_id": "inter-regular-4.0",
+                  "font_size": 14
+                }
+              }
+            ],
+            "properties": [
+              {
+                "id": "pb",
+                "name": "Size",
+                "type": "select",
+                "default": "Small",
+                "options": [
+                  "Small",
+                  "Large"
+                ],
+                "targets": [
+                  "b-label.text.characters"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "kind": "CreateComponent",
+          "component": {
+            "id": "holder",
+            "name": "Holder",
+            "root_node_id": "h-root",
+            "overrides_whitelist": [],
+            "nodes": [
+              {
+                "asset_ref": null,
+                "geometry": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 120,
+                  "height": 40,
+                  "rotation": 0
+                },
+                "layout": "none",
+                "locked": false,
+                "max": [
+                  10000,
+                  10000
+                ],
+                "min": [
+                  0,
+                  0
+                ],
+                "overrides": {},
+                "paint": "none",
+                "semantic_role": null,
+                "size_mode": [
+                  "fixed",
+                  "fixed"
+                ],
+                "visible": true,
+                "component_ref": null,
+                "id": "h-root",
+                "name": "h-root",
+                "kind": "frame",
+                "children": [
+                  "h-chip"
+                ],
+                "parent_id": null
+              },
+              {
+                "asset_ref": null,
+                "geometry": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 120,
+                  "height": 40,
+                  "rotation": 0
+                },
+                "layout": "none",
+                "locked": false,
+                "max": [
+                  10000,
+                  10000
+                ],
+                "min": [
+                  0,
+                  0
+                ],
+                "overrides": {},
+                "paint": "none",
+                "semantic_role": null,
+                "size_mode": [
+                  "fixed",
+                  "fixed"
+                ],
+                "visible": true,
+                "component_ref": "chip-a",
+                "id": "h-chip",
+                "name": "h-chip",
+                "kind": "instance",
+                "children": [],
+                "parent_id": "h-root"
+              }
+            ],
+            "properties": [
+              {
+                "id": "pick",
+                "name": "Chip",
+                "type": "instance",
+                "default": "chip-a",
+                "targets": [
+                  "h-chip.component"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "kind": "CreateInstance",
+          "id": "h1",
+          "component_id": "holder",
+          "page_id": "page-1"
+        },
+        {
+          "kind": "SetOverride",
+          "instance_id": "h1",
+          "key": "h-chip/pa",
+          "value": "Large"
+        },
+        {
+          "kind": "SetOverride",
+          "instance_id": "h1",
+          "key": "pick",
+          "value": "chip-b"
+        }
+      ],
+      "then": [
+        {
+          "kind": "UpdateComponent",
+          "id": "chip-a",
+          "patch": {
+            "properties": [
+              {
+                "id": "pa",
+                "name": "Size",
+                "type": "select",
+                "default": "Small",
+                "options": [
+                  "Small"
+                ],
+                "targets": [
+                  "a-label.text.characters"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "refused": "without confirmation"
+    },
+    {
+      "name": "a part shown in place of the one that had the value draws the same after the detach",
+      "operations": [
+        {
+          "kind": "CreateComponent",
+          "component": {
+            "id": "chip-a",
+            "name": "Chip a",
+            "root_node_id": "a-root",
+            "overrides_whitelist": [],
+            "nodes": [
+              {
+                "asset_ref": null,
+                "geometry": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 120,
+                  "height": 40,
+                  "rotation": 0
+                },
+                "layout": "none",
+                "locked": false,
+                "max": [
+                  10000,
+                  10000
+                ],
+                "min": [
+                  0,
+                  0
+                ],
+                "overrides": {},
+                "paint": "none",
+                "semantic_role": null,
+                "size_mode": [
+                  "fixed",
+                  "fixed"
+                ],
+                "visible": true,
+                "component_ref": null,
+                "id": "a-root",
+                "name": "a-root",
+                "kind": "frame",
+                "children": [
+                  "a-label"
+                ],
+                "parent_id": null
+              },
+              {
+                "asset_ref": null,
+                "geometry": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 120,
+                  "height": 40,
+                  "rotation": 0
+                },
+                "layout": "none",
+                "locked": false,
+                "max": [
+                  10000,
+                  10000
+                ],
+                "min": [
+                  0,
+                  0
+                ],
+                "overrides": {},
+                "paint": "none",
+                "semantic_role": null,
+                "size_mode": [
+                  "fixed",
+                  "fixed"
+                ],
+                "visible": true,
+                "component_ref": null,
+                "id": "a-label",
+                "name": "a-label",
+                "kind": "text",
+                "children": [],
+                "parent_id": "a-root",
+                "text": {
+                  "characters": "Small",
+                  "font_id": "inter-regular-4.0",
+                  "font_size": 14
+                }
+              }
+            ],
+            "properties": [
+              {
+                "id": "pa",
+                "name": "Size",
+                "type": "select",
+                "default": "Small",
+                "options": [
+                  "Small",
+                  "Large"
+                ],
+                "targets": [
+                  "a-label.text.characters"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "kind": "CreateComponent",
+          "component": {
+            "id": "chip-b",
+            "name": "Chip b",
+            "root_node_id": "b-root",
+            "overrides_whitelist": [],
+            "nodes": [
+              {
+                "asset_ref": null,
+                "geometry": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 120,
+                  "height": 40,
+                  "rotation": 0
+                },
+                "layout": "none",
+                "locked": false,
+                "max": [
+                  10000,
+                  10000
+                ],
+                "min": [
+                  0,
+                  0
+                ],
+                "overrides": {},
+                "paint": "none",
+                "semantic_role": null,
+                "size_mode": [
+                  "fixed",
+                  "fixed"
+                ],
+                "visible": true,
+                "component_ref": null,
+                "id": "b-root",
+                "name": "b-root",
+                "kind": "frame",
+                "children": [
+                  "b-label"
+                ],
+                "parent_id": null
+              },
+              {
+                "asset_ref": null,
+                "geometry": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 120,
+                  "height": 40,
+                  "rotation": 0
+                },
+                "layout": "none",
+                "locked": false,
+                "max": [
+                  10000,
+                  10000
+                ],
+                "min": [
+                  0,
+                  0
+                ],
+                "overrides": {},
+                "paint": "none",
+                "semantic_role": null,
+                "size_mode": [
+                  "fixed",
+                  "fixed"
+                ],
+                "visible": true,
+                "component_ref": null,
+                "id": "b-label",
+                "name": "b-label",
+                "kind": "text",
+                "children": [],
+                "parent_id": "b-root",
+                "text": {
+                  "characters": "Small",
+                  "font_id": "inter-regular-4.0",
+                  "font_size": 14
+                }
+              }
+            ],
+            "properties": [
+              {
+                "id": "pb",
+                "name": "Size",
+                "type": "select",
+                "default": "Small",
+                "options": [
+                  "Small",
+                  "Large"
+                ],
+                "targets": [
+                  "b-label.text.characters"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "kind": "CreateComponent",
+          "component": {
+            "id": "holder",
+            "name": "Holder",
+            "root_node_id": "h-root",
+            "overrides_whitelist": [],
+            "nodes": [
+              {
+                "asset_ref": null,
+                "geometry": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 120,
+                  "height": 40,
+                  "rotation": 0
+                },
+                "layout": "none",
+                "locked": false,
+                "max": [
+                  10000,
+                  10000
+                ],
+                "min": [
+                  0,
+                  0
+                ],
+                "overrides": {},
+                "paint": "none",
+                "semantic_role": null,
+                "size_mode": [
+                  "fixed",
+                  "fixed"
+                ],
+                "visible": true,
+                "component_ref": null,
+                "id": "h-root",
+                "name": "h-root",
+                "kind": "frame",
+                "children": [
+                  "h-chip"
+                ],
+                "parent_id": null
+              },
+              {
+                "asset_ref": null,
+                "geometry": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 120,
+                  "height": 40,
+                  "rotation": 0
+                },
+                "layout": "none",
+                "locked": false,
+                "max": [
+                  10000,
+                  10000
+                ],
+                "min": [
+                  0,
+                  0
+                ],
+                "overrides": {},
+                "paint": "none",
+                "semantic_role": null,
+                "size_mode": [
+                  "fixed",
+                  "fixed"
+                ],
+                "visible": true,
+                "component_ref": "chip-a",
+                "id": "h-chip",
+                "name": "h-chip",
+                "kind": "instance",
+                "children": [],
+                "parent_id": "h-root"
+              }
+            ],
+            "properties": [
+              {
+                "id": "pick",
+                "name": "Chip",
+                "type": "instance",
+                "default": "chip-a",
+                "targets": [
+                  "h-chip.component"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "kind": "CreateInstance",
+          "id": "h1",
+          "component_id": "holder",
+          "page_id": "page-1"
+        },
+        {
+          "kind": "SetOverride",
+          "instance_id": "h1",
+          "key": "h-chip/pa",
+          "value": "Large"
+        },
+        {
+          "kind": "SetOverride",
+          "instance_id": "h1",
+          "key": "pick",
+          "value": "chip-b"
+        }
+      ],
+      "then": [
+        {
+          "kind": "UpdateComponent",
+          "id": "chip-a",
+          "patch": {
+            "properties": [
+              {
+                "id": "pa",
+                "name": "Size",
+                "type": "select",
+                "default": "Small",
+                "options": [
+                  "Small",
+                  "XL"
+                ],
+                "targets": [
+                  "a-label.text.characters"
+                ]
+              }
+            ],
+            "renamed_choices": [
+              {
+                "property": "pa",
+                "from": "Large",
+                "to": "XL"
+              }
+            ]
+          }
+        },
+        {
+          "kind": "DetachInstance",
+          "instance_id": "h1"
+        }
+      ],
+      "layers": {
+        "h1__detached__h-chip": {
+          "component_ref": "chip-b",
+          "overrides": {
+            "pb": "Large"
+          }
+        }
+      }
+    },
+    {
+      "name": "a part shown with a renamed choice draws the new word after the detach",
+      "operations": [
+        {
+          "kind": "CreateComponent",
+          "component": {
+            "id": "chip-a",
+            "name": "Chip a",
+            "root_node_id": "a-root",
+            "overrides_whitelist": [],
+            "nodes": [
+              {
+                "asset_ref": null,
+                "geometry": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 120,
+                  "height": 40,
+                  "rotation": 0
+                },
+                "layout": "none",
+                "locked": false,
+                "max": [
+                  10000,
+                  10000
+                ],
+                "min": [
+                  0,
+                  0
+                ],
+                "overrides": {},
+                "paint": "none",
+                "semantic_role": null,
+                "size_mode": [
+                  "fixed",
+                  "fixed"
+                ],
+                "visible": true,
+                "component_ref": null,
+                "id": "a-root",
+                "name": "a-root",
+                "kind": "frame",
+                "children": [
+                  "a-label"
+                ],
+                "parent_id": null
+              },
+              {
+                "asset_ref": null,
+                "geometry": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 120,
+                  "height": 40,
+                  "rotation": 0
+                },
+                "layout": "none",
+                "locked": false,
+                "max": [
+                  10000,
+                  10000
+                ],
+                "min": [
+                  0,
+                  0
+                ],
+                "overrides": {},
+                "paint": "none",
+                "semantic_role": null,
+                "size_mode": [
+                  "fixed",
+                  "fixed"
+                ],
+                "visible": true,
+                "component_ref": null,
+                "id": "a-label",
+                "name": "a-label",
+                "kind": "text",
+                "children": [],
+                "parent_id": "a-root",
+                "text": {
+                  "characters": "Small",
+                  "font_id": "inter-regular-4.0",
+                  "font_size": 14
+                }
+              }
+            ],
+            "properties": [
+              {
+                "id": "pa",
+                "name": "Size",
+                "type": "select",
+                "default": "Small",
+                "options": [
+                  "Small",
+                  "Large"
+                ],
+                "targets": [
+                  "a-label.text.characters"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "kind": "CreateComponent",
+          "component": {
+            "id": "chip-b",
+            "name": "Chip b",
+            "root_node_id": "b-root",
+            "overrides_whitelist": [],
+            "nodes": [
+              {
+                "asset_ref": null,
+                "geometry": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 120,
+                  "height": 40,
+                  "rotation": 0
+                },
+                "layout": "none",
+                "locked": false,
+                "max": [
+                  10000,
+                  10000
+                ],
+                "min": [
+                  0,
+                  0
+                ],
+                "overrides": {},
+                "paint": "none",
+                "semantic_role": null,
+                "size_mode": [
+                  "fixed",
+                  "fixed"
+                ],
+                "visible": true,
+                "component_ref": null,
+                "id": "b-root",
+                "name": "b-root",
+                "kind": "frame",
+                "children": [
+                  "b-label"
+                ],
+                "parent_id": null
+              },
+              {
+                "asset_ref": null,
+                "geometry": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 120,
+                  "height": 40,
+                  "rotation": 0
+                },
+                "layout": "none",
+                "locked": false,
+                "max": [
+                  10000,
+                  10000
+                ],
+                "min": [
+                  0,
+                  0
+                ],
+                "overrides": {},
+                "paint": "none",
+                "semantic_role": null,
+                "size_mode": [
+                  "fixed",
+                  "fixed"
+                ],
+                "visible": true,
+                "component_ref": null,
+                "id": "b-label",
+                "name": "b-label",
+                "kind": "text",
+                "children": [],
+                "parent_id": "b-root",
+                "text": {
+                  "characters": "Small",
+                  "font_id": "inter-regular-4.0",
+                  "font_size": 14
+                }
+              }
+            ],
+            "properties": [
+              {
+                "id": "pb",
+                "name": "Size",
+                "type": "select",
+                "default": "Small",
+                "options": [
+                  "Small",
+                  "Large"
+                ],
+                "targets": [
+                  "b-label.text.characters"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "kind": "CreateComponent",
+          "component": {
+            "id": "holder",
+            "name": "Holder",
+            "root_node_id": "h-root",
+            "overrides_whitelist": [],
+            "nodes": [
+              {
+                "asset_ref": null,
+                "geometry": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 120,
+                  "height": 40,
+                  "rotation": 0
+                },
+                "layout": "none",
+                "locked": false,
+                "max": [
+                  10000,
+                  10000
+                ],
+                "min": [
+                  0,
+                  0
+                ],
+                "overrides": {},
+                "paint": "none",
+                "semantic_role": null,
+                "size_mode": [
+                  "fixed",
+                  "fixed"
+                ],
+                "visible": true,
+                "component_ref": null,
+                "id": "h-root",
+                "name": "h-root",
+                "kind": "frame",
+                "children": [
+                  "h-chip"
+                ],
+                "parent_id": null
+              },
+              {
+                "asset_ref": null,
+                "geometry": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 120,
+                  "height": 40,
+                  "rotation": 0
+                },
+                "layout": "none",
+                "locked": false,
+                "max": [
+                  10000,
+                  10000
+                ],
+                "min": [
+                  0,
+                  0
+                ],
+                "overrides": {},
+                "paint": "none",
+                "semantic_role": null,
+                "size_mode": [
+                  "fixed",
+                  "fixed"
+                ],
+                "visible": true,
+                "component_ref": "chip-a",
+                "id": "h-chip",
+                "name": "h-chip",
+                "kind": "instance",
+                "children": [],
+                "parent_id": "h-root"
+              }
+            ],
+            "properties": [
+              {
+                "id": "pick",
+                "name": "Chip",
+                "type": "instance",
+                "default": "chip-a",
+                "targets": [
+                  "h-chip.component"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "kind": "CreateInstance",
+          "id": "h1",
+          "component_id": "holder",
+          "page_id": "page-1"
+        },
+        {
+          "kind": "SetOverride",
+          "instance_id": "h1",
+          "key": "h-chip/pa",
+          "value": "Large"
+        },
+        {
+          "kind": "SetOverride",
+          "instance_id": "h1",
+          "key": "pick",
+          "value": "chip-b"
+        }
+      ],
+      "then": [
+        {
+          "kind": "UpdateComponent",
+          "id": "chip-b",
+          "patch": {
+            "properties": [
+              {
+                "id": "pb",
+                "name": "Size",
+                "type": "select",
+                "default": "Small",
+                "options": [
+                  "Small",
+                  "XL"
+                ],
+                "targets": [
+                  "b-label.text.characters"
+                ]
+              }
+            ],
+            "renamed_choices": [
+              {
+                "property": "pb",
+                "from": "Large",
+                "to": "XL"
+              }
+            ]
+          }
+        },
+        {
+          "kind": "DetachInstance",
+          "instance_id": "h1"
+        }
+      ],
+      "layers": {
+        "h1__detached__h-chip": {
+          "component_ref": "chip-b",
+          "overrides": {
+            "pb": "XL"
+          }
+        }
+      }
+    },
+    {
+      "name": "a migration finds a property of the same name and kind when the key differs",
+      "operations": [
+        {
+          "kind": "CreateComponent",
+          "component": {
+            "id": "knob-a",
+            "name": "Knob-A",
+            "root_node_id": "knob-a-root",
+            "overrides_whitelist": [],
+            "nodes": [
+              {
+                "asset_ref": null,
+                "geometry": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 120,
+                  "height": 40,
+                  "rotation": 0
+                },
+                "layout": "none",
+                "locked": false,
+                "max": [
+                  10000,
+                  10000
+                ],
+                "min": [
+                  0,
+                  0
+                ],
+                "overrides": {},
+                "paint": "none",
+                "semantic_role": null,
+                "size_mode": [
+                  "fixed",
+                  "fixed"
+                ],
+                "visible": true,
+                "component_ref": null,
+                "id": "knob-a-root",
+                "name": "knob-a-root",
+                "kind": "frame",
+                "children": [
+                  "knob-a-word"
+                ],
+                "parent_id": null
+              },
+              {
+                "asset_ref": null,
+                "geometry": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 120,
+                  "height": 40,
+                  "rotation": 0
+                },
+                "layout": "none",
+                "locked": false,
+                "max": [
+                  10000,
+                  10000
+                ],
+                "min": [
+                  0,
+                  0
+                ],
+                "overrides": {},
+                "paint": "none",
+                "semantic_role": null,
+                "size_mode": [
+                  "fixed",
+                  "fixed"
+                ],
+                "visible": true,
+                "component_ref": null,
+                "id": "knob-a-word",
+                "name": "knob-a-word",
+                "kind": "text",
+                "children": [],
+                "parent_id": "knob-a-root",
+                "text": {
+                  "characters": "Go",
+                  "font_id": "inter-regular-4.0",
+                  "font_size": 14
+                }
+              }
+            ],
+            "properties": [
+              {
+                "id": "pa",
+                "name": "Caption",
+                "type": "text",
+                "default": "Go",
+                "targets": [
+                  "knob-a-word.text.characters"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "kind": "CreateInstance",
+          "id": "a-knob",
+          "component_id": "knob-a",
+          "page_id": "page-1"
+        },
+        {
+          "kind": "SetOverride",
+          "instance_id": "a-knob",
+          "key": "pa",
+          "value": "Send"
+        },
+        {
+          "kind": "CreateComponent",
+          "component": {
+            "id": "knob-b",
+            "name": "Knob-B",
+            "root_node_id": "knob-b-root",
+            "overrides_whitelist": [],
+            "nodes": [
+              {
+                "asset_ref": null,
+                "geometry": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 120,
+                  "height": 40,
+                  "rotation": 0
+                },
+                "layout": "none",
+                "locked": false,
+                "max": [
+                  10000,
+                  10000
+                ],
+                "min": [
+                  0,
+                  0
+                ],
+                "overrides": {},
+                "paint": "none",
+                "semantic_role": null,
+                "size_mode": [
+                  "fixed",
+                  "fixed"
+                ],
+                "visible": true,
+                "component_ref": null,
+                "id": "knob-b-root",
+                "name": "knob-b-root",
+                "kind": "frame",
+                "children": [
+                  "knob-b-word"
+                ],
+                "parent_id": null
+              },
+              {
+                "asset_ref": null,
+                "geometry": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 120,
+                  "height": 40,
+                  "rotation": 0
+                },
+                "layout": "none",
+                "locked": false,
+                "max": [
+                  10000,
+                  10000
+                ],
+                "min": [
+                  0,
+                  0
+                ],
+                "overrides": {},
+                "paint": "none",
+                "semantic_role": null,
+                "size_mode": [
+                  "fixed",
+                  "fixed"
+                ],
+                "visible": true,
+                "component_ref": null,
+                "id": "knob-b-word",
+                "name": "knob-b-word",
+                "kind": "text",
+                "children": [],
+                "parent_id": "knob-b-root",
+                "text": {
+                  "characters": "Go",
+                  "font_id": "inter-regular-4.0",
+                  "font_size": 14
+                }
+              }
+            ],
+            "properties": [
+              {
+                "id": "pb",
+                "name": "Caption",
+                "type": "text",
+                "default": "Go",
+                "targets": [
+                  "knob-b-word.text.characters"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "kind": "MigrateInstances",
+          "instance_ids": [
+            "a-knob"
+          ],
+          "target_component_id": "knob-b",
+          "field_map": [],
+          "confirm": true
+        }
+      ],
+      "layers": {
+        "a-knob": {
+          "component_ref": "knob-b",
+          "overrides": {
+            "pb": "Send"
+          }
+        }
+      }
+    },
+    {
+      "name": "a migration does not take a property of the same name and another kind",
+      "operations": [
+        {
+          "kind": "CreateComponent",
+          "component": {
+            "id": "knob-a",
+            "name": "Knob-A",
+            "root_node_id": "knob-a-root",
+            "overrides_whitelist": [],
+            "nodes": [
+              {
+                "asset_ref": null,
+                "geometry": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 120,
+                  "height": 40,
+                  "rotation": 0
+                },
+                "layout": "none",
+                "locked": false,
+                "max": [
+                  10000,
+                  10000
+                ],
+                "min": [
+                  0,
+                  0
+                ],
+                "overrides": {},
+                "paint": "none",
+                "semantic_role": null,
+                "size_mode": [
+                  "fixed",
+                  "fixed"
+                ],
+                "visible": true,
+                "component_ref": null,
+                "id": "knob-a-root",
+                "name": "knob-a-root",
+                "kind": "frame",
+                "children": [
+                  "knob-a-word"
+                ],
+                "parent_id": null
+              },
+              {
+                "asset_ref": null,
+                "geometry": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 120,
+                  "height": 40,
+                  "rotation": 0
+                },
+                "layout": "none",
+                "locked": false,
+                "max": [
+                  10000,
+                  10000
+                ],
+                "min": [
+                  0,
+                  0
+                ],
+                "overrides": {},
+                "paint": "none",
+                "semantic_role": null,
+                "size_mode": [
+                  "fixed",
+                  "fixed"
+                ],
+                "visible": true,
+                "component_ref": null,
+                "id": "knob-a-word",
+                "name": "knob-a-word",
+                "kind": "text",
+                "children": [],
+                "parent_id": "knob-a-root",
+                "text": {
+                  "characters": "Go",
+                  "font_id": "inter-regular-4.0",
+                  "font_size": 14
+                }
+              }
+            ],
+            "properties": [
+              {
+                "id": "pa",
+                "name": "Caption",
+                "type": "text",
+                "default": "Go",
+                "targets": [
+                  "knob-a-word.text.characters"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "kind": "CreateInstance",
+          "id": "a-knob",
+          "component_id": "knob-a",
+          "page_id": "page-1"
+        },
+        {
+          "kind": "SetOverride",
+          "instance_id": "a-knob",
+          "key": "pa",
+          "value": "Send"
+        },
+        {
+          "kind": "CreateComponent",
+          "component": {
+            "id": "knob-b",
+            "name": "Knob-B",
+            "root_node_id": "knob-b-root",
+            "overrides_whitelist": [],
+            "nodes": [
+              {
+                "asset_ref": null,
+                "geometry": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 120,
+                  "height": 40,
+                  "rotation": 0
+                },
+                "layout": "none",
+                "locked": false,
+                "max": [
+                  10000,
+                  10000
+                ],
+                "min": [
+                  0,
+                  0
+                ],
+                "overrides": {},
+                "paint": "none",
+                "semantic_role": null,
+                "size_mode": [
+                  "fixed",
+                  "fixed"
+                ],
+                "visible": true,
+                "component_ref": null,
+                "id": "knob-b-root",
+                "name": "knob-b-root",
+                "kind": "frame",
+                "children": [
+                  "knob-b-word"
+                ],
+                "parent_id": null
+              },
+              {
+                "asset_ref": null,
+                "geometry": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 120,
+                  "height": 40,
+                  "rotation": 0
+                },
+                "layout": "none",
+                "locked": false,
+                "max": [
+                  10000,
+                  10000
+                ],
+                "min": [
+                  0,
+                  0
+                ],
+                "overrides": {},
+                "paint": "none",
+                "semantic_role": null,
+                "size_mode": [
+                  "fixed",
+                  "fixed"
+                ],
+                "visible": true,
+                "component_ref": null,
+                "id": "knob-b-word",
+                "name": "knob-b-word",
+                "kind": "text",
+                "children": [],
+                "parent_id": "knob-b-root",
+                "text": {
+                  "characters": "Go",
+                  "font_id": "inter-regular-4.0",
+                  "font_size": 14
+                }
+              }
+            ],
+            "properties": [
+              {
+                "id": "pb",
+                "name": "Caption",
+                "type": "select",
+                "default": "Go",
+                "options": [
+                  "Go",
+                  "Send"
+                ],
+                "targets": [
+                  "knob-b-word.text.characters"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "then": [
+        {
+          "kind": "MigrateInstances",
+          "instance_ids": [
+            "a-knob"
+          ],
+          "target_component_id": "knob-b",
+          "field_map": [],
+          "confirm": true
+        }
+      ],
+      "refused": "Unresolved migration conflict",
+      "layers": {
+        "a-knob": {
+          "component_ref": "knob-a",
+          "overrides": {
+            "pa": "Send"
+          }
+        }
+      }
+    },
+    {
+      "name": "a new default of a property is written into the source frame",
+      "operations": [
+        {
+          "kind": "CreateNode",
+          "page_id": "page-1",
+          "node": {
+            "asset_ref": null,
+            "geometry": {
+              "x": 0,
+              "y": 0,
+              "width": 120,
+              "height": 40,
+              "rotation": 0
+            },
+            "layout": "none",
+            "locked": false,
+            "max": [
+              10000,
+              10000
+            ],
+            "min": [
+              0,
+              0
+            ],
+            "overrides": {},
+            "paint": "none",
+            "semantic_role": null,
+            "size_mode": [
+              "fixed",
+              "fixed"
+            ],
+            "visible": true,
+            "component_ref": null,
+            "id": "gate-root",
+            "name": "gate-root",
+            "kind": "frame",
+            "children": [],
+            "parent_id": null
+          }
+        },
+        {
+          "kind": "CreateNode",
+          "page_id": "page-1",
+          "node": {
+            "asset_ref": null,
+            "geometry": {
+              "x": 0,
+              "y": 0,
+              "width": 120,
+              "height": 40,
+              "rotation": 0
+            },
+            "layout": "none",
+            "locked": false,
+            "max": [
+              10000,
+              10000
+            ],
+            "min": [
+              0,
+              0
+            ],
+            "overrides": {},
+            "paint": "none",
+            "semantic_role": null,
+            "size_mode": [
+              "fixed",
+              "fixed"
+            ],
+            "visible": true,
+            "component_ref": null,
+            "id": "gate-word",
+            "name": "gate-word",
+            "kind": "text",
+            "children": [],
+            "parent_id": "gate-root",
+            "text": {
+              "characters": "Go",
+              "font_id": "inter-regular-4.0",
+              "font_size": 14
+            }
+          }
+        },
+        {
+          "kind": "CreateComponent",
+          "component": {
+            "id": "gate",
+            "name": "Gate",
+            "root_node_id": "tpl-gate-gate-root",
+            "overrides_whitelist": [],
+            "nodes": [
+              {
+                "asset_ref": null,
+                "geometry": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 120,
+                  "height": 40,
+                  "rotation": 0
+                },
+                "layout": "none",
+                "locked": false,
+                "max": [
+                  10000,
+                  10000
+                ],
+                "min": [
+                  0,
+                  0
+                ],
+                "overrides": {},
+                "paint": "none",
+                "semantic_role": null,
+                "size_mode": [
+                  "fixed",
+                  "fixed"
+                ],
+                "visible": true,
+                "component_ref": null,
+                "id": "tpl-gate-gate-root",
+                "name": "tpl-gate-gate-root",
+                "kind": "frame",
+                "children": [
+                  "tpl-gate-gate-word"
+                ],
+                "parent_id": null
+              },
+              {
+                "asset_ref": null,
+                "geometry": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 120,
+                  "height": 40,
+                  "rotation": 0
+                },
+                "layout": "none",
+                "locked": false,
+                "max": [
+                  10000,
+                  10000
+                ],
+                "min": [
+                  0,
+                  0
+                ],
+                "overrides": {},
+                "paint": "none",
+                "semantic_role": null,
+                "size_mode": [
+                  "fixed",
+                  "fixed"
+                ],
+                "visible": true,
+                "component_ref": null,
+                "id": "tpl-gate-gate-word",
+                "name": "tpl-gate-gate-word",
+                "kind": "text",
+                "children": [],
+                "parent_id": "tpl-gate-gate-root",
+                "text": {
+                  "characters": "Go",
+                  "font_id": "inter-regular-4.0",
+                  "font_size": 14
+                }
+              }
+            ]
+          }
+        },
+        {
+          "kind": "UpdateComponent",
+          "id": "gate",
+          "patch": {
+            "properties": [
+              {
+                "id": "pw",
+                "name": "Word",
+                "type": "text",
+                "default": "Stop",
+                "targets": [
+                  "tpl-gate-gate-word.text.characters"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "nodes": {
+        "tpl-gate-gate-word": {
+          "text": {
+            "characters": "Stop",
+            "font_id": "inter-regular-4.0",
+            "font_size": 14.0
+          }
+        }
+      },
+      "layers": {
+        "gate-word": {
+          "text": {
+            "characters": "Stop",
+            "font_id": "inter-regular-4.0",
+            "font_size": 14.0
+          }
+        }
+      }
+    },
+    {
+      "name": "a locked source frame keeps what it has when a default changes",
+      "operations": [
+        {
+          "kind": "CreateNode",
+          "page_id": "page-1",
+          "node": {
+            "asset_ref": null,
+            "geometry": {
+              "x": 0,
+              "y": 0,
+              "width": 120,
+              "height": 40,
+              "rotation": 0
+            },
+            "layout": "none",
+            "locked": false,
+            "max": [
+              10000,
+              10000
+            ],
+            "min": [
+              0,
+              0
+            ],
+            "overrides": {},
+            "paint": "none",
+            "semantic_role": null,
+            "size_mode": [
+              "fixed",
+              "fixed"
+            ],
+            "visible": true,
+            "component_ref": null,
+            "id": "gate-root",
+            "name": "gate-root",
+            "kind": "frame",
+            "children": [],
+            "parent_id": null
+          }
+        },
+        {
+          "kind": "CreateNode",
+          "page_id": "page-1",
+          "node": {
+            "asset_ref": null,
+            "geometry": {
+              "x": 0,
+              "y": 0,
+              "width": 120,
+              "height": 40,
+              "rotation": 0
+            },
+            "layout": "none",
+            "locked": false,
+            "max": [
+              10000,
+              10000
+            ],
+            "min": [
+              0,
+              0
+            ],
+            "overrides": {},
+            "paint": "none",
+            "semantic_role": null,
+            "size_mode": [
+              "fixed",
+              "fixed"
+            ],
+            "visible": true,
+            "component_ref": null,
+            "id": "gate-word",
+            "name": "gate-word",
+            "kind": "text",
+            "children": [],
+            "parent_id": "gate-root",
+            "text": {
+              "characters": "Go",
+              "font_id": "inter-regular-4.0",
+              "font_size": 14
+            }
+          }
+        },
+        {
+          "kind": "CreateComponent",
+          "component": {
+            "id": "gate",
+            "name": "Gate",
+            "root_node_id": "tpl-gate-gate-root",
+            "overrides_whitelist": [],
+            "nodes": [
+              {
+                "asset_ref": null,
+                "geometry": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 120,
+                  "height": 40,
+                  "rotation": 0
+                },
+                "layout": "none",
+                "locked": false,
+                "max": [
+                  10000,
+                  10000
+                ],
+                "min": [
+                  0,
+                  0
+                ],
+                "overrides": {},
+                "paint": "none",
+                "semantic_role": null,
+                "size_mode": [
+                  "fixed",
+                  "fixed"
+                ],
+                "visible": true,
+                "component_ref": null,
+                "id": "tpl-gate-gate-root",
+                "name": "tpl-gate-gate-root",
+                "kind": "frame",
+                "children": [
+                  "tpl-gate-gate-word"
+                ],
+                "parent_id": null
+              },
+              {
+                "asset_ref": null,
+                "geometry": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 120,
+                  "height": 40,
+                  "rotation": 0
+                },
+                "layout": "none",
+                "locked": false,
+                "max": [
+                  10000,
+                  10000
+                ],
+                "min": [
+                  0,
+                  0
+                ],
+                "overrides": {},
+                "paint": "none",
+                "semantic_role": null,
+                "size_mode": [
+                  "fixed",
+                  "fixed"
+                ],
+                "visible": true,
+                "component_ref": null,
+                "id": "tpl-gate-gate-word",
+                "name": "tpl-gate-gate-word",
+                "kind": "text",
+                "children": [],
+                "parent_id": "tpl-gate-gate-root",
+                "text": {
+                  "characters": "Go",
+                  "font_id": "inter-regular-4.0",
+                  "font_size": 14
+                }
+              }
+            ]
+          }
+        },
+        {
+          "kind": "UpdateNode",
+          "id": "gate-root",
+          "patch": {
+            "locked": true
+          }
+        },
+        {
+          "kind": "UpdateComponent",
+          "id": "gate",
+          "patch": {
+            "properties": [
+              {
+                "id": "pw",
+                "name": "Word",
+                "type": "text",
+                "default": "Stop",
+                "targets": [
+                  "tpl-gate-gate-word.text.characters"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "layers": {
+        "gate-word": {
+          "text": {
+            "characters": "Go",
+            "font_id": "inter-regular-4.0",
+            "font_size": 14.0
+          }
+        }
+      }
+    },
+    {
+      "name": "a swapped default changes the sizing of the source layer too",
+      "operations": [
+        {
+          "kind": "CreateComponent",
+          "component": {
+            "id": "dot-a",
+            "name": "Dot-A",
+            "root_node_id": "dot-a-root",
+            "overrides_whitelist": [],
+            "nodes": [
+              {
+                "asset_ref": null,
+                "geometry": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 120,
+                  "height": 40,
+                  "rotation": 0
+                },
+                "layout": "none",
+                "locked": false,
+                "max": [
+                  10000,
+                  10000
+                ],
+                "min": [
+                  0,
+                  0
+                ],
+                "overrides": {},
+                "paint": "none",
+                "semantic_role": null,
+                "size_mode": [
+                  "fixed",
+                  "fixed"
+                ],
+                "visible": true,
+                "component_ref": null,
+                "id": "dot-a-root",
+                "name": "dot-a-root",
+                "kind": "frame",
+                "children": [],
+                "parent_id": null
+              }
+            ]
+          }
+        },
+        {
+          "kind": "CreateComponent",
+          "component": {
+            "id": "dot-b",
+            "name": "Dot-B",
+            "root_node_id": "dot-b-root",
+            "overrides_whitelist": [],
+            "nodes": [
+              {
+                "asset_ref": null,
+                "geometry": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 120,
+                  "height": 40,
+                  "rotation": 0
+                },
+                "layout": "none",
+                "locked": false,
+                "max": [
+                  10000,
+                  10000
+                ],
+                "min": [
+                  10,
+                  10
+                ],
+                "overrides": {},
+                "paint": "none",
+                "semantic_role": null,
+                "size_mode": [
+                  "hug",
+                  "hug"
+                ],
+                "visible": true,
+                "component_ref": null,
+                "id": "dot-b-root",
+                "name": "dot-b-root",
+                "kind": "frame",
+                "children": [],
+                "parent_id": null
+              }
+            ]
+          }
+        },
+        {
+          "kind": "CreateNode",
+          "page_id": "page-1",
+          "node": {
+            "asset_ref": null,
+            "geometry": {
+              "x": 0,
+              "y": 0,
+              "width": 120,
+              "height": 40,
+              "rotation": 0
+            },
+            "layout": "none",
+            "locked": false,
+            "max": [
+              10000,
+              10000
+            ],
+            "min": [
+              0,
+              0
+            ],
+            "overrides": {},
+            "paint": "none",
+            "semantic_role": null,
+            "size_mode": [
+              "fixed",
+              "fixed"
+            ],
+            "visible": true,
+            "component_ref": null,
+            "id": "rail-root",
+            "name": "rail-root",
+            "kind": "frame",
+            "children": [],
+            "parent_id": null
+          }
+        },
+        {
+          "kind": "CreateNode",
+          "page_id": "page-1",
+          "node": {
+            "asset_ref": null,
+            "geometry": {
+              "x": 0,
+              "y": 0,
+              "width": 120,
+              "height": 40,
+              "rotation": 0
+            },
+            "layout": "none",
+            "locked": false,
+            "max": [
+              10000,
+              10000
+            ],
+            "min": [
+              0,
+              0
+            ],
+            "overrides": {},
+            "paint": "none",
+            "semantic_role": null,
+            "size_mode": [
+              "fixed",
+              "fixed"
+            ],
+            "visible": true,
+            "component_ref": "dot-a",
+            "id": "rail-dot",
+            "name": "rail-dot",
+            "kind": "instance",
+            "children": [],
+            "parent_id": "rail-root"
+          }
+        },
+        {
+          "kind": "CreateComponent",
+          "component": {
+            "id": "rail",
+            "name": "Rail",
+            "root_node_id": "tpl-rail-rail-root",
+            "overrides_whitelist": [],
+            "nodes": [
+              {
+                "asset_ref": null,
+                "geometry": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 120,
+                  "height": 40,
+                  "rotation": 0
+                },
+                "layout": "none",
+                "locked": false,
+                "max": [
+                  10000,
+                  10000
+                ],
+                "min": [
+                  0,
+                  0
+                ],
+                "overrides": {},
+                "paint": "none",
+                "semantic_role": null,
+                "size_mode": [
+                  "fixed",
+                  "fixed"
+                ],
+                "visible": true,
+                "component_ref": null,
+                "id": "tpl-rail-rail-root",
+                "name": "tpl-rail-rail-root",
+                "kind": "frame",
+                "children": [
+                  "tpl-rail-rail-dot"
+                ],
+                "parent_id": null
+              },
+              {
+                "asset_ref": null,
+                "geometry": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 120,
+                  "height": 40,
+                  "rotation": 0
+                },
+                "layout": "none",
+                "locked": false,
+                "max": [
+                  10000,
+                  10000
+                ],
+                "min": [
+                  0,
+                  0
+                ],
+                "overrides": {},
+                "paint": "none",
+                "semantic_role": null,
+                "size_mode": [
+                  "fixed",
+                  "fixed"
+                ],
+                "visible": true,
+                "component_ref": "dot-a",
+                "id": "tpl-rail-rail-dot",
+                "name": "tpl-rail-rail-dot",
+                "kind": "instance",
+                "children": [],
+                "parent_id": "tpl-rail-rail-root"
+              }
+            ]
+          }
+        },
+        {
+          "kind": "UpdateComponent",
+          "id": "rail",
+          "patch": {
+            "properties": [
+              {
+                "id": "pd",
+                "name": "Dot",
+                "type": "instance",
+                "default": "dot-b",
+                "targets": [
+                  "tpl-rail-rail-dot.component"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "layers": {
+        "rail-dot": {
+          "component_ref": "dot-b",
+          "size_mode": [
+            "hug",
+            "hug"
+          ],
+          "min": [
+            10.0,
+            10.0
+          ]
+        }
+      }
+    },
+    {
+      "name": "a word typed into the source of a choice becomes a choice and the default",
+      "operations": [
+        {
+          "kind": "CreateComponent",
+          "component": {
+            "id": "mood",
+            "name": "Mood",
+            "root_node_id": "mood-root",
+            "overrides_whitelist": [],
+            "nodes": [
+              {
+                "asset_ref": null,
+                "geometry": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 120,
+                  "height": 40,
+                  "rotation": 0
+                },
+                "layout": "none",
+                "locked": false,
+                "max": [
+                  10000,
+                  10000
+                ],
+                "min": [
+                  0,
+                  0
+                ],
+                "overrides": {},
+                "paint": "none",
+                "semantic_role": null,
+                "size_mode": [
+                  "fixed",
+                  "fixed"
+                ],
+                "visible": true,
+                "component_ref": null,
+                "id": "mood-root",
+                "name": "mood-root",
+                "kind": "frame",
+                "children": [
+                  "mood-word"
+                ],
+                "parent_id": null
+              },
+              {
+                "asset_ref": null,
+                "geometry": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 120,
+                  "height": 40,
+                  "rotation": 0
+                },
+                "layout": "none",
+                "locked": false,
+                "max": [
+                  10000,
+                  10000
+                ],
+                "min": [
+                  0,
+                  0
+                ],
+                "overrides": {},
+                "paint": "none",
+                "semantic_role": null,
+                "size_mode": [
+                  "fixed",
+                  "fixed"
+                ],
+                "visible": true,
+                "component_ref": null,
+                "id": "mood-word",
+                "name": "mood-word",
+                "kind": "text",
+                "children": [],
+                "parent_id": "mood-root",
+                "text": {
+                  "characters": "Small",
+                  "font_id": "inter-regular-4.0",
+                  "font_size": 14
+                }
+              }
+            ],
+            "properties": [
+              {
+                "id": "pm",
+                "name": "Size",
+                "type": "select",
+                "default": "Small",
+                "options": [
+                  "Small",
+                  "Large"
+                ],
+                "targets": [
+                  "mood-word.text.characters"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "kind": "CreateInstance",
+          "id": "a-mood",
+          "component_id": "mood",
+          "page_id": "page-1"
+        }
+      ],
+      "then": [
+        {
+          "kind": "UpdateComponent",
+          "id": "mood",
+          "patch": {
+            "node_patches": [
+              {
+                "id": "mood-word",
+                "patch": {
+                  "text": {
+                    "characters": "Tiny",
+                    "font_id": "inter-regular-4.0",
+                    "font_size": 14
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "properties": {
+        "mood": [
+          {
+            "id": "pm",
+            "name": "Size",
+            "type": "select",
+            "default": "Tiny",
+            "options": [
+              "Small",
+              "Large",
+              "Tiny"
+            ],
+            "targets": [
+              "mood-word.text.characters"
+            ]
+          }
+        ]
+      },
+      "drawn": {
+        "a-mood": {
+          "mood-word": {
+            "characters": "Tiny"
+          }
+        }
+      }
+    },
+    {
+      "name": "a property that gets an id still wins over a direct value it won over",
+      "operations": [
+        {
+          "kind": "CreateComponent",
+          "component": {
+            "id": "sign",
+            "name": "Sign",
+            "root_node_id": "sign-root",
+            "overrides_whitelist": [
+              "aa-word.text.characters"
+            ],
+            "nodes": [
+              {
+                "asset_ref": null,
+                "geometry": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 120,
+                  "height": 40,
+                  "rotation": 0
+                },
+                "layout": "none",
+                "locked": false,
+                "max": [
+                  10000,
+                  10000
+                ],
+                "min": [
+                  0,
+                  0
+                ],
+                "overrides": {},
+                "paint": "none",
+                "semantic_role": null,
+                "size_mode": [
+                  "fixed",
+                  "fixed"
+                ],
+                "visible": true,
+                "component_ref": null,
+                "id": "sign-root",
+                "name": "sign-root",
+                "kind": "frame",
+                "children": [
+                  "aa-word"
+                ],
+                "parent_id": null
+              },
+              {
+                "asset_ref": null,
+                "geometry": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 120,
+                  "height": 40,
+                  "rotation": 0
+                },
+                "layout": "none",
+                "locked": false,
+                "max": [
+                  10000,
+                  10000
+                ],
+                "min": [
+                  0,
+                  0
+                ],
+                "overrides": {},
+                "paint": "none",
+                "semantic_role": null,
+                "size_mode": [
+                  "fixed",
+                  "fixed"
+                ],
+                "visible": true,
+                "component_ref": null,
+                "id": "aa-word",
+                "name": "aa-word",
+                "kind": "text",
+                "children": [],
+                "parent_id": "sign-root",
+                "text": {
+                  "characters": "Go",
+                  "font_id": "inter-regular-4.0",
+                  "font_size": 14
+                }
+              }
+            ],
+            "properties": [
+              {
+                "name": "title",
+                "type": "text",
+                "default": "Go",
+                "target": "aa-word.text.characters"
+              }
+            ]
+          }
+        },
+        {
+          "kind": "CreateInstance",
+          "id": "a-sign",
+          "component_id": "sign",
+          "page_id": "page-1"
+        },
+        {
+          "kind": "SetOverride",
+          "instance_id": "a-sign",
+          "key": "aa-word.text.characters",
+          "value": "Direct"
+        },
+        {
+          "kind": "SetOverride",
+          "instance_id": "a-sign",
+          "key": "title",
+          "value": "Titled"
+        }
+      ],
+      "then": [
+        {
+          "kind": "UpdateComponent",
+          "id": "sign",
+          "patch": {
+            "properties": [
+              {
+                "id": "title",
+                "name": "Heading",
+                "type": "text",
+                "default": "Go",
+                "targets": [
+                  "aa-word.text.characters"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "layers": {
+        "a-sign": {
+          "overrides": {
+            "title": "Titled"
+          }
+        }
+      },
+      "drawn": {
+        "a-sign": {
+          "aa-word": {
+            "characters": "Titled"
+          }
+        }
+      }
+    },
+    {
+      "name": "a property that gets an id stays below a direct value that won over it",
+      "operations": [
+        {
+          "kind": "CreateComponent",
+          "component": {
+            "id": "sign",
+            "name": "Sign",
+            "root_node_id": "sign-root",
+            "overrides_whitelist": [
+              "zz-word.text.characters"
+            ],
+            "nodes": [
+              {
+                "asset_ref": null,
+                "geometry": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 120,
+                  "height": 40,
+                  "rotation": 0
+                },
+                "layout": "none",
+                "locked": false,
+                "max": [
+                  10000,
+                  10000
+                ],
+                "min": [
+                  0,
+                  0
+                ],
+                "overrides": {},
+                "paint": "none",
+                "semantic_role": null,
+                "size_mode": [
+                  "fixed",
+                  "fixed"
+                ],
+                "visible": true,
+                "component_ref": null,
+                "id": "sign-root",
+                "name": "sign-root",
+                "kind": "frame",
+                "children": [
+                  "zz-word"
+                ],
+                "parent_id": null
+              },
+              {
+                "asset_ref": null,
+                "geometry": {
+                  "x": 0,
+                  "y": 0,
+                  "width": 120,
+                  "height": 40,
+                  "rotation": 0
+                },
+                "layout": "none",
+                "locked": false,
+                "max": [
+                  10000,
+                  10000
+                ],
+                "min": [
+                  0,
+                  0
+                ],
+                "overrides": {},
+                "paint": "none",
+                "semantic_role": null,
+                "size_mode": [
+                  "fixed",
+                  "fixed"
+                ],
+                "visible": true,
+                "component_ref": null,
+                "id": "zz-word",
+                "name": "zz-word",
+                "kind": "text",
+                "children": [],
+                "parent_id": "sign-root",
+                "text": {
+                  "characters": "Go",
+                  "font_id": "inter-regular-4.0",
+                  "font_size": 14
+                }
+              }
+            ],
+            "properties": [
+              {
+                "name": "title",
+                "type": "text",
+                "default": "Go",
+                "target": "zz-word.text.characters"
+              }
+            ]
+          }
+        },
+        {
+          "kind": "CreateInstance",
+          "id": "a-sign",
+          "component_id": "sign",
+          "page_id": "page-1"
+        },
+        {
+          "kind": "SetOverride",
+          "instance_id": "a-sign",
+          "key": "zz-word.text.characters",
+          "value": "Direct"
+        },
+        {
+          "kind": "SetOverride",
+          "instance_id": "a-sign",
+          "key": "title",
+          "value": "Titled"
+        }
+      ],
+      "then": [
+        {
+          "kind": "UpdateComponent",
+          "id": "sign",
+          "patch": {
+            "properties": [
+              {
+                "id": "title",
+                "name": "Heading",
+                "type": "text",
+                "default": "Go",
+                "targets": [
+                  "zz-word.text.characters"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "layers": {
+        "a-sign": {
+          "overrides": {
+            "title": "Titled",
+            "zz-word.text.characters": "Direct"
+          }
+        }
+      },
+      "drawn": {
+        "a-sign": {
+          "zz-word": {
+            "characters": "Direct"
+          }
+        }
+      }
+    }
+  ]
+}

@@ -1306,32 +1306,52 @@ pub fn token_usage(document: &Document, token_id: &Id) -> TokenUsage {
         }
     }
 
+    // A value of a property names no slot: a yes/no variable shows a layer, any other gives words.
+    let value_slot = if document
+        .tokens
+        .iter()
+        .any(|token| &token.id == token_id && token.kind == TokenKind::Boolean)
+    {
+        TokenBindingProperty::Visible
+    } else {
+        TokenBindingProperty::Characters
+    };
     for page in &document.manifest.pages {
         for node in &page.nodes {
-            node_token_refs(node, token_id, |property, override_key, item| {
-                usage.node_bindings.push(TokenNodeBindingRef {
-                    page_id: Some(page.id.clone()),
-                    component_id: None,
-                    node_id: node.id.clone(),
-                    property,
-                    override_key,
-                    item,
-                });
-            });
+            node_token_refs(
+                node,
+                token_id,
+                value_slot,
+                |property, override_key, item| {
+                    usage.node_bindings.push(TokenNodeBindingRef {
+                        page_id: Some(page.id.clone()),
+                        component_id: None,
+                        node_id: node.id.clone(),
+                        property,
+                        override_key,
+                        item,
+                    });
+                },
+            );
         }
     }
     for component in &document.components {
         for node in &component.nodes {
-            node_token_refs(node, token_id, |property, override_key, item| {
-                usage.node_bindings.push(TokenNodeBindingRef {
-                    page_id: None,
-                    component_id: Some(component.id.clone()),
-                    node_id: node.id.clone(),
-                    property,
-                    override_key,
-                    item,
-                });
-            });
+            node_token_refs(
+                node,
+                token_id,
+                value_slot,
+                |property, override_key, item| {
+                    usage.node_bindings.push(TokenNodeBindingRef {
+                        page_id: None,
+                        component_id: Some(component.id.clone()),
+                        node_id: node.id.clone(),
+                        property,
+                        override_key,
+                        item,
+                    });
+                },
+            );
         }
     }
     usage
@@ -1341,6 +1361,7 @@ pub fn token_usage(document: &Document, token_id: &Id) -> TokenUsage {
 fn node_token_refs(
     node: &Node,
     token_id: &Id,
+    value_slot: TokenBindingProperty,
     mut found: impl FnMut(TokenBindingProperty, Option<String>, Option<SurfaceItemRef>),
 ) {
     if let Some(bindings) = &node.token_bindings {
@@ -1351,12 +1372,15 @@ fn node_token_refs(
         }
     }
     for (key, value) in &node.overrides {
-        if !key.contains("token_bindings.")
-            || value.get("token_id").and_then(Value::as_str) != Some(token_id.as_str())
-        {
+        if value.get("token_id").and_then(Value::as_str) != Some(token_id.as_str()) {
             continue;
         }
-        if let Some(property) = key.rsplit('.').next().and_then(TokenBindingProperty::parse) {
+        let property = if key.contains("token_bindings.") {
+            key.rsplit('.').next().and_then(TokenBindingProperty::parse)
+        } else {
+            Some(value_slot)
+        };
+        if let Some(property) = property {
             found(property, Some(key.clone()), None);
         }
     }

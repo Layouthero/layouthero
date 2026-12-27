@@ -72,6 +72,22 @@ describe("DS13 UI: review and batch migration of instances", () => {
     expect(nodes(api)[0]!.overrides).toEqual({ label: "Item 0" });
   });
 
+  it("shows properties made with an id by their names and maps to the property's key", () => {
+    const source = textCard("comp-old", "Old", "Old", { properties: [{ id: "p-title", name: "Title", type: "text", default: "Old" }] });
+    const target = textCard("comp-new", "New", "New", { properties: [{ id: "p-caption", name: "Caption", type: "text", default: "New" }] });
+    const node = instanceOf("inst-00", "comp-old", { name: "Inst 0", overrides: { "p-title": "Item" } });
+    const api = createApi(makeDsDoc({ components: [source, target], nodes: [node] }));
+    mount(api, []);
+    const panel = openMigration();
+    const field = panel.getByLabelText("Pole Title");
+    expect(within(field).getByRole("option", { name: "→ Caption" })).toHaveValue("p-caption");
+    fireEvent.change(field, { target: { value: "p-caption" } });
+    expect(screen.queryByTestId("migration-blocked")).not.toBeInTheDocument();
+    expect(screen.getByTestId("migration-item")).toHaveTextContent('Inst 0: {"Caption":"Item"}');
+    fireEvent.click(panel.getByRole("button", { name: "Zatwierdź przeniesienie instancji (1)" }));
+    expect(nodes(api)[0]!.overrides).toEqual({ "p-caption": "Item" });
+  });
+
   it("an unresolved conflict blocks the whole batch and the document stays; dropping the field unblocks", () => {
     const api = createApi(migrationDoc(true));
     const reports: Array<{ m: string; err: boolean }> = [];

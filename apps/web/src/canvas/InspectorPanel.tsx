@@ -100,7 +100,7 @@ import { InspectorSection } from "./InspectorSection.tsx";
 import { VariableFields } from "./VariableFields.tsx";
 import { BoundNote } from "./BoundNote.tsx";
 import { bindFieldCommand, tokensForField } from "./variableEdits.ts";
-import { ComponentSourceSection } from "./ComponentSource.tsx";
+import { ComponentPropertiesSection, ComponentSourceSection } from "./ComponentSource.tsx";
 import { LayerCode } from "./LayerCode.tsx";
 import { NodeKindIcon, pictureKind } from "./NodeKindIcon.tsx";
 import { shownSurface } from "./surfaceEdit.ts";
@@ -1289,6 +1289,7 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
       {statusLine}
       {ranges}
       <ComponentSourceSection nodeId={nodeId} />
+      <ComponentPropertiesSection nodeId={nodeId} disabled={disabled} />
       {isText ? (
         <InspectorSection id="text" title={t("inspector.heading.text")} open>
           <ProjectFontNotice node={node} diagnostics={rendererDiagnostics} />

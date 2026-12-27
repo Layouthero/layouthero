@@ -110,6 +110,9 @@ export const SUPPORTED_FORMAT_FEATURES = [
   "tokens.modes.2",
   "tokens.bindings.4",
   "styles.saved.1",
+  // Component properties with an id, several layers, a swap of a nested instance, preferred values, shown
+  // properties of nested instances and a yes/no variant axis (V5-F10). An older build refuses the document.
+  "components.properties.2",
 ] as const;
 
 export interface ArchiveMigrationOptions {

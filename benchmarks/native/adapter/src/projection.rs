@@ -3665,24 +3665,8 @@ fn expand_instance(
         return None;
     }
     let root_tpl_id = comp.root_node_id.clone();
-    // DS06: when an instance has slot fill children, hide the template fallback subtree of the
-    // slot host so only the filled content is laid out and painted.
-    let mut slot_fallback_ids: BTreeSet<String> = BTreeSet::new();
-    if !inst_node.children.is_empty()
-        && let Some(slot) = comp.slots.as_ref().and_then(|slots| slots.first())
-        && let Some(host) = comp.nodes.iter().find(|n| n.id == slot.node_id)
-    {
-        let mut stack: Vec<&Id> = host.children.iter().collect();
-        while let Some(id) = stack.pop() {
-            if slot_fallback_ids.insert(id.as_str().to_string())
-                && let Some(node) = comp.nodes.iter().find(|n| &n.id == id)
-            {
-                for child in &node.children {
-                    stack.push(child);
-                }
-            }
-        }
-    }
+    // DS06: the example content of a slot that the instance fills is neither laid out nor painted.
+    let slot_fallback_ids = lh_core::components::slot_fallback_ids(comp, inst_node);
     state.chain.push(comp.id.clone());
     state.nodes += resolved.resolved_nodes.len();
     let mut looks = BTreeMap::new();
@@ -3845,20 +3829,15 @@ fn expand_nested(
         return None;
     }
     let mut instance = placed.clone();
-    instance.overrides = owner
-        .nodes
-        .iter()
-        .find(|node| &node.id == template_id)
-        .map(|node| node.overrides.clone())
-        .unwrap_or_default();
-    let prefix = format!("{template_id}/");
-    for (key, value) in &outer.overrides {
-        if let Some(rest) = key.strip_prefix(&prefix)
-            && outer_resolved.overridden_keys.contains(key)
-        {
-            instance.overrides.insert(rest.to_string(), value.clone());
-        }
-    }
+    instance.overrides = lh_core::components::nested_values(
+        owner,
+        template_id,
+        Some(component_id.as_str()),
+        &outer.overrides,
+        &outer_resolved.overridden_keys,
+        &document.tokens,
+        &document.components,
+    );
     let resolved = resolve_instance(document, &instance, effective_artwork_theme(document));
     diagnostics.extend(resolved.diagnostics.iter().cloned());
     let mut child = expand_instance(document, &instance, resolved, state)?;
@@ -4314,6 +4293,7 @@ fn scan_component(
             "variants",
             "slots",
             "properties",
+            "nested_properties",
             "deprecation",
         ],
     };

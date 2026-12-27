@@ -70,6 +70,10 @@ export function componentContractHash(component: Component): string {
       default: prop.default,
       options: prop.options ? [...prop.options].sort() : [],
       target: prop.target ?? null,
+      // Added later: named only where they are there, so that an older contract keeps its hash.
+      ...(prop.id !== undefined ? { id: prop.id } : {}),
+      ...(prop.targets !== undefined ? { targets: [...prop.targets].sort() } : {}),
+      ...(prop.preferred !== undefined ? { preferred: [...prop.preferred] } : {}),
     }))
     .sort((a, b) => a.name.localeCompare(b.name));
   const variantAxes = [...(component.variant_axes ?? [])]
@@ -77,6 +81,7 @@ export function componentContractHash(component: Component): string {
       name: axis.name,
       values: [...axis.values].sort(),
       default_value: axis.default_value ?? null,
+      ...(axis.switch_on !== undefined ? { switch_on: axis.switch_on } : {}),
     }))
     .sort((a, b) => a.name.localeCompare(b.name));
   const variants = [...(component.variants ?? [])]
@@ -103,6 +108,7 @@ export function componentContractHash(component: Component): string {
       variants,
       overrides_whitelist: [...component.overrides_whitelist].sort(),
       slots,
+      ...(component.nested_properties?.length ? { nested_properties: [...component.nested_properties] } : {}),
     })
   );
 }

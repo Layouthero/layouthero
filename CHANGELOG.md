@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.3.3, pre-alpha, 2026-12-27
+
+- **Detach**: a component inside a detached instance stays an instance of it, with its variant and its values. Before, it lost its component.
+- **Detach with slot content**: an instance with its own content in a slot can now be detached. Before, this was refused.
+- **Export of instances**: where an instance holds two values for one layer, the exported page now shows the one the canvas shows.
+- **Copy and paste**: a pasted copy of an instance keeps its values, also in another project.
+- **Component properties**: make a text, yes/no, choice or swap property on a layer of a component, then name, order, remove or detach it. A new name keeps the values, one property can change several layers, and a property can swap a component inside.
+- **On an instance**: its properties come first, by name; other changes are folded below. A variant with two values can be a yes/no switch, and a component can show the properties of the parts inside it.
+
+Known limits: React and Tailwind exports do not turn properties into props of a component. A swap property changes a component inside; make an icon a component first to swap it. While a published library release is pinned, the properties of its components are not changed; unpin it first. Other words given to a text on an instance take the look of the whole text: a bold word or a link inside the sentence is not kept, and the field says so before you type.
+
+A project that uses the new kinds of properties needs 0.3.3 or later: older versions refuse to open it and leave the file as it is.
+
 ## 0.3.2, pre-alpha, 2026-12-27
 
 - **Modes**: your own modes, such as brand or density, next to light and dark. A page or a frame picks the mode it is seen in.

@@ -63,6 +63,7 @@ function component(id: string, name: string, rootId: string, nodes: Node[], extr
     ...(extra.variant_axes !== undefined ? { variant_axes: extra.variant_axes } : {}),
     ...(extra.variants !== undefined ? { variants: extra.variants } : {}),
     ...(extra.properties !== undefined ? { properties: extra.properties } : {}),
+    ...(extra.nested_properties !== undefined ? { nested_properties: extra.nested_properties } : {}),
     ...(extra.slots !== undefined ? { slots: extra.slots } : {}),
     ...(extra.deprecation !== undefined ? { deprecation: extra.deprecation } : {}),
   };
@@ -764,6 +765,67 @@ describe("withoutPrivateLayers", () => {
     expectPublicValid(result);
     expect(result.document.manifest.pages[0]!.nodes[0]!.variant_tokens).toEqual({ tone: "tok-tone" });
     expect(result.document.components[0]!.variants![1]!.properties).toEqual({ "card-title.text.characters": "Alt title" });
+  });
+
+  describe("component properties of 0.3.3", () => {
+    /** A card with a badge that a property swaps; "comp-secret" is private from its root down. */
+    const library = (): Component[] => [
+      component("comp-card", "Card", "card-root", [
+        layer("card-root", "frame", null, { children: [parseId("card-title"), parseId("card-badge"), parseId("card-note")] }),
+        text("card-title", "card-root", "Title"),
+        instance("card-badge", "comp-badge", "card-root"),
+        text("card-note", "card-root", "SECRET note", { semantic_role: "private" }),
+      ], {
+        properties: [
+          { id: "mark", name: "Mark", type: "instance", default: "comp-badge", targets: ["card-badge.component"], preferred: ["comp-badge", "comp-secret"] },
+          { id: "words", name: "Words", type: "text", default: "Title", targets: ["card-title.text.characters", "card-note.text.characters"] },
+          { id: "note", name: "Note", type: "text", default: "SECRET default", targets: ["card-note.text.characters"] },
+        ],
+        nested_properties: ["card-badge"],
+      }),
+      component("comp-badge", "Badge", "badge-root", [
+        layer("badge-root", "frame", null, { children: [parseId("badge-text")] }),
+        text("badge-text", "badge-root", "New"),
+      ], { properties: [{ id: "badge-words", name: "Badge", type: "text", default: "New", targets: ["badge-text.text.characters"] }] }),
+      component("comp-secret", "SECRET component", "secret-root", [
+        layer("secret-root", "frame", null, { semantic_role: "private", children: [parseId("secret-text")] }),
+        text("secret-text", "secret-root", "SECRET inside"),
+      ], { properties: [{ id: "secret-words", name: "SECRET words", type: "text", default: "SECRET", targets: ["secret-text.text.characters"] }] }),
+    ];
+    const used = (overrides: Record<string, unknown>) =>
+      withoutPrivateLayers(doc([page("page-1", "Home", [instance("use", "comp-card", null, { overrides })])], library()));
+
+    it("puts nothing in the place of a private component that an instance swapped in", () => {
+      const result = used({ mark: "comp-secret", "card-badge/secret-words": "SECRET typed", words: "Shown" });
+      expect(JSON.stringify(result.document)).not.toContain("SECRET");
+      expect(JSON.stringify(result.document)).not.toContain("comp-secret");
+      const { overrides } = result.document.manifest.pages[0]!.nodes[0]!;
+      expect(overrides).toEqual({ mark: "left-out", words: "Shown" });
+      const stand = result.document.components.find((item) => item.id.value === "left-out")!;
+      expect(stand.nodes).toHaveLength(1);
+      expect(stand.nodes[0]).toMatchObject({ visible: false, geometry: { width: 0, height: 0 } });
+      expectPublicValid(result);
+    });
+
+    it("drops the words that rest for a private component that is not chosen now", () => {
+      const result = used({ "card-badge/secret-words": "SECRET resting", "card-badge/badge-words": "Sale" });
+      expect(JSON.stringify(result.document)).not.toContain("SECRET");
+      expect(result.document.manifest.pages[0]!.nodes[0]!.overrides).toEqual({ "card-badge/badge-words": "Sale" });
+      expect(result.document.components.map((item) => item.id.value)).toEqual(["comp-card", "comp-badge"]);
+      expectPublicValid(result);
+    });
+
+    it("keeps a property for the layers that stay and drops one that has none left", () => {
+      const result = used({ words: "Shown", note: "SECRET value" });
+      const card = result.document.components[0]!;
+      expect(card.properties).toEqual([
+        { id: "mark", name: "Mark", type: "instance", default: "comp-badge", targets: ["card-badge.component"], preferred: ["comp-badge"] },
+        { id: "words", name: "Words", type: "text", default: "Title", targets: ["card-title.text.characters"] },
+      ]);
+      expect(card.nested_properties).toEqual(["card-badge"]);
+      expect(result.document.manifest.pages[0]!.nodes[0]!.overrides).toEqual({ words: "Shown" });
+      expectPublicValid(result);
+    });
   });
 
   it("handles 5,000 layers and 300 instances under a second", () => {

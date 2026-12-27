@@ -1,0 +1,184 @@
+//! V5-F10: both cores answer these component cases the same way; see `componentCases.test.ts`.
+
+use lh_commands::{Batch, DocumentStore, Operation};
+use serde_json::{Value, json};
+
+const FILE: &str = include_str!("../../../../packages/core/src/__fixtures__/component-cases.json");
+
+/// The fixture writes `{"kind": …, fields}` as the web does; the native enum is keyed by the name.
+fn operations(listed: &Value) -> Vec<Operation> {
+    listed
+        .as_array()
+        .expect("operations")
+        .iter()
+        .map(|operation| {
+            let mut fields = operation.as_object().expect("an operation").clone();
+            let kind = fields.remove("kind").expect("kind");
+            let tagged = json!({ kind.as_str().expect("kind"): fields });
+            serde_json::from_value(tagged).unwrap_or_else(|error| panic!("{operation}: {error}"))
+        })
+        .collect()
+}
+
+fn drawn_layer(
+    document: &lh_core::Document,
+    instance_id: &str,
+    template_id: &str,
+    field: &str,
+) -> Value {
+    let instance = document.manifest.pages[0]
+        .nodes
+        .iter()
+        .find(|node| node.id.as_str() == instance_id)
+        .expect("an instance");
+    let resolved = lh_core::resolve_instance(
+        document,
+        instance,
+        lh_core::effective_artwork_theme(document),
+    );
+    let Some(item) = resolved
+        .resolved_nodes
+        .iter()
+        .find(|item| item.template_node_id.as_str() == template_id)
+    else {
+        return Value::Null;
+    };
+    match field {
+        "characters" => json!(item.node.text.as_ref().map(|text| &text.characters)),
+        "visible" => json!(item.node.visible),
+        "component" => json!(item.node.component_ref),
+        // The web writes whole numbers without a fraction.
+        "width" => serde_json::from_str(&item.node.geometry.width.to_string()).expect("a number"),
+        other => panic!("no field {other}"),
+    }
+}
+
+#[test]
+fn the_shared_component_cases_answer_as_the_fixture_says() {
+    let file: Value = serde_json::from_str(FILE).expect("fixture");
+    for step in file["cases"].as_array().expect("cases") {
+        let name = step["name"].as_str().expect("a name");
+        let document = lh_core::from_json(&file["document"].to_string()).expect("document");
+        let mut store = DocumentStore::new(document).expect("store");
+        let apply = |store: &mut DocumentStore, listed: &Value| -> String {
+            if listed.is_null() || listed.as_array().is_some_and(Vec::is_empty) {
+                return String::new();
+            }
+            let batch = Batch {
+                expected_revision: store.revision,
+                idempotency_key: None,
+                operations: operations(listed),
+            };
+            store
+                .apply_batch(&batch)
+                .err()
+                .map_or_else(String::new, |error| error.to_string())
+        };
+        assert_eq!(apply(&mut store, &step["operations"]), "", "{name}");
+        let refusal = apply(&mut store, &step["then"]);
+        match step["refused"].as_str() {
+            Some(text) => assert!(refusal.contains(text), "{name}: {refusal}"),
+            None => assert_eq!(refusal, "", "{name}"),
+        }
+        let layers = &store.current.manifest.pages[0].nodes;
+        for (id, expected) in step["layers"].as_object().into_iter().flatten() {
+            let layer = layers
+                .iter()
+                .find(|node| node.id.as_str() == id)
+                .map_or(Value::Null, |node| {
+                    serde_json::to_value(node).expect("layer")
+                });
+            for (key, value) in expected.as_object().expect("fields") {
+                let found = &layer[key.as_str()];
+                // A map without entries may be left out of the form of a layer.
+                let found = if key == "overrides" && found.is_null() {
+                    &json!({})
+                } else {
+                    found
+                };
+                assert_eq!(found, value, "{name}: {id}.{key}");
+            }
+        }
+        // The same for layers that may stand inside a component.
+        for (id, expected) in step["nodes"].as_object().into_iter().flatten() {
+            let layer = layers
+                .iter()
+                .chain(store.current.components.iter().flat_map(|item| &item.nodes))
+                .find(|node| node.id.as_str() == id)
+                .map_or(Value::Null, |node| {
+                    serde_json::to_value(node).expect("layer")
+                });
+            for (key, value) in expected.as_object().expect("fields") {
+                assert_eq!(&layer[key.as_str()], value, "{name}: {id}.{key}");
+            }
+        }
+        for (id, expected) in step["properties"].as_object().into_iter().flatten() {
+            let found = store
+                .current
+                .components
+                .iter()
+                .find(|item| item.id.as_str() == id)
+                .map_or(Value::Null, |item| {
+                    serde_json::to_value(&item.properties).expect("properties")
+                });
+            assert_eq!(&found, expected, "{name}: {id}.properties");
+        }
+        for (instance, layers) in step["drawn"].as_object().into_iter().flatten() {
+            for (layer, fields) in layers.as_object().expect("layers") {
+                for (field, value) in fields.as_object().expect("fields") {
+                    let found = drawn_layer(&store.current, instance, layer, field);
+                    assert_eq!(&found, value, "{name}: {instance} {layer} {field}");
+                }
+            }
+        }
+    }
+}
+
+/// The same definitions that the TypeScript core has to refuse by hand: here none of them is read at
+/// all, so no command ever sees them.
+#[test]
+fn a_definition_that_is_not_one_is_not_read() {
+    let good = json!({"id": "more", "name": "More", "type": "boolean", "default": true});
+    let with = |key: &str, value: Value| {
+        let mut property = good.clone();
+        property[key] = value;
+        json!({"properties": [property]})
+    };
+    let patches = [
+        json!({"properties": "x"}),
+        json!({"properties": 5}),
+        json!({"properties": {}}),
+        json!({"properties": [null]}),
+        json!({"properties": ["x"]}),
+        json!({"properties": [[]]}),
+        with("type", json!("constructor")),
+        with("type", json!("__proto__")),
+        with("type", json!(["boolean"])),
+        with("name", json!({"toString": 1})),
+        with("id", json!({"toString": 1})),
+        with("target", json!(5)),
+        with("targets", json!([5])),
+        with("targets", json!("cta-badge.visible")),
+        with("options", json!("a")),
+        with("preferred", json!("star")),
+        json!({"properties": [good], "renamed_choices": "x"}),
+        json!({"properties": [good], "renamed_choices": [null]}),
+        json!({"properties": [good], "renamed_choices": [{"property": 5, "from": "a", "to": "b"}]}),
+        json!({"properties": [good], "renamed_choices": [{"property": "more", "from": "a"}]}),
+        json!({"nested_properties": "cta-mark"}),
+        json!({"nested_properties": [null]}),
+        json!({"variant_axes": [null]}),
+        json!({"variant_axes": 5}),
+        json!({"overrides_whitelist": 5}),
+    ];
+    let read = |patch: &Value| {
+        serde_json::from_value::<Operation>(
+            json!({"UpdateComponent": {"id": "cta", "patch": patch}}),
+        )
+    };
+    // The same operation with a good definition is read, so a refusal is about the definition.
+    read(&json!({"properties": [good]})).expect("a good definition");
+    for patch in patches {
+        assert!(read(&patch).is_err(), "{patch}");
+    }
+}
