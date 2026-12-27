@@ -47,7 +47,47 @@ export function setSessionStyleClipboard(value: ClipboardStyle | null): void {
   sessionStyle = value;
 }
 
+/** What a copy under way will give: layers, a style, or null when it came to nothing. */
+export type Copied = SessionStructureClipboard | "style" | null;
+
+/** Copies, cuts and the pastes that wait for them, one after another; null when there is none. */
+let line: Promise<unknown> | null = null;
+let copying: Promise<Copied> | null = null;
+
+/** Whether a copy, a cut or a paste after one has not ended yet, so that the clipboard may still hold something older. */
+export function clipboardBusy(): boolean {
+  return line !== null;
+}
+
+/** What the newest copy will give; null when none is under way. */
+export function runningCopy(): Promise<Copied> {
+  return copying ?? Promise.resolve(null);
+}
+
+/** Runs after everything that was asked for before it, also when that failed. */
+export function inClipboardLine<T>(work: () => Promise<T>): Promise<T> {
+  const mine = (line ?? Promise.resolve()).then(work);
+  const ended = mine.then(() => undefined, () => undefined);
+  const kept = ended.then(() => {
+    if (line === kept) line = null;
+  });
+  line = kept;
+  return mine;
+}
+
+/** A copy in the line: until it has ended, a paste takes what it gives and not what the system still holds. */
+export function copyInLine(work: () => Promise<Copied>): void {
+  const before = runningCopy();
+  const mine = inClipboardLine(work).then((copied) => copied ?? before, () => before);
+  copying = mine;
+  void mine.then(() => {
+    if (copying === mine) copying = null;
+  });
+}
+
 export function resetSessionClipboardForTests(): void {
+  line = null;
+  copying = null;
   sessionStructure = null;
   sessionStyle = null;
   sessionIsNewer = false;

@@ -4,11 +4,13 @@
  * Working with what is there (P1-B-05 pasting and inserting, P2-B-01, P2-B-02): the built app, the real engine, the
  * clipboard of the browser, a real mouse and keyboard, and the layer tree that IndexedDB holds afterwards.
  */
+import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Page } from "playwright";
-import type { Node } from "@layouthero/core";
+import { sha256Hex, type Node } from "@layouthero/core";
+import { encodePng } from "../test/pngFixture.ts";
 import { documentOf, layer } from "../test/realDoc.ts";
 import { canvasOf, close, coloursAt, cutOffByNextPage, importFile, nodesOf, pack, pointAt, select, startRealApp, storedProject, storedWhen, until, withScreen, type RealApp, type StoredNode } from "../test/realApp.ts";
 
@@ -38,7 +40,7 @@ const key = async (page: Page, keys: string) => {
 const near = async (page: Page, at: [number, number], colour: number[], what: string) =>
   until(async () => (await coloursAt(page, [at]))[0]!, (seen) => close(seen, colour, 12), what);
 
-async function inApp(layers: Node[], permissions: string[], run: (page: Page, id: string, before: string) => Promise<void>): Promise<void> {
+async function inApp(layers: Node[], permissions: string[], run: (page: Page, id: string, before: string) => Promise<void>, images: Uint8Array[] = []): Promise<void> {
   if (process.env.SHOTS) fs.mkdirSync(process.env.SHOTS, { recursive: true });
   const context = await app.context();
   if (permissions.length > 0) await context.grantPermissions(permissions, { origin: app.base });
@@ -46,7 +48,7 @@ async function inApp(layers: Node[], permissions: string[], run: (page: Page, id
   const problems: string[] = [];
   page.on("pageerror", (error) => void (cutOffByNextPage(app.engine, app.base, String(error)) || problems.push(String(error))));
   try {
-    const id = await importFile(page, app.base, await pack(documentOf("Work", [layers])));
+    const id = await importFile(page, app.base, await pack(documentOf("Work", [layers]), images));
     await until(() => canvasOf(page).getAttribute("data-scene-revision"), (revision) => revision !== "none", "the engine has drawn the page");
     await run(page, id, await tree(page, id));
     expect(problems).toEqual([]);
@@ -103,6 +105,43 @@ describe("P1-B-05 pasting and inserting", () => {
       const view = (await canvasOf(page).boundingBox())!;
       expect(left > view.x && left < view.x + view.width && top > view.y && top < view.y + view.height).toBe(true);
     }));
+
+  it("pastes what was copied last although the paste follows at once, in a project with many pictures", T, async () => {
+    // Noise cannot be packed smaller, so each file has about 3 MB.
+    const images = Array.from({ length: 10 }, () => encodePng(1000, 800, new Uint8Array(randomBytes(1000 * 800 * 4))));
+    const photos = await Promise.all(images.map(async (bytes, index) => layer("image", `Photo ${index + 1}`, [index * 60, 600, 50, 40], { asset_ref: await sha256Hex(bytes) })));
+    await inApp([...screens(), ...photos], BOTH, async (page, id) => {
+      const all = async () => (await storedProject(page, id)).document.manifest.pages[0]!.nodes;
+      const added = async (what: string, start: readonly StoredNode[]) => {
+        const known = new Set(start.map((node) => idOf(node.id)));
+        const now = nodesOf(await storedWhen(page, id, (list) => list.length > start.length, what));
+        return now.filter((node) => !known.has(idOf(node.id))).map((node) => node.name);
+      };
+      for (const [first, second] of [["Header", "Card"], ["Card", "Photo 3"], ["Photo 3", "Header"], ["Header", "Card"]] as const) {
+        await select(page, first);
+        await key(page, "ControlOrMeta+c");
+        await page.waitForTimeout(700);
+        await select(page, second);
+        const start = await all();
+        await key(page, "ControlOrMeta+c");
+        await page.keyboard.press("ControlOrMeta+v");
+        const names = await added(`${second} after ${first}`, start);
+        expect(names, `${second} after ${first}`).toHaveLength(1);
+        expect(names[0]).toMatch(new RegExp(`^${second}`));
+        await key(page, "ControlOrMeta+z");
+        await storedWhen(page, id, (list) => list.length === start.length, "undo");
+      }
+      // A cut and its paste at once: the layer moves, and there is still one.
+      await select(page, "Photo 5");
+      const start = await all();
+      await key(page, "ControlOrMeta+x");
+      await page.keyboard.press("ControlOrMeta+v");
+      const old = start.find((node) => node.name === "Photo 5")!;
+      const moved = nodesOf(await storedWhen(page, id, (list) => named(list, "Photo 5").some((node) => idOf(node.id) !== idOf(old.id)), "the photo is back"));
+      expect(named(moved, "Photo 5")).toHaveLength(1);
+      expect(moved).toHaveLength(start.length);
+    }, images);
+  });
 
   it("puts a component in a free place, over nothing", T, () =>
     inApp(screens(), [], async (page, id) => {
