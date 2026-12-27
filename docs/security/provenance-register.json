@@ -1,15 +1,15 @@
 {
   "schema": "layouthero-provenance-register/1",
-  "generatedAt": "2026-12-26T00:43:34.354Z",
+  "generatedAt": "2026-12-27T04:12:01.751Z",
   "baseCommit": "0000000000000000000000000000000000000000",
   "method": "pnpm-lock.yaml + Cargo.lock pins; licenses from installed package.json manifests and cached crate Cargo.toml; shipping crate graph from cargo tree -e normal (wasm32 lh-adapter + host lh-cli); materials from repo asset scan",
   "counts": {
-    "entries": 509,
-    "shipping": 163,
-    "approvedShipping": 163,
+    "entries": 510,
+    "shipping": 164,
+    "approvedShipping": 164,
     "excluded": 51,
     "unresolvedShipping": 0,
-    "assetFilesScanned": 53
+    "assetFilesScanned": 54
   },
   "gate": {
     "ok": true,
@@ -277,6 +277,18 @@
       "license": "AGPL-3.0-only",
       "licenseStatus": "approved",
       "distribution": "this repository (packages/core/src/__fixtures__/v41-text-runs)",
+      "integrity": null,
+      "shipping": true
+    },
+    {
+      "id": "material:packages/core/src/__fixtures__/v41-variables",
+      "kind": "material",
+      "name": "Variables baseline: an invented design and its rendered picture (original)",
+      "version": null,
+      "author": "whereapp",
+      "license": "AGPL-3.0-only",
+      "licenseStatus": "approved",
+      "distribution": "this repository (packages/core/src/__fixtures__/v41-variables)",
       "integrity": null,
       "shipping": true
     },

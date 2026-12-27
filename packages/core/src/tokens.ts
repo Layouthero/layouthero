@@ -16,6 +16,7 @@ import {
   type TokenKind,
 } from "./index";
 import { distributionField } from "./distribution";
+import { familyFace, fontSizeInRange, lengthInRange, lineHeightInRange, weightInRange } from "./variableRanges";
 import type { CornerRadii } from "./surface";
 
 export type ArtworkTheme = "light" | "dark";
@@ -63,15 +64,92 @@ export interface TokenModes {
   dark?: unknown;
 }
 
-export interface TokenBindings {
-  fill?: Id | null;
-  typography?: Id | null;
-  gap?: Id | null;
-  padding?: Id | null;
-  radius?: Id | null;
+/**
+ * Every value of a layer a token can set, in the order the bindings are written. The first five are the
+ * ones of V4; the others are `tokens.bindings.2`. Mirrors `tokens.rs`.
+ */
+export const TOKEN_BINDING_PROPERTIES = [
+  "fill",
+  "typography",
+  "gap",
+  "padding",
+  "radius",
+  "row_gap",
+  "padding_top",
+  "padding_right",
+  "padding_bottom",
+  "padding_left",
+  "width",
+  "height",
+  "min_width",
+  "max_width",
+  "min_height",
+  "max_height",
+  "font_size",
+  "line_height",
+  "letter_spacing",
+  "paragraph_spacing",
+  "paragraph_indent",
+  "font_weight",
+  "font_family",
+  "characters",
+  "visible",
+] as const;
+
+export type TokenBindingProperty = (typeof TOKEN_BINDING_PROPERTIES)[number];
+
+export type TokenBindings = Partial<Record<TokenBindingProperty, Id | null>>;
+
+/** The bindings only a text layer takes. */
+export const TEXT_BINDING_PROPERTIES: readonly TokenBindingProperty[] = [
+  "font_size",
+  "line_height",
+  "letter_spacing",
+  "paragraph_spacing",
+  "paragraph_indent",
+  "font_weight",
+  "font_family",
+  "characters",
+];
+
+/** The token kinds whose value is a number. */
+const NUMERIC_KINDS: readonly TokenKind["kind"][] = ["number", "spacing", "radius"];
+
+/** The token kinds a value takes. */
+export function bindingKinds(property: TokenBindingProperty): readonly TokenKind["kind"][] {
+  switch (property) {
+    case "fill":
+      return ["color"];
+    case "typography":
+      return ["typography"];
+    case "font_weight":
+      return ["number"];
+    case "font_family":
+    case "characters":
+      return ["text"];
+    case "visible":
+      return ["boolean"];
+    default:
+      return NUMERIC_KINDS;
+  }
 }
 
-export type TokenBindingProperty = "fill" | "typography" | "gap" | "padding" | "radius";
+export function bindingAccepts(property: TokenBindingProperty, kind: TokenKind["kind"]): boolean {
+  return bindingKinds(property).includes(kind);
+}
+
+/** "a number, spacing or radius token": what a refusal says a value takes. */
+export function bindingKindsText(property: TokenBindingProperty): string {
+  const kinds = bindingKinds(property);
+  return `${kinds.length > 1 ? `${kinds.slice(0, -1).join(", ")} or ${kinds.at(-1)}` : kinds[0]} token`;
+}
+
+export function isTokenBindingProperty(value: string): value is TokenBindingProperty {
+  return (TOKEN_BINDING_PROPERTIES as readonly string[]).includes(value);
+}
+
+/** The longest text a text token holds. */
+export const MAX_TOKEN_TEXT_CHARS = 10_000;
 
 export interface ColorValue {
   r: number;
@@ -92,7 +170,10 @@ export type TypedTokenValue =
   | { kind: "color"; value: ColorValue }
   | { kind: "typography"; value: TypographyValue }
   | { kind: "spacing"; value: number }
-  | { kind: "radius"; value: number };
+  | { kind: "radius"; value: number }
+  | { kind: "number"; value: number }
+  | { kind: "text"; value: string }
+  | { kind: "boolean"; value: boolean };
 
 export interface ResolvedToken {
   id: Id;
@@ -111,25 +192,13 @@ export interface TokenNodeBindingRef {
   property: TokenBindingProperty;
   /** The baseline grid of the frame uses the token, not its text. */
   baseline_grid?: true;
+  /** The layer uses the token through an override, stored under this key. */
+  override_key?: string;
 }
 
 export interface TokenUsage {
   aliased_by: Id[];
   node_bindings: TokenNodeBindingRef[];
-}
-
-export function expectedKindForBindingProperty(property: TokenBindingProperty): TokenKind["kind"] {
-  switch (property) {
-    case "fill":
-      return "color";
-    case "typography":
-      return "typography";
-    case "gap":
-    case "padding":
-      return "spacing";
-    case "radius":
-      return "radius";
-  }
 }
 
 export function effectiveArtworkTheme(document: Document): ArtworkTheme {
@@ -405,6 +474,18 @@ export function parseTypedTokenValue(
       const parsed = parseDimensionValue(value, path);
       return parsed.ok ? { ok: true, value: { kind: "radius", value: parsed.value.px } } : parsed;
     }
+    case "number":
+      return typeof value === "number" && Number.isFinite(value) && Math.abs(value) <= MAX_COORDINATE
+        ? { ok: true, value: { kind: "number", value } }
+        : { ok: false, error: `number value must be a number from -${MAX_COORDINATE} to ${MAX_COORDINATE}` };
+    case "text":
+      return typeof value === "string" && [...value].length <= MAX_TOKEN_TEXT_CHARS
+        ? { ok: true, value: { kind: "text", value } }
+        : { ok: false, error: `text value must be a string of at most ${MAX_TOKEN_TEXT_CHARS} characters` };
+    case "boolean":
+      return typeof value === "boolean"
+        ? { ok: true, value: { kind: "boolean", value } }
+        : { ok: false, error: "boolean value must be true or false" };
   }
 }
 
@@ -632,7 +713,7 @@ export function validateTokensAndBindings(
     for (const node of nodes) {
       const bindings = node.token_bindings;
       if (bindings) {
-        for (const prop of ["fill", "typography", "gap", "padding", "radius"] as const) {
+        for (const prop of TOKEN_BINDING_PROPERTIES) {
           const tid = bindings[prop];
           if (!tid) continue;
           if (!isValidId(tid.value)) {
@@ -647,11 +728,10 @@ export function validateTokensAndBindings(
               nodeId: node.id.value,
             });
           }
-          const expected = expectedKindForBindingProperty(prop);
-          if (tok.kind.kind !== expected) {
+          if (!bindingAccepts(prop, tok.kind.kind)) {
             return new ValidationError(
               "ALIAS_TYPE_MISMATCH",
-              `Token binding ${prop} on ${node.id.value} requires ${expected} token, got ${tok.kind.kind}`,
+              `Token binding ${prop} on layer '${node.name}' (${node.id.value}) requires a ${bindingKindsText(prop)}, got ${tok.kind.kind}`,
               { id: tid.value, nodeId: node.id.value },
             );
           }
@@ -1116,47 +1196,73 @@ export function contrastRatio(fg: ColorValue, bg: ColorValue): number {
   return (lighter + 0.05) / (darker + 0.05);
 }
 
-export function tokenUsage(document: Document, tokenId: Id): TokenUsage {
-  const aliased_by: Id[] = [];
-  for (const token of document.tokens) {
-    const direct = token.alias?.value === tokenId.value;
-    const inModes =
-      parseModeAlias(token.modes?.light)?.ok && (parseModeAlias(token.modes?.light) as { ok: true; id: Id }).id.value === tokenId.value ||
-      parseModeAlias(token.modes?.dark)?.ok && (parseModeAlias(token.modes?.dark) as { ok: true; id: Id }).id.value === tokenId.value;
-    if (direct || inModes) {
-      aliased_by.push(token.id);
-    }
+/** Whether a variant of a component sets the token on one of its layers. */
+export function variantUsesToken(component: Component, tokenId: Id): boolean {
+  return (component.variants ?? []).some((variant) => Object.entries(variant.properties).some(
+    ([key, value]) => key.includes("token_bindings.") && (value as { token_id?: unknown } | null)?.token_id === tokenId.value,
+  ));
+}
+
+/**
+ * Where published releases use a token: the layers and variants, by name. A release never changes, so nothing
+ * there can be detached, and instances pinned to it draw what the token gives.
+ */
+export function releasedTokenPlaces(document: Document, tokenId: Id): { version: string; layer: string }[] {
+  return (document.library?.releases ?? []).flatMap((release) => {
+    const view: Document = { ...document, tokens: [], components: release.components, manifest: { ...document.manifest, pages: [] } };
+    const layers = tokenUsage(view, tokenId).node_bindings.map((ref) => {
+      const component = release.components.find((item) => item.id.value === ref.component_id!.value)!;
+      return `${component.name} › ${component.nodes.find((node) => node.id.value === ref.node_id.value)!.name}`;
+    });
+    const variants = release.components.filter((component) => variantUsesToken(component, tokenId)).map((component) => `${component.name} (variant)`);
+    return [...new Set([...layers, ...variants])].map((layer) => ({ version: release.version, layer }));
+  });
+}
+
+/** The tokens that `token` takes its value from, by an alias of its own or of a theme. */
+export function tokenAliasTargets(token: Token): string[] {
+  const targets = token.alias ? [token.alias.value] : [];
+  for (const mode of [token.modes?.light, token.modes?.dark]) {
+    const parsed = parseModeAlias(mode);
+    if (parsed?.ok) targets.push(parsed.id.value);
   }
+  return targets;
+}
+
+/** One place of a layer that names a token. */
+export type NodeTokenRef = { tokenId: string } & Pick<TokenNodeBindingRef, "property" | "override_key" | "baseline_grid">;
+
+export function nodeTokenRefs(node: Node): NodeTokenRef[] {
+  const refs: NodeTokenRef[] = [];
+  for (const property of TOKEN_BINDING_PROPERTIES) {
+    const tokenId = node.token_bindings?.[property]?.value;
+    if (tokenId !== undefined) refs.push({ tokenId, property });
+  }
+  // An instance keeps what it changed: `token_bindings.width`, `label.token_bindings.fill`.
+  for (const [key, value] of Object.entries(node.overrides)) {
+    const property = key.slice(key.lastIndexOf(".") + 1);
+    if (!key.includes("token_bindings.") || !isTokenBindingProperty(property)) continue;
+    if (isPlainObject(value) && typeof value.token_id === "string") refs.push({ tokenId: value.token_id, property, override_key: key });
+  }
+  const grid = node.baseline_grid?.typography_token_id?.value;
+  if (grid !== undefined) refs.push({ tokenId: grid, property: "typography", baseline_grid: true });
+  return refs;
+}
+
+export function tokenUsage(document: Document, tokenId: Id): TokenUsage {
+  const aliased_by: Id[] = document.tokens.filter((token) => tokenAliasTargets(token).includes(tokenId.value)).map((token) => token.id);
 
   const node_bindings: TokenNodeBindingRef[] = [];
-  const props: TokenBindingProperty[] = ["fill", "typography", "gap", "padding", "radius"];
-  for (const page of document.manifest.pages) {
-    for (const node of page.nodes) {
-      if (node.token_bindings) {
-        for (const prop of props) {
-          if (node.token_bindings[prop]?.value === tokenId.value) {
-            node_bindings.push({ page_id: page.id, node_id: node.id, property: prop });
-          }
-        }
-      }
-      if (node.baseline_grid?.typography_token_id?.value === tokenId.value) {
-        node_bindings.push({ page_id: page.id, node_id: node.id, property: "typography", baseline_grid: true });
-      }
+  const collect = (node: Node, owner: { page_id: Id } | { component_id: Id }): void => {
+    for (const { tokenId: named, ...ref } of nodeTokenRefs(node)) {
+      if (named === tokenId.value) node_bindings.push({ ...owner, node_id: node.id, ...ref });
     }
+  };
+  for (const page of document.manifest.pages) {
+    for (const node of page.nodes) collect(node, { page_id: page.id });
   }
   for (const comp of document.components) {
-    for (const node of comp.nodes) {
-      if (node.token_bindings) {
-        for (const prop of props) {
-          if (node.token_bindings[prop]?.value === tokenId.value) {
-            node_bindings.push({ component_id: comp.id, node_id: node.id, property: prop });
-          }
-        }
-      }
-      if (node.baseline_grid?.typography_token_id?.value === tokenId.value) {
-        node_bindings.push({ component_id: comp.id, node_id: node.id, property: "typography", baseline_grid: true });
-      }
-    }
+    for (const node of comp.nodes) collect(node, { component_id: comp.id });
   }
   return { aliased_by, node_bindings };
 }
@@ -1168,6 +1274,27 @@ function overrideTokenId(node: Node, key: string): Id | null {
   }
   return { value: raw.token_id };
 }
+
+/** The token that sets `property` of a layer: its override, else its binding. */
+export function boundTokenId(node: Node, property: TokenBindingProperty): Id | null {
+  return overrideTokenId(node, `token_bindings.${property}`) ?? node.token_bindings?.[property] ?? null;
+}
+
+/** The number a token gives a value of a layer; null: no binding, or no value for this theme. */
+function boundNumber(document: Document, node: Node, property: TokenBindingProperty, theme: ArtworkTheme): number | null {
+  const tid = boundTokenId(node, property);
+  if (!tid) return null;
+  const res = resolveToken(document.tokens, tid, theme);
+  if (!res.ok) return null;
+  const { typed } = res.value;
+  return typed.kind === "number" || typed.kind === "spacing" || typed.kind === "radius" ? typed.value : null;
+}
+
+/** A gap or a padding: a variable may hold a negative number, the field may not. */
+const boundSpace = (document: Document, node: Node, property: TokenBindingProperty, theme: ArtworkTheme): number | null => {
+  const value = boundNumber(document, node, property, theme);
+  return value === null ? null : Math.max(0, value);
+};
 
 export function resolveNodePaint(document: Document, node: Node, theme: ArtworkTheme): Paint {
   const local = node.overrides.paint;
@@ -1194,18 +1321,26 @@ export function resolveNodePaint(document: Document, node: Node, theme: ArtworkT
   return node.paint;
 }
 
+/**
+ * The text style a layer is drawn with: its override, else its typography token, with the values that
+ * variables set on top. Null: no style, the layer's own text values apply (`withBoundValues` sets them).
+ */
 export function resolveNodeTypography(
   document: Document,
   node: Node,
   theme: ArtworkTheme,
 ): TypographyValue | null {
+  const style = nodeTextStyle(document, node, theme);
+  return style ? withTextVariables(document, node, style, theme) : null;
+}
+
+function nodeTextStyle(document: Document, node: Node, theme: ArtworkTheme): TypographyValue | null {
   const local = node.overrides.typography;
   if (local !== undefined) {
     const parsed = parseTypographyValue(local);
     if (parsed.ok) return parsed.value;
   }
-  const tid =
-    overrideTokenId(node, "token_bindings.typography") ?? node.token_bindings?.typography ?? null;
+  const tid = boundTokenId(node, "typography");
   if (tid) {
     const res = resolveToken(document.tokens, tid, theme);
     if (res.ok && res.value.typed.kind === "typography") {
@@ -1215,34 +1350,48 @@ export function resolveNodeTypography(
   return null;
 }
 
+function withTextVariables(
+  document: Document,
+  node: Node,
+  style: TypographyValue,
+  theme: ArtworkTheme,
+): TypographyValue {
+  const size = boundNumber(document, node, "font_size", theme);
+  const lineHeight = boundNumber(document, node, "line_height", theme);
+  const letterSpacing = boundNumber(document, node, "letter_spacing", theme);
+  const weight = boundNumber(document, node, "font_weight", theme);
+  const familyId = boundTokenId(node, "font_family");
+  const family = familyId ? resolveToken(document.tokens, familyId, theme) : null;
+  const familyName = family?.ok && family.value.typed.kind === "text" ? family.value.typed.value : null;
+  if (size === null && lineHeight === null && letterSpacing === null && weight === null && familyName === null) {
+    return style;
+  }
+  const out = { ...style };
+  if (size !== null) out.font_size = fontSizeInRange(size);
+  if (lineHeight !== null) out.line_height = lineHeightInRange(lineHeight);
+  if (letterSpacing !== null) out.letter_spacing = lengthInRange(letterSpacing);
+  if (weight !== null) out.font_weight = weightInRange(weight);
+  // A family that is not there leaves the face of the style.
+  if (familyName !== null && familyFace(familyName, out.font_weight, document.fonts)) out.font_family = familyName;
+  return out;
+}
+
 export function resolveNodeLayout(document: Document, node: Node, theme: ArtworkTheme): Layout {
   if (node.layout.kind === "none") return node.layout;
-  const gapTid = overrideTokenId(node, "token_bindings.gap") ?? node.token_bindings?.gap ?? null;
-  const padTid =
-    overrideTokenId(node, "token_bindings.padding") ?? node.token_bindings?.padding ?? null;
-
-  let gap = node.layout.gap;
-  if (gapTid) {
-    const res = resolveToken(document.tokens, gapTid, theme);
-    if (res.ok && res.value.typed.kind === "spacing") {
-      gap = res.value.typed.value;
-    }
-  }
-
-  let padding = { ...node.layout.padding };
-  if (padTid) {
-    const res = resolveToken(document.tokens, padTid, theme);
-    if (res.ok && res.value.typed.kind === "spacing") {
-      const p = res.value.typed.value;
-      padding = { top: p, right: p, bottom: p, left: p };
-    }
+  const gap = boundSpace(document, node, "gap", theme) ?? node.layout.gap;
+  const all = boundSpace(document, node, "padding", theme);
+  // A side that no token sets stays as stored. The token of one side wins over the one of the whole padding.
+  const padding = { ...node.layout.padding };
+  for (const name of ["top", "right", "bottom", "left"] as const) {
+    const bound = boundSpace(document, node, `padding_${name}`, theme) ?? all;
+    if (bound !== null) padding[name] = bound;
   }
 
   if (node.layout.kind === "wrap") {
     return {
       kind: "wrap",
       gap,
-      row_gap: node.layout.row_gap,
+      row_gap: boundSpace(document, node, "row_gap", theme) ?? node.layout.row_gap,
       padding,
       align: node.layout.align,
       ...distributionField(node.layout),
@@ -1253,7 +1402,7 @@ export function resolveNodeLayout(document: Document, node: Node, theme: Artwork
       kind: "grid",
       columns: node.layout.columns,
       gap,
-      row_gap: node.layout.row_gap,
+      row_gap: boundSpace(document, node, "row_gap", theme) ?? node.layout.row_gap,
       padding,
       align: node.layout.align,
     };
@@ -1277,15 +1426,7 @@ export function resolveNodeRadius(
     const parsed = parseNonNegativeScalar(local, "radius");
     if (parsed.ok) return parsed.value;
   }
-  const tid =
-    overrideTokenId(node, "token_bindings.radius") ?? node.token_bindings?.radius ?? null;
-  if (tid) {
-    const res = resolveToken(document.tokens, tid, theme);
-    if (res.ok && res.value.typed.kind === "radius") {
-      return res.value.typed.value;
-    }
-  }
-  return null;
+  return boundSpace(document, node, "radius", theme);
 }
 
 /**

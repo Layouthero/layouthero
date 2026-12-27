@@ -2,8 +2,8 @@
  * @vitest-environment node
  *
  * V5-F09 with the shadows, blur and blend modes of V5-F04: icons with them look the same on the canvas, in Play (the
- * engine) and in the exported page (SVG and CSS), and what the export cannot keep it says. An icon casts the flat
- * shadow of its drawing and paints no box, so no shadow of it can lie behind a box.
+ * engine) and in the exported page (SVG and CSS), and what the export cannot keep it says. An icon casts the shadow of
+ * its drawing and paints no box, so no shadow of it can lie behind a box.
  * `V5F09_WRITE=1` keeps the pictures as evidence.
  */
 import fs from "node:fs";
@@ -86,7 +86,7 @@ function design(): Document {
     icon("all", phosphor, "star", AT.all, rgb(40, 140, 200), { shadows: [shadow("s2")], blur: blur("layer", 6), blend: difference }),
     icon("lineall", lucide, "bell", AT.lineall, rgb(40, 140, 200), { shadows: [shadow("s3"), shadow("i1", { kind: "inner" })], blur: blur("layer", 3), blend: multiply }),
     icon("plain", phosphor, "bell", AT.plain, rgb(20, 60, 160), { shadows: [shadow("s4")] }),
-    icon("glass", phosphor, "heart", AT.glass, rgb(200, 20, 60), { blur: blur("background", 6) }),
+    icon("glass", phosphor, "heart", AT.glass, rgb(200, 20, 60, 70), { blur: blur("background", 6) }),
   ];
   // The same settings on an icon in a component, which an instance on the board shows and blends.
   const root = layer("frame", "ChipRoot", [0, 0, ICON, ICON]);
@@ -137,8 +137,9 @@ const without = (name: string, effect: "shadow" | "blur" | "blend" | "backdrop")
       element.style.mixBlendMode = "normal";
       return had;
     }
-    const had = style.backdropFilter !== "none";
-    element.style.backdropFilter = "none";
+    const ground = element.querySelector<HTMLElement>(":scope > span[aria-hidden]");
+    const had = ground !== null && getComputedStyle(ground).backdropFilter !== "none";
+    ground?.remove();
     return had;
   }, effect);
   expect(changed, `${name} has a ${effect} in the exported page`).toBe(true);
@@ -196,16 +197,12 @@ describe("icons with a shadow, a blur and a blend mode", () => {
       for (const [name, value] of Object.entries(far)) expect(value, `${name} apart`).toBeLessThan(4);
       for (const [name, value] of Object.entries(lost)) expect(value, name).toBeGreaterThan(4);
 
-      // What the export does not keep, it says: these shadows have a blur, and the drawing casts them hard-edged.
+      // What the export does not keep, it says. The shadows are all there, soft and inner ones too.
       await page.goto(`${app.base}/p/${id}/deliver`);
       await openDeliverPart(page, "diagnostics");
-      const notes = page.locator('[data-testid="deliver-diagnostic"][data-rule="SURFACE_NETWORK_SHADOW_BLUR"]');
-      await notes.first().waitFor();
-      const said = (await notes.allTextContents()).join("\n");
-      for (const name of ["shade", "all", "lineall", "plain", "mark"]) expect(said, name).toContain(name);
+      await page.locator('[data-testid="deliver-diagnostic"][data-rule="SURFACE_BLUR_KERNEL"]').first().waitFor();
+      expect(await page.locator('[data-testid="deliver-diagnostic"][data-rule*="SHADOW"]').count()).toBe(0);
       expect((await page.locator('[data-testid="deliver-diagnostic"][data-rule="SURFACE_BLUR_KERNEL"]').allTextContents()).join("\n")).toContain("glass");
-      // Neither the editor nor the export draws an inner shadow on a drawing.
-      expect((await page.locator('[data-testid="deliver-diagnostic"][data-rule="SURFACE_NETWORK_SHADOW_INNER"]').allTextContents()).join("\n")).toContain("lineall");
 
       // An icon has no "behind the box": no document can ask for it, and the inspector does not offer it.
       const asked = design();

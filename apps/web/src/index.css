@@ -3042,6 +3042,11 @@ span.lh-inspector-status { display: block; }
 #root:has(.lh-design) .lh-toast { bottom: calc(var(--foot) + var(--tools-room) + 10px); }
 .lh-toast--error { border-color: var(--danger); background: color-mix(in srgb, var(--danger) 9%, var(--panel)); }
 
+/* Until the first result of the quality check and its picture stand, nothing that would move is seen (`Review.tsx`). */
+.lh-audit[data-first] { min-height: 100vh; }
+.lh-audit[data-first="wait"] ~ *,
+.lh-audit[data-first="wait"] > :not(.lh-card-head, [role="status"], [role="alert"]) { visibility: hidden; }
+
 /* Progress: bar (determinate or indeterminate) and spinner; both respect reduced motion. */
 
 [data-testid="storage-probe-pending"]::before,
@@ -4099,9 +4104,9 @@ h2.lh-page-bar-label {
 /* The list goes on under its filter and under the button at its foot: a soft edge says so, and only while something is there
    (a list that does not scroll has no timeline, and then the edge keeps the opacity it has at rest). */
 @supports (animation-timeline: scroll()) {
-  .lh-layer-filter::after, .lh-page-sections:has(> .lh-page-sections-first)::before { content: ""; position: absolute; inset-inline: 0; height: 14px; pointer-events: none; opacity: 0; animation: lh-edge linear both; animation-timeline: scroll(nearest); }
+  .lh-layer-filter::after, .lh-layer-foot:has(.lh-page-sections-first)::before { content: ""; position: absolute; inset-inline: 0; height: 14px; pointer-events: none; opacity: 0; animation: lh-edge linear both; animation-timeline: scroll(nearest); }
   .lh-layer-filter::after { top: calc(100% + var(--space-2)); border-top: 1px solid var(--line); background: linear-gradient(var(--panel), transparent); animation-range: 0 28px; }
-  .lh-page-sections:has(> .lh-page-sections-first)::before { bottom: 100%; background: linear-gradient(transparent, var(--panel)); animation-direction: reverse; animation-range: calc(100% - 28px) 100%; }
+  .lh-layer-foot:has(.lh-page-sections-first)::before { bottom: 100%; background: linear-gradient(transparent, var(--panel)); animation-direction: reverse; animation-range: calc(100% - 28px) 100%; }
 }
 @keyframes lh-edge { from { opacity: 0; } to { opacity: 1; } }
 .lh-page-sections-head { min-height: 28px; }
@@ -4110,14 +4115,20 @@ h2.lh-page-bar-label {
 /* Under a long list of layers it stays in sight. */
 /* Why the button waits: a sentence under its name, never beside it, where it looked like a second button. */
 .lh-page-sections-hint { padding-inline-start: 21px; color: var(--muted); font-size: 12px; line-height: 1.35; }
-.lh-page-sections:has(> .lh-page-sections-first) { gap: 0; align-items: flex-start; position: sticky; bottom: 0; z-index: 1; background: var(--panel); box-shadow: 0 var(--space-3) 0 var(--panel); }
+/* What a change of the list says stands at the foot of the panel, so it is read also under a long list. */
+.lh-layer-foot { display: contents; }
+.lh-layer-foot > .lh-layer-status:not(:empty) { position: sticky; bottom: 0; z-index: 1; background: var(--panel); box-shadow: 0 var(--space-3) 0 var(--panel); }
+.lh-page-sections:has(> .lh-page-sections-first) { gap: 0; align-items: flex-start; }
+.lh-layer-foot:has(.lh-page-sections-first) { display: flex; flex-direction: column; gap: var(--space-1); position: sticky; bottom: 0; z-index: 1; background: var(--panel); box-shadow: 0 var(--space-3) 0 var(--panel); }
+.lh-layer-foot:has(.lh-page-sections-first) > .lh-layer-status:not(:empty) { position: static; box-shadow: none; }
 :is(.lh-design-panel-scroll, .lh-drawer-content):has(.lh-page-sections-first) { scroll-padding-bottom: 72px; }
 /* What is brought into sight stops under the filter, not behind it. */
 :is(.lh-design-panel-scroll, .lh-drawer-content):has(.lh-layer-filter) { scroll-padding-top: 48px; }
 .lh-drawer-content .lh-layer-filter { box-shadow: 0 0 0 var(--space-3) var(--panel); }
 /* In the half screen of a phone the rows need the room: "New section" stands after the last one. */
-.lh-drawer--sheet .lh-page-sections:has(> .lh-page-sections-first) { position: static; }
-.lh-drawer--sheet .lh-page-sections:has(> .lh-page-sections-first)::before { content: none; }
+.lh-drawer--sheet .lh-layer-foot:has(.lh-page-sections-first) { display: contents; }
+.lh-drawer--sheet .lh-layer-foot:has(.lh-page-sections-first) > .lh-layer-status:not(:empty) { position: sticky; }
+.lh-drawer--sheet .lh-layer-foot:has(.lh-page-sections-first)::before { content: none; }
 .lh-drawer--sheet .lh-drawer-content:has(.lh-page-sections-first) { scroll-padding-bottom: 0; }
 @media (pointer: coarse) { :is(.lh-design-panel-scroll, .lh-drawer-content):has(.lh-layer-filter) { scroll-padding-top: 68px; } }
 .lh-layer-filter-icon { position: absolute; inset-inline-start: 9px; top: 50%; translate: 0 -50%; color: var(--muted); pointer-events: none; }
@@ -5850,11 +5861,11 @@ summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; 
 .lh-inspector-subhead { justify-content: space-between; min-height: 28px; }
 /* A value that is the instance's own has a dot before its name and the way back after it: the fields keep their edges. */
 .lh-override-row { position: relative; }
-.lh-override-row[data-overridden] > label { padding-inline: 11px 26px; }
+.lh-override-name { display: flex; flex-wrap: wrap; align-items: center; min-width: 0; }
+.lh-override-name > label { flex: 1 1 min-content; min-width: 0; font-size: 12px; font-weight: 550; color: var(--muted); overflow-wrap: break-word; }
+.lh-override-row[data-overridden] .lh-override-name > label { padding-inline-start: 11px; }
+.lh-override-name > .lh-override-reset { margin-inline-start: auto; }
 .lh-override-row[data-overridden]::before { content: ""; position: absolute; inset-inline-start: 0; top: calc(50% - 3px); width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
-.lh-inspector-row.lh-override-row > label { grid-area: 1 / 1; }
-.lh-inspector-row.lh-override-row > .lh-inspector-token-row { grid-area: 1 / 2; }
-.lh-override-row > .lh-override-reset { grid-area: 1 / 1; justify-self: end; }
 .lh-inspector-actions--wide > .lh-inspector-button { flex: 1 1 100%; }
 
 /* Width ranges: a row for each one, its form opens in the place of the row. */
@@ -6171,6 +6182,16 @@ summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; 
 .lh-export-frame-mark { order: 1; justify-self: start; margin-top: 6px; display: inline-flex; align-items: center; gap: 4px; min-height: 26px; padding: 0 9px; border: 1px solid var(--control-border); border-radius: 13px; background: var(--panel); color: var(--text); font-size: var(--type-label-size); font-weight: 600; }
 .lh-export-frame[data-added] .lh-export-frame-mark { border-color: var(--primary-edge); background: var(--primary); color: var(--on-primary); }
 .lh-export-frame-name { margin-top: var(--space-2); font-size: var(--type-body-size); font-weight: 600; overflow-wrap: anywhere; }
+/* The private-layers note: the sentence, the list and the switch keep their places when the choice changes. */
+.lh-private-layers { display: grid; gap: var(--space-2); margin: var(--space-4) 0; }
+.lh-private-layers > p { margin: 0; }
+.lh-private-layers .lh-note-layers > li { align-items: baseline; }
+.lh-private-layers .lh-checkbox { margin: 0; }
+.lh-private-layers-project { margin: 0 !important; }
+/* On a phone both sentences take two lines; reserve them so a longer one does not push what follows. */
+@media (max-width: 640px) {
+  .lh-private-layers > p:first-child { min-height: 2lh; }
+}
 .lh-note-layers { display: grid; gap: 4px; margin: 4px 0 0; padding: 0; list-style: none; }
 .lh-note-layers > li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .lh-finding-layers > p { margin: 0; }
@@ -6234,6 +6255,7 @@ summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; 
 /* The edge of a frame on a page picture; the canvas draws its own in an SVG under the same class name. */
 .lh-page-sheet > .lh-frame-edge { position: absolute; pointer-events: none; box-shadow: 0 0 0 1px var(--frame-edge); }
 .lh-page-sheet > img { display: block; width: auto; max-width: 100%; height: auto; max-height: var(--page-picture-height, none); }
+.lh-page-sheet[data-whole] > img { width: 100%; max-height: none; }
 .lh-page-sheet > img.lh-page-part { position: absolute; }
 /* Only a line around the layer: a tint would change the colours it is there to show. The light ring keeps the line seen on violet. */
 .lh-page-mark { position: absolute; box-sizing: border-box; border: 2px solid var(--primary); border-radius: 4px; box-shadow: 0 0 0 1.5px #fff, inset 0 0 0 1px #fff; pointer-events: none; }
@@ -6645,6 +6667,10 @@ summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; 
 .lh-plan-screens a::after { content: ""; position: absolute; inset: 0; border-radius: var(--radius-control); }
 .lh-plan-screens a:focus-visible { outline: none; }
 .lh-plan-screens a:focus-visible::after { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* A small picture that lacks a layer: a sign in its corner, with the names in the tip. */
+.lh-left-out-mark { position: absolute; inset-block-start: 6px; inset-inline-end: 6px; display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border-radius: 6px; background: var(--panel); color: var(--warning); box-shadow: 0 0 0 1px var(--line); }
+:is(.lh-play-choice-picture, .lh-plan-screen-picture, .lh-component-picture, .lh-component-matrix-render) { position: relative; }
+.lh-play-choice-picture > .lh-left-out-mark { padding: 0; }
 .lh-plan-screen-picture { display: grid; place-items: center; height: 180px; padding: var(--space-3); overflow: hidden; border-radius: 8px; background: var(--canvas); box-shadow: 0 0 0 1px var(--line); color: var(--muted); }
 .lh-plan-screens > li[data-link]:hover .lh-plan-screen-picture { box-shadow: 0 0 0 1px var(--accent); }
 .lh-plan-screen-picture[data-picture="none"] { background: none; box-shadow: none; border: 1px dashed var(--control-border); }
@@ -6738,3 +6764,10 @@ summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; 
 p.lh-icons-name { display: flex; flex-direction: column; gap: var(--space-1); }
 .lh-icons-check { display: flex; align-items: center; gap: var(--space-2); font-size: var(--type-label-size); }
 @media (pointer: coarse) { .lh-icons-check { min-height: var(--touch-target); } }
+
+/* V5-F05: the mark of a layer that a token hides, and the kinds and groups of the number, text and on/off tokens. */
+.lh-layer-token { display: inline-flex; flex: none; color: var(--muted); }
+/* The line of a token stands under its fields, across the grid of position and size. */
+.lh-inspector-grid > .lh-inspector-hint[data-bound] { grid-column: 1 / -1; margin: 0; }
+.lh-library [data-token-kind] > h3 { margin: var(--space-2) 0 0; font-size: 12px; font-weight: 650; }
+.lh-library .lh-library-group { margin: 6px 0 0; padding: 0 7px; font-size: 12px; font-weight: 600; color: var(--muted); }

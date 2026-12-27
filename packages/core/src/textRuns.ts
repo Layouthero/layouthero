@@ -15,7 +15,7 @@ export const MAX_RUNS_PER_DOCUMENT = 20_000;
 export const MAX_LINK_CHARS = 2048;
 const MAX_RUN_FAMILY_CHARS = 80;
 const MAX_RUN_SIZE = 1_000_000_000;
-const MAX_UNDERLINE = 1000;
+export const MAX_UNDERLINE = 1000;
 /** What only an underline has. */
 const UNDERLINE_LOOK = ["underline_thickness", "underline_offset", "underline_color"] as const;
 

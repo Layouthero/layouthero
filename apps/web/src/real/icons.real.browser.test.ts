@@ -31,7 +31,7 @@ import { exportReact } from "@layouthero/export";
 import { readZip } from "../export/zip.ts";
 import { serveApp } from "../test/browserApp.ts";
 import { documentOf, layer } from "../test/realDoc.ts";
-import { canvasOf, downloadOf, importFile, nodesOf, pack, pointAt, select, startRealApp, storedWhen, withScreen, type RealApp, type StoredDocument, type StoredNode } from "../test/realApp.ts";
+import { canvasOf, cutOffByNextPage, downloadOf, importFile, nodesOf, pack, pointAt, select, startRealApp, storedWhen, withScreen, type RealApp, type StoredDocument, type StoredNode } from "../test/realApp.ts";
 
 const OUT = process.env.V5F09_WRITE === "1" ? path.resolve("../../docs/production-plan/evidence/V5-F09") : null;
 const RED = { r: 200, g: 20, b: 20, a: 255 };
@@ -158,7 +158,7 @@ describe("icons in the built app", () => {
     const context = await app.context();
     const errors: string[] = [];
     const page = await context.newPage();
-    page.on("pageerror", (error) => errors.push(String(error)));
+    page.on("pageerror", (error) => void (cutOffByNextPage(app.engine, app.base, String(error)) || errors.push(String(error))));
     try {
       const id = await importFile(page, app.base, await pack(design()));
       const stored = (ok: (nodes: StoredNode[], document: StoredDocument) => boolean, what: string) => storedWhen(page, id, ok, what);
@@ -253,6 +253,15 @@ describe("icons in the built app", () => {
       const overrides = (nodes: StoredNode[]) => named(nodes, "Use").overrides as Record<string, { icon?: { name?: string }; r?: number }>;
       const overridden = await stored((nodes) => overrides(nodes)["mark.icon"]?.icon?.name === "bell", "a bell in the instance");
       expect(iconOfStored((overridden as unknown as { components: Array<{ nodes: StoredNode[] }> }).components[0]!.nodes[1])?.name).toBe("house");
+      await page.getByTestId("instance-icon-label").first().waitFor({ state: "attached" });
+      if (!(await page.getByTestId("instance-icon-label").filter({ visible: true }).count())) {
+        await page.locator('button:has-text("Inspector"), [role="tab"]:has-text("Inspector")').first().click();
+      }
+      const labelField = page.getByTestId("instance-icon-label").filter({ visible: true }).first();
+      await labelField.waitFor();
+      await labelField.fill("Ring");
+      await labelField.blur();
+      await stored((nodes) => (overrides(nodes)["mark.icon"] as { icon?: { label?: string } } | undefined)?.icon?.label === "Ring", "a label for the bell in the instance");
       await clean(page, "the swap in the instance");
       await layersTab(page);
       await select(page, "Use");

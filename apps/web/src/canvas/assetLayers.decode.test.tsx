@@ -97,6 +97,25 @@ describe("D30 decode state of image layers", () => {
     expect(engine.assets.get("sha-1#last")).toBe(good);
   });
 
+  it("a picture the engine got in a cancelled run is reported by the next one", async () => {
+    vi.stubGlobal("Image", FakeImage);
+    const engine = fakeEngine();
+    const urls = { "sha-1": "data:ok-1", "sha-2": "data:ok-2" };
+    const second = layer({ nodeId: "img-2", sha256: "sha-2" });
+    let cancelled = false;
+    const readThenCancel = (image: CanvasImageSource, width: number, height: number) => ((cancelled = true), readPixels(image, width, height));
+    const dropped = vi.fn();
+    await supplyImageLayers(engine.renderer, [layer(), second], urls, () => { if (!cancelled) dropped(); }, () => cancelled, { readPixels: readThenCancel });
+    expect(engine.assets.get("sha-1#view")).toEqual(expect.any(Number));
+    expect(dropped).not.toHaveBeenCalled();
+
+    const changed = vi.fn();
+    await supplyImageLayers(engine.renderer, [layer()], urls, changed, () => false, { readPixels });
+    expect(changed).toHaveBeenCalledTimes(1);
+    await supplyImageLayers(engine.renderer, [layer()], urls, changed, () => false, { readPixels });
+    expect(changed).toHaveBeenCalledTimes(1);
+  });
+
   it("an aborted decode is treated like a failed one", async () => {
     vi.stubGlobal("Image", FakeImage);
     const engine = fakeEngine();

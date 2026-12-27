@@ -96,6 +96,9 @@ import { MultiSelectionInspector } from "./MultiSelectionInspector.tsx";
 import { ArrangeControls, TurnButtons, type ArrangeHandler } from "./ArrangeControls.tsx";
 import { IconChoice, type IconChoiceItem } from "./IconChoice.tsx";
 import { InspectorSection } from "./InspectorSection.tsx";
+import { VariableFields } from "./VariableFields.tsx";
+import { BoundNote } from "./BoundNote.tsx";
+import { bindFieldCommand, tokensForField } from "./variableEdits.ts";
 import { ComponentSourceSection } from "./ComponentSource.tsx";
 import { LayerCode } from "./LayerCode.tsx";
 import { NodeKindIcon, pictureKind } from "./NodeKindIcon.tsx";
@@ -131,6 +134,7 @@ import { layoutDiagnosticText } from "../i18n/engineMessages.ts";
 import { coreMessageText } from "../i18n/coreMessages.ts";
 import { ColourField } from "../components/ColourField.tsx";
 import { NumberField } from "../components/NumberField.tsx";
+import { numberProblem } from "../components/numberProblem.ts";
 import { GeometryNumberField } from "./GeometryNumberField.tsx";
 import { isLaidOut, shownGeometry } from "./shownGeometry.ts";
 import type { Asset } from "../components/AssetPanel.tsx";
@@ -726,6 +730,16 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
     [apply, document, nodeId, pageId, reportError],
   );
 
+  const bindField = React.useCallback(
+    (property: TokenBindingProperty, tokenId: string | null) => {
+      if (!nodeId) return;
+      const built = bindFieldCommand({ document, pageId, nodeIds: [nodeId], property, tokenId });
+      if (!built.ok) reportError(built.message);
+      else apply(built);
+    },
+    [apply, document, nodeId, pageId, reportError],
+  );
+
   const setBoolean = React.useCallback(
     (patch: { locked?: boolean; visible?: boolean }) => {
       apply(updateNodeCommand({ document, pageId, id: nodeId!, patch }));
@@ -825,8 +839,8 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
 
   const colorTokens = document.tokens.filter((t) => t.kind.kind === "color");
   const typoTokens = document.tokens.filter((t) => t.kind.kind === "typography");
-  const spacingTokens = document.tokens.filter((t) => t.kind.kind === "spacing");
-  const radiusTokens = document.tokens.filter((t) => t.kind.kind === "radius");
+  const spacingTokens = tokensForField(document.tokens, "gap");
+  const radiusTokens = tokensForField(document.tokens, "radius");
   const fillBindingId = node.token_bindings?.fill?.value ?? "";
   const fillTokenResolution = fillBindingId
     ? resolveToken(document.tokens, { value: fillBindingId }, artworkTheme)
@@ -947,6 +961,7 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
       ) : null}
       <div className="lh-inspector-grid" dir="ltr" data-project-geometry="true">
         {geometryFields(false)}
+        <BoundNote document={document} node={node} properties={["width", "height"]} />
         {isShapely || node.kind === "image" || node.kind === "instance"
           ? sizeModes.map(([axis, id, label, Icon]) => (
               <div className="lh-inspector-field" data-short="" key={id} title={label}>
@@ -1005,7 +1020,7 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
               max={MAX_COORDINATE}
               {...inputs}
               onCommit={commitRadius}
-              onInvalid={() => reportError(t("surface.error.number"))}
+              onInvalid={(reason) => reportError(numberProblem(t, reason, { min: 0, max: MAX_COORDINATE }))}
             />
           </div>
         ),
@@ -1357,6 +1372,7 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
                 {t("inspector.undo")}
               </button>
             </div> : null}
+            <BoundNote document={document} node={node} properties={["characters"]} />
           </div>
           {node.text == null ? (
             <p className="lh-inspector-hint">
@@ -1708,6 +1724,14 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
       )}
       <GridSpanInspector document={document} node={node} disabled={disabled} apply={apply} onInvalid={reportError} />
       <PlacementInspector document={document} node={node} disabled={disabled} apply={apply} onInvalid={reportError} projectedNodes={projectedNodes} />
+      <VariableFields
+        document={document}
+        nodes={[node]}
+        without={["fill", "typography", "gap", "padding", "radius"]}
+        disabled={disabled}
+        idPrefix={idPrefix}
+        onBind={bindField}
+      />
       {isShapely ? (
         <InspectorSection id="more" title={t("inspector.more")} open={rare.some(([on]) => on)} note={rare.flatMap(([on, name]) => (on ? [t(name)] : [])).join(", ")}>
           {hasSurface || isText ? <SurfaceInspector part="rare" document={document} node={node} disabled={disabled} apply={apply} onError={reportError} /> : null}

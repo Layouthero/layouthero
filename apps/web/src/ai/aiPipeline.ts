@@ -27,6 +27,7 @@ import {
 import { getAiProfilesSnapshot, profileApi, subscribeAiProfiles, toLocalModelProfile, type SavedAiProfile } from "./aiProfiles.ts";
 import { buildOpenAiSystemPrompt } from "./aiSystemPrompt.ts";
 import { buildAiContext, prepareAiRequest, type AiContextSummary } from "./aiContext.ts";
+import { allNodes, keepUnseenTexts, type KeptText } from "./aiTextGuard.ts";
 import { getAiBudget, reserveAiTokens, type AiBudgetReservation } from "./aiBudget.ts";
 import { reopenAiRun, trackAiRun, usageCounts, type AiRunTracker } from "./aiRuns.ts";
 import { getAiRun } from "./aiMemory.ts";
@@ -106,6 +107,8 @@ export interface AiProposalSuccess {
   proposal: Proposal;
   graph: ProposalDependencyGraph;
   summary: string;
+  /** Layers whose new words were left out: the model was not shown their text whole. */
+  keptTexts: KeptText[];
   context: AiContextSummary;
   provider: { id: string; name: string; endpoint: string; model: string };
   elapsedMs: number;
@@ -234,16 +237,32 @@ function validUsage(usage: ProviderProposeOutput["usage"]): boolean {
   );
 }
 
+/** What the journal keeps of the texts that were sent whole: enough to see later that one has changed. */
+async function textDigests(document: Document, ids: readonly string[]): Promise<Record<string, string>> {
+  const nodes = allNodes(document);
+  return Object.fromEntries(await Promise.all(ids.map(async (id) => [id, await sha256Hex(nodes.get(id)?.text?.characters ?? "")] as const)));
+}
+
+async function unchangedTexts(document: Document, sent: Record<string, string>): Promise<string[]> {
+  const now = await textDigests(document, Object.keys(sent));
+  return Object.keys(sent).filter((id) => now[id] === sent[id]);
+}
+
 /** AI06 validation, dependency graph and isolated draft. The same for a fresh answer and for a saved one. */
-function proposalFromAnswer(document: Document, engine: ProposalEngine, answer: Pick<ProviderProposeOutput, "summary" | "operations">, context: TaskContext) {
+function proposalFromAnswer(document: Document, engine: ProposalEngine, answer: Pick<ProviderProposeOutput, "summary" | "operations">, context: TaskContext, shown: ReadonlySet<string>) {
   const validated = validateModelOperations(document, answer.operations);
   if (!validated.ok) return validated;
   const rejected = (message: string) => ({ ok: false as const, failure: { kind: "rejected" as const, message } });
-  const graph = buildProposalDependencyGraph(validated.operations, collectExistingIds(document));
+  const { operations, kept } = keepUnseenTexts(document, validated.operations, shown);
+  if (operations.length === 0) {
+    const params = { name: kept.map((entry) => entry.name).join(", "), why: kept.every((entry) => entry.reason === "long") ? "long" : "unseen" };
+    return { ok: false as const, failure: { kind: "empty" as const, message: "Only new words for texts that were not sent whole.", params } };
+  }
+  const graph = buildProposalDependencyGraph(operations, collectExistingIds(document));
   if (!graph.ok) return rejected(graph.error.message);
-  const created = engine.createProposal(document, validated.operations, context);
+  const created = engine.createProposal(document, operations, context);
   if (!created.ok) return rejected(created.error.message);
-  return { ok: true as const, proposal: created.value, graph: graph.graph, summary: typeof answer.summary === "string" ? answer.summary.slice(0, 500) : "" };
+  return { ok: true as const, proposal: created.value, graph: graph.graph, keptTexts: kept, summary: typeof answer.summary === "string" ? answer.summary.slice(0, 500) : "" };
 }
 
 export interface RunAiProposalInput {
@@ -312,7 +331,9 @@ export async function resumeAiRun(input: { taskId: string; document: Document; e
   const { document } = input;
   const runId = `ai-run-${globalThis.crypto.randomUUID().slice(0, 8)}`;
   try {
-    const { summary: context } = await buildAiContext(document, run.selectionIds);
+    const { summary: context, wholeTexts } = await buildAiContext(document, run.selectionIds);
+    // A text that changed since the request was not shown. A run stored without the list: what would be sent now.
+    const shown = new Set(run.wholeTexts ? await unchangedTexts(document, run.wholeTexts) : wholeTexts);
     let made: ReturnType<typeof proposalFromAnswer> | null = null;
     await tracker.validate(() => {
       made = proposalFromAnswer(document, input.engine, (content ?? {}) as ProviderProposeOutput, {
@@ -321,7 +342,7 @@ export async function resumeAiRun(input: { taskId: string; document: Document; e
         selectedTokenIds: [],
         assetIds: [],
         revision: String(document.manifest.revision),
-      });
+      }, shown);
       return made.ok ? { ok: true, proposal_id: made.proposal.id } : { ok: false, error: { code: made.failure.kind, message: made.failure.message } };
     });
     const result = made as ReturnType<typeof proposalFromAnswer> | null;
@@ -330,7 +351,7 @@ export async function resumeAiRun(input: { taskId: string; document: Document; e
       tracker.failed(failure.kind);
       return { ok: false, runId, taskId: input.taskId, failure };
     }
-    const { proposal, graph, summary } = result;
+    const { proposal, graph, summary, keptTexts } = result;
     return {
       ok: true,
       runId,
@@ -339,6 +360,7 @@ export async function resumeAiRun(input: { taskId: string; document: Document; e
       proposal,
       graph,
       summary,
+      keptTexts,
       context,
       provider: { id: run.journal.provider_id, name: run.journal.provider_id, endpoint: run.destination, model: run.journal.model },
       elapsedMs: 0,
@@ -472,6 +494,7 @@ async function runAiTask(input: RunAiProposalInput, taskId: string): Promise<AiT
         payloadSha256: await sha256Hex((context.system ?? "") + context.prompt),
         destination: new URL(profile.endpoint).host,
         decisionIds: context.summary.decisions.map((entry) => entry.id),
+        wholeTexts: await textDigests(document, context.wholeTexts),
         maxTokens: budget.limit,
         answerReserve: budget.answerReserve,
       },
@@ -485,6 +508,7 @@ async function runAiTask(input: RunAiProposalInput, taskId: string): Promise<AiT
     let proposal: Proposal | undefined;
     let graph: ProposalDependencyGraph | undefined;
     let summary = "";
+    let keptTexts: KeptText[] = [];
     let output: ProviderProposeOutput | undefined;
     const outcome = await composer.runJob(job.id, async ({ context: taskContext }) => {
       let provider: Provider;
@@ -556,12 +580,12 @@ async function runAiTask(input: RunAiProposalInput, taskId: string): Promise<AiT
       journal.booked();
       if (token.cancelled) fail({ kind: "cancelled", message: "Cancelled." });
       await journal.validate(() => {
-        const made = proposalFromAnswer(document, engine, answer, taskContext);
+        const made = proposalFromAnswer(document, engine, answer, taskContext, new Set(context.wholeTexts));
         if (!made.ok) {
           failure = made.failure;
           return { ok: false, error: { code: made.failure.kind, message: made.failure.message } };
         }
-        ({ proposal, graph, summary } = made);
+        ({ proposal, graph, summary, keptTexts } = made);
         return { ok: true, proposal_id: made.proposal.id };
       });
       if (failure) throw new Error((failure as AiFailure).message);
@@ -588,6 +612,7 @@ async function runAiTask(input: RunAiProposalInput, taskId: string): Promise<AiT
       proposal,
       graph,
       summary,
+      keptTexts,
       context: context.summary,
       provider: { id: profile.id, name: profile.name, endpoint: profile.endpoint, model: profile.model },
       elapsedMs: Math.round(performance.now() - started),

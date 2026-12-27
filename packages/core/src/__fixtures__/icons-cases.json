@@ -2445,6 +2445,160 @@
    }
   },
   {
+   "name": "a label that comes with the swap takes the place of the old one",
+   "id": "fixed",
+   "swap": {
+    "icon": {
+     "set": "lucide",
+     "name": "curve",
+     "version": "1",
+     "license": "ISC",
+     "label": "New label"
+    },
+    "drawing_box": {
+     "width": 24,
+     "height": 24,
+     "line_width": 2
+    },
+    "curves": [
+     {
+      "id": "c1",
+      "p0": {
+       "x": 2,
+       "y": 12
+      },
+      "c1": {
+       "x": 2,
+       "y": 6.5
+      },
+      "c2": {
+       "x": 6.5,
+       "y": 2
+      },
+      "p1": {
+       "x": 12,
+       "y": 2
+      }
+     },
+     {
+      "id": "c2",
+      "p0": {
+       "x": 12,
+       "y": 2
+      },
+      "c1": {
+       "x": 17.523,
+       "y": 2
+      },
+      "c2": {
+       "x": 22,
+       "y": 6.477
+      },
+      "p1": {
+       "x": 22,
+       "y": 12
+      }
+     }
+    ]
+   },
+   "expected": {
+    "asset_ref": null,
+    "children": [],
+    "component_ref": null,
+    "geometry": {
+     "height": 48,
+     "rotation": 0,
+     "width": 48,
+     "x": 10,
+     "y": 20
+    },
+    "icon": {
+     "label": "New label",
+     "license": "ISC",
+     "name": "curve",
+     "set": "lucide",
+     "version": "1"
+    },
+    "id": "fixed",
+    "kind": "rect",
+    "layout": "none",
+    "locked": false,
+    "max": [
+     1000000000,
+     1000000000
+    ],
+    "min": [
+     0,
+     0
+    ],
+    "name": "curve",
+    "overrides": {},
+    "paint": {
+     "solid": {
+      "a": 255,
+      "b": 20,
+      "g": 20,
+      "r": 200
+     }
+    },
+    "parent_id": null,
+    "semantic_role": null,
+    "size_mode": [
+     "fixed",
+     "fixed"
+    ],
+    "surface": {
+     "curves": [
+      {
+       "c1": {
+        "x": 2,
+        "y": 6.5
+       },
+       "c2": {
+        "x": 6.5,
+        "y": 2
+       },
+       "id": "c1",
+       "p0": {
+        "x": 2,
+        "y": 12
+       },
+       "p1": {
+        "x": 12,
+        "y": 2
+       }
+      },
+      {
+       "c1": {
+        "x": 17.523,
+        "y": 2
+       },
+       "c2": {
+        "x": 22,
+        "y": 6.477
+       },
+       "id": "c2",
+       "p0": {
+        "x": 12,
+        "y": 2
+       },
+       "p1": {
+        "x": 22,
+        "y": 12
+       }
+      }
+     ],
+     "drawing_box": {
+      "height": 24,
+      "line_fixed": true,
+      "line_width": 3,
+      "width": 24
+     }
+    },
+    "visible": true
+   }
+  },
+  {
    "name": "a name the person gave stays",
    "id": "named",
    "swap": {

@@ -4,7 +4,7 @@
 // independent operations stay approvable. Cycles and missing IDs block the
 // whole selected set before any proposal/apply.
 
-import type { Document, Operation, TokenBindings } from "@layouthero/core";
+import { TOKEN_BINDING_PROPERTIES, type Document, type Operation, type TokenBindings } from "@layouthero/core";
 
 export type DependencyObjectKind = "token" | "component" | "instance" | "node" | "page" | "export_area" | "width_range";
 
@@ -88,12 +88,10 @@ export type BuildDependencyGraphResult =
       };
     };
 
-const TOKEN_BINDING_PROPS = ["fill", "typography", "gap", "padding", "radius"] as const;
-
 function tokenIdsFromBindings(bindings: TokenBindings | null | undefined): string[] {
   if (!bindings) return [];
   const ids: string[] = [];
-  for (const prop of TOKEN_BINDING_PROPS) {
+  for (const prop of TOKEN_BINDING_PROPERTIES) {
     const id = bindings[prop];
     if (id && typeof id.value === "string") ids.push(id.value);
   }

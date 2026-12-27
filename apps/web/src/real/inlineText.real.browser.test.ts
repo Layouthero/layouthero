@@ -10,7 +10,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { BrowserContext, Page } from "playwright";
 import { parseId, type Document, type Node } from "@layouthero/core";
 import { makeInspectDocument } from "../test/exportDocFixture.ts";
-import { canvasOf, importFile, nodesOf, pack, pointAt, projectIdOf, startRealApp, storedProject, tempDir, until, type RealApp } from "../test/realApp.ts";
+import { NEEDS_DEVTOOLS, canvasOf, cutOffByNextPage, importFile, nodesOf, pack, pointAt, projectIdOf, startRealApp, storedProject, tempDir, until, type RealApp } from "../test/realApp.ts";
 
 const TYPED = "Zażółć gęślą jaźń 42";
 const OUT = process.env.P0B01_WRITE === "1" ? path.resolve("../../docs/production-plan/evidence/P0-B-01") : null;
@@ -74,8 +74,8 @@ async function opened(run: (page: Page, start: number, context: BrowserContext) 
   const errors: string[] = [];
   try {
     const page = await context.newPage();
-    page.on("pageerror", (error) => errors.push(String(error)));
-    page.on("console", (message) => void (message.type() === "error" && errors.push(message.text())));
+    page.on("pageerror", (error) => void (cutOffByNextPage(app.engine, app.base, String(error)) || errors.push(String(error))));
+    page.on("console", (message) => void (message.type() === "error" && !cutOffByNextPage(app.engine, app.base, message.text()) && errors.push(message.text())));
     await importFile(page, app.base, await pack(twoPages()));
     await drawn(page);
     expect(await textsOf(page)).toEqual(ORIGINAL);
@@ -231,8 +231,9 @@ describe("P0-B-01 text on the canvas survives leaving the editor", () => {
       await storedText(page, "Podtytuł", "Wstecz");
     }));
 
-  it("an unfinished composition is kept as it stands", { timeout: 120_000 }, () =>
-    opened(async (page, start, context) => {
+  it("an unfinished composition is kept as it stands", { timeout: 120_000 }, ({ skip }) => {
+    skip(app.engine !== "chromium", NEEDS_DEVTOOLS);
+    return opened(async (page, start, context) => {
       const cdp = await context.newCDPSession(page);
       await typeInto(page, HEADING, "日");
       await cdp.send("Input.imeSetComposition", { text: "ほん", selectionStart: 2, selectionEnd: 2 });
@@ -247,7 +248,8 @@ describe("P0-B-01 text on the canvas survives leaving the editor", () => {
       await until(() => selected(page), (names) => names.join() === "Panel", "the clicked row is selected");
       await storedText(page, "Podtytuł", "éñ");
       expect(await revisionOf(page)).toBe(start + 2);
-    }));
+    });
+  });
 
   it("a new text layer keeps what was typed into it", { timeout: 120_000 }, () =>
     opened(async (page) => {

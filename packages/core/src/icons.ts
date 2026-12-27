@@ -167,9 +167,9 @@ export function iconDrawingError(value: unknown): string | null {
   return whole ? null : "an icon drawing has a curve that cannot be read";
 }
 
-/** Put a drawing on a layer exactly as it says. The layer's label stays; the drawing does not bring one. */
+/** Put a drawing on a layer exactly as it says. A label the drawing brings is the layer's; without one the layer's stays. */
 export function applyIconDrawing(node: Node, drawing: IconDrawing): void {
-  const label = iconOf(node)?.label ?? drawing.icon.label;
+  const label = drawing.icon.label ?? iconOf(node)?.label;
   const { detached: _detached, label: _label, ...record } = drawing.icon;
   node.icon = { ...record, ...(label !== undefined ? { label } : {}) };
   const { network: _network, fill_rule: _rule, ...rest } = node.surface ?? {};
@@ -195,6 +195,19 @@ export function keptStyle(from: DrawingBox, to: DrawingBox): DrawingBox {
 /** A swap on an icon layer, and the icon override of an instance: the new drawing, with the line width the layer had. */
 export function applySwappedDrawing(node: Node, drawing: IconDrawing): void {
   applyIconDrawing(node, { ...drawing, drawing_box: keptStyle(drawingBoxOf(node.surface)!, drawing.drawing_box) });
+}
+
+/**
+ * The icon an instance puts in place of the component's. The component's label names the component's icon,
+ * so another icon does not take it: a screen reader would hear the old one.
+ */
+export function applyInstanceIcon(node: Node, drawing: IconDrawing): void {
+  const before = iconOf(node)!;
+  if (before.set !== drawing.icon.set || before.name !== drawing.icon.name) {
+    const { label: _label, ...record } = before;
+    node.icon = record;
+  }
+  applySwappedDrawing(node, drawing);
 }
 
 /** Swap the icon of a layer and keep the rest of it. Returns why it cannot, or null. */

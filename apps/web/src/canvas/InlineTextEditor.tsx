@@ -24,6 +24,7 @@ import { worldToScreen } from "./camera.ts";
 import { engineFontFamily } from "./engineFaces.ts";
 import { RichTextSurface, writeSelection, type EditKind, type PartStyle } from "./RichTextSurface.tsx";
 import { TextStyleBar } from "./TextStyleBar.tsx";
+import { useTextLift } from "./textLift.ts";
 import { readStyled, writeStyled } from "./textClipboard.ts";
 import {
   CLEAR_FORMAT,
@@ -282,6 +283,7 @@ export const InlineTextEditor: React.FC<InlineTextEditorProps> = ({
   const scaledHeight = Math.max(1, rect.height * camera.zoom);
   const scaledFont = Math.max(1, fontSize * camera.zoom);
   const scaledLine = Math.max(1, lineHeight * camera.zoom);
+  const lift = useTextLift({ fontFamily, fontWeight, fontSize: `${scaledFont}px` });
 
   const currentDraft = (): TextDraft =>
     richRef.current ? typedRef.current : { characters: textareaRef.current?.value ?? typedRef.current.characters, runs: [] };
@@ -646,6 +648,9 @@ export const InlineTextEditor: React.FC<InlineTextEditorProps> = ({
     fontFamily,
     fontWeight,
     fontSize: `${scaledFont}px`,
+    // Chrome on Linux rounds the width of every letter to whole pixels unless it is told not to.
+    textRendering: "geometricPrecision",
+    ...(lift ? { translate: `0 ${lift}px` } : {}),
     lineHeight: ownLine ? "normal" : `${scaledLine}px`,
     // As the engine draws a variable font: its default optical size, whatever the size of the text.
     fontOpticalSizing: "none",

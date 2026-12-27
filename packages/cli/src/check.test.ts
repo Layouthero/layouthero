@@ -169,6 +169,23 @@ describe("X.20 design check", () => {
   }
   const red = () => encodePng({ width: 2, height: 2, rgba: new Uint8Array(Array.from({ length: 4 }, () => [220, 10, 20, 255]).flat()) });
 
+  it("a frame that its on/off variable hides is no screen, and one it shows is", async () => {
+    const document = original();
+    const page = document.manifest.pages[0];
+    const id = page.ordered_root_ids[0];
+    const frame = page.nodes.find((node: any) => node.id.value === id.value);
+    document.tokens.push({ id: { value: "tok-never" }, name: "never", kind: { kind: "boolean" }, value: false, alias: null });
+    frame.token_bindings = { ...frame.token_bindings, visible: { value: "tok-never" } };
+    const { report } = await check(document);
+    expect(report.screens).toContainEqual(expect.objectContaining({ id: `${page.id.value}/${id.value}`, change: "removed" }));
+    // Stored hidden and shown by the variable: it is a screen again.
+    frame.visible = false;
+    document.tokens.at(-1).value = true;
+    const shown = await check(document);
+    expect(shown.out).not.toContain("removed");
+    expect(shown.out).toContain("Unchanged screens: 3");
+  });
+
   it("the pictures contain the image layers of a .lhproj", async () => {
     const { file } = await withImages({ Photo: red() });
     const { report, out, picture } = await checkFile(file);

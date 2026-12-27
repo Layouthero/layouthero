@@ -576,6 +576,20 @@ pub struct NodePatch {
         deserialize_with = "deserialize_double_option"
     )]
     pub icon: Option<Option<serde_json::Value>>,
+    /// Layout grids of a frame; `null` or an empty list removes them.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_double_option"
+    )]
+    pub layout_grids: Option<Option<Vec<lh_core::editor_fields::FrameLayoutGrid>>>,
+    /// Baseline grid of a frame; `null` removes it.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_double_option"
+    )]
+    pub baseline_grid: Option<Option<lh_core::editor_fields::BaselineGrid>>,
 }
 
 impl NodePatch {
@@ -600,6 +614,8 @@ impl NodePatch {
             && self.opacity.is_none()
             && self.clip_content.is_none()
             && self.icon.is_none()
+            && self.layout_grids.is_none()
+            && self.baseline_grid.is_none()
     }
 }
 
@@ -701,6 +717,145 @@ struct IdempotencyEntry {
 enum Container {
     Page(usize),
     Component(usize),
+}
+
+/// Whether a variant of a component sets the token on one of its layers.
+fn variant_uses_token(component: &lh_core::Component, token_id: &Id) -> bool {
+    component.variants.iter().flatten().any(|variant| {
+        variant.properties.iter().any(|(key, value)| {
+            key.contains("token_bindings.")
+                && value.get("token_id").and_then(serde_json::Value::as_str)
+                    == Some(token_id.as_str())
+        })
+    })
+}
+
+/// Where published releases use a token. A release never changes, so nothing there can be
+/// detached.
+fn released_token_places(document: &lh_core::Document, token_id: &Id) -> Vec<String> {
+    let releases = document
+        .library
+        .iter()
+        .flat_map(|library| &library.releases);
+    let mut places = Vec::new();
+    for release in releases {
+        let view = lh_core::Document {
+            components: release.components.clone(),
+            tokens: Vec::new(),
+            ..document.clone()
+        };
+        let mut layers = Vec::new();
+        for reference in lh_core::token_usage(&view, token_id).node_bindings {
+            let Some(component) = reference.component_id.as_ref().and_then(|id| {
+                release
+                    .components
+                    .iter()
+                    .find(|component| &component.id == id)
+            }) else {
+                continue;
+            };
+            if let Some(node) = component.nodes.iter().find(|n| n.id == reference.node_id) {
+                layers.push(format!("{} › {}", component.name, node.name));
+            }
+        }
+        for component in &release.components {
+            if variant_uses_token(component, token_id) {
+                layers.push(format!("{} (variant)", component.name));
+            }
+        }
+        places.extend(
+            layers
+                .into_iter()
+                .map(|layer| format!("release {}: {layer}", release.version)),
+        );
+    }
+    places
+}
+
+/// Where a token is used, by name: layers, layers of components, variants of components, published
+/// releases and other tokens.
+fn token_places(document: &lh_core::Document, token_id: &Id) -> Vec<String> {
+    let usage = lh_core::token_usage(document, token_id);
+    let mut places: Vec<String> = Vec::new();
+    let mut add = |place: String| {
+        if !places.contains(&place) {
+            places.push(place);
+        }
+    };
+    for reference in &usage.node_bindings {
+        let component = reference
+            .component_id
+            .as_ref()
+            .and_then(|id| document.components.iter().find(|c| &c.id == id));
+        let nodes = component.map_or_else(
+            || {
+                document
+                    .manifest
+                    .pages
+                    .iter()
+                    .find(|page| Some(&page.id) == reference.page_id.as_ref())
+                    .map_or(&[][..], |page| &page.nodes[..])
+            },
+            |component| &component.nodes[..],
+        );
+        let name = nodes
+            .iter()
+            .find(|n| n.id == reference.node_id)
+            .map_or_else(|| reference.node_id.as_str(), |n| n.name.as_str());
+        add(component.map_or_else(
+            || name.to_string(),
+            |component| format!("{} › {name}", component.name),
+        ));
+    }
+    for component in &document.components {
+        if variant_uses_token(component, token_id) {
+            add(format!("{} (variant)", component.name));
+        }
+    }
+    for place in released_token_places(document, token_id) {
+        add(place);
+    }
+    for id in &usage.aliased_by {
+        let name = document.tokens.iter().find(|t| &t.id == id);
+        add(format!(
+            "token {}",
+            name.map_or_else(|| id.as_str(), |t| t.name.as_str())
+        ));
+    }
+    places
+}
+
+/// A token that a batch deletes and something still uses: the refusal names where.
+fn refuse_token_in_use(
+    before: &lh_core::Document,
+    after: &lh_core::Document,
+    operations: &[Operation],
+) -> CommandResult<()> {
+    for operation in operations {
+        let Operation::DeleteToken { id } = operation else {
+            continue;
+        };
+        if after.tokens.iter().any(|t| &t.id == id) {
+            continue;
+        }
+        let places = token_places(after, id);
+        if places.is_empty() {
+            continue;
+        }
+        let name = before
+            .tokens
+            .iter()
+            .find(|t| &t.id == id)
+            .map_or_else(|| id.as_str().to_string(), |t| t.name.clone());
+        let mut shown = places[..places.len().min(5)].join(", ");
+        if places.len() > 5 {
+            shown = format!("{shown} and {} more", places.len() - 5);
+        }
+        return Err(CommandError::Validation(ValidationError::TokenInUse(
+            name, shown,
+        )));
+    }
+    Ok(())
 }
 
 /// Compute a deterministic canonical digest string for a slice of operations.
@@ -1141,6 +1296,8 @@ impl DocumentStore {
             lh_core::prototype::sync_own_frame_targets(page);
         }
 
+        // Before the check of the whole document, which would only say that a reference dangles.
+        refuse_token_in_use(&self.current, &next, operations)?;
         validate_strict(&next).map_err(CommandError::Validation)?;
         Ok((next, changed_ids))
     }
@@ -1181,6 +1338,8 @@ impl DocumentStore {
                     prototype: None,
                     canvas_color: None,
                     ordered_root_ids: Vec::new(),
+                    export_areas: Vec::new(),
+                    sections: Vec::new(),
                 });
                 changed_ids.push(id.clone());
                 Ok(())
@@ -1368,6 +1527,7 @@ impl DocumentStore {
                                     }
                                 }
                                 doc.manifest.pages[sp].nodes = remaining;
+                                leave_sections(&mut doc.manifest.pages[sp], &subtree_set);
                                 doc.manifest.pages[dp].nodes.extend(moved_nodes);
                                 if let Some(n) = find_node_in_container_mut(doc, dst_container, id)
                                 {
@@ -1452,6 +1612,8 @@ impl DocumentStore {
                         doc.manifest.pages[p_idx]
                             .nodes
                             .retain(|n| !subtree_set.contains(n.id.as_str()));
+                        let gone = subtree_set.iter().map(String::as_str).collect();
+                        leave_sections(&mut doc.manifest.pages[p_idx], &gone);
                     }
                     Container::Component(c_idx) => {
                         doc.components[c_idx]
@@ -1688,10 +1850,33 @@ impl DocumentStore {
                         .iter()
                         .find(|t| &t.id == tid)
                         .ok_or_else(|| CommandError::TokenNotFound(tid.clone()))?;
-                    if target.kind != property.expected_kind() {
-                        return Err(CommandError::Validation(
-                            ValidationError::AliasTypeMismatch(tid.clone()),
-                        ));
+                    let kind = target.kind;
+                    let node = find_node_in_container(doc, container, node_id)
+                        .ok_or_else(|| CommandError::NodeNotFound(node_id.clone()))?;
+                    let refused = if !property.accepts(kind) {
+                        Some(format!(
+                            "property '{}' of layer '{}' requires a {}, got {}",
+                            property.as_str(),
+                            node.name,
+                            property.kinds_text(),
+                            kind.as_str()
+                        ))
+                    } else if property.is_text()
+                        && !matches!(node.kind, NodeKind::Text | NodeKind::Instance)
+                    {
+                        // An instance takes the text values of its component.
+                        Some(format!(
+                            "property '{}' is for text layers; layer '{}' is not one",
+                            property.as_str(),
+                            node.name
+                        ))
+                    } else {
+                        None
+                    };
+                    if let Some(message) = refused {
+                        return Err(CommandError::Validation(ValidationError::BindingRefused(
+                            message,
+                        )));
                     }
                 }
                 if let Some(key) = override_key
@@ -1883,7 +2068,12 @@ impl DocumentStore {
                     )
                     .map_err(CommandError::InvalidOverride)?;
                 }
-                let inst_geom = geometry.unwrap_or(root_tpl.geometry);
+                // The size and limits that are seen: a variable of the component may give them.
+                let theme = lh_core::effective_artwork_theme(doc);
+                let seen =
+                    lh_core::bound_node(doc, root_tpl, theme, &mut lh_core::ResolvedValues::new())
+                        .into_owned();
+                let inst_geom = geometry.unwrap_or(seen.geometry);
                 let inst_name = name
                     .clone()
                     .unwrap_or_else(|| format!("{} Instance", component.name));
@@ -1898,8 +2088,8 @@ impl DocumentStore {
                     geometry: inst_geom,
                     layout: Layout::None,
                     size_mode: root_tpl.size_mode,
-                    min: root_tpl.min,
-                    max: root_tpl.max,
+                    min: seen.min,
+                    max: seen.max,
                     paint: Paint::None,
                     asset_ref: None,
                     component_ref: Some(component_id.clone()),
@@ -1919,6 +2109,8 @@ impl DocumentStore {
                     opacity: None,
                     clip_content: None,
                     icon: None,
+                    baseline_grid: None,
+                    layout_grids: Vec::new(),
                 };
                 if let Some(pid) = parent_id {
                     let container = find_node_container(doc, pid)
@@ -2284,6 +2476,12 @@ fn apply_node_patch_fields(node: &mut Node, patch: &NodePatch) {
             surface.normalize_paint_fields();
         }
         lh_core::icons::mark_redrawn_icon(&before, node);
+    }
+    if let Some(grids) = &patch.layout_grids {
+        node.layout_grids = grids.clone().unwrap_or_default();
+    }
+    if let Some(grid) = &patch.baseline_grid {
+        node.baseline_grid = grid.clone();
     }
     if let Some(clip) = patch.clip_content {
         // Clipping is what a frame without the field does.
@@ -2768,6 +2966,13 @@ fn find_node_in_container_mut<'a>(
     nodes.iter_mut().find(|n| &n.id == id)
 }
 
+/// Takes layers that are no longer on the page out of its sections, as the TypeScript core does.
+fn leave_sections(page: &mut lh_core::Page, gone: &HashSet<&str>) {
+    for section in &mut page.sections {
+        section.frame_ids.retain(|id| !gone.contains(id.as_str()));
+    }
+}
+
 fn push_node_to_container(doc: &mut lh_core::Document, container: Container, node: Node) {
     match container {
         Container::Page(idx) => doc.manifest.pages[idx].nodes.push(node),
@@ -2916,6 +3121,8 @@ mod tests {
             opacity: None,
             clip_content: None,
             icon: None,
+            baseline_grid: None,
+            layout_grids: Vec::new(),
         }
     }
 
@@ -2938,6 +3145,8 @@ mod tests {
                     prototype: None,
                     canvas_color: None,
                     ordered_root_ids: vec![root],
+                    export_areas: Vec::new(),
+                    sections: Vec::new(),
                 }],
                 active_branch: None,
                 revision: 1,
@@ -3936,6 +4145,8 @@ mod tests {
                         opacity: None,
                         clip_content: None,
                         icon: None,
+                        baseline_grid: None,
+                        layout_grids: None,
                     },
                 }],
             })
@@ -3981,6 +4192,8 @@ mod tests {
                         opacity: None,
                         clip_content: None,
                         icon: None,
+                        baseline_grid: None,
+                        layout_grids: None,
                     },
                 }],
             })
@@ -4195,6 +4408,8 @@ mod tests {
                                     opacity: None,
                                     clip_content: None,
                                     icon: None,
+                                    baseline_grid: None,
+                                    layout_grids: None,
                                 },
                             });
                         }
@@ -4377,6 +4592,8 @@ mod tests {
                                 opacity: None,
                                 clip_content: None,
                                 icon: None,
+                                baseline_grid: None,
+                                layout_grids: None,
                             },
                         },
                         Operation::CreateNode {
@@ -4410,6 +4627,8 @@ mod tests {
                                 opacity: None,
                                 clip_content: None,
                                 icon: None,
+                                baseline_grid: None,
+                                layout_grids: None,
                             },
                         },
                     ],
@@ -4590,6 +4809,8 @@ mod tests {
                 opacity: None,
                 clip_content: None,
                 icon: None,
+                baseline_grid: None,
+                layout_grids: None,
             },
         }];
         let owner_batch = Batch {
@@ -5498,6 +5719,102 @@ mod tests {
         assert_eq!(store.current.tokens.len(), 2);
     }
 
+    fn variable(id: &str, kind: TokenKind, value: serde_json::Value) -> Operation {
+        Operation::CreateToken {
+            token: Token {
+                id: Id::parse(id).unwrap(),
+                name: format!("card.{id}"),
+                kind,
+                value,
+                alias: None,
+                modes: None,
+                tier: None,
+                extensions: None,
+            },
+        }
+    }
+
+    fn apply(store: &mut DocumentStore, operations: Vec<Operation>) -> CommandResult<()> {
+        store
+            .apply_batch(&Batch {
+                expected_revision: store.revision(),
+                idempotency_key: None,
+                operations,
+            })
+            .map(|_| ())
+    }
+
+    #[test]
+    fn a_variable_is_bound_by_kind_named_as_a_feature_and_kept_while_in_use() {
+        let mut store = make_store();
+        let root = store.current.manifest.pages[0].ordered_root_ids[0].clone();
+        let bind = |property, token: Option<&str>| Operation::BindToken {
+            node_id: root.clone(),
+            property,
+            token_id: token.map(|id| Id::parse(id).unwrap()),
+            override_key: None,
+        };
+        apply(
+            &mut store,
+            vec![
+                variable("wide", TokenKind::Number, serde_json::json!(240)),
+                variable("shown", TokenKind::Boolean, serde_json::json!(false)),
+                variable("word", TokenKind::Text, serde_json::json!("Hello")),
+            ],
+        )
+        .unwrap();
+        // The canonical file names what a reader needs.
+        let has = |store: &DocumentStore, feature: &str| {
+            to_json(&store.current)
+                .unwrap()
+                .contains(&format!("\"{feature}\""))
+        };
+        assert!(has(&store, lh_core::TOKEN_TYPES_FEATURE));
+        assert!(!has(&store, lh_core::TOKEN_BINDINGS_FEATURE));
+
+        for (property, token, want) in [
+            (
+                TokenBindingProperty::Width,
+                "shown",
+                "number, spacing or radius",
+            ),
+            (TokenBindingProperty::Visible, "word", "boolean"),
+            (TokenBindingProperty::Characters, "word", "text layer"),
+        ] {
+            let before = to_json(&store.current).unwrap();
+            let error = apply(&mut store, vec![bind(property, Some(token))]).unwrap_err();
+            assert!(error.to_string().contains(want), "{error}");
+            assert_eq!(to_json(&store.current).unwrap(), before);
+        }
+
+        apply(
+            &mut store,
+            vec![
+                bind(TokenBindingProperty::Width, Some("wide")),
+                bind(TokenBindingProperty::Visible, Some("shown")),
+            ],
+        )
+        .unwrap();
+        assert!(has(&store, lh_core::TOKEN_BINDINGS_FEATURE));
+        // The layer keeps what it stores; the value is read from the variable.
+        assert!((store.current.manifest.pages[0].nodes[0].geometry.width - 240.0).abs() > 1.0);
+
+        let delete = || Operation::DeleteToken {
+            id: Id::parse("wide").unwrap(),
+        };
+        let error = apply(&mut store, vec![delete()]).unwrap_err().to_string();
+        assert!(
+            error.ends_with("'card.wide' is still used by: r"),
+            "{error}"
+        );
+        apply(
+            &mut store,
+            vec![bind(TokenBindingProperty::Width, None), delete()],
+        )
+        .unwrap();
+        assert!(!store.current.tokens.iter().any(|t| t.id.as_str() == "wide"));
+    }
+
     #[test]
     fn component_variant_override_propagation_preview_and_detach_undo() {
         let mut store = make_store();
@@ -5791,6 +6108,66 @@ mod tests {
             .unwrap();
         assert_eq!(restored_b.kind, NodeKind::Instance);
         assert_eq!(restored_b.component_ref.as_ref(), Some(&comp_id));
+    }
+
+    #[test]
+    fn detach_points_masks_at_the_detached_layers() {
+        let mut store = make_store();
+        let id = |text: &str| Id::parse(text).unwrap();
+        let mut card = make_node(id("k-card"), NodeKind::Frame, None);
+        card.children = vec![id("k-tint"), id("k-shade")];
+        let mut tint = make_node(id("k-tint"), NodeKind::Rect, Some(id("k-card")));
+        tint.surface = Some(
+            serde_json::from_value(
+                serde_json::json!({"mask": {"kind": "alpha", "mask_id": "k-shade"}}),
+            )
+            .unwrap(),
+        );
+        let shade = make_node(id("k-shade"), NodeKind::Rect, Some(id("k-card")));
+        let component = Component {
+            id: id("c"),
+            name: "C".to_string(),
+            root_node_id: id("k-card"),
+            nodes: vec![card, tint, shade],
+            overrides_whitelist: Vec::new(),
+            group: None,
+            variant_axes: None,
+            variants: None,
+            properties: None,
+            slots: None,
+            deprecation: None,
+        };
+        for operation in [
+            Operation::CreateComponent { component },
+            Operation::CreateInstance {
+                id: id("placed"),
+                component_id: id("c"),
+                parent_id: None,
+                page_id: None,
+                name: None,
+                geometry: None,
+                variant: None,
+                overrides: None,
+            },
+            Operation::DetachInstance {
+                instance_id: id("placed"),
+            },
+        ] {
+            store
+                .apply_batch(&Batch {
+                    expected_revision: store.revision(),
+                    idempotency_key: None,
+                    operations: vec![operation],
+                })
+                .unwrap();
+        }
+        let tint = store.current.manifest.pages[0]
+            .nodes
+            .iter()
+            .find(|node| node.id.as_str() == "placed__detached__k-tint")
+            .unwrap();
+        let mask = tint.surface.as_ref().unwrap().mask.as_ref().unwrap();
+        assert_eq!(mask.mask_id, "placed__detached__k-shade");
     }
 
     #[test]

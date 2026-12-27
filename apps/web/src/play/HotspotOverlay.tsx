@@ -87,7 +87,8 @@ export const HotspotOverlay: React.FC<HotspotOverlayProps> = ({ frameId, hotspot
               if (!inactive) onActivate(hotspot, event.currentTarget);
             }}
             onPointerEnter={(event) => {
-              if (hotspot.trigger === "hover" && !inactive && Date.now() - shownAt.current >= HOVER_GRACE_MS) {
+              // A finger comes over what it touches, also to scroll: there the link opens with a tap.
+              if (hotspot.trigger === "hover" && event.pointerType !== "touch" && !inactive && Date.now() - shownAt.current >= HOVER_GRACE_MS) {
                 onActivate(hotspot, event.currentTarget);
               }
             }}

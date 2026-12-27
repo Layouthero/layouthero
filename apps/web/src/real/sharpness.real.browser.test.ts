@@ -12,7 +12,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Page } from "playwright";
 import { parseId, type Document, type Node } from "@layouthero/core";
 import { makeInspectDocument } from "../test/exportDocFixture.ts";
-import { canvasOf, downloadOf, importFile, pack, projectIdOf, select, startRealApp, takePictures, until, type RealApp } from "../test/realApp.ts";
+import { canvasOf, cutOffByNextPage, downloadOf, importFile, pack, projectIdOf, select, startRealApp, takePictures, until, type RealApp } from "../test/realApp.ts";
 
 const OUT = process.env.P1B01_WRITE ? path.resolve("../../docs/production-plan/evidence/P1-B-01", process.env.P1B01_WRITE) : null;
 
@@ -121,8 +121,8 @@ async function opened(density: number, run: (page: Page, errors: string[]) => Pr
   const errors: string[] = [];
   try {
     const page = await context.newPage();
-    page.on("pageerror", (error) => errors.push(String(error)));
-    page.on("console", (message) => message.type() === "error" && errors.push(message.text()));
+    page.on("pageerror", (error) => void (cutOffByNextPage(app.engine, app.base, String(error)) || errors.push(String(error))));
+    page.on("console", (message) => void (message.type() === "error" && !cutOffByNextPage(app.engine, app.base, message.text()) && errors.push(message.text())));
     await importFile(page, app.base, await pack(scene()));
     await page.locator('[data-scene-revision]:not([data-scene-revision="none"])').first().waitFor();
     await page.getByRole("button", { name: "Skip tutorial" }).click();

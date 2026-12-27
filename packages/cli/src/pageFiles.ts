@@ -2,7 +2,7 @@
 // Without them the page has holes, and its lines break in other places than in the design.
 import type { Document } from "@layouthero/core";
 import { fontVerticalMetrics } from "@layouthero/core";
-import { assetFileName, exportFaces, exportProjectFonts, fontFilePath, fontNotice, withAssetFileNames, type ExportDiagnostic, type ExportOptions } from "@layouthero/export";
+import { assetFileName, cutTextOptions, exportFaces, exportProjectFonts, fontFilePath, fontNotice, withAssetFileNames, type CutEngine, type ExportDiagnostic, type ExportOptions } from "@layouthero/export";
 import { imageType } from "./images";
 
 export interface PageFile {
@@ -14,7 +14,7 @@ export interface PageFiles {
   /** The document whose pictures have the names of the written files. Export this one. */
   document: Document;
   /** The fonts the written files bring, for the options of the exporters. */
-  options: Pick<ExportOptions, "fonts" | "projectFonts" | "fontMetrics">;
+  options: Pick<ExportOptions, "fonts" | "projectFonts" | "fontMetrics" | "cutTexts" | "cutWindows" | "cutPlaces">;
   /** The files of an export together with the pictures and fonts they ask for. */
   with(files: ReadonlyArray<{ path: string; content: string }>): PageFile[];
   /** The findings of an export without those about a picture that is written. */
@@ -29,6 +29,8 @@ export async function pageFiles(
   document: Document,
   assets: Record<string, Uint8Array> = {},
   readFonts: (ids: readonly string[]) => Promise<ReadonlyMap<string, Uint8Array> | null>,
+  /** Opens the engine whose layout says whether a limited text is cut. Without it the exporters write the clamp for every limited text. */
+  loadEngine?: () => Promise<CutEngine & { dispose(): void } | null>,
 ): Promise<PageFiles> {
   const fontHashes = new Set((document.fonts ?? []).map((font) => font.sha256));
   const images = Object.entries(assets).filter(([hash]) => !fontHashes.has(hash));
@@ -45,11 +47,24 @@ export async function pageFiles(
       return found ? [[font.sha256, found] as const] : [];
     }),
   );
+  let cut: Pick<ExportOptions, "cutTexts" | "cutWindows" | "cutPlaces"> = {};
+  if (loadEngine) {
+    let engine: (CutEngine & { dispose(): void }) | null = null;
+    try {
+      engine = await loadEngine();
+      if (engine) cut = cutTextOptions(document, engine);
+    } catch {
+      cut = {};
+    } finally {
+      engine?.dispose();
+    }
+  }
   return {
     document: withAssetFileNames(document, names),
     options: {
       ...(brought.length > 0 ? { fonts: brought } : {}),
       ...(own.length > 0 ? { projectFonts: own, fontMetrics: metrics } : {}),
+      ...cut,
     },
     with(written) {
       // Two formats written into one folder name the same license file.

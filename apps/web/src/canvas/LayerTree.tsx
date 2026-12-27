@@ -1,6 +1,6 @@
 import * as React from "react";
 import { ChevronsDownUp, ChevronsUpDown, CircleHelp, Plus, Search } from "lucide-react";
-import type { ApplyResult, CommandResult, Document, Page, PreviewResult } from "@layouthero/core";
+import { boundTokenId, type ApplyResult, type CommandResult, type Document, type Page, type PreviewResult } from "@layouthero/core";
 import { Button } from "../components/Button.tsx";
 import { ContextMenu, type MenuItem } from "../components/Menu.tsx";
 import { CommandIcon } from "../editor/commandIcons.tsx";
@@ -104,7 +104,11 @@ export interface Row {
   locked: boolean;
   hidden: boolean;
   context: boolean;
+  /** The name of the token that hides the layer, or null. */
+  hiddenBy: string | null;
   selectable: boolean;
+  /** Whether the layer can be changed as on the canvas: neither locked nor hidden, itself or around it. */
+  editable: boolean;
   reason: SelectBlockReason | null;
   /** 1-based position among the row's visible siblings. */
   siblingPos: number;
@@ -155,8 +159,10 @@ function sameRow(a: Row, b: Row): boolean {
     a.expandable === b.expandable &&
     a.locked === b.locked &&
     a.hidden === b.hidden &&
+    a.hiddenBy === b.hiddenBy &&
     a.context === b.context &&
     a.selectable === b.selectable &&
+    a.editable === b.editable &&
     a.reason === b.reason &&
     a.siblingPos === b.siblingPos &&
     a.siblingCount === b.siblingCount
@@ -338,8 +344,11 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
         expandable: includableChildren.length > 0,
         locked: node.locked,
         hidden: !node.visible,
+        hiddenBy: node.visible ? null : (document.tokens.find((token) => token.id.value === boundTokenId(node, "visible")?.value)?.name ?? null),
         context: Boolean(matched && !matched.has(id)),
-        selectable: block.ok,
+        // A hidden layer is selected, named and shown from its row; only a lock closes the row.
+        selectable: block.ok || selectionBlockIn(byId, id, true).ok,
+        editable: block.ok,
         reason: block.ok ? null : block.reason,
         siblingPos,
         siblingCount,
@@ -513,7 +522,7 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
   const reorder = React.useCallback(
     (row: Row, rows: -1 | 1) => {
       if (!page) return;
-      if (!row.selectable && row.reason) {
+      if (!row.editable && row.reason) {
         report(describeSelectionBlock(page, row.id, row.reason));
         return;
       }
@@ -705,7 +714,8 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
       const to = rows.findIndex((item) => item.id === row.id);
       if (to < 0) return;
       const [lo, hi] = from < 0 ? [to, to] : [Math.min(from, to), Math.max(from, to)];
-      const ids = rows.slice(lo, hi + 1).filter((item) => item.selectable).map((item) => item.id);
+      // Hidden rows in between stay out, so that an edit of the range changes nothing unseen.
+      const ids = rows.slice(lo, hi + 1).filter((item) => (item.id === row.id || item.id === anchorId ? item.selectable : item.editable)).map((item) => item.id);
       anchorRef.current = from < 0 ? row.id : anchorId;
       onSelectionChange(ids);
       report(t("layers.rangeSelected", { count: ids.length }));
@@ -903,7 +913,7 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
           id,
           label: t(`command.${id}`),
           shortcut: shortcutHint(id),
-          disabled: !row.selectable,
+          disabled: !row.editable,
           separatorBefore: id === "cut" && items.length > 0,
           testId: `layer-menu-${id}`,
           onSelect: action,
@@ -913,7 +923,7 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
         id: "duplicate",
         label: t("layers.menu.duplicate"),
         shortcut: shortcutHint("duplicate"),
-        disabled: !row.selectable,
+        disabled: !row.editable,
         testId: "layer-menu-duplicate",
         onSelect: () => duplicateRows(ids),
       });
@@ -923,7 +933,7 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
           id,
           label: t(label),
           shortcut: shortcutHint(id),
-          disabled: !row.selectable,
+          disabled: !row.editable,
           separatorBefore,
           testId: `layer-menu-${id}`,
           onSelect: () => {
@@ -942,7 +952,7 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
         items.push({
           id: "edit-component",
           label: t("compsrc.edit"),
-          disabled: !row.selectable,
+          disabled: !row.editable,
           testId: "layer-menu-edit-component",
           onSelect: () => componentSource.edit(instanceOf),
         });
@@ -953,7 +963,7 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
         items.push({
           id: "update-component",
           label: t(differs ? "compsrc.update" : "compsrc.upToDate"),
-          disabled: !row.selectable || !differs,
+          disabled: !row.editable || !differs,
           testId: "layer-menu-update-component",
           onSelect: () => componentSource!.update(made),
         });
@@ -963,7 +973,7 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
           id: "create-component",
           label: t("complib.create"),
           shortcut: shortcutHint("create-component"),
-          disabled: !row.selectable,
+          disabled: !row.editable,
           testId: "layer-menu-create-component",
           onSelect: () => onCreateComponent(row.id),
         });
@@ -996,7 +1006,7 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
       items.push({
         id: "select-on-canvas",
         label: t("layers.menu.selectOnCanvas"),
-        disabled: !row.selectable,
+        disabled: !row.editable,
         separatorBefore: items.length > 0,
         testId: "layer-menu-select-canvas",
         onSelect: () => {
@@ -1012,7 +1022,7 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
         label: t("layers.menu.delete"),
         shortcut: "Del",
         danger: true,
-        disabled: !row.selectable,
+        disabled: !row.editable,
         separatorBefore: true,
         testId: "layer-menu-delete",
         onSelect: () => deleteRows(ids),
@@ -1032,7 +1042,7 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
 
   const startDrag = React.useCallback(
     (event: React.PointerEvent<HTMLDivElement>, row: Row) => {
-      if (event.button !== 0 || !onCommand || !row.selectable) return;
+      if (event.button !== 0 || !onCommand || !row.editable) return;
       if ((event.target as HTMLElement).closest("button, input")) return;
       if (event.shiftKey || event.ctrlKey || event.metaKey) return;
       const ids =
@@ -1777,8 +1787,10 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
           onClose={closeMenu}
         />
       ) : null}
-      {renderSections()}
-      <p className={statusSeen ? "lh-layer-status" : "lh-sr-only"} role="status">{status}</p>
+      <div className="lh-layer-foot">
+        {renderSections()}
+        <p className={statusSeen ? "lh-layer-status" : "lh-sr-only"} role="status">{status}</p>
+      </div>
     </div>
   );
 };

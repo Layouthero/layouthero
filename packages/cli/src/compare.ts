@@ -3,7 +3,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
-import { BUNDLED_FACES, type Document, type Id, type Node } from "@layouthero/core";
+import { BUNDLED_FACES, hiddenLayers, type Document, type Id, type Node } from "@layouthero/core";
 import { cssClassName, exportHtml } from "@layouthero/export";
 import { verifyImplementation, type ComponentRegionInput, type ImplementationCapture } from "@layouthero/platform";
 import { many, need, one, writeNewFolder } from "./args";
@@ -42,9 +42,10 @@ export function framed(document: Document, pageName: string | undefined, frameNa
   if (pages.length !== 1) throw new Error(pages.length === 0 ? `no page "${safeText(pageName ?? "")}" in the design` : "the design has more than one page; choose one with --page");
   const page = pages[0]!;
   const byId = new Map(page.nodes.map((node) => [node.id.value, node]));
+  const hidden = hiddenLayers(document);
   const roots = page.ordered_root_ids.filter((id: Id) => {
     const node = byId.get(id.value);
-    return node && node.visible !== false && (frameName === undefined || id.value === frameName || node.name === frameName);
+    return node && !hidden(node) && (frameName === undefined || id.value === frameName || node.name === frameName);
   });
   if (roots.length !== 1) throw new Error(roots.length === 0 ? "the page has no such frame" : `the page has ${roots.length} frames; choose one with --frame`);
   const root = byId.get(roots[0]!.value)!;

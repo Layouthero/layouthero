@@ -1017,6 +1017,8 @@ mod tests {
             opacity: None,
             clip_content: None,
             icon: None,
+            baseline_grid: None,
+            layout_grids: Vec::new(),
         }
     }
 
@@ -1134,6 +1136,8 @@ mod tests {
                     prototype: None,
                     canvas_color: None,
                     ordered_root_ids: Vec::new(),
+                    export_areas: Vec::new(),
+                    sections: Vec::new(),
                 }],
                 active_branch: None,
                 revision: 1,

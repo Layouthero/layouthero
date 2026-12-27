@@ -7,7 +7,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Page } from "playwright";
 import { readZip } from "../export/zip.ts";
-import { canvasOf, coloursOf, createBlank, downloadOf, draw, nodesOf, pointAt, startRealApp, storedProject, storedWhen, withScreen, type RealApp, type StoredNode } from "../test/realApp.ts";
+import { canvasOf, coloursOf, createBlank, cutOffByNextPage, downloadOf, draw, nodesOf, pointAt, startRealApp, storedProject, storedWhen, withScreen, type RealApp, type StoredNode } from "../test/realApp.ts";
 import { exportedPage, playPicture } from "../test/textWalk.ts";
 
 let app: RealApp;
@@ -48,8 +48,8 @@ describe("a frame drawn at the top left of an empty canvas", () => {
     const context = await app.context();
     const page = await context.newPage();
     const errors: string[] = [];
-    page.on("pageerror", (error) => errors.push(String(error)));
-    page.on("console", (message) => void (message.type() === "error" && errors.push(message.text())));
+    page.on("pageerror", (error) => void (cutOffByNextPage(app.engine, app.base, String(error)) || errors.push(String(error))));
+    page.on("console", (message) => void (message.type() === "error" && !cutOffByNextPage(app.engine, app.base, message.text()) && errors.push(message.text())));
     try {
       const id = await createBlank(page, app.base, "Corner");
       // Under the bar of widths that lies along the top of the canvas.

@@ -199,3 +199,35 @@ describe("a font that only a range of a text names", () => {
     expect(fontUses(doc, sha("aa")).layers).toEqual([{ id: "title", name: "title" }]);
   });
 });
+
+describe("a copy of layers whose font only a variable names", () => {
+  const family: Token = { id: parseId("v-family"), name: "Family", kind: { kind: "text" }, value: "Inter", alias: null, modes: { dark: "Box Sans" } };
+  const label = textNode("label", "inter-regular-4.0", { token_bindings: { font_family: parseId("v-family") } });
+  const into = (from: Document, ids: string[]) => {
+    const parsed = parseClipboardPayload(serializeClipboardPayload(serializeClipboard(from, "page", ids, { assets: manifest })));
+    if (!parsed.ok) throw new Error(parsed.message);
+    const plan = planned(makeDoc("target"), parsed.payload);
+    return { plan, document: applied(makeDoc("target"), plan.operations) };
+  };
+  const carried = ({ plan, document }: ReturnType<typeof into>) => ({ missing: plan.missing_fonts, fonts: (document.fonts ?? []).map((entry) => entry.sha256) });
+
+  it("takes the file along", () => {
+    const from = makeDoc("source", [label], { fonts: [regular, font("bb", "Unused")], tokens: [family] });
+    expect(carried(into(from, ["label"]))).toEqual({ missing: [], fonts: [sha("aa")] });
+  });
+
+  it("takes it with an instance of a component that holds the layer", () => {
+    const root: Node = { ...textNode("chip-root", "inter-regular-4.0"), kind: "frame", text: undefined, children: [parseId("label")] };
+    const chip: Component = { id: parseId("chip"), name: "Chip", root_node_id: parseId("chip-root"), nodes: [root, { ...label, parent_id: parseId("chip-root") }], overrides_whitelist: [] };
+    const use: Node = { ...root, id: parseId("use"), name: "use", kind: "instance", children: [], component_ref: parseId("chip") };
+    const from = makeDoc("source", [use], { fonts: [regular], tokens: [family], components: [chip] });
+    expect(carried(into(from, ["use"]))).toEqual({ missing: [], fonts: [sha("aa")] });
+  });
+
+  it("says which font is missing when the file is not at hand", () => {
+    const from = makeDoc("source", [label], { fonts: [regular], tokens: [family] });
+    const parsed = parseClipboardPayload(serializeClipboardPayload(serializeClipboard(from, "page", ["label"], {})));
+    if (!parsed.ok) throw new Error(parsed.message);
+    expect(planned(makeDoc("target"), parsed.payload).missing_fonts).toEqual(["Box Sans"]);
+  });
+});

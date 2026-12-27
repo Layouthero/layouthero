@@ -10,6 +10,7 @@ import { aiModelSettings, priceTableFor } from "./aiModelSettings.ts";
 import { runAiProposal, type AiFailure, type AiFailureKind } from "./aiPipeline.ts";
 import type { SavedAiProfile } from "./aiProfiles.ts";
 import { closeAiRuns, spentByTask } from "./aiRuns.ts";
+import { keptTextsNote } from "./AiKeptTexts.tsx";
 
 export interface ComparisonTask {
   command: string;
@@ -196,7 +197,7 @@ export async function runComparison(
         durationMs,
         usage,
         requests,
-        summary: run.ok ? run.summary : "",
+        summary: run.ok ? [run.summary, keptTextsNote(run.keptTexts)].filter(Boolean).join(" ") : "",
         operations: run.ok && result ? run.proposal.operations : null,
         result,
         failure,

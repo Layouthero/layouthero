@@ -40,6 +40,7 @@ import {
   type ComponentCommandResult,
 } from "./componentCommand.ts";
 import { IconSwapContext } from "./iconLibrary.ts";
+import { tokensForField, variableKeyProperty } from "./variableEdits.ts";
 
 export interface ComponentInstanceInspectorProps {
   document: Document;
@@ -86,6 +87,44 @@ const TextOverrideField: React.FC<{
       value={draft}
       data-idle={draft === value ? "" : undefined}
       placeholder={placeholder}
+      disabled={disabled}
+      onChange={(e) => setDraft(e.currentTarget.value)}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          commit();
+        } else if (e.key === "Escape") {
+          e.stopPropagation();
+          setDraft(value);
+        }
+      }}
+    />
+  );
+};
+
+/** The label of an icon swapped in an instance. Typing stays local; Enter or blur commits one override, Escape reverts. */
+const IconLabelField: React.FC<{
+  id: string;
+  value: string;
+  disabled: boolean;
+  onCommit: (value: string) => void;
+}> = ({ id, value, disabled, onCommit }) => {
+  const { t } = useI18n();
+  const [draft, setDraft] = React.useState(value);
+  React.useEffect(() => setDraft(value), [value]);
+  const commit = () => {
+    if (draft === value) return;
+    onCommit(draft);
+  };
+  return (
+    <input
+      id={id}
+      data-testid="instance-icon-label"
+      className="lh-inspector-input"
+      value={draft}
+      maxLength={200}
+      placeholder={t("icons.decorative")}
       disabled={disabled}
       onChange={(e) => setDraft(e.currentTarget.value)}
       onBlur={commit}
@@ -419,9 +458,10 @@ export const ComponentInstanceInspector: React.FC<ComponentInstanceInspectorProp
               const drawn = drawnFor(key);
               const isTextChars = key === "text.characters" || key.endsWith(".text.characters");
               const isPaint = key === "paint" || key.endsWith(".paint");
+              const tokenProperty = variableKeyProperty(key);
               const isFillToken =
                 key === "token_bindings.fill" || key.endsWith(".token_bindings.fill");
-              const isVisible = key === "visible" || key.endsWith(".visible");
+              const isVisible = key === "visible" || (key.endsWith(".visible") && !tokenProperty);
               const isRadius = key === "radius" || key.endsWith(".radius");
               const isTextAlign = key === "text.align" || key.endsWith(".text.align");
               const isLineHeight = key === "text.line_height" || key.endsWith(".text.line_height");
@@ -429,12 +469,23 @@ export const ComponentInstanceInspector: React.FC<ComponentInstanceInspectorProp
               const isOpacity = key === "opacity" || key.endsWith(".opacity");
               const isIcon = key === "icon" || key.endsWith(".icon");
               // The component also allows values this panel has no control for (a whole layout, a font id).
-              const hasControl = isIcon || isTextChars || isPaint || isFillToken || isVisible || isRadius || isTextAlign || isLineHeight || isLetterSpacing || isOpacity;
+              const hasControl = isIcon || isTextChars || isPaint || isFillToken || tokenProperty !== null || isVisible || isRadius || isTextAlign || isLineHeight || isLetterSpacing || isOpacity;
               if (!hasControl && !isOverridden) return null;
+              // A label for a swapped icon: only while the instance uses another icon than the component's.
+              // It is a row of its own below the icon row, with the same two edges as the other rows.
+              const iconLabel = isIcon && isOverridden && currentVal && typeof currentVal === "object" && !Array.isArray(currentVal)
+                ? (() => {
+                    const drawing = (currentVal as { icon?: { set?: unknown; name?: unknown; label?: unknown } }).icon;
+                    const templateIcon = drawn ? sourceComp?.nodes.find((item) => item.id.value === drawn.template_node_id.value)?.icon : undefined;
+                    return drawing && drawn?.node.icon && templateIcon && (drawing.set !== templateIcon.set || drawing.name !== templateIcon.name)
+                      ? typeof drawing.label === "string" ? drawing.label : ""
+                      : null;
+                  })()
+                : null;
 
               return (
+                <React.Fragment key={key}>
                 <OverrideRow
-                  key={key}
                   data-override-key={key}
                   htmlFor={`${idPrefix}-ov-${key}`}
                   name={overrideFieldLabel(sourceComp, key)}
@@ -480,7 +531,7 @@ export const ComponentInstanceInspector: React.FC<ComponentInstanceInspectorProp
                       onChange={({ r, g, b, a }) => handleSetOverride(key, { solid: { r, g, b, a } })}
                     />
                   )}
-                  {isFillToken && (
+                  {(isFillToken || tokenProperty) && (
                     <select
                       id={`${idPrefix}-ov-${key}`}
                       className="lh-inspector-input"
@@ -500,7 +551,7 @@ export const ComponentInstanceInspector: React.FC<ComponentInstanceInspectorProp
                       }}
                     >
                       <option value="">{t("instInsp.inheritedFromDefinition")}</option>
-                      {colorTokens.map((t) => (
+                      {(tokenProperty ? tokensForField(document.tokens, tokenProperty) : colorTokens).map((t) => (
                         <option key={t.id.value} value={t.id.value}>
                           {t.name}
                         </option>
@@ -575,6 +626,25 @@ export const ComponentInstanceInspector: React.FC<ComponentInstanceInspectorProp
                     />
                   )}
                 </OverrideRow>
+                {iconLabel !== null && (
+                  <div className="lh-inspector-row" data-testid="instance-icon-label-row">
+                    <label htmlFor={`${idPrefix}-ov-${key}-label`}>{t("icons.label")}</label>
+                    <IconLabelField
+                      id={`${idPrefix}-ov-${key}-label`}
+                      value={iconLabel}
+                      disabled={disabled}
+                      onCommit={(text) => {
+                        const trimmed = text.trim();
+                        if (trimmed === iconLabel.trim()) return;
+                        const next = structuredClone(currentVal) as { icon: Record<string, unknown> };
+                        if (trimmed) next.icon.label = trimmed;
+                        else delete next.icon.label;
+                        handleSetOverride(key, next);
+                      }}
+                    />
+                  </div>
+                )}
+                </React.Fragment>
               );
             })
           )}

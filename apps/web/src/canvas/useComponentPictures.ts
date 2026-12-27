@@ -11,6 +11,8 @@ export interface ComponentPicture {
   src: string;
   width: number;
   height: number;
+  /** Names of its layers that could not be drawn. */
+  leftOut?: string[];
 }
 
 /** The values a new instance starts with. */
@@ -51,7 +53,7 @@ export function useComponentPictures(input: {
         if (cancelled) break;
         const result = renderMatrixPlan(renderer, planMatrixRender(now, component, startingVariant(component), variant), window.devicePixelRatio);
         if (result.status === "ready") {
-          const picture = { src: pngBytesToDataUrl(result.png), width: result.width, height: result.height };
+          const picture = { src: pngBytesToDataUrl(result.png), width: result.width, height: result.height, ...(result.leftOut ? { leftOut: result.leftOut } : {}) };
           setPictures((before) => ({ ...before, [component.id.value]: picture }));
         }
         await new Promise<void>((resolve) => setTimeout(resolve, 0));

@@ -5,6 +5,7 @@ import {
   DocumentStore,
   FORMAT_VERSION,
   PINNED_FONT_ID,
+  packArchive,
   parseId,
   sha256Hex,
   type Component,
@@ -1158,5 +1159,139 @@ describe("D28 cross-tab image paste (asset bytes via same-origin share)", () => 
     } finally {
       unmountProject(targetMount);
     }
+  }, 30_000);
+});
+
+describe("picture fills pasted into another project", () => {
+  let idb: MockIndexedDbEnvironment;
+  beforeEach(() => {
+    idb = new MockIndexedDbEnvironment();
+    setClipboardShareEnvForTests({ indexedDB: idb.factory });
+  });
+  afterEach(() => setClipboardShareEnvForTests(null));
+
+  const filled = (node: Node, sha: string): Node => ({
+    ...node,
+    surface: { fills: [{ id: "f", visible: true, opacity: 1, blend: "normal", paint: { kind: "image", asset_ref: sha, status: "ok" } }] },
+  });
+
+  /** A project with a layer filled by one picture and an instance of a component that holds another. */
+  async function setup() {
+    const [own, inside] = [makePng(80, 60), makePng(40, 30)];
+    const [ownSha, insideSha] = [await sha256Hex(own), await sha256Hex(inside)];
+    const root = makeNode("c-root", { kind: "frame", name: "Card", children: [parseId("c-fill")] });
+    const component: Component = {
+      id: parseId("comp-card"),
+      name: "Card",
+      root_node_id: parseId("c-root"),
+      nodes: [root, filled(makeNode("c-fill", { name: "Art", parent_id: parseId("c-root") }), insideSha)],
+      overrides_whitelist: [],
+    };
+    const source = makeDocument(
+      [makePage("page-src", [filled(makeNode("tile", { name: "Tile" }), ownSha), makeNode("use", { kind: "instance", name: "Use", component_ref: parseId("comp-card") })], ["tile", "use"])],
+      { docId: "doc-src", projectId: "proj-src", title: "Source", components: [component] },
+    );
+    const repo = makeRepo();
+    const a = await repo.createProject({
+      title: "Source",
+      projectId: "proj-src",
+      documentId: "doc-src",
+      initialDocument: source,
+      initialAssets: [{ bytes: own, sha256: ownSha, mimeType: "image/png" }, { bytes: inside, sha256: insideSha, mimeType: "image/png" }],
+    });
+    const b = await repo.createProject({
+      title: "Target",
+      projectId: "proj-dst",
+      documentId: "doc-dst",
+      initialDocument: makeDocument([makePage("page-dst", [], [])], { docId: "doc-dst", projectId: "proj-dst", title: "Target" }),
+    });
+    if (!a.ok || !b.ok) throw new Error("the projects were not made");
+    return { repo, hashes: [ownSha, insideSha].sort() };
+  }
+
+  async function copyBoth(repo: IndexedDbCheckpointRepository): Promise<void> {
+    const mounted = await mountProject(repo, "proj-src");
+    try {
+      await selectLayer(/Tile, /i);
+      fireEvent.click(screen.getByRole("treeitem", { name: /Use, /i }), { ctrlKey: true });
+      fireEvent.keyDown(window, { key: "c", ctrlKey: true });
+      await screen.findByText(/Skopiowano|schowek/i);
+    } finally {
+      unmountProject(mounted);
+    }
+  }
+
+  /** The target as it opens again: its layers, its component and the files it holds, packed as a project file. */
+  async function reopened(repo: IndexedDbCheckpointRepository): Promise<string[]> {
+    const opened = await repo.open("proj-dst");
+    const listed = await repo.listProjectAssets("proj-dst");
+    if (!opened.ok || !listed.ok) throw new Error("the target does not open");
+    const document = opened.value.document;
+    expect(document.manifest.pages[0]!.nodes.map((node) => node.name).sort()).toEqual(["Tile", "Use"]);
+    expect(document.components.map((entry) => entry.name)).toEqual(["Card"]);
+    const assets = Object.fromEntries(listed.value.assets.map((asset) => [asset.sha256, asset.bytes]));
+    const manifest = Object.fromEntries(
+      listed.value.assets.map((asset) => [asset.sha256, { sha256: asset.sha256, mime_type: asset.mimeType, byte_size: asset.byteSize, dimensions: { width: asset.width ?? 0, height: asset.height ?? 0 } }]),
+    );
+    const packed = await packArchive({ document, assets, manifest: { assets: manifest } });
+    expect(packed.ok ? [] : packed.errors).toEqual([]);
+    return Object.keys(assets).sort();
+  }
+
+  async function paste(repo: IndexedDbCheckpointRepository): Promise<void> {
+    const mounted = await mountProject(repo, "proj-dst");
+    try {
+      await runPaletteCommand("Wklej");
+      await waitFor(() => expect(mounted.commands.getDocument().manifest.pages[0]!.nodes).toHaveLength(2));
+      await waitFor(async () => {
+        const saved = await repo.open("proj-dst");
+        expect(saved.ok && saved.value.document.manifest.pages[0]!.nodes).toHaveLength(2);
+      });
+    } finally {
+      unmountProject(mounted);
+    }
+  }
+
+  it("says which layers came without their picture when the files cannot be had", async () => {
+    const { repo } = await setup();
+    let osText = "";
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: vi.fn((text: string) => Promise.resolve(void (osText = text))), readText: vi.fn(() => Promise.resolve(osText)) },
+      configurable: true,
+    });
+    await copyBoth(repo);
+    // Another browser: it has the text of the copy and none of the files.
+    resetSessionClipboardForTests();
+    setClipboardShareEnvForTests({ indexedDB: new MockIndexedDbEnvironment().factory });
+    const mounted = await mountProject(repo, "proj-dst");
+    try {
+      await runPaletteCommand("Wklej");
+      expect(await screen.findByText("Wklejono ze schowka. Nie skopiowano obrazów warstw Art, Tile: brakuje ich plików.")).toBeInTheDocument();
+      expect(mounted.commands.getDocument().manifest.pages[0]!.nodes).toHaveLength(2);
+    } finally {
+      unmountProject(mounted);
+    }
+  }, 30_000);
+
+  it("brings the files along within one window", async () => {
+    const { repo, hashes } = await setup();
+    denySystemClipboard();
+    await copyBoth(repo);
+    await paste(repo);
+    expect(await reopened(repo)).toEqual(hashes);
+  }, 30_000);
+
+  it("brings the files along from another tab", async () => {
+    const { repo, hashes } = await setup();
+    let osText = "";
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: vi.fn((text: string) => Promise.resolve(void (osText = text))), readText: vi.fn(() => Promise.resolve(osText)) },
+      configurable: true,
+    });
+    await copyBoth(repo);
+    await waitFor(() => expect(idb.readRawStoreKeys(CLIPBOARD_SHARE_DB, "assets")).toHaveLength(2));
+    resetSessionClipboardForTests();
+    await paste(repo);
+    expect(await reopened(repo)).toEqual(hashes);
   }, 30_000);
 });

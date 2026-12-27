@@ -212,7 +212,7 @@ describe("the panels keep their edges", () => {
       const rows = page.locator(".lh-inspector-panel .lh-override-row");
       await rows.first().waitFor();
       const seen = await rows.evaluateAll((all) => all.map((row) => {
-        const [name, field, back] = ["label", ".lh-inspector-token-row", ".lh-override-reset"].map((part) => row.querySelector(`:scope > ${part}`)?.getBoundingClientRect());
+        const [name, field, back] = [".lh-override-name > label", ".lh-inspector-token-row", ".lh-override-name > .lh-override-reset"].map((part) => row.querySelector(`:scope > ${part}`)?.getBoundingClientRect());
         const whole = row.getBoundingClientRect();
         return { start: Math.round(field!.left), end: Math.round(field!.right - whole.right), sameLine: Math.abs(name!.top + name!.height / 2 - field!.top - field!.height / 2) <= 2, order: name!.left <= whole.left + 1 && (!back || (back.left >= name!.left + 20 && back.right <= field!.left)), changed: Boolean(back) };
       }));

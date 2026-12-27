@@ -2,6 +2,7 @@
 // Uses the existing Rust WASM renderer and 2x derived document helper from ED14.
 import {
   documentInUse,
+  parseId,
   planExportAreaTargets,
   sha256Hex,
   shadowExportBounds,
@@ -13,6 +14,7 @@ import {
   clipsContent,
 } from "@layouthero/core";
 import type { RendererScene, RustRenderer } from "@layouthero/renderer";
+import { layersLeftOut, reportedLayer } from "@layouthero/renderer";
 import { buildPixelPreviewDocument } from "../canvas/pixelPreview.ts";
 import { MAX_RENDER_SURFACE } from "../canvas/surface.ts";
 import { translateNow } from "../i18n/index.ts";
@@ -87,15 +89,18 @@ export interface ExportAreaManifest {
 }
 
 /** Something the PNG does not show completely. The export still succeeds; the user is told. */
-export interface ExportAreaWarning {
-  kind: "shadow-clipped";
-  areaId: string;
-  nodeId: string;
-  areaName: string;
-  nodeName: string;
-  /** How much of the shadow is missing on each side, in pixels of the page. */
-  cut: { left: number; top: number; right: number; bottom: number };
-}
+export type ExportAreaWarning =
+  | {
+      kind: "shadow-clipped";
+      areaId: string;
+      nodeId: string;
+      areaName: string;
+      nodeName: string;
+      /** How much of the shadow is missing on each side, in pixels of the page. */
+      cut: { left: number; top: number; right: number; bottom: number };
+    }
+  /** Layers that lie in the area and that the engine could not draw. */
+  | { kind: "layers-left-out"; areaId: string; areaName: string; layers: string[] };
 
 export interface ExportAreasProgress {
   /** Areas finished. */
@@ -177,11 +182,38 @@ export function buildExportAreaDerivedDocument(
         },
   );
   const { sections: _sections, export_areas: _areas, prototype: _prototype, ...pageRest } = page;
+  // A page with nothing left (every layer of it left out) is an empty picture, not an error:
+  // the engine refuses a document with no root nodes, so give it one that paints nothing.
+  const placeholder: Node = {
+    id: parseId("empty-area-placeholder"),
+    kind: "rect",
+    name: "",
+    parent_id: null,
+    children: [],
+    visible: true,
+    locked: false,
+    geometry: { x: 0, y: 0, width: 1, height: 1, rotation: 0 },
+    layout: { kind: "none" },
+    size_mode: ["fixed", "fixed"],
+    min: [0, 0],
+    max: [10000, 10000],
+    paint: { kind: "none" },
+    asset_ref: null,
+    component_ref: null,
+    overrides: {},
+    semantic_role: null,
+  };
+  const withPlaceholder = nodes.length === 0
+    ? {
+        nodes: [placeholder],
+        ordered_root_ids: [placeholder.id],
+      }
+    : { nodes };
   return {
     ...scaled,
     manifest: {
       ...scaled.manifest,
-      pages: [{ ...pageRest, nodes }],
+      pages: [{ ...pageRest, ...withPlaceholder }],
     },
   };
 }
@@ -388,6 +420,8 @@ export async function exportAreasToPng(input: {
       const derivedPage = derived.manifest.pages[0]!;
       warnings.push(...clippedShadows({ ...target, width, height }, derivedPage.nodes, scene.nodes));
       const inArea = sceneIntersecting(scene.nodes, width, height);
+      const leftOut = layersLeftOut(derived, scene).filter((layer) => inArea.has(layer.id));
+      if (leftOut.length > 0) warnings.push({ kind: "layers-left-out", areaId: target.areaId, areaName: target.areaName, layers: leftOut.map((layer) => layer.name) });
       const fills = collectImageFills(derivedPage, scene.nodes).filter((fill) => inArea.has(fill.nodeId));
       const incomplete = new Set(scene.diagnostics.filter((d) => d.code.startsWith("ASSET_")).map((d) => d.nodeId));
       const layers = [
@@ -405,7 +439,7 @@ export async function exportAreasToPng(input: {
       }
       // A text whose font file is not here is not drawn at all; a picture without it would say nothing.
       const fontless = scene.diagnostics.some(
-        (entry) => entry.code === "FONT_FILE_MISSING" && inArea.has(entry.nodeId?.split("/")[0] ?? ""),
+        (entry) => entry.code === "FONT_FILE_MISSING" && inArea.has(reportedLayer(entry.nodeId ?? "", (id) => inArea.has(id))),
       );
       if (fontless) {
         return { ok: false, error: translateNow("exportAreas.err.fontMissing", { areaName: target.areaName }) };

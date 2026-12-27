@@ -393,6 +393,28 @@ describe("an icon in a component and an instance", () => {
     expect(toJson(read)).toBe(toJson(store.getDocument()));
   });
 
+  it("takes the label of the override drawing, and a swap to another icon drops it", () => {
+    const store = start();
+    const labelled = { ...drawing(phosphor, "star", "fill"), icon: { ...drawing(phosphor, "star", "fill").icon, label: "Stop" } };
+    expect(apply(store, override("mark.icon", labelled)).ok).toBe(true);
+    expect(mark(store).icon?.label).toBe("Stop");
+    // The stored override carries the label itself, so a reload resolves it the same way.
+    const read = new DocumentStore({ document: fromJson(toJson(store.getDocument())) });
+    expect(mark(read).icon?.label).toBe("Stop");
+    // Swapping again to another icon, with no label of its own, empties the field.
+    expect(apply(store, override("mark.icon", drawing(lucide, "bell"))).ok).toBe(true);
+    expect(mark(store).icon?.label).toBeUndefined();
+  });
+
+  it("keeps the label of the swapped icon when the instance is detached", () => {
+    const store = start();
+    const labelled = { ...drawing(phosphor, "star", "fill"), icon: { ...drawing(phosphor, "star", "fill").icon, label: "Stop" } };
+    must(store, override("mark.icon", labelled));
+    must(store, { kind: "DetachInstance", instance_id: parseId("use") });
+    const detached = store.getDocument().manifest.pages[0]!.nodes.find((node) => node.icon?.name === "star");
+    expect(detached?.icon).toMatchObject({ set: "phosphor", name: "star", label: "Stop" });
+  });
+
   it("follows the component in an instance that swaps nothing", () => {
     const store = start();
     expect(apply(store, { kind: "SwapIcon", id: parseId("mark"), drawing: drawing(lucide, "bell") }).ok).toBe(true);
@@ -450,12 +472,20 @@ describe("the cases the Rust core reads too", () => {
     expect(mark.surface?.drawing_box).toEqual(expected);
   });
 
-  it("a swap in an instance keeps the label of the component's icon (a known limit)", () => {
-    const raw = structuredClone(cases.document) as unknown as { components: { nodes: Node[] }[] };
-    raw.components[0]!.nodes[1]!.icon!.label = "Close";
+  it.each([
+    ["another icon does not take the label of the component's", { name: "ring" }, undefined, undefined],
+    ["the same icon keeps it", {}, undefined, "Close"],
+    ["a label that comes with the swapped icon is the instance's own", { name: "ring" }, "Stop", "Stop"],
+  ])("a swap in an instance: %s", (_name, change, own, label) => {
+    const raw = structuredClone(cases.document) as unknown as { components: { nodes: Node[] }[]; manifest: { pages: { nodes: Node[] }[] } };
+    const template = raw.components[0]!.nodes[1]!;
+    const swapped = structuredClone(raw.manifest.pages[0]!.nodes.find((node) => String(node.id) === cases.instance.id)!.overrides!["mark.icon"]) as IconDrawing;
+    template.icon!.label = "Close";
+    swapped.icon = { ...swapped.icon, set: template.icon!.set, name: template.icon!.name, ...change, ...(own ? { label: own } : {}) };
+    raw.manifest.pages[0]!.nodes.find((node) => String(node.id) === cases.instance.id)!.overrides = { "mark.icon": swapped };
     const read = fromJson(JSON.stringify(raw));
     const mark = resolveInstance(read, find(read, cases.instance.id), "light").resolved_nodes.find((item) => item.node.id.value === "mark")!.node;
-    expect(mark.icon).toMatchObject({ name: "ring", label: "Close" });
+    expect(mark.icon?.label).toBe(label);
   });
 
   it("an instance that swaps and recolors", () => {

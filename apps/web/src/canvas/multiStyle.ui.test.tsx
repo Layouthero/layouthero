@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { DocumentStore, PINNED_FONT_ID, type Node, type StrokeLayer } from "@layouthero/core";
+import { DocumentStore, PINNED_FONT_ID, type Node, type StrokeLayer, type Token } from "@layouthero/core";
 import { InspectorPanel } from "./InspectorPanel.tsx";
 import { strokeOf, strokeOperations } from "./strokeCommand.ts";
 import { StoreHarness, createApi, makeDsDoc, makeNode } from "./dsUi.fixture.tsx";
@@ -11,9 +11,10 @@ const stroke = (thickness: number, r: number, id = "s1"): StrokeLayer => ({ id, 
 const text = (id: string, font_size: number) => makeNode(id, "text", null, { text: { characters: "Hi", font_size, font_id: PINNED_FONT_ID } });
 const box = (id: string, strokes: StrokeLayer[] = []): Node => ({ ...makeNode(id, "rect"), ...(strokes.length > 0 ? { surface: { strokes } } : {}) });
 const page = (...nodes: Node[]) => makeDsDoc({ components: [], nodes });
+const withTokens = (document: ReturnType<typeof page>, tokens: Token[]) => (tokens.length > 0 ? { ...document, tokens: [...document.tokens, ...tokens] } : document);
 
-function mount(nodes: Node[]) {
-  const api = createApi(page(...nodes));
+function mount(nodes: Node[], tokens: Token[] = []) {
+  const api = createApi(withTokens(page(...nodes), tokens));
   render(
     <StoreHarness api={api}>
       {(p) => (
@@ -57,6 +58,16 @@ describe("the style of several layers", () => {
     expect([node("a"), node("b"), node("c")].map(strokeOf)).toEqual([null, null, null]);
     expect(api.store.undo().ok).toBe(true);
     expect(strokeOf(node("a"))?.thickness).toBe(3);
+  });
+
+  it("says how many layers changed, also where a colour takes the place of a token", async () => {
+    const user = userEvent.setup();
+    const bound = (id: string): Node => ({ ...box(id), token_bindings: { fill: { value: "brand" } } }) as Node;
+    const { node } = mount([bound("a"), bound("b"), box("c")], [{ id: { value: "brand" }, name: "Brand", kind: { kind: "color" }, value: { r: 1, g: 2, b: 3, a: 255 }, alias: null } as Token]);
+    await user.clear(screen.getByRole("textbox", { name: "Wypełnienie" }));
+    await user.type(screen.getByRole("textbox", { name: "Wypełnienie" }), "#0A141E{Enter}");
+    expect(["a", "b", "c"].map((id) => [node(id).paint, node(id).token_bindings?.fill ?? null])).toEqual(["a", "b", "c"].map(() => [{ kind: "solid", r: 10, g: 20, b: 30, a: 255 }, null]));
+    expect(screen.getByText("Zmieniono Wypełnienie. Warstwy: 3.")).toBeInTheDocument();
   });
 
   it("outlines the letters of a text, which keeps none of the entries an old file held there", () => {

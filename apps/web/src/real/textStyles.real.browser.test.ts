@@ -14,7 +14,7 @@ import type { Page } from "playwright";
 import type { Document, Node } from "@layouthero/core";
 import { readZip } from "../export/zip.ts";
 import { makeInspectDocument } from "../test/exportDocFixture.ts";
-import { coloursOf, downloadOf, importFile, nodesOf, pack, pointAt, select, startRealApp, storedWhen, withScreen, type RealApp } from "../test/realApp.ts";
+import { coloursOf, cutOffByNextPage, downloadOf, importFile, nodesOf, pack, pointAt, select, startRealApp, storedWhen, withScreen, type RealApp } from "../test/realApp.ts";
 
 const OUT = process.env.V5F02_WRITE === "1" ? path.resolve("../../docs/production-plan/evidence/V5-F02") : null;
 const LINK = "https://example.com/terms";
@@ -196,8 +196,8 @@ describe("styles of a part of a text", () => {
     const context = await app.context();
     const errors: string[] = [];
     const page = await context.newPage();
-    page.on("pageerror", (error) => errors.push(String(error)));
-    page.on("console", (message) => void (message.type() === "error" && errors.push(message.text())));
+    page.on("pageerror", (error) => void (cutOffByNextPage(app.engine, app.base, String(error)) || errors.push(String(error))));
+    page.on("console", (message) => void (message.type() === "error" && !cutOffByNextPage(app.engine, app.base, message.text()) && errors.push(message.text())));
     try {
       const id = await importFile(page, app.base, await pack(design()));
       await select(page, "Terms");
@@ -282,8 +282,8 @@ describe("styles of a part of a text", () => {
     const context = await app.context();
     const page = await context.newPage();
     const errors: string[] = [];
-    page.on("pageerror", (error) => errors.push(String(error)));
-    page.on("console", (message) => void (message.type() === "error" && errors.push(message.text())));
+    page.on("pageerror", (error) => void (cutOffByNextPage(app.engine, app.base, String(error)) || errors.push(String(error))));
+    page.on("console", (message) => void (message.type() === "error" && !cutOffByNextPage(app.engine, app.base, message.text()) && errors.push(message.text())));
     try {
       const id = await importFile(page, app.base, await pack(second()));
       await select(page, "Polish");
@@ -374,7 +374,7 @@ describe("styles of a part of a text", () => {
     const context = await app.context();
     const page = await context.newPage();
     const errors: string[] = [];
-    page.on("pageerror", (error) => errors.push(String(error)));
+    page.on("pageerror", (error) => void (cutOffByNextPage(app.engine, app.base, String(error)) || errors.push(String(error))));
     try {
       const red = { r: 190, g: 30, b: 45, a: 255 };
       const id = await importFile(page, app.base, await pack(design([

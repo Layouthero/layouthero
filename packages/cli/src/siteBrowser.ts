@@ -141,7 +141,9 @@ function readElements(paths: Array<[string, string]>): SeenElement[] {
     const shown = box.width > 0 || box.height > 0;
     if (key && shown) {
       const style = getComputedStyle(element);
-      const text = [...element.childNodes].some((node) => node.nodeType === 3 && node.textContent?.trim());
+      // An export writes the letters of a text in an element inside the one of the layer.
+      const letters = [...element.querySelectorAll(".lh__letters")].some((inner) => inner.closest('[class*="lh-id-"], [data-lh-layer]') === element);
+      const text = letters || [...element.childNodes].some((node) => node.nodeType === 3 && node.textContent?.trim());
       out.push({ key, parent: parentKey, x: box.x + scrollX, y: box.y + scrollY, width: box.width, height: box.height, display: style.display, direction: style.flexDirection, justify: style.justifyContent, align: style.alignItems, font: text ? style.fontFamily : null });
       // Bare text has no element of its own: a source map gives it as <path>>#text:n.
       let texts = 0;

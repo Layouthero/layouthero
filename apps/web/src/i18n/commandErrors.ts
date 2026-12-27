@@ -1,4 +1,4 @@
-import { CommandError } from "@layouthero/core";
+import { CommandError, type TokenKind } from "@layouthero/core";
 import type { CommandResult } from "@layouthero/core";
 import { translateNow } from "./index.ts";
 import type { MessageKey } from "./index.ts";
@@ -31,26 +31,33 @@ export function commandErrorText(error: { code?: string; details?: unknown }): s
   const details = (error.details ?? {}) as {
     path?: unknown;
     tokenName?: unknown;
-    expectedKind?: unknown;
+    expectedKinds?: unknown;
     actualKind?: unknown;
+    layers?: unknown;
   };
   // Token errors name what is wrong: the alias chain, or the field and the token that does not fit it.
   if (Array.isArray(details.path)) {
     return translateNow("cmdErr.tokenCycle", { path: details.path.join(" → ") });
   }
-  if (typeof details.expectedKind === "string") {
-    return translateNow("cmdErr.tokenKind", {
+  if (Array.isArray(details.expectedKinds)) {
+    return translateNow(details.expectedKinds.length > 1 ? "cmdErr.tokenKinds" : "cmdErr.tokenKind", {
       token: String(details.tokenName),
       actual: tokenKind(details.actualKind),
-      expected: tokenKind(details.expectedKind),
+      expected: details.expectedKinds.map(tokenKind).join(", "),
     });
+  }
+  if (error.code === "TOKEN_IN_USE" && Array.isArray(details.layers)) {
+    const layers = details.layers.slice(0, 5).join(", ");
+    return translateNow("cmdErr.tokenInUse", { token: String(details.tokenName), layers: details.layers.length > 5 ? `${layers}…` : layers });
   }
   return translateNow(COMMAND_ERROR_KEYS[error.code ?? ""] ?? "cmdErr.unknown");
 }
 
+const TOKEN_KINDS: readonly TokenKind["kind"][] = ["color", "typography", "spacing", "radius", "number", "text", "boolean"];
+
 /** Kind of a token in words; what is not a kind of today stays as it is. */
 function tokenKind(kind: unknown): string {
-  return kind === "color" || kind === "typography" || kind === "spacing" || kind === "radius" ? translateNow(`library.kind.${kind}`) : String(kind);
+  return TOKEN_KINDS.some((known) => known === kind) ? translateNow(`library.kind.${kind as TokenKind["kind"]}`) : String(kind);
 }
 
 /** Generic Polish sentence for a thrown value or an error without a known code (the raw text is for a disclosure only). */

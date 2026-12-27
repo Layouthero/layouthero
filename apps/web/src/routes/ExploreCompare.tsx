@@ -23,7 +23,7 @@ import { Button } from "../components/Button";
 import { TechnicalDetails } from "../components/TechnicalDetails";
 import { onePiece, useI18n } from "../i18n/index.ts";
 import { BranchMerge } from "./ExploreBranchMerge.tsx";
-import { PreviewImage } from "./ExploreMerge.tsx";
+import { PreviewImage, PreviewLeftOut } from "./ExploreMerge.tsx";
 import type { ExploreModeProps } from "./ExploreTasks.tsx";
 
 interface Run {
@@ -272,6 +272,7 @@ export function ExploreCompare({ project, profile, document, frames, brief, load
                     {attempt.result ? (
                       <div className="lh-explore-preview">
                         <PreviewImage state={images[attempt.taskId]} alt={t("compare.previewAlt", { name: attemptName(attempt) })} />
+                        <PreviewLeftOut state={images[attempt.taskId]} />
                       </div>
                     ) : null}
                     <p>{attempt.summary ? t("explore.card.summary", { summary: attempt.summary }) : t("explore.card.noSummary")}</p>

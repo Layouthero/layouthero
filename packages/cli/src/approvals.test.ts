@@ -86,6 +86,20 @@ describe("a person approves an agent's proposal", () => {
     expect(await apply(second)).toMatchObject({ status: "applied", revision: 3 });
   });
 
+  it("says in the preview what a variable keeps from showing", async () => {
+    const bound = makeDoc() as unknown as { tokens: unknown[]; manifest: { pages: { nodes: Record<string, unknown>[] }[] } };
+    bound.tokens = [{ id: parseId("wide"), name: "card.wide", kind: { kind: "number" }, value: 40, alias: null }];
+    bound.manifest.pages[0]!.nodes[0]!.token_bindings = { width: parseId("wide") };
+    fs.writeFileSync(file, JSON.stringify(bound));
+    agent = await buildMcpServeServer(file, new ApprovalChannel(file, root));
+    const id = (await call("propose", { operations: [{ kind: "UpdateNode", id: parseId("n-1"), patch: { geometry: { x: 0, y: 0, width: 90, height: 10, rotation: 0 } } }] })).proposal_id as string;
+    const { lines, run } = person();
+    await run("show", id);
+    const shown = lines.join("\n");
+    expect(shown).toContain("Will not show:");
+    expect(shown).toContain('width was stored but does not show, because the token "card.wide" sets it');
+  });
+
   it("refuses to approve without an interactive terminal or with another answer", async () => {
     const id = await propose();
     await expect(person(undefined, false).run("approve", id)).rejects.toThrow(/NOT_INTERACTIVE/);

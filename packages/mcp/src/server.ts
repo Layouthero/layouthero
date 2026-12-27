@@ -14,6 +14,7 @@ import {
   type PermissionManager,
   type Role,
 } from "@layouthero/permissions";
+import { withholding, type Withholding } from "./withhold";
 import { guardArguments, guardError, guardResult, MAX_REQUEST_CHARS, SERVER_INSTRUCTIONS } from "./guard";
 import type {
   McpServer,
@@ -57,6 +58,12 @@ function roleFromActorKind(actorKind: string | undefined): Role {
   if (actorKind && actorKind in ROLE_SCOPES) return actorKind as Role;
   return "mcp_tool";
 }
+
+/** The warnings an agent may hear: a warning names the layer it is about, and a withheld one is not named. */
+const mayBeSaid = (warnings: readonly string[] | undefined, withheld: Withholding): { warnings?: string[] } => {
+  const told = warnings?.filter((line) => !withheld.mentions(line)) ?? [];
+  return told.length > 0 ? { warnings: told } : {};
+};
 
 export class McpServerImpl implements McpServer {
   private tools = new Map<string, McpTool>();
@@ -272,13 +279,35 @@ export function buildDefaultTools(
           previewSizeEstimate: ops.length,
         };
         const base = store.getDocument();
-        const result = engine.createProposal(base, ops, ctx);
-        if (!result.ok) throw new Error(result.error.message);
+        const withheld = withholding(base, options);
+        // Naming a withheld layer is answered as naming one that does not exist: the core is asked about such a one.
+        const asked = withheld.disguise(ops);
+        const result = engine.createProposal(base, asked?.operations ?? ops, ctx);
+        if (asked) {
+          if (result.ok) {
+            engine.rejectProposal(result.value.id);
+            throw new Error(`Node ${asked.named} not found`);
+          }
+          throw new Error(asked.restore(withheld.refusal(result.error.message)));
+        }
+        if (!result.ok) throw new Error(withheld.refusal(result.error.message));
+        const { warnings, ...diff } = result.value.diff;
+        const told = mayBeSaid(warnings, withheld);
         return {
           proposal_id: result.value.id,
           base_revision: result.value.base_revision,
           status: result.value.status,
-          diff: result.value.diff,
+          diff: {
+            ...diff,
+            added_ids: withheld.visible(diff.added_ids),
+            removed_ids: withheld.visible(diff.removed_ids),
+            modified_ids: withheld.visible(diff.modified_ids),
+            ...(diff.affected_instance_ids ? { affected_instance_ids: withheld.visible(diff.affected_instance_ids) } : {}),
+            affected_frame_ids: withheld.visible(diff.affected_frame_ids),
+            ...told,
+          },
+          ...told,
+          ...withheld.notice,
           operations_digest: canonicalJson(result.value.operations),
           requires_approval: approvalRequired,
           ...(approvalGate?.ttl_ms !== undefined ? { approval_ttl_ms: approvalGate.ttl_ms } : {}),
@@ -346,8 +375,9 @@ export function buildDefaultTools(
             throw new Error(`APPROVAL_DENIED: ${reason}`);
           }
         }
+        const withheld = withholding(store.getDocument(), options);
         const result = engine.applyProposal(store, proposalId, actorId, undefined, options.beforeCommit);
-        if (!result.ok) throw new Error(`${result.error.code}: ${result.error.message}`);
+        if (!result.ok) throw new Error(withheld.refusal(`${result.error.code}: ${result.error.message}`));
         if (options.onApplied) {
           await options.onApplied({ store, proposal_id: proposalId, actor_id: actorId });
         }
@@ -355,7 +385,10 @@ export function buildDefaultTools(
           proposal_id: proposalId,
           status: "applied",
           revision: result.value.revision,
-          changed_ids: result.value.changed_ids,
+          changed_ids: withheld.visible(result.value.changed_ids),
+          // Said again here: an agent that only reads this answer must not think that the value shows.
+          ...mayBeSaid(proposal.diff.warnings, withheld),
+          ...withheld.notice,
         };
       },
     },
@@ -438,7 +471,7 @@ function renderTool(provider: Provider, store: DocumentStore): McpTool {
  * Read-only bounded document summary. Not part of `buildDefaultTools` (that list is the
  * stable AI19 surface); hosts such as `mcp serve` register it explicitly.
  */
-export function buildInspectTool(store: DocumentStore): McpTool {
+export function buildInspectTool(store: DocumentStore, options: { includeHidden?: boolean } = {}): McpTool {
   return {
     name: "inspect",
     version: "1.0.0",
@@ -453,12 +486,17 @@ export function buildInspectTool(store: DocumentStore): McpTool {
     handler: async () => {
       const doc = store.getSnapshot();
       const cap = 200;
-      const pages = doc.manifest.pages.slice(0, cap).map((page) => ({
+      const withheld = withholding(store.getDocument(), options);
+      const shown = doc.manifest.pages.map((page) => ({
+        page,
+        nodes: page.nodes.filter((node) => !withheld.has(node.id.value)),
+      }));
+      const pages = shown.slice(0, cap).map(({ page, nodes }) => ({
         id: page.id.value,
         name: page.name,
-        node_count: page.nodes.length,
-        root_ids: page.ordered_root_ids.slice(0, cap).map((id) => id.value),
-        nodes: page.nodes.slice(0, cap).map((node) => ({
+        node_count: nodes.length,
+        root_ids: withheld.visible(page.ordered_root_ids).slice(0, cap).map((id) => id.value),
+        nodes: nodes.slice(0, cap).map((node) => ({
           id: node.id.value,
           kind: node.kind,
           name: node.name,
@@ -472,7 +510,8 @@ export function buildInspectTool(store: DocumentStore): McpTool {
         token_count: doc.tokens.length,
         component_count: doc.components.length,
         pages,
-        truncated: doc.manifest.pages.length > cap || doc.manifest.pages.some((p) => p.nodes.length > cap),
+        truncated: shown.length > cap || shown.some(({ nodes }) => nodes.length > cap),
+        ...withheld.notice,
       };
     },
   };

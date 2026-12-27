@@ -172,7 +172,22 @@ pub fn export_tokens_to_dtcg(
             TokenKind::Color => "color",
             TokenKind::Typography => "typography",
             TokenKind::Spacing | TokenKind::Radius => "dimension",
+            TokenKind::Number => "number",
+            TokenKind::Text => "string",
+            TokenKind::Boolean => "boolean",
         };
+        if matches!(token.kind, TokenKind::Text | TokenKind::Boolean) {
+            warnings.push(DtcgDiagnostic {
+                code: "NONSTANDARD_DTCG_TYPE".to_string(),
+                token_id: Some(token.id.as_str().to_string()),
+                path: Some(path_str.clone()),
+                message: format!(
+                    "token '{}' ({}) exported as '{dtcg_type}', a type DTCG does not define",
+                    token.name,
+                    token.kind.as_str()
+                ),
+            });
+        }
 
         if matches!(token.kind, TokenKind::Spacing | TokenKind::Radius) && !opts.include_extensions
         {
@@ -330,6 +345,9 @@ fn typed_value_to_dtcg(value: &TypedTokenValue) -> Value {
     match value {
         TypedTokenValue::Color(c) => Value::String(c.to_hex()),
         TypedTokenValue::Spacing(v) | TypedTokenValue::Radius(v) => Value::String(format_px(*v)),
+        TypedTokenValue::Number(_) | TypedTokenValue::Text(_) | TypedTokenValue::Boolean(_) => {
+            value.to_json_value()
+        }
         TypedTokenValue::Typography(t) => {
             let mut obj = Map::new();
             obj.insert(
@@ -486,6 +504,9 @@ fn collect_dtcg_entries(
             (Some(k), _) => k,
             (None, Some("color")) => TokenKind::Color,
             (None, Some("typography")) => TokenKind::Typography,
+            (None, Some("number")) => TokenKind::Number,
+            (None, Some("string")) => TokenKind::Text,
+            (None, Some("boolean")) => TokenKind::Boolean,
             (None, Some("dimension")) => {
                 if path.to_lowercase().contains("radius") {
                     TokenKind::Radius
@@ -518,6 +539,7 @@ fn collect_dtcg_entries(
             .and_then(|m| serde_json::from_value::<TokenModes>(m.clone()).ok())
             .filter(|m| !m.is_empty());
 
+        // A string token that reads like a reference is one, as the format says.
         if let Some(s) = raw_val.as_str()
             && let Some(inner) = s.trim().strip_prefix('{').and_then(|x| x.strip_suffix('}'))
         {
@@ -599,6 +621,9 @@ fn parse_dtcg_dimension(raw: &Value, label: &str) -> Result<f32, String> {
 
 fn parse_dtcg_concrete_value(kind: TokenKind, raw: &Value) -> Result<Value, String> {
     match kind {
+        TokenKind::Number | TokenKind::Text | TokenKind::Boolean => {
+            parse_typed_token_value(kind, raw).map(|t| t.to_json_value())
+        }
         TokenKind::Color => parse_color_value(raw).map(crate::tokens::ColorValue::to_json_value),
         TokenKind::Spacing => {
             let v = parse_dtcg_dimension(raw, "spacing")?;

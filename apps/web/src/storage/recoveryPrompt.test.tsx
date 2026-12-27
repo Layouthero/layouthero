@@ -3,7 +3,7 @@
 // normal command + save path, "Discard" and a corrupt copy keep the durable version.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { DocumentStore } from "@layouthero/core";
+import { DocumentStore, parseId } from "@layouthero/core";
 import App from "../App.tsx";
 import { applyCanvasCommand } from "../canvas/connectCanvas.ts";
 import { createRectCommand } from "../canvas/frameCommand.ts";
@@ -107,6 +107,22 @@ describe("restore prompt for a close-time recovery copy", () => {
     const after = await stored(durable.projectId);
     expect(after.revision).toBe(durable.revision);
     expect(copyKeys()).toHaveLength(1);
+  });
+
+  it("says that the change is outside the layers when no layer changed", async () => {
+    const durable = await seed("Obszar");
+    const document = structuredClone(durable.document);
+    document.manifest.revision += 1;
+    document.tokens.push({ id: parseId("brand"), name: "brand", kind: { kind: "color" }, value: "#ff0000", alias: null } as unknown as (typeof document.tokens)[number]);
+    writeRecoveryCopy(
+      { projectId: durable.projectId, baseRevision: durable.revision, baseDocumentRevision: durable.documentRevision, document, ops: null },
+      { storage: window.localStorage, sessionId: "tab-closed", appVersion: "test", now: () => new Date("2026-12-21T10:30:00.000Z") },
+    );
+    boot(durable.projectId, document.manifest.pages[0]!.id.value);
+
+    const summary = await screen.findByTestId("recovery-summary");
+    expect(summary.textContent).toMatch(/Żadna warstwa na stronie się nie zmieniła\. .*Kopia z .*2026/);
+    expect(summary.textContent).not.toContain("Zmienione warstwy");
   });
 
   it("Restore applies the edit through the normal path: editor shows it and the stored revision advances", async () => {

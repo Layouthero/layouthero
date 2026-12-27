@@ -1,6 +1,6 @@
 import * as React from "react";
 import type { Document, Node, Page } from "@layouthero/core";
-import type { RustRenderer } from "@layouthero/renderer";
+import { layersLeftOut, type RustRenderer } from "@layouthero/renderer";
 import { surfaceForPage, type SurfaceSize } from "../canvas/surface.ts";
 import { widthViewDocument } from "../canvas/widthViews.ts";
 import { assetDataUrl, documentImageLayerAssets } from "../canvas/assetLayers.ts";
@@ -35,6 +35,8 @@ export type ProjectThumbnailState =
       src: string;
       width: number;
       height: number;
+      /** Names of the layers that could not be drawn. */
+      leftOut?: string[];
     }
   | {
       status: "unavailable";
@@ -381,11 +383,13 @@ export function useProjectThumbnails({
           commit(summary, unavailable("too-heavy", translateNow("thumb.err.obrazPodgladuPrzekraczaLimitRozmiaru")));
           continue;
         }
+        const leftOut = layersLeftOut(pageDocument, scene).map((layer) => layer.name);
         commit(summary, {
           status: "ready",
           src: pngBytesToDataUrl(scene.png),
           width: scene.width,
           height: scene.height,
+          ...(leftOut.length > 0 ? { leftOut } : {}),
         });
       }
     })();

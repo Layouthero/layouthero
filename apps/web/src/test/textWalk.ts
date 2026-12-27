@@ -115,10 +115,10 @@ export async function wordBoxes(page: Page, root: string, words: readonly string
 }
 
 /** Downloads the web bundle of the project and opens its page in a window of this size. */
-export async function exportedPage<T>(app: RealApp, page: Page, id: string, viewport: { width: number; height: number }, read: (site: Page, html: string) => Promise<T>): Promise<T> {
+export async function exportedPage<T>(app: RealApp, page: Page, id: string, viewport: { width: number; height: number }, read: (site: Page, html: string) => Promise<T>, file = /^Download .*web-bundle\.zip$/): Promise<T> {
   await page.goto(`${app.base}/p/${id}/deliver`);
   await page.getByTestId("export-files").waitFor();
-  const zip = await downloadOf(page, () => page.getByRole("button", { name: /^Download .*web-bundle\.zip$/ }).click());
+  const zip = await downloadOf(page, () => page.getByRole("button", { name: file }).click());
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), "lh-walk-"));
   for (const entry of readZip(new Uint8Array(zip.bytes))) {
     fs.mkdirSync(path.dirname(path.join(folder, entry.path)), { recursive: true });
@@ -127,10 +127,10 @@ export async function exportedPage<T>(app: RealApp, page: Page, id: string, view
   const viewer = await app.browser.newContext({ viewport });
   try {
     const site = await viewer.newPage();
-    const file = path.join(folder, fs.readdirSync(folder).find((name) => name.endsWith(".html"))!);
-    await site.goto(pathToFileURL(file).href);
+    const index = path.join(folder, fs.readdirSync(folder).find((name) => name.endsWith(".html"))!);
+    await site.goto(pathToFileURL(index).href);
     await site.evaluate(() => document.fonts.ready);
-    return await read(site, fs.readFileSync(file, "utf8"));
+    return await read(site, fs.readFileSync(index, "utf8"));
   } finally {
     await viewer.close();
     fs.rmSync(folder, { recursive: true, force: true });

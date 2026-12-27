@@ -15,6 +15,7 @@ import {
   type Node,
   type NodeSurface,
   type Rgba,
+  type ShadowEffect,
   type StrokeAlign,
   type StrokeLayer,
   type Vec2,
@@ -27,6 +28,15 @@ import type { ExportDiagnostic, RasterFillRef } from "./types";
 const JOIN_EPSILON = 1e-3;
 const MITER_LIMIT = 4;
 const MAX_DASH_PIECES = 20_000;
+/** How far a blurred shadow reaches, in parts of its blur: three standard deviations of half the blur. */
+const BLUR_REACH = 1.5;
+
+/**
+ * The editor blends multiply and screen without regard to how opaque the backdrop is, and draws
+ * nothing where there is none; CSS follows the W3C order. The other modes follow that order in the
+ * editor too (`lay_fill`), so they come out the same over anything.
+ */
+export const blendsUnlikeCss = (mode: string): boolean => mode === "multiply" || mode === "screen";
 
 /** Asset an image layer shows, stretched over its box; null for every other layer. */
 export function imageLayerAsset(node: Node): string | null {
@@ -128,6 +138,8 @@ interface Geometry {
   regions: Run[];
   /** Edges with a closed region on both sides. */
   shared: string[];
+  /** The edges of the regions that no other region lies along. */
+  rim: string[];
 }
 
 function geometryOf(surface: NodeSurface): Geometry {
@@ -160,7 +172,8 @@ function geometryOf(surface: NodeSurface): Geometry {
   flush(run);
 
   const network = surface.network;
-  if (!network) return { runs, regions, shared: [] };
+  const rim = regions.map((region) => region.d);
+  if (!network) return { runs, regions, shared: [], rim };
   const byId = new Map(network.vertices.map((vertex) => [vertex.id, vertex]));
   const inLoop = new Set<string>();
   const twice = new Set<string>();
@@ -182,10 +195,13 @@ function geometryOf(surface: NodeSurface): Geometry {
     if (!a || !b) continue;
     const d = `M${at(a)}L${at(b)}`;
     if (twice.has(edge.id)) shared.push(d);
+    else if (inLoop.has(edge.id)) rim.push(d);
     if (!inLoop.has(edge.id)) runs.push({ d, clockwise: d, cut: d, points: [a, b], aligned: false, length: Math.hypot(b.x - a.x, b.y - a.y) });
   }
+  // Without a shared edge the loops stay whole, so that their corners do too.
+  if (shared.length === 0) rim.splice(regions.length - loops.length, rim.length, ...loops.map((loop) => loop.d));
   runs.push(...loops);
-  return { runs, regions, shared };
+  return { runs, regions, shared, rim };
 }
 
 /** SVG `stroke-dasharray`, or null where the engine draws a solid line (unusable or far too dense pattern). */
@@ -218,7 +234,7 @@ export function networkSvg(authored: Node, imageUrl: (assetRef: string) => strin
   const surface = node.surface ?? {};
   // Outlines that cut holes into each other stay one shape; others never do.
   const together = surface.fill_rule === "nonzero";
-  const { runs, regions, shared } = geometryOf(surface);
+  const { runs, regions, shared, rim } = geometryOf(surface);
   // One path for all regions: two paths that meet on an edge let the page show through between them.
   // All of them run the same way round, so none cuts a hole into another, unless the surface asks for holes.
   const area = regions.map((region) => (together ? region.d : region.clockwise)).join("");
@@ -243,7 +259,7 @@ export function networkSvg(authored: Node, imageUrl: (assetRef: string) => strin
   // Bounds first: masks need a user-space box that holds everything they may cover.
   const points = runs.flatMap((run) => run.points);
   const reach = Math.max(0, ...strokes.map((s) => s.thickness)) * MITER_LIMIT;
-  const shadowReach = Math.max(0, ...shadows.map((s) => Math.hypot(s.offset_x, s.offset_y) + Math.max(0, s.spread) * (1 + 2 * MITER_LIMIT)));
+  const shadowReach = Math.max(0, ...shadows.map((s) => Math.hypot(s.offset_x, s.offset_y) + Math.max(0, s.spread) * (1 + 2 * MITER_LIMIT) + Math.max(0, s.blur) * BLUR_REACH));
   const grow = reach + shadowReach;
   const x0 = Math.floor(Math.min(0, ...points.map((p) => p.x - grow)));
   const y0 = Math.floor(Math.min(0, ...points.map((p) => p.y - grow)));
@@ -274,17 +290,17 @@ export function networkSvg(authored: Node, imageUrl: (assetRef: string) => strin
    * One stroke layer in an opaque colour: overlapping runs merge, the caller applies the alpha once.
    * `whole` leaves an outer stroke uncut, for a place where the inside of the shape is covered anyway.
    */
-  const strokeMarkup = (stroke: StrokeLayer, thickness: number, color: string, whole = false): string => {
+  const strokeMarkup = (stroke: StrokeLayer, thickness: number, color: string, whole = false, only: readonly Run[] = runs, aligned?: true): string => {
     const styled = (d: string, width: number, dash: string | null, extra = "") =>
       `<path d="${d}" fill="none" stroke="${color}" stroke-width="${num(width)}" stroke-linecap="${stroke.cap}" stroke-linejoin="${stroke.join}" stroke-miterlimit="${MITER_LIMIT}"${dash ? ` stroke-dasharray="${dash}"` : ""}${extra}/>`;
     const centered = new Map<string, string[]>();
     let out = "";
     let oneSided = false;
-    for (const run of runs) {
+    for (const run of only) {
       if (run.length === 0 && stroke.cap !== "round") continue; // the engine draws no dot for butt/square caps
       const dash = dashArray(stroke.dash, run.length);
       const d = dash ? run.cut : run.d;
-      const align: StrokeAlign = run.aligned ? stroke.align : "center";
+      const align: StrokeAlign = (aligned ?? run.aligned) ? stroke.align : "center";
       if (align === "center") {
         centered.set(dash ?? "", [...(centered.get(dash ?? "") ?? []), d]);
         continue;
@@ -384,15 +400,16 @@ export function networkSvg(authored: Node, imageUrl: (assetRef: string) => strin
         report("warning", "SURFACE_BLEND_UNKNOWN", `Unknown blend mode "${fill.blend}" (fill ${fill.id} on ${node.id.value}); the layer is left out of the export as in the editor.`);
         continue;
       }
-      if (fill.blend !== "normal" && layers.length === 0) {
+      // With nothing below, multiply and screen draw nothing on the canvas; the newer modes draw their own color.
+      if (blendsUnlikeCss(fill.blend) && layers.length === 0) {
         report("info", "SURFACE_NETWORK_BLEND_EMPTY", `Fill ${fill.id} on ${node.id.value} blends with a layer below it, but there is none; it is left out of the export as in the editor.`);
         continue;
       }
       const below = layers.some((layer) => layer.opaque);
       const layer = layerOf(fill);
       if (!layer) continue;
-      if (layer.blend !== "normal" && (!below || !layer.opaque)) {
-        report("warning", "SURFACE_FILL_BLEND_ALPHA", `Fill ${fill.id} on ${node.id.value} uses blend "${fill.blend}" without an opaque layer below or with transparency; SVG composites alpha differently from the editor here.`, "Blend an opaque fill over an opaque base.");
+      if (!below && blendsUnlikeCss(layer.blend)) {
+        report("warning", "SURFACE_FILL_BLEND_ALPHA", `Fill ${fill.id} on ${node.id.value} uses blend "${fill.blend}" without an opaque color or layer below it; SVG draws it differently from the editor there.`, "Put an opaque color or fill under it.");
       }
       layers.push(layer);
     }
@@ -404,36 +421,71 @@ export function networkSvg(authored: Node, imageUrl: (assetRef: string) => strin
     }
   }
 
-  // ---- shadows (under everything): flat silhouettes, never under the node's own fill ----
+  // ---- shadows: the fills and strokes as one shape, in one color ----
   const filled = layers.length > 0;
-  if (shadows.some((s) => s.kind === "inner")) {
-    report("info", "SURFACE_NETWORK_SHADOW_INNER", `Inner shadows are not drawn on ${noun} ${node.id.value}, in the export as in the editor.`);
-  }
-  const angle = (rotation * Math.PI) / 180;
-  for (const shadow of shadows) {
-    if (shadow.kind !== "outer") continue;
-    if (shadow.blur > 0) {
-      report("info", "SURFACE_NETWORK_SHADOW_BLUR", `Shadow ${shadow.id} on ${noun} ${node.id.value} has blur ${num(shadow.blur)}; the editor draws it with a hard edge, and so does the export.`);
+  /** The inside of the shape, narrowed by `by` along its edge. */
+  const narrowed = (by: number, color: string): string => {
+    const inside = `<path d="${area}" fill="${color}"/>`;
+    if (by <= 0) return inside;
+    const id = `${prefix}-less-${num(by).replace(".", "_")}`;
+    const less = define(id, `<mask id="${id}" ${maskBox}>${maskBase}<path d="${rim.join("")}" fill="none" stroke="#000" stroke-width="${num(by * 2)}" stroke-linecap="round" stroke-linejoin="round"/></mask>`);
+    return `<g mask="${less}">${inside}</g>`;
+  };
+  /** The silhouette of the shape, wider by `spread` or narrower when that is negative, as the engine takes it. */
+  const silhouette = (spread: number, color: string): string => {
+    if (!filled || spread >= 0) {
+      const edge = spread > 0 ? ` stroke="${color}" stroke-width="${num(spread * 2)}" stroke-linejoin="round"` : "";
+      const lines = strokes.map((stroke) => {
+        const thickness = stroke.thickness + 2 * spread;
+        // An inner or outer stroke is clipped by its own region, which moves with the shadow.
+        return thickness > 0 ? strokeMarkup(stroke, thickness, color, filled) : "";
+      });
+      return `${filled ? `<path d="${area}" fill="${color}"${edge}/>` : ""}${lines.join("")}`;
     }
-    if (shadow.spread < 0 && filled) {
-      report("warning", "SURFACE_NETWORK_SHADOW_SPREAD", `Shadow ${shadow.id} on ${noun} ${node.id.value} has a negative spread; the filled part of the shadow is exported without shrinking.`, "Use a spread of 0 or more.");
-    }
-    const color = rgb(shadow.color);
-    let content = "";
-    if (filled) {
-      const edge = shadow.spread > 0 ? ` stroke="${color}" stroke-width="${num(shadow.spread * 2)}" stroke-linejoin="round"` : "";
-      content += `<path d="${area}" fill="${color}"${edge}/>`;
-    }
-    // An inner or outer stroke is clipped by its own region, which moves with the shadow.
+    // Narrower: a fill and the lines around it are one shape, which gives way at its outer edge.
+    const beyond = (s: StrokeLayer) => (surface.path_open === true || s.align === "center" ? s.thickness / 2 : s.align === "outer" ? s.thickness : 0);
+    const widest = strokes.filter((s) => s.dash.length === 0).reduce<StrokeLayer | null>((best, s) => (beyond(s) > (best ? beyond(best) : 0) ? s : best), null);
+    const edge = (widest ? beyond(widest) : 0) + spread;
+    let out = narrowed(-edge, color);
+    const closed = runs.filter((run) => regions.includes(run));
+    const open = runs.filter((run) => !regions.includes(run));
+    if (widest && edge > 0) out += strokeMarkup({ ...widest, align: "center" }, edge * 2, color, true, closed);
     for (const stroke of strokes) {
-      const thickness = stroke.thickness + 2 * shadow.spread;
-      if (thickness > 0) content += strokeMarkup(stroke, thickness, color, filled);
+      const thickness = stroke.thickness + 2 * spread;
+      if (thickness > 0) out += strokeMarkup(stroke, thickness, color, true, open);
+      if (stroke.dash.length === 0 || beyond(stroke) <= 0) continue;
+      // Along a dash the fill gives way by that much less, or the dash still stands out.
+      const rest = beyond(stroke) + spread;
+      const under = strokeMarkup({ ...stroke, align: "inner" }, -spread, color, true, closed, true);
+      if (rest >= 0) out += under;
+      else {
+        const by = num(-rest).replace(".", "_");
+        narrowed(-rest, color); // defines the mask
+        out += `<g mask="url(#${prefix}-less-${by})">${under}</g>`;
+      }
+      if (rest > 0) out += strokeMarkup({ ...stroke, align: "outer" }, rest, color, true, closed, true);
     }
-    if (!content) continue;
+    return out;
+  };
+  const angle = (rotation * Math.PI) / 180;
+  /** The silhouette where the shadow has it, blurred as CSS does it: a Gaussian of half the blur. */
+  const cast = (shadow: ShadowEffect, spread: number, color: string): string => {
+    const shape = silhouette(spread, color);
+    if (!shape) return "";
     // The offset follows the page axes, so undo the node rotation.
     const dx = shadow.offset_x * Math.cos(angle) + shadow.offset_y * Math.sin(angle);
     const dy = -shadow.offset_x * Math.sin(angle) + shadow.offset_y * Math.cos(angle);
-    content = `<g transform="translate(${num(dx)} ${num(dy)})">${content}</g>`;
+    const moved = `<g transform="translate(${num(dx)} ${num(dy)})">${shape}</g>`;
+    if (shadow.blur <= 0) return moved;
+    const id = `${prefix}-soft-${num(shadow.blur).replace(".", "_")}`;
+    const soft = define(id, `<filter id="${id}" filterUnits="userSpaceOnUse" x="${bounds.x}" y="${bounds.y}" width="${bounds.width}" height="${bounds.height}" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="${num(shadow.blur / 2)}"/></filter>`);
+    return `<g filter="${soft}">${moved}</g>`;
+  };
+  // Drop shadows lie under everything, never under the node's own fill.
+  for (const shadow of shadows) {
+    if (shadow.kind !== "outer") continue;
+    let content = cast(shadow, shadow.spread, rgb(shadow.color));
+    if (!content) continue;
     // Under an opaque fill the shadow needs no cut, and without one no light line is left between them.
     if (filled && !layers.some((layer) => layer.opaque)) {
       const own = define(
@@ -486,16 +538,40 @@ export function networkSvg(authored: Node, imageUrl: (assetRef: string) => strin
     const ink = inkOf(stroke);
     return group(ink.alpha, strokeMarkup(stroke, stroke.thickness, ink.value, whole));
   };
-  for (const stroke of under) body.push(inked(stroke, true));
+  const inks: string[] = [];
+  for (const stroke of under) inks.push(inked(stroke, true));
 
   const blends = layers.some((layer) => layer.blend !== "normal");
   const content = layers.map((layer) => (layer.blend === "normal" ? layer.draw() : `<g style="mix-blend-mode:${layer.blend}">${layer.draw()}</g>`)).join("");
-  if (content) body.push(blends ? `<g style="isolation:isolate">${content}</g>` : content);
+  if (content) inks.push(blends ? `<g style="isolation:isolate">${content}</g>` : content);
   for (const stroke of strokes.slice(under.length)) {
     // The line of an icon has the color of the node paint.
     const own = stroke.id === "icon-line" ? ink : undefined;
-    body.push(own ? group(255, strokeMarkup(stroke, stroke.thickness, own)) : inked(stroke, false));
+    inks.push(own ? group(255, strokeMarkup(stroke, stroke.thickness, own)) : inked(stroke, false));
   }
+
+  // An inner shadow is what the silhouette, moved and narrowed, leaves free of the ink, whose see-through part stays.
+  let drawn = inks.join("");
+  const solidInk =
+    (!filled || layers.some((layer) => layer.opaque)) && strokes.every((s) => (s.paint ? s.paint.kind === "gradient" && s.paint.gradient.stops.every((stop) => stop.color.a === 255) : s.color.a === 255));
+  const everywhere = (color: string, extra = "") => `<rect x="${bounds.x}" y="${bounds.y}" width="${bounds.width}" height="${bounds.height}" fill="${color}"${extra}/>`;
+  shadows.filter((shadow) => shadow.kind === "inner" && drawn).forEach((shadow, index) => {
+    const id = `${prefix}-in-${index}`;
+    const color = rgb(shadow.color);
+    const part = num(shadow.color.a / 255);
+    const opacity = shadow.color.a < 255 ? ` opacity="${part}"` : "";
+    if (solidInk) {
+      const free = define(id, `<mask id="${id}" ${maskBox}>${silhouette(0, "#fff")}${cast(shadow, -shadow.spread, "#000")}</mask>`);
+      drawn += everywhere(color, `${opacity} mask="${free}"`);
+      return;
+    }
+    // Ink one can see through gives up what the shadow takes, and the two add up to what it was.
+    const ink = define(`${id}-ink`, `<mask id="${id}-ink" ${maskBox} style="mask-type:alpha">${drawn}</mask>`);
+    const free = define(id, `<mask id="${id}" ${maskBox}>${maskBase}${cast(shadow, -shadow.spread, "#000")}</mask>`);
+    const left = define(`${id}-left`, `<mask id="${id}-left" ${maskBox}>${maskBase}<g${opacity}>${everywhere("#000")}${cast(shadow, -shadow.spread, "#fff")}</g></mask>`);
+    drawn = `<g style="isolation:isolate"><g mask="${left}">${drawn}</g><g style="mix-blend-mode:plus-lighter" mask="${ink}">${everywhere(color, `${opacity} mask="${free}"`)}</g></g>`;
+  });
+  if (drawn) body.push(drawn);
 
   return { inner: `${defs.length > 0 ? `<defs>${defs.join("")}</defs>` : ""}${body.join("")}`, bounds, diagnostics, assetRefs };
 }
@@ -540,4 +616,19 @@ export function networkSvgFile(node: Node, imageUrl: (assetRef: string) => strin
     content: `<svg xmlns="http://www.w3.org/2000/svg" width="${box.width}" height="${box.height}" viewBox="${box.x} ${box.y} ${box.width} ${box.height}">${content}</svg>\n`,
     diagnostics,
   };
+}
+
+/** The shape of a network or path node, everything that has ink in it, as an SVG to be used as a mask over `bounds`. */
+export function networkMask(node: Node): { url: string; bounds: NetworkSvg["bounds"] } {
+  const { fills: _fills, shadows: _shadows, ...surface } = node.surface ?? {};
+  const white = { r: 255, g: 255, b: 255, a: 255 };
+  const shape: Node = {
+    ...node,
+    paint: { kind: "solid", ...white },
+    surface: { ...surface, strokes: (surface.strokes ?? []).map(({ paint: _paint, ...stroke }) => ({ ...stroke, color: white })) },
+  };
+  const { inner, bounds } = networkSvg(shape, () => "");
+  const file = `<svg xmlns="http://www.w3.org/2000/svg" width="${bounds.width}" height="${bounds.height}" viewBox="${bounds.x} ${bounds.y} ${bounds.width} ${bounds.height}">${inner}</svg>`;
+  const written = encodeURIComponent(file).replace(/['()]/g, (sign) => `%${sign.charCodeAt(0).toString(16)}`);
+  return { url: `url("data:image/svg+xml,${written}")`, bounds };
 }

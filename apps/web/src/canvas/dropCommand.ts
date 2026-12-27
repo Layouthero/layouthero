@@ -175,7 +175,7 @@ export function dropCommand(input: DropInput): DropResult {
   };
 }
 
-function withinLimit({ x, y }: Placement): boolean {
+export function withinLimit({ x, y }: Placement): boolean {
   const values = [x, y].flatMap((anchor) => (anchor.kind === "stretch" ? [anchor.start, anchor.end] : [anchor.offset]));
   return values.every((value) => Math.abs(value) <= MAX_COORDINATE);
 }

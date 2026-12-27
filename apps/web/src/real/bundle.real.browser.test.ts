@@ -18,7 +18,7 @@ import { compileTailwind } from "../export/tailwindCompile.test.util.ts";
 import { readZip } from "../export/zip.ts";
 import { encodePng, gridRgba } from "../test/pngFixture.ts";
 import { documentOf, layer, words } from "../test/realDoc.ts";
-import { close, coloursOf, downloadOf, importFile, pack, startRealApp, tempDir, withScreen, type RealApp } from "../test/realApp.ts";
+import { close, coloursOf, cutOffByNextPage, downloadOf, importFile, pack, startRealApp, tempDir, withScreen, type RealApp } from "../test/realApp.ts";
 
 const webDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 /** Where the pictures and packages of a run go when a person wants to look at them. */
@@ -73,7 +73,7 @@ async function look(url: string, width: number, points: Array<[number, number]>,
   const bad: string[] = [];
   page.on("response", (response) => void (response.status() >= 400 && !response.url().endsWith("favicon.ico") && bad.push(`${response.status()} ${new URL(response.url()).pathname}`)));
   page.on("requestfailed", (request) => bad.push(`failed ${request.url()}`));
-  page.on("pageerror", (error) => bad.push(String(error)));
+  page.on("pageerror", (error) => void (cutOffByNextPage(app.engine, app.base, String(error)) || bad.push(String(error))));
   try {
     await page.goto(url, { waitUntil: "networkidle" });
     const facts = await page.evaluate(async () => {

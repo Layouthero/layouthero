@@ -1,0 +1,170 @@
+// V5-F05: the one place where variable values are written onto a layer. Layout, drawing, Play, the
+// exports and the picture for an agent all read the copy made here; the stored layer stays as it was.
+// Gap, padding, radius, fill and the text style have resolvers of their own in `tokens.ts`.
+// Mirrors `variables.rs`.
+
+import type { Document, Node, TextBody } from "./index";
+import { boundTokenId, effectiveArtworkTheme, resolveToken, type ArtworkTheme, type TokenBindingProperty, type TypedTokenValue } from "./tokens";
+import { keepListItems } from "./textLists";
+import { drawnFace } from "./textWeight";
+import {
+  familyFace,
+  fontSizeInRange,
+  lengthInRange,
+  lineHeightInRange,
+  paragraphInRange,
+  sizeInRange,
+  weightInRange,
+} from "./variableRanges";
+
+/** The values this module writes onto a layer. */
+export const VALUE_BINDING_PROPERTIES: readonly TokenBindingProperty[] = [
+  "visible",
+  "width",
+  "height",
+  "min_width",
+  "max_width",
+  "min_height",
+  "max_height",
+  "characters",
+  "font_size",
+  "line_height",
+  "letter_spacing",
+  "paragraph_spacing",
+  "paragraph_indent",
+  "font_family",
+  "font_weight",
+];
+
+/** Values of the tokens already asked for, so that each is resolved once. */
+export type ResolvedValues = Map<string, TypedTokenValue | null>;
+
+/**
+ * `node` with the values its variables give it; the node itself when no variable sets one. A value
+ * that a variable cannot give (no value for the theme) stays as stored.
+ */
+export function boundNode(
+  document: Document,
+  node: Node,
+  theme: ArtworkTheme,
+  cache: ResolvedValues = new Map(),
+): Node {
+  const values = new Map<TokenBindingProperty, TypedTokenValue>();
+  for (const property of VALUE_BINDING_PROPERTIES) {
+    const id = boundTokenId(node, property);
+    if (!id) continue;
+    let typed = cache.get(id.value);
+    if (typed === undefined) {
+      const resolved = resolveToken(document.tokens, id, theme);
+      typed = resolved.ok ? resolved.value.typed : null;
+      cache.set(id.value, typed);
+    }
+    if (typed) values.set(property, typed);
+  }
+  if (values.size === 0) return node;
+
+  const number = (property: TokenBindingProperty): number | null => {
+    const typed = values.get(property);
+    return typed && (typed.kind === "number" || typed.kind === "spacing" || typed.kind === "radius") ? typed.value : null;
+  };
+  const string = (property: TokenBindingProperty): string | null => {
+    const typed = values.get(property);
+    return typed?.kind === "text" ? typed.value : null;
+  };
+
+  const out: Node = { ...node };
+  const visible = values.get("visible");
+  if (visible?.kind === "boolean") out.visible = visible.value;
+
+  const width = number("width");
+  const height = number("height");
+  if (width !== null || height !== null) {
+    out.geometry = {
+      ...node.geometry,
+      ...(width !== null ? { width: sizeInRange(width) } : {}),
+      ...(height !== null ? { height: sizeInRange(height) } : {}),
+    };
+  }
+  applyLimits(out, 0, number("min_width"), number("max_width"));
+  applyLimits(out, 1, number("min_height"), number("max_height"));
+  if (node.text) out.text = boundText(document, node.text, number, string);
+  return out;
+}
+
+/** A limit of one side. A smallest size above the largest one wins. */
+function applyLimits(node: Node, axis: 0 | 1, min: number | null, max: number | null): void {
+  if (min === null && max === null) return;
+  const low: [number, number] = [node.min[0], node.min[1]];
+  const high: [number, number] = [node.max[0], node.max[1]];
+  if (min !== null) low[axis] = sizeInRange(min);
+  if (max !== null) high[axis] = sizeInRange(max);
+  if (low[axis] > high[axis]) high[axis] = low[axis];
+  node.min = low;
+  node.max = high;
+}
+
+function boundText(
+  document: Document,
+  text: TextBody,
+  number: (property: TokenBindingProperty) => number | null,
+  string: (property: TokenBindingProperty) => string | null,
+): TextBody {
+  const out: TextBody = { ...text };
+
+  const characters = string("characters");
+  // Other characters: the ranges may not fit them. The list stays, as when an instance changes a text.
+  if (characters !== null && characters !== text.characters) {
+    delete out.runs;
+    delete out.list_items;
+    out.characters = characters;
+    keepListItems(text, out);
+  }
+
+  const size = number("font_size");
+  if (size !== null) out.font_size = fontSizeInRange(size);
+  const lineHeight = number("line_height");
+  if (lineHeight !== null) out.line_height = lineHeightInRange(lineHeight);
+  const letterSpacing = number("letter_spacing");
+  if (letterSpacing !== null) out.letter_spacing = lengthInRange(letterSpacing);
+  for (const key of ["paragraph_spacing", "paragraph_indent"] as const) {
+    const value = number(key);
+    if (value === null) continue;
+    if (paragraphInRange(value) === 0) delete out[key];
+    else out[key] = paragraphInRange(value);
+  }
+
+  const family = string("font_family");
+  const weight = number("font_weight");
+  if (family !== null || weight !== null) {
+    // What the layer is set in now; a face that is not there keeps what it is.
+    const current = drawnFace(text, null, document.fonts);
+    const name = family ?? current?.family;
+    const face = name === undefined
+      ? undefined
+      : familyFace(name, weight === null ? (current?.weight ?? 400) : weightInRange(weight), document.fonts);
+    if (face) out.font_id = face.id;
+  }
+  return out;
+}
+
+/**
+ * The document as it is seen with its variables in `theme`: every page layer with the values written
+ * in. The same object when no page layer has a value from a variable. Component layers are left alone:
+ * `resolveInstance` sets their values after the overrides of the instance.
+ */
+export function withBoundValues(document: Document, theme: ArtworkTheme = effectiveArtworkTheme(document)): Document {
+  const cache: ResolvedValues = new Map();
+  let changed = false;
+  const pages = document.manifest.pages.map((page) => {
+    let pageChanged = false;
+    const nodes = page.nodes.map((node) => {
+      const out = boundNode(document, node, theme, cache);
+      if (out !== node) pageChanged = true;
+      return out;
+    });
+    if (!pageChanged) return page;
+    changed = true;
+    return { ...page, nodes };
+  });
+  return changed ? { ...document, manifest: { ...document.manifest, pages } } : document;
+}

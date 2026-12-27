@@ -9,6 +9,7 @@ import {
   type MatrixImageState,
   type MatrixRenderLoader,
 } from "./useMatrixRenders.ts";
+import { LeftOutMark } from "../components/LeftOutNote.tsx";
 import { dragSource } from "./libraryDrag.ts";
 import { formatLocaleNumber } from "../i18n/format.ts";
 import { useI18n, type MessageKey } from "../i18n/index.ts";
@@ -80,6 +81,7 @@ export const ComponentMatrixSection: React.FC<ComponentMatrixSectionProps> = ({
                 : t("matrix.render.failed")}
           </span>
         )}
+        {image.status === "ready" ? <LeftOutMark names={image.leftOut} /> : null}
         {caption ? <figcaption>{caption}</figcaption> : null}
       </figure>
     );

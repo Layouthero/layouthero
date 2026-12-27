@@ -77,6 +77,19 @@ describe("design tokens in the AI context", () => {
     expect(provider.calls).toHaveLength(3);
   });
 
+  it("says nothing of a token an instance gives only to a private part of its component", async () => {
+    const document = doc([color("used", 5), color("part-only", 7)]);
+    const page = document.manifest.pages[0]!;
+    page.nodes[0]!.children.push(parseId("use"));
+    page.nodes.push(node("use", "frame-a", { kind: "instance", component_ref: parseId("c"), overrides: { "part.token_bindings.fill": { token_id: "part-only" } } }));
+    document.components = [{
+      id: parseId("c"), name: "C", root_node_id: parseId("root"), overrides_whitelist: ["part.token_bindings.fill"],
+      nodes: [node("root", null, { children: [parseId("part")] }), node("part", "root", { semantic_role: "private" })],
+    }];
+    const { text } = await buildAiContext(document, ["frame-a"]);
+    expect((JSON.parse(text) as { tokens: { id: string }[] }).tokens.map((token) => token.id)).toEqual(["used"]);
+  });
+
   it("keeps the size limit: whole tokens only, used ones first, and says how many were left out", async () => {
     const many = [...Array.from({ length: 400 }, (_unused, i) => color(`t${i}`, i % 255)), color("used", 9)];
     const { text, summary } = await buildAiContext(doc(many), ["frame-a"]);

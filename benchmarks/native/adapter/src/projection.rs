@@ -29,6 +29,9 @@ use std::sync::Arc;
 mod moved;
 use moved::take_moved;
 
+#[cfg(test)]
+mod known_keys_tests;
+
 /// Geometry comparison limit for this slice, in CSS px.
 pub const GEOMETRY_TOLERANCE_CSS_PX: f32 = 0.5;
 
@@ -73,6 +76,9 @@ const NODE_KEYS_SHAPES: &[&str] = &[
     "grid_span",
     "width_overrides",
     "clip_content",
+    // Help for the person who draws: known, and never drawn.
+    "layout_grids",
+    "baseline_grid",
 ];
 
 const MAX_SURFACE: f32 = 4096.0;
@@ -287,6 +293,9 @@ const NODE_KEYS: &[&str] = &[
     "grid_span",
     "width_overrides",
     "clip_content",
+    // Help for the person who draws: known, and never drawn.
+    "layout_grids",
+    "baseline_grid",
 ];
 
 const GEOMETRY_KEYS: &[&str] = &["x", "y", "width", "height", "rotation"];
@@ -1560,6 +1569,15 @@ impl ProjectionSession {
         let (surface_w, surface_h) =
             window.map_or((layout_w, layout_h), |w| (w.region.width, w.region.height));
 
+        // Layout and drawing read a copy with the values of the variables written in; the session
+        // keeps the stored document. The rectangle subset draws what is stored, as with tokens.
+        let stored = document;
+        let bound = match profile {
+            ProjectionProfile::Shapes => lh_core::with_bound_values(&stored),
+            ProjectionProfile::Rectangles => Cow::Borrowed(&stored),
+        };
+        let document: &Document = &bound;
+
         let mut roots = Vec::new();
         for page in &document.manifest.pages {
             roots.extend(page.ordered_root_ids.iter().cloned());
@@ -1568,7 +1586,7 @@ impl ProjectionSession {
             return Err(AdapterError::NoRootNodes);
         }
 
-        let artwork_theme = effective_artwork_theme(&document);
+        let artwork_theme = effective_artwork_theme(document);
         let mut instance_expansions: BTreeMap<String, InstanceExpansion> = BTreeMap::new();
         let (layout, span_issues, shown, mut retained_layout) = if let Some(Incremental {
             layout: mut retained,
@@ -1588,10 +1606,10 @@ impl ProjectionSession {
                     .flat_map(|page| page.nodes.iter())
                     .find(|node| &node.id == id)
                     .ok_or_else(|| AdapterError::Document(format!("layout missed {id}")))?;
-                let input = layout_input(&document, node, profile, artwork_theme, font_catalog);
-                let text = token_text(&document, node, profile, artwork_theme);
+                let input = layout_input(document, node, profile, artwork_theme, font_catalog);
+                let text = token_text(document, node, profile, artwork_theme);
                 retained.engine.set_token_text(id, text);
-                let runs = measured_runs(&document, node, profile, artwork_theme, font_catalog);
+                let runs = measured_runs(document, node, profile, artwork_theme, font_catalog);
                 retained.engine.set_text_spans(id, runs.spans, runs.shown);
                 retained.engine.update_node(&input, node.parent_id.clone());
                 dirty.insert(id.clone());
@@ -1613,9 +1631,9 @@ impl ProjectionSession {
             for page in &document.manifest.pages {
                 for node in &page.nodes {
                     if profile == ProjectionProfile::Shapes && node.kind == NodeKind::Instance {
-                        let resolved = resolve_instance(&document, node, artwork_theme);
+                        let resolved = resolve_instance(document, node, artwork_theme);
                         if let Some(expansion) =
-                            prepare_instance_expansion(&document, node, resolved)
+                            prepare_instance_expansion(document, node, resolved)
                         {
                             for (layer, parent) in &expansion.layout_nodes {
                                 // Measured with the text style `attach_template_layer` draws.
@@ -1647,13 +1665,13 @@ impl ProjectionSession {
                         }
                     } else {
                         let input =
-                            layout_input(&document, node, profile, artwork_theme, font_catalog);
+                            layout_input(document, node, profile, artwork_theme, font_catalog);
                         engine.set_token_text(
                             &node.id,
-                            token_text(&document, node, profile, artwork_theme),
+                            token_text(document, node, profile, artwork_theme),
                         );
                         let runs =
-                            measured_runs(&document, node, profile, artwork_theme, font_catalog);
+                            measured_runs(document, node, profile, artwork_theme, font_catalog);
                         engine.set_text_spans(&node.id, runs.spans, runs.shown);
                         engine.add_node(&input, node.parent_id.clone());
                     }
@@ -1745,7 +1763,7 @@ impl ProjectionSession {
         let mut items = Vec::new();
         for page in &document.manifest.pages {
             let corners = |node: &Node| match profile {
-                ProjectionProfile::Shapes => resolve_node_corners(&document, node, artwork_theme),
+                ProjectionProfile::Shapes => resolve_node_corners(document, node, artwork_theme),
                 ProjectionProfile::Rectangles => None,
             };
             let mut tree =
@@ -1839,7 +1857,7 @@ impl ProjectionSession {
                         if let Some(expansion) = instance_expansions.get(node.id.as_str()) {
                             (&expansion.resolved.diagnostics, &expansion.diagnostics[..])
                         } else {
-                            missing = resolve_instance(&document, node, artwork_theme);
+                            missing = resolve_instance(document, node, artwork_theme);
                             (&missing.diagnostics, &[][..])
                         };
                     for diag in resolved_diagnostics.iter().chain(nested_diagnostics) {
@@ -1875,7 +1893,7 @@ impl ProjectionSession {
                 }
 
                 let effective_paint = if profile == ProjectionProfile::Shapes {
-                    resolve_node_paint(&document, node, artwork_theme)
+                    resolve_node_paint(document, node, artwork_theme)
                 } else {
                     node.paint.clone()
                 };
@@ -1884,7 +1902,7 @@ impl ProjectionSession {
                 }
                 let mut contours = DrawnText::default();
                 if profile == ProjectionProfile::Shapes && node.kind == NodeKind::Text {
-                    let resolved_typo = resolve_node_typography(&document, node, artwork_theme);
+                    let resolved_typo = resolve_node_typography(document, node, artwork_theme);
                     contours = attach_text(
                         node,
                         resolved_typo.as_ref(),
@@ -1958,8 +1976,9 @@ impl ProjectionSession {
             doc_bytes,
             moved: BTreeSet::new(),
         });
+        drop(bound);
         Ok(Built {
-            document: canonical.unwrap_or(document),
+            document: canonical.unwrap_or(stored),
             scene,
             items,
             unknown_effect,
@@ -2276,7 +2295,18 @@ impl ProjectionSession {
             self.pending = None;
             self.rgba = Vec::new();
         } else {
-            self.pending = self.scrolled(&window);
+            // A picture that arrived since the last frame is drawn with the strips. The pixels that
+            // stay do not have it, and the raster counts every image layer as drawn.
+            self.pending = self.scrolled(&window).map(|(mut open, pixels)| {
+                let (view, width, height) = (window.view(), region.width, region.height);
+                let images =
+                    changed_image_regions(&self.items, &self.drawn_images, &view, width, height);
+                if !images.is_empty() {
+                    open.extend(images);
+                    open = merge_regions(open);
+                }
+                (open, pixels)
+            });
             if self.pending.is_none() {
                 self.rgba = Vec::new();
             }
@@ -2755,17 +2785,9 @@ fn push_node_diagnostics(
     {
         let only_token_overrides = profile == ProjectionProfile::Shapes
             && node.overrides.keys().all(|k| {
-                matches!(
-                    k.as_str(),
-                    "paint"
-                        | "typography"
-                        | "radius"
-                        | "token_bindings.fill"
-                        | "token_bindings.typography"
-                        | "token_bindings.gap"
-                        | "token_bindings.padding"
-                        | "token_bindings.radius"
-                )
+                matches!(k.as_str(), "paint" | "typography" | "radius")
+                    || k.strip_prefix("token_bindings.")
+                        .is_some_and(|key| lh_core::TokenBindingProperty::parse(key).is_some())
             });
         if !only_token_overrides {
             *paint_node = false;
@@ -4283,8 +4305,17 @@ fn scan_component(
         &mut scan.document_extra,
     );
     if let Some(nodes) = obj.get("nodes").and_then(Value::as_array) {
+        // The page has no layer with the id of a part, so the field is reported for the document.
+        let mut parts = FieldScan {
+            node_extra: BTreeMap::new(),
+            document_extra: Vec::new(),
+        };
         for node in nodes {
-            scan_node(node, profile, scan);
+            scan_node(node, profile, &mut parts);
+        }
+        for field in parts.node_extra.into_values().flatten() {
+            scan.document_extra
+                .push(format!("components[{index}].nodes.{field}"));
         }
     }
 }
@@ -4299,12 +4330,11 @@ fn scan_node(node: &Value, profile: ProjectionProfile, scan: &mut FieldScan) {
     if profile == ProjectionProfile::Shapes {
         scan_text_record(obj, id, &mut fields);
         if let Some(tb) = obj.get("token_bindings").and_then(Value::as_object) {
-            extra_keys(
-                tb,
-                &["fill", "typography", "gap", "padding", "radius"],
-                &format!("{id}.token_bindings"),
-                &mut fields,
-            );
+            let known: Vec<&str> = lh_core::TokenBindingProperty::ALL
+                .iter()
+                .map(|property| property.as_str())
+                .collect();
+            extra_keys(tb, &known, &format!("{id}.token_bindings"), &mut fields);
         }
     }
     if let Some(geometry) = obj.get("geometry").and_then(Value::as_object) {

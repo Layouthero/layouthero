@@ -1,8 +1,12 @@
 import {
+  applyPropertyToNode,
+  boundNode,
   contrastRatio,
   createId,
+  parsePropertyPath,
   parseTypedTokenValue,
   effectiveArtworkTheme,
+  resolveInstance,
   resolveNodeLayout,
   resolveNodePaint,
   resolveNodeRadius,
@@ -10,10 +14,15 @@ import {
   resolveToken,
   styleFace,
   textLineHeightError,
+  releasedTokenPlaces,
   tokenUsage,
+  validateOverrideEntry,
+  variantUsesToken,
   wouldCreateAliasCycle,
   type ArtworkTheme,
   type ColorValue,
+  type Component,
+  type ComponentVariant,
   type Document,
   type Id,
   type Node,
@@ -195,20 +204,28 @@ export function updateTokenCommand(input: {
   };
 }
 
+/** What an instance layer stores itself; its other values come from the component. */
+const OWN_OF_AN_INSTANCE: readonly TokenBindingProperty[] = ["visible", "width", "height", "min_width", "max_width", "min_height", "max_height"];
+
 /**
  * What a layer needs to look the same without the token of `property`: the value the token has now becomes its own.
- * Null when there is nothing to keep. An instance has its values from the component.
+ * Null when there is nothing to keep. An instance has its other values from the component.
  */
 function keptLook(document: Document, node: Node, property: TokenBindingProperty): NodePatch | null {
   const token = node.token_bindings?.[property];
-  if (!token || node.kind === "instance") return null;
+  if (!token || (node.kind === "instance" && !OWN_OF_AN_INSTANCE.includes(property))) return null;
   const theme = effectiveArtworkTheme(document);
   const bound: Node = { ...node, overrides: {}, token_bindings: { [property]: token } };
   switch (property) {
     case "fill":
       return { paint: resolveNodePaint(document, bound, theme) };
     case "gap":
+    case "row_gap":
     case "padding":
+    case "padding_top":
+    case "padding_right":
+    case "padding_bottom":
+    case "padding_left":
       // Both at once: one token can give the gap and the padding.
       return node.layout.kind === "none" ? null : { layout: resolveNodeLayout(document, { ...node, overrides: {} }, theme) };
     case "radius": {
@@ -224,9 +241,125 @@ function keptLook(document: Document, node: Node, property: TokenBindingProperty
       const spacing = style.letter_spacing !== undefined ? { letter_spacing: style.letter_spacing } : {};
       return { text: { ...node.text, font_size: style.font_size, ...line, ...spacing, font_id: styleFace(style, document.fonts)?.id ?? node.text.font_id } };
     }
-    default:
-      return null;
+    default: {
+      // The other values are written onto a layer by the same function that shows them.
+      const seen = boundNode(document, bound, theme);
+      if (seen === bound) return null;
+      if (property === "visible") return { visible: seen.visible };
+      if (property === "width" || property === "height") return { geometry: seen.geometry };
+      if (property.startsWith("min_") || property.startsWith("max_")) return { min: seen.min, max: seen.max };
+      return seen.text ? { text: seen.text } : null;
+    }
   }
+}
+
+/** What a token becomes when the one it refers to goes: it keeps the value it gives now, in each theme. */
+function withoutReference(document: Document, token: Token, removed: string): TokenPatch {
+  const given = (theme: ArtworkTheme): unknown => {
+    const read = resolveToken(document.tokens, token.id, theme);
+    return read.ok ? read.value.typed.value : token.value;
+  };
+  const modes: TokenModes = { ...token.modes };
+  for (const theme of ["light", "dark"] as const) {
+    if ((modes[theme] as { alias?: unknown } | null | undefined)?.alias === removed) modes[theme] = given(theme);
+  }
+  if (token.alias?.value !== removed) return { modes };
+  const [light, dark] = [given("light"), given("dark")];
+  if (JSON.stringify(light) !== JSON.stringify(dark)) {
+    modes.light ??= light;
+    modes.dark ??= dark;
+  }
+  return { alias: null, value: light, ...(Object.keys(modes).length > 0 ? { modes } : {}) };
+}
+
+/**
+ * What `property` of a layer is without its token, under the names a variant and an instance hold values by. The
+ * limits of a size have no such name.
+ */
+function keptValues(look: NodePatch, property: TokenBindingProperty): Record<string, unknown> {
+  const text = look.text;
+  switch (property) {
+    case "fill":
+      return { paint: look.paint };
+    case "radius":
+      return { radius: look.surface?.corners?.radii?.[0] ?? 0 };
+    case "visible":
+      return { visible: look.visible };
+    case "width":
+    case "height":
+      return { geometry: look.geometry };
+    case "typography":
+      return {
+        "text.font_size": text?.font_size,
+        "text.font_id": text?.font_id,
+        ...(text?.line_height !== undefined ? { "text.line_height": text.line_height } : {}),
+        ...(text?.letter_spacing !== undefined ? { "text.letter_spacing": text.letter_spacing } : {}),
+      };
+    case "font_family":
+    case "font_weight":
+      return { "text.font_id": text?.font_id };
+    case "characters":
+    case "font_size":
+    case "line_height":
+    case "letter_spacing":
+      return { [`text.${property}`]: text?.[property] };
+    case "paragraph_spacing":
+    case "paragraph_indent":
+      return { text };
+    default:
+      return look.layout ? { layout: look.layout } : {};
+  }
+}
+
+const refersTo = (key: string, value: unknown, tokenId: string): boolean =>
+  key.includes("token_bindings.") && (value as { token_id?: unknown } | null)?.token_id === tokenId;
+
+/** The values of a variant without the token: each layer it changes keeps the look it has in this variant. */
+function variantWithout(document: Document, component: Component, properties: Record<string, unknown>, tokenId: string): Record<string, unknown> {
+  const out = Object.fromEntries(Object.entries(properties).filter(([key, value]) => !refersTo(key, value, tokenId)));
+  const layers = new Map<string, Node>();
+  for (const [key, value] of Object.entries(properties)) {
+    const at = parsePropertyPath(component, key);
+    const source = at.ok && component.nodes.find((node) => node.id.value === at.targetNodeId.value);
+    if (!at.ok || !source) continue;
+    const layer = layers.get(source.id.value) ?? { ...structuredClone(source), overrides: {} };
+    applyPropertyToNode(layer, at.propName, value);
+    layers.set(source.id.value, layer);
+  }
+  for (const [key, value] of Object.entries(properties)) {
+    const at = refersTo(key, value, tokenId) && parsePropertyPath(component, key);
+    if (!at || !at.ok) continue;
+    const id = at.targetNodeId.value;
+    const property = at.propName.slice("token_bindings.".length) as TokenBindingProperty;
+    const look = keptLook(document, layers.get(id)!, property);
+    // The layer of the component has a token here too: without this it would count again.
+    if (component.nodes.find((node) => node.id.value === id)?.token_bindings?.[property]) out[key] = null;
+    if (!look) continue;
+    layers.set(id, { ...layers.get(id)!, ...(look as Partial<Node>) });
+    for (const [name, kept] of Object.entries(keptValues(look, property))) out[key.slice(0, key.length - at.propName.length) + name] = kept;
+  }
+  return out;
+}
+
+/** What an instance changed for itself with the token, as values; null where its component lets it change the token only. */
+function ownValuesOf(document: Document, instance: Node, key: string, property: TokenBindingProperty): Record<string, unknown> | null {
+  const component = document.components.find((item) => item.id.value === instance.component_ref?.value);
+  const at = component && !key.includes("/") && parsePropertyPath(component, key);
+  if (!component || !at || !at.ok) return null;
+  const seen = resolveInstance(document, instance).resolved_nodes.find((layer) => layer.template_node_id.value === at.targetNodeId.value)?.node;
+  const look = seen && keptLook(document, seen, property);
+  if (!look) return null;
+  const values = Object.entries(keptValues(look, property)).map(([name, value]) => [key.slice(0, key.length - at.propName.length) + name, value] as const);
+  return values.every(([name, value]) => validateOverrideEntry(component, name, value, document.tokens, document.components).ok) ? Object.fromEntries(values) : null;
+}
+
+/** The components with a variant that uses the token. */
+const variantUsers = (document: Document, tokenId: Id): Component[] => document.components.filter((component) => variantUsesToken(component, tokenId));
+
+/** In how many places a token is used that deleting it takes it out of. */
+export function tokenUseCount(document: Document, tokenId: Id): number {
+  const usage = tokenUsage(document, tokenId);
+  return usage.aliased_by.length + usage.node_bindings.length + variantUsers(document, tokenId).length;
 }
 
 export function deleteTokenCommand(input: {
@@ -238,14 +371,23 @@ export function deleteTokenCommand(input: {
   if (!existing) {
     return { ok: false, message: translateNow("cmd.token.nieZnalezionoTokenu", { id: input.id }) };
   }
+  // Nothing in a release can be detached, so the token stays.
+  const released = releasedTokenPlaces(input.document, existing.id);
+  if (released.length > 0) {
+    const places = released.slice(0, 3).map(({ version, layer }) => `${version}: ${layer}`).join(", ") + (released.length > 3 ? "…" : "");
+    return { ok: false, message: translateNow("cmd.token.released", { name: existing.name, places }) };
+  }
   const usage = tokenUsage(input.document, existing.id);
   const holders = [...input.document.manifest.pages, ...input.document.components];
   const nodeOf = (id: Id) => holders.flatMap((holder) => holder.nodes).find((item) => item.id.value === id.value);
-  const totalRefs = usage.aliased_by.length + usage.node_bindings.length;
-  if (totalRefs > 0 && !input.detach) {
+  const inVariants = variantUsers(input.document, existing.id);
+  if (tokenUseCount(input.document, existing.id) > 0 && !input.detach) {
     // The first places by name, so that a person can go there: the baseline grid of a frame is easy to miss.
-    const places = usage.node_bindings.slice(0, 3).map((ref) => `${nodeOf(ref.node_id)?.name ?? ref.node_id.value}${ref.baseline_grid ? ` – ${translateNow("inspector.baselineGroup")}` : ""}`);
-    const nodeBindings = [usage.node_bindings.length, places.join(", ") + (usage.node_bindings.length > places.length ? "…" : "")].filter(Boolean).join(": ");
+    const named = [
+      ...usage.node_bindings.map((ref) => `${nodeOf(ref.node_id)?.name ?? ref.node_id.value}${ref.baseline_grid ? ` – ${translateNow("inspector.baselineGroup")}` : ""}`),
+      ...inVariants.map((component) => component.name),
+    ];
+    const nodeBindings = [named.length, named.slice(0, 3).join(", ") + (named.length > 3 ? "…" : "")].filter(Boolean).join(": ");
     return {
       ok: false,
       message: translateNow("cmd.token.tokenJestUzywanyPowiazanWarstw", { name: existing.name, nodeBindings, aliasedBy: usage.aliased_by.length }),
@@ -254,20 +396,34 @@ export function deleteTokenCommand(input: {
 
   const operations: Operation[] = [];
   if (input.detach) {
+    for (const component of input.document.components) {
+      const uses = (variant: ComponentVariant) => Object.entries(variant.properties).some(([key, value]) => refersTo(key, value, input.id));
+      if (!component.variants?.some(uses)) continue;
+      const variants = component.variants.map((variant) => (uses(variant) ? { ...variant, properties: variantWithout(input.document, component, variant.properties, input.id) } : variant));
+      operations.push({ kind: "UpdateComponent", id: component.id, patch: { variants } });
+    }
+    // One change for each layer: a layer that uses the variable twice keeps both values.
+    const kept = new Map<string, { node: Node; patch: NodePatch; component?: Id }>();
+    const unbound: Operation[] = [];
     for (const ref of usage.node_bindings) {
-      const node = nodeOf(ref.node_id);
+      // What an instance changed for itself becomes its own value, or is taken back where it may not have one.
+      if (ref.override_key) {
+        const instance = nodeOf(ref.node_id);
+        const values = instance?.kind === "instance" && !ref.component_id ? ownValuesOf(input.document, instance, ref.override_key, ref.property) : null;
+        for (const [key, value] of Object.entries(values ?? {})) unbound.push({ kind: "SetOverride", instance_id: ref.node_id, key, value });
+        unbound.push({ kind: "BindToken", node_id: ref.node_id, property: ref.property, token_id: null, override_key: ref.override_key });
+        continue;
+      }
+      const found = kept.get(ref.node_id.value);
+      const node = found?.node ?? nodeOf(ref.node_id);
       const grid = ref.baseline_grid && node?.baseline_grid;
       // The lines stay where they are: the token only says for which text they were measured.
       const patch = grid ? { baseline_grid: { ...grid, typography_token_id: null } } : node && keptLook(input.document, node, ref.property);
-      if (patch) {
-        operations.push(
-          ref.component_id
-            ? { kind: "UpdateComponent", id: ref.component_id, patch: { node_patches: [{ id: ref.node_id, patch }] } }
-            : { kind: "UpdateNode", id: ref.node_id, patch },
-        );
+      if (node && patch) {
+        kept.set(ref.node_id.value, { node: { ...node, ...(patch as Partial<Node>) }, patch: { ...found?.patch, ...patch }, component: ref.component_id });
       }
       if (!grid) {
-        operations.push({
+        unbound.push({
           kind: "BindToken",
           node_id: ref.node_id,
           property: ref.property,
@@ -275,19 +431,18 @@ export function deleteTokenCommand(input: {
         });
       }
     }
+    for (const [id, { patch, component }] of kept) {
+      operations.push(
+        component
+          ? { kind: "UpdateComponent", id: component, patch: { node_patches: [{ id: { value: id }, patch }] } }
+          : { kind: "UpdateNode", id: { value: id }, patch },
+      );
+    }
+    operations.push(...unbound);
     for (const aliaserId of usage.aliased_by) {
       const aliaser = input.document.tokens.find((t) => t.id.value === aliaserId.value);
       if (!aliaser) continue;
-      const resolved = resolveToken(input.document.tokens, aliaser.id, "light");
-      const fallbackVal = resolved.ok ? resolved.value.typed.value : aliaser.value;
-      operations.push({
-        kind: "UpdateToken",
-        id: aliaser.id,
-        patch: {
-          alias: null,
-          value: fallbackVal,
-        },
-      });
+      operations.push({ kind: "UpdateToken", id: aliaser.id, patch: withoutReference(input.document, aliaser, input.id) });
     }
   }
   operations.push({ kind: "DeleteToken", id: existing.id });

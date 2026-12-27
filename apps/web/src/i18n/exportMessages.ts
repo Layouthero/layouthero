@@ -11,6 +11,20 @@ export interface ExportMessage {
 export interface LayerNames {
   layer: (id: string) => string;
   readable: (text: string) => string;
+  /** The ids with a space in them: such an id is not one word of a message. */
+  spacedIds?: readonly string[];
+}
+
+/** The message with a word in place of every id that has spaces, and the way back from that word to the id. */
+function oneWordIds(message: string, ids: readonly string[] = []): { text: string; idOf: (word: string) => string } {
+  const held: string[] = [];
+  let text = message;
+  for (const id of [...ids].sort((a, b) => b.length - a.length)) {
+    if (!text.includes(id)) continue;
+    text = text.replaceAll(id, `\uE000${held.length}\uE001`);
+    held.push(id);
+  }
+  return { text, idOf: (word) => held[Number(/^\uE000(\d+)\uE001$/.exec(word)?.[1] ?? -1)] ?? word };
 }
 
 /** One form of a rule's sentence; the named groups are the parameters of the translation. */
@@ -26,6 +40,9 @@ const FORMS: Record<string, Form[]> = {
   ],
   GRID_SPAN_CLAMPED: [form(String.raw`The layer spans (?<span>\d+) columns; its grid has (?<columns>\d+)`, "exportDiag.gridSpan")],
   UNRESOLVED_TOKEN: [form(String.raw`Token binding (?<property>\S+) references unresolved token (?<token>\S+)\.$`, "exportDiag.tokenUnresolved")],
+  VARIABLE_CONTENT_STATIC: [form(String.raw`The text of layer (?<layer>\S+) comes from the variable "(?<token>.*)";`, "exportDiag.variableContent")],
+  VARIABLE_VISIBILITY_STATIC: [form(String.raw`The variable "(?<token>.*)" shows or hides layer (?<layer>\S+);`, "exportDiag.variableVisibility")],
+  VARIABLE_WRITTEN_AS_VALUE: [form(String.raw`Layer (?<layer>\S+): CSS cannot take (?<property>\S+) from the variable "(?<token>.*)",`, "exportDiag.variableAsValue")],
   UNSUPPORTED_NODE_KIND: [form(`Node kind "(?<kind>[^"]*)"`, "exportDiag.nodeKind")],
   UNSUPPORTED_LAYOUT_KIND: [form(`Layout kind "(?<kind>[^"]*)"`, "exportDiag.layoutKind")],
   TAILWIND_TOKEN_NOT_MAPPED: [form(String.raw`Token "(?<token>.*)" \(`, "exportDiag.tailwindToken")],
@@ -36,9 +53,6 @@ const FORMS: Record<string, Form[]> = {
   SURFACE_NETWORK_BLEND_EMPTY: [form(String.raw`Fill \S+ ${ON} blends with a layer below`, "exportDiag.networkBlendEmpty")],
   SURFACE_NETWORK_FILL_ROTATED: [form(String.raw`(?:Network|Path) (?<layer>\S+) is rotated`, "exportDiag.networkFillRotated")],
   SURFACE_NETWORK_FILL_SIZE: [form(String.raw`(?:Network|Path) (?<layer>\S+) has a Fill or Hug size; .* for the (?<box>\S+) box`, "exportDiag.networkFillSize")],
-  SURFACE_NETWORK_SHADOW_INNER: [form(`Inner shadows are not drawn ${ON},`, "exportDiag.networkShadowInner")],
-  SURFACE_NETWORK_SHADOW_BLUR: [form(String.raw`Shadow \S+ ${ON} has blur (?<blur>[\d.]+);`, "exportDiag.networkShadowBlur")],
-  SURFACE_NETWORK_SHADOW_SPREAD: [form(String.raw`Shadow \S+ ${ON} has a negative spread`, "exportDiag.networkShadowSpread")],
 
   SURFACE_GRADIENT_ALPHA: [form(`Gradient ${ON} fades`, "exportDiag.gradientAlpha")],
   SURFACE_GRADIENT_ANGLE: [form(`Diagonal linear gradient ${ON} depends`, "exportDiag.gradientAngle")],
@@ -151,15 +165,17 @@ export const TRANSLATED_EXPORT_RULES: readonly string[] = Object.keys(FORMS);
 export function exportDiagnosticText(diagnostic: ExportMessage, locale: Locale, names: LayerNames): string {
   const t = (key: MessageKey, params?: Record<string, string>) => translate(locale, key, params);
   const decimal = (value: string) => (locale === "pl" ? value.replace(/(\d)\.(\d)/g, "$1,$2") : value);
+  const { text: message, idOf } = oneWordIds(diagnostic.message, names.spacedIds);
+  const restored = (text: string) => text.replace(/\uE000\d+\uE001/g, (word) => names.layer(idOf(word)));
   const term = (word: string) => (TERMS[word] ? t(TERMS[word]) : word);
   for (const [pattern, key] of FORMS[diagnostic.ruleId] ?? []) {
-    const match = pattern.exec(diagnostic.message);
+    const match = pattern.exec(message);
     if (!match) continue;
     const params: Record<string, string> = {};
     for (const [name, value] of Object.entries(match.groups ?? {})) {
       params[name] =
-        name === "layer" || name === "other" ? names.layer(value)
-        : name === "change" ? names.readable(value)
+        name === "layer" || name === "other" ? names.layer(idOf(value))
+        : name === "change" ? restored(names.readable(value))
         : name === "scaleMode" ? t(`surface.fill.scaleMode.${value}` as MessageKey)
         : name === "term" ? term(value)
         : name === "terms" ? value.split(", ").map(term).join(", ")
@@ -169,7 +185,7 @@ export function exportDiagnosticText(diagnostic: ExportMessage, locale: Locale, 
     }
     return t(key, params);
   }
-  return names.readable(diagnostic.message);
+  return restored(names.readable(message));
 }
 
 /** "320px to 767px, 1200px and wider" in the chosen language. */

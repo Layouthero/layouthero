@@ -2,7 +2,7 @@
 // cannot express exactly gets an explicit diagnostic so a loss is never silent.
 import { blendDiagnostic, blurDraws, compositeFills, fileNamePart, isKnownBlend, resolveCornerRadii, sampleGradient, type FillImage, type FillLayer, type Document, type Gradient, type GradientStop, type Node, type Rgba, type StrokeLayer, grownRadius, type BlurEffect, type ShadowEffect } from "@layouthero/core";
 import { expandInstances } from "./expandInstances";
-import { imageLayerAsset, isNetworkNode, surfaceWithoutNetwork } from "./networkSvg";
+import { blendsUnlikeCss, imageLayerAsset, isNetworkNode, surfaceWithoutNetwork } from "./networkSvg";
 import { needsOwnBox, ownStrokeBoxes, type ExtraRule } from "./strokeBox";
 import type { ExportDiagnostic, ExportFormat, RasterFillRef } from "./types";
 
@@ -386,7 +386,8 @@ function fillLayers(
   const positions: string[] = [];
   const repeats: string[] = [];
   const blends: string[] = [];
-  let belowOpaque = false;
+  // The color of the layer lies under its fills. Text has it in the stack it passes instead.
+  let belowOpaque = node.kind !== "text" && node.paint.kind === "solid" && node.paint.a === 255;
   let usesBlend = false;
 
   for (const fill of fills) {
@@ -431,15 +432,13 @@ function fillLayers(
     }
     if (fill.blend !== "normal") {
       usesBlend = true;
-      // The editor keeps the source alpha and blends against an existing backdrop only; CSS also
-      // composites the backdrop alpha. They agree for an opaque source over an opaque backdrop.
-      if (!belowOpaque || !painted.opaque) {
+      if (!belowOpaque && blendsUnlikeCss(fill.blend)) {
         diagnostics.push({
           ruleId: "SURFACE_FILL_BLEND_ALPHA",
           severity: "warning",
           nodeId: node.id,
-          message: `Fill ${fill.id} on ${node.id.value} uses blend "${fill.blend}" without an opaque layer below or with transparency; CSS composites alpha differently from the editor here.`,
-          suggestion: "Blend an opaque fill over an opaque base.",
+          message: `Fill ${fill.id} on ${node.id.value} uses blend "${fill.blend}" without an opaque color or layer below it; CSS draws it differently from the editor there.`,
+          suggestion: "Put an opaque color or fill under it.",
         });
       }
     }
@@ -696,7 +695,8 @@ function blurStyle(node: Node, surface: NonNullable<Node["surface"]>, style: Rec
     }
   }
   if (own.length > 0) style.filter = [style.filter, ...own].filter(Boolean).join(" ");
-  if (behind.length > 0) style.backdropFilter = behind.join(" ");
+  // Safari before 18 reads only the prefixed name; the plain one comes last and wins where both are read.
+  if (behind.length > 0) Object.assign(style, { WebkitBackdropFilter: behind.join(" "), backdropFilter: behind.join(" ") });
 }
 
 function blendStyle(node: Node, surface: NonNullable<Node["surface"]>, style: Record<string, string>, diagnostics: ExportDiagnostic[]): void {

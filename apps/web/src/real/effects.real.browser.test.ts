@@ -13,7 +13,7 @@ import { sha256Hex, type Document, type Node, type NodeSurface, type ShadowEffec
 import { makeInspectDocument } from "../test/exportDocFixture.ts";
 import { encodePng, gridRgba } from "../test/pngFixture.ts";
 import { differences, exportedPicture, meanApart, playPicture, redBlueSwapped } from "../test/comparePictures.ts";
-import { close, coloursOf, importFile, nodesOf, pack, projectIdOf, select, startRealApp, storedWhen, unknownSettings, withScreen, type RealApp } from "../test/realApp.ts";
+import { close, coloursOf, cutOffByNextPage, importFile, nodesOf, pack, projectIdOf, select, startRealApp, storedWhen, unknownSettings, withScreen, type RealApp } from "../test/realApp.ts";
 
 const OUT = process.env.V5F04_WRITE === "1" ? path.resolve("../../docs/production-plan/evidence/V5-F04") : null;
 const WIDTH = 480;
@@ -118,8 +118,8 @@ describe("shadows, blur and blend modes", () => {
     const context = await app.context();
     const page = await context.newPage();
     const errors: string[] = [];
-    page.on("pageerror", (error) => errors.push(String(error)));
-    page.on("console", (message) => void (message.type() === "error" && errors.push(message.text())));
+    page.on("pageerror", (error) => void (cutOffByNextPage(app.engine, app.base, String(error)) || errors.push(String(error))));
+    page.on("console", (message) => void (message.type() === "error" && !cutOffByNextPage(app.engine, app.base, message.text()) && errors.push(message.text())));
     try {
       const { document, picture: asset } = await design();
       const id = await importFile(page, app.base, await pack(document, [asset]));
@@ -180,25 +180,54 @@ describe("shadows, blur and blend modes", () => {
     }
   });
 
-  it("cuts what the only frame of a page paints outside itself, in the exported page as in Play", { timeout: 600_000 }, async () => {
+  it("cuts what the only frame of a page paints outside itself, on every side, as Play does", { timeout: 600_000 }, async () => {
     const context = await app.context();
     const page = await context.newPage();
     try {
       const size = { width: 240, height: 160 };
+      // A window wider and higher than the frame shows what would stick out right of it and below it.
+      const larger = { width: 300, height: 220 };
       const outline = { id: "s1", visible: true, thickness: 10, align: "outer" as const, cap: "butt" as const, join: "miter" as const, dash: [], color: rgb(220, 20, 30) };
-      const document = makeInspectDocument();
-      const only = document.manifest.pages[0]!.nodes.find((node) => node.kind === "text")!;
-      document.manifest.pages[0]!.nodes = [{
-        ...only, id: { value: "screen" }, name: "Screen", kind: "frame", parent_id: null, children: [], semantic_role: null, text: null,
-        geometry: { x: 0, y: 0, ...size, rotation: 0 }, size_mode: ["fixed", "fixed"], paint: solid(210, 230, 250),
-        surface: { strokes: [outline], shadows: [shadow("s2", { color: rgb(220, 20, 30) })] },
-      }];
-      document.manifest.pages[0]!.ordered_root_ids = [{ value: "screen" }];
-      delete (document.manifest.pages[0] as { prototype?: unknown }).prototype;
-      const id = await importFile(page, app.base, await pack(document));
-      const corners: Array<[number, number]> = [[0, 0], [2, 80], [120, 2], [237, 157]];
-      for (const picture of [await playPicture(app, page, id), await exportedPicture(app, page, id, size)]) {
-        for (const color of await coloursOf(page, picture, corners)) expect(close(color, [210, 230, 250]), `${color}`).toBe(true);
+      const outer: NodeSurface = { strokes: [outline], shadows: [shadow("s2", { color: rgb(220, 20, 30) })] };
+      const open = async (frame: Partial<Node>, child?: Partial<Node>) => {
+        const document = makeInspectDocument();
+        const model = document.manifest.pages[0]!.nodes.find((node) => node.kind === "text")!;
+        const layer = { ...model, children: [], semantic_role: null, text: null, size_mode: ["fixed", "fixed"] as Node["size_mode"] };
+        const inside: Node[] = child ? [{ ...layer, id: { value: "inside" }, name: "Inside", kind: "rect", parent_id: { value: "screen" }, geometry: { x: 40, y: 40, width: 120, height: 80, rotation: 0 }, paint: solid(40, 110, 220), ...child }] : [];
+        document.manifest.pages[0]!.nodes = [{ ...layer, id: { value: "screen" }, name: "Screen", kind: "frame", parent_id: null, children: inside.map((node) => node.id), geometry: { x: 0, y: 0, ...size, rotation: 0 }, paint: solid(210, 230, 250), surface: outer, ...frame }, ...inside];
+        document.manifest.pages[0]!.ordered_root_ids = [{ value: "screen" }];
+        delete (document.manifest.pages[0] as { prototype?: unknown }).prototype;
+        return importFile(page, app.base, await pack(document));
+      };
+      const uncut = (site: Page) => site.evaluate(() => void ((document.querySelector(".lh-screen") as HTMLElement).style.clipPath = "none"));
+      const plain = await open({});
+      const inFrame: Array<[number, number]> = [[0, 0], [2, 80], [120, 2], [237, 157]];
+      const beyond: Array<[number, number]> = [[245, 80], [120, 165]];
+      const played = await playPicture(app, page, plain);
+      const exported = await exportedPicture(app, page, plain, larger);
+      for (const picture of [played, exported]) {
+        for (const color of await coloursOf(page, picture, inFrame)) expect(close(color, [210, 230, 250]), `${color}`).toBe(true);
+      }
+      for (const color of await coloursOf(page, exported, beyond)) expect(close(color, [255, 255, 255]), `beyond the frame: ${color}`).toBe(true);
+
+      // With "Clip content" off the page is as it was.
+      const loose = await open({ clip_content: false } as Partial<Node>);
+      for (const color of await coloursOf(page, await exportedPicture(app, page, loose, larger), beyond)) expect(close(color, [220, 20, 30]), `not clipped: ${color}`).toBe(true);
+
+      // Inside the frame's box the cut changes no pixel: not with rounded corners, and not with a layer that mixes
+      // with what is behind it, though the cut makes the frame a group of its own. Nothing lies behind the frame.
+      const difference = { surface: { blend: { mode: "difference" as const, isolated: false } } };
+      const frames: Array<[string, Partial<Node>, Partial<Node>, [number, number, number]]> = [
+        ["rounded corners", { surface: { ...outer, corners: { radii: [24, 24, 24, 24], smooth: 0, proportion_lock: false } } }, {}, [40, 110, 220]],
+        ["a layer that mixes", {}, difference, [170, 120, 30]],
+        ["a layer that mixes in a see-through frame", { paint: { kind: "none" } }, difference, [40, 110, 220]],
+        ["a background blur in a see-through frame", { paint: { kind: "none" } }, { paint: solid(40, 110, 220, 120), surface: { blur: { kind: "background", radius: 6 } } }, [154, 187, 239]],
+      ];
+      for (const [name, frame, child, middle] of frames) {
+        const id = await open(frame, child);
+        const cut = await exportedPicture(app, page, id, size);
+        expect(cut.equals(await exportedPicture(app, page, id, size, uncut)), name).toBe(true);
+        for (const color of await coloursOf(page, cut, [[100, 80]])) expect(close(color, middle), `${name}: ${color}`).toBe(true);
       }
     } catch (error) {
       throw await withScreen(page, error);
@@ -217,6 +246,19 @@ describe("shadows, blur and blend modes", () => {
         const touch = phone && app.engine !== "firefox";
         const context = await app.context({ viewport: { width, height: phone ? 780 : 900 }, colorScheme: theme, ...(touch ? { hasTouch: true, isMobile: true } : {}) });
         const page = await context.newPage();
+        // Every height the button of the audit has, from the first edit to the last.
+        await page.addInitScript(() => {
+          const heights = ((window as unknown as { auditHeights: Set<number> }).auditHeights = new Set());
+          const look = () => {
+            // On a phone the one beside the canvas is hidden, and the sheet has its own.
+            for (const row of document.querySelectorAll('[data-testid="edit-audit-toggle"][data-found]')) {
+              const { height } = row.getBoundingClientRect();
+              if (height > 0) heights.add(Math.round(height));
+            }
+            requestAnimationFrame(look);
+          };
+          requestAnimationFrame(look);
+        });
         try {
           // On a phone the library keeps its sidebar hidden, which `importFile` waits for.
           await page.goto(`${app.base}/projects`);
@@ -307,6 +349,8 @@ describe("shadows, blur and blend modes", () => {
             shadows: [{ kind: "outer", spread: 0 }],
           });
           expect(surfaceOf("behind")?.shadows?.[0]).not.toHaveProperty("behind");
+          // It stands below the inspector: one that grows and shrinks with every edit moves the fields under the pointer.
+          expect(await page.evaluate(() => [...(window as unknown as { auditHeights: Set<number> }).auditHeights]), `${width} ${theme}`).toHaveLength(1);
         } catch (error) {
           throw await withScreen(page, error);
         } finally {

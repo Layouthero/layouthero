@@ -4,7 +4,7 @@ import {
   AlignHorizontalSpaceAround, AlignStartHorizontal, AlignStartVertical, AlignVerticalSpaceAround,
   Component, ArrowDown, ArrowLeft, ArrowLeftRight, ArrowRight, ArrowUp, Eye, Focus, LayoutGrid, Lock, Magnet, Paintbrush, PaintRoller, PanelLeft, PanelRight, Scan, Scissors, Search,
   SquareDashed, SquareDashedMousePointer, SquaresExclude, SquaresIntersect, SquaresSubtract, SquaresUnite, VenetianMask,
-  RotateCcw, RotateCw, ClipboardPaste, Command, Copy, CopyPlus, Frame, Group, Hand, History, Layers, Maximize, Circle,
+  RotateCcw, RotateCw, ClipboardPaste, Command, Copy, CopyPlus, Frame, Group, Hand, History, Layers, Variable, Maximize, Circle,
   MousePointer2, Pencil, PenTool, Redo2, RefreshCw, Save, SlidersHorizontal, Download, FileDown, Images, Replace, TextCursorInput, Sparkles, Slash, Square, Trash2, Type, Undo2,
   Ungroup, ZoomIn, ZoomOut, ArrowDownToLine, ArrowUpToLine, Shapes, type LucideIcon,
 } from "lucide-react";
@@ -50,6 +50,7 @@ const COMMAND_ICONS: Readonly<Record<string, LucideIcon>> = {
   "fit-page": Maximize,
   "fit-selection": Maximize,
   layers: Layers,
+  "token-values": Variable,
   inspector: SlidersHorizontal,
   "ai-assist": Sparkles,
   import: FileDown,

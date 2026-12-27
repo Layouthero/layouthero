@@ -41,7 +41,7 @@ const TEXT_STYLE_KEYS: [&str; 13] = [
 ];
 
 /// Bundled faces with their family, beside those of Inter.
-const OTHER_BUNDLED: [(&str, &str); 2] = [
+pub(crate) const OTHER_BUNDLED: [(&str, &str); 2] = [
     ("noto-sans-hebrew-3.001", "Noto Sans Hebrew"),
     ("amiri-regular-1.001", "Amiri"),
 ];

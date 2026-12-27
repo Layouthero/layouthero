@@ -3,6 +3,7 @@ import type { ApplyResult, CommandResult, Document } from "@layouthero/core";
 import type { QualityIssue } from "@layouthero/quality";
 import type { RustRenderer } from "@layouthero/renderer";
 import { Button } from "../components/Button.tsx";
+import { LeftOutNote } from "../components/LeftOutNote.tsx";
 import type { CanvasBatch } from "../canvas/types.ts";
 import { loadCanvasRenderer } from "../canvas/wasmArtifact.ts";
 import { useI18n, type MessageKey } from "../i18n/index.ts";
@@ -98,6 +99,7 @@ export const FindingFixDialog: React.FC<{
                         <img src={offer.pictures![side]} alt={t(`audit.fix.${side}`, { width: offer.pictures!.width })} data-testid={`edit-audit-${side}`} />
                       </figure>
                     ))}
+                    <LeftOutNote names={offer.pictures.leftOut} />
                   </div>
                 ) : (
                   <p>{t("audit.fix.noPicture")}</p>

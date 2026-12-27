@@ -4,7 +4,7 @@ export type KeymapGroup = "tools" | "layers" | "edit" | "view";
 /** Where a person looks for a command: the tools, the edit menu, the order and place of layers, the view. */
 const GROUP_OF: ReadonlyArray<readonly [KeymapGroup, RegExp]> = [
   ["tools", /^(select|frame|rect|ellipse|line|text|hand|shape|pen)$/],
-  ["view", /^(outline|pixel-snap|preview-|zoom-|fit-|layers$|inspector$|toggle-(left-panel|right-panel|focus)|reset-layout|search-projects|palette|history)/],
+  ["view", /^(outline|pixel-snap|preview-|zoom-|fit-|layers$|token-values$|inspector$|toggle-(left-panel|right-panel|focus)|reset-layout|search-projects|palette|history)/],
   ["edit", /^(undo|redo|save|copy|cut|paste|swap-paint|select-all|duplicate|delete)/],
   ["layers", /^(group|ungroup|frame-selection|auto-layout|create-component|update-component|edit-component|toggle-(visible|locked)|stack-|align-|distribute-|rotate-|nudge-)/],
 ];

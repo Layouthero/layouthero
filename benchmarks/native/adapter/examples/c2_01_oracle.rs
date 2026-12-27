@@ -59,6 +59,8 @@ fn make_node(
         opacity: None,
         clip_content: None,
         icon: None,
+        baseline_grid: None,
+        layout_grids: Vec::new(),
     }
 }
 
@@ -511,6 +513,8 @@ fn build_oracle_document() -> Document {
                 ],
                 prototype: None,
                 ordered_root_ids: vec![Id::parse("root").unwrap()],
+                export_areas: Vec::new(),
+                sections: Vec::new(),
             }],
             active_branch: None,
             revision: 1,

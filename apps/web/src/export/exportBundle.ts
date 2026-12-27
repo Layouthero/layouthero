@@ -2,9 +2,9 @@
 // All generation is local; nothing is uploaded and the document is never mutated.
 import { unexpectedErrorText } from "../i18n/commandErrors.ts";
 import { storageErrorMessage } from "../i18n/storageErrors.ts";
-import { documentInUse, type BundledFace, type Document, type Node, fontVerticalMetrics } from "@layouthero/core";
+import { documentInUse, withoutPrivateLayers, type BundledFace, type Document, type LeftOutLayer, fontVerticalMetrics } from "@layouthero/core";
 import { packProject } from "./packProject.ts";
-import { angularRasterTargets, ASSET_KEY, assetFileName, exportFaces, exportFittedWebsite, exportProjectFonts, exportHtml, exportNodeCss, exportReact, exportReactProject, exportTailwind, FONT_LICENSE, fontFilePath, fontNotice, ICON_NOTICE_PATH, imageFillUrl, withAssetFileNames, type ExportOptions, type FittedScreen, type NodeCssExport } from "@layouthero/export";
+import { angularRasterTargets, assetFileName, assetRefsIn, assetsLeftOut, cutTextOptions, exportFaces, exportFittedWebsite, exportProjectFonts, exportHtml, exportNodeCss, exportReact, exportReactProject, exportTailwind, FONT_LICENSE, fontFilePath, fontNotice, ICON_NOTICE_PATH, imageFillUrl, withAssetFileNames, type ExportOptions, type FittedScreen, type NodeCssExport } from "@layouthero/export";
 import type { RustRenderer } from "@layouthero/renderer";
 import { collectAuditOptions } from "../canvas/auditInputs.ts";
 import { rasterizeAngularFills, type AngularRasterResult } from "./angularRaster.ts";
@@ -69,6 +69,10 @@ export interface ExportBundle {
   fitted: { screens: FittedScreen[]; pages: Array<{ path: string; screen: string; html: string }> };
   /** Images and fonts by the address the exported page uses for them. */
   images: PageImage[];
+  /** Whether private and confidential layers were included; by default they are left out. */
+  includesPrivate: boolean;
+  /** The outermost private and confidential layers of the project, listed also when they are included. */
+  leftOut: LeftOutLayer[];
 }
 
 /** A file the exported page loads. */
@@ -76,20 +80,6 @@ export interface PageImage {
   path: string;
   mimeType: string;
   bytes: Uint8Array;
-}
-
-/** The images a layer names itself: its own, those of its fills and those an instance puts in place of the component's. */
-function assetRefsOf(node: Node): Set<string> {
-  const refs = new Set<string>();
-  const walk = (value: unknown): void => {
-    if (value === null || typeof value !== "object") return;
-    for (const [key, item] of Object.entries(value)) {
-      if (typeof item === "string" && ASSET_KEY.test(key)) refs.add(item);
-      else walk(item);
-    }
-  };
-  walk(node);
-  return refs;
 }
 
 export type BuildExportBundleResult =
@@ -144,6 +134,23 @@ async function rasterizeAngular(
   }
 }
 
+/** Whether the engine cuts each limited text, for the exporters; nothing without a renderer, or when it cannot lay the texts out. */
+async function cutTextsFor(
+  document: Document,
+  loadRenderer: (() => Promise<RustRenderer>) | undefined,
+): Promise<Pick<ExportOptions, "cutTexts" | "cutWindows" | "cutPlaces">> {
+  if (!loadRenderer) return {};
+  let renderer: RustRenderer | null = null;
+  try {
+    renderer = await loadRenderer();
+    return cutTextOptions(document, renderer);
+  } catch {
+    return {};
+  } finally {
+    renderer?.dispose();
+  }
+}
+
 /**
  * Build the Deliver file list from the current document.
  * An asset or archive failure is reported as an error so the caller can keep
@@ -158,15 +165,21 @@ export async function buildExportBundle(
   loadAuditRenderer: (() => Promise<RustRenderer>) | undefined = loadRenderer,
   /** Reads the font files by the id of their face. Without them the pages only name their fonts, and a finding says so. */
   loadFonts?: (faces: readonly BundledFace[]) => Promise<ReadonlyMap<string, Uint8Array>>,
+  options: { includePrivate?: boolean } = {},
 ): Promise<BuildExportBundleResult> {
   try {
     const encoder = new TextEncoder();
+    // Private and confidential layers leave the export unless a person asks for them; the .lhproj below stays whole.
+    const reduced = withoutPrivateLayers(document);
+    const exportDocument = options.includePrivate ? document : reduced.document;
+    const leftOut = reduced.left;
     // Asset listing does not depend on the raster pass; start both together.
-    const faces = loadFonts ? exportFaces(document) : [];
-    const [raster, fontFiles, assets] = await Promise.all([
-      rasterizeAngular(document, loadRenderer),
+    const faces = loadFonts ? exportFaces(exportDocument) : [];
+    const [raster, fontFiles, assets, cut] = await Promise.all([
+      rasterizeAngular(exportDocument, loadRenderer),
       loadFonts && faces.length > 0 ? loadFonts(faces).catch(() => null) : null,
       typeof session.listAssets === "function" ? session.listAssets() : Promise.resolve(null),
+      cutTextsFor(exportDocument, loadRenderer),
     ]);
     if (assets && !assets.ok) {
       return {
@@ -187,7 +200,7 @@ export async function buildExportBundle(
     /** The fonts and their notice, as they lie beside the style sheet that loads them. */
     const fonts = embedded.map((face) => ({ path: fontFilePath(face), bytes: fontFiles!.get(face.id)!, mimeType: "font/ttf" }));
     // The files of project fonts are assets of the project: they need no engine.
-    const own = exportProjectFonts(document).flatMap((font) => {
+    const own = exportProjectFonts(exportDocument).flatMap((font) => {
       const asset = assets?.value.assets.find((entry) => entry.sha256 === font.sha256);
       return asset ? [{ font, asset }] : [];
     });
@@ -208,17 +221,19 @@ export async function buildExportBundle(
       includeComponents: true,
       prettyPrint: true,
       ...(Object.keys(raster.refs).length > 0 ? { rasterFills: raster.refs } : {}),
+      ...cut,
       ...(embedded.length > 0 ? { fonts: embedded } : {}),
       ...(ownFonts.length > 0 ? { projectFonts: ownFonts, fontMetrics } : {}),
     };
     const storedNames = new Map((assets?.value.assets ?? []).map((asset) => [asset.sha256, assetFileName(asset.sha256, asset.mimeType)]));
-    const source = withAssetFileNames(document, storedNames);
+    const source = withAssetFileNames(exportDocument, storedNames);
     const html = exportHtml(source, { ...base, format: "html" });
     const react = exportReact(source, { ...base, format: "react" });
     // The same inputs as Review: known assets and, when there is a renderer, the engine's layout.
     const assetHashes = assets?.value.assets.map((asset) => asset.sha256);
-    const handoff = generateHandoffReport(document, {
-      qualityOptions: loadAuditRenderer ? await collectAuditOptions(document, assetHashes, loadAuditRenderer) : { assetHashes },
+    const handoff = generateHandoffReport(exportDocument, {
+      qualityOptions: loadAuditRenderer ? await collectAuditOptions(exportDocument, assetHashes, loadAuditRenderer) : { assetHashes },
+      privateLayersLeftOut: options.includePrivate ? undefined : leftOut.length,
     });
     const handoffText = serializeHandoffDeterministic(handoff);
     const reactProject = exportReactProject(source, base);
@@ -235,8 +250,10 @@ export async function buildExportBundle(
       };
     }
     const loadedAssets = assets?.value.assets ?? [];
+    // An image that only left-out layers name is in no zip, manifest or count; images nobody uses stay as they are.
+    const hidden = assetsLeftOut(document, exportDocument);
     // Font files lie under fonts/; the .lhproj alone keeps them with the other assets.
-    const pictures = loadedAssets.filter((asset) => !asset.mimeType.startsWith("font/"));
+    const pictures = loadedAssets.filter((asset) => !asset.mimeType.startsWith("font/") && !hidden.has(asset.sha256));
     const packed = await packProject(document, loadedAssets, storedBrief?.ok ? storedBrief.value?.brief : undefined);
     if (!packed.ok) {
       return {
@@ -352,9 +369,9 @@ export async function buildExportBundle(
     };
     // The exporters cannot see the zips. Only an image that no zip has is reported: once per layer that uses it.
     const reported = [...html.diagnostics, ...react.diagnostics].filter((entry) => entry.ruleId === "ASSET_NOT_EMBEDDED").map((entry) => entry.message);
-    const layers = [...document.manifest.pages, ...documentInUse(document).components].flatMap((owner) => owner.nodes);
+    const layers = [...exportDocument.manifest.pages, ...documentInUse(exportDocument).components].flatMap((owner) => owner.nodes);
     for (const node of assets ? layers : []) {
-      for (const ref of assetRefsOf(node)) {
+      for (const ref of assetRefsIn(node)) {
         if (storedNames.has(ref) || !reported.some((message) => message.startsWith(`Asset ${ref} is`))) continue;
         addDiagnostic({
           ruleId: "ASSET_NOT_EMBEDDED",
@@ -426,6 +443,8 @@ export async function buildExportBundle(
           ...pictures.map((asset) => ({ path: imageFillUrl(storedNames.get(asset.sha256)!), mimeType: asset.mimeType, bytes: asset.bytes })),
           ...fonts.filter((font) => font.mimeType.startsWith("font/")),
         ],
+        includesPrivate: Boolean(options.includePrivate),
+        leftOut,
       },
     };
   } catch (cause) {

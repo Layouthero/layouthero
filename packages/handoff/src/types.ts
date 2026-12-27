@@ -14,6 +14,8 @@ export interface ExportMetadata {
   generatedAt: string;
   sourceRevision: number;
   sourceDocumentId: Id;
+  /** How many outermost layers were left out because they are private or confidential. Only above 0; no names. */
+  private_layers_left_out?: number;
 }
 
 export interface HandoffFinding {
@@ -53,9 +55,11 @@ export interface HandoffOptions {
   failOnErrors?: boolean;
   /** Audit inputs (known assets, engine layout), the same ones the Review view passes. */
   qualityOptions?: QualityOptions;
+  /** How many outermost private or confidential layers were left out of this report's document, when above 0. */
+  privateLayersLeftOut?: number;
 }
 
-export const DEFAULT_HANDOFF_OPTIONS: Required<Omit<HandoffOptions, "qualityOptions">> = {
+export const DEFAULT_HANDOFF_OPTIONS: Required<Omit<HandoffOptions, "qualityOptions" | "privateLayersLeftOut">> = {
   includeQuality: true,
   includeExport: true,
   includeUnresolved: true,

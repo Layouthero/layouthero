@@ -1,9 +1,9 @@
-import { afterAll, beforeAll, describe, it, expect } from "vitest";
+import { afterAll, beforeAll, describe, it, expect, vi } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { parseId, type Node } from "@layouthero/core";
-import { cmdInit, cmdInspect, cmdAudit, cmdExport } from "./index";
+import { cmdInit, cmdInspect, cmdAudit, cmdExport, main } from "./index";
 
 function makeRect(idValue: string, overrides: Partial<Node> = {}): Node {
   return {
@@ -39,6 +39,19 @@ describe("M4-05 CLI", () => {
   });
   afterAll(() => {
     fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("says the version of the release, which the change list heads", async () => {
+    const root = (name: string) => fs.readFileSync(new URL(`../../../${name}`, import.meta.url), "utf8");
+    const { version } = JSON.parse(root("package.json")) as { version: string };
+    expect(version).toBe(/^## (\d+\.\d+\.\d+)/m.exec(root("CHANGELOG.md"))![1]);
+    const said = vi.spyOn(console, "log").mockImplementation(() => {});
+    try {
+      for (const flag of ["--version", "-v"]) expect(await main([flag]), flag).toBe(EXIT_SUCCESS);
+      expect(said.mock.calls).toEqual([[`layouthero ${version}`], [`layouthero ${version}`]]);
+    } finally {
+      said.mockRestore();
+    }
   });
 
   describe("cmdInit", () => {

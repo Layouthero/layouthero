@@ -6,11 +6,11 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Page } from "playwright";
 import { encodePng, gridRgba } from "../test/pngFixture.ts";
 import { documentOf, layer } from "../test/realDoc.ts";
-import { canvasOf, close, coloursAt, importFile, nodesOf, pack, pointAt, readDb, startRealApp, storedProject, storedWhen, tempDir, until, withScreen, type RealApp, type StoredNode } from "../test/realApp.ts";
+import { canvasOf, close, coloursAt, importFile, NEEDS_DEVTOOLS, nodesOf, pack, pointAt, readDb, startRealApp, storedProject, storedWhen, tempDir, until, withScreen, type RealApp, type StoredNode } from "../test/realApp.ts";
 
 let app: RealApp;
 let folder: string;
@@ -102,6 +102,9 @@ const ANIMATION = Buffer.from([
   0x21, 0xf9, 4, 0, 10, 0, 0, 0, 0x2c, 0, 0, 0, 0, 1, 0, 1, 0, 0, 2, 2, 0x44, 1, 0,
   0x21, 0xf9, 4, 0, 10, 0, 0, 0, 0x2c, 0, 0, 0, 0, 1, 0, 1, 0, 0, 2, 2, 0x4c, 1, 0, 0x3b,
 ]);
+
+// Every walkthrough here drags the files with a DevTools session: nothing else gives a page a drag of real files.
+beforeEach(({ skip }) => skip(app.engine !== "chromium", NEEDS_DEVTOOLS));
 
 describe("files dropped on the canvas", () => {
   it("a WebP, a WebP named .jpg and a photo taken on its side come in as they look", T, () =>

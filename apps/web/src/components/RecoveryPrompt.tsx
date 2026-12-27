@@ -60,7 +60,7 @@ export function RecoveryPrompt({
           }
         >
           <p>{t("recovery.body")}</p>
-          <p data-testid="recovery-summary">{t("recovery.summary", { count: inspection.changedLayers, time })}</p>
+          <p data-testid="recovery-summary">{inspection.changedLayers > 0 ? t("recovery.summary", { count: inspection.changedLayers, time }) : t("recovery.summaryElsewhere", { time })}</p>
           {failed && <p role="alert">{t("recovery.restoreFailed")}</p>}
         </StatePanel>
       </div>

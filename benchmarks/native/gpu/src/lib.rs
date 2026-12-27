@@ -125,6 +125,8 @@ fn cpu_benchmark(width: f32, height: f32, samples: usize) -> f64 {
         opacity: None,
         clip_content: None,
         icon: None,
+        baseline_grid: None,
+        layout_grids: Vec::new(),
     };
     let mut doc = lh_core::Document {
         manifest: lh_core::Manifest {
@@ -141,6 +143,8 @@ fn cpu_benchmark(width: f32, height: f32, samples: usize) -> f64 {
                 prototype: None,
                 canvas_color: None,
                 ordered_root_ids: vec![root_id.clone()],
+                export_areas: Vec::new(),
+                sections: Vec::new(),
             }],
             active_branch: None,
             revision: 1,
@@ -198,6 +202,8 @@ fn cpu_benchmark(width: f32, height: f32, samples: usize) -> f64 {
                 opacity: None,
                 clip_content: None,
                 icon: None,
+                baseline_grid: None,
+                layout_grids: Vec::new(),
             });
         }
         let frame_node = Node {
@@ -249,6 +255,8 @@ fn cpu_benchmark(width: f32, height: f32, samples: usize) -> f64 {
             opacity: None,
             clip_content: None,
             icon: None,
+            baseline_grid: None,
+            layout_grids: Vec::new(),
         };
         leaves
             .iter()

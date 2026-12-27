@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { parseId, type Document, type Node, type TextBody } from "@layouthero/core";
-import { exportHtml, exportReact, exportReactProject, exportTailwind } from "./index";
+import { exportHtml, exportReact, exportReactProject, exportTailwind } from "./letters.test.util";
 
 const BODY = { characters: "one two three four\nfive", font_size: 16, font_id: "inter-regular-4.0" };
 const CLAMP = ["display: -webkit-box;", "-webkit-box-orient: vertical;", "-webkit-line-clamp: 3;", "overflow: hidden;"];
 
-function documentWith(text: Record<string, unknown>): Document {
+function documentWith(text: Record<string, unknown>, overrides: { root?: Partial<Node>; text?: Partial<Node> } = {}): Document {
   const node = (id: string, parent: string | null, children: string[], over: Partial<Node>): Node =>
     ({
       id: parseId(id), kind: parent ? "text" : "frame", name: id,
@@ -21,7 +21,7 @@ function documentWith(text: Record<string, unknown>): Document {
       created_at: "2026-12-25T00:00:00Z", updated_at: "2026-12-25T00:00:00Z",
       pages: [{
         id: parseId("pg"), name: "P", ordered_root_ids: [parseId("root")],
-        nodes: [node("root", null, ["t"], { paint: { kind: "none" } }), node("t", "root", [], { text: { ...BODY, ...text } as TextBody })],
+        nodes: [node("root", null, ["t"], { paint: { kind: "none" }, ...overrides.root }), node("t", "root", [], { text: { ...BODY, ...text } as TextBody, ...overrides.text })],
       }],
       active_branch: null, revision: 1,
     },
@@ -29,8 +29,10 @@ function documentWith(text: Record<string, unknown>): Document {
   } as unknown as Document;
 }
 
-const page = (text: Record<string, unknown>) =>
-  exportHtml(documentWith(text), { format: "html" }).files.find((file) => file.path.endsWith(".html"))!.content;
+const page = (text: Record<string, unknown>, overrides: { root?: Partial<Node>; text?: Partial<Node> } = {}) =>
+  exportHtml(documentWith(text, overrides), { format: "html" }).files.find((file) => file.path.endsWith(".html"))!.content;
+const pageWithCut = (text: Record<string, unknown>, cutTexts: Readonly<Record<string, boolean>>, overrides: { root?: Partial<Node>; text?: Partial<Node> } = {}) =>
+  exportHtml(documentWith(text, overrides), { format: "html", cutTexts }).files.find((file) => file.path.endsWith(".html"))!.content;
 const body = (text: Record<string, unknown>) => page(text).slice(page(text).indexOf("<body>"));
 const everything = (files: { content: unknown }[]) => files.map((file) => String(file.content)).join("\n");
 
@@ -67,6 +69,144 @@ describe("a line limit in the export", () => {
     const project = everything(exportReactProject(documentWith({ line_limit: 3, wrap: "balance" }), {}).files);
     expect(project).toContain('WebkitLineClamp: "3"');
     expect(project).toMatch(/textWrap: "balance"|text-wrap: balance;/);
+  });
+});
+
+describe("when the engine says whether a limited text is cut", () => {
+  const item = (paragraph: number) => ({ paragraph, kind: "number" });
+
+  it("writes no clamp for a text the engine did not cut, when its width cannot change", () => {
+    const out = pageWithCut({ line_limit: 3 }, { t: false });
+    expect(out).not.toContain("line-clamp");
+    expect(out).not.toContain("lh-t__c");
+    expect(out).not.toContain("clip-path");
+    // Without a clamp there is no sign to keep room for, and no WebKit ragged rule.
+    expect(pageWithCut({ line_limit: 2, align: "center" }, { t: false })).not.toContain("clip-path");
+    expect(pageWithCut({ line_limit: 2, justify: true }, { t: false })).not.toContain("@supports");
+    expect(everything(exportReact(documentWith({ line_limit: 3 }), { format: "react", cutTexts: { t: false } }).files)).not.toContain("WebkitLineClamp");
+    expect(everything(exportTailwind(documentWith({ line_limit: 3 }), { cutTexts: { t: false } }).files)).not.toContain("-webkit-line-clamp");
+  });
+
+  it("keeps the clamp for a text the engine cut, and when the engine said nothing", () => {
+    expect(pageWithCut({ line_limit: 3 }, { t: true })).toContain("-webkit-line-clamp: 3;");
+    expect(pageWithCut({ line_limit: 3 }, { other: false })).toContain("-webkit-line-clamp: 3;");
+    expect(page({ line_limit: 3 })).toContain("-webkit-line-clamp: 3;");
+  });
+
+  it("keeps the clamp when the width of an uncut text can change", () => {
+    // Hug and fill take their width from what is around them.
+    expect(pageWithCut({ line_limit: 3 }, { t: false }, { text: { size_mode: ["hug", "fixed"] } })).toContain("-webkit-line-clamp: 3;");
+    expect(pageWithCut({ line_limit: 3 }, { t: false }, { text: { size_mode: ["fill", "fixed"] } })).toContain("-webkit-line-clamp: 3;");
+    // A per-width value may give it another width at another width.
+    expect(pageWithCut({ line_limit: 3 }, { t: false }, { text: { width_overrides: [{ range_ids: [{ value: "r" }], set: { size: { width: 120 } } }] } })).toContain("-webkit-line-clamp: 3;");
+    // A parent that fills takes its width from the page.
+    expect(pageWithCut({ line_limit: 3 }, { t: false }, { root: { size_mode: ["fill", "fixed"] } })).toContain("-webkit-line-clamp: 3;");
+    // A grid that justifies stretches its cells to the track.
+    const grid = { kind: "grid", columns: 2, gap: 0, row_gap: 0, padding: { top: 0, right: 0, bottom: 0, left: 0 }, align: "justify" } as Node["layout"];
+    expect(pageWithCut({ line_limit: 3 }, { t: false }, { root: { layout: grid } })).toContain("-webkit-line-clamp: 3;");
+    // A wrapping mode may break the lines another way.
+    expect(pageWithCut({ line_limit: 3, wrap: "balance" }, { t: false })).toContain("-webkit-line-clamp: 3;");
+  });
+
+  it("writes no clamp for an uncut list, and keeps the markers of a cut one alone", () => {
+    const list = { line_limit: 2, list_items: [item(0), item(1)] };
+    const uncut = pageWithCut(list, { t: false });
+    expect(uncut).not.toContain("line-clamp");
+    expect(uncut).not.toContain("clip-path");
+    expect(uncut).not.toMatch(/\.lh-t__li::before \{[^}]*overflow/);
+    expect(pageWithCut(list, { t: true })).toMatch(/\.lh-t__li::before \{[^}]*overflow: hidden;/);
+  });
+});
+
+describe("the floats that keep room for the sign in Chromium", () => {
+  const floats = (text: Record<string, unknown>, cutTexts: Readonly<Record<string, boolean>>, overrides: { root?: Partial<Node>; text?: Partial<Node> } = {}) => pageWithCut(text, cutTexts, overrides);
+
+  it("writes a tall float and a hidden sign float before a cut, centred or right-aligned text", () => {
+    for (const align of ["center", "right"]) {
+      const out = floats({ line_limit: 2, align }, { t: true });
+      expect(out).toContain('<span class="lh-t__e"></span><span class="lh-t__s"></span>');
+      expect(out).toMatch(/@supports \(not \(font: -apple-system-body\)\) and \(not \(-moz-appearance: none\)\) \{\s*\.lh-t__e \{ float: right; width: 0; height: calc\(1 \* 1lh\); \}/);
+      expect(out).toContain(".lh-t__s { float: right; clear: right; visibility: hidden; }");
+      // The sign is no letter of the text, and takes no place in a browser that needs no room for it.
+      expect(out).toContain('.lh-t__s::before { content: "\u2026"; }');
+      expect(out.slice(out.indexOf("<body>"))).not.toContain("…");
+    }
+    expect(floats({ line_limit: 3, align: "right" }, { t: true })).toContain("height: calc(2 * 1lh);");
+    expect(everything(exportReact(documentWith({ line_limit: 2, align: "center" }), { format: "react", cutTexts: { t: true } }).files)).toContain('React.createElement("span", {className: "lh-t__s"})');
+  });
+
+  it("writes no floats for an uncut text or a left-aligned one, and writes them where the width can change", () => {
+    expect(floats({ line_limit: 2, align: "center" }, { t: false })).not.toContain("lh-t__s");
+    expect(floats({ line_limit: 2, align: "center" }, {})).not.toContain("lh-t__s");
+    expect(floats({ line_limit: 2, align: "left" }, { t: true })).not.toContain("lh-t__s");
+    // A width that can change keeps the floats too: the engine says what is cut.
+    expect(floats({ line_limit: 2, align: "center" }, { t: true }, { text: { size_mode: ["hug", "fixed"] } })).toContain("lh-t__s");
+    expect(floats({ line_limit: 2, align: "center" }, { t: true }, { root: { size_mode: ["fill", "fixed"] } })).toContain("lh-t__s");
+  });
+
+  it("writes no floats for blocks, justified texts, or right-to-left letters", () => {
+    expect(floats({ line_limit: 2, align: "center", paragraph_spacing: 8 }, { t: true })).not.toContain("lh-t__s");
+    expect(floats({ line_limit: 2, align: "center", list_items: [{ paragraph: 0, kind: "bullet" }] }, { t: true })).not.toContain("lh-t__s");
+    expect(floats({ line_limit: 2, justify: true, align: "center" }, { t: true })).not.toContain("lh-t__s");
+    expect(floats({ line_limit: 2, align: "right", characters: "שלום לכולם ושלום שוב" }, { t: true })).not.toContain("lh-t__s");
+  });
+});
+
+describe("the sign WebKit writes where the engine cut nothing, when the width can change", () => {
+  const list = { line_limit: 3, characters: "one two\nthree four\nfive", list_items: [{ paragraph: 0, kind: "bullet" }, { paragraph: 1, kind: "bullet" }, { paragraph: 2, kind: "bullet" }] };
+  const fill: { text: Partial<Node> } = { text: { size_mode: ["fill", "fixed"] } };
+
+  it("keeps the clamp and hides its sign in WebKit by a clear fill of the blocks", () => {
+    const out = pageWithCut(list, { t: false }, fill);
+    expect(out).toContain("-webkit-line-clamp: 3;");
+    expect(out).toMatch(/@supports \(font: -apple-system-body\) \{\s*\.lh-t__c, \.lh-t__c p, \.lh-t__c li, \.lh-t__c h1, \.lh-t__c h2, \.lh-t__c h3 \{ -webkit-text-fill-color: transparent; \}/);
+    // The letters and the markers keep the colour they have, also one that follows a theme.
+    expect(out).toContain(".lh-t__f, .lh-t__f *, .lh-t__c li::before { -webkit-text-fill-color: currentColor; }");
+    expect(out).toContain('<span class="lh-t__f">');
+  });
+
+  it("does the same for several paragraph blocks, and writes no such rule for a text the engine cut", () => {
+    const out = pageWithCut({ line_limit: 3, paragraph_spacing: 8 }, { t: false }, fill);
+    expect(out).toContain("-webkit-line-clamp: 3;");
+    expect(out).toMatch(/@supports \(font: -apple-system-body\) \{[^}]*fill-color: transparent;/s);
+    expect(pageWithCut({ line_limit: 3, paragraph_spacing: 8 }, { t: true }, fill)).not.toContain("fill-color: transparent");
+    expect(pageWithCut(list, { t: true }, fill)).not.toContain("fill-color: transparent");
+    // Fixed width keeps the repair of dropping the clamp, not this rule.
+    expect(pageWithCut(list, { t: false })).not.toContain("fill-color: transparent");
+  });
+
+  it("keeps the colours of runs and links, and writes the rule for React and Tailwind", () => {
+    const out = pageWithCut({ ...list, runs: [{ start: 0, end: 3, color: { r: 200, g: 30, b: 30, a: 255 } }, { start: 4, end: 7, link: "https://example.com" }] }, { t: false }, fill);
+    expect(out).toMatch(/\.lh-t__r0 \{[^}]*color: rgb\(200,30,30\);/);
+    expect(out).toContain('<span class="lh-t__r0">one</span>');
+    expect(out).toContain('.lh-t a {\n  color: inherit;');
+    const react = everything(exportReact(documentWith(list, fill), { format: "react", cutTexts: { t: false } }).files);
+    expect(react).toMatch(/@supports \(font: -apple-system-body\) \{[^}]*fill-color: transparent;/s);
+    expect(react).toContain('className: "lh-t__c"');
+    expect(react).toContain('className: "lh-t__f"');
+    expect(everything(exportTailwind(documentWith(list, fill), { cutTexts: { t: false } }).files)).toMatch(/@supports \(font: -apple-system-body\) \{[^}]*fill-color: transparent;/s);
+  });
+});
+
+describe("a page that follows the window and is cut in some windows only", () => {
+  const cutIn = (text: Record<string, unknown>, cut: boolean, windows: [number, boolean][], root: Partial<Node> = { size_mode: ["fill", "fixed"] }) =>
+    exportHtml(documentWith(text, { root }), { format: "html", cutTexts: { t: cut }, cutWindows: { t: windows } }).files.find((file) => file.path.endsWith(".html"))!.content;
+  const right = { line_limit: 2, align: "right" };
+  const list = { line_limit: 3, characters: "one\ntwo\nthree", list_items: [0, 1, 2].map((paragraph) => ({ paragraph, kind: "bullet" })) };
+
+  it("writes the rules of one browser for the windows where they are right", () => {
+    // Cut on the narrowest phones and in the design, whole in between.
+    expect(cutIn(right, true, [[20, true], [30, false], [40, true]])).toMatch(/@supports \(not[^{]*\{\s*@media \(max-width: 20px\), \(min-width: 40px\) \{/);
+    expect(cutIn(right, false, [[20, true], [30, false]])).toMatch(/@media \(max-width: 20px\) \{\s*\.lh-t__e/);
+    expect(cutIn(list, false, [[20, true], [30, false]])).toMatch(/@supports \(font[^{]*\{\s*@media \(min-width: 30px\) \{/);
+    // One answer for every window needs no query, and none where nothing is to be done.
+    expect(cutIn(right, true, [[20, true], [30, true]])).toMatch(/none\)\) \{\s*\.lh-t__e/);
+    expect(cutIn(right, false, [[20, false]])).not.toContain("lh-t__e");
+  });
+
+  it("asks the design alone where the frame keeps its width", () => {
+    expect(cutIn(right, true, [[20, false]], {})).toMatch(/none\)\) \{\s*\.lh-t__e/);
+    expect(cutIn(right, false, [[20, true]], {})).not.toContain("lh-t__e");
   });
 });
 

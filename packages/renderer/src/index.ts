@@ -71,3 +71,4 @@ export {
   type ImageSize,
   type ReleasableBitmap,
 } from "./imageDecode.ts";
+export { layersLeftOut, reportedLayer, type LeftOutLayer } from "./leftOut.ts";

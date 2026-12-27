@@ -1,0 +1,1759 @@
+{
+  "document": {
+    "components": [
+      {
+        "id": "card",
+        "name": "Card",
+        "nodes": [
+          {
+            "asset_ref": null,
+            "children": [
+              "caption",
+              "badge"
+            ],
+            "component_ref": null,
+            "geometry": {
+              "height": 80,
+              "rotation": 0,
+              "width": 100,
+              "x": 0,
+              "y": 0
+            },
+            "id": "card-root",
+            "kind": "frame",
+            "layout": "none",
+            "locked": false,
+            "max": [
+              10000,
+              10000
+            ],
+            "min": [
+              0,
+              0
+            ],
+            "name": "card-root",
+            "overrides": {},
+            "paint": {
+              "solid": {
+                "a": 255,
+                "b": 42,
+                "g": 27,
+                "r": 24
+              }
+            },
+            "parent_id": null,
+            "semantic_role": null,
+            "size_mode": [
+              "fixed",
+              "fixed"
+            ],
+            "token_bindings": {
+              "min_width": "small-limit"
+            },
+            "visible": true
+          },
+          {
+            "asset_ref": null,
+            "children": [],
+            "component_ref": null,
+            "geometry": {
+              "height": 80,
+              "rotation": 0,
+              "width": 100,
+              "x": 0,
+              "y": 0
+            },
+            "id": "caption",
+            "kind": "text",
+            "layout": "none",
+            "locked": false,
+            "max": [
+              10000,
+              10000
+            ],
+            "min": [
+              0,
+              0
+            ],
+            "name": "caption",
+            "overrides": {},
+            "paint": {
+              "solid": {
+                "a": 255,
+                "b": 42,
+                "g": 27,
+                "r": 24
+              }
+            },
+            "parent_id": "card-root",
+            "semantic_role": null,
+            "size_mode": [
+              "fixed",
+              "fixed"
+            ],
+            "text": {
+              "characters": "Caption",
+              "font_id": "inter-regular-4.0",
+              "font_size": 16
+            },
+            "token_bindings": {
+              "characters": "words",
+              "font_size": "space"
+            },
+            "visible": true
+          },
+          {
+            "asset_ref": null,
+            "children": [],
+            "component_ref": null,
+            "geometry": {
+              "height": 80,
+              "rotation": 0,
+              "width": 100,
+              "x": 0,
+              "y": 0
+            },
+            "id": "badge",
+            "kind": "rect",
+            "layout": "none",
+            "locked": false,
+            "max": [
+              10000,
+              10000
+            ],
+            "min": [
+              0,
+              0
+            ],
+            "name": "badge",
+            "overrides": {},
+            "paint": {
+              "solid": {
+                "a": 255,
+                "b": 42,
+                "g": 27,
+                "r": 24
+              }
+            },
+            "parent_id": "card-root",
+            "semantic_role": null,
+            "size_mode": [
+              "fixed",
+              "fixed"
+            ],
+            "token_bindings": {
+              "visible": "off",
+              "width": "wide"
+            },
+            "visible": true
+          }
+        ],
+        "overrides_whitelist": [
+          "badge.visible",
+          "badge.geometry",
+          "caption.text.characters",
+          "caption.token_bindings.characters",
+          "caption.token_bindings.font_size"
+        ],
+        "root_node_id": "card-root",
+        "variant_axes": [
+          {
+            "default_value": "regular",
+            "name": "Size",
+            "values": [
+              "regular",
+              "narrow"
+            ]
+          }
+        ],
+        "variants": [
+          {
+            "combination": {
+              "Size": "regular"
+            },
+            "properties": {}
+          },
+          {
+            "combination": {
+              "Size": "narrow"
+            },
+            "properties": {
+              "badge.geometry": {
+                "height": 12,
+                "rotation": 0,
+                "width": 11,
+                "x": 0,
+                "y": 0
+              },
+              "caption.text.font_size": 9
+            }
+          }
+        ]
+      }
+    ],
+    "manifest": {
+      "active_branch": null,
+      "created_at": "2026-12-25T00:00:00.000Z",
+      "document_id": "doc-parity",
+      "format_version": 1,
+      "pages": [
+        {
+          "id": "page-1",
+          "name": "Page 1",
+          "nodes": [
+            {
+              "asset_ref": null,
+              "children": [
+                "sizes",
+                "limits",
+                "hidden",
+                "typed",
+                "heavy",
+                "hebrew",
+                "unknown"
+              ],
+              "component_ref": null,
+              "geometry": {
+                "height": 80,
+                "rotation": 0,
+                "width": 100,
+                "x": 0,
+                "y": 0
+              },
+              "id": "frame",
+              "kind": "frame",
+              "layout": "none",
+              "locked": false,
+              "max": [
+                10000,
+                10000
+              ],
+              "min": [
+                0,
+                0
+              ],
+              "name": "frame",
+              "overrides": {},
+              "paint": {
+                "solid": {
+                  "a": 255,
+                  "b": 42,
+                  "g": 27,
+                  "r": 24
+                }
+              },
+              "parent_id": null,
+              "semantic_role": null,
+              "size_mode": [
+                "fixed",
+                "fixed"
+              ],
+              "visible": true
+            },
+            {
+              "asset_ref": null,
+              "children": [],
+              "component_ref": null,
+              "geometry": {
+                "height": 80,
+                "rotation": 0,
+                "width": 100,
+                "x": 0,
+                "y": 0
+              },
+              "id": "sizes",
+              "kind": "rect",
+              "layout": "none",
+              "locked": false,
+              "max": [
+                10000,
+                10000
+              ],
+              "min": [
+                0,
+                0
+              ],
+              "name": "sizes",
+              "overrides": {},
+              "paint": {
+                "solid": {
+                  "a": 255,
+                  "b": 42,
+                  "g": 27,
+                  "r": 24
+                }
+              },
+              "parent_id": "frame",
+              "semantic_role": null,
+              "size_mode": [
+                "fixed",
+                "fixed"
+              ],
+              "token_bindings": {
+                "height": "negative",
+                "width": "chain-a"
+              },
+              "visible": true
+            },
+            {
+              "asset_ref": null,
+              "children": [],
+              "component_ref": null,
+              "geometry": {
+                "height": 80,
+                "rotation": 0,
+                "width": 100,
+                "x": 0,
+                "y": 0
+              },
+              "id": "limits",
+              "kind": "rect",
+              "layout": "none",
+              "locked": false,
+              "max": [
+                10000,
+                10000
+              ],
+              "min": [
+                0,
+                0
+              ],
+              "name": "limits",
+              "overrides": {},
+              "paint": {
+                "solid": {
+                  "a": 255,
+                  "b": 42,
+                  "g": 27,
+                  "r": 24
+                }
+              },
+              "parent_id": "frame",
+              "semantic_role": null,
+              "size_mode": [
+                "fixed",
+                "fixed"
+              ],
+              "token_bindings": {
+                "max_height": "round",
+                "max_width": "small-limit",
+                "min_height": "space",
+                "min_width": "big-limit"
+              },
+              "visible": true
+            },
+            {
+              "asset_ref": null,
+              "children": [],
+              "component_ref": null,
+              "geometry": {
+                "height": 80,
+                "rotation": 0,
+                "width": 100,
+                "x": 0,
+                "y": 0
+              },
+              "id": "hidden",
+              "kind": "rect",
+              "layout": "none",
+              "locked": false,
+              "max": [
+                10000,
+                10000
+              ],
+              "min": [
+                0,
+                0
+              ],
+              "name": "hidden",
+              "overrides": {},
+              "paint": {
+                "solid": {
+                  "a": 255,
+                  "b": 42,
+                  "g": 27,
+                  "r": 24
+                }
+              },
+              "parent_id": "frame",
+              "semantic_role": null,
+              "size_mode": [
+                "fixed",
+                "fixed"
+              ],
+              "token_bindings": {
+                "visible": "off"
+              },
+              "visible": true
+            },
+            {
+              "asset_ref": null,
+              "children": [],
+              "component_ref": null,
+              "geometry": {
+                "height": 80,
+                "rotation": 0,
+                "width": 100,
+                "x": 0,
+                "y": 0
+              },
+              "id": "typed",
+              "kind": "text",
+              "layout": "none",
+              "locked": false,
+              "max": [
+                10000,
+                10000
+              ],
+              "min": [
+                0,
+                0
+              ],
+              "name": "typed",
+              "overrides": {},
+              "paint": {
+                "solid": {
+                  "a": 255,
+                  "b": 42,
+                  "g": 27,
+                  "r": 24
+                }
+              },
+              "parent_id": "frame",
+              "semantic_role": null,
+              "size_mode": [
+                "fixed",
+                "fixed"
+              ],
+              "text": {
+                "characters": "Typed",
+                "font_id": "inter-regular-4.0",
+                "font_size": 16,
+                "list_items": [
+                  {
+                    "kind": "bullet",
+                    "paragraph": 0
+                  }
+                ]
+              },
+              "token_bindings": {
+                "characters": "words",
+                "font_size": "tiny",
+                "font_weight": "weight",
+                "letter_spacing": "track",
+                "line_height": "tiny",
+                "paragraph_indent": "zero",
+                "paragraph_spacing": "space"
+              },
+              "visible": true
+            },
+            {
+              "asset_ref": null,
+              "children": [],
+              "component_ref": null,
+              "geometry": {
+                "height": 80,
+                "rotation": 0,
+                "width": 100,
+                "x": 0,
+                "y": 0
+              },
+              "id": "heavy",
+              "kind": "text",
+              "layout": "none",
+              "locked": false,
+              "max": [
+                10000,
+                10000
+              ],
+              "min": [
+                0,
+                0
+              ],
+              "name": "heavy",
+              "overrides": {},
+              "paint": {
+                "solid": {
+                  "a": 255,
+                  "b": 42,
+                  "g": 27,
+                  "r": 24
+                }
+              },
+              "parent_id": "frame",
+              "semantic_role": null,
+              "size_mode": [
+                "fixed",
+                "fixed"
+              ],
+              "text": {
+                "characters": "Heavy",
+                "font_id": "inter-regular-4.0",
+                "font_size": 16
+              },
+              "token_bindings": {
+                "font_family": "serif",
+                "font_weight": "too-heavy"
+              },
+              "visible": true
+            },
+            {
+              "asset_ref": null,
+              "children": [],
+              "component_ref": null,
+              "geometry": {
+                "height": 80,
+                "rotation": 0,
+                "width": 100,
+                "x": 0,
+                "y": 0
+              },
+              "id": "hebrew",
+              "kind": "text",
+              "layout": "none",
+              "locked": false,
+              "max": [
+                10000,
+                10000
+              ],
+              "min": [
+                0,
+                0
+              ],
+              "name": "hebrew",
+              "overrides": {},
+              "paint": {
+                "solid": {
+                  "a": 255,
+                  "b": 42,
+                  "g": 27,
+                  "r": 24
+                }
+              },
+              "parent_id": "frame",
+              "semantic_role": null,
+              "size_mode": [
+                "fixed",
+                "fixed"
+              ],
+              "text": {
+                "characters": "Hebrew",
+                "font_id": "inter-regular-4.0",
+                "font_size": 16
+              },
+              "token_bindings": {
+                "font_family": "hebrew-name"
+              },
+              "visible": true
+            },
+            {
+              "asset_ref": null,
+              "children": [],
+              "component_ref": null,
+              "geometry": {
+                "height": 80,
+                "rotation": 0,
+                "width": 100,
+                "x": 0,
+                "y": 0
+              },
+              "id": "unknown",
+              "kind": "text",
+              "layout": "none",
+              "locked": false,
+              "max": [
+                10000,
+                10000
+              ],
+              "min": [
+                0,
+                0
+              ],
+              "name": "unknown",
+              "overrides": {},
+              "paint": {
+                "solid": {
+                  "a": 255,
+                  "b": 42,
+                  "g": 27,
+                  "r": 24
+                }
+              },
+              "parent_id": "frame",
+              "semantic_role": null,
+              "size_mode": [
+                "fixed",
+                "fixed"
+              ],
+              "text": {
+                "characters": "Unknown",
+                "font_id": "inter-regular-4.0",
+                "font_size": 16
+              },
+              "token_bindings": {
+                "font_family": "no-family",
+                "font_weight": "weight"
+              },
+              "visible": true
+            },
+            {
+              "asset_ref": null,
+              "children": [],
+              "component_ref": "card",
+              "geometry": {
+                "height": 80,
+                "rotation": 0,
+                "width": 100,
+                "x": 0,
+                "y": 0
+              },
+              "id": "plain",
+              "kind": "instance",
+              "layout": "none",
+              "locked": false,
+              "max": [
+                10000,
+                10000
+              ],
+              "min": [
+                0,
+                0
+              ],
+              "name": "plain",
+              "overrides": {},
+              "paint": {
+                "solid": {
+                  "a": 255,
+                  "b": 42,
+                  "g": 27,
+                  "r": 24
+                }
+              },
+              "parent_id": null,
+              "semantic_role": null,
+              "size_mode": [
+                "fixed",
+                "fixed"
+              ],
+              "token_bindings": {
+                "min_height": "big-limit",
+                "visible": "on",
+                "width": "wide"
+              },
+              "visible": true
+            },
+            {
+              "asset_ref": null,
+              "children": [],
+              "component_ref": "card",
+              "geometry": {
+                "height": 80,
+                "rotation": 0,
+                "width": 100,
+                "x": 0,
+                "y": 0
+              },
+              "id": "by-value",
+              "kind": "instance",
+              "layout": "none",
+              "locked": false,
+              "max": [
+                10000,
+                10000
+              ],
+              "min": [
+                0,
+                0
+              ],
+              "name": "by-value",
+              "overrides": {
+                "badge.visible": true,
+                "caption.text.characters": "By hand"
+              },
+              "paint": {
+                "solid": {
+                  "a": 255,
+                  "b": 42,
+                  "g": 27,
+                  "r": 24
+                }
+              },
+              "parent_id": null,
+              "semantic_role": null,
+              "size_mode": [
+                "fixed",
+                "fixed"
+              ],
+              "visible": true
+            },
+            {
+              "asset_ref": null,
+              "children": [],
+              "component_ref": "card",
+              "geometry": {
+                "height": 80,
+                "rotation": 0,
+                "width": 100,
+                "x": 0,
+                "y": 0
+              },
+              "id": "by-variable",
+              "kind": "instance",
+              "layout": "none",
+              "locked": false,
+              "max": [
+                10000,
+                10000
+              ],
+              "min": [
+                0,
+                0
+              ],
+              "name": "by-variable",
+              "overrides": {
+                "caption.token_bindings.characters": {
+                  "token_id": "short"
+                },
+                "caption.token_bindings.font_size": null
+              },
+              "paint": {
+                "solid": {
+                  "a": 255,
+                  "b": 42,
+                  "g": 27,
+                  "r": 24
+                }
+              },
+              "parent_id": null,
+              "semantic_role": null,
+              "size_mode": [
+                "fixed",
+                "fixed"
+              ],
+              "visible": true
+            },
+            {
+              "asset_ref": null,
+              "children": [],
+              "component_ref": "card",
+              "geometry": {
+                "height": 80,
+                "rotation": 0,
+                "width": 100,
+                "x": 0,
+                "y": 0
+              },
+              "id": "narrow",
+              "kind": "instance",
+              "layout": "none",
+              "locked": false,
+              "max": [
+                10000,
+                10000
+              ],
+              "min": [
+                0,
+                0
+              ],
+              "name": "narrow",
+              "overrides": {},
+              "paint": {
+                "solid": {
+                  "a": 255,
+                  "b": 42,
+                  "g": 27,
+                  "r": 24
+                }
+              },
+              "parent_id": null,
+              "semantic_role": null,
+              "size_mode": [
+                "fixed",
+                "fixed"
+              ],
+              "variant": {
+                "Size": "narrow"
+              },
+              "visible": true
+            }
+          ],
+          "ordered_root_ids": [
+            "frame",
+            "plain",
+            "by-value",
+            "by-variable",
+            "narrow"
+          ]
+        }
+      ],
+      "project_id": "proj-parity",
+      "required_features": [
+        "text.lists.1",
+        "tokens.bindings.2",
+        "tokens.types.1"
+      ],
+      "revision": 4,
+      "title": "parity",
+      "updated_at": "2026-12-25T11:00:17.488Z"
+    },
+    "tokens": [
+      {
+        "alias": null,
+        "id": "wide",
+        "kind": "number",
+        "modes": {
+          "dark": 320,
+          "light": 240
+        },
+        "name": "wide",
+        "value": 240
+      },
+      {
+        "alias": null,
+        "id": "negative",
+        "kind": "number",
+        "name": "negative",
+        "value": -5
+      },
+      {
+        "alias": null,
+        "id": "tiny",
+        "kind": "number",
+        "name": "tiny",
+        "value": 0.2
+      },
+      {
+        "alias": null,
+        "id": "big-limit",
+        "kind": "number",
+        "name": "big-limit",
+        "value": 90
+      },
+      {
+        "alias": null,
+        "id": "small-limit",
+        "kind": "number",
+        "name": "small-limit",
+        "value": 40
+      },
+      {
+        "alias": null,
+        "id": "weight",
+        "kind": "number",
+        "name": "weight",
+        "value": 650.5
+      },
+      {
+        "alias": null,
+        "id": "too-heavy",
+        "kind": "number",
+        "name": "too-heavy",
+        "value": 5000
+      },
+      {
+        "alias": null,
+        "id": "space",
+        "kind": "spacing",
+        "name": "space",
+        "value": 12
+      },
+      {
+        "alias": null,
+        "id": "round",
+        "kind": "radius",
+        "name": "round",
+        "value": 6
+      },
+      {
+        "alias": null,
+        "id": "zero",
+        "kind": "number",
+        "name": "zero",
+        "value": 0
+      },
+      {
+        "alias": null,
+        "id": "track",
+        "kind": "number",
+        "name": "track",
+        "value": -0.5
+      },
+      {
+        "alias": null,
+        "id": "words",
+        "kind": "text",
+        "name": "words",
+        "value": "One line\nTwo lines\nThree"
+      },
+      {
+        "alias": null,
+        "id": "short",
+        "kind": "text",
+        "name": "short",
+        "value": "Short"
+      },
+      {
+        "alias": null,
+        "id": "serif",
+        "kind": "text",
+        "name": "serif",
+        "value": " amiri "
+      },
+      {
+        "alias": null,
+        "id": "hebrew-name",
+        "kind": "text",
+        "name": "hebrew-name",
+        "value": "noto-sans-hebrew-3.001"
+      },
+      {
+        "alias": null,
+        "id": "no-family",
+        "kind": "text",
+        "name": "no-family",
+        "value": "No Such Family"
+      },
+      {
+        "alias": null,
+        "id": "off",
+        "kind": "boolean",
+        "modes": {
+          "dark": true,
+          "light": false
+        },
+        "name": "off",
+        "value": false
+      },
+      {
+        "alias": null,
+        "id": "on",
+        "kind": "boolean",
+        "name": "on",
+        "value": true
+      },
+      {
+        "alias": "wide",
+        "id": "chain-a",
+        "kind": "number",
+        "name": "chain-a",
+        "value": 0
+      }
+    ]
+  },
+  "expected": {
+    "light": {
+      "layers": [
+        {
+          "id": "frame",
+          "visible": true,
+          "width": 100,
+          "height": 80,
+          "min": [
+            0,
+            0
+          ],
+          "max": [
+            10000,
+            10000
+          ]
+        },
+        {
+          "id": "sizes",
+          "visible": true,
+          "width": 240,
+          "height": 0,
+          "min": [
+            0,
+            0
+          ],
+          "max": [
+            10000,
+            10000
+          ]
+        },
+        {
+          "id": "limits",
+          "visible": true,
+          "width": 100,
+          "height": 80,
+          "min": [
+            90,
+            12
+          ],
+          "max": [
+            90,
+            12
+          ]
+        },
+        {
+          "id": "hidden",
+          "visible": false,
+          "width": 100,
+          "height": 80,
+          "min": [
+            0,
+            0
+          ],
+          "max": [
+            10000,
+            10000
+          ]
+        },
+        {
+          "id": "typed",
+          "visible": true,
+          "width": 100,
+          "height": 80,
+          "min": [
+            0,
+            0
+          ],
+          "max": [
+            10000,
+            10000
+          ],
+          "text": {
+            "characters": "One line\nTwo lines\nThree",
+            "font_size": 1,
+            "font_id": "inter-bold-4.0",
+            "line_height": 4,
+            "letter_spacing": -0.5,
+            "paragraph_spacing": 12,
+            "list_items": [
+              {
+                "paragraph": 0,
+                "kind": "bullet"
+              },
+              {
+                "paragraph": 1,
+                "kind": "bullet"
+              },
+              {
+                "paragraph": 2,
+                "kind": "bullet"
+              }
+            ]
+          }
+        },
+        {
+          "id": "heavy",
+          "visible": true,
+          "width": 100,
+          "height": 80,
+          "min": [
+            0,
+            0
+          ],
+          "max": [
+            10000,
+            10000
+          ],
+          "text": {
+            "characters": "Heavy",
+            "font_size": 16,
+            "font_id": "amiri-regular-1.001"
+          }
+        },
+        {
+          "id": "hebrew",
+          "visible": true,
+          "width": 100,
+          "height": 80,
+          "min": [
+            0,
+            0
+          ],
+          "max": [
+            10000,
+            10000
+          ],
+          "text": {
+            "characters": "Hebrew",
+            "font_size": 16,
+            "font_id": "noto-sans-hebrew-3.001"
+          }
+        },
+        {
+          "id": "unknown",
+          "visible": true,
+          "width": 100,
+          "height": 80,
+          "min": [
+            0,
+            0
+          ],
+          "max": [
+            10000,
+            10000
+          ],
+          "text": {
+            "characters": "Unknown",
+            "font_size": 16,
+            "font_id": "inter-regular-4.0"
+          }
+        },
+        {
+          "id": "plain",
+          "visible": true,
+          "width": 240,
+          "height": 80,
+          "min": [
+            0,
+            90
+          ],
+          "max": [
+            10000,
+            10000
+          ]
+        },
+        {
+          "id": "by-value",
+          "visible": true,
+          "width": 100,
+          "height": 80,
+          "min": [
+            0,
+            0
+          ],
+          "max": [
+            10000,
+            10000
+          ]
+        },
+        {
+          "id": "by-variable",
+          "visible": true,
+          "width": 100,
+          "height": 80,
+          "min": [
+            0,
+            0
+          ],
+          "max": [
+            10000,
+            10000
+          ]
+        },
+        {
+          "id": "narrow",
+          "visible": true,
+          "width": 100,
+          "height": 80,
+          "min": [
+            0,
+            0
+          ],
+          "max": [
+            10000,
+            10000
+          ]
+        }
+      ],
+      "instances": {
+        "plain": [
+          {
+            "id": "card-root",
+            "visible": true,
+            "width": 100,
+            "height": 80,
+            "min": [
+              40,
+              90
+            ],
+            "max": [
+              10000,
+              10000
+            ]
+          },
+          {
+            "id": "caption",
+            "visible": true,
+            "width": 100,
+            "height": 80,
+            "min": [
+              0,
+              0
+            ],
+            "max": [
+              10000,
+              10000
+            ],
+            "text": {
+              "characters": "One line\nTwo lines\nThree",
+              "font_size": 12,
+              "font_id": "inter-regular-4.0"
+            }
+          },
+          {
+            "id": "badge",
+            "visible": false,
+            "width": 240,
+            "height": 80,
+            "min": [
+              0,
+              0
+            ],
+            "max": [
+              10000,
+              10000
+            ]
+          }
+        ],
+        "by-value": [
+          {
+            "id": "card-root",
+            "visible": true,
+            "width": 100,
+            "height": 80,
+            "min": [
+              40,
+              0
+            ],
+            "max": [
+              10000,
+              10000
+            ]
+          },
+          {
+            "id": "caption",
+            "visible": true,
+            "width": 100,
+            "height": 80,
+            "min": [
+              0,
+              0
+            ],
+            "max": [
+              10000,
+              10000
+            ],
+            "text": {
+              "characters": "By hand",
+              "font_size": 12,
+              "font_id": "inter-regular-4.0"
+            }
+          },
+          {
+            "id": "badge",
+            "visible": true,
+            "width": 240,
+            "height": 80,
+            "min": [
+              0,
+              0
+            ],
+            "max": [
+              10000,
+              10000
+            ]
+          }
+        ],
+        "by-variable": [
+          {
+            "id": "card-root",
+            "visible": true,
+            "width": 100,
+            "height": 80,
+            "min": [
+              40,
+              0
+            ],
+            "max": [
+              10000,
+              10000
+            ]
+          },
+          {
+            "id": "caption",
+            "visible": true,
+            "width": 100,
+            "height": 80,
+            "min": [
+              0,
+              0
+            ],
+            "max": [
+              10000,
+              10000
+            ],
+            "text": {
+              "characters": "Short",
+              "font_size": 16,
+              "font_id": "inter-regular-4.0"
+            }
+          },
+          {
+            "id": "badge",
+            "visible": false,
+            "width": 240,
+            "height": 80,
+            "min": [
+              0,
+              0
+            ],
+            "max": [
+              10000,
+              10000
+            ]
+          }
+        ],
+        "narrow": [
+          {
+            "id": "card-root",
+            "visible": true,
+            "width": 100,
+            "height": 80,
+            "min": [
+              40,
+              0
+            ],
+            "max": [
+              10000,
+              10000
+            ]
+          },
+          {
+            "id": "caption",
+            "visible": true,
+            "width": 100,
+            "height": 80,
+            "min": [
+              0,
+              0
+            ],
+            "max": [
+              10000,
+              10000
+            ],
+            "text": {
+              "characters": "One line\nTwo lines\nThree",
+              "font_size": 9,
+              "font_id": "inter-regular-4.0"
+            }
+          },
+          {
+            "id": "badge",
+            "visible": false,
+            "width": 11,
+            "height": 12,
+            "min": [
+              0,
+              0
+            ],
+            "max": [
+              10000,
+              10000
+            ]
+          }
+        ]
+      }
+    },
+    "dark": {
+      "layers": [
+        {
+          "id": "frame",
+          "visible": true,
+          "width": 100,
+          "height": 80,
+          "min": [
+            0,
+            0
+          ],
+          "max": [
+            10000,
+            10000
+          ]
+        },
+        {
+          "id": "sizes",
+          "visible": true,
+          "width": 320,
+          "height": 0,
+          "min": [
+            0,
+            0
+          ],
+          "max": [
+            10000,
+            10000
+          ]
+        },
+        {
+          "id": "limits",
+          "visible": true,
+          "width": 100,
+          "height": 80,
+          "min": [
+            90,
+            12
+          ],
+          "max": [
+            90,
+            12
+          ]
+        },
+        {
+          "id": "hidden",
+          "visible": true,
+          "width": 100,
+          "height": 80,
+          "min": [
+            0,
+            0
+          ],
+          "max": [
+            10000,
+            10000
+          ]
+        },
+        {
+          "id": "typed",
+          "visible": true,
+          "width": 100,
+          "height": 80,
+          "min": [
+            0,
+            0
+          ],
+          "max": [
+            10000,
+            10000
+          ],
+          "text": {
+            "characters": "One line\nTwo lines\nThree",
+            "font_size": 1,
+            "font_id": "inter-bold-4.0",
+            "line_height": 4,
+            "letter_spacing": -0.5,
+            "paragraph_spacing": 12,
+            "list_items": [
+              {
+                "paragraph": 0,
+                "kind": "bullet"
+              },
+              {
+                "paragraph": 1,
+                "kind": "bullet"
+              },
+              {
+                "paragraph": 2,
+                "kind": "bullet"
+              }
+            ]
+          }
+        },
+        {
+          "id": "heavy",
+          "visible": true,
+          "width": 100,
+          "height": 80,
+          "min": [
+            0,
+            0
+          ],
+          "max": [
+            10000,
+            10000
+          ],
+          "text": {
+            "characters": "Heavy",
+            "font_size": 16,
+            "font_id": "amiri-regular-1.001"
+          }
+        },
+        {
+          "id": "hebrew",
+          "visible": true,
+          "width": 100,
+          "height": 80,
+          "min": [
+            0,
+            0
+          ],
+          "max": [
+            10000,
+            10000
+          ],
+          "text": {
+            "characters": "Hebrew",
+            "font_size": 16,
+            "font_id": "noto-sans-hebrew-3.001"
+          }
+        },
+        {
+          "id": "unknown",
+          "visible": true,
+          "width": 100,
+          "height": 80,
+          "min": [
+            0,
+            0
+          ],
+          "max": [
+            10000,
+            10000
+          ],
+          "text": {
+            "characters": "Unknown",
+            "font_size": 16,
+            "font_id": "inter-regular-4.0"
+          }
+        },
+        {
+          "id": "plain",
+          "visible": true,
+          "width": 320,
+          "height": 80,
+          "min": [
+            0,
+            90
+          ],
+          "max": [
+            10000,
+            10000
+          ]
+        },
+        {
+          "id": "by-value",
+          "visible": true,
+          "width": 100,
+          "height": 80,
+          "min": [
+            0,
+            0
+          ],
+          "max": [
+            10000,
+            10000
+          ]
+        },
+        {
+          "id": "by-variable",
+          "visible": true,
+          "width": 100,
+          "height": 80,
+          "min": [
+            0,
+            0
+          ],
+          "max": [
+            10000,
+            10000
+          ]
+        },
+        {
+          "id": "narrow",
+          "visible": true,
+          "width": 100,
+          "height": 80,
+          "min": [
+            0,
+            0
+          ],
+          "max": [
+            10000,
+            10000
+          ]
+        }
+      ],
+      "instances": {
+        "plain": [
+          {
+            "id": "card-root",
+            "visible": true,
+            "width": 100,
+            "height": 80,
+            "min": [
+              40,
+              90
+            ],
+            "max": [
+              10000,
+              10000
+            ]
+          },
+          {
+            "id": "caption",
+            "visible": true,
+            "width": 100,
+            "height": 80,
+            "min": [
+              0,
+              0
+            ],
+            "max": [
+              10000,
+              10000
+            ],
+            "text": {
+              "characters": "One line\nTwo lines\nThree",
+              "font_size": 12,
+              "font_id": "inter-regular-4.0"
+            }
+          },
+          {
+            "id": "badge",
+            "visible": true,
+            "width": 320,
+            "height": 80,
+            "min": [
+              0,
+              0
+            ],
+            "max": [
+              10000,
+              10000
+            ]
+          }
+        ],
+        "by-value": [
+          {
+            "id": "card-root",
+            "visible": true,
+            "width": 100,
+            "height": 80,
+            "min": [
+              40,
+              0
+            ],
+            "max": [
+              10000,
+              10000
+            ]
+          },
+          {
+            "id": "caption",
+            "visible": true,
+            "width": 100,
+            "height": 80,
+            "min": [
+              0,
+              0
+            ],
+            "max": [
+              10000,
+              10000
+            ],
+            "text": {
+              "characters": "By hand",
+              "font_size": 12,
+              "font_id": "inter-regular-4.0"
+            }
+          },
+          {
+            "id": "badge",
+            "visible": true,
+            "width": 320,
+            "height": 80,
+            "min": [
+              0,
+              0
+            ],
+            "max": [
+              10000,
+              10000
+            ]
+          }
+        ],
+        "by-variable": [
+          {
+            "id": "card-root",
+            "visible": true,
+            "width": 100,
+            "height": 80,
+            "min": [
+              40,
+              0
+            ],
+            "max": [
+              10000,
+              10000
+            ]
+          },
+          {
+            "id": "caption",
+            "visible": true,
+            "width": 100,
+            "height": 80,
+            "min": [
+              0,
+              0
+            ],
+            "max": [
+              10000,
+              10000
+            ],
+            "text": {
+              "characters": "Short",
+              "font_size": 16,
+              "font_id": "inter-regular-4.0"
+            }
+          },
+          {
+            "id": "badge",
+            "visible": true,
+            "width": 320,
+            "height": 80,
+            "min": [
+              0,
+              0
+            ],
+            "max": [
+              10000,
+              10000
+            ]
+          }
+        ],
+        "narrow": [
+          {
+            "id": "card-root",
+            "visible": true,
+            "width": 100,
+            "height": 80,
+            "min": [
+              40,
+              0
+            ],
+            "max": [
+              10000,
+              10000
+            ]
+          },
+          {
+            "id": "caption",
+            "visible": true,
+            "width": 100,
+            "height": 80,
+            "min": [
+              0,
+              0
+            ],
+            "max": [
+              10000,
+              10000
+            ],
+            "text": {
+              "characters": "One line\nTwo lines\nThree",
+              "font_size": 9,
+              "font_id": "inter-regular-4.0"
+            }
+          },
+          {
+            "id": "badge",
+            "visible": true,
+            "width": 11,
+            "height": 12,
+            "min": [
+              0,
+              0
+            ],
+            "max": [
+              10000,
+              10000
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { DocumentStore, parseId, PINNED_FONT_ID, toJson, type Component, type Document, type Node, type Token } from "@layouthero/core";
 import { openCanvasRenderer } from "./wasmArtifact.ts";
-import { bindNodeTokenCommand, deleteTokenCommand } from "./tokenCommand.ts";
+import { bindNodeTokenCommand, deleteTokenCommand, tokenUseCount } from "./tokenCommand.ts";
 import { documentOf, layer, words } from "../test/realDoc.ts";
 
 const wasmPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../../target/wasm32-unknown-unknown/release/lh_adapter.wasm");
@@ -100,5 +100,120 @@ describe("a layer without its token keeps its look", () => {
     for (const node of [after.manifest.pages[0]!.nodes[0]!, after.components[0]!.nodes[0]!]) expect(node.baseline_grid).toMatchObject({ offset: 6, step: 12, visible: true });
     store.undo();
     expect(store.getDocument().manifest.pages[0]!.nodes[0]!.baseline_grid).toEqual(grid);
+  });
+});
+
+/** A button whose "Loud" variant differs in values from tokens only, seen in two instances; one has a colour of its own. */
+function variantDocument(): Document {
+  const button: Component = {
+    id: parseId("button"),
+    name: "Button",
+    root_node_id: parseId("button-root"),
+    nodes: [
+      layer("frame", "button-root", [0, 0, 120, 60], { children: [parseId("mark"), parseId("label")], rgb: [240, 240, 240], layout: { kind: "row", gap: 2, padding: { top: 1, right: 1, bottom: 1, left: 1 }, align: "start" }, token_bindings: { radius: parseId("small") } } as Partial<Node>),
+      layer("rect", "mark", [0, 0, 20, 20], { inside: "button-root", rgb: [20, 40, 200] }),
+      layer("text", "label", [0, 0, 60, 30], { inside: "button-root", rgb: [0, 0, 0], ...words("Go", 12) } as Partial<Node>),
+    ],
+    overrides_whitelist: ["token_bindings.fill", "paint"],
+    variant_axes: [{ name: "Tone", values: ["Calm", "Loud"], default_value: "Calm" }],
+    variants: [
+      {
+        combination: { Tone: "Loud" },
+        properties: {
+          "token_bindings.fill": { token_id: "ink" },
+          "token_bindings.gap": { token_id: "space" },
+          "token_bindings.padding": { token_id: "space" },
+          "token_bindings.radius": { token_id: "round" },
+          "label.token_bindings.typography": { token_id: "heading" },
+        },
+      },
+    ],
+  };
+  const use = (name: string, y: number, extra: Partial<Node>): Node => layer("instance", name, [10, y, 120, 60], { component_ref: parseId("button"), ...extra } as Partial<Node>);
+  const nodes = [
+    use("Loud", 10, { variant: { Tone: "Loud" } } as Partial<Node>),
+    use("Own", 100, { overrides: { "token_bindings.fill": { token_id: "ink" } } }),
+  ];
+  return documentOf("Variants", [nodes], [button], [...TOKENS, token("small", "radius", 4)]);
+}
+
+describe("a variant and an instance without their token keep their look", () => {
+  itWithWasm("deleting a token that a variant or an instance uses changes no pixel", async () => {
+    const renderer = await openCanvasRenderer(new Uint8Array(fs.readFileSync(wasmPath)));
+    try {
+      for (const { id } of TOKENS) {
+        const store = new DocumentStore({ document: variantDocument() });
+        const before = renderer.projectShapes(store.getDocument(), 200, 200).rgba.slice();
+        // The token is in use, though no layer of a page or a component names it itself.
+        expect(tokenUseCount(store.getDocument(), id), id.value).toBeGreaterThan(0);
+        expect(deleteTokenCommand({ document: store.getDocument(), id: id.value }), id.value).toMatchObject({ ok: false, message: expect.stringContaining("Button") });
+        const built = deleteTokenCommand({ document: store.getDocument(), id: id.value, detach: true });
+        expect(built.ok && store.applyBatch(built.batch), id.value).toMatchObject({ ok: true });
+        expect(toJson(store.getDocument())).not.toContain(`"${id.value}"`);
+        expect(Buffer.compare(Buffer.from(renderer.projectShapes(store.getDocument(), 200, 200).rgba), Buffer.from(before)), id.value).toBe(0);
+      }
+    } finally {
+      renderer.dispose();
+    }
+  });
+
+  it("an instance whose component lets it change the token only takes its colour from the component again", () => {
+    const document = variantDocument();
+    document.components[0]!.overrides_whitelist = ["token_bindings.fill"];
+    const store = new DocumentStore({ document });
+    const built = deleteTokenCommand({ document: store.getDocument(), id: "ink", detach: true });
+    expect(built.ok && store.applyBatch(built.batch)).toMatchObject({ ok: true });
+    expect(store.getDocument().manifest.pages[0]!.nodes[1]!.overrides).toEqual({});
+  });
+});
+
+const VARIABLES = [
+  token("wide", "number", 120),
+  token("inset", "number", 9),
+  token("size", "number", 26),
+  token("bold", "number", 700),
+  token("words", "text", "From a variable"),
+  token("gone", "boolean", false),
+];
+
+/** Every own value differs from the one the variable gives. */
+function variableDocument(): Document {
+  const nodes = [
+    layer("frame", "Row", [10, 10, 260, 120], {
+      rgb: [230, 230, 230],
+      layout: { kind: "row", gap: 2, padding: { top: 1, right: 1, bottom: 1, left: 1 }, align: "start" },
+      token_bindings: { padding_left: parseId("inset"), gap: parseId("inset") },
+    } as Partial<Node>),
+    layer("rect", "A", [0, 0, 40, 40], { inside: "Row", rgb: [20, 40, 200], token_bindings: { width: parseId("wide") } } as Partial<Node>),
+    layer("rect", "B", [0, 0, 40, 40], { inside: "Row", rgb: [10, 160, 60], token_bindings: { visible: parseId("gone") } } as Partial<Node>),
+    layer("text", "Title", [10, 150, 260, 90], { rgb: [0, 0, 0], ...words("Typed", 12), token_bindings: { characters: parseId("words"), font_size: parseId("size"), font_weight: parseId("bold") } } as Partial<Node>),
+    layer("instance", "Use", [10, 260, 120, 40], { component_ref: parseId("chip"), token_bindings: { width: parseId("wide"), visible: parseId("gone") } } as Partial<Node>),
+  ];
+  const chip: Component = {
+    id: parseId("chip"),
+    name: "Chip",
+    root_node_id: parseId("chip-root"),
+    nodes: [layer("frame", "chip-root", [0, 0, 60, 40], { rgb: [90, 90, 90] } as Partial<Node>)],
+    overrides_whitelist: [],
+  };
+  return documentOf("Variables", [nodes], [chip], VARIABLES);
+}
+
+describe("a layer without its variable keeps its look", () => {
+  itWithWasm("deleting variables that are in use changes no pixel", async () => {
+    const renderer = await openCanvasRenderer(new Uint8Array(fs.readFileSync(wasmPath)));
+    try {
+      for (const { id } of VARIABLES) {
+        const store = new DocumentStore({ document: variableDocument() });
+        const before = renderer.projectShapes(store.getDocument(), 300, 320).rgba.slice();
+        const built = deleteTokenCommand({ document: store.getDocument(), id: id.value, detach: true });
+        expect(built.ok && store.applyBatch(built.batch), id.value).toMatchObject({ ok: true });
+        const after = store.getDocument();
+        expect(toJson(after)).not.toContain(`"${id.value}"`);
+        expect(Buffer.compare(Buffer.from(renderer.projectShapes(after, 300, 320).rgba), Buffer.from(before)), id.value).toBe(0);
+      }
+    } finally {
+      renderer.dispose();
+    }
   });
 });

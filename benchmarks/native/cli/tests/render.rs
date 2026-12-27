@@ -696,3 +696,50 @@ fn render_names_the_texts_whose_project_font_it_does_not_have() {
     assert!(said.contains("text not in the picture"), "{said}");
     fs::remove_dir_all(&root).unwrap();
 }
+
+/// A layer the engine does not draw at all is named too, not only one that lacks a file.
+#[test]
+fn render_names_the_layers_it_leaves_out() {
+    let root = temp_dir();
+    fs::create_dir(&root).unwrap();
+    let mut doc: serde_json::Value = serde_json::from_str(TWO_PAGE_FIXTURE).unwrap();
+    doc["manifest"]["pages"].as_array_mut().unwrap().truncate(1);
+    let page = &mut doc["manifest"]["pages"][0];
+    let first = page["ordered_root_ids"][0].as_str().unwrap().to_string();
+    let node = page["nodes"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|node| node["id"] == first.as_str())
+        .unwrap();
+    node["name"] = "Badge".into();
+    node["made_up_field"] = 1.into();
+    let path = root.join("unknown.json");
+    fs::write(&path, doc.to_string()).unwrap();
+
+    let render = |json: bool| {
+        let png = root.join(format!("{json}.png"));
+        let mut args = vec!["--root", root.to_str().unwrap()];
+        if json {
+            args.push("--json");
+        }
+        args.extend(["render", path.to_str().unwrap(), "--profile", "shapes"]);
+        args.extend(["--width", "160", "--height", "120"]);
+        args.extend(["--png", png.to_str().unwrap()]);
+        let out = run(&args);
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        out
+    };
+    let report: serde_json::Value = serde_json::from_slice(&render(true).stdout).unwrap();
+    let missing = &report["render"]["layers_not_drawn"];
+    assert_eq!(missing.as_array().map(Vec::len), Some(1), "{report}");
+    assert_eq!(missing[0]["node_id"], first.as_str());
+    assert_eq!(missing[0]["name"], "Badge");
+    let said = String::from_utf8_lossy(&render(false).stderr).into_owned();
+    assert!(said.contains("layer not in the picture: Badge"), "{said}");
+    fs::remove_dir_all(&root).unwrap();
+}

@@ -319,3 +319,47 @@ describe("AI02 — context hash mismatch invalidates consent", () => {
     }
   });
 });
+
+describe("AI02 — a variable that only a private layer of a component has stays on the device", () => {
+  it("also when an instance or a variant puts it there", async () => {
+    const box = { x: 0, y: 0, width: 100, height: 40, rotation: 0 };
+    const text = { characters: "words", font_size: 16, font_id: "inter-regular-4.0" };
+    const variable = (id: string) => ({ id: parseId(id), name: id, kind: { kind: "text" as const }, value: `${id} words`, alias: null });
+    const document = makeDocument();
+    document.tokens = ["by-instance", "by-variant", "on-open-layer", "unused"].map(variable);
+    document.components = [{
+      id: parseId("card"),
+      name: "Card",
+      root_node_id: parseId("card-root"),
+      overrides_whitelist: ["card-secret.token_bindings.characters"],
+      variant_axes: [{ name: "size", values: ["s"] }],
+      variants: [{
+        combination: { size: "s" },
+        properties: {
+          "card-secret.token_bindings.characters": { token_id: "by-variant" },
+          "card-open.token_bindings.characters": { token_id: "on-open-layer" },
+        },
+      }],
+      nodes: [
+        makeNode("card-root", { kind: "frame", name: "Card", geometry: box, children: [parseId("card-secret"), parseId("card-open")] }),
+        makeNode("card-secret", { kind: "text", name: "secret", geometry: box, parent_id: parseId("card-root"), semantic_role: "private", text }),
+        makeNode("card-open", { kind: "text", name: "open", geometry: box, parent_id: parseId("card-root"), text }),
+      ],
+    }];
+    document.manifest.pages[0]!.nodes.push(makeNode("use", {
+      kind: "instance",
+      name: "Card",
+      geometry: box,
+      component_ref: parseId("card"),
+      overrides: { "card-secret.token_bindings.characters": { token_id: "by-instance" } },
+    }));
+    const hidden = ["card-secret"];
+    const preview = await buildContextPreview({
+      document,
+      selection: { frameIds: ["use", "layer-public"], includeThumbnails: false, relevantTokens: true },
+      excludedLayerIds: hidden,
+      privateLayerIds: hidden,
+    });
+    expect(preview.tokens.map((item) => (item.token as { name: string }).name).sort()).toEqual(["on-open-layer", "unused"]);
+  });
+});

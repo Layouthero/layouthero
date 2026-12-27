@@ -541,7 +541,7 @@ export function matrixProblems(
   const problems: string[] = [];
   if (written.schema !== now.schema) problems.push(`schema ${written.schema} instead of ${now.schema}`);
   if (written.sources !== now.sources) problems.push("stale: the declarations or probes changed after it was written");
-  if (!/^[0-9a-f]{7,40}$/.test(written.revision)) problems.push(`revision "${written.revision}" is not a commit`);
+  if (!/^\d+\.\d+\.\d+$/.test(written.revision)) problems.push(`revision "${written.revision}" is not a version`);
   else {
     const named = sourcesAt(written.revision);
     if (named !== null && named !== now.sources) problems.push(`stale: revision ${written.revision} has other declarations or probes`);

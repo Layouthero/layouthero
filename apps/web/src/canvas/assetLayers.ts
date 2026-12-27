@@ -339,6 +339,8 @@ interface LayerView {
 }
 
 const layerViews = new WeakMap<RustRenderer, Map<string, LayerView>>();
+/** Engines that got pixels in a call that was cancelled before it could say so. The next call says it. */
+const unreported = new WeakSet<RustRenderer>();
 
 function viewsOf(renderer: RustRenderer): Map<string, LayerView> {
   let views = layerViews.get(renderer);
@@ -508,9 +510,10 @@ export async function supplyImageLayers(
   };
 
   let started = performance.now();
-  let changed = false;
+  let changed = unreported.delete(renderer);
   let batched = 0;
   const report = () => {
+    if (changed && isCancelled()) unreported.add(renderer);
     if (changed) onChange();
     changed = false;
     batched = 0;

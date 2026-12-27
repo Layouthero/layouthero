@@ -1,6 +1,7 @@
 import * as React from "react";
 import type { Document } from "@layouthero/core";
-import type { RendererScene, RustRenderer } from "@layouthero/renderer";
+import { layersLeftOut, type RendererScene, type RustRenderer } from "@layouthero/renderer";
+import { LeftOutNote } from "../components/LeftOutNote.tsx";
 import { useI18n } from "../i18n/index.ts";
 import { pngBytesToDataUrl } from "../projects/useProjectThumbnails.ts";
 import { sceneBoxContains } from "./selection.ts";
@@ -25,6 +26,8 @@ interface View {
   height: number;
   document: Document | null;
   scene: Pick<RendererScene, "nodes">;
+  /** Names of the layers that could not be drawn at this width. */
+  leftOut?: string[];
   error?: string;
 }
 
@@ -129,7 +132,8 @@ export const WidthViews: React.FC<WidthViewsProps> = ({
           height = needed;
           scene = boxes(height);
         }
-        return { width, height, document: copy, scene: { nodes: scene.nodes } };
+        const leftOut = layersLeftOut(copy, scene).map((layer) => layer.name);
+        return { width, height, document: copy, scene: { nodes: scene.nodes }, leftOut };
       } catch (error) {
         return { width, height: 1, document: null, scene: { nodes: [] }, error: error instanceof Error ? error.message : String(error) };
       }
@@ -242,6 +246,7 @@ export const WidthViews: React.FC<WidthViewsProps> = ({
                   ))}
               </div>
             )}
+            <LeftOutNote names={view.leftOut} />
           </figure>
         ))}
       </div>

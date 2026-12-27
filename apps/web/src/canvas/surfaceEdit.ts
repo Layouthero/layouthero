@@ -2,6 +2,8 @@
 // Every edit builds a complete next `NodeSurface` and goes through
 // `setNodeSurfaceCommand`, so validation, revision checks and undo stay in core.
 
+import { commandErrorText } from "../i18n/commandErrors.ts";
+import { knownCoreMessage } from "../i18n/coreMessages.ts";
 import {
   collapseGradientToSolid,
   normalizedSurface,
@@ -52,7 +54,8 @@ export function buildSurfaceCommand(
 ): SurfaceBuild {
   const normalized = normalizedSurface(next);
   const built = setNodeSurfaceCommand(document, { value: nodeId }, normalized ?? null);
-  if (!built.ok) return { ok: false, message: built.message };
+  // What has no sentence of its own the core says with ids and field names of the file.
+  if (!built.ok) return { ok: false, message: knownCoreMessage(built.message) ?? commandErrorText({ code: "VALIDATION" }) };
   return { ok: true, batch: built.batch as CanvasBatch };
 }
 

@@ -144,7 +144,7 @@ describe("what a layer of the page paints outside itself at the top and left", (
     expect(room(loose(below, -50, 0, 90))).toBe("margin: 0px 0 0 12px;");
   });
 
-  it("is not made for a page that is one frame: its edge is the edge of the page, as in Play", () => {
+  it("is not made for a page that is one frame: its edge is the edge of the page", () => {
     const surface = { strokes: [stroke("outer")], shadows: [shadow()] };
     const frame = (id: string, x: number) => ({ id, box: [x, 0, 200, 100], surface } as Layer);
     expect(pageRule(documentWith([frame("a", 0)]))).toBe(".lh-document { position: relative; width: 200px; height: 100px; max-width: 100%; }");
@@ -157,5 +157,51 @@ describe("what a layer of the page paints outside itself at the top and left", (
     for (const surface of [{}, { strokes: [stroke("inner")] }, { strokes: [stroke("outer", { visible: false })] }, { strokes: [stroke("outer", { sides: ["right", "bottom"] })] }, { shadows: [shadow({ kind: "inner" })] }]) {
       expect(pageRule(loose(surface))).toBe(".lh-document { position: relative; width: 200px; height: 100px; max-width: 100%; }");
     }
+  });
+});
+
+describe("what the only frame of a page paints outside itself", () => {
+  const stroke = (align: "inner" | "outer") => ({ id: "s", visible: true, thickness: 8, align, cap: "butt", join: "miter", dash: [], color: { r: 0, g: 0, b: 0, a: 255 } });
+  const shadow = { id: "h", visible: true, kind: "outer", blur: 4, spread: 0, offset_x: 6, offset_y: 6, color: { r: 0, g: 0, b: 0, a: 80 } };
+  const framed = (over: object = {}, inside: object = {}): Layer =>
+    ({ id: "a", box: [0, 0, 200, 100], surface: { strokes: [stroke("outer")] }, inside: [{ id: "c", box: [10, 10, 40, 20], ...inside }], ...over }) as Layer;
+  // HTML writes a CSS rule, React an inline style.
+  const [CUT, IN_REACT] = ["clip-path: inset(0)", 'clipPath: "inset(0)"'];
+  const text = (document: Document) =>
+    [exportHtml(document, { format: "html" }), exportReact(document, { format: "react" }), exportReactProject(document, {})].map((result) => result.files.map((file) => String(file.content)).join("\n"));
+
+  it("is cut at the frame's edge on every side, as Play cuts it", () => {
+    // A frame left of and above the canvas corner is moved to the corner of the page.
+    for (const over of [{}, { box: [-50, -30, 200, 100] }, { surface: { shadows: [shadow] } }, { surface: { corners: { radii: [20, 20, 20, 20], smooth: 0, proportion_lock: false }, strokes: [stroke("outer")] } }]) {
+      const document = documentWith([framed(over)]);
+      const [html, react, project] = text(document);
+      expect(html).toContain(CUT);
+      expect(react).toContain(IN_REACT);
+      expect(project).toContain(IN_REACT);
+      expect(exportTailwind(document, {}).files.map((file) => String(file.content)).join("\n")).toContain("[clip-path:inset(0)]");
+    }
+    // Only the frame: the layer in it has no such rule.
+    const sheet = exportHtml(documentWith([framed()]), { format: "html" }).files.find((file) => file.path.endsWith(".css"))!;
+    expect(String(sheet.content).split(CUT)).toHaveLength(2);
+  });
+
+  it("is left as it is wherever the frame is not the whole page at its corner, or does not clip", () => {
+    const left: Array<[string, Document]> = [
+      ["clip content off", documentWith([framed({ clip_content: false })])],
+      ["nothing outside", documentWith([framed({ surface: { strokes: [stroke("inner")] } })])],
+      ["a second layer on the page", documentWith([framed(), { id: "b", box: [300, 0, 50, 50] }])],
+      ["not a frame", documentWith([framed({ kind: "rect", inside: [] })])],
+      ["a turned frame", documentWith([framed({ rotation: 10 })])],
+      // Away from the corner the page shows what is outside on every side, and nothing was cut there before.
+      ["a frame away from the corner", documentWith([framed({ box: [40, 40, 200, 100] })])],
+      ["a frame right of the corner only", documentWith([framed({ box: [40, -20, 200, 100] })])],
+    ];
+    for (const [name, document] of left) for (const written of text(document)) expect(written, name).not.toMatch(/clip-?path/i);
+  });
+
+  it("is not cut on a website whose screen has a frame for each of several widths", () => {
+    const screen = (id: string, width: number, x: number) => ({ id, name: `Home / ${id}`, box: [x, 0, width, 500], surface: { strokes: [stroke("outer")] } }) as Layer;
+    const site = exportFittedWebsite(documentWith([screen("small", 390, 0), screen("large", 1440, 500)]), { format: "html" })!;
+    expect(site.files.map((file) => String(file.content)).join("\n")).not.toContain("clip-path");
   });
 });

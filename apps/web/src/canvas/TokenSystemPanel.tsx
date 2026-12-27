@@ -22,7 +22,7 @@ import {
   type TypedTokenValue,
 } from "@layouthero/core";
 import { updateTokenCommand, type TokenCommandResult } from "./tokenCommand.ts";
-import { useI18n, type MessageKey } from "../i18n/index.ts";
+import { useI18n, type Locale, type MessageKey } from "../i18n/index.ts";
 
 export interface TokenSystemPanelProps {
   document: Document;
@@ -35,7 +35,7 @@ export interface TokenSystemPanelProps {
 
 const THEMES: readonly ArtworkTheme[] = ["light", "dark"];
 
-function formatTyped(value: TypedTokenValue): string {
+function formatTyped(value: TypedTokenValue, locale: Locale, t: (key: MessageKey) => string): string {
   switch (value.kind) {
     case "color":
       return hexCode(value.value);
@@ -44,6 +44,12 @@ function formatTyped(value: TypedTokenValue): string {
       return `${value.value}px`;
     case "typography":
       return `${value.value.font_family} ${value.value.font_size}/${value.value.line_height} · ${value.value.font_weight}`;
+    case "number":
+      return formatLocaleNumber(value.value, locale);
+    case "text":
+      return value.value;
+    case "boolean":
+      return t(value.value ? "tokens.value.on" : "tokens.value.off");
   }
 }
 
@@ -190,7 +196,7 @@ const TokenResolution: React.FC<{
   const idPrefix = React.useId();
   const [editTheme, setEditTheme] = React.useState<ArtworkTheme>("dark");
   const [draft, setDraft] = React.useState("");
-  const editable = inspected && inspected.kind.kind !== "typography";
+  const editable = inspected && inspected.kind.kind !== "typography" && inspected.kind.kind !== "boolean";
 
   // Prefill the draft with what the chosen mode resolves to now.
   React.useEffect(() => {
@@ -200,9 +206,9 @@ const TokenResolution: React.FC<{
       setDraft(
         report.value.kind === "color"
           ? hexCode(report.value.value)
-          : report.value.kind === "spacing" || report.value.kind === "radius"
+          : report.value.kind === "spacing" || report.value.kind === "radius" || report.value.kind === "number"
             ? formatLocaleNumber(report.value.value, locale)
-            : "",
+            : report.value.kind === "text" ? report.value.value : "",
       );
     } else {
       setDraft("");
@@ -227,6 +233,8 @@ const TokenResolution: React.FC<{
         return;
       }
       entry = parsed.value;
+    } else if (inspected.kind.kind === "text") {
+      entry = draft;
     } else {
       const numeric = numberDraft(draft, locale);
       if (!Number.isFinite(numeric)) {
@@ -287,7 +295,7 @@ const TokenResolution: React.FC<{
               <caption>
                 {t(`tokens.mode.${theme}` as MessageKey)}:{" "}
                 <strong data-testid={`token-resolution-value-${theme}`}>
-                  {result.ok && result.value ? formatTyped(result.value) : t("library.noValue")}
+                  {result.ok && result.value ? formatTyped(result.value, locale, t) : t("library.noValue")}
                 </strong>
                 {result.ok && result.used_fallback ? ` (${t("tokens.resolution.fallbackNote")})` : ""}
               </caption>
@@ -309,7 +317,7 @@ const TokenResolution: React.FC<{
                             target: document.tokens.find((tok) => tok.id.value === row.target?.value)?.name ?? row.target?.value ?? "?",
                           })
                         : row.action === "value" && row.value
-                          ? formatTyped(row.value)
+                          ? formatTyped(row.value, locale, t)
                           : t("library.noValue")}
                     </td>
                   </tr>

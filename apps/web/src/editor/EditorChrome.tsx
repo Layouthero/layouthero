@@ -28,6 +28,8 @@ export interface EditorChromeProps {
   onOpenCopyProject?: (projectId: string, pageId: string) => void;
   clipboard?: ClipboardCommandActions;
   onFocusLayers?: () => void;
+  /** Opens the number, text and on/off tokens of the library. */
+  onTokenValues?: (() => void) | undefined;
   onFocusInspector?: () => void;
   /** ED28/ED29 mask and boolean actions on the selection. */
   surfaceActions?: SelectionSurfaceController;
@@ -94,6 +96,7 @@ export const EditorChrome: React.FC<EditorChromeProps> = ({
   onOpenCopyProject,
   clipboard,
   onFocusLayers,
+  onTokenValues,
   onFocusInspector,
   surfaceActions,
   selectionHasGroup,
@@ -165,6 +168,7 @@ export const EditorChrome: React.FC<EditorChromeProps> = ({
       togglePixelSnap: () => canvasActions.current?.togglePixelSnap(),
       setPreviewWidth: (width) => canvasActions.current?.setPreviewWidth(width),
       focusLayers: onFocusLayers ?? focusLayers,
+      ...(onTokenValues ? { openTokenValues: onTokenValues } : {}),
       focusInspector: onFocusInspector ?? focusInspector,
       copy: clipboard?.copy,
       cut: clipboard?.cut,

@@ -153,8 +153,8 @@ export async function downloadGoogleFont(commit: string, path: string): Promise<
       redirect: "error",
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
-    // The host limits how much one address may ask for in a while.
-    if (response.status === 429) return { ok: false, reason: "busy" };
+    // The host limits how much one address may ask for in a while; a server error passes too.
+    if (response.status === 429 || response.status >= 500) return { ok: false, reason: "busy" };
     if (!response.ok) return { ok: false, reason: "failed" };
     const bytes = await readUpTo(response, FONT_LIMITS.maxFileBytes);
     return bytes ? { ok: true, bytes } : { ok: false, reason: "too_large" };

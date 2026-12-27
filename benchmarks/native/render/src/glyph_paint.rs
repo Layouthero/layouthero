@@ -204,15 +204,22 @@ fn cast(shape: &[u8], (width, height): (u32, u32), by: (f32, f32), sigma: f32) -
             moved.push(row(y) * (1.0 - part.1) + row(y - 1) * part.1);
         }
     }
-    if sigma > 0.0 {
-        // Three boxes of the same spread come close to the Gaussian.
-        let radius = ((4.0 * sigma * sigma + 1.0).sqrt() - 1.0) / 2.0;
-        for _ in 0..3 {
-            box_pass(&mut moved, (w, h), (1, w), radius);
-            box_pass(&mut moved, (h, w), (w, 1), radius);
-        }
-    }
+    soften(&mut moved, (w, h), sigma);
     moved
+}
+
+/// Blur the coverage `values` of `w` by `h` pixels with a Gaussian of `sigma`. Nothing lies beyond
+/// its edges.
+pub(crate) fn soften(values: &mut [f32], (w, h): (usize, usize), sigma: f32) {
+    if sigma <= 0.0 {
+        return;
+    }
+    // Three boxes of the same spread come close to the Gaussian.
+    let radius = ((4.0 * sigma * sigma + 1.0).sqrt() - 1.0) / 2.0;
+    for _ in 0..3 {
+        box_pass(values, (w, h), (1, w), radius);
+        box_pass(values, (h, w), (w, 1), radius);
+    }
 }
 
 /// The mean of a box of `radius` along each of `lines` lines of `length` values, `step` apart, the

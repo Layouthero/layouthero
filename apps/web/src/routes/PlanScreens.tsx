@@ -3,6 +3,7 @@ import * as React from "react";
 import { Link } from "react-router-dom";
 import { Frame } from "lucide-react";
 import type { BriefDocument } from "@layouthero/core";
+import { LeftOutMark } from "../components/LeftOutNote.tsx";
 import { useI18n } from "../i18n/index.ts";
 import type { FrameRasterResult } from "../play/framePreview.ts";
 import { pictureShape, useFramePictures } from "../play/useFramePictures.ts";
@@ -34,6 +35,7 @@ export function PlanScreens({ brief, frames, openPathOf, withStates, draw }: Pla
           <li key={screen.id} ref={frame ? observe(frame.id) : undefined} data-link={path ? true : undefined}>
             <span className="lh-plan-screen-picture" data-picture={!frame ? "none" : picture ? (picture.ok ? "ready" : "failed") : "loading"} data-fit={shape?.fit} data-shape={picture?.ok && picture.raster.height > picture.raster.width ? "portrait" : undefined}>
               {picture?.ok ? <img src={picture.raster.src} alt="" style={shape?.style} draggable={false} /> : !frame || picture ? <Frame size={18} aria-hidden="true" /> : null}
+              {picture?.ok ? <LeftOutMark names={picture.raster.leftOut} /> : null}
             </span>
             <strong>{screen.name}</strong>
             {requirement && requirement.title !== screen.name ? <p>{t("plan.read.fromRequirement", { title: requirement.title })}</p> : null}

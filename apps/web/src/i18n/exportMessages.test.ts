@@ -163,6 +163,16 @@ const listed = documentOf([
   layer("listed", { kind: "text", semantic_role: "button", text: { ...text("Buy").text, list_items: [{ paragraph: 0, kind: "bullet" }] } as unknown as Node["text"] }),
 ]);
 
+// Values of variables that an export can only write as they are (V5-F05).
+const variables = documentOf([
+  layer("varied", { ...text("Kawa"), token_bindings: { characters: parseId("v-title"), visible: parseId("v-on"), width: parseId("v-wide") } } as unknown as Partial<Node>),
+]);
+variables.tokens = [
+  { id: parseId("v-title"), name: "title", kind: { kind: "text" }, value: "Herbata" },
+  { id: parseId("v-on"), name: "on", kind: { kind: "boolean" }, value: true },
+  { id: parseId("v-wide"), name: "wide", kind: { kind: "number" }, value: -5 },
+] as unknown as Document["tokens"];
+
 function exported(document: Document): ExportDiagnostic[] {
   return [
     ...exportHtml(document, { format: "html" }).diagnostics,
@@ -184,11 +194,19 @@ async function angularFills(): Promise<ExportDiagnostic[]> {
   ];
 }
 
+it("names a layer whose id has spaces, in both languages and in a sentence that is not known", () => {
+  const spaced: LayerNames = { layer: (id) => (id === "Round shape" ? "Badge" : id), readable: (value) => value, spacedIds: ["Round", "Round shape"] };
+  const known = { ruleId: "SURFACE_BOOLEAN_NOT_EXPORTED", message: "Boolean shapes on Round shape cannot be written as CSS and are not part of this export." };
+  expect(exportDiagnosticText(known, "en", spaced)).toBe(exportDiagnosticText({ ...known, message: known.message.replace("Round shape", "x1") }, "en", { layer: () => "Badge", readable: (value) => value }));
+  expect(exportDiagnosticText(known, "pl", spaced)).toContain("„Badge”");
+  expect(exportDiagnosticText({ ruleId: "BRAND_NEW", message: "Look at Round shape." }, "pl", spaced)).toBe("Look at Badge.");
+});
+
 const names: LayerNames = { layer: (id) => `L-${id}`, readable: (value) => value };
 
 const isChild = (node: Node) => surfaces.some((other) => other.children.some((id) => id.value === node.id.value));
 const root = layer("root", { kind: "frame", children: surfaces.filter((node) => !isChild(node)).map((node) => node.id) });
-const real = [...[documentOf([root, ...surfaces]), instances, ranges, tokens, trimmed, listed].flatMap(exported), ...exportHtml(documentOf([layer("plain", text("Kawa"))]), { format: "html", fonts: BUNDLED_FACES }).diagnostics, ...(await angularFills())];
+const real = [...[documentOf([root, ...surfaces]), instances, ranges, tokens, trimmed, listed, variables].flatMap(exported), ...exportHtml(documentOf([layer("plain", text("Kawa"))]), { format: "html", fonts: BUNDLED_FACES }).diagnostics, ...(await angularFills())];
 
 describe("the export's diagnostics in the chosen language", () => {
   it("says every sentence of real exports in Polish and in English, with the layer's name", () => {

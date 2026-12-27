@@ -47,7 +47,7 @@ function screenName(frame: Node): string {
  * Where the ranges begin that a frame of one fixed width has values for; null for every other frame. On the canvas such
  * a frame has its width, on a page of its own it is as wide as the window: that is what its values are for.
  */
-function rangesOf(document: Document, page: Page, frame: Node): number[] | null {
+export function rangesOf(document: Document, page: Page, frame: Node): number[] | null {
   const ranges = document.manifest.breakpoints ?? [];
   if (ranges.length === 0 || frame.size_mode[0] === "fill") return null;
   const byId = new Map(page.nodes.map((node) => [node.id.value, node]));
@@ -98,7 +98,7 @@ export function fittedScreens(document: Document): FittedScreen[] {
 }
 
 /** The frame as wide as the window in every range; a range that gives it a height rule keeps that. */
-function followsWindow(node: Node): Partial<Node> {
+export function followsWindow(node: Node): Partial<Node> {
   return {
     size_mode: ["fill", node.size_mode[1]],
     ...(node.width_overrides
@@ -166,7 +166,7 @@ export function exportFittedWebsite(source: Document, options: ExportOptions): F
     for (const screen of screensOf(document, page)) {
       const fluid = new Set(screen.variants.map((variant) => variant.frameId).filter((id) => rangesOf(document, page, frames.get(id)!) !== null));
       const only = pageOfScreen(page, screen, fluid);
-      const parts = htmlParts({ ...source, manifest: { ...source.manifest, pages: [only] } }, options);
+      const parts = htmlParts({ ...source, manifest: { ...source.manifest, pages: [only] } }, options, undefined, [languages[pageIndex] ?? "en"], true);
       const css = parts.fontCss + parts.tokenCss + parts.boxCss + parts.nodeCss + parts.responsiveCss + chooserCss(screen, only.nodes, fluid);
       const base = files.length === 0 ? "index" : fileSlug(screen.name, "screen", files.length / 2 + 1);
       let slug = base;

@@ -4,6 +4,7 @@
 import {
   prototypeDiagnostics,
   variantChangeProblem,
+  withBoundValues,
   type Document,
   type Node,
   type Page,
@@ -65,11 +66,12 @@ export function isInsideFrame(page: Page, node: Node, frameId: string): boolean 
 
 /** Hotspots whose source layer is shown by `frameId`, in stored order. `rects` positions them over the rendered frame. */
 export function hotspotsForFrame(
-  document: Document,
+  stored: Document,
   frameId: string,
   rects: Readonly<Record<string, HotspotRect>> = {},
   variants: PlayVariants = {},
 ): PlayHotspot[] {
+  const document = withBoundValues(stored);
   const page = pageOfFrame(document, frameId);
   if (!page?.prototype) return [];
   const byId = new Map(page.nodes.map((node) => [node.id.value, node]));

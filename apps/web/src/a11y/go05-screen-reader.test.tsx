@@ -232,13 +232,12 @@ describe("GO05 — Screen readers K10", () => {
     );
     expect(summary).toHaveTextContent("Zaznaczenie płótna: Hero Card (prostokąt)");
 
-    // Attempt to select hidden node -> refused with status announcement
+    // A hidden node is selected from its row, and the row says that it is hidden
     fireEvent.keyDown(tree, { key: "Home" });
     fireEvent.keyDown(tree, { key: "Enter" });
-    expect(screen.getByText("Hidden Note jest ukryta.")).toBeInTheDocument();
     expect(screen.getByRole("treeitem", { name: /Hidden Note, tekst, ukryta/ })).toHaveAttribute(
       "aria-selected",
-      "false",
+      "true",
     );
   });
 

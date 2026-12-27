@@ -2,6 +2,7 @@
 // package ships no icon data. Insert and swap only build operations: an agent gets them as a proposal.
 import {
   DEFAULT_ICON_COLOR,
+  MAX_ICON_LABEL,
   DEFAULT_ICON_SIZE,
   createId,
   iconDrawingOf,
@@ -45,8 +46,8 @@ export function iconResults(sets: readonly IconSet[], query: string, set?: strin
   return { total: hits.length, results };
 }
 
-/** The drawing of "set:name". Throws what is wrong with it. */
-export function namedDrawing(sets: readonly IconSet[], icon: string, weight?: string): IconDrawing {
+/** The drawing of "set:name". Throws what is wrong with it. A label given here is the drawing's own: the swap takes it. */
+export function namedDrawing(sets: readonly IconSet[], icon: string, weight?: string, label?: string): IconDrawing {
   const [setId, name, ...rest] = icon.split(":");
   const set = listableSets(sets).find((item) => item.id === setId);
   if (!set || !name || rest.length > 0) {
@@ -54,6 +55,11 @@ export function namedDrawing(sets: readonly IconSet[], icon: string, weight?: st
   }
   const drawing = iconDrawingOf(set, name, weight);
   if (typeof drawing === "string") throw new Error(drawing);
+  if (label !== undefined) {
+    const text = label.trim();
+    if (text.length === 0 || text.length > MAX_ICON_LABEL) throw new Error(`a label is a text of 1 to ${MAX_ICON_LABEL} characters`);
+    return { ...drawing, icon: { ...drawing.icon, label: text } };
+  }
   return drawing;
 }
 
@@ -113,7 +119,8 @@ export function buildIconTool(document: () => Document, loadSets: () => Promise<
     version: "1.0.0",
     description:
       'Built-in open icon sets. action "search" (query in English, optional set and limit) lists icons as set:name. ' +
-      'action "insert" (icon, optional weight, size, x, y, color "#rrggbb", page_id, parent_id) and action "swap" (icon, layer_ids, optional weight) ' +
+      'action "insert" (icon, optional weight, size, x, y, color "#rrggbb", page_id, parent_id) and action "swap" (icon, layer_ids, optional weight). ' +
+      'Both take an optional label, the name a screen reader hears for the icon. ' +
       "return a proposal: nothing changes until it is applied. To give icons that are in the document another color, " +
       'call "propose" with {"kind":"SetIconStyle","id":<layer id>,"style":{"color":{"r":0,"g":0,"b":0,"a":255}}} for each',
     inputSchema: {
@@ -131,6 +138,7 @@ export function buildIconTool(document: () => Document, loadSets: () => Promise<
         color: { type: "string" },
         page_id: { type: "string" },
         parent_id: { type: "string" },
+        label: { type: "string" },
         layer_ids: { type: "array" },
       },
       required: ["action"],
@@ -142,7 +150,7 @@ export function buildIconTool(document: () => Document, loadSets: () => Promise<
       if (args.action === "search") return iconResults(sets, text(args.query) ?? "", text(args.set), count(args.limit));
       const icon = text(args.icon);
       if (!icon) throw new Error('name the icon as "set:name"');
-      const drawing = namedDrawing(sets, icon, text(args.weight));
+      const drawing = namedDrawing(sets, icon, text(args.weight), text(args.label));
       if (args.action === "swap") {
         const ids = Array.isArray(args.layer_ids) ? args.layer_ids.filter((id): id is string => typeof id === "string") : [];
         return propose.handler({ operations: swapIconOperations(drawing, ids), brief: `Swap ${ids.length} icon(s) for ${icon}` }, session);

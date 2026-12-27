@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseId, type Document, type Node, type TextBody, type TextListItem } from "@layouthero/core";
-import { exportHtml, exportReact, exportReactProject, exportTailwind } from "./index";
+import { exportHtml, exportReact, exportReactProject, exportTailwind } from "./letters.test.util";
 
 const BODY = { characters: "Ala\nBela\nCela\nDela", font_size: 16, font_id: "inter-regular-4.0" };
 const bullet = (paragraph: number, level?: number): TextListItem => ({ paragraph, kind: "bullet", ...(level ? { level } : {}) });

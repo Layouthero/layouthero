@@ -253,7 +253,39 @@ impl Rasterizer {
                 (y - upright.y) / upright.height,
             )
         };
+        // A drawing blurs what is behind its ink, not behind its box.
+        let drawing = (blurs("background").next().is_some()
+            && crate::surface_path::has_path_geometry(surface))
+        .then(|| {
+            let mut seen = vec![0; self.buf.len()];
+            let (paint, look) = crate::surface_path::whole_ink(surface);
+            paint_node(
+                &mut seen,
+                size,
+                (rect, transform),
+                kind,
+                &paint,
+                &look,
+                None,
+                Clip {
+                    outline: true,
+                    ..whole
+                },
+            );
+            seen
+        });
         for blur in blurs("background") {
+            if let Some(seen) = &drawing {
+                if let Some(area) = painted_box(seen, size.0) {
+                    let width = size.0 as usize;
+                    blur_with(&mut self.buf, size, area, blur, &radius_at, &|cx, cy| {
+                        let at = (cy as usize * width + cx as usize) * 4 + 3;
+                        let ink = seen.get(at).copied().unwrap_or(0);
+                        clip.cover(cx, cy).min(f32::from(ink) / 255.0)
+                    });
+                }
+                continue;
+            }
             let shape = BoxShape::of(
                 kind,
                 surface,
@@ -856,6 +888,49 @@ mod tests {
         let mut zero = checkerboard();
         zero.draw_items(&[glass(1.0, 1.0, 0.0, "background", None)]);
         assert_eq!(zero.buf, source.buf);
+    }
+
+    /// A drawing blurs the ground behind its ink: a triangle leaves the other half of its box alone,
+    /// and a line drawing the ground between its lines.
+    #[test]
+    fn background_blur_of_a_drawing_keeps_to_its_ink() {
+        let corners = [(0.0, 0.0), (8.0, 0.0), (0.0, 8.0), (0.0, 0.0)];
+        let point = |(x, y): (f32, f32)| lh_core::surface::Vec2 { x, y };
+        let curves: Vec<_> = corners
+            .windows(2)
+            .map(|pair| lh_core::surface::CubicCurve {
+                id: "c".into(),
+                p0: point(pair[0]),
+                c1: point(pair[0]),
+                c2: point(pair[1]),
+                p1: point(pair[1]),
+            })
+            .collect();
+        let drawn = |line_width: Option<f64>| {
+            let mut item = glass(0.0, 0.0, 2.0, "background", None);
+            if let DisplayItem::Surface { rect, surface, .. } = &mut item {
+                (rect.width, rect.height) = (8.0, 8.0);
+                surface.curves = Some(curves.clone());
+                surface.drawing_box = line_width.map(|_| {
+                    lh_core::icons::drawing_box_value(&lh_core::icons::DrawingBox {
+                        width: 8.0,
+                        height: 8.0,
+                        line_width,
+                        line_fixed: false,
+                    })
+                });
+            }
+            let mut r = checkerboard();
+            r.draw_items(&[item]);
+            r
+        };
+        let source = checkerboard();
+        let filled = drawn(None);
+        assert_ne!(px(&filled, 2, 2), px(&source, 2, 2), "under the triangle");
+        assert_eq!(px(&filled, 6, 6), px(&source, 6, 6), "beside it in the box");
+        let lines = drawn(Some(1.0));
+        assert_ne!(px(&lines, 3, 0), px(&source, 3, 0), "under a line");
+        assert_eq!(px(&lines, 2, 2), px(&source, 2, 2), "between the lines");
     }
 
     fn blurred(blurs: Vec<BlurSpec>, side: f32) -> Rasterizer {

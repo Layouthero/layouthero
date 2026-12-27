@@ -86,11 +86,54 @@ describe("export of icons", () => {
     expect(react).toContain('role: "img", "aria-label": "Stop <\\"now\\">"');
   });
 
+  it("names an icon swapped in an instance by the label of the override, in HTML, React and Tailwind", () => {
+    const mark = icon("mark", made(lines, "square"), { parent_id: parseId("c-root"), name: "mark" });
+    mark.icon = { ...mark.icon!, label: "Component label" };
+    const document = makeDoc([]);
+    document.components = [{
+      id: parseId("button"), name: "Button", root_node_id: parseId("c-root"),
+      nodes: [
+        { ...icon("c-root", made(lines, "square"), { parent_id: null, children: [parseId("mark")] }), kind: "frame", icon: undefined, surface: null } as Node,
+        mark,
+      ],
+      overrides_whitelist: ["mark.icon"],
+    }];
+    const swapped = { ...made(filled, "ring"), icon: { ...made(filled, "ring").icon, label: "Stop" } };
+    const use: Node = {
+      id: parseId("use"), kind: "instance", name: "use", parent_id: null, children: [], visible: true, locked: false,
+      geometry: { x: 0, y: 0, width: 48, height: 48, rotation: 0 }, layout: { kind: "none" }, size_mode: ["fixed", "fixed"],
+      min: [0, 0], max: [1000, 1000], paint: { kind: "none" }, asset_ref: null, component_ref: parseId("button"),
+      overrides: { "mark.icon": swapped }, semantic_role: null,
+    };
+    document.manifest.pages[0]!.nodes = [{ ...document.manifest.pages[0]!.nodes[0]!, children: [parseId("use")] }, use];
+    const all = (files: readonly { content: string }[]) => files.map((file) => file.content).join("\n");
+    for (const code of [htmlOf(document), all(exportReact(document, { ...options, format: "react" }).files), all(exportTailwind(document).files)]) {
+      expect(code).toMatch(/aria-label["']?\s*[:=]\s*"Stop"/);
+      expect(code).not.toContain("Component label");
+    }
+  });
+
   it("names a button that holds nothing but a decorative icon by the layer", () => {
     const button = icon("a", made(lines, "square"), { semantic_role: "button", name: "Stop" });
-    expect(htmlOf(makeDoc([button]))).toMatch(/<button type="button" class=/);
+    expect(htmlOf(makeDoc([button]))).toContain('<button type="button" aria-label="Stop" class=');
     const link = icon("a", made(lines, "square"), { semantic_role: "link", name: "Home" });
     expect(htmlOf(makeDoc([link]))).toContain('aria-label="Home"');
+  });
+
+  it("reads out the label of an icon that is private and included on purpose, and names its button by it", () => {
+    const drawing = icon("a", { ...made(lines, "square") }, { name: "Layer name" });
+    drawing.icon = { ...drawing.icon!, label: "Signed" };
+    const button: Node = {
+      ...icon("b", made(lines, "square"), { name: "Button layer", semantic_role: "button", children: [parseId("a")] }), kind: "frame", surface: null, icon: undefined,
+    } as Node;
+    const document = makeDoc([button]);
+    document.manifest.pages[0]!.nodes.push({ ...drawing, parent_id: parseId("b") });
+    document.manifest.pages[0]!.nodes[0]!.semantic_role = "private";
+    const all = (files: readonly { content: string }[]) => files.map((file) => file.content).join("\n");
+    for (const code of [htmlOf(document), all(exportReact(document, { ...options, format: "react" }).files), all(exportTailwind(document).files)]) {
+      expect(code).toMatch(/aria-label["']?\s*[:=]\s*"Signed"/);
+      expect(code).not.toMatch(/aria-label["']?\s*[:=]\s*"(Button layer|Layer name)"/);
+    }
   });
 
   it("writes a token color as its variable", () => {

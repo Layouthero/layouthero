@@ -16,9 +16,10 @@ import {
   type Node,
   type PreviewResult,
   type VariantAxis,
+  seenLayer,
 } from "@layouthero/core";
 import { useI18n } from "../i18n/index.ts";
-import type { CanvasBatch } from "./types.ts";
+import type { CanvasBatch, SceneBox } from "./types.ts";
 import {
   addVariantCommand,
   createComponentFromNodeCommand,
@@ -34,6 +35,7 @@ import { ComponentMatrixSection } from "./ComponentMatrixSection.tsx";
 import type { MatrixRenderLoader } from "./useMatrixRenders.ts";
 import { LibraryAside } from "./LibraryAside.tsx";
 import { LibraryEditor } from "./LibraryEditor.tsx";
+import { LeftOutMark } from "../components/LeftOutNote.tsx";
 import { dragSource } from "./libraryDrag.ts";
 import { useComponentPictures } from "./useComponentPictures.ts";
 import { InstanceMigrationPanel } from "./InstanceMigrationPanel.tsx";
@@ -56,6 +58,8 @@ export interface ComponentLibrarySectionProps {
   onSelectionChange?: (ids: string[]) => void;
   /** P1-B-05: adds a new instance where it can be seen and covers nothing; answers what was wrong, or null. */
   onInsert?: InsertOnCanvas;
+  /** The boxes drawn on the page: a component is as large as its layer is seen. */
+  sceneNodes?: readonly SceneBox[] | null;
   report: (message: string, isError: boolean) => void;
   /** The component that is open at first; without it the first one. */
   initialComponentId?: string | null;
@@ -93,6 +97,7 @@ export const ComponentLibrarySection: React.FC<ComponentLibrarySectionProps> = (
   onPreview,
   onSelectionChange,
   onInsert,
+  sceneNodes,
   report,
   initialComponentId = null,
   asideHost = null,
@@ -200,7 +205,7 @@ export const ComponentLibrarySection: React.FC<ComponentLibrarySectionProps> = (
       }
       const root = inserted?.nodes.find((node) => node.id.value === inserted.root_node_id.value);
       if (inserted && root && onInsert) {
-        const fault = onInsert(built.batch, root.geometry, inserted.name);
+        const fault = onInsert(built.batch, seenLayer(document, root).geometry, inserted.name);
         if (fault !== null) {
           report(fault, true);
           return false;
@@ -229,6 +234,7 @@ export const ComponentLibrarySection: React.FC<ComponentLibrarySectionProps> = (
       document,
       pageId,
       sourceNodeId: selectedNode.id.value,
+      drawn: sceneNodes?.find((box) => box.id === selectedNode.id.value),
       name: newCompName || selectedNode.name,
       group: newCompGroup || null,
     });
@@ -508,6 +514,7 @@ export const ComponentLibrarySection: React.FC<ComponentLibrarySectionProps> = (
           ) : (
             <ComponentIcon size={20} aria-hidden="true" />
           )}
+          <LeftOutMark names={pictures[selectedComp.id.value]?.leftOut} />
         </span>
         <button type="button" className="lh-inspector-button lh-inspector-button--primary" onClick={() => handleInsertInstance(selectedComp)}>
           {t("complib.insertHere")}
@@ -891,6 +898,7 @@ export const ComponentLibrarySection: React.FC<ComponentLibrarySectionProps> = (
                     ) : (
                       <ComponentIcon size={20} aria-hidden="true" />
                     )}
+                    <LeftOutMark names={pictures[comp.id.value]?.leftOut} />
                   </span>
                   <span className="lh-component-name">
                     {comp.name}

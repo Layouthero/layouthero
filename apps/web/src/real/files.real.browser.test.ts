@@ -12,7 +12,7 @@ import type { BrowserContext, Page } from "playwright";
 import { decodeArchiveBytes, encodeArchiveBytes, parseId, sha256Hex, MAX_ARCHIVE_BYTES, type Document, type Node } from "@layouthero/core";
 import { encodePng, gridRgba } from "../test/pngFixture.ts";
 import { makeInspectDocument } from "../test/exportDocFixture.ts";
-import { DB_NAME, canvasOf, chooseFile, close, coloursAt, createBlank, downloadOf, exportProject, draw, importFile, layerNames, nodesOf, pack, projectIdOf, readDb, saved, startRealApp, storedProject, until, type RealApp } from "../test/realApp.ts";
+import { NEEDS_DEVTOOLS, DB_NAME, canvasOf, chooseFile, close, coloursAt, createBlank, downloadOf, exportProject, draw, importFile, layerNames, nodesOf, pack, projectIdOf, readDb, saved, startRealApp, storedProject, until, type RealApp } from "../test/realApp.ts";
 
 const fixtures = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../../packages/core/src/__fixtures__");
 const RED = encodePng(40, 40, gridRgba(40, 40, () => [220, 30, 40, 255]));
@@ -388,8 +388,9 @@ describe("files on the real path", () => {
       await showsPhoto(page);
     }));
 
-  it("RS12, M1-06.02: the browser's own full disk keeps the edit, offers a copy, and one retry after freeing space saves it", { timeout: 180_000 }, () =>
-    inContext(async (page, context) => {
+  it("RS12, M1-06.02: the browser's own full disk keeps the edit, offers a copy, and one retry after freeing space saves it", { timeout: 180_000 }, ({ skip }) => {
+    skip(app.engine !== "chromium", NEEDS_DEVTOOLS);
+    return inContext(async (page, context) => {
       const { document } = await imageDocument(400_000);
       const id = await importOk(page, await pack(document, [RED]));
       await saved(page).catch(() => undefined);
@@ -427,7 +428,8 @@ describe("files on the real path", () => {
       expect(after.revision).toBe(before.revision + 1);
       expect(after.document.manifest.revision).toBe(before.document.manifest.revision + 1);
       expect(nodesOf(after.document).filter((node) => node.name === "Kept in memory")).toHaveLength(1);
-    }));
+    });
+  });
 
   it("RS06, M1-06.02: two tabs edit the same revision; the second, which heard nothing, cannot overwrite and keeps its own copy", { timeout: 180_000 }, () =>
     inContext(async (page, context) => {

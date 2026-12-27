@@ -11,6 +11,7 @@ import { distributionError, distributionField } from "./distribution";
 import { normalizedGridSpan, type GridSpan } from "./gridSpan";
 import { normalizedPlacement, type Placement } from "./placement";
 import { MAX_COORDINATE, type Document, type Id, type Layout, type Node, type SizeMode } from "./index";
+import type { TokenBindingProperty } from "./tokens";
 
 export const WIDTH_OVERRIDES_FEATURE = "layout.width-overrides.1";
 export const MAX_BREAKPOINTS = 8;
@@ -240,9 +241,23 @@ export function widthOverrideFor(
   return node.width_overrides?.find((o) => o.range_ids.some((id) => id.value === rangeId)) ?? null;
 }
 
+/** The variables a value of a range takes over; the value of the range is what the layer then has. */
+function bindingsReplacedByRange(set: WidthOverrideSet): TokenBindingProperty[] {
+  return [
+    ...(set.visible !== undefined ? (["visible"] as const) : []),
+    ...(set.size?.width !== undefined ? (["width"] as const) : []),
+    ...(set.size?.height !== undefined ? (["height"] as const) : []),
+    ...(set.min !== undefined ? (["min_width", "min_height"] as const) : []),
+    ...(set.max !== undefined ? (["max_width", "max_height"] as const) : []),
+    ...(set.layout !== undefined
+      ? (["gap", "row_gap", "padding", "padding_top", "padding_right", "padding_bottom", "padding_left"] as const)
+      : []),
+  ];
+}
+
 /**
- * The node with `set` applied. A `layout` override also drops the gap/padding token bindings of the
- * node: the override wins over a binding.
+ * The node with `set` applied. A value of the range wins over a variable: a `layout` override drops the
+ * gap and padding bindings, a size or visibility of the range those of the size or visibility.
  */
 export function applyWidthOverride(node: Node, set: WidthOverrideSet): Node {
   const out: Node = { ...node };
@@ -257,17 +272,17 @@ export function applyWidthOverride(node: Node, set: WidthOverrideSet): Node {
   }
   if (set.min !== undefined) out.min = [set.min[0], set.min[1]];
   if (set.max !== undefined) out.max = [set.max[0], set.max[1]];
-  if (set.layout !== undefined) {
-    out.layout = set.layout;
-    if (node.token_bindings && (node.token_bindings.gap || node.token_bindings.padding)) {
-      const { gap: _gap, padding: _padding, ...rest } = node.token_bindings;
-      out.token_bindings = rest;
-    }
-    const overrides = node.overrides;
-    if (overrides && ("token_bindings.gap" in overrides || "token_bindings.padding" in overrides)) {
-      const { "token_bindings.gap": _g, "token_bindings.padding": _p, ...rest } = overrides;
-      out.overrides = rest;
-    }
+  if (set.layout !== undefined) out.layout = set.layout;
+  const replaced = bindingsReplacedByRange(set);
+  if (node.token_bindings && replaced.some((property) => node.token_bindings![property])) {
+    const bindings = { ...node.token_bindings };
+    for (const property of replaced) delete bindings[property];
+    out.token_bindings = bindings;
+  }
+  if (node.overrides && replaced.some((property) => `token_bindings.${property}` in node.overrides)) {
+    const overrides = { ...node.overrides };
+    for (const property of replaced) delete overrides[`token_bindings.${property}`];
+    out.overrides = overrides;
   }
   if (set.placement !== undefined) {
     if (set.placement === null) delete out.placement;

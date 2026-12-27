@@ -2153,14 +2153,14 @@ describe("GO14 route acceptance matrix", () => {
     if (process.env.GO14_WRITE !== "1") {
       const written = JSON.parse(readFileSync(`${EVIDENCE}/route-matrix.json`, "utf8")) as MatrixFile;
       const hint = "run GO14_WRITE=1 pnpm --filter web exec vitest run src/product/go14.test.tsx after the commit of the probes, and commit the files";
-      expect(matrixProblems(written, now, sourcesAt), hint).toEqual([]);
+      expect(matrixProblems(written, now, (version) => sourcesAt(`v${version}`)), hint).toEqual([]);
       expect(readFileSync(`${EVIDENCE}/route-matrix.md`, "utf8"), `route-matrix.md is another one than route-matrix.json: ${hint}`).toBe(matrixPage(written));
     }
 
     if (process.env.GO14_WRITE === "1") {
-      const revision = git("rev-parse", "--short", "HEAD").trim();
-      // The revision in the file has to hold the probes that made it.
-      expect(sourcesAt(revision), "commit the declarations and probes first").toBe(now.sources);
+      // The commit has to hold the probes that made the file. The file names the version: it is public, and the commit is not.
+      expect(sourcesAt("HEAD"), "commit the declarations and probes first").toBe(now.sources);
+      const revision = (JSON.parse(readFileSync(`${REPO_ROOT}package.json`, "utf8")) as { version: string }).version;
       const written: MatrixFile = { schema: now.schema, revision, sources: now.sources, routes: now.routes, surfaces: now.surfaces, extras: now.extras };
       mkdirSync(EVIDENCE, { recursive: true });
       writeFileSync(`${EVIDENCE}/route-matrix.json`, `${JSON.stringify(written, null, 2)}\n`);
@@ -2171,7 +2171,7 @@ describe("GO14 route acceptance matrix", () => {
   it("the drift guard finds a wrong count, a stale revision, a probe without an effect and a changed row", async () => {
     await ensureRun();
     const now = { schema: MATRIX_SCHEMA, sources: "a".repeat(64), ...sectionsNow() };
-    const good: MatrixFile = { ...structuredClone(now), revision: "0123abc" };
+    const good: MatrixFile = { ...structuredClone(now), revision: "1.2.3" };
     const same = () => now.sources;
     const broken = (change: (copy: MatrixFile) => void, at: (revision: string) => string | null = same) => {
       const copy = structuredClone(good);
@@ -2187,8 +2187,8 @@ describe("GO14 route acceptance matrix", () => {
     expect(broken((copy) => void (copy.surfaces.summary.total = 99))).toEqual(["surfaces: total says 99, the rows give 17"]);
 
     expect(broken((copy) => void (copy.sources = "b".repeat(64)), () => null)).toEqual(["stale: the declarations or probes changed after it was written"]);
-    expect(broken(() => {}, () => "b".repeat(64))).toEqual(["stale: revision 0123abc has other declarations or probes"]);
-    expect(broken((copy) => void (copy.revision = "latest"))).toEqual(['revision "latest" is not a commit']);
+    expect(broken(() => {}, () => "b".repeat(64))).toEqual(["stale: revision 1.2.3 has other declarations or probes"]);
+    expect(broken((copy) => void (copy.revision = "latest"))).toEqual(['revision "latest" is not a version']);
 
     const row = good.routes.rows.findIndex((entry) => entry.result?.status === "partial" && !entry.readOnly);
     const { id } = good.routes.rows[row]!;
@@ -2506,7 +2506,7 @@ describe("GO14 route acceptance matrix", () => {
       try {
         fireEvent.click(screen.getByRole("tab", { name: "Biblioteka" }));
         const revBefore = harness.commands.getRevision();
-        const importBtn = screen.getByRole("button", { name: "Wczytaj kolory i style" });
+        const importBtn = screen.getByRole("button", { name: "Wczytaj tokeny" });
         expect(importBtn).toBeDisabled();
         fireEvent.change(screen.getByLabelText("Wklej plik wymiany (format DTCG)"), { target: { value: "{invalid json" } });
         fireEvent.click(importBtn);

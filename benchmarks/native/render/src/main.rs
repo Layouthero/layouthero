@@ -64,6 +64,8 @@ fn main() {
         opacity: None,
         clip_content: None,
         icon: None,
+        baseline_grid: None,
+        layout_grids: Vec::new(),
     };
 
     let mut doc = lh_core::Document {
@@ -81,6 +83,8 @@ fn main() {
                 prototype: None,
                 canvas_color: None,
                 ordered_root_ids: vec![root_id.clone()],
+                export_areas: Vec::new(),
+                sections: Vec::new(),
             }],
             active_branch: None,
             revision: 1,
@@ -149,6 +153,8 @@ fn main() {
                 opacity: None,
                 clip_content: None,
                 icon: None,
+                baseline_grid: None,
+                layout_grids: Vec::new(),
             });
         }
         let frame_node = Node {
@@ -200,6 +206,8 @@ fn main() {
             opacity: None,
             clip_content: None,
             icon: None,
+            baseline_grid: None,
+            layout_grids: Vec::new(),
         };
         all_leaves.extend(leaves);
         all_frames.push(frame_node);

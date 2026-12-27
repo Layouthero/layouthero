@@ -27,6 +27,8 @@ export interface StoredAiRun {
   destination: string;
   /** Decisions that were in the request. */
   decisionIds: string[];
+  /** Layer id to a digest of its words, for every text that was sent whole. Missing in older records. */
+  wholeTexts?: Record<string, string>;
   /** Null while the run can still be resumed or decided on. */
   outcome: null | "failed" | "decided";
   failure?: string;
@@ -55,6 +57,7 @@ function isRun(value: unknown): value is StoredAiRun {
     [journal.run_id, journal.stage, journal.provider_id, journal.model, value.projectId, value.documentId, value.command, value.destination].every(isText) &&
     [journal.usage, journal.events, value.selectionIds, value.decisionIds].every(Array.isArray) &&
     isObject(journal.price_table) &&
+    (value.wholeTexts === undefined || isObject(value.wholeTexts)) &&
     typeof value.inputEstimate === "number"
   );
 }

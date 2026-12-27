@@ -4,6 +4,7 @@ import * as React from "react";
 import { ICON_SET_TITLES, drawingBoxOf, iconOf, resolveNodePaint, effectiveArtworkTheme, type Document, type Node, type Rgba } from "@layouthero/core";
 import { ColourField } from "../components/ColourField.tsx";
 import { NumberField } from "../components/NumberField.tsx";
+import { numberProblem } from "../components/numberProblem.ts";
 import { useI18n } from "../i18n/index.ts";
 import { loadIcons } from "../icons/iconData.ts";
 import { ICON_WEIGHT_NAMES, pathsBatch, styleBatch, weightBatch } from "./iconCommands.ts";
@@ -155,7 +156,7 @@ export const IconInspector: React.FC<IconInspectorProps> = ({ document, nodes, d
               step={0.25}
               disabled={disabled}
               onCommit={(value) => change(styleBatch(latest.current.document, latest.current.nodes, { line_width: value }))}
-              onInvalid={() => onError(t("surface.error.number"))}
+              onInvalid={(reason) => onError(numberProblem(t, reason, { min: 0.25, max: fixed === false ? 6 : 64 }))}
             />
           </div>
           <label className="lh-icons-check">

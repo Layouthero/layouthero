@@ -1,6 +1,6 @@
 // Which layers of a design show an image that a picture cannot contain, and why. A picture with a
 // placeholder in it is still written; the report names the layer, so the gap is never silent.
-import { imagePaints, type Document } from "@layouthero/core";
+import { hiddenLayers, imagePaints, type Document } from "@layouthero/core";
 import { expandInstances } from "@layouthero/export";
 import { safeText } from "./changePreview";
 
@@ -27,12 +27,13 @@ export function imageType(bytes: Uint8Array): string | null {
 export function imagesNotDrawn(document: Document, problem: (ref: string) => string | null): ImageNotDrawn[] {
   const { document: expanded, templateLayers } = expandInstances(document);
   const out: ImageNotDrawn[] = [];
+  const hidden = hiddenLayers(expanded);
   expanded.manifest.pages.forEach((page, index) => {
     const authored = new Map(document.manifest.pages[index]!.nodes.map((node) => [node.id.value, node]));
     const byId = new Map(page.nodes.map((node) => [node.id.value, node]));
     const visit = (id: string, frame: string): void => {
       const node = byId.get(id);
-      if (!node?.visible) return;
+      if (!node || hidden(node)) return;
       const instance = templateLayers.get(id);
       const holder = instance && authored.get(instance.value);
       const layer = holder && instance.value !== id ? `${holder.name} / ${node.name}` : node.name;

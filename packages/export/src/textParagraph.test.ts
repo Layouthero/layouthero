@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { fromJson, parseId, toJson, type Document, type Node, type TextBody } from "@layouthero/core";
 import { textCharacters } from "./textCss";
-import { exportHtml, exportTailwind } from "./index";
+import { exportHtml, exportTailwind } from "./letters.test.util";
 
 const node = (id: string, parent: string | null, over: Partial<Node> = {}): Node => ({
   id: parseId(id), kind: parent ? "text" : "frame", name: id, parent_id: parent ? parseId(parent) : null, children: [],

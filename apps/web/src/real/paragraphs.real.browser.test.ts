@@ -14,7 +14,7 @@ import type { Page } from "playwright";
 import type { Document, Node } from "@layouthero/core";
 import { readZip } from "../export/zip.ts";
 import { makeInspectDocument } from "../test/exportDocFixture.ts";
-import { downloadOf, importFile, nodesOf, pack, pointAt, select, startRealApp, storedWhen, withScreen, type RealApp, type StoredNode } from "../test/realApp.ts";
+import { cutOffByNextPage, downloadOf, importFile, nodesOf, pack, pointAt, select, startRealApp, storedWhen, withScreen, type RealApp, type StoredNode } from "../test/realApp.ts";
 
 const OUT = process.env.V5F03_WRITE === "1" ? path.resolve("../../docs/production-plan/evidence/V5-F03") : null;
 const WIDTH = 480;
@@ -178,8 +178,8 @@ describe("paragraphs of a text", () => {
     const context = await app.context();
     const page = await context.newPage();
     const errors: string[] = [];
-    page.on("pageerror", (error) => errors.push(String(error)));
-    page.on("console", (message) => void (message.type() === "error" && errors.push(message.text())));
+    page.on("pageerror", (error) => void (cutOffByNextPage(app.engine, app.base, String(error)) || errors.push(String(error))));
+    page.on("console", (message) => void (message.type() === "error" && !cutOffByNextPage(app.engine, app.base, message.text()) && errors.push(message.text())));
     try {
       const id = await importFile(page, app.base, await pack(design()));
       await select(page, "Story");
@@ -233,7 +233,7 @@ describe("paragraphs of a text", () => {
       await exportedPage(page, id, async (site, html) => {
         // One element per paragraph, the forced line inside the third, and an empty last paragraph of the third text.
         expect(await site.locator("p").count()).toBe(3 + 1 + 2);
-        expect((await site.locator("p").nth(2).innerHTML()).replace(/ class="[^"]*"| dir="auto"/g, "")).toBe("Trzeci.<br>Czwarta linia.");
+        expect((await site.locator("p").nth(2).innerHTML()).replace(/ class="[^"]*"| dir="auto"/g, "")).toBe("<span>Trzeci.<br>Czwarta linia.</span>");
         expect((await site.locator("p").last().innerHTML())).toBe("<br>");
         expect(html).toContain("text-align: justify;");
         const inPage = await wordBoxes(site, "body", words);

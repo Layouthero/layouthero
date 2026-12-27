@@ -1,6 +1,6 @@
 // Where an exported page begins. The canvas has no edges, but a browser cannot scroll left of or above the start of
 // a page. A page with a layer there therefore begins at its leftmost and topmost layer, and all its layers move along.
-import { centreOf, turnedBounds, turnedCorners, turnPoint, type Document, type Node, type Page, type UprightRect } from "@layouthero/core";
+import { centreOf, clipsContent, turnedBounds, turnedCorners, turnPoint, type Document, type Node, type Page, type UprightRect } from "@layouthero/core";
 
 /** Canvas px to the four decimals a position is written with. */
 const toUnit = (value: number) => Number(value.toFixed(4));
@@ -44,7 +44,7 @@ function outside(node: Node): UprightRect[] {
 /**
  * The room an exported page needs before its left and top edge for what its layers paint outside their boxes there:
  * a browser cannot scroll to what is left of or above the start of a page. Nothing for a page that reaches out nowhere,
- * and nothing for a page that is one frame: that is a screen or a website, which begins at the frame's edge as in Play.
+ * and nothing for a page that is one frame: that is a screen or a website, which begins at the frame's edge.
  */
 export function roomBefore(page: Page): { left: number; top: number } {
   const ids = new Set(page.ordered_root_ids.map((id) => id.value));
@@ -65,6 +65,25 @@ export function roomBefore(page: Page): { left: number; top: number } {
     }
   }
   return { left: Math.ceil(toUnit(left)), top: Math.ceil(toUnit(top)) };
+}
+
+/**
+ * The frame of a one-frame page that is cut at its own edge. A frame at the corner of its page has nothing above or
+ * left of it, so what it paints outside itself would show right of and below it only, in a window larger than the frame.
+ * None where the frame stands away from the corner or does not clip. The page is given as it is exported.
+ */
+function cutAtItsEdge(page: Page): string | null {
+  const ids = new Set(page.ordered_root_ids.map((id) => id.value));
+  const roots = page.nodes.filter((node) => ids.has(node.id.value) && everShown(node));
+  const [frame] = roots;
+  if (roots.length !== 1 || !frame || !clipsContent(frame) || outside(frame).length === 0) return null;
+  const { x, y, rotation } = frame.geometry;
+  return x === 0 && y === 0 && rotation === 0 ? frame.id.value : null;
+}
+
+/** The layers of a document that are cut at their own edge, at most one for a page. */
+export function framesCutAtTheirEdge(document: Document): ReadonlySet<string> {
+  return new Set(document.manifest.pages.map(cutAtItsEdge).filter((id) => id !== null));
 }
 
 /** Where a layer of the page's own stands on the exported page. */

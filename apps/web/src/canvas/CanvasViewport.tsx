@@ -13,7 +13,9 @@ import type { ApplyResult, ClipboardPagePlace, CommandResult, CornerRadii, Docum
 import { CommandError, PINNED_FONT_ID, effectiveArtworkTheme, resolveNodeCorners, resolveNodeTypography, runsOf,
   carryListItems,
   listItemsOf,
-  type TextListItem, textLineHeightOf, toJson, type StyledRange } from "@layouthero/core";
+  type TextListItem, textLineHeightOf, toJson, type StyledRange,
+  seenLayer,
+} from "@layouthero/core";
 import { sceneKeyOf } from "./sceneKey.ts";
 import {
   RenderDevice,
@@ -37,7 +39,7 @@ import { draggedComponent, type DraggedComponent } from "./libraryDrag.ts";
 import { draggedIcon } from "./iconDrag.ts";
 import { colourAt, editorColours, freeSpot, iconInk, newLayerPaint, placeAt, putInFrame, spotAt, type FreeSpot, type InsertOnCanvas, type NewLayerPlace } from "./newLayer.ts";
 import { engineFontFamily, followProjectFaces, loadEngineFaces } from "./engineFaces.ts";
-import { FONT_LINE_RATIO, drawnText } from "./textParagraphCommand.ts";
+import { FONT_LINE_RATIO, drawnText, primeProjectFontMetricsFromDataUrl } from "./textParagraphCommand.ts";
 import { newTextOperations, type TextDraft } from "./newText.ts";
 import { InlineTextEditor } from "./InlineTextEditor.tsx";
 import { CanvasNotes } from "./CanvasNotes.tsx";
@@ -139,7 +141,8 @@ import {
   type PixelPreviewScale,
 } from "./pixelPreview.ts";
 import { PointerFrameQueue } from "./frameQueue.ts";
-import { dropCommand } from "./dropCommand.ts";
+import { dropCommand, withinLimit } from "./dropCommand.ts";
+import { shiftPlacement } from "./hierarchyCommand.ts";
 import { dropFinder, drawnBoxes, placedByParent, type DropFinder, type PageLine } from "./dropTarget.ts";
 import { previewDocument } from "./previewDocument.ts";
 import { LivePictureContext } from "./livePicture.ts";
@@ -825,6 +828,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   // Counts what the engine was given for image layers; the next frame redraws only those layers.
   const [layerEpoch, setLayerEpoch] = React.useState(0);
   const patchedPixelsRef = React.useRef(0);
+  const drawnLayerEpochRef = React.useRef(0);
   const imageFills = React.useMemo(
     () => (page && activeScene ? collectImageFills(page, activeScene.nodes) : []),
     [activeScene, page],
@@ -996,6 +1000,11 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
         return;
       }
       cancelInteractions();
+      // A trimmed text in a font of the project opens with its trim: read the file's metrics first.
+      for (const font of latestRef.current.document.fonts ?? []) {
+        const url = assetUrlsRef.current[font.sha256];
+        if (url) primeProjectFontMetricsFromDataUrl(font.sha256, url);
+      }
       const session: InlineEditSession = {
         key: (inlineEditCount.current += 1),
         nodeId,
@@ -1359,7 +1368,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
         region: RenderRegion | undefined,
         rasterScale: number,
         preview = false,
-      ) => {
+      ): { scene: RendererScene } => {
         const parts: RenderKeyParts = {
           documentId: document.manifest.document_id.value,
           pageId,
@@ -1425,6 +1434,11 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
           }
           pendingDirtyRef.current = null;
         }
+        // A moved view keeps what the last frame said. With new pictures that is asked again: which
+        // ones are damaged, and the pixels of those inside a mask or a boolean shape.
+        const pictures = drawnLayerEpochRef.current !== layerEpoch;
+        if (!preview) drawnLayerEpochRef.current = layerEpoch;
+        if (pictures && !preview && result.reason === "region") return syncFrame(doc, width, height, region, rasterScale);
         return { scene: { ...frame, rgba: buf } as RendererScene };
       };
       if (windowed) {
@@ -1574,6 +1588,13 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
 
   const assetUrlsRef = React.useRef(assetUrls);
   assetUrlsRef.current = assetUrls;
+  // The metrics a trimmed text needs are read from the font files once, before the editor opens.
+  React.useEffect(() => {
+    for (const font of document.fonts ?? []) {
+      const url = assetUrls[font.sha256];
+      if (url) primeProjectFontMetricsFromDataUrl(font.sha256, url);
+    }
+  }, [document, assetUrls]);
   // PF22: pending image decodes belong to this canvas; closing it cancels them.
   const imageScope = React.useId();
   const layerWindow = sceneState?.window ?? null;
@@ -3436,7 +3457,8 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     event.preventDefault();
     event.dataTransfer.dropEffect = "copy";
     const { x, y } = pointFromEvent(event);
-    return { dragged, name: component.name, spot: spotAt(finderFor(root.geometry), root.geometry, x, y) };
+    const size = seenLayer(document, root).geometry;
+    return { dragged, name: component.name, spot: spotAt(finderFor(size), size, x, y) };
   };
 
   const dropLayers: CanvasActions["drop"] = (layers, at) => {
@@ -3600,6 +3622,8 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     const operations: CanvasBatch["operations"] = [];
     let expected = document.manifest.revision;
     let single: { name: string } | null = null;
+    let moved = 0;
+    let held: string | null = null;
     for (const id of targets) {
       const block = selectionBlock(page, id);
       if (!block.ok) {
@@ -3608,6 +3632,23 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       }
       const node = page.nodes.find((item) => item.id.value === id);
       if (!node) return;
+      // Its parent puts it in its place: its own X and Y do nothing, so nothing is written for it.
+      if (placedByParent(node.parent_id ? page.nodes.find((item) => item.id.value === node.parent_id!.value) : undefined, node)) {
+        held ??= node.name;
+        continue;
+      }
+      moved += 1;
+      single = { name: node.name };
+      if (node.placement) {
+        // As a drag does: a pinned layer keeps its sides, and its distances change.
+        const placement = shiftPlacement(node.placement, dx, dy);
+        if (!withinLimit(placement)) {
+          report(t("cmd.frame.frameGeometryExceedsTheCoordinate"));
+          return;
+        }
+        operations.push({ kind: "SetPlacement", id: node.id, placement });
+        continue;
+      }
       const built = updateNodeCommand({
         document,
         pageId,
@@ -3620,9 +3661,11 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       }
       expected = built.batch.expected_revision;
       operations.push(...built.batch.operations);
-      single = { name: node.name };
     }
-    if (operations.length === 0) return;
+    if (operations.length === 0) {
+      if (held !== null) report(t("viewport.report.heldByLayout", { name: held }));
+      return;
+    }
     const applied = onCommand({ expected_revision: expected, operations });
     if (!applied.ok) {
       report(applied.error.message);
@@ -3633,9 +3676,9 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       ...(dy !== 0 ? [t(dy > 0 ? "viewport.way.down" : "viewport.way.up", { n: formatLocaleNumber(Math.abs(dy), locale) })] : []),
     ].join(", ");
     report(
-      targets.length === 1 && single
+      moved === 1 && single
         ? t("viewport.report.nudged", { name: single.name, way })
-        : t("viewport.report.nudgedMany", { count: targets.length, way }),
+        : t("viewport.report.nudgedMany", { count: moved, way }),
     );
   };
 
@@ -3975,7 +4018,11 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
           if (!event.currentTarget.contains(event.relatedTarget as globalThis.Node | null)) setDropHint(null);
         }}
         onDrop={onLibraryDrop}
-        onPointerLeave={() => {
+        onPointerLeave={(event) => {
+          // WebKit says the pointer left and came back when it releases a captured pointer, and no move follows:
+          // gone to no element from a point inside the canvas, it has not left.
+          const view = event.currentTarget.getBoundingClientRect();
+          if (!event.nativeEvent.relatedTarget && event.clientX > view.left && event.clientX < view.right && event.clientY > view.top && event.clientY < view.bottom) return;
           pointerOverRef.current = null;
           setOverSelected(false);
           setMeasureTargetId(null);
@@ -4719,7 +4766,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
             {t("viewport.note")}
           </p>
         </details>
-        {activeScene ? <CanvasNotes page={page} diagnostics={activeScene.diagnostics} onShow={showLayer} /> : null}
+        {activeScene ? <CanvasNotes page={page} diagnostics={activeScene.diagnostics} nodes={activeScene.nodes} onShow={showLayer} /> : null}
         {renderer && activeScene ? <p className="lh-sr-only">{t("viewport.rendererReady")}</p> : null}
       </div>
     </div>

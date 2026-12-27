@@ -19,6 +19,7 @@ import {
   type Node,
   type TurnedBox,
   type UprightRect,
+  TOKEN_BINDING_PROPERTIES,
 } from "@layouthero/core";
 import {
   contrastRatio,
@@ -26,6 +27,7 @@ import {
   resolveNodePaint,
   type Paint,
   resolveNodeTypography,
+  withBoundValues,
   explainTokenResolution,
   bundledFace,
   drawnFace,
@@ -730,7 +732,7 @@ export function checkUnresolvedBindings(
   for (const page of document.manifest.pages) {
     for (const node of page.nodes) {
       if (!inNodeScope(scope, node.id.value)) continue;
-      for (const property of BINDING_PROPERTIES) {
+      for (const property of TOKEN_BINDING_PROPERTIES) {
         const bound = node.token_bindings?.[property];
         if (bound && !tokenIds.has(bound.value)) {
           issues.push({
@@ -749,13 +751,12 @@ export function checkUnresolvedBindings(
   return issues;
 }
 
-const BINDING_PROPERTIES = ["fill", "typography", "gap", "padding", "radius"] as const;
 const THEMES = ["light", "dark"] as const;
 
 /** The token ids a layer draws with: its bindings, an instance's overridden ones and its baseline grid. */
 function boundTokenIds(node: Node): Id[] {
   const ids: Id[] = [];
-  for (const property of BINDING_PROPERTIES) {
+  for (const property of TOKEN_BINDING_PROPERTIES) {
     const local = (node.overrides[`token_bindings.${property}`] as { token_id?: unknown } | undefined)?.token_id;
     const bound = typeof local === "string" ? { value: local } : node.token_bindings?.[property];
     if (bound) ids.push(bound);
@@ -1272,11 +1273,14 @@ export class QualityDismissalRegistry {
 }
 
 function collectAuditIssues(
-  document: Document,
+  stored: Document,
   opts: ReturnType<typeof defaultOptions>,
   evidence: { revision: number; snapshotHash: string },
   scope?: RuleScopeFilter
 ): QualityIssue[] {
+  // Sizes, visibility and text are those that are seen: a variable may give them. The evidence stays
+  // that of the stored document.
+  const document = withBoundValues(stored);
   const issues: QualityIssue[] = [];
   if (opts.includeLayout) {
     issues.push(...checkLayoutOverflow(document, evidence, scope, opts.layoutProjections));

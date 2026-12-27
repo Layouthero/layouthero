@@ -181,7 +181,7 @@ describe("ED21 linear and radial gradients", () => {
     expect(removed.ok).toBe(true);
     const blocked = removeGradientStop({ ...linear, stops: linear.stops.slice(0, 2) }, "a");
     expect(blocked.ok).toBe(false);
-    if (!blocked.ok) expect(blocked.message).toMatch(/solid color/);
+    if (!blocked.ok) expect(blocked.message).toMatch(/at least two colors.*Solid/);
     const solid = collapseGradientToSolid(linear);
     const collapsed = applySurface(store, "grad", { fills: [{ id: "g", visible: true, opacity: 1, blend: "normal", paint: solid }] });
     expect(collapsed.manifest.pages[0]!.nodes[0]!.surface!.fills![0]!.paint.kind).toBe("solid");

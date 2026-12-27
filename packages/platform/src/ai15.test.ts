@@ -70,6 +70,19 @@ function textOf(node: Node): string | null {
 }
 
 describe("AI15 — code to project converts supported DOM into editable layers with a source map", () => {
+  it("names a background blur once when a page writes it for Safari too", () => {
+    const imported = importCodePage(
+      {
+        page_name: "glass.html",
+        html: '<body><div class="glass"></div></body>',
+        css: ".glass { -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }",
+      },
+      { document_id: "doc-glass", project_id: "proj-glass", title: "Glass" },
+    );
+    const named = imported.report.missing.filter((entry) => entry.message.includes("backdrop-filter"));
+    expect(named.map((entry) => entry.message.includes("-webkit-"))).toEqual([false]);
+  });
+
   it("edits text and spacing on editable layers without rasterization and keeps the source map stable", () => {
     const imported = importCodePage(
       { page_name: "index.html", html: PAGE_HTML, css: PAGE_CSS, viewport_width: 1024 },

@@ -321,6 +321,7 @@ async function previewLines(request: ApprovalRequest, file: string): Promise<str
     ...(request.brief ? [`The agent's description (not checked): ${safeText(request.brief)}`] : []),
     "What will change:",
     ...describeChanges(base, preview.value.document),
+    ...(preview.value.diff.warnings ? ["Will not show:", ...preview.value.diff.warnings.map((line) => `  ! ${safeText(line)}`)] : []),
     `Operations (${request.operations.length}):`,
     ...request.operations.map((operation, index) => `  ${index + 1}. ${safeText(JSON.stringify(operation))}`),
   ];

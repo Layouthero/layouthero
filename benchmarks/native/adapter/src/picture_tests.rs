@@ -234,6 +234,24 @@ fn an_unknown_field_outside_the_layers_is_reported_and_the_page_painted() {
     }
 }
 
+#[test]
+fn an_unknown_field_of_a_component_part_is_reported_and_the_part_painted() {
+    let layer = node("k0", "frame", "", [0.0, 0.0, 60.0, 60.0], paint(BLUE));
+    let doc = instance(vec![with(layer, "from_the_future", json!(1))]);
+    let session = open(&doc);
+    expect(&session, &[((50, 50), BLUE), ((10, 10), WHITE)]);
+    assert_eq!(codes(&session), ["UNSUPPORTED_FIELD"]);
+    let report = &session.scene().unwrap().diagnostics[0];
+    assert_eq!(report.node_id, None);
+    assert!(
+        report
+            .message
+            .contains("components[0].nodes.k0.from_the_future"),
+        "{}",
+        report.message
+    );
+}
+
 /// A red text layer `t` in the box x 10..90, y 10..90.
 fn text(characters: &str, extra: &Value) -> Value {
     let mut layer = node("t", "text", "root", [10.0, 10.0, 80.0, 80.0], paint(RED));
@@ -2221,4 +2239,126 @@ fn every_kind_of_layer_mixes_with_what_is_below_it() {
     expect(&open(&doc), &[((30, 30), RED)]);
     doc["manifest"]["pages"][0]["nodes"][1]["surface"] = meant;
     expect(&open(&doc), &[((30, 30), cyan)]);
+}
+
+// V5-F05: a layer is drawn with what its variables hold, and keeps what it stores.
+
+fn variable(id: &str, kind: &str, value: Value) -> Value {
+    json!({"id": id, "name": id, "kind": kind, "value": value, "alias": null})
+}
+
+fn label(characters: &str) -> Value {
+    let mut text = node("t", "text", "root", [0.0, 70.0, 100.0, 24.0], paint(BLUE));
+    text["text"] =
+        json!({"characters": characters, "font_size": 16.0, "font_id": "inter-regular-4.0"});
+    text
+}
+
+/// A red box, a box that a variable hides, and a text; all stored without what the variables hold.
+fn bound_page() -> Value {
+    let red = node("a", "rect", "root", [0.0, 0.0, 10.0, 30.0], paint(RED));
+    let gone = node("b", "rect", "root", [50.0, 40.0, 30.0, 20.0], paint(RED));
+    let mut doc = page(vec![
+        with(red, "token_bindings", json!({"width": "wide"})),
+        with(gone, "token_bindings", json!({"visible": "shown"})),
+        with(
+            label("old"),
+            "token_bindings",
+            json!({"characters": "word", "font_size": "size"}),
+        ),
+    ]);
+    doc["tokens"] = json!([
+        variable("wide", "number", json!(40)),
+        variable("shown", "boolean", json!(false)),
+        variable("word", "text", json!("Hello")),
+        variable("size", "number", json!(20)),
+    ]);
+    doc
+}
+
+/// The same page with the values written into the layers by hand.
+fn hand_page() -> Value {
+    let mut text = label("Hello");
+    text["text"]["font_size"] = json!(20.0);
+    page(vec![
+        node("a", "rect", "root", [0.0, 0.0, 40.0, 30.0], paint(RED)),
+        with(
+            node("b", "rect", "root", [50.0, 40.0, 30.0, 20.0], paint(RED)),
+            "visible",
+            false.into(),
+        ),
+        text,
+    ])
+}
+
+#[test]
+fn a_layer_is_drawn_with_the_values_of_its_variables() {
+    let bound = open(&bound_page());
+    let hand = open(&hand_page());
+    expect(&bound, &[((35, 15), RED), ((65, 50), WHITE)]);
+    assert_eq!(bound.rgba().unwrap(), hand.rgba().unwrap());
+    assert_eq!(bound.scene().unwrap().nodes, hand.scene().unwrap().nodes);
+    assert_eq!(codes(&bound), codes(&hand));
+    // The session keeps what the file stores.
+    let stored = bound.document().unwrap();
+    let layers = &stored.manifest.pages[0].nodes;
+    assert!((layers[1].geometry.width - 10.0).abs() < f32::EPSILON);
+    assert!(layers[2].visible);
+    assert_eq!(layers[3].text.as_ref().unwrap().characters, "old");
+}
+
+#[test]
+fn a_patched_layer_keeps_the_values_of_its_variables() {
+    let doc = bound_page();
+    let mut session = open_part(&doc, None);
+    let revision = session.document().unwrap().manifest.revision;
+    let fields =
+        json!({"geometry": {"x": 0.0, "y": 0.0, "width": 12.0, "height": 34.0, "rotation": 0.0}});
+    let change = NodeChange {
+        id: "a".to_string(),
+        fields: fields.as_object().unwrap().clone(),
+    };
+    session
+        .patch(
+            revision,
+            revision + 1,
+            100.0,
+            100.0,
+            ProjectionProfile::Shapes,
+            &[change],
+        )
+        .unwrap();
+    session.rasterize_pending();
+    // The height changed; the width is still the one of the variable.
+    expect(&session, &[((35, 32), RED), ((45, 32), WHITE)]);
+    let kept = &session.document().unwrap().manifest.pages[0].nodes[1];
+    assert!((kept.geometry.width - 12.0).abs() < f32::EPSILON);
+}
+
+#[test]
+fn an_instance_is_drawn_with_the_values_of_its_variables() {
+    let root = node("k0", "frame", "", [0.0, 0.0, 60.0, 60.0], paint(BLUE));
+    let dot = node("k1", "rect", "k0", [0.0, 0.0, 20.0, 20.0], paint(RED));
+    let mut doc = instance(vec![
+        root,
+        with(dot, "token_bindings", json!({"visible": "shown"})),
+    ]);
+    doc["tokens"] = json!([
+        variable("shown", "boolean", json!(false)),
+        variable("other", "boolean", json!(true)),
+    ]);
+    expect(&open(&doc), &[((25, 25), BLUE)]);
+    // The instance binds the layer to another variable.
+    doc["components"][0]["overrides_whitelist"] = json!(["k1.token_bindings.visible"]);
+    doc["manifest"]["pages"][0]["nodes"][1]["overrides"] =
+        json!({"k1.token_bindings.visible": {"token_id": "other"}});
+    expect(&open(&doc), &[((25, 25), RED)]);
+}
+
+#[test]
+fn a_width_of_a_dark_page_is_the_one_of_the_dark_mode() {
+    let mut doc = bound_page();
+    doc["tokens"][0]["modes"] = json!({"light": 40, "dark": 70});
+    doc["manifest"]["artwork_theme"] = json!("dark");
+    expect(&open(&doc), &[((65, 15), RED), ((75, 15), WHITE)]);
 }

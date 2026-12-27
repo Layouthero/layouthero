@@ -4,7 +4,7 @@
 // previous audit snapshot; a result from an older revision can never remove a
 // newer warning. The merged issues are compared with a full audit in tests.
 
-import { canonicalJson, type Document, type Node } from "@layouthero/core";
+import { canonicalJson, type Document, type Node, TOKEN_BINDING_PROPERTIES } from "@layouthero/core";
 import { auditDocument, auditDocumentScoped } from "./rules";
 import {
   makeEvidence,
@@ -72,13 +72,11 @@ export interface IncrementalAuditStale {
 
 export type IncrementalAuditUpdateResult = IncrementalAuditSuccess | IncrementalAuditStale;
 
-const TOKEN_BINDING_PROPS = ["fill", "typography", "gap", "padding", "radius"] as const;
-
 function tokenRefs(node: Node): string[] {
   const bindings = node.token_bindings;
   if (!bindings) return [];
   const refs: string[] = [];
-  for (const prop of TOKEN_BINDING_PROPS) {
+  for (const prop of TOKEN_BINDING_PROPERTIES) {
     const id = bindings[prop];
     if (id && typeof id.value === "string") refs.push(id.value);
   }

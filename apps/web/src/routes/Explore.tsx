@@ -12,6 +12,7 @@ import { TechnicalDetails } from "../components/TechnicalDetails";
 import { LocalProjectContext, type LocalProject } from "../components/LocalProjectContext";
 import { activeAiProfile, useAiProfiles } from "../ai/aiProfiles.ts";
 import { AiOperationText } from "../ai/AiOperationText.tsx";
+import { AiKeptTexts } from "../ai/AiKeptTexts.tsx";
 import { onlyChangedFrames, sideBySide, withCounterparts } from "../ai/changedFrames.ts";
 import { layerDifferences } from "../ai/layerDiff.ts";
 import { useHarderToRead } from "../ai/readability.ts";
@@ -58,7 +59,7 @@ import { ExploreCompare } from "./ExploreCompare.tsx";
 import { ExploreTasks } from "./ExploreTasks.tsx";
 import { ChangeValue, valueOf } from "./ChangeValue.tsx";
 import { DirectionChanges } from "./DirectionChanges.tsx";
-import { AppliedPicture, MergePanel, PreviewImage, nameLookup, useFieldLabel } from "./ExploreMerge.tsx";
+import { AppliedPicture, MergePanel, PreviewImage, nameLookup, useFieldLabel, PreviewLeftOut } from "./ExploreMerge.tsx";
 import { ExploreViewer, ViewerSwitch, type ViewerItem } from "./ExploreViewer.tsx";
 import { ReviewPart } from "./ReviewPart.tsx";
 
@@ -1004,7 +1005,7 @@ function ResultsPanel({
   };
   const picture = (id: string) => {
     const view = views.find((entry) => entry.id === id)!;
-    const image = <PreviewImage state={view.state} alt={view.alt} />;
+    const image = <><PreviewImage state={view.state} alt={view.alt} /><PreviewLeftOut state={view.state} /></>;
     if (view.state?.status !== "ready") return <div className="lh-explore-preview">{image}</div>;
     // A press on the picture does what the button beside the name does; the keyboard and a screen reader have the button.
     return <div className="lh-explore-preview lh-explore-preview--open" title={t("explore.view.enlarge")} onClick={() => { enlargers.current.get(id)?.focus(); enlarge(id); }}>{image}</div>;
@@ -1213,6 +1214,7 @@ function ResultsPanel({
               <p className="lh-explore-summary">
                 {direction.summary ? t("explore.card.summary", { summary: direction.summary }) : t("explore.card.noSummary")}
               </p>
+              <AiKeptTexts texts={direction.keptTexts} />
               <div className="lh-explore-card-facts">
                 <DirectionChanges
                   before={baseDocument}

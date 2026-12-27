@@ -132,7 +132,8 @@ function parseDeclarations(block: string): CssDeclaration[] {
     const value = part.slice(colon + 1).trim();
     if (property.length > 0 && value.length > 0) declarations.push({ property, value });
   }
-  return declarations;
+  // A page writes the prefixed name for Safari before 18; beside the plain one it says nothing more.
+  return declarations.some((item) => item.property === "backdrop-filter") ? declarations.filter((item) => item.property !== "-webkit-backdrop-filter") : declarations;
 }
 
 export function parseCss(css: string): CssParseResult {

@@ -16,6 +16,14 @@ export interface RasterFillRef {
   height: number;
 }
 
+/** Where the engine cut a text with a line limit. */
+export interface CutPlace {
+  /** Px from the top of the first line to the bottom of the last one that is drawn. */
+  height: number;
+  /** The last line that is drawn ends a paragraph: nothing of its own paragraph is left out. */
+  ends: boolean;
+}
+
 export interface ExportOptions {
   format: ExportFormat;
   target?: ExportTarget;
@@ -31,6 +39,20 @@ export interface ExportOptions {
   projectFonts?: readonly ProjectFont[];
   /** Metrics of project font files by their SHA-256 (`fontVerticalMetrics`); a trimmed text of one needs them. */
   fontMetrics?: Readonly<Record<string, FontVerticalMetrics>>;
+  /**
+   * Whether the engine cut each limited text at the size it has, by the id the exporter uses for it
+   * (inside components and instances, the expanded id). A text the engine did not cut, whose width
+   * cannot change, is written without a clamp, so no browser writes a sign for nothing. Without it
+   * the exporters write the clamp for every limited text, as before.
+   */
+  cutTexts?: Readonly<Record<string, boolean>>;
+  /**
+   * The same in windows of other widths, narrowest first, for the texts of a frame that follows the window:
+   * a window width, whether the text is cut there, and how (`cutTextOptions`).
+   */
+  cutWindows?: Readonly<Record<string, ReadonlyArray<readonly [window: number, cut: boolean, place?: CutPlace]>>>;
+  /** Where the engine cut the texts `cutTexts` says are cut, at the size of the design. WebKit needs to be told. */
+  cutPlaces?: Readonly<Record<string, CutPlace>>;
 }
 
 export interface ExportDiagnostic {
@@ -59,11 +81,17 @@ export interface ExportResult {
 }
 
 export interface ExportContext {
+  /** The page is as wide as the window, also in one wider than the design. */
+  fitsWindow?: boolean;
   document: Document;
   options: ExportOptions;
   tokenMap: Map<Id, string>; // tokenId -> css variable name
   componentMap: Map<Id, string>; // componentId -> class name
   diagnostics: ExportDiagnostic[];
+  /** The frames that are cut at their own edge; see `cutAtItsEdge`. */
+  cutAtEdge?: ReadonlySet<string>;
+  /** The language of the page being written. */
+  language?: string;
 }
 
 export const SUPPORTED_NODE_KINDS = new Set(["frame", "group", "rect", "ellipse", "text", "image", "instance"]);

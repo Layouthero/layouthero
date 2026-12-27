@@ -32,3 +32,24 @@ export function withAssetFileNames(document: Document, names: ReadonlyMap<string
   };
   return names.size === 0 ? document : (rename(document) as Document);
 }
+
+/** The images a value names, at any depth. */
+export function assetRefsIn(value: unknown, refs: Set<string> = new Set()): Set<string> {
+  if (value === null || typeof value !== "object") return refs;
+  for (const [key, item] of Object.entries(value)) {
+    if (typeof item === "string" && ASSET_KEY.test(key)) refs.add(item);
+    else assetRefsIn(item, refs);
+  }
+  return refs;
+}
+
+/**
+ * The images `document` names and `exported`, the same document without its private layers, does not: they belong in
+ * no package. The whole file is read, also the releases of its library, because a private layer may be only there.
+ * An image nobody names is not among them.
+ */
+export function assetsLeftOut(document: Document, exported: Document): Set<string> {
+  if (exported === document) return new Set();
+  const kept = assetRefsIn(exported);
+  return new Set([...assetRefsIn(document)].filter((ref) => !kept.has(ref)));
+}

@@ -1,7 +1,8 @@
 // `text.runs.1` in the code exports: parts of a text with their own style, and links as real `<a>` elements.
 import { describe, expect, it } from "vitest";
 import { fromJson, parseId, toJson, type Document, type Node, type ProjectFont, type TextBody } from "@layouthero/core";
-import { exportFaces, exportHtml, exportReact, exportTailwind } from "./index";
+import { exportFaces } from "./index";
+import { exportHtml, exportReact, exportTailwind } from "./letters.test.util";
 
 const node = (id: string, parent: string | null, over: Partial<Node> = {}): Node => ({
   id: parseId(id), kind: parent ? "text" : "frame", name: id, parent_id: parent ? parseId(parent) : null, children: [],

@@ -10,10 +10,11 @@
 //! dashes from `surface.strokes`.
 
 use crate::Transform;
-use crate::box_shape::{BoxShape, Clip};
+use crate::box_shape::{BoxShape, Clip, blur_reach};
 use crate::coverage::{Mask, Piece, PixelArea, bounds};
+use crate::glyph_paint::soften;
 use crate::surface_paint::{
-    Split, StrokeColor, apply_fills, blend_over, faded, paint_rgba, source_over,
+    Split, StrokeColor, apply_fills, blend_over, faded, outside, paint_rgba, source_over,
 };
 use lh_core::Geometry;
 use lh_core::Paint;
@@ -64,6 +65,8 @@ pub struct PathGeometry {
     pub subpaths: Vec<Subpath>,
     /// Closed, fillable loops (closed curves and network regions that are not open).
     pub regions: Vec<Vec<(f32, f32)>>,
+    /// The edges of the regions that no other region lies along, and whether each is a whole loop.
+    pub rim: Vec<(Vec<(f32, f32)>, bool)>,
 }
 
 fn same_point(a: (f32, f32), b: (f32, f32)) -> bool {
@@ -99,6 +102,7 @@ pub fn path_geometry(surface: &NodeSurface) -> PathGeometry {
             if closed {
                 points.pop();
                 geometry.regions.push(points.clone());
+                geometry.rim.push((points.clone(), true));
             }
             geometry.subpaths.push(Subpath {
                 points,
@@ -129,10 +133,15 @@ pub fn path_geometry(surface: &NodeSurface) -> PathGeometry {
             .map(|v| (v.id.as_str(), (v.x, v.y)))
             .collect();
         let mut in_loop: HashSet<&str> = HashSet::new();
+        let mut shared: HashSet<&str> = HashSet::new();
         let mut loops: Vec<Subpath> = Vec::new();
         for region in &network.regions {
             if let Some((points, edge_ids)) = region_loop(network, region, &vertices) {
-                in_loop.extend(edge_ids);
+                for id in edge_ids {
+                    if !in_loop.insert(id) {
+                        shared.insert(id);
+                    }
+                }
                 geometry.regions.push(points.clone());
                 loops.push(Subpath {
                     points,
@@ -153,6 +162,22 @@ pub fn path_geometry(surface: &NodeSurface) -> PathGeometry {
                     closed: false,
                     aligned: false,
                 });
+            }
+        }
+        if shared.is_empty() {
+            let whole = loops.iter().map(|run| (run.points.clone(), true));
+            geometry.rim.extend(whole);
+        } else {
+            for edge in &network.edges {
+                let id = edge.id.as_str();
+                if let (true, false, Some(a), Some(b)) = (
+                    in_loop.contains(id),
+                    shared.contains(id),
+                    vertices.get(edge.a.as_str()),
+                    vertices.get(edge.b.as_str()),
+                ) {
+                    geometry.rim.push((vec![*a, *b], false));
+                }
             }
         }
         geometry.subpaths.extend(loops);
@@ -640,9 +665,150 @@ fn spread_rings(rings: &[Points], together: bool, spread: f32, area: PixelArea) 
     }
 }
 
+/// The paint and the surface that give everything a drawing has ink on: its closed regions, whether
+/// they are filled or not, and its strokes. A line drawing on a grid has its lines only.
+pub(crate) fn whole_ink(surface: &NodeSurface) -> (Paint, NodeSurface) {
+    let paint = Paint::Solid {
+        r: 0,
+        g: 0,
+        b: 0,
+        a: 255,
+    };
+    let strokes = surface.strokes.as_ref().map(|strokes| {
+        let line = |stroke: &StrokeLayer| StrokeLayer {
+            color: Rgba {
+                a: 255,
+                ..stroke.color
+            },
+            paint: None,
+            ..stroke.clone()
+        };
+        strokes.iter().map(line).collect()
+    });
+    let look = NodeSurface {
+        curves: surface.curves.clone(),
+        network: surface.network.clone(),
+        path_open: surface.path_open,
+        drawing_box: surface.drawing_box.clone(),
+        fill_rule: surface.fill_rule.clone(),
+        strokes,
+        ..NodeSurface::default()
+    };
+    (paint, look)
+}
+
+/// The inside of `rings`, narrowed by `by` along the `rim` they have together.
+fn narrowed(
+    rings: &[Points],
+    rim: &[(Points, bool)],
+    together: bool,
+    by: f32,
+    area: PixelArea,
+) -> Mask {
+    if by <= 0.0 {
+        return inside_of(rings, together, area);
+    }
+    let edge: Vec<Piece> = rim
+        .iter()
+        .flat_map(|(points, closed)| stroke_shapes(points, *closed, by, Cap::Round, Join::Round))
+        .collect();
+    let edge = Mask::of_pieces(&edge, area);
+    inside_of(rings, together, area).combine(&edge, |inside, edge| inside.min(255 - edge))
+}
+
+/// How the shape of a path is laid on a grid of pixels: moved by `by`, then `step` pixels of the
+/// canvas to one of the grid.
+#[derive(Clone, Copy)]
+struct Laid {
+    by: (f32, f32),
+    step: f32,
+}
+
+/// Standard deviation, in pixels of its grid, that a soft shadow is worked out with at least before
+/// the grid gets coarser. The blur leaves nothing finer in it.
+const SOFT_DETAIL: f32 = 4.0;
+
+/// A blurred silhouette of a path.
+struct Soft {
+    /// The canvas pixel the grid begins at.
+    from: (i64, i64),
+    size: (usize, usize),
+    step: usize,
+    values: Vec<f32>,
+}
+
+impl Soft {
+    /// The silhouette that `shape` draws, blurred by `blur` px, for the canvas pixels `seen`.
+    fn new(
+        offset: (f32, f32),
+        blur: f32,
+        seen: PixelArea,
+        shape: impl Fn(Laid, PixelArea) -> Mask,
+    ) -> Self {
+        let sigma = blur.max(0.0) / 2.0;
+        let step = ((sigma / SOFT_DETAIL) as usize).max(1);
+        // What lies this far beyond the pixels asked for still shines into them.
+        let room = (blur_reach(blur) as usize).div_ceil(step) + 1;
+        let from = |edge: u32| i64::from(edge) - (room * step) as i64;
+        let long = |a: u32, b: u32| (b.saturating_sub(a) as usize).div_ceil(step) + 2 * room;
+        let size = (long(seen.0, seen.2), long(seen.1, seen.3));
+        let from = (from(seen.0), from(seen.1));
+        let laid = Laid {
+            by: (offset.0 - from.0 as f32, offset.1 - from.1 as f32),
+            step: step as f32,
+        };
+        let mut values = shape(laid, (0, 0, size.0 as u32, size.1 as u32)).values();
+        soften(&mut values, size, sigma / step as f32);
+        Self {
+            from,
+            size,
+            step,
+            values,
+        }
+    }
+
+    /// Coverage `0..=1` of a canvas pixel.
+    fn at(&self, px: u32, py: u32) -> f32 {
+        let place = |pixel: u32, from: i64| {
+            let at = (i64::from(pixel) - from) as f32;
+            ((at + 0.5) / self.step as f32 - 0.5).max(0.0)
+        };
+        let (x, y) = (place(px, self.from.0), place(py, self.from.1));
+        let value = |x: usize, y: usize| {
+            if x < self.size.0 && y < self.size.1 {
+                self.values[y * self.size.0 + x]
+            } else {
+                0.0
+            }
+        };
+        let (col, row) = (x as usize, y as usize);
+        if self.step == 1 {
+            return value(col, row);
+        }
+        let (u, v) = (x - col as f32, y - row as f32);
+        let across = |row| value(col, row) * (1.0 - u) + value(col + 1, row) * u;
+        across(row) * (1.0 - v) + across(row + 1) * v
+    }
+}
+
+/// The silhouette of a drop shadow.
+enum Shade {
+    Hard(Mask),
+    Soft(Soft),
+}
+
+impl Shade {
+    fn at(&self, px: u32, py: u32) -> f32 {
+        match self {
+            Self::Hard(mask) => mask.at(px, py),
+            Self::Soft(soft) => soft.at(px, py),
+        }
+    }
+}
+
 /// Paint a path node placed by `placement`.
 ///
-/// Order: outer shadows, fills, strokes. Fills follow the node's fill stack
+/// Order: outer shadows, fills, strokes, inner shadows. Fills follow the node's fill stack
 /// (or its solid paint); `fill_box` is the canvas box used for gradient `u,v`.
 /// Strokes use the visible stroke layers: inner and outer alignment apply only
 /// to closed runs (an open run, or any run when `path_open` is set, falls back
@@ -655,9 +821,10 @@ fn spread_rings(rings: &[Points], together: bool, spread: f32, area: PixelArea) 
 ///
 /// Drop shadows (`kind: "outer"`) use the silhouette of the visible fills and
 /// strokes, moved by the offset (canvas axes, scaled by the matrix) and grown
-/// by `spread`, in the shadow color, flat like the box shadow (blur is not
-/// applied). Shadow is not drawn where the node's own fill covers it. Inner
-/// shadows are not drawn on paths.
+/// by `spread`, in the shadow color, blurred with a Gaussian of `blur / 2`. The
+/// shadow is not drawn where the node's own fill covers it. An inner shadow is
+/// what the same silhouette, moved and narrowed by `spread`, leaves free; it lies
+/// on the ink of the fills and strokes, whose see-through part stays.
 #[allow(clippy::too_many_arguments)]
 pub fn paint_path_placed(
     buf: &mut [u8],
@@ -683,16 +850,21 @@ pub fn paint_path_placed(
     }
     let together = fills_nonzero(surface);
     let geometry = path_geometry(surface);
-    let place = |points: &[(f32, f32)], (dx, dy): (f32, f32)| -> Points {
+    let still = Laid {
+        by: (0.0, 0.0),
+        step: 1.0,
+    };
+    let place = |points: &[(f32, f32)], laid: Laid| -> Points {
         let placed = points.iter().map(|p| placement.map(*p));
-        placed.map(|(x, y)| (x + dx, y + dy)).collect()
+        placed
+            .map(|(x, y)| ((x + laid.by.0) / laid.step, (y + laid.by.1) / laid.step))
+            .collect()
     };
-    let regions = |offset: (f32, f32)| -> Vec<Points> {
-        geometry.regions.iter().map(|r| place(r, offset)).collect()
-    };
-    let subpaths = |offset: (f32, f32)| -> Vec<Subpath> {
+    let regions =
+        |laid: Laid| -> Vec<Points> { geometry.regions.iter().map(|r| place(r, laid)).collect() };
+    let subpaths = |laid: Laid| -> Vec<Subpath> {
         let moved = geometry.subpaths.iter().map(|s| Subpath {
-            points: place(&s.points, offset),
+            points: place(&s.points, laid),
             ..*s
         });
         moved.collect()
@@ -704,11 +876,11 @@ pub fn paint_path_placed(
         .filter(|s| s.visible && s.thickness > 0.0 && (s.color.a > 0 || s.paint.is_some()))
         .collect();
     let rings = if has_visible_fill(paint, surface) {
-        regions((0.0, 0.0))
+        regions(still)
     } else {
         Vec::new()
     };
-    let runs = subpaths((0.0, 0.0));
+    let runs = subpaths(still);
     // Pixels that anything within `margin` px of the path, moved by `offset`, may touch.
     let around = |margin: f32, (dx, dy): (f32, f32)| {
         let points = runs.iter().flat_map(|run| &run.points);
@@ -727,47 +899,153 @@ pub fn paint_path_placed(
 
     let own = around(0.0, (0.0, 0.0));
     let fill = inside_of(&rings, together, own);
-    let mut shadows: Vec<(Rgba, Mask)> = Vec::new();
+    // The fills and strokes as one shape, wider by `spread` or narrower when that is negative.
+    let silhouette = |spread: f32, laid: Laid, area: PixelArea| -> Mask {
+        let scale = scale / laid.step;
+        let filled = !rings.is_empty();
+        let runs = subpaths(laid);
+        let grown = |stroke: &StrokeLayer, thickness: f32| StrokeLayer {
+            thickness,
+            ..stroke.clone()
+        };
+        let lines = |runs: &[Subpath], stroke: &StrokeLayer| {
+            if stroke.thickness > 0.0 && !runs.is_empty() {
+                stroke_masks(runs, together, stroke, scale, area)
+            } else {
+                Vec::new()
+            }
+        };
+        // A stroke beside the fill continues it; any other one lies over its edge.
+        let over = |shape: Mask, (align, line): &(StrokeAlign, Mask)| {
+            shape.combine(line, |a, b| match align {
+                StrokeAlign::Outer => a.saturating_add(b),
+                _ => a.max(b),
+            })
+        };
+        if !filled || spread >= 0.0 {
+            let body = if filled {
+                spread_rings(&regions(laid), together, spread * scale, area)
+            } else {
+                Mask::of_rings(&[], area)
+            };
+            return strokes
+                .iter()
+                .flat_map(|stroke| lines(&runs, &grown(stroke, stroke.thickness + 2.0 * spread)))
+                .fold(body, |shape, line| over(shape, &line));
+        }
+        // Narrower: a fill and the lines around it are one shape, which gives way at its outer edge.
+        let rim: Vec<(Points, bool)> = geometry
+            .rim
+            .iter()
+            .map(|(points, closed)| (place(points, laid), *closed))
+            .collect();
+        let less = |by: f32| narrowed(&regions(laid), &rim, together, by * scale, area);
+        let beyond = |stroke: &StrokeLayer| match surface.path_open {
+            Some(true) => stroke.thickness / 2.0,
+            _ => outside(stroke),
+        };
+        let (mut closed, open): (Vec<Subpath>, Vec<Subpath>) =
+            runs.into_iter().partition(|run| run.closed);
+        closed.iter_mut().for_each(|run| run.aligned = true);
+        let widest = strokes
+            .iter()
+            .filter(|stroke| stroke.dash.is_empty() && beyond(stroke) > 0.0)
+            .max_by(|a, b| beyond(a).total_cmp(&beyond(b)));
+        let edge = widest.map_or(0.0, |stroke| beyond(stroke)) + spread;
+        let mut shape = less((-edge).max(0.0));
+        if let (true, Some(stroke)) = (edge > 0.0, widest) {
+            let around = StrokeLayer {
+                align: StrokeAlign::Center,
+                ..grown(stroke, 2.0 * edge)
+            };
+            shape = lines(&closed, &around).iter().fold(shape, over);
+        }
+        for stroke in &strokes {
+            let loose = lines(&open, &grown(stroke, stroke.thickness + 2.0 * spread));
+            shape = loose.iter().fold(shape, over);
+            if stroke.dash.is_empty() || beyond(stroke) <= 0.0 {
+                continue;
+            }
+            // Along a dash the fill gives way by that much less, or the dash still stands out.
+            let part = |align, thickness| StrokeLayer {
+                align,
+                ..grown(stroke, thickness)
+            };
+            let out = beyond(stroke) + spread;
+            let held = less((-out).max(0.0));
+            for (_, line) in lines(&closed, &part(StrokeAlign::Inner, -spread)) {
+                shape = shape.combine(&line.combine(&held, u8::min), u8::max);
+            }
+            let beside = lines(&closed, &part(StrokeAlign::Outer, out));
+            shape = beside.iter().fold(shape, over);
+        }
+        shape
+    };
+    let mut shadows: Vec<(Rgba, Shade)> = Vec::new();
     let mut area = around(reach(widest), (0.0, 0.0));
     for shadow in surface.shadows.iter().flatten() {
         if !shadow.visible || shadow.kind != "outer" || shadow.color.a == 0 {
             continue;
         }
         let offset = (shadow.offset_x * scale, shadow.offset_y * scale);
-        let spread = shadow.spread * scale;
+        let spread = shadow.spread;
+        let blur = shadow.blur * scale;
         let cast = around(
-            reach(widest + 2.0 * shadow.spread.max(0.0)) + spread.max(0.0),
+            reach(widest + 2.0 * spread.max(0.0)) + spread.max(0.0) * scale + blur_reach(blur),
             offset,
         );
-        let mut silhouette = if rings.is_empty() {
-            Mask::of_rings(&[], cast)
-        } else {
-            spread_rings(&regions(offset), together, spread, cast)
-        };
-        for stroke in &strokes {
-            let grown = StrokeLayer {
-                thickness: stroke.thickness + 2.0 * shadow.spread,
-                ..(*stroke).clone()
-            };
-            if grown.thickness <= 0.0 {
-                continue;
-            }
-            for (align, mask) in stroke_masks(&subpaths(offset), together, &grown, scale, cast) {
-                // A stroke beside the fill continues it; any other one lies over its edge.
-                silhouette = silhouette.combine(&mask, |a, b| match align {
-                    StrokeAlign::Outer => a.saturating_add(b),
-                    _ => a.max(b),
-                });
-            }
+        if cast.0 >= cast.2 || cast.1 >= cast.3 {
+            continue;
         }
+        let shade = if blur > 0.0 {
+            Shade::Soft(Soft::new(offset, blur, cast, |laid, area| {
+                silhouette(spread, laid, area)
+            }))
+        } else {
+            let laid = Laid {
+                by: offset,
+                step: 1.0,
+            };
+            Shade::Hard(silhouette(spread, laid, cast))
+        };
         area = (
             area.0.min(cast.0),
             area.1.min(cast.1),
             area.2.max(cast.2),
             area.3.max(cast.3),
         );
-        shadows.push((clip.ink(shadow.color), silhouette));
+        shadows.push((clip.ink(shadow.color), shade));
     }
+    let ink = around(reach(widest), (0.0, 0.0));
+    let inner: Vec<(Rgba, Soft)> = surface
+        .shadows
+        .iter()
+        .flatten()
+        .filter(|shadow| shadow.visible && shadow.kind == "inner" && shadow.color.a > 0)
+        .filter(|_| ink.0 < ink.2 && ink.1 < ink.3)
+        .map(|shadow| {
+            let offset = (shadow.offset_x * scale, shadow.offset_y * scale);
+            let soft = Soft::new(offset, shadow.blur * scale, ink, |laid, area| {
+                silhouette(-shadow.spread, laid, area)
+            });
+            (clip.ink(shadow.color), soft)
+        })
+        .collect();
+    // An ink with the inner shadows on it. Every ink of a pixel takes them alike, which is the same
+    // as shading what they give together.
+    let shaded = |color: Rgba, px: u32, py: u32| {
+        inner.iter().fold(color, |under, (shadow, shape)| {
+            let part = f32::from(shadow.a) / 255.0 * (1.0 - shape.at(px, py));
+            let mix =
+                |s: u8, d: u8| (f32::from(s) * part + f32::from(d) * (1.0 - part) + 0.5) as u8;
+            Rgba {
+                r: mix(shadow.r, under.r),
+                g: mix(shadow.g, under.g),
+                b: mix(shadow.b, under.b),
+                a: under.a,
+            }
+        })
+    };
     let strokes: Vec<(std::rc::Rc<StrokeColor>, StrokeAlign, Mask)> = strokes
         .into_iter()
         .filter_map(|stroke| {
@@ -806,7 +1084,8 @@ pub fn paint_path_placed(
             if split.cover > 0.0 {
                 let u = if w == 0.0 { 0.0 } else { (cx - x) / w };
                 let v = if h == 0.0 { 0.0 } else { (cy - y) / h };
-                split.inside = apply_fills(base, surface, u, v, (w, h)).map(|c| clip.ink(c));
+                split.inside =
+                    apply_fills(base, surface, u, v, (w, h)).map(|c| shaded(clip.ink(c), px, py));
             }
             if split.cover < 1.0 {
                 for (color, mask) in &shadows {
@@ -820,7 +1099,7 @@ pub fn paint_path_placed(
             for (color, align, mask) in &strokes {
                 let covered = mask.at(px, py);
                 if covered > 0.0 {
-                    split.stroke(color.at(cx, cy, &clip), covered, *align);
+                    split.stroke(shaded(color.at(cx, cy, &clip), px, py), covered, *align);
                 }
             }
             let i = ((py * width + px) * 4) as usize;
@@ -2130,10 +2409,10 @@ mod tests {
         assert_eq!(px(&shadowed, 40, 20, 26), [0, 0, 0, 255], "line shadow");
         assert_eq!(px(&shadowed, 40, 20, 20), RED, "line stays on top");
         assert_eq!(px(&shadowed, 40, 20, 15), EMPTY);
-        // Hidden shadows, inner shadows and clear shadows change nothing.
+        // Hidden shadows and clear shadows change nothing.
         for hidden in [
             shadow("outer", false, 0.0, (0.0, 6.0)),
-            shadow("inner", true, 0.0, (0.0, 6.0)),
+            shadow("inner", false, 0.0, (0.0, 6.0)),
             ShadowEffect {
                 color: Rgba {
                     a: 0,
@@ -2159,6 +2438,197 @@ mod tests {
         let buf = paint_placed(&surface, 48, 90.0, 1.0);
         assert_eq!(px(&buf, 48, 20, 36), [0, 0, 0, 255]);
         assert_eq!(px(&buf, 48, 28, 20), EMPTY);
+    }
+
+    /// A box of 20 at 10,10 in the middle of a picture of 80, enlarged by `scale`, with one shadow.
+    fn boxed(surface: &NodeSurface, scale: f32, size: u32) -> Vec<u8> {
+        let mut buf = vec![0_u8; (size * size * 4) as usize];
+        let blue = Paint::Solid {
+            r: 0,
+            g: 0,
+            b: 255,
+            a: 255,
+        };
+        let look = NodeSurface {
+            shadows: surface.shadows.iter().flatten().next().map(|one| {
+                vec![ShadowEffect {
+                    blur: one.blur * scale,
+                    spread: one.spread * scale,
+                    offset_x: one.offset_x * scale,
+                    offset_y: one.offset_y * scale,
+                    ..one.clone()
+                }]
+            }),
+            ..NodeSurface::default()
+        };
+        crate::surface_paint::paint_into(
+            &mut buf,
+            size,
+            size,
+            10.0 * scale,
+            10.0 * scale,
+            20.0 * scale,
+            20.0 * scale,
+            lh_core::NodeKind::Rect,
+            &blue,
+            &look,
+            None,
+        );
+        buf
+    }
+
+    fn furthest(a: &[u8], b: &[u8]) -> u8 {
+        a.iter()
+            .zip(b)
+            .map(|(a, b)| a.abs_diff(*b))
+            .max()
+            .unwrap_or(0)
+    }
+
+    /// A shadow of a square path is the shadow of a box of that size, soft, moved, spread, inside
+    /// and enlarged. A great blur is worked out on a coarser grid and still is the same.
+    #[test]
+    fn shadows_of_a_square_path_are_those_of_a_box() {
+        for (kind, blur, spread, offset, scale) in [
+            ("outer", 6.0, 0.0, (3.0, 4.0), 1.0),
+            ("outer", 6.0, -2.0, (0.0, 5.0), 2.0),
+            ("outer", 0.0, -3.0, (0.0, 8.0), 1.0),
+            ("outer", 24.0, 0.0, (2.0, 2.0), 3.0),
+            ("inner", 0.0, 0.0, (3.0, 3.0), 1.0),
+            ("inner", 6.0, 0.0, (2.0, 3.0), 1.0),
+            ("inner", 6.0, 3.0, (0.0, 0.0), 2.0),
+            ("inner", 20.0, 1.0, (-4.0, 2.0), 3.0),
+        ] {
+            let mut surface = fill_only(square(StrokeAlign::Center, None));
+            surface.shadows = Some(vec![ShadowEffect {
+                blur,
+                ..shadow(kind, true, spread, offset)
+            }]);
+            let size = (44.0 * scale) as u32;
+            let (path, card) = (
+                paint_placed(&surface, size, 0.0, scale),
+                boxed(&surface, scale, size),
+            );
+            let plain = paint_placed(
+                &fill_only(square(StrokeAlign::Center, None)),
+                size,
+                0.0,
+                scale,
+            );
+            let apart = furthest(&path, &card);
+            assert!(
+                apart <= 8,
+                "{kind} {blur} {spread} {offset:?} {scale}: {apart} apart"
+            );
+            assert!(furthest(&path, &plain) > 60, "{kind} {blur}: no shadow");
+        }
+    }
+
+    #[test]
+    fn a_soft_shadow_fades_and_one_cut_by_the_picture_is_the_same_there() {
+        let mut surface = fill_only(square(StrokeAlign::Center, None));
+        surface.shadows = Some(vec![ShadowEffect {
+            blur: 12.0,
+            ..shadow("outer", true, 0.0, (0.0, 0.0))
+        }]);
+        let whole = paint_placed(&surface, 60, 0.0, 1.0);
+        let alphas: Vec<u8> = (30..42).map(|x| px(&whole, 60, x, 20)[3]).collect();
+        assert!(
+            alphas.windows(2).all(|pair| pair[0] >= pair[1]),
+            "{alphas:?}"
+        );
+        assert!(
+            alphas[0] > 90 && alphas[0] < 140 && alphas[11] <= 6,
+            "{alphas:?}"
+        );
+        // A smaller picture that cuts through the shadow shows the same part of it.
+        let part = paint_placed(&surface, 32, 0.0, 1.0);
+        for y in 0..32 {
+            for x in 0..32 {
+                assert!(furthest(&px(&part, 32, x, y), &px(&whole, 60, x, y)) <= 1);
+            }
+        }
+    }
+
+    #[test]
+    fn an_inner_shadow_lies_on_fill_and_strokes_and_keeps_what_is_see_through() {
+        // A line of 4 px without a fill, half see-through: the shadow comes in from above.
+        let mut stroke = stroke_with(8.0, StrokeAlign::Center, "butt", "miter", &[]);
+        stroke.color.a = 128;
+        let mut surface = lines(vec![line((5.0, 20.0), (35.0, 20.0))], stroke);
+        let plain = paint_placed(&surface, 40, 0.0, 1.0);
+        surface.shadows = Some(vec![shadow("inner", true, 0.0, (0.0, 3.0))]);
+        let shaded = paint_placed(&surface, 40, 0.0, 1.0);
+        assert_eq!(px(&shaded, 40, 20, 17), [0, 0, 0, 128]);
+        assert_eq!(px(&shaded, 40, 20, 21), [255, 0, 0, 128]);
+        for (a, b) in shaded.chunks(4).zip(plain.chunks(4)) {
+            assert_eq!(a[3], b[3], "an inner shadow adds no ink");
+        }
+        // With a fill and an outer line the shadow begins at the outer edge of the line.
+        let mut both = square(StrokeAlign::Outer, None);
+        both.strokes = Some(vec![stroke_with(
+            4.0,
+            StrokeAlign::Outer,
+            "butt",
+            "miter",
+            &[],
+        )]);
+        both.shadows = Some(vec![shadow("inner", true, 2.0, (0.0, 0.0))]);
+        let rimmed = paint_placed(&both, 40, 0.0, 1.0);
+        assert_eq!(px(&rimmed, 40, 20, 7), [0, 0, 0, 255]);
+        assert_eq!(px(&rimmed, 40, 20, 8), RED, "narrowed by 2 of the 4 px");
+        assert_eq!(px(&rimmed, 40, 20, 20), BLUE);
+    }
+
+    /// A shape with a line around it gives way at its outer edge, without a gap between the two.
+    #[test]
+    fn a_narrower_shadow_has_no_gap_between_fill_and_stroke_or_between_regions() {
+        let column = |surface: &NodeSurface| -> Vec<u8> {
+            let buf = paint_placed(surface, 60, 0.0, 1.0);
+            (32..60).map(|y| px(&buf, 60, 20, y)[3]).collect()
+        };
+        for (align, spread, ends) in [
+            (StrokeAlign::Center, -1.0, 51),
+            (StrokeAlign::Center, -3.0, 49),
+            (StrokeAlign::Outer, -3.0, 51),
+            (StrokeAlign::Outer, -5.0, 49),
+            (StrokeAlign::Inner, -2.0, 48),
+        ] {
+            for dash in [&[][..], &[200.0, 1.0][..]] {
+                let mut surface = square(align, None);
+                surface.strokes = Some(vec![stroke_with(4.0, align, "butt", "miter", dash)]);
+                surface.shadows = Some(vec![shadow("outer", true, spread, (0.0, 20.0))]);
+                let seen = column(&surface);
+                let from = 34 - 32;
+                let to = ends - 32;
+                assert!(
+                    seen[from..to].iter().all(|a| *a == 255) && seen[to] == 0,
+                    "{align:?} {spread} {dash:?}: {seen:?}"
+                );
+            }
+        }
+        // Two halves of a square, joined along a diagonal.
+        let mut halves = fill_only(square(StrokeAlign::Center, None));
+        let network = halves.network.as_mut().expect("a network");
+        network.edges.push(VectorEdge {
+            id: "e5".into(),
+            a: "a".into(),
+            b: "c".into(),
+        });
+        let region = network.regions[0].clone();
+        network.regions = [["e1", "e2", "e5"], ["e3", "e4", "e5"]]
+            .iter()
+            .map(|ids| VectorRegion {
+                edge_ids: ids.iter().map(|id| (*id).to_string()).collect(),
+                ..region.clone()
+            })
+            .collect();
+        halves.shadows = Some(vec![shadow("inner", true, 2.0, (0.0, 0.0))]);
+        let buf = paint_placed(&halves, 40, 0.0, 1.0);
+        for at in 13..27 {
+            assert_eq!(px(&buf, 40, at, at), BLUE, "no line at {at}");
+        }
+        assert_eq!(px(&buf, 40, 20, 11), [0, 0, 0, 255]);
     }
 
     /// `icons.1`: a square on a grid of 10, and one inside it that runs the other way.

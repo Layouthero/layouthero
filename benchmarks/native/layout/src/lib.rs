@@ -1809,6 +1809,8 @@ mod tests {
             opacity: None,
             clip_content: None,
             icon: None,
+            baseline_grid: None,
+            layout_grids: Vec::new(),
         }
     }
 
@@ -3336,6 +3338,8 @@ mod tests {
             opacity: None,
             clip_content: None,
             icon: None,
+            baseline_grid: None,
+            layout_grids: Vec::new(),
         };
         let mut engine1 = LayoutEngine::new(390.0, 400.0);
         engine1.add_node(&text_node, None);

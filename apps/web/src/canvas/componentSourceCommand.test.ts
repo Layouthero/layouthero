@@ -40,6 +40,31 @@ describe("the source of a component, commands", () => {
     expect(at(store, "outer")).toEqual([]);
   });
 
+  it("a component of a layer that fills its frame is as large as the layer is drawn, and stays so", () => {
+    const store = start();
+    run(store, { kind: "UpdateNode", id: parseId("card"), patch: { size_mode: ["fill", "hug"] } });
+    const built = createComponentFromNodeCommand({ document: doc(store), pageId: "page-1", sourceNodeId: "card", drawn: { width: 380, height: 64 }, name: "Card" });
+    if (!built.ok) throw new Error(built.message);
+    run(store, ...built.batch.operations);
+    const size = () => {
+      const component = doc(store).components[0]!;
+      const { width, height } = component.nodes.find((node) => node.id.value === component.root_node_id.value)!.geometry;
+      return [width, height];
+    };
+    expect(size()).toEqual([380, 64]);
+    // The size the source stores says nothing: it is no change to take over.
+    expect(at(store, "card")).toMatchObject([{ whole: true, differs: false }]);
+    run(store, { kind: "UpdateNode", id: parseId("title"), patch: { name: "Heading" } });
+    const update = updateFromSourceCommand(doc(store), [built.componentId!]);
+    if (!update.ok) throw new Error(update.message);
+    run(store, ...update.batch.operations);
+    expect(size()).toEqual([380, 64]);
+    // A side of its own is the one the layer stores.
+    run(store, { kind: "UpdateNode", id: parseId("card"), patch: { size_mode: ["fixed", "hug"] } });
+    const fixed = createComponentFromNodeCommand({ document: doc(store), pageId: "page-1", sourceNodeId: "card", drawn: { width: 380, height: 64 }, name: "Fixed" });
+    expect(fixed.ok && fixed.batch.operations[0]).toMatchObject({ component: { nodes: [{ geometry: { width: 200, height: 64 } }, {}] } });
+  });
+
   it("updates all components of one source in one batch, and says when there is nothing to do", () => {
     const store = start();
     const ids = [make(store, "Card"), make(store, "Tile")];

@@ -149,10 +149,61 @@ describe("ED30 network export", () => {
     expect(draw({ fills: [image("fit")] })).toMatchObject({ rules: [], assetRefs: ["a1"] });
     expect(draw({ fills: [fill({ blend: "weird" })] }).rules).toEqual(["SURFACE_BLEND_UNKNOWN"]);
     expect(draw({ fills: [fill({ blend: "multiply" })] }).rules).toEqual(["SURFACE_NETWORK_BLEND_EMPTY"]);
-    const shadow = { id: "sh", visible: true, kind: "outer" as const, blur: 6, spread: -1, offset_x: 3, offset_y: 4, color: blue };
-    expect(draw({ fills: [fill()], shadows: [shadow, { ...shadow, id: "in", kind: "inner" }] }).rules).toEqual([
-      "SURFACE_NETWORK_SHADOW_INNER", "SURFACE_NETWORK_SHADOW_BLUR", "SURFACE_NETWORK_SHADOW_SPREAD",
-    ]);
+  });
+
+  it("soft, narrowed and inner shadows are drawn, and nothing is reported lost", () => {
+    const shadow = { id: "sh", visible: true, kind: "outer" as const, blur: 6, spread: -1, offset_x: 3, offset_y: 4, color: { ...blue, a: 102 } };
+    const both = draw({ fills: [fill()], shadows: [shadow, { ...shadow, id: "in", kind: "inner", spread: 2 }] });
+    expect(both.rules).toEqual([]);
+    // CSS blurs a shadow with a Gaussian of half its blur; the room for it is part of the drawing.
+    expect(both.inner).toMatch(/<filter id="lh-net-n1-soft-6" filterUnits="userSpaceOnUse"[^>]*color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="3"\/>/);
+    expect(both.inner).toContain('<mask id="lh-net-n1-less-1"');
+    // The inner shadow lies on the fill: what its moved and narrowed shape leaves free.
+    expect(both.inner).toMatch(/<\/path>|fill="rgb\(255,0,0\)"\/><rect [^>]*fill="rgb\(0,0,255\)" opacity="0\.4" mask="url\(#lh-net-n1-in-0\)"\/>$/);
+    const seen = draw({ fills: [fill({ opacity: 0.5 })], shadows: [{ ...shadow, kind: "inner" }] });
+    expect(seen.rules).toEqual([]);
+    expect(seen.inner).toContain("mix-blend-mode:plus-lighter");
+    // A hidden or clear one leaves no trace.
+    expect(draw({ fills: [fill()], shadows: [{ ...shadow, visible: false }, { ...shadow, color: { ...blue, a: 0 }, kind: "inner" }] }).inner).toBe(draw({ fills: [fill()] }).inner);
+  });
+
+  it("a background blur of a drawing is cut to it, on an element of its own, in HTML and React", () => {
+    const item = doc(node({ network: network(), fills: [fill({ opacity: 0.5 })], strokes: [stroke()], blur: { kind: "background", radius: 6 } }, { opacity: 0.8 }));
+    const html = exportHtml(item, { format: "html" });
+    const own = /\.lh-n1 \{[^}]*\}/.exec(html.files[1]!.content)![0];
+    expect(own).not.toMatch(/backdrop-filter|opacity/);
+    const ground = /<span aria-hidden="true" style="([^"]*)"><\/span><svg [^>]*style="([^"]*)"/.exec(html.files[0]!.content)!;
+    expect(ground[1]).toMatch(/opacity:0\.8;-webkit-mask:url\(&quot;data:image\/svg\+xml,[^&"]*&quot;\) 0 0 \/ 100% 100% no-repeat;mask:/);
+    expect(ground[1]).toMatch(/-webkit-backdrop-filter:blur\([\d.]+px\);backdrop-filter:blur\([\d.]+px\)$/);
+    expect(ground[2]).toContain("opacity:0.8");
+    const react = exportReact(item, { format: "react" }).files[0]!.content;
+    expect(react).toMatch(/React\.createElement\("span", \{ "aria-hidden": true, style: \{[^}]*"backdropFilter":"blur/);
+    // A box keeps it on its own element.
+    expect(exportHtml(doc(node({ fills: [fill({ opacity: 0.5 })], blur: { kind: "background", radius: 6 } })), { format: "html" }).files[0]!.content).not.toContain("<span");
+  });
+
+  it("warns about a blend only where the drawing differs from the canvas", () => {
+    const top = (blend: string, over: Partial<FillLayer> = {}) => fill({ id: "top", blend, paint: { kind: "solid", color: blue }, ...over });
+    const rules = (fills: FillLayer[], a = 255) => draw({ fills }, { paint: { kind: "solid", r: 9, g: 9, b: 9, a } }).rules;
+    expect(rules([top("multiply", { opacity: 0.5 })])).toEqual([]);
+    expect(rules([top("overlay")], 128)).toEqual([]);
+    expect(rules([top("overlay", { opacity: 0.5 })])).toEqual([]);
+    expect(rules([top("multiply")], 128)).toEqual(["SURFACE_FILL_BLEND_ALPHA"]);
+    expect(rules([top("screen")], 128)).toEqual(["SURFACE_FILL_BLEND_ALPHA"]);
+  });
+
+  it("leaves out only what the canvas does not draw when there is nothing below", () => {
+    // multiply and screen draw nothing without a layer below; the newer modes draw their own color, as CSS does.
+    for (const blend of ["multiply", "screen"]) {
+      expect(draw({ fills: [fill({ blend })] })).toMatchObject({ inner: "", rules: ["SURFACE_NETWORK_BLEND_EMPTY"] });
+    }
+    for (const blend of ["overlay", "darken", "lighten", "color-dodge", "color-burn", "hard-light", "soft-light", "difference", "exclusion", "hue", "saturation", "color", "luminosity"]) {
+      const out = draw({ fills: [fill({ blend })] });
+      expect(out.inner, blend).toBe(`<g style="isolation:isolate"><g style="mix-blend-mode:${blend}"><path d="M0 0L100 0L100 80Z" fill="rgb(255,0,0)"/></g></g>`);
+      expect(out.rules, blend).toEqual([]);
+    }
+    // It is a layer below for the next one.
+    expect(draw({ fills: [fill({ blend: "overlay" }), fill({ id: "top", blend: "multiply", paint: { kind: "solid", color: blue } })] }).rules).toEqual([]);
   });
 
   it("an image fill of a network is listed as not embedded, and masks stay reported", () => {

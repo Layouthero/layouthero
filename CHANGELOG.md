@@ -1,5 +1,62 @@
 # Changelog
 
+## 0.3.0, pre-alpha, 2026-12-27
+
+- **Variables: tokens for numbers, texts and on/off values**: they stand next to colors, with light and dark values, in groups you can search in the new "Values" section of the library.
+- **Bind them**: to sizes and their limits, gaps, padding and corners, to the properties and the content of a text, and to whether a layer is shown. One layer or many at once; an instance can choose another one. Editing a bound field by hand lets go of the token.
+- **Messages**: a circle of references, a wrong kind and removing a token in use say which layers are concerned.
+- **Export**: HTML and Tailwind write them as CSS variables where CSS can hold them, and say where they write the value instead.
+- **For agents**: a change of a value that a token sets says that it will not show, and how to detach the token.
+- **Design tokens**: number, string and boolean tokens are imported and exported.
+- **Fixed**: when a page is one frame that clips and stands at the corner of the canvas, what it paints outside itself no longer shows right of and below it on the exported page.
+- **Fixed**: `lh-cli apply` no longer drops the sections and export areas of a page, or the column and baseline grids of a frame, from the file it saves.
+- **Fixed**: an agent connected over MCP is no longer told of private, confidential or hidden layers or what is inside them; `mcp serve --include-hidden` shows the hidden ones.
+- **Exports leave out private and confidential layers** unless you choose to include them (`--include-private` on the command line); the project file always holds everything. The export page lists what is left out, and area pictures and the PDF follow the same choice.
+- **Fixed**: pasting an instance into another project is no longer refused when its component has a property bound to a layer, a slot, or a variant that names a variable.
+- **Fixed**: an instance pasted into another project keeps what you changed in it. Its changes went missing there, on the first paste and again with "use existing". A change of a layer that the component in that project does not have stays in the file and is not drawn.
+- **Fixed**: a layer that an on/off variable hides is kept from the assistant and from agents like any hidden layer, and one that a variable shows is not. `layouthero code` and `layouthero check` follow what is seen too.
+- **Fixed**: an instance of a component whose top layer is private or confidential is kept from the assistant, agents and extensions, also when that layer was marked after the instance was placed.
+- **Fixed**: a variable that only a private layer of a component has is not sent to the assistant when an instance or a variant puts it there.
+- **Fixed**: when one person binds a token and another changes the value it covers, combining the team's versions now asks which to keep instead of hiding the change.
+- **Fixed**: a project font that is chosen only through a token can no longer be removed, and copying such layers to another project takes the font along.
+- **Fixed**: a token that a published release uses can no longer be deleted, and combining the team's versions no longer keeps a setting or a release that uses a deleted token.
+- **Fixed**: a frame with a layout grid or a baseline grid was missing from exported pictures and from Play. The grid itself is still not part of the picture.
+- **Assistant**: it replaces only words it was shown whole, and never the words of instances and components. The proposal names the layers it leaves alone.
+- **Help** says which version this is, and `layouthero --version` prints it.
+- **Pictures**: a picture that lacks a layer that could not be drawn names it, in exports, Play, Review, Deliver, Explore, the library and the list of projects.
+- **Pictures at 2x and 3x**: what an instance or a variant sets, and the sizes inside a text, are scaled with the rest.
+- **Tokens**: deleting a token keeps the light and the dark value that other tokens took from it. A token that only a variant of a component uses can be deleted too, and the variant keeps its look.
+- **Layers**: the row of a hidden layer can be selected and renamed, and what the list says after a change can be read.
+- **Exports**: a background blur works in Safari before 18; a path with one of the newer blend modes is no longer missing; a fill blend is reported only where the page differs from the canvas.
+- **Components**: an instance of a component with a mask or a boolean shape can be detached; an instance that shows another icon does not take the label of the component's icon.
+- **Icons**: an icon swapped in an instance can be given a name for screen readers, in the inspector under the swap. The command line and agents can name an icon layer when they insert or swap it.
+- **Text**: a trimmed text in a font of the project no longer jumps when it is opened for writing.
+- **Exported texts with a line limit**: the ellipsis stands inside the box, and Safari writes none where nothing is cut. A cut line can end a little earlier than on the canvas: a letter or two, in Safari up to a word.
+- **Justified texts with a line limit** are justified on an exported page in Safari too.
+- **Review**: the parts below the quality check no longer move away while its first result arrives, so a click does not land beside. At the end of a scrolled page nothing jumps when the notice about storage closes by itself.
+- **Fixed**: pasting the same layers again no longer makes one more copy of their tokens each time.
+- **Fixed**: a paste that cannot bring a picture along says which layers came without it.
+- **Fixed**: when the server of Google Fonts fails, the message says so and asks to try again.
+- **Fixed**: Escape in a window opened from a side panel closes the window, not the panel. The question before a token is deleted fits a narrow window. The corner handles stay when a drag ends in Safari. The end of the inspector no longer jumps after every edit.
+- **Fixed**: an instance of a component with a mask or a boolean shape inside can be pasted into another project.
+- **Fixed**: in the exported code a button or a link without words, also one that shows only a picture, is named with its layer name, and one with words is read by them.
+- **Fixed**: the question about unsaved changes says when what changed is outside the layers, for example an export area.
+- **Fixed**: the arrow keys move a pinned layer, and no longer say "Moved" for a layer that an auto layout holds in its place.
+- **Fixed**: a remark of the export about a layer inside a component leads to the instance on the page and names the layer.
+- **Fixed**: in Chrome on Linux a long line is no longer a few pixels longer in the text editor and on an exported page than on the canvas.
+- **Fixed**: in Preview on a touch screen, a finger that began to scroll on a link with the trigger **Hover** opened it. There the link now opens with a tap.
+- **Fixed**: a line in a text box as wide as its text no longer breaks in two because of a rounding.
+- **Fixed**: combining a team's versions no longer deletes a layer that one person moved out of a layer another person deleted.
+- **Fixed**: shadows of icons and drawn paths are soft when they have a blur, and inner shadows are drawn. Both were drawn hard or not at all on the canvas and were missing on exported pages.
+- **Fixed**: a background blur of an icon or a drawn path keeps to its shape and no longer fills the whole box around it.
+- **Fixed**: a component made from a layer that fills its frame is as large as the layer is seen. Its picture in the library was a narrow strip.
+- **Fixed**: a number that a field of the look of a layer refuses is answered with the limits of the field, and a refused change of a gradient or a stroke says what to do instead.
+- **Fixed**: a picture that finished loading in the moment the canvas moved could stay invisible until the next edit. The file was never affected.
+
+Copies of a component keep their own size. A size token on the component's outermost layer sets the size of new copies and leaves those already placed on a page as they are, as when the component is resized by hand. Give a copy its own token to size it.
+
+Projects from 0.2.7 and older open as before. A project with these variables needs 0.3.0 or later: 0.2.7 and older refuse to open it and leave the file as it is.
+
 ## 0.2.7, pre-alpha, 2026-12-26
 
 - **Icons**: the Lucide and Phosphor icon sets come with the program. Search them in the library, insert an icon by a click or by dragging, give it a color and swap it for another without losing its size, also several at once and in components.

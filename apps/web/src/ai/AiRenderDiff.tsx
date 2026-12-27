@@ -7,7 +7,7 @@ import { Button } from "../components/Button.tsx";
 import { ConfirmDialog } from "../components/ConfirmDialog.tsx";
 import { placeAround, type Box } from "../components/PagePicture.tsx";
 import { useI18n } from "../i18n/index.ts";
-import { nameLookup, PreviewImage } from "../routes/ExploreMerge.tsx";
+import { nameLookup, PreviewImage, PreviewLeftOut } from "../routes/ExploreMerge.tsx";
 import { useDirectionPreviews, type PreviewAssetLoader, type PreviewRendererLoader } from "./explorePreview.ts";
 import { fieldNames } from "./AiOperationText.tsx";
 import { onlyChangedFrames } from "./changedFrames.ts";
@@ -127,6 +127,7 @@ function PageDiff({ before: from, after: to, changed, pageId, maxWidth, ...loade
               <PreviewImage state={state} alt={t(index === 0 ? "ai.diffView.beforeAlt" : "ai.diffView.afterAlt")} />
             )}
           </div>
+          <PreviewLeftOut state={state} />
         </figure>
       ))}
       <div className="lh-ai-diff-foot">
@@ -154,6 +155,7 @@ function PageDiff({ before: from, after: to, changed, pageId, maxWidth, ...loade
               <figure key={labels[index]} data-side={index === 0 ? "before" : "after"} hidden={turns && index !== side}>
                 {turns ? null : <figcaption>{labels[index]}</figcaption>}
                 <PreviewImage state={state} alt={t(index === 0 ? "ai.diffView.beforeAlt" : "ai.diffView.afterAlt")} />
+                <PreviewLeftOut state={state} />
               </figure>
             ))}
           </div>

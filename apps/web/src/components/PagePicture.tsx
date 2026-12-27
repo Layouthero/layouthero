@@ -1,6 +1,6 @@
 import * as React from "react";
 import type { Document } from "@layouthero/core";
-import type { RustRenderer } from "@layouthero/renderer";
+import { layersLeftOut, type RustRenderer } from "@layouthero/renderer";
 import { assetDataUrl } from "../canvas/assetLayers.ts";
 import { syncDocumentAssets } from "../canvas/rendererAssets.ts";
 import { surfaceForPage } from "../canvas/surface.ts";
@@ -9,6 +9,7 @@ import { MAX_THUMBNAIL_PIXELS, pngBytesToDataUrl } from "../projects/useProjectT
 import type { LocalProject } from "./LocalProjectContext.ts";
 import { useI18n } from "../i18n/index.ts";
 import { formatLocaleNumber } from "../i18n/format.ts";
+import { LeftOutNote } from "./LeftOutNote.tsx";
 
 export interface Box {
   x: number;
@@ -29,6 +30,8 @@ interface Picture {
   frames?: readonly Box[];
   /** The layers that carry words: a part of the page is not cut through one where that can be helped. */
   words?: readonly Box[];
+  /** Names of the layers that could not be drawn. */
+  leftOut?: readonly string[];
   /** A part of the same page drawn by the engine at `scale` pixels to one of the page, with what it covers. */
   part?: (place: Box, scale: number) => (Box & { src: string }) | null;
 }
@@ -114,9 +117,11 @@ export function usePagePicture(
   loadRenderer: (signal?: AbortSignal) => Promise<RustRenderer> = loadCanvasRenderer,
   /** Keep the engine, so that parts of the page can be drawn at the size they are shown. */
   parts = false,
+  /** What of the document this picture is drawn from (e.g. private layers in or out): the same page and revision can draw two different pictures. */
+  keySuffix = "",
 ): { picture: Picture | null; failed: boolean } {
   const page = document.manifest.pages.find((item) => item.id.value === pageId) ?? null;
-  const key = page ? `${page.id.value}:${document.manifest.revision}` : "";
+  const key = page ? `${page.id.value}:${document.manifest.revision}${keySuffix ? `:${keySuffix}` : ""}` : "";
   const [drawn, setDrawn] = React.useState<{ key: string; picture: Picture | null }>({ key: "", picture: null });
   const load = React.useRef(loadRenderer);
   load.current = loadRenderer;
@@ -154,7 +159,8 @@ export function usePagePicture(
               const box = node.parent_id ? boxes.get(node.parent_id.value) : undefined;
               return box ? [[node.id.value, box] as const] : [];
             }));
-            picture = { key, src: pngBytesToDataUrl(scene.png), width: scene.width, height: scene.height, boxes, parents, frames, words };
+            const leftOut = layersLeftOut(single, scene).map((layer) => layer.name);
+            picture = { key, src: pngBytesToDataUrl(scene.png), width: scene.width, height: scene.height, boxes, parents, frames, words, leftOut };
             const engine = renderer;
             if (parts && engine.projectShapesRegion) picture.part = (place, scale) => drawPart(engine, single, surface, place, scale);
           }
@@ -291,12 +297,16 @@ export function PagePicture({ picture, failed, label, note, marks = [], place: s
         <div ref={measure} className="lh-page-place" style={{ width, aspectRatio: `${shown.width} / ${shown.height}` }}>
           <div className="lh-page-sheet" style={{ width: share(picture.width, shown.width), left: `-${share(shown.x, shown.width)}`, top: `-${share(shown.y, shown.height)}` }}>{drawn}</div>
         </div>
+        <LeftOutNote names={picture.leftOut} />
       </div>
     );
   }
+  // Its size is said here: Safari reads the picture a moment after it is put on the page, and what is below would move.
+  const whole = `min(100%, ${picture.width}px, var(--page-picture-height, 100000px) * ${picture.width / picture.height})`;
   return (
     <div className="lh-page-picture" data-testid="page-picture">
-      <div className="lh-page-sheet">{drawn}</div>
+      <div className="lh-page-sheet" data-whole="true" style={{ width: whole, aspectRatio: `${picture.width} / ${picture.height}` }}>{drawn}</div>
+      <LeftOutNote names={picture.leftOut} />
     </div>
   );
 }

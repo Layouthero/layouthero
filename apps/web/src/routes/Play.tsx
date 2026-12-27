@@ -54,6 +54,7 @@ import {
 } from "../play/playNavigation.ts";
 import { loadProjectBrief, type BriefStorage, type LoadedBrief } from "../storage/projectBrief.ts";
 import type { StorageResult } from "../storage/types.ts";
+import { LeftOutNote } from "../components/LeftOutNote.tsx";
 
 export type PlayRasterize = (frameId: string, variants: PlayVariants) => Promise<FrameRasterResult>;
 
@@ -711,6 +712,7 @@ export const Play: React.FC<PlayProps> = ({ rasterize }) => {
       ) : null}
       <div className="lh-play-body" data-list={listOpen ? "open" : "closed"}>
         <section className="lh-play-stage" aria-labelledby="play-frame-heading" data-testid="play-stage" ref={stageRef} data-hint={hint > 0 ? "" : undefined} data-links={listOpen ? "shown" : undefined}>
+          <LeftOutNote names={raster?.leftOut} />
           <div
             className="lh-play-viewport"
             ref={spaceRef}

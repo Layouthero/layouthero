@@ -134,6 +134,11 @@ describe("the picture of a page", () => {
     expect(parseFloat(edge!.style.left) + parseFloat(edge!.style.width)).toBeCloseTo(100);
   });
 
+  it("names the layers that are missing from it, at most four of them", () => {
+    render(<PagePicture picture={{ ...picture, leftOut: ["A", "B", "C", "D", "E"] }} failed={false} label="Strona 1" note="brak" />);
+    expect(screen.getByTestId("picture-left-out")).toHaveTextContent("Na tym obrazie brakuje warstw, których nie dało się narysować: A, B, C, D i 1 więcej.");
+  });
+
   it("says so in words when the page cannot be drawn", () => {
     render(<PagePicture picture={null} failed label="Strona 1" note="Obrazu tej strony nie da się tu pokazać." />);
     expect(screen.getByText("Obrazu tej strony nie da się tu pokazać.")).toBeInTheDocument();

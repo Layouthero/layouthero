@@ -16,7 +16,8 @@ import {
 
 function makeExportMetadata(
   document: Document,
-  format: string
+  format: string,
+  privateLayersLeftOut?: number
 ): ExportMetadata {
   return {
     documentId: document.manifest.document_id,
@@ -25,6 +26,9 @@ function makeExportMetadata(
     generatedAt: new Date().toISOString(),
     sourceRevision: document.manifest.revision,
     sourceDocumentId: document.manifest.document_id,
+    ...(privateLayersLeftOut !== undefined && privateLayersLeftOut > 0
+      ? { private_layers_left_out: privateLayersLeftOut }
+      : {}),
   };
 }
 
@@ -58,7 +62,7 @@ function exportDiagnosticsToFindings(
 
 function findUnresolved(
   findings: HandoffFinding[],
-  options: Required<Omit<HandoffOptions, "qualityOptions">>
+  options: Required<Omit<HandoffOptions, "qualityOptions" | "privateLayersLeftOut">>
 ): UnresolvedFinding[] {
   const unresolved: UnresolvedFinding[] = [];
   for (const f of findings) {
@@ -146,7 +150,8 @@ export function generateHandoffReport(
 
   const metadata: ExportMetadata = makeExportMetadata(
     document,
-    exportResult.format
+    exportResult.format,
+    options.privateLayersLeftOut
   );
 
   return {

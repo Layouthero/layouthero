@@ -8,7 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Page } from "playwright";
 import { parseId, type Component, type Node, type Token } from "@layouthero/core";
 import { documentOf, layer, words } from "../test/realDoc.ts";
-import { canvasOf, close, coloursAt, downloadOf, importFile, nodesOf, pack, select, startRealApp, storedProject, storedWhen, until, withScreen, type RealApp, type StoredNode } from "../test/realApp.ts";
+import { canvasOf, close, coloursAt, cutOffByNextPage, downloadOf, importFile, nodesOf, pack, select, startRealApp, storedProject, storedWhen, until, withScreen, type RealApp, type StoredNode } from "../test/realApp.ts";
 
 let app: RealApp;
 beforeAll(async () => {
@@ -24,7 +24,7 @@ async function inContext(run: (page: Page) => Promise<void>): Promise<void> {
   const context = await app.context();
   const page = await context.newPage();
   const problems: string[] = [];
-  page.on("pageerror", (error) => problems.push(String(error)));
+  page.on("pageerror", (error) => void (cutOffByNextPage(app.engine, app.base, String(error)) || problems.push(String(error))));
   try {
     await run(page);
     expect(problems).toEqual([]);
@@ -94,6 +94,38 @@ const manage = async (page: Page) => {
 };
 
 describe("components on the real path", () => {
+  it("a changed property keeps its name in whole words, with the way back in reach", T, () =>
+    inContext(async (page) => {
+      const names = ["Material", "Description", "Tag"];
+      const part = component("comp-long", "Bowl", [layer("frame", "bowl", [0, 0, 160, 40], { rgb: BLUE }), ...names.map((name, index) => layer("text", `text-${index}`, [0, index * 12, 110, 12], { inside: "bowl", ...words(name, 10) }))], {
+        overrides_whitelist: names.map((_, index) => `text-${index}.text.characters`),
+        properties: names.map((name, index) => ({ name, type: "text", default: name, target: `text-${index}.text.characters` })),
+      } as Partial<Component>);
+      await open(page, "Names", [use("Copy", "comp-long", 0, 0, [160, 40], { overrides: Object.fromEntries(names.map((name) => [name, "Mine"])) })], [part]);
+      await select(page, "Copy");
+      const panel = page.getByTestId("instance-properties");
+      await panel.scrollIntoViewIfNeeded();
+      const seen = await panel.locator(".lh-inspector-row").evaluateAll((rows) =>
+        rows.map((row) => {
+          const label = row.querySelector("label")!;
+          const text = label.firstChild as Text;
+          const broken = [...text.data.matchAll(/\S+/g)].filter(({ 0: word, index }) => {
+            const range = document.createRange();
+            range.setStart(text, index);
+            range.setEnd(text, index + word.length);
+            return new Set([...range.getClientRects()].map(({ top }) => Math.round(top))).size > 1;
+          }).map(([word]) => word);
+          const [name, field, back] = [label, row.querySelector("input, textarea")!, row.querySelector("button[title]")!].map((item) => item.getBoundingClientRect());
+          const range = document.createRange();
+          range.selectNodeContents(text);
+          const covered = [...range.getClientRects()].some((line) => line.right > back!.left + 0.5 && line.bottom > back!.top + 4 && line.top < back!.bottom - 4);
+          return { name: text.data.trim(), broken, covered, before: back!.right <= field!.left + 0.5 && name!.left < field!.left };
+        }),
+      );
+      expect(seen).toEqual(names.map((name) => ({ name, broken: [], covered: false, before: true })));
+      if (process.env.LH_SHOTS) await panel.screenshot({ path: `${process.env.LH_SHOTS}/override-names-${app.engine}.png` });
+    }));
+
   it("DS05, M2-04.02, M2-04.03: properties, variants and single resets change the drawing, keep the link and survive a restart", T, () =>
     inContext(async (page) => {
       const id = await open(page, "DS05", [use("Call", "comp-button", 0, 0, [160, 40], { variant: { tone: "primary", size: "small" } }), use("Second", "comp-button", 0, 100, [160, 40], { variant: { tone: "primary", size: "small" } })], [button()]);
@@ -225,6 +257,8 @@ describe("components on the real path", () => {
       await page.getByLabel("I understand the impact of the change on the dependencies above").check();
       await page.getByRole("button", { name: /^Save changes/ }).click();
       await shows(page, 40, 40, GREEN, "the change reaches the card");
+      // The canvas shows the change before it is stored: what is compared below starts from the stored one.
+      await storedWhen(page, id, (_, document) => !JSON.stringify(document.components).includes('"r":210'), "the change is stored");
 
       // The small button's nested icon cannot point at the card that holds the button.
       await pick(page, "Small button");

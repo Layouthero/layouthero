@@ -4,8 +4,8 @@
 import { createHash } from "node:crypto";
 import { existsSync, lstatSync, readdirSync, readFileSync, renameSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
-import type { Document, Token } from "@layouthero/core";
-import type { RustRenderer } from "@layouthero/renderer";
+import { hiddenLayers, type Document, type Token } from "@layouthero/core";
+import { layersLeftOut, type RustRenderer } from "@layouthero/renderer";
 import type { ApprovalTerminal } from "./approvals";
 import { need, one, readInside, writeNewFolder } from "./args";
 import { safeText } from "./changePreview";
@@ -62,6 +62,8 @@ export interface CheckReport {
   unchanged_screens: number;
   /** Layers whose image the pictures show as a placeholder, and why. */
   images_not_drawn: ImageNotDrawn[];
+  /** Layers the engine left out of the pictures altogether. */
+  layers_not_drawn: Array<{ page: string; frame: string; layer: string }>;
   baseline: { approved_by: string | null; approved_at: string | null; changed_in_this_version: boolean; problems: string[] };
 }
 
@@ -69,7 +71,7 @@ const sha256 = (value: string | Uint8Array): string => createHash("sha256").upda
 const digestOf = (content: Pick<Baseline, "title" | "revision" | "tokens" | "screens">): string =>
   sha256(JSON.stringify([content.title, content.revision, content.tokens, content.screens]));
 
-function draw({ document, assets, engine }: CheckInput): { drawn: Drawn[]; images: ImageNotDrawn[] } {
+function draw({ document, assets, engine }: CheckInput): { drawn: Drawn[]; images: ImageNotDrawn[]; layers: CheckReport["layers_not_drawn"] } {
   const unreadable = new Map<string, string>();
   for (const [ref, bytes] of Object.entries(assets)) {
     if (engine.registerAsset?.(ref, bytes).ok !== false) continue;
@@ -77,20 +79,23 @@ function draw({ document, assets, engine }: CheckInput): { drawn: Drawn[]; image
   }
   const problem = (ref: string): string | null => (ref in assets ? unreadable.get(ref) ?? null : "the image is not in the design file");
   const images: ImageNotDrawn[] = [];
+  const layers: CheckReport["layers_not_drawn"] = [];
   const out: Drawn[] = [];
+  const hidden = hiddenLayers(document);
   for (const page of document.manifest.pages) {
     const { sections: _s, export_areas: _e, prototype: _p, ...drawable } = page;
     const nodes = page.nodes.map(({ layout_grids: _l, baseline_grid: _b, ...node }) => node);
     const clean: Document = { ...document, manifest: { ...document.manifest, pages: [{ ...drawable, nodes }] } };
     for (const id of page.ordered_root_ids) {
       const root = nodes.find((node) => node.id.value === id.value);
-      if (!root || root.visible === false) continue;
+      if (!root || hidden(root)) continue;
       const width = Math.max(1, Math.ceil(root.geometry.width));
       const single = framed(clean, page.id.value, id.value, width);
       const box = engine.projectShapes(single, width, Math.max(1, Math.ceil(root.geometry.height))).nodes.find((node) => node.id === id.value);
       const height = Math.min(MAX_HEIGHT, Math.max(1, Math.ceil(box?.height ?? root.geometry.height)));
       const scene = engine.projectShapes(single, width, height);
       images.push(...imagesNotDrawn(single, problem));
+      layers.push(...layersLeftOut(single, scene).map(({ name }) => ({ page: page.name, frame: root.name, layer: name })));
       const picture = { width, height, rgba: scene.rgba.slice() };
       const png = encodePng(picture);
       const key = `${page.id.value}/${id.value}`;
@@ -98,7 +103,7 @@ function draw({ document, assets, engine }: CheckInput): { drawn: Drawn[]; image
     }
   }
   if (out.length === 0) throw new Error("the design has no visible frame to draw");
-  return { drawn: out, images };
+  return { drawn: out, images, layers };
 }
 
 /** The baseline and what is wrong with it. A missing one is null; a damaged one is an error. */
@@ -134,7 +139,7 @@ interface Comparison {
 
 function compare(input: CheckInput, dir: string, previousDir: string | undefined): Comparison {
   const { document } = input;
-  const { drawn, images } = draw(input);
+  const { drawn, images, layers } = draw(input);
   const known = readBaseline(dir);
   const content = { title: document.manifest.title, revision: document.manifest.revision, tokens: document.tokens, screens: drawn.map((item) => item.screen) };
   const pictures: Record<string, Uint8Array> = {};
@@ -190,6 +195,7 @@ function compare(input: CheckInput, dir: string, previousDir: string | undefined
       schema: "layouthero-design-check-v1", status, title: document.manifest.title, revision: document.manifest.revision, digest: digestOf(content), tokens, screens,
       unchanged_screens: drawn.length - screens.filter((screen) => screen.change !== "removed").length,
       images_not_drawn: images,
+      layers_not_drawn: layers,
       baseline: { approved_by: known?.baseline.approval?.by ?? null, approved_at: known?.baseline.approval?.at ?? null, changed_in_this_version: moved, problems },
     },
   };
@@ -216,6 +222,10 @@ function markdown(report: CheckReport): string[] {
     for (const screen of report.screens) lines.push(`| ${cell(screen.page)} | ${cell(screen.frame)} | ${screen.width} px | ${screen.change}${screen.changed_pixels === null ? "" : `, ${screen.changed_pixels} pixels`} |`);
   }
   lines.push(...imagesNotDrawnLines(report.images_not_drawn));
+  if (report.layers_not_drawn.length > 0) {
+    lines.push("", "## Layers not in the pictures", "", "| Page | Screen | Layer |", "| --- | --- | --- |");
+    for (const gap of report.layers_not_drawn) lines.push(`| ${cell(gap.page)} | ${cell(gap.frame)} | ${cell(gap.layer)} |`);
+  }
   if (report.status !== "same") lines.push("", "A person approves the new pictures with: `layouthero check approve <design> --baseline <dir>`");
   return lines;
 }

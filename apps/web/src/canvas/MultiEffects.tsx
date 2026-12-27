@@ -3,7 +3,8 @@ import * as React from "react";
 import { Minus } from "lucide-react";
 import type { Node } from "@layouthero/core";
 import { ColourField } from "../components/ColourField.tsx";
-import { NumberField } from "../components/NumberField.tsx";
+import { NumberField, type NumberFieldInvalidReason } from "../components/NumberField.tsx";
+import type { NumberLimits } from "../components/numberProblem.ts";
 import { hexOf } from "../components/colour.ts";
 import { useI18n } from "../i18n/index.ts";
 import { InspectorSection } from "./InspectorSection.tsx";
@@ -22,7 +23,7 @@ interface MultiEffectsProps {
   /** Says how many of the selected layers a part stands for, when not all of them. */
   some: (count: number) => string | undefined;
   onChange: (change: EffectChange, label: string) => void;
-  onInvalid: () => void;
+  onInvalid: (reason: NumberFieldInvalidReason, limits: NumberLimits) => void;
 }
 
 export const MultiEffects: React.FC<MultiEffectsProps> = ({ nodes, some, onChange, onInvalid }) => {
@@ -44,13 +45,14 @@ export const MultiEffects: React.FC<MultiEffectsProps> = ({ nodes, some, onChang
         id={`${id}-${key}`}
         ariaLabel={label}
         className="lh-inspector-input lh-surface-number"
+        min={key === "blur" ? 0 : undefined}
         value={common(shadows.map((item) => item[key]))}
         mixedPlaceholder={t("multi.mixed")}
         onCommit={(value) => {
           onChange({ kind: "shadow", patch: { [key]: value } }, label);
           return true;
         }}
-        onInvalid={onInvalid}
+        onInvalid={(reason) => onInvalid(reason, { min: 0 })}
       />
     </Cell>
   );
@@ -133,7 +135,7 @@ export const MultiEffects: React.FC<MultiEffectsProps> = ({ nodes, some, onChang
                     onChange({ kind: "blurRadius", radius }, t("multi.blurRadius"));
                     return true;
                   }}
-                  onInvalid={onInvalid}
+                  onInvalid={(reason) => onInvalid(reason, { min: 0 })}
                 />
               </Cell>
             ) : null}
