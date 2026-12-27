@@ -383,6 +383,14 @@ const allMaterials: MaterialRecord[] = [
     version: null,
   },
   {
+    path: "packages/core/src/__fixtures__/v41-component-words",
+    name: "Component words baseline: an invented design and its rendered picture (original)",
+    author: "whereapp",
+    license: "AGPL-3.0-only",
+    distribution: "this repository (packages/core/src/__fixtures__/v41-component-words)",
+    version: null,
+  },
+  {
     path: "packages/core/src/__fixtures__/v41-own-size",
     name: "Own size baseline: an invented design and its rendered picture (original)",
     author: "whereapp",

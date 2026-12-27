@@ -92,7 +92,8 @@ describe("content of a slot that a change has no place for", () => {
       page.nodes[0]!.children.push(parseId(`more-${at}`));
     }
     const full = new DocumentStore({ document, defaultActor: createOwnerActor("owner") });
-    expect(refusal(full, swap("c")).en).toContain("“Price”, “Photo”, “More 1”, “More 2”, “More 3”, 2 more, hidden layers: 1.");
+    expect(refusal(full, swap("c")).en).toContain("“Price”, “Photo”, “More 1”, “More 2”, “More 3” and 2 more, hidden layers: 1.");
+    expect(refusal(full, swap("c")).pl).toContain("„More 3” i jeszcze 2, ");
   });
 });
 

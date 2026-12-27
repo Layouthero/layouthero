@@ -1,4 +1,5 @@
 import * as React from "react";
+import { createPortal } from "react-dom";
 import { Component as ComponentIcon, Plus, Search } from "lucide-react";
 import { formatLocaleNumber, type LocaleId } from "../i18n/format.ts";
 import { LocaleNumberInput, numberDraft } from "../components/LocaleNumberInput.tsx";
@@ -18,6 +19,11 @@ import {
   type VariantAxis,
   seenLayer,
   setOfComponent,
+  findComponents,
+  MAX_DESCRIPTION,
+  MAX_KEYWORD,
+  MAX_KEYWORDS,
+  uniqueWords,
 } from "@layouthero/core";
 import { ComponentSetPanel } from "./ComponentSetPanel.tsx";
 import { CombineVariantsDialog } from "./CombineVariantsDialog.tsx";
@@ -42,6 +48,9 @@ import { LibraryEditor } from "./LibraryEditor.tsx";
 import { LeftOutMark } from "../components/LeftOutNote.tsx";
 import { dragSource } from "./libraryDrag.ts";
 import { useComponentPictures } from "./useComponentPictures.ts";
+import { SelectAllInstances } from "./SelectAllInstances.tsx";
+import { DeleteComponentDialog, type DeleteComponentDialogProps } from "./DeleteComponentDialog.tsx";
+import { createSeveralComponentsCommand, creatableSelection } from "./createSeveralComponents.ts";
 import { InstanceMigrationPanel } from "./InstanceMigrationPanel.tsx";
 import { Button } from "../components/Button.tsx";
 import { ConfirmDialog } from "../components/ConfirmDialog.tsx";
@@ -57,11 +66,19 @@ export interface ComponentLibrarySectionProps {
   document: Document;
   pageId: string;
   selectedNode: Node | null;
+  /** Every selected layer id, for creating several components at once. */
+  selection?: readonly string[];
   onCommand: (batch: CanvasBatch) => CommandResult<ApplyResult>;
   onPreview?: (batch: CanvasBatch) => CommandResult<PreviewResult>;
   onSelectionChange?: (ids: string[]) => void;
+  /** Selects the instances of a component; for another page, opens that page. */
+  onSelectInstances?: (pageId: string, ids: string[]) => void;
+  /** Applies a delete batch; the text says why it could not. */
+  onDeleteComponent?: DeleteComponentDialogProps["onDelete"];
   /** P1-B-05: adds a new instance where it can be seen and covers nothing; answers what was wrong, or null. */
   onInsert?: InsertOnCanvas;
+  /** Opens the components view, where every component stands as a card. */
+  onSeeAllComponents?: () => void;
   /** The boxes drawn on the page: a component is as large as its layer is seen. */
   sceneNodes?: readonly SceneBox[] | null;
   report: (message: string, isError: boolean) => void;
@@ -97,10 +114,14 @@ export const ComponentLibrarySection: React.FC<ComponentLibrarySectionProps> = (
   document,
   pageId,
   selectedNode,
+  selection = [],
   onCommand,
   onPreview,
   onSelectionChange,
+  onSelectInstances,
+  onDeleteComponent,
   onInsert,
+  onSeeAllComponents,
   sceneNodes,
   report,
   initialComponentId = null,
@@ -114,8 +135,9 @@ export const ComponentLibrarySection: React.FC<ComponentLibrarySectionProps> = (
   loadRenderer,
   assetUrls,
 }) => {
-  const { t, locale } = useI18n();
+  const { t, tCount, locale } = useI18n();
   const idPrefix = React.useId();
+  const [deleting, setDeleting] = React.useState<Component | null>(null);
   const [search, setSearch] = React.useState("");
   const [groupFilter, setGroupFilter] = React.useState("all");
   const [selectedCompId, setSelectedCompId] = React.useState<string | null>(
@@ -149,12 +171,16 @@ export const ComponentLibrarySection: React.FC<ComponentLibrarySectionProps> = (
   const master = {
     name: selectedComp?.name ?? "",
     group: selectedComp?.group ?? "",
+    description: selectedComp?.description ?? "",
+    words: (selectedComp?.keywords ?? []).join(", "),
     hex: masterRoot ? paintToHex(masterRoot.paint) : "#3b82f6",
     token: masterRoot?.token_bindings?.fill?.value ?? "",
     padding: uniformPadding(masterRoot, locale),
   };
   const [masterName, setMasterName] = useStateOf(`${masterId} ${master.name}`, master.name);
   const [masterGroup, setMasterGroup] = useStateOf(`${masterId} ${master.group}`, master.group);
+  const [masterDescription, setMasterDescription] = useStateOf(`${masterId} ${master.description}`, master.description);
+  const [masterWords, setMasterWords] = useStateOf(`${masterId} ${master.words}`, master.words);
   const [masterFillHex, setMasterFillHex] = useStateOf(`${masterId} ${master.hex}`, master.hex);
   const [masterFillToken, setMasterFillToken] = useStateOf(`${masterId} ${master.token}`, master.token);
   const [masterPadding, setMasterPadding] = useStateOf(`${masterId} ${master.padding}`, master.padding);
@@ -172,16 +198,9 @@ export const ComponentLibrarySection: React.FC<ComponentLibrarySectionProps> = (
   const shownGroup = canFilter && groups.includes(groupFilter) ? groupFilter : "all";
 
   const filteredComponents = React.useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return document.components.filter((c) => {
-      if (shownGroup !== "all" && (c.group ?? "") !== shownGroup) return false;
-      if (q.length === 0) return true;
-      return (
-        c.name.toLowerCase().includes(q) ||
-        (c.group ?? "").toLowerCase().includes(q) ||
-        c.id.value.toLowerCase().includes(q)
-      );
-    });
+    const inGroup = document.components.filter((c) => shownGroup === "all" || (c.group ?? "") === shownGroup);
+    // Without a query the list keeps the order of the document; with one the best match comes first.
+    return search.trim() ? findComponents(inGroup, search).map((found) => found.component) : inGroup;
   }, [document.components, shownGroup, search]);
 
   const pictures = useComponentPictures({ document, loadRenderer, assetUrls });
@@ -247,6 +266,28 @@ export const ComponentLibrarySection: React.FC<ComponentLibrarySectionProps> = (
       setSelectedCompId(built.componentId);
       onAside?.(true);
       setNewCompName("");
+    }
+  };
+
+  const creatable = creatableSelection(document, pageId, selection);
+  const handleCreateSeveral = () => {
+    const built = createSeveralComponentsCommand({
+      document,
+      pageId,
+      nodeIds: creatable,
+      group: newCompGroup || null,
+      drawnById: new Map(sceneNodes?.map((box) => [box.id, { width: box.width, height: box.height }]) ?? []),
+    });
+    if (!built.ok) {
+      report(built.message, true);
+      return;
+    }
+    if (runCompCommand(built, tCount("createSeveral.done", built.componentIds.length))) {
+      const page = document.manifest.pages.find((item) => item.id.value === pageId);
+      for (const skipped of built.skipped) {
+        const name = page?.nodes.find((node) => node.id.value === skipped.id)?.name ?? skipped.id;
+        report(skipped.reason === "instance" ? t("createSeveral.skippedInstance", { name }) : t("createSeveral.skippedInside", { name }), false);
+      }
     }
   };
 
@@ -455,6 +496,21 @@ export const ComponentLibrarySection: React.FC<ComponentLibrarySectionProps> = (
       }
       paddingPatch = { layout: { ...rootNode.layout, padding: { top: px, right: px, bottom: px, left: px } } };
     }
+    const description = masterDescription.trim() || null;
+    if (description !== null && [...description].length > MAX_DESCRIPTION) {
+      report(t("complib.msg.descriptionLimit", { count: MAX_DESCRIPTION }), true);
+      return;
+    }
+    const words = uniqueWords(masterWords.split(/[,\n]/).map((word) => word.trim()).filter(Boolean));
+    if (words.length > MAX_KEYWORDS || words.some((word) => [...word].length > MAX_KEYWORD)) {
+      report(t("complib.msg.keywordsLimit", { count: MAX_KEYWORDS, length: MAX_KEYWORD }), true);
+      return;
+    }
+    // Named only when changed, so that a save of something else leaves a project without them as it was.
+    const wordsPatch = {
+      ...(description !== (selectedComp.description ?? null) ? { description } : {}),
+      ...(JSON.stringify(words) !== JSON.stringify(selectedComp.keywords ?? []) ? { keywords: words.length ? words : null } : {}),
+    };
     const rootPatch = { ...paintPatch, ...tokenPatch, ...paddingPatch };
     const nodePatches =
       Object.keys(rootPatch).length > 0
@@ -467,6 +523,7 @@ export const ComponentLibrarySection: React.FC<ComponentLibrarySectionProps> = (
         patch: {
           name: masterName.trim() || selectedComp.name,
           group: masterGroup.trim() || null,
+          ...wordsPatch,
           ...(nodePatches ? { node_patches: nodePatches } : {}),
         },
       }),
@@ -520,10 +577,23 @@ export const ComponentLibrarySection: React.FC<ComponentLibrarySectionProps> = (
           )}
           <LeftOutMark names={pictures[selectedComp.id.value]?.leftOut} />
         </span>
+        {selectedComp.description && (
+          <p className="lh-component-description" data-testid="component-description" dir="auto">
+            {selectedComp.description}
+          </p>
+        )}
         <button type="button" className="lh-inspector-button lh-inspector-button--primary" onClick={() => handleInsertInstance(selectedComp)}>
           {t("complib.insertHere")}
         </button>
         <EditComponentButton componentId={selectedComp.id.value} />
+        {onSelectInstances ? (
+          <SelectAllInstances document={document} componentId={selectedComp.id.value} pageId={pageId} onSelect={onSelectInstances} />
+        ) : null}
+        {onDeleteComponent ? (
+          <button type="button" className="lh-inspector-button lh-inspector-button--danger" data-testid="delete-component" onClick={() => setDeleting(selectedComp)}>
+            {t("delete.title")}
+          </button>
+        ) : null}
         {lastPreviewDiff && <p className="lh-inspector-hint">{lastPreviewDiff}</p>}
 
         {inSet && (
@@ -576,6 +646,29 @@ export const ComponentLibrarySection: React.FC<ComponentLibrarySectionProps> = (
                 value={masterGroup}
                 onChange={(e) => setMasterGroup(e.currentTarget.value)}
               />
+            </div>
+            <div className="lh-inspector-field">
+              <label htmlFor={`${idPrefix}-master-description`}>{t("complib.description")}</label>
+              <textarea
+                id={`${idPrefix}-master-description`}
+                className="lh-inspector-textarea"
+                rows={3}
+                dir="auto"
+                value={masterDescription}
+                onChange={(e) => setMasterDescription(e.currentTarget.value)}
+              />
+            </div>
+            <div className="lh-inspector-field">
+              <label htmlFor={`${idPrefix}-master-words`}>{t("complib.keywords")}</label>
+              <input
+                id={`${idPrefix}-master-words`}
+                className="lh-inspector-input"
+                aria-describedby={`${idPrefix}-master-words-hint`}
+                dir="auto"
+                value={masterWords}
+                onChange={(e) => setMasterWords(e.currentTarget.value)}
+              />
+              <span id={`${idPrefix}-master-words-hint`} className="lh-inspector-hint">{t("complib.keywordsHint")}</span>
             </div>
             <div className="lh-inspector-field">
               <label htmlFor={`${idPrefix}-master-fill`}>{t("complib.masterFill")}</label>
@@ -851,6 +944,11 @@ export const ComponentLibrarySection: React.FC<ComponentLibrarySectionProps> = (
       data-testid="component-library-section"
     >
       <h3>{t("complib.title")}</h3>
+      {onSeeAllComponents ? (
+        <button type="button" className="lh-inspector-button lh-inspector-button--compact" data-testid="see-all-components" onClick={onSeeAllComponents}>
+          {t("complib.viewAll")}
+        </button>
+      ) : null}
 
       <div className="lh-component-filter-row">
         <label className="lh-sr-only" htmlFor={`${idPrefix}-comp-search`}>
@@ -922,7 +1020,7 @@ export const ComponentLibrarySection: React.FC<ComponentLibrarySectionProps> = (
                     <LeftOutMark names={pictures[comp.id.value]?.leftOut} />
                   </span>
                   <span className="lh-component-name">
-                    {comp.name}
+                    <span className="lh-component-name-text">{comp.name}</span>
                     {comp.group ? <em className="lh-component-group-badge">{comp.group}</em> : null}
                     {setOfComponent(document.component_sets, comp.id.value) ? (
                       <em className="lh-component-group-badge" data-testid={`set-badge-${comp.id.value}`}>
@@ -975,6 +1073,11 @@ export const ComponentLibrarySection: React.FC<ComponentLibrarySectionProps> = (
 
       <LibraryDuplicatesPanel document={document} run={runCompCommand} />
 
+      {creatable.length > 1 && (
+        <button type="button" className="lh-inspector-button" data-testid="create-several" onClick={handleCreateSeveral}>
+          {tCount("createSeveral.title", creatable.length)}
+        </button>
+      )}
       {selectedNode && selectedNode.kind !== "instance" && (
         <LibraryEditor title={t("complib.createFromSelection", { name: selectedNode.name })} open={document.components.length === 0}>
         <form className="lh-library-form" onSubmit={handleCreateComponent}>
@@ -1020,6 +1123,9 @@ export const ComponentLibrarySection: React.FC<ComponentLibrarySectionProps> = (
       ) : (
         details
       )}
+      {deleting && onDeleteComponent
+        ? createPortal(<DeleteComponentDialog open document={document} component={deleting} onClose={() => setDeleting(null)} onDelete={onDeleteComponent} />, window.document.body)
+        : null}
     </div>
   );
 };

@@ -10,6 +10,7 @@
 #![allow(clippy::module_name_repetitions)]
 
 mod added_features;
+pub mod component_description;
 pub mod component_properties;
 pub mod component_property_change;
 pub mod component_sets;
@@ -723,6 +724,12 @@ pub struct Component {
     pub update_by_hand: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub group: Option<String>,
+    /// What the component is for, in the words of its author (`components.description.1`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    /// Words to find the component by, beside its name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keywords: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub variant_axes: Option<Vec<VariantAxis>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1699,7 +1706,19 @@ pub fn from_json(s: &str) -> Result<Document> {
         return Err(ValidationError::Oversized(s.len()));
     }
     refuse_unknown_features(s)?;
-    serde_json::from_str(s).map_err(|e| ValidationError::InvalidFormat(e.to_string()))
+    let invalid = |e: serde_json::Error| ValidationError::InvalidFormat(e.to_string());
+    let mut document: Document = match serde_json::from_str(s) {
+        Ok(document) => document,
+        Err(error) => {
+            let mut raw: serde_json::Value = serde_json::from_str(s).map_err(invalid)?;
+            if !component_description::strip_wrong_kinds(&mut raw) {
+                return Err(invalid(error));
+            }
+            serde_json::from_value(raw).map_err(invalid)?
+        }
+    };
+    component_description::drop_foreign_words(&mut document);
+    Ok(document)
 }
 
 /// Every feature this build knows; the same list as `SUPPORTED_FORMAT_FEATURES` in the
@@ -1768,6 +1787,7 @@ pub const SUPPORTED_FORMAT_FEATURES: &[&str] = &[
     "components.follow.1",
     // Own size (0.3.6): `own_size` on an instance.
     own_size::OWN_SIZE_FEATURE,
+    "components.description.1",
 ];
 
 /// Refuse a document that declares a feature this build does not have, instead of dropping what
@@ -3808,6 +3828,8 @@ mod tests {
             variants: None,
             properties: None,
             slots: None,
+            description: None,
+            keywords: None,
             deprecation: None,
         });
         let component_report = repair_legacy_document(&component_doc).unwrap();

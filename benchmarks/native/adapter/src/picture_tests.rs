@@ -2429,6 +2429,26 @@ fn a_swapped_nested_component_is_drawn_at_its_size_with_its_moved_values() {
     );
 }
 
+/// The words a component is found by change no pixel, and the engine knows the fields.
+#[test]
+fn a_component_with_a_description_has_no_unknown_field() {
+    let mut doc = instance(vec![node(
+        "a",
+        "frame",
+        "",
+        [0.0, 0.0, 60.0, 60.0],
+        paint(RED),
+    )]);
+    doc["components"][0]["description"] = json!("What it is for");
+    doc["components"][0]["keywords"] = json!(["find me"]);
+    let drawn = open(&doc);
+    assert!(
+        !codes(&drawn).contains(&"UNSUPPORTED_FIELD".to_string()),
+        "{:?}",
+        codes(&drawn)
+    );
+}
+
 /// The shown properties of nested instances change no pixel, and the engine knows the field.
 #[test]
 fn a_component_that_shows_nested_properties_has_no_unknown_field() {

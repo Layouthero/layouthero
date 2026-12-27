@@ -181,6 +181,19 @@ describe("H1 error codes reach the user in Polish", () => {
     expect(raw.ok === false && raw.error.message).toBe(pl["cmdErr.LOCKED"]);
   });
 
+  it("a component-named refusal is localized with its names, not the English core sentence", () => {
+    const raw = localizeCommandResult({
+      ok: false,
+      error: new CommandError("VALIDATION", "Component 'Star' is named by the property 'Mark' of component 'Call to action'", { id: "star", place: "Call to action · Mark", kind: "component-named", component: "Star" }),
+    });
+    expect(raw.ok === false && raw.error.message).toBe(pl["cmdErr.componentNamed"].replace("{component}", "Star").replace("{place}", "Call to action · Mark"));
+    const inside = localizeCommandResult({
+      ok: false,
+      error: new CommandError("VALIDATION", "Component 'Button' is used inside component 'Card'", { id: "button", place: "Card", kind: "component-inside", component: "Button" }),
+    });
+    expect(inside.ok === false && inside.error.message).toContain("Card");
+  });
+
   it("new keys exist in both catalogs, English catalog marked TODO(en) in source", () => {
     for (const key of ["cmdErr.LOCKED", "design.import.archiveInvalid", "design.export.done", "propErr.STALE_CONFLICT"]) {
       expect(pl[key as keyof typeof pl], key).toBeTruthy();

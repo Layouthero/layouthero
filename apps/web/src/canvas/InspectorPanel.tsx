@@ -168,6 +168,8 @@ export interface InspectorPanelProps {
   onReplaceInstancePicture?: (instanceId: string, key: string, file: File) => Promise<{ ok: boolean; error?: string }>;
   /** M6-10.04: align / distribute / rotate; the canvas runs it against the engine scene. */
   onArrange?: ArrangeHandler;
+  /** Selects the instances of a component; for another page, opens that page. */
+  onSelectInstances?: (pageId: string, ids: string[]) => void;
 }
 
 interface InspectorStatus {
@@ -214,6 +216,7 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
   onReplacePicture,
   onReplaceInstancePicture,
   onArrange,
+  onSelectInstances,
   ranges,
   rareRanges,
 }) => {
@@ -1499,6 +1502,7 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
           onInfo={reportInfo}
           assets={assets}
           {...(onReplaceInstancePicture ? { onReplaceInstancePicture } : {})}
+          onSelectInstances={onSelectInstances}
         />
       ) : null}
       {isShapely || node.kind === "image" || node.kind === "instance" ? (

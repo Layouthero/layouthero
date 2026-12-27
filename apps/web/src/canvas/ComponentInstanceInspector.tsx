@@ -23,6 +23,7 @@ import type { Asset } from "../components/AssetPanel.tsx";
 import { localizeCommandResult } from "../i18n/commandErrors.ts";
 import { InstanceSlotsPanel } from "./InstanceSlotsPanel.tsx";
 import { InstanceSwapPanel } from "./InstanceSwapPanel.tsx";
+import { SelectAllInstances } from "./SelectAllInstances.tsx";
 import { InstanceSetControls } from "./InstanceSetControls.tsx";
 import { PushOverridesDialog } from "./PushOverridesDialog.tsx";
 import { keyInWords } from "./pushWords.ts";
@@ -50,6 +51,8 @@ export interface ComponentInstanceInspectorProps {
   assets?: readonly Asset[];
   /** A new file for a picture layer of the component: the asset and the value go in one undo step. */
   onReplaceInstancePicture?: (instanceId: string, key: string, file: File) => Promise<{ ok: boolean; error?: string }>;
+  /** Selects the instances of the source component; for another page, opens that page. */
+  onSelectInstances?: (pageId: string, ids: string[]) => void;
 }
 
 export const ComponentInstanceInspector: React.FC<ComponentInstanceInspectorProps> = ({
@@ -63,6 +66,7 @@ export const ComponentInstanceInspector: React.FC<ComponentInstanceInspectorProp
   onInfo,
   assets,
   onReplaceInstancePicture,
+  onSelectInstances,
 }) => {
   const { t, tCount } = useI18n();
   const idPrefix = React.useId();
@@ -264,6 +268,11 @@ export const ComponentInstanceInspector: React.FC<ComponentInstanceInspectorProp
   return (
     <InspectorSection id="instance" title={t("instInsp.title")} open>
     <div className="lh-instance-inspector" data-testid="instance-inspector">
+      {sourceComp?.description ? (
+        <p className="lh-component-description" data-testid="component-description" dir="auto">
+          {sourceComp.description}
+        </p>
+      ) : null}
       <div className="lh-inspector-field">
         {sourceComp ? (
           <p className="lh-inspector-hint" data-testid="instance-source-info">
@@ -302,6 +311,9 @@ export const ComponentInstanceInspector: React.FC<ComponentInstanceInspectorProp
       </div>
 
       {sourceComp && <EditComponentButton componentId={sourceComp.id.value} />}
+      {sourceComp && onSelectInstances ? (
+        <SelectAllInstances document={document} componentId={sourceComp.id.value} pageId={pageId} disabled={disabled} onSelect={onSelectInstances} />
+      ) : null}
 
       {sourceComp && Object.keys(node.overrides).length > 0 && (
         <div className="lh-inspector-actions lh-inspector-actions--wide">

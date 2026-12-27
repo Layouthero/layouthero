@@ -10,6 +10,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { BrowserContext, Page } from "playwright";
 import { parseId, type Document, type Node } from "@layouthero/core";
 import { makeInspectDocument } from "../test/exportDocFixture.ts";
+import { documentOf, layer, words } from "../test/realDoc.ts";
 import { NEEDS_DEVTOOLS, canvasOf, cutOffByNextPage, importFile, nodesOf, pack, pointAt, projectIdOf, startRealApp, storedProject, tempDir, until, type RealApp } from "../test/realApp.ts";
 
 const TYPED = "Zażółć gęślą jaźń 42";
@@ -318,6 +319,27 @@ describe("P0-B-01 text on the canvas survives leaving the editor", () => {
       // In multiples of the font size; a system font is off by 0.5 and more here.
       expect(Math.abs(written.width - engine)).toBeLessThan(0.08);
       expect(Math.abs(written.drawn - engine)).toBeLessThan(0.15);
+    }));
+
+  it("on a phone the notes about the canvas make room for the text field and its buttons", { timeout: 120_000 }, () =>
+    opened(async (page) => {
+      const document = documentOf("Phone", [[
+        layer("frame", "Card", [0, 0, 360, 300], { rgb: [255, 255, 255] }),
+        // Inter has no Arabic letters: the canvas has a note about them.
+        layer("text", "Greeting", [20, 120, 320, 100], { inside: "Card", rgb: [20, 20, 30], ...words("مرحبا Abc", 24) }),
+      ]]);
+      await importFile(page, app.base, await pack(document));
+      await row(page, "Greeting").click();
+      await page.setViewportSize({ width: 390, height: 844 });
+      const notes = page.getByTestId("canvas-notes");
+      await notes.waitFor();
+      await canvasOf(page).focus();
+      await page.keyboard.press("Enter");
+      await editorOf(page).waitFor();
+      expect(await notes.isVisible()).toBe(false);
+      await page.keyboard.press("Escape");
+      await editorOf(page).waitFor({ state: "detached" });
+      await notes.waitFor();
     }));
 
   it("closing the browser in the middle of typing: the next start still has the text", { timeout: 180_000 }, async () => {

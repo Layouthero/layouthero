@@ -69,6 +69,8 @@ export interface LayerTreeProps {
   clipboard?: { cut?: () => void; copy?: () => void; paste?: () => void };
   /** Puts the layer into the library as a component. */
   onCreateComponent?: (nodeId: string) => void;
+  /** Opens the component list to replace the chosen layers with an instance. */
+  onReplaceWithComponent?: (nodeIds: string[]) => void;
 }
 
 interface LayerMenuState {
@@ -217,6 +219,7 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
   onSelectOnCanvas,
   clipboard,
   onCreateComponent,
+  onReplaceWithComponent,
 }) => {
   const { t, dir } = useI18n();
   const componentSource = React.useContext(ComponentSourceContext);
@@ -1056,6 +1059,18 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
           disabled: !row.editable || !differs,
           testId: "layer-menu-update-component",
           onSelect: () => componentSource!.update(made),
+        });
+      }
+      if (onReplaceWithComponent && ids.length > 0) {
+        items.push({
+          id: "replace",
+          label: t("layers.menu.replace"),
+          disabled: !row.editable,
+          testId: "layer-menu-replace",
+          onSelect: () => {
+            onSelectionChange(ids);
+            onReplaceWithComponent(ids);
+          },
         });
       }
       if (onCreateComponent && single && page?.nodes.find((node) => node.id.value === row.id)?.kind !== "instance") {

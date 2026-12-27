@@ -104,6 +104,7 @@ export function TokenList({ document, openId, onOpen, valueOf, resolver, run, on
         name={leafName(token.name)}
         title={token.name}
         value={valueOf(token)}
+        about={token.description}
         uses={t("library.refs", { count: layers }) + (outside > 0 ? ` · ${t("tokens.list.outside", { count: outside })}` : "")}
         warn={outside > 0}
         active={openId === token.id.value}

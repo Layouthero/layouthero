@@ -45,6 +45,7 @@ export function planMatrixRender(
   component: Component,
   combination: Record<string, string>,
   variant: MatrixRenderVariant,
+  propertyValues?: Record<string, unknown>,
 ): MatrixRenderPlan {
   const root = component.nodes.find((n) => n.id.value === component.root_node_id.value);
   if (!root) return { ok: false, reason: "no-root" };
@@ -54,6 +55,12 @@ export function planMatrixRender(
     if (!built) return { ok: false, reason: "no-long-label" };
     overrides = built;
   }
+  // The values chosen in the playground go on the instance as the same overrides
+  // “Insert this” gives createInstanceCommand, keyed by propertyKey. The core resolves
+  // them against the property definition, so a property with an id, with several targets
+  // or an instance swap draws the same as it would insert. Over the long label: a person
+  // who picked words does not want the long ones.
+  if (propertyValues) overrides = { ...overrides, ...propertyValues };
   const size = seenLayer(document, root).geometry;
   const width = Math.max(1, Math.round(size.width * variant.widthScale));
   const height = Math.max(1, Math.round(size.height));

@@ -1295,6 +1295,9 @@
   gap: var(--space-2, 8px);
 }
 
+/* Select all instances: full-width like the buttons around it. */
+.lh-select-all { display: grid; gap: 6px; }
+
 /* Forma .btn.small: 28px, 7px radius */
 .lh-inspector-button {
   min-height: 28px;
@@ -1679,6 +1682,22 @@
   margin-inline-start: 0;
 }
 
+/* What was written about a saved style, on a line of its own under the name and the value. */
+.lh-library-text:has(> .lh-library-about) {
+  flex-wrap: wrap;
+}
+
+.lh-library-text > .lh-library-about {
+  flex: 0 0 100%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted, #58637b);
+  font-size: 12px;
+  line-height: 16px;
+}
+
 .lh-library-swatches {
   flex: none;
   display: inline-flex;
@@ -1974,6 +1993,15 @@
 
 .lh-library-usage-card > .lh-component-picture {
   height: 96px;
+}
+
+/* What a component is for, in the words of its author: as written, however long. */
+.lh-component-description {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
 }
 
 .lh-library-usage-card > .lh-component-picture > img {
@@ -2755,7 +2783,8 @@
 
 .lh-component-card > .lh-library-row {
   width: 100%;
-  height: 100%;
+  /* Sized by its content: `height: 100%` in a grid item does not grow the row, so a name that
+     wraps overflowed into the card below. */
   border-color: var(--line, #dfe3ed);
   border-radius: var(--radius-control, 8px);
   flex-direction: column;
@@ -2770,6 +2799,32 @@
 }
 
 /* A component lies on the ground of the artwork theme, as its variants do, whatever the theme of the app is. */
+/* A short number is not broken over two lines by the long words beside it. */
+.lh-library-row > .lh-release-version {
+  flex: none;
+  max-width: 60%;
+}
+
+.lh-release-components {
+  flex: 0 0 100%;
+  min-width: 0;
+  font-size: 12px;
+}
+
+.lh-release-components > summary {
+  cursor: pointer;
+  color: var(--muted, #58637b);
+  padding-block: 4px;
+}
+
+@media (pointer: coarse) {
+  .lh-release-components > summary {
+    min-height: var(--touch-target, 44px);
+    box-sizing: border-box;
+    padding-block: 12px;
+  }
+}
+
 .lh-component-picture {
   display: grid;
   place-items: center;
@@ -2798,7 +2853,16 @@
 .lh-component-name {
   padding-inline: 4px;
   font-size: 12px;
-  overflow-wrap: anywhere;
+  line-height: 1.35;
+  min-width: 0;
+}
+
+/* A long name is shortened with an ellipsis, not broken mid-word; the whole name stays in the title. */
+.lh-component-name-text {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .lh-component-name > .lh-component-group-badge {

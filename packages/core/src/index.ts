@@ -61,6 +61,7 @@ import { validateTokenLibrary, type TokenCollection, type TokenScope } from "./t
 import { styleShapeError, validateStyles, type SavedStyle } from "./styles";
 import { modeListShapeError, modeMapShapeError, modeValuesShapeError, validateModes, type ModeMap, type ModeValue } from "./modes";
 import { componentSetsIssue, type ComponentSet } from "./componentSets";
+import { readComponentWords } from "./componentDescription";
 import { isSlotId } from "./slots";
 import {
   computeRequiredFeatures,
@@ -391,6 +392,10 @@ export interface Component {
   /** The source waits for an update by hand (`components.follow.1`); left out when off. */
   update_by_hand?: true;
   group?: string | null;
+  /** What the component is for, in the words of its author (`components.description.1`). */
+  description?: string;
+  /** Words to find the component by, beside its name. */
+  keywords?: string[];
   variant_axes?: VariantAxis[] | null;
   variants?: ComponentVariant[] | null;
   /** Typed component properties with defaults (DS05). */
@@ -2501,6 +2506,8 @@ function documentToRustWire(document: DocumentSnapshot): Record<string, unknown>
       if (component.group != null) {
         cw.group = component.group;
       }
+      if (component.description !== undefined) cw.description = component.description;
+      if (component.keywords !== undefined) cw.keywords = component.keywords;
       if (component.variant_axes != null) {
         cw.variant_axes = component.variant_axes.map((axis) => {
           const aw: Record<string, unknown> = {
@@ -3443,6 +3450,7 @@ function readRustComponent(raw: unknown, index: number): ValidationResult<Compon
         }
       : {}),
     ...(raw.group !== undefined && raw.group !== null ? { group: raw.group as string } : {}),
+    ...readComponentWords(raw),
     ...(properties !== undefined ? { properties } : {}),
     ...(slots !== undefined ? { slots } : {}),
     ...(Array.isArray(raw.nested_properties) ? { nested_properties: raw.nested_properties as string[] } : {}),
@@ -4415,6 +4423,7 @@ export * from "./followComponents";
 export * from "./followingStore";
 export * from "./componentProperties";
 export * from "./componentSets";
+export * from "./componentDescription";
 export { directKeys, writeDefaults } from "./componentPropertyChange";
 export * from "./tokens";
 export * from "./tokenLibrary";

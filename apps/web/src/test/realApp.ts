@@ -87,6 +87,25 @@ function withPagesThatOpen(context: BrowserContext, base: string): BrowserContex
   return context;
 }
 
+/**
+ * Opening and closing a page have no time limit of their own in Playwright. A browser that stops there used to end as
+ * "Test timed out" without a place; now the failure names the step. Nothing is tried again.
+ */
+export function withNamedStalls(context: BrowserContext, engine: Engine, limit = 60_000): BrowserContext {
+  const named = <T>(work: Promise<T>, step: string): Promise<T> => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error(`${engine} did not ${step} in ${limit / 1000} s. The browser stands still, not a step of this test.`)), limit);
+    });
+    return Promise.race([work, late]).finally(() => clearTimeout(timer));
+  };
+  const newPage = context.newPage.bind(context);
+  const close = context.close.bind(context);
+  context.newPage = () => named(newPage(), "open a page");
+  context.close = (options) => named(close(options), "close its pages");
+  return context;
+}
+
 /** The app and the browser, or the reason they are missing here. In CI a missing part is a failure. One served app can do for many browsers. */
 export async function startRealApp(engine: Engine = ENGINE, served?: ServedApp): Promise<RealApp> {
   const type = TYPES[engine];
@@ -119,7 +138,7 @@ export async function startRealApp(engine: Engine = ENGINE, served?: ServedApp):
       outside.push(route.request().url());
       return route.abort();
     });
-    return engine === "webkit" ? withPagesThatOpen(context, app.base) : context;
+    return withNamedStalls(engine === "webkit" ? withPagesThatOpen(context, app.base) : context, engine, engine === "webkit" ? 200_000 : 60_000);
   };
   if (!fs.existsSync(path.join(app.dist, "lh_adapter.wasm"))) throw new Error("the build has no engine: build lh_adapter.wasm first");
   const browser = await started(type, engine);

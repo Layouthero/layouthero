@@ -2,6 +2,7 @@
 // layers, library release snapshots and, for what is kept beside them, the document itself. The names of V4.0 are not here: release snapshots were never
 // looked at for them, and doing it now would change the bytes of old documents.
 // Mirrors `added_features.rs`.
+import { COMPONENT_DESCRIPTION_FEATURE, componentUsesDescription } from "./componentDescription";
 import { componentUsesIcons, nodeUsesIcons } from "./icons";
 import { componentUsesProperties2 } from "./componentProperties";
 import { documentUsesComponentSets } from "./componentSets";
@@ -94,6 +95,7 @@ export const ADDED_FEATURES: readonly AddedFeature[] = [
   },
   { name: "components.follow.1", component: (component) => component.update_by_hand === true },
   { name: "components.sizing.1", node: (node) => Array.isArray(node.own_size) && node.own_size.some((side) => side === true) },
+  { name: COMPONENT_DESCRIPTION_FEATURE, component: (component) => componentUsesDescription(component) },
 ];
 
 const NEW_LOOK_SUFFIXES = new Set(["surface.fills", "surface.strokes", "surface.shadows", "surface.blur", "surface.more_blur", "asset_ref", "style", "effect_style"]);

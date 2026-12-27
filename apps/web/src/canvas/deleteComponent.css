@@ -1,0 +1,10 @@
+/* V5-F10 (0.3.7, C012): the delete dialog. A card on wide screens, a sheet on a phone. */
+.lh-editor-dialog--delete-component { max-height: calc(100dvh - 32px); }
+.lh-delete-component { display: flex; flex-direction: column; gap: var(--space-2); }
+.lh-delete-component h2 { margin: 0; font-size: 15px; }
+.lh-delete-component > p { margin: 0; font-size: 13px; }
+.lh-delete-component-places { display: flex; flex-direction: column; gap: var(--space-3, 12px); font-size: 13px; }
+.lh-delete-component-places-heading { margin: 0 0 6px; }
+.lh-delete-component-places ul { margin: 0; padding-inline-start: 18px; display: grid; gap: 4px; }
+.lh-delete-component .lh-inspector-button { min-height: var(--touch-target, 44px); }
+.lh-delete-component select { min-height: var(--touch-target, 44px); }

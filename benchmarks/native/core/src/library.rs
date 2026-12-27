@@ -1209,6 +1209,8 @@ mod tests {
                 None
             },
             slots: None,
+            description: None,
+            keywords: None,
             deprecation: None,
         }
     }

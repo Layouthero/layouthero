@@ -6,8 +6,11 @@ import {
   SquareDashed, SquareDashedMousePointer, SquaresExclude, SquaresIntersect, SquaresSubtract, SquaresUnite, VenetianMask,
   RotateCcw, RotateCw, ClipboardPaste, Command, Copy, CopyPlus, Frame, Group, Hand, History, Layers, Variable, Maximize, Circle,
   MousePointer2, Pencil, PenTool, Redo2, RefreshCw, Save, SlidersHorizontal, Download, FileDown, Images, Replace, TextCursorInput, Sparkles, Slash, Square, Trash2, Type, Undo2,
-  Ungroup, ZoomIn, ZoomOut, ArrowDownToLine, ArrowUpToLine, Shapes, Unlink, Unlink2, type LucideIcon,
+  SquarePlus, Ungroup, ZoomIn, ZoomOut, ArrowDownToLine, ArrowUpToLine, Shapes, Unlink, Unlink2, type LucideIcon,
 } from "lucide-react";
+
+/** The commands that insert one component, which the list of commands finds by its words: this and the id. */
+export const COMPONENT_COMMAND = "component:";
 
 /** One sign for a command, wherever its name stands: in the palette and in the menus of the canvas and the layers. */
 const COMMAND_ICONS: Readonly<Record<string, LucideIcon>> = {
@@ -68,6 +71,7 @@ const COMMAND_ICONS: Readonly<Record<string, LucideIcon>> = {
   "frame-selection": Frame,
   "auto-layout": LayoutGrid,
   "create-component": Component,
+  "insert-component": SquarePlus,
   "update-component": RefreshCw,
   "edit-component": Pencil,
   detach: Unlink,
@@ -102,6 +106,6 @@ const COMMAND_ICONS: Readonly<Record<string, LucideIcon>> = {
 
 /** Nothing for a command without a sign of its own: its place stays empty, so that the names keep one line. */
 export function CommandIcon({ id }: { id: string }): React.ReactElement | null {
-  const Icon = COMMAND_ICONS[id];
+  const Icon = id.startsWith(COMPONENT_COMMAND) ? Component : COMMAND_ICONS[id];
   return Icon ? <Icon size={15} strokeWidth={1.75} aria-hidden="true" /> : null;
 }

@@ -26,6 +26,8 @@ interface Case {
   placed?: Record<string, { hidden: string[]; into: Record<string, string[]> }>;
   /** The roots of the first page, in their order. */
   roots?: string[];
+  /** The ids of the components after the operations, in their order. */
+  components?: string[];
   /** The preferred components of the slots of a component. */
   slots?: Record<string, Array<string[] | null>>;
 }
@@ -203,6 +205,7 @@ describe.each(["component-cases.json", "component-set-cases.json", "slot-cases.j
       expect({ hidden: [...placement.hidden].sort(), into: Object.fromEntries(placement.into) }, id).toEqual(expected);
     }
     if (step.roots) expect(after.manifest.pages[0]!.ordered_root_ids.map((root) => root.value)).toEqual(step.roots);
+    if (step.components) expect(after.components.map((component) => component.id.value)).toEqual(step.components);
     for (const [id, expected] of Object.entries(step.slots ?? {})) {
       const component = after.components.find((item) => item.id.value === id)!;
       expect((component.slots ?? []).map((slot) => slot.preferred?.map((item) => item.value) ?? null), id).toEqual(expected);

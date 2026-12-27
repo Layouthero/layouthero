@@ -1,0 +1,165 @@
+/* V5-F10 (0.3.7, C013): the components view, over the canvas, which stays mounted behind it. */
+.lh-components-view-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  z-index: 2;
+}
+
+.lh-components-view {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3, 12px);
+  padding: var(--space-4, 16px);
+  overflow: auto;
+}
+
+.lh-components-view-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3, 12px);
+  flex-wrap: wrap;
+}
+
+.lh-components-view-head h2 { margin: 0; font-size: 17px; }
+
+.lh-components-view-search {
+  flex: 1 1 260px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  border: 1px solid var(--field-border, var(--line));
+  border-radius: 7px;
+  background: var(--field, var(--panel));
+  padding: 0 8px;
+}
+
+/* The frame shows where the focus is, not a box of its own inside it. */
+.lh-components-view-search:focus-within { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.lh-components-view-search > input:focus-visible { outline: 0; }
+@media (pointer: coarse) { .lh-components-view-search { min-height: var(--touch-target, 44px); } }
+
+.lh-components-view-search input {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  padding: 7px 0;
+}
+
+.lh-components-view-empty { margin: auto; color: var(--muted); }
+
+.lh-components-view-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  gap: var(--space-4, 16px);
+  align-items: flex-start;
+}
+
+.lh-components-view-grid {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4, 16px);
+  overflow: auto;
+}
+
+.lh-components-view-grid h3 { margin: 0 0 var(--space-2, 8px); font-size: 13px; color: var(--muted); }
+
+.lh-components-view-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: var(--space-3, 12px);
+}
+
+.lh-components-view .lh-components-view-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card, 10px);
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.lh-components-view .lh-components-view-card--selected { box-shadow: inset 0 0 0 2px var(--accent); }
+
+.lh-components-view .lh-components-view-card-picture {
+  display: grid;
+  place-items: center;
+  min-height: 72px;
+  border-radius: 6px;
+  background: #eceef5;
+  color: #58637b;
+  overflow: hidden;
+}
+
+.lh-components-view .lh-components-view-card-picture[data-ground="dark"] { background: #1f212c; color: #b6bdcf; }
+
+.lh-components-view .lh-components-view-card-picture img { max-width: 100%; height: auto; display: block; }
+
+.lh-components-view .lh-components-view-card-name { font-weight: 650; }
+
+.lh-components-view .lh-components-view-card-description {
+  color: var(--muted);
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.lh-components-view .lh-components-view-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.lh-components-view-details {
+  flex: 0 0 300px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3, 12px);
+  padding: var(--space-4, 16px);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card, 10px);
+  background: var(--panel);
+  position: sticky;
+  top: 0;
+}
+
+.lh-components-view-details h3 { margin: 0; }
+
+.lh-components-view-details p { margin: 0; overflow-wrap: anywhere; }
+
+
+@media (max-width: 720px) {
+  .lh-components-view { padding: var(--space-3, 12px); }
+  /* One column that scrolls as a whole: the cards keep their height, the details come after them. */
+  .lh-components-view-body { flex: 0 0 auto; flex-direction: column; width: 100%; box-sizing: border-box; }
+  .lh-components-view-grid { flex: 0 0 auto; overflow: visible; width: 100%; box-sizing: border-box; }
+  .lh-components-view-details {
+    position: static;
+    flex: 0 0 auto;
+    width: 100%;
+    box-sizing: border-box;
+  }
+  .lh-components-view-cards { grid-template-columns: minmax(0, 1fr); }
+  .lh-components-view .lh-components-view-card { min-height: var(--touch-target, 44px); }
+}
