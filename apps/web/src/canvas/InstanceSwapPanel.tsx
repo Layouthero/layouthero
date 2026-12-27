@@ -1,8 +1,9 @@
 import { TechnicalDetails } from "../components/TechnicalDetails.tsx";
 import * as React from "react";
-import { parseId, planInstanceSwap, type Component, type Document, type Node } from "@layouthero/core";
+import { documentInUse, parseId, planInstanceSwap, setOfComponent, setsForInstance, variantSwitch, type Component, type Document, type Node } from "@layouthero/core";
 import { useI18n } from "../i18n/index.ts";
 import { swapInstanceCommand, type ComponentCommandResult } from "./componentCommand.ts";
+import { restingNames } from "./InstanceSetControls.tsx";
 
 export interface InstanceSwapPanelProps {
   document: Document;
@@ -44,11 +45,15 @@ export const InstanceSwapPanel: React.FC<InstanceSwapPanelProps> = ({
     if (confirming) confirmRef.current?.focus();
   }, [confirming]);
 
-  const plan = React.useMemo(
-    () => (targetId ? planInstanceSwap(document, node, parseId(targetId)) : null),
-    [document, node, targetId],
-  );
   const target = candidates.find((c) => c.id.value === targetId) ?? null;
+  // Another variant of the same set is a change of variant: the command keeps the values, so nothing is compared.
+  const own = setOfComponent(setsForInstance(document, component.id.value), component.id.value)?.set;
+  const sibling = target && own?.members.some((member) => member.component_id.value === target.id.value) ? own : null;
+  const switched = sibling && target ? variantSwitch(documentInUse(document), node, sibling, target) : null;
+  const plan = React.useMemo(
+    () => (targetId && !sibling ? planInstanceSwap(document, node, parseId(targetId)) : null),
+    [document, node, targetId, sibling],
+  );
 
   const doSwap = (confirm: boolean) => {
     if (!target) return;
@@ -67,6 +72,13 @@ export const InstanceSwapPanel: React.FC<InstanceSwapPanelProps> = ({
     setConfirming(false);
   };
 
+  const option = (c: Component) => (
+    <option key={c.id.value} value={c.id.value}>
+      {c.name}
+      {c.deprecation ? t("swap.deprecatedSuffix") : ""}
+    </option>
+  );
+
   if (candidates.length === 0) return null;
   return (
     <div className="lh-inspector-field" data-testid="instance-swap" role="group" aria-label={t("swap.aria")}>
@@ -83,14 +95,42 @@ export const InstanceSwapPanel: React.FC<InstanceSwapPanelProps> = ({
           }}
         >
           <option value="">{t("migration.pick")}</option>
-          {candidates.map((c) => (
-            <option key={c.id.value} value={c.id.value}>
-              {c.name}
-              {c.deprecation ? t("swap.deprecatedSuffix") : ""}
-            </option>
-          ))}
+          {/* The variants of a set stand together, under its name. */}
+          {candidates.filter((c) => !setOfComponent(document.component_sets, c.id.value)).map(option)}
+          {(document.component_sets ?? []).map((set) => {
+            const variants = candidates.filter((c) => setOfComponent(document.component_sets, c.id.value)?.set === set);
+            return variants.length === 0 ? null : (
+              <optgroup key={set.id.value} label={set.name}>
+                {variants.map(option)}
+              </optgroup>
+            );
+          })}
         </select>
       </div>
+
+      {sibling && switched && target && (
+        <div data-testid="swap-diff">
+          <p className="lh-inspector-hint">{t("swap.component", { from: component.name, to: target.name })}</p>
+          {switched.ok ? (
+            <>
+              <p className="lh-inspector-hint">{t("sets.swapKeeps", { name: sibling.name })}</p>
+              {switched.value.resting.length > 0 ? (
+                <p className="lh-inspector-hint">
+                  {t("sets.resting", { count: switched.value.resting.length, names: restingNames(document, sibling, component, switched.value.resting) })}
+                </p>
+              ) : null}
+              <button type="button" className="lh-inspector-button" disabled={disabled} onClick={() => doSwap(false)}>
+                {t("swap.title")}
+              </button>
+            </>
+          ) : (
+            <div className="lh-inspector-status lh-inspector-status--error" role="alert">
+              {t("swap.planFailed")}
+              <TechnicalDetails text={switched.error} />
+            </div>
+          )}
+        </div>
+      )}
 
       {plan && !plan.ok && (
         <div className="lh-inspector-status lh-inspector-status--error" role="alert">

@@ -13,6 +13,8 @@ import {
   propertyValueIssue,
   tokenValueId,
 } from "./componentProperties";
+import { isRestingValue, ownRuleChoices, siblingsOf } from "./componentSets";
+import { setsForValues } from "./library";
 import {
   MAX_COORDINATE,
   MAX_GRID_COLUMNS,
@@ -1587,6 +1589,7 @@ export function variantByTokens(
   component: Component,
   stored: Record<string, string>,
   theme: ArtworkTheme,
+  siblings: readonly Component[] = [],
 ): { variant: Record<string, string>; problems: { axis: string; message: string }[] } {
   const picked = { ...stored };
   const problems: { axis: string; message: string }[] = [];
@@ -1594,6 +1597,8 @@ export function variantByTokens(
   for (const [axis, tokenId] of Object.entries(instanceNode.variant_tokens ?? {})) {
     const values = component.variant_axes?.find((item) => item.name === axis)?.values;
     if (!values) {
+      // A variable on a choice that another variant of the set has rests until that one is chosen.
+      if (siblings.some((sibling) => sibling.variant_axes?.some((item) => item.name === axis))) continue;
       problems.push({ axis, message: `component '${component.name}' has no variant '${axis}'` });
       continue;
     }
@@ -1957,7 +1962,12 @@ export function resolveInstance(
     };
   }
 
-  const rawVariant = instanceNode.variant ?? {};
+  const sets = setsForValues(document);
+  // Choices and values kept for another variant of the set are not faults of this one.
+  const rawVariant =
+    sets.length > 0 && instanceNode.variant
+      ? ownRuleChoices(component, siblingsOf(sets, component.id.value, document.components), instanceNode.variant)
+      : (instanceNode.variant ?? {});
   const variantRes = validateVariantSelection(component, rawVariant);
   let effectiveVariant: Record<string, string>;
   if (variantRes.ok) {
@@ -1973,7 +1983,7 @@ export function resolveInstance(
   }
   // A variable may choose the value of an axis, by the mode in force where the instance stands.
   if (instanceNode.variant_tokens) {
-    const chosen = variantByTokens(document, instanceNode, component, effectiveVariant, theme);
+    const chosen = variantByTokens(document, instanceNode, component, effectiveVariant, theme, siblingsOf(sets, component.id.value, document.components));
     effectiveVariant = chosen.variant;
     for (const { axis, message } of chosen.problems) {
       diagnostics.push({ code: "invalid_variant", component_id: { value: component.id.value }, node_id: { value: instanceNode.id.value }, key: axis, message });
@@ -2232,7 +2242,9 @@ export function resolveInstance(
     variant: effectiveVariant,
     property_values: propertyValues,
     resolved_nodes: resolvedNodes,
-    diagnostics,
+    diagnostics: diagnostics.filter(
+      ({ key }) => key === undefined || !isRestingValue(document, sets, component, key, instanceNode.overrides[key], instanceNode.overrides),
+    ),
     overridden_keys: overriddenKeys,
     inherited_keys: inheritedKeys,
     token_dependencies: [...tokenDepSet].sort().map((value) => ({ value })),
@@ -2766,8 +2778,14 @@ function documentNodeIndex(document: Document): Map<string, Node> {
   return index;
 }
 
+/** The layers of the document by id, made at the first ask and kept. */
+function lazyNodeIndex(document: Document): () => Map<string, Node> {
+  let index: Map<string, Node> | undefined;
+  return () => (index ??= documentNodeIndex(document));
+}
+
 function validateSlotFillNodes(
-  document: Document,
+  nodeIndex: () => Map<string, Node>,
   component: Component,
   slot: ComponentSlot,
   instanceNode: Node,
@@ -2805,7 +2823,7 @@ function validateSlotFillNodes(
         }
       }
     }
-    if (!documentNodeIndex(document).has(node.id.value)) {
+    if (!nodeIndex().has(node.id.value)) {
       push(`slot '${slot.name}' fill node ${node.id.value} is not part of the document`);
     }
   }
@@ -2815,7 +2833,8 @@ function validateSlotFillNodes(
 /** Resolve declared component slots for one instance: fallback template children or fill nodes. */
 export function resolveInstanceSlots(
   document: Document,
-  instanceNode: Node
+  instanceNode: Node,
+  nodeIndex: () => Map<string, Node> = lazyNodeIndex(document)
 ): ResolvedInstanceSlots {
   const diagnostics: ComponentDiagnostic[] = [];
   const componentId = instanceNode.component_ref?.value ?? null;
@@ -2831,17 +2850,16 @@ export function resolveInstanceSlots(
       diagnostics,
     };
   }
-  const index = documentNodeIndex(document);
   const slots: ResolvedSlot[] = [];
   for (const slot of component.slots ?? []) {
     const host = component.nodes.find((n) => n.id.value === slot.node_id.value);
     const fallbackIds = host ? host.children.map((id) => ({ value: id.value })) : [];
     const fillNodes: Node[] = [];
     for (const childId of instanceNode.children) {
-      const child = index.get(childId.value);
+      const child = nodeIndex().get(childId.value);
       if (child) fillNodes.push(child);
     }
-    const slotDiagnostics = validateSlotFillNodes(document, component, slot, instanceNode, fillNodes);
+    const slotDiagnostics = validateSlotFillNodes(nodeIndex, component, slot, instanceNode, fillNodes);
     const fillIds = fillNodes.map((n) => ({ value: n.id.value }));
     const effectiveIds = fillIds.length > 0 ? fillIds : fallbackIds;
     if (slot.min !== undefined && effectiveIds.length < slot.min) {
@@ -2894,7 +2912,7 @@ export function validateSlotInsertion(
     };
   }
   const combined = [...existingChildren, ...candidateNodes];
-  const diagnostics = validateSlotFillNodes(document, component, slot, instanceNode, combined);
+  const diagnostics = validateSlotFillNodes(lazyNodeIndex(document), component, slot, instanceNode, combined);
   if (slot.max !== undefined && combined.length > slot.max) {
     // validateSlotFillNodes already reports the count; avoid duplicate messages.
     return { ok: false, error: diagnostics[0]!.message };
@@ -2931,10 +2949,11 @@ export function validateDocumentSlots(
       }
     }
   }
+  const nodeIndex = lazyNodeIndex(document);
   for (const page of document.manifest.pages) {
     for (const node of page.nodes) {
       if (node.kind !== "instance") continue;
-      const resolved = resolveInstanceSlots(document, node);
+      const resolved = resolveInstanceSlots(document, node, nodeIndex);
       if (node.children.length > 0) {
         const component = node.component_ref
           ? document.components.find((c) => c.id.value === node.component_ref!.value)
@@ -2953,7 +2972,7 @@ export function validateDocumentSlots(
   for (const component of document.components) {
     for (const node of component.nodes) {
       if (node.kind !== "instance" || node.children.length === 0) continue;
-      const resolved = resolveInstanceSlots(document, node);
+      const resolved = resolveInstanceSlots(document, node, nodeIndex);
       const diag = resolved.diagnostics[0];
       if (diag) return { ok: false, message: diag.message };
     }

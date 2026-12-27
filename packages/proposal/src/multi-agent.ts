@@ -448,6 +448,9 @@ function requiredToolForOperation(op: Operation): AgentTool {
     case "CreateComponent":
     case "UpdateComponent":
     case "DeleteComponent":
+    case "CreateComponentSet":
+    case "UpdateComponentSet":
+    case "DeleteComponentSet":
     case "CreateInstance":
     case "SetOverride":
     case "ResetOverride":
@@ -566,6 +569,13 @@ function operationTargets(op: Operation): {
         tokenIds: [],
         documentLevel: false,
       };
+    // A set is kept inside the agent's area like a component: by its own id and those of its variants.
+    case "CreateComponentSet":
+      return { nodeIds: [op.set.id.value, ...(op.set.members ?? []).map((member) => member.component_id.value)], tokenIds: [], documentLevel: false };
+    case "UpdateComponentSet":
+      return { nodeIds: [op.id.value, ...(op.patch.members ?? []).map((member) => member.component_id.value)], tokenIds: [], documentLevel: false };
+    case "DeleteComponentSet":
+      return { nodeIds: [op.id.value], tokenIds: [], documentLevel: false };
     case "CreateInstance":
       return { nodeIds: [op.id.value], tokenIds: [], documentLevel: false };
     case "SetOverride":

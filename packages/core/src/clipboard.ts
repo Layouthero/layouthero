@@ -27,8 +27,9 @@ import {
   type TextBody,
   type Token,
 } from "./index";
-import { componentAtPath, swapValues } from "./components";
-import { findProperty, tokenValueId } from "./componentProperties";
+import { componentAtPath, swapValues, validateOverrideEntry } from "./components";
+import { componentSetsIssue, matchLayer, ownRuleChoices, ownsKey, restsFor, setComponents, setOfComponent, siblingsOf, type ComponentSet, type ComponentSetMember } from "./componentSets";
+import { findProperty, propertyKey, tokenValueId } from "./componentProperties";
 import type { NodePatch, Operation } from "./commands";
 import { fitCollections, fitStyles, leanedOnCollections, modeAliases, namedStyles, pointModeValues, sameOrCopy, styleTokenIds } from "./clipboardLibrary";
 import { modeListShapeError } from "./modes";
@@ -113,7 +114,7 @@ function idExistsInDocument(doc: Document, id: string): boolean {
     if (page.id.value === id) return true;
     if (page.nodes.some((node) => node.id.value === id)) return true;
   }
-  if ([...doc.tokens, ...(doc.token_collections ?? []), ...(doc.styles ?? [])].some((item) => item.id.value === id)) return true;
+  if ([...doc.tokens, ...(doc.token_collections ?? []), ...(doc.styles ?? []), ...(doc.component_sets ?? [])].some((item) => item.id.value === id)) return true;
   for (const component of doc.components) {
     if (component.id.value === id) return true;
     if (component.nodes.some((node) => node.id.value === id)) return true;
@@ -165,6 +166,10 @@ export interface ClipboardPayload {
   assets: Record<string, AssetEntry>;
   /** Referenced component definitions (snapshot). */
   components: Component[];
+  /** The sets of the variants among them, whole; absent when there are none. */
+  component_sets?: ComponentSet[];
+  /** Names of sets that were too large to travel: only the variants in use did. */
+  sets_left_out?: string[];
   /** Referenced tokens, including alias and mode-alias closure. */
   tokens: Token[];
   /** The collections of the tokens and of the modes the layers name, and the styles they have; absent when none. */
@@ -201,119 +206,116 @@ function collectTokenDependencyIds(nodes: readonly Node[], out: Set<string>): vo
   }
 }
 
-/** The variables the values of instances name. */
-function collectValueTokenIds(nodes: readonly Node[], out: Set<string>): void {
-  for (const value of nodes.flatMap((node) => Object.values(node.overrides))) {
+/** The variables the values of an instance take: of a binding it changed, or of a property. */
+function collectOverrideTokenIds(node: Node, out: Set<string>): void {
+  for (const value of Object.values(node.overrides)) {
     const id = tokenValueId(value);
     if (id) out.add(id);
   }
 }
 
-/**
- * The layer of `to` that stands for the layer `layerId` of `from`: the one with this id, else the one with the same
- * names and kinds from below the root, where siblings that share both are taken in their order.
- */
-function matchingLayer(from: Component, layerId: string, to: Component): string | undefined {
-  if (to.nodes.some((node) => node.id.value === layerId)) return layerId;
-  if (layerId === from.root_node_id.value) return to.root_node_id.value;
-  const source = new Map(from.nodes.map((node) => [node.id.value, node]));
-  const target = new Map(to.nodes.map((node) => [node.id.value, node]));
-  const alike = (nodes: Map<string, Node>, parent: Node, like: Node) =>
-    parent.children.flatMap((child) => nodes.get(child.value) ?? []).filter((node) => node.name === like.name && node.kind === like.kind);
-  const path: Array<{ like: Node; nth: number }> = [];
-  let node = source.get(layerId);
-  while (node && node.id.value !== from.root_node_id.value && path.length < source.size) {
-    const parent = source.get(node.parent_id?.value ?? "");
-    if (!parent) return undefined;
-    path.unshift({ like: node, nth: alike(source, parent, node).indexOf(node) });
-    node = parent;
-  }
-  if (path.length === 0) return undefined;
-  let at = target.get(to.root_node_id.value);
-  for (const { like, nth } of path) at = at && alike(target, at, like)[nth];
-  return at?.id.value;
-}
-
-/** What a paste knows of the components: as they were copied, as the target has them, and which stands for which. */
-interface PasteScope {
-  components: readonly Component[];
-  targets: ReadonlyMap<string, Component>;
-  componentIdMap: Record<string, string>;
-  tokenIdMap: Record<string, string>;
-}
+/** The new ids of the layers of each copied component, by the id the component had. */
+type LayerIds = Record<string, Record<string, string>>;
+/** The keys of the properties of each component that stands for a copied one, by the key the property had. */
+type PropertyKeys = Record<string, Record<string, string>>;
+type Sets = readonly ComponentSet[] | undefined;
 
 /**
- * The way of nested instance layers of `from`, as `to` has it, with the components it ends in. A swap among `values`
- * leads into the component that was chosen. Undefined when a layer has no match there.
+ * The values of an instance of `componentId` with the ids a paste gave: of the layers their keys name, and of the
+ * components and variables they take. `originals` are the components as they were copied.
  */
-function followWay(
-  segments: readonly string[],
-  from: Component,
-  to: Component,
+function remapInstanceValues(
+  componentId: string,
   values: Record<string, unknown>,
-  scope: PasteScope,
-): { way: string[]; source: Component | undefined; target: Component | undefined } | undefined {
-  let source: Component | undefined = from;
-  let target: Component | undefined = to;
-  const way: string[] = [];
-  for (const [index, segment] of segments.entries()) {
-    const there: string | undefined = source && target && matchingLayer(source, segment, target);
-    if (there === undefined) return undefined;
-    way.push(there);
-    const usual = source!.nodes.find((node) => node.id.value === segment)?.component_ref?.value;
-    const shown = target!.nodes.find((node) => node.id.value === there)?.component_ref?.value;
-    source = componentAtPath(from, segments.slice(0, index + 1), scope.components, values) ?? undefined;
-    target = scope.targets.get((source && source.id.value !== usual ? scope.componentIdMap[source.id.value] : shown) ?? "");
-  }
-  return { way, source, target };
-}
-
-/** The key of a value as `to` reads it; undefined when a layer or a property it names has no match there. */
-function followKey(key: string, from: Component, to: Component, values: Record<string, unknown>, scope: PasteScope): string | undefined {
-  const segments = key.split("/");
-  let last = segments.pop()!;
-  const end = followWay(segments, from, to, values, scope);
-  if (!end?.source || !end.target) return undefined;
-  const { way, source, target } = end;
-  const property = findProperty(source, last);
-  if (property) {
-    if (!findProperty(target, last)) {
-      const alike = target.properties?.find((item) => item.name === property.name && item.type === property.type);
-      if (!alike) return undefined;
-      last = alike.id ?? alike.name;
-    }
-    return [...way, last].join("/");
-  }
-  const layer = source.nodes.find((node) => last.startsWith(`${node.id.value}.`))?.id.value;
-  if (layer !== undefined) {
-    const there = matchingLayer(source, layer, target);
-    if (there === undefined) return undefined;
-    last = there + last.slice(layer.length);
-  }
-  return [...way, last].join("/");
-}
-
-/**
- * The values of an instance of `from`, as copied, on `to`, the component that stands for it in the target: a value
- * moves to the matching layer or property, and a variable or a component it names to the one there. A value whose
- * layer has no match stays under its key, so the file keeps it, and is not drawn.
- */
-function followValues(values: Record<string, unknown>, from: Component, to: Component, scope: PasteScope): Record<string, unknown> {
-  const swapped = new Set(swapValues(from.id.value, values, scope.components).map((swap) => swap.key));
-  const entries = Object.entries(values).map(([key, value]) => {
+  originals: readonly Component[],
+  layerIds: LayerIds,
+  propertyKeys: PropertyKeys,
+  componentIdMap: Record<string, string>,
+  tokenIdMap: Record<string, string>,
+  sets: Sets,
+): Record<string, unknown> {
+  const own = originals.find((c) => c.id.value === componentId);
+  // A component that stayed as it is keeps its ids.
+  if (!own) return deepClone(values);
+  const siblings = siblingsOf(sets, componentId, originals);
+  const swapsOf = new Map<string, Set<string>>();
+  const moved = Object.entries(values).map(([key, value]) => {
+    // A value that waits for another variant speaks of the layers of that one.
+    const root = ownsKey(own, key) ? own : (siblings.find((sibling) => ownsKey(sibling, key)) ?? own);
+    let swapped = swapsOf.get(root.id.value);
+    if (!swapped) swapsOf.set(root.id.value, (swapped = new Set(swapValues(root.id.value, values, originals).map((swap) => swap.key))));
+    const segments = key.split("/");
+    const last = segments.pop()!;
+    // A layer on the way, or the layer itself, has no match in the component that stands there.
+    let lost = false;
+    const way = segments.map((segment, index) => {
+      const owner = componentAtPath(root, segments.slice(0, index), originals, values);
+      const map = owner ? layerIds[owner.id.value] : undefined;
+      lost ||= map !== undefined && map[segment] === undefined && owner!.nodes.some(({ id }) => id.value === segment);
+      return map?.[segment] ?? segment;
+    });
+    const owner = componentAtPath(root, segments, originals, values);
+    const map = owner ? layerIds[owner.id.value] : undefined;
+    const property = owner ? findProperty(owner, last) : undefined;
+    const keys = owner && property ? propertyKeys[owner.id.value] : undefined;
+    lost ||= keys !== undefined && keys[last] === undefined;
+    const named = owner && map && !property;
+    const name = named ? rewriteComponentKeys([last], map)[0]! : (keys?.[last] ?? last);
+    lost ||= !!named && owner.nodes.some(({ id }) => last.startsWith(`${id.value}.`) && map[id.value] === undefined);
     const token = tokenValueId(value);
     const next = token
-      ? { ...(value as object), token_id: scope.tokenIdMap[token] ?? token }
+      ? { token_id: tokenIdMap[token] ?? token }
       : swapped.has(key)
-        ? (scope.componentIdMap[value as string] ?? value)
+        ? (componentIdMap[value as string] ?? value)
         : deepClone(value);
-    return { key, there: followKey(key, from, to, values, scope) ?? key, value: next };
+    return { key, there: lost ? key : [...way, name].join("/"), value: next };
   });
   // Keys that stay are placed first, so that a key that moves never writes over one of them.
-  entries.sort((a, b) => Number(a.there !== a.key) - Number(b.there !== b.key));
+  moved.sort((a, b) => Number(a.there !== a.key) - Number(b.there !== b.key));
   const out: Record<string, unknown> = {};
-  for (const { key, there, value } of entries) out[there in out ? key : there] = value;
+  for (const { key, there, value } of moved) out[there in out ? key : there] = value;
   return out;
+}
+
+/** A copied component with everything that names a layer or a component pointed to the copies. */
+function remapComponentReferences(
+  cloned: Component,
+  original: Component,
+  originals: readonly Component[],
+  layerIds: LayerIds,
+  propertyKeys: PropertyKeys,
+  componentIdMap: Record<string, string>,
+  tokenIdMap: Record<string, string>,
+  sets: Sets,
+): void {
+  const own = layerIds[original.id.value] ?? {};
+  const component = (id: string) => componentIdMap[id] ?? id;
+  for (const node of cloned.nodes) {
+    if (!node.component_ref) continue;
+    const from = node.component_ref.value;
+    node.overrides = remapInstanceValues(from, node.overrides, originals, layerIds, propertyKeys, componentIdMap, tokenIdMap, sets);
+    node.component_ref = { value: component(from) };
+  }
+  for (const property of cloned.properties ?? []) {
+    if (property.target !== undefined) property.target = rewriteComponentKeys([property.target], own)[0]!;
+    if (property.targets) property.targets = rewriteComponentKeys(property.targets, own);
+    if (property.type === "instance") property.default = component(property.default as string);
+    if (property.preferred) property.preferred = property.preferred.map(component);
+  }
+  for (const slot of cloned.slots ?? []) {
+    if (slot.allowed_components) slot.allowed_components = slot.allowed_components.map((allowed) => ({ value: component(allowed.value) }));
+  }
+  if (cloned.nested_properties) {
+    cloned.nested_properties = cloned.nested_properties.map((path) => {
+      const segments = path.split("/");
+      return segments
+        .map((segment, index) => {
+          const owner = componentAtPath(original, segments.slice(0, index), originals, {});
+          return (owner && layerIds[owner.id.value]?.[segment]) ?? segment;
+        })
+        .join("/");
+    });
+  }
 }
 
 function collectReferencedTokens(
@@ -475,10 +477,33 @@ export function serializeClipboard(
     assets[hash] = deepClone(entry);
   }
 
-  for (const subtree of subtrees) collectValueTokenIds(subtree.nodes, usedTokenIds);
-  // A value may name a component too.
-  const namedByValues = (node: Node): string[] =>
-    node.component_ref ? swapValues(node.component_ref.value, node.overrides, document.components).map((swap) => swap.componentId) : [];
+  // A set travels whole, as long as its layers fit beside those of the copy.
+  const carriedSets = new Map<string, ComponentSet>();
+  const leftOut = new Map<string, ComponentSet>();
+  let layers = subtrees.reduce((total, subtree) => total + subtree.nodes.length, 0);
+  /** The other variants to bring along with a component. */
+  const variantsWith = (componentId: string): string[] => {
+    const place = setOfComponent(document.component_sets, componentId);
+    if (!place || carriedSets.has(place.set.id.value) || leftOut.has(place.set.id.value)) return [];
+    const size = setComponents(place.set, document.components).reduce((total, member) => total + member.nodes.length, 0);
+    if (layers + size > MAX_CLIPBOARD_NODES) {
+      leftOut.set(place.set.id.value, place.set);
+      return [];
+    }
+    layers += size;
+    carriedSets.set(place.set.id.value, place.set);
+    return place.set.members.map((member) => member.component_id.value);
+  };
+
+  // A value may name a component or a variable too, also one that waits for another variant.
+  const namedByValues = (node: Node): string[] => {
+    collectOverrideTokenIds(node, usedTokenIds);
+    if (!node.component_ref) return [];
+    const siblings = siblingsOf(document.component_sets, node.component_ref.value, document.components);
+    return [node.component_ref.value, ...siblings.map((sibling) => sibling.id.value)].flatMap((id) =>
+      swapValues(id, node.overrides, document.components).map((swap) => swap.componentId),
+    );
+  };
   for (const id of subtrees.flatMap((subtree) => subtree.nodes).flatMap(namedByValues)) usedComponentIds.add(id);
 
   const components: Component[] = [];
@@ -491,8 +516,8 @@ export function serializeClipboard(
     if (!component) throw new Error(`Referenced component ${id} not found`);
     seenComponents.add(id);
     components.push(deepClone(component));
+    pendingComponents.push(...variantsWith(id));
     collectTokenDependencyIds(component.nodes, usedTokenIds);
-    collectValueTokenIds(component.nodes, usedTokenIds);
     for (const value of (component.variants ?? []).flatMap((variant) => Object.values(variant.properties ?? {}))) {
       const id = tokenValueId(value);
       if (id) usedTokenIds.add(id);
@@ -510,11 +535,19 @@ export function serializeClipboard(
     for (const slot of component.slots ?? []) {
       pendingComponents.push(...(slot.allowed_components ?? []).map((allowed) => allowed.value));
     }
-    if (component.root_node_id) {
-      // Root is already in component.nodes; referenced component ids above cover nested refs.
-    }
   }
   components.sort((a, b) => a.id.value.localeCompare(b.id.value));
+  // Without its set a value for another variant would mean nothing, so it does not travel.
+  const leftComponents = new Set([...leftOut.values()].flatMap((set) => set.members.map((member) => member.component_id.value)));
+  for (const node of [...subtrees.flatMap((subtree) => subtree.nodes), ...components.flatMap((component) => component.nodes)]) {
+    const own = node.component_ref && leftComponents.has(node.component_ref.value) ? components.find((item) => item.id.value === node.component_ref!.value) : undefined;
+    if (!own) continue;
+    const siblings = siblingsOf(document.component_sets, own.id.value, document.components);
+    for (const [key, value] of Object.entries(node.overrides)) {
+      if (restsFor(document, siblings, key, value, node.overrides) && !validateOverrideEntry(own, key, value, document.tokens, document.components, node.overrides).ok) delete node.overrides[key];
+    }
+    if (node.variant) node.variant = ownRuleChoices(own, siblings, node.variant);
+  }
 
   const copiedNodes = [...subtrees.flatMap((subtree) => subtree.nodes), ...components.flatMap((component) => component.nodes)];
   const styles = namedStyles(document, copiedNodes);
@@ -548,6 +581,8 @@ export function serializeClipboard(
     subtrees,
     assets,
     components,
+    ...(carriedSets.size > 0 ? { component_sets: deepClone([...carriedSets.values()]) } : {}),
+    ...(leftOut.size > 0 ? { sets_left_out: [...leftOut.values()].map((set) => set.name) } : {}),
     tokens,
     ...(collections.length > 0 ? { token_collections: deepClone(collections) } : {}),
     ...(styles.length > 0 ? { styles: deepClone(styles) } : {}),
@@ -771,6 +806,9 @@ export function parseClipboardPayload(text: string): ParseClipboardResult {
   if (projectFontsError(raw.fonts)) {
     return { ok: false, reason: "invalid", message: "Invalid clipboard fonts" };
   }
+  if (componentSetsIssue(raw.component_sets, raw.components as Component[])) {
+    return { ok: false, reason: "invalid", message: "Invalid clipboard sets" };
+  }
   return { ok: true, payload: deepClone(raw as unknown as ClipboardPayload) };
 }
 
@@ -889,6 +927,13 @@ export interface PastePlanOptions {
   labels?: Partial<PasteLabels>;
 }
 
+/** A variant that was pasted as a component of its own, because it does not fit the set that is there. */
+export interface PastedVariantOutside {
+  component_id: string;
+  name: string;
+  set_name: string;
+}
+
 export interface PastePlanSuccess {
   ok: true;
   operations: Operation[];
@@ -899,6 +944,8 @@ export interface PastePlanSuccess {
   used_asset_hashes: string[];
   /** Fonts that could not come along, by family; where the copy does not say it, by the start of the file's hash. */
   missing_fonts: string[];
+  /** New variants that could not join their set here; absent when there are none. */
+  variants_outside_set?: PastedVariantOutside[];
   mode: PastePlanMode;
 }
 
@@ -1020,8 +1067,10 @@ function remapComponentDefinition(
   nextId: () => Id,
   tokenIdMap: Record<string, string>,
   place: (node: Node) => void,
+  layerIds: LayerIds,
 ): Component {
   const nodeIdMap: Record<string, string> = {};
+  layerIds[component.id.value] = nodeIdMap;
   for (const node of component.nodes) nodeIdMap[node.id.value] = nextId().value;
   const nodes = component.nodes.map((node) => {
     const cloned = deepClone(node);
@@ -1050,21 +1099,43 @@ function remapComponentDefinition(
     nodes,
     overrides_whitelist: rewriteComponentKeys(component.overrides_whitelist, nodeIdMap),
   };
+  for (const slot of cloned.slots ?? []) slot.node_id = { value: nodeIdMap[slot.node_id.value] ?? slot.node_id.value };
   if (component.variants) {
     cloned.variants = component.variants.map((variant) => ({
       ...deepClone(variant),
       properties: Object.fromEntries(
         Object.entries(variant.properties ?? {}).map(([key, value]) => {
+          const token = tokenValueId(value);
+          const next = token ? { token_id: tokenIdMap[token] ?? token } : deepClone(value);
           const dot = key.indexOf(".");
-          if (dot <= 0) return [key, deepClone(value)];
+          if (dot <= 0) return [key, next];
           const prefix = key.slice(0, dot);
           const mapped = nodeIdMap[prefix];
-          return [mapped ? `${mapped}${key.slice(dot)}` : key, deepClone(value)];
+          return [mapped ? `${mapped}${key.slice(dot)}` : key, next];
         }),
       ),
     }));
   }
   return cloned;
+}
+
+/**
+ * A copy of a component under another id and name, with new ids for its layers and everything in it pointed to them.
+ * The components it uses inside stay the same ones. `layerIds` says which layer became which.
+ */
+export function copyComponent(
+  document: Document,
+  componentId: string,
+  id: Id,
+  name: string,
+  nextId: () => Id,
+): { component: Component; layerIds: Record<string, string> } | null {
+  const original = document.components.find((component) => component.id.value === componentId);
+  if (!original) return null;
+  const layerIds: LayerIds = {};
+  const component = remapComponentDefinition(original, id, name, nextId, {}, () => {}, layerIds);
+  remapComponentReferences(component, original, document.components, layerIds, {}, {}, {}, document.component_sets);
+  return { component, layerIds: layerIds[componentId]! };
 }
 
 function sameTokenShape(a: Token, b: Token, sourceModes: ReadonlySet<string> | undefined): boolean {
@@ -1078,6 +1149,66 @@ function sameTokenShape(a: Token, b: Token, sourceModes: ReadonlySet<string> | u
     (a.alias?.value ?? null) === (b.alias?.value ?? null) &&
     canonicalJson(a.modes ?? null) === canonicalJson(b.modes ?? null)
   );
+}
+
+/**
+ * The set as it is here with one more variant, or null when the variant does not fit: the axes have other names,
+ * its values are taken, a switch would get a third value, or a limit of sets would be passed.
+ */
+function setWithVariant(set: ComponentSet, from: ComponentSet, member: ComponentSetMember, components: readonly Component[]): ComponentSet | null {
+  if (from.axes.length !== set.axes.length) return null;
+  const values: string[] = [];
+  for (const axis of set.axes) {
+    const at = from.axes.findIndex((other) => other.name === axis.name);
+    if (at < 0) return null;
+    values.push(member.values[at]!);
+  }
+  const axes = set.axes.map((axis, at) => (axis.values.includes(values[at]!) ? axis : { ...axis, values: [...axis.values, values[at]!] }));
+  const next = { ...set, axes, members: [...set.members, { component_id: member.component_id, values }] };
+  return componentSetsIssue([next], components) ? null : next;
+}
+
+function planPastedSets(
+  document: Document,
+  sets: readonly ComponentSet[],
+  copied: readonly Component[],
+  componentIdMap: Record<string, string>,
+  setId: (wanted: string) => Id,
+  reserved: Set<string>,
+): { operations: Operation[]; outside: PastedVariantOutside[] } {
+  const components = [...document.components, ...copied];
+  const names = new Map(copied.map((component) => [component.id.value, component.name]));
+  const created: Operation[] = [];
+  /** The sets that are here and get variants, by id. */
+  const joined = new Map<string, ComponentSet>();
+  const outside: PastedVariantOutside[] = [];
+  for (const set of sets) {
+    const members = set.members.map((member) => ({ component_id: { value: componentIdMap[member.component_id.value]! }, values: [...member.values] }));
+    const added = members.filter((member) => names.has(member.component_id.value));
+    const here = [...new Set(members.flatMap((member) => setOfComponent(document.component_sets, member.component_id.value)?.set ?? []))];
+    let setName = set.name;
+    if (here.length === 0) {
+      const next = { ...deepClone(set), id: setId(set.id.value), members };
+      // A component kept from here may not fit: then the copy stays without the set.
+      if (!componentSetsIssue([next], components)) {
+        reserved.add(next.id.value);
+        created.push({ kind: "CreateComponentSet", set: next });
+        continue;
+      }
+    }
+    for (const member of added) {
+      // Variants of one copied set that are here in two sets cannot tell which one a new variant belongs to.
+      const target = here.length === 1 ? (joined.get(here[0]!.id.value) ?? here[0]!) : undefined;
+      const next = target ? setWithVariant(target, set, member, components) : null;
+      if (next) joined.set(next.id.value, next);
+      else {
+        if (here[0]) setName = here[0].name;
+        outside.push({ component_id: member.component_id.value, name: names.get(member.component_id.value)!, set_name: setName });
+      }
+    }
+  }
+  const updates: Operation[] = [...joined.values()].map((set) => ({ kind: "UpdateComponentSet", id: set.id, patch: { axes: set.axes, members: set.members } }));
+  return { operations: [...created, ...updates], outside };
 }
 
 /**
@@ -1254,6 +1385,8 @@ export function planClipboardPaste(options: PastePlanOptions): PastePlanResult {
   const componentOps: Operation[] = [];
   const conflicts: ComponentConflict[] = [];
   const componentNames = new Set(document.components.map((c) => c.name));
+  const layerIds: LayerIds = {};
+  const propertyKeys: PropertyKeys = {};
   const copies: Array<{ cloned: Component; original: Component }> = [];
   for (const component of payloadComponents) {
     const existingById = document.components.find((c) => c.id.value === component.id.value);
@@ -1274,7 +1407,7 @@ export function planClipboardPaste(options: PastePlanOptions): PastePlanResult {
         const targetComponentId = nextFreshId();
         const name = uniqueName(`${component.name} (${labels.copy})`, componentNames);
         componentNames.add(name);
-        const cloned = remapComponentDefinition(component, targetComponentId, name, nextFreshId, tokenIdMap, place);
+        const cloned = remapComponentDefinition(component, targetComponentId, name, nextFreshId, tokenIdMap, place, layerIds);
         for (const node of cloned.nodes) keepKnownRanges(node, document);
         componentIdMap[component.id.value] = targetComponentId.value;
         copies.push({ cloned, original: component });
@@ -1296,10 +1429,35 @@ export function planClipboardPaste(options: PastePlanOptions): PastePlanResult {
     reserved.add(targetComponentId.value);
     const name = uniqueName(component.name, componentNames);
     componentNames.add(name);
-    const cloned = remapComponentDefinition(component, targetComponentId, name, nextFreshId, tokenIdMap, place);
+    const cloned = remapComponentDefinition(component, targetComponentId, name, nextFreshId, tokenIdMap, place, layerIds);
     for (const node of cloned.nodes) keepKnownRanges(node, document);
     componentIdMap[component.id.value] = targetComponentId.value;
     copies.push({ cloned, original: component });
+  }
+  // A component that is there stands for the copied one: its values go to the matching layers. A layer without a
+  // match keeps its key, so the file keeps the value, and it is listed as one that does not apply.
+  for (const component of payloadComponents) {
+    const there = document.components.find((item) => item.id.value === componentIdMap[component.id.value]);
+    if (!there) continue;
+    layerIds[component.id.value] = Object.fromEntries(
+      component.nodes.flatMap(({ id }) => {
+        const match = there.nodes.some((node) => node.id.value === id.value) ? id.value : matchLayer(component, id.value, there);
+        return match ? [[id.value, match]] : [];
+      }),
+    );
+    propertyKeys[component.id.value] = Object.fromEntries(
+      (component.properties ?? []).flatMap((property) => {
+        const key = propertyKey(property);
+        const match = findProperty(there, key) ?? there.properties?.find((item) => item.name === property.name && item.type === property.type);
+        return match ? [[key, propertyKey(match)]] : [];
+      }),
+    );
+  }
+
+  // Pointed to each other only now: a component may name one that was copied after it.
+  for (const { cloned, original } of copies) {
+    remapComponentReferences(cloned, original, payloadComponents, layerIds, propertyKeys, componentIdMap, tokenIdMap, payload.component_sets);
+    componentOps.push({ kind: "CreateComponent", component: componentWithUsableOpacity(componentWithUsableText(cloned)) });
   }
   if (conflicts.length > 0) {
     return {
@@ -1310,52 +1468,15 @@ export function planClipboardPaste(options: PastePlanOptions): PastePlanResult {
     };
   }
 
-  // Pointed to each other only now: a component may name one that was copied after it. All layers that show a
-  // component are pointed first, because a value is followed through them.
-  const scope: PasteScope = {
-    components: payloadComponents,
-    targets: new Map([...document.components, ...copies.map((copy) => copy.cloned)].map((component) => [component.id.value, component])),
+  // A set comes along when none of its variants is here in a set already; else its new variants join that set.
+  const { operations: setOps, outside } = planPastedSets(
+    document,
+    payload.component_sets ?? [],
+    copies.map((copy) => copy.cloned),
     componentIdMap,
-    tokenIdMap,
-  };
-  const componentThere = (id: string): string => componentIdMap[id] ?? id;
-  const follow = (componentId: string, values: Record<string, unknown>): Record<string, unknown> => {
-    const from = payloadComponents.find((component) => component.id.value === componentId);
-    const to = scope.targets.get(componentIdMap[componentId] ?? "");
-    return from && to ? followValues(values, from, to, scope) : values;
-  };
-  for (const { cloned } of copies) {
-    for (const node of cloned.nodes) {
-      if (node.component_ref) node.component_ref = { value: componentIdMap[node.component_ref.value] ?? node.component_ref.value };
-    }
-  }
-  for (const { cloned, original } of copies) {
-    const layers = Object.fromEntries(original.nodes.map((node, index) => [node.id.value, cloned.nodes[index]!.id.value]));
-    for (const property of cloned.properties ?? []) {
-      if (property.target !== undefined) property.target = rewriteComponentKeys([property.target], layers)[0]!;
-      if (property.targets) property.targets = rewriteComponentKeys(property.targets, layers);
-      if (property.type === "instance") property.default = componentThere(property.default as string);
-      if (property.preferred) property.preferred = property.preferred.map(componentThere);
-    }
-    if (cloned.nested_properties) {
-      cloned.nested_properties = cloned.nested_properties.map((path) => followWay(path.split("/"), original, cloned, {}, scope)?.way.join("/") ?? path);
-    }
-    for (const slot of cloned.slots ?? []) {
-      slot.node_id = { value: layers[slot.node_id.value] ?? slot.node_id.value };
-      if (slot.allowed_components) slot.allowed_components = slot.allowed_components.map((allowed) => ({ value: componentThere(allowed.value) }));
-    }
-    for (const variant of cloned.variants ?? []) {
-      for (const [key, value] of Object.entries(variant.properties ?? {})) {
-        const token = tokenValueId(value);
-        if (token) variant.properties[key] = { ...(value as object), token_id: tokenIdMap[token] ?? token };
-      }
-    }
-    cloned.nodes.forEach((node, index) => {
-      const shown = original.nodes[index]!.component_ref?.value;
-      if (shown !== undefined) node.overrides = follow(shown, node.overrides);
-    });
-    componentOps.push({ kind: "CreateComponent", component: componentWithUsableOpacity(componentWithUsableText(cloned)) });
-  }
+    (wanted) => (reserved.has(wanted) || idExistsInDocument(document, wanted) ? nextFreshId() : cloneId(wanted)),
+    reserved,
+  );
 
   // --- Node remap + geometry + operations --------------------------------------
   const remapped = remapClipboardPayload(payload, {
@@ -1364,7 +1485,7 @@ export function planClipboardPaste(options: PastePlanOptions): PastePlanResult {
   });
   for (const id of Object.values(remapped.id_map)) reserved.add(id);
   const usedAssetHashes = new Set<string>();
-  const operations: Operation[] = [...tokenOps, ...styles.creations, ...componentOps];
+  const operations: Operation[] = [...tokenOps, ...styles.creations, ...componentOps, ...setOps];
   const rootIds: Id[] = [];
   const zoom = options.zoom;
   if (zoom !== undefined && (!Number.isFinite(zoom) || zoom <= 0)) {
@@ -1378,7 +1499,7 @@ export function planClipboardPaste(options: PastePlanOptions): PastePlanResult {
       pointToCopies(node, (id) => remapped.id_map[id], (id) => pageNodes.has(id));
       if (node.asset_ref) usedAssetHashes.add(node.asset_ref);
       if (node.component_ref) {
-        node.overrides = follow(node.component_ref.value, node.overrides);
+        node.overrides = remapInstanceValues(node.component_ref.value, node.overrides, payloadComponents, layerIds, propertyKeys, componentIdMap, tokenIdMap, payload.component_sets);
         const mappedId = componentIdMap[node.component_ref.value];
         if (!mappedId) {
           const exists = document.components.some((c) => c.id.value === node.component_ref!.value);
@@ -1498,6 +1619,7 @@ export function planClipboardPaste(options: PastePlanOptions): PastePlanResult {
     assets,
     used_asset_hashes: [...usedAssetHashes].sort(),
     missing_fonts: missingFonts,
+    ...(outside.length > 0 ? { variants_outside_set: outside } : {}),
     mode,
   };
 }

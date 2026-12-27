@@ -24,6 +24,7 @@ import {
   type AssetEntry,
   type AssetManifest,
   type Component,
+  type ComponentSet,
   type Document,
   type Node,
   type Page,
@@ -1271,6 +1272,189 @@ describe("ED02 paste between documents", () => {
     const pasted = after.manifest.pages[0]!.nodes.find((item) => item.id.value === planned.root_ids[0]!.value)!;
     expect(pasted.token_bindings?.fill?.value).toBe("tok-fill");
     expect(validateStrict(after).ok).toBe(true);
+  });
+
+  it("keeps the slots of a pasted component: the layer that holds them and what they allow", () => {
+    const item = makeComponent("comp-item", "Item", 9);
+    const card = makeComponent("comp-card", "Card", 1);
+    const host = makeNode("comp-card-host", { kind: "frame", parent_id: parseId("comp-card-root") });
+    card.nodes = [{ ...card.nodes[0]!, kind: "frame", children: [parseId("comp-card-host")] }, host];
+    card.slots = [{ name: "content", node_id: parseId("comp-card-host"), allowed_kinds: ["instance"], allowed_components: [parseId("comp-item")] }];
+    const sourceDoc = componentDocument(card, "doc-src", "inst-src");
+    sourceDoc.components = [card, item];
+    // The target already has a component under the id of the allowed one, so it gets a new id.
+    const taken = makeComponent("comp-item", "Other", 3);
+    const targetDoc = makeDocument([makePage("page-dst", [], [])], { docId: "doc-dst", components: [taken] });
+    const payload = serializeClipboard(sourceDoc, "doc-src-page", ["inst-src"]);
+    const planned = planClipboardPaste({ document: targetDoc, pageId: "page-dst", payload, idFactory: idFactory("slot"), componentChoices: { "comp-item": "keep-both" } });
+    expect(planned.ok).toBe(true);
+    if (!planned.ok) return;
+    const store = new DocumentStore({ document: targetDoc });
+    const applied = store.applyBatch({ expected_revision: store.getRevision(), operations: planned.operations });
+    expect(applied.ok ? "" : applied.error.message).toBe("");
+    const pasted = store.getDocument().components.find((component) => component.name === "Card")!;
+    const allowed = store.getDocument().components.find((component) => component.name === "Item (copy)")!;
+    expect(pasted.nodes.map((node) => node.id.value)).toContain(pasted.slots![0]!.node_id.value);
+    expect(pasted.slots![0]!.node_id.value).not.toBe("comp-card-host");
+    expect(pasted.slots![0]!.allowed_components!.map((id) => id.value)).toEqual([allowed.id.value]);
+    expect(validateStrict(store.getDocument()).ok).toBe(true);
+  });
+
+  function variants(): Document {
+    const member = (id: string, labelColor: number): Component => {
+      const base = makeComponent(id, id, labelColor);
+      const badge = makeNode(`${id}-badge`, { kind: "rect", name: "Badge", parent_id: parseId(`${id}-root`) });
+      return { ...base, nodes: [{ ...base.nodes[0]!, kind: "frame", children: [badge.id] }, badge], overrides_whitelist: [`${id}-badge.visible`] };
+    };
+    const small = member("small", 1);
+    const large = member("large", 2);
+    large.nodes[1] = { ...large.nodes[1]!, name: "Mark" };
+    const document = componentDocument(small, "doc-sets", "one");
+    document.components = [small, large];
+    document.component_sets = [
+      { id: parseId("buttons"), name: "Button", axes: [{ name: "Size", values: ["Small", "Large"] }], members: [{ component_id: small.id, values: ["Small"] }, { component_id: large.id, values: ["Large"] }] },
+    ];
+    // Hidden on the large one, then back to small: the value waits.
+    document.manifest.pages[0]!.nodes[0]!.overrides = { "large-badge.visible": false };
+    return document;
+  }
+
+  it("brings the whole set of a pasted instance, with the values that wait for another variant", () => {
+    const sourceDoc = variants();
+    const payload = serializeClipboard(sourceDoc, "doc-sets-page", ["one"]);
+    expect(payload.components.map((component) => component.id.value).sort()).toEqual(["large", "small"]);
+    const taken = makeComponent("large", "Other", 3);
+    const targetDoc = makeDocument([makePage("page-dst", [], [])], { docId: "doc-dst", components: [taken] });
+    const planned = planClipboardPaste({ document: targetDoc, pageId: "page-dst", payload, idFactory: idFactory("set"), componentChoices: { large: "keep-both" } });
+    expect(planned.ok).toBe(true);
+    if (!planned.ok) return;
+    const store = new DocumentStore({ document: targetDoc });
+    const applied = store.applyBatch({ expected_revision: store.getRevision(), operations: planned.operations });
+    expect(applied.ok ? "" : applied.error.message).toBe("");
+    const after = store.getDocument();
+    const set = after.component_sets![0]!;
+    expect(set.name).toBe("Button");
+    const large = after.components.find((component) => component.id.value === set.members[1]!.component_id.value)!;
+    expect(large.id.value).not.toBe("large");
+    const pasted = after.manifest.pages[0]!.nodes.find((node) => node.id.value === planned.root_ids[0]!.value)!;
+    expect(pasted.overrides).toEqual({ [`${large.nodes[1]!.id.value}.visible`]: false });
+    expect(validateStrict(after).ok).toBe(true);
+
+    // A second paste finds the set there and makes no other.
+    const again = planClipboardPaste({ document: after, pageId: "page-dst", payload, idFactory: idFactory("again"), componentChoices: { small: "use-existing", large: "use-existing" } });
+    expect(again.ok && again.operations.some((op) => op.kind === "CreateComponentSet")).toBe(false);
+  });
+
+  it("moves a value that waits to the layer of the variant that is there", () => {
+    const target = new DocumentStore({ document: makeDocument([makePage("page-dst", [], [])], { docId: "doc-dst" }) });
+    const paste = (prefix: string) => {
+      const planned = planClipboardPaste({
+        document: target.getDocument(),
+        pageId: "page-dst",
+        payload: serializeClipboard(variants(), "doc-sets-page", ["one"]),
+        idFactory: idFactory(prefix),
+        componentChoices: { small: "use-existing", large: "use-existing" },
+      });
+      if (!planned.ok) throw new Error(planned.message);
+      const applied = target.applyBatch({ expected_revision: target.getRevision(), operations: planned.operations });
+      expect(applied.ok ? "" : applied.error.message).toBe("");
+      return target.getDocument().manifest.pages[0]!.nodes.find((node) => node.id.value === planned.root_ids[0]!.value)!;
+    };
+    paste("first");
+    const pasted = paste("again");
+    const large = target.getDocument().components.find((component) => component.id.value === "large")!;
+    expect(large.nodes[1]!.id.value).not.toBe("large-badge");
+    expect(pasted.overrides).toEqual({ [`${large.nodes[1]!.id.value}.visible`]: false });
+  });
+
+  /** `variants()` with a third variant "medium", which the instance uses. */
+  function grown(): Document {
+    const document = variants();
+    const medium = makeComponent("medium", "medium", 3);
+    const set = document.component_sets![0]!;
+    document.components.push(medium);
+    set.axes[0]!.values.push("Medium");
+    set.members.push({ component_id: medium.id, values: ["Medium"] });
+    document.manifest.pages[0]!.nodes[0]!.component_ref = medium.id;
+    document.manifest.pages[0]!.nodes[0]!.overrides = {};
+    return document;
+  }
+
+  /** A project that has the first two variants from an earlier paste, changed by `change`. */
+  function pastedTwice(change: (store: DocumentStore, set: ComponentSet) => void = () => {}) {
+    const target = new DocumentStore({ document: makeDocument([makePage("page-dst", [], [])], { docId: "doc-dst" }) });
+    const paste = (source: Document, prefix: string) => {
+      const payload = serializeClipboard(source, "doc-sets-page", ["one"]);
+      const planned = planClipboardPaste({
+        document: target.getDocument(),
+        pageId: "page-dst",
+        payload,
+        idFactory: idFactory(prefix),
+        componentChoices: { small: "use-existing", large: "use-existing" },
+      });
+      if (!planned.ok) throw new Error(planned.message);
+      const applied = target.applyBatch({ expected_revision: target.getRevision(), operations: planned.operations });
+      expect(applied.ok ? "" : applied.error.message).toBe("");
+      return planned;
+    };
+    paste(variants(), "first");
+    change(target, target.getDocument().component_sets![0]!);
+    const second = paste(grown(), "second");
+    return { document: target.getDocument(), second };
+  }
+
+  it("adds a new variant to the set that is here", () => {
+    const { document, second } = pastedTwice();
+    expect(document.component_sets).toHaveLength(1);
+    expect(document.component_sets![0]!.members.map((member) => member.values[0])).toEqual(["Small", "Large", "Medium"]);
+    expect(document.component_sets![0]!.axes[0]!.values).toEqual(["Small", "Large", "Medium"]);
+    expect(second.variants_outside_set).toBeUndefined();
+    expect(validateStrict(document).ok).toBe(true);
+  });
+
+  it("keeps a new variant outside when its values are taken here, and says so", () => {
+    const { document, second } = pastedTwice((store, set) => {
+      const added = store.applyBatch({
+        expected_revision: store.getRevision(),
+        operations: [
+          { kind: "CreateComponent", component: makeComponent("own", "own", 4) },
+          {
+            kind: "UpdateComponentSet",
+            id: set.id,
+            patch: { axes: [{ name: "Size", values: ["Small", "Large", "Medium"] }], members: [...set.members, { component_id: parseId("own"), values: ["Medium"] }] },
+          },
+        ],
+      });
+      expect(added.ok ? "" : added.error.message).toBe("");
+    });
+    const medium = document.components.find((component) => component.name === "medium")!;
+    expect(second.variants_outside_set).toEqual([{ component_id: medium.id.value, name: "medium", set_name: "Button" }]);
+    expect(document.component_sets![0]!.members.map((member) => member.component_id.value)).not.toContain(medium.id.value);
+  });
+
+  it("keeps a new variant outside when the axes of the set here have other names", () => {
+    const { second } = pastedTwice((store, set) => {
+      const renamed = store.applyBatch({
+        expected_revision: store.getRevision(),
+        operations: [{ kind: "UpdateComponentSet", id: set.id, patch: { axes: [{ name: "Width", values: ["Small", "Large"] }] } }],
+      });
+      expect(renamed.ok ? "" : renamed.error.message).toBe("");
+    });
+    expect(second.variants_outside_set!.map((item) => item.name)).toEqual(["medium"]);
+  });
+
+  it("copies only the variant in use when the set is larger than a copy holds, and says which set", () => {
+    const sourceDoc = variants();
+    const large = sourceDoc.components[1]!;
+    large.nodes = [large.nodes[0]!, ...Array.from({ length: 5001 }, (_, index) => makeNode(`big-${index}`, { parent_id: parseId("large-root") }))];
+    large.nodes[0] = { ...large.nodes[0]!, children: large.nodes.slice(1).map((node) => node.id) };
+    large.overrides_whitelist = ["big-0.visible"];
+    sourceDoc.manifest.pages[0]!.nodes[0]!.overrides = { "big-0.visible": false };
+    const payload = serializeClipboard(sourceDoc, "doc-sets-page", ["one"]);
+    expect(payload.components.map((component) => component.id.value)).toEqual(["small"]);
+    expect(payload.component_sets).toBeUndefined();
+    expect(payload.sets_left_out).toEqual(["Button"]);
+    expect(payload.subtrees[0]!.nodes[0]!.overrides).toEqual({});
   });
 });
 

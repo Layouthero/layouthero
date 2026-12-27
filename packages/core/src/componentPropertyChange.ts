@@ -14,6 +14,7 @@ import {
   validateComponentPropertyValue,
   type ComponentProperty,
 } from "./components";
+import { restsFor, siblingsOf } from "./componentSets";
 import type { ComponentLoss, ComponentLossPlace } from "./componentSource";
 import type { Component, Document, Node } from "./index";
 
@@ -325,6 +326,25 @@ export function planPropertyChange(document: Document, before: Component, rename
     for (const key of Object.keys(scope.values)) if (!(key in next)) change.remove.push(scope.prefix + key);
     for (const [key, value] of Object.entries(next)) if (scope.values[key] !== value) change.set[scope.prefix + key] = value;
     if (change.remove.length > 0 || Object.keys(change.set).length > 0) instances.push(change);
+  }
+  // Instances showing another variant of the set may keep values of these properties that wait for this one.
+  const siblings = siblingsOf(document.component_sets, component.id.value, document.components);
+  for (const sibling of siblings) {
+    const others = [component, ...siblings.filter((item) => item !== sibling)];
+    for (const scope of scopesOf(document, sibling, sibling)) {
+      const change: PropertyValueChange = { node_id: scope.node.id, set: {}, remove: [] };
+      for (const [key, value] of Object.entries(scope.values)) {
+        const old = (before.properties ?? []).find((item) => propertyKey(item) === key);
+        if (!old || restsFor(document, [sibling], key, value, scope.values) || !restsFor(document, [before], key, value, scope.values)) continue;
+        const renamed = renames.find((item) => item.property === key && item.from === value);
+        const next = renamed ? renamed.to : value;
+        if (!restsFor(document, others, key, next, scope.values)) {
+          change.remove.push(scope.prefix + key);
+          lose(old, undefined, scope.place, false);
+        } else if (next !== value) change.set[scope.prefix + key] = next;
+      }
+      if (change.remove.length > 0 || Object.keys(change.set).length > 0) instances.push(change);
+    }
   }
   keepTakenOver(document, before, renames, instances, lose);
   return { instances, losses: [...losses.values()] };

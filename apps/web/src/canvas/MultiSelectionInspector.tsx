@@ -58,6 +58,8 @@ export interface MultiSelectionInspectorProps {
   projectedNodes?: readonly SceneBox[] | null;
   /** Aligning, spreading and turning the layers together. */
   arrange?: ((fields: React.ReactNode) => React.ReactNode) | undefined;
+  /** What the chosen layers are to the project: it stands above where they are and how they look. */
+  lead?: React.ReactNode;
 }
 
 interface MultiSelectionStatus {
@@ -121,6 +123,7 @@ export const MultiSelectionInspector: React.FC<MultiSelectionInspectorProps> = (
   onStatus,
   projectedNodes,
   arrange,
+  lead,
 }) => {
   const { t } = useI18n();
   const idPrefix = React.useId();
@@ -341,6 +344,7 @@ export const MultiSelectionInspector: React.FC<MultiSelectionInspectorProps> = (
       {!missingId && !blocked && !supportsGeometry ? (
         <p className="lh-inspector-hint">{t("multi.noCommon")}</p>
       ) : null}
+      {lead}
       {supportsGeometry || arrange ? (
         <InspectorSection id="position" title={t("inspector.geometryGroup")} open>
           {arrange ? arrange(geometry) : geometry}

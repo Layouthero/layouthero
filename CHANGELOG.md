@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.4, pre-alpha, 2026-12-27
+
+- **Sets of variants**: group components into one set with axes such as type and state. Each variant keeps its own layers, layout and styles.
+- **Combine in the editor**: pick components in the library; names like Button/Dark/Hover give the axes, and the frames can be laid out side by side.
+- **Edit all variants**: choose a layer in every variant at once, change it, and update the variants in one step.
+- **Values follow the variant**: an instance keeps its text and other values when its variant changes. A value the new variant has no place for comes back with the earlier one.
+- **For agents**: they can list, make, change and remove sets.
+
+Known limit: React and Tailwind exports draw the variant in use; they do not turn a set into one component with a prop per axis.
+
+A project with a set needs 0.3.4 or later: older versions refuse to open it and leave the file as it is.
+
 ## 0.3.3, pre-alpha, 2026-12-27
 
 - **Detach**: a component inside a detached instance stays an instance of it, with its variant and its values. Before, it lost its component.

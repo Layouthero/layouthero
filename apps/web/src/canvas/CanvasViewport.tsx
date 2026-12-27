@@ -124,6 +124,7 @@ import { canvasSnapTargets } from "./canvasSnapTargets.ts";
 import { Rulers } from "./Rulers.tsx";
 import { PrototypeOverlay } from "./prototypeOverlay.tsx";
 import { FrameNames, frameNamesRoom, visibleRoots } from "./FrameNames.tsx";
+import { VariantGridLabels } from "./VariantGridLabels.tsx";
 import { chipInView, chipPlaces, type ChipPlace, type ChipSpot } from "./sizeChip.ts";
 import { byId } from "./byId.ts";
 import { collectVisibleBaselineGrids } from "./baselineGrid.ts";
@@ -4199,6 +4200,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
         <div className="lh-canvas-overlay">
           <PrototypeOverlay page={page} camera={camera} boxForNode={boxForNode} selection={selection} />
           <FrameNames page={page} camera={camera} grid={screenGrid} boxForNode={boxForNode} view={viewSize} selection={selection} onSelectionChange={onSelectionChange} />
+          <VariantGridLabels document={document} page={page} camera={camera} boxForNode={boxForNode} />
           {page
             ? collectVisibleLayoutGrids(page, activeScene?.nodes ?? null, boxForNode).map((grid) => (
                 <div

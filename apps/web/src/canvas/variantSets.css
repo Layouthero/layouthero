@@ -1,0 +1,31 @@
+/* V5-F10: the dialog that makes a set of variants, the set in the library and the switches of an instance. */
+.lh-sets-form { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; text-align: start; }
+.lh-sets-form fieldset { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; margin: 0; padding: 0; border: 0; }
+.lh-sets-form legend { padding: 0 0 4px; font-size: 12px; font-weight: 550; color: var(--muted); }
+.lh-sets-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.lh-sets-field > label { font-size: 12px; font-weight: 550; color: var(--muted); }
+.lh-sets-pick, .lh-sets-rows, .lh-sets-problems { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.lh-sets-pick { max-height: 176px; overflow: auto; }
+.lh-sets-pick label, .lh-sets-check { display: flex; align-items: center; gap: var(--space-2); min-height: 28px; min-width: 0; overflow-wrap: anywhere; }
+.lh-sets-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-width: 0; }
+.lh-sets-line > input, .lh-sets-line > select { flex: 1 1 96px; min-width: 0; }
+.lh-sets-rows > li { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); align-items: center; gap: var(--space-2); }
+.lh-sets-row-name { min-width: 0; overflow-wrap: anywhere; }
+.lh-sets-problems > li { color: var(--danger); }
+.lh-sets-variants { display: flex; flex-direction: column; gap: 4px; max-height: 240px; margin: 0; padding: 0; overflow: auto; list-style: none; }
+.lh-sets-variants .lh-inspector-button { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); width: 100%; text-align: start; }
+.lh-sets-variants .lh-inspector-button[aria-current] { border-color: var(--accent); }
+.lh-sets-uses { flex: none; font-size: 11.5px; font-weight: 400; color: var(--muted); }
+@media (max-width: 700px) {
+  .lh-sets-rows > li { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+}
+@media (pointer: coarse), (max-width: 700px) {
+  .lh-sets-pick label, .lh-sets-check { min-height: var(--touch-target, 44px); }
+  .lh-sets-form :is(.lh-inspector-input, .lh-inspector-button) { min-height: var(--touch-target, 44px); }
+}
+
+/* The names of a set over its source frames: words of the canvas, not layers. */
+.lh-variant-label { position: absolute; overflow: hidden; color: var(--accent-ink, var(--accent)); font-size: 12px; font-weight: 600; line-height: 16px; white-space: nowrap; text-overflow: ellipsis; pointer-events: none; }
+/* A row's name stands upright beside its row: a page fitted to the view leaves no more room there. */
+.lh-variant-label--row { transform: rotate(-90deg); transform-origin: 0 0; text-align: center; }
+.lh-canvas-view--colored .lh-variant-label { padding-inline: 6px; border-radius: 4px; background: var(--panel); }

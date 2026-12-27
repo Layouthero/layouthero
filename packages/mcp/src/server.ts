@@ -471,6 +471,7 @@ function renderTool(provider: Provider, store: DocumentStore): McpTool {
 const LISTED_VALUES = 20;
 const LISTED_TEXT = 200;
 const LISTED_PROPERTY_CHARS = 100_000;
+const LISTED_SET_CHARS = 50_000;
 
 /**
  * What an instance of each component can set, by the key `SetOverride` takes. A cut list says how long it is, a cut
@@ -536,6 +537,56 @@ function listedComponents(
 }
 
 /**
+ * The sets of variants: the axes an instance takes in `SetInstanceVariant`, and which component is which variant.
+ * Cut like the properties; a set past the size of the answer is named with the number of its variants only. A variant
+ * whose component is withheld is left out, with the values only it has, and so is a set of nothing else.
+ */
+function listedSets(
+  all: NonNullable<ReturnType<DocumentStore["getSnapshot"]>["component_sets"]>,
+  components: ReturnType<DocumentStore["getSnapshot"]>["components"],
+  cap: number,
+  withheld: ReadonlySet<string>,
+): { sets: unknown[]; cut: boolean } {
+  const secret = new Set(components.filter((component) => withheld.has(component.root_node_id.value)).map((component) => component.id.value));
+  const sets = all.flatMap((set) => {
+    const members = set.members.filter((member) => !secret.has(member.component_id.value));
+    if (members.length === set.members.length) return [set];
+    if (members.length === 0) return [];
+    const axes = set.axes.map(({ switch_on, ...axis }, at) => {
+      // A member holds its values in the order of the axes.
+      const values = axis.values.filter((value) => members.some((member) => member.values[at] === value));
+      return { ...axis, values, ...(switch_on !== undefined && values.includes(switch_on) ? { switch_on } : {}) };
+    });
+    return [{ ...set, members, axes }];
+  });
+  let cut = sets.length > cap;
+  let room = LISTED_SET_CHARS;
+  const listed = sets.slice(0, cap).map((set) => {
+    const named = { id: set.id.value, name: set.name };
+    const entry = {
+      ...named,
+      axes: set.axes.map((axis) => ({
+        name: axis.name,
+        values: axis.values.slice(0, LISTED_VALUES),
+        ...(axis.values.length > LISTED_VALUES ? { value_count: axis.values.length } : {}),
+        ...(axis.switch_on === undefined ? {} : { switch_on: axis.switch_on }),
+      })),
+      variants: set.members.slice(0, LISTED_VALUES).map((member) => ({ component_id: member.component_id.value, values: member.values })),
+      ...(set.members.length > LISTED_VALUES ? { variant_count: set.members.length } : {}),
+    };
+    if (set.members.length > LISTED_VALUES || set.axes.some((axis) => axis.values.length > LISTED_VALUES)) cut = true;
+    const size = JSON.stringify(entry).length;
+    if (size <= room) {
+      room -= size;
+      return entry;
+    }
+    cut = true;
+    return { ...named, variant_count: set.members.length };
+  });
+  return { sets: listed, cut };
+}
+
+/**
  * Read-only bounded document summary. Not part of `buildDefaultTools` (that list is the
  * stable AI19 surface); hosts such as `mcp serve` register it explicitly.
  */
@@ -543,7 +594,7 @@ export function buildInspectTool(store: DocumentStore, options: { includeHidden?
   return {
     name: "inspect",
     version: "1.0.0",
-    description: "Summarise pages, frames, tokens and components with their properties (bounded, read-only)",
+    description: "Summarise pages, frames, tokens, components with their properties and sets of variants (bounded, read-only)",
     inputSchema: {
       type: "object",
       properties: {},
@@ -578,13 +629,10 @@ export function buildInspectTool(store: DocumentStore, options: { includeHidden?
           ...(itemPlaces(node.surface).length > 0 ? { items: itemPlaces(node.surface).slice(0, cap) } : {}),
         })),
       }));
-      const listed = listedComponents(
-        doc.components,
-        cap,
-        new Set(withheldLayerIds(doc as Document)),
-        // With hidden layers included, what stays withheld is what is private or confidential.
-        new Set(withheldLayerIds(doc as Document, { includeHidden: true })),
-      );
+      const withheldIds = new Set(withheldLayerIds(doc as Document));
+      // With hidden layers included, what stays withheld is what is private or confidential.
+      const listed = listedComponents(doc.components, cap, withheldIds, new Set(withheldLayerIds(doc as Document, { includeHidden: true })));
+      const sets = listedSets(doc.component_sets ?? [], doc.components, cap, withheldIds);
       return {
         revision: store.getRevision(),
         title: doc.manifest.title,
@@ -603,8 +651,9 @@ export function buildInspectTool(store: DocumentStore, options: { includeHidden?
           : {}),
         ...(doc.styles?.length ? { styles: doc.styles.slice(0, cap).map((style) => ({ id: style.id.value, name: style.name, kind: style.kind })) } : {}),
         components: listed.components,
+        ...(sets.sets.length > 0 ? { component_sets: sets.sets } : {}),
         pages,
-        truncated: listed.cut || shown.length > cap || shown.some(({ nodes }) => nodes.length > cap),
+        truncated: listed.cut || sets.cut || shown.length > cap || shown.some(({ nodes }) => nodes.length > cap),
         ...withheld.notice,
       };
     },

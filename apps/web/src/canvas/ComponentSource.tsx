@@ -7,6 +7,7 @@ import { useI18n } from "../i18n/index.ts";
 import { overrideKeyLabel } from "./componentCommand.ts";
 import { LayerProperties, PropertyList } from "./ComponentProperties.tsx";
 import { templateLayerOf } from "./componentPropertyEdits.ts";
+import { variantLayers, waitingBesides, type VariantLayers, type WaitingInVariant } from "./variantSetEdits.ts";
 import { editableCopyCommand, sourcesAt, updateFromSourceCommand, type SourceOf, type SourceUpdate, pinnedAway } from "./componentSourceCommand.ts";
 import { InspectorSection } from "./InspectorSection.tsx";
 import { boundsForIds } from "./selection.ts";
@@ -27,6 +28,12 @@ export interface ComponentSourceActions {
   update: (components: readonly SourceOf[]) => void;
   /** Leads to the source; when the document has none, an editable one is put on the page first. */
   edit: (componentId: string) => void;
+  /** The layer in every variant of its set, when it stands in the source of one. */
+  variants: (nodeId: string) => VariantLayers | null;
+  /** The variants whose source, on any page, has changes that wait. */
+  behind: (sources: VariantLayers["sources"]) => SourceOf[];
+  select: (nodeIds: string[]) => void;
+  say: (message: string) => void;
 }
 
 /** Null where a document is only shown: then there is nothing to update or to go to. */
@@ -42,6 +49,8 @@ export interface ComponentSourceOptions {
   show: (nodeId: string) => void;
   /** Opens another page at a layer. */
   open: ((pageId: string, nodeId: string) => void) | undefined;
+  /** Selects layers of this page together. */
+  select: (nodeIds: string[]) => void;
 }
 
 export function useComponentSource(options: ComponentSourceOptions): { actions: ComponentSourceActions | null; dialog: React.ReactNode } {
@@ -86,6 +95,10 @@ export function useComponentSource(options: ComponentSourceOptions): { actions: 
       change,
       sources,
       at: (nodeId) => sourcesAt(document, pageId, nodeId, sources),
+      variants: (nodeId) => variantLayers(document, pageId, nodeId),
+      behind: (list) => list.flatMap((source) => sourcesAt(document, source.pageId, source.rootId, sources).filter((item) => item.component === source.component && item.differs)),
+      select: (nodeIds) => latest.current.select(nodeIds),
+      say: (message) => latest.current.notify(message, "done"),
       update: (list) => {
         const built = updateFromSourceCommand(document, list.filter(({ differs }) => differs).map(({ component }) => component.id.value));
         if (!built.ok) latest.current.notify(built.message, "error");
@@ -238,6 +251,87 @@ export const ComponentSourceSection: React.FC<{ nodeId: string }> = ({ nodeId })
           {item.differs ? <p className="lh-inspector-hint">{t("compsrc.waits")}</p> : null}
         </div>
       ))}
+    </InspectorSection>
+  );
+};
+
+/**
+ * For a layer in the source of a variant: choose it in every variant at once, and give the variants what was changed
+ * in their sources. With several layers chosen it stands for the set of the first.
+ */
+export const VariantLayersSection: React.FC<{ selection: readonly string[]; disabled: boolean }> = ({ selection, disabled }) => {
+  const { t } = useI18n();
+  const actions = React.useContext(ComponentSourceContext);
+  const found = React.useMemo(() => (selection[0] === undefined ? null : (actions?.variants(selection[0]) ?? null)), [actions, selection]);
+  const behind = React.useMemo(() => (found && actions ? actions.behind(found.sources) : []), [actions, found]);
+  const [waiting, setWaiting] = React.useState<WaitingInVariant[] | null>(null);
+  if (!actions || !found) return null;
+  const update = () => {
+    const others = waitingBesides(found.set, behind, new Set([...selection, ...found.ids]));
+    if (others.length > 0) setWaiting(others);
+    else actions.update(behind);
+  };
+  const close = () => setWaiting(null);
+  const listed = ({ changed, added, removed }: WaitingInVariant) =>
+    [...changed, ...added.map((name) => t("sets.waits.added", { name })), ...removed.map((name) => t("sets.waits.removed", { name }))].join(", ");
+  const all = found.ids.length === selection.length && found.ids.every((id) => selection.includes(id));
+  return (
+    <InspectorSection id="variant-layers" title={t("sets.title", { name: found.set.name })} open data-testid="variant-layers">
+      <p className="lh-inspector-hint" data-testid="variant-layers-count">
+        {t("sets.matched", { found: found.found, total: found.total })}
+      </p>
+      {found.notes.map(({ why, names }) => (
+        <p key={why} className="lh-inspector-hint" data-variant-note={why} dir="auto">
+          {t(`sets.note.${why}`, { names: names.join(", ") })}
+        </p>
+      ))}
+      {all || found.ids.length === 0 ? null : (
+        <button
+          type="button"
+          className="lh-inspector-button"
+          onClick={() => {
+            actions.select(found.ids);
+            actions.say(t("sets.matched", { found: found.found, total: found.total }));
+          }}
+        >
+          {t("sets.selectAll")}
+        </button>
+      )}
+      <button type="button" className="lh-inspector-button" data-testid="variants-update" disabled={disabled || behind.length === 0} onClick={update}>
+        {t(behind.length > 0 ? "sets.updateAll" : "sets.allUpToDate")}
+      </button>
+      {behind.length > 0 ? <p className="lh-inspector-hint">{t("sets.waiting", { count: behind.length })}</p> : null}
+      <ConfirmDialog
+        open={waiting !== null}
+        onClose={close}
+        title={t("sets.waits.title")}
+        actions={
+          <>
+            <Button variant="ghost" data-autofocus onClick={close}>
+              {t("complib.removeAxisCancel")}
+            </Button>
+            <Button
+              variant="primary"
+              data-testid="variants-waiting-confirm"
+              onClick={() => {
+                close();
+                actions.update(behind);
+              }}
+            >
+              {t("sets.updateAll")}
+            </Button>
+          </>
+        }
+      >
+        <p>{t("sets.waits.body")}</p>
+        <ul className="lh-source-losses" data-testid="variants-waiting">
+          {(waiting ?? []).map((item) => (
+            <li key={item.variant} dir="auto">
+              {item.variant}: {listed(item)}
+            </li>
+          ))}
+        </ul>
+      </ConfirmDialog>
     </InspectorSection>
   );
 };

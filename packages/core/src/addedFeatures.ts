@@ -4,6 +4,7 @@
 // Mirrors `added_features.rs`.
 import { componentUsesIcons, nodeUsesIcons } from "./icons";
 import { componentUsesProperties2 } from "./componentProperties";
+import { documentUsesComponentSets } from "./componentSets";
 import { componentUsesOpacity, nodeUsesOpacity } from "./opacity";
 import {
   documentUsesCanvasColor,
@@ -84,6 +85,8 @@ export const ADDED_FEATURES: readonly AddedFeature[] = [
     document: (document) => Array.isArray(document.styles) && document.styles.length > 0,
   },
   { name: "components.properties.2", component: (component) => componentUsesProperties2(component) },
+  // Sets stand beside the components: the live list and the list a library release recorded.
+  { name: "components.sets.1", document: (document) => documentUsesComponentSets(document) },
 ];
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>

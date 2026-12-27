@@ -16,6 +16,12 @@ use lh_core::component_property_change::{
     RenamedChoice, drop_direct_values, follow_defaults, plan_property_change,
     property_reference_issue, renamed_choices_issue, write_defaults,
 };
+use lh_core::component_sets::{
+    ComponentSet, ComponentSetAxis, ComponentSetMember, Library, SetsAndComponents,
+    carry_inner_values, component_sets_issue, components_in_use, drop_resting, inner_choices,
+    member_for, nearest_member, orphaned_resting, own_rule_choices, resting_text, set_of_component,
+    sets_for_instance, sets_for_values, siblings_of, variant_switch,
+};
 use lh_core::components::{ComponentProperty, component_at_path};
 use lh_core::modes::{
     ModeMap, ModeValue, ModesInUse, TokenMode, change_modes, mode_values_in, release_modes,
@@ -456,6 +462,25 @@ pub enum Operation {
         id: Id,
         #[serde(default)]
         detach_instances: bool,
+        /// For a variant of a set: agrees that its instances move to the nearest variant and that
+        /// values no variant takes are lost.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        confirm: bool,
+    },
+    CreateComponentSet {
+        set: ComponentSet,
+    },
+    UpdateComponentSet {
+        id: Id,
+        patch: ComponentSetPatch,
+        /// Agrees that values kept for another variant are lost where no variant takes them.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        confirm: bool,
+    },
+    DeleteComponentSet {
+        id: Id,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        confirm: bool,
     },
     CreateInstance {
         id: Id,
@@ -527,6 +552,18 @@ pub enum Operation {
 pub struct ComponentNodePatch {
     pub id: Id,
     pub patch: NodePatch,
+}
+
+/// Fields of a set updatable via `UpdateComponentSet`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ComponentSetPatch {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub axes: Option<Vec<ComponentSetAxis>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub members: Option<Vec<ComponentSetMember>>,
 }
 
 /// Partial component definition fields updatable via `UpdateComponent`.
@@ -1161,6 +1198,245 @@ fn drop_property_direct_values(
 
 /// `UpdateComponent` with properties: the new list, its defaults in the layers and the values of
 /// instances.
+/// Makes a change that may put a layer inside an instance on another variant, and lets the values
+/// follow.
+fn following_inner(
+    doc: &mut lh_core::Document,
+    changed_ids: &mut Vec<Id>,
+    change: impl FnOnce(&mut lh_core::Document, &mut Vec<Id>) -> CommandResult<()>,
+) -> CommandResult<()> {
+    let sets = sets_for_values(doc);
+    if sets.is_empty() {
+        return change(doc, changed_ids);
+    }
+    let before = inner_choices(doc, &sets, &components_in_use(doc));
+    change(doc, changed_ids)?;
+    let components = components_in_use(doc);
+    changed_ids.extend(carry_inner_values(doc, &sets, &components, &before));
+    Ok(())
+}
+
+/// Puts an instance on another variant of its set, keeping its values.
+fn move_to_variant(
+    doc: &mut lh_core::Document,
+    instance_id: &Id,
+    set: &ComponentSet,
+    to: &Id,
+) -> CommandResult<()> {
+    let components = components_in_use(doc);
+    let missing = || CommandError::MissingSource(to.clone());
+    let target = components
+        .iter()
+        .find(|c| &c.id == to)
+        .ok_or_else(missing)?;
+    let container = find_node_container(doc, instance_id)
+        .ok_or_else(|| CommandError::NodeNotFound(instance_id.clone()))?;
+    let node = find_node_in_container(doc, container, instance_id)
+        .ok_or_else(|| CommandError::NodeNotFound(instance_id.clone()))?;
+    if node.component_ref.as_ref() == Some(to) {
+        return Ok(());
+    }
+    let moved = variant_switch(doc, &components, node, set, target).map_err(invalid_command)?;
+    let node_mut = find_node_in_container_mut(doc, container, instance_id)
+        .ok_or_else(|| CommandError::NodeNotFound(instance_id.clone()))?;
+    *node_mut = moved;
+    Ok(())
+}
+
+/// `SetInstanceVariant` on a variant of a set: the axes of the set choose the component, the rest
+/// are rules of it.
+fn set_variant_of_set(
+    doc: &mut lh_core::Document,
+    instance_id: &Id,
+    set: &ComponentSet,
+    from: &Component,
+    variant: &BTreeMap<String, String>,
+) -> CommandResult<()> {
+    let found = member_for(set, &from.id, variant).map_err(CommandError::InvalidVariant)?;
+    let to = found.component_id.clone();
+    let mut rules = variant.clone();
+    rules.retain(|name, _| !set.axes.iter().any(|axis| &axis.name == name));
+    let components = components_in_use(doc);
+    let target = components
+        .iter()
+        .find(|c| c.id == to)
+        .ok_or_else(|| CommandError::MissingSource(to.clone()))?;
+    validate_variant_selection(target, &rules).map_err(CommandError::InvalidVariant)?;
+    move_to_variant(doc, instance_id, set, &to)?;
+    let container = find_node_container(doc, instance_id)
+        .ok_or_else(|| CommandError::NodeNotFound(instance_id.clone()))?;
+    let node = find_node_in_container_mut(doc, container, instance_id)
+        .ok_or_else(|| CommandError::NodeNotFound(instance_id.clone()))?;
+    let mut choices = node.variant.clone().unwrap_or_default();
+    choices.extend(rules);
+    node.variant = Some(choices).filter(|choices| !choices.is_empty());
+    Ok(())
+}
+
+/// `UpdateComponentSet` (with a patch) and `DeleteComponentSet` (without one).
+fn replace_component_set(
+    doc: &mut lh_core::Document,
+    id: &Id,
+    patch: Option<&ComponentSetPatch>,
+    confirmed: bool,
+    changed_ids: &mut Vec<Id>,
+) -> CommandResult<()> {
+    let at = doc
+        .component_sets
+        .iter()
+        .position(|set| &set.id == id)
+        .ok_or_else(|| CommandError::ComponentNotFound(id.clone()))?;
+    let mut sets = doc.component_sets.clone();
+    if let Some(patch) = patch {
+        let set = &mut sets[at];
+        if let Some(name) = &patch.name {
+            set.name.clone_from(name);
+        }
+        if let Some(axes) = &patch.axes {
+            set.axes.clone_from(axes);
+        }
+        if let Some(members) = &patch.members {
+            set.members.clone_from(members);
+        }
+    } else {
+        sets.remove(at);
+    }
+    if let Some(issue) = component_sets_issue(&sets, &doc.components) {
+        return Err(invalid_command(issue));
+    }
+    let drops = orphaned_resting(
+        doc,
+        SetsAndComponents {
+            sets: &doc.component_sets,
+            components: &doc.components,
+        },
+        SetsAndComponents {
+            sets: &sets,
+            components: &doc.components,
+        },
+    );
+    if !drops.is_empty() && !confirmed {
+        return Err(invalid_command(format!(
+            "This loses {}; confirm to go on",
+            resting_text(&drops)
+        )));
+    }
+    drop_resting(doc, &drops);
+    changed_ids.extend(drops.into_iter().map(|item| item.node_id));
+    doc.component_sets = sets;
+    changed_ids.push(id.clone());
+    Ok(())
+}
+
+/// The part of `DeleteComponent` for a variant of a set: its instances move to the nearest variant,
+/// values that no variant takes any more are dropped, and the set goes with its last variant.
+fn remove_from_set(
+    doc: &mut lh_core::Document,
+    id: &Id,
+    confirmed: bool,
+    changed_ids: &mut Vec<Id>,
+) -> CommandResult<()> {
+    let before = doc.component_sets.clone();
+    let Some((set, member)) = set_of_component(&before, id) else {
+        return Ok(());
+    };
+    let members: Vec<&ComponentSetMember> = set
+        .members
+        .iter()
+        .filter(|item| item.component_id != *id)
+        .collect();
+    let mut sets = before.clone();
+    for item in &mut sets {
+        if item.id == set.id {
+            item.members.retain(|item| item.component_id != *id);
+        }
+    }
+    sets.retain(|item| !item.members.is_empty());
+    let components: Vec<Component> = doc
+        .components
+        .iter()
+        .filter(|item| &item.id != id)
+        .cloned()
+        .collect();
+    // A pinned release that has the component goes on drawing it.
+    let mut without = doc.clone();
+    without.components.clone_from(&components);
+    let published = components_in_use(&without)
+        .iter()
+        .any(|item| &item.id == id);
+    let users: Vec<(Id, String)> = if published {
+        Vec::new()
+    } else {
+        doc.manifest
+            .pages
+            .iter()
+            .flat_map(|page| &page.nodes)
+            .chain(components.iter().flat_map(|item| &item.nodes))
+            .filter(|node| {
+                node.kind == NodeKind::Instance && node.component_ref.as_ref() == Some(id)
+            })
+            .map(|node| (node.id.clone(), format!("'{}'", node.name)))
+            .collect()
+    };
+    let named = users
+        .iter()
+        .map(|(_, name)| name.as_str())
+        .collect::<Vec<_>>()
+        .join(", ");
+    if !users.is_empty() && members.is_empty() {
+        return Err(invalid_command(format!(
+            "This is the last variant of the set and {named} use it; detach them first"
+        )));
+    }
+    if !users.is_empty() {
+        following_inner(doc, changed_ids, |doc, changed_ids| {
+            for (node_id, _) in &users {
+                let nearest = nearest_member(
+                    set,
+                    &member.values,
+                    &BTreeMap::new(),
+                    members.iter().copied(),
+                )
+                .ok_or_else(|| CommandError::ComponentNotFound(id.clone()))?;
+                move_to_variant(doc, node_id, set, &nearest.component_id)?;
+                changed_ids.push(node_id.clone());
+            }
+            Ok(())
+        })?;
+    }
+    let drops = orphaned_resting(
+        doc,
+        SetsAndComponents {
+            sets: &before,
+            components: &doc.components,
+        },
+        SetsAndComponents {
+            sets: &sets,
+            components: &components,
+        },
+    );
+    if (!users.is_empty() || !drops.is_empty()) && !confirmed {
+        let mut parts = Vec::new();
+        if !users.is_empty() {
+            parts.push(format!(
+                "{named} use this variant and would move to the nearest one"
+            ));
+        }
+        if !drops.is_empty() {
+            parts.push(format!("{} would be lost", resting_text(&drops)));
+        }
+        return Err(invalid_command(format!(
+            "{}; confirm to go on",
+            parts.join("; ")
+        )));
+    }
+    drop_resting(doc, &drops);
+    changed_ids.extend(drops.into_iter().map(|item| item.node_id));
+    changed_ids.push(set.id.clone());
+    doc.component_sets = sets;
+    Ok(())
+}
+
 fn replace_component_properties(
     doc: &mut lh_core::Document,
     comp_idx: usize,
@@ -2618,6 +2894,7 @@ impl DocumentStore {
             Operation::DeleteComponent {
                 id,
                 detach_instances,
+                confirm,
             } => {
                 let comp_idx = doc
                     .components
@@ -2639,6 +2916,7 @@ impl DocumentStore {
                         detach_instance_in_doc(doc, &inst_id, changed_ids, batch_deleted)?;
                     }
                 }
+                remove_from_set(doc, id, *confirm, changed_ids)?;
                 let comp_node_ids: Vec<Id> = doc.components[comp_idx]
                     .nodes
                     .iter()
@@ -2659,6 +2937,27 @@ impl DocumentStore {
                 }
                 changed_ids.push(id.clone());
                 Ok(())
+            }
+            Operation::CreateComponentSet { set } => {
+                if id_exists_in_document(doc, &set.id) || batch_deleted.contains(set.id.as_str()) {
+                    return Err(CommandError::Validation(ValidationError::DuplicateId(
+                        set.id.clone(),
+                    )));
+                }
+                let mut sets = doc.component_sets.clone();
+                sets.push(set.clone());
+                if let Some(issue) = component_sets_issue(&sets, &doc.components) {
+                    return Err(invalid_command(issue));
+                }
+                doc.component_sets = sets;
+                changed_ids.push(set.id.clone());
+                Ok(())
+            }
+            Operation::UpdateComponentSet { id, patch, confirm } => {
+                replace_component_set(doc, id, Some(patch), *confirm, changed_ids)
+            }
+            Operation::DeleteComponentSet { id, confirm } => {
+                replace_component_set(doc, id, None, *confirm, changed_ids)
             }
             Operation::CreateInstance {
                 id,
@@ -2691,19 +2990,37 @@ impl DocumentStore {
                         ))
                     })?;
                 let raw_variant = variant.clone().unwrap_or_default();
-                let effective_variant = validate_variant_selection(&component, &raw_variant)
-                    .map_err(CommandError::InvalidVariant)?;
+                // A copy of an instance of a variant brings the choices and values kept for the
+                // other variants with it.
+                let sets = sets_for_values(doc);
+                let siblings = siblings_of(&sets, &component.id, &doc.components);
+                let mut effective_variant = validate_variant_selection(
+                    &component,
+                    &own_rule_choices(&component, &siblings, &raw_variant),
+                )
+                .map_err(CommandError::InvalidVariant)?;
+                if !siblings.is_empty() && !raw_variant.is_empty() {
+                    let mut kept = raw_variant.clone();
+                    kept.extend(effective_variant);
+                    effective_variant = kept;
+                }
                 let effective_overrides = overrides.clone().unwrap_or_default();
+                let library = Library {
+                    tokens: &doc.tokens,
+                    components: &doc.components,
+                };
                 for (k, v) in &effective_overrides {
-                    validate_override_entry_with_components(
+                    if let Err(message) = validate_override_entry_with_components(
                         &doc.components,
                         &component,
                         k,
                         v,
                         &doc.tokens,
                         &effective_overrides,
-                    )
-                    .map_err(CommandError::InvalidOverride)?;
+                    ) && !library.is_resting_value(&sets, &component, k, v, &effective_overrides)
+                    {
+                        return Err(CommandError::InvalidOverride(message));
+                    }
                 }
                 // The size and limits that are seen where it goes: a variable of the component may give them.
                 // A place that does not exist is refused below.
@@ -2857,9 +3174,12 @@ impl DocumentStore {
                     Some(value),
                 );
                 values.insert(key.clone(), value.clone());
-                let node_mut = find_node_in_container_mut(doc, container, instance_id)
-                    .ok_or_else(|| CommandError::NodeNotFound(instance_id.clone()))?;
-                node_mut.overrides = values;
+                following_inner(doc, changed_ids, |doc, _| {
+                    let node_mut = find_node_in_container_mut(doc, container, instance_id)
+                        .ok_or_else(|| CommandError::NodeNotFound(instance_id.clone()))?;
+                    node_mut.overrides = values;
+                    Ok(())
+                })?;
                 changed_ids.push(instance_id.clone());
                 Ok(())
             }
@@ -2868,33 +3188,36 @@ impl DocumentStore {
                     .ok_or_else(|| CommandError::NodeNotFound(instance_id.clone()))?;
                 ensure_unlocked(doc, container, instance_id)?;
                 let components = doc.components.clone();
-                let node_mut = find_node_in_container_mut(doc, container, instance_id)
-                    .ok_or_else(|| CommandError::NodeNotFound(instance_id.clone()))?;
-                if node_mut.kind != NodeKind::Instance {
-                    return Err(CommandError::InvalidOverride(format!(
-                        "node {instance_id} is not a component instance"
-                    )));
-                }
-                match key {
-                    Some(k) => {
-                        if let Some(component) = components
-                            .iter()
-                            .find(|c| Some(&c.id) == node_mut.component_ref.as_ref())
-                        {
-                            drop_property_direct_values(
-                                component,
-                                &components,
-                                &mut node_mut.overrides,
-                                k,
-                                None,
-                            );
+                following_inner(doc, changed_ids, |doc, _| {
+                    let node_mut = find_node_in_container_mut(doc, container, instance_id)
+                        .ok_or_else(|| CommandError::NodeNotFound(instance_id.clone()))?;
+                    if node_mut.kind != NodeKind::Instance {
+                        return Err(CommandError::InvalidOverride(format!(
+                            "node {instance_id} is not a component instance"
+                        )));
+                    }
+                    match key {
+                        Some(k) => {
+                            if let Some(component) = components
+                                .iter()
+                                .find(|c| Some(&c.id) == node_mut.component_ref.as_ref())
+                            {
+                                drop_property_direct_values(
+                                    component,
+                                    &components,
+                                    &mut node_mut.overrides,
+                                    k,
+                                    None,
+                                );
+                            }
+                            node_mut.overrides.remove(k);
                         }
-                        node_mut.overrides.remove(k);
+                        None => {
+                            node_mut.overrides.clear();
+                        }
                     }
-                    None => {
-                        node_mut.overrides.clear();
-                    }
-                }
+                    Ok(())
+                })?;
                 changed_ids.push(instance_id.clone());
                 Ok(())
             }
@@ -2921,6 +3244,19 @@ impl DocumentStore {
                     .find(|c| &c.id == comp_id)
                     .ok_or_else(|| CommandError::MissingSource(comp_id.clone()))?
                     .clone();
+                let sets = sets_for_instance(doc, &component.id);
+                if let Some((set, _)) = set_of_component(&sets, &component.id) {
+                    following_inner(doc, changed_ids, |doc, _| {
+                        set_variant_of_set(doc, instance_id, set, &component, variant)
+                    })?;
+                    // A choice by hand takes the variable off its axis; the others rest with the variant they are of.
+                    if let Some(node) = find_node_in_container_mut(doc, container, instance_id) {
+                        node.variant_tokens
+                            .retain(|axis, _| !variant.contains_key(axis));
+                    }
+                    changed_ids.push(instance_id.clone());
+                    return Ok(());
+                }
                 // With a variable on an axis the others count from what is seen, so that the choice can be
                 // checked.
                 let mut merged = if node.variant_tokens.is_empty() {
@@ -2971,15 +3307,17 @@ impl DocumentStore {
                 field_map,
                 confirm,
             } => {
-                lh_core::library::migrate_instances(
-                    doc,
-                    instance_ids,
-                    target_component_id,
-                    field_map,
-                    *confirm,
-                )
-                .map_err(|message| {
-                    CommandError::Validation(ValidationError::InvalidFormat(message))
+                following_inner(doc, changed_ids, |doc, _| {
+                    lh_core::library::migrate_instances(
+                        doc,
+                        instance_ids,
+                        target_component_id,
+                        field_map,
+                        *confirm,
+                    )
+                    .map_err(|message| {
+                        CommandError::Validation(ValidationError::InvalidFormat(message))
+                    })
                 })?;
                 changed_ids.extend(instance_ids.iter().cloned());
                 Ok(())
@@ -3700,7 +4038,10 @@ fn collect_target_ids(operations: &[Operation]) -> Vec<Id> {
             | Operation::DeleteTokenCollection { id, .. }
             | Operation::MoveTokenCollection { id, .. }
             | Operation::UpdateComponent { id, .. }
-            | Operation::DeleteComponent { id, .. } => Some(id.clone()),
+            | Operation::DeleteComponent { id, .. }
+            | Operation::UpdateComponentSet { id, .. }
+            | Operation::DeleteComponentSet { id, .. } => Some(id.clone()),
+            Operation::CreateComponentSet { set } => Some(set.id.clone()),
             Operation::CreateComponent { component } => Some(component.id.clone()),
             Operation::CreateInstance { id, .. } => Some(id.clone()),
             Operation::SetOverride { instance_id, .. }
@@ -3979,6 +4320,9 @@ fn id_exists_in_document(doc: &lh_core::Document, id: &Id) -> bool {
     {
         return true;
     }
+    if doc.component_sets.iter().any(|set| &set.id == id) {
+        return true;
+    }
     if doc
         .components
         .iter()
@@ -4231,6 +4575,7 @@ mod tests {
             quality_reviews: None,
             fonts: Vec::new(),
             token_collections: Vec::new(),
+            component_sets: Vec::new(),
         };
         DocumentStore::new(doc).unwrap()
     }

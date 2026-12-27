@@ -501,6 +501,9 @@ export function useEditorClipboard(options: EditorClipboardOptions): EditorClipb
       const notes = [
         ...(missing.length > 0 ? [tr("clip.fontsMissing", { names: missing.join(", ") })] : []),
         ...(bare.length > 0 ? [tr("clip.picturesMissing", { names: bare.join(", ") })] : []),
+        // What a set of variants could not bring or take is said too (V5-F10).
+        ...(payload.sets_left_out ? [tr("clip.setsLeftOut", { names: payload.sets_left_out.join(", ") })] : []),
+        ...(plan.variants_outside_set ?? []).map((variant) => tr("clip.variantOutside", { name: variant.name, set: variant.set_name })),
       ];
       current.notify([said, ...notes].join(" "), notes.length === 0 ? "done" : "error");
       await shown(latest, current.document);
@@ -671,7 +674,8 @@ export function useEditorClipboard(options: EditorClipboardOptions): EditorClipb
             bytes,
           })),
         );
-        const message = ok ? tr("clip.copied") : tr("clip.systemUnavailable");
+        const done = ok ? tr("clip.copied") : tr("clip.systemUnavailable");
+        const message = payload.sets_left_out ? `${done} ${tr("clip.setsLeftOut", { names: payload.sets_left_out.join(", ") })}` : done;
         return {
           copied,
           held: ok ? "system" : "window",

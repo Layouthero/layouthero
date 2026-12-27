@@ -996,6 +996,7 @@ export const Design: React.FC<DesignProps> = ({
       window.requestAnimationFrame(() => canvasActions.current?.revealSelection());
     },
     open: onOpenLayer,
+    select: setSelection,
   });
   const selectedSources = React.useMemo(() => (selection.length === 1 ? (sourceActions?.at(selection[0]!) ?? []) : []), [selection, sourceActions]);
 

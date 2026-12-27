@@ -155,6 +155,13 @@ pub(crate) const ADDED_FEATURES: &[AddedFeature] = &[
         component: crate::component_properties::component_uses_properties_2,
         document: |_| false,
     },
+    // Sets stand beside the components: the live list and the list a library release recorded.
+    AddedFeature {
+        name: crate::component_sets::COMPONENT_SETS_FEATURE,
+        node: |_| false,
+        component: paint_fields::no_component_field,
+        document: crate::component_sets::document_uses_component_sets,
+    },
 ];
 
 /// The names of `added` that the content of `document` needs.

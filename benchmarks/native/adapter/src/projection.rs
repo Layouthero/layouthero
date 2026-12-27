@@ -313,6 +313,7 @@ const DOCUMENT_KEYS: &[&str] = &[
     "fonts",
     "token_collections",
     "styles",
+    "component_sets",
 ];
 
 const MANIFEST_KEYS: &[&str] = &[

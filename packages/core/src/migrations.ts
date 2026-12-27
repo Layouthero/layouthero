@@ -113,6 +113,7 @@ export const SUPPORTED_FORMAT_FEATURES = [
   // Component properties with an id, several layers, a swap of a nested instance, preferred values, shown
   // properties of nested instances and a yes/no variant axis (V5-F10). An older build refuses the document.
   "components.properties.2",
+  "components.sets.1",
 ] as const;
 
 export interface ArchiveMigrationOptions {

@@ -56,6 +56,7 @@ import {
 import { validateTokenLibrary, type TokenCollection, type TokenScope } from "./tokenLibrary";
 import { styleShapeError, validateStyles, type SavedStyle } from "./styles";
 import { modeListShapeError, modeMapShapeError, modeValuesShapeError, validateModes, type ModeMap, type ModeValue } from "./modes";
+import { componentSetsIssue, type ComponentSet } from "./componentSets";
 import {
   computeRequiredFeatures,
   createNewerFormatNotice,
@@ -530,6 +531,8 @@ export interface Document {
   token_collections?: TokenCollection[];
   /** Saved styles (`styles.saved.1`), in the order they are listed. */
   styles?: SavedStyle[];
+  /** Sets of variants (`components.sets.1`). Absent when there are none. */
+  component_sets?: ComponentSet[];
 }
 
 export class ValidationError extends Error {
@@ -1473,6 +1476,8 @@ function validateDocumentStructure(raw: unknown): ValidationError | null {
 
   const deprecationError = validateDeprecations(raw.components);
   if (deprecationError) return deprecationError;
+  const setsError = componentSetsIssue(raw.component_sets, raw.components as Component[]);
+  if (setsError) return fail("INVALID_FORMAT", setsError, { context: "document.component_sets" });
   const libraryError = validateLibraryField(raw.library);
   if (libraryError) return libraryError;
   const fontsError = projectFontsError(raw.fonts);
@@ -1574,6 +1579,8 @@ function validateLibraryField(library: unknown): ValidationError | null {
     if (!Array.isArray(release.components)) {
       return fail("INVALID_TYPE", `${ctx}.components must be an array`);
     }
+    const setsError = componentSetsIssue(release.component_sets, release.components as Component[]);
+    if (setsError) return fail("INVALID_TYPE", `${ctx}: ${setsError}`);
   }
   if (library.pin != null) {
     if (typeof library.pin !== "string" || !seen.has(library.pin)) {
@@ -2021,7 +2028,7 @@ export function validate(document: Document): ValidationResult<Document> {
     }
   }
 
-  for (const token of [...document.tokens, ...(document.token_collections ?? []), ...(document.styles ?? [])]) {
+  for (const token of [...document.tokens, ...(document.token_collections ?? []), ...(document.styles ?? []), ...(document.component_sets ?? [])]) {
     const tokenErr = addId(token.id);
     if (tokenErr) return { ok: false, error: tokenErr };
   }
@@ -2525,6 +2532,7 @@ function documentToRustWire(document: DocumentSnapshot): Record<string, unknown>
         content_hash: release.content_hash,
         manifest: release.manifest,
         components: release.components.map(wireReleaseComponent),
+        ...(release.component_sets?.length ? { component_sets: release.component_sets.map(wireComponentSet) } : {}),
       })),
     };
     if (document.library.pin) libraryWire.pin = document.library.pin;
@@ -2544,6 +2552,9 @@ function documentToRustWire(document: DocumentSnapshot): Record<string, unknown>
   }
   if (document.styles && document.styles.length > 0) {
     wire.styles = document.styles.map(({ id, ...style }) => ({ id: id.value, ...style }));
+  }
+  if (document.component_sets && document.component_sets.length > 0) {
+    wire.component_sets = document.component_sets.map(wireComponentSet);
   }
   if (document.fonts && document.fonts.length > 0) {
     wire.fonts = document.fonts.map((font) => ({
@@ -2566,6 +2577,47 @@ function documentToRustWire(document: DocumentSnapshot): Record<string, unknown>
     }));
   }
   return wire;
+}
+
+function wireComponentSet(set: DeepReadonly<ComponentSet>): Record<string, unknown> {
+  return {
+    id: set.id.value,
+    name: set.name,
+    axes: set.axes.map((axis) => ({ name: axis.name, values: [...axis.values], ...(axis.switch_on !== undefined ? { switch_on: axis.switch_on } : {}) })),
+    members: set.members.map((member) => ({ component_id: member.component_id.value, values: [...member.values] })),
+  };
+}
+
+/** Reads the sets of a file; their ids are plain strings there. The rules of a set are checked afterwards. */
+function readRustSets(raw: unknown, context: string): ValidationResult<ComponentSet[]> {
+  if (!Array.isArray(raw)) return err(fail("INVALID_TYPE", `${context} must be an array`));
+  const sets: ComponentSet[] = [];
+  for (const [index, entry] of raw.entries()) {
+    const at = `${context}[${index}]`;
+    if (!isPlainObject(entry) || !Array.isArray(entry.axes) || !Array.isArray(entry.members)) {
+      return err(fail("INVALID_TYPE", `${at} needs axes and variants`));
+    }
+    const id = readRustId(entry.id, `${at}.id`);
+    if (!id.ok) return id;
+    const members: ComponentSet["members"] = [];
+    for (const [position, member] of entry.members.entries()) {
+      if (!isPlainObject(member) || !Array.isArray(member.values)) return err(fail("INVALID_TYPE", `${at}.members[${position}] needs values`));
+      const component = readRustId(member.component_id, `${at}.members[${position}].component_id`);
+      if (!component.ok) return component;
+      members.push({ component_id: component.value, values: [...(member.values as string[])] });
+    }
+    const axes: ComponentSet["axes"] = [];
+    for (const axis of entry.axes) {
+      if (!isPlainObject(axis) || !Array.isArray(axis.values)) return err(fail("INVALID_TYPE", `${at} has an axis without values`));
+      axes.push({
+        name: axis.name as string,
+        values: [...(axis.values as string[])],
+        ...(axis.switch_on !== undefined && axis.switch_on !== null ? { switch_on: axis.switch_on as string } : {}),
+      });
+    }
+    sets.push({ id: id.value, name: entry.name as string, axes, members });
+  }
+  return ok(sets);
 }
 
 /** The components in the form a file keeps them, so that a hash made now equals one made after reading the file. */
@@ -3381,6 +3433,12 @@ function rustWireToDocument(raw: Record<string, unknown>): ValidationResult<Docu
     if (!read.ok) return read;
     if (read.value.length > 0) tokenCollections = read.value;
   }
+  let componentSets: ComponentSet[] | undefined;
+  if (raw.component_sets !== undefined && raw.component_sets !== null) {
+    const read = readRustSets(raw.component_sets, "document.component_sets");
+    if (!read.ok) return read;
+    if (read.value.length > 0) componentSets = read.value;
+  }
   const fontsError = projectFontsError(raw.fonts);
   if (fontsError) return err(fail("INVALID_FORMAT", fontsError, { context: "document.fonts" }));
   const fonts = (raw.fonts as ProjectFont[] | null | undefined)?.map((font) => ({
@@ -3455,6 +3513,7 @@ function rustWireToDocument(raw: Record<string, unknown>): ValidationResult<Docu
     ...(tokenCollections ? { token_collections: tokenCollections } : {}),
     // Checked with the raw document, before this conversion.
     ...(Array.isArray(raw.styles) ? { styles: (raw.styles as Array<Omit<SavedStyle, "id"> & { id: string }>).map(({ id, ...style }) => ({ id: { value: id }, ...style })) } : {}),
+    ...(componentSets ? { component_sets: componentSets } : {}),
   });
 }
 
@@ -3483,6 +3542,12 @@ function readRustLibrary(raw: unknown): ValidationResult<DocumentLibrary> {
       if (!component.ok) return component;
       components.push(component.value);
     }
+    let releaseSets: ComponentSet[] = [];
+    if (release.component_sets !== undefined && release.component_sets !== null) {
+      const read = readRustSets(release.component_sets, `${ctx}.component_sets`);
+      if (!read.ok) return read;
+      releaseSets = read.value;
+    }
     releases.push({
       version: release.version,
       content_hash: release.content_hash,
@@ -3493,6 +3558,7 @@ function readRustLibrary(raw: unknown): ValidationResult<DocumentLibrary> {
         contract_changes: manifest.contract_changes as DocumentLibrary["releases"][number]["manifest"]["contract_changes"],
       },
       components,
+      ...(releaseSets.length > 0 ? { component_sets: releaseSets } : {}),
     });
   }
   const library: DocumentLibrary = { releases };
@@ -4160,7 +4226,7 @@ export function repairLegacyDocumentWithBackup(
       seenIds.add(node.id.value);
     }
   }
-  for (const token of [...doc.tokens, ...(doc.token_collections ?? []), ...(doc.styles ?? [])]) {
+  for (const token of [...doc.tokens, ...(doc.token_collections ?? []), ...(doc.styles ?? []), ...(doc.component_sets ?? [])]) {
     if (!isValidId(token.id.value)) return err(fail("INVALID_ID", `Invalid id "${token.id.value}"`));
     if (seenIds.has(token.id.value)) return err(fail("DUPLICATE_ID", `Duplicate id ${token.id.value}`));
     seenIds.add(token.id.value);
@@ -4261,6 +4327,7 @@ export * from "./snapshot";
 export * from "./components";
 export * from "./componentSource";
 export * from "./componentProperties";
+export * from "./componentSets";
 export { directKeys, writeDefaults } from "./componentPropertyChange";
 export * from "./tokens";
 export * from "./tokenLibrary";
@@ -4269,6 +4336,7 @@ export * from "./variables";
 export * from "./modes";
 export * from "./styles";
 export * from "./hiddenByTokens";
+export * from "./counterparts";
 export * from "./variableRanges";
 export * from "./dtcg";
 export * from "./tokensStudio";
@@ -4369,10 +4437,13 @@ export {
   libraryRecordsOf,
   parseCodeContracts,
   planInstanceMigration,
+  sharedSet,
   libraryContentHash,
   normalizeComponentName,
   componentsInUse,
   documentInUse,
+  setsForInstance,
+  setsForValues,
   resolvePinnedLibrary,
   suggestComponentSelection,
   validateComponentDeprecation,

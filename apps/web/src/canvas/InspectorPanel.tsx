@@ -100,7 +100,7 @@ import { InspectorSection } from "./InspectorSection.tsx";
 import { VariableFields } from "./VariableFields.tsx";
 import { BoundNote } from "./BoundNote.tsx";
 import { bindFieldCommand, tokensForField } from "./variableEdits.ts";
-import { ComponentPropertiesSection, ComponentSourceSection } from "./ComponentSource.tsx";
+import { ComponentPropertiesSection, ComponentSourceSection, VariantLayersSection } from "./ComponentSource.tsx";
 import { LayerCode } from "./LayerCode.tsx";
 import { NodeKindIcon, pictureKind } from "./NodeKindIcon.tsx";
 import { shownSurface } from "./surfaceEdit.ts";
@@ -811,6 +811,8 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
           onCommand={onCommand}
           onPreview={onPreview}
           onStatus={onStatus}
+          // Several layers have no one block of their own: the variants wait when one of the layers is held.
+          lead={<VariantLayersSection selection={selection} disabled={!page || !selection.every((id) => selectionBlock(page, id).ok)} />}
           arrange={
             onArrange ? (fields) => (
               <ArrangeControls
@@ -1289,6 +1291,7 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
       {statusLine}
       {ranges}
       <ComponentSourceSection nodeId={nodeId} />
+      <VariantLayersSection selection={selection} disabled={disabled} />
       <ComponentPropertiesSection nodeId={nodeId} disabled={disabled} />
       {isText ? (
         <InspectorSection id="text" title={t("inspector.heading.text")} open>

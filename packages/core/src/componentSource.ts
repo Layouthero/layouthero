@@ -19,6 +19,7 @@ import {
   type ComponentVariant,
   seenLayer,
 } from "./components";
+import { restsFor, siblingsOf } from "./componentSets";
 import { propertyKey, propertyTargets, targetIssue } from "./componentProperties";
 import { withUsableText } from "./textParagraph";
 
@@ -504,6 +505,9 @@ export function planComponentLayers(document: Document, componentId: Id, nodes: 
     ...document.manifest.pages.map((page) => ({ page_id: page.id as Id | null, container: page.name, nodes: page.nodes })),
     ...components.map((item) => ({ page_id: null as Id | null, container: item.name, nodes: item.nodes })),
   ];
+  // Instances showing another variant of the set may keep values that wait for this one.
+  const siblings = siblingsOf(document.component_sets, before.id.value, document.components);
+  const waiting = siblings.length > 0 ? [component, ...siblings] : [];
   for (const holder of holders) {
     for (const node of holder.nodes) {
       if (node.kind !== "instance" || !node.component_ref) continue;
@@ -512,11 +516,17 @@ export function planComponentLayers(document: Document, componentId: Id, nodes: 
       const change: ComponentInstanceChange = { node_id: node.id, removed_keys: [], removed_children: [], follow: own ? followed(node, seenLayer(document, oldRoot), seenLayer(document, root)) : {} };
       const was = own ? before : document.components.find(({ id }) => id.value === node.component_ref!.value);
       const is = components.find(({ id }) => id.value === node.component_ref!.value);
+      const sibling = siblings.some(({ id }) => id.value === node.component_ref!.value);
       for (const [key, value] of Object.entries(node.overrides)) {
-        if (!was || !is || (!own && !key.includes("/"))) continue;
+        if (!was || !is) continue;
         // A value that had no layer before this change is not a loss of this change.
-        if (!validateOverrideEntry(was, key, value, document.tokens, document.components).ok) continue;
-        if (validateOverrideEntry(is, key, value, document.tokens, components, node.overrides).ok) continue;
+        const used = validateOverrideEntry(was, key, value, document.tokens, document.components).ok;
+        if (used && !own && !key.includes("/")) continue;
+        if (used && validateOverrideEntry(is, key, value, document.tokens, components, node.overrides).ok) continue;
+        if (!used) {
+          if (!sibling || !restsFor(document, [before], key, value, node.overrides)) continue;
+          if (restsFor({ tokens: document.tokens, components }, waiting.filter((item) => item.id.value !== is.id.value), key, value, node.overrides)) continue;
+        }
         change.removed_keys.push(key);
         const gone = own ? goneProperties.findIndex((item) => propertyKey(item) === key) : -1;
         const property = gone < 0 ? undefined : properties[gone];

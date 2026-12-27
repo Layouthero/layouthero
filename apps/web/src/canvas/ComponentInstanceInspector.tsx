@@ -32,6 +32,7 @@ import { InstanceNestedPanel, nestedParts } from "./InstanceNestedPanel.tsx";
 import { InstanceSlotsPanel } from "./InstanceSlotsPanel.tsx";
 import { TextAlignSelect } from "./TextParagraphFields.tsx";
 import { InstanceSwapPanel } from "./InstanceSwapPanel.tsx";
+import { InstanceSetControls } from "./InstanceSetControls.tsx";
 import {
   detachInstanceCommand,
   overrideFieldLabel,
@@ -239,6 +240,13 @@ export const ComponentInstanceInspector: React.FC<ComponentInstanceInspectorProp
   /** Tokens that can name a value of an axis: a text, or on and off. */
   const variantTokens = document.tokens.filter((token) => token.kind.kind === "text" || token.kind.kind === "boolean");
 
+  const handleSetVariant = (axis: string, value: string) => {
+    runCmd(
+      { ok: true, batch: { expected_revision: document.manifest.revision, operations: [{ kind: "SetInstanceVariant", instance_id: node.id, variant: { [axis]: value } }] } },
+      t("instInsp.msg.variant", { axis, value }),
+    );
+  };
+
   const handleRestoreVariant = () => {
     runCmd(
       restoreDefaultVariantCommand({ document, pageId, instanceId: node.id.value }),
@@ -425,6 +433,8 @@ export const ComponentInstanceInspector: React.FC<ComponentInstanceInspectorProp
           })}
         </p>
       )}
+
+      {sourceComp && <InstanceSetControls document={document} node={node} disabled={disabled} onChange={handleSetVariant} />}
 
       {sourceComp && (sourceComp.variant_axes?.length ?? 0) > 0 && (
         <div className="lh-inspector-rows" data-testid="instance-variant-controls" role="group" aria-label={t("instInsp.variants")}>

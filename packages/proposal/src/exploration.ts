@@ -256,6 +256,10 @@ function collectComponents(doc: Document): Map<string, ComponentLike> {
   return new Map(doc.components.map((component) => [component.id.value, component]));
 }
 
+function collectSets(doc: Document) {
+  return new Map((doc.component_sets ?? []).map((set) => [set.id.value, set]));
+}
+
 function kindOfId(
   id: string,
   doc: Document,
@@ -344,6 +348,9 @@ function splitChanges(operations: readonly Operation[], base: Document): BranchC
       case "CreateTokenCollection":
         add(op.collection.id.value, "*create", op);
         break;
+      case "CreateComponentSet":
+        add(op.set.id.value, "*create", op);
+        break;
       // The order of the whole list is one value.
       case "MoveTokens":
         add(documentId, "token_order", op);
@@ -358,6 +365,13 @@ function splitChanges(operations: readonly Operation[], base: Document): BranchC
           add(op.id.value, field, { ...op, patch: { [field]: value } } as Operation);
         }
         break;
+      // The axes of a set and its variants are one value: each is checked against the other.
+      case "UpdateComponentSet": {
+        const { name, ...variants } = op.patch;
+        if (name !== undefined) add(op.id.value, "name", { ...op, patch: { name } });
+        if (Object.keys(variants).length > 0) add(op.id.value, "members", { ...op, patch: variants });
+        break;
+      }
       // Positions are counted in the characters, so these meet an edit of the text.
       case "FormatText":
       case "SetTextRuns":
@@ -421,6 +435,7 @@ function splitChanges(operations: readonly Operation[], base: Document): BranchC
       case "DeleteToken":
       case "DeleteTokenCollection":
       case "DeleteComponent":
+      case "DeleteComponentSet":
         add(op.id.value, "*delete", op);
         break;
       case "SetArtworkTheme":
@@ -491,10 +506,13 @@ function fieldValue(doc: Document, targetId: string, field: string): string | nu
     const font = doc.fonts?.find((entry) => entry.sha256 === targetId);
     return font ? canonicalJson(font) : null;
   }
-  const target = collectNodes(doc).get(targetId) ?? collectTokens(doc).get(targetId) ?? collectComponents(doc).get(targetId);
+  const target =
+    collectNodes(doc).get(targetId) ?? collectTokens(doc).get(targetId) ?? collectComponents(doc).get(targetId) ?? collectSets(doc).get(targetId);
   if (!target) return null;
   if (field === "*delete" || field === "*create") return canonicalJson(target);
   const record = target as unknown as Record<string, unknown>;
+  // The one value of a set besides its name; see splitChanges.
+  if (field === "members" && "axes" in record) return canonicalJson({ axes: record["axes"], members: record["members"] });
   if (field === "paint") {
     const bindings = record["token_bindings"] as { fill?: unknown } | null | undefined;
     return canonicalJson({ paint: record["paint"] ?? null, fill: bindings?.fill ?? null });

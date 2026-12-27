@@ -93,6 +93,25 @@ import {
 } from "./components";
 import { resolvePinnedLibrary } from "./library";
 import { planComponentLayers, writeIntoSource } from "./componentSource";
+import {
+  carriedChoices,
+  carryInnerValues,
+  componentSetsIssue,
+  dropResting,
+  innerChoices,
+  isRestingValue,
+  memberFor,
+  nearestMember,
+  orphanedResting,
+  ownRuleChoices,
+  restingText,
+  setOfComponent,
+  siblingsOf,
+  variantSwitch,
+  type ComponentSet,
+  type ComponentSetAxis,
+  type ComponentSetMember,
+} from "./componentSets";
 import { dropDirectValues, followDefaults, planPropertyChange, propertyReferenceIssue, renamedChoicesIssue, writeDefaults, type RenamedChoice } from "./componentPropertyChange";
 import { propertyDefinitionsIssue, tokenValueId } from "./componentProperties";
 import {
@@ -101,6 +120,10 @@ import {
   libraryContentHash,
   compareLibraryToCode,
   planInstanceMigration,
+  mapOverrides,
+  sharedSet,
+  setsForInstance,
+  setsForValues,
   validateLibraryVersion,
   type CodeComponentContract,
   type MigrationFieldMapEntry,
@@ -417,6 +440,27 @@ export interface OperationDeleteComponent {
   kind: "DeleteComponent";
   id: Id;
   detach_instances?: boolean;
+  /** For a variant of a set: must be true when instances use it (they move to the nearest variant) or values are lost. */
+  confirm?: true;
+}
+
+export interface OperationCreateComponentSet {
+  kind: "CreateComponentSet";
+  set: ComponentSet;
+}
+
+export interface OperationUpdateComponentSet {
+  kind: "UpdateComponentSet";
+  id: Id;
+  patch: { name?: string; axes?: ComponentSetAxis[]; members?: ComponentSetMember[] };
+  /** Must be true when values kept for another variant would have no variant left that takes them. */
+  confirm?: true;
+}
+
+export interface OperationDeleteComponentSet {
+  kind: "DeleteComponentSet";
+  id: Id;
+  confirm?: true;
 }
 
 export interface OperationCreateInstance {
@@ -841,6 +885,9 @@ export type Operation =
   | OperationCreateComponent
   | OperationUpdateComponent
   | OperationDeleteComponent
+  | OperationCreateComponentSet
+  | OperationUpdateComponentSet
+  | OperationDeleteComponentSet
   | OperationCreateInstance
   | OperationSetOverride
   | OperationResetOverride
@@ -1175,6 +1222,9 @@ function idExistsInDocument(doc: Document, id: Id): boolean {
   if (doc.tokens.some((t) => t.id.value === id.value) || (doc.token_collections ?? []).some((c) => c.id.value === id.value)) {
     return true;
   }
+  if (doc.component_sets?.some((set) => set.id.value === id.value)) {
+    return true;
+  }
   if (doc.manifest.breakpoints?.some((r) => r.id.value === id.value)) {
     return true;
   }
@@ -1506,6 +1556,17 @@ function computePreviewDiff(prev: Document, next: Document): PreviewDiff {
     }
   }
 
+  const prevSets = new Map((prev.component_sets ?? []).map((set) => [set.id.value, set]));
+  const nextSets = new Map((next.component_sets ?? []).map((set) => [set.id.value, set]));
+  for (const [idStr, set] of nextSets) {
+    const before = prevSets.get(idStr);
+    if (!before) added_ids.push(set.id);
+    else if (!sameCanonicalJson(before, set)) modified_ids.push(set.id);
+  }
+  for (const [idStr, set] of prevSets) {
+    if (!nextSets.has(idStr)) removed_ids.push(set.id);
+  }
+
   const affected_instance_ids = affectedInstanceIds(prev, next);
   const dependency_counts: Record<string, number> = {};
   if (affected_instance_ids.length > 0 || !sameCanonicalJson(prev.components, next.components)) {
@@ -1567,6 +1628,8 @@ function collectTargetIds(operations: Operation[]): Id[] {
         return op.breakpoint.id;
       case "CreateComponent":
         return op.component.id;
+      case "CreateComponentSet":
+        return op.set.id;
       case "CreateInstance":
         return op.id;
       case "SetOverride":
@@ -3944,6 +4007,8 @@ export class DocumentStore {
             if (detErr) return detErr;
           }
         }
+        const variantErr = removeFromSet(doc, op, changedIds);
+        if (variantErr) return variantErr;
         const [removed] = doc.components.splice(compIdx, 1);
         for (const n of removed!.nodes) {
           batchDeleted.add(n.id.value);
@@ -3951,6 +4016,48 @@ export class DocumentStore {
         for (const property of doc.components.flatMap((c) => c.properties ?? [])) {
           if (property.preferred) property.preferred = property.preferred.filter((id) => id !== op.id.value);
         }
+        changedIds.push(deepClone(op.id));
+        return null;
+      }
+      case "CreateComponentSet": {
+        const id = op.set?.id;
+        if (id && (idExistsInDocument(doc, id) || batchDeleted.has(id.value))) {
+          return commandError("VALIDATION", `Duplicate or deleted set id ${id.value}`, { id: id.value });
+        }
+        const sets = [...(doc.component_sets ?? []), deepClone(op.set)];
+        const issue = componentSetsIssue(sets, doc.components);
+        if (issue) return commandError("VALIDATION", issue);
+        doc.component_sets = sets;
+        changedIds.push(deepClone(op.set.id));
+        return null;
+      }
+      case "UpdateComponentSet":
+      case "DeleteComponentSet": {
+        const before = doc.component_sets ?? [];
+        const index = before.findIndex((set) => set.id.value === op.id.value);
+        if (index < 0) return commandError("COMPONENT_NOT_FOUND", `Set ${op.id.value} not found`, { id: op.id.value });
+        const sets = [...before];
+        if (op.kind === "DeleteComponentSet") sets.splice(index, 1);
+        else {
+          const next = { ...sets[index]! };
+          if (op.patch.name !== undefined) next.name = op.patch.name;
+          if (op.patch.axes !== undefined) next.axes = deepClone(op.patch.axes);
+          if (op.patch.members !== undefined) next.members = deepClone(op.patch.members);
+          sets[index] = next;
+        }
+        const issue = componentSetsIssue(sets, doc.components);
+        if (issue) return commandError("VALIDATION", issue, { id: op.id.value });
+        const drops = orphanedResting(doc, { sets: before, components: doc.components }, { sets, components: doc.components });
+        if (drops.length > 0 && op.confirm !== true) {
+          return commandError("VALIDATION", `This loses ${restingText(drops)}; confirm to go on`, {
+            id: op.id.value,
+            instance_ids: drops.map((drop) => drop.node.id.value),
+          });
+        }
+        dropResting(drops);
+        changedIds.push(...drops.map((drop) => deepClone(drop.node.id)));
+        if (sets.length > 0) doc.component_sets = sets;
+        else delete doc.component_sets;
         changedIds.push(deepClone(op.id));
         return null;
       }
@@ -3976,7 +4083,10 @@ export class DocumentStore {
             `Component ${component.id.value} missing root template node ${component.root_node_id.value}`
           );
         }
-        const variantRes = validateVariantSelection(component, op.variant ?? {});
+        // A copy of an instance of a variant brings the choices and values kept for the other variants with it.
+        const sets = setsForValues(doc);
+        const siblings = siblingsOf(sets, component.id.value, components);
+        const variantRes = validateVariantSelection(component, ownRuleChoices(component, siblings, op.variant ?? {}));
         if (!variantRes.ok) {
           return commandError("INVALID_VARIANT", variantRes.error, {
             componentId: component.id.value,
@@ -3986,7 +4096,7 @@ export class DocumentStore {
         const effectiveOverrides = deepClone(op.overrides ?? {});
         for (const [k, v] of Object.entries(effectiveOverrides)) {
           const ovCheck = validateOverrideEntry(component, k, v, doc.tokens, components, effectiveOverrides);
-          if (!ovCheck.ok) {
+          if (!ovCheck.ok && !isRestingValue({ tokens: doc.tokens, components }, sets, component, k, v, effectiveOverrides)) {
             return commandError("INVALID_OVERRIDE", ovCheck.error, {
               componentId: component.id.value,
               instanceId: op.id.value,
@@ -4018,7 +4128,9 @@ export class DocumentStore {
           component_ref: deepClone(op.component_id),
           overrides: effectiveOverrides,
           semantic_role: rootTpl.semantic_role,
-          ...(Object.keys(variantRes.value).length > 0 ? { variant: variantRes.value } : {}),
+          ...(Object.keys(variantRes.value).length > 0 || (siblings.length > 0 && Object.keys(op.variant ?? {}).length > 0)
+            ? { variant: siblings.length > 0 ? { ...op.variant, ...variantRes.value } : variantRes.value }
+            : {}),
         };
         if (op.parent_id !== undefined && op.parent_id !== null) {
           const loc = findNodeContainer(doc, op.parent_id);
@@ -4121,8 +4233,10 @@ export class DocumentStore {
             );
           }
         }
-        dropPropertyDirectValues(comp, components, node.overrides, op.key, op.value);
-        node.overrides[op.key] = deepClone(op.value);
+        followingInner(doc, changedIds, () => {
+          dropPropertyDirectValues(comp, components, node.overrides, op.key, op.value);
+          node.overrides[op.key] = deepClone(op.value);
+        });
         changedIds.push(deepClone(op.instance_id));
         return null;
       }
@@ -4143,10 +4257,13 @@ export class DocumentStore {
           );
         }
         if (op.key !== undefined && op.key !== null) {
-          const components = componentsInUse(doc);
-          const comp = components.find((c) => c.id.value === node.component_ref?.value);
-          if (comp) dropPropertyDirectValues(comp, components, node.overrides, op.key);
-          delete node.overrides[op.key];
+          const key = op.key;
+          followingInner(doc, changedIds, () => {
+            const components = componentsInUse(doc);
+            const comp = components.find((c) => c.id.value === node.component_ref?.value);
+            if (comp) dropPropertyDirectValues(comp, components, node.overrides, key);
+            delete node.overrides[key];
+          });
         } else {
           node.overrides = {};
         }
@@ -4183,6 +4300,16 @@ export class DocumentStore {
             `Component ${node.component_ref.value} not found`,
             { id: node.component_ref.value }
           );
+        }
+        const place = setOfComponent(setsForInstance(doc, comp.id.value), comp.id.value);
+        if (place) {
+          let switchErr: CommandError | null = null;
+          followingInner(doc, changedIds, () => void (switchErr = setVariantOfSet(doc, node, place.set, comp, op)));
+          if (switchErr) return switchErr;
+          // A choice by hand takes the variable off its axis; the others rest with the variant they are of.
+          releaseVariantTokens(node, Object.keys(op.variant));
+          changedIds.push(deepClone(op.instance_id));
+          return null;
         }
         // With a variable on an axis the others count from what is seen, so that the choice can be checked.
         const seen = node.variant_tokens ? resolveInstance(doc, node).variant : node.variant;
@@ -4231,6 +4358,15 @@ export class DocumentStore {
             `Component ${op.target_component_id.value} not found`,
             { id: op.target_component_id.value }
           );
+        }
+        // Another variant of the same set is a change of variant: nothing is dropped.
+        const own = setOfComponent(setsForInstance(doc, node.component_ref?.value ?? ""), node.component_ref?.value ?? "");
+        if (own && own.set.members.some((member) => member.component_id.value === target.id.value)) {
+          let switched: CommandError | null = null;
+          followingInner(doc, changedIds, () => void (switched = moveToVariant(doc, node, own.set, target)));
+          if (switched) return switched;
+          changedIds.push(deepClone(op.instance_id));
+          return null;
         }
         if (node.children.length > 0 && (target.slots ?? []).length === 0) {
           return commandError(
@@ -4282,7 +4418,8 @@ export class DocumentStore {
         if (!stored.ok) return commandError("VALIDATION", stored.error.message, stored.error.details);
         doc.components = stored.value;
         const snapshot = deepClone(stored.value);
-        const contentHash = libraryContentHash(snapshot);
+        const sets = doc.component_sets ?? [];
+        const contentHash = libraryContentHash(snapshot, sets);
         const releases = doc.library?.releases ?? [];
         const existing = releases.find((release) => release.version === op.version);
         if (existing) {
@@ -4302,7 +4439,7 @@ export class DocumentStore {
             content_hash: contentHash,
           });
         }
-        const release = createLibraryRelease(op.version, snapshot, releases[releases.length - 1] ?? null);
+        const release = createLibraryRelease(op.version, snapshot, releases[releases.length - 1] ?? null, sets);
         doc.library = { ...(doc.library ?? { releases: [] }), releases: [...releases, release] };
         changedIds.push({ value: "library" });
         return null;
@@ -4352,25 +4489,38 @@ export class DocumentStore {
             { plan }
           );
         }
-        for (const item of plan.instances) {
-          const loc = findNodeContainer(doc, { value: item.instance_id })!;
-          const node = findNodeInContainer(doc, loc, { value: item.instance_id })!;
-          const target = doc.components.find((component) => component.id.value === op.target_component_id.value);
-          if (node.children.length > 0 && (target?.slots ?? []).length === 0) {
-            return commandError(
-              "SLOT_VIOLATION",
-              `Cannot migrate instance ${item.instance_id} with slot content to component ${op.target_component_id.value}, which declares no slots`,
-              { instanceId: item.instance_id, componentId: op.target_component_id.value }
-            );
+        let refused: CommandError | null = null;
+        followingInner(doc, changedIds, () => {
+          for (const item of plan.instances) {
+            const loc = findNodeContainer(doc, { value: item.instance_id })!;
+            const node = findNodeInContainer(doc, loc, { value: item.instance_id })!;
+            const set = sharedSet(doc, node.component_ref!.value, op.target_component_id.value);
+            if (set) {
+              // Another variant of the same set: the rules of a switch, after what the field map says.
+              const to = componentsInUse(doc).find((component) => component.id.value === op.target_component_id.value)!;
+              node.overrides = mapOverrides(node.overrides, op.field_map);
+              refused ??= moveToVariant(doc, node, set, to);
+              changedIds.push({ value: item.instance_id });
+              continue;
+            }
+            const target = doc.components.find((component) => component.id.value === op.target_component_id.value);
+            if (node.children.length > 0 && (target?.slots ?? []).length === 0) {
+              refused ??= commandError(
+                "SLOT_VIOLATION",
+                `Cannot migrate instance ${item.instance_id} with slot content to component ${op.target_component_id.value}, which declares no slots`,
+                { instanceId: item.instance_id, componentId: op.target_component_id.value }
+              );
+              continue;
+            }
+            node.component_ref = { value: op.target_component_id.value };
+            if (target) keepVariantTokens(node, target);
+            node.overrides = deepClone(item.result_overrides);
+            if (Object.keys(item.result_variant).length > 0) node.variant = deepClone(item.result_variant);
+            else delete node.variant;
+            changedIds.push({ value: item.instance_id });
           }
-          node.component_ref = { value: op.target_component_id.value };
-          if (target) keepVariantTokens(node, target);
-          node.overrides = deepClone(item.result_overrides);
-          if (Object.keys(item.result_variant).length > 0) node.variant = deepClone(item.result_variant);
-          else delete node.variant;
-          changedIds.push({ value: item.instance_id });
-        }
-        return null;
+        });
+        return refused;
       }
       case "RecordCodeConsistency": {
         const compared = compareLibraryToCode(doc, op.code_contracts);
@@ -4386,6 +4536,11 @@ export class DocumentStore {
         };
         changedIds.push({ value: "library" });
         return null;
+      }
+      default: {
+        // A command from a newer build, or a misspelled one, changes nothing: it must not be answered as done.
+        const unknown: never = op;
+        return commandError("VALIDATION", `Unknown command '${String((unknown as { kind?: unknown }).kind)}'`);
       }
     }
   }
@@ -4442,6 +4597,106 @@ function removeSubtree(doc: Document, loc: ContainerLoc, id: Id, changedIds: Id[
     batchDeleted.add(deletedId.value);
     changedIds.push(deepClone(deletedId));
   }
+  return null;
+}
+
+/** Makes a change that may put a layer inside an instance on another variant, and lets the values follow. */
+function followingInner(doc: Document, changedIds: Id[], change: () => void): void {
+  const sets = setsForValues(doc);
+  if (sets.length === 0) return change();
+  const before = innerChoices(doc, sets, componentsInUse(doc));
+  change();
+  changedIds.push(...carryInnerValues(doc, sets, componentsInUse(doc), before).map((node) => deepClone(node.id)));
+}
+
+/** Puts an instance on another variant of its set, keeping its values. */
+function moveToVariant(doc: Document, node: Node, set: ComponentSet, to: Component): CommandError | null {
+  if (node.component_ref?.value === to.id.value) return null;
+  const switched = variantSwitch({ ...doc, components: componentsInUse(doc) }, node, set, to);
+  if (!switched.ok) return commandError("SLOT_VIOLATION", switched.error, { instanceId: node.id.value, componentId: to.id.value });
+  const from = componentsInUse(doc).find((item) => item.id.value === node.component_ref?.value);
+  if (from && node.variant) {
+    const choices = carriedChoices(from, to, node.variant);
+    if (Object.keys(choices).length > 0) node.variant = choices;
+    else delete node.variant;
+  }
+  node.component_ref = { value: to.id.value };
+  node.overrides = deepClone(switched.value.overrides);
+  Object.assign(node, switched.value.follow);
+  return null;
+}
+
+/** `SetInstanceVariant` on a variant of a set: the axes of the set choose the component, the rest are rules of it. */
+function setVariantOfSet(doc: Document, node: Node, set: ComponentSet, from: Component, op: OperationSetInstanceVariant): CommandError | null {
+  const names = new Set(set.axes.map((axis) => axis.name));
+  const rules = Object.fromEntries(Object.entries(op.variant).filter(([name]) => !names.has(name)));
+  const invalid = (error: string, componentId: string) => commandError("INVALID_VARIANT", error, { instanceId: op.instance_id.value, componentId });
+  const found = memberFor(set, from.id.value, op.variant);
+  if (!found.ok) return invalid(found.error, from.id.value);
+  const to = componentsInUse(doc).find((item) => item.id.value === found.member.component_id.value);
+  if (!to) return commandError("MISSING_SOURCE", `Component ${found.member.component_id.value} not found`, { id: found.member.component_id.value });
+  const checked = validateVariantSelection(to, rules);
+  if (!checked.ok) return invalid(checked.error, to.id.value);
+  const moved = moveToVariant(doc, node, set, to);
+  if (moved) return moved;
+  const choices = { ...(node.variant ?? {}), ...rules };
+  if (Object.keys(choices).length > 0) node.variant = choices;
+  else delete node.variant;
+  return null;
+}
+
+/**
+ * The part of `DeleteComponent` for a variant of a set: its instances move to the nearest variant, values that no
+ * variant takes any more are dropped, and the set goes with its last variant.
+ */
+function removeFromSet(doc: Document, op: OperationDeleteComponent, changedIds: Id[]): CommandError | null {
+  const before = doc.component_sets ?? [];
+  const place = setOfComponent(before, op.id.value);
+  if (!place) return null;
+  const id = op.id.value;
+  const members = place.set.members.filter((member) => member !== place.member);
+  const sets = before.flatMap((set) => (set !== place.set ? [set] : members.length > 0 ? [{ ...set, members }] : []));
+  const components = doc.components.filter((component) => component.id.value !== id);
+  // A pinned release that has the component goes on drawing it.
+  const published = componentsInUse({ ...doc, components }).some((component) => component.id.value === id);
+  const users = published
+    ? []
+    : [...doc.manifest.pages.flatMap((page) => page.nodes), ...components.flatMap((component) => component.nodes)].filter(
+        (node) => node.kind === "instance" && node.component_ref?.value === id
+      );
+  const named = users.map((node) => `'${node.name}'`).join(", ");
+  if (users.length > 0 && members.length === 0) {
+    return commandError("VALIDATION", `This is the last variant of the set and ${named} use it; detach them first`, {
+      id,
+      instance_ids: users.map((node) => node.id.value),
+    });
+  }
+  let refused: CommandError | null = null;
+  followingInner(doc, changedIds, () => {
+    for (const node of users) {
+      const nearest = nearestMember(place.set, place.member.values, {}, members)!;
+      const to = components.find((component) => component.id.value === nearest.component_id.value)!;
+      refused ??= moveToVariant(doc, node, place.set, to);
+      changedIds.push(deepClone(node.id));
+    }
+  });
+  if (refused) return refused;
+  const drops = orphanedResting(doc, { sets: before, components: doc.components }, { sets, components });
+  if ((users.length > 0 || drops.length > 0) && op.confirm !== true) {
+    const parts = [
+      ...(users.length > 0 ? [`${named} use this variant and would move to the nearest one`] : []),
+      ...(drops.length > 0 ? [`${restingText(drops)} would be lost`] : []),
+    ];
+    return commandError("VALIDATION", `${parts.join("; ")}; confirm to go on`, {
+      id,
+      // Those that move and those that only lose a value they kept for this variant.
+      instance_ids: [...new Set([...users, ...drops.map((drop) => drop.node)])].map((node) => node.id.value),
+    });
+  }
+  dropResting(drops);
+  changedIds.push(...drops.map((drop) => deepClone(drop.node.id)), deepClone(place.set.id));
+  if (sets.length > 0) doc.component_sets = sets;
+  else delete doc.component_sets;
   return null;
 }
 
