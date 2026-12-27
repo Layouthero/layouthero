@@ -1,7 +1,7 @@
 // Whether the engine cuts each limited text at the size it has, for `ExportOptions.cutTexts`.
 // The engine lays the text out twice alone, at the width of its box in the page: once with its line limit and
 // once without. A cut text is shorter with the limit, because the lines past it are dropped.
-import { MAX_LINE_LIMIT, paragraphCount, textAlignOf, textJustified, textLineLimitOf, type Document, type Node } from "@layouthero/core";
+import { MAX_LINE_LIMIT, modesAt, paragraphCount, textAlignOf, textJustified, textLineLimitOf, type Document, type Node } from "@layouthero/core";
 import { followsWindow, rangesOf } from "./byWidth";
 import { expandInstances } from "./expandInstances";
 import { blockSpacing } from "./textBlocks";
@@ -75,7 +75,7 @@ export function cutTextsOf(document: Document, engine: CutEngine, window?: numbe
 
 function cutStatesOf(document: Document, engine: CutEngine, window?: number): Record<string, CutState> {
   const expanded = expandInstances(document).document;
-  const targets: { node: Node; boxWidth: number }[] = [];
+  const targets: { node: Node; boxWidth: number; modes: Node["modes"] }[] = [];
   for (const page of expanded.manifest.pages) {
     // Most pages have no such text: the engine is not asked about them.
     if (page.ordered_root_ids.length === 0 || !page.nodes.some(isLimited)) continue;
@@ -93,17 +93,19 @@ function cutStatesOf(document: Document, engine: CutEngine, window?: number): Re
     for (const node of page.nodes) {
       if (!isLimited(node)) continue;
       const boxWidth = byId.get(node.id.value)?.width ?? node.geometry.width;
-      if (boxWidth > 0) targets.push({ node, boxWidth });
+      // Alone, the text has nothing above it that names a mode, so it names the ones in force at its place.
+      if (boxWidth > 0) targets.push({ node, boxWidth, modes: modesAt(expanded, node) });
     }
   }
   if (targets.length === 0) return {};
-  const alone = (node: Node, id: string, limited: boolean, boxWidth: number, more: Record<string, unknown> = {}): Node => {
-    const { placement: _placement, grid_span: _gridSpan, width_overrides: _widthOverrides, ...rest } = node;
+  const alone = ({ node, boxWidth, modes }: (typeof targets)[number], id: string, limited: boolean, more: Record<string, unknown> = {}): Node => {
+    const { placement: _placement, grid_span: _gridSpan, width_overrides: _widthOverrides, modes: _modes, ...rest } = node;
     // Its lines from the first to the last: neither a trim nor a place in a higher box.
     const { line_limit, trim: _trim, vertical_align: _verticalAlign, ...body } = node.text! as NonNullable<Node["text"]> & Record<string, unknown>;
     const text = { ...body, ...(limited ? { line_limit } : {}), ...more };
     return {
       ...rest,
+      ...(modes && Object.keys(modes).length > 0 ? { modes: { ...modes } } : {}),
       id: { value: id },
       parent_id: null,
       children: [],
@@ -115,12 +117,12 @@ function cutStatesOf(document: Document, engine: CutEngine, window?: number): Re
     } as Node;
   };
   const nodes = targets.flatMap((target, index) => [
-    alone(target.node, `cut-${index}-limited`, true, target.boxWidth),
-    alone(target.node, `cut-${index}-full`, false, target.boxWidth),
+    alone(target, `cut-${index}-limited`, true),
+    alone(target, `cut-${index}-full`, false),
     // With the paragraphs far apart, one line more is much higher only when it begins a paragraph.
     ...(severalJustified(target.node)
       ? [0, 1].map((more) =>
-          alone(target.node, `cut-${index}-apart-${more}`, true, target.boxWidth, { paragraph_spacing: APART, list_spacing: APART, line_limit: textLineLimitOf(target.node.text!)! + more }),
+          alone(target, `cut-${index}-apart-${more}`, true, { paragraph_spacing: APART, list_spacing: APART, line_limit: textLineLimitOf(target.node.text!)! + more }),
         )
       : []),
   ]);

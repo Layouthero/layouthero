@@ -380,6 +380,7 @@ fn write_output(path: &Path, bytes: &[u8], overwrite: bool) -> Result<(), CliErr
 fn blank_document() -> lh_core::Document {
     let root = Id::new();
     lh_core::Document {
+        styles: Default::default(),
         manifest: lh_core::Manifest {
             format_version: lh_core::FORMAT_VERSION,
             document_id: Id::new(),
@@ -388,9 +389,15 @@ fn blank_document() -> lh_core::Document {
             created_at: "0".to_string(),
             updated_at: "0".to_string(),
             pages: vec![lh_core::Page {
+                modes: Default::default(),
                 id: Id::new(),
                 name: "Page 1".to_string(),
                 nodes: vec![Node {
+                    variant_tokens: std::collections::BTreeMap::new(),
+                    effect_style: None,
+                    style: None,
+                    modes_in_force: None,
+                    modes: Default::default(),
                     id: root.clone(),
                     kind: NodeKind::Frame,
                     name: "Frame".to_string(),

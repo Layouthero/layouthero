@@ -203,18 +203,38 @@ export const ComponentInstanceInspector: React.FC<ComponentInstanceInspectorProp
 
   const handleVariantChange = (axisName: string, value: string) => {
     const kept = Object.keys(node.overrides).length;
-    runCmd(
-      setInstanceVariantCommand({
-        document,
-        pageId,
-        instanceId: node.id.value,
-        variant: { [axisName]: value },
-      }),
+    const built = setInstanceVariantCommand({
+      document,
+      pageId,
+      instanceId: node.id.value,
+      variant: { [axisName]: value },
+    });
+    const said =
       kept > 0
         ? t("instInsp.msg.variantKept", { axis: axisName, value, count: kept })
-        : t("instInsp.msg.variant", { axis: axisName, value }),
+        : t("instInsp.msg.variant", { axis: axisName, value });
+    // Chosen by hand: the token lets the axis go in the same step.
+    const token = node.variant_tokens?.[axisName];
+    if (!token || !built.ok) {
+      runCmd(built, said);
+      return;
+    }
+    const name = document.tokens.find((item) => item.id.value === token)?.name ?? token;
+    runCmd(
+      { ...built, batch: { ...built.batch, operations: [...built.batch.operations, variantTokenOperation(axisName, null)] } },
+      `${said} ${t("editor.detachedTokens", { names: name })}`,
     );
   };
+
+  const variantTokenOperation = (axisName: string, tokenId: string | null): CanvasBatch["operations"][number] => {
+    const next = { ...node.variant_tokens };
+    if (tokenId) next[axisName] = tokenId;
+    else delete next[axisName];
+    return { kind: "UpdateNode", id: node.id, patch: { variant_tokens: Object.keys(next).length > 0 ? next : null } };
+  };
+
+  /** Tokens that can name a value of an axis: a text, or on and off. */
+  const variantTokens = document.tokens.filter((token) => token.kind.kind === "text" || token.kind.kind === "boolean");
 
   const handleRestoreVariant = () => {
     runCmd(
@@ -356,7 +376,7 @@ export const ComponentInstanceInspector: React.FC<ComponentInstanceInspectorProp
         </div>
       )}
 
-      {sourceComp && resolved.diagnostics.some((d) => d.code === "invalid_variant") && (
+      {sourceComp && resolved.diagnostics.some((d) => d.code === "invalid_variant" && !d.key) && (
         <div className="lh-inspector-field" data-testid="instance-variant-recovery">
           <p className="lh-inspector-hint">
             {t("instInsp.variantUnavailable", { variant: JSON.stringify(node.variant ?? {}) })}
@@ -378,10 +398,12 @@ export const ComponentInstanceInspector: React.FC<ComponentInstanceInspectorProp
       {sourceComp && (sourceComp.variant_axes?.length ?? 0) > 0 && (
         <div className="lh-inspector-rows" data-testid="instance-variant-controls" role="group" aria-label={t("instInsp.variants")}>
           {sourceComp.variant_axes!.map((axis) => (
-            <div key={axis.name} className="lh-inspector-row">
+            <React.Fragment key={axis.name}>
+            <div className="lh-inspector-row">
               <label htmlFor={`${idPrefix}-var-${axis.name}`}>{axis.name}</label>
               <select
                 id={`${idPrefix}-var-${axis.name}`}
+                data-variant-axis={axis.name}
                 className="lh-inspector-input"
                 value={resolved.variant[axis.name] ?? axis.default_value ?? axis.values[0] ?? ""}
                 disabled={disabled}
@@ -394,6 +416,37 @@ export const ComponentInstanceInspector: React.FC<ComponentInstanceInspectorProp
                 ))}
               </select>
             </div>
+            {variantTokens.length > 0 || node.variant_tokens?.[axis.name] ? (
+              <div className="lh-inspector-row">
+                <label htmlFor={`${idPrefix}-var-token-${axis.name}`}>{t("instInsp.variantToken", { axis: axis.name })}</label>
+                <select
+                  id={`${idPrefix}-var-token-${axis.name}`}
+                  data-variant-token={axis.name}
+                  className="lh-inspector-input"
+                  value={node.variant_tokens?.[axis.name] ?? ""}
+                  disabled={disabled}
+                  onChange={(e) =>
+                    runCmd(
+                      { ok: true, instanceId: node.id.value, componentId: sourceComp.id.value, batch: { expected_revision: document.manifest.revision, operations: [variantTokenOperation(axis.name, e.currentTarget.value || null)] } },
+                      t("instInsp.msg.variantToken", { axis: axis.name }),
+                    )
+                  }
+                >
+                  <option value="">{t("inspector.variables.none")}</option>
+                  {variantTokens.map((token) => (
+                    <option key={token.id.value} value={token.id.value}>
+                      {token.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : null}
+            {resolved.diagnostics.some((d) => d.code === "invalid_variant" && d.key === axis.name) ? (
+              <p className="lh-inspector-hint" data-testid="instance-variant-token-problem" role="status">
+                {t("instInsp.variantTokenProblem", { axis: axis.name })}
+              </p>
+            ) : null}
+            </React.Fragment>
           ))}
         </div>
       )}

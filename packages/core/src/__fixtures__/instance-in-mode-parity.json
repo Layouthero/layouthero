@@ -1,0 +1,308 @@
+{
+  "document": {
+    "manifest": {
+      "format_version": 1,
+      "document_id": "doc",
+      "project_id": "proj",
+      "title": "t",
+      "created_at": "0",
+      "updated_at": "0",
+      "pages": [
+        {
+          "id": "page",
+          "name": "Page 1",
+          "nodes": [
+            {
+              "id": "board",
+              "kind": "frame",
+              "name": "board",
+              "parent_id": null,
+              "children": [
+                "inner"
+              ],
+              "visible": true,
+              "locked": false,
+              "geometry": {
+                "x": 0,
+                "y": 0,
+                "width": 100,
+                "height": 80,
+                "rotation": 0
+              },
+              "layout": "none",
+              "size_mode": [
+                "fixed",
+                "fixed"
+              ],
+              "min": [
+                0,
+                0
+              ],
+              "max": [
+                10000,
+                10000
+              ],
+              "paint": {
+                "solid": {
+                  "r": 1,
+                  "g": 2,
+                  "b": 3,
+                  "a": 255
+                }
+              },
+              "asset_ref": null,
+              "component_ref": null,
+              "overrides": {},
+              "semantic_role": null,
+              "modes": {
+                "density": "small"
+              }
+            },
+            {
+              "id": "inner",
+              "kind": "frame",
+              "name": "inner",
+              "parent_id": "board",
+              "children": [],
+              "visible": true,
+              "locked": false,
+              "geometry": {
+                "x": 0,
+                "y": 0,
+                "width": 100,
+                "height": 80,
+                "rotation": 0
+              },
+              "layout": "none",
+              "size_mode": [
+                "fixed",
+                "fixed"
+              ],
+              "min": [
+                0,
+                0
+              ],
+              "max": [
+                10000,
+                10000
+              ],
+              "paint": {
+                "solid": {
+                  "r": 1,
+                  "g": 2,
+                  "b": 3,
+                  "a": 255
+                }
+              },
+              "asset_ref": null,
+              "component_ref": null,
+              "overrides": {},
+              "semantic_role": null
+            }
+          ],
+          "ordered_root_ids": [
+            "board"
+          ]
+        },
+        {
+          "id": "dense",
+          "name": "Dense",
+          "nodes": [],
+          "ordered_root_ids": [],
+          "modes": {
+            "density": "small"
+          }
+        }
+      ],
+      "active_branch": null,
+      "revision": 1
+    },
+    "tokens": [
+      {
+        "id": "w",
+        "name": "w",
+        "kind": "number",
+        "value": 240,
+        "alias": null
+      },
+      {
+        "id": "h",
+        "name": "h",
+        "kind": "number",
+        "value": 60,
+        "alias": null,
+        "collection": "density",
+        "mode_values": {
+          "small": {
+            "value": 40
+          }
+        }
+      },
+      {
+        "id": "least",
+        "name": "least",
+        "kind": "number",
+        "value": 20,
+        "alias": null,
+        "collection": "density",
+        "mode_values": {
+          "small": {
+            "value": 10
+          }
+        }
+      },
+      {
+        "id": "most",
+        "name": "most",
+        "kind": "number",
+        "value": 900,
+        "alias": null
+      }
+    ],
+    "components": [
+      {
+        "id": "card",
+        "name": "Card",
+        "root_node_id": "card-root",
+        "overrides_whitelist": [],
+        "nodes": [
+          {
+            "id": "card-root",
+            "kind": "frame",
+            "name": "card-root",
+            "parent_id": null,
+            "children": [],
+            "visible": true,
+            "locked": false,
+            "geometry": {
+              "x": 0,
+              "y": 0,
+              "width": 100,
+              "height": 80,
+              "rotation": 0
+            },
+            "layout": "none",
+            "size_mode": [
+              "fixed",
+              "fixed"
+            ],
+            "min": [
+              0,
+              0
+            ],
+            "max": [
+              10000,
+              10000
+            ],
+            "paint": {
+              "solid": {
+                "r": 1,
+                "g": 2,
+                "b": 3,
+                "a": 255
+              }
+            },
+            "asset_ref": null,
+            "component_ref": null,
+            "overrides": {},
+            "semantic_role": null,
+            "token_bindings": {
+              "width": "w",
+              "height": "h",
+              "min_width": "least",
+              "max_width": "most"
+            }
+          }
+        ]
+      }
+    ],
+    "token_collections": [
+      {
+        "id": "density",
+        "name": "Density",
+        "modes": [
+          {
+            "id": "large",
+            "name": "Large"
+          },
+          {
+            "id": "small",
+            "name": "Small"
+          }
+        ],
+        "default_mode": "large"
+      }
+    ]
+  },
+  "component_id": "card",
+  "cases": [
+    {
+      "name": "on a page without a mode",
+      "page_id": "page",
+      "parent_id": null,
+      "expected": {
+        "width": 240,
+        "height": 60,
+        "min": [
+          20,
+          0
+        ],
+        "max": [
+          900,
+          10000
+        ]
+      }
+    },
+    {
+      "name": "on a page in a mode",
+      "page_id": "dense",
+      "parent_id": null,
+      "expected": {
+        "width": 240,
+        "height": 40,
+        "min": [
+          10,
+          0
+        ],
+        "max": [
+          900,
+          10000
+        ]
+      }
+    },
+    {
+      "name": "in a frame in a mode",
+      "page_id": null,
+      "parent_id": "board",
+      "expected": {
+        "width": 240,
+        "height": 40,
+        "min": [
+          10,
+          0
+        ],
+        "max": [
+          900,
+          10000
+        ]
+      }
+    },
+    {
+      "name": "in a frame inside one in a mode",
+      "page_id": null,
+      "parent_id": "inner",
+      "expected": {
+        "width": 240,
+        "height": 40,
+        "min": [
+          10,
+          0
+        ],
+        "max": [
+          900,
+          10000
+        ]
+      }
+    }
+  ]
+}

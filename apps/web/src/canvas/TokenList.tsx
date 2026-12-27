@@ -10,6 +10,7 @@ import { useI18n } from "../i18n/index.ts";
 import { TokenRow, TokenSwatches } from "./TokenRow.tsx";
 import type { TokenCommandResult } from "./tokenCommand.ts";
 import { layersUsing } from "./variableEdits.ts";
+import { ModeTable } from "./ModeTable.tsx";
 import {
   NO_FILTER,
   deleteTokens,
@@ -69,6 +70,8 @@ export function TokenList({ document, openId, onOpen, valueOf, resolver, run, on
   const [picked, setPicked] = React.useState<ReadonlySet<string>>(new Set());
   const [closed, setClosed] = React.useState<ReadonlySet<string>>(new Set());
   const [deleting, setDeleting] = React.useState(false);
+  /** The collection whose table of modes is open. */
+  const [table, setTable] = React.useState<string | null>(null);
   const [newCollection, setNewCollection] = React.useState<string | null>(null);
   // Rows asked for beyond the first ones, per section, of the search and filter they were asked under.
   const [asked, setAsked] = React.useState<{ under: string; rows: Record<string, number> }>({ under: "", rows: {} });
@@ -162,12 +165,19 @@ export function TokenList({ document, openId, onOpen, valueOf, resolver, run, on
     const open = isOpen(id);
     return (
       <section key={id} className="lh-token-section" data-collection={name}>
-        <h4>
-          <button type="button" className="lh-token-section-head" aria-expanded={open} onClick={() => setClosed(toggle(closed, id))}>
-            <span dir="auto">{name}</span>
-            <span className="lh-library-meta">{count}</span>
-          </button>
-        </h4>
+        <div className="lh-token-section-bar">
+          <h4>
+            <button type="button" className="lh-token-section-head" aria-expanded={open} onClick={() => setClosed(toggle(closed, id))}>
+              <span dir="auto">{name}</span>
+              <span className="lh-library-meta">{count}</span>
+            </button>
+          </h4>
+          {collection ? (
+            <button type="button" className="lh-inspector-button" aria-label={t("tokens.modes.tableOf", { name })} onClick={() => setTable(id)}>
+              {t("tokens.modes.table")}
+            </button>
+          ) : null}
+        </div>
         {open ? rowsOf(id, count, root) : null}
         {open && collection && count === 0 ? <p className="lh-inspector-hint">{t("tokens.list.emptyCollection")}</p> : null}
       </section>
@@ -322,6 +332,7 @@ export function TokenList({ document, openId, onOpen, valueOf, resolver, run, on
           <button type="submit" className="lh-inspector-button">{t("tokens.list.add")}</button>
         </form>
       )}
+      {table ? <ModeTable document={document} collectionId={table} pageId={pageId} run={run} onClose={() => setTable(null)} onShowLayers={onShowLayers} /> : null}
       <ConfirmDialog
         open={deleting}
         onClose={() => setDeleting(false)}

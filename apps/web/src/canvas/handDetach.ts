@@ -1,11 +1,13 @@
 // V5-F05: a value typed, dragged or toggled by hand on a field that a token gives detaches the token in
 // the same undo step. Every edit of the editor passes here. The editor shows and builds its edits from
 // the values that are seen (`shownDocument`), so a value that differs from the seen one was made by hand.
-// Fill and corner radius detach where they are edited, as before.
+// Fill and corner radius detach where they are edited, as before. A saved style (0.3.2) is let go the same
+// way when a value it gives is changed: the layer first takes what is seen, then the change.
 
 import {
   boundNode,
   boundTokenId,
+  detachedStylePatch,
   effectiveArtworkTheme,
   formatRuns,
   resolveNodeLayout,
@@ -16,6 +18,7 @@ import {
   type Document,
   type NodeSurface,
   type ShadowEffect,
+  type StyleField,
   type SurfaceItemRef,
   type Node,
   type NodePatch,
@@ -265,18 +268,121 @@ function changedByHand(
   return { changed, patch: out, released };
 }
 
+/** The lists and values of an appearance that a saved style gives, and what stands for none of each. */
+const APPEARANCE = { fills: [], strokes: [], shadows: [], blur: null, more_blur: [], on_content: false } as const;
+type Given = keyof typeof APPEARANCE;
+
+const isGiven = (value: unknown): boolean => (Array.isArray(value) ? value.length > 0 : value != null);
+const given = (surface: NodeSurface | null | undefined, key: Given): unknown => surface?.[key] ?? APPEARANCE[key];
+
+/**
+ * The keys of a surface that the styles of a layer give, each with the fields that have to go before a value of its
+ * own counts. An effect style stands over an appearance, so both go for a shadow or a blur.
+ */
+function covered(document: Document, node: Node): Partial<Record<Given, StyleField[]>> {
+  const has = (field: StyleField, kind: "appearance" | "effects") => document.styles?.some((style) => style.id.value === node[field] && style.kind === kind);
+  const appearance = has("style", "appearance");
+  const out: Partial<Record<Given, StyleField[]>> = {};
+  if (appearance) for (const key of Object.keys(APPEARANCE) as Given[]) out[key] = ["style"];
+  if (has("effect_style", "effects")) out.shadows = out.blur = out.more_blur = appearance ? ["effect_style", "style"] : ["effect_style"];
+  return out;
+}
+
+/** The styles of `node` that an operation changes a value of by hand. */
+function styleChangedBy(document: Document, node: Node, seen: Node, operation: Operation): StyleField[] {
+  const by = covered(document, node);
+  const appearance = by.fills !== undefined;
+  const fields = new Set<StyleField>();
+  if (operation.kind === "SetStyle") {
+    if (appearance && !same(operation.paint, seen.paint)) fields.add("style");
+  } else if (operation.kind === "BindToken") {
+    if (operation.token_id !== null && operation.property === "fill" && appearance) fields.add("style");
+    if (operation.token_id !== null && operation.property === "shadow") for (const field of by.shadows ?? []) fields.add(field);
+  } else if (operation.kind === "UpdateNode") {
+    const { patch } = operation;
+    // What the batch says about a style itself stays as it says.
+    if (appearance && patch.paint !== undefined && !same(patch.paint, seen.paint)) fields.add("style");
+    if (appearance && patch.fill_color_opacity !== undefined && patch.fill_color_opacity !== (seen.fill_color_opacity ?? null)) fields.add("style");
+    if (patch.surface !== undefined) {
+      for (const [key, holders] of Object.entries(by) as Array<[Given, StyleField[]]>) {
+        if (!same(given(patch.surface, key), given(seen.surface, key))) for (const field of holders) fields.add(field);
+      }
+    }
+    for (const field of [...fields]) if (patch[field] !== undefined) fields.delete(field);
+  }
+  return [...fields];
+}
+
+/**
+ * A patch built from what is seen carries the values of the styles back. Those the layer keeps are not written
+ * into it: the layer gets its own values again.
+ */
+function withoutStyleValues(document: Document, node: Node, seen: Node, patch: NodePatch): NodePatch {
+  const by = covered(document, node);
+  const keys = Object.keys(by) as Given[];
+  // What the batch says about a style itself stays as it says.
+  if (keys.length === 0 || patch.style !== undefined || patch.effect_style !== undefined) return patch;
+  const out: NodePatch = { ...patch };
+  if (by.fills) {
+    if (patch.paint !== undefined && same(patch.paint, seen.paint)) out.paint = node.paint;
+    if (patch.fill_color_opacity !== undefined) out.fill_color_opacity = node.fill_color_opacity ?? null;
+  }
+  if (patch.surface !== undefined) {
+    const surface: Record<string, unknown> = { ...patch.surface };
+    // Of what an unmarked text stores nothing is drawn, and a style marks it only while it is seen. It gets a mark of
+    // its own with the first thing of its own to draw; what it stored before and nobody saw then stays out.
+    const unmarked = node.kind === "text" && node.surface?.on_content !== true;
+    const marks = unmarked && patch.surface?.on_content === true && (["fills", "strokes", "blend"] as const).some((key) => !(key in by) && isGiven(surface[key]));
+    for (const key of keys) {
+      if (marks || node.surface?.[key] === undefined) delete surface[key];
+      else surface[key] = node.surface[key];
+    }
+    if (marks) surface.on_content = true;
+    else if (unmarked) delete surface.on_content;
+    out.surface = Object.keys(surface).length > 0 ? (surface as NodeSurface) : null;
+  }
+  return out;
+}
+
+/** The layer as a patch leaves it: a `null` takes a field away. */
+function after(node: Node, patch: NodePatch): Node {
+  const out = { ...node, ...patch } as unknown as Record<string, unknown>;
+  for (const [key, value] of Object.entries(patch)) if (value === null) delete out[key];
+  if (patch.paint === null) out.paint = node.paint;
+  return out as unknown as Node;
+}
+
 export interface HandDetach {
   batch: CanvasBatch;
   /** Names of the tokens that were let go, each once. */
   detached: string[];
+  /** Names of the saved styles that were taken off layers, each once. */
+  styles: string[];
 }
 
 export function withHandDetach(document: Document, batch: CanvasBatch): HandDetach {
   const nodes = new Map<string, Node>();
   for (const owner of [...document.manifest.pages, ...document.components]) {
-    for (const node of owner.nodes) if (node.token_bindings || itemTokenUses(node.surface).length > 0) nodes.set(node.id.value, node);
+    for (const node of owner.nodes) if (node.token_bindings || node.style || node.effect_style || itemTokenUses(node.surface).length > 0) nodes.set(node.id.value, node);
   }
-  if (nodes.size === 0) return { batch, detached: [] };
+  if (nodes.size === 0) return { batch, detached: [], styles: [] };
+
+  // The styles come off first: what follows is then compared with a layer that holds the values itself.
+  const styleNames = new Set<string>();
+  const offStyles = new Map<string, Operation>();
+  const theme = effectiveArtworkTheme(document);
+  for (const operation of batch.operations) {
+    if (operation.kind !== "UpdateNode" && operation.kind !== "SetStyle" && operation.kind !== "BindToken") continue;
+    const id = operation.kind === "BindToken" ? operation.node_id.value : operation.id.value;
+    const node = nodes.get(id);
+    if (!node || offStyles.has(id) || !(node.style || node.effect_style)) continue;
+    const fields = styleChangedBy(document, node, boundNode(document, node, theme), operation);
+    if (fields.length === 0) continue;
+    for (const field of fields) styleNames.add(document.styles?.find((style) => style.id.value === node[field])?.name ?? node[field]!);
+    const patch = detachedStylePatch(document, node, fields);
+    offStyles.set(id, { kind: "UpdateNode", id: node.id, patch });
+    nodes.set(id, after(node, patch));
+  }
 
   const names = new Set<string>();
   const done = new Set<string>();
@@ -301,9 +407,11 @@ export function withHandDetach(document: Document, batch: CanvasBatch): HandDeta
   /** The layers as the operations so far leave them. */
   const current = new Map(nodes);
   /** Adds what lets go of the changed tokens, and gives the patch that is to be applied. */
-  const patched = (id: string, patch: NodePatch): NodePatch => {
+  const patched = (id: string, raw: NodePatch): NodePatch => {
     const node = nodes.get(id);
-    if (!node) return patch;
+    if (!node) return raw;
+    const patch = node.style || node.effect_style ? withoutStyleValues(document, node, boundNode(document, node, theme), raw) : raw;
+    if (patch !== raw) restored = true;
     const hand = changedByHand(document, node, current.get(id)!, patch, owned(node));
     operations.push(...detach(node, hand.changed));
     for (const tokenId of hand.released) names.add(document.tokens.find((token) => token.id.value === tokenId)?.name ?? tokenId);
@@ -312,6 +420,7 @@ export function withHandDetach(document: Document, batch: CanvasBatch): HandDeta
     return hand.patch;
   };
 
+  operations.push(...offStyles.values());
   for (const operation of batch.operations) {
     switch (operation.kind) {
       case "UpdateNode":
@@ -362,6 +471,6 @@ export function withHandDetach(document: Document, batch: CanvasBatch): HandDeta
     }
     operations.push(operation);
   }
-  if (operations.length === batch.operations.length && !restored) return { batch, detached: [] };
-  return { batch: { ...batch, operations }, detached: [...names] };
+  if (operations.length === batch.operations.length && !restored) return { batch, detached: [], styles: [] };
+  return { batch: { ...batch, operations }, detached: [...names], styles: [...styleNames] };
 }

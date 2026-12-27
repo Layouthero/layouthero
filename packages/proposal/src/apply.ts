@@ -1,7 +1,7 @@
 // Proposal engine — M3-05.
 // createProposal (isolated diff, no mutation), applyProposal (via DocumentStore,
 // stale-conflict guard, dependency-safe), rejectProposal, undoProposal.
-import { DocumentStore, hiddenByTokenMessages, hiddenByTokens } from "@layouthero/core";
+import { DocumentStore, hiddenByStyleMessages, hiddenByStyles, hiddenByTokenMessages, hiddenByTokens } from "@layouthero/core";
 import type { Batch, Operation, ApplyResult, Document, DocumentSnapshot } from "@layouthero/core";
 import { normalizeOperations } from "./normalize";
 import type {
@@ -77,8 +77,8 @@ export class ProposalEngine {
     }
     const diff: ProposalDiff = computeProposalDiff(base, proposed);
     // One place for every way a change is asked for: MCP, the command line, the assistant and extensions.
-    const hidden = hiddenByTokens(base, proposed);
-    if (hidden.length > 0) diff.warnings = hiddenByTokenMessages(hidden);
+    const hidden = [...hiddenByTokenMessages(hiddenByTokens(base, proposed)), ...hiddenByStyleMessages(hiddenByStyles(base, proposed))];
+    if (hidden.length > 0) diff.warnings = hidden;
     return { ok: true, value: { document: proposed, diff } };
   }
 

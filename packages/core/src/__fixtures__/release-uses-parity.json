@@ -1,0 +1,254 @@
+{
+ "release": "1.0.0",
+ "document": {
+  "components": [
+   {
+    "id": "chip",
+    "name": "Chip",
+    "nodes": [
+     {
+      "asset_ref": null,
+      "children": [],
+      "component_ref": null,
+      "geometry": {
+       "height": 80,
+       "rotation": 0,
+       "width": 100,
+       "x": 0,
+       "y": 0
+      },
+      "id": "chip-root",
+      "kind": "frame",
+      "layout": "none",
+      "locked": false,
+      "max": [
+       10000,
+       10000
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "name": "chip-root",
+      "overrides": {},
+      "paint": {
+       "solid": {
+        "a": 255,
+        "b": 3,
+        "g": 2,
+        "r": 1
+       }
+      },
+      "parent_id": null,
+      "semantic_role": null,
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "visible": true
+     }
+    ],
+    "overrides_whitelist": [],
+    "root_node_id": "chip-root"
+   }
+  ],
+  "library": {
+   "releases": [
+    {
+     "components": [
+      {
+       "id": "chip",
+       "name": "Chip",
+       "nodes": [
+        {
+         "asset_ref": null,
+         "children": [],
+         "component_ref": null,
+         "effect_style": "card",
+         "geometry": {
+          "height": 80,
+          "rotation": 0,
+          "width": 100,
+          "x": 0,
+          "y": 0
+         },
+         "id": "chip-root",
+         "kind": "frame",
+         "layout": "none",
+         "locked": false,
+         "max": [
+          10000,
+          10000
+         ],
+         "min": [
+          0,
+          0
+         ],
+         "modes": {
+          "brand": "b"
+         },
+         "name": "chip-root",
+         "overrides": {},
+         "paint": {
+          "solid": {
+           "a": 255,
+           "b": 3,
+           "g": 2,
+           "r": 1
+          }
+         },
+         "parent_id": null,
+         "semantic_role": null,
+         "size_mode": [
+          "fixed",
+          "fixed"
+         ],
+         "visible": true
+        }
+       ],
+       "overrides_whitelist": [],
+       "root_node_id": "chip-root"
+      }
+     ],
+     "content_hash": "9a8c5fa1d8cc1b42c5ffb50eded6cb4f2d8819582bc97b4e57d202f64892afbe",
+     "manifest": {
+      "components": [
+       {
+        "content_hash": "a99b45a360457e03b9d2164620916de5556456bb2adeec33c0d4a4cb333b8fa9",
+        "contract_hash": "c5ac30c5a4e2fae8653120c9ba3f1ea93dce94797345ae16fe143671ea07e1a1",
+        "id": "chip",
+        "name": "Chip"
+       }
+      ],
+      "content_hash": "9a8c5fa1d8cc1b42c5ffb50eded6cb4f2d8819582bc97b4e57d202f64892afbe",
+      "contract_changes": [],
+      "version": "1.0.0"
+     },
+     "version": "1.0.0"
+    }
+   ]
+  },
+  "manifest": {
+   "active_branch": null,
+   "created_at": "0",
+   "document_id": "doc",
+   "format_version": 1,
+   "pages": [
+    {
+     "id": "page",
+     "name": "Page 1",
+     "nodes": [],
+     "ordered_root_ids": []
+    }
+   ],
+   "project_id": "proj",
+   "required_features": [
+    "tokens.library.1"
+   ],
+   "revision": 2,
+   "title": "t",
+   "updated_at": "2026-12-26T01:02:26.500Z"
+  },
+  "styles": [
+   {
+    "id": "card",
+    "kind": "effects",
+    "name": "Card"
+   },
+   {
+    "id": "spare",
+    "kind": "effects",
+    "name": "Spare"
+   }
+  ],
+  "token_collections": [
+   {
+    "id": "brand",
+    "modes": [
+     {
+      "id": "a",
+      "name": "North"
+     },
+     {
+      "id": "b",
+      "name": "South"
+     }
+    ],
+    "name": "Brand"
+   }
+  ],
+  "tokens": []
+ },
+ "refused": [
+  {
+   "code": "STYLE_IN_USE",
+   "operations": [
+    {
+     "kind": "DeleteStyle",
+     "id": "card"
+    }
+   ]
+  },
+  {
+   "code": "STYLE_IN_USE",
+   "operations": [
+    {
+     "kind": "DeleteStyle",
+     "id": "card",
+     "detach": true
+    }
+   ]
+  },
+  {
+   "code": "MODE_IN_USE",
+   "operations": [
+    {
+     "kind": "UpdateTokenCollection",
+     "id": "brand",
+     "patch": {
+      "modes": [
+       {
+        "id": "a",
+        "name": "North"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "code": "MODE_IN_USE",
+   "operations": [
+    {
+     "kind": "UpdateTokenCollection",
+     "id": "brand",
+     "patch": {
+      "modes": [
+       {
+        "id": "a",
+        "name": "North"
+       }
+      ]
+     },
+     "detach": true
+    }
+   ]
+  },
+  {
+   "code": "MODE_IN_USE",
+   "operations": [
+    {
+     "kind": "DeleteTokenCollection",
+     "id": "brand",
+     "detach": true
+    }
+   ]
+  }
+ ],
+ "allowed": [
+  {
+   "kind": "DeleteStyle",
+   "id": "spare"
+  }
+ ]
+}

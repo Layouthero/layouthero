@@ -14,7 +14,6 @@ export interface PlannedFeature {
 }
 
 export const PLANNED_FORMAT_FEATURES: readonly PlannedFeature[] = [
-  { name: "tokens.modes.2", card: "V5-F05", fields: "mode axes of the project's own and a mode set on a frame" },
   { name: "components.states.1", card: "V5-F06", fields: "a variant marked hover, focus, pressed or disabled" },
   { name: "shapes.1", card: "V5-F07", fields: "polygon, star, arrow and arc layers" },
   { name: "node.flip.1", card: "V5-F07", fields: "a mirrored layer" },

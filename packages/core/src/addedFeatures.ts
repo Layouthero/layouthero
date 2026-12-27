@@ -35,6 +35,7 @@ import {
   documentUsesVariableTypes,
 } from "./variableFeatures";
 import { documentUsesTokenLibrary } from "./tokenLibrary";
+import { documentUsesModes, nodeNamesModes } from "./modes";
 
 export interface AddedFeature {
   name: string;
@@ -73,6 +74,14 @@ export const ADDED_FEATURES: readonly AddedFeature[] = [
   { name: TOKEN_TYPES_2_FEATURE, document: (document) => documentUsesTokenTypes2(document) },
   { name: TOKEN_BINDINGS_3_FEATURE, document: (document) => documentUsesTokenBindings3(document) },
   { name: "tokens.library.1", document: (document) => documentUsesTokenLibrary(document) },
+  { name: "tokens.modes.2", node: (node) => nodeNamesModes(node), document: (document) => documentUsesModes(document) },
+  // A variable that chooses the variant of an instance.
+  { name: "tokens.bindings.4", node: (node) => isRecord(node.variant_tokens) && Object.keys(node.variant_tokens).length > 0 },
+  {
+    name: "styles.saved.1",
+    node: (node) => typeof node.style === "string" || typeof node.effect_style === "string",
+    document: (document) => Array.isArray(document.styles) && document.styles.length > 0,
+  },
 ];
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>

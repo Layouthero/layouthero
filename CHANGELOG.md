@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.3.2, pre-alpha, 2026-12-27
+
+- **Modes**: your own modes, such as brand or density, next to light and dark. A page or a frame picks the mode it is seen in.
+- **Variants from variables**: a text or on/off variable can choose the variant of an instance.
+- **Saved styles**: keep the fills, strokes and effects of a layer under a name. Variables inside a style change with the mode. A style holds every blur of a layer, and gives a text its shadows and blurs too.
+- **Export**: HTML switches modes with an attribute, and the variables go out as CSS, TypeScript and design-token JSON.
+- **Import**: Tokens Studio files and design-token JSON of other tools. What cannot be read is listed, and you see the changes before they are made.
+- **For agents**: they can work with saved styles and modes.
+
+A new instance is as large as its component is seen in the mode of the page or frame it is put into. Like every copy it keeps that size when the mode changes later.
+
+Known limit: a mode cannot be overridden on a layer inside a nested instance.
+
+A project that uses any of this needs 0.3.2 or later: older versions refuse to open it and leave the file as it is.
+
 ## 0.3.1, pre-alpha, 2026-12-27
 
 - **Order in variables**: collections you can reorder, a description for each variable, and the places it may be used.

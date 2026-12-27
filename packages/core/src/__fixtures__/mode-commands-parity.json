@@ -1,0 +1,1257 @@
+{
+ "document": {
+  "manifest": {
+   "format_version": 1,
+   "document_id": "doc",
+   "project_id": "proj",
+   "title": "t",
+   "created_at": "0",
+   "updated_at": "0",
+   "pages": [
+    {
+     "id": "page",
+     "name": "Page 1",
+     "nodes": [
+      {
+       "id": "north",
+       "kind": "frame",
+       "name": "north",
+       "parent_id": null,
+       "children": [],
+       "visible": true,
+       "locked": false,
+       "geometry": {
+        "x": 0,
+        "y": 0,
+        "width": 100,
+        "height": 80,
+        "rotation": 0
+       },
+       "layout": "none",
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "max": [
+        10000,
+        10000
+       ],
+       "paint": {
+        "solid": {
+         "r": 1,
+         "g": 2,
+         "b": 3,
+         "a": 255
+        }
+       },
+       "asset_ref": null,
+       "component_ref": null,
+       "overrides": {},
+       "semantic_role": null,
+       "modes": {
+        "brand": "a"
+       }
+      },
+      {
+       "id": "south",
+       "kind": "frame",
+       "name": "south",
+       "parent_id": null,
+       "children": [],
+       "visible": true,
+       "locked": false,
+       "geometry": {
+        "x": 0,
+        "y": 0,
+        "width": 100,
+        "height": 80,
+        "rotation": 0
+       },
+       "layout": "none",
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "max": [
+        10000,
+        10000
+       ],
+       "paint": {
+        "solid": {
+         "r": 1,
+         "g": 2,
+         "b": 3,
+         "a": 255
+        }
+       },
+       "asset_ref": null,
+       "component_ref": null,
+       "overrides": {},
+       "semantic_role": null,
+       "modes": {
+        "brand": "b"
+       }
+      }
+     ],
+     "ordered_root_ids": [
+      "north",
+      "south"
+     ]
+    }
+   ],
+   "active_branch": null,
+   "revision": 1
+  },
+  "tokens": [
+   {
+    "id": "size",
+    "name": "size",
+    "kind": "number",
+    "value": 1,
+    "alias": null,
+    "collection": "brand",
+    "modes": {
+     "dark": 2
+    },
+    "mode_values": {
+     "b": {
+      "value": 10
+     },
+     "c": {
+      "modes": {
+       "dark": 30
+      }
+     }
+    }
+   },
+   {
+    "id": "plain",
+    "name": "plain",
+    "kind": "number",
+    "value": 5,
+    "alias": null,
+    "collection": "brand"
+   },
+   {
+    "id": "linked",
+    "name": "linked",
+    "kind": "number",
+    "value": 0,
+    "alias": "plain",
+    "collection": "brand",
+    "mode_values": {
+     "c": {
+      "alias": "size"
+     }
+    }
+   }
+  ],
+  "components": [],
+  "token_collections": [
+   {
+    "id": "brand",
+    "name": "Brand",
+    "modes": [
+     {
+      "id": "a",
+      "name": "North"
+     },
+     {
+      "id": "b",
+      "name": "South"
+     },
+     {
+      "id": "c",
+      "name": "East"
+     }
+    ]
+   }
+  ]
+ },
+ "steps": [
+  {
+   "operations": [
+    {
+     "kind": "UpdateTokenCollection",
+     "id": "brand",
+     "patch": {
+      "default_mode": "b"
+     }
+    }
+   ],
+   "after": {
+    "tokens": [
+     {
+      "alias": null,
+      "collection": "brand",
+      "id": "size",
+      "kind": "number",
+      "mode_values": {
+       "a": {
+        "modes": {
+         "dark": 2
+        },
+        "value": 1
+       },
+       "c": {
+        "modes": {
+         "dark": 30
+        },
+        "value": 1
+       }
+      },
+      "name": "size",
+      "value": 10
+     },
+     {
+      "alias": null,
+      "collection": "brand",
+      "id": "plain",
+      "kind": "number",
+      "name": "plain",
+      "value": 5
+     },
+     {
+      "alias": "plain",
+      "collection": "brand",
+      "id": "linked",
+      "kind": "number",
+      "mode_values": {
+       "c": {
+        "alias": "size"
+       }
+      },
+      "name": "linked",
+      "value": 0
+     }
+    ],
+    "collections": [
+     {
+      "default_mode": "b",
+      "id": "brand",
+      "modes": [
+       {
+        "id": "a",
+        "name": "North"
+       },
+       {
+        "id": "b",
+        "name": "South"
+       },
+       {
+        "id": "c",
+        "name": "East"
+       }
+      ],
+      "name": "Brand"
+     }
+    ],
+    "page": null,
+    "layers": {
+     "north": {
+      "brand": "a"
+     },
+     "south": {
+      "brand": "b"
+     }
+    }
+   }
+  },
+  {
+   "operations": [
+    {
+     "kind": "UpdateTokenCollection",
+     "id": "brand",
+     "patch": {
+      "default_mode": "c"
+     }
+    }
+   ],
+   "after": {
+    "tokens": [
+     {
+      "alias": null,
+      "collection": "brand",
+      "id": "size",
+      "kind": "number",
+      "mode_values": {
+       "a": {
+        "modes": {
+         "dark": 2
+        },
+        "value": 1
+       },
+       "b": {
+        "value": 10
+       }
+      },
+      "modes": {
+       "dark": 30
+      },
+      "name": "size",
+      "value": 1
+     },
+     {
+      "alias": null,
+      "collection": "brand",
+      "id": "plain",
+      "kind": "number",
+      "name": "plain",
+      "value": 5
+     },
+     {
+      "alias": "size",
+      "collection": "brand",
+      "id": "linked",
+      "kind": "number",
+      "mode_values": {
+       "a": {
+        "alias": "plain",
+        "value": 0
+       },
+       "b": {
+        "alias": "plain",
+        "value": 0
+       }
+      },
+      "name": "linked",
+      "value": 0
+     }
+    ],
+    "collections": [
+     {
+      "default_mode": "c",
+      "id": "brand",
+      "modes": [
+       {
+        "id": "a",
+        "name": "North"
+       },
+       {
+        "id": "b",
+        "name": "South"
+       },
+       {
+        "id": "c",
+        "name": "East"
+       }
+      ],
+      "name": "Brand"
+     }
+    ],
+    "page": null,
+    "layers": {
+     "north": {
+      "brand": "a"
+     },
+     "south": {
+      "brand": "b"
+     }
+    }
+   }
+  },
+  {
+   "operations": [
+    {
+     "kind": "UpdateTokenCollection",
+     "id": "brand",
+     "patch": {
+      "modes": [
+       {
+        "id": "c",
+        "name": "East"
+       },
+       {
+        "id": "a",
+        "name": "North"
+       },
+       {
+        "id": "b",
+        "name": "South"
+       }
+      ]
+     }
+    }
+   ],
+   "after": {
+    "tokens": [
+     {
+      "alias": null,
+      "collection": "brand",
+      "id": "size",
+      "kind": "number",
+      "mode_values": {
+       "a": {
+        "modes": {
+         "dark": 2
+        },
+        "value": 1
+       },
+       "b": {
+        "value": 10
+       }
+      },
+      "modes": {
+       "dark": 30
+      },
+      "name": "size",
+      "value": 1
+     },
+     {
+      "alias": null,
+      "collection": "brand",
+      "id": "plain",
+      "kind": "number",
+      "name": "plain",
+      "value": 5
+     },
+     {
+      "alias": "size",
+      "collection": "brand",
+      "id": "linked",
+      "kind": "number",
+      "mode_values": {
+       "a": {
+        "alias": "plain",
+        "value": 0
+       },
+       "b": {
+        "alias": "plain",
+        "value": 0
+       }
+      },
+      "name": "linked",
+      "value": 0
+     }
+    ],
+    "collections": [
+     {
+      "id": "brand",
+      "modes": [
+       {
+        "id": "c",
+        "name": "East"
+       },
+       {
+        "id": "a",
+        "name": "North"
+       },
+       {
+        "id": "b",
+        "name": "South"
+       }
+      ],
+      "name": "Brand"
+     }
+    ],
+    "page": null,
+    "layers": {
+     "north": {
+      "brand": "a"
+     },
+     "south": {
+      "brand": "b"
+     }
+    }
+   }
+  },
+  {
+   "operations": [
+    {
+     "kind": "UpdateTokenCollection",
+     "id": "brand",
+     "patch": {
+      "modes": [
+       {
+        "id": "c",
+        "name": "East"
+       },
+       {
+        "id": "a",
+        "name": "North"
+       }
+      ]
+     }
+    }
+   ],
+   "refused": "MODE_IN_USE"
+  },
+  {
+   "operations": [
+    {
+     "kind": "UpdateTokenCollection",
+     "id": "brand",
+     "patch": {
+      "modes": [
+       {
+        "id": "c",
+        "name": "East"
+       },
+       {
+        "id": "a",
+        "name": "North"
+       }
+      ]
+     },
+     "detach": true
+    }
+   ],
+   "after": {
+    "tokens": [
+     {
+      "alias": null,
+      "collection": "brand",
+      "id": "size",
+      "kind": "number",
+      "mode_values": {
+       "a": {
+        "modes": {
+         "dark": 2
+        },
+        "value": 1
+       }
+      },
+      "modes": {
+       "dark": 30
+      },
+      "name": "size",
+      "value": 1
+     },
+     {
+      "alias": null,
+      "collection": "brand",
+      "id": "plain",
+      "kind": "number",
+      "name": "plain",
+      "value": 5
+     },
+     {
+      "alias": "size",
+      "collection": "brand",
+      "id": "linked",
+      "kind": "number",
+      "mode_values": {
+       "a": {
+        "alias": "plain",
+        "value": 0
+       }
+      },
+      "name": "linked",
+      "value": 0
+     }
+    ],
+    "collections": [
+     {
+      "id": "brand",
+      "modes": [
+       {
+        "id": "c",
+        "name": "East"
+       },
+       {
+        "id": "a",
+        "name": "North"
+       }
+      ],
+      "name": "Brand"
+     }
+    ],
+    "page": null,
+    "layers": {
+     "north": {
+      "brand": "a"
+     },
+     "south": null
+    }
+   }
+  },
+  {
+   "operations": [
+    {
+     "kind": "UpdateNode",
+     "id": "north",
+     "patch": {
+      "modes": {
+       "brand": "c"
+      }
+     }
+    },
+    {
+     "kind": "SetPageModes",
+     "id": "page",
+     "modes": {
+      "brand": "a"
+     }
+    }
+   ],
+   "after": {
+    "tokens": [
+     {
+      "alias": null,
+      "collection": "brand",
+      "id": "size",
+      "kind": "number",
+      "mode_values": {
+       "a": {
+        "modes": {
+         "dark": 2
+        },
+        "value": 1
+       }
+      },
+      "modes": {
+       "dark": 30
+      },
+      "name": "size",
+      "value": 1
+     },
+     {
+      "alias": null,
+      "collection": "brand",
+      "id": "plain",
+      "kind": "number",
+      "name": "plain",
+      "value": 5
+     },
+     {
+      "alias": "size",
+      "collection": "brand",
+      "id": "linked",
+      "kind": "number",
+      "mode_values": {
+       "a": {
+        "alias": "plain",
+        "value": 0
+       }
+      },
+      "name": "linked",
+      "value": 0
+     }
+    ],
+    "collections": [
+     {
+      "id": "brand",
+      "modes": [
+       {
+        "id": "c",
+        "name": "East"
+       },
+       {
+        "id": "a",
+        "name": "North"
+       }
+      ],
+      "name": "Brand"
+     }
+    ],
+    "page": {
+     "brand": "a"
+    },
+    "layers": {
+     "north": {
+      "brand": "c"
+     },
+     "south": null
+    }
+   }
+  },
+  {
+   "operations": [
+    {
+     "kind": "UpdateNode",
+     "id": "north",
+     "patch": {
+      "modes": {
+       "brand": "z"
+      }
+     }
+    }
+   ],
+   "refused": "VALIDATION"
+  },
+  {
+   "operations": [
+    {
+     "kind": "UpdateTokenCollection",
+     "id": "brand",
+     "patch": {
+      "modes": [
+       {
+        "id": "a",
+        "name": "North"
+       }
+      ]
+     },
+     "detach": true
+    }
+   ],
+   "after": {
+    "tokens": [
+     {
+      "alias": null,
+      "collection": "brand",
+      "id": "size",
+      "kind": "number",
+      "modes": {
+       "dark": 2
+      },
+      "name": "size",
+      "value": 1
+     },
+     {
+      "alias": null,
+      "collection": "brand",
+      "id": "plain",
+      "kind": "number",
+      "name": "plain",
+      "value": 5
+     },
+     {
+      "alias": "plain",
+      "collection": "brand",
+      "id": "linked",
+      "kind": "number",
+      "name": "linked",
+      "value": 0
+     }
+    ],
+    "collections": [
+     {
+      "id": "brand",
+      "modes": [
+       {
+        "id": "a",
+        "name": "North"
+       }
+      ],
+      "name": "Brand"
+     }
+    ],
+    "page": {
+     "brand": "a"
+    },
+    "layers": {
+     "north": null,
+     "south": null
+    }
+   }
+  },
+  {
+   "operations": [
+    {
+     "kind": "UpdateTokenCollection",
+     "id": "brand",
+     "patch": {
+      "modes": [
+       {
+        "id": "a",
+        "name": "North"
+       },
+       {
+        "id": "b",
+        "name": "South"
+       }
+      ]
+     }
+    },
+    {
+     "kind": "UpdateToken",
+     "id": "plain",
+     "patch": {
+      "mode_values": {
+       "b": {
+        "value": 7
+       }
+      }
+     }
+    }
+   ],
+   "after": {
+    "tokens": [
+     {
+      "alias": null,
+      "collection": "brand",
+      "id": "size",
+      "kind": "number",
+      "modes": {
+       "dark": 2
+      },
+      "name": "size",
+      "value": 1
+     },
+     {
+      "alias": null,
+      "collection": "brand",
+      "id": "plain",
+      "kind": "number",
+      "mode_values": {
+       "b": {
+        "value": 7
+       }
+      },
+      "name": "plain",
+      "value": 5
+     },
+     {
+      "alias": "plain",
+      "collection": "brand",
+      "id": "linked",
+      "kind": "number",
+      "name": "linked",
+      "value": 0
+     }
+    ],
+    "collections": [
+     {
+      "id": "brand",
+      "modes": [
+       {
+        "id": "a",
+        "name": "North"
+       },
+       {
+        "id": "b",
+        "name": "South"
+       }
+      ],
+      "name": "Brand"
+     }
+    ],
+    "page": {
+     "brand": "a"
+    },
+    "layers": {
+     "north": null,
+     "south": null
+    }
+   }
+  },
+  {
+   "operations": [
+    {
+     "kind": "CreateTokenCollection",
+     "collection": {
+      "id": "other",
+      "name": "Other",
+      "modes": [
+       {
+        "id": "x",
+        "name": "First"
+       },
+       {
+        "id": "y",
+        "name": "South"
+       }
+      ]
+     }
+    }
+   ],
+   "after": {
+    "tokens": [
+     {
+      "alias": null,
+      "collection": "brand",
+      "id": "size",
+      "kind": "number",
+      "modes": {
+       "dark": 2
+      },
+      "name": "size",
+      "value": 1
+     },
+     {
+      "alias": null,
+      "collection": "brand",
+      "id": "plain",
+      "kind": "number",
+      "mode_values": {
+       "b": {
+        "value": 7
+       }
+      },
+      "name": "plain",
+      "value": 5
+     },
+     {
+      "alias": "plain",
+      "collection": "brand",
+      "id": "linked",
+      "kind": "number",
+      "name": "linked",
+      "value": 0
+     }
+    ],
+    "collections": [
+     {
+      "id": "brand",
+      "modes": [
+       {
+        "id": "a",
+        "name": "North"
+       },
+       {
+        "id": "b",
+        "name": "South"
+       }
+      ],
+      "name": "Brand"
+     },
+     {
+      "id": "other",
+      "modes": [
+       {
+        "id": "x",
+        "name": "First"
+       },
+       {
+        "id": "y",
+        "name": "South"
+       }
+      ],
+      "name": "Other"
+     }
+    ],
+    "page": {
+     "brand": "a"
+    },
+    "layers": {
+     "north": null,
+     "south": null
+    }
+   }
+  },
+  {
+   "operations": [
+    {
+     "kind": "UpdateToken",
+     "id": "plain",
+     "patch": {
+      "collection": "other"
+     }
+    }
+   ],
+   "after": {
+    "tokens": [
+     {
+      "alias": null,
+      "collection": "brand",
+      "id": "size",
+      "kind": "number",
+      "modes": {
+       "dark": 2
+      },
+      "name": "size",
+      "value": 1
+     },
+     {
+      "alias": null,
+      "collection": "other",
+      "id": "plain",
+      "kind": "number",
+      "mode_values": {
+       "y": {
+        "value": 7
+       }
+      },
+      "name": "plain",
+      "value": 5
+     },
+     {
+      "alias": "plain",
+      "collection": "brand",
+      "id": "linked",
+      "kind": "number",
+      "name": "linked",
+      "value": 0
+     }
+    ],
+    "collections": [
+     {
+      "id": "brand",
+      "modes": [
+       {
+        "id": "a",
+        "name": "North"
+       },
+       {
+        "id": "b",
+        "name": "South"
+       }
+      ],
+      "name": "Brand"
+     },
+     {
+      "id": "other",
+      "modes": [
+       {
+        "id": "x",
+        "name": "First"
+       },
+       {
+        "id": "y",
+        "name": "South"
+       }
+      ],
+      "name": "Other"
+     }
+    ],
+    "page": {
+     "brand": "a"
+    },
+    "layers": {
+     "north": null,
+     "south": null
+    }
+   }
+  },
+  {
+   "operations": [
+    {
+     "kind": "UpdateToken",
+     "id": "size",
+     "patch": {
+      "collection": "other",
+      "mode_values": {
+       "zz": {
+        "value": 1
+       }
+      }
+     }
+    }
+   ],
+   "refused": "VALIDATION"
+  },
+  {
+   "operations": [
+    {
+     "kind": "UpdateNode",
+     "id": "south",
+     "patch": {
+      "modes": {
+       "other": "y"
+      }
+     }
+    }
+   ],
+   "after": {
+    "tokens": [
+     {
+      "alias": null,
+      "collection": "brand",
+      "id": "size",
+      "kind": "number",
+      "modes": {
+       "dark": 2
+      },
+      "name": "size",
+      "value": 1
+     },
+     {
+      "alias": null,
+      "collection": "other",
+      "id": "plain",
+      "kind": "number",
+      "mode_values": {
+       "y": {
+        "value": 7
+       }
+      },
+      "name": "plain",
+      "value": 5
+     },
+     {
+      "alias": "plain",
+      "collection": "brand",
+      "id": "linked",
+      "kind": "number",
+      "name": "linked",
+      "value": 0
+     }
+    ],
+    "collections": [
+     {
+      "id": "brand",
+      "modes": [
+       {
+        "id": "a",
+        "name": "North"
+       },
+       {
+        "id": "b",
+        "name": "South"
+       }
+      ],
+      "name": "Brand"
+     },
+     {
+      "id": "other",
+      "modes": [
+       {
+        "id": "x",
+        "name": "First"
+       },
+       {
+        "id": "y",
+        "name": "South"
+       }
+      ],
+      "name": "Other"
+     }
+    ],
+    "page": {
+     "brand": "a"
+    },
+    "layers": {
+     "north": null,
+     "south": {
+      "other": "y"
+     }
+    }
+   }
+  },
+  {
+   "operations": [
+    {
+     "kind": "DeleteTokenCollection",
+     "id": "other"
+    }
+   ],
+   "refused": "MODE_IN_USE"
+  },
+  {
+   "operations": [
+    {
+     "kind": "DeleteTokenCollection",
+     "id": "other",
+     "detach": true
+    }
+   ],
+   "after": {
+    "tokens": [
+     {
+      "alias": null,
+      "collection": "brand",
+      "id": "size",
+      "kind": "number",
+      "modes": {
+       "dark": 2
+      },
+      "name": "size",
+      "value": 1
+     },
+     {
+      "alias": null,
+      "id": "plain",
+      "kind": "number",
+      "name": "plain",
+      "value": 5
+     },
+     {
+      "alias": "plain",
+      "collection": "brand",
+      "id": "linked",
+      "kind": "number",
+      "name": "linked",
+      "value": 0
+     }
+    ],
+    "collections": [
+     {
+      "id": "brand",
+      "modes": [
+       {
+        "id": "a",
+        "name": "North"
+       },
+       {
+        "id": "b",
+        "name": "South"
+       }
+      ],
+      "name": "Brand"
+     }
+    ],
+    "page": {
+     "brand": "a"
+    },
+    "layers": {
+     "north": null,
+     "south": null
+    }
+   }
+  },
+  {
+   "operations": [
+    {
+     "kind": "UpdateTokenCollection",
+     "id": "brand",
+     "patch": {
+      "modes": null
+     }
+    }
+   ],
+   "refused": "MODE_IN_USE"
+  },
+  {
+   "operations": [
+    {
+     "kind": "UpdateTokenCollection",
+     "id": "brand",
+     "patch": {
+      "modes": null
+     },
+     "detach": true
+    }
+   ],
+   "after": {
+    "tokens": [
+     {
+      "alias": null,
+      "collection": "brand",
+      "id": "size",
+      "kind": "number",
+      "modes": {
+       "dark": 2
+      },
+      "name": "size",
+      "value": 1
+     },
+     {
+      "alias": null,
+      "id": "plain",
+      "kind": "number",
+      "name": "plain",
+      "value": 5
+     },
+     {
+      "alias": "plain",
+      "collection": "brand",
+      "id": "linked",
+      "kind": "number",
+      "name": "linked",
+      "value": 0
+     }
+    ],
+    "collections": [
+     {
+      "id": "brand",
+      "name": "Brand"
+     }
+    ],
+    "page": null,
+    "layers": {
+     "north": null,
+     "south": null
+    }
+   }
+  }
+ ]
+}

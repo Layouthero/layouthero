@@ -6,6 +6,9 @@ import {
   sampleGradient,
   clipsContent,
   effectiveArtworkTheme,
+  modeChoice,
+  modesAt,
+  type ModeChoice,
   imagePaints,
   fileNamePart,
   layerOpacity,
@@ -18,6 +21,7 @@ import {
   resolveToken,
   textAlignOf,
   textJustified,
+  type TypedTokenValue,
   textLineLimitOf,
   textListSpacingOf,
   textParagraphSpacingOf,
@@ -75,6 +79,7 @@ import {
   withVariables,
   writtenAsBefore,
 } from "./variableCss";
+import { modeAttributes, modeAxes, modeRules, saidModes } from "./modeCss";
 
 const CSS_UNIT = "px";
 
@@ -449,7 +454,7 @@ function nodeStyle(
   // A frame hides what its layers draw outside it. A path draws outside its own box, so it is not clipped.
   if (clipsContent(node) && node.children.length > 0 && !isNetworkNode(node)) style.overflow = "hidden";
 
-  const surface = surfaceStyle(variables ? withAppearanceVariables(node, document) : node, rasters, letterReach(authored, document, metrics, clamped));
+  const surface = surfaceStyle(variables ? withAppearanceVariables(node, document, modesAt(document, authored)) : node, rasters, letterReach(authored, document, metrics, clamped));
   diags.push(...surface.diagnostics);
   if (variables) diags.push(...appearanceReports(node, document, JSON.stringify([surface.style, surface.rules])));
   Object.assign(style, surface.style);
@@ -538,6 +543,26 @@ function dropLimitsWithoutEffect(node: Node, style: Record<string, string>): voi
 
 const tokenVariableName = variableName;
 
+/** The tokens the layers of the pages use. */
+function usedTokens(document: Document): Set<string> {
+  const used = new Set<string>();
+  for (const node of document.manifest.pages.flatMap((page) => page.nodes)) {
+    for (const id of Object.values(node.token_bindings ?? {})) if (id) used.add(id.value);
+    for (const use of itemTokenUses(node.surface)) used.add(use.token_id);
+  }
+  return used;
+}
+
+/** The attributes of an element that names modes; they are noted so that the rules for them are written. */
+function modeWords(context: ExportContext, own: Node["modes"], choice: () => ModeChoice): string {
+  const modes = context.modes;
+  if (!modes) return "";
+  const said = saidModes(modes.axes, own, choice(), modes.used);
+  if (!said) return "";
+  modes.said.push(said);
+  return modeAttributes(modes.axes, said);
+}
+
 function collectTokens(document: Document, context: ExportContext): void {
   for (const token of document.tokens) {
     if (token.alias) continue;
@@ -545,22 +570,25 @@ function collectTokens(document: Document, context: ExportContext): void {
   }
 }
 
+/** A value of a variable as CSS writes it; null for one CSS has no value for. */
+export function cssTokenValue(typed: TypedTokenValue): string | null {
+  if (typed.kind === "color") return paintToCss({ kind: "solid", ...typed.value });
+  if (typed.kind === "number") return `${typed.value}`;
+  if (typed.kind === "text") return cssString(typed.value.trim());
+  if (typed.kind === "boolean") return null;
+  if (typed.kind === "font_family") return cssString(typed.value.trim());
+  if (typed.kind === "font_weight") return `${typed.value}`;
+  if (typed.kind === "text_case") return CSS_TEXT_CASE[typed.value] ?? null;
+  // CSS lists the top shadow first. No shadow at all cannot stand in a list of them.
+  if (typed.kind === "shadow") return typed.value.length > 0 ? [...typed.value].reverse().map(shadowCss).join(", ") : null;
+  return typeof typed.value === "number" ? `${typed.value}${CSS_UNIT}` : null;
+}
+
 /** CSS value of a token as the engine resolves it: theme value first, then aliases. */
-export function resolveTokenValue(document: Document, tokenId: Id): string | null {
-  const resolved = resolveToken(document.tokens, tokenId, effectiveArtworkTheme(document));
-  if (resolved.ok) {
-    const { typed } = resolved.value;
-    if (typed.kind === "color") return paintToCss({ kind: "solid", ...typed.value });
-    if (typed.kind === "number") return `${typed.value}`;
-    if (typed.kind === "text") return cssString(typed.value.trim());
-    if (typed.kind === "boolean") return null;
-    if (typed.kind === "font_family") return cssString(typed.value.trim());
-    if (typed.kind === "font_weight") return `${typed.value}`;
-    if (typed.kind === "text_case") return CSS_TEXT_CASE[typed.value] ?? null;
-    // CSS lists the top shadow first. No shadow at all cannot stand in a list of them.
-    if (typed.kind === "shadow") return typed.value.length > 0 ? [...typed.value].reverse().map(shadowCss).join(", ") : null;
-    if (typeof typed.value === "number") return `${typed.value}${CSS_UNIT}`;
-  }
+export function resolveTokenValue(document: Document, tokenId: Id, choice: ModeChoice = {}): string | null {
+  const resolved = resolveToken(document.tokens, tokenId, effectiveArtworkTheme(document), choice);
+  // A text style is several declarations: what is stored is all there is to say in one.
+  if (resolved.ok && resolved.value.typed.kind !== "typography") return cssTokenValue(resolved.value.typed);
   const raw = document.tokens.find((t) => t.id.value === tokenId.value)?.value;
   return typeof raw === "number" ? `${raw}${CSS_UNIT}` : typeof raw === "string" ? raw : null;
 }
@@ -1211,7 +1239,8 @@ function exportNode(
   const tag = element ?? semanticTag(node);
   const label = addedLabel(node, context.document);
   const roleAttrs = (tag === "button" ? ' type="button"' : "") + (label === null ? "" : ` aria-label="${escapeHtml(label)}"`);
-  const html = `<${tag}${roleAttrs} class="${nodeToHtmlClass(node, shownByRange.has(node.id.value))} ${escapeHtml(rule.classes)}">${innerHtml}</${tag}>`;
+  const modeAttrs = modeWords(context, node.modes, () => modesAt(document, node));
+  const html = `<${tag}${roleAttrs}${modeAttrs} class="${nodeToHtmlClass(node, shownByRange.has(node.id.value))} ${escapeHtml(rule.classes)}">${innerHtml}</${tag}>`;
 
   return { html, css: cssRules.join("\n"), diagnostics: diags };
 }
@@ -1279,7 +1308,17 @@ function tokenVariablesCss(document: Document, context: ExportContext): string {
       if (val) variables += `  ${tokenVariableName(tid)}: ${val};\n`;
     }
   }
-  return variables ? `:root {\n${variables}}\n` : "";
+  const root = variables ? `:root {\n${variables}}\n` : "";
+  const modes = context.modes;
+  if (!modes) return root;
+  const declared = [...written].filter((id) => modes.used.has(id));
+  return (
+    root +
+    modeRules(modes.axes, modes.said, declared, (id, choice) => {
+      const value = resolveTokenValue(document, { value: id }, choice);
+      return value ? `  ${tokenVariableName({ value: id })}: ${value};\n` : null;
+    })
+  );
 }
 
 /**
@@ -1331,6 +1370,8 @@ export interface HtmlParts {
   fontCss: string;
   /** `:root` variables of the tokens. */
   tokenCss: string;
+  /** Rules for the modes said on elements, for variables named and valued by `declare`; empty without modes. */
+  modeCss: (declare: (tokenId: string, choice: ModeChoice) => string | null) => string;
   /** The page's box and helper classes. */
   boxCss: string;
   /** Rules of the nodes, as the writer made them. */
@@ -1339,6 +1380,12 @@ export interface HtmlParts {
   responsiveCss: string;
   diagnostics: ExportDiagnostic[];
   provenance: ExportProvenance[];
+}
+
+/** Gives `context` the modes of `document`, when it has any; every `ExportContext` gets them alike. */
+function modesOf(document: Document, context: ExportContext): void {
+  const axes = modeAxes(document);
+  if (axes.names.size > 0) context.modes = { axes, used: usedTokens(document), said: [] };
 }
 
 /** The pages of every HTML-based export; they differ only in how a node's declarations are written. */
@@ -1358,6 +1405,7 @@ export function htmlParts(source: Document, options: ExportOptions, writeRule: N
   };
 
   collectTokens(document, context);
+  modesOf(document, context);
 
   const responsive = htmlResponsiveCss(document, context);
   context.diagnostics.push(...responsive.diagnostics);
@@ -1373,7 +1421,8 @@ export function htmlParts(source: Document, options: ExportOptions, writeRule: N
       context.diagnostics.push(...result.diagnostics);
     }
     const classes = ["lh-document", pageClass(document, index)].filter(Boolean).join(" ");
-    return [`<div class="${classes}" id="${escapeHtml(document.manifest.document_id.value)}">`, ...parts, "</div>"].join("\n");
+    const modes = modeWords(context, page.modes, () => modeChoice(document.token_collections ?? [], page.modes));
+    return [`<div class="${classes}"${modes} id="${escapeHtml(document.manifest.document_id.value)}">`, ...parts, "</div>"].join("\n");
   });
 
   return {
@@ -1381,6 +1430,7 @@ export function htmlParts(source: Document, options: ExportOptions, writeRule: N
     bodies,
     fontCss: fontFaceCss(expanded, options),
     tokenCss: tokenVariablesCss(document, context),
+    modeCss: (declare) => (context.modes ? modeRules(context.modes.axes, context.modes.said, [...context.modes.used], declare) : ""),
     // Tailwind has a reset of its own, and its classes say the same for each element.
     boxCss: (options.format === "tailwind" ? "" : RESET_CSS) + documentBoxCss(document),
     nodeCss,
@@ -1521,6 +1571,7 @@ export function exportReact(source: Document, options: ExportOptions): ExportRes
   };
 
   collectTokens(document, context);
+  modesOf(document, context);
 
   let componentCode = "";
   let besideCss = "";
@@ -1583,10 +1634,13 @@ export interface NodeCssExport {
  * (no second approximation). Keyed by node id; a node with an unsupported kind still gets its rule.
  */
 export function exportNodeCss(source: Document, options: ExportOptions): Map<string, NodeCssExport> {
-  const document = fromPageOrigin(expandInstances(source).document);
+  const expanded = expandInstances(source);
+  const document = fromPageOrigin(expanded.document);
   // Keyed by the layers of the source document; expanded template layers have no entry of their own.
   const sourceIds = new Set(source.manifest.pages.flatMap((p) => p.nodes.map((n) => n.id.value)));
   const context: ExportContext = { document, options, tokenMap: new Map(), componentMap: new Map(), diagnostics: [] };
+  context.language = exportPages(source)[0]?.lang;
+  modesOf(document, context);
   collectTokens(document, context);
   const parentOf = new Map<string, Node>();
   const byId = new Map<string, Node>();
@@ -1616,11 +1670,17 @@ export function exportNodeCss(source: Document, options: ExportOptions): Map<str
 
 /** Reset, token variables and document box of the HTML export, for a React project's stylesheet. */
 export function exportBaseCss(source: Document, options: ExportOptions): string {
-  const document = fromPageOrigin(expandInstances(source).document);
+  const expanded = expandInstances(source);
+  const document = fromPageOrigin(expanded.document);
   const context: ExportContext = { document, options, tokenMap: new Map(), componentMap: new Map(), diagnostics: [] };
+  modesOf(document, context);
   collectTokens(document, context);
   const beside = rulesBesideLayers(document, context);
-  for (const root of collectAllRootNodes(document)) exportNode(root, document, context);
+  const languages = exportPages(source).map((page) => page.lang);
+  for (const [index, page] of document.manifest.pages.entries()) {
+    context.language = languages[index];
+    for (const root of rootNodes(page)) exportNode(root, document, context);
+  }
   return fontFaceCss({ document }, options) + buildBaseCss(document, context) + beside;
 }
 
@@ -1652,8 +1712,11 @@ function rulesBesideLayers(document: Document, context: ExportContext): string {
 
 /** Per-width media rules for a React project's stylesheet; empty without exported overrides. */
 export function exportReactResponsiveCss(source: Document, options: ExportOptions): string {
-  const document = fromPageOrigin(expandInstances(source).document);
+  const expanded = expandInstances(source);
+  const document = fromPageOrigin(expanded.document);
   const context: ExportContext = { document, options, tokenMap: new Map(), componentMap: new Map(), diagnostics: [] };
+  context.language = exportPages(source)[0]?.lang;
+  modesOf(document, context);
   return reactResponsiveCss(document, context).css;
 }
 

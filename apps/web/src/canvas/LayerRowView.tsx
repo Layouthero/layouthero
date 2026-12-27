@@ -1,5 +1,5 @@
 import * as React from "react";
-import { ChevronDown, ChevronRight, Eye, EyeOff, Lock, LockOpen, Variable } from "lucide-react";
+import { ChevronDown, ChevronRight, Eye, EyeOff, Lock, LockOpen, SlidersHorizontal, Variable } from "lucide-react";
 import type { MessageKey, MessageParams } from "../i18n/index.ts";
 import { layerFlagsText, layerRowText } from "../i18n/layerKind.ts";
 import { NodeKindIcon } from "./NodeKindIcon.tsx";
@@ -78,7 +78,7 @@ export const LayerRowView = React.memo(function LayerRowView({
       aria-selected={selected}
       aria-expanded={row.expandable ? expanded : undefined}
       aria-disabled={row.selectable ? undefined : true}
-      aria-label={row.hiddenBy === null ? layerRowText(t, row) : `${layerRowText(t, row)}, ${t("layers.hiddenByToken", { token: row.hiddenBy })}`}
+      aria-label={[layerRowText(t, row), row.hiddenBy === null ? null : t("layers.hiddenByToken", { token: row.hiddenBy }), row.modes === null ? null : t("layers.modes", { modes: row.modes })].filter(Boolean).join(", ")}
       data-drop={dropZone}
       data-drop-invalid={dropInvalid ? "true" : undefined}
       data-dragging={dragging ? "true" : undefined}
@@ -147,6 +147,11 @@ export const LayerRowView = React.memo(function LayerRowView({
       {row.hiddenBy === null ? null : (
         <span className="lh-layer-token" data-testid={`layer-token-${row.id}`} title={t("layers.hiddenByToken", { token: row.hiddenBy })}>
           <Variable size={13} aria-hidden="true" />
+        </span>
+      )}
+      {row.modes === null ? null : (
+        <span className="lh-layer-token" data-testid={`layer-modes-${row.id}`} title={t("layers.modes", { modes: row.modes })}>
+          <SlidersHorizontal size={13} aria-hidden="true" />
         </span>
       )}
       {showActions ? (

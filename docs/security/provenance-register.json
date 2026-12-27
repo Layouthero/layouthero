@@ -1,15 +1,15 @@
 {
   "schema": "layouthero-provenance-register/1",
-  "generatedAt": "2026-12-27T05:26:04.713Z",
+  "generatedAt": "2026-12-27T05:52:42.198Z",
   "baseCommit": "0000000000000000000000000000000000000000",
   "method": "pnpm-lock.yaml + Cargo.lock pins; licenses from installed package.json manifests and cached crate Cargo.toml; shipping crate graph from cargo tree -e normal (wasm32 lh-adapter + host lh-cli); materials from repo asset scan",
   "counts": {
-    "entries": 512,
-    "shipping": 166,
-    "approvedShipping": 166,
+    "entries": 513,
+    "shipping": 167,
+    "approvedShipping": 167,
     "excluded": 51,
     "unresolvedShipping": 0,
-    "assetFilesScanned": 56
+    "assetFilesScanned": 57
   },
   "gate": {
     "ok": true,
@@ -277,6 +277,18 @@
       "license": "AGPL-3.0-only",
       "licenseStatus": "approved",
       "distribution": "this repository (packages/core/src/__fixtures__/v41-lists)",
+      "integrity": null,
+      "shipping": true
+    },
+    {
+      "id": "material:packages/core/src/__fixtures__/v41-modes",
+      "kind": "material",
+      "name": "Modes and saved styles baseline: an invented design and its rendered picture (original)",
+      "version": null,
+      "author": "whereapp",
+      "license": "AGPL-3.0-only",
+      "licenseStatus": "approved",
+      "distribution": "this repository (packages/core/src/__fixtures__/v41-modes)",
       "integrity": null,
       "shipping": true
     },

@@ -36,6 +36,7 @@ export function commandErrorText(error: { code?: string; details?: unknown }): s
     layers?: unknown;
     scope?: unknown;
     allowed?: unknown;
+    release?: unknown;
   };
   // Token errors name what is wrong: the alias chain, or the field and the token that does not fit it.
   if (Array.isArray(details.path)) {
@@ -47,6 +48,10 @@ export function commandErrorText(error: { code?: string; details?: unknown }): s
       actual: tokenKind(details.actualKind),
       expected: details.expectedKinds.map(tokenKind).join(", "),
     });
+  }
+  // A published release is never changed, so what it uses cannot be deleted at all.
+  if ((error.code === "STYLE_IN_USE" || error.code === "MODE_IN_USE") && typeof details.release === "string") {
+    return translateNow(error.code === "STYLE_IN_USE" ? "cmdErr.styleInRelease" : "cmdErr.modeInRelease", { release: details.release });
   }
   if (error.code === "TOKEN_IN_USE" && Array.isArray(details.layers)) {
     const layers = details.layers.slice(0, 5).join(", ");

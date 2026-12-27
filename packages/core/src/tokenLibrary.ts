@@ -1,6 +1,7 @@
 // V5-F05 (0.3.1): collections, descriptions and scopes of tokens (`tokens.library.1`). Mirrors `token_library.rs`.
 
 import { ValidationError, type Document, type Id, type Token, type TokenKind } from "./index";
+import type { TokenMode } from "./modes";
 import type { TokenBindingProperty } from "./tokens";
 
 /** A named set of tokens. The list in the document keeps its order and an empty one. */
@@ -8,6 +9,10 @@ export interface TokenCollection {
   id: Id;
   name: string;
   description?: string;
+  /** Its modes, in the order they are shown. A collection with modes is one axis (`tokens.modes.2`). */
+  modes?: TokenMode[];
+  /** The mode that holds the tokens' own values; absent: the first one. */
+  default_mode?: string;
 }
 
 export const MAX_TOKEN_DESCRIPTION_CHARS = 10_000;

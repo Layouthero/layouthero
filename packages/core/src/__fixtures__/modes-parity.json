@@ -1,0 +1,867 @@
+{
+ "document": {
+  "manifest": {
+   "format_version": 1,
+   "document_id": "doc",
+   "project_id": "proj",
+   "title": "t",
+   "created_at": "0",
+   "updated_at": "0",
+   "pages": [
+    {
+     "id": "page",
+     "name": "Page 1",
+     "nodes": [
+      {
+       "id": "outer",
+       "kind": "frame",
+       "name": "outer",
+       "parent_id": null,
+       "children": [
+        "inner"
+       ],
+       "visible": true,
+       "locked": false,
+       "geometry": {
+        "x": 0,
+        "y": 0,
+        "width": 100,
+        "height": 80,
+        "rotation": 0
+       },
+       "layout": "none",
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "max": [
+        10000,
+        10000
+       ],
+       "paint": {
+        "solid": {
+         "r": 1,
+         "g": 2,
+         "b": 3,
+         "a": 255
+        }
+       },
+       "asset_ref": null,
+       "component_ref": null,
+       "overrides": {},
+       "semantic_role": null,
+       "modes": {
+        "brand": "b"
+       }
+      },
+      {
+       "id": "inner",
+       "kind": "frame",
+       "name": "inner",
+       "parent_id": "outer",
+       "children": [],
+       "visible": true,
+       "locked": false,
+       "geometry": {
+        "x": 0,
+        "y": 0,
+        "width": 100,
+        "height": 80,
+        "rotation": 0
+       },
+       "layout": "none",
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "max": [
+        10000,
+        10000
+       ],
+       "paint": {
+        "solid": {
+         "r": 1,
+         "g": 2,
+         "b": 3,
+         "a": 255
+        }
+       },
+       "asset_ref": null,
+       "component_ref": null,
+       "overrides": {},
+       "semantic_role": null,
+       "modes": {
+        "density": "small"
+       }
+      }
+     ],
+     "ordered_root_ids": [
+      "outer"
+     ],
+     "modes": {
+      "brand": "a"
+     }
+    }
+   ],
+   "active_branch": null,
+   "revision": 1
+  },
+  "tokens": [
+   {
+    "id": "blue",
+    "name": "blue",
+    "kind": "color",
+    "value": {
+     "r": 0,
+     "g": 0,
+     "b": 255,
+     "a": 255
+    },
+    "alias": null
+   },
+   {
+    "id": "red",
+    "name": "red",
+    "kind": "color",
+    "value": {
+     "r": 255,
+     "g": 0,
+     "b": 0,
+     "a": 255
+    },
+    "alias": null
+   },
+   {
+    "id": "fill",
+    "name": "fill",
+    "kind": "color",
+    "value": {
+     "r": 9,
+     "g": 9,
+     "b": 9,
+     "a": 255
+    },
+    "alias": "blue",
+    "collection": "brand",
+    "mode_values": {
+     "b": {
+      "alias": "red"
+     }
+    }
+   },
+   {
+    "id": "gap",
+    "name": "gap",
+    "kind": "number",
+    "value": 8,
+    "alias": null,
+    "collection": "density",
+    "mode_values": {
+     "small": {
+      "value": 4,
+      "modes": {
+       "dark": 2
+      }
+     }
+    }
+   }
+  ],
+  "components": [],
+  "token_collections": [
+   {
+    "id": "brand",
+    "name": "Brand",
+    "modes": [
+     {
+      "id": "a",
+      "name": "North"
+     },
+     {
+      "id": "b",
+      "name": "South"
+     }
+    ]
+   },
+   {
+    "id": "density",
+    "name": "Density",
+    "modes": [
+     {
+      "id": "large",
+      "name": "Large"
+     },
+     {
+      "id": "small",
+      "name": "Small"
+     }
+    ],
+    "default_mode": "large"
+   }
+  ]
+ },
+ "refused": [
+  {
+   "why": "a default that is not a mode",
+   "set": [
+    [
+     [
+      "token_collections",
+      0,
+      "default_mode"
+     ],
+     "c"
+    ]
+   ],
+   "said": "default mode"
+  },
+  {
+   "why": "an empty list of modes",
+   "set": [
+    [
+     [
+      "token_collections",
+      0,
+      "modes"
+     ],
+     []
+    ]
+   ],
+   "said": "at least one"
+  },
+  {
+   "why": "two modes with one name",
+   "set": [
+    [
+     [
+      "token_collections",
+      0,
+      "modes",
+      1,
+      "name"
+     ],
+     "North"
+    ]
+   ],
+   "said": "two modes"
+  },
+  {
+   "why": "two modes with one id",
+   "set": [
+    [
+     [
+      "token_collections",
+      0,
+      "modes",
+      1,
+      "id"
+     ],
+     "a"
+    ]
+   ],
+   "said": "two modes"
+  },
+  {
+   "why": "a value for a mode that is not there",
+   "set": [
+    [
+     [
+      "tokens",
+      2,
+      "mode_values"
+     ],
+     {
+      "c": {
+       "value": {
+        "r": 1,
+        "g": 1,
+        "b": 1,
+        "a": 255
+       }
+      }
+     }
+    ]
+   ],
+   "said": "no mode 'c'"
+  },
+  {
+   "why": "a value of its own for the default mode",
+   "set": [
+    [
+     [
+      "tokens",
+      2,
+      "mode_values"
+     ],
+     {
+      "a": {
+       "value": {
+        "r": 1,
+        "g": 1,
+        "b": 1,
+        "a": 255
+       }
+      }
+     }
+    ]
+   ],
+   "said": "default mode"
+  },
+  {
+   "why": "a value of the wrong kind",
+   "set": [
+    [
+     [
+      "tokens",
+      3,
+      "mode_values"
+     ],
+     {
+      "small": {
+       "value": "narrow"
+      }
+     }
+    ]
+   ],
+   "said": "gap"
+  },
+  {
+   "why": "a reference to another kind",
+   "set": [
+    [
+     [
+      "tokens",
+      3,
+      "mode_values"
+     ],
+     {
+      "small": {
+       "alias": "blue"
+      }
+     }
+    ]
+   ],
+   "said": "mismatch"
+  },
+  {
+   "why": "a reference to nothing",
+   "set": [
+    [
+     [
+      "tokens",
+      2,
+      "mode_values"
+     ],
+     {
+      "b": {
+       "alias": "gone"
+      }
+     }
+    ]
+   ],
+   "said": "unknown token alias gone"
+  },
+  {
+   "why": "a cycle through a mode",
+   "set": [
+    [
+     [
+      "tokens",
+      0,
+      "alias"
+     ],
+     "fill"
+    ],
+    [
+     [
+      "tokens",
+      2,
+      "alias"
+     ],
+     "red"
+    ],
+    [
+     [
+      "tokens",
+      2,
+      "mode_values"
+     ],
+     {
+      "b": {
+       "alias": "blue"
+      }
+     }
+    ]
+   ],
+   "said": "cycle"
+  },
+  {
+   "why": "a layer that names a mode that is not there",
+   "set": [
+    [
+     [
+      "manifest",
+      "pages",
+      0,
+      "nodes",
+      0,
+      "modes"
+     ],
+     {
+      "brand": "c"
+     }
+    ]
+   ],
+   "said": "no mode 'c'"
+  },
+  {
+   "why": "a page that names a collection without modes",
+   "set": [
+    [
+     [
+      "manifest",
+      "pages",
+      0,
+      "modes"
+     ],
+     {
+      "gone": "a"
+     }
+    ]
+   ],
+   "said": "gone"
+  }
+ ],
+ "seen": {
+  "manifest": {
+   "format_version": 1,
+   "document_id": "doc",
+   "project_id": "proj",
+   "title": "t",
+   "created_at": "0",
+   "updated_at": "0",
+   "pages": [
+    {
+     "id": "page",
+     "name": "Page 1",
+     "nodes": [
+      {
+       "id": "outer",
+       "kind": "frame",
+       "name": "outer",
+       "parent_id": null,
+       "children": [
+        "inner",
+        "back"
+       ],
+       "visible": true,
+       "locked": false,
+       "geometry": {
+        "x": 0,
+        "y": 0,
+        "width": 100,
+        "height": 80,
+        "rotation": 0
+       },
+       "layout": "none",
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "max": [
+        10000,
+        10000
+       ],
+       "paint": {
+        "solid": {
+         "r": 1,
+         "g": 2,
+         "b": 3,
+         "a": 255
+        }
+       },
+       "asset_ref": null,
+       "component_ref": null,
+       "overrides": {},
+       "semantic_role": null,
+       "modes": {
+        "brand": "b"
+       },
+       "token_bindings": {
+        "fill": "fill",
+        "width": "gap",
+        "height": "cross"
+       }
+      },
+      {
+       "id": "inner",
+       "kind": "frame",
+       "name": "inner",
+       "parent_id": "outer",
+       "children": [],
+       "visible": true,
+       "locked": false,
+       "geometry": {
+        "x": 0,
+        "y": 0,
+        "width": 100,
+        "height": 80,
+        "rotation": 0
+       },
+       "layout": "none",
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "max": [
+        10000,
+        10000
+       ],
+       "paint": {
+        "solid": {
+         "r": 1,
+         "g": 2,
+         "b": 3,
+         "a": 255
+        }
+       },
+       "asset_ref": null,
+       "component_ref": null,
+       "overrides": {},
+       "semantic_role": null,
+       "modes": {
+        "density": "small"
+       },
+       "token_bindings": {
+        "fill": "fill",
+        "width": "gap",
+        "height": "cross"
+       }
+      },
+      {
+       "id": "back",
+       "kind": "frame",
+       "name": "back",
+       "parent_id": "outer",
+       "children": [],
+       "visible": true,
+       "locked": false,
+       "geometry": {
+        "x": 0,
+        "y": 0,
+        "width": 100,
+        "height": 80,
+        "rotation": 0
+       },
+       "layout": "none",
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "max": [
+        10000,
+        10000
+       ],
+       "paint": {
+        "solid": {
+         "r": 1,
+         "g": 2,
+         "b": 3,
+         "a": 255
+        }
+       },
+       "asset_ref": null,
+       "component_ref": null,
+       "overrides": {},
+       "semantic_role": null,
+       "modes": {
+        "brand": "a"
+       },
+       "token_bindings": {
+        "fill": "fill",
+        "width": "gap",
+        "height": "cross"
+       }
+      },
+      {
+       "id": "plain",
+       "kind": "frame",
+       "name": "plain",
+       "parent_id": null,
+       "children": [],
+       "visible": true,
+       "locked": false,
+       "geometry": {
+        "x": 0,
+        "y": 0,
+        "width": 100,
+        "height": 80,
+        "rotation": 0
+       },
+       "layout": "none",
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "max": [
+        10000,
+        10000
+       ],
+       "paint": {
+        "solid": {
+         "r": 1,
+         "g": 2,
+         "b": 3,
+         "a": 255
+        }
+       },
+       "asset_ref": null,
+       "component_ref": null,
+       "overrides": {},
+       "semantic_role": null,
+       "token_bindings": {
+        "fill": "fill",
+        "width": "gap",
+        "height": "cross"
+       }
+      }
+     ],
+     "ordered_root_ids": [
+      "outer",
+      "plain"
+     ],
+     "modes": {
+      "brand": "a"
+     }
+    }
+   ],
+   "active_branch": null,
+   "revision": 1
+  },
+  "tokens": [
+   {
+    "id": "blue",
+    "name": "blue",
+    "kind": "color",
+    "value": {
+     "r": 0,
+     "g": 0,
+     "b": 255,
+     "a": 255
+    },
+    "alias": null
+   },
+   {
+    "id": "red",
+    "name": "red",
+    "kind": "color",
+    "value": {
+     "r": 255,
+     "g": 0,
+     "b": 0,
+     "a": 255
+    },
+    "alias": null
+   },
+   {
+    "id": "fill",
+    "name": "fill",
+    "kind": "color",
+    "value": {
+     "r": 9,
+     "g": 9,
+     "b": 9,
+     "a": 255
+    },
+    "alias": "blue",
+    "collection": "brand",
+    "mode_values": {
+     "b": {
+      "alias": "red"
+     }
+    }
+   },
+   {
+    "id": "gap",
+    "name": "gap",
+    "kind": "number",
+    "value": 8,
+    "alias": null,
+    "collection": "density",
+    "mode_values": {
+     "small": {
+      "value": 4,
+      "modes": {
+       "dark": 2
+      }
+     }
+    }
+   },
+   {
+    "id": "wide",
+    "name": "wide",
+    "kind": "number",
+    "value": 100,
+    "alias": null,
+    "collection": "density",
+    "mode_values": {
+     "small": {
+      "value": 50
+     }
+    }
+   },
+   {
+    "id": "cross",
+    "name": "cross",
+    "kind": "number",
+    "value": 0,
+    "alias": "gap",
+    "collection": "brand",
+    "mode_values": {
+     "b": {
+      "alias": "wide"
+     }
+    }
+   }
+  ],
+  "components": [],
+  "token_collections": [
+   {
+    "id": "brand",
+    "name": "Brand",
+    "modes": [
+     {
+      "id": "a",
+      "name": "North"
+     },
+     {
+      "id": "b",
+      "name": "South"
+     }
+    ]
+   },
+   {
+    "id": "density",
+    "name": "Density",
+    "modes": [
+     {
+      "id": "large",
+      "name": "Large"
+     },
+     {
+      "id": "small",
+      "name": "Small"
+     }
+    ],
+    "default_mode": "large"
+   }
+  ]
+ },
+ "resolved": [
+  {
+   "theme": "light",
+   "layers": {
+    "outer": [
+     [
+      255,
+      0,
+      0
+     ],
+     8,
+     100
+    ],
+    "inner": [
+     [
+      255,
+      0,
+      0
+     ],
+     4,
+     50
+    ],
+    "back": [
+     [
+      0,
+      0,
+      255
+     ],
+     8,
+     8
+    ],
+    "plain": [
+     [
+      0,
+      0,
+      255
+     ],
+     8,
+     8
+    ]
+   }
+  },
+  {
+   "theme": "dark",
+   "layers": {
+    "outer": [
+     [
+      255,
+      0,
+      0
+     ],
+     8,
+     100
+    ],
+    "inner": [
+     [
+      255,
+      0,
+      0
+     ],
+     2,
+     50
+    ],
+    "back": [
+     [
+      0,
+      0,
+      255
+     ],
+     8,
+     8
+    ],
+    "plain": [
+     [
+      0,
+      0,
+      255
+     ],
+     8,
+     8
+    ]
+   }
+  }
+ ]
+}

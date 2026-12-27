@@ -69,4 +69,28 @@ describeWasm("cutTextsOf with the real engine", () => {
     expect(html).toMatch(/\.lh-cut__c \{[^}]*-webkit-line-clamp: 2;/s);
     expect(html.slice(html.indexOf('lh-id-exact'), html.indexOf('lh-id-uncut'))).not.toContain('__c');
   });
+
+  it("measures a text with the modes named above it", async () => {
+    const size = parseId("size");
+    const collection = parseId("density");
+    const words = "Seven words that fit on two lines";
+    const bound = (id: string, parent: string) => text(id, parent, words, { token_bindings: { font_size: size } } as Partial<Node>, { line_limit: 2 });
+    const frame = (id: string, parent: string | null, children: string[], over: Partial<Node> = {}) =>
+      boxNode(id, parent, children, { geometry: { x: 0, y: 0, width: 400, height: 400, rotation: 0 }, paint: { kind: "solid", r: 255, g: 255, b: 255, a: 255 }, ...over });
+    const doc = boxDocument([
+      frame("root", null, ["small", "large"]),
+      frame("small", "root", ["in-small"]),
+      frame("large", "root", ["in-large"], { modes: { density: "big" } } as Partial<Node>),
+      bound("in-small", "small"),
+      bound("in-large", "large"),
+    ]);
+    doc.token_collections = [{ id: collection, name: "Density", modes: [{ id: "normal", name: "Normal" }, { id: "big", name: "Big" }] }];
+    doc.tokens = [{ id: size, name: "Size", kind: { kind: "number" }, value: 14, alias: null, collection, mode_values: { big: { value: 40 } } }] as unknown as typeof doc.tokens;
+    const renderer = await openCanvasRenderer(new Uint8Array(fs.readFileSync(wasmPath)));
+    try {
+      expect(cutTextsOf(doc, renderer)).toEqual({ "in-small": false, "in-large": true });
+    } finally {
+      renderer.dispose();
+    }
+  });
 });

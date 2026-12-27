@@ -31,6 +31,11 @@ pub struct BenchSummary {
 fn build_fixture(node_count: usize, width: f32) -> (lh_core::Document, Vec<Id>) {
     let root_id = Id::parse("root").unwrap();
     let root = Node {
+        variant_tokens: std::collections::BTreeMap::new(),
+        effect_style: None,
+        style: None,
+        modes_in_force: None,
+        modes: Default::default(),
         id: root_id.clone(),
         kind: NodeKind::Frame,
         name: "root".into(),
@@ -80,6 +85,7 @@ fn build_fixture(node_count: usize, width: f32) -> (lh_core::Document, Vec<Id>) 
     };
 
     let mut doc = lh_core::Document {
+        styles: Default::default(),
         manifest: lh_core::Manifest {
             format_version: lh_core::FORMAT_VERSION,
             document_id: Id::new(),
@@ -88,6 +94,7 @@ fn build_fixture(node_count: usize, width: f32) -> (lh_core::Document, Vec<Id>) 
             created_at: "0".into(),
             updated_at: "0".into(),
             pages: vec![lh_core::Page {
+                modes: Default::default(),
                 id: Id::new(),
                 name: "p1".into(),
                 nodes: vec![root],
@@ -128,6 +135,11 @@ fn build_fixture(node_count: usize, width: f32) -> (lh_core::Document, Vec<Id>) 
                 _ => SizeMode::Hug,
             };
             leaves.push(Node {
+                variant_tokens: std::collections::BTreeMap::new(),
+                effect_style: None,
+                style: None,
+                modes_in_force: None,
+                modes: Default::default(),
                 id: lid.clone(),
                 kind: NodeKind::Rect,
                 name: format!("leaf-{i}-{j}"),
@@ -167,6 +179,11 @@ fn build_fixture(node_count: usize, width: f32) -> (lh_core::Document, Vec<Id>) 
             });
         }
         let frame_node = Node {
+            variant_tokens: std::collections::BTreeMap::new(),
+            effect_style: None,
+            style: None,
+            modes_in_force: None,
+            modes: Default::default(),
             id: fid.clone(),
             kind: NodeKind::Frame,
             name: format!("frame-{i}"),

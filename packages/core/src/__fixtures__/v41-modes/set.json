@@ -1,0 +1,24 @@
+{
+  "files": [
+    {
+      "name": "modes",
+      "file": "packages/core/src/__fixtures__/v41-modes/modes.lhproj",
+      "origin": "scripts/v5-f05/make-modes-set.ts",
+      "stored": "modes.json",
+      "pictures": [
+        "modes.png"
+      ],
+      "features": [
+        "components.variants",
+        "document.format.1",
+        "styles.saved.1",
+        "tokens.bindings.2",
+        "tokens.bindings.4",
+        "tokens.library.1",
+        "tokens.modes",
+        "tokens.modes.2",
+        "tokens.types.1"
+      ]
+    }
+  ]
+}

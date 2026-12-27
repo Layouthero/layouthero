@@ -1,6 +1,6 @@
 {
   "schema": "layouthero-distribution-manifest/1",
-  "generatedAt": "2026-12-27T05:26:04.713Z",
+  "generatedAt": "2026-12-27T05:52:42.198Z",
   "baseCommit": "0000000000000000000000000000000000000000",
   "components": [
     {
@@ -264,6 +264,18 @@
       "license": "AGPL-3.0-only",
       "licenseStatus": "approved",
       "distribution": "this repository (packages/core/src/__fixtures__/v41-lists)",
+      "integrity": null,
+      "shipping": true
+    },
+    {
+      "id": "material:packages/core/src/__fixtures__/v41-modes",
+      "kind": "material",
+      "name": "Modes and saved styles baseline: an invented design and its rendered picture (original)",
+      "version": null,
+      "author": "whereapp",
+      "license": "AGPL-3.0-only",
+      "licenseStatus": "approved",
+      "distribution": "this repository (packages/core/src/__fixtures__/v41-modes)",
       "integrity": null,
       "shipping": true
     },

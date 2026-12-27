@@ -152,6 +152,71 @@ export function hiddenByTokenMessages(items: readonly HiddenByToken[]): string[]
   return said;
 }
 
+export interface HiddenByStyle {
+  node_id: string;
+  layer: string;
+  /** The field that was written. */
+  field: string;
+  /** The name of the saved style that is seen instead. */
+  style: string;
+  /** The operation that takes the style off; the layer then shows what it stores. */
+  detach: Extract<Operation, { kind: "UpdateNode" }>;
+}
+
+type Stored = (node: Node) => unknown;
+
+/** What a layer stores of the parts a saved style gives, by the name of the field that writes it. */
+const APPEARANCE: Record<string, Stored> = {
+  paint: (node) => (node.kind === "image" ? null : node.paint),
+  fill_color_opacity: (node) => node.fill_color_opacity,
+  "surface.fills": (node) => node.surface?.fills,
+  "surface.strokes": (node) => node.surface?.strokes,
+  "the fill token": (node) => node.token_bindings?.fill,
+};
+const EFFECTS: Record<string, Stored> = {
+  "surface.shadows": (node) => node.surface?.shadows,
+  "surface.blur": (node) => node.surface?.blur,
+  "surface.more_blur": (node) => node.surface?.more_blur,
+  "the shadow token": (node) => node.token_bindings?.shadow,
+};
+
+/** The values written between `before` and `after` that a saved style the layer already had gives instead. */
+export function hiddenByStyles(before: Document, after: Document): HiddenByStyle[] {
+  if (!after.styles?.length) return [];
+  const old = new Map(layersOf(before).map((node) => [node.id.value, node]));
+  const styles = new Map(after.styles.map((style) => [style.id.value, style]));
+  const found: HiddenByStyle[] = [];
+  for (const node of layersOf(after)) {
+    const was = old.get(node.id.value);
+    if (!was || was === node) continue;
+    const appearance = node.style ? styles.get(node.style) : undefined;
+    const effects = node.effect_style ? styles.get(node.effect_style) : undefined;
+    for (const [fields, holder, field] of [
+      [APPEARANCE, appearance, "style"],
+      // The shadows and the blur come from the effect style where there is one, else from the appearance.
+      [EFFECTS, effects ?? appearance, effects ? "effect_style" : "style"],
+    ] as const) {
+      if (!holder || was[field] !== node[field]) continue;
+      for (const [name, stored] of Object.entries(fields)) {
+        if (same(stored(was), stored(node))) continue;
+        found.push({ node_id: node.id.value, layer: node.name, field: name, style: holder.name, detach: { kind: "UpdateNode", id: node.id, patch: { [field]: null } } });
+      }
+    }
+  }
+  return found;
+}
+
+export function hiddenByStyleMessage(item: HiddenByStyle): string {
+  return `Layer ${JSON.stringify(item.layer)} (${item.node_id}): ${item.field} was stored but does not show, because the saved style ${JSON.stringify(item.style)} gives it. To show the new value, take the style off the layer first: UpdateNode with id ${JSON.stringify(item.node_id)} and patch ${JSON.stringify(item.detach.patch)}.`;
+}
+
+export function hiddenByStyleMessages(items: readonly HiddenByStyle[]): string[] {
+  const said = items.slice(0, HIDDEN_BY_TOKEN_SHOWN).map(hiddenByStyleMessage);
+  const rest = items.length - said.length;
+  if (rest > 0) said.push(`Not listed: ${rest} more values that were stored and do not show because a saved style gives them.`);
+  return said;
+}
+
 /**
  * Takes off `node` every reference to a variable that `gone` names: on its fields, in its overrides and on
  * the items of its appearance. The values the layer stores stay. Returns how many were taken off.

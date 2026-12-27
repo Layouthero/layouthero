@@ -1,6 +1,7 @@
-// V5-F05 (0.3.1): what a proposal writes and a variable keeps from being seen, before the person accepts it.
+// V5-F05 (0.3.1): what a proposal writes and a variable or a saved style keeps from being seen, before the person
+// accepts it.
 
-import { HIDDEN_BY_TOKEN_SHOWN, hiddenByTokens, type Document, type HiddenByToken } from "@layouthero/core";
+import { HIDDEN_BY_TOKEN_SHOWN, hiddenByStyles, hiddenByTokens, type Document, type HiddenByToken } from "@layouthero/core";
 import { useI18n, type MessageKey } from "../i18n/index.ts";
 
 function fieldKey({ detach }: HiddenByToken): MessageKey {
@@ -13,14 +14,19 @@ function fieldKey({ detach }: HiddenByToken): MessageKey {
 
 export function HiddenByTokensNote({ before, after }: { before: Document; after: Document }) {
   const { t } = useI18n();
-  const hidden = hiddenByTokens(before, after);
-  if (hidden.length === 0) return null;
+  const lines = [
+    ...hiddenByTokens(before, after).map((item) => t("ai.hiddenByToken", { layer: item.layer, field: t(fieldKey(item)), token: item.token })),
+    ...hiddenByStyles(before, after).map((item) => t("ai.hiddenByStyle", { layer: item.layer, style: item.style })),
+  ];
+  // Several fields under one style read as one sentence.
+  const said = [...new Set(lines)];
+  if (said.length === 0) return null;
   return (
     <ul className="lh-inspector-status lh-inspector-status--warning" data-testid="hidden-by-tokens">
-      {hidden.slice(0, HIDDEN_BY_TOKEN_SHOWN).map((item, index) => (
-        <li key={index}>{t("ai.hiddenByToken", { layer: item.layer, field: t(fieldKey(item)), token: item.token })}</li>
+      {said.slice(0, HIDDEN_BY_TOKEN_SHOWN).map((line) => (
+        <li key={line}>{line}</li>
       ))}
-      {hidden.length > HIDDEN_BY_TOKEN_SHOWN ? <li>{t("ai.hiddenByToken.more", { count: hidden.length - HIDDEN_BY_TOKEN_SHOWN })}</li> : null}
+      {said.length > HIDDEN_BY_TOKEN_SHOWN ? <li>{t("ai.hiddenByToken.more", { count: said.length - HIDDEN_BY_TOKEN_SHOWN })}</li> : null}
     </ul>
   );
 }

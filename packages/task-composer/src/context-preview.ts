@@ -148,6 +148,11 @@ const NODE_FIELDS = [
   "component_ref",
   "token_bindings",
   "variant",
+  // These decide what a layer shows in place of its own values.
+  "variant_tokens",
+  "modes",
+  "style",
+  "effect_style",
   "placement",
   "grid_span",
   "width_overrides",
@@ -260,6 +265,7 @@ function relevantTokenFacts(doc: Document, included: ReadonlySet<string>, exclud
   };
   for (const node of nodes.values()) {
     for (const id of Object.values(node.token_bindings ?? {})) if (id) addUse((id as { value: string }).value, node.id.value);
+    for (const id of Object.values(node.variant_tokens ?? {})) addUse(id, node.id.value);
     if (node.baseline_grid?.typography_token_id) addUse(node.baseline_grid.typography_token_id.value, node.id.value);
     for (const use of itemTokenUses(node.surface)) addUse(use.token_id, node.id.value);
     addChosen(node.overrides ?? {}, node.id.value);

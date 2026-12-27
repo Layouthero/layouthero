@@ -2,7 +2,7 @@
  * P1-B-05, P1-B-06: where a new layer goes and which colour it gets, for everything that makes one on the canvas:
  * the drawing tools, the pen, an inserted component and an inserted picture.
  */
-import { DEFAULT_ICON_COLOR, contrastRatio, effectiveArtworkTheme, resolveNodePaint, type ColorValue, type Document, type Node, type Page, type Paint } from "@layouthero/core";
+import { DEFAULT_ICON_COLOR, contrastRatio, effectiveArtworkTheme, resolveNodePaint, seenInPlace, type ColorValue, type Document, type Node, type Page, type Paint } from "@layouthero/core";
 import { deepHitStack } from "./deepSelect.ts";
 import { dropFinder, drawnBoxes, type DropFinder, type PageLine } from "./dropTarget.ts";
 import { ChildOrder, makeWorld, parentRect, round } from "./hierarchyCommand.ts";
@@ -116,6 +116,22 @@ export function editorColours(document: Document, page: Page, sceneNodes: readon
 /** Where a layer of this size goes when it is dropped at a point: under the pointer, in the frame that lies there. */
 export function spotAt(finder: DropFinder, size: { width: number; height: number }, x: number, y: number): FreeSpot {
   return { place: placeAt(finder, x, y), rect: { x: Math.round(x - size.width / 2), y: Math.round(y - size.height / 2), width: size.width, height: size.height } };
+}
+
+/** The size a new instance has in the frame that takes it, or on the page: the modes there may give it another one. */
+export function sizeInPlace(document: Document, page: Page, batch: CanvasBatch, parentId: string | null, size: { width: number; height: number }): { width: number; height: number } {
+  const made = batch.operations.find((operation) => operation.kind === "CreateInstance");
+  const component = made && document.components.find((item) => item.id.value === made.component_id.value);
+  const root = component?.nodes.find((node) => node.id.value === component.root_node_id.value);
+  if (!root) return size;
+  const { width, height } = seenInPlace(document, root, page.nodes.find((node) => node.id.value === parentId) ?? page).geometry;
+  return { width, height };
+}
+
+/** A dropped instance as large as it is seen in the frame that takes it, still under the pointer. */
+export function spotInModes(document: Document, page: Page, batch: CanvasBatch, { place, rect }: FreeSpot): FreeSpot {
+  const { width, height } = sizeInPlace(document, page, batch, place.parentId, rect);
+  return { place, rect: { x: Math.round(rect.x + (rect.width - width) / 2), y: Math.round(rect.y + (rect.height - height) / 2), width, height } };
 }
 
 /** Room around a layer that is put next to others. */

@@ -107,6 +107,9 @@ export const SUPPORTED_FORMAT_FEATURES = [
   "tokens.library.1",
   "tokens.types.2",
   "tokens.bindings.3",
+  "tokens.modes.2",
+  "tokens.bindings.4",
+  "styles.saved.1",
 ] as const;
 
 export interface ArchiveMigrationOptions {

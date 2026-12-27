@@ -9,6 +9,8 @@ import {
   itemTokenUses,
   lengthInRange,
   lineHeightInRange,
+  modesAt,
+  type ModeChoice,
   resolveToken,
   sizeInRange,
   TOKEN_BINDING_PROPERTIES,
@@ -68,13 +70,13 @@ export const CSS_TEXT_CASE: Partial<Record<string, string>> = { upper: "uppercas
  * `node` with its appearance marked where the HTML export can write a variable: a color or a width that is
  * the value of its token, and the shadows that are those of a shadow token. Without any, `node` itself.
  */
-export function withAppearanceVariables(node: Node, document: Document): Node {
+export function withAppearanceVariables(node: Node, document: Document, choice: ModeChoice = modesAt(document, node)): Node {
   const stored = node.surface;
   if (!stored) return node;
   let changed = false;
   const marked = <T extends { color: Rgba; color_token?: string; color_opacity?: number }>(item: T): T => {
     const id = item.color_token === undefined ? null : { value: item.color_token };
-    const typed = id && typedValue(document, id);
+    const typed = id && typedValue(document, id, choice);
     if (!id || typed?.kind !== "color") return item;
     const want = colorWithFactor(typed.value, item.color_opacity);
     if (want.r !== item.color.r || want.g !== item.color.g || want.b !== item.color.b || want.a !== item.color.a) return item;
@@ -93,7 +95,7 @@ export function withAppearanceVariables(node: Node, document: Document): Node {
     surface.strokes = stored.strokes.map((stroke) => {
       const next = marked(stroke.paint ? { ...stroke, paint: paint(stroke.paint) } : stroke);
       const id = stroke.width_token === undefined ? null : { value: stroke.width_token };
-      const typed = id && typedValue(document, id);
+      const typed = id && typedValue(document, id, choice);
       if (!id || !typed || typed.value !== stroke.thickness) return next;
       changed = true;
       return { ...next, widthVariable: { name: variableName(id), unitless: typed.kind === "number" } };
@@ -101,7 +103,7 @@ export function withAppearanceVariables(node: Node, document: Document): Node {
   }
   if (stored.shadows) surface.shadows = stored.shadows.map(marked);
   const shadowId = boundTokenId(node, "shadow");
-  const shadow = shadowId && typedValue(document, shadowId);
+  const shadow = shadowId && typedValue(document, shadowId, choice);
   if (shadowId && shadow?.kind === "shadow" && shadow.value.length > 0) {
     surface.shadowsVariable = variableName(shadowId);
     changed = true;
@@ -133,7 +135,7 @@ export function appearanceReports(node: Node, document: Document, written: strin
 export function withCaseAsCss(document: Document): Document {
   const written = (node: Node): Node => {
     const id = boundTokenId(node, "text_case");
-    const typed = id && typedValue(document, id);
+    const typed = id && typedValue(document, id, modesAt(document, node));
     if (!node.text?.runs || typed?.kind !== "text_case" || CSS_TEXT_CASE[typed.value] === undefined) return node;
     const runs = node.text.runs.map(({ case: _case, ...run }) => run);
     return { ...node, text: { ...node.text, runs } };
@@ -142,8 +144,8 @@ export function withCaseAsCss(document: Document): Document {
   return { ...document, manifest: { ...document.manifest, pages } };
 }
 
-function typedValue(document: Document, id: Id): TypedTokenValue | null {
-  const resolved = resolveToken(document.tokens, id, effectiveArtworkTheme(document));
+function typedValue(document: Document, id: Id, choice: ModeChoice): TypedTokenValue | null {
+  const resolved = resolveToken(document.tokens, id, effectiveArtworkTheme(document), choice);
   return resolved.ok ? resolved.value.typed : null;
 }
 
@@ -168,6 +170,7 @@ export function writtenAsBefore(node: Node, key: "gap" | "padding", document: Do
 /** `lines` with the variables of `node` written in. The ids of the variables written are added to `used`. */
 export function withVariables(lines: readonly VariableLine[], node: Node, document: Document, used: (id: Id) => void): VariableLine[] {
   if (!node.token_bindings) return [...lines];
+  const choice = modesAt(document, node);
   const out = [...lines];
   const replace = (at: number, value: string, id: Id): void => {
     used(id);
@@ -178,7 +181,7 @@ export function withVariables(lines: readonly VariableLine[], node: Node, docume
   const find = (property: string): number => out.map((line) => line.property).lastIndexOf(property);
   const bound = (key: TokenBindingProperty): { id: Id; typed: TypedTokenValue } | null => {
     const id = boundTokenId(node, key);
-    const typed = id && typedValue(document, id);
+    const typed = id && typedValue(document, id, choice);
     return id && typed ? { id, typed } : null;
   };
   const single = (key: TokenBindingProperty, properties: readonly string[]): void => {
@@ -274,11 +277,12 @@ function isChanged(key: TokenBindingProperty, value: number, lines: readonly Var
 /** What the export cannot write as a variable, one finding for each layer, key and variable. */
 export function variableReports(node: Node, document: Document, lines: readonly VariableLine[] | null): ExportDiagnostic[] {
   const out: ExportDiagnostic[] = [];
+  const choice = modesAt(document, node);
   for (const key of TOKEN_BINDING_PROPERTIES) {
     if (key === "fill" || key === "typography") continue;
     const id = boundTokenId(node, key);
     const token = id && document.tokens.find((item) => item.id.value === id.value);
-    const typed = id && typedValue(document, id);
+    const typed = id && typedValue(document, id, choice);
     if (!token || !typed) continue;
     const report = (ruleId: string, message: string): void => void out.push({ ruleId, severity: "info", nodeId: node.id, message });
     const asValue = (): void => report("VARIABLE_WRITTEN_AS_VALUE", `Layer ${node.id.value}: CSS cannot take ${key} from the token "${token.name}", so the export writes the value itself.`);

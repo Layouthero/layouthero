@@ -21,6 +21,11 @@ fn make_node(
     size_mode: (SizeMode, SizeMode),
 ) -> Node {
     Node {
+        variant_tokens: std::collections::BTreeMap::new(),
+        effect_style: None,
+        style: None,
+        modes_in_force: None,
+        modes: Default::default(),
         id: Id::parse(id).unwrap(),
         kind,
         name: id.to_string(),
@@ -475,6 +480,7 @@ fn build_oracle_document() -> Document {
     ];
 
     Document {
+        styles: Default::default(),
         manifest: Manifest {
             format_version: lh_core::FORMAT_VERSION,
             document_id: Id::parse("c2-01-oracle-doc").unwrap(),
@@ -483,6 +489,7 @@ fn build_oracle_document() -> Document {
             created_at: "2026-12-17T22:00:00Z".to_string(),
             updated_at: "2026-12-18T00:00:00Z".to_string(),
             pages: vec![Page {
+                modes: Default::default(),
                 id: Id::parse("page-main").unwrap(),
                 name: "Main".to_string(),
                 canvas_color: None,

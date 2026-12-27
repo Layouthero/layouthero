@@ -156,6 +156,15 @@ pub fn migrate_instances(
             rewritten.len()
         ));
     }
+    // Only the axes the new component has keep their variable.
+    let axes: Vec<String> = document
+        .components
+        .iter()
+        .find(|component| component.id == *target_id)
+        .and_then(|component| component.variant_axes.as_ref())
+        .map_or_else(Vec::new, |axes| {
+            axes.iter().map(|axis| axis.name.clone()).collect()
+        });
     for (instance_id, overrides) in rewritten {
         let node = document
             .manifest
@@ -166,6 +175,7 @@ pub fn migrate_instances(
             .ok_or_else(|| format!("instance {} not found", instance_id.as_str()))?;
         node.component_ref = Some(target_id.clone());
         node.overrides = overrides;
+        node.variant_tokens.retain(|name, _| axes.contains(name));
     }
     Ok(())
 }
@@ -979,6 +989,11 @@ mod tests {
 
     fn node(id: &str, kind: NodeKind, parent: Option<&str>) -> Node {
         Node {
+            variant_tokens: std::collections::BTreeMap::new(),
+            effect_style: None,
+            style: None,
+            modes_in_force: None,
+            modes: std::collections::BTreeMap::new(),
             id: Id::parse(id).unwrap(),
             kind,
             name: id.to_string(),
@@ -1123,6 +1138,7 @@ mod tests {
 
     fn doc_with(components: Vec<crate::Component>) -> crate::Document {
         crate::Document {
+            styles: Vec::new(),
             manifest: crate::Manifest {
                 format_version: crate::FORMAT_VERSION,
                 document_id: Id::parse("doc-ds11").unwrap(),
@@ -1131,6 +1147,7 @@ mod tests {
                 created_at: "2026-12-19T00:00:00Z".to_string(),
                 updated_at: "2026-12-19T00:00:00Z".to_string(),
                 pages: vec![crate::Page {
+                    modes: std::collections::BTreeMap::new(),
                     id: Id::parse("page-1").unwrap(),
                     name: "Page".to_string(),
                     nodes: Vec::new(),

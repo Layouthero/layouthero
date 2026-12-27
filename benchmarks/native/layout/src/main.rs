@@ -18,6 +18,11 @@ fn main() {
     // Build a 500-node canonical fixture: nested row/column frames with fixed/fill/hug leaves.
     let root_id = Id::parse("root").unwrap();
     let root = Node {
+        variant_tokens: std::collections::BTreeMap::new(),
+        effect_style: None,
+        style: None,
+        modes_in_force: None,
+        modes: Default::default(),
         id: root_id.clone(),
         kind: NodeKind::Frame,
         name: "root".into(),
@@ -71,6 +76,11 @@ fn main() {
     for i in 0..20 {
         let frame_id = Id::parse(&format!("frame-{i}")).unwrap();
         let frame = Node {
+            variant_tokens: std::collections::BTreeMap::new(),
+            effect_style: None,
+            style: None,
+            modes_in_force: None,
+            modes: Default::default(),
             id: frame_id.clone(),
             kind: NodeKind::Frame,
             name: format!("frame-{i}"),
@@ -135,6 +145,11 @@ fn main() {
                 SizeMode::Hug
             };
             let leaf = Node {
+                variant_tokens: std::collections::BTreeMap::new(),
+                effect_style: None,
+                style: None,
+                modes_in_force: None,
+                modes: Default::default(),
                 id: leaf_id.clone(),
                 kind: NodeKind::Rect,
                 name: format!("leaf-{i}-{j}"),

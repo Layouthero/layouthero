@@ -3,9 +3,12 @@ import {
   boundNode,
   contrastRatio,
   createId,
+  defaultModeId,
   parsePropertyPath,
   parseTypedTokenValue,
   effectiveArtworkTheme,
+  itemTokenIds,
+  modesAt,
   resolveInstance,
   resolveNodeLayout,
   resolveNodePaint,
@@ -26,9 +29,12 @@ import {
   type ComponentVariant,
   type Document,
   type Id,
+  type ModeChoice,
+  type ModeValue,
   type Node,
   type NodePatch,
   type Operation,
+  type SavedStyle,
   type Token,
   type TokenBindingProperty,
   type TokenKind,
@@ -257,23 +263,58 @@ function keptLook(document: Document, node: Node, property: TokenBindingProperty
   }
 }
 
-/** What a token becomes when the one it refers to goes: it keeps the value it gives now, in each theme. */
+/**
+ * What a token becomes when the one it refers to goes: it keeps the value it gives now, in each theme and in each
+ * mode of its collection. The modes of another collection are chosen apart from its own, so what the removed token
+ * gave in those cannot be kept: there it keeps the value of their default mode.
+ */
 function withoutReference(document: Document, token: Token, removed: string): TokenPatch {
-  const given = (theme: ArtworkTheme): unknown => {
-    const read = resolveToken(document.tokens, token.id, theme);
+  const others = document.tokens.filter((item) => item !== token);
+  const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+  const given = (from: Token, theme: ArtworkTheme, choice: ModeChoice): unknown => {
+    const read = resolveToken([...others, from], token.id, theme, choice);
     return read.ok ? read.value.typed.value : token.value;
   };
-  const modes: TokenModes = { ...token.modes };
-  for (const theme of ["light", "dark"] as const) {
-    if ((modes[theme] as { alias?: unknown } | null | undefined)?.alias === removed) modes[theme] = given(theme);
+  // One place that holds a value, a reference and themes: the token itself, or what it holds in a mode.
+  const written = (held: ModeValue, choice: ModeChoice): ModeValue => {
+    const modes: TokenModes = { ...held.modes };
+    for (const theme of ["light", "dark"] as const) {
+      if ((modes[theme] as { alias?: unknown } | null | undefined)?.alias === removed) modes[theme] = given(token, theme, choice);
+    }
+    const { alias, modes: _, ...rest } = held;
+    if (alias !== removed) return { ...held, ...(Object.keys(modes).length > 0 ? { modes } : {}) };
+    const [light, dark] = [given(token, "light", choice), given(token, "dark", choice)];
+    if (!same(light, dark)) {
+      modes.light ??= light;
+      modes.dark ??= dark;
+    }
+    return { ...rest, value: light, ...(Object.keys(modes).length > 0 ? { modes } : {}) };
+  };
+
+  const own = written({ value: token.value, ...(token.alias ? { alias: token.alias.value } : {}), ...(token.modes ? { modes: token.modes } : {}) }, {});
+  const patch: TokenPatch = { ...(own.modes ? { modes: own.modes } : {}), ...(token.alias?.value === removed ? { alias: null, value: own.value } : {}) };
+
+  const collection = document.token_collections?.find((item) => item.id.value === token.collection?.value);
+  if (!collection?.modes) return patch;
+  const values: Record<string, ModeValue> = {};
+  for (const { id } of collection.modes) {
+    if (id === defaultModeId(collection)) continue;
+    const choice: ModeChoice = { [collection.id.value]: id };
+    const held = token.mode_values?.[id];
+    let entry = held && written(held, choice);
+    // What the mode took from the default, and the default from the removed token, is no longer there.
+    const [light, dark] = [given(token, "light", choice), given(token, "dark", choice)];
+    const now: Token = { ...token, ...(patch as Partial<Token>), mode_values: { ...token.mode_values, ...(entry ? { [id]: entry } : {}) } };
+    const lost = { light: !same(given(now, "light", choice), light), dark: !same(given(now, "dark", choice), dark) };
+    if (lost.light || lost.dark) {
+      entry = entry
+        ? { ...entry, modes: { ...entry.modes, ...(lost.light ? { light } : {}), ...(lost.dark ? { dark } : {}) } }
+        : { value: light, ...(same(light, dark) ? {} : { modes: { light, dark } }) };
+    }
+    if (entry) values[id] = entry;
   }
-  if (token.alias?.value !== removed) return { modes };
-  const [light, dark] = [given("light"), given("dark")];
-  if (JSON.stringify(light) !== JSON.stringify(dark)) {
-    modes.light ??= light;
-    modes.dark ??= dark;
-  }
-  return { alias: null, value: light, ...(Object.keys(modes).length > 0 ? { modes } : {}) };
+  const all = { ...token.mode_values, ...values };
+  return same(all, token.mode_values ?? {}) ? patch : { ...patch, mode_values: all };
 }
 
 /**
@@ -363,10 +404,15 @@ function ownValuesOf(document: Document, instance: Node, key: string, property: 
 /** The components with a variant that uses the token. */
 const variantUsers = (document: Document, tokenId: Id): Component[] => document.components.filter((component) => variantUsesToken(component, tokenId));
 
+const itemsOf = ({ fills, strokes, shadows }: SavedStyle) => ({ ...(fills ? { fills } : {}), ...(strokes ? { strokes } : {}), ...(shadows ? { shadows } : {}) });
+
+/** The saved styles with a fill, a stroke or a shadow that takes the token. */
+const styleUsers = (document: Document, tokenId: Id): SavedStyle[] => (document.styles ?? []).filter((style) => itemTokenIds(itemsOf(style)).includes(tokenId.value));
+
 /** In how many places a token is used that deleting it takes it out of. */
 export function tokenUseCount(document: Document, tokenId: Id): number {
   const usage = tokenUsage(document, tokenId);
-  return usage.aliased_by.length + usage.node_bindings.length + variantUsers(document, tokenId).length;
+  return usage.aliased_by.length + usage.node_bindings.length + variantUsers(document, tokenId).length + styleUsers(document, tokenId).length;
 }
 
 export function deleteTokenCommand(input: {
@@ -388,11 +434,13 @@ export function deleteTokenCommand(input: {
   const holders = [...input.document.manifest.pages, ...input.document.components];
   const nodeOf = (id: Id) => holders.flatMap((holder) => holder.nodes).find((item) => item.id.value === id.value);
   const inVariants = variantUsers(input.document, existing.id);
+  const inStyles = styleUsers(input.document, existing.id);
   if (tokenUseCount(input.document, existing.id) > 0 && !input.detach) {
     // The first places by name, so that a person can go there: the baseline grid of a frame is easy to miss.
     const named = [
       ...usage.node_bindings.map((ref) => `${nodeOf(ref.node_id)?.name ?? ref.node_id.value}${ref.baseline_grid ? ` – ${translateNow("inspector.baselineGroup")}` : ""}`),
       ...inVariants.map((component) => component.name),
+      ...inStyles.map((style) => style.name),
     ];
     const nodeBindings = [named.length, named.slice(0, 3).join(", ") + (named.length > 3 ? "…" : "")].filter(Boolean).join(": ");
     return {
@@ -415,6 +463,21 @@ export function deleteTokenCommand(input: {
     for (const ref of usage.node_bindings) {
       // The references on the items of a surface go together, after what the layer itself binds.
       if (ref.item) continue;
+      // An instance keeps the variant it is seen with; the other axes keep their variables.
+      if (ref.property === "variant") {
+        const found = kept.get(ref.node_id.value);
+        const node = found?.node ?? nodeOf(ref.node_id);
+        const axis = ref.variant_axis;
+        if (!node || !axis) continue;
+        const seen = resolveInstance(input.document, nodeOf(ref.node_id)!).variant?.[axis];
+        const others = Object.fromEntries(Object.entries(node.variant_tokens ?? {}).filter(([name]) => name !== axis));
+        const patch: NodePatch = {
+          ...(seen !== undefined ? { variant: { ...node.variant, [axis]: seen } } : {}),
+          variant_tokens: Object.keys(others).length > 0 ? others : null,
+        };
+        kept.set(ref.node_id.value, { node: { ...node, ...(patch as Partial<Node>) }, patch: { ...found?.patch, ...patch }, component: ref.component_id });
+        continue;
+      }
       // What an instance changed for itself becomes its own value, or is taken back where it may not have one.
       if (ref.override_key) {
         const instance = nodeOf(ref.node_id);
@@ -441,9 +504,11 @@ export function deleteTokenCommand(input: {
       }
     }
     // The references on the items of a surface go into the same change of their layer.
-    const given = resolveToken(input.document.tokens, existing.id, effectiveArtworkTheme(input.document));
-    const color = given.ok && given.value.typed.kind === "color" ? given.value.typed.value : null;
-    const width = given.ok && (given.value.typed.kind === "number" || given.value.typed.kind === "spacing" || given.value.typed.kind === "radius") ? Math.max(0, given.value.typed.value) : null;
+    const itemsGiven = (choice?: ModeChoice): [ColorValue | null, number | null] => {
+      const given = resolveToken(input.document.tokens, existing.id, effectiveArtworkTheme(input.document), choice);
+      const typed = given.ok ? given.value.typed : null;
+      return [typed?.kind === "color" ? typed.value : null, typed?.kind === "number" || typed?.kind === "spacing" || typed?.kind === "radius" ? Math.max(0, typed.value) : null];
+    };
     const done = new Set<string>();
     for (const ref of usage.node_bindings) {
       if (!ref.item || done.has(ref.node_id.value)) continue;
@@ -451,7 +516,7 @@ export function deleteTokenCommand(input: {
       const found = kept.get(ref.node_id.value);
       const node = found?.node ?? nodeOf(ref.node_id);
       if (!node?.surface) continue;
-      const patch = { surface: withTokenWrittenOut(node.surface, existing.id.value, color, width) };
+      const patch = { surface: withTokenWrittenOut(node.surface, existing.id.value, ...itemsGiven(modesAt(input.document, node))) };
       kept.set(ref.node_id.value, { node: { ...node, ...patch }, patch: { ...found?.patch, ...patch }, component: ref.component_id });
     }
     for (const [id, { patch, component }] of kept) {
@@ -462,6 +527,7 @@ export function deleteTokenCommand(input: {
       );
     }
     operations.push(...unbound);
+    for (const style of inStyles) operations.push({ kind: "UpdateStyle", id: style.id, patch: withTokenWrittenOut(itemsOf(style), existing.id.value, ...itemsGiven()) });
     for (const aliaserId of usage.aliased_by) {
       const aliaser = input.document.tokens.find((t) => t.id.value === aliaserId.value);
       if (!aliaser) continue;

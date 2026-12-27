@@ -74,62 +74,84 @@ describe("number variables in a picture at 2x", () => {
   });
 });
 
-describe("a picture at 2x with a stroke width from a variable", () => {
+describe("a picture at 2x with modes, saved styles and stroke widths from variables", () => {
+  const size = parseId("size");
   const stroke = (id: string, thickness: number, extra: Record<string, unknown> = {}) =>
     ({ id, visible: true, thickness, align: "inner", cap: "butt", join: "miter", dash: [4, 2], color: { r: 1, g: 1, b: 1, a: 255 }, ...extra });
   const given = (): Document => {
     const base = document();
     const nodes = [
+      node("moded", { modes: { size: "big" }, layout: { kind: "column", gap: 1, padding: { top: 1, right: 1, bottom: 1, left: 1 }, align: "start" }, token_bindings: bind({ width: "w", gap: "space" }) }),
+      node("dressed", { style: "card" }),
+      node("moded-dressed", { modes: { size: "big" }, style: "card" }),
       node("own", { surface: { strokes: [stroke("s", 1, { width_token: "line" })] } } as Partial<Node>),
     ];
     return {
       ...base,
       components: [],
+      token_collections: [{ id: size, name: "Size", modes: [{ id: "small", name: "Small" }, { id: "big", name: "Big" }] }],
       tokens: [
-        number("line", 3),
+        number("w", 240, { collection: size, mode_values: { big: { value: 300 } } }),
+        number("space", 8, { kind: { kind: "spacing" }, collection: size, mode_values: { big: { value: 16 } } }),
+        number("line", 3, { collection: size, mode_values: { big: { value: 5 } } }),
       ],
+      styles: [{
+        id: parseId("card"), name: "Card", kind: "appearance",
+        strokes: [stroke("a", 1, { width_token: "line" })],
+        shadows: [{ id: "b", visible: true, kind: "outer", blur: 4, spread: 1, offset_x: 0, offset_y: 2, color: { r: 0, g: 0, b: 0, a: 255 } }],
+      }],
       manifest: { ...base.manifest, pages: [{ ...base.manifest.pages[0]!, nodes, ordered_root_ids: nodes.map((item) => item.id) }] },
     } as Document;
   };
   const seen = (doc: Document, id: string) => boundNode(doc, layer(doc, id), "light");
 
-  it("doubles it, and the dashes", () => {
+  it("doubles what a mode, a style or a stroke width gives", () => {
     const read = validate(given());
     expect(read.ok ? "" : read.error.message).toBe("");
     const twice = buildPixelPreviewDocument(given(), 2);
+    expect(seen(twice, "moded").geometry.width).toBe(600);
+    expect(resolveNodeLayout(twice, layer(twice, "moded"), "light")).toMatchObject({ gap: 32 });
     expect(seen(twice, "own").surface!.strokes![0]).toMatchObject({ thickness: 6, dash: [8, 4] });
+    expect(seen(twice, "dressed").surface).toMatchObject({ strokes: [{ thickness: 6, dash: [8, 4] }], shadows: [{ blur: 8, spread: 2, offset_y: 4 }] });
+    expect(seen(twice, "moded-dressed").surface!.strokes![0]!.thickness).toBe(10);
     expect(validate(twice)).toEqual(expect.objectContaining({ ok: true }));
   });
 });
 
 describe("a picture at 2x with text sizes and shadows from variables", () => {
+  const size = parseId("size");
   const type = (font_size: number) => ({ font_family: "Inter", font_size, line_height: font_size + 4, font_weight: 400, letter_spacing: font_size / 16 });
   const shadow = (blur: number) => [{ kind: "outer", offset_x: blur / 4, offset_y: blur / 2, blur, spread: 1, color: { r: 0, g: 0, b: 0, a: 255 } }];
   const given = (): Document => {
     const base = document();
     const nodes = [
       node("head", { kind: "text", text: textBody, token_bindings: bind({ typography: "title" }) }),
+      node("head-big", { kind: "text", text: textBody, modes: { size: "big" }, token_bindings: bind({ typography: "title" }) }),
       node("lifted", { token_bindings: bind({ shadow: "lift" }) }),
+      node("lifted-big", { modes: { size: "big" }, token_bindings: bind({ shadow: "lift" }) }),
     ];
     return {
       ...base,
       components: [],
+      token_collections: [{ id: size, name: "Size", modes: [{ id: "small", name: "Small" }, { id: "big", name: "Big" }] }],
       tokens: [
-        { id: parseId("title"), name: "title", kind: { kind: "typography" }, value: type(16), alias: null },
-        { id: parseId("lift"), name: "lift", kind: { kind: "shadow" }, value: shadow(8), alias: null },
+        { id: parseId("title"), name: "title", kind: { kind: "typography" }, value: type(16), alias: null, collection: size, mode_values: { big: { value: type(32) } } },
+        { id: parseId("lift"), name: "lift", kind: { kind: "shadow" }, value: shadow(8), alias: null, collection: size, mode_values: { big: { value: shadow(16) } } },
       ],
       manifest: { ...base.manifest, pages: [{ ...base.manifest.pages[0]!, nodes, ordered_root_ids: nodes.map((item) => item.id) }] },
     } as unknown as Document;
   };
   const seen = (doc: Document, id: string) => boundNode(doc, layer(doc, id), "light");
 
-  it("doubles them", () => {
+  it("doubles them in every mode", () => {
     const read = validate(given());
     expect(read.ok ? "" : read.error.message).toBe("");
     const twice = buildPixelPreviewDocument(given(), 2);
     const style = (id: string) => resolveNodeTypography(twice, layer(twice, id), "light");
     expect(style("head")).toMatchObject({ font_size: 32, line_height: 40, letter_spacing: 2 });
+    expect(style("head-big")).toMatchObject({ font_size: 64, line_height: 72, letter_spacing: 4 });
     expect(seen(twice, "lifted").surface!.shadows).toMatchObject([{ offset_x: 4, offset_y: 8, blur: 16, spread: 2 }]);
+    expect(seen(twice, "lifted-big").surface!.shadows).toMatchObject([{ offset_x: 8, offset_y: 16, blur: 32, spread: 2 }]);
     expect(validate(twice)).toEqual(expect.objectContaining({ ok: true }));
   });
 });

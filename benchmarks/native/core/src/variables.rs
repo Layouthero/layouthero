@@ -4,6 +4,8 @@
 //! Mirrors `variables.ts`.
 
 use crate::Id;
+use crate::modes::{ModeMap, modes_at, with_modes_in_force};
+use crate::styles::styled_node;
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 
@@ -14,7 +16,8 @@ use crate::text_weight::INTER_FACES;
 use crate::{
     ArtworkTheme, Document, MAX_COORDINATE, MIN_LINE_HEIGHT, Node, ProjectFont, TextBody,
     TokenBindingProperty, TypedTokenValue, bound_token_id, carry_list_items,
-    effective_artwork_theme, inter_face, is_inter, parse_project_face, project_face, resolve_token,
+    effective_artwork_theme, inter_face, is_inter, parse_project_face, project_face,
+    resolve_token_in,
 };
 
 /// The values this module writes onto a layer.
@@ -118,23 +121,55 @@ fn with_items(node: &Node, items: Option<NodeSurface>) -> Cow<'_, Node> {
     }
 }
 
+/// The modes a layer's values are taken in, and the text that tells two such sets apart.
+struct Modes {
+    choice: ModeMap,
+    key: String,
+}
+
+impl Modes {
+    fn at(document: &Document, node: &Node) -> Self {
+        let choice = modes_at(document, node);
+        let mut key = String::new();
+        for (collection, mode) in &choice {
+            key.extend([" ", collection, "=", mode]);
+        }
+        Self { choice, key }
+    }
+}
+
+/// The value a token gives in these modes, asked for once.
+fn typed_value(
+    document: &Document,
+    token_id: &str,
+    theme: ArtworkTheme,
+    modes: &Modes,
+    cache: &mut ResolvedValues,
+) -> Option<TypedTokenValue> {
+    let key = format!("{token_id}{}", modes.key);
+    cache
+        .entry(key)
+        .or_insert_with(|| {
+            let id = Id::parse(token_id).ok()?;
+            resolve_token_in(&document.tokens, &id, theme, &modes.choice)
+                .ok()
+                .map(|resolved| resolved.value)
+        })
+        .clone()
+}
+
 /// `surface` with the colors and widths that its items take from tokens; `None` when no token gives
 /// one. The references stay, so that what reads the copy can name the variable.
 fn bound_items(
     document: &Document,
     surface: &NodeSurface,
     theme: ArtworkTheme,
+    modes: &Modes,
     cache: &mut ResolvedValues,
 ) -> Option<NodeSurface> {
     let mut out: Option<NodeSurface> = None;
     for used in item_token_uses(surface) {
-        let typed = cache.entry(used.token_id.clone()).or_insert_with(|| {
-            let id = Id::parse(&used.token_id).ok()?;
-            resolve_token(&document.tokens, &id, theme)
-                .ok()
-                .map(|resolved| resolved.value)
-        });
-        let Some(typed) = typed.clone() else {
+        let Some(typed) = typed_value(document, &used.token_id, theme, modes, cache) else {
             continue;
         };
         let target = out.get_or_insert_with(|| surface.clone());
@@ -168,10 +203,24 @@ pub fn bound_node<'a>(
     theme: ArtworkTheme,
     cache: &mut ResolvedValues,
 ) -> Cow<'a, Node> {
+    // A saved style first: the variables of its items are then taken as those of the layer's own.
+    match styled_node(document, node) {
+        Cow::Borrowed(node) => values_on(document, node, theme, cache),
+        Cow::Owned(styled) => Cow::Owned(values_on(document, &styled, theme, cache).into_owned()),
+    }
+}
+
+fn values_on<'a>(
+    document: &Document,
+    node: &'a Node,
+    theme: ArtworkTheme,
+    cache: &mut ResolvedValues,
+) -> Cow<'a, Node> {
+    let modes = Modes::at(document, node);
     let items = node
         .surface
         .as_ref()
-        .and_then(|surface| bound_items(document, surface, theme, cache));
+        .and_then(|surface| bound_items(document, surface, theme, &modes, cache));
     if node.token_bindings.is_none() && node.overrides.is_empty() {
         return with_items(node, items);
     }
@@ -180,13 +229,8 @@ pub fn bound_node<'a>(
         let Some(id) = bound_token_id(node, property) else {
             continue;
         };
-        let typed = cache.entry(id.as_str().to_string()).or_insert_with(|| {
-            resolve_token(&document.tokens, &id, theme)
-                .ok()
-                .map(|resolved| resolved.value)
-        });
-        if let Some(typed) = typed {
-            values.insert(property, typed.clone());
+        if let Some(typed) = typed_value(document, id.as_str(), theme, &modes, cache) {
+            values.insert(property, typed);
         }
     }
     if values.is_empty() {
@@ -366,20 +410,22 @@ fn bound_text(document: &Document, text: &TextBody, values: &Values) -> TextBody
 /// left alone: `resolve_instance` sets their values after the overrides of the instance.
 #[must_use]
 pub fn with_bound_values(document: &Document) -> Cow<'_, Document> {
+    // A document with modes is always a copy: each layer carries the modes in force at it.
+    let placed = with_modes_in_force(document);
     let theme = effective_artwork_theme(document);
     let mut cache = ResolvedValues::new();
     let mut changed: Vec<(usize, usize, Node)> = Vec::new();
-    for (page_index, page) in document.manifest.pages.iter().enumerate() {
+    for (page_index, page) in placed.manifest.pages.iter().enumerate() {
         for (node_index, node) in page.nodes.iter().enumerate() {
-            if let Cow::Owned(bound) = bound_node(document, node, theme, &mut cache) {
+            if let Cow::Owned(bound) = bound_node(&placed, node, theme, &mut cache) {
                 changed.push((page_index, node_index, bound));
             }
         }
     }
     if changed.is_empty() {
-        return Cow::Borrowed(document);
+        return placed;
     }
-    let mut out = document.clone();
+    let mut out = placed.into_owned();
     for (page, node, bound) in changed {
         out.manifest.pages[page].nodes[node] = bound;
     }

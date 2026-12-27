@@ -72,6 +72,29 @@ export function paintFieldsError(raw: { kind?: unknown; surface?: unknown; clip_
   return null;
 }
 
+/**
+ * Leaves out of `surface`, a copy that the caller owns, what a layer of this kind cannot hold, as `paintFieldsError`
+ * says: what a saved style gives is made for any layer.
+ */
+export function fitPaintFields(surface: NodeSurface, kind: string): void {
+  const path = followsPath(surface as Record<string, unknown>);
+  if (kind === "text") {
+    for (const stroke of surface.strokes ?? []) stroke.dash = [];
+    // Letters cast a shadow with no spread, behind them as it is, and blur nothing that is behind them.
+    for (const shadow of surface.shadows ?? []) shadow.spread = 0;
+    const [blur, ...more] = [...(surface.blur ? [surface.blur] : []), ...(surface.more_blur ?? [])].filter((item) => item.kind !== "background");
+    surface.blur = blur;
+    surface.more_blur = more.length > 0 ? more : undefined;
+  }
+  if (!SIDED_KINDS.has(kind) || path) {
+    for (const stroke of surface.strokes ?? []) {
+      delete stroke.sides;
+      delete stroke.dash_fit;
+    }
+  }
+  if (kind === "text" || (kind !== "image" && path)) for (const shadow of surface.shadows ?? []) delete shadow.behind;
+}
+
 /** Whether a raw layer has a stroke of 0.2.5. */
 export function nodeUsesStrokeFields(node: Record<string, unknown>): boolean {
   const surface = isRecord(node.surface) ? node.surface : {};

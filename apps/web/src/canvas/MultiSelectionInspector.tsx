@@ -1,4 +1,6 @@
 import { VariableFields } from "./VariableFields.tsx";
+import { StyleFields } from "./StyleFields.tsx";
+import { storedDocumentOf } from "./boundValues.ts";
 import { bindFieldCommand } from "./variableEdits.ts";
 import * as React from "react";
 import { Minus } from "lucide-react";
@@ -374,6 +376,20 @@ export const MultiSelectionInspector: React.FC<MultiSelectionInspectorProps> = (
             <ClipContentField document={document} frames={frames} disabled={false} apply={(built) => applyBuilt(built, t("inspector.clipContent"))} />
           ) : null}
         </InspectorSection>
+      ) : null}
+      {usable ? (
+        <StyleFields
+          document={document}
+          stored={storedDocumentOf(document)}
+          nodes={nodes}
+          disabled={false}
+          idPrefix={idPrefix}
+          apply={(operations, message) => {
+            const ok = applyBuilt({ ok: true, batch: { expected_revision: document.manifest.revision, operations } }, t("styles.heading"));
+            if (ok) reportInfo(message);
+            return ok;
+          }}
+        />
       ) : null}
       {usable ? (
         <VariableFields

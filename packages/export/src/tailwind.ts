@@ -238,6 +238,13 @@ export function exportTailwind(source: Document, options: Omit<ExportOptions, "f
   // Tokens a layer uses although the theme cannot hold them keep the variable of the HTML export.
   const unmapped = parts.nodeCss.includes("var(--lh-token-") ? parts.tokenCss : "";
   const fontTheme = fonts.size > 0 ? `@theme static {\n${[...fonts].map(([value, name]) => `  --font-${name}: ${value};`).join("\n")}\n}\n` : "";
+  // The variables of the theme take the values of a mode under the same attributes as those of the other export.
+  const themeModes = parts.modeCss((id, choice) => {
+    const name = theme.names.get(id);
+    const token = document.tokens.find((item) => item.id.value === id);
+    const value = name && token ? resolveTokenValue(document, token.id, choice) : null;
+    return value && CLASS_VALUE.test(value) ? `  --${THEME_NAMESPACE[token!.kind.kind]}-${name}: ${value};\n` : null;
+  });
   const diagnostics: ExportDiagnostic[] = [...parts.diagnostics, ...theme.diagnostics];
   for (const [property, { example, layers }] of arbitrary) {
     diagnostics.push({
@@ -261,7 +268,7 @@ export function exportTailwind(source: Document, options: Omit<ExportOptions, "f
     '@import "tailwindcss/utilities.css" layer(utilities);',
     ...pages.map((page) => `@source "./${page.slug}.html";`),
     "",
-    parts.fontCss + theme.css + fontTheme,
+    parts.fontCss + theme.css + fontTheme + themeModes,
     `@layer base {\n${parts.boxCss.trimEnd()}\n}`,
     "",
     "/* Outside the layers, so these win over the classes. */",

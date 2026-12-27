@@ -1111,6 +1111,44 @@ pub fn smooth_rounded_rect_contains(
     (ax / extent).powf(exponent) + (ay / extent).powf(exponent) <= 1.0
 }
 
+/// What the items of a saved style must satisfy, by the rules of the same items on a layer.
+pub(crate) fn validate_style_items(items: &NodeSurface) -> Result<(), ValidationError> {
+    if let Some(message) = crate::surface_tokens::item_factor_error(items) {
+        return Err(ValidationError::InvalidFormat(message));
+    }
+    for fill in items.fills.iter().flatten() {
+        validate_paint(&fill.paint)?;
+    }
+    for stroke in items.strokes.iter().flatten() {
+        if !(stroke.thickness.is_finite() && stroke.thickness >= 0.0) {
+            return Err(ValidationError::InvalidFormat(
+                "stroke thickness must be >= 0".to_string(),
+            ));
+        }
+        validate_stroke_fields(stroke)?;
+    }
+    for shadow in items.shadows.iter().flatten() {
+        let offsets = [shadow.offset_x, shadow.offset_y];
+        let sizes = [shadow.blur, shadow.spread];
+        if !offsets.iter().all(|value| value.is_finite())
+            || !sizes.iter().all(|value| value.is_finite() && *value >= 0.0)
+        {
+            return Err(ValidationError::InvalidFormat(
+                "a shadow needs finite offsets, and a blur and spread of at least 0".to_string(),
+            ));
+        }
+    }
+    if let Some(blur) = &items.blur
+        && !(blur.radius.is_finite() && blur.radius >= 0.0)
+    {
+        return Err(ValidationError::InvalidFormat(
+            "blur radius must be >= 0".to_string(),
+        ));
+    }
+    validate_effects(items)?;
+    Ok(())
+}
+
 /// Validate a surface against the node graph.
 pub fn validate_surface(
     surface: &NodeSurface,
@@ -1250,8 +1288,11 @@ fn validate_effects(surface: &NodeSurface) -> Result<(), ValidationError> {
         return invalid("shadow behind is only for a drop shadow");
     }
     let more = surface.more_blur.as_deref().unwrap_or_default();
-    if more.len() > MAX_MORE_BLURS || (!more.is_empty() && surface.blur.is_none()) {
-        return invalid("surface.more_blur is at most 3 blurs beside a first one");
+    if more.len() > MAX_MORE_BLURS {
+        return invalid("surface.more_blur is at most 3 blurs");
+    }
+    if !more.is_empty() && surface.blur.is_none() {
+        return invalid("surface.more_blur needs a first blur");
     }
     for blur in more {
         if !matches!(blur.kind.as_str(), "background" | "layer")

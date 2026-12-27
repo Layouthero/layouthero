@@ -9,6 +9,7 @@ import {
   MAX_GRID_COLUMNS,
   PINNED_FONT_ID,
   isValidId,
+  ValidationError,
   type Alignment,
   type Component,
   type Document,
@@ -16,6 +17,7 @@ import {
   type Id,
   type Layout,
   type Node,
+  type Page,
   type NodeKind,
   type Padding,
   type Paint,
@@ -43,6 +45,7 @@ import {
   type TokenBindings,
   type TypographyValue,
 } from "./tokens";
+import { instanceModes, modesAt, standingIn } from "./modes";
 import { boundNode, type ResolvedValues } from "./variables";
 import { distributionError, distributionField } from "./distribution";
 import { combinedOpacity, opacityError } from "./opacity";
@@ -1448,6 +1451,67 @@ export function validateVariantSelection(
   return { ok: true, value: effective };
 }
 
+/** How a value of an on/off variable is written among the values of a variant axis. */
+const SWITCH_WORDS: Record<"true" | "false", readonly string[]> = { true: ["true", "on", "yes"], false: ["false", "off", "no"] };
+
+/**
+ * The variant of an instance with the values its variables choose. A value the component does not have, or a
+ * combination it does not define, leaves the stored variant and is said in `problems`.
+ */
+export function variantByTokens(
+  document: Document,
+  instanceNode: Node,
+  component: Component,
+  stored: Record<string, string>,
+  theme: ArtworkTheme,
+): { variant: Record<string, string>; problems: { axis: string; message: string }[] } {
+  const picked = { ...stored };
+  const problems: { axis: string; message: string }[] = [];
+  const choice = { ...modesAt(document, instanceNode), ...instanceNode.modes };
+  for (const [axis, tokenId] of Object.entries(instanceNode.variant_tokens ?? {})) {
+    const values = component.variant_axes?.find((item) => item.name === axis)?.values;
+    if (!values) {
+      problems.push({ axis, message: `component '${component.name}' has no variant '${axis}'` });
+      continue;
+    }
+    const resolved = resolveToken(document.tokens, { value: tokenId }, theme, choice);
+    const typed = resolved.ok ? resolved.value.typed : null;
+    const value =
+      typed?.kind === "text"
+        ? values.find((item) => item === typed.value)
+        : typed?.kind === "boolean"
+          ? values.find((item) => SWITCH_WORDS[typed.value ? "true" : "false"].includes(item.toLowerCase()))
+          : undefined;
+    if (value === undefined) {
+      problems.push({ axis, message: `variant '${axis}' of '${component.name}' has no value ${typed ? `'${String(typed.value)}'` : "for this variable"}` });
+      continue;
+    }
+    picked[axis] = value;
+  }
+  const checked = validateVariantSelection(component, picked);
+  if (checked.ok) return { variant: checked.value, problems };
+  problems.push({ axis: Object.keys(instanceNode.variant_tokens ?? {})[0] ?? "", message: checked.error });
+  return { variant: stored, problems };
+}
+
+/** A variable on a variant axis: on an instance, of a text or an on/off token. */
+export function validateVariantTokens(document: Pick<Document, "tokens" | "manifest" | "components">): ValidationError | null {
+  const kinds = new Map(document.tokens.map((token) => [token.id.value, token.kind.kind]));
+  for (const node of [...document.manifest.pages.flatMap((page) => page.nodes), ...document.components.flatMap((component) => component.nodes)]) {
+    if (!node.variant_tokens) continue;
+    const id = node.id.value;
+    if (node.kind !== "instance") return new ValidationError("INVALID_FORMAT", `Layer '${node.name}': only an instance has variables on its variants`, { id });
+    for (const [axis, tokenId] of Object.entries(node.variant_tokens)) {
+      const kind = kinds.get(tokenId);
+      if (!kind) return new ValidationError("DANGLING_REFERENCE", `Layer '${node.name}': the variant '${axis}' uses the unknown token ${tokenId}`, { id });
+      if (kind !== "text" && kind !== "boolean") {
+        return new ValidationError("ALIAS_TYPE_MISMATCH", `Layer '${node.name}': the variant '${axis}' needs a text or an on/off token, not a ${kind}`, { id });
+      }
+    }
+  }
+  return null;
+}
+
 export function missingVariantCombinations(component: Component): Array<Record<string, string>> {
   const axes = component.variant_axes;
   const variants = component.variants;
@@ -1786,6 +1850,14 @@ export function resolveInstance(
     });
     effectiveVariant = { ...defaultVariantMap(component), ...rawVariant };
   }
+  // A variable may choose the value of an axis, by the mode in force where the instance stands.
+  if (instanceNode.variant_tokens) {
+    const chosen = variantByTokens(document, instanceNode, component, effectiveVariant, theme);
+    effectiveVariant = chosen.variant;
+    for (const { axis, message } of chosen.problems) {
+      diagnostics.push({ code: "invalid_variant", component_id: { value: component.id.value }, node_id: { value: instanceNode.id.value }, key: axis, message });
+    }
+  }
 
   const clonedNodes = deepClone(component.nodes);
   for (const n of clonedNodes) {
@@ -1934,7 +2006,7 @@ export function resolveInstance(
     ...component.overrides_whitelist,
     ...(component.properties ?? []).map((p) => p.name),
   ].filter((k) => !overriddenKeys.includes(k));
-  const tokenDepSet = new Set<string>();
+  const tokenDepSet = new Set<string>(Object.values(instanceNode.variant_tokens ?? {}));
   const resolvedNodes: ResolvedInstanceNode[] = [];
 
   const root = clonedNodes.find((n) => n.id.value === component.root_node_id.value);
@@ -1950,29 +2022,37 @@ export function resolveInstance(
     if (Object.values(merged).some(Boolean)) root.token_bindings = merged;
   }
   for (const [node, properties] of replacedByInstance) dropBindings(node, properties);
+  // A style put on the instance is put on the component's root, which the instance stands for.
+  if (root && instanceNode.style) root.style = instanceNode.style;
+  if (root && instanceNode.effect_style) root.effect_style = instanceNode.effect_style;
 
   const values: ResolvedValues = new Map();
+  // The modes of the instance's place count inside it; a layer of the component that names one keeps it.
+  if (root && instanceNode.modes) root.modes = { ...root.modes, ...instanceNode.modes };
+  const choiceOf = instanceModes(document, instanceNode, clonedNodes);
   for (const clone of clonedNodes) {
     const templateId = clone.id.value;
+    const { choice, keep } = choiceOf(clone);
     for (const tid of [...Object.values(clone.token_bindings ?? {}), ...itemTokenIds(clone.surface).map((value) => ({ value }))]) {
       if (!tid) continue;
       tokenDepSet.add(tid.value);
-      const resolvedTok = resolveToken(document.tokens, tid, theme);
+      const resolvedTok = resolveToken(document.tokens, tid, theme, choice);
       if (resolvedTok.ok) {
         for (const trailId of resolvedTok.value.alias_trail) {
           tokenDepSet.add(trailId.value);
         }
       }
     }
-    const node = boundNode(document, clone, theme, values);
+    const node = boundNode(document, clone, theme, values, choice);
+    keep(node);
 
     resolvedNodes.push({
       template_node_id: { value: templateId },
       node,
-      effective_paint: resolveNodePaint(document, node, theme),
-      effective_layout: resolveNodeLayout(document, node, theme),
-      effective_typography: resolveNodeTypography(document, node, theme),
-      effective_radius: resolveNodeRadius(document, node, theme),
+      effective_paint: resolveNodePaint(document, node, theme, choice),
+      effective_layout: resolveNodeLayout(document, node, theme, choice),
+      effective_typography: resolveNodeTypography(document, node, theme, choice),
+      effective_radius: resolveNodeRadius(document, node, theme, choice),
       overridden_keys: overriddenPerNode.get(templateId) ?? [],
       variant_applied_keys: variantAppliedPerNode.get(templateId) ?? [],
     });
@@ -1998,6 +2078,11 @@ export function resolveInstance(
  */
 export function seenLayer(document: Document, node: Node, values: ResolvedValues = new Map()): Node {
   return boundNode(document, node, effectiveArtworkTheme(document), values);
+}
+
+/** The root of a component as a new instance of it is seen in this layer or on this page, in the modes in force there. */
+export function seenInPlace(document: Document, node: Node, place: Node | Page): Node {
+  return seenLayer(document, standingIn(document, node, place));
 }
 
 export function diagnoseDocumentComponents(document: Document): ComponentDiagnostic[] {
@@ -2755,6 +2840,7 @@ export function buildDetachedSubtree(
     concrete.overrides = {};
     concrete.component_ref = null;
     delete concrete.variant;
+    delete concrete.variant_tokens;
     concrete.children = concrete.children
       .map((cid) => idMap.get(cid.value))
       .filter((cid): cid is Id => cid !== undefined);

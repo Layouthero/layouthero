@@ -752,7 +752,7 @@ export function useEditorClipboard(options: EditorClipboardOptions): EditorClipb
         opts.notify(tr("clip.layerNotFound"));
         return;
       }
-      const style: ClipboardStyle = copyNodeStyle(source);
+      const style: ClipboardStyle = copyNodeStyle(source, opts.document);
       setSessionStyleClipboard(style);
       const ok = await openSystemClipboardText().give(serializeClipboardStyle(style));
       opts.notify(

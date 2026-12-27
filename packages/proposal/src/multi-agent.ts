@@ -441,6 +441,9 @@ function requiredToolForOperation(op: Operation): AgentTool {
     case "DeleteTokenCollection":
     case "MoveTokenCollection":
     case "MoveTokens":
+    case "CreateStyle":
+    case "UpdateStyle":
+    case "DeleteStyle":
       return "write_tokens";
     case "CreateComponent":
     case "UpdateComponent":
@@ -472,6 +475,7 @@ function requiredToolForOperation(op: Operation): AgentTool {
     case "CreatePrototypeLink":
     case "DeletePrototypeLink":
     case "SetArtworkTheme":
+    case "SetPageModes":
       return "write_pages";
     case "SetQualityReview":
     case "ClearQualityReview":
@@ -533,9 +537,14 @@ function operationTargets(op: Operation): {
       return { nodeIds: [], tokenIds: [op.id.value], documentLevel: false };
     case "CreateTokenCollection":
       return { nodeIds: [], tokenIds: [op.collection.id.value], documentLevel: false };
+    // A saved style belongs to the design system, as a token does.
+    case "CreateStyle":
+      return { nodeIds: [], tokenIds: [op.style.id.value], documentLevel: false };
     case "UpdateTokenCollection":
     case "DeleteTokenCollection":
     case "MoveTokenCollection":
+    case "UpdateStyle":
+    case "DeleteStyle":
       return { nodeIds: [], tokenIds: [op.id.value], documentLevel: false };
     case "MoveTokens":
       return { nodeIds: [], tokenIds: op.ids.map((id) => id.value), documentLevel: false };
@@ -597,6 +606,7 @@ function operationTargets(op: Operation): {
     case "AddProjectFont":
     case "RemoveProjectFont":
     case "SetProjectFontLicense":
+    case "SetPageModes":
       return { nodeIds: [], tokenIds: [], documentLevel: true };
   }
 }

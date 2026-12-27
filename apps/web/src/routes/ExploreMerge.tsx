@@ -44,6 +44,7 @@ export function nameLookup(documents: readonly Document[]): Map<string, string> 
     for (const { id, name } of [...document.manifest.pages, ...document.components]) if (name && !names.has(id.value)) names.set(id.value, name);
     for (const page of document.manifest.pages) for (const node of page.nodes) if (node.name && !names.has(node.id.value)) names.set(node.id.value, node.name);
     for (const token of document.tokens) if (token.name && !names.has(token.id.value)) names.set(token.id.value, token.name);
+    for (const style of document.styles ?? []) if (style.name && !names.has(style.id.value)) names.set(style.id.value, style.name);
     for (const component of document.components) for (const node of component.nodes) if (node.name && !names.has(node.id.value)) names.set(node.id.value, node.name);
   }
   return names;

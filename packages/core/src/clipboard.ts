@@ -28,8 +28,10 @@ import {
   type Token,
 } from "./index";
 import type { NodePatch, Operation } from "./commands";
+import { fitCollections, fitStyles, leanedOnCollections, modeAliases, namedStyles, pointModeValues, sameOrCopy, styleTokenIds } from "./clipboardLibrary";
+import { modeListShapeError } from "./modes";
+import { detachedStylePatch, styleShapeError, type SavedStyle, type StyleField, type StyleKind } from "./styles";
 import { scopeAllows, type TokenCollection } from "./tokenLibrary";
-import { joinCollections } from "./tokenMerge";
 import { componentWithUsableOpacity, withUsableOpacity } from "./opacity";
 import { TEXT_LAYOUT_KEYS } from "./textLayout";
 import { componentWithUsableText, usableTextBody, withUsableText } from "./textParagraph";
@@ -50,7 +52,7 @@ import { sanitizeSvg } from "./svg";
 import { svgSize } from "./svgSize";
 import { validateSvgXml } from "./image";
 import { sha256Hex } from "./hash";
-import { ADDED_BLEND_MODES, pointToCopies, type FillLayer, type NodeSurface, type StrokeLayer } from "./surface";
+import { ADDED_BLEND_MODES, normalizedSurface, pointToCopies, type FillLayer, type NodeSurface, type StrokeLayer } from "./surface";
 import { nodeUsesAddedEffects, nodeUsesTextEffects } from "./paintFields";
 import { FONT_LIMITS } from "./fontFile";
 import { projectFontsError, type ProjectFont } from "./projectFonts";
@@ -109,7 +111,7 @@ function idExistsInDocument(doc: Document, id: string): boolean {
     if (page.id.value === id) return true;
     if (page.nodes.some((node) => node.id.value === id)) return true;
   }
-  if (doc.tokens.some((token) => token.id.value === id)) return true;
+  if ([...doc.tokens, ...(doc.token_collections ?? []), ...(doc.styles ?? [])].some((item) => item.id.value === id)) return true;
   for (const component of doc.components) {
     if (component.id.value === id) return true;
     if (component.nodes.some((node) => node.id.value === id)) return true;
@@ -163,8 +165,9 @@ export interface ClipboardPayload {
   components: Component[];
   /** Referenced tokens, including alias and mode-alias closure. */
   tokens: Token[];
-  /** The collections those tokens are in; absent when they are in none. */
+  /** The collections of the tokens and of the modes the layers name, and the styles they have; absent when none. */
   token_collections?: TokenCollection[];
+  styles?: SavedStyle[];
   /** Entries of the project fonts that the copy names; absent when it names none. Their files are in `assets`. */
   fonts?: ProjectFont[];
 }
@@ -179,9 +182,15 @@ function assetMapFrom(
   return input as Record<string, AssetEntry>;
 }
 
+/** The tokens on the variants of an instance, under their ids in the target. */
+function remapVariantTokens(node: Node, tokenIds: Readonly<Record<string, string>>): void {
+  if (node.variant_tokens) node.variant_tokens = Object.fromEntries(Object.entries(node.variant_tokens).map(([axis, id]) => [axis, tokenIds[id] ?? id]));
+}
+
 function collectTokenDependencyIds(nodes: readonly Node[], out: Set<string>): void {
   for (const node of nodes) {
     for (const id of itemTokenIds(node.surface)) out.add(id);
+    for (const id of Object.values(node.variant_tokens ?? {})) out.add(id);
     if (!node.token_bindings) continue;
     for (const prop of TOKEN_BINDING_PROPERTIES) {
       const ref = node.token_bindings[prop];
@@ -295,6 +304,7 @@ function collectReferencedTokens(
     if (!token) continue;
     collected.set(id, token);
     if (token.alias) pending.push(token.alias.value);
+    pending.push(...modeAliases(token));
     if (token.modes) {
       for (const theme of ["light", "dark"] as const) {
         const entry = token.modes[theme];
@@ -397,6 +407,7 @@ export function serializeClipboard(
         }
       }
       for (const id of itemTokenIds(cloned.surface)) usedTokenIds.add(id);
+      for (const id of Object.values(cloned.variant_tokens ?? {})) usedTokenIds.add(id);
       for (const child of original.children) collect(child.value, false);
     };
     collect(rootId, true);
@@ -469,15 +480,17 @@ export function serializeClipboard(
   }
   components.sort((a, b) => a.id.value.localeCompare(b.id.value));
 
-  // Pictures of fills and strokes, and those inside the components. One that is not at hand does not stop the copy.
-  for (const hash of [...pictureRefs([subtrees, components])].sort()) {
+  const copiedNodes = [...subtrees.flatMap((subtree) => subtree.nodes), ...components.flatMap((component) => component.nodes)];
+  const styles = namedStyles(document, copiedNodes);
+  for (const id of styleTokenIds(styles)) usedTokenIds.add(id);
+  // Pictures of fills and strokes, of layers, components and their styles. One that is not at hand does not stop the copy.
+  for (const hash of [...pictureRefs([subtrees, components, styles])].sort()) {
     const entry = manifestAssets[hash];
     if (entry) assets[hash] ??= deepClone(entry);
   }
 
   const tokens = collectReferencedTokens(document, usedTokenIds);
-  const held = new Set(tokens.map((token) => token.collection?.value));
-  const collections = (document.token_collections ?? []).filter((collection) => held.has(collection.id.value));
+  const collections = leanedOnCollections(document, tokens, copiedNodes);
   const named = new Set(namedFontFiles(document.fonts, [subtrees, components], tokens));
   const fonts = (document.fonts ?? []).filter((font) => named.has(font.sha256));
   // A file that is not at hand does not stop the copy: pasting says which font is missing.
@@ -501,6 +514,7 @@ export function serializeClipboard(
     components,
     tokens,
     ...(collections.length > 0 ? { token_collections: deepClone(collections) } : {}),
+    ...(styles.length > 0 ? { styles: deepClone(styles) } : {}),
     ...(fonts.length > 0 ? { fonts: deepClone(fonts) } : {}),
   };
 }
@@ -587,12 +601,6 @@ function isPageBox(value: unknown): value is Geometry {
   const { x, y, width, height, rotation } = value;
   return [x, y, width, height, rotation].every((part) => typeof part === "number" && Math.abs(part) <= MAX_COORDINATE);
 }
-
-const isCollectionList = (value: unknown): boolean =>
-  Array.isArray(value) &&
-  value.every((entry) =>
-    isPlainObject(entry) && isPlainObject(entry.id) && typeof entry.id.value === "string" && isValidId(entry.id.value) &&
-    typeof entry.name === "string" && (entry.description === undefined || typeof entry.description === "string"));
 
 export type ParseClipboardResult =
   | { ok: true; payload: ClipboardPayload }
@@ -719,8 +727,10 @@ export function parseClipboardPayload(text: string): ParseClipboardResult {
   if (!Array.isArray(raw.components) || !Array.isArray(raw.tokens)) {
     return { ok: false, reason: "invalid", message: "Clipboard components/tokens must be arrays" };
   }
-  if (raw.token_collections !== undefined && !isCollectionList(raw.token_collections)) {
-    return { ok: false, reason: "invalid", message: "Invalid clipboard token collections" };
+  const listed = (value: unknown, fits: (entry: Record<string, unknown>) => boolean): boolean =>
+    value === undefined || (Array.isArray(value) && value.every((entry) => isPlainObject(entry) && isPlainObject(entry.id) && typeof entry.id.value === "string" && isValidId(entry.id.value) && fits(entry)));
+  if (!listed(raw.token_collections, (entry) => typeof entry.name === "string" && (entry.modes === undefined || modeListShapeError(entry.modes) === null)) || !listed(raw.styles, (entry) => styleShapeError(entry) === null)) {
+    return { ok: false, reason: "invalid", message: "Invalid clipboard collections or styles" };
   }
   if (projectFontsError(raw.fonts)) {
     return { ok: false, reason: "invalid", message: "Invalid clipboard fonts" };
@@ -973,6 +983,7 @@ function remapComponentDefinition(
   name: string,
   nextId: () => Id,
   tokenIdMap: Record<string, string>,
+  place: (node: Node) => void,
 ): Component {
   const nodeIdMap: Record<string, string> = {};
   for (const node of component.nodes) nodeIdMap[node.id.value] = nextId().value;
@@ -990,6 +1001,8 @@ function remapComponentDefinition(
       cloned.token_bindings = remapped;
     }
     remapItemTokens(cloned.surface, (id) => tokenIdMap[id] ?? id);
+    remapVariantTokens(cloned, tokenIdMap);
+    place(cloned);
     pointToCopies(cloned, (id) => nodeIdMap[id]);
     return cloned;
   });
@@ -1018,9 +1031,13 @@ function remapComponentDefinition(
   return cloned;
 }
 
-function sameTokenShape(a: Token, b: Token): boolean {
+function sameTokenShape(a: Token, b: Token, sourceModes: ReadonlySet<string> | undefined): boolean {
   return (
     a.kind.kind === b.kind.kind &&
+    // Values of modes are of one collection: a token that has them matches only one of the same list, which may
+    // have been given more modes since.
+    (!b.mode_values || (a.collection?.value === b.collection?.value &&
+      [...(sourceModes ?? [])].every((mode) => canonicalJson(a.mode_values?.[mode] ?? null) === canonicalJson(b.mode_values?.[mode] ?? null)))) &&
     canonicalJson(a.value) === canonicalJson(b.value) &&
     (a.alias?.value ?? null) === (b.alias?.value ?? null) &&
     canonicalJson(a.modes ?? null) === canonicalJson(b.modes ?? null)
@@ -1113,15 +1130,18 @@ export function planClipboardPaste(options: PastePlanOptions): PastePlanResult {
     tokenByName.set(token.name, list);
   }
   const tokensToCreate: Array<{ source: Token; targetId: Id; name: string }> = [];
-  for (const token of payloadTokens) {
+  const taken = (id: string) => reserved.has(id) || idExistsInDocument(document, id);
+  const copyName = (name: string, used: ReadonlySet<string>) => uniqueName(`${name} (${labels.copy})`, new Set(used));
+  const collections = fitCollections(document, payload.token_collections ?? [], sameDocument, taken, copyName);
+  for (const copied of payloadTokens) {
+    const token = collections.token(copied);
+    const modes = collections.sourceModes(copied);
+    const fits = (candidate: Token) => sameTokenShape(candidate, token, modes);
     /** A token of its name, or the copy that an earlier paste made of it. */
-    const matching = () => {
-      const copy = `${token.name} (${labels.copy})`;
-      const candidates = document.tokens.filter(({ name }) => name === copy || (name.startsWith(`${copy} `) && /^\d+$/.test(name.slice(copy.length + 1))));
-      return [...(tokenByName.get(token.name) ?? []), ...candidates].find((candidate) => sameTokenShape(candidate, token));
-    };
+    const matching = () =>
+      (tokenByName.get(token.name) ?? []).find(fits) ?? document.tokens.find((candidate) => sameOrCopy(candidate.name, token.name, copyName) && fits(candidate));
     const existingById = tokenById.get(token.id.value);
-    if (existingById && (sameDocument || sameTokenShape(existingById, token))) {
+    if (existingById && (sameDocument || fits(existingById))) {
       tokenIdMap[token.id.value] = existingById.id.value;
       continue;
     }
@@ -1154,19 +1174,11 @@ export function planClipboardPaste(options: PastePlanOptions): PastePlanResult {
     tokenIdMap[token.id.value] = targetId.value;
     tokensToCreate.push({ source: token, targetId, name });
   }
-  // A new token brings its collection: one of the same name that is here takes it.
-  const inUse = new Set(tokensToCreate.map(({ source }) => source.collection?.value));
-  const brought = (payload.token_collections ?? []).filter((collection) => inUse.has(collection.id.value));
-  const collections = joinCollections(document.token_collections ?? [], brought);
-  tokenOps.push(...collections.operations);
-  const known = new Set([...(document.token_collections ?? []), ...brought].map((collection) => collection.id.value));
   for (const { source, targetId, name } of tokensToCreate) {
-    const cloned = deepClone(collections.place(source));
+    const cloned = deepClone(source);
+    pointModeValues(cloned, tokenIdMap);
     cloned.id = cloneId(targetId);
     cloned.name = name;
-    // A copy made before collections were carried names one that may not be here.
-    const shelf = source.collection?.value;
-    if (shelf !== undefined && !known.has(shelf)) delete cloned.collection;
     if (cloned.alias) {
       cloned.alias = { value: tokenIdMap[cloned.alias.value] ?? cloned.alias.value };
     }
@@ -1186,6 +1198,19 @@ export function planClipboardPaste(options: PastePlanOptions): PastePlanResult {
   for (const token of payloadTokens) {
     if (!tokenIdMap[token.id.value]) tokenIdMap[token.id.value] = token.id.value;
   }
+
+  const styles = fitStyles(document, payload.styles ?? [], sameDocument, tokenIdMap, taken, copyName);
+  /** A layer's modes and styles as the target knows them. What it cannot know is left off. */
+  const place = (node: Node): void => {
+    const modes = collections.modes(node.modes);
+    if (modes) node.modes = modes;
+    else delete node.modes;
+    for (const field of ["style", "effect_style"] as const) {
+      const id = node[field] ? styles.ids.get(node[field]) : undefined;
+      if (id) node[field] = id;
+      else delete node[field];
+    }
+  };
 
   // --- Component resolution ----------------------------------------------------
   const payloadComponents = Array.isArray(payload.components) ? payload.components : [];
@@ -1213,7 +1238,7 @@ export function planClipboardPaste(options: PastePlanOptions): PastePlanResult {
         const targetComponentId = nextFreshId();
         const name = uniqueName(`${component.name} (${labels.copy})`, componentNames);
         componentNames.add(name);
-        const cloned = remapComponentDefinition(component, targetComponentId, name, nextFreshId, tokenIdMap);
+        const cloned = remapComponentDefinition(component, targetComponentId, name, nextFreshId, tokenIdMap, place);
         for (const node of cloned.nodes) keepKnownRanges(node, document);
         componentIdMap[component.id.value] = targetComponentId.value;
         copies.push({ cloned, original: component });
@@ -1235,7 +1260,7 @@ export function planClipboardPaste(options: PastePlanOptions): PastePlanResult {
     reserved.add(targetComponentId.value);
     const name = uniqueName(component.name, componentNames);
     componentNames.add(name);
-    const cloned = remapComponentDefinition(component, targetComponentId, name, nextFreshId, tokenIdMap);
+    const cloned = remapComponentDefinition(component, targetComponentId, name, nextFreshId, tokenIdMap, place);
     for (const node of cloned.nodes) keepKnownRanges(node, document);
     componentIdMap[component.id.value] = targetComponentId.value;
     copies.push({ cloned, original: component });
@@ -1292,7 +1317,7 @@ export function planClipboardPaste(options: PastePlanOptions): PastePlanResult {
   });
   for (const id of Object.values(remapped.id_map)) reserved.add(id);
   const usedAssetHashes = new Set<string>();
-  const operations: Operation[] = [...tokenOps, ...componentOps];
+  const operations: Operation[] = [...tokenOps, ...styles.creations, ...componentOps];
   const rootIds: Id[] = [];
   const zoom = options.zoom;
   if (zoom !== undefined && (!Number.isFinite(zoom) || zoom <= 0)) {
@@ -1340,6 +1365,8 @@ export function planClipboardPaste(options: PastePlanOptions): PastePlanResult {
         node.token_bindings = nextBindings;
       }
       remapItemTokens(node.surface, (id) => tokenIdMap[id] ?? id);
+      remapVariantTokens(node, tokenIdMap);
+      place(node);
       const lost = itemTokenIds(node.surface).find((id) => !document.tokens.some((token) => token.id.value === id) && !tokensToCreate.some((entry) => entry.targetId.value === id));
       if (lost !== undefined) {
         return { ok: false, code: "MISSING_TOKEN", message: `Token ${lost} is missing from the target document.` };
@@ -1414,9 +1441,11 @@ export function planClipboardPaste(options: PastePlanOptions): PastePlanResult {
     if (!stored) assets[hash] = deepClone(entry!);
   }
 
+  const written = operations.flatMap((operation) => (operation.kind === "CreateNode" ? [operation.node] : operation.kind === "CreateComponent" ? operation.component.nodes : []));
   return {
     ok: true,
-    operations: [...fontOps, ...operations],
+    // A collection stands before the tokens that are in it.
+    operations: [...fontOps, ...collections.creations(writtenTokens, written), ...operations],
     id_map: remapped.id_map,
     root_ids: rootIds,
     assets,
@@ -1454,6 +1483,15 @@ export interface ClipboardStyleFields {
   clip_content?: boolean;
   /** Shadows, blurs and the blend mode, when one of them is of 0.2.6. */
   effects?: Pick<NodeSurface, "shadows" | "blur" | "more_blur" | "blend">;
+  /** The saved styles of the layer (`styles.saved.1`), in place of the values that they cover. */
+  style?: ClipboardSavedStyle;
+  effect_style?: ClipboardSavedStyle;
+}
+
+/** A saved style by id and name: another project may have another style under the same id. */
+export interface ClipboardSavedStyle {
+  id: string;
+  name: string;
 }
 
 export interface ClipboardStyle {
@@ -1619,8 +1657,11 @@ function applyEffectFields(fields: ClipboardStyleFields, target: Node, patch: No
   applied.push("surface.effects");
 }
 
-/** Extract appearance only: no position, content, name, id or bindings to assets. */
-export function copyNodeStyle(node: Node): ClipboardStyle {
+/**
+ * Extract appearance only: no position, content, name, id or bindings to assets. `document` holds the saved
+ * styles of the layer; where one is used, the style goes along and the layer's own hidden values stay behind.
+ */
+export function copyNodeStyle(node: Node, document?: Pick<Document, "styles">): ClipboardStyle {
   const fields: ClipboardStyleFields = {
     paint: deepClone(node.paint),
     layout: deepClone(node.layout),
@@ -1653,6 +1694,28 @@ export function copyNodeStyle(node: Node): ClipboardStyle {
     };
   }
   Object.assign(fields, copiedPaintFields(node));
+  const saved = (id: string | null | undefined, kind: StyleKind): ClipboardSavedStyle | undefined => {
+    const found = document?.styles?.find((style) => style.id.value === id && style.kind === kind);
+    return found && { id: found.id.value, name: found.name };
+  };
+  const appearance = saved(node.style, "appearance");
+  const effects = saved(node.effect_style, "effects");
+  if (appearance) {
+    fields.style = appearance;
+    delete fields.paint;
+    delete fields.strokes;
+    delete fields.content_fills;
+    delete fields.token_bindings?.fill;
+    delete fields.fill_color_opacity;
+  }
+  if (effects) fields.effect_style = effects;
+  // The shadows and blurs that are seen come from a style; the blend mode is the layer's own.
+  if ((appearance || effects) && fields.effects) {
+    const { blend } = fields.effects;
+    if (blend) fields.effects = { blend };
+    else delete fields.effects;
+  }
+  if (appearance || effects) delete fields.token_bindings?.shadow;
   return {
     kind: STYLE_CLIPBOARD_KIND,
     format_version: CLIPBOARD_FORMAT_VERSION,
@@ -1700,6 +1763,32 @@ export function applyNodeStyle(
   const skipped: string[] = [];
   const { fields } = style;
 
+  const here = (saved: ClipboardSavedStyle | undefined, kind: StyleKind) =>
+    saved && document.styles?.find((entry) => entry.id.value === saved.id && entry.name === saved.name && entry.kind === kind);
+  const appearance = here(fields.style, "appearance");
+  const effects = here(fields.effect_style, "effects");
+  if (fields.style && !appearance) skipped.push("style");
+  if (fields.effect_style && !effects) skipped.push("effect_style");
+
+  // A saved style of the target covers what is pasted as plain values, so it comes off first, and the layer keeps
+  // what the paste does not bring.
+  const lift = fields.token_bindings?.shadow;
+  const lifted = document.tokens.some((token) => token.id.value === lift?.value && bindingAccepts("shadow", token.kind.kind));
+  const covering: StyleField[] = [];
+  const takesEffects = target.kind === "text" || target.kind === "frame" || target.kind === "rect" || target.kind === "ellipse" || target.kind === "image";
+  const cast = takesEffects && Boolean(fields.effects?.shadows?.length || fields.effects?.blur);
+  if (target.style && !fields.style && (fields.paint !== undefined || lifted || cast)) covering.push("style");
+  if (target.effect_style && (lifted || cast)) covering.push("effect_style");
+  const detached: NodePatch = covering.length > 0 ? detachedStylePatch(document, target, covering) : {};
+  if (covering.includes("style") && fields.paint !== undefined && detached.surface) {
+    // Fills lie over the paint, so those of the style would hide the pasted one.
+    const { fills: _fills, ...rest } = detached.surface;
+    if (!rest.strokes?.length && !rest.shadows?.length && !rest.blur) delete rest.on_content;
+    detached.surface = normalizedSurface(rest) ?? null;
+  }
+  const bare = { ...target, ...detached } as Node;
+  for (const [key, value] of Object.entries(detached)) if (value === null) delete (bare as unknown as Record<string, unknown>)[key];
+
   if (fields.paint !== undefined) {
     patch.paint = deepClone(fields.paint);
     applied.push("paint");
@@ -1723,11 +1812,11 @@ export function applyNodeStyle(
 
   if (fields.typography !== undefined) {
     const typo = fields.typography;
-    if (target.kind !== "text") {
+    if (bare.kind !== "text") {
       skipped.push("text.font_size", "text.font_id");
       for (const key of Object.keys(typo.extras ?? {})) skipped.push(`text.${key}`);
     } else {
-      const current: TextBody = target.text ?? {
+      const current: TextBody = bare.text ?? {
         characters: "",
         font_size: typo.font_size,
         font_id: typo.font_id,
@@ -1760,14 +1849,14 @@ export function applyNodeStyle(
   if (fields.token_bindings !== undefined) {
     const nextBindings: TokenBindings = {};
     for (const prop of CONTENT_BINDING_PROPS) {
-      const own = target.token_bindings?.[prop];
+      const own = bare.token_bindings?.[prop];
       if (own) nextBindings[prop] = cloneId(own);
     }
     for (const prop of TOKEN_BINDING_PROPERTIES) {
       const ref = fields.token_bindings[prop];
       if (!ref || CONTENT_BINDING_PROPS.includes(prop)) continue;
       const token = document.tokens.find((candidate) => candidate.id.value === ref.value);
-      const fits = !TEXT_BINDING_PROPERTIES.includes(prop) || target.kind === "text" || target.kind === "instance";
+      const fits = !TEXT_BINDING_PROPERTIES.includes(prop) || bare.kind === "text" || bare.kind === "instance";
       if (token && fits && bindingAccepts(prop, token.kind.kind)) {
         nextBindings[prop] = cloneId(ref);
         applied.push(`token_bindings.${prop}`);
@@ -1779,12 +1868,23 @@ export function applyNodeStyle(
   }
   // The factor goes with the fill token it stands beside.
   const factor = patch.token_bindings?.fill ? fields.fill_color_opacity : undefined;
-  if (factor !== undefined || target.fill_color_opacity !== undefined) patch.fill_color_opacity = factor ?? null;
+  if (factor !== undefined || bare.fill_color_opacity !== undefined) patch.fill_color_opacity = factor ?? null;
 
-  applyPaintFields(fields, target, patch, applied, skipped, document.tokens);
-  applyEffectFields(fields, target, patch, applied, skipped);
+  applyPaintFields(fields, bare, patch, applied, skipped, document.tokens);
+  applyEffectFields(fields, bare, patch, applied, skipped);
 
-  return { patch, applied, skipped };
+  if (appearance) {
+    patch.style = appearance.id.value;
+    applied.push("style");
+    // The source takes its shadows from its appearance, so no effect style of the target may stand over them.
+    if (!fields.effect_style && target.effect_style) patch.effect_style = null;
+  }
+  if (effects) {
+    patch.effect_style = effects.id.value;
+    applied.push("effect_style");
+  }
+
+  return { patch: { ...detached, ...patch }, applied, skipped };
 }
 
 export interface CopyStylePlan {
@@ -1866,7 +1966,7 @@ export function buildCopyStyleOperations(
   const sourceKey = idString(sourceId);
   const source = findNode(sourceKey);
   if (!source) return { ok: false, message: `Style source ${sourceKey} was not found.` };
-  const style = copyNodeStyle(source);
+  const style = copyNodeStyle(source, document);
   const applied = buildApplyStyleOperations(document, style, targetIds);
   if (!applied.ok) return applied;
   return { ok: true, style, operations: applied.operations, applications: applied.applications };

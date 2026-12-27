@@ -40,6 +40,9 @@ const FORMS: Record<string, Form[]> = {
   ],
   GRID_SPAN_CLAMPED: [form(String.raw`The layer spans (?<span>\d+) columns; its grid has (?<columns>\d+)`, "exportDiag.gridSpan")],
   UNRESOLVED_TOKEN: [form(String.raw`Token binding (?<property>\S+) references unresolved token (?<token>\S+)\.$`, "exportDiag.tokenUnresolved")],
+  TOKEN_NOT_WRITTEN: [form(String.raw`Left out of tokens\.css and tokens\.ts: (?<names>.*)\. tokens\.json`, "exportDiag.tokensLeftOut")],
+  TOKEN_MODE_COMBINATIONS: [form(String.raw`Not every combination of modes is written: .* more than (?<count>\d+) combinations`, "exportDiag.modeCombinations")],
+  VARIANT_WRITTEN_AS_CHOSEN: [form(String.raw`A variable chooses the variant of instance (?<layer>\S+);`, "exportDiag.variantAsChosen")],
   VARIABLE_CONTENT_STATIC: [form(String.raw`The text of layer (?<layer>\S+) comes from the token "(?<token>.*)";`, "exportDiag.variableContent")],
   VARIABLE_VISIBILITY_STATIC: [form(String.raw`The token "(?<token>.*)" shows or hides layer (?<layer>\S+);`, "exportDiag.variableVisibility")],
   VARIABLE_WRITTEN_AS_VALUE: [form(String.raw`Layer (?<layer>\S+): CSS cannot take (?<property>\S+) from the token "(?<token>.*)",`, "exportDiag.variableAsValue"), form(String.raw`Layer (?<layer>\S+): CSS cannot take this part of the appearance from the token "(?<token>.*)",`, "exportDiag.appearanceAsValue")],
@@ -119,7 +122,7 @@ const FORMS: Record<string, Form[]> = {
   FONT_NOT_EMBEDDED: [form("The export names the font (?<font>.+) but does not contain it;", "exportDiag.font")],
 
   INSTANCE_SOURCE_MISSING: [form(String.raw`instance (?<layer>\S+) (?:has no component_ref source|references missing component)`, "exportDiag.instanceSource")],
-  INSTANCE_VARIANT_INVALID: [form("(?:unknown variant axis|invalid value|variant combination) ", "exportDiag.instanceVariant")],
+  INSTANCE_VARIANT_INVALID: [form("(?:unknown variant axis|invalid value|variant combination|component '.*' has no variant|variant '.*' of '.*' has no value) ", "exportDiag.instanceVariant")],
   INSTANCE_OVERRIDE_IGNORED: [
     form(String.raw`The change (?<change>.+) on instance (?<layer>\S+) is ignored, .*overrides_whitelist`, "exportDiag.overrideNotAllowed"),
     form(String.raw`The change (?<change>.+) on instance (?<layer>\S+) is ignored, .*(?:path segment|not found|missing component)`, "exportDiag.overrideNoLayer"),
