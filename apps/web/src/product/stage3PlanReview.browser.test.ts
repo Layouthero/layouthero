@@ -191,7 +191,7 @@ describe("Stage 3 Plan/Review: one real document, end to end", () => {
 
       // ---- Design: ONE frame per requirement in the document; add a second frame "Koszyk Pusto" --
       await goToStage(page, "Design");
-      const canvas = page.locator('[role="application"][aria-label="Płótno projektu"]:not([aria-busy])');
+      const canvas = page.locator('[role="application"][aria-label*="Płótno projektu"]:not([aria-busy])');
       await canvas.waitFor();
       await page.getByRole("tree", { name: "Warstwy" }).waitFor();
       const layerNames = async () =>

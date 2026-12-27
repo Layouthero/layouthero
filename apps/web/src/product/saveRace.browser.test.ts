@@ -108,7 +108,7 @@ async function newProjectWithFrame(page: Page): Promise<{ designUrl: string }> {
   await page.getByRole("button", { name: /Utwórz (pusty )?projekt/i }).click();
   await page.waitForURL(/\/p\/[^/]+\/design\/[^/]+/);
   const designUrl = page.url();
-  const canvas = page.locator('[role="application"][aria-label="Płótno projektu"]:not([aria-busy])');
+  const canvas = page.locator('[role="application"][aria-label*="Płótno projektu"]:not([aria-busy])');
   await canvas.waitFor();
   const box = (await canvas.boundingBox())!;
   await page.getByRole("button", { name: "Ramka (F)", exact: true }).click();
@@ -118,7 +118,7 @@ async function newProjectWithFrame(page: Page): Promise<{ designUrl: string }> {
   await page.mouse.up();
   await waitNames(page, ["Ramka 1"]);
   // Make "Ramka 1" durable so each scenario starts from a clean, saved baseline.
-  await page.locator('[role="application"][aria-label="Płótno projektu"]:not([aria-busy])').focus();
+  await page.locator('[role="application"][aria-label*="Płótno projektu"]:not([aria-busy])').focus();
   await page.keyboard.press("Control+s");
   await page.locator(".lh-statusbar-save > span").filter({ hasText: /Zapisano lokalnie/ }).first().waitFor();
   return { designUrl };
@@ -193,7 +193,7 @@ describe("SAVE-RACE: change, then switch stage inside the autosave debounce", ()
       const toStage = async (stage: "Review" | "Design") => {
         await stages.getByRole("link", { name: stage }).click();
         if (stage === "Review") await page.waitForURL(/\/review$/);
-        else await page.locator('[role="application"][aria-label="Płótno projektu"]:not([aria-busy])').waitFor();
+        else await page.locator('[role="application"][aria-label*="Płótno projektu"]:not([aria-busy])').waitFor();
       };
 
       // A. edit -> Review link at once -> Design link: the edit is visible in Design.
@@ -220,11 +220,11 @@ describe("SAVE-RACE: change, then switch stage inside the autosave debounce", ()
         dialogs.push(dialog.type());
         void dialog.accept();
       });
-      await page.locator('[role="application"][aria-label="Płótno projektu"]:not([aria-busy])').focus();
+      await page.locator('[role="application"][aria-label*="Płótno projektu"]:not([aria-busy])').focus();
       await page.keyboard.press("Control+s");
       await page.locator(".lh-statusbar-save > span").filter({ hasText: /Zapisano lokalnie/ }).first().waitFor();
       await page.reload();
-      await page.locator('[role="application"][aria-label="Płótno projektu"]:not([aria-busy])').waitFor();
+      await page.locator('[role="application"][aria-label*="Płótno projektu"]:not([aria-busy])').waitFor();
       expect(dialogs).toEqual([]);
     } finally {
       await context.close();

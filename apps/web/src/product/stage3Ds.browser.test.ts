@@ -163,7 +163,7 @@ describe("Stage 3 design system: tokens, components, versions in a real browser"
 
       // ---- tokens -------------------------------------------------------------------------
       await page.getByRole("button", { name: /Prostokąt/ }).first().click();
-      const canvas = page.locator('[role="application"][aria-label="Płótno projektu"]:not([aria-busy])');
+      const canvas = page.locator('[role="application"][aria-label*="Płótno projektu"]:not([aria-busy])');
       await canvas.focus();
       await page.keyboard.press("Enter");
       await page.getByRole("tree", { name: "Warstwy" }).getByRole("treeitem").first().click();

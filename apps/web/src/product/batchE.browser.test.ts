@@ -132,7 +132,7 @@ describe("Batch E browser: layer tree actions, additive marquee, import landing"
       await page.getByTestId("starter-option-blank").click();
       await page.getByRole("button", { name: /Utwórz (pusty )?projekt/i }).click();
       await page.waitForURL(/\/p\/[^/]+\/design\/[^/]+/);
-      const canvas = page.locator('[role="application"][aria-label="Płótno projektu"]:not([aria-busy])');
+      const canvas = page.locator('[role="application"][aria-label*="Płótno projektu"]:not([aria-busy])');
       await canvas.waitFor();
       const box = (await canvas.boundingBox())!;
       const draw = async (tool: string, x0: number, y0: number, x1: number, y1: number) => {
@@ -273,7 +273,7 @@ describe("Batch E browser: layer tree actions, additive marquee, import landing"
       await page.getByRole("heading", { level: 1 }).waitFor();
       await page.getByLabel("Plik archiwum .lhproj").setInputFiles(file("archive-v1-doc-v1.lhproj"));
       await page.waitForURL(/\/p\/[^/]+\/design\/[^/]+/);
-      await page.locator('[role="application"][aria-label="Płótno projektu"]:not([aria-busy])').waitFor();
+      await page.locator('[role="application"][aria-label*="Płótno projektu"]:not([aria-busy])').waitFor();
 
       await page.goto(`${base}/projects`);
       await page.getByRole("heading", { level: 1 }).waitFor();
@@ -286,7 +286,7 @@ describe("Batch E browser: layer tree actions, additive marquee, import landing"
       await page.screenshot({ path: path.join(OUT, "d36-import-report.png") });
       await report.getByRole("button", { name: "Otwórz w Design" }).click();
       await page.waitForURL(/\/p\/[^/]+\/design\/[^/]+/);
-      await page.locator('[role="application"][aria-label="Płótno projektu"]:not([aria-busy])').waitFor();
+      await page.locator('[role="application"][aria-label*="Płótno projektu"]:not([aria-busy])').waitFor();
       expect(externalRequests).toBe(0);
     } finally {
       await close();

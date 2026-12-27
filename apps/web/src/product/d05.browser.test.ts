@@ -124,7 +124,7 @@ describe("D05 browser: frames far from the origin are drawn", () => {
       await page.getByTestId("starter-option-blank").click();
       await page.getByRole("button", { name: /Utwórz (pusty )?projekt/i }).click();
       await page.waitForURL(/\/p\/[^/]+\/design\/[^/]+/);
-      const canvas = page.locator('[role="application"][aria-label="Płótno projektu"]:not([aria-busy])');
+      const canvas = page.locator('[role="application"][aria-label*="Płótno projektu"]:not([aria-busy])');
       await canvas.waitFor();
       fs.mkdirSync(OUT, { recursive: true });
       const shot = (name: string) => page.screenshot({ path: path.join(OUT, `d05-${name}.png`) });

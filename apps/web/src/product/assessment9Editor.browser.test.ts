@@ -47,7 +47,7 @@ async function onExample(options: BrowserContextOptions, visit: (page: Page) => 
     await page.getByLabel(/Nazwa projektu/).fill("Pracownia");
     await page.getByTestId("starter-option-example-landing").click();
     await page.locator("form button[type=submit]").first().click();
-    await page.locator('[role="application"][aria-label="Płótno projektu"]:not([aria-busy])').waitFor();
+    await page.locator('[role="application"][aria-label*="Płótno projektu"]:not([aria-busy])').waitFor();
     await page.getByRole("button", { name: "Pomiń samouczek" }).click();
     await visit(page);
   } finally {
@@ -78,7 +78,7 @@ describe("the canvas", () => {
 
   it("a phone opens the page on a frame that can be read; the button shows the whole page", async () => {
     await onExample(PHONE, async (page) => {
-      const canvas = page.locator('[role="application"][aria-label="Płótno projektu"]:not([aria-busy])');
+      const canvas = page.locator('[role="application"][aria-label*="Płótno projektu"]:not([aria-busy])');
       const zoom = async () => Number((await canvas.getAttribute("data-camera"))!.split(",")[2]);
       await expect.poll(zoom).toBeGreaterThan(0.6);
       await page.getByRole("button", { name: "Dopasuj stronę" }).click();

@@ -39,7 +39,7 @@ async function on(options: BrowserContextOptions, visit: (page: Page) => Promise
 }
 
 const box = async (part: Locator) => (await part.boundingBox())!;
-const canvas = (page: Page) => page.locator('[role="application"][aria-label="Płótno projektu"]:not([aria-busy])');
+const canvas = (page: Page) => page.locator('[role="application"][aria-label*="Płótno projektu"]:not([aria-busy])');
 
 /** A first project made in the app: the tutorial goes with it. Returns its address without the stage. */
 async function firstProject(page: Page, example?: string): Promise<string> {

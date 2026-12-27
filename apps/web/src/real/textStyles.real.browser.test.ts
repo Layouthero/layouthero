@@ -201,7 +201,7 @@ describe("styles of a part of a text", () => {
     try {
       const id = await importFile(page, app.base, await pack(design()));
       await select(page, "Terms");
-      await page.locator('[role="application"][aria-label="Design canvas"]:not([aria-busy])').focus();
+      await page.locator('[role="application"][aria-label*="Design canvas"]:not([aria-busy])').focus();
       await page.keyboard.press("Enter");
       await editorOf(page).waitFor();
 
@@ -254,7 +254,7 @@ describe("styles of a part of a text", () => {
       await page.goto(`${app.base}/p/${id}/design/page-1`);
       await page.locator('[data-scene-revision]:not([data-scene-revision="none"])').first().waitFor();
       const [wordX, wordY] = await pointAt(page, inPlay.x, inPlay.y);
-      const zoom = Number((await page.locator('[role="application"][aria-label="Design canvas"]:not([aria-busy])').getAttribute("data-camera"))!.split(",")[2]);
+      const zoom = Number((await page.locator('[role="application"][aria-label*="Design canvas"]:not([aria-busy])').getAttribute("data-camera"))!.split(",")[2]);
       expect(Math.abs(written!.x - wordX)).toBeLessThan(2 * zoom);
       expect(Math.abs(written!.width - inPlay.width * zoom)).toBeLessThan(2 * zoom);
       expect(Math.abs(written!.y + written!.height / 2 - (wordY + (inPlay.height * zoom) / 2))).toBeLessThan(4 * zoom);
@@ -287,7 +287,7 @@ describe("styles of a part of a text", () => {
     try {
       const id = await importFile(page, app.base, await pack(second()));
       await select(page, "Polish");
-      await page.locator('[role="application"][aria-label="Design canvas"]:not([aria-busy])').focus();
+      await page.locator('[role="application"][aria-label*="Design canvas"]:not([aria-busy])').focus();
       await page.keyboard.press("Enter");
       await editorOf(page).waitFor();
 
@@ -343,7 +343,7 @@ describe("styles of a part of a text", () => {
       await inspector.getByRole("button", { name: "Underline" }).click();
       const many = await storedWhen(page, id, (nodes) => (runsOfStored("Emoji", nodes)?.[0] as { underline?: boolean } | undefined)?.underline === true, "both layers are underlined");
       expect(runsOfStored("Arabic", nodesOf(many))?.every((run) => (run as { underline?: boolean }).underline)).toBe(true);
-      await page.locator('[role="application"][aria-label="Design canvas"]:not([aria-busy])').focus();
+      await page.locator('[role="application"][aria-label*="Design canvas"]:not([aria-busy])').focus();
       await page.keyboard.press("ControlOrMeta+z");
       await storedWhen(page, id, (nodes) => (runsOfStored("Emoji", nodes)?.length ?? 0) === 1 && !(runsOfStored("Emoji", nodes)![0] as { underline?: boolean }).underline, "one step back");
 
@@ -383,7 +383,7 @@ describe("styles of a part of a text", () => {
         { start: 31, end: 36, color: red },
       ])));
       await select(page, "Terms");
-      await page.locator('[role="application"][aria-label="Design canvas"]:not([aria-busy])').focus();
+      await page.locator('[role="application"][aria-label*="Design canvas"]:not([aria-busy])').focus();
       await page.keyboard.press("Enter");
       await editorOf(page).waitFor();
 

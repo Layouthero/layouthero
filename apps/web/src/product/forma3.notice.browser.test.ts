@@ -126,7 +126,7 @@ describe("Forma stage 3 browser: storage notice", () => {
       await page.getByTestId("starter-option-blank").click();
       await page.getByRole("button", { name: /Utwórz (pusty )?projekt/i }).click();
       await page.waitForURL(/\/p\/[^/]+\/design\/[^/]+/);
-      await page.locator('[role="application"][aria-label="Płótno projektu"]:not([aria-busy])').waitFor();
+      await page.locator('[role="application"][aria-label*="Płótno projektu"]:not([aria-busy])').waitFor();
 
       // Expanded on first open, inline above the status bar: no overlap with the inspector.
       const notice = page.getByTestId("storage-warning");

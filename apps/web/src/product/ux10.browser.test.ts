@@ -151,7 +151,7 @@ describe("UX10 browser: responsive card", () => {
       // UX01: a new blank project opens Design directly.
       await page.waitForURL(/\/p\/[^/]+\/design\/[^/]+/);
       const designUrl = page.url();
-      const canvas = page.locator('[role="application"][aria-label="Płótno projektu"]:not([aria-busy])');
+      const canvas = page.locator('[role="application"][aria-label*="Płótno projektu"]:not([aria-busy])');
       await canvas.waitFor();
       fs.mkdirSync(OUT, { recursive: true });
 

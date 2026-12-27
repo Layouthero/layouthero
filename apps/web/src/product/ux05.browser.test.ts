@@ -130,7 +130,7 @@ describe("UX05 browser: group, drag reparent, reload", () => {
       await page.getByRole("button", { name: /Utwórz (pusty )?projekt/i }).click();
       // UX01: a new blank project opens Design directly.
       await page.waitForURL(/\/p\/[^/]+\/design\/[^/]+/);
-      const canvas = page.locator('[role="application"][aria-label="Płótno projektu"]:not([aria-busy])');
+      const canvas = page.locator('[role="application"][aria-label*="Płótno projektu"]:not([aria-busy])');
       await canvas.waitFor();
       const whole = (await canvas.boundingBox())!;
       // Below the row of tools that lies on the canvas.

@@ -72,7 +72,7 @@ export async function createProject(page: Page, base: string, title: string): Pr
   await page.getByLabel("Nazwa projektu").fill(title);
   await page.getByRole("button", { name: /Utwórz (pusty )?projekt/i }).click();
   await page.waitForURL(/\/p\/[^/]+\/design\/[^/]+$/);
-  await page.locator('[role="application"][aria-label="Płótno projektu"]:not([aria-busy])').waitFor();
+  await page.locator('[role="application"][aria-label*="Płótno projektu"]:not([aria-busy])').waitFor();
   const designUrl = page.url();
   return { designUrl, projectId: decodeURIComponent(new URL(designUrl).pathname.split("/")[2]!) };
 }
@@ -80,7 +80,7 @@ export async function createProject(page: Page, base: string, title: string): Pr
 /** A frame drawn with the keyboard, saved locally. */
 export async function addFrame(page: Page): Promise<void> {
   await page.getByRole("button", { name: "Ramka (F)", exact: true }).click();
-  await page.locator('[role="application"][aria-label="Płótno projektu"]:not([aria-busy])').focus();
+  await page.locator('[role="application"][aria-label*="Płótno projektu"]:not([aria-busy])').focus();
   await page.keyboard.press("Enter");
   await page.getByRole("treeitem", { name: /^(Ramka|Frame) 1, / }).waitFor();
   await page.getByText("Zapisano lokalnie", { exact: true }).waitFor();
