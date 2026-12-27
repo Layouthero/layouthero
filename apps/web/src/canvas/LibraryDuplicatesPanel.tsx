@@ -58,7 +58,7 @@ export const LibraryDuplicatesPanel: React.FC<LibraryDuplicatesPanelProps> = ({
             </p>
             {hit.warning && (
               <p className="lh-library-warning" role="status">
-                {hit.warning}
+                {t("duplicates.propertiesDiffer")}
               </p>
             )}
             <ul className="lh-library-list">

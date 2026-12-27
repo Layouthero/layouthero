@@ -1,0 +1,19 @@
+{
+  "files": [
+    {
+      "name": "library",
+      "file": "packages/core/src/__fixtures__/v41-library/library.lhproj",
+      "origin": "scripts/v5-f05/make-library-set.ts",
+      "stored": "library.json",
+      "pictures": [
+        "library.png"
+      ],
+      "features": [
+        "document.format.1",
+        "tokens.bindings.2",
+        "tokens.library.1",
+        "tokens.types.1"
+      ]
+    }
+  ]
+}

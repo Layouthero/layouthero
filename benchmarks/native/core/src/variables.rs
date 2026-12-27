@@ -3,10 +3,13 @@
 //! was. Gap, padding, radius, fill and the text style have resolvers of their own in `tokens.rs`.
 //! Mirrors `variables.ts`.
 
+use crate::Id;
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 
-use crate::text_runs::OTHER_BUNDLED;
+use crate::surface::{NodeSurface, Rgba, ShadowEffect};
+use crate::surface_tokens::{Slot, color_with_factor, item_token_uses, slot_mut};
+use crate::text_runs::{OTHER_BUNDLED, format_runs, parse_text_format};
 use crate::text_weight::INTER_FACES;
 use crate::{
     ArtworkTheme, Document, MAX_COORDINATE, MIN_LINE_HEIGHT, Node, ProjectFont, TextBody,
@@ -15,7 +18,7 @@ use crate::{
 };
 
 /// The values this module writes onto a layer.
-const VALUE_BINDING_PROPERTIES: [TokenBindingProperty; 15] = [
+const VALUE_BINDING_PROPERTIES: [TokenBindingProperty; 19] = [
     TokenBindingProperty::Visible,
     TokenBindingProperty::Width,
     TokenBindingProperty::Height,
@@ -31,6 +34,10 @@ const VALUE_BINDING_PROPERTIES: [TokenBindingProperty; 15] = [
     TokenBindingProperty::ParagraphIndent,
     TokenBindingProperty::FontFamily,
     TokenBindingProperty::FontWeight,
+    TokenBindingProperty::Opacity,
+    TokenBindingProperty::Rotation,
+    TokenBindingProperty::Shadow,
+    TokenBindingProperty::TextCase,
 ];
 
 /// Values of the tokens already asked for, so that each is resolved once.
@@ -100,6 +107,58 @@ fn face_of<'a>(font_id: &str, fonts: &'a [ProjectFont]) -> Option<(&'a str, u16)
     Some((&font.family, font.weight_for(weight)))
 }
 
+fn with_items(node: &Node, items: Option<NodeSurface>) -> Cow<'_, Node> {
+    match items {
+        None => Cow::Borrowed(node),
+        Some(surface) => {
+            let mut out = node.clone();
+            out.surface = Some(surface);
+            Cow::Owned(out)
+        }
+    }
+}
+
+/// `surface` with the colors and widths that its items take from tokens; `None` when no token gives
+/// one. The references stay, so that what reads the copy can name the variable.
+fn bound_items(
+    document: &Document,
+    surface: &NodeSurface,
+    theme: ArtworkTheme,
+    cache: &mut ResolvedValues,
+) -> Option<NodeSurface> {
+    let mut out: Option<NodeSurface> = None;
+    for used in item_token_uses(surface) {
+        let typed = cache.entry(used.token_id.clone()).or_insert_with(|| {
+            let id = Id::parse(&used.token_id).ok()?;
+            resolve_token(&document.tokens, &id, theme)
+                .ok()
+                .map(|resolved| resolved.value)
+        });
+        let Some(typed) = typed.clone() else {
+            continue;
+        };
+        let target = out.get_or_insert_with(|| surface.clone());
+        match (slot_mut(target, &used.at, used.property), typed) {
+            (Some(Slot::Color { color, factor, .. }), TypedTokenValue::Color(value)) => {
+                let value = Rgba {
+                    r: value.r,
+                    g: value.g,
+                    b: value.b,
+                    a: value.a,
+                };
+                *color = color_with_factor(value, *factor);
+            }
+            (Some(Slot::Width { thickness, .. }), typed) => {
+                if let Some(value) = typed.number() {
+                    *thickness = size_in_range(value);
+                }
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
 /// `node` with the values its variables give it, or `node` itself when no variable sets one. A value
 /// that a variable cannot give (no value for the theme) stays as stored.
 #[must_use]
@@ -109,8 +168,12 @@ pub fn bound_node<'a>(
     theme: ArtworkTheme,
     cache: &mut ResolvedValues,
 ) -> Cow<'a, Node> {
+    let items = node
+        .surface
+        .as_ref()
+        .and_then(|surface| bound_items(document, surface, theme, cache));
     if node.token_bindings.is_none() && node.overrides.is_empty() {
-        return Cow::Borrowed(node);
+        return with_items(node, items);
     }
     let mut values = Values::new();
     for property in VALUE_BINDING_PROPERTIES {
@@ -127,11 +190,14 @@ pub fn bound_node<'a>(
         }
     }
     if values.is_empty() {
-        return Cow::Borrowed(node);
+        return with_items(node, items);
     }
 
     let number = |property| values.get(&property).and_then(TypedTokenValue::number);
     let mut out = node.clone();
+    if let Some(surface) = items {
+        out.surface = Some(surface);
+    }
     if let Some(TypedTokenValue::Boolean(visible)) = values.get(&TokenBindingProperty::Visible) {
         out.visible = *visible;
     }
@@ -153,6 +219,45 @@ pub fn bound_node<'a>(
         number(TokenBindingProperty::MinHeight),
         number(TokenBindingProperty::MaxHeight),
     );
+    if let Some(rotation) = number(TokenBindingProperty::Rotation) {
+        out.geometry.rotation = length_in_range(rotation);
+    }
+    // In percent; 100 is what a layer without the field has.
+    if let Some(percent) = number(TokenBindingProperty::Opacity) {
+        let share = f64::from(percent.clamp(0.0, 100.0)) / 100.0;
+        out.opacity = (share < 1.0).then(|| share.into());
+    }
+    if let Some(TypedTokenValue::Shadow(shadows)) = values.get(&TokenBindingProperty::Shadow) {
+        let id = bound_token_id(node, TokenBindingProperty::Shadow);
+        let id = id.as_ref().map_or("", crate::Id::as_str);
+        // `behind` is the layer's and not the saved shadow's: the layer keeps it where it had a
+        // shadow at that position.
+        let own = node.surface.as_ref().and_then(|s| s.shadows.as_deref());
+        let behind = |index: usize| own.and_then(|list| list.get(index))?.behind;
+        let written: Vec<ShadowEffect> = shadows
+            .iter()
+            .enumerate()
+            .map(|(index, shadow)| ShadowEffect {
+                id: format!("{id}-{}", index + 1),
+                visible: true,
+                kind: shadow.kind_name().to_string(),
+                blur: shadow.blur,
+                spread: shadow.spread,
+                offset_x: shadow.offset_x,
+                offset_y: shadow.offset_y,
+                color: Rgba {
+                    r: shadow.color.r,
+                    g: shadow.color.g,
+                    b: shadow.color.b,
+                    a: shadow.color.a,
+                },
+                color_token: None,
+                color_opacity: None,
+                behind: behind(index).filter(|behind| *behind && shadow.kind_name() == "outer"),
+            })
+            .collect();
+        out.surface.get_or_insert_default().shadows = (!written.is_empty()).then_some(written);
+    }
     if let Some(text) = &node.text {
         out.text = Some(bound_text(document, text, &values));
     }
@@ -178,7 +283,9 @@ fn apply_limits(low: &mut f32, high: &mut f32, min: Option<f32>, max: Option<f32
 fn bound_text(document: &Document, text: &TextBody, values: &Values) -> TextBody {
     let number = |property| values.get(&property).and_then(TypedTokenValue::number);
     let string = |property| match values.get(&property) {
-        Some(TypedTokenValue::Text(value)) => Some(value.as_str()),
+        Some(TypedTokenValue::Text(value) | TypedTokenValue::FontFamily(value)) => {
+            Some(value.as_str())
+        }
         _ => None,
     };
     let mut out = text.clone();
@@ -220,6 +327,20 @@ fn bound_text(document: &Document, text: &TextBody, values: &Values) -> TextBody
             out.layout.paragraph_indent = value;
         }
         out.extra.remove(key);
+    }
+
+    // The case of the whole text, over that of single letters.
+    if let Some(TypedTokenValue::TextCase(case)) = values.get(&TokenBindingProperty::TextCase) {
+        let case = if *case == "none" {
+            serde_json::Value::Null
+        } else {
+            serde_json::Value::String((*case).to_string())
+        };
+        if let Ok(format) = parse_text_format(&serde_json::json!({ "case": case })) {
+            let end = out.characters.chars().count();
+            out.runs = format_runs(&out.characters, &out.runs, 0, end, &format);
+            out.extra.remove("runs");
+        }
     }
 
     let family = string(TokenBindingProperty::FontFamily);

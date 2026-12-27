@@ -1811,6 +1811,7 @@ mod tests {
             icon: None,
             baseline_grid: None,
             layout_grids: Vec::new(),
+            fill_color_opacity: None,
         }
     }
 
@@ -1882,6 +1883,8 @@ mod tests {
                     b: 0,
                     a: 128,
                 },
+                color_token: None,
+                color_opacity: None,
             }]),
             ..Default::default()
         });
@@ -3340,6 +3343,7 @@ mod tests {
             icon: None,
             baseline_grid: None,
             layout_grids: Vec::new(),
+            fill_color_opacity: None,
         };
         let mut engine1 = LayoutEngine::new(390.0, 400.0);
         engine1.add_node(&text_node, None);

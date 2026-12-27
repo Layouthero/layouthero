@@ -1,13 +1,13 @@
 /**
  * @vitest-environment node
  */
-// A picture at 2x is the picture at 1x twice as large, also for the lengths an instance or a variant
-// sets: they reach the layer only when the engine draws it, after the copy has been enlarged.
+// A picture at 2x is the picture at 1x twice as large, also for the lengths an instance, a variant or a
+// variable sets: they reach the layer only when the engine draws it, after the copy has been enlarged.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { DocumentStore, PINNED_FONT_ID, parseId, type Component, type Document, type Node, type Operation } from "@layouthero/core";
+import { DocumentStore, PINNED_FONT_ID, parseId, type Component, type Document, type Node, type Operation, type Token } from "@layouthero/core";
 import type { RustRenderer } from "@layouthero/renderer";
 import { openCanvasRenderer } from "./wasmArtifact.ts";
 import { buildPixelPreviewDocument } from "./pixelPreview.ts";
@@ -43,6 +43,8 @@ function instanced(by: "override" | "variant", target: "root" | "square" | "labe
   return documentOf("Instanced", [[instance]], [component]);
 }
 
+const token = (id: string, kind: string, value: unknown): Token => ({ id: parseId(id), name: id, kind: { kind } as Token["kind"], value, alias: null });
+const shadow = { kind: "outer", offset_x: 24, offset_y: 18, blur: 0, spread: 4, color: INK };
 const SETTINGS = [
   ["layout", "root", { kind: "row", gap: 30, padding: { top: 40, right: 4, bottom: 4, left: 24 }, align: "start" }],
   ["geometry", "square", { x: 0, y: 0, width: 110, height: 150, rotation: 0 }],
@@ -90,6 +92,22 @@ describe("a picture at 2x", () => {
     });
   });
 
+  it("shows the shadow a variable casts twice as large, in both its modes", () => {
+    const soft = { ...token("soft", "shadow", [shadow]), modes: { light: [shadow], dark: [shadow] } } as Token;
+    const box = layer("rect", "Box", [20, 20, 80, 80], { rgb: BLACK, token_bindings: { shadow: parseId("soft") } } as unknown as Partial<Node>);
+    const document = documentOf("Cast", [[box]], [], [soft]);
+    expect(apart(document)).toBeLessThan(0.01);
+    const doubled = { ...shadow, offset_x: 48, offset_y: 36, spread: 8 };
+    expect(buildPixelPreviewDocument(document, 2).tokens[0]).toMatchObject({ value: [doubled], modes: { light: [doubled], dark: [doubled] } });
+  });
+
+  it("shows the width a variable gives a stroke twice as large", () => {
+    const stroke = { id: "s", visible: true, thickness: 1, width_token: "thick", align: "inner", cap: "butt", join: "miter", dash: [], color: INK };
+    const box = layer("rect", "Box", [20, 20, 120, 120], { rgb: BLACK, surface: { strokes: [stroke] } } as unknown as Partial<Node>);
+    box.paint = CLEAR;
+    expect(apart(documentOf("Line", [[box]], [], [token("thick", "number", 12)]))).toBeLessThan(0.01);
+  });
+
   it("shows the layers of a pinned library version twice as large", () => {
     const store = new DocumentStore({ document: instanced("override", "square", "visible", true) });
     const operations: Operation[] = [{ kind: "PublishLibraryRelease", version: "v1" }, { kind: "PinLibraryRelease", version: "v1" }];
@@ -97,6 +115,37 @@ describe("a picture at 2x", () => {
       expect(store.applyBatch({ expected_revision: store.getRevision(), operations: [operation] }).ok).toBe(true);
     }
     expect(apart(store.getDocument() as Document)).toBeLessThan(0.02);
+  });
+
+  // A spacing or radius variable may also name an angle or an opacity, which a larger picture does not change.
+  describe.each(["spacing", "radius"])("with a %s variable that is not a length where it is used", (kind) => {
+    const variable = (value: number): Token[] => {
+      const base = { ...token("base", kind, value), modes: { light: value, dark: value } } as Token;
+      return [base, { ...token("named", kind, value), alias: parseId("base") } as Token];
+    };
+    const bound = (bindings: Record<string, string>): Node =>
+      layer("rect", "Box", [60, 40, 80, 80], { rgb: BLACK, token_bindings: Object.fromEntries(Object.entries(bindings).map(([key, id]) => [key, parseId(id)])) } as unknown as Partial<Node>);
+
+    it.each([
+      ["rotation", 30],
+      ["opacity", 55],
+    ] as const)("keeps the %s at 2x", (property, value) => {
+      const document = documentOf("Turned", [[bound({ [property]: "named" })]], [], variable(value));
+      expect(coverage(document, 1)).not.toEqual(coverage(documentOf("Plain", [[bound({})]]), 1));
+      expect(apart(document, 20)).toBeLessThan(0.02);
+    });
+
+    it("keeps the angle and enlarges the width that one variable gives", () => {
+      const both = documentOf("Both", [[bound({ rotation: "named", width: "named" })]], [], variable(30));
+      expect(apart(both, 20)).toBeLessThan(0.02);
+    });
+
+    it.each(["override", "variant"] as const)("keeps the angle an %s binds", (by) => {
+      const document = instanced(by, "square", "token_bindings.rotation", { token_id: "named" });
+      document.tokens = variable(30);
+      expect(coverage(document, 1)).not.toEqual(coverage(instanced(by, "square", "visible", true), 1));
+      expect(apart(document, 20)).toBeLessThan(0.02);
+    });
   });
 
   it("repeats the picture along a stroke twice as large", async () => {

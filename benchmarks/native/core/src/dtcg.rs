@@ -1,6 +1,7 @@
 //! W3C Design Tokens Community Group (DTCG) compatible export and import subset
 //! with explicit diagnostics/warnings for unsupported constructs.
 
+use crate::token_library::{TokenCollection, scopes_of_kind, validate_token_list};
 use crate::tokens::{
     ArtworkTheme, TokenModes, TypedTokenValue, effective_artwork_theme, parse_color_value,
     parse_mode_alias, parse_non_negative_scalar, parse_typed_token_value, resolve_token,
@@ -48,6 +49,9 @@ pub struct DtcgExportResult {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DtcgImportResult {
     pub tokens: Vec<Token>,
+    /// The collections the file lists, empty ones included.
+    #[serde(default)]
+    pub collections: Vec<TokenCollection>,
     pub warnings: Vec<DtcgDiagnostic>,
     pub errors: Vec<DtcgDiagnostic>,
 }
@@ -175,8 +179,15 @@ pub fn export_tokens_to_dtcg(
             TokenKind::Number => "number",
             TokenKind::Text => "string",
             TokenKind::Boolean => "boolean",
+            TokenKind::Shadow => "shadow",
+            TokenKind::FontFamily => "fontFamily",
+            TokenKind::FontWeight => "fontWeight",
+            TokenKind::TextCase => "textCase",
         };
-        if matches!(token.kind, TokenKind::Text | TokenKind::Boolean) {
+        if matches!(
+            token.kind,
+            TokenKind::Text | TokenKind::Boolean | TokenKind::TextCase
+        ) {
             warnings.push(DtcgDiagnostic {
                 code: "NONSTANDARD_DTCG_TYPE".to_string(),
                 token_id: Some(token.id.as_str().to_string()),
@@ -293,6 +304,12 @@ pub fn export_tokens_to_dtcg(
         let mut leaf = Map::new();
         leaf.insert("$type".to_string(), Value::String(dtcg_type.to_string()));
         leaf.insert("$value".to_string(), dtcg_value);
+        if let Some(description) = &token.description {
+            leaf.insert(
+                "$description".to_string(),
+                Value::String(description.clone()),
+            );
+        }
         if opts.include_extensions {
             let mut lh_ext = Map::new();
             lh_ext.insert(
@@ -309,11 +326,40 @@ pub fn export_tokens_to_dtcg(
             {
                 lh_ext.insert("modes".to_string(), modes_val);
             }
+            if let Some(collection) = &token.collection {
+                lh_ext.insert(
+                    "collection".to_string(),
+                    Value::String(collection.as_str().to_string()),
+                );
+            }
+            if let Some(scopes) = &token.scopes {
+                lh_ext.insert("scopes".to_string(), serde_json::json!(scopes));
+            }
             let mut extensions = Map::new();
             extensions.insert("com.layouthero".to_string(), Value::Object(lh_ext));
             leaf.insert("$extensions".to_string(), Value::Object(extensions));
         }
         insert_at_path(&mut root, &segments, Value::Object(leaf));
+    }
+
+    if opts.include_extensions && !document.token_collections.is_empty() {
+        root.insert(
+            "$extensions".to_string(),
+            serde_json::json!({"com.layouthero": {"collections": document.token_collections}}),
+        );
+    }
+    if !opts.include_extensions
+        && (!document.token_collections.is_empty()
+            || document.tokens.iter().any(|token| token.scopes.is_some()))
+    {
+        warnings.push(DtcgDiagnostic {
+            code: "COLLECTIONS_AND_SCOPES_OMITTED".to_string(),
+            token_id: None,
+            path: None,
+            message:
+                "collections and scopes of tokens need $extensions; they are not in this export"
+                    .to_string(),
+        });
     }
 
     let bound_node_count: usize = document
@@ -345,9 +391,31 @@ fn typed_value_to_dtcg(value: &TypedTokenValue) -> Value {
     match value {
         TypedTokenValue::Color(c) => Value::String(c.to_hex()),
         TypedTokenValue::Spacing(v) | TypedTokenValue::Radius(v) => Value::String(format_px(*v)),
-        TypedTokenValue::Number(_) | TypedTokenValue::Text(_) | TypedTokenValue::Boolean(_) => {
-            value.to_json_value()
-        }
+        TypedTokenValue::Number(_)
+        | TypedTokenValue::Text(_)
+        | TypedTokenValue::Boolean(_)
+        | TypedTokenValue::FontFamily(_)
+        | TypedTokenValue::FontWeight(_)
+        | TypedTokenValue::TextCase(_) => value.to_json_value(),
+        TypedTokenValue::Shadow(shadows) => shadows
+            .iter()
+            .map(|shadow| {
+                let mut item = Map::new();
+                item.insert("color".to_string(), shadow.color.to_hex().into());
+                for (key, size) in [
+                    ("offsetX", shadow.offset_x),
+                    ("offsetY", shadow.offset_y),
+                    ("blur", shadow.blur),
+                    ("spread", shadow.spread),
+                ] {
+                    item.insert(key.to_string(), format_px(size).into());
+                }
+                if shadow.inner {
+                    item.insert("inset".to_string(), true.into());
+                }
+                Value::Object(item)
+            })
+            .collect(),
         TypedTokenValue::Typography(t) => {
             let mut obj = Map::new();
             obj.insert(
@@ -390,11 +458,13 @@ pub fn import_tokens_from_dtcg(raw: &Value) -> DtcgImportResult {
         });
         return DtcgImportResult {
             tokens: Vec::new(),
+            collections: Vec::new(),
             warnings,
             errors,
         };
     };
 
+    let collections = read_collections(root, &mut warnings);
     collect_dtcg_entries(root, &[], None, &mut entries, &mut warnings);
 
     let mut path_to_id: BTreeMap<String, Id> = BTreeMap::new();
@@ -434,11 +504,30 @@ pub fn import_tokens_from_dtcg(raw: &Value) -> DtcgImportResult {
             modes: entry.modes.clone(),
             tier: None,
             extensions: None,
+            collection: entry.collection.filter(|id| {
+                let listed = collections.iter().any(|c| &c.id == id);
+                if !listed {
+                    warnings.push(DtcgDiagnostic {
+                        code: "UNKNOWN_COLLECTION".to_string(),
+                        token_id: Some(entry.id.as_str().to_string()),
+                        path: Some(entry.path.clone()),
+                        message: format!(
+                            "the file does not list the collection '{id}' of '{}'",
+                            entry.path
+                        ),
+                    });
+                }
+                listed
+            }),
+            description: entry.description,
+            scopes: entry.scopes,
         };
         tokens.push(token);
     }
 
-    if let Err(err) = crate::tokens::validate_tokens(&tokens, &[], &[]) {
+    if let Err(err) = crate::tokens::validate_tokens(&tokens, &[], &[])
+        .and_then(|()| validate_token_list(&tokens, &collections))
+    {
         let code = match &err {
             ValidationError::AliasCycle(_) => "ALIAS_CYCLE",
             ValidationError::AliasTypeMismatch(_) => "ALIAS_TYPE_MISMATCH",
@@ -455,6 +544,7 @@ pub fn import_tokens_from_dtcg(raw: &Value) -> DtcgImportResult {
 
     DtcgImportResult {
         tokens,
+        collections,
         warnings,
         errors,
     }
@@ -467,6 +557,39 @@ struct CollectedDtcgEntry {
     value: Value,
     alias_path: Option<String>,
     modes: Option<TokenModes>,
+    collection: Option<Id>,
+    description: Option<String>,
+    scopes: Option<Vec<String>>,
+}
+
+/// The collections a file of ours lists on its root; what another file says there is not ours.
+fn read_collections(
+    root: &Map<String, Value>,
+    warnings: &mut Vec<DtcgDiagnostic>,
+) -> Vec<TokenCollection> {
+    let listed = root
+        .get("$extensions")
+        .and_then(|e| e.get("com.layouthero"))
+        .and_then(|e| e.get("collections"))
+        .and_then(Value::as_array);
+    let mut collections: Vec<TokenCollection> = Vec::new();
+    for entry in listed.into_iter().flatten() {
+        match serde_json::from_value::<TokenCollection>(entry.clone()) {
+            Ok(collection)
+                if !collection.name.trim().is_empty()
+                    && collections.iter().all(|c| c.id != collection.id) =>
+            {
+                collections.push(collection);
+            }
+            _ => warnings.push(DtcgDiagnostic {
+                code: "UNSUPPORTED_COLLECTION".to_string(),
+                token_id: None,
+                path: None,
+                message: "a collection without a usable id and name was skipped".to_string(),
+            }),
+        }
+    }
+    collections
 }
 
 fn collect_dtcg_entries(
@@ -507,6 +630,10 @@ fn collect_dtcg_entries(
             (None, Some("number")) => TokenKind::Number,
             (None, Some("string")) => TokenKind::Text,
             (None, Some("boolean")) => TokenKind::Boolean,
+            (None, Some("shadow")) => TokenKind::Shadow,
+            (None, Some("fontFamily")) => TokenKind::FontFamily,
+            (None, Some("fontWeight")) => TokenKind::FontWeight,
+            (None, Some("textCase")) => TokenKind::TextCase,
             (None, Some("dimension")) => {
                 if path.to_lowercase().contains("radius") {
                     TokenKind::Radius
@@ -539,6 +666,37 @@ fn collect_dtcg_entries(
             .and_then(|m| serde_json::from_value::<TokenModes>(m.clone()).ok())
             .filter(|m| !m.is_empty());
 
+        let collection = ext
+            .and_then(|e| e.get("collection"))
+            .and_then(Value::as_str)
+            .and_then(|s| Id::parse(s).ok());
+        let named = ext
+            .and_then(|e| e.get("scopes"))
+            .and_then(Value::as_array)
+            .map_or(&[][..], Vec::as_slice);
+        let mut scopes: Vec<String> = Vec::new();
+        for scope in named.iter().filter_map(Value::as_str) {
+            if scopes_of_kind(kind).contains(&scope) && scopes.iter().all(|s| s != scope) {
+                scopes.push(scope.to_string());
+            }
+        }
+        if scopes.len() != named.len() {
+            warnings.push(DtcgDiagnostic {
+                code: "UNSUPPORTED_SCOPE".to_string(),
+                token_id: Some(id.as_str().to_string()),
+                path: Some(path.clone()),
+                message: format!(
+                    "a scope of '{path}' does not fit a {} token and was left out",
+                    kind.as_str()
+                ),
+            });
+        }
+        let scopes = (!scopes.is_empty()).then_some(scopes);
+        let description = obj
+            .get("$description")
+            .and_then(Value::as_str)
+            .map(str::to_string);
+
         // A string token that reads like a reference is one, as the format says.
         if let Some(s) = raw_val.as_str()
             && let Some(inner) = s.trim().strip_prefix('{').and_then(|x| x.strip_suffix('}'))
@@ -550,6 +708,9 @@ fn collect_dtcg_entries(
                 value: Value::Null,
                 alias_path: Some(inner.trim().to_string()),
                 modes,
+                collection,
+                description,
+                scopes,
             });
             return;
         }
@@ -563,6 +724,9 @@ fn collect_dtcg_entries(
                     value: parsed,
                     alias_path: None,
                     modes,
+                    collection,
+                    description,
+                    scopes,
                 });
             }
             Err(msg) => {
@@ -619,10 +783,60 @@ fn parse_dtcg_dimension(raw: &Value, label: &str) -> Result<f32, String> {
     parse_non_negative_scalar(&serde_json::json!(num * multiplier), label)
 }
 
+/// One shadow or a list of them; lengths in px or rem, `inset` for one inside.
+fn parse_dtcg_shadow(raw: &Value) -> Result<Value, String> {
+    let items = raw
+        .as_array()
+        .map_or_else(|| std::slice::from_ref(raw), Vec::as_slice);
+    let shadows = items
+        .iter()
+        .map(|item| {
+            let Some(item) = item.as_object() else {
+                return Err("shadow $value must be an object or a list of objects".to_string());
+            };
+            let length = |key: &str| -> Result<f64, String> {
+                let given = item.get(key).unwrap_or(&Value::Null);
+                if key == "spread" && given.is_null() {
+                    return Ok(0.0);
+                }
+                // An offset may point left or up.
+                if key.starts_with("offset") {
+                    if let Some(number) = given.as_f64() {
+                        return Ok(number);
+                    }
+                    if let Some(rest) = given.as_str().and_then(|s| s.trim().strip_prefix('-')) {
+                        let size =
+                            parse_dtcg_dimension(&rest.trim().into(), &format!("shadow.{key}"))?;
+                        return Ok(-f64::from(size));
+                    }
+                }
+                parse_dtcg_dimension(given, &format!("shadow.{key}")).map(f64::from)
+            };
+            Ok(serde_json::json!({
+                "kind": if item.get("inset") == Some(&Value::Bool(true)) { "inner" } else { "outer" },
+                "offset_x": length("offsetX")?,
+                "offset_y": length("offsetY")?,
+                "blur": length("blur")?,
+                "spread": length("spread")?,
+                "color": item.get("color"),
+            }))
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+    parse_typed_token_value(TokenKind::Shadow, &Value::Array(shadows)).map(|t| t.to_json_value())
+}
+
 fn parse_dtcg_concrete_value(kind: TokenKind, raw: &Value) -> Result<Value, String> {
     match kind {
-        TokenKind::Number | TokenKind::Text | TokenKind::Boolean => {
-            parse_typed_token_value(kind, raw).map(|t| t.to_json_value())
+        TokenKind::Number
+        | TokenKind::Text
+        | TokenKind::Boolean
+        | TokenKind::FontWeight
+        | TokenKind::TextCase => parse_typed_token_value(kind, raw).map(|t| t.to_json_value()),
+        TokenKind::Shadow => parse_dtcg_shadow(raw),
+        TokenKind::FontFamily => {
+            // A list of families: the first one is the one drawn.
+            let family = raw.as_array().and_then(|list| list.first()).unwrap_or(raw);
+            parse_typed_token_value(kind, family).map(|t| t.to_json_value())
         }
         TokenKind::Color => parse_color_value(raw).map(crate::tokens::ColorValue::to_json_value),
         TokenKind::Spacing => {

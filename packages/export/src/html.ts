@@ -11,6 +11,7 @@ import {
   layerOpacity,
   resolveNodeCorners,
   resolveNodeLayout,
+  itemTokenUses,
   resolveNodePaint,
   resolveNodeTypography,
   paragraphCount,
@@ -42,7 +43,7 @@ import type {
 } from "./types";
 import { isSupportedKind } from "./types";
 import { needsOwnBox, type ExtraRule } from "./strokeBox";
-import { imageFillUrl, surfaceToCss } from "./surface";
+import { imageFillUrl, shadowCss, surfaceToCss } from "./surface";
 import { iconNoticeFiles } from "./iconNotice";
 import { isNetworkNode, networkMask, networkSvg } from "./networkSvg";
 import { expandInstances, inStoredIds } from "./expandInstances";
@@ -63,7 +64,17 @@ import { layerTrim, textCharacters, textCss, textFont } from "./textCss";
 import { linkGroups, textParts, type TextPart } from "./runCss";
 import { responsiveCss, type ResponsiveCss } from "./responsive";
 import { exportPages, pageClass, uniqueDiagnostics } from "./pages";
-import { cssString, variableName, variableReports, withVariables, writtenAsBefore } from "./variableCss";
+import {
+  appearanceReports,
+  CSS_TEXT_CASE,
+  cssString,
+  variableName,
+  variableReports,
+  withAppearanceVariables,
+  withCaseAsCss,
+  withVariables,
+  writtenAsBefore,
+} from "./variableCss";
 
 const CSS_UNIT = "px";
 
@@ -394,6 +405,8 @@ function nodeStyle(
   filters?: string[],
   /** Receives what a drawing over blurred ground takes from its element, see `Glass`. */
   glass?: Glass,
+  /** Write the colors, widths and shadows of the appearance as their variables, where CSS can hold them. */
+  variables = false,
   /** Whether the engine cut each limited text; see `isClamped`. */
   cutTexts?: ExportOptions["cutTexts"],
 ): Array<[string, string]> {
@@ -436,8 +449,9 @@ function nodeStyle(
   // A frame hides what its layers draw outside it. A path draws outside its own box, so it is not clipped.
   if (clipsContent(node) && node.children.length > 0 && !isNetworkNode(node)) style.overflow = "hidden";
 
-  const surface = surfaceStyle(node, rasters, letterReach(authored, document, metrics, clamped));
+  const surface = surfaceStyle(variables ? withAppearanceVariables(node, document) : node, rasters, letterReach(authored, document, metrics, clamped));
   diags.push(...surface.diagnostics);
+  if (variables) diags.push(...appearanceReports(node, document, JSON.stringify([surface.style, surface.rules])));
   Object.assign(style, surface.style);
   beside?.push(...surface.rules.map((rule) => extraRuleText(node, rule)));
   if (surface.filter) filters?.push(surface.filter);
@@ -540,6 +554,11 @@ export function resolveTokenValue(document: Document, tokenId: Id): string | nul
     if (typed.kind === "number") return `${typed.value}`;
     if (typed.kind === "text") return cssString(typed.value.trim());
     if (typed.kind === "boolean") return null;
+    if (typed.kind === "font_family") return cssString(typed.value.trim());
+    if (typed.kind === "font_weight") return `${typed.value}`;
+    if (typed.kind === "text_case") return CSS_TEXT_CASE[typed.value] ?? null;
+    // CSS lists the top shadow first. No shadow at all cannot stand in a list of them.
+    if (typed.kind === "shadow") return typed.value.length > 0 ? [...typed.value].reverse().map(shadowCss).join(", ") : null;
     if (typeof typed.value === "number") return `${typed.value}${CSS_UNIT}`;
   }
   const raw = document.tokens.find((t) => t.id.value === tokenId.value)?.value;
@@ -968,10 +987,17 @@ function nodeCssLines(
   glass?: Glass,
 ): NodeCssLine[] {
   const lines: NodeCssLine[] = [];
-  for (const [k, v] of nodeStyle(node, parent, document, diags, context.options.rasterFills, context.options.fontMetrics, beside, filters, glass, context.options.cutTexts)) {
+  // Only the HTML export has the variables beside its rules; the other writers take values.
+  const variables = context.options.format === "html";
+  for (const [k, v] of nodeStyle(node, parent, document, diags, context.options.rasterFills, context.options.fontMetrics, beside, filters, glass, variables, context.options.cutTexts)) {
     lines.push({ property: toCssProperty(k), value: v, source: "layer" });
   }
   if (context.cutAtEdge?.has(node.id.value)) lines.push({ property: "clip-path", value: "inset(0)", source: "layer" });
+  if (variables) {
+    for (const use of itemTokenUses(node.surface)) context.tokenMap.set({ value: use.token_id }, tokenVariableName({ value: use.token_id }));
+    const shadow = boundTokenId(node, "shadow");
+    if (shadow) context.tokenMap.set(shadow, tokenVariableName(shadow));
+  }
   if (node.token_bindings) {
     const { gap, padding: padBinding } = node.token_bindings;
     // A local colour wins over the binding, so the variable must not replace it.
@@ -988,15 +1014,19 @@ function nodeCssLines(
           ruleId: "SURFACE_NETWORK_TOKEN",
           severity: "info",
           nodeId: node.id,
-          message: `The fill of network ${node.id.value} is bound to token ${fill.value}; the export writes the color itself, not the token variable.`,
+          message: `The fill of network ${node.id.value} is bound to token ${fill.value}; the export writes the color itself, not a CSS variable.`,
         });
       } else if (val) {
         context.tokenMap.set(fill, tokenVariableName(fill));
+        const variable = `var(--lh-token-${escapeCssIdent(fill.value)})`;
+        const factor = node.fill_color_opacity;
         lines.push({
           property: node.kind === "text" ? "color" : "background-color",
-          value: `var(--lh-token-${escapeCssIdent(fill.value)})`,
+          value: factor === undefined ? variable : `color-mix(in srgb, ${variable} ${Number((factor * 100).toFixed(4))}%, transparent)`,
           source: "token",
           tokenId: fill.value,
+          // A theme class holds the token alone, so a writer of classes takes the value with its factor.
+          ...(factor === undefined ? {} : { plain: paintToCss(resolveNodePaint(document, node, effectiveArtworkTheme(document)))! }),
         });
       } else {
         diags.push({
@@ -1225,7 +1255,7 @@ function reactResponsiveCss(document: Document, context: ExportContext): Respons
     document,
     (node, parent, diags) =>
       new Map(
-        nodeStyle(node, parent, document, diags, context.options.rasterFills, context.options.fontMetrics, undefined, undefined, undefined, context.options.cutTexts).map(([key, value]) => [toCssProperty(key), value]),
+        nodeStyle(node, parent, document, diags, context.options.rasterFills, context.options.fontMetrics, undefined, undefined, undefined, false, context.options.cutTexts).map(([key, value]) => [toCssProperty(key), value]),
       ),
     (node) => `.lh-id-${escapeCssIdent(node.id.value)}`,
     true,
@@ -1315,7 +1345,8 @@ export interface HtmlParts {
 export function htmlParts(source: Document, options: ExportOptions, writeRule: NodeRuleWriter = oneRulePerNode, languages?: readonly string[], fitsWindow = false): HtmlParts {
   const spoken = languages ?? exportPages(source).map((page) => page.lang);
   const expanded = expandInstances(source);
-  const document = fromPageOrigin(expanded.document);
+  const placed = fromPageOrigin(expanded.document);
+  const document = options.format === "html" ? withCaseAsCss(placed) : placed;
   const context: ExportContext = {
     document,
     options,
@@ -1420,7 +1451,7 @@ function exportReactNode(
   const filters: string[] = [];
   const glass: Glass = { ground: {}, drawing: {} };
 
-  for (const [k, v] of nodeStyle(node, parent, document, diags, context.options.rasterFills, context.options.fontMetrics, beside, filters, glass, context.options.cutTexts)) {
+  for (const [k, v] of nodeStyle(node, parent, document, diags, context.options.rasterFills, context.options.fontMetrics, beside, filters, glass, false, context.options.cutTexts)) {
     styleProps.push(`${k}: ${JSON.stringify(v)}`);
   }
   if (context.cutAtEdge?.has(node.id.value)) styleProps.push(`clipPath: "inset(0)"`);
@@ -1603,7 +1634,7 @@ function rulesBesideLayers(document: Document, context: ExportContext): string {
   const visit = (node: Node, parent: Node | null): void => {
     if (node.surface?.on_content === true || node.surface?.strokes?.some(needsOwnBox)) {
       const beside: string[] = [];
-      nodeStyle(node, parent, document, [], context.options.rasterFills, context.options.fontMetrics, beside, undefined, undefined, context.options.cutTexts);
+      nodeStyle(node, parent, document, [], context.options.rasterFills, context.options.fontMetrics, beside, undefined, undefined, false, context.options.cutTexts);
       css += beside.map((item) => `${item}\n`).join("");
     }
     // The markers and indents of list items, and what only one browser is told about a text with a limit.

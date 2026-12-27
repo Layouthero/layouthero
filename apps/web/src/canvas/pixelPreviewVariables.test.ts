@@ -7,6 +7,7 @@ import {
   resolveInstance,
   resolveNodeLayout,
   resolveNodeRadius,
+  resolveNodeTypography,
   validate,
   type Document,
   type Node,
@@ -70,5 +71,65 @@ describe("number variables in a picture at 2x", () => {
     const made = buildPixelPreviewDocument(given, 2);
     expect(validate(made).ok ? "" : JSON.stringify(validate(made))).toBe("");
     expect(given).toEqual(document());
+  });
+});
+
+describe("a picture at 2x with a stroke width from a variable", () => {
+  const stroke = (id: string, thickness: number, extra: Record<string, unknown> = {}) =>
+    ({ id, visible: true, thickness, align: "inner", cap: "butt", join: "miter", dash: [4, 2], color: { r: 1, g: 1, b: 1, a: 255 }, ...extra });
+  const given = (): Document => {
+    const base = document();
+    const nodes = [
+      node("own", { surface: { strokes: [stroke("s", 1, { width_token: "line" })] } } as Partial<Node>),
+    ];
+    return {
+      ...base,
+      components: [],
+      tokens: [
+        number("line", 3),
+      ],
+      manifest: { ...base.manifest, pages: [{ ...base.manifest.pages[0]!, nodes, ordered_root_ids: nodes.map((item) => item.id) }] },
+    } as Document;
+  };
+  const seen = (doc: Document, id: string) => boundNode(doc, layer(doc, id), "light");
+
+  it("doubles it, and the dashes", () => {
+    const read = validate(given());
+    expect(read.ok ? "" : read.error.message).toBe("");
+    const twice = buildPixelPreviewDocument(given(), 2);
+    expect(seen(twice, "own").surface!.strokes![0]).toMatchObject({ thickness: 6, dash: [8, 4] });
+    expect(validate(twice)).toEqual(expect.objectContaining({ ok: true }));
+  });
+});
+
+describe("a picture at 2x with text sizes and shadows from variables", () => {
+  const type = (font_size: number) => ({ font_family: "Inter", font_size, line_height: font_size + 4, font_weight: 400, letter_spacing: font_size / 16 });
+  const shadow = (blur: number) => [{ kind: "outer", offset_x: blur / 4, offset_y: blur / 2, blur, spread: 1, color: { r: 0, g: 0, b: 0, a: 255 } }];
+  const given = (): Document => {
+    const base = document();
+    const nodes = [
+      node("head", { kind: "text", text: textBody, token_bindings: bind({ typography: "title" }) }),
+      node("lifted", { token_bindings: bind({ shadow: "lift" }) }),
+    ];
+    return {
+      ...base,
+      components: [],
+      tokens: [
+        { id: parseId("title"), name: "title", kind: { kind: "typography" }, value: type(16), alias: null },
+        { id: parseId("lift"), name: "lift", kind: { kind: "shadow" }, value: shadow(8), alias: null },
+      ],
+      manifest: { ...base.manifest, pages: [{ ...base.manifest.pages[0]!, nodes, ordered_root_ids: nodes.map((item) => item.id) }] },
+    } as unknown as Document;
+  };
+  const seen = (doc: Document, id: string) => boundNode(doc, layer(doc, id), "light");
+
+  it("doubles them", () => {
+    const read = validate(given());
+    expect(read.ok ? "" : read.error.message).toBe("");
+    const twice = buildPixelPreviewDocument(given(), 2);
+    const style = (id: string) => resolveNodeTypography(twice, layer(twice, id), "light");
+    expect(style("head")).toMatchObject({ font_size: 32, line_height: 40, letter_spacing: 2 });
+    expect(seen(twice, "lifted").surface!.shadows).toMatchObject([{ offset_x: 4, offset_y: 8, blur: 16, spread: 2 }]);
+    expect(validate(twice)).toEqual(expect.objectContaining({ ok: true }));
   });
 });

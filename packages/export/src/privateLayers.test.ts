@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { PINNED_FONT_ID, parseId, withoutPrivateLayers, type Component, type Document, type Node, type Page } from "@layouthero/core";
+import kindsRaw from "../../core/src/__fixtures__/v41-kinds/kinds.json?raw";
+import { parseDocumentJson, PINNED_FONT_ID, parseId, withoutPrivateLayers, type Component, type Document, type Node, type Page, type Token } from "@layouthero/core";
 import {
+  assetsLeftOut,
   exportFittedWebsite,
   exportHtml,
   exportNodeCss,
@@ -30,6 +32,9 @@ function layer(id: string, kind: Node["kind"] = "frame", parent: string | null =
     semantic_role: extra.semantic_role ?? null,
     ...(extra.text !== undefined ? { text: extra.text } : {}),
     ...(extra.icon !== undefined ? { icon: extra.icon } : {}),
+    ...(extra.surface !== undefined ? { surface: extra.surface } : {}),
+    ...(extra.token_bindings !== undefined ? { token_bindings: extra.token_bindings } : {}),
+    ...(extra.fill_color_opacity !== undefined ? { fill_color_opacity: extra.fill_color_opacity } : {}),
   };
 }
 
@@ -169,5 +174,110 @@ describe("the name of a button or a link", () => {
       expect(labels.sort()).toEqual(["Close the window", "Open the gallery", "Open the menu", "See the offer"]);
       expect(code).toContain("Buy now");
     }
+  });
+});
+
+describe("exports of a reduced document with the 0.3.1 variable kinds", () => {
+  const token = (id: string, kind: Token["kind"], value: unknown): Token => ({ id: parseId(id), name: id, kind, value, alias: null });
+
+  function secret031Document(): Document {
+    const surface = {
+      fills: [
+        { id: "fill-1", visible: true, opacity: 1, blend: "normal", paint: { kind: "solid", color: { r: 9, g: 9, b: 9, a: 255 }, color_token: "ink", color_opacity: 0.5 } },
+        { id: "fill-2", visible: true, opacity: 1, blend: "normal", paint: { kind: "gradient", gradient: { kind: "linear", x0: 0, y0: 0, x1: 1, y1: 0, stops: [{ id: "stop-1", offset: 0, color: { r: 1, g: 1, b: 1, a: 255 }, color_token: "ink" }] } } },
+      ],
+      strokes: [{ id: "stroke-1", visible: true, thickness: 2, align: "inner" as const, cap: "butt" as const, join: "miter" as const, dash: [], color: { r: 2, g: 2, b: 2, a: 255 }, color_token: "ink", width_token: "thick" }],
+      shadows: [{ id: "shadow-1", visible: true, kind: "outer" as const, offset_x: 1, offset_y: 2, blur: 3, spread: 0, color: { r: 3, g: 3, b: 3, a: 255 }, color_token: "ink" }],
+    } as unknown as NonNullable<Node["surface"]>;
+    return {
+      manifest: {
+        format_version: 1,
+        document_id: parseId("doc-031"),
+        project_id: parseId("proj-031"),
+        title: "031 test",
+        created_at: "2026-12-21T00:00:00Z",
+        updated_at: "2026-12-21T00:00:00Z",
+        pages: [
+          page("page-1", "Home", [
+            text("public", null, "Hello public"),
+            text("secret", null, "SECRET031 page text", {
+              name: "SECRET031 frame",
+              semantic_role: "confidential",
+              visible: false,
+              asset_ref: "s".repeat(64),
+              token_bindings: {
+                visible: parseId("show"),
+                characters: parseId("words"),
+                font_family: parseId("face"),
+                font_weight: parseId("weight"),
+                text_case: parseId("caps"),
+                opacity: parseId("faded"),
+                rotation: parseId("tilt"),
+                shadow: parseId("lift"),
+              },
+              surface,
+              fill_color_opacity: 0.25,
+            }),
+          ]),
+        ],
+        active_branch: null,
+        revision: 3,
+      },
+      tokens: [
+        token("show", { kind: "boolean" }, true),
+        token("ink", { kind: "color" }, { r: 111, g: 22, b: 33, a: 255 }),
+        token("thick", { kind: "number" }, 7),
+        token("lift", { kind: "shadow" }, [{ kind: "outer", offset_x: 5, offset_y: 6, blur: 7, spread: 1, color: { r: 44, g: 55, b: 66, a: 255 } }]),
+        token("face", { kind: "font_family" }, "Inter"),
+        token("weight", { kind: "font_weight" }, 700),
+        token("caps", { kind: "text_case" }, "upper"),
+        token("faded", { kind: "number" }, 42),
+        token("tilt", { kind: "number" }, 13),
+        token("words", { kind: "text" }, "plain words"),
+      ],
+      components: [],
+    };
+  }
+
+  it("writes no SECRET031 anywhere, while the variables stay as they are", () => {
+    const document = secret031Document();
+    const reduced = withoutPrivateLayers(document);
+    expect(reduced.left.map((entry) => entry.id)).toEqual(["secret"]);
+    expect(assetsLeftOut(document, reduced.document)).toEqual(new Set(["s".repeat(64)]));
+    const html = exportHtml(reduced.document, { format: "html", width: 1440, includeTokens: true, includeComponents: true });
+    const react = exportReact(reduced.document, { format: "react", width: 1440, includeTokens: true, includeComponents: true });
+    const tailwind = exportTailwind(reduced.document, { width: 1440, includeTokens: true, includeComponents: true });
+    const nodeCss = exportNodeCss(reduced.document, { format: "html", width: 1440 });
+    for (const result of [html, react, tailwind]) {
+      expect(JSON.stringify(result.files)).not.toContain("SECRET031");
+      expect(JSON.stringify(result.diagnostics)).not.toContain("SECRET031");
+      expect(JSON.stringify(result.provenance)).not.toContain("SECRET031");
+    }
+    expect(JSON.stringify([...nodeCss.entries()])).not.toContain("SECRET031");
+    // A variable itself is not private: its value still stands in the sheet, even when only the left-out layer used it.
+    expect(html.files.map((file) => file.content).join("\n")).toContain("--lh-token-ink: rgb(111,22,33);");
+  });
+});
+
+describe("a project without private layers exports byte for byte as before", () => {
+  it("leaves the v41-kinds fixture untouched and exports it deterministically", () => {
+    const parsed = parseDocumentJson(kindsRaw);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    const document = parsed.value;
+    const reduced = withoutPrivateLayers(document);
+    expect(reduced.left).toEqual([]);
+    expect(reduced.document).toBe(document);
+    expect(assetsLeftOut(document, reduced.document)).toEqual(new Set());
+    const first = exportHtml(document, { format: "html", width: 1440, includeTokens: true, includeComponents: true });
+    const again = exportHtml(document, { format: "html", width: 1440, includeTokens: true, includeComponents: true });
+    expect(again.files).toEqual(first.files);
+    const text = first.files.map((file) => file.content).join("\n");
+    expect(text).toContain("--lh-token-lift:");
+    expect(text).toContain("--lh-token-face: \"Inter\"");
+    expect(text).toContain("--lh-token-strong: 700;");
+    expect(text).toContain("--lh-token-caps: uppercase;");
+    expect(exportReact(document, { format: "react", width: 1440 }).files).toEqual(exportReact(document, { format: "react", width: 1440 }).files);
+    expect(exportTailwind(document, { width: 1440 }).files).toEqual(exportTailwind(document, { width: 1440 }).files);
   });
 });

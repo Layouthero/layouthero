@@ -99,6 +99,7 @@ fn command_error_code(err: &CommandError) -> &'static str {
         CommandError::Forbidden(_) => "FORBIDDEN",
         CommandError::Locked(_) => "LOCKED",
         CommandError::FontInUse(_) => "FONT_IN_USE",
+        CommandError::TokenOutOfScope(_) => "TOKEN_OUT_OF_SCOPE",
     }
 }
 
@@ -425,6 +426,7 @@ fn blank_document() -> lh_core::Document {
                     icon: None,
                     baseline_grid: None,
                     layout_grids: Vec::new(),
+                    fill_color_opacity: None,
                 }],
                 prototype: None,
                 canvas_color: None,
@@ -442,6 +444,7 @@ fn blank_document() -> lh_core::Document {
         library: None,
         quality_reviews: None,
         fonts: Vec::new(),
+        token_collections: Vec::new(),
     }
 }
 

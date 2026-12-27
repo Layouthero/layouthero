@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { Pipette } from "lucide-react";
 import type { Document, Rgba } from "@layouthero/core";
 import { useI18n } from "../i18n/index.ts";
+import { colorMatches, type ColorVariableOffer } from "../canvas/colorMatch.ts";
 import { COLOR_FORMATS, formatColor, parseColor, type ColorFormat } from "../canvas/colorSpaces.ts";
 import { coloursOf, fromHsv, hexOf, parseColour, readColour, sameColour, toHsv, type Hsv, type UsedColour } from "./colour.ts";
 import { LiveEditContext } from "./liveEdit.ts";
@@ -17,6 +18,13 @@ interface EyeDropperApi {
   open: () => Promise<{ sRGBHex: string }>;
 }
 const eyeDropper = (): (new () => EyeDropperApi) | undefined => (window as unknown as { EyeDropper?: new () => EyeDropperApi }).EyeDropper;
+
+/** The color variables that may be used where the field is, and how to use one there. */
+export interface ColourVariables {
+  /** Asked for only after a color was picked: a long list is not resolved for every field on every draw. */
+  offers: () => ColorVariableOffer[];
+  onUse: (tokenId: string) => void;
+}
 
 export interface ColourFieldProps {
   id?: string;
@@ -39,13 +47,15 @@ export interface ColourFieldProps {
   /** For a form that is sent as a whole: it owns what is typed, letter by letter, and says itself what is wrong. */
   text?: string;
   onText?: (text: string) => void;
+  /** After the eyedropper, the variables like the picked color are offered here. */
+  variables?: ColourVariables | undefined;
 }
 
 /**
  * A colour: a swatch that opens the picker, the code that can be typed or pasted, and the opacity. While a slider is
  * dragged the picture follows; letting it go is one edit and one undo step.
  */
-export const ColourField: React.FC<ColourFieldProps> = ({ id, ariaLabel, name, value, placeholder, mixed, alphaLabel, alphaInCode = false, disabled, onChange, text, onText }) => {
+export const ColourField: React.FC<ColourFieldProps> = ({ id, ariaLabel, name, value, placeholder, mixed, alphaLabel, alphaInCode = false, disabled, onChange, text, onText, variables }) => {
   const { t } = useI18n();
   const [open, setOpen] = React.useState(false);
   const [draft, setDraft] = React.useState<string | null>(null);
@@ -162,6 +172,7 @@ export const ColourField: React.FC<ColourFieldProps> = ({ id, ariaLabel, name, v
           withAlpha={alphaInCode || alphaLabel !== undefined}
           anchor={swatch}
           onChange={onChange}
+          variables={variables}
           onHold={setHeld}
           onClose={(back) => {
             setOpen(false);
@@ -188,7 +199,8 @@ const ColourPicker: React.FC<{
   onChange: (colour: Rgba) => void;
   onHold: (colour: Rgba | null) => void;
   onClose: (focusBack: boolean) => void;
-}> = ({ name, value, withAlpha, anchor, onChange, onHold, onClose }) => {
+  variables?: ColourVariables | undefined;
+}> = ({ name, value, withAlpha, anchor, onChange, onHold, onClose, variables }) => {
   const { t } = useI18n();
   const source = React.useContext(ColourSourceContext);
   const live = React.useContext(LiveEditContext);
@@ -199,6 +211,10 @@ const ColourPicker: React.FC<{
   const sent = React.useRef<Rgba | null>(value);
   const dragging = React.useRef(false);
   const colour = fromHsv(shown.hsv, shown.a);
+  /** The color the eyedropper gave last; what is like it is offered while it is the color of the picker. */
+  const [picked, setPicked] = React.useState<Rgba | null>(null);
+  const matches = picked && variables && picked.r === colour.r && picked.g === colour.g && picked.b === colour.b ? colorMatches(picked, variables.offers()) : [];
+  const offering = matches.length > 0;
   const lists = React.useMemo(() => (source ? coloursOf(source) : { tokens: [], used: [] }), [source]);
 
   React.useEffect(() => {
@@ -223,7 +239,7 @@ const ColourPicker: React.FC<{
     place();
     window.addEventListener("resize", place);
     return () => window.removeEventListener("resize", place);
-  }, [anchor]);
+  }, [anchor, offering]);
 
   const close = React.useRef(onClose);
   close.current = onClose;
@@ -291,16 +307,22 @@ const ColourPicker: React.FC<{
     if (Dropper) {
       // Escape ends it without a colour.
       const result = await new Dropper().open().catch(() => null);
-      const picked = result && parseColour(result.sRGBHex, shown.a);
-      if (picked) choose(picked);
+      const found = result && parseColour(result.sRGBHex, shown.a);
+      if (found) {
+        choose(found);
+        setPicked(found);
+      }
       return;
     }
     const search = new AbortController();
     setPicking(search);
-    const picked = await pickFromCanvas(search.signal);
+    const found = await pickFromCanvas(search.signal);
     if (search.signal.aborted) return;
     setPicking(null);
-    if (picked) choose({ ...picked, a: shown.a });
+    if (found) {
+      choose({ ...found, a: shown.a });
+      setPicked(found);
+    }
   };
   const { h, s, v } = shown.hsv;
   const percent = (part: number) => Math.round(part * 100);
@@ -383,6 +405,40 @@ const ColourPicker: React.FC<{
           </button>
         ) : null}
       </div>
+      {offering ? (
+        <div className="lh-colour-matches" role="group" aria-label={t("colour.match.title")}>
+          <span className="lh-colour-heading" aria-hidden="true">
+            {t("colour.match.title")}
+          </span>
+          <ul>
+            {matches.map((match) => (
+              <li key={match.id} data-match={match.name}>
+                <span className="lh-colour-swatch" aria-hidden="true">
+                  <span style={{ background: cssOf(match.color) }} />
+                </span>
+                <span className="lh-colour-match-text">
+                  <span>{match.name}</span>
+                  <small>
+                    {match.differs === 0 ? t("colour.match.same") : t("colour.match.differs", { n: match.differs })}
+                    {match.color.a < 255 ? `, ${t("colour.match.opacity", { percent: percent(match.color.a / 255) })}` : ""}
+                  </small>
+                </span>
+                <button
+                  type="button"
+                  className="lh-inspector-button"
+                  aria-label={t("colour.match.useName", { name: match.name })}
+                  onClick={() => {
+                    setPicked(null);
+                    variables?.onUse(match.id);
+                  }}
+                >
+                  {t("colour.match.use")}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
       <ColourValue name={name} colour={colour} onChoose={choose} />
       {swatches(t("colour.tokens"), lists.tokens)}
       {swatches(t("colour.used"), lists.used)}

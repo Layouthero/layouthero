@@ -32,7 +32,44 @@ export interface Reach {
 const num = (value: number): string => String(Number(value.toFixed(4)));
 const pct = (fraction: number): string => `${num(fraction * 100)}%`;
 
-function rgba(color: Rgba, opacity = 1): string {
+/** What the HTML export writes as the variable of a token in place of a value (`withAppearanceVariables`). */
+export interface ColorVariable {
+  name: string;
+  /** The opacity the layer gives the color of the token, 0 to 1. */
+  factor: number;
+}
+export type VariableColor = Rgba & { variable?: ColorVariable };
+export interface WidthVariable {
+  name: string;
+  /** A number token has no unit in CSS; spacing and radius tokens are written in px. */
+  unitless: boolean;
+}
+export type VariableStroke = StrokeLayer & { widthVariable?: WidthVariable };
+
+/** One shadow as `box-shadow` writes it. */
+export function shadowCss(s: { kind: string; offset_x: number; offset_y: number; blur: number; spread: number; color: VariableColor }): string {
+  return `${s.kind === "inner" ? "inset " : ""}${num(s.offset_x)}px ${num(s.offset_y)}px ${num(Math.max(0, s.blur))}px ${num(s.spread)}px ${rgba(s.color)}`;
+}
+
+/** `times` the width of a stroke. */
+function widthCss(stroke: VariableStroke, times: number): string {
+  const variable = stroke.widthVariable;
+  if (!variable) return `${num(stroke.thickness * times)}px`;
+  if (variable.unitless) return `calc(var(${variable.name}) * ${times}px)`;
+  return times === 1 ? `var(${variable.name})` : `calc(var(${variable.name}) * ${times})`;
+}
+
+function withoutVariable(stop: GradientStop): GradientStop {
+  const { variable: _variable, ...color } = stop.color as VariableColor;
+  return { ...stop, color };
+}
+
+function rgba(color: VariableColor, opacity = 1): string {
+  if (color.variable) {
+    const share = color.variable.factor * opacity;
+    const value = `var(${color.variable.name})`;
+    return share >= 1 ? value : `color-mix(in srgb, ${value} ${num(share * 100)}%, transparent)`;
+  }
   const alpha = Math.min(1, Math.max(0, (color.a / 255) * opacity));
   return alpha >= 1 ? `rgb(${color.r},${color.g},${color.b})` : `rgba(${color.r},${color.g},${color.b},${num(alpha)})`;
 }
@@ -255,7 +292,8 @@ function gradientLayer(
   const authored = sortedStops(gradient);
   const opaque = authored.every((stop) => Math.round(stop.color.a * opacity) >= 255);
   const alphaVaries = authored.some((stop) => stop.color.a !== authored[0]!.color.a);
-  const stops = raster ? authored : straightAlphaStops(authored);
+  // The stops added between two of different alpha are fixed colors, so the ones they stand between are too.
+  const stops = raster ? authored : straightAlphaStops(alphaVaries ? authored.map(withoutVariable) : authored);
   const loss = (ruleId: string, message: string, suggestion?: string) =>
     diagnostics.push({ ruleId, severity: "warning", nodeId: node.id, message, ...(suggestion ? { suggestion } : {}) });
   if (alphaVaries && !raster) {
@@ -527,7 +565,6 @@ function strokeLayers(node: Node, surface: NonNullable<Node["surface"]>, diagnos
   const sharp = node.kind !== "ellipse" && radii.every((r) => !(r > 0));
   // The editor paints later strokes on top; CSS lists the top shadow first.
   for (const stroke of [...strokes].reverse()) {
-    const w = stroke.thickness;
     const color = rgba(stroke.color);
     let kind = dashKind(stroke);
     if (kind === "other") {
@@ -547,8 +584,8 @@ function strokeLayers(node: Node, surface: NonNullable<Node["surface"]>, diagnos
     }
     if (kind === "dashed") {
       out.outline = {
-        value: `${num(w)}px dashed ${color}`,
-        offset: stroke.align === "inner" ? `${num(-w)}px` : stroke.align === "center" ? `${num(-w / 2)}px` : "0px",
+        value: `${widthCss(stroke, 1)} dashed ${color}`,
+        offset: stroke.align === "inner" ? widthCss(stroke, -1) : stroke.align === "center" ? widthCss(stroke, -0.5) : "0px",
       };
       diagnostics.push({
         ruleId: "SURFACE_STROKE_DASH_FIT",
@@ -560,11 +597,11 @@ function strokeLayers(node: Node, surface: NonNullable<Node["surface"]>, diagnos
         warn("SURFACE_STROKE_CAP", `Stroke ${stroke.id} on ${node.id.value} has ${stroke.cap} caps; CSS dashes always have flat ends.`);
       }
     } else if (stroke.align === "inner") {
-      out.shadows.push(`inset 0 0 0 ${num(w)}px ${color}`);
+      out.shadows.push(`inset 0 0 0 ${widthCss(stroke, 1)} ${color}`);
     } else if (stroke.align === "outer") {
-      out.shadows.push(`0 0 0 ${num(w)}px ${color}`);
+      out.shadows.push(`0 0 0 ${widthCss(stroke, 1)} ${color}`);
     } else {
-      out.shadows.push(`inset 0 0 0 ${num(w / 2)}px ${color}`, `0 0 0 ${num(w / 2)}px ${color}`);
+      out.shadows.push(`inset 0 0 0 ${widthCss(stroke, 0.5)} ${color}`, `0 0 0 ${widthCss(stroke, 0.5)} ${color}`);
     }
     if (stroke.join !== "miter" && stroke.align !== "inner" && sharp) {
       warn(
@@ -629,17 +666,14 @@ export function surfaceToCss(node: Node, rasters?: Record<string, RasterFillRef>
   }
 
   const shadows = (surface.shadows ?? []).filter((shadow) => shadow.visible);
+  const { shadowsVariable } = surface as { shadowsVariable?: string };
   if (shadows.length > 0 || stroke.shadows.length > 0 || own.shadows.length > 0) {
     // Later shadows paint on top in the editor; CSS lists the top shadow first. Strokes sit above shadows.
     style.boxShadow = [
       ...own.shadows,
       ...stroke.shadows,
-      ...[...shadows]
-        .reverse()
-        .map(
-          (s) =>
-            `${s.kind === "inner" ? "inset " : ""}${num(s.offset_x)}px ${num(s.offset_y)}px ${num(Math.max(0, s.blur))}px ${num(s.spread)}px ${rgba(s.color)}`,
-        ),
+      // A shadow token gives all of them, so its variable stands for the whole list.
+      ...(shadowsVariable && shadows.length > 0 ? [`var(${shadowsVariable})`] : [...shadows].reverse().map(shadowCss)),
     ].join(", ");
   }
 
@@ -997,18 +1031,18 @@ function letterSurface(node: Node, surface: NonNullable<Node["surface"]>, reach?
   if (stroke) {
     const color = rgba(firstColor(stroke));
     if (stroke.paint) warn("SURFACE_STROKE_TEXT_PAINT", `The outline of text ${id} is painted with a ${stroke.paint.kind}; CSS outlines letters in one color, so it is exported in ${color}.`);
-    const line = (width: number) => (style.WebkitTextStroke = `${num(width)}px ${color}`);
+    const line = (times: number) => (style.WebkitTextStroke = `${widthCss(stroke, times)} ${color}`);
     if (stroke.align === "center") {
-      line(stroke.thickness);
+      line(1);
     } else if (stroke.align === "inner") {
       warn("SURFACE_STROKE_TEXT_INSIDE", `The outline of text ${id} lies inside the letters; CSS cannot draw that, so it is not part of this export.`, "Set the outline to the center or the outside.");
     } else if (fills.length === 0) {
       // Twice the width under the fill shows one width outside the letters.
-      line(stroke.thickness * 2);
+      line(2);
       style.paintOrder = "stroke fill";
     } else {
       warn("SURFACE_STROKE_TEXT_OUTSIDE", `The outline of text ${id} lies outside letters that have their own fill; CSS cannot keep it outside, so it is exported on the edge of the letters.`);
-      line(stroke.thickness);
+      line(1);
     }
   }
   const shadows = (surface.shadows ?? []).filter((shadow) => shadow.visible && shadow.color.a > 0);

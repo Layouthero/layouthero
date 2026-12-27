@@ -21,6 +21,19 @@ const PNG_1X1 = Buffer.from(
 );
 
 describe("C4-03 CLI delivery bundle", () => {
+  it("writes the collections of the tokens beside them, in their order", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "layouthero-bundle-tokens-"));
+    const document = JSON.parse(fs.readFileSync(fixture, "utf8"));
+    const collections = [{ id: "brand", name: "Brand" }, { id: "empty", name: "Empty" }];
+    document.token_collections = collections;
+    const file = path.join(dir, "document.json");
+    fs.writeFileSync(file, JSON.stringify(document));
+    const outDir = path.join(dir, "bundle");
+    await cmdBundle([file, "--out", outDir]);
+    expect(JSON.parse(fs.readFileSync(path.join(outDir, "tokens.json"), "utf8")).token_collections).toEqual(collections);
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
   it("builds tokens/manifest/screenshots/issues/source archive with requirement→screen→source mapping", async () => {
     fs.mkdirSync(evidenceDir, { recursive: true });
     const requirementsPath = path.join(evidenceDir, "requirements.fixture.json");

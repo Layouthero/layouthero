@@ -4,6 +4,7 @@
 // through the document command/transaction API.
 
 import { createId, type Id, type Operation, type Token } from "./index";
+import type { TokenCollection } from "./tokenLibrary";
 
 export type TokenMergeConflictType = "same_id_different_content" | "same_name_different_id";
 
@@ -62,6 +63,9 @@ export interface TokenMergePlan {
 export interface TokenMergePlanOptions {
   base_tokens: readonly Token[];
   incoming_tokens: readonly Token[];
+  base_collections?: readonly TokenCollection[];
+  /** Missing ones are made first; one with the name of a collection of the base joins it. */
+  incoming_collections?: readonly TokenCollection[];
   base_document_id?: Id | null;
   /** Used as the rename suffix when a name collision is resolved: `<name>-<incoming_label>`. */
   incoming_label?: string;
@@ -99,6 +103,9 @@ function tokenDefinition(token: Token): Record<string, unknown> {
     modes: normalizeNullish(token.modes),
     tier: normalizeNullish(token.tier),
     extensions: normalizeNullish(token.extensions),
+    collection: normalizeNullish(token.collection),
+    description: normalizeNullish(token.description),
+    scopes: normalizeNullish(token.scopes && [...token.scopes].sort()),
   };
 }
 
@@ -106,7 +113,7 @@ function definitionDifferences(base: Token, incoming: Token): string[] {
   const a = tokenDefinition(base);
   const b = tokenDefinition(incoming);
   const differences: string[] = [];
-  for (const field of ["kind", "value", "alias", "modes", "tier", "extensions"] as const) {
+  for (const field of ["kind", "value", "alias", "modes", "tier", "extensions", "collection", "description", "scopes"] as const) {
     if (stableCanonical(a[field]) !== stableCanonical(b[field])) {
       differences.push(field);
     }
@@ -130,6 +137,29 @@ function uniqueName(candidate: string, taken: Set<string>): string {
 }
 
 /**
+ * How the collections of a file meet those of a document: the missing ones are to be made, and `place` puts a
+ * token of the file where its collection went.
+ */
+export function joinCollections(
+  base: readonly TokenCollection[],
+  incoming: readonly TokenCollection[],
+): { operations: Operation[]; place: (token: Token) => Token } {
+  const joined = new Map<string, Id>();
+  const operations: Operation[] = [];
+  for (const collection of incoming) {
+    if (base.some((item) => item.id.value === collection.id.value)) continue;
+    const sameName = base.find((item) => item.name === collection.name);
+    if (sameName) joined.set(collection.id.value, sameName.id);
+    else operations.push({ kind: "CreateTokenCollection", collection: { ...collection } });
+  }
+  const place = (token: Token): Token => {
+    const target = token.collection ? joined.get(token.collection.value) : undefined;
+    return target ? { ...token, collection: target } : token;
+  };
+  return { operations, place };
+}
+
+/**
  * Plan a merge of two token collections.
  *
  * - Same ID + identical definition => no-op (`identical_by_id`).
@@ -147,7 +177,19 @@ export function planTokenMerge(options: TokenMergePlanOptions): TokenMergePlan {
         : `-${options.suffix}`
       : `-${sanitizeSuffix(incomingLabel)}`;
 
+  const collections = joinCollections(options.base_collections ?? [], options.incoming_collections ?? []);
   const baseById = new Map(options.base_tokens.map((token) => [token.id.value, token]));
+  // A file that lists no collection says nothing about the one a token is in, nor about where it may be used.
+  const plain = (options.incoming_collections ?? []).length === 0;
+  const incomingTokens = options.incoming_tokens.map((token) => {
+    const placed = collections.place(token);
+    const held = plain && !placed.collection ? baseById.get(token.id.value) : undefined;
+    return {
+      ...placed,
+      ...(held?.collection ? { collection: held.collection } : {}),
+      ...(held?.scopes && !placed.scopes ? { scopes: held.scopes } : {}),
+    };
+  });
   const baseByName = new Map(options.base_tokens.map((token) => [token.name, token]));
   const takenNames = new Set(options.base_tokens.map((token) => token.name));
   const seenIncomingIds = new Set<string>();
@@ -196,6 +238,9 @@ export function planTokenMerge(options: TokenMergePlanOptions): TokenMergePlan {
           alias: incoming.alias,
           modes: incoming.modes ?? null,
           tier: incoming.tier ?? null,
+          collection: incoming.collection ?? null,
+          description: incoming.description ?? null,
+          scopes: incoming.scopes ?? null,
         },
       },
     };
@@ -204,10 +249,10 @@ export function planTokenMerge(options: TokenMergePlanOptions): TokenMergePlan {
   const entries: TokenMergeEntry[] = [];
   const conflicts: TokenMergeConflict[] = [];
   const idMap: TokenMergeIdMapEntry[] = [];
-  const operations: Operation[] = [];
+  const operations: Operation[] = [...collections.operations];
   let hasBlockingConflicts = false;
 
-  for (const incoming of options.incoming_tokens) {
+  for (const incoming of incomingTokens) {
     if (seenIncomingIds.has(incoming.id.value)) {
       const conflict: TokenMergeConflict = {
         type: "same_id_different_content",

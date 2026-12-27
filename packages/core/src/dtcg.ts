@@ -17,6 +17,7 @@ import {
   type TokenTier,
   type TypedTokenValue,
 } from "./tokens";
+import { scopesOfKind, tokenDescriptionError, validateTokenLibrary, type TokenCollection, type TokenScope } from "./tokenLibrary";
 
 export interface DtcgDiagnostic {
   code: string;
@@ -37,6 +38,8 @@ export interface DtcgExportResult {
 
 export interface DtcgImportResult {
   tokens: Token[];
+  /** The collections the file lists, empty ones included. */
+  collections: TokenCollection[];
   warnings: DtcgDiagnostic[];
   errors: DtcgDiagnostic[];
 }
@@ -138,7 +141,19 @@ function typedValueToDtcg(typed: TypedTokenValue): unknown {
     case "number":
     case "text":
     case "boolean":
+    case "font_family":
+    case "font_weight":
+    case "text_case":
       return typed.value;
+    case "shadow":
+      return typed.value.map((shadow) => ({
+        color: colorValueToHex(shadow.color),
+        offsetX: formatPx(shadow.offset_x),
+        offsetY: formatPx(shadow.offset_y),
+        blur: formatPx(shadow.blur),
+        spread: formatPx(shadow.spread),
+        ...(shadow.kind === "inner" ? { inset: true } : {}),
+      }));
     case "typography": {
       const t = typed.value;
       const obj: Record<string, unknown> = {
@@ -163,6 +178,10 @@ const DTCG_TYPES: Record<TokenKind["kind"], string> = {
   number: "number",
   text: "string",
   boolean: "boolean",
+  shadow: "shadow",
+  font_family: "fontFamily",
+  font_weight: "fontWeight",
+  text_case: "textCase",
 };
 
 /** A `$value` that names another token: `{group.name}`. */
@@ -240,7 +259,7 @@ export function exportTokensToDtcg(
     const pathStr = pathById.get(token.id.value)!;
     const segments = pathStr.split(".");
     const dtcgType = DTCG_TYPES[token.kind.kind];
-    if (token.kind.kind === "text" || token.kind.kind === "boolean") {
+    if (token.kind.kind === "text" || token.kind.kind === "boolean" || token.kind.kind === "text_case") {
       warnings.push({
         code: "NONSTANDARD_DTCG_TYPE",
         token_id: token.id.value,
@@ -322,6 +341,7 @@ export function exportTokensToDtcg(
       $type: dtcgType,
       $value: dtcgValue,
     };
+    if (token.description != null) leaf.$description = token.description;
     if (includeExtensions) {
       const lhExt: Record<string, unknown> = {
         id: token.id.value,
@@ -332,6 +352,12 @@ export function exportTokensToDtcg(
       }
       if (token.tier != null) {
         lhExt.tier = token.tier;
+      }
+      if (token.collection) {
+        lhExt.collection = token.collection.value;
+      }
+      if (token.scopes) {
+        lhExt.scopes = token.scopes;
       }
       if (token.alias) {
         lhExt.alias = token.alias.value;
@@ -364,6 +390,24 @@ export function exportTokensToDtcg(
   if (includeExtensions && pathsInReadOrder(root).join("\n") !== inOrder.join("\n")) {
     ownExtensions.forEach((extension, order) => (extension.order = order));
   }
+  const collections = document.token_collections ?? [];
+  if (includeExtensions && collections.length > 0) {
+    root.$extensions = {
+      "com.layouthero": {
+        collections: collections.map((collection) => ({
+          id: collection.id.value,
+          name: collection.name,
+          ...(collection.description !== undefined ? { description: collection.description } : {}),
+        })),
+      },
+    };
+  }
+  if (!includeExtensions && (collections.length > 0 || document.tokens.some((token) => token.scopes))) {
+    warnings.push({
+      code: "COLLECTIONS_AND_SCOPES_OMITTED",
+      message: "collections and scopes of tokens need $extensions; they are not in this export",
+    });
+  }
 
   const boundNodeCount = [
     ...document.manifest.pages.flatMap((page) => page.nodes),
@@ -388,6 +432,9 @@ interface CollectedEntry {
   modes?: TokenModes;
   tier?: TokenTier;
   extensions?: Record<string, unknown>;
+  collection?: Id;
+  description?: string;
+  scopes?: TokenScope[];
   extAliasId?: string;
   /** The name of the token when its path cannot say it. */
   name?: string;
@@ -398,6 +445,27 @@ interface CollectedEntry {
 
 function isPlainObject(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
+/** The collections a file of ours lists on its root; what another file says there is not ours. */
+function readCollections(root: Record<string, unknown>, warnings: DtcgDiagnostic[]): TokenCollection[] {
+  const own = isPlainObject(root.$extensions) ? root.$extensions["com.layouthero"] : undefined;
+  const listed = isPlainObject(own) && Array.isArray(own.collections) ? own.collections : [];
+  const collections: TokenCollection[] = [];
+  for (const entry of listed) {
+    const item = isPlainObject(entry) ? entry : {};
+    const { id, name, description } = item;
+    if (typeof id !== "string" || !isValidId(id) || typeof name !== "string" || name.trim().length === 0 || collections.some((c) => c.id.value === id)) {
+      warnings.push({ code: "UNSUPPORTED_COLLECTION", message: "a collection without a usable id and name was skipped" });
+      continue;
+    }
+    collections.push({
+      id: { value: id },
+      name,
+      ...(typeof description === "string" && tokenDescriptionError(description) === null ? { description } : {}),
+    });
+  }
+  return collections;
 }
 
 function parseDtcgDimension(
@@ -465,6 +533,30 @@ function unitMapFor(
   ];
 }
 
+/** One shadow or a list of them; lengths in px or rem, `inset` for one inside. */
+function parseDtcgShadow(raw: unknown): { ok: true; value: unknown; diagnostics?: UnitMapDiagnostic[] } | { ok: false; error: string } {
+  const diagnostics: UnitMapDiagnostic[] = [];
+  const shadows: unknown[] = [];
+  for (const item of Array.isArray(raw) ? raw : [raw]) {
+    if (!isPlainObject(item)) return { ok: false, error: "shadow $value must be an object or a list of objects" };
+    const lengths: number[] = [];
+    for (const [key, given] of [["offsetX", item.offsetX], ["offsetY", item.offsetY], ["blur", item.blur], ["spread", item.spread ?? 0]] as const) {
+      // An offset may point left or up.
+      const negative = typeof given === "string" && given.trim().startsWith("-") && key.startsWith("offset");
+      const parsed = typeof given === "number" && key.startsWith("offset")
+        ? { ok: true as const, value: given }
+        : parseDtcgDimension(negative ? (given as string).trim().slice(1) : given, `shadow.${key}`);
+      if (!parsed.ok) return parsed;
+      diagnostics.push(...unitMapFor(parsed, given));
+      lengths.push(negative ? -parsed.value : parsed.value);
+    }
+    const [offset_x, offset_y, blur, spread] = lengths;
+    shadows.push({ kind: item.inset === true ? "inner" : "outer", offset_x, offset_y, blur, spread, color: item.color });
+  }
+  const validated = parseTypedTokenValue("shadow", shadows);
+  return validated.ok ? { ok: true, value: validated.value.value, diagnostics } : validated;
+}
+
 function parseDtcgConcreteValue(
   kind: TokenKind["kind"],
   raw: unknown,
@@ -472,6 +564,16 @@ function parseDtcgConcreteValue(
   | { ok: true; value: unknown; diagnostics?: UnitMapDiagnostic[] }
   | { ok: false; error: string } {
   switch (kind) {
+    case "shadow":
+      return parseDtcgShadow(raw);
+    case "font_family": {
+      // A list of families: the first one is the one drawn.
+      const family = Array.isArray(raw) ? raw[0] : raw;
+      const parsed = parseTypedTokenValue(kind, family);
+      return parsed.ok ? { ok: true, value: parsed.value.value } : parsed;
+    }
+    case "font_weight":
+    case "text_case":
     case "number":
     case "text":
     case "boolean": {
@@ -572,9 +674,11 @@ export function importTokensFromDtcg(
   const errors: DtcgDiagnostic[] = [];
   if (!isPlainObject(raw)) {
     errors.push({ code: "INVALID_FORMAT", message: "DTCG root must be a JSON object" });
-    return { tokens: [], warnings, errors };
+    return { tokens: [], collections: [], warnings, errors };
   }
 
+  const collections = readCollections(raw, warnings);
+  const collectionIds = new Set(collections.map((collection) => collection.id.value));
   const entries: CollectedEntry[] = [];
   const walk = (
     obj: Record<string, unknown>,
@@ -631,6 +735,10 @@ export function importTokensFromDtcg(
         else if (dtcgType === "number") kind = "number";
         else if (dtcgType === "string") kind = "text";
         else if (dtcgType === "boolean") kind = "boolean";
+        else if (dtcgType === "shadow") kind = "shadow";
+        else if (dtcgType === "fontFamily") kind = "font_family";
+        else if (dtcgType === "fontWeight") kind = "font_weight";
+        else if (dtcgType === "textCase") kind = "text_case";
         else if (dtcgType === "dimension") {
           kind = path.toLowerCase().includes("radius") ? "radius" : "spacing";
         } else if (dtcgType) {
@@ -669,6 +777,26 @@ export function importTokensFromDtcg(
 
       const rawVal = obj.$value;
       const own = isPlainObject(extObj) ? extObj : {};
+      const dropped = (code: string, message: string) => {
+        const loss: DtcgDiagnostic = { code, token_id: id.value, path, message };
+        if (strictLoss) errors.push({ ...loss, code: "LOSS_REPORT" });
+        else warnings.push(loss);
+      };
+      let collection: Id | undefined;
+      if (typeof own.collection === "string") {
+        if (collectionIds.has(own.collection)) collection = { value: own.collection };
+        else dropped("UNKNOWN_COLLECTION", `the file does not list the collection '${own.collection}' of '${path}'`);
+      }
+      const fitting: readonly string[] = scopesOfKind(kind);
+      const named_scopes = Array.isArray(own.scopes) ? own.scopes : [];
+      const scopes = [...new Set(named_scopes.filter((scope): scope is TokenScope => fitting.includes(scope as string)))];
+      if (scopes.length !== named_scopes.length) dropped("UNSUPPORTED_SCOPE", `a scope of '${path}' does not fit a ${kind} token and was left out`);
+      let description: string | undefined;
+      if (typeof obj.$description === "string") {
+        const tooLong = tokenDescriptionError(obj.$description);
+        if (tooLong) dropped("UNSUPPORTED_DESCRIPTION", `'${path}': ${tooLong}`);
+        else description = obj.$description;
+      }
       const named = typeof own.name === "string" && own.name.trim().length > 0 ? own.name : null;
       // The name counts while the token still stands where that name puts it.
       const namedPath = named === null ? null : normalizeSegments(named).join(".");
@@ -681,6 +809,9 @@ export function importTokensFromDtcg(
         ...(namedPath !== null && (path === namedPath || path === `${namedPath}-${id.value}`) ? { name: named! } : {}),
         ...(typeof own.order === "number" ? { order: own.order } : {}),
         ...(Object.keys(preservedExtensions).length > 0 ? { extensions: preservedExtensions } : {}),
+        ...(collection ? { collection } : {}),
+        ...(description !== undefined ? { description } : {}),
+        ...(scopes.length > 0 ? { scopes } : {}),
       };
       const stored = isPlainObject(own.stored) ? own.stored : null;
       if (stored && canonicalJson(stored.shown) === canonicalJson(rawVal)) {
@@ -750,7 +881,7 @@ export function importTokensFromDtcg(
   walk(raw, [], null);
 
   if (errors.some((e) => e.code === "LOSS_REPORT")) {
-    return { tokens: [], warnings, errors };
+    return { tokens: [], collections: [], warnings, errors };
   }
 
   const pathToId = new Map<string, Id>();
@@ -801,10 +932,13 @@ export function importTokensFromDtcg(
       ...(entry.modes ? { modes: entry.modes } : {}),
       ...(entry.tier ? { tier: entry.tier } : {}),
       ...(entry.extensions ? { extensions: entry.extensions } : {}),
+      ...(entry.collection ? { collection: entry.collection } : {}),
+      ...(entry.description !== undefined ? { description: entry.description } : {}),
+      ...(entry.scopes ? { scopes: entry.scopes } : {}),
     });
   }
 
-  const valErr = validateTokensAndBindings(tokens, [], []);
+  const valErr = validateTokensAndBindings(tokens, [], []) ?? validateTokenLibrary({ tokens, token_collections: collections });
   if (valErr) {
     errors.push({
       code: valErr.code,
@@ -812,7 +946,7 @@ export function importTokensFromDtcg(
     });
   }
 
-  return { tokens, warnings, errors };
+  return { tokens, collections, warnings, errors };
 }
 
 export interface TokenExchangeExportResult {
@@ -872,7 +1006,7 @@ export function importTokenExchangePackage(
   const warnings: DtcgDiagnostic[] = [];
   if (!isPlainObject(raw)) {
     errors.push({ code: "INVALID_FORMAT", message: "token exchange package must be a JSON object" });
-    return { tokens: [], warnings, errors, source: null, theme: null };
+    return { tokens: [], collections: [], warnings, errors, source: null, theme: null };
   }
   if (raw.profile !== TOKEN_EXCHANGE_PROFILE) {
     errors.push({
@@ -890,7 +1024,7 @@ export function importTokenExchangePackage(
     errors.push({ code: "INVALID_FORMAT", message: "token exchange package dtcg must be an object" });
   }
   if (errors.length > 0) {
-    return { tokens: [], warnings, errors, source: null, theme: null };
+    return { tokens: [], collections: [], warnings, errors, source: null, theme: null };
   }
   const imported = importTokensFromDtcg(raw.dtcg, options);
   const source = isPlainObject(raw.source)
@@ -904,6 +1038,7 @@ export function importTokenExchangePackage(
     raw.theme === "dark" ? "dark" : raw.theme === "light" ? "light" : null;
   return {
     tokens: imported.tokens,
+    collections: imported.collections,
     warnings: imported.warnings,
     errors: imported.errors,
     source,

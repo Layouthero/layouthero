@@ -17,6 +17,7 @@ import {
   type ArtworkTheme,
   type Document,
   type Token,
+  type TokenCollection,
   type TokenMergeResolution,
   type TokenModes,
   type TypedTokenValue,
@@ -50,6 +51,15 @@ function formatTyped(value: TypedTokenValue, locale: Locale, t: (key: MessageKey
       return value.value;
     case "boolean":
       return t(value.value ? "tokens.value.on" : "tokens.value.off");
+    case "shadow":
+      // Right, down, blur and spread of each.
+      return value.value.map((shadow) => `${shadow.offset_x} ${shadow.offset_y} ${shadow.blur} ${shadow.spread}px`).join(", ") || "—";
+    case "font_family":
+      return value.value;
+    case "font_weight":
+      return String(value.value);
+    case "text_case":
+      return t(`textStyle.case.${value.value}`);
   }
 }
 
@@ -392,6 +402,7 @@ type UnknownPolicy = "preserve" | "abort";
 interface ImportState {
   label: string;
   tokens: Token[];
+  collections?: TokenCollection[];
   errors: string[];
   warnings: string[];
 }
@@ -439,6 +450,7 @@ const TokenExchange: React.FC<{
     setIncoming({
       label,
       tokens: result.tokens,
+      collections: result.collections,
       errors: result.errors.map((e) => `[${e.code}] ${e.message}`),
       warnings: result.warnings.map((w) => `[${w.code}] ${w.message}`),
     });
@@ -450,12 +462,14 @@ const TokenExchange: React.FC<{
         ? planTokenMerge({
             base_tokens: document.tokens,
             incoming_tokens: incoming.tokens,
+            base_collections: document.token_collections,
+            incoming_collections: incoming.collections,
             base_document_id: document.manifest.document_id,
             incoming_label: incoming.label,
             resolutions,
           })
         : null,
-    [document.tokens, document.manifest.document_id, incoming, resolutions],
+    [document.tokens, document.token_collections, document.manifest.document_id, incoming, resolutions],
   );
 
   const apply = () => {

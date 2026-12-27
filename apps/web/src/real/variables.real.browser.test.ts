@@ -105,7 +105,7 @@ async function fits(page: Page, part: string, where: string): Promise<void> {
   expect(small, where).toEqual([]);
 }
 
-/** Makes a token with the form of the "Values" section. */
+/** Makes a token with the form of "Values". */
 async function make(page: Page, kind: "number" | "text" | "boolean", name: string, value: string | boolean): Promise<void> {
   await page.getByRole("button", { name: "New token" }).click();
   await page.getByLabel("Category").selectOption(kind);
@@ -138,7 +138,7 @@ describe("number, text and on/off tokens in the built app", () => {
       await make(page, "text", "copy.title", "Tea");
       await make(page, "boolean", "promo.shown", false);
       // The form names the kinds as the list does.
-      expect(await page.getByLabel("Category").locator("option").allTextContents()).toEqual(["Numbers", "Texts", "On/off"]);
+      expect(await page.getByLabel("Category").locator("option").allTextContents()).toEqual(["Numbers", "Texts", "On/off", "Typefaces", "Font weights", "Letter case", "Shadows"]);
       await picture(page, "library-values.png");
 
       // One layer: its width, its text, whether it shows.
@@ -345,7 +345,7 @@ describe("number, text and on/off tokens in the built app", () => {
       if (OUT) fs.writeFileSync(path.join(OUT, "tokens.dtcg.json"), `${JSON.stringify(JSON.parse(second), null, 2)}\n`);
 
       // A type the app does not know leaves a report.
-      await details.getByRole("textbox", { name: "Paste an exchange file (DTCG format)" }).fill('{"soft":{"$type":"shadow","$value":{}}}');
+      await details.getByRole("textbox", { name: "Paste an exchange file (DTCG format)" }).fill('{"soft":{"$type":"gradient","$value":[]}}');
       await details.getByRole("button", { name: "Load tokens" }).click();
       await details.getByText(/UNSUPPORTED_DTCG_TYPE/).waitFor();
       await details.getByText(/UNSUPPORTED_DTCG_TYPE/).scrollIntoViewIfNeeded();

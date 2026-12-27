@@ -1,17 +1,17 @@
-// V5-F05: the number, text and on/off tokens of the library: a search, the three kinds, groups by name,
-// and one form for all of them.
+// V5-F05: one form for the tokens whose value is a plain thing: a number, a text, on or off, and (0.3.1)
+// a typeface, a weight, the case of letters and the shadows of a layer. The list of tokens opens it.
 
 import * as React from "react";
-import { resolveToken, wouldCreateAliasCycle, type ArtworkTheme, type Document, type Token, type TokenModes } from "@layouthero/core";
+import { TOKEN_TEXT_CASES, wouldCreateAliasCycle, type Document, type Token, type TokenModes } from "@layouthero/core";
 import { LocaleNumberInput, numberDraft } from "../components/LocaleNumberInput.tsx";
 import { formatLocaleNumber } from "../i18n/format.ts";
-import { useI18n } from "../i18n/index.ts";
-import { TokenRow } from "./TokenRow.tsx";
+import { useI18n, type MessageKey } from "../i18n/index.ts";
+import { ShadowList, newShadowDraft, shadowDrafts, shadowValue, type ShadowDraft } from "./ShadowList.tsx";
 import { createTokenCommand, updateTokenCommand, type TokenCommandResult } from "./tokenCommand.ts";
-import { groupOfName, groupTokens, layersUsing, searchTokens } from "./variableEdits.ts";
+import { layersUsing } from "./variableEdits.ts";
 
-export type ValueKind = "number" | "text" | "boolean";
-const KINDS: readonly ValueKind[] = ["number", "text", "boolean"];
+export type ValueKind = "number" | "text" | "boolean" | "font_family" | "font_weight" | "text_case" | "shadow";
+const KINDS: readonly ValueKind[] = ["number", "text", "boolean", "font_family", "font_weight", "text_case", "shadow"];
 export const isValueKind = (kind: Token["kind"]["kind"]): kind is ValueKind => (KINDS as readonly string[]).includes(kind);
 
 interface Draft {
@@ -21,13 +21,14 @@ interface Draft {
   light: string;
   hasDark: boolean;
   dark: string;
+  shadows: ShadowDraft[];
+  darkShadows: ShadowDraft[];
 }
+
+const WEIGHTS = ["100", "200", "300", "400", "500", "600", "700", "800", "900"];
 
 export interface ValueLibraryProps {
   document: Document;
-  theme: ArtworkTheme;
-  panelId: string;
-  labelledById: string;
   /** The token whose form is open; the panel keeps it, as for the other kinds. */
   editId: string | null;
   onEditId: (id: string | null) => void;
@@ -37,21 +38,25 @@ export interface ValueLibraryProps {
   /** Selects layers of the open page; absent when the canvas cannot be reached. */
   onShowLayers: ((ids: string[]) => void) | null;
   pageId: string;
-  /** Puts the form where the panel puts its forms. */
-  editor: (editing: string | null, titles: { edit: string; fresh: string }, onNew: () => void, form: React.ReactNode) => React.ReactNode;
+  /** Puts the form where the panel puts its forms; "button" leaves only the way to a new token. */
+  editor: (editing: string | null, titles: { edit: string; fresh: string }, onNew: () => void, form: React.ReactNode, part: "both" | "button") => React.ReactNode;
   onOpen: () => void;
+  /** False while the form of another kind of token is shown in this place. */
+  active: boolean;
+  onNew: () => void;
   /** What was said about saving, to stand under the form. */
   status: React.ReactNode;
+  /** The list above the form; it opens a token of these kinds with `load`. */
+  children: (load: (token: Token) => void) => React.ReactNode;
 }
 
 export function ValueLibrary(props: ValueLibraryProps) {
-  const { document, theme, editId, onEditId, run, report, pageId } = props;
+  const { document, editId, onEditId, run, report, pageId } = props;
   const { t, locale } = useI18n();
   const idPrefix = React.useId();
-  const [query, setQuery] = React.useState("");
   /** The layers a refusal points to. */
   const [blocked, setBlocked] = React.useState<readonly string[]>([]);
-  const fresh = (): Draft => ({ kind: "number", name: "", alias: "", light: "", hasDark: false, dark: "" });
+  const fresh = (): Draft => ({ kind: "number", name: "", alias: "", light: "", hasDark: false, dark: "", shadows: [], darkShadows: [] });
   const [draft, setDraft] = React.useState<Draft>(fresh);
   const change = (patch: Partial<Draft>) => {
     setBlocked([]);
@@ -62,11 +67,18 @@ export function ValueLibrary(props: ValueLibraryProps) {
   const written = (kind: ValueKind, value: unknown): string => {
     if (kind === "number") return typeof value === "number" ? formatLocaleNumber(value, locale) : "";
     if (kind === "boolean") return value === true ? "on" : "";
+    if (kind === "font_weight") return typeof value === "number" ? String(value) : "";
     return typeof value === "string" ? value : "";
+  };
+  /** A new token starts from a value that can be saved as it is, where there is an obvious one. */
+  const start = (kind: ValueKind): Partial<Draft> => {
+    const light = kind === "font_weight" ? "400" : kind === "text_case" ? "upper" : "";
+    return { kind, alias: "", light, dark: light, hasDark: false, shadows: kind === "shadow" ? [newShadowDraft()] : [], darkShadows: [] };
   };
   const load = (token: Token) => {
     const kind = token.kind.kind as ValueKind;
     const own = token.modes?.light ?? token.value;
+    const dark = token.modes?.dark ?? own;
     onEditId(token.id.value);
     setBlocked([]);
     setDraft({
@@ -75,7 +87,9 @@ export function ValueLibrary(props: ValueLibraryProps) {
       alias: token.alias?.value ?? "",
       light: written(kind, own),
       hasDark: token.modes?.dark != null,
-      dark: written(kind, token.modes?.dark ?? own),
+      dark: written(kind, dark),
+      shadows: kind === "shadow" ? shadowDrafts(own, locale) : [],
+      darkShadows: kind === "shadow" ? shadowDrafts(dark, locale) : [],
     });
     props.onOpen();
   };
@@ -84,20 +98,11 @@ export function ValueLibrary(props: ValueLibraryProps) {
     setBlocked([]);
     setDraft(fresh());
   };
-  // A token that was removed or undone leaves no form of its own behind.
+  // A token that was removed or undone leaves no form of its own behind; neither does one that gave
+  // its place to the form of another kind.
   React.useEffect(() => {
-    if (editId && !document.tokens.some((token) => token.id.value === editId)) reset();
+    if (editId && (!props.active || !document.tokens.some((token) => token.id.value === editId))) reset();
   });
-
-  /** The value in the theme of the artwork, as a row says it. */
-  const shown = (token: Token): string => {
-    const resolved = resolveToken(document.tokens, token.id, theme);
-    if (!resolved.ok) return t("library.noValue");
-    const typed = resolved.value.typed;
-    if (typed.kind === "number") return formatLocaleNumber(typed.value, locale);
-    if (typed.kind === "boolean") return t(typed.value ? "tokens.value.on" : "tokens.value.off");
-    return typed.kind === "text" ? `“${typed.value}”` : t("library.noValue");
-  };
 
   const layersOf = (id: string) => layersUsing(document, id);
 
@@ -110,13 +115,21 @@ export function ValueLibrary(props: ValueLibraryProps) {
       report(t("library.values.cycle", { name: draft.name, layers: layers.map((layer) => layer.label).join(", ") || t("library.values.noLayers") }), true);
       return;
     }
-    const value = (text: string): unknown => (draft.kind === "number" ? numberDraft(text, locale) : draft.kind === "boolean" ? text === "on" : text);
-    if (!alias && draft.kind === "number" && [draft.light, ...(draft.hasDark ? [draft.dark] : [])].some((text) => !Number.isFinite(value(text) as number))) {
+    const value = (text: string, shadows: readonly ShadowDraft[]): unknown => {
+      if (draft.kind === "shadow") return shadowValue(shadows, locale);
+      if (draft.kind === "number") return numberDraft(text, locale);
+      if (draft.kind === "font_weight") return Number(text);
+      return draft.kind === "boolean" ? text === "on" : text;
+    };
+    const given = alias ? [] : [value(draft.light, draft.shadows), ...(draft.hasDark ? [value(draft.dark, draft.darkShadows)] : [])];
+    if (given.some((item) => item === null || (typeof item === "number" && !Number.isFinite(item)))) {
       report(t("library.values.notANumber"), true);
       return;
     }
-    const stored = alias ? value(draft.kind === "number" ? "0" : "") : value(draft.light);
-    const modes: TokenModes | null = !alias && draft.hasDark ? { light: stored, dark: value(draft.dark) } : null;
+    // A token that takes its value from another keeps a plain one of its own kind.
+    const placeholder: Record<ValueKind, unknown> = { number: 0, text: "", boolean: false, font_family: "Inter", font_weight: 400, text_case: "none", shadow: [] };
+    const stored = alias ? placeholder[draft.kind] : given[0];
+    const modes: TokenModes | null = !alias && draft.hasDark ? { light: stored, dark: given[1] } : null;
     const saved = t("library.msg.tokenSaved", { name: draft.name });
     if (editId) {
       run(updateTokenCommand({ document, id: editId, patch: { name: draft.name, value: stored, alias, modes } }), saved);
@@ -127,9 +140,38 @@ export function ValueLibrary(props: ValueLibraryProps) {
   };
 
   const tokens = document.tokens.filter((token) => isValueKind(token.kind.kind));
-  const found = searchTokens(tokens, query);
+  const families = [...new Set(["Inter", ...(document.fonts ?? []).map((font) => font.family)])];
 
-  const field = (id: string, label: string, text: string, onText: (next: string) => void) => {
+  const field = (id: string, label: string, text: string, onText: (next: string) => void, shadows: readonly ShadowDraft[], onShadows: (next: ShadowDraft[]) => void) => {
+    if (draft.kind === "shadow") return <ShadowList id={id} legend={label} shadows={shadows} onChange={onShadows} />;
+    if (draft.kind === "font_weight" || draft.kind === "text_case") {
+      const options = draft.kind === "text_case" ? TOKEN_TEXT_CASES : WEIGHTS.includes(text) ? WEIGHTS : [...WEIGHTS, text];
+      return (
+        <>
+          <label htmlFor={id}>{label}</label>
+          <select id={id} className="lh-inspector-input" value={text} onChange={(event) => onText(event.currentTarget.value)}>
+            {options.map((option) => (
+              <option key={option} value={option}>
+                {draft.kind === "text_case" ? t(`textStyle.case.${option}` as MessageKey) : option}
+              </option>
+            ))}
+          </select>
+        </>
+      );
+    }
+    if (draft.kind === "font_family") {
+      return (
+        <>
+          <label htmlFor={id}>{label}</label>
+          <input id={id} className="lh-inspector-input" list={`${idPrefix}-families`} value={text} onChange={(event) => onText(event.currentTarget.value)} />
+          <datalist id={`${idPrefix}-families`}>
+            {families.map((family) => (
+              <option key={family} value={family} />
+            ))}
+          </datalist>
+        </>
+      );
+    }
     if (draft.kind === "boolean") {
       return (
         <label className="lh-library-check" htmlFor={id}>
@@ -158,7 +200,7 @@ export function ValueLibrary(props: ValueLibraryProps) {
         className="lh-inspector-input"
         disabled={Boolean(editId)}
         value={draft.kind}
-        onChange={(event) => change({ kind: event.currentTarget.value as ValueKind, alias: "", light: "", dark: "", hasDark: false })}
+        onChange={(event) => change(start(event.currentTarget.value as ValueKind))}
       >
         {KINDS.map((kind) => (
           <option key={kind} value={kind}>
@@ -182,18 +224,18 @@ export function ValueLibrary(props: ValueLibraryProps) {
       </select>
       {!draft.alias ? (
         <>
-          {field(`${idPrefix}-light`, t(draft.kind === "boolean" ? "library.values.isOn" : "library.values.value"), draft.light, (light) => change({ light }))}
+          {field(`${idPrefix}-light`, t(draft.kind === "boolean" ? "library.values.isOn" : "library.values.value"), draft.light, (light) => change({ light }), draft.shadows, (shadows) => change({ shadows }))}
           <label className="lh-library-check" htmlFor={`${idPrefix}-has-dark`}>
             <input
               id={`${idPrefix}-has-dark`}
               type="checkbox"
               checked={draft.hasDark}
-              onChange={(event) => change({ hasDark: event.currentTarget.checked, dark: draft.light })}
+              onChange={(event) => change({ hasDark: event.currentTarget.checked, dark: draft.light, darkShadows: draft.shadows.map((shadow) => ({ ...shadow })) })}
             />
             {t("library.values.hasDark")}
           </label>
           {draft.hasDark
-            ? field(`${idPrefix}-dark`, t(draft.kind === "boolean" ? "library.values.onInDark" : "library.values.dark"), draft.dark, (dark) => change({ dark }))
+            ? field(`${idPrefix}-dark`, t(draft.kind === "boolean" ? "library.values.onInDark" : "library.values.dark"), draft.dark, (dark) => change({ dark }), draft.darkShadows, (darkShadows) => change({ darkShadows }))
             : null}
         </>
       ) : null}
@@ -224,48 +266,18 @@ export function ValueLibrary(props: ValueLibraryProps) {
   );
 
   return (
-    <div id={props.panelId} className="lh-library-section" role="region" aria-labelledby={props.labelledById}>
-      {tokens.length > 0 ? (
-        <input
-          type="search"
-          className="lh-inspector-input"
-          aria-label={t("library.values.search")}
-          placeholder={t("library.values.search")}
-          value={query}
-          onChange={(event) => setQuery(event.currentTarget.value)}
-        />
-      ) : (
-        <p className="lh-inspector-hint">{t("library.values.about")}</p>
+    <>
+      {props.children(load)}
+      {props.editor(
+        editId,
+        { edit: t("library.values.edit"), fresh: t("library.values.new") },
+        () => {
+          reset();
+          props.onNew();
+        },
+        form,
+        props.active ? "both" : "button",
       )}
-      {tokens.length > 0 && found.length === 0 ? <p className="lh-inspector-hint">{t("library.values.noMatch")}</p> : null}
-      {KINDS.map((kind) => {
-        const ofKind = found.filter((token) => token.kind.kind === kind);
-        if (ofKind.length === 0) return null;
-        return (
-          <section key={kind} data-token-kind={kind}>
-            <h3>{t(`library.values.${kind}`)}</h3>
-            {groupTokens(ofKind).map(({ group, tokens: inGroup }) => (
-              <React.Fragment key={group}>
-                {group ? <h4 className="lh-library-group">{group}</h4> : null}
-                <ul className="lh-library-list">
-                  {inGroup.map((token) => (
-                    <TokenRow
-                      key={token.id.value}
-                      name={token.name}
-                      group={groupOfName(token.name)}
-                      value={shown(token)}
-                      uses={t("library.refs", { count: layersOf(token.id.value).length })}
-                      active={editId === token.id.value}
-                      onOpen={() => load(token)}
-                    />
-                  ))}
-                </ul>
-              </React.Fragment>
-            ))}
-          </section>
-        );
-      })}
-      {props.editor(editId, { edit: t("library.values.edit"), fresh: t("library.values.new") }, reset, form)}
-    </div>
+    </>
   );
 }

@@ -523,7 +523,7 @@ pub fn has_visible_fill(paint: &Paint, surface: &NodeSurface) -> bool {
         fill.visible
             && fill.opacity > 0.0
             && match &fill.paint {
-                FillPaint::Solid { color } => color.a > 0,
+                FillPaint::Solid { color, .. } => color.a > 0,
                 FillPaint::Gradient { gradient } => gradient_has_ink(gradient),
                 FillPaint::Image { status, .. } => status != "broken",
             }
@@ -1556,6 +1556,9 @@ mod tests {
             dash_fit: None,
             paint: None,
             sides: None,
+            color_token: None,
+            color_opacity: None,
+            width_token: None,
         }
     }
 
@@ -1670,6 +1673,8 @@ mod tests {
                         b: 0,
                         a: 255,
                     },
+                    color_token: None,
+                    color_opacity: None,
                 },
             }]),
             strokes: Some(vec![red_stroke(true)]),
@@ -2041,6 +2046,8 @@ mod tests {
                         b: 0,
                         a: 255,
                     },
+                    color_token: None,
+                    color_opacity: None,
                 },
             }]),
             ..Default::default()
@@ -2199,6 +2206,8 @@ mod tests {
                     b: 0,
                     a: alpha,
                 },
+                color_token: None,
+                color_opacity: None,
             };
             assert!(!hit(&hit_item(surface, 0.0), 20.0, 15.0));
         }
@@ -2320,6 +2329,8 @@ mod tests {
                 b: 0,
                 a: 255,
             },
+            color_token: None,
+            color_opacity: None,
         }
     }
 

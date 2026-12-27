@@ -1,15 +1,15 @@
 {
   "schema": "layouthero-provenance-register/1",
-  "generatedAt": "2026-12-27T04:12:01.751Z",
+  "generatedAt": "2026-12-27T05:26:04.713Z",
   "baseCommit": "0000000000000000000000000000000000000000",
   "method": "pnpm-lock.yaml + Cargo.lock pins; licenses from installed package.json manifests and cached crate Cargo.toml; shipping crate graph from cargo tree -e normal (wasm32 lh-adapter + host lh-cli); materials from repo asset scan",
   "counts": {
-    "entries": 510,
-    "shipping": 164,
-    "approvedShipping": 164,
+    "entries": 512,
+    "shipping": 166,
+    "approvedShipping": 166,
     "excluded": 51,
     "unresolvedShipping": 0,
-    "assetFilesScanned": 54
+    "assetFilesScanned": 56
   },
   "gate": {
     "ok": true,
@@ -241,6 +241,30 @@
       "license": "AGPL-3.0-only AND ISC AND MIT",
       "licenseStatus": "approved",
       "distribution": "this repository (packages/core/src/__fixtures__/v41-icons)",
+      "integrity": null,
+      "shipping": true
+    },
+    {
+      "id": "material:packages/core/src/__fixtures__/v41-kinds",
+      "kind": "material",
+      "name": "Token kinds baseline: an invented design and its rendered picture (original)",
+      "version": null,
+      "author": "whereapp",
+      "license": "AGPL-3.0-only",
+      "licenseStatus": "approved",
+      "distribution": "this repository (packages/core/src/__fixtures__/v41-kinds)",
+      "integrity": null,
+      "shipping": true
+    },
+    {
+      "id": "material:packages/core/src/__fixtures__/v41-library",
+      "kind": "material",
+      "name": "Token library baseline: an invented design and its rendered picture (original)",
+      "version": null,
+      "author": "whereapp",
+      "license": "AGPL-3.0-only",
+      "licenseStatus": "approved",
+      "distribution": "this repository (packages/core/src/__fixtures__/v41-library)",
       "integrity": null,
       "shipping": true
     },

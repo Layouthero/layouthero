@@ -41,6 +41,13 @@ function toOklab({ r, g, b }: Rgb): [number, number, number] {
 }
 
 /** The three channels in 0..255 before rounding; outside that range the color is not in sRGB. */
+/** How far two colors look from each other: their distance in OKLab, times 100. White to black is 100. */
+export function colorDistance(one: Rgb, other: Rgb): number {
+  const [l1, a1, b1] = toOklab(one);
+  const [l2, a2, b2] = toOklab(other);
+  return 100 * Math.hypot(l1 - l2, a1 - a2, b1 - b2);
+}
+
 function fromOklab(lightness: number, a: number, b: number): [number, number, number] {
   const l = (lightness + 0.3963377774 * a + 0.2158037573 * b) ** 3;
   const m = (lightness - 0.1055613458 * a - 0.0638541728 * b) ** 3;

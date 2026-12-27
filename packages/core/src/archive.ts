@@ -11,6 +11,7 @@
 // "brief.1". Archives without it stay valid; an unknown brief schema is kept
 // as parsed JSON for the caller to preserve or report, never dropped here.
 
+import { itemTokenIds } from "./surfaceTokens";
 import type {
   ArchiveBriefSummary,
   AssetEntry,
@@ -118,6 +119,7 @@ function collectNodeDependencies(
       if (tokenRef) dependencies.tokens.add(tokenRef);
     }
   }
+  for (const id of itemTokenIds(raw.surface)) dependencies.tokens.add(id);
   if (Array.isArray(raw.children)) {
     for (const child of raw.children) collectNodeDependencies(child, dependencies);
   }

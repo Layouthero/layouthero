@@ -6771,3 +6771,34 @@ p.lh-icons-name { display: flex; flex-direction: column; gap: var(--space-1); }
 .lh-inspector-grid > .lh-inspector-hint[data-bound] { grid-column: 1 / -1; margin: 0; }
 .lh-library [data-token-kind] > h3 { margin: var(--space-2) 0 0; font-size: 12px; font-weight: 650; }
 .lh-library .lh-library-group { margin: 6px 0 0; padding: 0 7px; font-size: 12px; font-weight: 600; color: var(--muted); }
+/* V5-F05 (0.3.1): the variable of a color or a width inside the appearance, on a line of its own under it. */
+.lh-surface-row:has(> .lh-item-token) { flex-wrap: wrap; }
+.lh-surface-row > .lh-item-token { display: flex; flex-basis: 100%; flex-wrap: wrap; }
+.lh-item-token > select { flex: 1 1 120px; min-width: 0; }
+.lh-item-token > .lh-surface-cell { flex: 0 0 78px; }
+.lh-item-token > p { flex-basis: 100%; margin: 0; }
+.lh-fill-share { flex: 0 0 78px; }
+/* A bound fill has a share and a detach button: they stand under the choice, which keeps the whole line. */
+.lh-inspector-row > .lh-inspector-token-row:has(> .lh-fill-share) { flex-wrap: wrap; }
+.lh-inspector-row > .lh-inspector-token-row:has(> .lh-fill-share) > select:first-child { flex: 1 1 100%; }
+@media (pointer: coarse) { .lh-item-token :is(select, input) { min-height: var(--touch-target); } }
+/* V5-F05 (0.3.1): the list of all tokens. A collection's name stays in view while its rows scroll. */
+.lh-token-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.lh-token-tools > input { flex: 1 1 72px; min-width: 0; }
+.lh-token-bar { display: flex; flex-direction: column; gap: var(--space-2); }
+.lh-token-bar > p { margin: 0; }
+.lh-token-bar .lh-token-bar-icons { flex-wrap: nowrap; margin: 0; }
+.lh-token-section { display: flex; flex-direction: column; }
+.lh-library .lh-token-section > h4 { position: sticky; top: 0; z-index: 2; margin: 0; background: var(--panel); }
+.lh-token-section-head { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); width: 100%; min-height: 28px; padding: 2px 7px; border: 0; border-bottom: 1px solid var(--line); background: none; color: var(--text); font: inherit; font-size: 12px; font-weight: 650; text-align: start; cursor: pointer; }
+.lh-token-section-head:hover { background: var(--hover); }
+.lh-token-section-head > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lh-token-mark { display: inline-flex; flex: none; justify-content: center; width: 20px; color: var(--muted); }
+.lh-token-warn { flex: none; color: var(--warning); }
+.lh-library-token-item > .lh-token-check { display: flex; flex: none; align-items: center; justify-content: center; min-width: 28px; }
+.lh-token-scopes { display: flex; flex-direction: column; margin: 0; padding: 0; border: 0; }
+.lh-token-more details > summary { cursor: pointer; font-size: 12px; font-weight: 550; }
+.lh-token-more details[open] { display: flex; flex-direction: column; gap: 6px; }
+.lh-token-shadows { display: flex; flex-direction: column; gap: var(--space-2); margin: 0; padding: 0; border: 0; }
+.lh-token-shadow { display: flex; flex-direction: column; gap: var(--space-1); padding-bottom: var(--space-2); border-bottom: 1px solid var(--line); }
+@media (pointer: coarse) { .lh-library :is(.lh-token-section-head, .lh-token-check, .lh-token-more summary, .lh-token-scopes > label) { min-height: var(--touch-target); } .lh-library-token-item > .lh-token-check { min-width: var(--touch-target); } }

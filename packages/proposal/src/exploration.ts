@@ -341,8 +341,19 @@ function splitChanges(operations: readonly Operation[], base: Document): BranchC
       case "CreateComponent":
         add(op.component.id.value, "*create", op);
         break;
+      case "CreateTokenCollection":
+        add(op.collection.id.value, "*create", op);
+        break;
+      // The order of the whole list is one value.
+      case "MoveTokens":
+        add(documentId, "token_order", op);
+        break;
+      case "MoveTokenCollection":
+        add(documentId, "collection_order", op);
+        break;
       case "UpdateNode":
       case "UpdateToken":
+      case "UpdateTokenCollection":
         for (const [field, value] of Object.entries(op.patch)) {
           add(op.id.value, field, { ...op, patch: { [field]: value } } as Operation);
         }
@@ -402,8 +413,13 @@ function splitChanges(operations: readonly Operation[], base: Document): BranchC
           op,
         );
         break;
+      case "BindItemToken":
+        // The reference stands in the surface, which is one field.
+        add(op.node_id.value, "surface", op);
+        break;
       case "DeleteNode":
       case "DeleteToken":
+      case "DeleteTokenCollection":
       case "DeleteComponent":
         add(op.id.value, "*delete", op);
         break;

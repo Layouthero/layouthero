@@ -2,6 +2,7 @@
 // instance resolution, propagation diagnostics, and dependency graphs (M2-04 / C2-03).
 // Framework-independent: no DOM, React, SDK, or network imports.
 
+import { itemTokenIds } from "./surfaceTokens";
 import { pointToCopies } from "./surface";
 import {
   MAX_COORDINATE,
@@ -1514,6 +1515,7 @@ export function documentDependencyGraph(document: Document): DocumentDependencyG
       for (const tid of Object.values(node.token_bindings ?? {})) {
         if (tid) tset.add(tid.value);
       }
+      for (const id of itemTokenIds(node.surface)) tset.add(id);
     }
     for (const v of comp.variants ?? []) {
       collectTokenIdsFromProps(v.properties, tset);
@@ -1939,8 +1941,9 @@ export function resolveInstance(
   if (root && instanceNode.token_bindings) {
     const merged: TokenBindings = { ...(root.token_bindings ?? {}) };
     for (const property of TOKEN_BINDING_PROPERTIES) {
-      // Whether the instance is shown and how large it is are set on the instance layer itself.
-      if (property === "visible" || property === "width" || property === "height") continue;
+      // Whether the instance is shown, how large it is and how much it is faded are of the instance layer
+      // itself: the opacity of the layer lies over that of the root, so the root must not take it too.
+      if (property === "visible" || property === "width" || property === "height" || property === "opacity") continue;
       const id = instanceNode.token_bindings[property];
       if (!merged[property] && id) merged[property] = { value: id.value };
     }
@@ -1951,7 +1954,7 @@ export function resolveInstance(
   const values: ResolvedValues = new Map();
   for (const clone of clonedNodes) {
     const templateId = clone.id.value;
-    for (const tid of Object.values(clone.token_bindings ?? {})) {
+    for (const tid of [...Object.values(clone.token_bindings ?? {}), ...itemTokenIds(clone.surface).map((value) => ({ value }))]) {
       if (!tid) continue;
       tokenDepSet.add(tid.value);
       const resolvedTok = resolveToken(document.tokens, tid, theme);
@@ -2778,11 +2781,16 @@ export function buildDetachedSubtree(
           concrete.token_bindings = rest;
         }
       }
-      // The instance fades its component: the layer that stays carries both.
-      const opacity = combinedOpacity(instanceNode, concrete);
+      // The instance fades its component: the layer that stays carries both. A variable of the instance stays
+      // bound where the component does not fade itself; else the product of the two is written.
+      const faded = instanceNode.token_bindings?.opacity;
+      const both = faded !== undefined && (concrete.opacity != null || concrete.token_bindings?.opacity !== undefined);
+      const opacity = combinedOpacity(both ? boundNode(document, instanceNode, theme) : instanceNode, concrete);
       if (opacity === undefined) delete concrete.opacity;
       else concrete.opacity = opacity;
       if (instanceNode.surface?.on_content) concrete.surface = instanceSurface(instanceNode, concrete);
+      if (both) delete concrete.token_bindings?.opacity;
+      else if (faded) concrete.token_bindings = { ...(concrete.token_bindings ?? {}), opacity: { value: faded.value } };
       detachedRoot = concrete;
     } else {
       const newId = idMap.get(item.template_node_id.value);

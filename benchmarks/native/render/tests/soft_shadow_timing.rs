@@ -53,6 +53,8 @@ fn cards(blur: f32, step: f32) -> Vec<DisplayItem> {
                 b: 0,
                 a: 80,
             },
+            color_token: None,
+            color_opacity: None,
         }]),
         ..NodeSurface::default()
     };

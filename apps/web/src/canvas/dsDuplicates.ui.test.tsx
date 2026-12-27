@@ -100,6 +100,9 @@ describe("DS10 UI: library duplicates", () => {
     const mergeC = panel.getByRole("button", { name: /^Scal Card (A|C) do Card (A|C)…$/ });
     expect(mergeC).toBeDisabled();
     expect(panel.getByTestId("merge-blocked")).toHaveTextContent("Kontrakt właściwości różni się");
+    // What is different is said in words, without the message and the hashes of the core.
+    expect(panel.getByTestId("duplicate-group")).toHaveTextContent("Te komponenty wyglądają tak samo, ale mają inne właściwości.");
+    expect(panel.getByTestId("duplicate-group")).not.toHaveTextContent(/visual subtree|[0-9a-f]{16}/);
     fireEvent.click(mergeC);
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
 

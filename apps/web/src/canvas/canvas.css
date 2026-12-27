@@ -1181,7 +1181,42 @@
   outline-offset: 1px;
 }
 
+/* The variables like a color that the eyedropper gave. */
+.lh-colour-matches ul {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lh-colour-matches li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.lh-colour-matches li .lh-colour-swatch {
+  width: 24px;
+  height: 24px;
+}
+
+.lh-colour-match-text {
+  display: grid;
+  overflow-wrap: anywhere;
+}
+
+.lh-colour-match-text small {
+  color: var(--muted, #58637b);
+}
+
 @media (pointer: coarse) {
+  .lh-colour-matches button {
+    min-width: var(--touch-target, 44px);
+    min-height: var(--touch-target, 44px);
+  }
+
   .lh-colour-value > .lh-inspector-input {
     min-height: var(--touch-target, 44px);
   }

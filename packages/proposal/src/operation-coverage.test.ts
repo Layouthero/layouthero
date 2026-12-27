@@ -84,7 +84,7 @@ function makeDoc(): Document {
     children: [id("rect-1")], token_bindings: { fill: id("tok-primary") },
     width_overrides: [{ range_ids: [id("bp-mobile")], set: { visible: true } }],
   });
-  const rect = node("rect-1", "rect", "frame-1");
+  const rect = node("rect-1", "rect", "frame-1", { surface: { strokes: [{ id: "stroke-1", visible: true, thickness: 1, align: "center", cap: "butt", join: "miter", dash: [], color: { r: 0, g: 0, b: 0, a: 255 } }] } });
   const locked = node("locked-1", "rect", null, { locked: true });
   const inst = node("inst-1", "instance", null, {
     paint: { kind: "none" }, component_ref: id("comp-btn"), overrides: { "btn-label.text.characters": "Save" },
@@ -103,6 +103,7 @@ function makeDoc(): Document {
       active_branch: null, revision: 1, artwork_theme: "light",
       breakpoints: [{ id: id("bp-mobile"), name: "Mobile", min_width: 0, max_width: 600 }],
     },
+    token_collections: [{ id: id("col-1"), name: "Brand" }, { id: id("col-2"), name: "Sizes" }],
     tokens: [color("brand.primary", "tok-primary", 88), color("brand.secondary", "tok-secondary", 226), color("brand.spare", "tok-spare", 5)],
     components: [component("comp-btn", "btn-root", "btn-label"), component("comp-spare", "spare-root", "spare-label")],
     fonts: [font("aa", "Box Sans")],
@@ -133,8 +134,14 @@ const CASES: Record<OperationKind, Operation[]> = {
   CreateToken: [{ kind: "CreateToken", token: { id: id("tok-new"), name: "ai.new", kind: { kind: "color" }, value: { r: 1, g: 2, b: 3, a: 255 }, alias: null } }],
   UpdateToken: [{ kind: "UpdateToken", id: id("tok-primary"), patch: { value: { r: 7, g: 7, b: 7, a: 255 } } }],
   DeleteToken: [{ kind: "DeleteToken", id: id("tok-spare") }],
+  CreateTokenCollection: [{ kind: "CreateTokenCollection", collection: { id: id("col-new"), name: "Spacing" } }],
+  UpdateTokenCollection: [{ kind: "UpdateTokenCollection", id: id("col-1"), patch: { name: "Marks" } }],
+  DeleteTokenCollection: [{ kind: "DeleteTokenCollection", id: id("col-1") }],
+  MoveTokenCollection: [{ kind: "MoveTokenCollection", id: id("col-2"), before: id("col-1") }],
+  MoveTokens: [{ kind: "MoveTokens", ids: [id("tok-spare")], before: id("tok-primary") }],
   SetArtworkTheme: [{ kind: "SetArtworkTheme", theme: "dark" }],
   BindToken: [{ kind: "BindToken", node_id: id("rect-1"), property: "fill", token_id: id("tok-secondary") }],
+  BindItemToken: [{ kind: "BindItemToken", node_id: id("rect-1"), list: "strokes", item: "stroke-1", property: "color", token_id: id("tok-secondary") }],
   CreateComponent: [{ kind: "CreateComponent", component: component("comp-new", "new-root", "new-label") }],
   UpdateComponent: [{ kind: "UpdateComponent", id: id("comp-spare"), patch: { name: "Spare 2" } }],
   DeleteComponent: [{ kind: "DeleteComponent", id: id("comp-spare") }],

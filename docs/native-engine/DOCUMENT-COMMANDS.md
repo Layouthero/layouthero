@@ -146,6 +146,35 @@ Tokens of kind `number`, `text` and `boolean` stand in `Document.tokens` next to
 - `tokens.types.1` is declared when a token of a new kind exists, `tokens.bindings.2` when a new key is used, or `gap`, `padding` or `radius` take a kind they did not take before. Cases both cores answer the same way: `packages/core/src/__fixtures__/variables-parity.json`.
 - Design tokens: `number` is `$type: "number"`; `text` and `boolean` are written as `string` and `boolean`, which the format does not have, and the export says so.
 
+## Collections, descriptions and scopes of tokens (`tokens.library.1`)
+`Document.token_collections` is an ordered list of `{id, name, description?}`; a token names its collection with `collection`. The list keeps its order and an empty collection, and is absent when there is none. The order of `Document.tokens` is the order of the tokens. A token may have a `description` (at most 10 000 characters) and `scopes`: the places it may be used. Absent means everywhere its kind fits; an empty list is refused.
+
+- Scopes by kind: color `fill`, `stroke`, `shadow`, `gradient`; number, spacing and radius `size`, `spacing`, `radius`, `text_style`, `opacity`, `rotation`, `stroke_width`; text `content`, `typeface`. Other kinds take none.
+- `BindToken` refuses a new use outside the scopes with `TOKEN_OUT_OF_SCOPE`. A use that is already there stays when scopes are set later, and may be set again.
+- Commands: `CreateTokenCollection`, `UpdateTokenCollection`, `DeleteTokenCollection` (its tokens stay, in no collection), `MoveTokenCollection` and `MoveTokens` (`before` null puts them last). `UpdateToken` takes `collection`, `description` and `scopes`; null removes one. A batch is one revision and one undo step.
+- Design tokens: a description is `$description`, read from any file. Collections are listed in `$extensions.com.layouthero` of the root, and a token names its collection and scopes in its own. An export without extensions says that they are left out. An import joins a collection to one of the same name.
+- Shared command cases of both cores: `packages/core/src/__fixtures__/token-library-parity.json`.
+
+## Tokens for shadows and text properties (`tokens.types.2`, `tokens.bindings.3`)
+- Kinds: `shadow` (a list of `{kind, offset_x, offset_y, blur, spread, color}` with the limits of a layer's shadows; may be empty), `font_family` (a family name), `font_weight` (a whole number 1 to 1000) and `text_case` (`upper`, `lower`, `title`, `none`). `font_family` also takes a `text` token and `font_weight` a `number`, as before.
+- Keys of `token_bindings`, and so of overrides and variants: `opacity` (percent, 0 to 100), `rotation` (degrees), `shadow` and `text_case`. A value out of range is brought into range. `text_case` is for text layers.
+- As drawn: a shadow token replaces the layer's shadows, with the ids `<token id>-1`, `-2` and so on; opacity 100 removes the field; a case token stands over the case of single letters. The stored layer is not written.
+- Design tokens: `shadow`, `fontFamily`, `fontWeight` and `textCase` (not a DTCG type, reported). A `shadow` of another file may be one object or a list, with px or rem lengths and `inset`.
+- `tokens.types.2` is declared when a token of a new kind exists or a color factor is used, `tokens.bindings.3` when one of the new keys or a reference on an item is used.
+
+### Items of the appearance
+- `color_token` stands on a solid fill, a gradient stop (of a fill or of a stroke), a stroke and a shadow; `width_token` on a stroke. The item keeps its stored color or thickness; the token's value is what is drawn.
+- `BindItemToken {node_id, list, item, stop?, property, token_id}`: `list` is `fills`, `strokes` or `shadows`, `property` is `color` or `width`, and `token_id` null removes the reference and its factor. A color takes a `color` token, a width a number.
+- `color_opacity` beside `color_token`, and `fill_color_opacity` on a layer beside the token of `fill`, is a factor from 0 to 1. Drawn alpha = alpha of the token × factor. The token is not changed. A factor without a reference is refused; `fill_color_opacity` of 1 or null removes the field, and removing the fill token removes it too.
+- Scopes: a solid fill `fill`, a gradient stop `gradient`, a stroke color `stroke`, a stroke width `stroke_width`, a shadow `shadow`. A new use outside the scope is refused, also when it comes with a whole surface; a use the layer already had stays.
+- A reference is a use: the token cannot be deleted, and copy, paste, components and project files carry it along.
+
+### In the HTML export
+- A color is `var(--lh-token-…)`, with a factor or a fill opacity `color-mix(in srgb, var(…) N%, transparent)`; a stroke width is `calc(var(…) * 1px)` for a number token.
+- `opacity` is `calc(var(…) * 1%)`, `rotation` `rotate(calc(var(…) * 1deg))`, all shadows of a shadow token one `box-shadow: var(…)`, and a letter case `text-transform: var(…)` with the text written as typed. Typeface and weight are written as their variables too.
+- Written as the value, with `VARIABLE_WRITTEN_AS_VALUE`: a gradient that fades (CSS needs extra fixed stops), title case, text shadows, and strokes that need a box of their own (their width).
+- Tailwind and React write the values of these, as they do for other variables without a theme class. The token file of a delivery bundle carries `token_collections` beside the tokens.
+
 ## Invariants and numeric decisions to test
 - Unique IDs globally per document; exactly one parent for nonroot, matching child links, roots owned by one page, no cycles, bounded tree/refs/count. No implicit cross-document reference. Copy/paste must remap IDs and asset refs atomically. Deleted IDs cannot be silently reallocated; define undo restoration explicitly.
 - Propose signed integer fixed units `1/1024` logical CSS px for canonical lengths/positions with checked range <= 2^40 units (safe integers at JS JSON interface). Nonnegative dimensions; percentages, scale/rotation and color channels get explicit fixed representation and bounded range, rather than ambiguous mixed floats. Use checked widened arithmetic for intermediate sizes; overflow returns diagnostic, never wraps/clamps silently. Derived transforms, paths, raster and font metrics may use validated f64/f32 where necessary; tolerances defined in benchmark contract. Quantization at boundaries only; no repeated rounding of canonical inputs. Trial this encoding against design precision and compatibility in N0-02 before format commitment.

@@ -10,6 +10,12 @@ import {
   removeGradientStop,
   resolveNodeCorners,
   setAuthoredCorner,
+  type ColorRef,
+  type ItemTokenProperty,
+  boundNode,
+  surfaceSlots,
+  type SurfaceSlot,
+  type SurfaceItemRef,
   type CornerRadii,
   type FillLayer,
   type Gradient,
@@ -26,7 +32,7 @@ import { angularGradientExport } from "@layouthero/export";
 import { InspectorSection } from "./InspectorSection.tsx";
 import { useI18n, type MessageKey } from "../i18n/index.ts";
 import { coreMessageText } from "../i18n/coreMessages.ts";
-import { ColourField } from "../components/ColourField.tsx";
+import { ColourField, type ColourVariables } from "../components/ColourField.tsx";
 import { NumberField as SharedNumberField, type NumberFieldInvalidReason } from "../components/NumberField.tsx";
 import { numberProblem, type NumberLimits } from "../components/numberProblem.ts";
 import { reverseGradient, rotateGradient } from "./gradientEdit.ts";
@@ -54,6 +60,7 @@ import {
 } from "./surfaceEdit.ts";
 import { StrokeSides, toggledSide } from "./StrokeSides.tsx";
 import { BlendSelect, BlurRows, setBlurs } from "./effectsControls.tsx";
+import { ItemToken, itemColourVariables } from "./ItemToken.tsx";
 
 export interface SurfaceInspectorProps {
   document: Document;
@@ -147,10 +154,11 @@ interface ColorFieldProps {
   color: Rgba;
   disabled: boolean;
   onChange: (color: Rgba) => void;
+  variables?: ColourVariables | undefined;
 }
 
-const ColorField: React.FC<ColorFieldProps> = ({ label, alphaLabel, color, disabled, onChange }) => (
-  <ColourField name={label} ariaLabel={label} alphaLabel={alphaLabel} value={color} disabled={disabled} onChange={onChange} />
+const ColorField: React.FC<ColorFieldProps> = ({ label, alphaLabel, color, disabled, onChange, variables }) => (
+  <ColourField name={label} ariaLabel={label} alphaLabel={alphaLabel} value={color} disabled={disabled} onChange={onChange} variables={variables} />
 );
 
 export const SurfaceInspector: React.FC<SurfaceInspectorProps> = ({
@@ -232,6 +240,46 @@ export const SurfaceInspector: React.FC<SurfaceInspectorProps> = ({
       if (!shadow) return t("surface.error.missing");
       return change(shadow);
     });
+
+  /** The share of a variable's color that a place takes; all of it is no field. */
+  const takeShare = (holder: ColorRef, share: number) => {
+    if (share === 1) delete holder.color_opacity;
+    else holder.color_opacity = share;
+  };
+  /** The value that is seen at the place becomes its own: in one step, and the picture does not change. */
+  const detach = (place: SurfaceItemRef, property: ItemTokenProperty): boolean =>
+    edit((s) => {
+      const at = (slot: SurfaceSlot) => slot.property === property && slot.list === place.list && slot.item === place.item && slot.stop === place.stop;
+      const seen = surfaceSlots(boundNode(document, node, effectiveArtworkTheme(document)).surface).find(at)?.holder;
+      const holder = surfaceSlots(s).find(at)?.holder;
+      if (!holder) return t("surface.error.missing");
+      if (property === "width") {
+        if (seen?.thickness !== undefined) holder.thickness = seen.thickness;
+        delete holder.width_token;
+      } else {
+        if (seen?.color) holder.color = { ...seen.color };
+        delete holder.color_token;
+        delete holder.color_opacity;
+      }
+    });
+  const variable = (place: SurfaceItemRef, property: ItemTokenProperty, label: string, tokenId: string | undefined, factor?: number, onFactor?: (share: number) => boolean) => (
+    <ItemToken
+      document={document}
+      nodeId={node.id.value}
+      place={place}
+      property={property}
+      label={label}
+      tokenId={tokenId}
+      factor={factor}
+      onFactor={onFactor}
+      onDetach={() => detach(place, property)}
+      disabled={disabled}
+      apply={apply}
+      onError={onError}
+    />
+  );
+
+  const variablesAt = (place: SurfaceItemRef) => itemColourVariables(document, node.id.value, place, apply);
 
   const moveLayer = (key: "fills" | "strokes" | "shadows", index: number, delta: number) =>
     edit((s) => {
@@ -332,6 +380,7 @@ export const SurfaceInspector: React.FC<SurfaceInspectorProps> = ({
                 alphaLabel={t(key("stopAlpha"), { n, stop: stopIndex + 1 })}
                 color={stop.color}
                 disabled={disabled}
+                variables={variablesAt({ list: of === "gradient" ? "fills" : "strokes", item: itemId, stop: stop.id })}
                 onChange={(color) =>
                   setGradient((g) => {
                     const hit = g.stops.find((item) => item.id === stop.id);
@@ -351,6 +400,12 @@ export const SurfaceInspector: React.FC<SurfaceInspectorProps> = ({
                   })
                 }
               />
+              {variable({ list: of === "gradient" ? "fills" : "strokes", item: itemId, stop: stop.id }, "color", t(key("stopColor"), { n, stop: stopIndex + 1 }), stop.color_token, stop.color_opacity, (share) =>
+                setGradient((g) => {
+                  const hit = g.stops.find((item) => item.id === stop.id);
+                  if (hit) takeShare(hit, share);
+                }),
+              )}
             </li>
           ))}
         </ul>
@@ -414,6 +469,7 @@ export const SurfaceInspector: React.FC<SurfaceInspectorProps> = ({
               alphaInCode
               value={fill.paint.color}
               disabled={disabled}
+              variables={variablesAt({ list: "fills", item: fill.id })}
               onChange={(color) =>
                 patchFill(fill.id, (f) => {
                   if (f.paint.kind === "solid") f.paint.color = color;
@@ -457,6 +513,13 @@ export const SurfaceInspector: React.FC<SurfaceInspectorProps> = ({
               })
             }
           />
+          {fill.paint.kind === "solid"
+            ? variable({ list: "fills", item: fill.id }, "color", t("surface.fill.color", { n }), fill.paint.color_token, fill.paint.color_opacity, (share) =>
+                patchFill(fill.id, (f) => {
+                  if (f.paint.kind === "solid") takeShare(f.paint, share);
+                }),
+              )
+            : null}
         </div>
         <div className="lh-surface-row">
           <select
@@ -652,6 +715,7 @@ export const SurfaceInspector: React.FC<SurfaceInspectorProps> = ({
             alphaLabel={t("surface.stroke.colorAlpha", { n })}
             color={stroke.color}
             disabled={disabled}
+            variables={variablesAt({ list: "strokes", item: stroke.id })}
             onChange={(color) =>
               patchStroke(stroke.id, (item) => {
                 item.color = color;
@@ -680,6 +744,11 @@ export const SurfaceInspector: React.FC<SurfaceInspectorProps> = ({
               })
             }
           />
+          {paint === undefined
+            ? variable({ list: "strokes", item: stroke.id }, "color", t("surface.stroke.color", { n }), stroke.color_token, stroke.color_opacity, (share) =>
+                patchStroke(stroke.id, (item) => takeShare(item, share)),
+              )
+            : null}
         </div>
         <div className="lh-surface-row">
           <Cell short={t("surface.stroke.thicknessShort")} className="lh-surface-cell--fixed">
@@ -707,6 +776,7 @@ export const SurfaceInspector: React.FC<SurfaceInspectorProps> = ({
               </option>
             ))}
           </select>
+          {variable({ list: "strokes", item: stroke.id }, "width", t("surface.stroke.thickness", { n }), stroke.width_token)}
         </div>
         <div className="lh-surface-row">
           <select
@@ -906,6 +976,7 @@ export const SurfaceInspector: React.FC<SurfaceInspectorProps> = ({
             alphaLabel={t("surface.shadow.colorAlpha", { n })}
             color={shadow.color}
             disabled={disabled}
+            variables={variablesAt({ list: "shadows", item: shadow.id })}
             onChange={(color) =>
               patchShadow(shadow.id, (item) => {
                 item.color = color;
@@ -922,6 +993,9 @@ export const SurfaceInspector: React.FC<SurfaceInspectorProps> = ({
               })
             }
           />
+          {variable({ list: "shadows", item: shadow.id }, "color", t("surface.shadow.color", { n }), shadow.color_token, shadow.color_opacity, (share) =>
+            patchShadow(shadow.id, (item) => takeShare(item, share)),
+          )}
         </div>
         <div className="lh-surface-row">
           <select

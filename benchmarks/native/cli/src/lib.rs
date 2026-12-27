@@ -74,6 +74,7 @@ mod tests {
                         icon: None,
                         baseline_grid: None,
                         layout_grids: Vec::new(),
+                        fill_color_opacity: None,
                     }],
                     prototype: None,
                     canvas_color: None,
@@ -95,11 +96,15 @@ mod tests {
                 modes: None,
                 tier: None,
                 extensions: None,
+                collection: None,
+                description: None,
+                scopes: None,
             }],
             components: vec![],
             library: None,
             quality_reviews: None,
             fonts: Vec::new(),
+            token_collections: Vec::new(),
         };
         DocumentStore::new(doc).unwrap()
     }

@@ -12,6 +12,8 @@ import {
   type Operation,
   type Token,
   type TokenBindingProperty,
+  scopeAllows,
+  scopeOfBinding,
 } from "@layouthero/core";
 import { bindNodeTokenCommand, type TokenCommandResult } from "./tokenCommand.ts";
 
@@ -35,6 +37,10 @@ export const MORE_VARIABLE_FIELDS: readonly TokenBindingProperty[] = [
   "paragraph_indent",
   "font_family",
   "font_weight",
+  "text_case",
+  "opacity",
+  "rotation",
+  "shadow",
 ];
 
 /** What an instance stores itself; its other values come from the component. */
@@ -57,9 +63,11 @@ export function takesField(node: Node, property: TokenBindingProperty): boolean 
   return true;
 }
 
-export function tokensForField(tokens: readonly Token[], property: TokenBindingProperty): Token[] {
+/** The variables a field offers: of a fitting kind, and allowed there; `held` ones are in use already and stay. */
+export function tokensForField(tokens: readonly Token[], property: TokenBindingProperty, held: readonly (string | null | undefined)[] = []): Token[] {
   const kinds = bindingKinds(property);
-  return tokens.filter((token) => kinds.includes(token.kind.kind));
+  const scope = scopeOfBinding(property);
+  return tokens.filter((token) => kinds.includes(token.kind.kind) && (held.includes(token.id.value) || scopeAllows(token, scope)));
 }
 
 export interface VariableField {
@@ -78,7 +86,7 @@ export function variableFields(document: Document, nodes: readonly Node[], list:
     if (!nodes.every((node) => takesField(node, property))) return [];
     const bound = nodes.map((node) => boundTokenId(node, property)?.value ?? null);
     const mixed = bound.some((id) => id !== bound[0]);
-    const choices = tokensForField(document.tokens, property);
+    const choices = tokensForField(document.tokens, property, bound);
     if (choices.length === 0 && !bound.some(Boolean)) return [];
     return [{ property, tokenId: mixed ? null : (bound[0] ?? null), mixed, choices }];
   });

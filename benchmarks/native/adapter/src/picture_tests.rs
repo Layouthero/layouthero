@@ -217,6 +217,23 @@ fn a_token_with_a_tier_or_extensions_is_resolved() {
 }
 
 #[test]
+fn a_token_library_changes_no_pixel_and_is_not_unknown() {
+    let mut doc = page(vec![with(
+        node("a", "rect", "root", [20.0, 20.0, 60.0, 60.0], paint(RED)),
+        "token_bindings",
+        json!({"fill": "t"}),
+    )]);
+    doc["token_collections"] = json!([{"id": "c", "name": "Brand", "description": "Marks"}]);
+    doc["tokens"] = json!([{
+        "id": "t", "name": "t", "kind": "color", "value": colour(BLUE), "alias": null,
+        "collection": "c", "description": "Ink", "scopes": ["fill"]
+    }]);
+    let session = open(&doc);
+    expect(&session, &[((50, 50), BLUE)]);
+    assert!(codes(&session).is_empty(), "{:?}", codes(&session));
+}
+
+#[test]
 fn an_unknown_field_outside_the_layers_is_reported_and_the_page_painted() {
     let layer = || node("k0", "frame", "", [0.0, 0.0, 60.0, 60.0], paint(BLUE));
     let mut on_component = instance(vec![layer()]);

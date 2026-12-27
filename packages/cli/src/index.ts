@@ -409,7 +409,9 @@ async function cmdBundle(args: string[]): Promise<number> {
       });
     }
 
-    const tokensJson = JSON.stringify({ schema: "layouthero-tokens-v1", revision: doc.manifest.revision, tokens: doc.tokens }, null, 2) + "\n";
+    // Collections stand beside the tokens that name them; without any, the file is as before.
+    const collections = doc.token_collections?.length ? { token_collections: doc.token_collections } : {};
+    const tokensJson = JSON.stringify({ schema: "layouthero-tokens-v1", revision: doc.manifest.revision, tokens: doc.tokens, ...collections }, null, 2) + "\n";
     // The archive holds the reduced document, and an asset that only left-out layers use is not packed with it.
     const hidden = assetsLeftOut(document as Document, doc);
     const packed = <T>(assets: Record<string, T>): Record<string, T> => Object.fromEntries(Object.entries(assets).filter(([hash]) => !hidden.has(hash)));

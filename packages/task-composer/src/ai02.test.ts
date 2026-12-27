@@ -363,3 +363,33 @@ describe("AI02 — a variable that only a private layer of a component has stays
     expect(preview.tokens.map((item) => (item.token as { name: string }).name).sort()).toEqual(["on-open-layer", "unused"]);
   });
 });
+
+describe("AI02 — a variable that only the appearance of a private layer has stays on the device", () => {
+  it("also one on a fill, a gradient stop or the width of a stroke", async () => {
+    const ink = { r: 1, g: 2, b: 3, a: 255 };
+    const fill = (id: string, color_token: string) => ({ id, visible: true, opacity: 1, blend: "normal" as const, paint: { kind: "solid" as const, color: ink, color_token } });
+    const stop = (id: string, offset: number, color_token: string) => ({ id, offset, color: ink, color_token });
+    const stroke = (color_token: string, width_token: string) => ({ id: "s", visible: true, thickness: 1, align: "center" as const, cap: "butt" as const, join: "miter" as const, dash: [], color: ink, color_token, width_token });
+    const document = makeDocument();
+    document.tokens = [
+      ...["private-fill", "private-stop", "private-stroke", "open-fill", "unused"].map((id) => ({ id: parseId(id), name: id, kind: { kind: "color" as const }, value: ink, alias: null })),
+      { id: parseId("private-width"), name: "private-width", kind: { kind: "number" as const }, value: 4, alias: null },
+    ];
+    document.manifest.pages[0]!.nodes.find((node) => node.id.value === "private-text")!.surface = {
+      fills: [
+        fill("a", "private-fill"),
+        { id: "b", visible: true, opacity: 1, blend: "normal", paint: { kind: "gradient", gradient: { kind: "linear", x0: 0, y0: 0, x1: 1, y1: 0, stops: [stop("1", 0, "private-stop"), stop("2", 1, "private-stop")] } } },
+      ],
+      strokes: [stroke("private-stroke", "private-width")],
+    };
+    document.manifest.pages[0]!.nodes.find((node) => node.id.value === "hero-frame")!.surface = { fills: [fill("a", "open-fill")] };
+    const preview = await buildContextPreview({
+      document,
+      selection: { frameIds: ["layer-public"], includeThumbnails: false, relevantTokens: true },
+      excludedLayerIds: ["layer-private"],
+      privateLayerIds: ["layer-private"],
+    });
+    // The variable an included layer uses stands before the ones only offered.
+    expect(preview.tokens.map((item) => (item.token as { name: string }).name)).toEqual(["open-fill", "unused"]);
+  });
+});

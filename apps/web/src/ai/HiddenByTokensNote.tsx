@@ -4,6 +4,10 @@ import { HIDDEN_BY_TOKEN_SHOWN, hiddenByTokens, type Document, type HiddenByToke
 import { useI18n, type MessageKey } from "../i18n/index.ts";
 
 function fieldKey({ detach }: HiddenByToken): MessageKey {
+  if (detach.kind === "BindItemToken") {
+    if (detach.property === "width") return "tokens.scope.stroke_width";
+    return detach.list === "fills" ? "tokens.scope.fill" : detach.list === "strokes" ? "tokens.scope.stroke" : "tokens.scope.shadow";
+  }
   return `inspector.variables.field.${detach.kind === "BindToken" ? detach.property : "fill"}` as MessageKey;
 }
 

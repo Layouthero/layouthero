@@ -12,15 +12,21 @@ mod text_lists;
 mod text_runs;
 
 use lh_core::placement::{AxisAnchor, Placement};
+use lh_core::surface::NodeSurface;
+use lh_core::surface_tokens::{
+    ItemList, ItemTokenProperty, SurfaceItemRef, item_token_uses, with_item_token,
+};
+use lh_core::token_library::{scope_allows, scope_of_binding};
 use lh_core::width_overrides::{
     BreakpointRange, WidthOverrideSet, clear_override_values, set_override_values,
 };
 use lh_core::{
     ArtworkTheme, Component, ComponentSlot, ComponentVariant, Geometry, Id, Layout,
     MAX_DOCUMENT_BYTES, Node, NodeKind, Paint, SizeMode, TextBody, Token, TokenBindingProperty,
-    TokenBindings, TokenModes, ValidationError, VariantAxis, affected_instance_ids,
-    build_detached_subtree, component_usage, from_json, validate_override_entry,
-    validate_override_entry_with_components, validate_strict, validate_variant_selection,
+    TokenBindings, TokenCollection, TokenKind, TokenModes, ValidationError, VariantAxis,
+    affected_instance_ids, bound_token_id, build_detached_subtree, component_usage, from_json,
+    validate_override_entry, validate_override_entry_with_components, validate_strict,
+    validate_variant_selection,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -357,6 +363,27 @@ pub enum Operation {
     DeleteToken {
         id: Id,
     },
+    CreateTokenCollection {
+        collection: TokenCollection,
+    },
+    UpdateTokenCollection {
+        id: Id,
+        patch: CollectionPatch,
+    },
+    /// Its tokens stay, in no collection.
+    DeleteTokenCollection {
+        id: Id,
+    },
+    /// Put a collection before another one; `None` puts it last.
+    MoveTokenCollection {
+        id: Id,
+        before: Option<Id>,
+    },
+    /// Put tokens, in the given order, before another one; `None` puts them last.
+    MoveTokens {
+        ids: Vec<Id>,
+        before: Option<Id>,
+    },
     SetArtworkTheme {
         theme: ArtworkTheme,
     },
@@ -366,6 +393,17 @@ pub enum Operation {
         token_id: Option<Id>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         override_key: Option<String>,
+    },
+    /// V5-F05: the color of an item of a surface, or the width of a stroke, from a token; `None`
+    /// takes it away.
+    BindItemToken {
+        node_id: Id,
+        list: ItemList,
+        item: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        stop: Option<String>,
+        property: ItemTokenProperty,
+        token_id: Option<Id>,
     },
     CreateComponent {
         component: Component,
@@ -498,6 +536,37 @@ pub struct TokenPatch {
         deserialize_with = "deserialize_double_option"
     )]
     pub modes: Option<Option<TokenModes>>,
+    /// `null` takes the token out of its collection, or removes the description or the scopes.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_double_option"
+    )]
+    pub collection: Option<Option<Id>>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_double_option"
+    )]
+    pub description: Option<Option<String>>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_double_option"
+    )]
+    pub scopes: Option<Option<Vec<String>>>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct CollectionPatch {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_double_option"
+    )]
+    pub description: Option<Option<String>>,
 }
 
 fn deserialize_double_option<'de, D, T>(
@@ -562,6 +631,13 @@ pub struct NodePatch {
         deserialize_with = "deserialize_double_option"
     )]
     pub opacity: Option<Option<serde_json::Value>>,
+    /// The factor of the fill token (`tokens.types.2`); `null` and 1 remove the field.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_double_option"
+    )]
+    pub fill_color_opacity: Option<Option<f64>>,
     /// `false`: the frame does not clip (`paint.clip.1`); `null` or `true` removes the field.
     #[serde(
         default,
@@ -612,6 +688,7 @@ impl NodePatch {
             && self.variant.is_none()
             && self.surface.is_none()
             && self.opacity.is_none()
+            && self.fill_color_opacity.is_none()
             && self.clip_content.is_none()
             && self.icon.is_none()
             && self.layout_grids.is_none()
@@ -685,6 +762,8 @@ pub enum CommandError {
     InvalidVariant(String),
     #[error("invalid override: {0}")]
     InvalidOverride(String),
+    #[error("token out of scope: {0}")]
+    TokenOutOfScope(String),
     #[error("idempotency key mismatch: batch operations differ from cached apply")]
     IdempotencyMismatch,
     #[error("forbidden: {0}")]
@@ -1421,7 +1500,13 @@ impl DocumentStore {
                 let node = find_node_in_container_mut(doc, container, id)
                     .ok_or_else(|| CommandError::NodeNotFound(id.clone()))?;
                 let text_before = node.text.clone();
+                let surface_before = patch.surface.is_some().then(|| node.surface.clone());
                 apply_node_patch_fields(node, patch);
+                if let Some(before) = surface_before {
+                    check_item_scopes(&doc.tokens, doc_node(doc, container, id)?, before.as_ref())?;
+                }
+                let node = find_node_in_container_mut(doc, container, id)
+                    .ok_or_else(|| CommandError::NodeNotFound(id.clone()))?;
                 text_runs::carry(text_before.as_ref(), node);
                 if let Some(body) = node.text.as_mut() {
                     lh_core::keep_list_items(text_before.as_ref(), body);
@@ -1817,6 +1902,15 @@ impl DocumentStore {
                 if let Some(modes_opt) = &patch.modes {
                     token.modes = modes_opt.clone().filter(|m| !m.is_empty());
                 }
+                if let Some(collection) = &patch.collection {
+                    token.collection = collection.clone();
+                }
+                if let Some(description) = &patch.description {
+                    token.description = description.clone();
+                }
+                if let Some(scopes) = &patch.scopes {
+                    token.scopes = scopes.clone();
+                }
                 changed_ids.push(id.clone());
                 Ok(())
             }
@@ -1828,6 +1922,58 @@ impl DocumentStore {
                     .ok_or_else(|| CommandError::TokenNotFound(id.clone()))?;
                 doc.tokens.remove(pos);
                 changed_ids.push(id.clone());
+                Ok(())
+            }
+            Operation::CreateTokenCollection { collection } => {
+                if id_exists_in_document(doc, &collection.id) {
+                    return Err(CommandError::Validation(ValidationError::DuplicateId(
+                        collection.id.clone(),
+                    )));
+                }
+                doc.token_collections.push(collection.clone());
+                changed_ids.push(collection.id.clone());
+                Ok(())
+            }
+            Operation::UpdateTokenCollection { id, patch } => {
+                let collection = doc
+                    .token_collections
+                    .iter_mut()
+                    .find(|c| &c.id == id)
+                    .ok_or_else(|| CommandError::TokenNotFound(id.clone()))?;
+                if let Some(name) = &patch.name {
+                    collection.name = name.clone();
+                }
+                if let Some(description) = &patch.description {
+                    collection.description = description.clone();
+                }
+                changed_ids.push(id.clone());
+                Ok(())
+            }
+            Operation::DeleteTokenCollection { id } => {
+                let at = collection_at(doc, id)?;
+                doc.token_collections.remove(at);
+                for token in &mut doc.tokens {
+                    if token.collection.as_ref() == Some(id) {
+                        token.collection = None;
+                    }
+                }
+                changed_ids.push(id.clone());
+                Ok(())
+            }
+            Operation::MoveTokenCollection { id, before } => {
+                let from = collection_at(doc, id)?;
+                let moved = doc.token_collections.remove(from);
+                let to = match before {
+                    Some(before) => collection_at(doc, before)?,
+                    None => doc.token_collections.len(),
+                };
+                doc.token_collections.insert(to, moved);
+                changed_ids.push(id.clone());
+                Ok(())
+            }
+            Operation::MoveTokens { ids, before } => {
+                move_tokens(doc, ids, before.as_ref())?;
+                changed_ids.extend(ids.iter().cloned());
                 Ok(())
             }
             Operation::SetArtworkTheme { theme } => {
@@ -1878,6 +2024,34 @@ impl DocumentStore {
                             message,
                         )));
                     }
+                    // A new use outside the scope is refused; the one a layer already has may be
+                    // set again.
+                    let scope = scope_of_binding(*property);
+                    let key = override_key
+                        .as_deref()
+                        .map(str::trim)
+                        .filter(|k| !k.is_empty());
+                    let held = match key {
+                        Some(key) => node
+                            .overrides
+                            .get(key)
+                            .and_then(|value| value.get("token_id"))
+                            .and_then(serde_json::Value::as_str),
+                        None => node
+                            .token_bindings
+                            .as_ref()
+                            .and_then(|bindings| bindings.get(*property))
+                            .map(Id::as_str),
+                    };
+                    if held != Some(tid.as_str()) && !scope_allows(target, scope) {
+                        return Err(CommandError::TokenOutOfScope(format!(
+                            "Token '{}' is for {} only, not for {} of layer '{}'",
+                            target.name,
+                            target.scopes.clone().unwrap_or_default().join(", "),
+                            scope.unwrap_or_default(),
+                            node.name
+                        )));
+                    }
                 }
                 if let Some(key) = override_key
                     && !key.trim().is_empty()
@@ -1923,6 +2097,84 @@ impl DocumentStore {
                         Some(bindings)
                     };
                 }
+                // The factor belongs to the token; a layer without one has its own color, alpha
+                // and all.
+                if *property == TokenBindingProperty::Fill {
+                    let node = find_node_in_container_mut(doc, container, node_id)
+                        .ok_or_else(|| CommandError::NodeNotFound(node_id.clone()))?;
+                    if bound_token_id(node, TokenBindingProperty::Fill).is_none() {
+                        node.fill_color_opacity = None;
+                    }
+                }
+                changed_ids.push(node_id.clone());
+                Ok(())
+            }
+            Operation::BindItemToken {
+                node_id,
+                list,
+                item,
+                stop,
+                property,
+                token_id,
+            } => {
+                let container = find_node_container(doc, node_id)
+                    .ok_or_else(|| CommandError::NodeNotFound(node_id.clone()))?;
+                ensure_unlocked(doc, container, node_id)?;
+                let at = SurfaceItemRef {
+                    list: *list,
+                    item: item.clone(),
+                    stop: stop.clone(),
+                };
+                let node = find_node_in_container(doc, container, node_id)
+                    .ok_or_else(|| CommandError::NodeNotFound(node_id.clone()))?;
+                if let Some(tid) = token_id {
+                    let token = doc
+                        .tokens
+                        .iter()
+                        .find(|t| &t.id == tid)
+                        .ok_or_else(|| CommandError::TokenNotFound(tid.clone()))?;
+                    let (fits, wanted) = match property {
+                        ItemTokenProperty::Width => {
+                            (TokenBindingProperty::Width.accepts(token.kind), "number")
+                        }
+                        ItemTokenProperty::Color => (token.kind == TokenKind::Color, "color"),
+                    };
+                    if !fits {
+                        return Err(CommandError::Validation(ValidationError::BindingRefused(
+                            format!(
+                                "The {} of {} on layer '{}' requires a {wanted} token, got {}",
+                                property.as_str(),
+                                at.describe(),
+                                node.name,
+                                token.kind.as_str()
+                            ),
+                        )));
+                    }
+                }
+                let before = node.surface.as_ref();
+                let next = before.and_then(|surface| {
+                    with_item_token(surface, &at, *property, token_id.as_ref().map(Id::as_str))
+                });
+                let Some(next) = next else {
+                    let has = if *property == ItemTokenProperty::Width && *list != ItemList::Strokes
+                    {
+                        "has no width"
+                    } else {
+                        "is not there"
+                    };
+                    return Err(CommandError::Validation(ValidationError::BindingRefused(
+                        format!("Layer '{}': {} {has}", node.name, at.describe()),
+                    )));
+                };
+                let before = before.cloned();
+                let node = find_node_in_container_mut(doc, container, node_id)
+                    .ok_or_else(|| CommandError::NodeNotFound(node_id.clone()))?;
+                node.surface = Some(next);
+                check_item_scopes(
+                    &doc.tokens,
+                    doc_node(doc, container, node_id)?,
+                    before.as_ref(),
+                )?;
                 changed_ids.push(node_id.clone());
                 Ok(())
             }
@@ -1977,7 +2229,12 @@ impl DocumentStore {
                             .find(|n| n.id == np.id)
                             .ok_or_else(|| CommandError::NodeNotFound(np.id.clone()))?;
                         let text_before = node.text.clone();
+                        let surface_before =
+                            np.patch.surface.is_some().then(|| node.surface.clone());
                         apply_node_patch_fields(node, &np.patch);
+                        if let Some(before) = surface_before {
+                            check_item_scopes(&doc.tokens, node, before.as_ref())?;
+                        }
                         if let Some(body) = node.text.as_mut() {
                             lh_core::keep_list_items(text_before.as_ref(), body);
                         }
@@ -2111,6 +2368,7 @@ impl DocumentStore {
                     icon: None,
                     baseline_grid: None,
                     layout_grids: Vec::new(),
+                    fill_color_opacity: None,
                 };
                 if let Some(pid) = parent_id {
                     let container = find_node_container(doc, pid)
@@ -2493,6 +2751,58 @@ fn apply_node_patch_fields(node: &mut Node, patch: &NodePatch) {
             .clone()
             .filter(|value| !value.is_null() && value.as_f64() != Some(1.0));
     }
+    if let Some(factor) = patch.fill_color_opacity {
+        // 1 gives the color of the token as it is, which is what a layer without the field has.
+        #[allow(clippy::float_cmp)]
+        let kept = factor.filter(|factor| *factor != 1.0);
+        node.fill_color_opacity = kept;
+    }
+}
+
+fn doc_node<'a>(
+    doc: &'a lh_core::Document,
+    container: Container,
+    id: &Id,
+) -> CommandResult<&'a Node> {
+    find_node_in_container(doc, container, id).ok_or_else(|| CommandError::NodeNotFound(id.clone()))
+}
+
+/// A token that newly stands at an item outside its scope is refused; a use that the layer had at
+/// such a place before may move, be copied or stay.
+fn check_item_scopes(
+    tokens: &[Token],
+    node: &Node,
+    before: Option<&NodeSurface>,
+) -> CommandResult<()> {
+    let held: HashSet<(&str, String)> = before
+        .map(item_token_uses)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|used| (used.scope, used.token_id))
+        .collect();
+    for used in node
+        .surface
+        .as_ref()
+        .map(item_token_uses)
+        .unwrap_or_default()
+    {
+        if held.contains(&(used.scope, used.token_id.clone())) {
+            continue;
+        }
+        let Some(token) = tokens.iter().find(|t| t.id.as_str() == used.token_id) else {
+            continue;
+        };
+        if !scope_allows(token, Some(used.scope)) {
+            return Err(CommandError::TokenOutOfScope(format!(
+                "Token '{}' is for {} only, not for {} of layer '{}'",
+                token.name,
+                token.scopes.clone().unwrap_or_default().join(", "),
+                used.scope,
+                node.name
+            )));
+        }
+    }
+    Ok(())
 }
 
 fn detach_instance_in_doc(
@@ -2696,9 +3006,15 @@ fn collect_target_ids(operations: &[Operation]) -> Vec<Id> {
         .filter_map(|op| match op {
             Operation::CreateNode { node, .. } => Some(node.id.clone()),
             Operation::CreateToken { token } => Some(token.id.clone()),
+            Operation::CreateTokenCollection { collection } => Some(collection.id.clone()),
+            Operation::MoveTokens { ids, .. } => {
+                ids.first().cloned().or_else(|| Id::parse("tokens").ok())
+            }
             Operation::DefineBreakpoint { breakpoint }
             | Operation::UpdateBreakpoint { breakpoint } => Some(breakpoint.id.clone()),
-            Operation::BindToken { node_id, .. } => Some(node_id.clone()),
+            Operation::BindToken { node_id, .. } | Operation::BindItemToken { node_id, .. } => {
+                Some(node_id.clone())
+            }
             Operation::SetArtworkTheme { .. } => Id::parse("artwork-theme").ok(),
             Operation::CreatePage { id, .. }
             | Operation::RenamePage { id, .. }
@@ -2720,6 +3036,9 @@ fn collect_target_ids(operations: &[Operation]) -> Vec<Id> {
             | Operation::ClearWidthOverride { id, .. }
             | Operation::UpdateToken { id, .. }
             | Operation::DeleteToken { id }
+            | Operation::UpdateTokenCollection { id, .. }
+            | Operation::DeleteTokenCollection { id }
+            | Operation::MoveTokenCollection { id, .. }
             | Operation::UpdateComponent { id, .. }
             | Operation::DeleteComponent { id, .. } => Some(id.clone()),
             Operation::CreateComponent { component } => Some(component.id.clone()),
@@ -2855,7 +3174,46 @@ fn compute_preview_diff(prev: &lh_core::Document, next: &lh_core::Document) -> P
             removed_ids.push((*id).clone());
         }
     }
-    if prev.manifest.artwork_theme != next.manifest.artwork_theme
+    let prev_sets: BTreeMap<&Id, &TokenCollection> =
+        prev.token_collections.iter().map(|c| (&c.id, c)).collect();
+    let next_sets: BTreeMap<&Id, &TokenCollection> =
+        next.token_collections.iter().map(|c| (&c.id, c)).collect();
+    for (id, next_set) in &next_sets {
+        match prev_sets.get(id) {
+            None => added_ids.push((*id).clone()),
+            Some(prev_set) if prev_set != next_set => modified_ids.push((*id).clone()),
+            Some(_) => {}
+        }
+    }
+    for id in prev_sets.keys() {
+        if !next_sets.contains_key(id) {
+            removed_ids.push((*id).clone());
+        }
+    }
+    // A new order of tokens or collections changes no entry of its own.
+    let tokens_moved = !prev
+        .tokens
+        .iter()
+        .map(|t| &t.id)
+        .filter(|id| next_tokens.contains_key(id))
+        .eq(next
+            .tokens
+            .iter()
+            .map(|t| &t.id)
+            .filter(|id| prev_tokens.contains_key(id)));
+    let sets_moved = !prev
+        .token_collections
+        .iter()
+        .map(|c| &c.id)
+        .filter(|id| next_sets.contains_key(id))
+        .eq(next
+            .token_collections
+            .iter()
+            .map(|c| &c.id)
+            .filter(|id| prev_sets.contains_key(id)));
+    if tokens_moved
+        || sets_moved
+        || prev.manifest.artwork_theme != next.manifest.artwork_theme
         || prev.manifest.breakpoints != next.manifest.breakpoints
     {
         modified_ids.push(next.manifest.document_id.clone());
@@ -2897,6 +3255,49 @@ fn compute_preview_diff(prev: &lh_core::Document, next: &lh_core::Document) -> P
     }
 }
 
+fn collection_at(doc: &lh_core::Document, id: &Id) -> CommandResult<usize> {
+    doc.token_collections
+        .iter()
+        .position(|c| &c.id == id)
+        .ok_or_else(|| CommandError::TokenNotFound(id.clone()))
+}
+
+fn move_tokens(doc: &mut lh_core::Document, ids: &[Id], before: Option<&Id>) -> CommandResult<()> {
+    let known: HashSet<&str> = doc.tokens.iter().map(|t| t.id.as_str()).collect();
+    if let Some(unknown) = ids
+        .iter()
+        .chain(before)
+        .find(|id| !known.contains(id.as_str()))
+    {
+        return Err(CommandError::TokenNotFound(unknown.clone()));
+    }
+    let moving: HashSet<&str> = ids.iter().map(Id::as_str).collect();
+    if moving.len() != ids.len() || before.is_some_and(|id| moving.contains(id.as_str())) {
+        return Err(invalid_command(
+            "A token is moved once, and not before itself".to_string(),
+        ));
+    }
+    let mut taken: HashMap<String, Token> = HashMap::new();
+    let mut rest = Vec::with_capacity(doc.tokens.len());
+    for token in std::mem::take(&mut doc.tokens) {
+        if moving.contains(token.id.as_str()) {
+            taken.insert(token.id.as_str().to_string(), token);
+        } else {
+            rest.push(token);
+        }
+    }
+    let at = before
+        .and_then(|before| rest.iter().position(|t| &t.id == before))
+        .unwrap_or(rest.len());
+    let moved: Vec<Token> = ids
+        .iter()
+        .filter_map(|id| taken.remove(id.as_str()))
+        .collect();
+    rest.splice(at..at, moved);
+    doc.tokens = rest;
+    Ok(())
+}
+
 fn id_exists_in_document(doc: &lh_core::Document, id: &Id) -> bool {
     if doc.manifest.breakpoints.iter().any(|r| &r.id == id) {
         return true;
@@ -2912,7 +3313,7 @@ fn id_exists_in_document(doc: &lh_core::Document, id: &Id) -> bool {
     {
         return true;
     }
-    if doc.tokens.iter().any(|t| &t.id == id) {
+    if doc.tokens.iter().any(|t| &t.id == id) || doc.token_collections.iter().any(|c| &c.id == id) {
         return true;
     }
     if doc
@@ -3123,6 +3524,7 @@ mod tests {
             icon: None,
             baseline_grid: None,
             layout_grids: Vec::new(),
+            fill_color_opacity: None,
         }
     }
 
@@ -3158,6 +3560,7 @@ mod tests {
             library: None,
             quality_reviews: None,
             fonts: Vec::new(),
+            token_collections: Vec::new(),
         };
         DocumentStore::new(doc).unwrap()
     }
@@ -4147,6 +4550,7 @@ mod tests {
                         icon: None,
                         baseline_grid: None,
                         layout_grids: None,
+                        fill_color_opacity: None,
                     },
                 }],
             })
@@ -4194,6 +4598,7 @@ mod tests {
                         icon: None,
                         baseline_grid: None,
                         layout_grids: None,
+                        fill_color_opacity: None,
                     },
                 }],
             })
@@ -4216,6 +4621,9 @@ mod tests {
                 modes: None,
                 tier: None,
                 extensions: None,
+                collection: None,
+                description: None,
+                scopes: None,
             },
             lh_core::Token {
                 id: b,
@@ -4226,6 +4634,9 @@ mod tests {
                 modes: None,
                 tier: None,
                 extensions: None,
+                collection: None,
+                description: None,
+                scopes: None,
             },
         ];
         let err = DocumentStore::new(doc).unwrap_err();
@@ -4410,6 +4821,7 @@ mod tests {
                                     icon: None,
                                     baseline_grid: None,
                                     layout_grids: None,
+                                    fill_color_opacity: None,
                                 },
                             });
                         }
@@ -4594,6 +5006,7 @@ mod tests {
                                 icon: None,
                                 baseline_grid: None,
                                 layout_grids: None,
+                                fill_color_opacity: None,
                             },
                         },
                         Operation::CreateNode {
@@ -4629,6 +5042,7 @@ mod tests {
                                 icon: None,
                                 baseline_grid: None,
                                 layout_grids: None,
+                                fill_color_opacity: None,
                             },
                         },
                     ],
@@ -4811,6 +5225,7 @@ mod tests {
                 icon: None,
                 baseline_grid: None,
                 layout_grids: None,
+                fill_color_opacity: None,
             },
         }];
         let owner_batch = Batch {
@@ -5612,6 +6027,9 @@ mod tests {
                             }),
                             tier: None,
                             extensions: None,
+                            collection: None,
+                            description: None,
+                            scopes: None,
                         },
                     },
                     Operation::CreateToken {
@@ -5624,6 +6042,9 @@ mod tests {
                             modes: None,
                             tier: None,
                             extensions: None,
+                            collection: None,
+                            description: None,
+                            scopes: None,
                         },
                     },
                     Operation::BindToken {
@@ -5730,6 +6151,9 @@ mod tests {
                 modes: None,
                 tier: None,
                 extensions: None,
+                collection: None,
+                description: None,
+                scopes: None,
             },
         }
     }
@@ -5835,6 +6259,9 @@ mod tests {
                             modes: None,
                             tier: None,
                             extensions: None,
+                            collection: None,
+                            description: None,
+                            scopes: None,
                         },
                     },
                     Operation::CreateToken {
@@ -5847,6 +6274,9 @@ mod tests {
                             modes: None,
                             tier: None,
                             extensions: None,
+                            collection: None,
+                            description: None,
+                            scopes: None,
                         },
                     },
                 ],

@@ -379,7 +379,7 @@ function resolveAgentArea(
       for (const child of node.children) stack.push(child.value);
     }
   }
-  const knownTokens = new Set(doc.tokens.map((token) => token.id.value));
+  const knownTokens = new Set([...doc.tokens, ...(doc.token_collections ?? [])].map((entry) => entry.id.value));
   for (const tokenId of tokens) {
     if (!knownTokens.has(tokenId)) {
       return { ok: false, message: `Area "${area.id}" references unknown token "${tokenId}".` };
@@ -431,10 +431,16 @@ function requiredToolForOperation(op: Operation): AgentTool {
     case "DeleteBreakpoint":
     case "SetStyle":
     case "BindToken":
+    case "BindItemToken":
       return "write_nodes";
     case "CreateToken":
     case "UpdateToken":
     case "DeleteToken":
+    case "CreateTokenCollection":
+    case "UpdateTokenCollection":
+    case "DeleteTokenCollection":
+    case "MoveTokenCollection":
+    case "MoveTokens":
       return "write_tokens";
     case "CreateComponent":
     case "UpdateComponent":
@@ -514,6 +520,7 @@ function operationTargets(op: Operation): {
       // Ranges are shared by every page.
       return { nodeIds: [], tokenIds: [], documentLevel: true };
     case "BindToken":
+    case "BindItemToken":
       return {
         nodeIds: [op.node_id.value],
         tokenIds: op.token_id ? [op.token_id.value] : [],
@@ -524,6 +531,14 @@ function operationTargets(op: Operation): {
     case "UpdateToken":
     case "DeleteToken":
       return { nodeIds: [], tokenIds: [op.id.value], documentLevel: false };
+    case "CreateTokenCollection":
+      return { nodeIds: [], tokenIds: [op.collection.id.value], documentLevel: false };
+    case "UpdateTokenCollection":
+    case "DeleteTokenCollection":
+    case "MoveTokenCollection":
+      return { nodeIds: [], tokenIds: [op.id.value], documentLevel: false };
+    case "MoveTokens":
+      return { nodeIds: [], tokenIds: op.ids.map((id) => id.value), documentLevel: false };
     case "CreateComponent":
       return {
         nodeIds: op.component.nodes.map((node) => node.id.value),

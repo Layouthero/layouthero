@@ -2,6 +2,10 @@
 //! and node token binding resolution.
 
 use crate::surface::CornerRadii;
+use crate::surface::Rgba;
+use crate::surface_tokens::{
+    ItemTokenProperty, SurfaceItemRef, color_with_factor, item_token_uses,
+};
 use crate::variables;
 use crate::{
     Component, Document, Id, Layout, MAX_COORDINATE, Node, Page, Paint, Token, TokenKind,
@@ -132,6 +136,10 @@ token_bindings!(
     FontFamily => font_family,
     Characters => characters,
     Visible => visible,
+    Opacity => opacity,
+    Rotation => rotation,
+    Shadow => shadow,
+    TextCase => text_case,
 );
 
 /// The token kinds whose value is a number.
@@ -163,8 +171,11 @@ impl TokenBindingProperty {
         match self {
             Self::Fill => &[TokenKind::Color],
             Self::Typography => &[TokenKind::Typography],
-            Self::FontWeight => &[TokenKind::Number],
-            Self::FontFamily | Self::Characters => &[TokenKind::Text],
+            Self::FontWeight => &[TokenKind::Number, TokenKind::FontWeight],
+            Self::FontFamily => &[TokenKind::Text, TokenKind::FontFamily],
+            Self::Characters => &[TokenKind::Text],
+            Self::Shadow => &[TokenKind::Shadow],
+            Self::TextCase => &[TokenKind::TextCase],
             Self::Visible => &[TokenKind::Boolean],
             _ => NUMERIC_KINDS,
         }
@@ -200,6 +211,7 @@ impl TokenBindingProperty {
                 | Self::FontWeight
                 | Self::FontFamily
                 | Self::Characters
+                | Self::TextCase
         )
     }
 }
@@ -289,7 +301,43 @@ pub enum TypedTokenValue {
     Number(f64),
     Text(String),
     Boolean(bool),
+    Shadow(Vec<TokenShadow>),
+    FontFamily(String),
+    FontWeight(u16),
+    TextCase(&'static str),
 }
+
+/// One shadow of a shadow token: a shadow of a layer without its id and switch.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TokenShadow {
+    pub inner: bool,
+    pub offset_x: f32,
+    pub offset_y: f32,
+    pub blur: f32,
+    pub spread: f32,
+    pub color: ColorValue,
+}
+
+impl TokenShadow {
+    #[must_use]
+    pub const fn kind_name(self) -> &'static str {
+        if self.inner { "inner" } else { "outer" }
+    }
+
+    fn to_json_value(self) -> Value {
+        serde_json::json!({
+            "kind": self.kind_name(),
+            "offset_x": clean_json_number(f64::from(self.offset_x)),
+            "offset_y": clean_json_number(f64::from(self.offset_y)),
+            "blur": clean_json_number(f64::from(self.blur)),
+            "spread": clean_json_number(f64::from(self.spread)),
+            "color": self.color.to_json_value(),
+        })
+    }
+}
+
+/// The values of a text case token; `none` shows the letters as typed.
+pub const TOKEN_TEXT_CASES: [&str; 4] = ["upper", "lower", "title", "none"];
 
 impl TypedTokenValue {
     #[must_use]
@@ -302,6 +350,10 @@ impl TypedTokenValue {
             Self::Number(_) => TokenKind::Number,
             Self::Text(_) => TokenKind::Text,
             Self::Boolean(_) => TokenKind::Boolean,
+            Self::Shadow(_) => TokenKind::Shadow,
+            Self::FontFamily(_) => TokenKind::FontFamily,
+            Self::FontWeight(_) => TokenKind::FontWeight,
+            Self::TextCase(_) => TokenKind::TextCase,
         }
     }
 
@@ -312,6 +364,7 @@ impl TypedTokenValue {
             Self::Spacing(v) | Self::Radius(v) => Some(v),
             #[allow(clippy::cast_possible_truncation)]
             Self::Number(v) => Some(v as f32),
+            Self::FontWeight(v) => Some(f32::from(v)),
             _ => None,
         }
     }
@@ -323,8 +376,11 @@ impl TypedTokenValue {
             Self::Typography(t) => t.to_json_value(),
             Self::Spacing(v) | Self::Radius(v) => clean_json_number(f64::from(*v)),
             Self::Number(v) => clean_json_number(*v),
-            Self::Text(v) => Value::String(v.clone()),
+            Self::Text(v) | Self::FontFamily(v) => Value::String(v.clone()),
             Self::Boolean(v) => Value::Bool(*v),
+            Self::Shadow(shadows) => shadows.iter().map(|s| s.to_json_value()).collect(),
+            Self::FontWeight(v) => Value::Number((*v).into()),
+            Self::TextCase(v) => Value::String((*v).to_string()),
         }
     }
 }
@@ -350,6 +406,9 @@ pub struct TokenNodeBindingRef {
     pub property: TokenBindingProperty,
     /// The layer uses the token through an override, stored under this key.
     pub override_key: Option<String>,
+    /// The item of the surface that holds the reference; `property` is then `Fill` (its color) or
+    /// `Width`.
+    pub item: Option<SurfaceItemRef>,
 }
 
 /// Reverse-dependency usage summary for a token.
@@ -680,7 +739,71 @@ pub fn parse_typed_token_value_at(
             .as_bool()
             .map(TypedTokenValue::Boolean)
             .ok_or_else(|| "boolean value must be true or false".to_string()),
+        TokenKind::Shadow => parse_shadow_value(value).map(TypedTokenValue::Shadow),
+        TokenKind::FontFamily => value
+            .as_str()
+            .filter(|v| !v.trim().is_empty() && v.chars().count() <= MAX_TOKEN_TEXT_CHARS)
+            .map(|v| TypedTokenValue::FontFamily(v.to_string()))
+            .ok_or_else(|| "font_family value must be the name of a family".to_string()),
+        TokenKind::FontWeight => value
+            .as_f64()
+            .filter(|v| v.fract() == 0.0 && (1.0..=1000.0).contains(v))
+            .map(|v| {
+                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                let weight = v as u16;
+                TypedTokenValue::FontWeight(weight)
+            })
+            .ok_or_else(|| "font_weight value must be a whole number from 1 to 1000".to_string()),
+        TokenKind::TextCase => value
+            .as_str()
+            .and_then(|v| TOKEN_TEXT_CASES.iter().find(|case| **case == v))
+            .map(|case| TypedTokenValue::TextCase(case))
+            .ok_or_else(|| {
+                format!(
+                    "text_case value must be one of {}",
+                    TOKEN_TEXT_CASES.join(", ")
+                )
+            }),
     }
+}
+
+/// The rules of a layer's own shadows; the colors are read as those of color tokens.
+fn parse_shadow_value(value: &Value) -> Result<Vec<TokenShadow>, String> {
+    let list = value
+        .as_array()
+        .ok_or_else(|| "shadow value must be a list of shadows".to_string())?;
+    list.iter()
+        .enumerate()
+        .map(|(index, raw)| {
+            let wrong = |what: &str| format!("shadow {}: {what}", index + 1);
+            let inner = match raw.get("kind").and_then(Value::as_str) {
+                Some("inner") => true,
+                Some("outer") => false,
+                _ => return Err(wrong("kind must be inner or outer")),
+            };
+            let size = |key: &str, low: f32| {
+                raw.get(key)
+                    .and_then(Value::as_f64)
+                    .filter(|v| (f64::from(low)..=f64::from(MAX_COORDINATE)).contains(v))
+                    .map(|v| {
+                        #[allow(clippy::cast_possible_truncation)]
+                        let size = v as f32;
+                        size
+                    })
+                    .ok_or_else(|| wrong(&format!("{key} is invalid")))
+            };
+            let color = parse_color_value(raw.get("color").unwrap_or(&Value::Null))
+                .map_err(|message| wrong(&message))?;
+            Ok(TokenShadow {
+                inner,
+                offset_x: size("offset_x", -MAX_COORDINATE)?,
+                offset_y: size("offset_y", -MAX_COORDINATE)?,
+                blur: size("blur", 0.0)?,
+                spread: size("spread", 0.0)?,
+                color,
+            })
+        })
+        .collect()
 }
 
 /// Inspect a mode JSON entry for `{"alias": "<token_id>"}`.
@@ -906,6 +1029,19 @@ fn validate_nodes_token_bindings(
                 .ok_or_else(|| ValidationError::DanglingReference(tid.clone()))?;
             if token.kind != TokenKind::Typography {
                 return Err(ValidationError::AliasTypeMismatch(tid.clone()));
+            }
+        }
+        for used in node.surface.iter().flat_map(item_token_uses) {
+            let tid = Id::parse(&used.token_id)?;
+            let token = token_map
+                .get(tid.as_str())
+                .ok_or_else(|| ValidationError::DanglingReference(tid.clone()))?;
+            let fits = match used.property {
+                ItemTokenProperty::Color => token.kind == TokenKind::Color,
+                ItemTokenProperty::Width => TokenBindingProperty::Width.accepts(token.kind),
+            };
+            if !fits {
+                return Err(ValidationError::AliasTypeMismatch(tid));
             }
         }
         let Some(bindings) = &node.token_bindings else {
@@ -1136,26 +1272,28 @@ pub fn token_usage(document: &Document, token_id: &Id) -> TokenUsage {
 
     for page in &document.manifest.pages {
         for node in &page.nodes {
-            node_token_refs(node, token_id, |property, override_key| {
+            node_token_refs(node, token_id, |property, override_key, item| {
                 usage.node_bindings.push(TokenNodeBindingRef {
                     page_id: Some(page.id.clone()),
                     component_id: None,
                     node_id: node.id.clone(),
                     property,
                     override_key,
+                    item,
                 });
             });
         }
     }
     for component in &document.components {
         for node in &component.nodes {
-            node_token_refs(node, token_id, |property, override_key| {
+            node_token_refs(node, token_id, |property, override_key, item| {
                 usage.node_bindings.push(TokenNodeBindingRef {
                     page_id: None,
                     component_id: Some(component.id.clone()),
                     node_id: node.id.clone(),
                     property,
                     override_key,
+                    item,
                 });
             });
         }
@@ -1167,12 +1305,12 @@ pub fn token_usage(document: &Document, token_id: &Id) -> TokenUsage {
 fn node_token_refs(
     node: &Node,
     token_id: &Id,
-    mut found: impl FnMut(TokenBindingProperty, Option<String>),
+    mut found: impl FnMut(TokenBindingProperty, Option<String>, Option<SurfaceItemRef>),
 ) {
     if let Some(bindings) = &node.token_bindings {
         for (property, id) in bindings.ids() {
             if id == token_id {
-                found(property, None);
+                found(property, None, None);
             }
         }
     }
@@ -1183,8 +1321,18 @@ fn node_token_refs(
             continue;
         }
         if let Some(property) = key.rsplit('.').next().and_then(TokenBindingProperty::parse) {
-            found(property, Some(key.clone()));
+            found(property, Some(key.clone()), None);
         }
+    }
+    for used in node.surface.iter().flat_map(item_token_uses) {
+        if used.token_id != token_id.as_str() {
+            continue;
+        }
+        let property = match used.property {
+            ItemTokenProperty::Color => TokenBindingProperty::Fill,
+            ItemTokenProperty::Width => TokenBindingProperty::Width,
+        };
+        found(property, None, Some(used.at));
     }
 }
 
@@ -1260,6 +1408,15 @@ pub fn resolve_node_paint(document: &Document, node: &Node, theme: ArtworkTheme)
     if let Some(TypedTokenValue::Color(c)) =
         bound_value(document, node, TokenBindingProperty::Fill, theme)
     {
+        let c = color_with_factor(
+            Rgba {
+                r: c.r,
+                g: c.g,
+                b: c.b,
+                a: c.a,
+            },
+            node.fill_color_opacity,
+        );
         return Paint::Solid {
             r: c.r,
             g: c.g,
@@ -1303,7 +1460,7 @@ fn with_text_variables(
         style.font_weight = variables::weight_in_range(v);
     }
     // A family that is not there leaves the face of the style.
-    if let Some(TypedTokenValue::Text(family)) =
+    if let Some(TypedTokenValue::Text(family) | TypedTokenValue::FontFamily(family)) =
         bound_value(document, node, TokenBindingProperty::FontFamily, theme)
         && variables::family_face(&family, style.font_weight, &document.fonts).is_some()
     {

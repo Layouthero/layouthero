@@ -173,6 +173,12 @@ variables.tokens = [
   { id: parseId("v-wide"), name: "wide", kind: { kind: "number" }, value: -5 },
 ] as unknown as Document["tokens"];
 
+// A gradient that fades cannot keep the color token of one of its stops.
+const fading = documentOf([
+  layer("fading", surface({ fills: [{ id: "g", visible: true, opacity: 1, blend: "normal", paint: { kind: "gradient", gradient: { kind: "linear", x0: 0, y0: 0, x1: 1, y1: 0, stops: [{ id: "a", offset: 0, color: { r: 0, g: 0, b: 0, a: 255 }, color_token: "v-ink" }, { id: "b", offset: 1, color: { r: 0, g: 0, b: 0, a: 0 } }] } } } as never] })),
+]);
+fading.tokens = [{ id: parseId("v-ink"), name: "ink", kind: { kind: "color" }, value: { r: 10, g: 20, b: 30, a: 255 } }] as unknown as Document["tokens"];
+
 function exported(document: Document): ExportDiagnostic[] {
   return [
     ...exportHtml(document, { format: "html" }).diagnostics,
@@ -206,7 +212,7 @@ const names: LayerNames = { layer: (id) => `L-${id}`, readable: (value) => value
 
 const isChild = (node: Node) => surfaces.some((other) => other.children.some((id) => id.value === node.id.value));
 const root = layer("root", { kind: "frame", children: surfaces.filter((node) => !isChild(node)).map((node) => node.id) });
-const real = [...[documentOf([root, ...surfaces]), instances, ranges, tokens, trimmed, listed, variables].flatMap(exported), ...exportHtml(documentOf([layer("plain", text("Kawa"))]), { format: "html", fonts: BUNDLED_FACES }).diagnostics, ...(await angularFills())];
+const real = [...[documentOf([root, ...surfaces]), instances, ranges, tokens, trimmed, listed, variables, fading].flatMap(exported), ...exportHtml(documentOf([layer("plain", text("Kawa"))]), { format: "html", fonts: BUNDLED_FACES }).diagnostics, ...(await angularFills())];
 
 describe("the export's diagnostics in the chosen language", () => {
   it("says every sentence of real exports in Polish and in English, with the layer's name", () => {

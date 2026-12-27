@@ -81,7 +81,16 @@ function scaleTokenModeEntry(kind: Token["kind"]["kind"], entry: unknown, factor
     if ("alias" in rec) return entry;
     return scaleTypographyObject(rec, factor);
   }
+  // A shadow variable holds shadows as a surface does.
+  if (kind === "shadow" && Array.isArray(entry)) {
+    return (entry as NonNullable<NodeSurface["shadows"]>).map((shadow) => scaleShadow(shadow, factor));
+  }
   return entry;
+}
+
+function scaleShadow<T extends { blur: number; spread: number; offset_x: number; offset_y: number }>(shadow: T, factor: number): T {
+  const f = (v: number) => scaleBound(v, factor);
+  return { ...shadow, blur: f(shadow.blur), spread: f(shadow.spread), offset_x: f(shadow.offset_x), offset_y: f(shadow.offset_y) };
 }
 
 function scaleToken(token: Token, factor: number): Token {
@@ -89,7 +98,7 @@ function scaleToken(token: Token, factor: number): Token {
   let value: unknown = token.value;
   if ((token.kind.kind === "spacing" || token.kind.kind === "radius") && typeof token.value === "number") {
     value = scaleBound(token.value, factor);
-  } else if (token.kind.kind === "typography") {
+  } else if (token.kind.kind === "typography" || token.kind.kind === "shadow") {
     value = scaleTokenModeEntry(token.kind.kind, token.value, factor);
   }
   const themes = (modes: NonNullable<Token["modes"]>) => ({
@@ -119,7 +128,7 @@ function scaleSurface(surface: NodeSurface, factor: number): NodeSurface {
       ? { corners: { ...surface.corners, radii: surface.corners.radii.map(f) as [number, number, number, number] } }
       : {}),
     ...(surface.shadows
-      ? { shadows: surface.shadows.map((s) => ({ ...s, blur: f(s.blur), spread: f(s.spread), offset_x: f(s.offset_x), offset_y: f(s.offset_y) })) }
+      ? { shadows: surface.shadows.map((s) => scaleShadow(s, factor)) }
       : {}),
     ...(surface.strokes
       ? { strokes: surface.strokes.map((s) => ({ ...s, thickness: f(s.thickness), dash: s.dash.map(f) })) }
@@ -306,40 +315,48 @@ const LENGTH_KEYS: ReadonlySet<string> = new Set([
   "font_size", "line_height", "letter_spacing", "paragraph_spacing", "paragraph_indent",
 ]);
 
+/** The keys that take a number, a spacing or a radius variable and are not lengths. */
+const PLAIN_KEYS: ReadonlySet<string> = new Set(["opacity", "rotation"]);
+
 /**
- * Scaling goes by the kind of a variable: a spacing or a radius is enlarged, a number is not, because it may be a
- * width here and a font weight there. Where a layer uses a number as a length, it names an enlarged copy of the
- * variable; the variable itself stays for the rest.
+ * Scaling goes by the kind of a variable, and the kind does not say what a use of it is. A number is not enlarged,
+ * but may be a width here and a font weight there; a spacing or a radius is enlarged, but may also be an angle or an
+ * opacity. Where a use differs from the kind, it names a copy of the variable, a number with the value the picture
+ * needs there; the variable itself stays for the rest.
  */
 function withCopiedVariables(document: Document, factor: number): Document {
-  const variables = new Map(document.tokens.filter((token) => token.kind.kind === "number").map((token) => [token.id.value, token]));
+  const variables = new Map(
+    document.tokens.filter((token) => ["number", "spacing", "radius"].includes(token.kind.kind)).map((token) => [token.id.value, token]),
+  );
   if (variables.size === 0) return document;
   const taken = new Set(document.tokens.map((token) => token.id.value));
   const copies = new Map<string, Token>();
-  const copyOf = (id: string): string => {
+  const copyOf = (id: string, length: boolean): string => {
     const token = variables.get(id);
-    if (!token) return id;
+    // A length needs a copy of a number; an angle or an opacity needs one of a spacing or a radius.
+    if (!token || (token.kind.kind === "number") !== length) return id;
     const known = copies.get(id);
     if (known) return known.id.value;
     let next = `x${factor}.${id}`.slice(0, 128);
     for (let at = 2; taken.has(next); at++) next = `x${factor}-${at}.${id}`.slice(0, 128);
     taken.add(next);
-    const made: Token = { ...token, id: { value: next }, name: `${token.name} @${factor}x` };
+    const made: Token = { ...token, id: { value: next }, name: `${token.name} @${factor}x`, kind: { kind: "number" } };
     copies.set(id, made);
     const scaled = (entry: unknown): unknown => {
-      if (typeof entry === "number") return scaleBound(entry, factor);
+      if (typeof entry === "number") return length ? scaleBound(entry, factor) : entry;
       const alias = typeof entry === "object" && entry !== null ? (entry as { alias?: unknown }).alias : undefined;
-      return typeof alias === "string" ? { alias: copyOf(alias) } : entry;
+      return typeof alias === "string" ? { alias: copyOf(alias, length) } : entry;
     };
     const themes = (modes: NonNullable<Token["modes"]>) => Object.fromEntries(Object.entries(modes).map(([theme, entry]) => [theme, scaled(entry)]));
     made.value = scaled(token.value) as Token["value"];
-    if (token.alias) made.alias = { value: copyOf(token.alias.value) };
+    if (token.alias) made.alias = { value: copyOf(token.alias.value, length) };
     if (token.modes) made.modes = themes(token.modes);
     return next;
   };
 
   /** The variable a layer should name where it gives this property. */
-  const used = (property: string, id: string): string => (LENGTH_KEYS.has(property) ? copyOf(id) : id);
+  const used = (property: string, id: string): string =>
+    LENGTH_KEYS.has(property) ? copyOf(id, true) : PLAIN_KEYS.has(property) ? copyOf(id, false) : id;
   /** The bindings an instance override or a variant sets for a layer of the component. */
   const properties = (given: Record<string, unknown>): Record<string, unknown> =>
     Object.fromEntries(
@@ -349,8 +366,12 @@ function withCopiedVariables(document: Document, factor: number): Document {
         return property && typeof id === "string" ? [key, { token_id: used(property, id) }] : [key, value];
       }),
     );
+  /** A stroke takes its width from a variable of its own. */
+  const strokes = <T extends { width_token?: string }>(list: T[]): T[] =>
+    list.map((stroke) => (stroke.width_token ? { ...stroke, width_token: copyOf(stroke.width_token, true) } : stroke));
   const layer = (node: Node): Node => ({
     ...node,
+    ...(node.surface?.strokes ? { surface: { ...node.surface, strokes: strokes(node.surface.strokes) } } : {}),
     ...(node.token_bindings
       ? {
           token_bindings: Object.fromEntries(

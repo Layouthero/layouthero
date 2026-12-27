@@ -7,12 +7,21 @@ import {
   boundNode,
   boundTokenId,
   effectiveArtworkTheme,
+  formatRuns,
   resolveNodeLayout,
+  runsOf,
+  storedValues,
+  itemTokenUses,
+  surfaceSlots,
   type Document,
+  type NodeSurface,
+  type ShadowEffect,
+  type SurfaceItemRef,
   type Node,
   type NodePatch,
   type Operation,
   type TextBody,
+  type TextCase,
   type TokenBindingProperty,
 } from "@layouthero/core";
 import type { CanvasBatch } from "./types.ts";
@@ -23,6 +32,85 @@ const SIDES = [
   ["padding_bottom", "bottom"],
   ["padding_left", "left"],
 ] as const;
+
+/** Whether every letter has the case that a token gives: `null` is as typed. */
+function casedAs(body: TextBody, value: TextCase | null): boolean {
+  const runs = runsOf(body);
+  if (value === null) return runs.every((run) => !run.case);
+  const cased = runs.reduce((count, run) => count + (run.case === value ? run.end - run.start : 0), 0);
+  return cased === [...body.characters].length;
+}
+
+/**
+ * The letters of `body` with the case that the layer stores, not the one a token gives over it. The stored
+ * ranges fit only the stored characters.
+ */
+function withStoredCase(body: TextBody, stored: TextBody): TextBody {
+  let runs = formatRuns(body.characters, runsOf(body), 0, [...body.characters].length, { case: null });
+  if (body.characters === stored.characters) {
+    for (const run of runsOf(stored)) {
+      if (run.case) runs = formatRuns(body.characters, runs, run.start, run.end, { case: run.case });
+    }
+  }
+  const out: TextBody = { ...body, runs };
+  if (runs.length === 0) delete out.runs;
+  return out;
+}
+
+const placeOf = (slot: SurfaceItemRef & { property: string }): string => `${slot.list} ${slot.item} ${slot.stop ?? ""} ${slot.property}`;
+
+/**
+ * The same rule for the references on the items of a surface: an item whose color or width was not changed
+ * keeps what it stores; one that got another value lets its token go and keeps that value. `patched` is the
+ * surface of the edit, `seen` what the editor showed, `stored` what the layer holds.
+ */
+function handItems(patched: NodeSurface, seen: NodeSurface | null | undefined, stored: NodeSurface | null | undefined): { surface: NodeSurface; released: string[] } {
+  const surface = structuredClone(patched);
+  const shownAt = new Map(surfaceSlots(seen).map((slot) => [placeOf(slot), slot.holder]));
+  const storedAt = new Map(surfaceSlots(stored).map((slot) => [placeOf(slot), slot.holder]));
+  const released: string[] = [];
+  for (const slot of surfaceSlots(surface)) {
+    const holder = slot.holder;
+    const ref = slot.property === "color" ? ("color_token" as const) : ("width_token" as const);
+    const value = slot.property === "color" ? ("color" as const) : ("thickness" as const);
+    const id = holder[ref];
+    const shown = shownAt.get(placeOf(slot));
+    const kept = storedAt.get(placeOf(slot));
+    if (id === undefined || !shown || !kept) continue;
+    if (same(holder[value], shown[value])) {
+      Object.assign(holder, { [value]: structuredClone(kept[value]) });
+    } else if (kept[ref] === id) {
+      delete holder[ref];
+      if (slot.property === "color") delete holder.color_opacity;
+      released.push(id);
+    }
+  }
+  return { surface, released };
+}
+
+/** The same value, whatever the order of the keys. */
+function same(a: unknown, b: unknown): boolean {
+  const ordered = (value: unknown): string =>
+    JSON.stringify(value, (_key, item: unknown) =>
+      item && typeof item === "object" && !Array.isArray(item) ? Object.fromEntries(Object.entries(item).sort(([x], [y]) => x.localeCompare(y))) : item);
+  return ordered(a) === ordered(b);
+}
+
+/**
+ * The shadows to store on a layer with a shadow variable after an edit that changed at most `behind`: the
+ * stored ones, with the tick where the hand set or cleared it. A position the layer stores nothing for, or
+ * an inner shadow, takes what was seen there.
+ */
+function withBehind(stored: ShadowEffect[], seen: ShadowEffect[], written: ShadowEffect[]): ShadowEffect[] {
+  const out = [...stored];
+  written.forEach((shadow, index) => {
+    if ((shadow.behind === true) === (seen[index]?.behind === true)) return;
+    while (out.length <= index) out.push(seen[out.length]!);
+    const { behind: _behind, ...own } = out[index]!.kind === "outer" ? out[index]! : seen[index]!;
+    out[index] = shadow.behind === true ? { ...own, behind: true } : own;
+  });
+  return out;
+}
 
 /**
  * What `patch` does to the bound properties of `node`: those it gives another value than the one that is seen
@@ -36,7 +124,7 @@ function changedByHand(
   current: Node,
   patch: NodePatch,
   own: (property: TokenBindingProperty) => boolean,
-): { changed: TokenBindingProperty[]; patch: NodePatch } {
+): { changed: TokenBindingProperty[]; patch: NodePatch; released: string[] } {
   const theme = effectiveArtworkTheme(document);
   const seen = boundNode(document, node, theme);
   const changed: TokenBindingProperty[] = [];
@@ -68,6 +156,40 @@ function changedByHand(
       },
     );
   }
+  check(
+    "rotation",
+    () => patch.geometry !== undefined && patch.geometry.rotation !== seen.geometry.rotation,
+    () => {
+      if (out.geometry) out.geometry = { ...out.geometry, rotation: current.geometry.rotation };
+    },
+  );
+  check(
+    "opacity",
+    () => patch.opacity !== undefined && (patch.opacity ?? 1) !== (seen.opacity ?? 1),
+    () => {
+      if (patch.opacity !== undefined) out.opacity = current.opacity ?? null;
+    },
+  );
+  // An edit of the appearance carries the whole of it: the items with references, and the shadows.
+  let released: string[] = [];
+  if (patch.surface && itemTokenUses(patch.surface).length > 0) {
+    const items = handItems(patch.surface, seen.surface, current.surface);
+    out.surface = items.surface;
+    released = items.released;
+  }
+  check(
+    "shadow",
+    // `behind` alone is not a change of the shadow variable: it is the layer's own.
+    () => patch.surface !== undefined && !same(storedValues(patch, "shadow"), storedValues(seen, "shadow")),
+    () => {
+      if (patch.surface === undefined) return;
+      const surface = { ...out.surface };
+      const shadows = withBehind(current.surface?.shadows ?? [], seen.surface?.shadows ?? [], patch.surface?.shadows ?? []);
+      if (shadows.length > 0) surface.shadows = shadows;
+      else delete surface.shadows;
+      out.surface = Object.keys(surface).length > 0 ? surface : null;
+    },
+  );
   for (const [property, limit, axis] of [
     ["min_width", "min", 0],
     ["min_height", "min", 1],
@@ -88,7 +210,7 @@ function changedByHand(
   const before = seen.text;
   const stored = current.text;
   if (text && before && stored) {
-    const kept: TextBody = { ...text };
+    let kept: TextBody = { ...text };
     const restore = (key: keyof TextBody): void => {
       if (stored[key] === undefined) delete kept[key];
       else Object.assign(kept, { [key]: stored[key] });
@@ -106,6 +228,11 @@ function changedByHand(
     for (const property of ["font_family", "font_weight"] as const) {
       check(property, () => text.font_id !== before.font_id, () => restore("font_id"));
     }
+    // Over the characters that stay, after those of a text variable are put back.
+    const given = runsOf(before)[0]?.case ?? null;
+    check("text_case", () => !casedAs(text, given), () => {
+      if (kept.characters !== stored.characters || !same(kept.runs, stored.runs)) kept = withStoredCase(kept, stored);
+    });
     out.text = kept;
   }
 
@@ -135,7 +262,7 @@ function changedByHand(
     );
     out.layout = kept;
   }
-  return { changed, patch: out };
+  return { changed, patch: out, released };
 }
 
 export interface HandDetach {
@@ -147,7 +274,7 @@ export interface HandDetach {
 export function withHandDetach(document: Document, batch: CanvasBatch): HandDetach {
   const nodes = new Map<string, Node>();
   for (const owner of [...document.manifest.pages, ...document.components]) {
-    for (const node of owner.nodes) if (node.token_bindings) nodes.set(node.id.value, node);
+    for (const node of owner.nodes) if (node.token_bindings || itemTokenUses(node.surface).length > 0) nodes.set(node.id.value, node);
   }
   if (nodes.size === 0) return { batch, detached: [] };
 
@@ -179,6 +306,7 @@ export function withHandDetach(document: Document, batch: CanvasBatch): HandDeta
     if (!node) return patch;
     const hand = changedByHand(document, node, current.get(id)!, patch, owned(node));
     operations.push(...detach(node, hand.changed));
+    for (const tokenId of hand.released) names.add(document.tokens.find((token) => token.id.value === tokenId)?.name ?? tokenId);
     current.set(id, { ...current.get(id)!, ...hand.patch } as Node);
     restored = true;
     return hand.patch;
@@ -210,12 +338,24 @@ export function withHandDetach(document: Document, batch: CanvasBatch): HandDeta
       case "FormatText":
       case "FormatList":
       case "SetTextRuns": {
-        // A part of a variable cannot be styled: what is seen becomes the text of the layer first.
+        // A part of a variable cannot be styled, and neither can some letters take another case than the
+        // one a variable gives the whole text: what is seen becomes what the layer stores first.
         const node = nodes.get(operation.id.value);
-        if (!node || !boundTokenId(node, "characters")) break;
-        const seen = boundNode(document, node, effectiveArtworkTheme(document));
-        const added = detach(node, ["characters"]);
-        if (added.length > 0 && seen.text) added.push({ kind: "UpdateNode", id: node.id, patch: { text: seen.text } });
+        if (!node) break;
+        const words = Boolean(boundTokenId(node, "characters"));
+        const cased = Boolean(boundTokenId(node, "text_case")) &&
+          (operation.kind === "SetTextRuns" || (operation.kind === "FormatText" && operation.format.case !== undefined));
+        if (!words && !cased) break;
+        const seen = boundNode(document, node, effectiveArtworkTheme(document)).text;
+        const stored = current.get(node.id.value)!.text;
+        const added = detach(node, [...(words ? ["characters" as const] : []), ...(cased ? ["text_case" as const] : [])]);
+        if (added.length > 0 && seen && stored) {
+          let text: TextBody = { ...stored, runs: seen.runs };
+          if (words) text = { ...text, characters: seen.characters, list_items: seen.list_items };
+          if (!cased && boundTokenId(node, "text_case")) text = withStoredCase(text, stored);
+          for (const key of ["runs", "list_items"] as const) if (text[key] === undefined) delete text[key];
+          added.push({ kind: "UpdateNode", id: node.id, patch: { text } });
+        }
         operations.push(...added);
         break;
       }

@@ -4,18 +4,26 @@ import {
   DocumentStore,
   FORMAT_VERSION,
   boundNode,
+  dropTokenReferences,
   nodeForRange,
   hiddenByTokens,
   hiddenByTokenMessage,
   hiddenByTokenMessages,
+  itemTokenUses,
   parseId,
   type Node,
+  type NodeSurface,
   type Operation,
   type Token,
   type TokenKind,
 } from "./index";
 
+const BLACK = { r: 0, g: 0, b: 0, a: 255 };
 const token = (id: string, name: string, kind: TokenKind["kind"], value: unknown): Token => ({ id: parseId(id), name, kind: { kind }, value, alias: null });
+
+const SURFACE: NodeSurface = {
+  strokes: [{ id: "stroke-1", visible: true, thickness: 1, align: "center", cap: "butt", join: "miter", dash: [], color: BLACK }],
+};
 
 const node = (id: string, name: string): Node => ({
   id: parseId(id), kind: "rect", name, parent_id: null, children: [], visible: true, locked: false,
@@ -38,8 +46,10 @@ function store(): DocumentStore {
     { kind: "CreateToken", token: token("wide", "card.wide", "number", 200) },
     { kind: "CreateToken", token: token("brand", "brand", "color", { r: 200, g: 100, b: 50, a: 255 }) },
     { kind: "CreateNode", page_id: parseId("page-1"), node: node("box", "Card") },
+    { kind: "UpdateNode", id: parseId("box"), patch: { surface: SURFACE } },
     { kind: "BindToken", node_id: parseId("box"), property: "width", token_id: parseId("wide") },
     { kind: "BindToken", node_id: parseId("box"), property: "fill", token_id: parseId("brand") },
+    { kind: "BindItemToken", node_id: parseId("box"), list: "strokes", item: "stroke-1", property: "color", token_id: parseId("brand") },
   ]);
   return made;
 }
@@ -67,9 +77,14 @@ describe("a change that a variable hides", () => {
     );
   });
 
-  it("is told for a paint", () => {
-    const found = after([{ kind: "UpdateNode", id: box, patch: { paint: { kind: "solid", r: 9, g: 9, b: 9, a: 255 } } }]);
-    expect(found.map((item) => item.field)).toEqual(["fill"]);
+  it("is told for a paint and for the color of a stroke", () => {
+    const found = after([
+      { kind: "UpdateNode", id: box, patch: { paint: { kind: "solid", r: 9, g: 9, b: 9, a: 255 } } },
+      { kind: "UpdateNode", id: box, patch: { surface: { strokes: [{ ...SURFACE.strokes![0]!, color: { r: 9, g: 9, b: 9, a: 255 }, color_token: "brand" } as never] } } },
+    ]);
+    expect(found.map((item) => item.field)).toEqual(["fill", "color of strokes item stroke-1"]);
+    expect(found[1]!.detach).toEqual({ kind: "BindItemToken", node_id: box, list: "strokes", item: "stroke-1", property: "color", token_id: null });
+    expect(hiddenByTokenMessage(found[1]!)).toContain('BindItemToken with node_id "box", list "strokes", item "stroke-1", property "color", token_id null');
   });
 
   it("says nothing of a field without a variable, or once the variable is detached", () => {
@@ -90,6 +105,15 @@ describe("a value bound by the same change", () => {
         { kind: "CreateToken", token: token("tall", "card.tall", "number", 300) },
         { kind: "UpdateNode", id: box, patch: { geometry: { ...geometry, width: 100, height: 90 } } },
         { kind: "BindToken", node_id: box, property: "height", token_id: parseId("tall") },
+      ]),
+    ).toEqual([]);
+  });
+
+  it("is not told for an item of the appearance either", () => {
+    expect(
+      after([
+        { kind: "UpdateNode", id: box, patch: { surface: { strokes: [{ ...SURFACE.strokes![0]!, thickness: 4, color_token: "brand" } as never] } } },
+        { kind: "BindItemToken", node_id: box, list: "strokes", item: "stroke-1", property: "width", token_id: parseId("wide") },
       ]),
     ).toEqual([]);
   });
@@ -149,6 +173,19 @@ describe("formatting of a text that a variable gives", () => {
     expect(more).toEqual([]);
     expect(found).toMatchObject({ layer: "Label", field: "characters", token: "card.words" });
     expect(hiddenByTokenMessage(found!)).toContain("the text or its formatting was stored but does not show");
+  });
+});
+
+describe("references of a kind", () => {
+  it("are removed from the fields and the items in one call", () => {
+    const on = store();
+    const layer = structuredClone(on.getDocument().manifest.pages[0]!.nodes[0]!);
+    expect(dropTokenReferences(layer, (id) => id === "brand")).toBe(2);
+    expect(layer.token_bindings).toEqual({ width: parseId("wide") });
+    expect(itemTokenUses(layer.surface)).toEqual([]);
+    expect(dropTokenReferences(layer, () => true)).toBe(1);
+    expect(layer.token_bindings).toBeUndefined();
+    expect(boundNode(on.getDocument(), layer, "light")).toBe(layer);
   });
 });
 

@@ -16,6 +16,7 @@ import {
   type Node,
   type PreviewResult,
   type ResolvedInstanceNode,
+  scopeAllows,
 } from "@layouthero/core";
 import { useI18n } from "../i18n/index.ts";
 import type { CanvasBatch } from "./types.ts";
@@ -551,7 +552,10 @@ export const ComponentInstanceInspector: React.FC<ComponentInstanceInspectorProp
                       }}
                     >
                       <option value="">{t("instInsp.inheritedFromDefinition")}</option>
-                      {(tokenProperty ? tokensForField(document.tokens, tokenProperty) : colorTokens).map((t) => (
+                      {(tokenProperty
+                        ? tokensForField(document.tokens, tokenProperty, [(currentVal as { token_id?: string } | undefined)?.token_id])
+                        : colorTokens.filter((t) => t.id.value === (currentVal as { token_id?: string } | undefined)?.token_id || scopeAllows(t, "fill"))
+                      ).map((t) => (
                         <option key={t.id.value} value={t.id.value}>
                           {t.name}
                         </option>

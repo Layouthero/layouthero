@@ -236,3 +236,16 @@ describe("a radius token", () => {
     expect(rule(sheet, "mine")).toContain("border-radius: 1px 2px 3px 4px");
   });
 });
+
+describe("an instance faded by a token", () => {
+  const half = { id: parseId("half"), name: "Half", kind: { kind: "number" }, value: 50, alias: null };
+
+  it("is faded once, not once on the layer and once more on its component root", () => {
+    const at = { geometry: box(0, 0, 100, 60) };
+    const document = doc(
+      [instance("use", null, "chip", { ...at, token_bindings: { opacity: half.id } } as Partial<Node>)],
+      [component("chip", [node("chip-root", null, [], at)])],
+    );
+    expect(rule(css({ ...document, tokens: [half] } as unknown as Document), "use")).toContain("opacity: calc(var(--lh-token-half) * 1%);");
+  });
+});

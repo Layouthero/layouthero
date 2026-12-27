@@ -260,8 +260,8 @@ describe("required features", () => {
   const needs = (document: Document) => computeRequiredFeatures(document).filter((name) => name.startsWith("tokens."));
 
   it("names the new kinds and the new bindings, and nothing for an old document", () => {
-    expect(SUPPORTED_FORMAT_FEATURES).toEqual(expect.arrayContaining(["tokens.types.1", "tokens.bindings.2"]));
-    expect(PLANNED_FORMAT_FEATURES.map((item) => item.name)).toEqual(expect.arrayContaining(["tokens.types.2", "tokens.bindings.3", "tokens.modes.2"]));
+    expect(SUPPORTED_FORMAT_FEATURES).toEqual(expect.arrayContaining(["tokens.types.1", "tokens.bindings.2", "tokens.types.2", "tokens.bindings.3"]));
+    expect(PLANNED_FORMAT_FEATURES.map((item) => item.name)).toContain("tokens.modes.2");
     const old = store([token("space", "spacing", 12), token("round", "radius", 6)]);
     apply(old, [bind("frame", "gap", "space"), bind("box", "radius", "round")]);
     expect(needs(old.getDocument())).toEqual([]);

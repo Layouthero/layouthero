@@ -3,10 +3,12 @@
 // Gap, padding, radius, fill and the text style have resolvers of their own in `tokens.ts`.
 // Mirrors `variables.rs`.
 
-import type { Document, Node, TextBody } from "./index";
-import { boundTokenId, effectiveArtworkTheme, resolveToken, type ArtworkTheme, type TokenBindingProperty, type TypedTokenValue } from "./tokens";
+import type { Document, Node, ShadowEffect, TextBody } from "./index";
+import { boundTokenId, effectiveArtworkTheme, resolveToken, type ArtworkTheme, type TokenBindingProperty, type TokenTextCase, type TypedTokenValue } from "./tokens";
 import { keepListItems } from "./textLists";
+import { charLength, formatRuns, runsOf } from "./textRuns";
 import { drawnFace } from "./textWeight";
+import { withItemValues } from "./surfaceTokens";
 import {
   familyFace,
   fontSizeInRange,
@@ -34,6 +36,10 @@ export const VALUE_BINDING_PROPERTIES: readonly TokenBindingProperty[] = [
   "paragraph_indent",
   "font_family",
   "font_weight",
+  "opacity",
+  "rotation",
+  "shadow",
+  "text_case",
 ];
 
 /** Values of the tokens already asked for, so that each is resolved once. */
@@ -50,6 +56,7 @@ export function boundNode(
   cache: ResolvedValues = new Map(),
 ): Node {
   const values = new Map<TokenBindingProperty, TypedTokenValue>();
+  let shadowId = "";
   for (const property of VALUE_BINDING_PROPERTIES) {
     const id = boundTokenId(node, property);
     if (!id) continue;
@@ -60,8 +67,10 @@ export function boundNode(
       cache.set(id.value, typed);
     }
     if (typed) values.set(property, typed);
+    if (typed?.kind === "shadow") shadowId = id.value;
   }
-  if (values.size === 0) return node;
+  const bound = node.surface ? boundItems(document, node.surface, theme, cache) : node.surface;
+  if (values.size === 0) return bound === node.surface ? node : { ...node, surface: bound };
 
   const number = (property: TokenBindingProperty): number | null => {
     const typed = values.get(property);
@@ -69,10 +78,11 @@ export function boundNode(
   };
   const string = (property: TokenBindingProperty): string | null => {
     const typed = values.get(property);
-    return typed?.kind === "text" ? typed.value : null;
+    return typed?.kind === "text" || typed?.kind === "font_family" ? typed.value : null;
   };
 
   const out: Node = { ...node };
+  if (bound !== node.surface) out.surface = bound;
   const visible = values.get("visible");
   if (visible?.kind === "boolean") out.visible = visible.value;
 
@@ -85,10 +95,59 @@ export function boundNode(
       ...(height !== null ? { height: sizeInRange(height) } : {}),
     };
   }
+  const rotation = number("rotation");
+  if (rotation !== null) out.geometry = { ...out.geometry, rotation: lengthInRange(rotation) };
+  // In percent; 100 is what a layer without the field has.
+  const opacity = number("opacity");
+  if (opacity !== null) {
+    const share = Math.min(Math.max(opacity, 0), 100) / 100;
+    if (share < 1) out.opacity = share;
+    else delete out.opacity;
+  }
+  const shadow = values.get("shadow");
+  if (shadow?.kind === "shadow") {
+    const surface = { ...out.surface };
+    // `behind` is the layer's and not the saved shadow's: the layer keeps it where it had a shadow at that position.
+    const own = node.surface?.shadows;
+    const written = shadow.value.map((item, index) => {
+      const cast: ShadowEffect = { id: `${shadowId}-${index + 1}`, visible: true, ...item };
+      if (item.kind === "outer" && own?.[index]?.behind === true) cast.behind = true;
+      return cast;
+    });
+    if (written.length > 0) surface.shadows = written;
+    else delete surface.shadows;
+    out.surface = surface;
+  }
   applyLimits(out, 0, number("min_width"), number("max_width"));
   applyLimits(out, 1, number("min_height"), number("max_height"));
-  if (node.text) out.text = boundText(document, node.text, number, string);
+  const textCase = values.get("text_case");
+  const weight = values.get("font_weight");
+  if (node.text) out.text = boundText(document, node.text, number, string, textCase?.kind === "text_case" ? textCase.value : null, weight?.kind === "font_weight" ? weight.value : null);
   return out;
+}
+
+/** The colors and widths that the items of a surface take from tokens. */
+function boundItems(document: Document, surface: NonNullable<Node["surface"]>, theme: ArtworkTheme, cache: ResolvedValues): NonNullable<Node["surface"]> {
+  const typedOf = (tokenId: string): TypedTokenValue | null => {
+    let typed = cache.get(tokenId);
+    if (typed === undefined) {
+      const resolved = resolveToken(document.tokens, { value: tokenId }, theme);
+      typed = resolved.ok ? resolved.value.typed : null;
+      cache.set(tokenId, typed);
+    }
+    return typed;
+  };
+  return withItemValues(
+    surface,
+    (id) => {
+      const typed = typedOf(id);
+      return typed?.kind === "color" ? typed.value : null;
+    },
+    (id) => {
+      const typed = typedOf(id);
+      return typed && (typed.kind === "number" || typed.kind === "spacing" || typed.kind === "radius") ? sizeInRange(typed.value) : null;
+    },
+  );
 }
 
 /** A limit of one side. A smallest size above the largest one wins. */
@@ -108,6 +167,8 @@ function boundText(
   text: TextBody,
   number: (property: TokenBindingProperty) => number | null,
   string: (property: TokenBindingProperty) => string | null,
+  textCase: TokenTextCase | null,
+  fontWeight: number | null,
 ): TextBody {
   const out: TextBody = { ...text };
 
@@ -134,7 +195,14 @@ function boundText(
   }
 
   const family = string("font_family");
-  const weight = number("font_weight");
+  // The case of the whole text, over that of single letters.
+  if (textCase !== null) {
+    const runs = formatRuns(out.characters, runsOf(out), 0, charLength(out.characters), { case: textCase === "none" ? null : textCase });
+    if (runs.length > 0) out.runs = runs;
+    else delete out.runs;
+  }
+
+  const weight = number("font_weight") ?? fontWeight;
   if (family !== null || weight !== null) {
     // What the layer is set in now; a face that is not there keeps what it is.
     const current = drawnFace(text, null, document.fonts);

@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.3.1, pre-alpha, 2026-12-27
+
+- **Order in variables**: collections you can reorder, a description for each variable, and the places it may be used.
+- **Design tokens**: collections, descriptions and places go out and come back with them.
+- **More kinds of variables**: all the shadows of a layer, a typeface, a font weight and a letter case. Opacity and rotation take number variables.
+- **Shadow behind a layer**: "Also behind the layer" works with a shadow variable too; each layer chooses it for itself.
+- **Variables on fills, strokes, gradients and shadows**: their colors and the width of a stroke, with an opacity of its own on the layer if you want one.
+- **Export**: HTML writes them as CSS variables where CSS can hold them, and says where it writes the value instead.
+- **One list of all tokens**: the "Values" section of the library now holds every kind. Search and filter it, open and close collections and groups, and change many tokens at once in one undo step.
+- **Eyedropper**: after picking a color it offers the variables with the same or a near color.
+- **For agents**: they can bind the colors and widths of fills, strokes and shadows.
+- A variable that only a private layer uses on a fill, a gradient stop, a stroke or a shadow is not sent to the assistant, like one such a layer uses on any other field.
+- **Fixed**: the list of duplicates in the library says in words that two components look the same but have different properties.
+
+A project that uses any of this needs 0.3.1 or later: older versions refuse to open it and leave the file as it is.
+
 ## 0.3.0, pre-alpha, 2026-12-27
 
 - **Variables: tokens for numbers, texts and on/off values**: they stand next to colors, with light and dark values, in groups you can search in the new "Values" section of the library.

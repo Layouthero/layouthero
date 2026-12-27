@@ -145,7 +145,29 @@
               "visible": "off",
               "width": "wide"
             },
-            "visible": true
+            "visible": true,
+            "surface": {
+              "strokes": [
+                {
+                  "id": "s-badge",
+                  "visible": true,
+                  "thickness": 1,
+                  "align": "center",
+                  "cap": "butt",
+                  "join": "miter",
+                  "dash": [],
+                  "color": {
+                    "r": 0,
+                    "g": 0,
+                    "b": 0,
+                    "a": 255
+                  },
+                  "color_token": "ink",
+                  "color_opacity": 0.5,
+                  "width_token": "thick"
+                }
+              ]
+            }
           }
         ],
         "overrides_whitelist": [
@@ -210,7 +232,16 @@
                 "typed",
                 "heavy",
                 "hebrew",
-                "unknown"
+                "unknown",
+                "dimmed",
+                "solid-again",
+                "shaded",
+                "unshaded",
+                "shouted",
+                "calm",
+                "retyped",
+                "painted",
+                "tinted"
               ],
               "component_ref": null,
               "geometry": {
@@ -599,6 +630,402 @@
             {
               "asset_ref": null,
               "children": [],
+              "component_ref": null,
+              "geometry": {
+                "height": 80,
+                "rotation": 0,
+                "width": 100,
+                "x": 0,
+                "y": 0
+              },
+              "id": "dimmed",
+              "kind": "rect",
+              "layout": "none",
+              "locked": false,
+              "max": [
+                10000,
+                10000
+              ],
+              "min": [
+                0,
+                0
+              ],
+              "name": "dimmed",
+              "overrides": {},
+              "paint": {
+                "solid": {
+                  "a": 255,
+                  "b": 42,
+                  "g": 27,
+                  "r": 24
+                }
+              },
+              "parent_id": "frame",
+              "semantic_role": null,
+              "size_mode": [
+                "fixed",
+                "fixed"
+              ],
+              "token_bindings": {
+                "opacity": "faded",
+                "rotation": "turn"
+              },
+              "visible": true
+            },
+            {
+              "asset_ref": null,
+              "children": [],
+              "component_ref": null,
+              "geometry": {
+                "height": 80,
+                "rotation": 0,
+                "width": 100,
+                "x": 0,
+                "y": 0
+              },
+              "id": "solid-again",
+              "kind": "rect",
+              "layout": "none",
+              "locked": false,
+              "max": [
+                10000,
+                10000
+              ],
+              "min": [
+                0,
+                0
+              ],
+              "name": "solid-again",
+              "overrides": {},
+              "paint": {
+                "solid": {
+                  "a": 255,
+                  "b": 42,
+                  "g": 27,
+                  "r": 24
+                }
+              },
+              "parent_id": "frame",
+              "semantic_role": null,
+              "size_mode": [
+                "fixed",
+                "fixed"
+              ],
+              "token_bindings": {
+                "opacity": "over"
+              },
+              "visible": true,
+              "opacity": 0.5
+            },
+            {
+              "asset_ref": null,
+              "children": [],
+              "component_ref": null,
+              "geometry": {
+                "height": 80,
+                "rotation": 0,
+                "width": 100,
+                "x": 0,
+                "y": 0
+              },
+              "id": "shaded",
+              "kind": "rect",
+              "layout": "none",
+              "locked": false,
+              "max": [
+                10000,
+                10000
+              ],
+              "min": [
+                0,
+                0
+              ],
+              "name": "shaded",
+              "overrides": {},
+              "paint": {
+                "solid": {
+                  "a": 255,
+                  "b": 42,
+                  "g": 27,
+                  "r": 24
+                }
+              },
+              "parent_id": "frame",
+              "semantic_role": null,
+              "size_mode": [
+                "fixed",
+                "fixed"
+              ],
+              "token_bindings": {
+                "shadow": "soft"
+              },
+              "visible": true,
+              "surface": {
+                "shadows": [
+                  {
+                    "id": "old",
+                    "visible": true,
+                    "kind": "outer",
+                    "blur": 2,
+                    "spread": 0,
+                    "offset_x": 1,
+                    "offset_y": 1,
+                    "color": {
+                      "r": 1,
+                      "g": 2,
+                      "b": 3,
+                      "a": 255
+                    },
+                    "behind": true
+                  },
+                  {
+                    "id": "older",
+                    "visible": true,
+                    "kind": "outer",
+                    "blur": 2,
+                    "spread": 0,
+                    "offset_x": 1,
+                    "offset_y": 1,
+                    "color": {
+                      "r": 1,
+                      "g": 2,
+                      "b": 3,
+                      "a": 255
+                    },
+                    "behind": true
+                  }
+                ]
+              }
+            },
+            {
+              "asset_ref": null,
+              "children": [],
+              "component_ref": null,
+              "geometry": {
+                "height": 80,
+                "rotation": 0,
+                "width": 100,
+                "x": 0,
+                "y": 0
+              },
+              "id": "unshaded",
+              "kind": "rect",
+              "layout": "none",
+              "locked": false,
+              "max": [
+                10000,
+                10000
+              ],
+              "min": [
+                0,
+                0
+              ],
+              "name": "unshaded",
+              "overrides": {},
+              "paint": {
+                "solid": {
+                  "a": 255,
+                  "b": 42,
+                  "g": 27,
+                  "r": 24
+                }
+              },
+              "parent_id": "frame",
+              "semantic_role": null,
+              "size_mode": [
+                "fixed",
+                "fixed"
+              ],
+              "token_bindings": {
+                "shadow": "none-cast"
+              },
+              "visible": true,
+              "surface": {
+                "shadows": [
+                  {
+                    "id": "old",
+                    "visible": true,
+                    "kind": "outer",
+                    "blur": 2,
+                    "spread": 0,
+                    "offset_x": 1,
+                    "offset_y": 1,
+                    "color": {
+                      "r": 1,
+                      "g": 2,
+                      "b": 3,
+                      "a": 255
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "asset_ref": null,
+              "children": [],
+              "component_ref": null,
+              "geometry": {
+                "height": 80,
+                "rotation": 0,
+                "width": 100,
+                "x": 0,
+                "y": 0
+              },
+              "id": "shouted",
+              "kind": "text",
+              "layout": "none",
+              "locked": false,
+              "max": [
+                10000,
+                10000
+              ],
+              "min": [
+                0,
+                0
+              ],
+              "name": "shouted",
+              "overrides": {},
+              "paint": {
+                "solid": {
+                  "a": 255,
+                  "b": 42,
+                  "g": 27,
+                  "r": 24
+                }
+              },
+              "parent_id": "frame",
+              "semantic_role": null,
+              "size_mode": [
+                "fixed",
+                "fixed"
+              ],
+              "text": {
+                "characters": "Some words here",
+                "font_id": "inter-regular-4.0",
+                "font_size": 16,
+                "runs": [
+                  {
+                    "start": 0,
+                    "end": 4,
+                    "case": "lower"
+                  }
+                ]
+              },
+              "token_bindings": {
+                "text_case": "shout"
+              },
+              "visible": true
+            },
+            {
+              "asset_ref": null,
+              "children": [],
+              "component_ref": null,
+              "geometry": {
+                "height": 80,
+                "rotation": 0,
+                "width": 100,
+                "x": 0,
+                "y": 0
+              },
+              "id": "calm",
+              "kind": "text",
+              "layout": "none",
+              "locked": false,
+              "max": [
+                10000,
+                10000
+              ],
+              "min": [
+                0,
+                0
+              ],
+              "name": "calm",
+              "overrides": {},
+              "paint": {
+                "solid": {
+                  "a": 255,
+                  "b": 42,
+                  "g": 27,
+                  "r": 24
+                }
+              },
+              "parent_id": "frame",
+              "semantic_role": null,
+              "size_mode": [
+                "fixed",
+                "fixed"
+              ],
+              "text": {
+                "characters": "Some words here",
+                "font_id": "inter-regular-4.0",
+                "font_size": 16,
+                "runs": [
+                  {
+                    "start": 0,
+                    "end": 4,
+                    "case": "upper",
+                    "italic": true
+                  }
+                ]
+              },
+              "token_bindings": {
+                "text_case": "as-typed"
+              },
+              "visible": true
+            },
+            {
+              "asset_ref": null,
+              "children": [],
+              "component_ref": null,
+              "geometry": {
+                "height": 80,
+                "rotation": 0,
+                "width": 100,
+                "x": 0,
+                "y": 0
+              },
+              "id": "retyped",
+              "kind": "text",
+              "layout": "none",
+              "locked": false,
+              "max": [
+                10000,
+                10000
+              ],
+              "min": [
+                0,
+                0
+              ],
+              "name": "retyped",
+              "overrides": {},
+              "paint": {
+                "solid": {
+                  "a": 255,
+                  "b": 42,
+                  "g": 27,
+                  "r": 24
+                }
+              },
+              "parent_id": "frame",
+              "semantic_role": null,
+              "size_mode": [
+                "fixed",
+                "fixed"
+              ],
+              "text": {
+                "characters": "Some words here",
+                "font_id": "inter-regular-4.0",
+                "font_size": 16
+              },
+              "token_bindings": {
+                "font_family": "family",
+                "font_weight": "bold"
+              },
+              "visible": true
+            },
+            {
+              "asset_ref": null,
+              "children": [],
               "component_ref": "card",
               "geometry": {
                 "height": 80,
@@ -775,6 +1202,251 @@
                 "Size": "narrow"
               },
               "visible": true
+            },
+            {
+              "asset_ref": null,
+              "children": [],
+              "component_ref": null,
+              "geometry": {
+                "height": 80,
+                "rotation": 0,
+                "width": 100,
+                "x": 0,
+                "y": 0
+              },
+              "id": "painted",
+              "kind": "rect",
+              "layout": "none",
+              "locked": false,
+              "max": [
+                10000,
+                10000
+              ],
+              "min": [
+                0,
+                0
+              ],
+              "name": "painted",
+              "overrides": {},
+              "paint": {
+                "solid": {
+                  "a": 255,
+                  "b": 42,
+                  "g": 27,
+                  "r": 24
+                }
+              },
+              "parent_id": "frame",
+              "semantic_role": null,
+              "size_mode": [
+                "fixed",
+                "fixed"
+              ],
+              "visible": true,
+              "surface": {
+                "fills": [
+                  {
+                    "id": "f-solid",
+                    "visible": true,
+                    "opacity": 1,
+                    "blend": "normal",
+                    "paint": {
+                      "kind": "solid",
+                      "color": {
+                        "r": 0,
+                        "g": 0,
+                        "b": 0,
+                        "a": 255
+                      },
+                      "color_token": "ink",
+                      "color_opacity": 0.5
+                    }
+                  },
+                  {
+                    "id": "f-ramp",
+                    "visible": true,
+                    "opacity": 1,
+                    "blend": "normal",
+                    "paint": {
+                      "kind": "gradient",
+                      "gradient": {
+                        "kind": "linear",
+                        "x0": 0,
+                        "y0": 0,
+                        "x1": 1,
+                        "y1": 0,
+                        "stops": [
+                          {
+                            "id": "a",
+                            "offset": 0,
+                            "color": {
+                              "r": 0,
+                              "g": 0,
+                              "b": 0,
+                              "a": 255
+                            },
+                            "color_token": "ink",
+                            "color_opacity": 0.25
+                          },
+                          {
+                            "id": "b",
+                            "offset": 1,
+                            "color": {
+                              "r": 0,
+                              "g": 0,
+                              "b": 0,
+                              "a": 255
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                ],
+                "strokes": [
+                  {
+                    "id": "s-both",
+                    "visible": true,
+                    "thickness": 1,
+                    "align": "center",
+                    "cap": "butt",
+                    "join": "miter",
+                    "dash": [],
+                    "color": {
+                      "r": 0,
+                      "g": 0,
+                      "b": 0,
+                      "a": 255
+                    },
+                    "color_token": "ink",
+                    "width_token": "thick"
+                  },
+                  {
+                    "id": "s-below-zero",
+                    "visible": true,
+                    "thickness": 1,
+                    "align": "center",
+                    "cap": "butt",
+                    "join": "miter",
+                    "dash": [],
+                    "color": {
+                      "r": 0,
+                      "g": 0,
+                      "b": 0,
+                      "a": 255
+                    },
+                    "width_token": "negative"
+                  }
+                ],
+                "shadows": [
+                  {
+                    "id": "cast",
+                    "visible": true,
+                    "kind": "outer",
+                    "blur": 2,
+                    "spread": 0,
+                    "offset_x": 1,
+                    "offset_y": 1,
+                    "color": {
+                      "r": 0,
+                      "g": 0,
+                      "b": 0,
+                      "a": 255
+                    },
+                    "color_token": "ink",
+                    "color_opacity": 0.75
+                  }
+                ]
+              }
+            },
+            {
+              "asset_ref": null,
+              "children": [],
+              "component_ref": null,
+              "geometry": {
+                "height": 80,
+                "rotation": 0,
+                "width": 100,
+                "x": 0,
+                "y": 0
+              },
+              "id": "tinted",
+              "kind": "rect",
+              "layout": "none",
+              "locked": false,
+              "max": [
+                10000,
+                10000
+              ],
+              "min": [
+                0,
+                0
+              ],
+              "name": "tinted",
+              "overrides": {},
+              "paint": {
+                "solid": {
+                  "a": 255,
+                  "b": 42,
+                  "g": 27,
+                  "r": 24
+                }
+              },
+              "parent_id": "frame",
+              "semantic_role": null,
+              "size_mode": [
+                "fixed",
+                "fixed"
+              ],
+              "token_bindings": {
+                "fill": "ink"
+              },
+              "visible": true,
+              "fill_color_opacity": 0.5
+            },
+            {
+              "asset_ref": null,
+              "children": [],
+              "component_ref": "card",
+              "geometry": {
+                "height": 80,
+                "rotation": 0,
+                "width": 100,
+                "x": 0,
+                "y": 0
+              },
+              "id": "ghost",
+              "kind": "instance",
+              "layout": "none",
+              "locked": false,
+              "max": [
+                10000,
+                10000
+              ],
+              "min": [
+                0,
+                0
+              ],
+              "name": "ghost",
+              "overrides": {},
+              "paint": {
+                "solid": {
+                  "a": 255,
+                  "b": 42,
+                  "g": 27,
+                  "r": 24
+                }
+              },
+              "parent_id": null,
+              "semantic_role": null,
+              "size_mode": [
+                "fixed",
+                "fixed"
+              ],
+              "visible": true,
+              "token_bindings": {
+                "opacity": "faded"
+              }
             }
           ],
           "ordered_root_ids": [
@@ -782,7 +1454,8 @@
             "plain",
             "by-value",
             "by-variable",
-            "narrow"
+            "narrow",
+            "ghost"
           ]
         }
       ],
@@ -937,11 +1610,137 @@
         "kind": "number",
         "name": "chain-a",
         "value": 0
+      },
+      {
+        "alias": null,
+        "id": "faded",
+        "kind": "number",
+        "name": "faded",
+        "value": 25
+      },
+      {
+        "alias": null,
+        "id": "over",
+        "kind": "number",
+        "name": "over",
+        "value": 150
+      },
+      {
+        "alias": null,
+        "id": "turn",
+        "kind": "number",
+        "name": "turn",
+        "value": -30.5
+      },
+      {
+        "alias": null,
+        "id": "soft",
+        "kind": "shadow",
+        "name": "soft",
+        "value": [
+          {
+            "kind": "outer",
+            "offset_x": 0,
+            "offset_y": 4,
+            "blur": 12,
+            "spread": 1,
+            "color": {
+              "r": 0,
+              "g": 0,
+              "b": 0,
+              "a": 64
+            }
+          },
+          {
+            "kind": "inner",
+            "offset_x": -2,
+            "offset_y": -2,
+            "blur": 3,
+            "spread": 0,
+            "color": {
+              "r": 255,
+              "g": 0,
+              "b": 0,
+              "a": 255
+            }
+          }
+        ]
+      },
+      {
+        "alias": null,
+        "id": "none-cast",
+        "kind": "shadow",
+        "name": "none-cast",
+        "value": []
+      },
+      {
+        "alias": null,
+        "id": "shout",
+        "kind": "text_case",
+        "name": "shout",
+        "value": "upper"
+      },
+      {
+        "alias": null,
+        "id": "as-typed",
+        "kind": "text_case",
+        "name": "as-typed",
+        "value": "none"
+      },
+      {
+        "alias": null,
+        "id": "family",
+        "kind": "font_family",
+        "name": "family",
+        "value": "amiri"
+      },
+      {
+        "alias": null,
+        "id": "bold",
+        "kind": "font_weight",
+        "name": "bold",
+        "value": 700
+      },
+      {
+        "id": "ink",
+        "name": "ink",
+        "kind": "color",
+        "value": {
+          "r": 20,
+          "g": 40,
+          "b": 60,
+          "a": 255
+        },
+        "modes": {
+          "dark": {
+            "r": 200,
+            "g": 180,
+            "b": 160,
+            "a": 128
+          }
+        },
+        "alias": null
+      },
+      {
+        "id": "thick",
+        "name": "thick",
+        "kind": "number",
+        "value": 7,
+        "alias": null
       }
     ]
   },
   "expected": {
     "light": {
+      "paints": {
+        "tinted": {
+          "kind": "solid",
+          "r": 20,
+          "g": 40,
+          "b": 60,
+          "a": 128
+        }
+      },
       "layers": [
         {
           "id": "frame",
@@ -1093,6 +1892,168 @@
           }
         },
         {
+          "id": "dimmed",
+          "visible": true,
+          "width": 100,
+          "height": 80,
+          "min": [
+            0,
+            0
+          ],
+          "max": [
+            10000,
+            10000
+          ],
+          "opacity": 0.25,
+          "rotation": -30.5
+        },
+        {
+          "id": "solid-again",
+          "visible": true,
+          "width": 100,
+          "height": 80,
+          "min": [
+            0,
+            0
+          ],
+          "max": [
+            10000,
+            10000
+          ]
+        },
+        {
+          "id": "shaded",
+          "visible": true,
+          "width": 100,
+          "height": 80,
+          "min": [
+            0,
+            0
+          ],
+          "max": [
+            10000,
+            10000
+          ],
+          "shadows": [
+            {
+              "id": "soft-1",
+              "visible": true,
+              "kind": "outer",
+              "offset_x": 0,
+              "offset_y": 4,
+              "blur": 12,
+              "spread": 1,
+              "color": {
+                "r": 0,
+                "g": 0,
+                "b": 0,
+                "a": 64
+              },
+              "behind": true
+            },
+            {
+              "id": "soft-2",
+              "visible": true,
+              "kind": "inner",
+              "offset_x": -2,
+              "offset_y": -2,
+              "blur": 3,
+              "spread": 0,
+              "color": {
+                "r": 255,
+                "g": 0,
+                "b": 0,
+                "a": 255
+              }
+            }
+          ]
+        },
+        {
+          "id": "unshaded",
+          "visible": true,
+          "width": 100,
+          "height": 80,
+          "min": [
+            0,
+            0
+          ],
+          "max": [
+            10000,
+            10000
+          ]
+        },
+        {
+          "id": "shouted",
+          "visible": true,
+          "width": 100,
+          "height": 80,
+          "min": [
+            0,
+            0
+          ],
+          "max": [
+            10000,
+            10000
+          ],
+          "text": {
+            "characters": "Some words here",
+            "font_size": 16,
+            "font_id": "inter-regular-4.0",
+            "runs": [
+              {
+                "start": 0,
+                "end": 15,
+                "case": "upper"
+              }
+            ]
+          }
+        },
+        {
+          "id": "calm",
+          "visible": true,
+          "width": 100,
+          "height": 80,
+          "min": [
+            0,
+            0
+          ],
+          "max": [
+            10000,
+            10000
+          ],
+          "text": {
+            "characters": "Some words here",
+            "font_size": 16,
+            "font_id": "inter-regular-4.0",
+            "runs": [
+              {
+                "start": 0,
+                "end": 4,
+                "italic": true
+              }
+            ]
+          }
+        },
+        {
+          "id": "retyped",
+          "visible": true,
+          "width": 100,
+          "height": 80,
+          "min": [
+            0,
+            0
+          ],
+          "max": [
+            10000,
+            10000
+          ],
+          "text": {
+            "characters": "Some words here",
+            "font_size": 16,
+            "font_id": "amiri-regular-1.001"
+          }
+        },
+        {
           "id": "plain",
           "visible": true,
           "width": 240,
@@ -1147,6 +2108,162 @@
             10000,
             10000
           ]
+        },
+        {
+          "id": "painted",
+          "visible": true,
+          "width": 100,
+          "height": 80,
+          "min": [
+            0,
+            0
+          ],
+          "max": [
+            10000,
+            10000
+          ],
+          "fills": [
+            {
+              "id": "f-solid",
+              "visible": true,
+              "opacity": 1,
+              "blend": "normal",
+              "paint": {
+                "kind": "solid",
+                "color": {
+                  "r": 20,
+                  "g": 40,
+                  "b": 60,
+                  "a": 128
+                },
+                "color_token": "ink",
+                "color_opacity": 0.5
+              }
+            },
+            {
+              "id": "f-ramp",
+              "visible": true,
+              "opacity": 1,
+              "blend": "normal",
+              "paint": {
+                "kind": "gradient",
+                "gradient": {
+                  "kind": "linear",
+                  "x0": 0,
+                  "y0": 0,
+                  "x1": 1,
+                  "y1": 0,
+                  "stops": [
+                    {
+                      "id": "a",
+                      "offset": 0,
+                      "color": {
+                        "r": 20,
+                        "g": 40,
+                        "b": 60,
+                        "a": 64
+                      },
+                      "color_token": "ink",
+                      "color_opacity": 0.25
+                    },
+                    {
+                      "id": "b",
+                      "offset": 1,
+                      "color": {
+                        "r": 0,
+                        "g": 0,
+                        "b": 0,
+                        "a": 255
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          ],
+          "strokes": [
+            {
+              "id": "s-both",
+              "visible": true,
+              "thickness": 7,
+              "align": "center",
+              "cap": "butt",
+              "join": "miter",
+              "dash": [],
+              "color": {
+                "r": 20,
+                "g": 40,
+                "b": 60,
+                "a": 255
+              },
+              "color_token": "ink",
+              "width_token": "thick"
+            },
+            {
+              "id": "s-below-zero",
+              "visible": true,
+              "thickness": 0,
+              "align": "center",
+              "cap": "butt",
+              "join": "miter",
+              "dash": [],
+              "color": {
+                "r": 0,
+                "g": 0,
+                "b": 0,
+                "a": 255
+              },
+              "width_token": "negative"
+            }
+          ],
+          "shadows": [
+            {
+              "id": "cast",
+              "visible": true,
+              "kind": "outer",
+              "blur": 2,
+              "spread": 0,
+              "offset_x": 1,
+              "offset_y": 1,
+              "color": {
+                "r": 20,
+                "g": 40,
+                "b": 60,
+                "a": 191
+              },
+              "color_token": "ink",
+              "color_opacity": 0.75
+            }
+          ]
+        },
+        {
+          "id": "tinted",
+          "visible": true,
+          "width": 100,
+          "height": 80,
+          "min": [
+            0,
+            0
+          ],
+          "max": [
+            10000,
+            10000
+          ]
+        },
+        {
+          "id": "ghost",
+          "visible": true,
+          "width": 100,
+          "height": 80,
+          "min": [
+            0,
+            0
+          ],
+          "max": [
+            10000,
+            10000
+          ],
+          "opacity": 0.25
         }
       ],
       "instances": {
@@ -1196,6 +2313,26 @@
             "max": [
               10000,
               10000
+            ],
+            "strokes": [
+              {
+                "id": "s-badge",
+                "visible": true,
+                "thickness": 7,
+                "align": "center",
+                "cap": "butt",
+                "join": "miter",
+                "dash": [],
+                "color": {
+                  "r": 20,
+                  "g": 40,
+                  "b": 60,
+                  "a": 128
+                },
+                "color_token": "ink",
+                "color_opacity": 0.5,
+                "width_token": "thick"
+              }
             ]
           }
         ],
@@ -1245,6 +2382,26 @@
             "max": [
               10000,
               10000
+            ],
+            "strokes": [
+              {
+                "id": "s-badge",
+                "visible": true,
+                "thickness": 7,
+                "align": "center",
+                "cap": "butt",
+                "join": "miter",
+                "dash": [],
+                "color": {
+                  "r": 20,
+                  "g": 40,
+                  "b": 60,
+                  "a": 128
+                },
+                "color_token": "ink",
+                "color_opacity": 0.5,
+                "width_token": "thick"
+              }
             ]
           }
         ],
@@ -1294,6 +2451,26 @@
             "max": [
               10000,
               10000
+            ],
+            "strokes": [
+              {
+                "id": "s-badge",
+                "visible": true,
+                "thickness": 7,
+                "align": "center",
+                "cap": "butt",
+                "join": "miter",
+                "dash": [],
+                "color": {
+                  "r": 20,
+                  "g": 40,
+                  "b": 60,
+                  "a": 128
+                },
+                "color_token": "ink",
+                "color_opacity": 0.5,
+                "width_token": "thick"
+              }
             ]
           }
         ],
@@ -1343,12 +2520,110 @@
             "max": [
               10000,
               10000
+            ],
+            "strokes": [
+              {
+                "id": "s-badge",
+                "visible": true,
+                "thickness": 7,
+                "align": "center",
+                "cap": "butt",
+                "join": "miter",
+                "dash": [],
+                "color": {
+                  "r": 20,
+                  "g": 40,
+                  "b": 60,
+                  "a": 128
+                },
+                "color_token": "ink",
+                "color_opacity": 0.5,
+                "width_token": "thick"
+              }
+            ]
+          }
+        ],
+        "ghost": [
+          {
+            "id": "card-root",
+            "visible": true,
+            "width": 100,
+            "height": 80,
+            "min": [
+              40,
+              0
+            ],
+            "max": [
+              10000,
+              10000
+            ]
+          },
+          {
+            "id": "caption",
+            "visible": true,
+            "width": 100,
+            "height": 80,
+            "min": [
+              0,
+              0
+            ],
+            "max": [
+              10000,
+              10000
+            ],
+            "text": {
+              "characters": "One line\nTwo lines\nThree",
+              "font_size": 12,
+              "font_id": "inter-regular-4.0"
+            }
+          },
+          {
+            "id": "badge",
+            "visible": false,
+            "width": 240,
+            "height": 80,
+            "min": [
+              0,
+              0
+            ],
+            "max": [
+              10000,
+              10000
+            ],
+            "strokes": [
+              {
+                "id": "s-badge",
+                "visible": true,
+                "thickness": 7,
+                "align": "center",
+                "cap": "butt",
+                "join": "miter",
+                "dash": [],
+                "color": {
+                  "r": 20,
+                  "g": 40,
+                  "b": 60,
+                  "a": 128
+                },
+                "color_token": "ink",
+                "color_opacity": 0.5,
+                "width_token": "thick"
+              }
             ]
           }
         ]
       }
     },
     "dark": {
+      "paints": {
+        "tinted": {
+          "kind": "solid",
+          "r": 200,
+          "g": 180,
+          "b": 160,
+          "a": 64
+        }
+      },
       "layers": [
         {
           "id": "frame",
@@ -1500,6 +2775,168 @@
           }
         },
         {
+          "id": "dimmed",
+          "visible": true,
+          "width": 100,
+          "height": 80,
+          "min": [
+            0,
+            0
+          ],
+          "max": [
+            10000,
+            10000
+          ],
+          "opacity": 0.25,
+          "rotation": -30.5
+        },
+        {
+          "id": "solid-again",
+          "visible": true,
+          "width": 100,
+          "height": 80,
+          "min": [
+            0,
+            0
+          ],
+          "max": [
+            10000,
+            10000
+          ]
+        },
+        {
+          "id": "shaded",
+          "visible": true,
+          "width": 100,
+          "height": 80,
+          "min": [
+            0,
+            0
+          ],
+          "max": [
+            10000,
+            10000
+          ],
+          "shadows": [
+            {
+              "id": "soft-1",
+              "visible": true,
+              "kind": "outer",
+              "offset_x": 0,
+              "offset_y": 4,
+              "blur": 12,
+              "spread": 1,
+              "color": {
+                "r": 0,
+                "g": 0,
+                "b": 0,
+                "a": 64
+              },
+              "behind": true
+            },
+            {
+              "id": "soft-2",
+              "visible": true,
+              "kind": "inner",
+              "offset_x": -2,
+              "offset_y": -2,
+              "blur": 3,
+              "spread": 0,
+              "color": {
+                "r": 255,
+                "g": 0,
+                "b": 0,
+                "a": 255
+              }
+            }
+          ]
+        },
+        {
+          "id": "unshaded",
+          "visible": true,
+          "width": 100,
+          "height": 80,
+          "min": [
+            0,
+            0
+          ],
+          "max": [
+            10000,
+            10000
+          ]
+        },
+        {
+          "id": "shouted",
+          "visible": true,
+          "width": 100,
+          "height": 80,
+          "min": [
+            0,
+            0
+          ],
+          "max": [
+            10000,
+            10000
+          ],
+          "text": {
+            "characters": "Some words here",
+            "font_size": 16,
+            "font_id": "inter-regular-4.0",
+            "runs": [
+              {
+                "start": 0,
+                "end": 15,
+                "case": "upper"
+              }
+            ]
+          }
+        },
+        {
+          "id": "calm",
+          "visible": true,
+          "width": 100,
+          "height": 80,
+          "min": [
+            0,
+            0
+          ],
+          "max": [
+            10000,
+            10000
+          ],
+          "text": {
+            "characters": "Some words here",
+            "font_size": 16,
+            "font_id": "inter-regular-4.0",
+            "runs": [
+              {
+                "start": 0,
+                "end": 4,
+                "italic": true
+              }
+            ]
+          }
+        },
+        {
+          "id": "retyped",
+          "visible": true,
+          "width": 100,
+          "height": 80,
+          "min": [
+            0,
+            0
+          ],
+          "max": [
+            10000,
+            10000
+          ],
+          "text": {
+            "characters": "Some words here",
+            "font_size": 16,
+            "font_id": "amiri-regular-1.001"
+          }
+        },
+        {
           "id": "plain",
           "visible": true,
           "width": 320,
@@ -1554,6 +2991,162 @@
             10000,
             10000
           ]
+        },
+        {
+          "id": "painted",
+          "visible": true,
+          "width": 100,
+          "height": 80,
+          "min": [
+            0,
+            0
+          ],
+          "max": [
+            10000,
+            10000
+          ],
+          "fills": [
+            {
+              "id": "f-solid",
+              "visible": true,
+              "opacity": 1,
+              "blend": "normal",
+              "paint": {
+                "kind": "solid",
+                "color": {
+                  "r": 200,
+                  "g": 180,
+                  "b": 160,
+                  "a": 64
+                },
+                "color_token": "ink",
+                "color_opacity": 0.5
+              }
+            },
+            {
+              "id": "f-ramp",
+              "visible": true,
+              "opacity": 1,
+              "blend": "normal",
+              "paint": {
+                "kind": "gradient",
+                "gradient": {
+                  "kind": "linear",
+                  "x0": 0,
+                  "y0": 0,
+                  "x1": 1,
+                  "y1": 0,
+                  "stops": [
+                    {
+                      "id": "a",
+                      "offset": 0,
+                      "color": {
+                        "r": 200,
+                        "g": 180,
+                        "b": 160,
+                        "a": 32
+                      },
+                      "color_token": "ink",
+                      "color_opacity": 0.25
+                    },
+                    {
+                      "id": "b",
+                      "offset": 1,
+                      "color": {
+                        "r": 0,
+                        "g": 0,
+                        "b": 0,
+                        "a": 255
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          ],
+          "strokes": [
+            {
+              "id": "s-both",
+              "visible": true,
+              "thickness": 7,
+              "align": "center",
+              "cap": "butt",
+              "join": "miter",
+              "dash": [],
+              "color": {
+                "r": 200,
+                "g": 180,
+                "b": 160,
+                "a": 128
+              },
+              "color_token": "ink",
+              "width_token": "thick"
+            },
+            {
+              "id": "s-below-zero",
+              "visible": true,
+              "thickness": 0,
+              "align": "center",
+              "cap": "butt",
+              "join": "miter",
+              "dash": [],
+              "color": {
+                "r": 0,
+                "g": 0,
+                "b": 0,
+                "a": 255
+              },
+              "width_token": "negative"
+            }
+          ],
+          "shadows": [
+            {
+              "id": "cast",
+              "visible": true,
+              "kind": "outer",
+              "blur": 2,
+              "spread": 0,
+              "offset_x": 1,
+              "offset_y": 1,
+              "color": {
+                "r": 200,
+                "g": 180,
+                "b": 160,
+                "a": 96
+              },
+              "color_token": "ink",
+              "color_opacity": 0.75
+            }
+          ]
+        },
+        {
+          "id": "tinted",
+          "visible": true,
+          "width": 100,
+          "height": 80,
+          "min": [
+            0,
+            0
+          ],
+          "max": [
+            10000,
+            10000
+          ]
+        },
+        {
+          "id": "ghost",
+          "visible": true,
+          "width": 100,
+          "height": 80,
+          "min": [
+            0,
+            0
+          ],
+          "max": [
+            10000,
+            10000
+          ],
+          "opacity": 0.25
         }
       ],
       "instances": {
@@ -1603,6 +3196,26 @@
             "max": [
               10000,
               10000
+            ],
+            "strokes": [
+              {
+                "id": "s-badge",
+                "visible": true,
+                "thickness": 7,
+                "align": "center",
+                "cap": "butt",
+                "join": "miter",
+                "dash": [],
+                "color": {
+                  "r": 200,
+                  "g": 180,
+                  "b": 160,
+                  "a": 64
+                },
+                "color_token": "ink",
+                "color_opacity": 0.5,
+                "width_token": "thick"
+              }
             ]
           }
         ],
@@ -1652,6 +3265,26 @@
             "max": [
               10000,
               10000
+            ],
+            "strokes": [
+              {
+                "id": "s-badge",
+                "visible": true,
+                "thickness": 7,
+                "align": "center",
+                "cap": "butt",
+                "join": "miter",
+                "dash": [],
+                "color": {
+                  "r": 200,
+                  "g": 180,
+                  "b": 160,
+                  "a": 64
+                },
+                "color_token": "ink",
+                "color_opacity": 0.5,
+                "width_token": "thick"
+              }
             ]
           }
         ],
@@ -1701,6 +3334,26 @@
             "max": [
               10000,
               10000
+            ],
+            "strokes": [
+              {
+                "id": "s-badge",
+                "visible": true,
+                "thickness": 7,
+                "align": "center",
+                "cap": "butt",
+                "join": "miter",
+                "dash": [],
+                "color": {
+                  "r": 200,
+                  "g": 180,
+                  "b": 160,
+                  "a": 64
+                },
+                "color_token": "ink",
+                "color_opacity": 0.5,
+                "width_token": "thick"
+              }
             ]
           }
         ],
@@ -1750,6 +3403,95 @@
             "max": [
               10000,
               10000
+            ],
+            "strokes": [
+              {
+                "id": "s-badge",
+                "visible": true,
+                "thickness": 7,
+                "align": "center",
+                "cap": "butt",
+                "join": "miter",
+                "dash": [],
+                "color": {
+                  "r": 200,
+                  "g": 180,
+                  "b": 160,
+                  "a": 64
+                },
+                "color_token": "ink",
+                "color_opacity": 0.5,
+                "width_token": "thick"
+              }
+            ]
+          }
+        ],
+        "ghost": [
+          {
+            "id": "card-root",
+            "visible": true,
+            "width": 100,
+            "height": 80,
+            "min": [
+              40,
+              0
+            ],
+            "max": [
+              10000,
+              10000
+            ]
+          },
+          {
+            "id": "caption",
+            "visible": true,
+            "width": 100,
+            "height": 80,
+            "min": [
+              0,
+              0
+            ],
+            "max": [
+              10000,
+              10000
+            ],
+            "text": {
+              "characters": "One line\nTwo lines\nThree",
+              "font_size": 12,
+              "font_id": "inter-regular-4.0"
+            }
+          },
+          {
+            "id": "badge",
+            "visible": true,
+            "width": 320,
+            "height": 80,
+            "min": [
+              0,
+              0
+            ],
+            "max": [
+              10000,
+              10000
+            ],
+            "strokes": [
+              {
+                "id": "s-badge",
+                "visible": true,
+                "thickness": 7,
+                "align": "center",
+                "cap": "butt",
+                "join": "miter",
+                "dash": [],
+                "color": {
+                  "r": 200,
+                  "g": 180,
+                  "b": 160,
+                  "a": 64
+                },
+                "color_token": "ink",
+                "color_opacity": 0.5,
+                "width_token": "thick"
+              }
             ]
           }
         ]

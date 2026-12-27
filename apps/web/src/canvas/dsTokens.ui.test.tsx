@@ -248,6 +248,23 @@ describe("DS03 + DS04 UI: exchange package and reviewed merge", () => {
     expect(api.store.getDocument().tokens).toHaveLength(1);
   });
 
+  it("brings the collections of a file with its tokens, in the same step", async () => {
+    const { exportTokenExchangePackage } = await import("@layouthero/core");
+    const sent = {
+      ...docWith([color("tok-a", "primary", 10, { collection: parseId("col-brand"), description: "Signs", scopes: ["fill"] })]),
+      token_collections: [{ id: parseId("col-brand"), name: "Brand" }, { id: parseId("col-later"), name: "Later" }],
+    };
+    const { api } = mount(docWith([]));
+    openTab("System tokenów");
+    fireEvent.change(screen.getByLabelText("Tokeny w formacie JSON"), { target: { value: JSON.stringify(exportTokenExchangePackage(sent).package) } });
+    fireEvent.click(screen.getByRole("button", { name: "Pokaż, co się zmieni" }));
+    const r0 = rev(api);
+    fireEvent.click(screen.getByTestId("token-merge-apply"));
+    expect(rev(api)).toBe(r0 + 1);
+    expect(api.store.getDocument().token_collections).toEqual(sent.token_collections);
+    expect(tokenNamed(api, "primary")).toMatchObject({ collection: parseId("col-brand"), description: "Signs", scopes: ["fill"] });
+  });
+
   it("a same-ID conflict blocks until resolved; 'replace' updates the token in one revision", async () => {
     const text = await packageFrom([color("tok-a", "primary", 77, { tier: "base" })]);
     const { api } = mount(docWith([color("tok-a", "primary", 10, { tier: "base" })]));
