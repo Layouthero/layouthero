@@ -102,7 +102,8 @@ function tokenIdsFromBindings(bindings: TokenBindings | null | undefined): strin
 export function collectExistingIds(document: Document): NormalizedExistingIds {
   // Collections and saved styles share the id space of tokens and are referred to the same way.
   const tokenIds = [...document.tokens, ...(document.token_collections ?? []), ...(document.styles ?? [])].map((entry) => entry.id.value);
-  const componentIds = document.components.map((component) => component.id.value);
+  // Sets share the id space of components and are referred to the same way.
+  const componentIds = [...document.components, ...(document.component_sets ?? [])].map((entry) => entry.id.value);
   const nodeIds = new Set<string>();
   const instanceIds = new Set<string>();
   const pageIds: string[] = [];
@@ -259,6 +260,23 @@ function describeOperation(op: Operation, index: number): OperationDescriptor {
       targetId = op.id.value;
       addTarget("component", op.id.value);
       label = `DeleteComponent ${op.id.value}`;
+      break;
+    case "CreateComponentSet":
+      creates = { kind: "component", id: op.set.id.value };
+      targetId = op.set.id.value;
+      label = `CreateComponentSet ${op.set.name}`;
+      for (const member of op.set.members ?? []) addRef("component", member?.component_id?.value);
+      break;
+    case "UpdateComponentSet":
+      targetId = op.id.value;
+      addTarget("component", op.id.value);
+      label = `UpdateComponentSet ${op.id.value}`;
+      for (const member of op.patch.members ?? []) addRef("component", member?.component_id?.value);
+      break;
+    case "DeleteComponentSet":
+      targetId = op.id.value;
+      addTarget("component", op.id.value);
+      label = `DeleteComponentSet ${op.id.value}`;
       break;
     case "CreateInstance":
       creates = { kind: "instance", id: op.id.value };

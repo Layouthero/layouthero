@@ -154,3 +154,67 @@ describe("component properties over MCP", () => {
     expect(text(await call(server, "propose", { operations: remove }))).toContain("without confirmation");
   });
 });
+
+describe("sets of variants over MCP", () => {
+  const copy = (id: string) => ({
+    id: parseId(id), name: id, root_node_id: parseId(`${id}-root`), overrides_whitelist: [],
+    nodes: [layer(`${id}-root`, "frame", null)],
+  });
+  const set = (members: string[]) => ({
+    id: parseId("buttons"), name: "Button",
+    axes: [{ name: "Tone", values: members.map((member) => member.toUpperCase()) }],
+    members: members.map((member) => ({ component_id: parseId(member), values: [member.toUpperCase()] })),
+  });
+  const propose = async (server: McpServer, operations: unknown[]) => {
+    const proposal = JSON.parse(text(await call(server, "propose", { operations }))) as { proposal_id: string };
+    await call(server, "apply", { proposal_id: proposal.proposal_id, actor_id: "owner-1" });
+  };
+
+  it("an agent combines components, sees the set and picks a variant of it", async () => {
+    const { server, store } = setup((document) => {
+      document.components.push(copy("dark"), copy("light"));
+      document.manifest.pages[0]!.nodes[0]!.component_ref = parseId("dark");
+    });
+    expect(JSON.parse(text(await call(server, "inspect", {}))) as object).not.toHaveProperty("component_sets");
+    await propose(server, [{ kind: "CreateComponentSet", set: set(["dark", "light"]) }]);
+    expect((JSON.parse(text(await call(server, "inspect", {}))) as { component_sets: unknown[] }).component_sets).toEqual([{
+      id: "buttons",
+      name: "Button",
+      axes: [{ name: "Tone", values: ["DARK", "LIGHT"] }],
+      variants: [{ component_id: "dark", values: ["DARK"] }, { component_id: "light", values: ["LIGHT"] }],
+    }]);
+    await propose(server, [{ kind: "SetInstanceVariant", instance_id: parseId("one"), variant: { Tone: "LIGHT" } }]);
+    expect(store.getDocument().manifest.pages[0]!.nodes[0]!.component_ref).toEqual(parseId("light"));
+  });
+
+  it("says nothing of a variant whose component is withheld", async () => {
+    const hidden = (id: string) => ({ ...copy(id), nodes: [layer(`${id}-root`, "frame", null, { semantic_role: "private" })] });
+    const { server } = setup((document) => {
+      document.components.push(copy("dark"), hidden("falcon"), hidden("secret"));
+      document.component_sets = [set(["dark", "falcon"]), { ...set(["secret"]), id: parseId("quiet"), name: "Quiet" }];
+    });
+    const summary = JSON.parse(text(await call(server, "inspect", {}))) as { component_sets: unknown[] };
+    expect(summary.component_sets).toEqual([{
+      id: "buttons",
+      name: "Button",
+      axes: [{ name: "Tone", values: ["DARK"] }],
+      variants: [{ component_id: "dark", values: ["DARK"] }],
+    }]);
+    expect(JSON.stringify(summary)).not.toMatch(/FALCON|Quiet|SECRET/);
+  });
+
+  it("cuts a long set and says so", async () => {
+    const members = Array.from({ length: 60 }, (_, index) => `v${index}`);
+    const { server } = setup((document) => {
+      document.components.push(...members.map(copy));
+      document.component_sets = [set(members)];
+    });
+    const summary = JSON.parse(text(await call(server, "inspect", {}))) as {
+      truncated: boolean;
+      component_sets: Array<{ axes: Array<{ values: string[]; value_count?: number }>; variants: unknown[]; variant_count?: number }>;
+    };
+    const [listed] = summary.component_sets;
+    expect([listed!.variants.length, listed!.variant_count, listed!.axes[0]!.values.length, listed!.axes[0]!.value_count]).toEqual([20, 60, 20, 60]);
+    expect(summary.truncated).toBe(true);
+  });
+});

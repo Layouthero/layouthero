@@ -165,6 +165,7 @@ fn cpu_benchmark(width: f32, height: f32, samples: usize) -> f64 {
         quality_reviews: None,
         fonts: Vec::new(),
         token_collections: Vec::new(),
+        component_sets: Vec::new(),
     };
 
     for i in 0..10 {

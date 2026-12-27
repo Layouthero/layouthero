@@ -12,6 +12,7 @@
 mod added_features;
 pub mod component_properties;
 pub mod component_property_change;
+pub mod component_sets;
 pub mod component_source;
 pub mod components;
 pub mod distribution;
@@ -790,6 +791,9 @@ pub struct Document {
     /// Saved styles, in their order (`styles.saved.1`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub styles: Vec<styles::SavedStyle>,
+    /// Sets of variants (`components.sets.1`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub component_sets: Vec<component_sets::ComponentSet>,
 }
 
 /// One manual-review mark; `fingerprint` is the judged content of `node_id` at marking time.
@@ -963,6 +967,9 @@ pub fn validate_sized(document: &Document) -> Result<usize> {
     for style in &document.styles {
         insert_id(&mut seen_ids, &style.id)?;
     }
+    for set in &document.component_sets {
+        insert_id(&mut seen_ids, &set.id)?;
+    }
 
     width_overrides::validate_breakpoints(&manifest.breakpoints)?;
     for range in &manifest.breakpoints {
@@ -1011,6 +1018,18 @@ pub fn validate_sized(document: &Document) -> Result<usize> {
     components::validate_components(&document.components, &document.tokens)?;
     // Slot references and instance slot fill constraints.
     components::validate_slots_for_document(document)?;
+    let releases = document
+        .library
+        .iter()
+        .flat_map(|library| &library.releases);
+    let recorded = releases.map(|release| (&release.component_sets, &release.components));
+    for (sets, components) in
+        std::iter::once((&document.component_sets, &document.components)).chain(recorded)
+    {
+        if let Some(issue) = component_sets::component_sets_issue(sets, components) {
+            return Err(ValidationError::InvalidFormat(issue));
+        }
+    }
     // A value of an instance may not put a component inside itself; layers of components are
     // checked above.
     for node in manifest.pages.iter().flat_map(|page| &page.nodes) {
@@ -1716,6 +1735,7 @@ pub const SUPPORTED_FORMAT_FEATURES: &[&str] = &[
     "tokens.bindings.4",
     "styles.saved.1",
     "components.properties.2",
+    "components.sets.1",
 ];
 
 /// Refuse a document that declares a feature this build does not have, instead of dropping what
@@ -1985,6 +2005,9 @@ fn repair_unambiguous_document_graph(
     }
     for style in &document.styles {
         insert_id(&mut seen_ids, &style.id)?;
+    }
+    for set in &document.component_sets {
+        insert_id(&mut seen_ids, &set.id)?;
     }
     let mut component_ids: HashSet<String> = HashSet::new();
     for component in &document.components {
@@ -2571,6 +2594,7 @@ mod tests {
             quality_reviews: None,
             fonts: Vec::new(),
             token_collections: Vec::new(),
+            component_sets: Vec::new(),
         }
     }
 

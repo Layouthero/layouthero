@@ -5,6 +5,7 @@ use crate::component_properties::{
     find_property, parse_target, properties, property_definitions_issue, property_key,
     property_targets, property_value_issue, token_value_id,
 };
+use crate::component_sets::{Library, own_rule_choices, sets_for_values, siblings_of};
 use crate::distribution::parse_distribution;
 use crate::modes::{modes_at, set_instance_modes};
 use crate::tokens::{
@@ -1131,75 +1132,12 @@ pub fn validate_slots_for_document(document: &Document) -> crate::Result<()> {
         let Some(component) = document.components.iter().find(|c| &c.id == comp_id) else {
             return Ok(());
         };
-        let slots = component.slots.as_deref().unwrap_or(&[]);
-        if node.children.is_empty() && slots.is_empty() {
-            return Ok(());
-        }
-        if !node.children.is_empty() && slots.is_empty() {
-            return Err(ValidationError::InvalidFormat(format!(
-                "instance {} has child nodes but component {} declares no slots",
-                node.id, component.id
-            )));
-        }
-        let slot = &slots[0];
         let fill_nodes: Vec<&Node> = node
             .children
             .iter()
             .filter_map(|cid| all_nodes.get(cid.as_str()).copied())
             .collect();
-        let host = component.nodes.iter().find(|n| n.id == slot.node_id);
-        let fallback_count = host.map_or(0, |h| h.children.len());
-        let effective_count = if fill_nodes.is_empty() {
-            fallback_count
-        } else {
-            fill_nodes.len()
-        };
-        if let Some(min) = slot.min
-            && effective_count < min as usize
-        {
-            return Err(ValidationError::InvalidFormat(format!(
-                "slot '{}' of component {} requires at least {min} child node(s), got {effective_count}",
-                slot.name, component.id
-            )));
-        }
-        if !fill_nodes.is_empty() {
-            if let Some(max) = slot.max
-                && fill_nodes.len() > max as usize
-            {
-                return Err(ValidationError::InvalidFormat(format!(
-                    "slot '{}' of component {} accepts at most {max} child node(s), got {}",
-                    slot.name,
-                    component.id,
-                    fill_nodes.len()
-                )));
-            }
-            for fill in &fill_nodes {
-                if !slot.allowed_kinds.contains(&fill.kind) {
-                    return Err(ValidationError::InvalidFormat(format!(
-                        "slot '{}' of component {} does not allow kind {:?} (node {})",
-                        slot.name, component.id, fill.kind, fill.id
-                    )));
-                }
-                if fill.kind == NodeKind::Instance
-                    && let Some(allowed) = &slot.allowed_components
-                {
-                    let ok = fill
-                        .component_ref
-                        .as_ref()
-                        .is_some_and(|r| allowed.contains(r));
-                    if !ok {
-                        return Err(ValidationError::InvalidFormat(format!(
-                            "slot '{}' of component {} does not allow component '{}' (node {})",
-                            slot.name,
-                            component.id,
-                            fill.component_ref.as_ref().map_or("", |r| r.as_str()),
-                            fill.id
-                        )));
-                    }
-                }
-            }
-        }
-        Ok(())
+        check_slot_fill(component, node, &fill_nodes)
     };
     for page in &document.manifest.pages {
         for node in &page.nodes {
@@ -1209,6 +1147,84 @@ pub fn validate_slots_for_document(document: &Document) -> crate::Result<()> {
     for component in &document.components {
         for node in &component.nodes {
             check_instance(node)?;
+        }
+    }
+    Ok(())
+}
+
+/// Why `component` cannot take `fill_nodes` as the content of `node`.
+pub(crate) fn slot_fill_issue(
+    component: &Component,
+    node: &Node,
+    fill_nodes: &[&Node],
+) -> Option<String> {
+    check_slot_fill(component, node, fill_nodes)
+        .err()
+        .map(|error| error.to_string())
+}
+
+fn check_slot_fill(component: &Component, node: &Node, fill_nodes: &[&Node]) -> crate::Result<()> {
+    let slots = component.slots.as_deref().unwrap_or(&[]);
+    if node.children.is_empty() && slots.is_empty() {
+        return Ok(());
+    }
+    if !node.children.is_empty() && slots.is_empty() {
+        return Err(ValidationError::InvalidFormat(format!(
+            "instance {} has child nodes but component {} declares no slots",
+            node.id, component.id
+        )));
+    }
+    let slot = &slots[0];
+    let host = component.nodes.iter().find(|n| n.id == slot.node_id);
+    let fallback_count = host.map_or(0, |h| h.children.len());
+    let effective_count = if fill_nodes.is_empty() {
+        fallback_count
+    } else {
+        fill_nodes.len()
+    };
+    if let Some(min) = slot.min
+        && effective_count < min as usize
+    {
+        return Err(ValidationError::InvalidFormat(format!(
+            "slot '{}' of component {} requires at least {min} child node(s), got {effective_count}",
+            slot.name, component.id
+        )));
+    }
+    if !fill_nodes.is_empty() {
+        if let Some(max) = slot.max
+            && fill_nodes.len() > max as usize
+        {
+            return Err(ValidationError::InvalidFormat(format!(
+                "slot '{}' of component {} accepts at most {max} child node(s), got {}",
+                slot.name,
+                component.id,
+                fill_nodes.len()
+            )));
+        }
+        for fill in fill_nodes {
+            if !slot.allowed_kinds.contains(&fill.kind) {
+                return Err(ValidationError::InvalidFormat(format!(
+                    "slot '{}' of component {} does not allow kind {:?} (node {})",
+                    slot.name, component.id, fill.kind, fill.id
+                )));
+            }
+            if fill.kind == NodeKind::Instance
+                && let Some(allowed) = &slot.allowed_components
+            {
+                let ok = fill
+                    .component_ref
+                    .as_ref()
+                    .is_some_and(|r| allowed.contains(r));
+                if !ok {
+                    return Err(ValidationError::InvalidFormat(format!(
+                        "slot '{}' of component {} does not allow component '{}' (node {})",
+                        slot.name,
+                        component.id,
+                        fill.component_ref.as_ref().map_or("", |r| r.as_str()),
+                        fill.id
+                    )));
+                }
+            }
         }
     }
     Ok(())
@@ -1773,6 +1789,7 @@ pub fn variant_by_tokens(
     component: &Component,
     stored: &BTreeMap<String, String>,
     theme: ArtworkTheme,
+    siblings: &[&Component],
 ) -> (BTreeMap<String, String>, Vec<(String, String)>) {
     let mut picked = stored.clone();
     let mut problems = Vec::new();
@@ -1785,10 +1802,16 @@ pub fn variant_by_tokens(
             .find(|item| &item.name == axis)
             .map(|a| &a.values)
         else {
-            problems.push((
-                axis.clone(),
-                format!("component '{}' has no variant '{axis}'", component.name),
-            ));
+            // A variable on a choice that another variant of the set has rests until that one is chosen.
+            if !siblings.iter().any(|sibling| {
+                let mut theirs = sibling.variant_axes.iter().flatten();
+                theirs.any(|item| &item.name == axis)
+            }) {
+                problems.push((
+                    axis.clone(),
+                    format!("component '{}' has no variant '{axis}'", component.name),
+                ));
+            }
             continue;
         };
         let typed = Id::parse(token_id)
@@ -2498,7 +2521,14 @@ pub fn resolve_instance(
         };
     };
 
-    let raw_variant = instance_node.variant.clone().unwrap_or_default();
+    let sets = sets_for_values(document);
+    let siblings = siblings_of(&sets, &component.id, &document.components);
+    // Choices and values kept for another variant of the set are not faults of this one.
+    let raw_variant = own_rule_choices(
+        component,
+        &siblings,
+        &instance_node.variant.clone().unwrap_or_default(),
+    );
     let mut effective_variant = match validate_variant_selection(component, &raw_variant) {
         Ok(merged) => merged,
         Err(msg) => {
@@ -2524,6 +2554,7 @@ pub fn resolve_instance(
             component,
             &effective_variant,
             theme,
+            &siblings,
         );
         effective_variant = chosen;
         for (axis, message) in problems {
@@ -2867,6 +2898,18 @@ pub fn resolve_instance(
             effective_radius,
         });
     }
+
+    let library = Library {
+        tokens: &document.tokens,
+        components: &document.components,
+    };
+    diagnostics.retain(|diagnostic| {
+        !diagnostic.key.as_ref().is_some_and(|key| {
+            instance_node.overrides.get(key).is_some_and(|value| {
+                library.is_resting_value(&sets, component, key, value, &instance_node.overrides)
+            })
+        })
+    });
 
     ResolvedInstance {
         instance_id: instance_node.id.clone(),
@@ -3418,6 +3461,7 @@ mod tests {
             quality_reviews: None,
             fonts: Vec::new(),
             token_collections: Vec::new(),
+            component_sets: Vec::new(),
         }
     }
 
@@ -4070,6 +4114,7 @@ mod tests {
             quality_reviews: None,
             fonts: Vec::new(),
             token_collections: Vec::new(),
+            component_sets: Vec::new(),
         };
         crate::validate_strict(&doc).unwrap();
         let report = component_impact_report(&doc, &Id::parse("comp-icon").unwrap());

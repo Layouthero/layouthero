@@ -131,6 +131,24 @@ describe("DS10 library duplicates", () => {
     ]);
     expect(report.auto_merged).toBe(false);
   });
+
+  it("variants of one set are not duplicates of each other, but a component outside the set still is one", () => {
+    const named = (id: string, name: string): Component => ({ ...buttonTemplate(), id: parseId(id), name });
+    const other = named("v3", "Button 3");
+    other.nodes = other.nodes.map((node) => (node.text ? { ...node, text: { ...node.text, characters: "Another word" } } : node));
+    const set = {
+      id: parseId("set-button"),
+      name: "Button",
+      axes: [{ name: "Size", values: ["1", "2", "3"] }],
+      members: ["v1", "v2", "v3"].map((id, at) => ({ component_id: parseId(id), values: [String(at + 1)] })),
+    };
+    const members = [named("v1", "Button 1"), named("v2", "Button 2"), other];
+    expect(findLibraryDuplicates({ ...baseDoc(members, []), component_sets: [set] })).toMatchObject({ hits: [], rejected_name_matches: [] });
+    const mixed = findLibraryDuplicates({ ...baseDoc([...members, named("copy", "Submit")], []), component_sets: [set] });
+    expect(mixed.hits.map((hit) => hit.members.map((member) => member.component_id))).toEqual([["v1", "copy"]]);
+    // Without the set they are what they look like: copies.
+    expect(findLibraryDuplicates(baseDoc(members, [])).hits).toHaveLength(1);
+  });
 });
 
 function charactersOf(component: Component | undefined): string {

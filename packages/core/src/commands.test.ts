@@ -101,6 +101,22 @@ describe("DocumentStore commands (M1-03)", () => {
     }
   });
 
+  it("refuses a command it does not know, and writes nothing of its batch", () => {
+    const root = makeRect("root");
+    const store = makeStore([makePage("page-1", [root], ["root"])]);
+    const rev = store.getRevision();
+    const result = store.applyBatch({
+      expected_revision: rev,
+      operations: [
+        { kind: "SetStyle", id: root.id, paint: { kind: "solid", r: 1, g: 2, b: 3, a: 4 } },
+        { kind: "PublishLibrary", version: "v1" } as unknown as Operation,
+      ],
+    });
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error).toMatchObject({ code: "VALIDATION", message: "Unknown command 'PublishLibrary'" });
+    expect(store.getRevision()).toBe(rev);
+  });
+
   it("stale expected_revision conflicts", () => {
     const root = makeRect("root");
     const page = makePage("page-1", [root], ["root"]);

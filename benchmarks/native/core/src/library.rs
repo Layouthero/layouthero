@@ -1,6 +1,9 @@
 //! Library duplicate search (DS10). Read-only: never merges components.
 
 use crate::component_properties::{property_key, property_value_issue};
+use crate::component_sets::{
+    ComponentSet, components_in_use, set_of_component, sets_for_instance, variant_switch,
+};
 use crate::{Component, Document, Id, Node};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -94,6 +97,7 @@ pub fn migrate_instances(
         .clone()
         .unwrap_or_default();
     let mut rewritten = Vec::new();
+    let mut switched = Vec::new();
     let mut conflicts = Vec::new();
     for instance_id in instance_ids {
         let node = document
@@ -109,6 +113,14 @@ pub fn migrate_instances(
                 instance_id.as_str()
             ));
         }
+        // Another variant of the same set: the rules of a switch, after what the field map says.
+        if let Some(set) = shared_set(document, node, target_id) {
+            match switched_instance(document, node, &set, target_id, field_map) {
+                Ok(moved) => switched.push(moved),
+                Err(issue) => conflicts.push(format!("{} slot: {issue}", instance_id.as_str())),
+            }
+            continue;
+        }
         // The properties the values were set on, to find them again by name and kind.
         let held = document
             .components
@@ -117,15 +129,8 @@ pub fn migrate_instances(
             .and_then(|component| component.properties.as_deref())
             .unwrap_or_default();
         let mut next = std::collections::BTreeMap::new();
-        for (key, value) in &node.overrides {
-            let mapped = field_map.iter().find(|entry| &entry.from == key);
-            let destination = match mapped {
-                Some(entry) => entry.to.clone(),
-                None => Some(key.clone()),
-            };
-            let Some(destination) = destination else {
-                continue;
-            };
+        for (destination, value) in &map_fields(&node.overrides, field_map) {
+            let destination = destination.clone();
             let target = allowed
                 .iter()
                 .find(|prop| property_key(prop) == destination)
@@ -162,7 +167,7 @@ pub fn migrate_instances(
     if !confirm {
         return Err(format!(
             "Migration of {} instances requires collective confirmation",
-            rewritten.len()
+            rewritten.len() + switched.len()
         ));
     }
     // Only the axes the new component has keep their variable.
@@ -186,7 +191,68 @@ pub fn migrate_instances(
         node.overrides = overrides;
         node.variant_tokens.retain(|name, _| axes.contains(name));
     }
+    for moved in switched {
+        replace_page_node(document, moved)?;
+    }
     Ok(())
+}
+
+/// Puts `next` where the page layer with its id stands.
+fn replace_page_node(document: &mut Document, next: Node) -> Result<(), String> {
+    let node = document
+        .manifest
+        .pages
+        .iter_mut()
+        .flat_map(|page| page.nodes.iter_mut())
+        .find(|node| node.id == next.id)
+        .ok_or_else(|| format!("instance {} not found", next.id.as_str()))?;
+    *node = next;
+    Ok(())
+}
+
+/// The instance on the other variant, or why its content cannot go there.
+fn switched_instance(
+    document: &Document,
+    node: &Node,
+    set: &ComponentSet,
+    target_id: &Id,
+    field_map: &[FieldMapEntry],
+) -> Result<Node, String> {
+    let components = components_in_use(document);
+    let to = components
+        .iter()
+        .find(|component| &component.id == target_id)
+        .ok_or_else(|| format!("target component {} not found", target_id.as_str()))?;
+    let mut draft = node.clone();
+    draft.overrides = map_fields(&node.overrides, field_map);
+    variant_switch(document, &components, &draft, set, to)
+}
+
+/// The values of an instance under the names the field map gives them; a dropped field is gone.
+fn map_fields(
+    overrides: &BTreeMap<String, Value>,
+    field_map: &[FieldMapEntry],
+) -> BTreeMap<String, Value> {
+    overrides
+        .iter()
+        .filter_map(
+            |(key, value)| match field_map.iter().find(|entry| &entry.from == key) {
+                Some(entry) => entry.to.clone().map(|to| (to, value.clone())),
+                None => Some((key.clone(), value.clone())),
+            },
+        )
+        .collect()
+}
+
+/// The set in which the instance's component and the target are both variants.
+fn shared_set(document: &Document, node: &Node, target_id: &Id) -> Option<ComponentSet> {
+    let from = node.component_ref.as_ref()?;
+    let sets = sets_for_instance(document, from);
+    let (set, _) = set_of_component(&sets, from)?;
+    set.members
+        .iter()
+        .any(|member| &member.component_id == target_id)
+        .then(|| set.clone())
 }
 
 fn variant_key(combination: &std::collections::BTreeMap<String, String>) -> String {
@@ -355,6 +421,9 @@ pub struct LibraryRelease {
     pub content_hash: String,
     pub manifest: LibraryReleaseManifest,
     pub components: Vec<Component>,
+    /// The sets of variants among these components (`components.sets.1`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub component_sets: Vec<ComponentSet>,
 }
 
 /// Releases published into a document and the optional pin.
@@ -843,14 +912,20 @@ fn component_content_hash(component: &Component) -> String {
     hash_value(&serde_json::to_value(component).unwrap_or(Value::Null))
 }
 
-fn library_content_hash(components: &[Component]) -> String {
-    hash_value(&serde_json::to_value(components).unwrap_or(Value::Null))
+/// A release without sets hashes as releases did before there were any.
+fn library_content_hash(components: &[Component], sets: &[ComponentSet]) -> String {
+    let components = serde_json::to_value(components).unwrap_or(Value::Null);
+    if sets.is_empty() {
+        return hash_value(&components);
+    }
+    hash_value(&serde_json::json!({ "components": components, "component_sets": sets }))
 }
 
 fn create_release(
     version: &str,
     components: &[Component],
     previous: Option<&LibraryRelease>,
+    sets: &[ComponentSet],
 ) -> LibraryRelease {
     let snapshot = components.to_vec();
     let records: Vec<LibraryReleaseComponentRecord> = snapshot
@@ -862,7 +937,7 @@ fn create_release(
             content_hash: component_content_hash(component),
         })
         .collect();
-    let content_hash = library_content_hash(&snapshot);
+    let content_hash = library_content_hash(&snapshot, sets);
     let mut contract_changes = Vec::new();
     if let Some(previous) = previous {
         let next_ids: Vec<&str> = records.iter().map(|record| record.id.as_str()).collect();
@@ -911,6 +986,7 @@ fn create_release(
             contract_changes,
         },
         components: snapshot,
+        component_sets: sets.to_vec(),
     }
 }
 
@@ -919,7 +995,7 @@ pub fn publish_library_release(document: &mut Document, version: &str) -> Result
     if !version_ok(version) {
         return Err(format!("invalid library version {version}"));
     }
-    let content_hash = library_content_hash(&document.components);
+    let content_hash = library_content_hash(&document.components, &document.component_sets);
     if let Some(existing) = document.library.as_ref().and_then(|library| {
         library
             .releases
@@ -942,6 +1018,7 @@ pub fn publish_library_release(document: &mut Document, version: &str) -> Result
             .and_then(|library| library.releases.last())
             .cloned()
             .as_ref(),
+        &document.component_sets,
     );
     release.manifest.content_hash = release.content_hash.clone();
     let published = release.content_hash.clone();
@@ -1207,6 +1284,7 @@ mod tests {
             quality_reviews: None,
             fonts: Vec::new(),
             token_collections: Vec::new(),
+            component_sets: Vec::new(),
         }
     }
 

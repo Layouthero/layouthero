@@ -1,4 +1,5 @@
 // Library duplicate search (DS10). Read-only: it never merges components or writes groups.
+import { carriedChoices, setOfComponent, variantSwitch, type ComponentSet } from "./componentSets";
 import { componentUsage, planInstanceSwap } from "./components";
 import { canonicalJson, type Component, type Document, type Id, type Node } from "./index";
 import { sha256HexSync } from "./hash";
@@ -130,9 +131,11 @@ export function normalizeComponentName(name: string): string {
 /**
  * Group components whose template subtrees match. A shared visual subtree with
  * a different property contract is a warning, not a silent merge. Similar names
- * alone never form a group.
+ * alone never form a group. Variants of one set are alike on purpose: of each set
+ * only the first one in a group is named, and only beside a component from outside it.
  */
 export function findLibraryDuplicates(document: Document): LibraryDuplicateReport {
+  const setOf = new Map((document.component_sets ?? []).flatMap((set) => set.members.map((member) => [member.component_id.value, set.id.value] as const)));
   const fingerprints = document.components.map((component) => ({
     component,
     visual_hash: componentVisualHash(component),
@@ -148,7 +151,15 @@ export function findLibraryDuplicates(document: Document): LibraryDuplicateRepor
   }
 
   const hits: LibraryDuplicateHit[] = [];
-  for (const [visualHash, members] of byVisual) {
+  for (const [visualHash, alike] of byVisual) {
+    const named = new Set<string>();
+    const members = alike.filter(({ component }) => {
+      const set = setOf.get(component.id.value);
+      if (set === undefined) return true;
+      if (named.has(set)) return false;
+      named.add(set);
+      return true;
+    });
     if (members.length < 2) continue;
     const hashes = new Set(members.map((member) => member.contract_hash));
     const uniform = hashes.size === 1;
@@ -179,6 +190,8 @@ export function findLibraryDuplicates(document: Document): LibraryDuplicateRepor
         continue;
       }
       if (left.visual_hash === right.visual_hash) continue;
+      const set = setOf.get(left.component.id.value);
+      if (set !== undefined && set === setOf.get(right.component.id.value)) continue;
       rejected.push({
         left_id: left.component.id.value,
         right_id: right.component.id.value,
@@ -219,6 +232,8 @@ export interface LibraryRelease {
   content_hash: string;
   manifest: LibraryReleaseManifest;
   components: Component[];
+  /** The sets of variants among these components (`components.sets.1`). Absent when there are none. */
+  component_sets?: ComponentSet[];
 }
 
 /** Deprecation notice on a component (DS12). Null replacement keeps every instance. */
@@ -457,14 +472,16 @@ export function componentContentHash(component: Component): string {
   return sha256HexSync(canonicalJson(component));
 }
 
-export function libraryContentHash(components: readonly Component[]): string {
-  return sha256HexSync(canonicalJson(components));
+/** A release without sets hashes as releases did before there were any. */
+export function libraryContentHash(components: readonly Component[], sets: readonly ComponentSet[] = []): string {
+  return sha256HexSync(canonicalJson(sets.length > 0 ? { components, component_sets: sets } : components));
 }
 
 export function createLibraryRelease(
   version: string,
   components: readonly Component[],
-  previous: LibraryRelease | null
+  previous: LibraryRelease | null,
+  sets: readonly ComponentSet[] = []
 ): LibraryRelease {
   const snapshot = components.map((component) => structuredClone(component));
   const records: LibraryReleaseComponentRecord[] = snapshot.map((component) => ({
@@ -473,7 +490,8 @@ export function createLibraryRelease(
     contract_hash: componentContractHash(component),
     content_hash: componentContentHash(component),
   }));
-  const contentHash = libraryContentHash(snapshot);
+  const recorded = sets.map((set) => structuredClone(set));
+  const contentHash = libraryContentHash(snapshot, recorded);
   const previousRecords = new Map((previous?.manifest.components ?? []).map((record) => [record.id, record]));
   const nextIds = new Set(records.map((record) => record.id));
   const contractChanges: LibraryContractChange[] = [];
@@ -517,6 +535,7 @@ export function createLibraryRelease(
       contract_changes: contractChanges,
     },
     components: snapshot,
+    ...(recorded.length > 0 ? { component_sets: recorded } : {}),
   };
 }
 
@@ -659,6 +678,18 @@ function pinnedRelease(document: Document): LibraryRelease | undefined {
   return pin ? releases.find((entry) => entry.version === pin) : undefined;
 }
 
+/**
+ * The sets a person can choose variants from. Under a pin those are the ones the release recorded, and those made
+ * only of components the release does not have.
+ */
+export function setsInUse(document: Document): ComponentSet[] {
+  const release = pinnedRelease(document);
+  const live = document.component_sets ?? [];
+  if (!release) return live;
+  const published = new Set(release.components.map((component) => component.id.value));
+  return [...(release.component_sets ?? []), ...live.filter((set) => !set.members.some((member) => published.has(member.component_id.value)))];
+}
+
 /** The components that instances show: see {@link documentInUse}. */
 export function componentsInUse(document: Document): Component[] {
   const release = pinnedRelease(document);
@@ -671,7 +702,35 @@ export function componentsInUse(document: Document): Component[] {
   ];
 }
 
+/**
+ * The sets that say which values of an instance wait for another variant. Under a pin those also hold the sets as they
+ * are now: an instance may keep a value of a variant that is newer than the release.
+ */
+export function setsForValues(document: Document): ComponentSet[] {
+  const stored = storedOf.get(document) ?? document;
+  const used = setsInUse(stored);
+  if (!pinnedRelease(stored)) return used;
+  return [...used, ...(stored.component_sets ?? []).filter((set) => !used.includes(set))];
+}
+
+/**
+ * The sets in which an instance of this component changes variant: those in use. A variant that no set in use names,
+ * but that the release or its set does not know yet, or that the set got after the release, belongs to its set as it
+ * is now, so the instance can go back. A set made after the release, of components it has, is still not offered.
+ */
+export function setsForInstance(document: Document, componentId: string): ComponentSet[] {
+  const used = setsInUse(document);
+  const release = pinnedRelease(document);
+  if (!release || setOfComponent(used, componentId)) return used;
+  const live = setOfComponent(document.component_sets, componentId)?.set;
+  if (!live) return used;
+  const grown = release.component_sets?.some((set) => set.id.value === live.id.value);
+  return grown || !release.components.some((component) => component.id.value === componentId) ? [live, ...used] : used;
+}
+
 const inUse = new WeakMap<Document, Document>();
+/** The document that {@link documentInUse} made another one from. */
+const storedOf = new WeakMap<Document, Document>();
 /** By stored library: the one without the pin, and the components in use by the current ones. */
 const unpinned = new WeakMap<DocumentLibrary, { library: DocumentLibrary; lists: WeakMap<readonly Component[], Component[]> }>();
 
@@ -695,7 +754,11 @@ export function documentInUse(document: Document): Document {
   let components = shared.lists.get(document.components);
   if (!components) shared.lists.set(document.components, (components = componentsInUse(document)));
   const next: Document = { ...document, library: shared.library, components };
+  const sets = setsInUse(document);
+  if (sets.length > 0) next.component_sets = sets;
+  else delete next.component_sets;
   inUse.set(document, next);
+  storedOf.set(next, document);
   return next;
 }
 
@@ -719,6 +782,8 @@ export interface InstanceMigrationItem {
   result_overrides: Record<string, unknown>;
   result_variant: Record<string, string>;
   conflicts: MigrationConflict[];
+  /** Between variants of one set the migration is a switch: these values wait for another variant. */
+  resting?: string[];
 }
 
 export interface InstanceMigrationPlan {
@@ -737,7 +802,7 @@ function findInstanceNode(document: Document, id: string): Node | undefined {
   return undefined;
 }
 
-function mapOverrides(
+export function mapOverrides(
   overrides: Record<string, unknown>,
   fieldMap: readonly MigrationFieldMapEntry[]
 ): Record<string, unknown> {
@@ -752,6 +817,30 @@ function mapOverrides(
     if (entry.to !== null) next[entry.to] = value;
   }
   return next;
+}
+
+/** The set in which the instance's component and the target are both variants: moving between them is a switch. */
+export function sharedSet(document: Document, componentId: string, targetId: string): ComponentSet | null {
+  const place = setOfComponent(setsForInstance(document, componentId), componentId);
+  return place && place.set.members.some((member) => member.component_id.value === targetId) ? place.set : null;
+}
+
+/** A migration between two variants of a set, planned by the rules of a switch. */
+function switchItem(document: Document, node: Node, draft: Node, set: ComponentSet, targetId: string): InstanceMigrationItem {
+  const components = componentsInUse(document);
+  const from = components.find((component) => component.id.value === node.component_ref!.value)!;
+  const to = components.find((component) => component.id.value === targetId)!;
+  const switched = variantSwitch({ ...document, components }, draft, set, to);
+  const overrides = switched.ok ? switched.value.overrides : draft.overrides;
+  return {
+    instance_id: node.id.value,
+    from_component_id: from.id.value,
+    preserved_overrides: overrides,
+    result_overrides: overrides,
+    result_variant: carriedChoices(from, to, node.variant ?? {}),
+    conflicts: switched.ok ? [] : [{ instance_id: node.id.value, field: "slot", from_value: null, reason: switched.error }],
+    resting: switched.ok ? switched.value.resting : [],
+  };
 }
 
 /**
@@ -790,6 +879,11 @@ export function planInstanceMigration(
     }
     const draft = structuredClone(node);
     draft.overrides = mapOverrides(node.overrides, input.field_map);
+    const set = sharedSet(document, node.component_ref.value, input.target_component_id.value);
+    if (set) {
+      instances.push(switchItem(document, node, draft, set, input.target_component_id.value));
+      continue;
+    }
     const planned = planInstanceSwap(document, draft, input.target_component_id);
     if (!planned.ok) return { ok: false, error: planned.error };
     instances.push({

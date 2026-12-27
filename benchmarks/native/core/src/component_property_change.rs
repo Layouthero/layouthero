@@ -5,6 +5,7 @@ use crate::component_properties::{
     MAX_CHOICE_LENGTH, MAX_CHOICES, PropertyField, find_property, parse_target, properties,
     property_key, property_targets, property_value_issue, token_value_id,
 };
+use crate::component_sets::{Library, siblings_of};
 use crate::components::{
     ComponentProperty, ComponentPropertyType, apply_property_to_node, chosen_component_id,
     component_at_path, nested_values, resolve_instance, swap_cycle_issue, swap_layer,
@@ -627,6 +628,59 @@ pub fn plan_property_change(
         };
         if !change.remove.is_empty() || !change.set.is_empty() {
             plan.instances.push(change);
+        }
+    }
+    // Instances showing another variant of the set may keep values of these properties that wait
+    // for this one.
+    let library = Library {
+        tokens: &document.tokens,
+        components: &document.components,
+    };
+    let siblings = siblings_of(
+        &document.component_sets,
+        &component.id,
+        &document.components,
+    );
+    for sibling in &siblings {
+        let others: Vec<&Component> = std::iter::once(component)
+            .chain(
+                siblings
+                    .iter()
+                    .copied()
+                    .filter(|item| item.id != sibling.id),
+            )
+            .collect();
+        for scope in scopes_of(document, sibling, sibling) {
+            let mut change = PropertyValueChange {
+                node_id: scope.node.id.clone(),
+                remove: Vec::new(),
+                set: BTreeMap::new(),
+            };
+            for (key, value) in &scope.values {
+                let Some(old) = find_property(before, key) else {
+                    continue;
+                };
+                if library.rests_for(&[sibling], key, value, &scope.values)
+                    || !library.rests_for(&[before], key, value, &scope.values)
+                {
+                    continue;
+                }
+                let renamed = renames
+                    .iter()
+                    .find(|item| item.property == *key && value.as_str() == Some(&item.from));
+                let next =
+                    renamed.map_or_else(|| value.clone(), |item| Value::String(item.to.clone()));
+                if !library.rests_for(&others, key, &next, &scope.values) {
+                    change.remove.push(format!("{}{key}", scope.prefix));
+                    let place = (scope.container, scope.node.name.as_str());
+                    lose(&mut plan.losses, old, None, place, false);
+                } else if next != *value {
+                    change.set.insert(format!("{}{key}", scope.prefix), next);
+                }
+            }
+            if !change.remove.is_empty() || !change.set.is_empty() {
+                plan.instances.push(change);
+            }
         }
     }
     let taken = keep_taken_over(document, before, renames, &plan.instances);

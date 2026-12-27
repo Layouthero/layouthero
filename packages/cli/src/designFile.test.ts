@@ -67,6 +67,20 @@ describe("designs as files", () => {
     }
   });
 
+  it("inspect counts the sets of variants of a file that has them", async () => {
+    const json = path.join(dir, "sets.json");
+    const layer = node("button", { kind: "frame" });
+    fs.writeFileSync(json, JSON.stringify({
+      ...makeDoc(),
+      components: [{ id: parseId("dark"), name: "Button/Dark", root_node_id: parseId("button"), nodes: [layer], overrides_whitelist: [] }],
+      component_sets: [{ id: parseId("buttons"), name: "Button", axes: [{ name: "Tone", values: ["Dark"] }], members: [{ component_id: parseId("dark"), values: ["Dark"] }] }],
+    }));
+    const { shown, error } = await inspect(json);
+    expect(error).toBe("");
+    expect(shown).toMatchObject({ componentCount: 1, componentSetCount: 1 });
+    expect((await inspect(file)).shown).not.toHaveProperty("componentSetCount");
+  });
+
   it("a damaged, missing or newer file is refused with the reason, and stays as it is", async () => {
     const good = fs.readFileSync(file);
     const changedByte = Buffer.from(good);

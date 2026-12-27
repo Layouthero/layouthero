@@ -41,7 +41,7 @@ export function PreviewLeftOut({ state }: { state: DirectionPreviewState | undef
 export function nameLookup(documents: readonly Document[]): Map<string, string> {
   const names = new Map<string, string>();
   for (const document of documents) {
-    for (const { id, name } of [...document.manifest.pages, ...document.components]) if (name && !names.has(id.value)) names.set(id.value, name);
+    for (const { id, name } of [...document.manifest.pages, ...document.components, ...(document.component_sets ?? [])]) if (name && !names.has(id.value)) names.set(id.value, name);
     for (const page of document.manifest.pages) for (const node of page.nodes) if (node.name && !names.has(node.id.value)) names.set(node.id.value, node.name);
     for (const token of document.tokens) if (token.name && !names.has(token.id.value)) names.set(token.id.value, token.name);
     for (const style of document.styles ?? []) if (style.name && !names.has(style.id.value)) names.set(style.id.value, style.name);
@@ -54,6 +54,7 @@ const FIELD_KEYS: Record<string, MessageKey> = {
   paint: "explore.merge.field.paint",
   layout: "explore.merge.field.layout",
   name: "explore.merge.field.name",
+  members: "explore.merge.field.members",
   placement: "explore.merge.field.placement",
   grid_span: "explore.merge.field.gridSpan",
   "*create": "explore.merge.field.create",

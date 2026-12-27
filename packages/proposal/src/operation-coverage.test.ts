@@ -106,7 +106,8 @@ function makeDoc(): Document {
     token_collections: [{ id: id("col-1"), name: "Brand" }, { id: id("col-2"), name: "Sizes", modes: [{ id: "s", name: "S" }, { id: "l", name: "L" }] }],
     styles: [{ id: id("style-1"), name: "Panel", kind: "appearance", fills: [] }],
     tokens: [color("brand.primary", "tok-primary", 88), color("brand.secondary", "tok-secondary", 226), color("brand.spare", "tok-spare", 5)],
-    components: [component("comp-btn", "btn-root", "btn-label"), component("comp-spare", "spare-root", "spare-label")],
+    components: [component("comp-btn", "btn-root", "btn-label"), component("comp-spare", "spare-root", "spare-label"), component("comp-third", "third-root", "third-label")],
+    component_sets: [{ id: id("set-1"), name: "Cards", axes: [{ name: "size", values: ["small"] }], members: [{ component_id: id("comp-third"), values: ["small"] }] }],
     fonts: [font("aa", "Box Sans")],
   };
 }
@@ -146,6 +147,9 @@ const CASES: Record<OperationKind, Operation[]> = {
   CreateComponent: [{ kind: "CreateComponent", component: component("comp-new", "new-root", "new-label") }],
   UpdateComponent: [{ kind: "UpdateComponent", id: id("comp-spare"), patch: { name: "Spare 2" } }],
   DeleteComponent: [{ kind: "DeleteComponent", id: id("comp-spare") }],
+  CreateComponentSet: [{ kind: "CreateComponentSet", set: { id: id("set-new"), name: "Buttons", axes: [{ name: "kind", values: ["plain"] }], members: [{ component_id: id("comp-spare"), values: ["plain"] }] } }],
+  UpdateComponentSet: [{ kind: "UpdateComponentSet", id: id("set-1"), patch: { name: "Panels" } }],
+  DeleteComponentSet: [{ kind: "DeleteComponentSet", id: id("set-1") }],
   CreateInstance: [{ kind: "CreateInstance", id: id("inst-2"), component_id: id("comp-btn") }],
   SetOverride: [{ kind: "SetOverride", instance_id: id("inst-1"), key: "btn-label.text.characters", value: "Hello" }],
   ResetOverride: [{ kind: "ResetOverride", instance_id: id("inst-1"), key: "btn-label.text.characters" }],
@@ -313,6 +317,38 @@ describe("UpdateComponent with a new list of layers", () => {
     const bad = without(true);
     if (bad[0]!.kind === "UpdateComponent") bad[0].patch.nodes![0]!.token_bindings = { fill: id("nowhere") };
     expect(buildProposalDependencyGraph(bad, collectExistingIds(makeDoc())).ok).toBe(false);
+  });
+});
+
+describe("sets of variants in a proposal", () => {
+  const set = { id: id("set-new"), name: "Buttons", axes: [{ name: "kind", values: ["plain"] }], members: [{ component_id: id("comp-new"), values: ["plain"] }] };
+  const operations: Operation[] = [
+    { kind: "CreateComponent", component: component("comp-new", "new-root", "new-label") },
+    { kind: "CreateComponentSet", set },
+    { kind: "UpdateComponentSet", id: id("set-new"), patch: { name: "Keys" } },
+  ];
+
+  it("a set needs the components it names, and a change of it needs the set", () => {
+    const built = buildProposalDependencyGraph(operations, collectExistingIds(makeDoc()));
+    if (!built.ok) throw new Error(built.error.message);
+    expect(built.graph.nodes.map((node) => node.depends_on)).toEqual([[], ["cmd-0"], ["cmd-1"]]);
+    expect(evaluateProposalSelection(built.graph, operations, ["cmd-1", "cmd-2"]).can_approve).toBe(false);
+    expect(buildProposalDependencyGraph([operations[1]!], collectExistingIds(makeDoc())).ok).toBe(false);
+  });
+
+  it("refuses members that are not a list of variants, before anything reads them", () => {
+    for (const members of [null, 5, "x", [null], [{}], [{ component_id: "comp-new" }]]) {
+      for (const command of [{ kind: "CreateComponentSet", set: { ...set, members } }, { kind: "UpdateComponentSet", id: id("set-1"), patch: { members } }]) {
+        expect(validateOperationBatch({ schema_version: "1", document_id: "doc-cov", commands: [command] }).ok, JSON.stringify(command)).toBe(false);
+      }
+    }
+    expect(validateOperationBatch({ schema_version: "1", document_id: "doc-cov", commands: [{ kind: "UpdateComponentSet", id: id("set-1"), patch: { name: "Keys" } }] }).ok).toBe(true);
+  });
+
+  it("refuses a command that holds no set", () => {
+    for (const command of [{ kind: "CreateComponentSet" }, { kind: "CreateComponentSet", set: null }, { kind: "CreateComponentSet", set: { name: "x" } }, { kind: "UpdateComponentSet", id: id("set-1") }, { kind: "DeleteComponentSet" }]) {
+      expect(validateOperationBatch({ schema_version: "1", document_id: "doc-cov", commands: [command] }).ok, JSON.stringify(command)).toBe(false);
+    }
   });
 });
 

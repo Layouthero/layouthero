@@ -3,7 +3,10 @@
 use lh_commands::{Batch, DocumentStore, Operation};
 use serde_json::{Value, json};
 
-const FILE: &str = include_str!("../../../../packages/core/src/__fixtures__/component-cases.json");
+const FILES: [&str; 2] = [
+    include_str!("../../../../packages/core/src/__fixtures__/component-cases.json"),
+    include_str!("../../../../packages/core/src/__fixtures__/component-set-cases.json"),
+];
 
 /// The fixture writes `{"kind": …, fields}` as the web does; the native enum is keyed by the name.
 fn operations(listed: &Value) -> Vec<Operation> {
@@ -18,6 +21,22 @@ fn operations(listed: &Value) -> Vec<Operation> {
             serde_json::from_value(tagged).unwrap_or_else(|error| panic!("{operation}: {error}"))
         })
         .collect()
+}
+
+/// The web writes whole numbers without a fraction.
+fn as_web(value: &Value) -> Value {
+    match value {
+        Value::Number(number) => number
+            .as_f64()
+            .and_then(|float| serde_json::from_str(&float.to_string()).ok())
+            .unwrap_or_else(|| value.clone()),
+        Value::Array(list) => list.iter().map(as_web).collect(),
+        Value::Object(map) => map
+            .iter()
+            .map(|(key, value)| (key.clone(), as_web(value)))
+            .collect(),
+        other => other.clone(),
+    }
 }
 
 fn drawn_layer(
@@ -55,8 +74,15 @@ fn drawn_layer(
 
 #[test]
 fn the_shared_component_cases_answer_as_the_fixture_says() {
-    let file: Value = serde_json::from_str(FILE).expect("fixture");
-    for step in file["cases"].as_array().expect("cases") {
+    for file in FILES {
+        check(&serde_json::from_str(file).expect("fixture"));
+    }
+}
+
+fn check(file: &Value) {
+    // `web_only`: the case needs a command or a field of one that only the web core has.
+    let cases = file["cases"].as_array().expect("cases").iter();
+    for step in cases.filter(|step| step["web_only"] != json!(true)) {
         let name = step["name"].as_str().expect("a name");
         let document = lh_core::from_json(&file["document"].to_string()).expect("document");
         let mut store = DocumentStore::new(document).expect("store");
@@ -96,7 +122,7 @@ fn the_shared_component_cases_answer_as_the_fixture_says() {
                 } else {
                     found
                 };
-                assert_eq!(found, value, "{name}: {id}.{key}");
+                assert_eq!(&as_web(found), value, "{name}: {id}.{key}");
             }
         }
         // The same for layers that may stand inside a component.
@@ -109,8 +135,25 @@ fn the_shared_component_cases_answer_as_the_fixture_says() {
                     serde_json::to_value(node).expect("layer")
                 });
             for (key, value) in expected.as_object().expect("fields") {
-                assert_eq!(&layer[key.as_str()], value, "{name}: {id}.{key}");
+                assert_eq!(&as_web(&layer[key.as_str()]), value, "{name}: {id}.{key}");
             }
+        }
+        for (instance, expected) in step["diagnostics"].as_object().into_iter().flatten() {
+            let layer = layers
+                .iter()
+                .find(|node| node.id.as_str() == instance)
+                .expect("an instance");
+            let resolved = lh_core::resolve_instance(
+                &store.current,
+                layer,
+                lh_core::effective_artwork_theme(&store.current),
+            );
+            let codes: Vec<&str> = resolved
+                .diagnostics
+                .iter()
+                .map(|item| item.code.as_str())
+                .collect();
+            assert_eq!(&json!(codes), expected, "{name}: {instance}");
         }
         for (id, expected) in step["properties"].as_object().into_iter().flatten() {
             let found = store
@@ -181,4 +224,11 @@ fn a_definition_that_is_not_one_is_not_read() {
     for patch in patches {
         assert!(read(&patch).is_err(), "{patch}");
     }
+}
+
+/// The web refuses a command it does not know; here the command cannot even be read.
+#[test]
+fn an_unknown_command_is_refused() {
+    let read = serde_json::from_value::<Operation>(json!({"PublishLibrary": {"version": "v1"}}));
+    assert!(read.is_err());
 }

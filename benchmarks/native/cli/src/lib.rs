@@ -113,6 +113,7 @@ mod tests {
             quality_reviews: None,
             fonts: Vec::new(),
             token_collections: Vec::new(),
+            component_sets: Vec::new(),
         };
         DocumentStore::new(doc).unwrap()
     }

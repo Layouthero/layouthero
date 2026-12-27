@@ -54,6 +54,9 @@ export type OperationKind =
   | "CreateComponent"
   | "UpdateComponent"
   | "DeleteComponent"
+  | "CreateComponentSet"
+  | "UpdateComponentSet"
+  | "DeleteComponentSet"
   | "CreateInstance"
   | "SetOverride"
   | "ResetOverride"
@@ -102,6 +105,9 @@ export const OPERATION_COMMAND_LIST: Record<SupportedSchemaVersion, readonly Ope
     "CreateComponent",
     "UpdateComponent",
     "DeleteComponent",
+    "CreateComponentSet",
+    "UpdateComponentSet",
+    "DeleteComponentSet",
     "CreateInstance",
     "SetOverride",
     "ResetOverride",
@@ -151,6 +157,9 @@ const REQUIRED_FIELDS: Record<OperationKind, readonly string[]> = {
   CreateComponent: ["component"],
   UpdateComponent: ["id", "patch"],
   DeleteComponent: ["id"],
+  CreateComponentSet: ["set"],
+  UpdateComponentSet: ["id", "patch"],
+  DeleteComponentSet: ["id"],
   CreateInstance: ["id", "component_id"],
   SetOverride: ["instance_id", "key", "value"],
   ResetOverride: ["instance_id"],
@@ -672,7 +681,9 @@ export function validateOperationBatch(
         });
         continue;
       }
-      const typeIssue = validateFieldType(field, commandRaw[field], basePath, index, commandId, kind);
+      // `set` is also the changed values of a width override; here it is a whole object with an id.
+      const shape = kind === "CreateComponentSet" ? "collection" : field;
+      const typeIssue = validateFieldType(shape, commandRaw[field], basePath, index, commandId, kind);
       if (typeIssue) issues.push(typeIssue);
     }
     if (kind === "SetPlacement" && commandRaw["position"] !== undefined) {
@@ -683,6 +694,21 @@ export function validateOperationBatch(
           code: "INVALID_FIELD_TYPE",
           reason: 'Field "position" must be an object { x: number, y: number }.',
           path: `${basePath}.position`,
+          ...(commandId !== undefined ? { command_id: commandId } : {}),
+        });
+      }
+    }
+
+    // The variants of a set are read before the engine sees them (dependencies, agent areas).
+    const holder = kind === "CreateComponentSet" ? commandRaw["set"] : kind === "UpdateComponentSet" ? commandRaw["patch"] : undefined;
+    if (isPlainObject(holder) && (kind === "CreateComponentSet" || holder["members"] !== undefined)) {
+      const members = holder["members"];
+      if (!Array.isArray(members) || !members.every((member) => isPlainObject(member) && isIdObject(member["component_id"]))) {
+        issues.push({
+          index,
+          code: "INVALID_FIELD_TYPE",
+          reason: "The members of a set must be a list of variants, each with a component_id.",
+          path: `${basePath}.${kind === "CreateComponentSet" ? "set" : "patch"}.members`,
           ...(commandId !== undefined ? { command_id: commandId } : {}),
         });
       }

@@ -15,7 +15,7 @@ import { createComponentFromNodeCommand, createInstanceCommand } from "../canvas
 import { addChoice, addProperty, setPreferred, templateLayerOf } from "../canvas/componentPropertyEdits.ts";
 import { measurePage } from "../test/pageConditions.ts";
 import { documentOf, layer, words } from "../test/realDoc.ts";
-import { canvasOf, close, coloursAt, importFile, nodesOf, pack, saved, select, startRealApp, storedJson, storedJsonWhen, until, withScreen, type RealApp, type StoredDocument, type StoredNode } from "../test/realApp.ts";
+import { canvasOf, close, coloursAt, cutOffByNextPage, importFile, nodesOf, pack, saved, select, startRealApp, storedJson, storedJsonWhen, until, withScreen, type RealApp, type StoredDocument, type StoredNode } from "../test/realApp.ts";
 
 let app: RealApp;
 beforeAll(async () => {
@@ -32,7 +32,7 @@ async function inContext(run: (page: Page) => Promise<void>, options: BrowserCon
   context.setDefaultTimeout(15_000);
   const page = await context.newPage();
   const problems: string[] = [];
-  page.on("pageerror", (error) => problems.push(String(error)));
+  page.on("pageerror", (error) => void (cutOffByNextPage(app.engine, app.base, String(error)) || problems.push(String(error))));
   try {
     await run(page);
     expect(problems).toEqual([]);

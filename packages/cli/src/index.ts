@@ -193,6 +193,7 @@ async function cmdInspect(args: string[]): Promise<number> {
       pageCount: doc.manifest?.pages?.length ?? 0,
       tokenCount: doc.tokens?.length ?? 0,
       componentCount: doc.components?.length ?? 0,
+      ...(doc.component_sets?.length ? { componentSetCount: doc.component_sets.length } : {}),
     });
     return EXIT_SUCCESS;
   } catch (err: any) {

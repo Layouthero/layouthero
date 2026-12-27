@@ -6,6 +6,7 @@ import {
   parseId,
   planInstanceMigration,
   propertyKey,
+  sharedSet,
   type Component,
   type Document,
   type MigrationFieldMapEntry,
@@ -13,6 +14,7 @@ import {
 } from "@layouthero/core";
 import { useI18n } from "../i18n/index.ts";
 import { migrateInstancesCommand, type ComponentCommandResult } from "./componentCommand.ts";
+import { restingNames } from "./InstanceSetControls.tsx";
 
 export interface InstanceMigrationPanelProps {
   document: Document;
@@ -102,6 +104,9 @@ export const InstanceMigrationPanel: React.FC<InstanceMigrationPanelProps> = ({
   );
   const plan = planResult && planResult.ok ? planResult.value : null;
   const conflictCount = plan ? plan.instances.reduce((sum, item) => sum + item.conflicts.length, 0) : 0;
+
+  // Between variants of one set the migration is a switch: what waits is said as the inspector says it.
+  const set = target ? sharedSet(document, component.id.value, target.id.value) : null;
 
   const nodeName = (id: string) => instances.find((n) => n.id.value === id)?.name ?? id;
 
@@ -212,10 +217,17 @@ export const InstanceMigrationPanel: React.FC<InstanceMigrationPanelProps> = ({
                       {nodeName(item.instance_id)}:{" "}
                       {JSON.stringify(
                         Object.fromEntries(
-                          Object.entries(item.result_overrides).map(([key, value]) => [fieldName(document, target, key), value]),
+                          Object.entries(item.result_overrides)
+                            .filter(([key]) => !item.resting?.includes(key))
+                            .map(([key, value]) => [fieldName(document, target, key), value]),
                         ),
                       )}
                     </span>
+                    {set && item.resting?.length ? (
+                      <span className="lh-inspector-hint">
+                        {t("sets.resting", { count: item.resting.length, names: restingNames(document, set, component, item.resting) })}
+                      </span>
+                    ) : null}
                     {item.conflicts.map((c) => (
                       <span key={c.field} className="lh-library-warning" role="alert">
                         {t("migration.conflict", {

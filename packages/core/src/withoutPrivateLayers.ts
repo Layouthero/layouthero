@@ -9,7 +9,8 @@ import {
   swapValues,
   type ComponentProperty,
 } from "./components";
-import { documentInUse } from "./library";
+import { dropResting, orphanedResting, ownsKey, siblingsOf, type ComponentSet } from "./componentSets";
+import { documentInUse, setsForValues } from "./library";
 import { withheldLayerIds } from "./withheld";
 
 export interface LeftOutLayer {
@@ -27,15 +28,37 @@ export interface PublicDocument {
   left: LeftOutLayer[];
 }
 
+/** What decides whether a key names a left-out layer: the components, the sets they are variants in, and the layers. */
+interface Rule {
+  components: readonly Component[];
+  sets: readonly ComponentSet[];
+  left: ReadonlySet<string>;
+}
+
 /** A part of a key that is a left-out layer, when the key cannot be resolved as a path. */
 function keyPartsNameLeftOut(key: string, left: ReadonlySet<string>): boolean {
   return key.split(/[./]/).some((part) => left.has(part));
 }
 
 /** One path in one component (`<layer id>.text.characters`, or a root property). */
-function singleKeyNamesLeftOut(component: Component, key: string, left: ReadonlySet<string>): boolean {
+function singleKeyNamesLeftOut(component: Component, key: string, { left }: Rule): boolean {
   const parsed = parsePropertyPath(component, key);
   return parsed.ok ? left.has(parsed.targetNodeId.value) : keyPartsNameLeftOut(key, left);
+}
+
+/**
+ * Whether a key without a path names a left-out layer of the component, by a property or by the layer itself. A key
+ * the component does not have can wait for another variant of its set: then that variant says what it names.
+ */
+function ownKeyNamesLeftOut(component: Component, key: string, rule: Rule): boolean {
+  const declared = findComponentProperty(component, key);
+  if (declared) return onlyWritesLeftOut(component, declared, rule);
+  if (singleKeyNamesLeftOut(component, key, rule)) return true;
+  if (ownsKey(component, key)) return false;
+  return siblingsOf(rule.sets, component.id.value, rule.components).some((sibling) => {
+    const theirs = findComponentProperty(sibling, key);
+    return theirs !== undefined && theirs !== null && onlyWritesLeftOut(sibling, theirs, rule);
+  });
 }
 
 /**
@@ -46,45 +69,43 @@ function singleKeyNamesLeftOut(component: Component, key: string, left: Readonly
  * decides which component the path goes through. A value that rests for a component that is not chosen
  * now goes whenever something is left out, because nothing says whose words it holds.
  */
-function keyNamesLeftOut(
-  component: Component,
-  key: string,
-  components: readonly Component[],
-  left: ReadonlySet<string>,
-  values: Record<string, unknown> = {},
-): boolean {
-  if (!key.includes("/")) return singleKeyNamesLeftOut(component, key, left);
+function keyNamesLeftOut(component: Component, key: string, rule: Rule, values: Record<string, unknown> = {}): boolean {
+  if (!key.includes("/")) return singleKeyNamesLeftOut(component, key, rule);
+  const { components, left, sets } = rule;
   const nested = resolveNestedOverridePath(component, key, components, values);
-  if (!nested.ok) return nested.resting === true || keyPartsNameLeftOut(key, left);
+  // With sets of variants, a path that leads nowhere can wait for another variant.
+  if (!nested.ok) return nested.resting === true || sets.length > 0 || keyPartsNameLeftOut(key, left);
   if (nested.chain.some((segment) => left.has(segment.value))) return true;
-  const declared = findComponentProperty(nested.targetComponent, nested.finalKey);
-  if (declared) return onlyWritesLeftOut(nested.targetComponent, declared, components, left);
-  return singleKeyNamesLeftOut(nested.targetComponent, nested.finalKey, left);
+  return ownKeyNamesLeftOut(nested.targetComponent, nested.finalKey, rule);
 }
 
 /** Whether a component property has nothing to write to but layers that are left out. */
-function onlyWritesLeftOut(
-  component: Component,
-  property: ComponentProperty,
-  components: readonly Component[],
-  left: ReadonlySet<string>,
-): boolean {
+function onlyWritesLeftOut(component: Component, property: ComponentProperty, rule: Rule): boolean {
   const targets = propertyTargets(property);
-  return targets.length > 0 && targets.every((target) => keyNamesLeftOut(component, target, components, left));
+  return targets.length > 0 && targets.every((target) => keyNamesLeftOut(component, target, rule));
 }
 
 /** Whether an override key of an instance names a layer that is left out. */
-function overrideNamesLeftOut(
-  component: Component,
-  key: string,
-  components: readonly Component[],
-  left: ReadonlySet<string>,
-  values: Record<string, unknown>,
-): boolean {
-  if (key.includes("/")) return keyNamesLeftOut(component, key, components, left, values);
-  const declared = findComponentProperty(component, key);
-  if (declared) return onlyWritesLeftOut(component, declared, components, left);
-  return singleKeyNamesLeftOut(component, key, left);
+function overrideNamesLeftOut(component: Component, key: string, rule: Rule, values: Record<string, unknown>): boolean {
+  return key.includes("/") ? keyNamesLeftOut(component, key, rule, values) : ownKeyNamesLeftOut(component, key, rule);
+}
+
+/** The sets without the variants that are left out, and without the words only those had. */
+function setsWithout(sets: readonly ComponentSet[], gone: ReadonlySet<string>): ComponentSet[] {
+  return sets.flatMap((set) => {
+    const members = set.members.filter((member) => !gone.has(member.component_id.value));
+    if (members.length === set.members.length) return [set];
+    if (members.length === 0) return [];
+    const removed = set.members.filter((member) => gone.has(member.component_id.value));
+    const axes = set.axes.map((axis, index) => {
+      const values = axis.values.filter(
+        (value) => members.some((member) => member.values[index] === value) || !removed.some((member) => member.values[index] === value),
+      );
+      const { switch_on, ...rest } = axis;
+      return { ...rest, values, ...(switch_on !== undefined && values.length === 2 ? { switch_on } : {}) };
+    });
+    return [{ ...set, axes, members }];
+  });
 }
 
 function countInside(node: Node, byId: ReadonlyMap<string, Node>): number {
@@ -235,13 +256,21 @@ export function withoutPrivateLayers(document: Document): PublicDocument {
     return empty.id.value;
   };
 
+  const valueSets = setsForValues(document);
+  const rule: Rule = { components: used.components, sets: valueSets, left };
+  const cleanSets = setsWithout(used.component_sets ?? [], goneComponents);
+  const siblings = (id: string): Component[] => siblingsOf(valueSets, id, used.components);
+
   const cleanOverrides = (node: Node): Node => {
     if (node.kind !== "instance" || !node.component_ref || Object.keys(node.overrides).length === 0) return node;
     const component = componentById.get(node.component_ref.value);
     if (!component) return node;
-    const kept = Object.entries(node.overrides).filter(([key]) => !overrideNamesLeftOut(component, key, used.components, left, node.overrides));
+    const kept = Object.entries(node.overrides).filter(([key]) => !overrideNamesLeftOut(component, key, rule, node.overrides));
     const swappedOut = new Set(
-      swapValues(component.id.value, node.overrides, used.components).filter((swap) => goneComponents.has(swap.componentId)).map((swap) => swap.key),
+      [component, ...siblings(component.id.value)]
+        .flatMap((owner) => swapValues(owner.id.value, node.overrides, used.components))
+        .filter((swap) => goneComponents.has(swap.componentId))
+        .map((swap) => swap.key),
     );
     const swapped = kept.some(([key]) => swappedOut.has(key));
     if (!swapped && kept.length === Object.keys(node.overrides).length) return node;
@@ -251,6 +280,17 @@ export function withoutPrivateLayers(document: Document): PublicDocument {
   const cleanNode = (node: Node): Node => {
     const kept = { ...node, children: node.children.filter((child) => !left.has(child.value)) };
     return cleanOverrides(kept);
+  };
+
+  const instances = new Map(allNodes.filter((node) => node.kind === "instance").map((node) => [node.id.value, node]));
+  /** Whether a link chooses a value that only variants had which are left out. */
+  const choosesLeftOut = (change: { instance_node_id: { value: string }; values: Record<string, string> }): boolean => {
+    const own = instances.get(change.instance_node_id.value)?.component_ref?.value;
+    const holds = (set: ComponentSet) => set.members.some((member) => member.component_id.value === own);
+    const [before, after] = [used.component_sets?.find(holds), cleanSets.find(holds)];
+    if (!before || !after || before === after) return false;
+    const has = (set: ComponentSet, name: string, value: string) => set.axes.some((axis) => axis.name === name && axis.values.includes(value));
+    return Object.entries(change.values).some(([name, value]) => has(before, name, value) && !has(after, name, value));
   };
 
   const cleanPage = (page: Page): Page => {
@@ -273,7 +313,7 @@ export function withoutPrivateLayers(document: Document): PublicDocument {
           (link) =>
             !left.has(link.source_node_id.value) &&
             !left.has(link.target_frame_id.value) &&
-            (link.variant_change === undefined || !left.has(link.variant_change.instance_node_id.value)),
+            (link.variant_change === undefined || (!left.has(link.variant_change.instance_node_id.value) && !choosesLeftOut(link.variant_change))),
         ),
       };
     }
@@ -284,14 +324,14 @@ export function withoutPrivateLayers(document: Document): PublicDocument {
     const kept: Component = {
       ...component,
       nodes: component.nodes.filter((node) => !left.has(node.id.value)).map(cleanNode),
-      overrides_whitelist: component.overrides_whitelist.filter((key) => !keyNamesLeftOut(component, key, used.components, left)),
+      overrides_whitelist: component.overrides_whitelist.filter((key) => !keyNamesLeftOut(component, key, rule)),
     };
     if (component.properties) {
       kept.properties = component.properties
-        .filter((property) => !onlyWritesLeftOut(component, property, used.components, left))
+        .filter((property) => !onlyWritesLeftOut(component, property, rule))
         .map((property) => ({
           ...property,
-          ...(property.targets ? { targets: property.targets.filter((target) => !keyNamesLeftOut(component, target, used.components, left)) } : {}),
+          ...(property.targets ? { targets: property.targets.filter((target) => !keyNamesLeftOut(component, target, rule)) } : {}),
           ...(property.preferred ? { preferred: property.preferred.filter((id) => !goneComponents.has(id)) } : {}),
         }));
     }
@@ -302,7 +342,7 @@ export function withoutPrivateLayers(document: Document): PublicDocument {
       kept.variants = component.variants.map((variant) => ({
         ...variant,
         properties: Object.fromEntries(
-          Object.entries(variant.properties).filter(([key]) => !keyNamesLeftOut(component, key, used.components, left)),
+          Object.entries(variant.properties).filter(([key]) => !keyNamesLeftOut(component, key, rule)),
         ),
       }));
     }
@@ -337,6 +377,32 @@ export function withoutPrivateLayers(document: Document): PublicDocument {
   };
   // The releases of a pinned library still hold the private layers; a reduced document has none.
   delete (result.document as { library?: unknown }).library;
+  if (used.component_sets) {
+    if (cleanSets.length > 0) result.document.component_sets = cleanSets;
+    else delete result.document.component_sets;
+  }
+  if (valueSets.length > 0) {
+    // What an instance kept for a variant that is left out goes with it. The instances here can still be those of the caller.
+    const after = result.document;
+    const before = { sets: valueSets, components: used.components };
+    const drops = new Map(orphanedResting(after, before, { sets: cleanSets, components: after.components }).map((drop) => [drop.node.id.value, drop]));
+    if (drops.size > 0) {
+      const without = (node: Node): Node => {
+        const drop = drops.get(node.id.value);
+        if (!drop) return node;
+        const copy: Node = {
+          ...node,
+          overrides: { ...node.overrides },
+          ...(node.variant ? { variant: { ...node.variant } } : {}),
+          ...(node.variant_tokens ? { variant_tokens: { ...node.variant_tokens } } : {}),
+        };
+        dropResting([{ ...drop, node: copy }]);
+        return copy;
+      };
+      after.manifest = { ...after.manifest, pages: after.manifest.pages.map((page) => ({ ...page, nodes: page.nodes.map(without) })) };
+      after.components = after.components.map((component) => ({ ...component, nodes: component.nodes.map(without) }));
+    }
+  }
 
   const listed: LeftOutLayer[] = [];
   const hasLeftOutAncestor = (node: Node): boolean => {

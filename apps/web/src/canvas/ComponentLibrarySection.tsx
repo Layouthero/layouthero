@@ -17,7 +17,10 @@ import {
   type PreviewResult,
   type VariantAxis,
   seenLayer,
+  setOfComponent,
 } from "@layouthero/core";
+import { ComponentSetPanel } from "./ComponentSetPanel.tsx";
+import { CombineVariantsDialog } from "./CombineVariantsDialog.tsx";
 import { useI18n } from "../i18n/index.ts";
 import type { CanvasBatch, SceneBox } from "./types.ts";
 import {
@@ -473,6 +476,9 @@ export const ComponentLibrarySection: React.FC<ComponentLibrarySectionProps> = (
     );
   };
 
+  const [combining, setCombining] = React.useState(false);
+  const inSet = selectedComp ? setOfComponent(document.component_sets, selectedComp.id.value) : null;
+  const freeToCombine = document.components.filter((component) => !setOfComponent(document.component_sets, component.id.value));
   const missingCombos = selectedComp ? missingVariantCombinations(selectedComp) : [];
   const selectedUsage = selectedComp ? componentUsage(document, selectedComp.id) : null;
 
@@ -521,6 +527,19 @@ export const ComponentLibrarySection: React.FC<ComponentLibrarySectionProps> = (
         </button>
         <EditComponentButton componentId={selectedComp.id.value} />
         {lastPreviewDiff && <p className="lh-inspector-hint">{lastPreviewDiff}</p>}
+
+        {inSet && (
+          <LibraryEditor title={t("sets.title", { name: inSet.set.name })} open>
+            <ComponentSetPanel
+              key={inSet.set.id.value}
+              document={document}
+              componentId={selectedComp.id.value}
+              onCommand={onCommand}
+              onOpen={setSelectedCompId}
+              report={report}
+            />
+          </LibraryEditor>
+        )}
 
         {/* Inserting is the daily work, changing the component is not: it is one row that opens when something is amiss. */}
         <LibraryEditor title={t("complib.manage")} open={missingCombos.length > 0 || Boolean(selectedComp.deprecation)} data-testid="component-manage">
@@ -907,6 +926,11 @@ export const ComponentLibrarySection: React.FC<ComponentLibrarySectionProps> = (
                   <span className="lh-component-name">
                     {comp.name}
                     {comp.group ? <em className="lh-component-group-badge">{comp.group}</em> : null}
+                    {setOfComponent(document.component_sets, comp.id.value) ? (
+                      <em className="lh-component-group-badge" data-testid={`set-badge-${comp.id.value}`}>
+                        {setOfComponent(document.component_sets, comp.id.value)!.set.name}
+                      </em>
+                    ) : null}
                     {comp.deprecation ? (
                       <em className="lh-component-group-badge" data-testid={`deprecated-badge-${comp.id.value}`}>
                         {t("complib.deprecated")}
@@ -931,6 +955,25 @@ export const ComponentLibrarySection: React.FC<ComponentLibrarySectionProps> = (
           })}
         </ul>
       )}
+
+      {freeToCombine.length >= 2 ? (
+        <button type="button" className="lh-inspector-button" data-testid="combine-variants-open" onClick={() => setCombining(true)}>
+          {t("sets.combine.open")}
+        </button>
+      ) : null}
+      {combining ? (
+        <CombineVariantsDialog
+          document={document}
+          initial={[]}
+          onCommand={onCommand}
+          onClose={() => setCombining(false)}
+          onDone={(message) => {
+            setCombining(false);
+            report(message, false);
+          }}
+          onError={(message) => report(message, true)}
+        />
+      ) : null}
 
       <LibraryDuplicatesPanel document={document} run={runCompCommand} />
 
