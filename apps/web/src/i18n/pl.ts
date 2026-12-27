@@ -1889,6 +1889,7 @@ export const pl = {
   "viewport.note.more": "i {count} więcej",
   "picture.leftOut": "Na tym obrazie brakuje warstw, których nie dało się narysować: {names}.",
   "viewport.rendererReady": "Płótno gotowe.",
+  "viewport.loading": "Wczytywanie płótna…",
   "viewport.rendererFailed": "Nie udało się uruchomić modułu rysowania, więc płótno jest puste. Reszta edytora nadal działa. Spróbuj ponownie.",
   "viewport.rendererRetry": "Spróbuj ponownie",
   "storage.err.unsavedChanges": "Są niezapisane zmiany. Zapisz je albo odrzuć, zanim wykonasz tę operację.",

@@ -78,6 +78,7 @@ import {
   boundsForPage,
   describeSelectionBlock,
   marqueeSelectable,
+  placeWithoutPicture,
   selectionBlock,
   selectionBlockIn,
   toggleSelection,
@@ -698,6 +699,8 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   const [rendererAttempt, setRendererAttempt] = React.useState(0);
   const [sceneError, setSceneError] = React.useState<string | null>(null);
   const [renderer, setRenderer] = React.useState<RustRenderer | null>(null);
+  /** The engine is on its way: nothing is drawn yet, so nothing can be drawn on or aimed at. */
+  const loading = renderer === null && rendererError === null;
   // D07: one persistent WASM session per renderer. Document edits reach it as field patches
   // (`patchFrame`); it is re-opened only for a reason RendererSync names. A renderer without the
   // frame API (an old or fake one) keeps the per-edit `projectShapes` path below.
@@ -2193,6 +2196,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     tool === "text" && !panning ? "lh-canvas-view--text" : "",
     pathTool && !panning ? "lh-canvas-view--pen" : "",
     page.canvas_color ? "lh-canvas-view--colored" : "",
+    loading ? "lh-canvas-view--loading" : "",
   ]
     .filter(Boolean)
     .join(" ");
@@ -2204,7 +2208,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     const other = dragPreview?.others?.[id];
     if (other) return other;
     // The names of all frames ask for their boxes on every frame of a drag, so the layers are looked up, not searched.
-    const source = (activeScene && byId(activeScene.nodes).get(id)) ?? byId(page.nodes).get(id)?.geometry;
+    const source = (activeScene && byId(activeScene.nodes).get(id)) ?? placeWithoutPicture(byId(page.nodes), id);
     if (!source) return null;
     return { x: source.x, y: source.y, width: source.width, height: source.height };
   };
@@ -2223,7 +2227,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
 
   const selectionFree = selection.every((id) => selectionBlockIn(byId(page.nodes), id).ok);
   const selectionBoxes: Array<{ id: string; rect: Rect; interactive: boolean; rotation: number }> = [];
-  for (const id of selection) {
+  for (const id of loading ? [] : selection) {
     const rect = boxForNode(id);
     if (!rect) continue;
     const interactive =
@@ -2397,6 +2401,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       panRef.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, camera };
       return;
     }
+    if (loading) return;
     const world = pointFromEvent(event);
     if (pathTool) {
       pathTool.onPointerDown(event);
@@ -3155,6 +3160,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     // The text that is being written has the menu of the browser, with its spelling and its clipboard.
     if (!onMenu || inlineEditRef.current) return;
     event.preventDefault();
+    if (loading) return;
     cancelInteractions();
     const { x, y } = pointFromEvent(event);
     const { id } = shownScene ? topmostSelectable(page, hitSceneNodes, x, y) : { id: null };
@@ -3983,6 +3989,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
         data-rescue-ready={rescueReady ? "yes" : "no"}
         data-context-lost={contextLost ? "yes" : "no"}
         aria-readonly={editLocked ? true : undefined}
+        aria-busy={loading || undefined}
         data-backing-store={backingLabel}
         data-render-paused={renderPaused ? "yes" : "no"}
         data-view-size={`${Math.round(viewSize.width)}x${Math.round(viewSize.height)}`}
@@ -4582,6 +4589,11 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
             />
           ) : null}
         </div>
+        {loading ? (
+          <p className="lh-canvas-loading" role="status" data-testid="canvas-loading">
+            {t("viewport.loading")}
+          </p>
+        ) : null}
         <Minimap
           page={page}
           sceneNodes={activeScene?.nodes ?? null}

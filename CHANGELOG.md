@@ -13,6 +13,7 @@
 - **For agents**: they can bind the colors and widths of fills, strokes and shadows.
 - A variable that only a private layer uses on a fill, a gradient stop, a stroke or a shadow is not sent to the assistant, like one such a layer uses on any other field.
 - **Fixed**: the list of duplicates in the library says in words that two components look the same but have different properties.
+- **Fixed**: while the drawing engine is still loading, the canvas says so and takes no drawing. Until now it was empty, and the outline of a selected layer inside a frame stood in the wrong place.
 
 A project that uses any of this needs 0.3.1 or later: older versions refuse to open it and leave the file as it is.
 

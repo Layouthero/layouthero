@@ -1867,6 +1867,7 @@ export const en: Record<keyof typeof pl, string> = {
   "viewport.note.more": "and {count} more",
   "picture.leftOut": "Missing from this picture, because it could not be drawn: {names}.",
   "viewport.rendererReady": "The canvas is ready.",
+  "viewport.loading": "Loading the canvas…",
   "viewport.rendererFailed": "Could not start the drawing module, so the canvas is empty. The rest of the editor still works. Try again.",
   "viewport.rendererRetry": "Try again",
   "storage.err.unsavedChanges": "There are unsaved changes. Save or discard them before performing this operation.",
