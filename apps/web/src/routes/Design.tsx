@@ -1697,6 +1697,7 @@ export const Design: React.FC<DesignProps> = ({
                 onCameraChange={onCameraChange}
                 cameraRef={cameraRef}
                 selection={selection}
+                onShowInspector={focusInspectorPanel}
                 onSelectionChange={setSelection}
                 onCommand={onCommand}
                 onPreview={onPreview}

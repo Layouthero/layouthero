@@ -3,6 +3,7 @@
 
 import { LAYOUT_DISTRIBUTE_FEATURE, componentUsesDistribution, nodeUsesDistribution } from "./distribution";
 import { addedFeaturesOf } from "./addedFeatures";
+import { COMPONENT_SLOTS_2_FEATURE, documentUsesSlotIds } from "./slots";
 import { GRID_SPAN_FEATURE, normalizedGridSpan, type GridSpan } from "./gridSpan";
 import { OUT_OF_FLOW_FEATURE } from "./placement";
 import { surfaceFeatureFlags } from "./surface";
@@ -26,6 +27,10 @@ export const SUPPORTED_FORMAT_FEATURES = [
   "components.variants",
   "components.properties",
   "components.slots",
+  // V5-F10: slots with an id (content drawn in the slot frame, several slots, limits as rules) and
+  // `slot` on a layer. An older build would draw the content at the end of the component and drop the
+  // keys, so it refuses the document.
+  "components.slots.2",
   "paint.corners",
   "paint.fills",
   "paint.gradients",
@@ -223,6 +228,7 @@ export function computeRequiredFeatures(document: unknown): string[] {
       features.add("tokens.modes");
     }
   }
+  if (documentUsesSlotIds(doc)) features.add(COMPONENT_SLOTS_2_FEATURE);
   const components = Array.isArray(doc.components) ? doc.components : [];
   for (const component of components) {
     if (!isPlainRecord(component)) continue;

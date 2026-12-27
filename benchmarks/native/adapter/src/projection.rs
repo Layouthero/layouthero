@@ -77,6 +77,7 @@ const NODE_KEYS_SHAPES: &[&str] = &[
     "opacity",
     "icon",
     "fill_color_opacity",
+    "slot",
     "placement",
     "grid_span",
     "width_overrides",
@@ -257,6 +258,10 @@ fn unshift_scene_nodes(nodes: &mut [SceneNode], dx: f32, dy: f32) {
         if let Some(hit) = node.hit.as_mut() {
             shift_hit(hit, dx, dy);
         }
+        for slot in &mut node.slots {
+            slot.x += dx;
+            slot.y += dy;
+        }
     }
 }
 
@@ -295,6 +300,7 @@ const NODE_KEYS: &[&str] = &[
     "opacity",
     "icon",
     "fill_color_opacity",
+    "slot",
     "placement",
     "grid_span",
     "width_overrides",
@@ -390,6 +396,26 @@ pub struct SceneNode {
     /// Where the links of the text are (`text.runs.1`). Absent for a layer without one.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub links: Vec<SceneLink>,
+    /// Where the slots of an instance stand (`components.slots.2`). Absent for every other layer.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub slots: Vec<SceneSlot>,
+}
+
+/// The frame of one slot of an instance, in canvas px: an upright box turned by `rotation` degrees
+/// about its own centre.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SceneSlot {
+    /// The `id` of the slot.
+    pub id: String,
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+    #[serde(skip_serializing_if = "is_upright")]
+    pub rotation: f32,
+    /// False when neither content nor an example is visible in it.
+    pub shows: bool,
 }
 
 /// One stretch of a link on one line, in canvas px: an upright box turned by `rotation` degrees
@@ -1743,6 +1769,9 @@ impl ProjectionSession {
                     }
                 }
             }
+            for (layer, host) in instance_expansions.values().flat_map(|item| &item.adopted) {
+                engine.set_parent(layer, host.clone());
+            }
             let layout =
                 run_layout_cached(&mut engine, &roots, None, font_catalog, &mut texts.measures);
             // An instance expansion adds synthetic layout nodes that a field patch cannot
@@ -1915,6 +1944,7 @@ impl ProjectionSession {
                     painted,
                     hit,
                     links: Vec::new(),
+                    slots: Vec::new(),
                 };
 
                 if profile == ProjectionProfile::Shapes && node.kind == NodeKind::Instance {
@@ -1954,6 +1984,10 @@ impl ProjectionSession {
                     }
                     let mut drawn = scene_node(any_painted, None);
                     drawn.links = links;
+                    if paint_node && let Some(expansion) = instance_expansions.get(node.id.as_str())
+                    {
+                        drawn.slots = place_slots(&tree, &expansion.slot_frames);
+                    }
                     nodes.push(drawn);
                     continue;
                 }
@@ -3579,6 +3613,19 @@ struct InstanceExpansion {
     looks: BTreeMap<String, TemplateLook>,
     /// Diagnostics of every nested level, and the limits that stopped an expansion.
     diagnostics: Vec<ComponentDiagnostic>,
+    /// Content drawn inside a slot frame (`components.slots.2`): the layer, and the layer of
+    /// `layout_nodes` that takes it.
+    adopted: Vec<(Id, Id)>,
+    /// The frames of the component's slots that have an `id`. Those of nested components are not
+    /// among them: the editor fills only the slots of the instance itself.
+    slot_frames: Vec<SlotFrame>,
+}
+
+struct SlotFrame {
+    slot: String,
+    /// The layer of `layout_nodes` that is the frame, and what stands in it.
+    frame: Id,
+    children: Vec<Id>,
 }
 
 /// Resolved look of one layer of an expanded instance.
@@ -3651,12 +3698,31 @@ fn prepare_instance_expansion(
         chain: Vec::new(),
         nodes: 0,
     };
-    expand_instance(document, inst_node, resolved, &mut state)
+    // The layers the instance holds, in its order.
+    let content: Vec<&Node> = if inst_node.children.is_empty() {
+        Vec::new()
+    } else {
+        let held: HashMap<&Id, &Node> = document
+            .manifest
+            .pages
+            .iter()
+            .flat_map(|page| &page.nodes)
+            .filter(|node| node.parent_id.as_ref() == Some(&inst_node.id))
+            .map(|node| (&node.id, node))
+            .collect();
+        inst_node
+            .children
+            .iter()
+            .filter_map(|id| held.get(id).copied())
+            .collect()
+    };
+    expand_instance(document, inst_node, &content, resolved, &mut state)
 }
 
 fn expand_instance(
     document: &Document,
     inst_node: &Node,
+    content: &[&Node],
     resolved: ResolvedInstance,
     state: &mut ExpansionState,
 ) -> Option<InstanceExpansion> {
@@ -3667,11 +3733,14 @@ fn expand_instance(
     }
     let root_tpl_id = comp.root_node_id.clone();
     // DS06: the example content of a slot that the instance fills is neither laid out nor painted.
-    let slot_fallback_ids = lh_core::components::slot_fallback_ids(comp, inst_node);
+    let placement = lh_core::slots::slot_placement(comp, content);
+    let slot_fallback_ids = &placement.hidden;
+    let in_frame: HashSet<&Id> = placement.into.values().flatten().collect();
     state.chain.push(comp.id.clone());
     state.nodes += resolved.resolved_nodes.len();
     let mut looks = BTreeMap::new();
     let mut diagnostics = Vec::new();
+    let mut adopted = Vec::new();
     let mut synth_id_by_tpl = BTreeMap::new();
     synth_id_by_tpl.insert(root_tpl_id.as_str().to_string(), inst_node.id.clone());
 
@@ -3727,10 +3796,14 @@ fn expand_instance(
             .filter(|cid| !slot_fallback_ids.contains(cid.as_str()))
             .filter_map(|cid| synth_id_by_tpl.get(cid.as_str()).cloned())
             .collect();
+        if let Some(held) = placement.into.get(item.template_node_id.as_str()) {
+            lnode.children.extend(held.iter().cloned());
+            adopted.extend(held.iter().map(|id| (id.clone(), lnode.id.clone())));
+        }
         if item.template_node_id == root_tpl_id {
             // Preserve any page-level children placed inside an instance too.
             for page_child in &inst_node.children {
-                if !lnode.children.contains(page_child) {
+                if !in_frame.contains(page_child) && !lnode.children.contains(page_child) {
                     lnode.children.push(page_child.clone());
                 }
             }
@@ -3770,6 +3843,11 @@ fn expand_instance(
                 .as_ref()
                 .and_then(|pid| synth_id_by_tpl.get(pid.as_str()).cloned());
             lnode.parent_id = mapped_parent.clone();
+            let held = if lnode.kind == NodeKind::Instance {
+                nested_content(&resolved, &item.node, &synth_id_by_tpl)
+            } else {
+                Vec::new()
+            };
             if lnode.kind == NodeKind::Instance
                 && let Some(mut child) = expand_nested(
                     document,
@@ -3778,6 +3856,7 @@ fn expand_instance(
                     &resolved,
                     &item.template_node_id,
                     &lnode,
+                    &held.iter().collect::<Vec<_>>(),
                     state,
                     &mut diagnostics,
                 )
@@ -3785,19 +3864,86 @@ fn expand_instance(
                 // The nested component's root takes the place of the instance node.
                 layout_nodes.append(&mut child.layout_nodes);
                 looks.append(&mut child.looks);
+                adopted.append(&mut child.adopted);
                 continue;
             }
             layout_nodes.push((lnode, mapped_parent));
         }
     }
     state.chain.pop();
+    // Content that is a layer of this template changes its parent here; a layer of the page does
+    // where the page is laid out.
+    if !adopted.is_empty() {
+        let into: HashMap<&Id, &Id> = adopted.iter().map(|(id, host)| (id, host)).collect();
+        for (node, parent) in &mut layout_nodes {
+            if let Some(host) = into.get(&node.id) {
+                node.parent_id = Some((*host).clone());
+                *parent = Some((*host).clone());
+            }
+        }
+    }
+
+    let slot_frames = lh_core::slots::slots_of(comp)
+        .iter()
+        .filter_map(|slot| {
+            let frame = synth_id_by_tpl.get(slot.node_id.as_str())?;
+            let (node, _) = layout_nodes.iter().find(|(node, _)| &node.id == frame)?;
+            Some(SlotFrame {
+                slot: slot.id.clone()?,
+                frame: frame.clone(),
+                children: node.children.clone(),
+            })
+        })
+        .collect();
 
     Some(InstanceExpansion {
         resolved,
         layout_nodes,
         looks,
         diagnostics,
+        adopted,
+        slot_frames,
     })
+}
+
+fn place_slots(tree: &PaintTree<'_>, frames: &[SlotFrame]) -> Vec<SceneSlot> {
+    frames
+        .iter()
+        .filter(|slot| tree.visible(&slot.frame) && !tree.in_hidden_layer(&slot.frame))
+        .filter_map(|slot| {
+            let placed = tree.placed(&slot.frame)?;
+            Some(SceneSlot {
+                id: slot.slot.clone(),
+                x: placed.x,
+                y: placed.y,
+                width: placed.width,
+                height: placed.height,
+                rotation: placed.rotation,
+                shows: slot.children.iter().any(|child| tree.visible(child)),
+            })
+        })
+        .collect()
+}
+
+/// The content of an instance that stands in a template, under the ids this expansion gives it.
+fn nested_content(
+    resolved: &ResolvedInstance,
+    placed: &Node,
+    synth_id_by_tpl: &BTreeMap<String, Id>,
+) -> Vec<Node> {
+    placed
+        .children
+        .iter()
+        .filter_map(|id| {
+            let item = resolved
+                .resolved_nodes
+                .iter()
+                .find(|item| &item.template_node_id == id)?;
+            let mut node = item.node.clone();
+            node.id = synth_id_by_tpl.get(id.as_str())?.clone();
+            Some(node)
+        })
+        .collect()
 }
 
 /// Expand the instance node `placed` of `owner`'s template. It carries its template's own
@@ -3810,6 +3956,7 @@ fn expand_nested(
     outer_resolved: &ResolvedInstance,
     template_id: &Id,
     placed: &Node,
+    content: &[&Node],
     state: &mut ExpansionState,
     diagnostics: &mut Vec<ComponentDiagnostic>,
 ) -> Option<InstanceExpansion> {
@@ -3841,7 +3988,7 @@ fn expand_nested(
     );
     let resolved = resolve_instance(document, &instance, effective_artwork_theme(document));
     diagnostics.extend(resolved.diagnostics.iter().cloned());
-    let mut child = expand_instance(document, &instance, resolved, state)?;
+    let mut child = expand_instance(document, &instance, content, resolved, state)?;
     diagnostics.append(&mut child.diagnostics);
     Some(child)
 }
@@ -7066,6 +7213,7 @@ mod d05_region_tests {
     fn unshift_moves_boxes_and_hit_shapes_back_to_world() {
         let mut nodes = vec![SceneNode {
             links: Vec::new(),
+            slots: Vec::new(),
             id: "p".into(),
             kind: "vector".into(),
             x: 1.0,
@@ -8848,6 +8996,121 @@ mod image_scale_tests {
         let rgba = session.rgba().unwrap();
         let i = (y * 100 + x) * 4;
         [rgba[i], rgba[i + 1], rgba[i + 2]]
+    }
+
+    // 0.3.5: a card with a slot frame at (20, 20). The page holds an instance with a red layer
+    // for the slot, and an instance of a panel whose own copy of the card holds one.
+    fn slot_doc() -> Value {
+        let layer = |id: &str,
+                     kind: &str,
+                     parent: Option<&str>,
+                     children: &[&str],
+                     geo: [f32; 4],
+                     rgb: [u8; 3]| {
+            serde_json::json!({
+                "id": id, "kind": kind, "name": id, "parent_id": parent, "children": children,
+                "visible": true, "locked": false,
+                "geometry": {"x": geo[0], "y": geo[1], "width": geo[2], "height": geo[3], "rotation": 0.0},
+                "layout": "none", "size_mode": ["fixed", "fixed"],
+                "min": [0.0, 0.0], "max": [10000.0, 10000.0],
+                "paint": {"solid": {"r": rgb[0], "g": rgb[1], "b": rgb[2], "a": 255}},
+                "asset_ref": null, "component_ref": null, "overrides": {}, "semantic_role": null
+            })
+        };
+        let instance =
+            |id: &str, parent: Option<&str>, children: &[&str], geo: [f32; 4], component: &str| {
+                let mut value = layer(id, "instance", parent, children, geo, [0, 0, 0]);
+                value["paint"] = "none".into();
+                value["component_ref"] = component.into();
+                value
+            };
+        serde_json::json!({
+            "manifest": {
+                "format_version": 1, "document_id": "doc-slot", "project_id": "proj-slot",
+                "title": "Slots", "created_at": "0", "updated_at": "0", "artwork_theme": "light",
+                "pages": [{"id": "page-1", "name": "Page 1", "ordered_root_ids": ["inst", "outer"], "nodes": [
+                    instance("inst", None, &["mine"], [0.0, 0.0, 50.0, 50.0], "card"),
+                    layer("mine", "rect", Some("inst"), &[], [2.0, 2.0, 6.0, 6.0], [255, 0, 0]),
+                    instance("outer", None, &[], [50.0, 0.0, 50.0, 50.0], "panel"),
+                ]}],
+                "active_branch": null, "revision": 1
+            },
+            "tokens": [],
+            "required_features": ["components.slots.2"],
+            "components": [
+                {"id": "card", "name": "card", "root_node_id": "card-root", "overrides_whitelist": [],
+                 "slots": [{"id": "body", "name": "Body", "node_id": "host", "allowed_kinds": ["rect"]}],
+                 "nodes": [
+                    layer("card-root", "frame", None, &["host"], [0.0, 0.0, 50.0, 50.0], [0, 0, 255]),
+                    layer("host", "frame", Some("card-root"), &["example"], [20.0, 20.0, 20.0, 20.0], [0, 255, 0]),
+                    layer("example", "rect", Some("host"), &[], [12.0, 12.0, 5.0, 5.0], [9, 9, 9]),
+                 ]},
+                {"id": "panel", "name": "panel", "root_node_id": "panel-root", "overrides_whitelist": [],
+                 "nodes": [
+                    layer("panel-root", "frame", None, &["held"], [0.0, 0.0, 50.0, 50.0], [1, 1, 1]),
+                    instance("held", Some("panel-root"), &["given"], [0.0, 0.0, 50.0, 50.0], "card"),
+                    layer("given", "rect", Some("held"), &[], [2.0, 2.0, 6.0, 6.0], [200, 0, 0]),
+                 ]}
+            ]
+        })
+    }
+
+    #[test]
+    fn content_of_a_slot_with_an_id_is_drawn_in_its_frame() {
+        let document = slot_doc();
+        assert_eq!(pixel_of(&document, 24, 24), [255, 0, 0], "in the frame");
+        assert_eq!(pixel_of(&document, 4, 4), [0, 0, 255], "not at the root");
+        assert_eq!(pixel_of(&document, 34, 34), [0, 255, 0], "no example");
+        assert_eq!(pixel_of(&document, 74, 24), [200, 0, 0], "nested");
+        assert_eq!(pixel_of(&document, 54, 4), [0, 0, 255], "nested root");
+        assert_eq!(pixel_of(&document, 84, 34), [0, 255, 0], "nested example");
+    }
+
+    // C066: the editor outlines a slot that shows nothing, so the scene says where each stands.
+    #[test]
+    fn scene_reports_the_slot_frames_of_an_instance() {
+        let slots = |document: &Value, instance: &str| {
+            let session = ProjectionSession::open_profile(
+                &document.to_string(),
+                100.0,
+                100.0,
+                ProjectionProfile::Shapes,
+            )
+            .unwrap();
+            let scene: Value = serde_json::from_str(&session.scene_json().unwrap()).unwrap();
+            let nodes = scene["nodes"].as_array().unwrap();
+            let node = nodes.iter().find(|node| node["id"] == instance).unwrap();
+            node["slots"].clone()
+        };
+        let document = slot_doc();
+        assert_eq!(
+            slots(&document, "inst"),
+            serde_json::json!([{"id": "body", "x": 20.0, "y": 20.0, "width": 20.0,
+                                "height": 20.0, "shows": true}])
+        );
+        // With nothing put in, the example shows; without an example the slot shows nothing.
+        let mut empty = document.clone();
+        empty["manifest"]["pages"][0]["nodes"][0]["children"] = serde_json::json!([]);
+        empty["manifest"]["pages"][0]["nodes"]
+            .as_array_mut()
+            .unwrap()
+            .remove(1);
+        assert_eq!(slots(&empty, "inst")[0]["shows"], true, "the example");
+        let mut bare = empty.clone();
+        bare["components"][0]["nodes"][2]["visible"] = false.into();
+        assert_eq!(slots(&bare, "inst")[0]["shows"], false);
+        // Content that is hidden shows nothing either.
+        let mut hidden = document.clone();
+        hidden["manifest"]["pages"][0]["nodes"][1]["visible"] = false.into();
+        assert_eq!(slots(&hidden, "inst")[0]["shows"], false);
+        // A slot without an id is as before, and so is the scene.
+        let mut old = empty;
+        old["required_features"] = serde_json::json!([]);
+        old["components"][0]["slots"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("id");
+        assert_eq!(slots(&old, "inst"), Value::Null);
     }
 
     #[test]

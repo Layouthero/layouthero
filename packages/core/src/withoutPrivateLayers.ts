@@ -237,8 +237,13 @@ export function withoutPrivateLayers(document: Document): PublicDocument {
         continue;
       }
       const component = componentById.get(node.component_ref.value);
-      if (component?.slots?.some((slot) => left.has(slot.node_id.value))) {
-        for (const child of node.children) if (addWithInside(child.value)) changed = true;
+      if (component?.slots?.length) {
+        // Only the content of a slot whose frame is left out goes with it; the other slots keep theirs.
+        for (const child of node.children) {
+          const held = byId.get(child.value);
+          const slot = held?.slot !== undefined ? component.slots.find((item) => item.id === held.slot) : component.slots[0];
+          if (slot && left.has(slot.node_id.value) && addWithInside(child.value)) changed = true;
+        }
       }
     }
     if (!changed) break;
@@ -347,14 +352,25 @@ export function withoutPrivateLayers(document: Document): PublicDocument {
       }));
     }
     if (component.slots) {
-      kept.slots = component.slots
-        .filter((slot) => !left.has(slot.node_id.value))
-        .map((slot) => ({
-          ...slot,
-          ...(slot.allowed_components
-            ? { allowed_components: slot.allowed_components.filter((id) => !goneComponents.has(id.value)) }
-            : {}),
-        }));
+      kept.slots = component.slots.flatMap((slot) => {
+        if (left.has(slot.node_id.value)) return [];
+        const allowed = slot.allowed_components?.filter((id) => !goneComponents.has(id.value));
+        const preferred = slot.preferred?.filter((id) => !goneComponents.has(id.value));
+        const out: typeof slot = { ...slot };
+        if (slot.allowed_components !== undefined) {
+          out.allowed_components = allowed!;
+          if (allowed!.length === 0) {
+            // No component is allowed, so "instance" takes nothing; keep the list non-empty, as a document must.
+            const kinds = slot.allowed_kinds.filter((kind) => kind !== "instance");
+            if (kinds.length > 0) out.allowed_kinds = kinds;
+          }
+        }
+        if (slot.preferred !== undefined) {
+          if (preferred!.length > 0) out.preferred = preferred!;
+          else delete out.preferred;
+        }
+        return [out];
+      });
     }
     if (component.deprecation?.replacement_id && goneComponents.has(component.deprecation.replacement_id.value)) {
       kept.deprecation = { ...component.deprecation, replacement_id: null };

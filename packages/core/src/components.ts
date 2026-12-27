@@ -14,7 +14,8 @@ import {
   tokenValueId,
 } from "./componentProperties";
 import { isRestingValue, ownRuleChoices, siblingsOf } from "./componentSets";
-import { setsForValues } from "./library";
+import { componentsInUse, setsForValues } from "./library";
+import { contentBySlot, hasSlotIds, slotAddIssue, slotDefinitionIssue, slotIndexOf, slotMarks, slotPlacement, type SlotMarks } from "./slots";
 import {
   MAX_COORDINATE,
   MAX_GRID_COLUMNS,
@@ -113,6 +114,12 @@ export interface ComponentSlot {
   allowed_components?: Id[];
   min?: number;
   max?: number;
+  /** Marks a slot of release 0.3.5 and is the key of its content; see `slots.ts`. */
+  id?: string;
+  /** Text for whoever uses the component. */
+  description?: string;
+  /** Components listed first when adding. */
+  preferred?: Id[];
 }
 
 export type ComponentDiagnosticCode =
@@ -871,12 +878,6 @@ export function validateComponentDefinition(
   }
 
   if (component.slots != null) {
-    if (component.slots.length > 1) {
-      return {
-        ok: false,
-        message: `component ${component.id.value} declares ${component.slots.length} slots; at most one content slot per component is supported`,
-      };
-    }
     const seenSlots = new Set<string>();
     for (let si = 0; si < component.slots.length; si += 1) {
       const slot = component.slots[si]!;
@@ -939,6 +940,8 @@ export function validateComponentDefinition(
         };
       }
     }
+    const slotIssue = slotDefinitionIssue(component);
+    if (slotIssue) return { ok: false, message: slotIssue };
   }
 
   const propertyIssue = propertyDefinitionsIssue(component);
@@ -2752,6 +2755,12 @@ export function listNestedOverrideTargets(
 
 export interface ResolvedSlot {
   name: string;
+  /** Only on a slot of release 0.3.5, with what else it says of itself. */
+  id?: string;
+  description?: string;
+  preferred?: Id[];
+  /** For a slot with an id: what is not as it asks. */
+  marks?: SlotMarks;
   host_node_id: Id;
   fallback_template_node_ids: Id[];
   fill_node_ids: Id[];
@@ -2776,6 +2785,16 @@ function documentNodeIndex(document: Document): Map<string, Node> {
     for (const node of component.nodes) index.set(node.id.value, node);
   }
   return index;
+}
+
+/**
+ * The component whose slots apply to an instance: the one it is drawn with. Under a pin a slot without an id is
+ * still checked against the component as it is, as before.
+ */
+export function slotComponent(document: Document, componentId: string): Component | undefined {
+  const inUse = componentsInUse(document).find((c) => c.id.value === componentId);
+  const current = document.components.find((c) => c.id.value === componentId);
+  return (inUse && hasSlotIds(inUse)) || !current ? inUse : current;
 }
 
 /** The layers of the document by id, made at the first ask and kept. */
@@ -2841,7 +2860,7 @@ export function resolveInstanceSlots(
   if (!instanceNode.component_ref) {
     return { instance_id: { value: instanceNode.id.value }, component_id: null, slots: [], diagnostics };
   }
-  const component = document.components.find((c) => c.id.value === componentId);
+  const component = slotComponent(document, componentId!);
   if (!component) {
     return {
       instance_id: { value: instanceNode.id.value },
@@ -2851,18 +2870,21 @@ export function resolveInstanceSlots(
     };
   }
   const slots: ResolvedSlot[] = [];
-  for (const slot of component.slots ?? []) {
+  const content: Node[] = [];
+  for (const childId of instanceNode.children) {
+    const child = nodeIndex().get(childId.value);
+    if (child) content.push(child);
+  }
+  const bySlot = contentBySlot(component.slots ?? [], content);
+  for (const [index, slot] of (component.slots ?? []).entries()) {
     const host = component.nodes.find((n) => n.id.value === slot.node_id.value);
     const fallbackIds = host ? host.children.map((id) => ({ value: id.value })) : [];
-    const fillNodes: Node[] = [];
-    for (const childId of instanceNode.children) {
-      const child = nodeIndex().get(childId.value);
-      if (child) fillNodes.push(child);
-    }
-    const slotDiagnostics = validateSlotFillNodes(nodeIndex, component, slot, instanceNode, fillNodes);
+    const fillNodes = bySlot[index]!;
     const fillIds = fillNodes.map((n) => ({ value: n.id.value }));
     const effectiveIds = fillIds.length > 0 ? fillIds : fallbackIds;
-    if (slot.min !== undefined && effectiveIds.length < slot.min) {
+    // A slot with an id is never an error: its limits are rules for new content, and the rest is marked.
+    const slotDiagnostics = slot.id === undefined ? validateSlotFillNodes(nodeIndex, component, slot, instanceNode, fillNodes) : [];
+    if (slot.id === undefined && slot.min !== undefined && effectiveIds.length < slot.min) {
       slotDiagnostics.push({
         code: "invalid_slot_fill",
         component_id: { value: component.id.value },
@@ -2874,6 +2896,9 @@ export function resolveInstanceSlots(
     diagnostics.push(...slotDiagnostics);
     slots.push({
       name: slot.name,
+      ...(slot.id === undefined ? {} : { id: slot.id, marks: slotMarks(slot, fillNodes, effectiveIds.length) }),
+      ...(slot.description === undefined ? {} : { description: slot.description }),
+      ...(slot.preferred === undefined ? {} : { preferred: slot.preferred }),
       host_node_id: { value: slot.node_id.value },
       fallback_template_node_ids: fallbackIds,
       fill_node_ids: fillIds,
@@ -2900,10 +2925,18 @@ export function validateSlotInsertion(
   if (instanceNode.kind !== "instance" || !instanceNode.component_ref) {
     return { ok: true };
   }
-  const component = document.components.find(
-    (c) => c.id.value === instanceNode.component_ref!.value
-  );
+  const component = slotComponent(document, instanceNode.component_ref.value);
   if (!component) return { ok: true };
+  if (hasSlotIds(component)) {
+    const bySlot = contentBySlot(component.slots!, existingChildren);
+    for (const candidate of candidateNodes) {
+      const index = slotIndexOf(component.slots!, candidate.slot);
+      const issue = slotAddIssue(component, component.slots![index]!, bySlot[index]!, candidate, document.components);
+      if (issue) return { ok: false, error: issue };
+      bySlot[index]!.push(candidate);
+    }
+    return { ok: true };
+  }
   const slot = (component.slots ?? [])[0];
   if (!slot) {
     return {
@@ -2958,7 +2991,8 @@ export function validateDocumentSlots(
         const component = node.component_ref
           ? document.components.find((c) => c.id.value === node.component_ref!.value)
           : undefined;
-        if (component && (component.slots ?? []).length === 0) {
+        const released = node.component_ref && slotComponent(document, node.component_ref.value);
+        if (component && (component.slots ?? []).length === 0 && !(released && hasSlotIds(released))) {
           return {
             ok: false,
             message: `instance ${node.id.value} has child nodes but component ${component.id.value} declares no slots`,
@@ -2980,27 +3014,13 @@ export function validateDocumentSlots(
   return { ok: true };
 }
 
-/** The example content of a slot, as layer ids of the component: what an instance with content of its own does not show. */
-export function slotFallbackIds(component: Component, instance: Node): Set<string> {
-  const hidden = new Set<string>();
-  const slot = component.slots?.[0];
-  if (!slot || instance.children.length === 0) return hidden;
-  const byId = new Map(component.nodes.map((n) => [n.id.value, n]));
-  const stack = [...(byId.get(slot.node_id.value)?.children ?? [])];
-  while (stack.length > 0) {
-    const id = stack.pop()!.value;
-    if (hidden.has(id)) continue;
-    hidden.add(id);
-    stack.push(...(byId.get(id)?.children ?? []));
-  }
-  return hidden;
-}
-
 export function buildDetachedSubtree(
   document: Document,
   instanceNode: Node,
   existingIds: ReadonlySet<string>
-): { ok: true; root: Node; children: Node[] } | { ok: false; error: string } {
+):
+  | { ok: true; root: Node; children: Node[]; content: Array<{ id: Id; parent: Id }> }
+  | { ok: false; error: string } {
   const theme = effectiveArtworkTheme(document);
   const resolved = resolveInstance(document, instanceNode, theme);
   if (!resolved.component_id) {
@@ -3017,7 +3037,9 @@ export function buildDetachedSubtree(
   const usedIds = new Set(existingIds);
   const idMap = new Map<string, Id>();
   idMap.set(component.root_node_id.value, { value: instanceNode.id.value });
-  const fallback = slotFallbackIds(component, instanceNode);
+  const layers = documentNodeIndex(document);
+  const placement = slotPlacement(component, instanceNode.children.flatMap((child) => layers.get(child.value) ?? []));
+  const fallback = placement.hidden;
   const kept = resolved.resolved_nodes.filter((item) => !fallback.has(item.template_node_id.value));
 
   for (const item of kept) {
@@ -3090,9 +3112,14 @@ export function buildDetachedSubtree(
         concrete.kind = "frame";
       }
       concrete.name = instanceNode.name;
-      // The content of the slot stays in the layer that takes the place of the instance, after its own layers.
-      concrete.children = [...concrete.children, ...instanceNode.children.map((child) => ({ value: child.value }))];
+      // The content of the slot stays in the layer that takes the place of the instance, after its own layers; what
+      // is in a slot frame goes into the copy of that frame below.
+      const inFrames = new Set([...placement.into.values()].flat());
+      concrete.children = [...concrete.children, ...instanceNode.children.filter((child) => !inFrames.has(child.value)).map((child) => ({ value: child.value }))];
       concrete.parent_id = instanceNode.parent_id ? { value: instanceNode.parent_id.value } : null;
+      // An instance that is itself content of a slot leaves its place to the layer that replaces it.
+      if (instanceNode.slot === undefined) delete concrete.slot;
+      else concrete.slot = instanceNode.slot;
       concrete.visible = instanceNode.visible;
       concrete.locked = instanceNode.locked;
       concrete.geometry = deepClone(instanceNode.geometry);
@@ -3129,5 +3156,12 @@ export function buildDetachedSubtree(
   }
 
   if (!detachedRoot) return { ok: false, error: "missing detached root node" };
-  return { ok: true, root: detachedRoot, children: detachedChildren };
+  const content: Array<{ id: Id; parent: Id }> = instanceNode.children.map(({ value }) => ({ id: { value }, parent: { value: instanceNode.id.value } }));
+  for (const [frame, ids] of placement.into) {
+    const copy = detachedChildren.find((node) => node.id.value === idMap.get(frame)?.value);
+    if (!copy) continue;
+    copy.children = [...copy.children, ...ids.map((value) => ({ value }))];
+    for (const item of content) if (ids.includes(item.id.value)) item.parent = { value: copy.id.value };
+  }
+  return { ok: true, root: detachedRoot, children: detachedChildren, content };
 }

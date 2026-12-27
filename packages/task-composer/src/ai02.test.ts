@@ -179,6 +179,15 @@ describe("AI02 — context preview lists actual fields, thumbnails and texts", (
   });
 });
 
+describe("AI02 — a layer in a slot says which", () => {
+  it("lists the slot of a layer, so that the model puts what replaces it in the same one", async () => {
+    const doc = makeDocument();
+    doc.manifest.pages[0]!.nodes.find((node) => node.id.value === "hero-text")!.slot = "actions";
+    const preview = await buildContextPreview({ document: doc, selection: { frameIds: ALL_LAYERS } });
+    expect(preview.fields.find((item) => item.id === "field:hero-text:slot")?.value).toBe("actions");
+  });
+});
+
 describe("AI02 — uncheck private layer and compare preview with captured request and image", () => {
   it("excludes the unchecked private layer and matches the captured request payload and image", async () => {
     const doc = makeDocument();

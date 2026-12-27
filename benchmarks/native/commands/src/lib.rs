@@ -8,6 +8,7 @@
 //! checks, actor/permission hooks, locked-node protection, undo/redo as new
 //! monotonic revisions, and atomic disk persistence. EXPERIMENTAL, NOT FOR PRODUCTION.
 
+mod slot_commands;
 mod text_lists;
 mod text_runs;
 
@@ -28,6 +29,7 @@ use lh_core::modes::{
     release_using,
 };
 use lh_core::placement::{AxisAnchor, Placement};
+use lh_core::slots::{carry_slot_content, slot_component, slots_of};
 use lh_core::styles::{SavedStyle, StyleField, detach_styles};
 use lh_core::surface::NodeSurface;
 use lh_core::surface_tokens::{
@@ -45,6 +47,10 @@ use lh_core::{
     validate_override_entry_with_components, validate_strict, validate_variant_selection,
 };
 use serde::{Deserialize, Serialize};
+use slot_commands::{
+    Holder, apply_slot_keys, following_slots, keep_beside, place_in_slot, plan_slot_settle,
+    same_slot_of,
+};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::io::{Read, Write};
@@ -338,6 +344,9 @@ pub enum Operation {
         id: Id,
         parent_id: Option<Id>,
         index: Option<usize>,
+        /// Which slot of an instance the layer goes into (`components.slots.2`).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        slot: Option<String>,
     },
     DeleteNode {
         id: Id,
@@ -457,6 +466,9 @@ pub enum Operation {
         /// Agrees that instances lose what the change takes away.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         confirm: bool,
+        /// The content of a slot that goes stays beside its instance instead.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        keep_content: bool,
     },
     DeleteComponent {
         id: Id,
@@ -497,6 +509,9 @@ pub enum Operation {
         variant: Option<BTreeMap<String, String>>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         overrides: Option<BTreeMap<String, serde_json::Value>>,
+        /// Which slot of the parent instance it goes into.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        slot: Option<String>,
     },
     SetOverride {
         instance_id: Id,
@@ -1236,10 +1251,15 @@ fn move_to_variant(
     if node.component_ref.as_ref() == Some(to) {
         return Ok(());
     }
-    let moved = variant_switch(doc, &components, node, set, target).map_err(invalid_command)?;
+    let switched = variant_switch(doc, &components, node, set, target).map_err(invalid_command)?;
     let node_mut = find_node_in_container_mut(doc, container, instance_id)
         .ok_or_else(|| CommandError::NodeNotFound(instance_id.clone()))?;
-    *node_mut = moved;
+    *node_mut = switched.node;
+    for (layer, slot) in switched.slots {
+        if let Some(node) = find_node_in_container_mut(doc, container, &layer) {
+            node.slot = slot;
+        }
+    }
     Ok(())
 }
 
@@ -2091,6 +2111,16 @@ impl DocumentStore {
                     let container = find_node_container(doc, pid)
                         .ok_or_else(|| CommandError::NodeNotFound(pid.clone()))?;
                     ensure_unlocked(doc, container, pid)?;
+                    let mut node = node.clone();
+                    let parent = find_node_in_container(doc, container, pid);
+                    if let Some(parent) = parent.filter(|p| p.kind == NodeKind::Instance) {
+                        // A copy of an instance already names its content.
+                        let stays = parent.children.contains(&node.id);
+                        let asked = node.slot.clone();
+                        put_in_slot(doc, container, parent, &mut node, asked.as_deref(), stays)?;
+                    } else {
+                        node.slot = None;
+                    }
                     push_node_to_container(doc, container, node.clone());
                     if let Some(parent) = find_node_in_container_mut(doc, container, pid)
                         && !parent.children.contains(&node.id)
@@ -2113,7 +2143,10 @@ impl DocumentStore {
                         0
                     };
                     let page = &mut doc.manifest.pages[page_idx];
-                    page.nodes.push(node.clone());
+                    page.nodes.push(Node {
+                        slot: None,
+                        ..node.clone()
+                    });
                     if !page.ordered_root_ids.contains(&node.id) {
                         page.ordered_root_ids.push(node.id.clone());
                     }
@@ -2193,6 +2226,7 @@ impl DocumentStore {
                 id,
                 parent_id,
                 index,
+                slot,
             } => {
                 let src_container = find_node_container(doc, id)
                     .ok_or_else(|| CommandError::NodeNotFound(id.clone()))?;
@@ -2208,6 +2242,37 @@ impl DocumentStore {
 
                 let old_parent_id = find_node_in_container(doc, src_container, id)
                     .and_then(|n| n.parent_id.clone());
+                let target = parent_id.as_ref().and_then(|pid| {
+                    find_node_container(doc, pid)
+                        .and_then(|at| find_node_in_container(doc, at, pid).map(|node| (at, node)))
+                });
+                let into = target.filter(|(_, node)| node.kind == NodeKind::Instance);
+                if slot.is_some() && into.is_none() {
+                    return Err(not_an_instance());
+                }
+                // Checked before the layer moves; its new `slot` is written after.
+                let mut placed_slot = None;
+                if let (Some((at, instance)), Some(moved)) =
+                    (into, find_node_in_container(doc, src_container, id))
+                    && !is_ancestor_in_container(doc, at, id, &instance.id)
+                {
+                    ensure_unlocked(doc, at, &instance.id)?;
+                    let within = old_parent_id.as_ref() == Some(&instance.id);
+                    // A layer that comes from elsewhere has no slot of this component yet.
+                    let asked = slot
+                        .clone()
+                        .or_else(|| moved.slot.clone().filter(|_| within));
+                    let stays = within
+                        && slot
+                            .as_ref()
+                            .is_none_or(|slot| same_slot_of(doc, instance, moved, slot));
+                    let mut next = moved.clone();
+                    put_in_slot(doc, at, instance, &mut next, asked.as_deref(), stays)?;
+                    if !within && slot.is_none() {
+                        next.slot = None;
+                    }
+                    placed_slot = Some(next.slot);
+                }
 
                 match parent_id {
                     Some(pid) => {
@@ -2297,6 +2362,21 @@ impl DocumentStore {
                         }
                     }
                 }
+                // A layer that leaves an instance leaves its slot.
+                if let Some(at) = find_node_container(doc, id) {
+                    let inside = find_node_in_container(doc, at, id)
+                        .and_then(|node| node.parent_id.as_ref())
+                        .and_then(|pid| find_node_in_container(doc, at, pid))
+                        .is_some_and(|parent| parent.kind == NodeKind::Instance);
+                    if let Some(node) = find_node_in_container_mut(doc, at, id) {
+                        if let Some(slot) = placed_slot {
+                            node.slot = slot;
+                        }
+                        if !inside {
+                            node.slot = None;
+                        }
+                    }
+                }
                 changed_ids.push(id.clone());
                 Ok(())
             }
@@ -2311,38 +2391,7 @@ impl DocumentStore {
                     ));
                 }
                 ensure_unlocked(doc, container, id)?;
-                let subtree_ids = collect_subtree_ids(doc, container, id);
-                for sub_id in &subtree_ids {
-                    if let Some(sub_node) = find_node_in_container(doc, container, sub_id)
-                        && sub_node.locked
-                    {
-                        return Err(CommandError::Locked(sub_id.clone()));
-                    }
-                }
-                let parent_id =
-                    find_node_in_container(doc, container, id).and_then(|n| n.parent_id.clone());
-                detach_from_parent_or_roots(doc, container, id, parent_id.as_ref());
-                let subtree_set: HashSet<String> =
-                    subtree_ids.iter().map(|s| s.as_str().to_string()).collect();
-                match container {
-                    Container::Page(p_idx) => {
-                        doc.manifest.pages[p_idx]
-                            .nodes
-                            .retain(|n| !subtree_set.contains(n.id.as_str()));
-                        let gone = subtree_set.iter().map(String::as_str).collect();
-                        leave_sections(&mut doc.manifest.pages[p_idx], &gone);
-                    }
-                    Container::Component(c_idx) => {
-                        doc.components[c_idx]
-                            .nodes
-                            .retain(|n| !subtree_set.contains(n.id.as_str()));
-                    }
-                }
-                for deleted_id in subtree_ids {
-                    batch_deleted.insert(deleted_id.as_str().to_string());
-                    changed_ids.push(deleted_id);
-                }
-                Ok(())
+                remove_subtree(doc, container, id, changed_ids, batch_deleted)
             }
             Operation::SetLayout { id, layout } => {
                 let container = find_node_container(doc, id)
@@ -2837,12 +2886,21 @@ impl DocumentStore {
                 changed_ids.push(component.id.clone());
                 Ok(())
             }
-            Operation::UpdateComponent { id, patch, confirm } => {
+            Operation::UpdateComponent {
+                id,
+                patch,
+                confirm,
+                keep_content,
+            } => {
                 let comp_idx = doc
                     .components
                     .iter()
                     .position(|c| &c.id == id)
                     .ok_or_else(|| CommandError::ComponentNotFound(id.clone()))?;
+                let before = patch
+                    .slots
+                    .is_some()
+                    .then(|| doc.components[comp_idx].clone());
                 if let Some(name) = &patch.name {
                     doc.components[comp_idx].name = name.clone();
                 }
@@ -2888,6 +2946,16 @@ impl DocumentStore {
                 {
                     replace_component_properties(doc, comp_idx, patch, *confirm, changed_ids)?;
                 }
+                if let Some(before) = before {
+                    settle_slots(
+                        doc,
+                        &before,
+                        *confirm,
+                        *keep_content,
+                        changed_ids,
+                        batch_deleted,
+                    )?;
+                }
                 changed_ids.push(id.clone());
                 Ok(())
             }
@@ -2932,6 +3000,15 @@ impl DocumentStore {
                         preferred.retain(|named| named != id.as_str());
                     }
                 }
+                for slot in doc
+                    .components
+                    .iter_mut()
+                    .flat_map(|c| c.slots.iter_mut().flatten())
+                {
+                    if let Some(preferred) = &mut slot.preferred {
+                        preferred.retain(|named| named != id);
+                    }
+                }
                 for nid in comp_node_ids {
                     batch_deleted.insert(nid.as_str().to_string());
                 }
@@ -2968,6 +3045,7 @@ impl DocumentStore {
                 geometry,
                 variant,
                 overrides,
+                slot,
             } => {
                 if id_exists_in_document(doc, id) || batch_deleted.contains(id.as_str()) {
                     return Err(CommandError::Validation(ValidationError::DuplicateId(
@@ -3040,7 +3118,7 @@ impl DocumentStore {
                 let inst_name = name
                     .clone()
                     .unwrap_or_else(|| format!("{} Instance", component.name));
-                let inst_node = Node {
+                let mut inst_node = Node {
                     variant_tokens: std::collections::BTreeMap::new(),
                     effect_style: None,
                     style: None,
@@ -3080,11 +3158,26 @@ impl DocumentStore {
                     baseline_grid: None,
                     layout_grids: Vec::new(),
                     fill_color_opacity: None,
+                    slot: slot.clone(),
                 };
                 if let Some(pid) = parent_id {
                     let container = find_node_container(doc, pid)
                         .ok_or_else(|| CommandError::NodeNotFound(pid.clone()))?;
                     ensure_unlocked(doc, container, pid)?;
+                    let parent = find_node_in_container(doc, container, pid);
+                    if let Some(parent) = parent.filter(|p| p.kind == NodeKind::Instance) {
+                        let stays = parent.children.contains(id);
+                        put_in_slot(
+                            doc,
+                            container,
+                            parent,
+                            &mut inst_node,
+                            slot.as_deref(),
+                            stays,
+                        )?;
+                    } else if slot.is_some() {
+                        return Err(not_an_instance());
+                    }
                     push_node_to_container(doc, container, inst_node);
                     if let Some(parent) = find_node_in_container_mut(doc, container, pid)
                         && !parent.children.contains(id)
@@ -3092,6 +3185,9 @@ impl DocumentStore {
                         parent.children.push(id.clone());
                     }
                 } else {
+                    if slot.is_some() {
+                        return Err(not_an_instance());
+                    }
                     if doc.manifest.pages.is_empty() {
                         return Err(CommandError::Validation(ValidationError::InvalidFormat(
                             "document has no pages".to_string(),
@@ -3296,10 +3392,13 @@ impl DocumentStore {
                 Ok(())
             }
             Operation::PinLibraryRelease { version } => {
-                lh_core::library::pin_library_release(doc, version.as_deref()).map_err(
-                    |message| CommandError::Validation(ValidationError::InvalidFormat(message)),
-                )?;
-                Ok(())
+                let mut pinned = Ok(());
+                changed_ids.extend(following_slots(doc, |doc| {
+                    pinned = lh_core::library::pin_library_release(doc, version.as_deref());
+                }));
+                pinned.map_err(|message| {
+                    CommandError::Validation(ValidationError::InvalidFormat(message))
+                })
             }
             Operation::MigrateInstances {
                 instance_ids,
@@ -3307,6 +3406,7 @@ impl DocumentStore {
                 field_map,
                 confirm,
             } => {
+                let carried = carry_migrated(doc, instance_ids, target_component_id);
                 following_inner(doc, changed_ids, |doc, _| {
                     lh_core::library::migrate_instances(
                         doc,
@@ -3319,6 +3419,9 @@ impl DocumentStore {
                         CommandError::Validation(ValidationError::InvalidFormat(message))
                     })
                 })?;
+                for (page, keys) in carried? {
+                    apply_slot_keys(&mut doc.manifest.pages[page].nodes, &keys);
+                }
                 changed_ids.extend(instance_ids.iter().cloned());
                 Ok(())
             }
@@ -3826,14 +3929,24 @@ fn detach_instance_in_doc(
     }
     let mut used_ids = collect_all_node_ids(doc);
     used_ids.extend(batch_deleted.iter().cloned());
-    let (detached_root, detached_children) = build_detached_subtree(doc, &node, &used_ids)
+    let detached = build_detached_subtree(doc, &node, &used_ids)
         .map_err(|msg| CommandError::Validation(ValidationError::InvalidFormat(msg)))?;
     let page = &mut doc.manifest.pages[page_idx];
     if let Some(slot) = page.nodes.iter_mut().find(|n| &n.id == instance_id) {
-        *slot = detached_root;
+        *slot = detached.root;
     }
     changed_ids.push(instance_id.clone());
-    for child in detached_children {
+    // The content leaves the instance: what was in a slot frame goes into the copy of the frame.
+    for (id, parent) in detached.content {
+        if let Some(layer) = page.nodes.iter_mut().find(|n| n.id == id) {
+            if &parent != instance_id {
+                changed_ids.push(id);
+            }
+            layer.parent_id = Some(parent);
+            layer.slot = None;
+        }
+    }
+    for child in detached.children {
         changed_ids.push(child.id.clone());
         page.nodes.push(child);
     }
@@ -4057,6 +4170,166 @@ fn collect_target_ids(operations: &[Operation]) -> Vec<Id> {
             | Operation::SetProjectFontLicense { .. } => Id::parse("fonts").ok(),
         })
         .collect()
+}
+
+/// Takes a layer and all layers in it away; refused when one of them is locked.
+fn remove_subtree(
+    doc: &mut lh_core::Document,
+    container: Container,
+    id: &Id,
+    changed_ids: &mut Vec<Id>,
+    batch_deleted: &mut HashSet<String>,
+) -> CommandResult<()> {
+    let subtree_ids = collect_subtree_ids(doc, container, id);
+    for sub_id in &subtree_ids {
+        if let Some(sub_node) = find_node_in_container(doc, container, sub_id)
+            && sub_node.locked
+        {
+            return Err(CommandError::Locked(sub_id.clone()));
+        }
+    }
+    let parent_id = find_node_in_container(doc, container, id).and_then(|n| n.parent_id.clone());
+    detach_from_parent_or_roots(doc, container, id, parent_id.as_ref());
+    let subtree_set: HashSet<String> = subtree_ids.iter().map(|s| s.as_str().to_string()).collect();
+    match container {
+        Container::Page(p_idx) => {
+            doc.manifest.pages[p_idx]
+                .nodes
+                .retain(|n| !subtree_set.contains(n.id.as_str()));
+            let gone: std::collections::HashSet<&str> =
+                subtree_set.iter().map(String::as_str).collect();
+            leave_sections(&mut doc.manifest.pages[p_idx], &gone);
+        }
+        Container::Component(c_idx) => {
+            doc.components[c_idx]
+                .nodes
+                .retain(|n| !subtree_set.contains(n.id.as_str()));
+        }
+    }
+    for deleted_id in subtree_ids {
+        batch_deleted.insert(deleted_id.as_str().to_string());
+        changed_ids.push(deleted_id);
+    }
+    Ok(())
+}
+
+/// Where the content of each instance goes on the component it moves to.
+fn carry_migrated(
+    doc: &lh_core::Document,
+    instance_ids: &[Id],
+    target: &Id,
+) -> CommandResult<Vec<(usize, Vec<lh_core::slots::SlotRekey>)>> {
+    let mut out = Vec::new();
+    let Some(current) = doc.components.iter().find(|c| &c.id == target) else {
+        return Ok(out);
+    };
+    for id in instance_ids {
+        let Some(Container::Page(page)) = find_node_container(doc, id) else {
+            continue;
+        };
+        let Some(node) = find_node_in_container(doc, Container::Page(page), id) else {
+            continue;
+        };
+        if node.children.is_empty() {
+            continue;
+        }
+        if slots_of(current).is_empty() {
+            return Err(invalid_command(format!(
+                "Cannot migrate instance {id} with slot content to component {target}, which declares no slots"
+            )));
+        }
+        let Some(from) = node
+            .component_ref
+            .as_ref()
+            .and_then(|id| slot_component(doc, id))
+        else {
+            continue;
+        };
+        let content: Vec<&Node> = node
+            .children
+            .iter()
+            .filter_map(|child| find_node_in_container(doc, Container::Page(page), child))
+            .collect();
+        let keys = carry_slot_content(
+            from,
+            slot_component(doc, target).unwrap_or(current),
+            &content,
+        )
+        .map_err(|error| {
+            invalid_command(format!(
+                "Cannot migrate instance {id} to component {target}: {error}"
+            ))
+        })?;
+        out.push((page, keys));
+    }
+    Ok(out)
+}
+
+fn not_an_instance() -> CommandError {
+    invalid_command(
+        "`slot` says where in an instance a layer goes, and the target is not an instance"
+            .to_string(),
+    )
+}
+
+/// `place_in_slot` for the instance `instance` of `container`, against what it holds now.
+fn put_in_slot(
+    doc: &lh_core::Document,
+    container: Container,
+    instance: &Node,
+    added: &mut Node,
+    asked: Option<&str>,
+    stays: bool,
+) -> CommandResult<()> {
+    let existing: Vec<&Node> = container_nodes(doc, container)
+        .iter()
+        .filter(|node| node.id != added.id && instance.children.contains(&node.id))
+        .collect();
+    place_in_slot(doc, instance, &existing, added, asked, stays).map_err(invalid_command)
+}
+
+/// What a change of the slots of a component does to the content of its instances.
+fn settle_slots(
+    doc: &mut lh_core::Document,
+    before: &Component,
+    confirmed: bool,
+    keep: bool,
+    changed_ids: &mut Vec<Id>,
+    batch_deleted: &mut HashSet<String>,
+) -> CommandResult<()> {
+    let places = plan_slot_settle(doc, before, confirmed, keep).map_err(invalid_command)?;
+    for place in places {
+        let nodes = match place.holder {
+            Holder::Page(index) => &mut doc.manifest.pages[index].nodes,
+            Holder::Component(index) => &mut doc.components[index].nodes,
+        };
+        apply_slot_keys(nodes, &place.keys);
+        changed_ids.push(place.instance.clone());
+        changed_ids.extend(place.moved.iter().cloned());
+        changed_ids.extend(place.keys.iter().map(|(id, _)| id.clone()));
+        if place.gone.is_empty() {
+            continue;
+        }
+        let gone = place.gone.iter().flat_map(|slot| &slot.layers);
+        // A lock keeps content where it is: under a locked instance it is neither removed nor moved.
+        for layer in gone.clone() {
+            if let Some(at) = find_node_container(doc, layer) {
+                ensure_unlocked(doc, at, layer)?;
+            }
+        }
+        if keep {
+            keep_beside(doc, before, &place).map_err(invalid_command)?;
+            changed_ids.extend(gone.cloned());
+            continue;
+        }
+        for layer in gone {
+            // It may be in a layer that went already.
+            if let Some(at) = find_node_container(doc, layer) {
+                remove_subtree(doc, at, layer, changed_ids, batch_deleted)?;
+            }
+        }
+    }
+    Ok(())
 }
 
 fn invalid_command(message: String) -> CommandError {
@@ -4537,6 +4810,7 @@ mod tests {
             baseline_grid: None,
             layout_grids: Vec::new(),
             fill_color_opacity: None,
+            slot: None,
         }
     }
 
@@ -5348,6 +5622,7 @@ mod tests {
                     id: child.clone(),
                     parent_id: Some(frame_b.clone()),
                     index: Some(0),
+                    slot: None,
                 }],
             })
             .unwrap();
@@ -5369,6 +5644,7 @@ mod tests {
                     id: frame_b.clone(),
                     parent_id: Some(child.clone()),
                     index: None,
+                    slot: None,
                 }],
             })
             .unwrap_err();
@@ -5887,6 +6163,7 @@ mod tests {
                                 id: target.id.clone(),
                                 parent_id: new_parent,
                                 index: Some(rng.range(nodes.len() + 2)),
+                                slot: None,
                             });
                         }
                         5 if ops.is_empty() && nodes.len() > 2 => {
@@ -6134,6 +6411,7 @@ mod tests {
                         id: frame_id.clone(),
                         parent_id: Some(child_id.clone()),
                         index: None,
+                        slot: None,
                     },
                     6 => {
                         let mut bad = make_node(
@@ -7418,6 +7696,7 @@ mod tests {
                         geometry: None,
                         variant: None,
                         overrides: None,
+                        slot: None,
                     },
                     Operation::CreateInstance {
                         id: inst_b.clone(),
@@ -7431,6 +7710,7 @@ mod tests {
                             "paint".to_string(),
                             serde_json::json!({"solid": {"r": 1, "g": 2, "b": 3, "a": 255}}),
                         )])),
+                        slot: None,
                     },
                 ],
             })
@@ -7627,6 +7907,7 @@ mod tests {
                 geometry: None,
                 variant: None,
                 overrides: None,
+                slot: None,
             },
             Operation::DetachInstance {
                 instance_id: id("placed"),

@@ -1300,6 +1300,75 @@ describe("ED02 paste between documents", () => {
     expect(validateStrict(store.getDocument()).ok).toBe(true);
   });
 
+  it("takes what is in the slots of an instance along, and lets a layer copied alone fall to a slot that is there", () => {
+    const card = makeComponent("comp-card", "Card", 1);
+    const head = makeNode("comp-card-head", { kind: "frame", parent_id: parseId("comp-card-root") });
+    const foot = makeNode("comp-card-foot", { kind: "frame", parent_id: parseId("comp-card-root") });
+    card.nodes = [{ ...card.nodes[0]!, kind: "frame", children: [head.id, foot.id] }, head, foot];
+    card.slots = [
+      { id: "head", name: "Head", node_id: head.id, allowed_kinds: ["rect"] },
+      { id: "foot", name: "Foot", node_id: foot.id, allowed_kinds: ["rect"], preferred: [parseId("comp-gone")] },
+    ];
+    const sourceDoc = componentDocument(card, "doc-src", "inst-src");
+    const nodes = sourceDoc.manifest.pages[0]!.nodes;
+    nodes.find((node) => node.id.value === "inst-src")!.children = [parseId("held")];
+    nodes.push({ ...makeNode("held", { kind: "rect", parent_id: parseId("inst-src") }), slot: "foot" });
+    const paste = (ids: string[], target: Document, parent?: string) => {
+      const pageId = target.manifest.pages[0]!.id.value;
+      const planned = planClipboardPaste({
+        document: target,
+        pageId,
+        payload: serializeClipboard(sourceDoc, "doc-src-page", ids),
+        idFactory: idFactory(`p${target.manifest.pages[0]!.nodes.length}`),
+        ...(parent === undefined ? {} : { parentId: parent }),
+      });
+      if (!planned.ok) throw new Error(planned.message);
+      const store = new DocumentStore({ document: target });
+      const applied = store.applyBatch({ expected_revision: store.getRevision(), operations: planned.operations });
+      expect(applied.ok ? "" : applied.error.message).toBe("");
+      const after = store.getDocument();
+      expect(validateStrict(after).ok).toBe(true);
+      return { document: after, layer: after.manifest.pages[0]!.nodes.find((node) => node.id.value === planned.root_ids[0]!.value)! };
+    };
+    const other = makeDocument([makePage("page-dst", [], [])], { docId: "doc-dst" });
+    const whole = paste(["inst-src"], other);
+    const inside = whole.document.manifest.pages[0]!.nodes.find((node) => node.id.value === whole.layer.children[0]!.value)!;
+    expect(inside.slot).toBe("foot");
+    expect(whole.document.components[0]!.slots![1]!.preferred).toBeUndefined();
+    expect(paste(["held"], whole.document).layer.slot).toBeUndefined();
+    expect(paste(["held"], whole.document, whole.layer.id.value).layer.slot).toBe("foot");
+  });
+
+  it("keeps pasted content in its slot when the component that is already here has the slots in another order", () => {
+    const card = makeComponent("comp-card", "Card", 1);
+    const head = makeNode("comp-card-head", { kind: "frame", parent_id: parseId("comp-card-root") });
+    const foot = makeNode("comp-card-foot", { kind: "frame", parent_id: parseId("comp-card-root") });
+    card.nodes = [{ ...card.nodes[0]!, kind: "frame", children: [head.id, foot.id] }, head, foot];
+    card.slots = [
+      { id: "head", name: "Head", node_id: head.id, allowed_kinds: ["rect"] },
+      { id: "foot", name: "Foot", node_id: foot.id, allowed_kinds: ["rect"] },
+    ];
+    const sourceDoc = componentDocument(card, "doc-src", "inst-src");
+    const nodes = sourceDoc.manifest.pages[0]!.nodes;
+    nodes.find((node) => node.id.value === "inst-src")!.children = [parseId("held")];
+    nodes.push(makeNode("held", { kind: "rect", parent_id: parseId("inst-src") }));
+    const target = componentDocument({ ...structuredClone(card), slots: [...card.slots].reverse() }, "doc-dst", "inst-dst");
+    const planned = planClipboardPaste({
+      document: target,
+      pageId: target.manifest.pages[0]!.id.value,
+      payload: serializeClipboard(sourceDoc, "doc-src-page", ["inst-src"]),
+      idFactory: idFactory("q"),
+      componentChoices: { "comp-card": "use-existing" },
+    });
+    if (!planned.ok) throw new Error(planned.message);
+    const store = new DocumentStore({ document: target });
+    const applied = store.applyBatch({ expected_revision: store.getRevision(), operations: planned.operations });
+    expect(applied.ok ? "" : applied.error.message).toBe("");
+    const layers = store.getDocument().manifest.pages[0]!.nodes;
+    const pasted = layers.find((node) => node.id.value === planned.root_ids[0]!.value)!;
+    expect(layers.find((node) => node.id.value === pasted.children[0]!.value)!.slot).toBe("head");
+  });
+
   function variants(): Document {
     const member = (id: string, labelColor: number): Component => {
       const base = makeComponent(id, id, labelColor);

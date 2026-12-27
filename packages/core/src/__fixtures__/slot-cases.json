@@ -1,0 +1,3792 @@
+{
+ "document": {
+  "manifest": {
+   "active_branch": null,
+   "created_at": "2026-12-26T00:00:00.000Z",
+   "document_id": "doc-slots",
+   "format_version": 1,
+   "pages": [
+    {
+     "id": "page-1",
+     "name": "Page 1",
+     "nodes": [
+      {
+       "asset_ref": null,
+       "children": [
+        "title",
+        "buy",
+        "save"
+       ],
+       "component_ref": "card",
+       "geometry": {
+        "x": 100,
+        "y": 200,
+        "width": 120,
+        "height": 40,
+        "rotation": 0
+       },
+       "id": "mine",
+       "kind": "instance",
+       "layout": "none",
+       "locked": false,
+       "max": [
+        10000,
+        10000
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "name": "mine",
+       "overrides": {},
+       "paint": "none",
+       "parent_id": null,
+       "semantic_role": null,
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "visible": true
+      },
+      {
+       "asset_ref": null,
+       "children": [],
+       "component_ref": null,
+       "geometry": {
+        "x": 1,
+        "y": 2,
+        "width": 120,
+        "height": 40,
+        "rotation": 0
+       },
+       "id": "title",
+       "kind": "text",
+       "layout": "none",
+       "locked": false,
+       "max": [
+        10000,
+        10000
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "name": "Title",
+       "overrides": {},
+       "paint": {
+        "solid": {
+         "r": 88,
+         "g": 73,
+         "b": 213,
+         "a": 255
+        }
+       },
+       "parent_id": "mine",
+       "semantic_role": null,
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "visible": true,
+       "text": {
+        "characters": "Title",
+        "font_size": 14,
+        "font_id": "inter-regular-4.0"
+       }
+      },
+      {
+       "asset_ref": null,
+       "children": [],
+       "component_ref": null,
+       "geometry": {
+        "x": 3,
+        "y": 4,
+        "width": 120,
+        "height": 40,
+        "rotation": 0
+       },
+       "id": "buy",
+       "kind": "rect",
+       "layout": "none",
+       "locked": false,
+       "max": [
+        10000,
+        10000
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "name": "Buy",
+       "overrides": {},
+       "paint": {
+        "solid": {
+         "r": 88,
+         "g": 73,
+         "b": 213,
+         "a": 255
+        }
+       },
+       "parent_id": "mine",
+       "semantic_role": null,
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "visible": true,
+       "slot": "actions"
+      },
+      {
+       "asset_ref": null,
+       "children": [],
+       "component_ref": null,
+       "geometry": {
+        "x": 5,
+        "y": 6,
+        "width": 120,
+        "height": 40,
+        "rotation": 0
+       },
+       "id": "save",
+       "kind": "rect",
+       "layout": "none",
+       "locked": false,
+       "max": [
+        10000,
+        10000
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "name": "Save",
+       "overrides": {},
+       "paint": {
+        "solid": {
+         "r": 88,
+         "g": 73,
+         "b": 213,
+         "a": 255
+        }
+       },
+       "parent_id": "mine",
+       "semantic_role": null,
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "visible": true,
+       "slot": "actions"
+      },
+      {
+       "asset_ref": null,
+       "children": [],
+       "component_ref": "card",
+       "geometry": {
+        "x": 0,
+        "y": 0,
+        "width": 120,
+        "height": 40,
+        "rotation": 0
+       },
+       "id": "empty",
+       "kind": "instance",
+       "layout": "none",
+       "locked": false,
+       "max": [
+        10000,
+        10000
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "name": "empty",
+       "overrides": {},
+       "paint": "none",
+       "parent_id": null,
+       "semantic_role": null,
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "visible": true
+      },
+      {
+       "asset_ref": null,
+       "children": [
+        "old-one"
+       ],
+       "component_ref": "box",
+       "geometry": {
+        "x": 10,
+        "y": 20,
+        "width": 120,
+        "height": 40,
+        "rotation": 0
+       },
+       "id": "boxed",
+       "kind": "instance",
+       "layout": "none",
+       "locked": false,
+       "max": [
+        10000,
+        10000
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "name": "boxed",
+       "overrides": {},
+       "paint": "none",
+       "parent_id": null,
+       "semantic_role": null,
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "visible": true
+      },
+      {
+       "asset_ref": null,
+       "children": [],
+       "component_ref": null,
+       "geometry": {
+        "x": 1,
+        "y": 1,
+        "width": 120,
+        "height": 40,
+        "rotation": 0
+       },
+       "id": "old-one",
+       "kind": "rect",
+       "layout": "none",
+       "locked": false,
+       "max": [
+        10000,
+        10000
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "name": "Old",
+       "overrides": {},
+       "paint": {
+        "solid": {
+         "r": 88,
+         "g": 73,
+         "b": 213,
+         "a": 255
+        }
+       },
+       "parent_id": "boxed",
+       "semantic_role": null,
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "visible": true
+      },
+      {
+       "asset_ref": null,
+       "children": [],
+       "component_ref": null,
+       "geometry": {
+        "x": 0,
+        "y": 0,
+        "width": 120,
+        "height": 40,
+        "rotation": 0
+       },
+       "id": "loose",
+       "kind": "rect",
+       "layout": "none",
+       "locked": false,
+       "max": [
+        10000,
+        10000
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "name": "Loose",
+       "overrides": {},
+       "paint": {
+        "solid": {
+         "r": 88,
+         "g": 73,
+         "b": 213,
+         "a": 255
+        }
+       },
+       "parent_id": null,
+       "semantic_role": null,
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "visible": true
+      },
+      {
+       "asset_ref": null,
+       "children": [],
+       "component_ref": null,
+       "geometry": {
+        "x": 0,
+        "y": 0,
+        "width": 120,
+        "height": 40,
+        "rotation": 0
+       },
+       "id": "shelf",
+       "kind": "frame",
+       "layout": "none",
+       "locked": false,
+       "max": [
+        10000,
+        10000
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "name": "Shelf",
+       "overrides": {},
+       "paint": {
+        "solid": {
+         "r": 88,
+         "g": 73,
+         "b": 213,
+         "a": 255
+        }
+       },
+       "parent_id": null,
+       "semantic_role": null,
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "visible": true
+      }
+     ],
+     "ordered_root_ids": [
+      "mine",
+      "empty",
+      "boxed",
+      "loose",
+      "shelf"
+     ]
+    }
+   ],
+   "project_id": "project-slots",
+   "required_features": [
+    "components.sets.1",
+    "components.slots.2"
+   ],
+   "revision": 1,
+   "title": "Slots",
+   "updated_at": "2026-12-26T00:00:00.000Z"
+  },
+  "components": [
+   {
+    "id": "button",
+    "name": "Button",
+    "root_node_id": "button-root",
+    "overrides_whitelist": [],
+    "nodes": [
+     {
+      "asset_ref": null,
+      "children": [],
+      "component_ref": null,
+      "geometry": {
+       "x": 0,
+       "y": 0,
+       "width": 40,
+       "height": 20,
+       "rotation": 0
+      },
+      "id": "button-root",
+      "kind": "frame",
+      "layout": "none",
+      "locked": false,
+      "max": [
+       10000,
+       10000
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "name": "button-root",
+      "overrides": {},
+      "paint": {
+       "solid": {
+        "r": 88,
+        "g": 73,
+        "b": 213,
+        "a": 255
+       }
+      },
+      "parent_id": null,
+      "semantic_role": null,
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "visible": true
+     }
+    ]
+   },
+   {
+    "id": "avatar",
+    "name": "Avatar",
+    "root_node_id": "avatar-root",
+    "overrides_whitelist": [],
+    "nodes": [
+     {
+      "asset_ref": null,
+      "children": [],
+      "component_ref": null,
+      "geometry": {
+       "x": 0,
+       "y": 0,
+       "width": 16,
+       "height": 16,
+       "rotation": 0
+      },
+      "id": "avatar-root",
+      "kind": "frame",
+      "layout": "none",
+      "locked": false,
+      "max": [
+       10000,
+       10000
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "name": "avatar-root",
+      "overrides": {},
+      "paint": {
+       "solid": {
+        "r": 88,
+        "g": 73,
+        "b": 213,
+        "a": 255
+       }
+      },
+      "parent_id": null,
+      "semantic_role": null,
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "visible": true
+     }
+    ]
+   },
+   {
+    "id": "card",
+    "name": "Card",
+    "root_node_id": "card-root",
+    "overrides_whitelist": [],
+    "nodes": [
+     {
+      "asset_ref": null,
+      "children": [
+       "card-top",
+       "card-actions"
+      ],
+      "component_ref": null,
+      "geometry": {
+       "x": 0,
+       "y": 0,
+       "width": 120,
+       "height": 40,
+       "rotation": 0
+      },
+      "id": "card-root",
+      "kind": "frame",
+      "layout": "none",
+      "locked": false,
+      "max": [
+       10000,
+       10000
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "name": "card-root",
+      "overrides": {},
+      "paint": {
+       "solid": {
+        "r": 88,
+        "g": 73,
+        "b": 213,
+        "a": 255
+       }
+      },
+      "parent_id": null,
+      "semantic_role": null,
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "visible": true
+     },
+     {
+      "asset_ref": null,
+      "children": [
+       "card-head"
+      ],
+      "component_ref": null,
+      "geometry": {
+       "x": 4,
+       "y": 6,
+       "width": 120,
+       "height": 40,
+       "rotation": 0
+      },
+      "id": "card-top",
+      "kind": "frame",
+      "layout": "none",
+      "locked": false,
+      "max": [
+       10000,
+       10000
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "name": "card-top",
+      "overrides": {},
+      "paint": {
+       "solid": {
+        "r": 88,
+        "g": 73,
+        "b": 213,
+        "a": 255
+       }
+      },
+      "parent_id": "card-root",
+      "semantic_role": null,
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "visible": true
+     },
+     {
+      "asset_ref": null,
+      "children": [],
+      "component_ref": null,
+      "geometry": {
+       "x": 2,
+       "y": 3,
+       "width": 120,
+       "height": 40,
+       "rotation": 0
+      },
+      "id": "card-head",
+      "kind": "frame",
+      "layout": "none",
+      "locked": false,
+      "max": [
+       10000,
+       10000
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "name": "card-head",
+      "overrides": {},
+      "paint": {
+       "solid": {
+        "r": 88,
+        "g": 73,
+        "b": 213,
+        "a": 255
+       }
+      },
+      "parent_id": "card-top",
+      "semantic_role": null,
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "visible": true
+     },
+     {
+      "asset_ref": null,
+      "children": [
+       "card-example"
+      ],
+      "component_ref": null,
+      "geometry": {
+       "x": 10,
+       "y": 50,
+       "width": 120,
+       "height": 40,
+       "rotation": 0
+      },
+      "id": "card-actions",
+      "kind": "frame",
+      "layout": "none",
+      "locked": false,
+      "max": [
+       10000,
+       10000
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "name": "card-actions",
+      "overrides": {},
+      "paint": {
+       "solid": {
+        "r": 88,
+        "g": 73,
+        "b": 213,
+        "a": 255
+       }
+      },
+      "parent_id": "card-root",
+      "semantic_role": null,
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "visible": true
+     },
+     {
+      "asset_ref": null,
+      "children": [],
+      "component_ref": null,
+      "geometry": {
+       "x": 0,
+       "y": 0,
+       "width": 20,
+       "height": 20,
+       "rotation": 0
+      },
+      "id": "card-example",
+      "kind": "rect",
+      "layout": "none",
+      "locked": false,
+      "max": [
+       10000,
+       10000
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "name": "Example",
+      "overrides": {},
+      "paint": {
+       "solid": {
+        "r": 88,
+        "g": 73,
+        "b": 213,
+        "a": 255
+       }
+      },
+      "parent_id": "card-actions",
+      "semantic_role": null,
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "visible": true
+     }
+    ],
+    "slots": [
+     {
+      "id": "head",
+      "name": "Header",
+      "node_id": "card-head",
+      "allowed_kinds": [
+       "text",
+       "rect"
+      ],
+      "description": "The title of the card."
+     },
+     {
+      "id": "actions",
+      "name": "Actions",
+      "node_id": "card-actions",
+      "allowed_kinds": [
+       "rect",
+       "instance"
+      ],
+      "allowed_components": [
+       "button"
+      ],
+      "preferred": [
+       "button"
+      ],
+      "min": 1,
+      "max": 2
+     }
+    ]
+   },
+   {
+    "id": "slim",
+    "name": "Slim",
+    "root_node_id": "slim-root",
+    "overrides_whitelist": [],
+    "nodes": [
+     {
+      "asset_ref": null,
+      "children": [
+       "slim-top",
+       "slim-actions"
+      ],
+      "component_ref": null,
+      "geometry": {
+       "x": 0,
+       "y": 0,
+       "width": 120,
+       "height": 40,
+       "rotation": 0
+      },
+      "id": "slim-root",
+      "kind": "frame",
+      "layout": "none",
+      "locked": false,
+      "max": [
+       10000,
+       10000
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "name": "slim-root",
+      "overrides": {},
+      "paint": {
+       "solid": {
+        "r": 88,
+        "g": 73,
+        "b": 213,
+        "a": 255
+       }
+      },
+      "parent_id": null,
+      "semantic_role": null,
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "visible": true
+     },
+     {
+      "asset_ref": null,
+      "children": [
+       "slim-head"
+      ],
+      "component_ref": null,
+      "geometry": {
+       "x": 4,
+       "y": 6,
+       "width": 120,
+       "height": 40,
+       "rotation": 0
+      },
+      "id": "slim-top",
+      "kind": "frame",
+      "layout": "none",
+      "locked": false,
+      "max": [
+       10000,
+       10000
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "name": "slim-top",
+      "overrides": {},
+      "paint": {
+       "solid": {
+        "r": 88,
+        "g": 73,
+        "b": 213,
+        "a": 255
+       }
+      },
+      "parent_id": "slim-root",
+      "semantic_role": null,
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "visible": true
+     },
+     {
+      "asset_ref": null,
+      "children": [],
+      "component_ref": null,
+      "geometry": {
+       "x": 2,
+       "y": 3,
+       "width": 120,
+       "height": 40,
+       "rotation": 0
+      },
+      "id": "slim-head",
+      "kind": "frame",
+      "layout": "none",
+      "locked": false,
+      "max": [
+       10000,
+       10000
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "name": "slim-head",
+      "overrides": {},
+      "paint": {
+       "solid": {
+        "r": 88,
+        "g": 73,
+        "b": 213,
+        "a": 255
+       }
+      },
+      "parent_id": "slim-top",
+      "semantic_role": null,
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "visible": true
+     },
+     {
+      "asset_ref": null,
+      "children": [
+       "slim-example"
+      ],
+      "component_ref": null,
+      "geometry": {
+       "x": 10,
+       "y": 50,
+       "width": 120,
+       "height": 40,
+       "rotation": 0
+      },
+      "id": "slim-actions",
+      "kind": "frame",
+      "layout": "none",
+      "locked": false,
+      "max": [
+       10000,
+       10000
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "name": "slim-actions",
+      "overrides": {},
+      "paint": {
+       "solid": {
+        "r": 88,
+        "g": 73,
+        "b": 213,
+        "a": 255
+       }
+      },
+      "parent_id": "slim-root",
+      "semantic_role": null,
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "visible": true
+     },
+     {
+      "asset_ref": null,
+      "children": [],
+      "component_ref": null,
+      "geometry": {
+       "x": 0,
+       "y": 0,
+       "width": 20,
+       "height": 20,
+       "rotation": 0
+      },
+      "id": "slim-example",
+      "kind": "rect",
+      "layout": "none",
+      "locked": false,
+      "max": [
+       10000,
+       10000
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "name": "Example",
+      "overrides": {},
+      "paint": {
+       "solid": {
+        "r": 88,
+        "g": 73,
+        "b": 213,
+        "a": 255
+       }
+      },
+      "parent_id": "slim-actions",
+      "semantic_role": null,
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "visible": true
+     }
+    ],
+    "slots": [
+     {
+      "id": "actions",
+      "name": "Actions",
+      "node_id": "slim-actions",
+      "allowed_kinds": [
+       "rect",
+       "instance"
+      ],
+      "allowed_components": [
+       "button"
+      ],
+      "preferred": [
+       "button"
+      ],
+      "min": 1,
+      "max": 2
+     }
+    ]
+   },
+   {
+    "id": "named",
+    "name": "Named",
+    "root_node_id": "named-root",
+    "overrides_whitelist": [],
+    "nodes": [
+     {
+      "asset_ref": null,
+      "children": [
+       "named-top",
+       "named-actions"
+      ],
+      "component_ref": null,
+      "geometry": {
+       "x": 0,
+       "y": 0,
+       "width": 120,
+       "height": 40,
+       "rotation": 0
+      },
+      "id": "named-root",
+      "kind": "frame",
+      "layout": "none",
+      "locked": false,
+      "max": [
+       10000,
+       10000
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "name": "named-root",
+      "overrides": {},
+      "paint": {
+       "solid": {
+        "r": 88,
+        "g": 73,
+        "b": 213,
+        "a": 255
+       }
+      },
+      "parent_id": null,
+      "semantic_role": null,
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "visible": true
+     },
+     {
+      "asset_ref": null,
+      "children": [
+       "named-head"
+      ],
+      "component_ref": null,
+      "geometry": {
+       "x": 4,
+       "y": 6,
+       "width": 120,
+       "height": 40,
+       "rotation": 0
+      },
+      "id": "named-top",
+      "kind": "frame",
+      "layout": "none",
+      "locked": false,
+      "max": [
+       10000,
+       10000
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "name": "named-top",
+      "overrides": {},
+      "paint": {
+       "solid": {
+        "r": 88,
+        "g": 73,
+        "b": 213,
+        "a": 255
+       }
+      },
+      "parent_id": "named-root",
+      "semantic_role": null,
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "visible": true
+     },
+     {
+      "asset_ref": null,
+      "children": [],
+      "component_ref": null,
+      "geometry": {
+       "x": 2,
+       "y": 3,
+       "width": 120,
+       "height": 40,
+       "rotation": 0
+      },
+      "id": "named-head",
+      "kind": "frame",
+      "layout": "none",
+      "locked": false,
+      "max": [
+       10000,
+       10000
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "name": "named-head",
+      "overrides": {},
+      "paint": {
+       "solid": {
+        "r": 88,
+        "g": 73,
+        "b": 213,
+        "a": 255
+       }
+      },
+      "parent_id": "named-top",
+      "semantic_role": null,
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "visible": true
+     },
+     {
+      "asset_ref": null,
+      "children": [
+       "named-example"
+      ],
+      "component_ref": null,
+      "geometry": {
+       "x": 10,
+       "y": 50,
+       "width": 120,
+       "height": 40,
+       "rotation": 0
+      },
+      "id": "named-actions",
+      "kind": "frame",
+      "layout": "none",
+      "locked": false,
+      "max": [
+       10000,
+       10000
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "name": "named-actions",
+      "overrides": {},
+      "paint": {
+       "solid": {
+        "r": 88,
+        "g": 73,
+        "b": 213,
+        "a": 255
+       }
+      },
+      "parent_id": "named-root",
+      "semantic_role": null,
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "visible": true
+     },
+     {
+      "asset_ref": null,
+      "children": [],
+      "component_ref": null,
+      "geometry": {
+       "x": 0,
+       "y": 0,
+       "width": 20,
+       "height": 20,
+       "rotation": 0
+      },
+      "id": "named-example",
+      "kind": "rect",
+      "layout": "none",
+      "locked": false,
+      "max": [
+       10000,
+       10000
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "name": "Example",
+      "overrides": {},
+      "paint": {
+       "solid": {
+        "r": 88,
+        "g": 73,
+        "b": 213,
+        "a": 255
+       }
+      },
+      "parent_id": "named-actions",
+      "semantic_role": null,
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "visible": true
+     }
+    ],
+    "slots": [
+     {
+      "id": "title",
+      "name": "Header",
+      "node_id": "named-head",
+      "allowed_kinds": [
+       "text",
+       "rect"
+      ],
+      "description": "The title of the card."
+     },
+     {
+      "id": "buttons",
+      "name": "Actions",
+      "node_id": "named-actions",
+      "allowed_kinds": [
+       "rect",
+       "instance"
+      ],
+      "allowed_components": [
+       "button"
+      ],
+      "preferred": [
+       "button"
+      ],
+      "min": 1,
+      "max": 1
+     }
+    ]
+   },
+   {
+    "id": "bare",
+    "name": "Bare",
+    "root_node_id": "bare-root",
+    "overrides_whitelist": [],
+    "nodes": [
+     {
+      "asset_ref": null,
+      "children": [
+       "bare-top",
+       "bare-actions"
+      ],
+      "component_ref": null,
+      "geometry": {
+       "x": 0,
+       "y": 0,
+       "width": 120,
+       "height": 40,
+       "rotation": 0
+      },
+      "id": "bare-root",
+      "kind": "frame",
+      "layout": "none",
+      "locked": false,
+      "max": [
+       10000,
+       10000
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "name": "bare-root",
+      "overrides": {},
+      "paint": {
+       "solid": {
+        "r": 88,
+        "g": 73,
+        "b": 213,
+        "a": 255
+       }
+      },
+      "parent_id": null,
+      "semantic_role": null,
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "visible": true
+     },
+     {
+      "asset_ref": null,
+      "children": [
+       "bare-head"
+      ],
+      "component_ref": null,
+      "geometry": {
+       "x": 4,
+       "y": 6,
+       "width": 120,
+       "height": 40,
+       "rotation": 0
+      },
+      "id": "bare-top",
+      "kind": "frame",
+      "layout": "none",
+      "locked": false,
+      "max": [
+       10000,
+       10000
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "name": "bare-top",
+      "overrides": {},
+      "paint": {
+       "solid": {
+        "r": 88,
+        "g": 73,
+        "b": 213,
+        "a": 255
+       }
+      },
+      "parent_id": "bare-root",
+      "semantic_role": null,
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "visible": true
+     },
+     {
+      "asset_ref": null,
+      "children": [],
+      "component_ref": null,
+      "geometry": {
+       "x": 2,
+       "y": 3,
+       "width": 120,
+       "height": 40,
+       "rotation": 0
+      },
+      "id": "bare-head",
+      "kind": "frame",
+      "layout": "none",
+      "locked": false,
+      "max": [
+       10000,
+       10000
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "name": "bare-head",
+      "overrides": {},
+      "paint": {
+       "solid": {
+        "r": 88,
+        "g": 73,
+        "b": 213,
+        "a": 255
+       }
+      },
+      "parent_id": "bare-top",
+      "semantic_role": null,
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "visible": true
+     },
+     {
+      "asset_ref": null,
+      "children": [
+       "bare-example"
+      ],
+      "component_ref": null,
+      "geometry": {
+       "x": 10,
+       "y": 50,
+       "width": 120,
+       "height": 40,
+       "rotation": 0
+      },
+      "id": "bare-actions",
+      "kind": "frame",
+      "layout": "none",
+      "locked": false,
+      "max": [
+       10000,
+       10000
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "name": "bare-actions",
+      "overrides": {},
+      "paint": {
+       "solid": {
+        "r": 88,
+        "g": 73,
+        "b": 213,
+        "a": 255
+       }
+      },
+      "parent_id": "bare-root",
+      "semantic_role": null,
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "visible": true
+     },
+     {
+      "asset_ref": null,
+      "children": [],
+      "component_ref": null,
+      "geometry": {
+       "x": 0,
+       "y": 0,
+       "width": 20,
+       "height": 20,
+       "rotation": 0
+      },
+      "id": "bare-example",
+      "kind": "rect",
+      "layout": "none",
+      "locked": false,
+      "max": [
+       10000,
+       10000
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "name": "Example",
+      "overrides": {},
+      "paint": {
+       "solid": {
+        "r": 88,
+        "g": 73,
+        "b": 213,
+        "a": 255
+       }
+      },
+      "parent_id": "bare-actions",
+      "semantic_role": null,
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "visible": true
+     }
+    ]
+   },
+   {
+    "id": "box",
+    "name": "Box",
+    "root_node_id": "box-root",
+    "overrides_whitelist": [],
+    "nodes": [
+     {
+      "asset_ref": null,
+      "children": [
+       "box-head",
+       "box-host"
+      ],
+      "component_ref": null,
+      "geometry": {
+       "x": 0,
+       "y": 0,
+       "width": 120,
+       "height": 40,
+       "rotation": 0
+      },
+      "id": "box-root",
+      "kind": "frame",
+      "layout": "none",
+      "locked": false,
+      "max": [
+       10000,
+       10000
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "name": "box-root",
+      "overrides": {},
+      "paint": {
+       "solid": {
+        "r": 88,
+        "g": 73,
+        "b": 213,
+        "a": 255
+       }
+      },
+      "parent_id": null,
+      "semantic_role": null,
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "visible": true
+     },
+     {
+      "asset_ref": null,
+      "children": [],
+      "component_ref": null,
+      "geometry": {
+       "x": 0,
+       "y": 0,
+       "width": 120,
+       "height": 40,
+       "rotation": 0
+      },
+      "id": "box-head",
+      "kind": "rect",
+      "layout": "none",
+      "locked": false,
+      "max": [
+       10000,
+       10000
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "name": "Head",
+      "overrides": {},
+      "paint": {
+       "solid": {
+        "r": 88,
+        "g": 73,
+        "b": 213,
+        "a": 255
+       }
+      },
+      "parent_id": "box-root",
+      "semantic_role": null,
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "visible": true
+     },
+     {
+      "asset_ref": null,
+      "children": [
+       "box-example"
+      ],
+      "component_ref": null,
+      "geometry": {
+       "x": 8,
+       "y": 30,
+       "width": 120,
+       "height": 40,
+       "rotation": 0
+      },
+      "id": "box-host",
+      "kind": "frame",
+      "layout": "none",
+      "locked": false,
+      "max": [
+       10000,
+       10000
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "name": "box-host",
+      "overrides": {},
+      "paint": {
+       "solid": {
+        "r": 88,
+        "g": 73,
+        "b": 213,
+        "a": 255
+       }
+      },
+      "parent_id": "box-root",
+      "semantic_role": null,
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "visible": true
+     },
+     {
+      "asset_ref": null,
+      "children": [],
+      "component_ref": null,
+      "geometry": {
+       "x": 0,
+       "y": 0,
+       "width": 120,
+       "height": 40,
+       "rotation": 0
+      },
+      "id": "box-example",
+      "kind": "rect",
+      "layout": "none",
+      "locked": false,
+      "max": [
+       10000,
+       10000
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "name": "Example",
+      "overrides": {},
+      "paint": {
+       "solid": {
+        "r": 88,
+        "g": 73,
+        "b": 213,
+        "a": 255
+       }
+      },
+      "parent_id": "box-host",
+      "semantic_role": null,
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "visible": true
+     }
+    ],
+    "slots": [
+     {
+      "name": "content",
+      "node_id": "box-host",
+      "allowed_kinds": [
+       "rect",
+       "text"
+      ]
+     }
+    ]
+   }
+  ],
+  "component_sets": [
+   {
+    "id": "cards",
+    "name": "Cards",
+    "axes": [
+     {
+      "name": "look",
+      "values": [
+       "full",
+       "slim",
+       "named",
+       "bare"
+      ]
+     }
+    ],
+    "members": [
+     {
+      "component_id": "card",
+      "values": [
+       "full"
+      ]
+     },
+     {
+      "component_id": "slim",
+      "values": [
+       "slim"
+      ]
+     },
+     {
+      "component_id": "named",
+      "values": [
+       "named"
+      ]
+     },
+     {
+      "component_id": "bare",
+      "values": [
+       "bare"
+      ]
+     }
+    ]
+   }
+  ],
+  "tokens": []
+ },
+ "cases": [
+  {
+   "name": "content is drawn in the frame of its slot, also a frame inside another one",
+   "operations": [],
+   "placed": {
+    "mine": {
+     "hidden": [
+      "card-example"
+     ],
+     "into": {
+      "card-head": [
+       "title"
+      ],
+      "card-actions": [
+       "buy",
+       "save"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "name": "a slot without content shows its example",
+   "operations": [],
+   "placed": {
+    "empty": {
+     "hidden": [],
+     "into": {}
+    }
+   }
+  },
+  {
+   "name": "the content of a slot without an id stays at the end of the component",
+   "operations": [],
+   "placed": {
+    "boxed": {
+     "hidden": [
+      "box-example"
+     ],
+     "into": {}
+    }
+   }
+  },
+  {
+   "name": "a detached instance has its content in the frames of its slots",
+   "operations": [
+    {
+     "kind": "DetachInstance",
+     "instance_id": "mine"
+    }
+   ],
+   "layers": {
+    "mine": {
+     "kind": "frame",
+     "children": [
+      "mine__detached__card-top",
+      "mine__detached__card-actions"
+     ]
+    },
+    "mine__detached__card-head": {
+     "children": [
+      "title"
+     ]
+    },
+    "mine__detached__card-actions": {
+     "children": [
+      "buy",
+      "save"
+     ]
+    },
+    "title": {
+     "parent_id": "mine__detached__card-head"
+    },
+    "buy": {
+     "parent_id": "mine__detached__card-actions",
+     "slot": null
+    }
+   }
+  },
+  {
+   "name": "an insert over the maximum is refused with what the slot has",
+   "operations": [],
+   "then": [
+    {
+     "kind": "CreateNode",
+     "node": {
+      "asset_ref": null,
+      "children": [],
+      "component_ref": null,
+      "geometry": {
+       "x": 0,
+       "y": 0,
+       "width": 120,
+       "height": 40,
+       "rotation": 0
+      },
+      "id": "third",
+      "kind": "rect",
+      "layout": "none",
+      "locked": false,
+      "max": [
+       10000,
+       10000
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "name": "third",
+      "overrides": {},
+      "paint": {
+       "solid": {
+        "r": 88,
+        "g": 73,
+        "b": 213,
+        "a": 255
+       }
+      },
+      "parent_id": "mine",
+      "semantic_role": null,
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "visible": true,
+      "slot": "actions"
+     }
+    }
+   ],
+   "refused": "slot 'Actions' of 'Card' holds at most 2; it has 'Buy' and 'Save'"
+  },
+  {
+   "name": "a hidden layer is counted in a refusal, not named",
+   "operations": [
+    {
+     "kind": "UpdateNode",
+     "id": "save",
+     "patch": {
+      "visible": false
+     }
+    }
+   ],
+   "then": [
+    {
+     "kind": "CreateNode",
+     "node": {
+      "asset_ref": null,
+      "children": [],
+      "component_ref": null,
+      "geometry": {
+       "x": 0,
+       "y": 0,
+       "width": 120,
+       "height": 40,
+       "rotation": 0
+      },
+      "id": "third",
+      "kind": "rect",
+      "layout": "none",
+      "locked": false,
+      "max": [
+       10000,
+       10000
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "name": "third",
+      "overrides": {},
+      "paint": {
+       "solid": {
+        "r": 88,
+        "g": 73,
+        "b": 213,
+        "a": 255
+       }
+      },
+      "parent_id": "mine",
+      "semantic_role": null,
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "visible": true,
+      "slot": "actions"
+     }
+    }
+   ],
+   "refused": "it has 'Buy' and 1 hidden layer"
+  },
+  {
+   "name": "a kind the slot does not take is refused",
+   "operations": [],
+   "then": [
+    {
+     "kind": "CreateNode",
+     "node": {
+      "asset_ref": null,
+      "children": [],
+      "component_ref": null,
+      "geometry": {
+       "x": 0,
+       "y": 0,
+       "width": 120,
+       "height": 40,
+       "rotation": 0
+      },
+      "id": "words",
+      "kind": "text",
+      "layout": "none",
+      "locked": false,
+      "max": [
+       10000,
+       10000
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "name": "words",
+      "overrides": {},
+      "paint": {
+       "solid": {
+        "r": 88,
+        "g": 73,
+        "b": 213,
+        "a": 255
+       }
+      },
+      "parent_id": "empty",
+      "semantic_role": null,
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "visible": true,
+      "text": {
+       "characters": "words",
+       "font_size": 14,
+       "font_id": "inter-regular-4.0"
+      },
+      "slot": "actions"
+     }
+    }
+   ],
+   "refused": "slot 'Actions' of 'Card' does not take a text layer; it takes rect, instance"
+  },
+  {
+   "name": "a component the slot does not take is refused",
+   "operations": [],
+   "then": [
+    {
+     "kind": "CreateInstance",
+     "id": "face",
+     "component_id": "avatar",
+     "parent_id": "empty",
+     "slot": "actions"
+    }
+   ],
+   "refused": "does not take the component 'Avatar'; it takes 'Button'"
+  },
+  {
+   "name": "a slot the component does not have is refused",
+   "operations": [],
+   "then": [
+    {
+     "kind": "CreateNode",
+     "node": {
+      "asset_ref": null,
+      "children": [],
+      "component_ref": null,
+      "geometry": {
+       "x": 0,
+       "y": 0,
+       "width": 120,
+       "height": 40,
+       "rotation": 0
+      },
+      "id": "lost",
+      "kind": "rect",
+      "layout": "none",
+      "locked": false,
+      "max": [
+       10000,
+       10000
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "name": "lost",
+      "overrides": {},
+      "paint": {
+       "solid": {
+        "r": 88,
+        "g": 73,
+        "b": 213,
+        "a": 255
+       }
+      },
+      "parent_id": "empty",
+      "semantic_role": null,
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "visible": true,
+      "slot": "footer"
+     }
+    }
+   ],
+   "refused": "component 'Card' has no slot 'footer'; it has 'Header' (head), 'Actions' (actions)"
+  },
+  {
+   "name": "a slot without an id cannot be named",
+   "operations": [],
+   "then": [
+    {
+     "kind": "CreateNode",
+     "node": {
+      "asset_ref": null,
+      "children": [],
+      "component_ref": null,
+      "geometry": {
+       "x": 0,
+       "y": 0,
+       "width": 120,
+       "height": 40,
+       "rotation": 0
+      },
+      "id": "two",
+      "kind": "rect",
+      "layout": "none",
+      "locked": false,
+      "max": [
+       10000,
+       10000
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "name": "two",
+      "overrides": {},
+      "paint": {
+       "solid": {
+        "r": 88,
+        "g": 73,
+        "b": 213,
+        "a": 255
+       }
+      },
+      "parent_id": "boxed",
+      "semantic_role": null,
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "visible": true,
+      "slot": "content"
+     }
+    }
+   ],
+   "refused": "component 'Box' has no slot 'content'"
+  },
+  {
+   "name": "new content says its slot only when it is not the first",
+   "operations": [
+    {
+     "kind": "CreateNode",
+     "node": {
+      "asset_ref": null,
+      "children": [],
+      "component_ref": null,
+      "geometry": {
+       "x": 0,
+       "y": 0,
+       "width": 120,
+       "height": 40,
+       "rotation": 0
+      },
+      "id": "a",
+      "kind": "rect",
+      "layout": "none",
+      "locked": false,
+      "max": [
+       10000,
+       10000
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "name": "a",
+      "overrides": {},
+      "paint": {
+       "solid": {
+        "r": 88,
+        "g": 73,
+        "b": 213,
+        "a": 255
+       }
+      },
+      "parent_id": "empty",
+      "semantic_role": null,
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "visible": true,
+      "slot": "head"
+     }
+    },
+    {
+     "kind": "CreateInstance",
+     "id": "b",
+     "component_id": "button",
+     "parent_id": "empty",
+     "slot": "actions"
+    }
+   ],
+   "layers": {
+    "empty": {
+     "children": [
+      "a",
+      "b"
+     ]
+    },
+    "a": {
+     "slot": null
+    },
+    "b": {
+     "slot": "actions",
+     "kind": "instance"
+    }
+   }
+  },
+  {
+   "name": "content moves to the first slot and loses its key",
+   "operations": [
+    {
+     "kind": "MoveNode",
+     "id": "buy",
+     "parent_id": "mine",
+     "slot": "head"
+    }
+   ],
+   "layers": {
+    "buy": {
+     "slot": null
+    }
+   },
+   "placed": {
+    "mine": {
+     "hidden": [
+      "card-example"
+     ],
+     "into": {
+      "card-head": [
+       "title",
+       "buy"
+      ],
+      "card-actions": [
+       "save"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "name": "a move into a full slot is refused",
+   "operations": [],
+   "then": [
+    {
+     "kind": "MoveNode",
+     "id": "loose",
+     "parent_id": "mine",
+     "slot": "actions"
+    }
+   ],
+   "refused": "holds at most 2"
+  },
+  {
+   "name": "content is reordered within its full slot",
+   "operations": [
+    {
+     "kind": "MoveNode",
+     "id": "save",
+     "parent_id": "mine",
+     "index": 1
+    }
+   ],
+   "layers": {
+    "mine": {
+     "children": [
+      "title",
+      "save",
+      "buy"
+     ]
+    },
+    "save": {
+     "slot": "actions"
+    }
+   }
+  },
+  {
+   "name": "a layer that leaves an instance loses its slot",
+   "operations": [
+    {
+     "kind": "MoveNode",
+     "id": "buy",
+     "parent_id": null
+    },
+    {
+     "kind": "MoveNode",
+     "id": "save",
+     "parent_id": "shelf"
+    }
+   ],
+   "layers": {
+    "buy": {
+     "slot": null,
+     "parent_id": null
+    },
+    "save": {
+     "slot": null,
+     "parent_id": "shelf"
+    }
+   }
+  },
+  {
+   "name": "a layer moved into another instance goes to the first slot when none is named",
+   "operations": [
+    {
+     "kind": "MoveNode",
+     "id": "buy",
+     "parent_id": "empty"
+    }
+   ],
+   "layers": {
+    "buy": {
+     "slot": null,
+     "parent_id": "empty"
+    }
+   }
+  },
+  {
+   "name": "a slot name outside an instance is refused",
+   "operations": [],
+   "then": [
+    {
+     "kind": "MoveNode",
+     "id": "loose",
+     "parent_id": "shelf",
+     "slot": "actions"
+    }
+   ],
+   "refused": "the target is not an instance"
+  },
+  {
+   "name": "under the minimum nothing is refused, and the slot is marked",
+   "operations": [
+    {
+     "kind": "UpdateComponent",
+     "id": "card",
+     "patch": {
+      "slots": [
+       {
+        "id": "head",
+        "name": "Header",
+        "node_id": "card-head",
+        "allowed_kinds": [
+         "text",
+         "rect"
+        ],
+        "description": "The title of the card."
+       },
+       {
+        "id": "actions",
+        "name": "Actions",
+        "node_id": "card-actions",
+        "allowed_kinds": [
+         "rect",
+         "instance"
+        ],
+        "allowed_components": [
+         "button"
+        ],
+        "preferred": [
+         "button"
+        ],
+        "min": 2,
+        "max": 2
+       }
+      ]
+     }
+    }
+   ],
+   "marks": {
+    "empty": {
+     "Header": {},
+     "Actions": {
+      "needs": 1
+     }
+    },
+    "mine": {
+     "Header": {},
+     "Actions": {}
+    }
+   }
+  },
+  {
+   "name": "a narrower rule keeps the content and marks it",
+   "operations": [
+    {
+     "kind": "UpdateComponent",
+     "id": "card",
+     "patch": {
+      "slots": [
+       {
+        "id": "head",
+        "name": "Header",
+        "node_id": "card-head",
+        "allowed_kinds": [
+         "text",
+         "rect"
+        ],
+        "description": "The title of the card."
+       },
+       {
+        "id": "actions",
+        "name": "Actions",
+        "node_id": "card-actions",
+        "allowed_kinds": [
+         "instance"
+        ],
+        "allowed_components": [
+         "button"
+        ],
+        "preferred": [
+         "button"
+        ],
+        "min": 1,
+        "max": 1
+       }
+      ]
+     }
+    }
+   ],
+   "marks": {
+    "mine": {
+     "Header": {},
+     "Actions": {
+      "over": 1,
+      "not_allowed": [
+       "buy",
+       "save"
+      ]
+     }
+    }
+   },
+   "layers": {
+    "mine": {
+     "children": [
+      "title",
+      "buy",
+      "save"
+     ]
+    }
+   }
+  },
+  {
+   "name": "removing a slot lists the content that goes",
+   "operations": [],
+   "then": [
+    {
+     "kind": "UpdateComponent",
+     "id": "card",
+     "patch": {
+      "slots": [
+       {
+        "id": "head",
+        "name": "Header",
+        "node_id": "card-head",
+        "allowed_kinds": [
+         "text",
+         "rect"
+        ],
+        "description": "The title of the card."
+       }
+      ]
+     }
+    }
+   ],
+   "refused": "'mine' loses 'Buy' and 'Save' in slot 'Actions'"
+  },
+  {
+   "name": "a confirmed removal takes the content of that slot only",
+   "operations": [
+    {
+     "kind": "UpdateComponent",
+     "id": "card",
+     "patch": {
+      "slots": [
+       {
+        "id": "head",
+        "name": "Header",
+        "node_id": "card-head",
+        "allowed_kinds": [
+         "text",
+         "rect"
+        ],
+        "description": "The title of the card."
+       }
+      ]
+     },
+     "confirm": true
+    }
+   ],
+   "layers": {
+    "mine": {
+     "children": [
+      "title"
+     ]
+    },
+    "buy": {
+     "kind": null
+    },
+    "title": {
+     "slot": null
+    }
+   }
+  },
+  {
+   "name": "the content of a removed slot can stay beside the instance, where it was drawn",
+   "operations": [
+    {
+     "kind": "UpdateComponent",
+     "id": "card",
+     "patch": {
+      "slots": [
+       {
+        "id": "head",
+        "name": "Header",
+        "node_id": "card-head",
+        "allowed_kinds": [
+         "text",
+         "rect"
+        ],
+        "description": "The title of the card."
+       }
+      ]
+     },
+     "keep_content": true
+    }
+   ],
+   "layers": {
+    "mine": {
+     "children": [
+      "title"
+     ]
+    },
+    "buy": {
+     "parent_id": null,
+     "slot": null,
+     "geometry": {
+      "x": 113,
+      "y": 254,
+      "width": 120,
+      "height": 40,
+      "rotation": 0
+     }
+    },
+    "save": {
+     "parent_id": null,
+     "slot": null
+    }
+   },
+   "roots": [
+    "mine",
+    "buy",
+    "save",
+    "empty",
+    "boxed",
+    "loose",
+    "shelf"
+   ]
+  },
+  {
+   "name": "removing the first slot moves the other content to its place",
+   "operations": [
+    {
+     "kind": "UpdateComponent",
+     "id": "card",
+     "patch": {
+      "slots": [
+       {
+        "id": "actions",
+        "name": "Actions",
+        "node_id": "card-actions",
+        "allowed_kinds": [
+         "rect",
+         "instance"
+        ],
+        "allowed_components": [
+         "button"
+        ],
+        "preferred": [
+         "button"
+        ],
+        "min": 1,
+        "max": 2
+       }
+      ]
+     },
+     "confirm": true
+    }
+   ],
+   "layers": {
+    "mine": {
+     "children": [
+      "buy",
+      "save"
+     ]
+    },
+    "buy": {
+     "slot": null
+    },
+    "title": {
+     "kind": null
+    }
+   }
+  },
+  {
+   "name": "a slot added in front keeps the content of the others in its place",
+   "operations": [
+    {
+     "kind": "UpdateComponent",
+     "id": "slim",
+     "patch": {
+      "slots": [
+       {
+        "id": "actions",
+        "name": "Actions",
+        "node_id": "slim-actions",
+        "allowed_kinds": [
+         "rect",
+         "instance"
+        ],
+        "allowed_components": [
+         "button"
+        ],
+        "preferred": [
+         "button"
+        ],
+        "min": 1,
+        "max": 2
+       }
+      ]
+     }
+    },
+    {
+     "kind": "CreateNode",
+     "node": {
+      "asset_ref": null,
+      "children": [],
+      "component_ref": null,
+      "geometry": {
+       "x": 0,
+       "y": 0,
+       "width": 120,
+       "height": 40,
+       "rotation": 0
+      },
+      "id": "held",
+      "kind": "rect",
+      "layout": "none",
+      "locked": false,
+      "max": [
+       10000,
+       10000
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "name": "held",
+      "overrides": {},
+      "paint": {
+       "solid": {
+        "r": 88,
+        "g": 73,
+        "b": 213,
+        "a": 255
+       }
+      },
+      "parent_id": "empty",
+      "semantic_role": null,
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "visible": true,
+      "slot": "head"
+     }
+    }
+   ],
+   "then": [
+    {
+     "kind": "UpdateComponent",
+     "id": "card",
+     "patch": {
+      "slots": [
+       {
+        "id": "actions",
+        "name": "Actions",
+        "node_id": "card-actions",
+        "allowed_kinds": [
+         "rect",
+         "instance"
+        ],
+        "allowed_components": [
+         "button"
+        ],
+        "preferred": [
+         "button"
+        ],
+        "min": 1,
+        "max": 2
+       },
+       {
+        "id": "head",
+        "name": "Header",
+        "node_id": "card-head",
+        "allowed_kinds": [
+         "text",
+         "rect"
+        ],
+        "description": "The title of the card."
+       }
+      ]
+     }
+    }
+   ],
+   "layers": {
+    "title": {
+     "slot": "head"
+    },
+    "held": {
+     "slot": "head"
+    },
+    "buy": {
+     "slot": null
+    }
+   }
+  },
+  {
+   "name": "giving an older slot an id moves its content into the frame, after a list",
+   "operations": [],
+   "then": [
+    {
+     "kind": "UpdateComponent",
+     "id": "box",
+     "patch": {
+      "slots": [
+       {
+        "name": "content",
+        "node_id": "box-host",
+        "allowed_kinds": [
+         "rect",
+         "text"
+        ],
+        "id": "content"
+       }
+      ]
+     }
+    }
+   ],
+   "refused": "in 'boxed' 'Old' move into the slot frame"
+  },
+  {
+   "name": "a confirmed upgrade draws the content in the frame and rewrites no layer",
+   "operations": [
+    {
+     "kind": "UpdateComponent",
+     "id": "box",
+     "patch": {
+      "slots": [
+       {
+        "name": "content",
+        "node_id": "box-host",
+        "allowed_kinds": [
+         "rect",
+         "text"
+        ],
+        "id": "content"
+       }
+      ]
+     },
+     "confirm": true
+    }
+   ],
+   "layers": {
+    "old-one": {
+     "slot": null,
+     "parent_id": "boxed"
+    }
+   },
+   "placed": {
+    "boxed": {
+     "hidden": [
+      "box-example"
+     ],
+     "into": {
+      "box-host": [
+       "old-one"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "name": "another variant takes the content by the id of the slot",
+   "operations": [
+    {
+     "kind": "SetInstanceVariant",
+     "instance_id": "mine",
+     "variant": {
+      "look": "full"
+     }
+    }
+   ],
+   "then": [
+    {
+     "kind": "SetInstanceVariant",
+     "instance_id": "mine",
+     "variant": {
+      "look": "slim"
+     }
+    }
+   ],
+   "refused": "cannot take the content of the slot: it has no slot 'Header', which holds 'Title'"
+  },
+  {
+   "name": "a variant that lacks only an empty slot takes the rest",
+   "operations": [
+    {
+     "kind": "DeleteNode",
+     "id": "title"
+    },
+    {
+     "kind": "SetInstanceVariant",
+     "instance_id": "mine",
+     "variant": {
+      "look": "slim"
+     }
+    }
+   ],
+   "layers": {
+    "mine": {
+     "component_ref": "slim",
+     "children": [
+      "buy",
+      "save"
+     ]
+    },
+    "buy": {
+     "slot": null
+    },
+    "save": {
+     "slot": null
+    }
+   }
+  },
+  {
+   "name": "and going back puts it in its slot again",
+   "operations": [
+    {
+     "kind": "DeleteNode",
+     "id": "title"
+    },
+    {
+     "kind": "SetInstanceVariant",
+     "instance_id": "mine",
+     "variant": {
+      "look": "slim"
+     }
+    },
+    {
+     "kind": "SetInstanceVariant",
+     "instance_id": "mine",
+     "variant": {
+      "look": "full"
+     }
+    }
+   ],
+   "layers": {
+    "mine": {
+     "component_ref": "card"
+    },
+    "buy": {
+     "slot": "actions"
+    },
+    "save": {
+     "slot": "actions"
+    }
+   }
+  },
+  {
+   "name": "a slot with another id takes the content by its name, and marks what is over",
+   "operations": [
+    {
+     "kind": "SetInstanceVariant",
+     "instance_id": "mine",
+     "variant": {
+      "look": "named"
+     }
+    }
+   ],
+   "layers": {
+    "title": {
+     "slot": null
+    },
+    "buy": {
+     "slot": "buttons"
+    }
+   },
+   "marks": {
+    "mine": {
+     "Header": {},
+     "Actions": {
+      "over": 1
+     }
+    }
+   }
+  },
+  {
+   "name": "a variant without slots refuses the content and names it",
+   "operations": [],
+   "then": [
+    {
+     "kind": "SetInstanceVariant",
+     "instance_id": "mine",
+     "variant": {
+      "look": "bare"
+     }
+    }
+   ],
+   "refused": "cannot take the content of the slot: it has no slot, and 'Title', 'Buy' and 'Save' are in one"
+  },
+  {
+   "name": "a swap takes the content to the slot with the same name",
+   "web_only": true,
+   "operations": [
+    {
+     "kind": "SwapInstance",
+     "instance_id": "empty",
+     "target_component_id": "named"
+    },
+    {
+     "kind": "CreateNode",
+     "node": {
+      "asset_ref": null,
+      "children": [],
+      "component_ref": null,
+      "geometry": {
+       "x": 0,
+       "y": 0,
+       "width": 120,
+       "height": 40,
+       "rotation": 0
+      },
+      "id": "one",
+      "kind": "rect",
+      "layout": "none",
+      "locked": false,
+      "max": [
+       10000,
+       10000
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "name": "one",
+      "overrides": {},
+      "paint": {
+       "solid": {
+        "r": 88,
+        "g": 73,
+        "b": 213,
+        "a": 255
+       }
+      },
+      "parent_id": "empty",
+      "semantic_role": null,
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "visible": true,
+      "slot": "buttons"
+     }
+    }
+   ],
+   "then": [
+    {
+     "kind": "SwapInstance",
+     "instance_id": "empty",
+     "target_component_id": "card"
+    }
+   ],
+   "layers": {
+    "empty": {
+     "component_ref": "card"
+    },
+    "one": {
+     "slot": "actions"
+    }
+   }
+  },
+  {
+   "name": "a swap to a component without that slot is refused",
+   "web_only": true,
+   "operations": [],
+   "then": [
+    {
+     "kind": "SwapInstance",
+     "instance_id": "mine",
+     "target_component_id": "box"
+    }
+   ],
+   "refused": "it has no slot 'Header', which holds 'Title'"
+  },
+  {
+   "name": "a copy of a full instance keeps its content",
+   "operations": [
+    {
+     "kind": "UpdateComponent",
+     "id": "card",
+     "patch": {
+      "slots": [
+       {
+        "id": "head",
+        "name": "Header",
+        "node_id": "card-head",
+        "allowed_kinds": [
+         "text",
+         "rect"
+        ],
+        "description": "The title of the card."
+       },
+       {
+        "id": "actions",
+        "name": "Actions",
+        "node_id": "card-actions",
+        "allowed_kinds": [
+         "rect",
+         "instance"
+        ],
+        "allowed_components": [
+         "button"
+        ],
+        "preferred": [
+         "button"
+        ],
+        "min": 1,
+        "max": 1
+       }
+      ]
+     }
+    }
+   ],
+   "then": [
+    {
+     "kind": "CreateNode",
+     "node": {
+      "asset_ref": null,
+      "children": [
+       "twin-buy",
+       "twin-save"
+      ],
+      "component_ref": "card",
+      "geometry": {
+       "x": 0,
+       "y": 0,
+       "width": 120,
+       "height": 40,
+       "rotation": 0
+      },
+      "id": "twin",
+      "kind": "instance",
+      "layout": "none",
+      "locked": false,
+      "max": [
+       10000,
+       10000
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "name": "twin",
+      "overrides": {},
+      "paint": "none",
+      "parent_id": null,
+      "semantic_role": null,
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "visible": true
+     }
+    },
+    {
+     "kind": "CreateNode",
+     "node": {
+      "asset_ref": null,
+      "children": [],
+      "component_ref": null,
+      "geometry": {
+       "x": 0,
+       "y": 0,
+       "width": 120,
+       "height": 40,
+       "rotation": 0
+      },
+      "id": "twin-buy",
+      "kind": "rect",
+      "layout": "none",
+      "locked": false,
+      "max": [
+       10000,
+       10000
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "name": "twin-buy",
+      "overrides": {},
+      "paint": {
+       "solid": {
+        "r": 88,
+        "g": 73,
+        "b": 213,
+        "a": 255
+       }
+      },
+      "parent_id": "twin",
+      "semantic_role": null,
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "visible": true,
+      "slot": "actions"
+     }
+    },
+    {
+     "kind": "CreateNode",
+     "node": {
+      "asset_ref": null,
+      "children": [],
+      "component_ref": null,
+      "geometry": {
+       "x": 0,
+       "y": 0,
+       "width": 120,
+       "height": 40,
+       "rotation": 0
+      },
+      "id": "twin-save",
+      "kind": "rect",
+      "layout": "none",
+      "locked": false,
+      "max": [
+       10000,
+       10000
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "name": "twin-save",
+      "overrides": {},
+      "paint": {
+       "solid": {
+        "r": 88,
+        "g": 73,
+        "b": 213,
+        "a": 255
+       }
+      },
+      "parent_id": "twin",
+      "semantic_role": null,
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "visible": true,
+      "slot": "actions"
+     }
+    }
+   ],
+   "layers": {
+    "twin": {
+     "children": [
+      "twin-buy",
+      "twin-save"
+     ]
+    },
+    "twin-save": {
+     "slot": "actions"
+    }
+   }
+  },
+  {
+   "name": "a layer pasted outside an instance has no slot",
+   "operations": [
+    {
+     "kind": "CreateNode",
+     "node": {
+      "asset_ref": null,
+      "children": [],
+      "component_ref": null,
+      "geometry": {
+       "x": 0,
+       "y": 0,
+       "width": 120,
+       "height": 40,
+       "rotation": 0
+      },
+      "id": "pasted",
+      "kind": "rect",
+      "layout": "none",
+      "locked": false,
+      "max": [
+       10000,
+       10000
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "name": "pasted",
+      "overrides": {},
+      "paint": {
+       "solid": {
+        "r": 88,
+        "g": 73,
+        "b": 213,
+        "a": 255
+       }
+      },
+      "parent_id": null,
+      "semantic_role": null,
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "visible": true,
+      "slot": "actions"
+     }
+    }
+   ],
+   "layers": {
+    "pasted": {
+     "slot": null
+    }
+   }
+  },
+  {
+   "name": "several slots need ids",
+   "operations": [],
+   "then": [
+    {
+     "kind": "UpdateComponent",
+     "id": "box",
+     "patch": {
+      "slots": [
+       {
+        "name": "content",
+        "node_id": "box-host",
+        "allowed_kinds": [
+         "rect",
+         "text"
+        ]
+       },
+       {
+        "name": "more",
+        "node_id": "box-head",
+        "allowed_kinds": [
+         "rect",
+         "text"
+        ]
+       }
+      ]
+     }
+    }
+   ],
+   "refused": "unless every one of them has an id"
+  },
+  {
+   "name": "a slot frame may not lie in another",
+   "operations": [],
+   "then": [
+    {
+     "kind": "UpdateComponent",
+     "id": "card",
+     "patch": {
+      "slots": [
+       {
+        "id": "head",
+        "name": "Header",
+        "node_id": "card-top",
+        "allowed_kinds": [
+         "text",
+         "rect"
+        ],
+        "description": "The title of the card."
+       },
+       {
+        "id": "inner",
+        "name": "Inner",
+        "node_id": "card-head",
+        "allowed_kinds": [
+         "rect"
+        ]
+       }
+      ]
+     },
+     "confirm": true
+    }
+   ],
+   "refused": "slot 'Inner' is inside another slot frame"
+  },
+  {
+   "name": "a slot needs a frame or a group",
+   "operations": [],
+   "then": [
+    {
+     "kind": "UpdateComponent",
+     "id": "box",
+     "patch": {
+      "slots": [
+       {
+        "name": "content",
+        "node_id": "box-head",
+        "allowed_kinds": [
+         "rect",
+         "text"
+        ],
+        "id": "content"
+       }
+      ]
+     },
+     "confirm": true
+    }
+   ],
+   "refused": "needs a frame or a group"
+  },
+  {
+   "name": "a deleted component is no longer preferred",
+   "operations": [
+    {
+     "kind": "UpdateComponent",
+     "id": "card",
+     "patch": {
+      "slots": [
+       {
+        "id": "head",
+        "name": "Header",
+        "node_id": "card-head",
+        "allowed_kinds": [
+         "text",
+         "rect"
+        ],
+        "description": "The title of the card."
+       },
+       {
+        "id": "actions",
+        "name": "Actions",
+        "node_id": "card-actions",
+        "allowed_kinds": [
+         "rect",
+         "instance"
+        ],
+        "allowed_components": [
+         "button"
+        ],
+        "preferred": [
+         "avatar"
+        ],
+        "min": 1,
+        "max": 2
+       }
+      ]
+     }
+    },
+    {
+     "kind": "UpdateComponent",
+     "id": "slim",
+     "patch": {
+      "slots": [
+       {
+        "id": "actions",
+        "name": "Actions",
+        "node_id": "slim-actions",
+        "allowed_kinds": [
+         "rect",
+         "instance"
+        ],
+        "allowed_components": [
+         "button"
+        ],
+        "preferred": [
+         "avatar"
+        ],
+        "min": 1,
+        "max": 2
+       }
+      ]
+     }
+    },
+    {
+     "kind": "UpdateComponent",
+     "id": "named",
+     "patch": {
+      "slots": [
+       {
+        "id": "title",
+        "name": "Header",
+        "node_id": "named-head",
+        "allowed_kinds": [
+         "text",
+         "rect"
+        ],
+        "description": "The title of the card."
+       }
+      ]
+     },
+     "confirm": true
+    },
+    {
+     "kind": "DeleteComponent",
+     "id": "avatar"
+    }
+   ],
+   "slots": {
+    "card": [
+     null,
+     []
+    ],
+    "slim": [
+     []
+    ]
+   }
+  },
+  {
+   "name": "the content of a locked instance is not removed with its slot",
+   "operations": [
+    {
+     "kind": "UpdateNode",
+     "id": "mine",
+     "patch": {
+      "locked": true
+     }
+    }
+   ],
+   "then": [
+    {
+     "kind": "UpdateComponent",
+     "id": "card",
+     "patch": {
+      "slots": [
+       {
+        "id": "head",
+        "name": "Header",
+        "node_id": "card-head",
+        "allowed_kinds": [
+         "text",
+         "rect"
+        ],
+        "description": "The title of the card."
+       }
+      ]
+     },
+     "confirm": true
+    }
+   ],
+   "refused": "locked",
+   "layers": {
+    "buy": {
+     "parent_id": "mine"
+    },
+    "save": {
+     "parent_id": "mine"
+    }
+   }
+  },
+  {
+   "name": "the content of a locked instance is not moved beside it",
+   "operations": [
+    {
+     "kind": "UpdateNode",
+     "id": "mine",
+     "patch": {
+      "locked": true
+     }
+    }
+   ],
+   "then": [
+    {
+     "kind": "UpdateComponent",
+     "id": "card",
+     "patch": {
+      "slots": [
+       {
+        "id": "head",
+        "name": "Header",
+        "node_id": "card-head",
+        "allowed_kinds": [
+         "text",
+         "rect"
+        ],
+        "description": "The title of the card."
+       }
+      ]
+     },
+     "confirm": true,
+     "keep_content": true
+    }
+   ],
+   "refused": "locked",
+   "layers": {
+    "buy": {
+     "parent_id": "mine"
+    },
+    "save": {
+     "parent_id": "mine"
+    }
+   }
+  },
+  {
+   "name": "a detached instance stays in the slot it was in",
+   "operations": [
+    {
+     "kind": "DeleteNode",
+     "id": "save"
+    },
+    {
+     "kind": "CreateInstance",
+     "id": "btn",
+     "component_id": "button",
+     "parent_id": "mine",
+     "slot": "actions"
+    },
+    {
+     "kind": "DetachInstance",
+     "instance_id": "btn"
+    }
+   ],
+   "layers": {
+    "btn": {
+     "kind": "frame",
+     "parent_id": "mine",
+     "slot": "actions"
+    }
+   }
+  },
+  {
+   "name": "letting a pin go finds each slot again after a change of their order",
+   "operations": [
+    {
+     "kind": "PublishLibraryRelease",
+     "version": "1.0.0"
+    },
+    {
+     "kind": "PinLibraryRelease",
+     "version": "1.0.0"
+    },
+    {
+     "kind": "UpdateComponent",
+     "id": "card",
+     "patch": {
+      "slots": [
+       {
+        "id": "actions",
+        "name": "Actions",
+        "node_id": "card-actions",
+        "allowed_kinds": [
+         "rect",
+         "instance"
+        ],
+        "allowed_components": [
+         "button"
+        ],
+        "preferred": [
+         "button"
+        ],
+        "min": 1,
+        "max": 2
+       },
+       {
+        "id": "head",
+        "name": "Header",
+        "node_id": "card-head",
+        "allowed_kinds": [
+         "text",
+         "rect"
+        ],
+        "description": "The title of the card."
+       }
+      ]
+     }
+    },
+    {
+     "kind": "PinLibraryRelease",
+     "version": null
+    }
+   ],
+   "layers": {
+    "title": {
+     "slot": "head"
+    },
+    "buy": {
+     "slot": null
+    },
+    "save": {
+     "slot": null
+    }
+   }
+  },
+  {
+   "name": "pinning an older release finds each slot again",
+   "operations": [
+    {
+     "kind": "PublishLibraryRelease",
+     "version": "1.0.0"
+    },
+    {
+     "kind": "UpdateComponent",
+     "id": "card",
+     "patch": {
+      "slots": [
+       {
+        "id": "actions",
+        "name": "Actions",
+        "node_id": "card-actions",
+        "allowed_kinds": [
+         "rect",
+         "instance"
+        ],
+        "allowed_components": [
+         "button"
+        ],
+        "preferred": [
+         "button"
+        ],
+        "min": 1,
+        "max": 2
+       },
+       {
+        "id": "head",
+        "name": "Header",
+        "node_id": "card-head",
+        "allowed_kinds": [
+         "text",
+         "rect"
+        ],
+        "description": "The title of the card."
+       }
+      ]
+     }
+    },
+    {
+     "kind": "PinLibraryRelease",
+     "version": "1.0.0"
+    }
+   ],
+   "layers": {
+    "title": {
+     "slot": null
+    },
+    "buy": {
+     "slot": "actions"
+    },
+    "save": {
+     "slot": "actions"
+    }
+   }
+  },
+  {
+   "name": "content of a slot that the current component lacks remembers it",
+   "operations": [
+    {
+     "kind": "PublishLibraryRelease",
+     "version": "1.0.0"
+    },
+    {
+     "kind": "PinLibraryRelease",
+     "version": "1.0.0"
+    },
+    {
+     "kind": "UpdateComponent",
+     "id": "card",
+     "patch": {
+      "slots": [
+       {
+        "id": "actions",
+        "name": "Actions",
+        "node_id": "card-actions",
+        "allowed_kinds": [
+         "rect",
+         "instance"
+        ],
+        "allowed_components": [
+         "button"
+        ],
+        "preferred": [
+         "button"
+        ],
+        "min": 1,
+        "max": 2
+       }
+      ]
+     }
+    },
+    {
+     "kind": "PinLibraryRelease",
+     "version": null
+    }
+   ],
+   "layers": {
+    "title": {
+     "slot": "head"
+    },
+    "buy": {
+     "slot": null
+    }
+   }
+  },
+  {
+   "name": "and is back in it under the pin",
+   "operations": [
+    {
+     "kind": "PublishLibraryRelease",
+     "version": "1.0.0"
+    },
+    {
+     "kind": "PinLibraryRelease",
+     "version": "1.0.0"
+    },
+    {
+     "kind": "UpdateComponent",
+     "id": "card",
+     "patch": {
+      "slots": [
+       {
+        "id": "actions",
+        "name": "Actions",
+        "node_id": "card-actions",
+        "allowed_kinds": [
+         "rect",
+         "instance"
+        ],
+        "allowed_components": [
+         "button"
+        ],
+        "preferred": [
+         "button"
+        ],
+        "min": 1,
+        "max": 2
+       }
+      ]
+     }
+    },
+    {
+     "kind": "PinLibraryRelease",
+     "version": null
+    },
+    {
+     "kind": "PinLibraryRelease",
+     "version": "1.0.0"
+    }
+   ],
+   "layers": {
+    "title": {
+     "slot": null
+    },
+    "buy": {
+     "slot": "actions"
+    },
+    "save": {
+     "slot": "actions"
+    }
+   }
+  },
+  {
+   "name": "a pin that changes no slot rewrites no layer",
+   "operations": [
+    {
+     "kind": "PublishLibraryRelease",
+     "version": "1.0.0"
+    },
+    {
+     "kind": "PinLibraryRelease",
+     "version": "1.0.0"
+    },
+    {
+     "kind": "PinLibraryRelease",
+     "version": null
+    }
+   ],
+   "layers": {
+    "title": {
+     "slot": null
+    },
+    "buy": {
+     "slot": "actions"
+    }
+   }
+  },
+  {
+   "name": "content kept beside a hidden instance stays hidden",
+   "operations": [
+    {
+     "kind": "UpdateNode",
+     "id": "mine",
+     "patch": {
+      "visible": false
+     }
+    },
+    {
+     "kind": "UpdateComponent",
+     "id": "card",
+     "patch": {
+      "slots": [
+       {
+        "id": "head",
+        "name": "Header",
+        "node_id": "card-head",
+        "allowed_kinds": [
+         "text",
+         "rect"
+        ],
+        "description": "The title of the card."
+       }
+      ]
+     },
+     "confirm": true,
+     "keep_content": true
+    }
+   ],
+   "layers": {
+    "buy": {
+     "parent_id": null,
+     "visible": false
+    },
+    "save": {
+     "parent_id": null,
+     "visible": false
+    }
+   }
+  },
+  {
+   "name": "content kept beside a private instance stays private",
+   "operations": [
+    {
+     "kind": "UpdateNode",
+     "id": "mine",
+     "patch": {
+      "semantic_role": "private"
+     }
+    },
+    {
+     "kind": "UpdateComponent",
+     "id": "card",
+     "patch": {
+      "slots": [
+       {
+        "id": "head",
+        "name": "Header",
+        "node_id": "card-head",
+        "allowed_kinds": [
+         "text",
+         "rect"
+        ],
+        "description": "The title of the card."
+       }
+      ]
+     },
+     "confirm": true,
+     "keep_content": true
+    }
+   ],
+   "layers": {
+    "buy": {
+     "parent_id": null,
+     "semantic_role": "private"
+    },
+    "save": {
+     "semantic_role": "private"
+    }
+   }
+  }
+ ]
+}

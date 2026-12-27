@@ -90,6 +90,14 @@ pub struct ComponentSlot {
     pub min: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max: Option<u32>,
+    /// A slot with an id (`components.slots.2`): content in its frame, limits as rules.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    /// Components offered first when something is added to the slot.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preferred: Option<Vec<Id>>,
 }
 
 /// Machine-readable diagnostic codes for component/instance semantics.
@@ -824,13 +832,6 @@ pub fn validate_component_definition(component: &Component, tokens: &[Token]) ->
     }
 
     if let Some(slots) = &component.slots {
-        if slots.len() > 1 {
-            return Err(ValidationError::InvalidFormat(format!(
-                "component {} declares {} slots; at most one content slot per component is supported",
-                component.id,
-                slots.len()
-            )));
-        }
         for (si, slot) in slots.iter().enumerate() {
             if slot.name.trim().is_empty() {
                 return Err(ValidationError::InvalidFormat(format!(
@@ -858,6 +859,9 @@ pub fn validate_component_definition(component: &Component, tokens: &[Token]) ->
                     component.id, slot.name
                 )));
             }
+        }
+        if let Some(issue) = crate::slots::slot_definition_issue(component) {
+            return Err(ValidationError::InvalidFormat(issue));
         }
     }
 
@@ -1129,15 +1133,20 @@ pub fn validate_slots_for_document(document: &Document) -> crate::Result<()> {
         let Some(comp_id) = &node.component_ref else {
             return Ok(());
         };
-        let Some(component) = document.components.iter().find(|c| &c.id == comp_id) else {
+        let Some(current) = document.components.iter().find(|c| &c.id == comp_id) else {
             return Ok(());
         };
+        let applied = crate::slots::slot_component(document, comp_id).unwrap_or(current);
+        // A slot with an id is never an error: its limits are rules for new content.
+        if crate::slots::has_slot_ids(applied) {
+            return Ok(());
+        }
         let fill_nodes: Vec<&Node> = node
             .children
             .iter()
             .filter_map(|cid| all_nodes.get(cid.as_str()).copied())
             .collect();
-        check_slot_fill(component, node, &fill_nodes)
+        check_slot_fill(current, node, &fill_nodes)
     };
     for page in &document.manifest.pages {
         for node in &page.nodes {
@@ -2994,6 +3003,15 @@ pub fn affected_instance_ids(prev: &Document, next: &Document) -> Vec<Id> {
     affected
 }
 
+/// The layers that take the place of a detached instance.
+#[derive(Debug)]
+pub struct DetachedSubtree {
+    pub root: Node,
+    pub children: Vec<Node>,
+    /// The content of the slots, with the new parent of each layer.
+    pub content: Vec<(Id, Id)>,
+}
+
 /// A mask and a boolean shape name other layers of the component: the detached ones.
 fn point_to_detached(node: &mut Node, id_map: &HashMap<String, Id>) {
     let Some(surface) = &mut node.surface else {
@@ -3041,7 +3059,7 @@ pub fn build_detached_subtree(
     document: &Document,
     instance_node: &Node,
     existing_ids: &HashSet<String>,
-) -> std::result::Result<(Node, Vec<Node>), String> {
+) -> std::result::Result<DetachedSubtree, String> {
     let theme = effective_artwork_theme(document);
     let resolved = resolve_instance(document, instance_node, theme);
     let Some(comp_id) = &resolved.component_id else {
@@ -3064,7 +3082,21 @@ pub fn build_detached_subtree(
         instance_node.id.clone(),
     );
 
-    let fallback = slot_fallback_ids(component, instance_node);
+    let layers: HashMap<&Id, &Node> = document
+        .manifest
+        .pages
+        .iter()
+        .flat_map(|page| &page.nodes)
+        .chain(document.components.iter().flat_map(|item| &item.nodes))
+        .map(|node| (&node.id, node))
+        .collect();
+    let content_nodes: Vec<&Node> = instance_node
+        .children
+        .iter()
+        .filter_map(|id| layers.get(id).copied())
+        .collect();
+    let placement = crate::slots::slot_placement(component, &content_nodes);
+    let fallback = &placement.hidden;
     let kept: Vec<_> = resolved
         .resolved_nodes
         .into_iter()
@@ -3157,11 +3189,18 @@ pub fn build_detached_subtree(
             }
             concrete.name = instance_node.name.clone();
             // The content of the slot stays in the layer that takes the place of the instance,
-            // after its own layers.
-            concrete
-                .children
-                .extend(instance_node.children.iter().cloned());
+            // after its own layers; what is in a slot frame goes into the copy of that frame below.
+            concrete.children.extend(
+                instance_node
+                    .children
+                    .iter()
+                    .filter(|id| !placement.into.values().any(|ids| ids.contains(id)))
+                    .cloned(),
+            );
             concrete.parent_id = instance_node.parent_id.clone();
+            // An instance that is itself content of a slot leaves its place to the layer that
+            // replaces it.
+            concrete.slot.clone_from(&instance_node.slot);
             concrete.visible = instance_node.visible;
             concrete.locked = instance_node.locked;
             concrete.geometry = instance_node.geometry;
@@ -3238,7 +3277,30 @@ pub fn build_detached_subtree(
     }
 
     let root = detached_root.ok_or_else(|| "missing detached root node".to_string())?;
-    Ok((root, detached_children))
+    let mut content: Vec<(Id, Id)> = instance_node
+        .children
+        .iter()
+        .map(|id| (id.clone(), instance_node.id.clone()))
+        .collect();
+    for (frame, ids) in &placement.into {
+        let Some(copy) = id_map
+            .get(frame)
+            .and_then(|id| detached_children.iter_mut().find(|node| &node.id == id))
+        else {
+            continue;
+        };
+        copy.children.extend(ids.iter().cloned());
+        for (id, parent) in &mut content {
+            if ids.contains(id) {
+                *parent = copy.id.clone();
+            }
+        }
+    }
+    Ok(DetachedSubtree {
+        root,
+        children: detached_children,
+        content,
+    })
 }
 
 #[cfg(test)]
@@ -3297,6 +3359,7 @@ mod tests {
             baseline_grid: None,
             layout_grids: Vec::new(),
             fill_color_opacity: None,
+            slot: None,
         }
     }
 
@@ -3732,6 +3795,9 @@ mod tests {
                 allowed_components: Some(vec![Id::parse("comp-btn").unwrap()]),
                 min: Some(0),
                 max: Some(1),
+                id: None,
+                description: None,
+                preferred: None,
             }]),
             deprecation: None,
         });
@@ -3916,6 +3982,9 @@ mod tests {
                 allowed_components: Some(vec![Id::parse("comp-b").unwrap()]),
                 min: Some(0),
                 max: Some(1),
+                id: None,
+                description: None,
+                preferred: None,
             }]),
             deprecation: None,
         };
@@ -3937,6 +4006,9 @@ mod tests {
                 allowed_components: Some(vec![Id::parse("comp-a").unwrap()]),
                 min: Some(0),
                 max: Some(1),
+                id: None,
+                description: None,
+                preferred: None,
             }]),
             deprecation: None,
         };

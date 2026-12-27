@@ -124,6 +124,7 @@ import { canvasSnapTargets } from "./canvasSnapTargets.ts";
 import { Rulers } from "./Rulers.tsx";
 import { PrototypeOverlay } from "./prototypeOverlay.tsx";
 import { FrameNames, frameNamesRoom, visibleRoots } from "./FrameNames.tsx";
+import { SlotOutlines, slotOutlines } from "./SlotOutlines.tsx";
 import { VariantGridLabels } from "./VariantGridLabels.tsx";
 import { chipInView, chipPlaces, type ChipPlace, type ChipSpot } from "./sizeChip.ts";
 import { byId } from "./byId.ts";
@@ -467,6 +468,8 @@ export interface CanvasViewportProps {
   selection: readonly string[];
   onSelectionChange: (ids: string[]) => void;
   onCommand: (batch: CanvasBatch) => CommandResult<ApplyResult>;
+  /** Opens the inspector, for a click on the canvas that goes on there. */
+  onShowInspector?: () => void;
   onPreview?: (batch: CanvasBatch) => CommandResult<PreviewResult>;
   onStatus?: (message: string) => void;
   loadRenderer?: (signal?: AbortSignal) => Promise<RustRenderer>;
@@ -544,6 +547,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   selection,
   onSelectionChange,
   onCommand: onCommandProp,
+  onShowInspector,
   onPreview: onPreviewProp,
   onStatus,
   loadRenderer = loadCanvasRenderer,
@@ -3639,6 +3643,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     let single: { name: string } | null = null;
     let moved = 0;
     let held: string | null = null;
+    let heldBySlot: string | null = null;
     for (const id of targets) {
       const block = selectionBlock(page, id);
       if (!block.ok) {
@@ -3651,6 +3656,19 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       if (placedByParent(node.parent_id ? page.nodes.find((item) => item.id.value === node.parent_id!.value) : undefined, node)) {
         held ??= node.name;
         continue;
+      }
+      // Slot content is placed by its slot frame's layout, not by its own X and Y.
+      const parent = node.parent_id ? page.nodes.find((item) => item.id.value === node.parent_id!.value) : undefined;
+      if (parent?.kind === "instance" && parent.component_ref && !node.placement) {
+        const component = document.components.find((item) => item.id.value === parent.component_ref!.value);
+        const slot = node.slot !== undefined
+          ? component?.slots?.find((item) => item.id === node.slot)
+          : component?.slots?.[0];
+        const host = slot?.id !== undefined && component ? component.nodes.find((item) => item.id.value === slot.node_id.value) : undefined;
+        if (host && host.layout.kind !== "none") {
+          heldBySlot ??= node.name;
+          continue;
+        }
       }
       moved += 1;
       single = { name: node.name };
@@ -3678,7 +3696,8 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       operations.push(...built.batch.operations);
     }
     if (operations.length === 0) {
-      if (held !== null) report(t("viewport.report.heldByLayout", { name: held }));
+      if (heldBySlot !== null) report(t("viewport.report.heldBySlot", { name: heldBySlot }));
+      else if (held !== null) report(t("viewport.report.heldByLayout", { name: held }));
       return;
     }
     const applied = onCommand({ expected_revision: expected, operations });
@@ -4199,6 +4218,16 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
         />
         <div className="lh-canvas-overlay">
           <PrototypeOverlay page={page} camera={camera} boxForNode={boxForNode} selection={selection} />
+          {page ? (
+            <SlotOutlines
+              outlines={slotOutlines(document, page, (activeScene ?? shownScene)?.nodes ?? [], camera, boxForNode, viewSize)}
+              selection={selection}
+              onAdd={(instanceId) => {
+                onSelectionChange([instanceId]);
+                onShowInspector?.();
+              }}
+            />
+          ) : null}
           <FrameNames page={page} camera={camera} grid={screenGrid} boxForNode={boxForNode} view={viewSize} selection={selection} onSelectionChange={onSelectionChange} />
           <VariantGridLabels document={document} page={page} camera={camera} boxForNode={boxForNode} />
           {page

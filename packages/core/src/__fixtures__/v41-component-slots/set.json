@@ -1,0 +1,19 @@
+{
+  "files": [
+    {
+      "name": "slots",
+      "file": "packages/core/src/__fixtures__/v41-component-slots/slots.lhproj",
+      "origin": "scripts/v5-f10/make-slots-set.ts",
+      "stored": "slots.json",
+      "pictures": [
+        "slots.png"
+      ],
+      "features": [
+        "components.slots",
+        "components.slots.2",
+        "document.format.1",
+        "text.body"
+      ]
+    }
+  ]
+}

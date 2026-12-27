@@ -8,6 +8,7 @@ import {
   CommandError,
   DocumentStore,
   fromJson,
+  parseId,
   toJson,
   PINNED_FONT_ID,
   type Document,
@@ -770,6 +771,68 @@ describe("Design keyboard actions on the fixture", () => {
     expect(op.kind).toBe("UpdateNode");
     expect((op as { patch: { geometry: Geometry } }).patch.geometry).toMatchObject({ x: 1, y: 0, width: 80, height: 40 });
     expect(store.getRevision()).toBe(8);
+  });
+
+  function slotHarness(hostLayout: Node["layout"]) {
+    const node = (id: string, parent: string | null, children: string[], over: Partial<Node> = {}): Node => ({
+      id: parseId(id), kind: "frame", name: id, parent_id: parent ? parseId(parent) : null,
+      children: children.map(parseId), visible: true, locked: false,
+      geometry: { x: 10, y: 10, width: 20, height: 20, rotation: 0 }, layout: { kind: "none" },
+      size_mode: ["fixed", "fixed"], min: [0, 0], max: [1000, 1000], paint: { kind: "none" },
+      asset_ref: null, component_ref: null, overrides: {}, semantic_role: null, ...over,
+    });
+    const document = {
+      manifest: {
+        format_version: 1, document_id: parseId("d"), project_id: parseId("p"), title: "T",
+        created_at: "2026-12-26T00:00:00Z", updated_at: "2026-12-26T00:00:00Z",
+        pages: [{ id: parseId("pg"), name: "P", nodes: [
+          node("use", null, ["item"], { kind: "instance", component_ref: parseId("card") }),
+          node("item", "use", [], { slot: "actions" }),
+        ], ordered_root_ids: [parseId("use")] }],
+        active_branch: null, revision: 0,
+      },
+      tokens: [],
+      components: [{
+        id: parseId("card"), name: "card", root_node_id: parseId("card-root"), overrides_whitelist: [],
+        nodes: [node("card-root", null, ["host"]), node("host", "card-root", [], { layout: hostLayout })],
+        slots: [{ name: "Actions", node_id: parseId("host"), id: "actions", allowed_kinds: ["frame"] }],
+      }],
+    } as unknown as Document;
+    const store = new DocumentStore({ document });
+    const commands = vi.fn((batch: CanvasBatch) => applyCanvasCommand(store, batch));
+    const statuses: string[] = [];
+    const pageId = store.getDocument().manifest.pages[0]!.id.value;
+    function Harness() {
+      const [doc, setDoc] = React.useState(() => store.getDocument());
+      const [currentTool, setCurrentTool] = React.useState<CanvasTool>("select");
+      return (
+        <CanvasViewport
+          document={doc} pageId={pageId} tool={currentTool} onToolChange={setCurrentTool}
+          selection={["item"]} onSelectionChange={() => {}}
+          loadRenderer={missingWasm} initialCamera={{ x: 0, y: 0, zoom: 1 }}
+          onStatus={(message) => statuses.push(message)}
+          onCommand={(batch) => { const result = commands(batch); if (result.ok) setDoc(store.getDocument()); return result; }}
+        />
+      );
+    }
+    return { store, commands, statuses, render: () => render(<Harness />) };
+  }
+
+  it("does not nudge slot content held by its slot frame's layout, and says so", () => {
+    const { store, commands, statuses, render } = slotHarness({ kind: "row", gap: 0, padding: { top: 0, right: 0, bottom: 0, left: 0 }, align: "start" });
+    render();
+    fireEvent.keyDown(screen.getByRole("application", { name: "Płótno projektu" }), { key: "ArrowRight" });
+    expect(commands).not.toHaveBeenCalled();
+    expect(store.getDocument().manifest.pages[0]!.nodes.find((item) => item.id.value === "item")!.geometry.x).toBe(10);
+    expect(statuses.at(-1)).toMatch(/slot/i);
+  });
+
+  it("nudges slot content whose slot frame has no layout", () => {
+    const { commands, render } = slotHarness({ kind: "none" });
+    render();
+    fireEvent.keyDown(screen.getByRole("application", { name: "Płótno projektu" }), { key: "ArrowRight" });
+    expect(commands).toHaveBeenCalledTimes(1);
+    expect(commands.mock.calls[0]?.[0].operations[0].kind).toBe("UpdateNode");
   });
 
   it("switches to the rectangle tool with R", () => {

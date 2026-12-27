@@ -1,7 +1,7 @@
 // MCP server — M3-07 / C3-05.
 // JSON-RPC 2.0 over stdio and remote (HTTP/SSE). Discovers versioned
 // read/propose/apply/reject/undo/render tools; tool scopes are enforced.
-import { canonicalJson, type DocumentStore, type Operation, itemPlaces, parsePropertyPath, propertyTargets, withheldLayerIds, type Component, type ComponentProperty, type Document } from "@layouthero/core";
+import { canonicalJson, type DocumentStore, type Operation, describeSlot, instanceSlotReport, itemPlaces, parsePropertyPath, propertyTargets, withheldLayerIds, type Component, type ComponentProperty, type ComponentSlot, type Document, type Node } from "@layouthero/core";
 import type { Provider } from "@layouthero/provider";
 import {
   ProposalEngine,
@@ -513,7 +513,26 @@ function listedComponents(
       const held = layers.filter((id) => withheld.has(id)).length;
       return held > 0 && held === layers.length ? [] : [{ property, silent: held > 0 }];
     });
-    const named = { id: component.id.value, name: component.name };
+    // The limits say what `CreateNode`, `CreateInstance` and `MoveNode` into an instance may add.
+    // A slot whose frame is withheld is not named at all, and neither is a component that is secret.
+    const slots = (component.slots ?? []).filter((slot) => !withheld.has((slot as ComponentSlot).node_id.value));
+    const named = {
+      id: component.id.value,
+      name: component.name,
+      ...(slots.length
+        ? {
+            slots: slots.slice(0, LISTED_VALUES).map((slot) => {
+              const entry = describeSlot(slot as ComponentSlot);
+              return {
+                ...entry,
+                ...(entry.description === undefined ? {} : { description: short(entry.description) }),
+                ...(entry.allowed_components ? { allowed_components: entry.allowed_components.filter((id) => !secret.has(id)) } : {}),
+                ...(entry.preferred ? { preferred: entry.preferred.filter((id) => !secret.has(id)) } : {}),
+              };
+            }),
+          }
+        : {}),
+    };
     const properties = [];
     for (const { property, silent } of all) {
       if (room <= 0) break;
@@ -594,7 +613,7 @@ export function buildInspectTool(store: DocumentStore, options: { includeHidden?
   return {
     name: "inspect",
     version: "1.0.0",
-    description: "Summarise pages, frames, tokens, components with their properties and sets of variants (bounded, read-only)",
+    description: "Summarise pages, frames, tokens, components with their properties and slots, what instances hold in slots, and sets of variants (bounded, read-only)",
     inputSchema: {
       type: "object",
       properties: {},
@@ -610,6 +629,17 @@ export function buildInspectTool(store: DocumentStore, options: { includeHidden?
         page,
         nodes: page.nodes.filter((node) => !withheld.has(node.id.value)),
       }));
+      const whole = doc as Document;
+      const byId = new Map<string, Node>(shown.flatMap(({ nodes }) => nodes.map((node) => [node.id.value, node as unknown as Node] as const)));
+      const slotsOf = (node: (typeof doc.manifest.pages)[number]["nodes"][number]) => {
+        if (node.kind !== "instance") return {};
+        const component = whole.components.find((item) => item.id.value === (node as Node).component_ref?.value);
+        const slots = instanceSlotReport(whole, node as Node, byId);
+        if (!slots) return {};
+        const frameOf = new Map((component?.slots ?? []).map((slot) => [`${slot.id ?? ""}\u0000${slot.name}`, slot.node_id.value]));
+        const kept = slots.filter((slot) => !withheld.has(frameOf.get(`${slot.id ?? ""}\u0000${slot.slot}`) ?? ""));
+        return kept.length > 0 ? { slots: kept.map((slot) => ({ ...slot, content: slot.content.slice(0, cap) })) } : {};
+      };
       const pages = shown.slice(0, cap).map(({ page, nodes }) => ({
         id: page.id.value,
         name: page.name,
@@ -627,6 +657,7 @@ export function buildInspectTool(store: DocumentStore, options: { includeHidden?
           ...(node.variant_tokens ? { variant_tokens: node.variant_tokens } : {}),
           // The items of the appearance by name, so that a token can be bound to one with BindItemToken.
           ...(itemPlaces(node.surface).length > 0 ? { items: itemPlaces(node.surface).slice(0, cap) } : {}),
+          ...slotsOf(node),
         })),
       }));
       const withheldIds = new Set(withheldLayerIds(doc as Document));

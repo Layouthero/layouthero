@@ -1,6 +1,11 @@
 import {
+  contentBySlot,
   createId,
+  hasSlotIds,
   parseId,
+  slotComponent,
+  slotIndexOf,
+  type ComponentSlot,
   type AxisAnchor,
   type Document,
   type Layout,
@@ -202,6 +207,12 @@ export function localGeometryUpdate(
   return { ok: true, op: { kind: "UpdateNode", id: { value: node.id.value }, patch: { geometry } } };
 }
 
+/** `slot` as a move into the instance `parent` may name it: only a slot that its component has. */
+function slotThere(document: Document, parent: Node, slot: string | undefined): { slot?: string } {
+  const component = parent.component_ref && slotComponent(document, parent.component_ref.value);
+  return slot !== undefined && component?.slots?.some((item) => item.id === slot) ? { slot } : {};
+}
+
 /**
  * Group the selection into a new node: parent = parent of the topmost selected layer. The node is a `group`, a frame
  * for `into: "frame"`, or a frame with the auto layout that `into` finds for the boxes of the layers.
@@ -263,6 +274,11 @@ export function groupSelectionCommand(input: {
   const selectedBefore = container.slice(0, anchorIndex).filter((id) => tops.has(id)).length;
   const groupIndex = anchorIndex - selectedBefore;
 
+  // In an instance the group is made beside it and moved in last: its layers have left by then, so a full slot
+  // takes it, and it goes to the slot that the topmost of them is in.
+  const holder = parentId === null ? undefined : world.byId.get(parentId);
+  const instance = holder?.kind === "instance" ? holder : undefined;
+
   const groupId = parseId(input.makeId ? input.makeId() : createId().value);
   const isGroup = (input.into ?? "group") === "group";
   const laidOut = typeof input.into === "function" ? input.into(rects, null) : null;
@@ -270,7 +286,7 @@ export function groupSelectionCommand(input: {
     id: groupId,
     kind: isGroup ? "group" : "frame",
     name: isGroup ? nextGroupName(page) : nextFrameName(page),
-    parent_id: parentId === null ? null : { value: parentId },
+    parent_id: parentId === null || instance ? null : { value: parentId },
     children: [],
     visible: true,
     locked: false,
@@ -304,6 +320,7 @@ export function groupSelectionCommand(input: {
     id: { value: groupId.value },
     parent_id: parentId === null ? null : { value: parentId },
     index: groupIndex,
+    ...(instance ? slotThere(input.document, instance, anchor.slot) : {}),
   });
 
   const layoutPlaced = hasAutoLayout(parentId === null ? undefined : world.byId.get(parentId));
@@ -366,6 +383,9 @@ export function ungroupSelectionCommand(input: {
     if (placedByLayout && parentNode) layoutTarget = parentNode.name;
     const list = listFor(parentId);
     const groupIndex = list.indexOf(groupId);
+    // Out of an instance first, so that the group does not count against the slot that its layers go back to.
+    const instance = parentNode?.kind === "instance" ? parentNode : undefined;
+    if (instance) operations.push({ kind: "MoveNode", id: { value: groupId }, parent_id: null });
     group.children.forEach((child, offset) => {
       const node = world.byId.get(child.value)!;
       operations.push({
@@ -373,6 +393,7 @@ export function ungroupSelectionCommand(input: {
         id: { value: child.value },
         parent_id: parentId === null ? null : { value: parentId },
         index: groupIndex + offset,
+        ...(instance ? slotThere(input.document, instance, group.slot) : {}),
       });
       if (!placedByLayout) {
         const update = localGeometryUpdate(world, node, rectInParent(worldRect(world, child.value), parentBox), parentBox.rotation ?? 0);
@@ -441,27 +462,33 @@ export function stackCommand(input: {
   const towardsFront = input.move === "front" || input.move === "forward";
   const operations: Operation[] = [];
   for (const parentId of new Set(ids.map((id) => byId.get(id)!.parent_id?.value ?? null))) {
-    // Seen from the side the layers move to, so the first one that moves is never in the way of the next.
-    const order = siblingsOf(page, parentId);
-    if (towardsFront) order.reverse();
-    let free = 0;
-    for (let at = 0; at < order.length; at += 1) {
-      const id = order[at]!;
-      if (!moved.has(id)) {
-        if (input.move === "forward" || input.move === "backward") free = at;
-        continue;
+    const full = siblingsOf(page, parentId);
+    for (const group of stackGroups(input.document, byId, parentId, full)) {
+      // Seen from the side the layers move to, so the first one that moves is never in the way of the next.
+      const order = [...group];
+      if (towardsFront) order.reverse();
+      let free = 0;
+      for (let at = 0; at < order.length; at += 1) {
+        const id = order[at]!;
+        if (!moved.has(id)) {
+          if (input.move === "forward" || input.move === "backward") free = at;
+          continue;
+        }
+        if (at > free) {
+          const index = full.indexOf(order[free]!);
+          full.splice(full.indexOf(id), 1);
+          full.splice(index, 0, id);
+          order.splice(at, 1);
+          order.splice(free, 0, id);
+          operations.push({
+            kind: "MoveNode",
+            id: { value: id },
+            parent_id: parentId === null ? null : { value: parentId },
+            index,
+          });
+        }
+        free += 1;
       }
-      if (at > free) {
-        order.splice(at, 1);
-        order.splice(free, 0, id);
-        operations.push({
-          kind: "MoveNode",
-          id: { value: id },
-          parent_id: parentId === null ? null : { value: parentId },
-          index: towardsFront ? order.length - 1 - free : free,
-        });
-      }
-      free += 1;
     }
   }
 
@@ -522,6 +549,32 @@ export function resolveDropTarget(
   };
 }
 
+/** The slots of the component an instance was made from, when there is more than one to tell apart. */
+function severalSlots(document: Document, instance: Node | undefined): readonly ComponentSlot[] {
+  if (instance?.kind !== "instance" || !instance.component_ref) return [];
+  const slots = slotComponent(document, instance.component_ref.value)?.slots ?? [];
+  return slots.length > 1 && hasSlotIds({ slots: [...slots] }) ? slots : [];
+}
+
+/** The layers that move in front of and behind one another: in an instance, those of one slot. */
+function stackGroups(document: Document, byId: ReadonlyMap<string, Node>, parentId: string | null, siblings: string[]): string[][] {
+  const slots = severalSlots(document, parentId === null ? undefined : byId.get(parentId));
+  if (slots.length === 0) return [[...siblings]];
+  return contentBySlot(slots, siblings.map((id) => byId.get(id)!)).map((layers) => layers.map((layer) => layer.id.value));
+}
+
+/**
+ * The slot a layer takes when it is put among `before` and `after` in its instance: its own if either is in it,
+ * so that a move to the edge of a slot stays there, else the neighbour's.
+ */
+function slotBeside(slots: readonly ComponentSlot[], node: Node, before: Node | undefined, after: Node | undefined): ComponentSlot | undefined {
+  if (slots.length === 0) return undefined;
+  const at = (layer: Node) => slotIndexOf(slots, layer.slot);
+  const neighbours = [after, before].filter((layer) => layer !== undefined);
+  if (neighbours.length === 0 || neighbours.some((layer) => at(layer) === at(node))) return undefined;
+  return slots[at(neighbours[0]!)];
+}
+
 /** Reparent layers to `parentId` at `index`. One batch; cycles and locked layers are refused before any mutation. */
 export function reparentCommand(input: {
   document: Document;
@@ -563,12 +616,15 @@ export function reparentCommand(input: {
     const block = selectionBlock(page, input.parentId);
     if (!block.ok) return { ok: false, message: describeSelectionBlock(page, input.parentId, block.reason) };
   }
-  if (parent && !isReparentContainer(parent)) {
+  // An instance takes no layer from outside by this way, but its own content changes places in it.
+  const withinInstance = parent?.kind === "instance" && tops.every((id) => world.byId.get(id)!.parent_id?.value === input.parentId);
+  if (parent && !isReparentContainer(parent) && !withinInstance) {
     return { ok: false, message: translateNow("cmd.hier.notContainer", { name: parent.name }) };
   }
 
   const order = paintOrder(page).filter((id) => tops.includes(id));
-  const placedByLayout = hasAutoLayout(parent);
+  // Content of an instance stands in its slot frame, so its own numbers stay as they are.
+  const placedByLayout = withinInstance || hasAutoLayout(parent);
   const newParent = parentRect(world, input.parentId);
   const target = siblingsOf(page, input.parentId);
   // Final position check after removal: same parent and contiguous same slot means no change.
@@ -589,12 +645,23 @@ export function reparentCommand(input: {
   const operations: Operation[] = [];
   const places = new ChildOrder(page);
   const before = remaining[input.index] ?? null;
+  const slots = withinInstance ? severalSlots(input.document, parent) : [];
+  const beside = (id: string | undefined) => (id === undefined ? undefined : world.byId.get(id));
+  let into: string | undefined;
   for (const id of order) {
     const node = world.byId.get(id)!;
     const rect = worldRect(world, id);
+    const slot = slotBeside(slots, node, beside(remaining[input.index - 1]), beside(remaining[input.index]));
     const index = places.place(id, node.parent_id?.value ?? null, input.parentId, before);
-    if (index !== null) {
-      operations.push({ kind: "MoveNode", id: { value: id }, parent_id: input.parentId === null ? null : { value: input.parentId }, index });
+    if (slot) into = slot.name;
+    if (index !== null || slot) {
+      operations.push({
+        kind: "MoveNode",
+        id: { value: id },
+        parent_id: input.parentId === null ? null : { value: input.parentId },
+        index: index ?? siblingsOf(page, input.parentId).indexOf(id),
+        ...(slot ? { slot: slot.id } : {}),
+      });
     }
     if (!placedByLayout) {
       const update = localGeometryUpdate(world, node, rectInParent(rect, newParent), newParent.rotation ?? 0);
@@ -611,7 +678,11 @@ export function reparentCommand(input: {
     ok: true,
     batch: batchOf(input.document, operations),
     selection: order,
-    message: placedByLayout ? `${base} ${translateNow("cmd.hier.layoutNote", { target: targetName })}` : base,
+    message: into !== undefined
+      ? translateNow("cmd.hier.movedToSlot", { name: names.length === 1 ? names[0]! : String(names.length), slot: into })
+      : placedByLayout && !withinInstance
+        ? `${base} ${translateNow("cmd.hier.layoutNote", { target: targetName })}`
+        : base,
     layoutPlaced: placedByLayout,
   };
 }

@@ -20,6 +20,7 @@ import {
   seenLayer,
 } from "./components";
 import { restsFor, siblingsOf } from "./componentSets";
+import { planSlotContent } from "./slots";
 import { propertyKey, propertyTargets, targetIssue } from "./componentProperties";
 import { withUsableText } from "./textParagraph";
 
@@ -539,8 +540,12 @@ export function planComponentLayers(document: Document, componentId: Id, nodes: 
         overrides.set(key, loss);
       }
       if (own && slots.length > 0 && node.children.length > 0) {
-        change.removed_children = node.children.map(({ value }) => ({ value }));
-        slots[0]!.instances.push(place);
+        const byId = new Map(holder.nodes.map((item) => [item.id.value, item]));
+        const content = node.children.flatMap(({ value }) => byId.get(value) ?? []);
+        for (const gone of planSlotContent(before, component, content).gone) {
+          change.removed_children.push(...gone.layers.map(({ id }) => ({ value: id.value })));
+          slots[goneSlots.indexOf(gone.slot)]?.instances.push(place);
+        }
       }
       if (change.removed_keys.length > 0 || change.removed_children.length > 0 || Object.keys(change.follow).length > 0) instances.push(change);
     }

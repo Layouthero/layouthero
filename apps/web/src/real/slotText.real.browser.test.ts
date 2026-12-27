@@ -48,7 +48,7 @@ function cardDocument(slotId?: string): Document {
   return slotId ? { ...document, required_features: ["components.slots.2"] } : document;
 }
 
-const SLOTS: Array<[string, string | undefined]> = [["a slot without an id", undefined]];
+const SLOTS: Array<[string, string | undefined]> = [["a slot without an id", undefined], ["a slot with an id", "action"]];
 
 it.each(SLOTS)("%s takes a text that leaves the name beside it on one line", { timeout: 120_000 }, async (_, slotId) => {
   const context = await app.context();

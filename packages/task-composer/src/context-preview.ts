@@ -148,6 +148,7 @@ const NODE_FIELDS = [
   "component_ref",
   "token_bindings",
   "variant",
+  "slot",
   // These decide what a layer shows in place of its own values.
   "variant_tokens",
   "modes",

@@ -57,6 +57,7 @@ import { validateTokenLibrary, type TokenCollection, type TokenScope } from "./t
 import { styleShapeError, validateStyles, type SavedStyle } from "./styles";
 import { modeListShapeError, modeMapShapeError, modeValuesShapeError, validateModes, type ModeMap, type ModeValue } from "./modes";
 import { componentSetsIssue, type ComponentSet } from "./componentSets";
+import { isSlotId } from "./slots";
 import {
   computeRequiredFeatures,
   createNewerFormatNotice,
@@ -272,6 +273,8 @@ export interface Node {
   /** The variables that choose the variant of an instance, by the name of the axis (`tokens.bindings.4`). */
   variant_tokens?: Record<string, string>;
   variant?: Record<string, string> | null;
+  /** Only on content of an instance: the id of the slot it is in. Absent: the first slot. */
+  slot?: string;
   /** Editor-only column layout grids stored per frame outside print/export content. */
   layout_grids?: FrameLayoutGrid[] | null;
   /** Editor-only baseline grid stored per frame outside print/export content. */
@@ -835,6 +838,9 @@ function validateNodeStructure(raw: unknown, context: string): ValidationError |
         return fail("INVALID_TYPE", `Expected string at ${context}.variant.${k}`, { context });
       }
     }
+  }
+  if (raw.slot != null && !isSlotId(raw.slot)) {
+    return fail("INVALID_TYPE", `${context}.slot must be a slot id`, { context });
   }
   const gridErr = validateFrameLayoutGrids(raw.layout_grids, raw.kind, context);
   if (gridErr) return gridErr;
@@ -1438,6 +1444,18 @@ function validateDocumentStructure(raw: unknown): ValidationError | null {
         }
         const sidErr = checkIdShape(slot.node_id, `${sctx}.node_id`);
         if (sidErr) return sidErr;
+        for (const field of ["id", "description"] as const) {
+          if (slot[field] !== undefined && typeof slot[field] !== "string") {
+            return fail("INVALID_TYPE", `${sctx}.${field} must be a string`);
+          }
+        }
+        if (slot.preferred !== undefined) {
+          if (!Array.isArray(slot.preferred)) return fail("INVALID_TYPE", `${sctx}.preferred must be an array`);
+          for (let at = 0; at < slot.preferred.length; at++) {
+            const bad = checkIdShape(slot.preferred[at], `${sctx}.preferred[${at}]`);
+            if (bad) return bad;
+          }
+        }
         if (!Array.isArray(slot.allowed_kinds) || slot.allowed_kinds.length === 0) {
           return fail("INVALID_TYPE", `${sctx}.allowed_kinds must be a non-empty string[]`);
         }
@@ -2277,6 +2295,9 @@ export function nodeToRustWire(node: DeepReadonly<Node>): Record<string, unknown
   if (node.variant != null) {
     wire.variant = node.variant;
   }
+  if (node.slot != null) {
+    wire.slot = node.slot;
+  }
   if (node.layout_grids != null && node.layout_grids.length > 0) {
     wire.layout_grids = node.layout_grids.map((grid) => ({
       id: grid.id.value,
@@ -2497,6 +2518,9 @@ function documentToRustWire(document: DocumentSnapshot): Record<string, unknown>
           }
           if (slot.min !== undefined) sw.min = slot.min;
           if (slot.max !== undefined) sw.max = slot.max;
+          if (slot.id !== undefined) sw.id = slot.id;
+          if (slot.description !== undefined) sw.description = slot.description;
+          if (slot.preferred !== undefined) sw.preferred = slot.preferred.map((id) => id.value);
           return sw;
         });
       }
@@ -2939,6 +2963,7 @@ function readRustNode(raw: unknown, context: string): ValidationResult<Node> {
     text: text.value,
     ...(tokenBindings.value !== undefined ? { token_bindings: tokenBindings.value } : {}),
     ...(variant !== undefined ? { variant } : {}),
+    ...(typeof raw.slot === "string" ? { slot: raw.slot } : {}),
     // Checked with the raw document, before this conversion.
     ...(raw.modes !== undefined && raw.modes !== null ? { modes: raw.modes as ModeMap } : {}),
     ...(typeof raw.style === "string" ? { style: raw.style } : {}),
@@ -3335,7 +3360,22 @@ function readRustComponent(raw: unknown, index: number): ValidationResult<Compon
           allowedComponents.push(cid.value);
         }
       }
+      let preferred: Id[] | undefined;
+      if (s.preferred !== undefined && s.preferred !== null) {
+        if (!Array.isArray(s.preferred)) {
+          return err(fail("INVALID_TYPE", `${sctx}.preferred must be an array`));
+        }
+        preferred = [];
+        for (let at = 0; at < s.preferred.length; at++) {
+          const cid = readRustId(s.preferred[at], `${sctx}.preferred[${at}]`);
+          if (!cid.ok) return cid;
+          preferred.push(cid.value);
+        }
+      }
       slots.push({
+        ...(typeof s.id === "string" ? { id: s.id } : {}),
+        ...(typeof s.description === "string" ? { description: s.description } : {}),
+        ...(preferred !== undefined ? { preferred } : {}),
         name: s.name as string,
         node_id: nodeId.value,
         allowed_kinds: s.allowed_kinds as ComponentSlot["allowed_kinds"],
@@ -4325,6 +4365,8 @@ export * from "./bidiCaret";
 export * from "./commands";
 export * from "./snapshot";
 export * from "./components";
+export * from "./slots";
+export { describeSlot, instanceSlotReport } from "./slotReport";
 export * from "./componentSource";
 export * from "./componentProperties";
 export * from "./componentSets";

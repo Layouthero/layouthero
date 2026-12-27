@@ -6,6 +6,7 @@ import {
   defaultVariantMap,
   detectComponentCycles,
   resolveInstance,
+  slotComponent,
   validateComponentDefinition,
   validateOverrideEntry,
   validateVariantSelection,
@@ -176,6 +177,8 @@ export function createInstanceCommand(input: {
   geometry?: Geometry;
   variant?: Record<string, string>;
   overrides?: Record<string, unknown>;
+  /** Under an instance: the id of the slot the new one goes into. */
+  slot?: string;
 }): ComponentCommandResult {
   const comp = input.document.components.find((c) => c.id.value === input.componentId);
   if (!comp) {
@@ -201,6 +204,7 @@ export function createInstanceCommand(input: {
         component_id: { value: comp.id.value },
         page_id: { value: input.pageId },
         ...(input.parentId ? { parent_id: { value: input.parentId } } : {}),
+        ...(input.slot ? { slot: input.slot } : {}),
         ...(input.name ? { name: input.name } : {}),
         ...(input.geometry ? { geometry: input.geometry } : {}),
         ...(Object.keys(variantRes.value).length > 0 ? { variant: variantRes.value } : {}),
@@ -321,16 +325,18 @@ export function detachInstanceCommand(input: {
  * A text added to a slot is as large as its words, so it squeezes nothing beside it in a row. In a column with a
  * width of its own it fills that width, so that longer words break there instead of running out of it.
  */
-function slotTextSize(input: { document: Document; pageId: string; instanceId: string }): Node["size_mode"] {
+function slotTextSize(input: { document: Document; pageId: string; instanceId: string; slot?: string }): Node["size_mode"] {
   const instance = input.document.manifest.pages
     .find((page) => page.id.value === input.pageId)
     ?.nodes.find((node) => node.id.value === input.instanceId);
   if (!instance?.component_ref) return ["hug", "hug"];
-  // The content of a slot stands in the root of the component.
-  const root = input.document.components.find((item) => item.id.value === instance.component_ref!.value)?.root_node_id.value;
-  const frame = resolveInstance(input.document, instance).resolved_nodes.find((layer) => layer.template_node_id.value === root);
+  const component = slotComponent(input.document, instance.component_ref.value);
+  const root = component?.root_node_id.value;
+  // The content of a slot with an id stands in the slot's frame, other content in the root of the component.
+  const frameId = (input.slot !== undefined && component?.slots?.find((item) => item.id === input.slot)?.node_id.value) || root;
+  const frame = resolveInstance(input.document, instance).resolved_nodes.find((layer) => layer.template_node_id.value === frameId);
   const own = frame?.node.size_mode[0];
-  const width = own === "fill" || instance.size_mode[0] === "fill" ? instance.size_mode[0] : own;
+  const width = frameId === root && (own === "fill" || instance.size_mode[0] === "fill") ? instance.size_mode[0] : own;
   return [frame?.effective_layout.kind === "column" && width !== "hug" ? "fill" : "hug", "hug"];
 }
 
@@ -340,6 +346,7 @@ export function addSlotFillNodeCommand(input: {
   pageId: string;
   instanceId: string;
   kind: Node["kind"];
+  slot?: string;
 }): ComponentCommandResult {
   const built = createNodeCommand({
     document: input.document,
@@ -360,6 +367,7 @@ export function addSlotFillNodeCommand(input: {
             ...op.node,
             parent_id: { value: input.instanceId },
             ...(input.kind === "text" ? { size_mode: slotTextSize(input) } : {}),
+            ...(input.slot ? { slot: input.slot } : {}),
           },
         }
       : op,
@@ -368,6 +376,26 @@ export function addSlotFillNodeCommand(input: {
     ok: true,
     instanceId: input.instanceId,
     batch: { ...built.batch, operations: ops },
+  };
+}
+
+/** C065: put a layer of slot content where `other`, its neighbour in the same slot, stands. */
+export function moveSlotItemCommand(input: {
+  document: Document;
+  instance: Node;
+  id: string;
+  other: string;
+}): ComponentCommandResult {
+  return {
+    ok: true,
+    batch: batch(input.document, [
+      {
+        kind: "MoveNode",
+        id: { value: input.id },
+        parent_id: { value: input.instance.id.value },
+        index: input.instance.children.findIndex((child) => child.value === input.other),
+      },
+    ]),
   };
 }
 

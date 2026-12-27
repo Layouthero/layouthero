@@ -7,7 +7,7 @@ import { realpathSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createInterface } from "node:readline";
-import { BUNDLED_FACES, DocumentStore, createOwnerActor, fileNamePart, packArchive, withoutPrivateLayers, type Document, type LeftOutLayer } from "@layouthero/core";
+import { BUNDLED_FACES, DocumentStore, createOwnerActor, describeSlot, fileNamePart, instanceSlotReport, packArchive, withoutPrivateLayers, type Document, type LeftOutLayer } from "@layouthero/core";
 // The one version of the release, for the app and the command line: the build writes it in.
 import rootPackage from "../../../package.json";
 import type { ApprovalChannel } from "./approvals";
@@ -177,6 +177,21 @@ async function cmdInit(args: string[]): Promise<number> {
   }
 }
 
+/** The slots of the components, and what each instance holds in them; nothing for a file without slots. */
+function slotSummary(doc: Document): { slots?: unknown[]; slotContent?: unknown[] } {
+  const slots = (doc.components ?? []).flatMap((component) =>
+    (component.slots ?? []).map((slot) => ({ component: component.id.value, ...describeSlot(slot) })),
+  );
+  if (slots.length === 0) return {};
+  const nodes = doc.manifest.pages.flatMap((page) => page.nodes);
+  const byId = new Map(nodes.map((node) => [node.id.value, node]));
+  const slotContent = nodes.flatMap((node) => {
+    const found = node.kind === "instance" && node.children.length > 0 ? instanceSlotReport(doc, node, byId) : null;
+    return found ? [{ instance: node.id.value, slots: found }] : [];
+  });
+  return { slots, ...(slotContent.length > 0 ? { slotContent } : {}) };
+}
+
 async function cmdInspect(args: string[]): Promise<number> {
   const file = args[0];
   if (!file) {
@@ -194,6 +209,7 @@ async function cmdInspect(args: string[]): Promise<number> {
       tokenCount: doc.tokens?.length ?? 0,
       componentCount: doc.components?.length ?? 0,
       ...(doc.component_sets?.length ? { componentSetCount: doc.component_sets.length } : {}),
+      ...slotSummary(doc),
     });
     return EXIT_SUCCESS;
   } catch (err: any) {

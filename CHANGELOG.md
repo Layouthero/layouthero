@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.5, pre-alpha, 2026-12-27
+
+- **Slots**: a component can have several areas that each instance fills with its own layers, drawn inside their frames. Make one from a frame, or wrap layers in one.
+- **In an instance**: each slot lists its layers, to add, reorder and remove. An empty slot is outlined on the canvas.
+- **Limits**: say how many layers a slot takes and which ones. Narrowing a limit later takes nothing away.
+- **Nothing lost**: removing a slot lists what is in it, and another variant takes the content with it or says why it cannot.
+
+A project that uses the new slots needs 0.3.5 or later: older versions refuse to open it and leave the file as it is. Slots made before work as they did.
+
 ## 0.3.4, pre-alpha, 2026-12-27
 
 - **Sets of variants**: group components into one set with axes such as type and state. Each variant keeps its own layers, layout and styles.
@@ -12,6 +21,7 @@
 Known limit: React and Tailwind exports draw the variant in use; they do not turn a set into one component with a prop per axis.
 
 A project with a set needs 0.3.4 or later: older versions refuse to open it and leave the file as it is.
+
 
 ## 0.3.3, pre-alpha, 2026-12-27
 

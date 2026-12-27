@@ -1,5 +1,5 @@
 import * as React from "react";
-import { ChevronDown, ChevronRight, Eye, EyeOff, Lock, LockOpen, SlidersHorizontal, Variable } from "lucide-react";
+import { ChevronDown, ChevronRight, Eye, EyeOff, Lock, LockOpen, SlidersHorizontal, SquareDashed, Variable } from "lucide-react";
 import type { MessageKey, MessageParams } from "../i18n/index.ts";
 import { layerFlagsText, layerRowText } from "../i18n/layerKind.ts";
 import { NodeKindIcon } from "./NodeKindIcon.tsx";
@@ -141,6 +141,11 @@ export const LayerRowView = React.memo(function LayerRowView({
         />
       ) : (
         <span className="lh-layer-name" dir="auto" data-layer-name={row.name} title={row.name}>{row.name}</span>
+      )}
+      {row.slot === null ? null : (
+        <span className="lh-layer-token" data-testid={`layer-slot-${row.id}`} title={t("layer.slotOf", { name: row.slot })}>
+          <SquareDashed size={13} aria-hidden="true" />
+        </span>
       )}
       {sectionName !== undefined ? <span className="lh-component-group-badge">{sectionName}</span> : null}
       {flags ? <span className="lh-layer-flag">{flags}</span> : null}

@@ -175,6 +175,16 @@ Tokens of kind `number`, `text` and `boolean` stand in `Document.tokens` next to
 - Written as the value, with `VARIABLE_WRITTEN_AS_VALUE`: a gradient that fades (CSS needs extra fixed stops), title case, text shadows, and strokes that need a box of their own (their width).
 - Tailwind and React write the values of these, as they do for other variables without a theme class. The token file of a delivery bundle carries `token_collections` beside the tokens.
 
+## Slots with an id (`components.slots.2`)
+A slot of a component is `{name, node_id, allowed_kinds, allowed_components?, min?, max?}`. With an `id` it is a slot of release 0.3.5 and may also have `description` and `preferred`. A slot without an `id` behaves as before: its content is drawn after the layers of the component, at most one per component, and a document that breaks its limits is refused.
+
+- **Content** is ordinary page layers that are children of the instance. `layer.slot` names the slot and is written only when it is not the first; absent means the first.
+- **Drawing.** The content of a slot with an id is drawn inside its frame, where the layout of the frame places it, in place of the example. A slot on the root frame stays at the end of the component. The engine and the export do the same.
+- **Shape.** Up to 8 slots; with more than one, every slot needs an id. A slot frame is a frame or group, lies in no other slot frame and carries one slot. `id` is 1 to 64 of `A-Z a-z 0-9 _ -`; name up to 64 characters, description up to 1000, up to 50 preferred and 100 allowed components, limits up to 200.
+- **Limits are rules for new content.** `CreateNode` or `CreateInstance` into an instance, and `MoveNode` into an instance or to another slot, are refused when the slot is full or does not take the layer. What is already there stays and is marked `over`, `not_allowed` or `needs`; the minimum refuses nothing. `MoveNode` and `CreateInstance` take `slot`; `CreateNode` carries `node.slot`. A layer that leaves an instance loses `slot`.
+- **Changing a component.** Content of a slot that `UpdateComponent` removes is listed and refused without `confirm`; `keep_content` instead stands it next to its instance, where it was drawn. Giving an older slot an id moves its content into the frame, and is listed the same way. Instances that draw a pinned release are left alone.
+- **Changing the component of an instance** (variant, swap, migration): content goes to the slot with the same id, else the same name. With no such slot the change is refused and names the slot and the layers. A team merge carries content added on one side to the variant the other side chose.
+
 ## Modes, chosen variants and saved styles (`tokens.modes.2`, `tokens.bindings.4`, `styles.saved.1`)
 Optional fields. Without them a layer keeps its bytes, its drawing and its exported markup.
 
@@ -198,6 +208,7 @@ Optional fields. Without them a layer keeps its bytes, its drawing and its expor
 - A release of the library records the sets of its components; under a pin the variants are those the release recorded.
 - A project that uses a set, live or in a release, declares `components.sets.1`, and a build without it refuses the file.
 - Shared command cases of both cores: `packages/core/src/__fixtures__/component-set-cases.json`.
+
 
 ## Invariants and numeric decisions to test
 - Unique IDs globally per document; exactly one parent for nonroot, matching child links, roots owned by one page, no cycles, bounded tree/refs/count. No implicit cross-document reference. Copy/paste must remap IDs and asset refs atomically. Deleted IDs cannot be silently reallocated; define undo restoration explicitly.

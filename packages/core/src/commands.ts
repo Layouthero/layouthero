@@ -83,7 +83,7 @@ import {
   componentAtPath,
   findComponentProperty,
   type ComponentProperty,
-  validateSlotInsertion,
+  slotComponent,
   validateVariantSelection,
   type ComponentSlot,
   type ComponentVariant,
@@ -92,6 +92,8 @@ import {
   seenLayer,
 } from "./components";
 import { resolvePinnedLibrary } from "./library";
+import { applySlotKeys, followingSlots, keepBeside, placeInSlot, planSlotSettle, sameSlotOf, slotRefusalDetails } from "./slotCommands";
+import { carrySlotContent, noSlotFor } from "./slots";
 import { planComponentLayers, writeIntoSource } from "./componentSource";
 import {
   carriedChoices,
@@ -432,8 +434,13 @@ export interface OperationUpdateComponent {
   kind: "UpdateComponent";
   id: Id;
   patch: ComponentPatch;
-  /** Must be true when `patch.nodes` takes away what instances, variants, properties or slots use. */
+  /**
+   * Must be true when `patch.nodes` takes away what instances, variants, properties or slots use, or when a change
+   * of the slots removes content or moves it into a frame.
+   */
   confirm?: true;
+  /** Content of a slot that the change takes away stays next to its instance. */
+  keep_content?: true;
 }
 
 export interface OperationDeleteComponent {
@@ -473,6 +480,8 @@ export interface OperationCreateInstance {
   geometry?: Geometry;
   variant?: Record<string, string>;
   overrides?: Record<string, unknown>;
+  /** Under an instance: the id of the slot the new one goes into. Absent: the first. */
+  slot?: string;
 }
 
 export interface OperationSetOverride {
@@ -753,6 +762,8 @@ export interface OperationMoveNode {
   id: Id;
   parent_id: Id | null;
   index?: number;
+  /** Under an instance: the id of the slot the layer goes into. */
+  slot?: string;
 }
 
 export interface OperationDeleteNode {
@@ -3152,17 +3163,21 @@ export class DocumentStore {
           getContainerNodes(doc, loc).push(newNode);
           const parent = findNodeInContainer(doc, loc, newNode.parent_id);
           if (parent && parent.kind === "instance") {
-            const containerNodes = getContainerNodes(doc, loc);
-            const existing = containerNodes.filter(
-              (n) => parent.children.some((c) => c.value === n.id.value)
+            // A copy of an instance already names its content.
+            const comes = parent.children.some((c) => c.value === newNode.id.value);
+            const existing = getContainerNodes(doc, loc).filter(
+              (n) => n !== newNode && parent.children.some((c) => c.value === n.id.value)
             );
-            const slotCheck = validateSlotInsertion(doc, parent, existing, [newNode]);
-            if (!slotCheck.ok) {
-              return commandError("SLOT_VIOLATION", slotCheck.error, {
+            const refused = placeInSlot(doc, parent, existing, newNode, newNode.slot, comes);
+            if (refused) {
+              return commandError("SLOT_VIOLATION", refused, {
                 instanceId: parent.id.value,
                 nodeId: newNode.id.value,
+                ...slotRefusalDetails(doc, parent, existing, newNode, newNode.slot),
               });
             }
+          } else {
+            delete newNode.slot;
           }
           if (parent && !parent.children.some((c) => c.value === newNode.id.value)) {
             parent.children.push(deepClone(newNode.id));
@@ -3180,6 +3195,7 @@ export class DocumentStore {
             });
           }
           const page = doc.manifest.pages[pageIdx]!;
+          delete newNode.slot;
           page.nodes.push(newNode);
           if (!page.ordered_root_ids.some((r) => r.value === newNode.id.value)) {
             page.ordered_root_ids.push(deepClone(newNode.id));
@@ -3329,6 +3345,13 @@ export class DocumentStore {
         }
 
         const oldParentId = findNodeInContainer(doc, srcLoc, op.id)?.parent_id ?? null;
+        if (op.slot !== undefined) {
+          const into = op.parent_id && findNodeContainer(doc, op.parent_id);
+          const parent = into ? findNodeInContainer(doc, into, op.parent_id!) : undefined;
+          if (parent?.kind !== "instance") {
+            return commandError("VALIDATION", "`slot` says where in an instance a layer goes, and the target is not an instance", { id: op.id.value });
+          }
+        }
 
         if (op.parent_id !== null) {
           if (op.parent_id.value === op.id.value) {
@@ -3367,13 +3390,20 @@ export class DocumentStore {
             );
             const movedNode = findNodeInContainer(doc, srcLoc, op.id);
             if (movedNode) {
-              const slotCheck = validateSlotInsertion(doc, dstParentNode, existing, [movedNode]);
-              if (!slotCheck.ok) {
-                return commandError("SLOT_VIOLATION", slotCheck.error, {
+              const within = oldParentId?.value === op.parent_id.value;
+              // A layer that comes from elsewhere has no slot of this component yet.
+              const asked = op.slot ?? (within ? movedNode.slot : undefined);
+              const stays = within && (op.slot === undefined || sameSlotOf(doc, dstParentNode, movedNode, op.slot));
+              // Reordering an older slot was checked like an insert, and still is.
+              const refused = placeInSlot(doc, dstParentNode, existing, movedNode, asked, stays);
+              if (refused) {
+                return commandError("SLOT_VIOLATION", refused, {
                   instanceId: dstParentNode.id.value,
                   nodeId: op.id.value,
+                  ...slotRefusalDetails(doc, dstParentNode, existing, movedNode, asked),
                 });
               }
+              if (!within && op.slot === undefined) delete movedNode.slot;
             }
           }
 
@@ -3442,6 +3472,11 @@ export class DocumentStore {
               : Math.min(op.index, page.ordered_root_ids.length);
           page.ordered_root_ids.splice(pos, 0, deepClone(op.id));
         }
+
+        // A layer that leaves an instance leaves its slot.
+        const placed = findNodeContainer(doc, op.id);
+        const node = placed && findNodeInContainer(doc, placed, op.id);
+        if (node?.slot !== undefined && (!node.parent_id || findNodeInContainer(doc, placed!, node.parent_id)?.kind !== "instance")) delete node.slot;
 
         changedIds.push(deepClone(op.id));
         return null;
@@ -3919,6 +3954,8 @@ export class DocumentStore {
           });
         }
         const patch = deepClone(op.patch);
+        // What the content of instances is judged against after the change.
+        const before = patch.slots !== undefined || patch.nodes !== undefined ? deepClone(comp) : null;
         if (patch.name !== undefined) comp.name = patch.name;
         if (patch.group !== undefined) {
           if (patch.group === null) {
@@ -3959,7 +3996,7 @@ export class DocumentStore {
           }
         }
         if (patch.nodes !== undefined) {
-          const layersErr = replaceComponentLayers(doc, comp, patch.nodes, op.confirm === true, changedIds, batchDeleted);
+          const layersErr = replaceComponentLayers(doc, comp, patch.nodes, op.confirm === true, op.keep_content === true, changedIds, batchDeleted);
           if (layersErr) return layersErr;
         }
         if (patch.node_patches !== undefined) {
@@ -3982,6 +4019,10 @@ export class DocumentStore {
         if (patch.properties !== undefined || patch.nested_properties !== undefined || patch.renamed_choices != null) {
           const propertiesErr = replaceComponentProperties(doc, comp, patch, op.confirm === true, changedIds);
           if (propertiesErr) return propertiesErr;
+        }
+        if (before) {
+          const slotsErr = settleSlots(doc, before, op.confirm === true, op.keep_content === true, changedIds, batchDeleted);
+          if (slotsErr) return slotsErr;
         }
         changedIds.push(deepClone(op.id));
         return null;
@@ -4015,6 +4056,9 @@ export class DocumentStore {
         }
         for (const property of doc.components.flatMap((c) => c.properties ?? [])) {
           if (property.preferred) property.preferred = property.preferred.filter((id) => id !== op.id.value);
+        }
+        for (const slot of doc.components.flatMap((c) => c.slots ?? [])) {
+          if (slot.preferred) slot.preferred = slot.preferred.filter((id) => id.value !== op.id.value);
         }
         changedIds.push(deepClone(op.id));
         return null;
@@ -4128,6 +4172,7 @@ export class DocumentStore {
           component_ref: deepClone(op.component_id),
           overrides: effectiveOverrides,
           semantic_role: rootTpl.semantic_role,
+          ...(op.slot === undefined ? {} : { slot: op.slot }),
           ...(Object.keys(variantRes.value).length > 0 || (siblings.length > 0 && Object.keys(op.variant ?? {}).length > 0)
             ? { variant: siblings.length > 0 ? { ...op.variant, ...variantRes.value } : variantRes.value }
             : {}),
@@ -4146,22 +4191,27 @@ export class DocumentStore {
           getContainerNodes(doc, loc).push(instNode);
           const parent = findNodeInContainer(doc, loc, op.parent_id);
           if (parent && parent.kind === "instance") {
-            const containerNodes = getContainerNodes(doc, loc);
-            const existing = containerNodes.filter(
-              (n) => parent.children.some((c) => c.value === n.id.value)
+            const existing = getContainerNodes(doc, loc).filter(
+              (n) => n !== instNode && parent.children.some((c) => c.value === n.id.value)
             );
-            const slotCheck = validateSlotInsertion(doc, parent, existing, [instNode]);
-            if (!slotCheck.ok) {
-              return commandError("SLOT_VIOLATION", slotCheck.error, {
+            const refused = placeInSlot(doc, parent, existing, instNode, op.slot, parent.children.some((c) => c.value === op.id.value));
+            if (refused) {
+              return commandError("SLOT_VIOLATION", refused, {
                 instanceId: parent.id.value,
                 nodeId: op.id.value,
+                ...slotRefusalDetails(doc, parent, existing, instNode, op.slot),
               });
             }
+          } else if (op.slot !== undefined) {
+            return commandError("VALIDATION", "`slot` says where in an instance a layer goes, and the target is not an instance", { id: op.id.value });
           }
           if (parent && !parent.children.some((c) => c.value === op.id.value)) {
             parent.children.push(deepClone(op.id));
           }
         } else {
+          if (op.slot !== undefined) {
+            return commandError("VALIDATION", "`slot` says where in an instance a layer goes, and the target is not an instance", { id: op.id.value });
+          }
           if (doc.manifest.pages.length === 0) {
             return commandError("VALIDATION", "Document has no pages");
           }
@@ -4372,7 +4422,7 @@ export class DocumentStore {
           return commandError(
             "SLOT_VIOLATION",
             `Cannot swap instance ${op.instance_id.value} with slot content to component ${target.id.value}, which declares no slots`,
-            { instanceId: op.instance_id.value, componentId: target.id.value }
+            { instanceId: op.instance_id.value, componentId: target.id.value, slot_problem: noSlotFor(target, slotContentOf(doc, node)) }
           );
         }
         const planned = planInstanceSwap({ ...doc, components }, node, op.target_component_id);
@@ -4398,6 +4448,15 @@ export class DocumentStore {
             }
           );
         }
+        const carried = carryContent(doc, node, target);
+        if (!carried.ok) {
+          return commandError("SLOT_VIOLATION", `Cannot swap instance ${op.instance_id.value} to component ${target.id.value}: ${carried.error}`, {
+            instanceId: op.instance_id.value,
+            componentId: target.id.value,
+            slot_problem: carried.problem,
+          });
+        }
+        applySlotKeys(carried.keys);
         node.component_ref = { value: target.id.value };
         keepVariantTokens(node, target);
         node.overrides = deepClone(plan.result_overrides);
@@ -4457,7 +4516,7 @@ export class DocumentStore {
         } else {
           nextLibrary.pin = op.version;
         }
-        doc.library = nextLibrary;
+        changedIds.push(...followingSlots(doc, () => void (doc.library = nextLibrary)));
         changedIds.push({ value: "library" });
         return null;
       }
@@ -4508,9 +4567,21 @@ export class DocumentStore {
               refused ??= commandError(
                 "SLOT_VIOLATION",
                 `Cannot migrate instance ${item.instance_id} with slot content to component ${op.target_component_id.value}, which declares no slots`,
-                { instanceId: item.instance_id, componentId: op.target_component_id.value }
+                { instanceId: item.instance_id, componentId: op.target_component_id.value, ...(target ? { slot_problem: noSlotFor(target, slotContentOf(doc, node)) } : {}) }
               );
               continue;
+            }
+            if (target) {
+              const carried = carryContent(doc, node, target);
+              if (!carried.ok) {
+                refused ??= commandError("SLOT_VIOLATION", `Cannot migrate instance ${item.instance_id} to component ${op.target_component_id.value}: ${carried.error}`, {
+                  instanceId: item.instance_id,
+                  componentId: op.target_component_id.value,
+                  slot_problem: carried.problem,
+                });
+                continue;
+              }
+              applySlotKeys(carried.keys);
             }
             node.component_ref = { value: op.target_component_id.value };
             if (target) keepVariantTokens(node, target);
@@ -4544,6 +4615,19 @@ export class DocumentStore {
       }
     }
   }
+}
+
+/** The layers an instance holds in its slots. */
+function slotContentOf(doc: Document, node: Node): Node[] {
+  const at = findNodeContainer(doc, node.id);
+  return at ? node.children.flatMap((child) => findNodeInContainer(doc, at, child) ?? []) : [];
+}
+
+/** Where the content of an instance goes on another component. */
+function carryContent(doc: Document, node: Node, target: Component): ReturnType<typeof carrySlotContent> {
+  const from = node.component_ref && slotComponent(doc, node.component_ref.value);
+  if (!from || node.children.length === 0) return { ok: true, keys: [] };
+  return carrySlotContent(from, slotComponent(doc, target.id.value) ?? target, slotContentOf(doc, node));
 }
 
 function collectAncestorChain(doc: Document, startId: Id): Id[] {
@@ -4613,12 +4697,17 @@ function followingInner(doc: Document, changedIds: Id[], change: () => void): vo
 function moveToVariant(doc: Document, node: Node, set: ComponentSet, to: Component): CommandError | null {
   if (node.component_ref?.value === to.id.value) return null;
   const switched = variantSwitch({ ...doc, components: componentsInUse(doc) }, node, set, to);
-  if (!switched.ok) return commandError("SLOT_VIOLATION", switched.error, { instanceId: node.id.value, componentId: to.id.value });
+  if (!switched.ok) return commandError("SLOT_VIOLATION", switched.error, { instanceId: node.id.value, componentId: to.id.value, ...(switched.problem ? { slot_problem: switched.problem } : {}) });
   const from = componentsInUse(doc).find((item) => item.id.value === node.component_ref?.value);
   if (from && node.variant) {
     const choices = carriedChoices(from, to, node.variant);
     if (Object.keys(choices).length > 0) node.variant = choices;
     else delete node.variant;
+  }
+  for (const [layer, slot] of switched.value.slots) {
+    const at = findNodeContainer(doc, layer.id);
+    const own = at && findNodeInContainer(doc, at, layer.id);
+    if (own) applySlotKeys([[own, slot]]);
   }
   node.component_ref = { value: to.id.value };
   node.overrides = deepClone(switched.value.overrides);
@@ -4706,6 +4795,7 @@ function replaceComponentLayers(
   comp: Component,
   nodes: Node[],
   confirmed: boolean,
+  keep: boolean,
   changedIds: Id[],
   batchDeleted: Set<string>
 ): CommandError | null {
@@ -4722,7 +4812,9 @@ function replaceComponentLayers(
   if (!planned.ok) {
     return commandError("VALIDATION", planned.message, { id: comp.id.value, ...(planned.cycle ? { cycle: planned.cycle } : {}) });
   }
-  const { component, instances, losses } = planned.plan;
+  const { component, instances } = planned.plan;
+  // Content that is kept beside its instance is not taken away.
+  const losses = planned.plan.losses.filter((loss) => !(keep && loss.kind === "slot"));
   if (losses.length > 0 && !confirmed) {
     return commandError(
       "VALIDATION",
@@ -4744,11 +4836,46 @@ function replaceComponentLayers(
     if (!node) continue;
     for (const key of change.removed_keys) delete node.overrides[key];
     Object.assign(node, change.follow);
-    for (const child of change.removed_children) {
-      const removeErr = removeSubtree(doc, loc, child, changedIds, batchDeleted);
+    changedIds.push(deepClone(change.node_id));
+  }
+  return null;
+}
+
+/** What a change of slots, or of the layers under them, does to the content of the instances of the component. */
+function settleSlots(
+  doc: Document,
+  before: Component,
+  confirmed: boolean,
+  keep: boolean,
+  changedIds: Id[],
+  batchDeleted: Set<string>
+): CommandError | null {
+  const settled = planSlotSettle(doc, before, confirmed, keep);
+  if (!settled.ok) return commandError("VALIDATION", settled.message, settled.details);
+  for (const { holder, instance, gone, moved, keys } of settled.places) {
+    applySlotKeys(keys);
+    changedIds.push(deepClone(instance.id), ...[...moved, ...keys.map(([layer]) => layer)].map((layer) => deepClone(layer.id)));
+    if (gone.length === 0) continue;
+    // A lock keeps content where it is: under a locked instance it is neither removed nor moved.
+    for (const layer of gone.flatMap(({ layers }) => layers)) {
+      const at = findNodeContainer(doc, layer.id);
+      const locked = at && ensureUnlocked(doc, at, layer.id);
+      if (locked) return locked;
+    }
+    if (keep) {
+      if (!keepBeside(doc, holder, instance, before, gone)) {
+        return commandError("VALIDATION", `'${instance.name}' is the root of a component, so its content cannot be kept beside it`, { id: instance.id.value });
+      }
+      changedIds.push(...gone.flatMap(({ layers }) => layers.map((layer) => deepClone(layer.id))));
+      continue;
+    }
+    for (const layer of gone.flatMap(({ layers }) => layers)) {
+      // It may be in a layer that went already.
+      const at = findNodeContainer(doc, layer.id);
+      if (!at) continue;
+      const removeErr = removeSubtree(doc, at, layer.id, changedIds, batchDeleted);
       if (removeErr) return removeErr;
     }
-    changedIds.push(deepClone(change.node_id));
   }
   return null;
 }
@@ -5065,6 +5192,14 @@ function detachInstanceInDoc(
     return commandError("VALIDATION", detached.error, { id: instanceId.value });
   }
   const page = doc.manifest.pages[loc.index]!;
+  // The content leaves the instance: what was in a slot frame goes into the copy of the frame.
+  for (const item of detached.content) {
+    const layer = page.nodes.find((n) => n.id.value === item.id.value);
+    if (!layer) continue;
+    layer.parent_id = item.parent;
+    delete layer.slot;
+    if (item.parent.value !== instanceId.value) changedIds.push(deepClone(item.id));
+  }
   const idx = page.nodes.findIndex((n) => n.id.value === instanceId.value);
   if (idx >= 0) {
     page.nodes[idx] = detached.root;

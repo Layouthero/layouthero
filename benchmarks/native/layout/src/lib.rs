@@ -348,6 +348,13 @@ impl LayoutEngine {
         }
     }
 
+    /// Gives a layer that was added another parent; the children lists are the caller's.
+    pub fn set_parent(&mut self, id: &Id, parent: Id) {
+        if self.nodes.contains_key(id) {
+            self.parent_of.insert(id.clone(), parent);
+        }
+    }
+
     /// Update an existing node in place while preserving cached resolved boxes on clean subtrees.
     pub fn update_node(&mut self, node: &Node, parent_id: Option<Id>) {
         let id = node.id.clone();
@@ -1817,6 +1824,7 @@ mod tests {
             baseline_grid: None,
             layout_grids: Vec::new(),
             fill_color_opacity: None,
+            slot: None,
         }
     }
 
@@ -3354,6 +3362,7 @@ mod tests {
             baseline_grid: None,
             layout_grids: Vec::new(),
             fill_color_opacity: None,
+            slot: None,
         };
         let mut engine1 = LayoutEngine::new(390.0, 400.0);
         engine1.add_node(&text_node, None);

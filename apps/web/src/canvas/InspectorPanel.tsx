@@ -101,6 +101,7 @@ import { VariableFields } from "./VariableFields.tsx";
 import { BoundNote } from "./BoundNote.tsx";
 import { bindFieldCommand, tokensForField } from "./variableEdits.ts";
 import { ComponentPropertiesSection, ComponentSourceSection, VariantLayersSection } from "./ComponentSource.tsx";
+import { SlotSourceSection } from "./SlotSourceSection.tsx";
 import { LayerCode } from "./LayerCode.tsx";
 import { NodeKindIcon, pictureKind } from "./NodeKindIcon.tsx";
 import { shownSurface } from "./surfaceEdit.ts";
@@ -803,6 +804,7 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
   if (selection.length > 1) {
     return (
       <>
+        <SlotSourceSection nodeIds={selection} disabled={false} />
         <MultiSelectionInspector
           document={document}
           pageId={pageId}
@@ -1293,6 +1295,7 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
       <ComponentSourceSection nodeId={nodeId} />
       <VariantLayersSection selection={selection} disabled={disabled} />
       <ComponentPropertiesSection nodeId={nodeId} disabled={disabled} />
+      <SlotSourceSection nodeIds={selection} disabled={disabled} />
       {isText ? (
         <InspectorSection id="text" title={t("inspector.heading.text")} open>
           <ProjectFontNotice node={node} diagnostics={rendererDiagnostics} />
