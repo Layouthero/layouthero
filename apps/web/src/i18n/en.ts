@@ -4470,6 +4470,7 @@ export const en: Record<keyof typeof pl, string> = {
   "play.start.aria": "Start frame",
   "play.start.menu": "Starts at: {frame}",
   "play.start.none": "The project has no start frame, so the preview starts at “{frame}”.",
+  "play.start.given": "The preview starts at “{frame}”. The project has no start frame.",
   "play.start.nearest": "The project has no start frame, so the preview starts at the one closest to the width of this window: “{frame}”.",
   "play.start.gone": "The start frame was deleted, so the preview starts at “{frame}”.",
   "play.start.keep": "Always start here",

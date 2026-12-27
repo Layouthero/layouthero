@@ -157,6 +157,42 @@ describe("Play with prototype links", () => {
     expect(screen.getByTestId("play-chooser-note")).toHaveAttribute("data-code", "no_start_frame");
   });
 
+  it("the line about the start says how the frame was really found", async () => {
+    // Frame B is the closest to the width of the test window; frame A is a phone.
+    const sized = (options: Parameters<typeof doc>[0]) => {
+      const document = doc(options);
+      for (const item of document.manifest.pages[0]!.nodes) {
+        if (item.id.value === "fa") item.geometry = { ...item.geometry, width: 390, height: 844 };
+        if (item.id.value === "fb") item.geometry = { ...item.geometry, width: window.innerWidth, height: 700 };
+      }
+      return document;
+    };
+    const lineOf = async (document: Document, search: string, frame: string) => {
+      const view = await renderPlay(document, search);
+      await waitFor(() => expect(frameName()).toHaveTextContent(`Ramka: ${frame}`));
+      const text = screen.queryByTestId("play-start")?.querySelector("p")?.textContent ?? null;
+      view.unmount();
+      return text;
+    };
+    // No address: the closest one, and only here the width is the reason.
+    expect(await lineOf(sized({}), "", "Ramka B")).toBe("Projekt nie ma ramki startowej, więc podgląd zaczyna od najbliższej szerokości tego okna: „Ramka B”.");
+    // The address names the frame, also when it is the closest one.
+    expect(await lineOf(sized({}), "?frame=fa", "Ramka A")).toBe("Podgląd zaczyna od „Ramka A”. Projekt nie ma ramki startowej.");
+    expect(await lineOf(sized({}), "?frame=fb", "Ramka B")).toBe("Podgląd zaczyna od „Ramka B”. Projekt nie ma ramki startowej.");
+    // A stored start frame needs no line: opened by itself, by the address, or passed over by the address.
+    expect(await lineOf(sized({ start: "fa", links: [] }), "", "Ramka A")).toBeNull();
+    expect(await lineOf(sized({ start: "fa", links: [] }), "?frame=fa", "Ramka A")).toBeNull();
+    expect(await lineOf(sized({ start: "fa", links: [] }), "?frame=fb", "Ramka B")).toBeNull();
+    // A deleted start frame is the reason only when the address names no other.
+    expect(await lineOf(sized({ start: "gone", links: [] }), "", "Ramka B")).toBe("Ramka startowa została usunięta, więc podgląd zaczyna od „Ramka B”.");
+    expect(await lineOf(sized({ start: "gone", links: [] }), "?frame=fa", "Ramka A")).toBe("Podgląd zaczyna od „Ramka A”. Projekt nie ma ramki startowej.");
+    // The address names a frame that is gone: nothing starts, the choice is offered.
+    await renderPlay(sized({}), "?frame=gone");
+    expect(await screen.findByTestId("play-frame-missing")).toBeInTheDocument();
+    expect(screen.getByTestId("play-chooser")).toBeInTheDocument();
+    expect(screen.queryByTestId("play-start")).toBeNull();
+  });
+
   it("a frame without hotspots falls back to the brief list", async () => {
     await renderPlay(doc({ start: "fa", links: [link("l1", "click", "fb")] }), "?frame=fb");
     await waitFor(() => expect(frameName()).toHaveTextContent("Ramka: Ramka B"));
