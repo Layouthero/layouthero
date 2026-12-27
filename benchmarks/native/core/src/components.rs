@@ -3049,7 +3049,6 @@ pub fn slot_fallback_ids(component: &Component, instance: &Node) -> BTreeSet<Str
         }
     }
     hidden
-
 }
 
 /// Materialize a concrete node subtree for detaching an instance into regular page nodes.
