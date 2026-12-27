@@ -454,6 +454,7 @@ function requiredToolForOperation(op: Operation): AgentTool {
     case "CreateInstance":
     case "SetOverride":
     case "ResetOverride":
+    case "PushOverrides":
     case "SetInstanceVariant":
     case "SwapInstance":
     case "DetachInstance":
@@ -580,6 +581,7 @@ function operationTargets(op: Operation): {
       return { nodeIds: [op.id.value], tokenIds: [], documentLevel: false };
     case "SetOverride":
     case "ResetOverride":
+    case "PushOverrides":
     case "SetInstanceVariant":
     case "SwapInstance":
     case "DetachInstance":

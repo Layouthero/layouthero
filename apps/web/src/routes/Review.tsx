@@ -2,6 +2,7 @@ import { DesignNodeButton } from "../components/DesignNodeButton.tsx";
 import { KeymapSettings } from "../editor/KeymapSettings.tsx";
 import { formatLocaleNumber } from "../i18n/format.ts";
 import * as React from "react";
+import { Fieldset } from "../components/Fieldset.tsx";
 import { ClipboardCheck, Languages, Puzzle, ScanEye, Sparkles } from "lucide-react";
 import { useInRouterContext } from "react-router-dom";
 import { AuditLimits } from "../components/AuditLimits.tsx";
@@ -1040,7 +1041,7 @@ function ContextPreviewPanel({ project, document, excluded, setExcluded }: { pro
 
   return (
     <ReviewPart headingId="context-preview-heading" testId="context-preview" title={t("review.context.title")} lead={t("review.context.body")}>
-      <fieldset className="lh-context-layers">
+      <Fieldset className="lh-context-layers">
         <legend>{t("review.context.layers")}</legend>
         {roots.length === 0 ? (
           <p className="lh-hint">{t("review.context.noRoots")}</p>
@@ -1065,23 +1066,31 @@ function ContextPreviewPanel({ project, document, excluded, setExcluded }: { pro
             );
           })
         )}
-      </fieldset>
-      {previewState.status === "loading" && (
-        <p role="status" data-testid="context-loading" className="lh-inspector-status">
-          {t("review.context.loading")}
-        </p>
-      )}
+      </Fieldset>
       {previewState.error && (
         <div role="alert" data-testid="context-error" className="lh-inspector-status lh-inspector-status--error">
           {previewState.error}
           {previewState.detail ? <TechnicalDetails text={previewState.detail} /> : null}
         </div>
       )}
+      {/* The two lines have their place from the start: the buttons below may not move when the context is ready. */}
+      {previewState.status !== "error" && (
+        <div className="lh-review-one-place">
+          {previewState.status === "loading" && (
+            <p role="status" data-testid="context-loading" className="lh-inspector-hint">{t("review.context.loading")}</p>
+          )}
+          <p data-testid={preview ? "context-summary" : undefined} className="lh-inspector-hint" data-waits={previewState.status === "loading" || undefined}>
+            {t("review.context.summary", { revision: preview?.revision ?? document.manifest.revision, count: preview?.items.length ?? 0, tokens: preview?.total_tokens ?? 0 })}
+          </p>
+        </div>
+      )}
+      {!preview && previewState.status !== "error" && (
+        <details className="lh-technical-details lh-review-more" data-waits>
+          <summary>{t("review.context.contents", { count: 0 })}</summary>
+        </details>
+      )}
       {preview && previewState.status !== "error" && (
         <>
-          <p data-testid="context-summary" className="lh-inspector-hint">
-            {t("review.context.summary", { revision: preview.revision, count: preview.items.length, tokens: preview.total_tokens })}
-          </p>
           <details className="lh-technical-details lh-review-more" data-testid="context-contents">
           <summary>{t("review.context.contents", { count: shownItems.length })}</summary>
           <ul

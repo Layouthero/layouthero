@@ -4,7 +4,7 @@ import { unexpectedErrorText } from "../i18n/commandErrors.ts";
 import { storageErrorMessage } from "../i18n/storageErrors.ts";
 import { documentInUse, withoutPrivateLayers, type BundledFace, type Document, type LeftOutLayer, fontVerticalMetrics } from "@layouthero/core";
 import { packProject } from "./packProject.ts";
-import { angularRasterTargets, assetFileName, assetRefsIn, assetsLeftOut, cutTextOptions, exportFaces, exportFittedWebsite, exportProjectFonts, exportHtml, exportNodeCss, exportReact, exportReactProject, exportTailwind, FONT_LICENSE, fontFilePath, fontNotice, ICON_NOTICE_PATH, imageFillUrl, withAssetFileNames, type ExportOptions, type FittedScreen, type NodeCssExport } from "@layouthero/export";
+import { angularRasterTargets, assetFileName, assetRefsIn, assetsLeftOut, cutTextOptions, exportFaces, exportFittedWebsite, exportProjectFonts, exportHtml, exportNodeCss, exportReact, exportReactProject, exportTailwind, FONT_LICENSE, fontFilePath, fontNotice, ICON_NOTICE_PATH, imageFillUrl, withAssetFileNames, withoutPhotoData, type ExportOptions, type FittedScreen, type NodeCssExport } from "@layouthero/export";
 import type { RustRenderer } from "@layouthero/renderer";
 import { collectAuditOptions } from "../canvas/auditInputs.ts";
 import { rasterizeAngularFills, type AngularRasterResult } from "./angularRaster.ts";
@@ -253,7 +253,15 @@ export async function buildExportBundle(
     // An image that only left-out layers name is in no zip, manifest or count; images nobody uses stay as they are.
     const hidden = assetsLeftOut(document, exportDocument);
     // Font files lie under fonts/; the .lhproj alone keeps them with the other assets.
-    const pictures = loadedAssets.filter((asset) => !asset.mimeType.startsWith("font/") && !hidden.has(asset.sha256));
+    // The packages are made to be published: a photo leaves its place, camera and comments behind. The .lhproj keeps the file as it is.
+    const unread = new Set<string>();
+    const pictures = loadedAssets
+      .filter((asset) => !asset.mimeType.startsWith("font/") && !hidden.has(asset.sha256))
+      .map((asset) => {
+        const clean = withoutPhotoData(new Uint8Array(asset.bytes));
+        if (!clean && /^image\/(png|jpeg)$/.test(asset.mimeType)) unread.add(asset.sha256);
+        return clean ? { ...asset, bytes: clean } : asset;
+      });
     const packed = await packProject(document, loadedAssets, storedBrief?.ok ? storedBrief.value?.brief : undefined);
     if (!packed.ok) {
       return {
@@ -371,6 +379,16 @@ export async function buildExportBundle(
     const reported = [...html.diagnostics, ...react.diagnostics].filter((entry) => entry.ruleId === "ASSET_NOT_EMBEDDED").map((entry) => entry.message);
     const layers = [...exportDocument.manifest.pages, ...documentInUse(exportDocument).components].flatMap((owner) => owner.nodes);
     for (const node of assets ? layers : []) {
+      for (const ref of assetRefsIn(node)) {
+        if (!unread.has(ref)) continue;
+        addDiagnostic({
+          ruleId: "ASSET_PHOTO_DATA",
+          severity: "warning",
+          message: `The image file ${ref} of layer ${node.id.value} cannot be read to its end, so the packages have it as it is. It may say where and with what it was taken.`,
+          nodeId: node.id.value,
+          source: "export",
+        });
+      }
       for (const ref of assetRefsIn(node)) {
         if (storedNames.has(ref) || !reported.some((message) => message.startsWith(`Asset ${ref} is`))) continue;
         addDiagnostic({

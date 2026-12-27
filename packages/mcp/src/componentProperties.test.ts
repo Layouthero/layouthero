@@ -50,6 +50,10 @@ describe("component properties over MCP", () => {
     expect(summary.components).toEqual([{
       id: "cta",
       name: "Call to action",
+      layers: [
+        { id: "root", kind: "frame", may_change: [], name: "root" },
+        { id: "label", kind: "text", may_change: [], name: "label" },
+      ],
       properties: [
         { key: "caption", name: "Button text", kind: "text", default: "Go" },
         { key: "size", name: "Size", kind: "select", default: "small", choices: ["small", "large"] },
@@ -78,6 +82,10 @@ describe("component properties over MCP", () => {
     expect(summary.components).toEqual([{
       id: "cta",
       name: "Call to action",
+      layers: [
+        { id: "root", kind: "frame", may_change: [], name: "root" },
+        { id: "label", kind: "text", may_change: [], name: "label" },
+      ],
       properties: [
         { key: "both", name: "Button text", kind: "select" },
         { key: "size", name: "Size", kind: "select", default: "small", choices: ["small", "large"] },
@@ -97,7 +105,10 @@ describe("component properties over MCP", () => {
       const shown = (id: string) => ({ id, name: `Show ${id}`, type: "boolean" as const, default: false, targets: [`${id}.visible`] });
       cta!.properties = [shown("badge"), shown("secret"), shown("inside"), { id: "words", name: "Words", type: "text", default: "Launch on Monday", targets: ["words.text.characters"] }];
     }).server, "inspect", {}))) as { components: unknown[] };
-    expect(summary.components).toEqual([{ id: "cta", name: "Call to action", properties: [{ key: "badge", name: "Show badge", kind: "boolean", default: false }] }]);
+    expect(summary.components).toEqual([{ id: "cta", name: "Call to action", layers: [
+      { id: "root", kind: "frame", may_change: [], name: "root" },
+      { id: "label", kind: "text", may_change: [], name: "label" },
+    ], properties: [{ key: "badge", name: "Show badge", kind: "boolean", default: false }] }]);
     expect(JSON.stringify(summary.components)).not.toMatch(/Codename|Monday/);
   });
 

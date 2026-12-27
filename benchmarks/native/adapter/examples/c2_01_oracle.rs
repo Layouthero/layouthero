@@ -21,6 +21,7 @@ fn make_node(
     size_mode: (SizeMode, SizeMode),
 ) -> Node {
     Node {
+        own_size: None,
         variant_tokens: std::collections::BTreeMap::new(),
         effect_style: None,
         style: None,

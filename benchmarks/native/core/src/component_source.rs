@@ -172,6 +172,28 @@ fn source_layers(component: &Component, nodes: &[Node], root: usize) -> HashMap<
     ids.into_iter().map(|(place, id)| (id, place)).collect()
 }
 
+/// The ids of the page layers that are the source of `component`: its root and all in it.
+pub(crate) fn source_layer_ids<'a>(document: &'a Document, component: &Component) -> Vec<&'a str> {
+    let Some((page, root)) = source_of(document, component) else {
+        return Vec::new();
+    };
+    let nodes = &document.manifest.pages[page].nodes;
+    let by_id: HashMap<&str, &Node> = nodes.iter().map(|node| (node.id.as_str(), node)).collect();
+    let mut out = Vec::new();
+    let mut seen = HashSet::new();
+    let mut stack = vec![nodes[root].id.as_str()];
+    while let Some(id) = stack.pop() {
+        if !seen.insert(id) {
+            continue;
+        }
+        if let Some(node) = by_id.get(id) {
+            out.push(node.id.as_str());
+            stack.extend(node.children.iter().map(Id::as_str));
+        }
+    }
+    out
+}
+
 /// Whether two values of a layer mean the same: an absent value written as null does not count.
 fn comparable(value: &Value) -> Value {
     match value {
@@ -208,6 +230,33 @@ fn locked(nodes: &[Node], mut place: usize) -> bool {
 /// from it does not take the change back. A value that the source already has different is left:
 /// that is work of the user which waits for an update. Returns the page layers that changed.
 pub fn write_into_source(document: &mut Document, before: &Component, index: usize) -> Vec<Id> {
+    write_into_source_fields(document, before, index, &WRITTEN)
+}
+
+/// Whether a layer the push changes stands on a locked source layer.
+pub fn source_layer_locked(document: &Document, before: &Component, after: &Component) -> bool {
+    let Some((page, root)) = source_of(document, before) else {
+        return false;
+    };
+    let nodes = &document.manifest.pages[page].nodes;
+    let layers = source_layers(before, nodes, root);
+    after.nodes.iter().any(|node| {
+        let Some(old) = before.nodes.iter().find(|item| item.id == node.id) else {
+            return false;
+        };
+        old != node
+            && layers
+                .get(node.id.as_str())
+                .is_some_and(|&place| locked(nodes, place))
+    })
+}
+
+pub fn write_into_source_fields(
+    document: &mut Document,
+    before: &Component,
+    index: usize,
+    field_names: &[&str],
+) -> Vec<Id> {
     let mut written = Vec::new();
     let after = document.components[index].clone();
     let Some((page, root)) = source_of(document, before) else {
@@ -236,18 +285,18 @@ pub fn write_into_source(document: &mut Document, before: &Component, index: usi
             continue;
         };
         let mut changed = false;
-        for key in WRITTEN {
-            let was = old.get(key).unwrap_or(&Value::Null);
-            let now = new.get(key).unwrap_or(&Value::Null);
-            let there = fields.get(key).unwrap_or(&Value::Null);
+        for key in field_names {
+            let was = old.get(*key).unwrap_or(&Value::Null);
+            let now = new.get(*key).unwrap_or(&Value::Null);
+            let there = fields.get(*key).unwrap_or(&Value::Null);
             if was == now
-                || (place == root && OF_THE_PAGE.contains(&key))
+                || (place == root && OF_THE_PAGE.contains(key))
                 || comparable(there) != comparable(was)
             {
                 continue;
             }
             if now.is_null() {
-                fields.remove(key);
+                fields.remove(*key);
             } else {
                 fields.insert(key.to_string(), now.clone());
             }

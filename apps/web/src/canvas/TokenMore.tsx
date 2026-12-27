@@ -2,6 +2,7 @@
 // places it may be used. Each change is saved as it is made, one undo step.
 
 import * as React from "react";
+import { Fieldset } from "../components/Fieldset.tsx";
 import { scopesOfKind, type Document, type Token, type TokenScope } from "@layouthero/core";
 import { useI18n } from "../i18n/index.ts";
 import { updateTokenCommand, type TokenCommandResult } from "./tokenCommand.ts";
@@ -70,7 +71,7 @@ export function TokenMore({ document, token, run, onShowLayers, pageId }: TokenM
         <label htmlFor={`${idPrefix}-description`}>{t("tokens.list.description")}</label>
         <textarea id={`${idPrefix}-description`} className="lh-inspector-input" rows={3} value={description} onChange={(event) => setDescription(event.currentTarget.value)} onBlur={describe} />
         {scopes.length > 0 ? (
-          <fieldset className="lh-token-scopes">
+          <Fieldset className="lh-token-scopes">
             <legend>{t("tokens.list.useOnly")}</legend>
             {scopes.map((scope) => (
               <label key={scope} className="lh-library-check">
@@ -78,7 +79,7 @@ export function TokenMore({ document, token, run, onShowLayers, pageId }: TokenM
                 {t(`tokens.scope.${scope}`)}
               </label>
             ))}
-          </fieldset>
+          </Fieldset>
         ) : null}
       </details>
     </div>

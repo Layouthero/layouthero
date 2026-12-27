@@ -165,3 +165,14 @@ describe("designs as files", () => {
     expect(Buffer.from(packArchiveSync(options, sha256HexSync).bytes!).equals(Buffer.from((await packArchive(options)).bytes!))).toBe(true);
   });
 });
+
+describe("inspect and own size", () => {
+  it("names the instances and component layers that size a side themselves", async () => {
+    const { code, shown } = await inspect(path.resolve(import.meta.dirname, "../../core/src/__fixtures__/v41-own-size/own-size.lhproj"));
+    expect(code).toBe(0);
+    expect(shown.ownSizes).toEqual([{ instance: "own", ownSize: [true, false] }]);
+    const layers = (shown.components as { layers: { id: string; ownSize?: boolean[] }[] }[]).flatMap((component) => component.layers);
+    expect(layers.find((layer) => layer.id === "card-chip")?.ownSize).toEqual([true, false]);
+    expect(layers.find((layer) => layer.id === "chip-root")).not.toHaveProperty("ownSize");
+  });
+});

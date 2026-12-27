@@ -96,6 +96,7 @@ const values = (document: StoredDocument, id: string) => nodesOf(document).find(
 const toPage = async (page: Page, name: "Page 1" | "Page 2") => {
   await page.locator(".lh-page-tab", { hasText: name }).click();
   await page.waitForURL(new RegExp(`/design/page-${name.at(-1)}`));
+  await page.locator('.lh-page-tab[aria-current="page"]', { hasText: name }).waitFor();
   await canvasOf(page).waitFor();
   await fit(page);
 };
@@ -202,7 +203,8 @@ describe("component properties, by hand", () => {
       await select(page, "Button");
       await number(page, "Height", 72);
       await storedJsonWhen(page, id, (all) => all.find((node) => node.name === "Button")!.geometry.height === 72, "the changed source");
-      await page.getByTestId("source-update").click();
+      // The component follows its source in the same edit: nothing is left to update by hand.
+      await expect.poll(() => page.getByTestId("source-update").innerText()).toBe("Component is up to date");
       const updated = await storedJsonWhen(page, id, (all) => all.find((node) => node.id === second.id)!.geometry.height === 72, "the copies follow");
       expect(values(updated, second.id)).toEqual(values(set, second.id));
       expect(componentNamed(updated, "Button").properties!.map(({ name, default: value }) => [name, value])).toEqual([["Label", "Next"], ["Badge", true], ["Icon", "star"], ["Tag", "New"]]);

@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.3.6, pre-alpha, 2026-12-27
+
+- **Layers inside**: pick a layer of a component in the inspector of an instance and change its fill, stroke, effects, saved style or picture, or its text with the size, alignment and spacing, including layers of instances inside it. Each change is one step to undo.
+- **Color**: a layer without a list of fills has one color field, and it changes in place. A text with a saved style takes its own fill and it is drawn.
+- **Instances may change**: on the source, say which parts of each layer instances may change. Turning one off locks it: the section switches off on the instances, a value already there stays, and new values are refused. A component made before 0.3.6 needs "Text size and spacing" turned on there once.
+- **Own size**: a width or height you type or drag on an instance stays when the component changes. "Reset size" gives it back.
+- **Change once**: instances follow a change of the component's source in the same edit. "Update by hand" keeps the old way.
+- **Push to component**: write what you changed on one instance into its component. You see first how many other instances will change.
+- **Detach**: several instances at once, or an instance with everything inside it. Both ask first, with the number.
+- **Repaired**: an instance pasted into another project keeps what you changed in it, and is no longer refused because of a bound property, a slot or a variable.
+- **Repaired, typing**: letters typed into a field right after it appears, or while its panel is drawn again, stay there. In Safari on a busy computer they could go missing.
+- **Repaired, Review**: the buttons under "What the AI model will see" keep their place while the list is prepared.
+- **Repaired, Safari**: a group of fields with a caption opens at its right height, in Review, Plan, Explore, component sets and other panels. Until now it was one line too high, and what stood below it jumped up later.
+- **Repaired, editor**: it stays in its place after "Create component" from the list of layers. Hidden names in a long inspector made the whole editor scroll, and Safari moved it up under the header.
+- **Repaired, modes on a phone**: the table of modes shows the mode you just added. Until now it stayed on the one before, as if nothing had happened.
+- **Repaired, photos in exports**: the packages of Deliver and the command line write a photo without what the camera put beside it, such as the place, the device and comments. Pixels, color profile and turn stay. The project file keeps the photo as you added it; a photo the camera marked as turned is redrawn upright when you add it, as before.
+
+A project that uses these changes needs 0.3.6 or later: older versions refuse to open it and leave the file as it is. Values set before work as they did.
+
 ## 0.3.5, pre-alpha, 2026-12-27
 
 - **Slots**: a component can have several areas that each instance fills with its own layers, drawn inside their frames. Make one from a frame, or wrap layers in one.

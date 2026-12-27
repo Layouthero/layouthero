@@ -798,6 +798,12 @@ pub fn component_contract_hash(component: &Component) -> String {
     {
         contract["nested_properties"] = serde_json::json!(shown);
     }
+    // Named only where there are some, so an older contract keeps its hash.
+    if !component.locked_overrides.is_empty() {
+        let mut locked = component.locked_overrides.clone();
+        locked.sort();
+        contract["locked_overrides"] = serde_json::json!(locked);
+    }
     hash_value(&contract)
 }
 
@@ -1113,6 +1119,7 @@ mod tests {
 
     fn node(id: &str, kind: NodeKind, parent: Option<&str>) -> Node {
         Node {
+            own_size: None,
             variant_tokens: std::collections::BTreeMap::new(),
             effect_style: None,
             style: None,
@@ -1182,6 +1189,8 @@ mod tests {
             root_node_id: Id::parse(&root_id).unwrap(),
             nodes: vec![root, title],
             overrides_whitelist: Vec::new(),
+            locked_overrides: Vec::new(),
+            update_by_hand: false,
             group: None,
             variant_axes: None,
             variants: None,

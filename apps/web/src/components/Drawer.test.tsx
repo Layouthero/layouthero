@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { render } from "@testing-library/react";
+import { cleanup, render } from "@testing-library/react";
 import { Drawer } from "./Drawer";
 import { ConfirmDialog } from "./ConfirmDialog";
 
 describe("Drawer header offset", () => {
   afterEach(() => {
+    cleanup();
     document.body.innerHTML = "";
     document.documentElement.style.removeProperty("--lh-header-height");
   });
@@ -72,5 +73,8 @@ describe("Drawer header offset", () => {
     view.rerender(panel(true));
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
     expect(calls).toEqual(["dialog"]);
+    // It stands beside the panel, not inside: a panel that slides in would hold the window in its own box.
+    expect(document.querySelector(".lh-drawer .lh-modal-overlay")).toBeNull();
+    expect(document.querySelector(".lh-modal-overlay")).not.toBeNull();
   });
 });

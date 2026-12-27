@@ -43,9 +43,10 @@ describe("an instance of a component with a bound layer", () => {
       </StoreHarness>,
     );
     expect(drawn()).toBe("Pay");
-    const select = within(screen.getByTestId("instance-overrides-controls")).getByRole("combobox");
+    fireEvent.click(within(screen.getByTestId("instance-look-tree")).getByRole("treeitem", { name: /^Label/ }));
+    const select = within(screen.getByTestId("instance-look-leftover")).getByRole("combobox");
     expect(within(select).getAllByRole("option").map((option) => option.textContent)).toEqual(["Dziedziczony", "say", "other"]);
-    expect(screen.getByTestId("instance-overrides-controls")).toHaveTextContent("Label — treść tekstu: token");
+    expect(screen.getByTestId("instance-look-leftover")).toHaveTextContent("Label — treść tekstu: token");
     fireEvent.change(select, { target: { value: "other" } });
     expect(api.errors).toEqual([]);
     expect(instance().overrides[KEY]).toEqual({ token_id: "other" });

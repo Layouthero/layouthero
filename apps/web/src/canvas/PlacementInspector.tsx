@@ -1,4 +1,5 @@
 import * as React from "react";
+import { Fieldset } from "../components/Fieldset.tsx";
 import {
   AXIS_ANCHOR_KINDS,
   MAX_COORDINATE,
@@ -157,7 +158,7 @@ export const PlacementInspector: React.FC<PlacementInspectorProps> = ({ document
         ? (["x", "y"] as const).map((axis) => {
             const anchor = placement[axis];
             return (
-              <fieldset className="lh-inspector-placement-axis" key={axis} data-testid={`placement-axis-${axis}`}>
+              <Fieldset className="lh-inspector-placement-axis" key={axis} data-testid={`placement-axis-${axis}`}>
                 <legend>{t(`placement.axis.${axis}`)}</legend>
                 <div className="lh-inspector-field">
                   <select
@@ -184,7 +185,7 @@ export const PlacementInspector: React.FC<PlacementInspectorProps> = ({ document
                 ) : (
                   field(axis, anchor, "offset")
                 )}
-              </fieldset>
+              </Fieldset>
             );
           })
         : null}

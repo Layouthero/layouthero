@@ -523,12 +523,24 @@ pub enum Operation {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         key: Option<String>,
     },
+    /// Give back an instance's own values: write them into the component, and the source, and take them off the instance.
+    PushOverrides {
+        instance_id: Id,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        keys: Option<Vec<String>>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        confirm: bool,
+    },
     SetInstanceVariant {
         instance_id: Id,
         variant: BTreeMap<String, String>,
     },
     DetachInstance {
         instance_id: Id,
+        /// Also every instance inside, the content of slots included. Refused over 10 000
+        /// resulting layers.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        deep: bool,
     },
     PublishLibraryRelease {
         version: String,
@@ -632,6 +644,20 @@ pub struct ComponentPatch {
         deserialize_with = "deserialize_double_option"
     )]
     pub nested_properties: Option<Option<Vec<String>>>,
+    /// Keys an instance may not newly set (`components.overrides.2`); null or [] removes them.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_double_option"
+    )]
+    pub locked_overrides: Option<Option<Vec<String>>>,
+    /// Turn on or off updating the component by hand (`components.follow.1`); null or false removes it.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_double_option"
+    )]
+    pub update_by_hand: Option<Option<bool>>,
 }
 
 /// Partial token fields updatable via `UpdateToken`.
@@ -825,6 +851,14 @@ pub struct NodePatch {
         deserialize_with = "deserialize_double_option"
     )]
     pub icon: Option<Option<serde_json::Value>>,
+    /// The sides whose size an instance says itself (`components.sizing.1`); `null` or two times
+    /// false gives both back to the component.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_double_option"
+    )]
+    pub own_size: Option<Option<[bool; 2]>>,
     /// Layout grids of a frame; `null` or an empty list removes them.
     #[serde(
         default,
@@ -897,6 +931,7 @@ impl NodePatch {
             && self.style.is_none()
             && self.effect_style.is_none()
             && self.variant_tokens.is_none()
+            && self.own_size.is_none()
     }
 }
 
@@ -966,6 +1001,10 @@ pub enum CommandError {
     InvalidVariant(String),
     #[error("invalid override: {0}")]
     InvalidOverride(String),
+    #[error("override locked (OVERRIDE_LOCKED): {0}")]
+    OverrideLocked(String),
+    #[error("push needs confirmation (PUSH_CONFIRM): {0}")]
+    PushConfirm(String),
     #[error("token out of scope: {0}")]
     TokenOutOfScope(String),
     #[error("idempotency key mismatch: batch operations differ from cached apply")]
@@ -1211,8 +1250,583 @@ fn drop_property_direct_values(
     }
 }
 
-/// `UpdateComponent` with properties: the new list, its defaults in the layers and the values of
-/// instances.
+/// A lock refuses a new value of its key; a value already there, and a property, still work.
+/// A nested key is judged by the lock of the component the path ends at, on its final key.
+/// `prior` is the values the instance already holds; `None` when the instance is new.
+/// The template id a `src-` copy stands for, or `None` for a page layer that is no copy.
+fn push_copy_of(id: &str) -> Option<&str> {
+    let rest = id.strip_prefix("src")?;
+    for prefix in ["-", "2-", "3-", "4-", "5-", "6-", "7-", "8-", "9-"] {
+        if let Some(plain) = rest.strip_prefix(prefix) {
+            return Some(plain);
+        }
+    }
+    None
+}
+
+/// The source node standing for a component layer, when the component has a source.
+fn push_source_node<'a>(doc: &'a lh_core::Document, layer_id: &str) -> Option<&'a lh_core::Node> {
+    doc.manifest
+        .pages
+        .iter()
+        .flat_map(|page| page.nodes.iter())
+        .find(|node| push_copy_of(node.id.as_str()) == Some(layer_id))
+}
+
+/// The value a layer shows for a pushed field, for comparing a source with its component.
+fn push_field_value(node: &lh_core::Node, suffix: &str) -> Option<serde_json::Value> {
+    let value: serde_json::Value = match suffix {
+        "paint" => serde_json::to_value(&node.paint).ok()?,
+        "surface.fills" => serde_json::to_value(node.surface.as_ref()?.fills.clone()).ok()?,
+        "surface.strokes" => serde_json::to_value(node.surface.as_ref()?.strokes.clone()).ok()?,
+        "surface.shadows" => serde_json::to_value(node.surface.as_ref()?.shadows.clone()).ok()?,
+        "surface.blur" => node
+            .surface
+            .as_ref()?
+            .blur
+            .as_ref()
+            .map(|blur| serde_json::json!({ "kind": blur.kind, "radius": blur.radius }))?,
+        "surface.more_blur" => {
+            serde_json::to_value(node.surface.as_ref()?.more_blur.clone()).ok()?
+        }
+        "visible" => serde_json::json!(node.visible),
+        "name" => serde_json::json!(node.name),
+        "asset_ref" => serde_json::to_value(&node.asset_ref).ok()?,
+        "style" => serde_json::to_value(&node.style).ok()?,
+        "effect_style" => serde_json::to_value(&node.effect_style).ok()?,
+        "text.characters" => serde_json::json!(node.text.as_ref()?.characters),
+        "text.font_size" => serde_json::json!(node.text.as_ref()?.font_size),
+        _ => return None,
+    };
+    Some(value)
+}
+
+/// Writes a pushed field onto a layer through `apply_property_to_node` on a copy, so the layer's own
+/// `overrides` bookkeeping never leaks into a component or a source. `false` when the field is not writable.
+fn write_push_field(node: &mut lh_core::Node, suffix: &str, value: &serde_json::Value) -> bool {
+    let mut clone = node.clone();
+    if lh_core::apply_property_to_node(&mut clone, suffix, value).is_err() {
+        return false;
+    }
+    node.name = clone.name;
+    node.visible = clone.visible;
+    node.locked = clone.locked;
+    node.geometry = clone.geometry;
+    node.layout = clone.layout;
+    node.size_mode = clone.size_mode;
+    node.min = clone.min;
+    node.max = clone.max;
+    node.paint = clone.paint;
+    node.asset_ref = clone.asset_ref;
+    node.component_ref = clone.component_ref;
+    node.semantic_role = clone.semantic_role;
+    node.text = clone.text;
+    node.token_bindings = clone.token_bindings;
+    node.variant = clone.variant;
+    node.variant_tokens = clone.variant_tokens;
+    node.modes = clone.modes;
+    node.style = clone.style;
+    node.effect_style = clone.effect_style;
+    node.surface = clone.surface;
+    node.placement = clone.placement;
+    node.grid_span = clone.grid_span;
+    node.width_overrides = clone.width_overrides;
+    true
+}
+
+struct PushTarget {
+    key: String,
+    final_key: String,
+    component: usize,
+    property: Option<usize>,
+    layer_id: Option<String>,
+    suffix: Option<String>,
+    value: serde_json::Value,
+}
+
+/// Every key under which an instance or a variant can hold this value: the main layer has two.
+fn push_target_keys(component: &lh_core::Component, target: &PushTarget) -> Vec<String> {
+    let mut keys = vec![target.final_key.clone()];
+    let (None, Some(layer_id), Some(suffix)) = (target.property, &target.layer_id, &target.suffix)
+    else {
+        return keys;
+    };
+    let long = format!("{layer_id}.{suffix}");
+    if layer_id.as_str() == component.root_node_id.as_str() && !keys.contains(suffix) {
+        keys.push(suffix.clone());
+    }
+    if !keys.contains(&long) {
+        keys.push(long);
+    }
+    keys
+}
+
+/// Classifies one pushed key: a property default, a layer field, or kept on the instance.
+fn classify_push_key(
+    doc: &lh_core::Document,
+    component: &lh_core::Component,
+    key: &str,
+    value: &serde_json::Value,
+    instance_overrides: &BTreeMap<String, serde_json::Value>,
+) -> Option<PushTarget> {
+    let (target, final_key) = if key.contains('/') {
+        let (target, final_key) =
+            lh_core::nested_override_target(&doc.components, component, key, instance_overrides)?;
+        (target, final_key)
+    } else {
+        (component, key.to_string())
+    };
+    let component_index = doc
+        .components
+        .iter()
+        .position(|item| item.id == target.id)?;
+    if let Some(properties) = &target.properties {
+        if let Some(index) = properties.iter().position(|property| {
+            // The property is named by its own key, or by a layer value it sets.
+            (lh_core::component_properties::property_key(property) == final_key
+                || lh_core::component_properties::property_targets(property).contains(&final_key))
+                && (value.is_boolean() || value.is_string())
+        }) {
+            return Some(PushTarget {
+                key: key.to_string(),
+                final_key,
+                component: component_index,
+                property: Some(index),
+                layer_id: None,
+                suffix: None,
+                value: value.clone(),
+            });
+        }
+    }
+    let first = final_key.split('.').next().unwrap_or(final_key.as_str());
+    let (layer_id, suffix) = if target.nodes.iter().any(|node| node.id.as_str() == first) {
+        (
+            first.to_string(),
+            final_key
+                .strip_prefix(first)
+                .and_then(|rest| rest.strip_prefix('.'))
+                .unwrap_or_default()
+                .to_string(),
+        )
+    } else {
+        (target.root_node_id.as_str().to_string(), final_key.clone())
+    };
+    if !target.nodes.iter().any(|node| node.id.as_str() == layer_id) {
+        return None;
+    }
+    Some(PushTarget {
+        key: key.to_string(),
+        final_key,
+        component: component_index,
+        property: None,
+        layer_id: Some(layer_id),
+        suffix: Some(suffix),
+        value: value.clone(),
+    })
+}
+
+/// Give back an instance's own values: writes them into the component, and the source, and takes them off the instance.
+fn push_overrides(
+    doc: &mut lh_core::Document,
+    instance_id: &Id,
+    keys: Option<&[String]>,
+    confirm: bool,
+) -> std::result::Result<Vec<Id>, CommandError> {
+    let (instance, component_index) = {
+        let node = doc
+            .manifest
+            .pages
+            .iter()
+            .flat_map(|page| page.nodes.iter())
+            .find(|node| &node.id == instance_id)
+            .ok_or_else(|| CommandError::NodeNotFound(instance_id.clone()))?;
+        if node.kind != NodeKind::Instance {
+            return Err(CommandError::InvalidOverride(format!(
+                "node {instance_id} is not a component instance"
+            )));
+        }
+        let component_ref = node
+            .component_ref
+            .clone()
+            .ok_or_else(|| CommandError::MissingSource(instance_id.clone()))?;
+        let component_index = doc
+            .components
+            .iter()
+            .position(|component| component.id == component_ref)
+            .ok_or_else(|| CommandError::ComponentNotFound(component_ref))?;
+        (node.clone(), component_index)
+    };
+    let wanted: Vec<String> = match keys {
+        Some(keys) => keys.to_vec(),
+        None => instance.overrides.keys().cloned().collect(),
+    };
+    let present: Vec<String> = wanted
+        .into_iter()
+        .filter(|key| instance.overrides.contains_key(key))
+        .collect();
+    if present.is_empty() {
+        return Err(CommandError::Validation(
+            lh_core::ValidationError::InvalidFormat(format!(
+                "Instance {instance_id} has no values to push"
+            )),
+        ));
+    }
+    let mut targets = Vec::new();
+    let mut kept_keys = Vec::new();
+    for key in &present {
+        match classify_push_key(
+            doc,
+            &doc.components[component_index],
+            key,
+            &instance.overrides[key],
+            &instance.overrides,
+        ) {
+            Some(target) => targets.push(target),
+            None => kept_keys.push(key.clone()),
+        }
+    }
+    // A pinned component refuses, inner ones included: every component a value would write into.
+    let (pinned, pinned_components) = lh_core::library::resolve_pinned_library(doc);
+    if pinned {
+        let pinned_ids: std::collections::HashSet<&str> = pinned_components
+            .iter()
+            .map(|item| item.id.as_str())
+            .collect();
+        if let Some(written) = targets
+            .iter()
+            .find(|target| pinned_ids.contains(doc.components[target.component].id.as_str()))
+        {
+            return Err(CommandError::Validation(
+                lh_core::ValidationError::InvalidFormat(format!(
+                    "The project shows the published library version, so the component \u{201c}{}\u{201d} would not change. Unpin that version in the library and try again.",
+                    doc.components[written.component].name
+                )),
+            ));
+        }
+    }
+    // A source that waits with a change in the same field must be updated first.
+    for target in &targets {
+        let (Some(layer_id), Some(suffix)) = (&target.layer_id, &target.suffix) else {
+            continue;
+        };
+        let Some(source_node) = push_source_node(doc, layer_id) else {
+            continue;
+        };
+        let Some(current) = doc.components[target.component]
+            .nodes
+            .iter()
+            .find(|node| node.id.as_str() == layer_id)
+        else {
+            continue;
+        };
+        if push_field_value(source_node, suffix) != push_field_value(current, suffix) {
+            return Err(CommandError::Validation(
+                lh_core::ValidationError::InvalidFormat(format!(
+                    "The source of the component waits with a change in \u{201c}{}\u{201d}. Update the component first, then push.",
+                    target.final_key
+                )),
+            ));
+        }
+    }
+    // A variant rule that covers the key stays the word on it.
+    for target in &targets {
+        let component = &doc.components[target.component];
+        if component
+            .variants
+            .as_deref()
+            .unwrap_or_default()
+            .iter()
+            .any(|variant| {
+                push_target_keys(component, target)
+                    .iter()
+                    .any(|key| variant.properties.contains_key(key))
+            })
+        {
+            return Err(CommandError::Validation(
+                lh_core::ValidationError::InvalidFormat(format!(
+                    "A variant rule of the component covers \u{201c}{}\u{201d}, so it cannot be pushed.",
+                    target.final_key
+                )),
+            ));
+        }
+    }
+    // Write into clones first, so a locked source refuses before anything changes.
+    let mut written: Vec<(usize, lh_core::Component, lh_core::Component)> = Vec::new();
+    let mut pushed_keys: Vec<String> = Vec::new();
+    for target in &targets {
+        let entry_at = match written
+            .iter()
+            .position(|(index, _, _)| *index == target.component)
+        {
+            Some(at) => at,
+            None => {
+                let before = doc.components[target.component].clone();
+                written.push((target.component, before.clone(), before));
+                written.len() - 1
+            }
+        };
+        let after = &mut written[entry_at].2;
+        if let Some(property_index) = target.property {
+            if let Some(properties) = &mut after.properties {
+                properties[property_index].default = target.value.clone();
+            } else {
+                kept_keys.push(target.key.clone());
+                continue;
+            }
+            pushed_keys.push(target.key.clone());
+            continue;
+        }
+        let (Some(layer_id), Some(suffix)) = (&target.layer_id, &target.suffix) else {
+            continue;
+        };
+        let written_ok = after
+            .nodes
+            .iter_mut()
+            .find(|node| node.id.as_str() == layer_id.as_str())
+            .is_some_and(|layer| write_push_field(layer, suffix, &target.value));
+        if !written_ok {
+            kept_keys.push(target.key.clone());
+            continue;
+        }
+        pushed_keys.push(target.key.clone());
+    }
+    if pushed_keys.is_empty() {
+        return Err(CommandError::Validation(
+            lh_core::ValidationError::InvalidFormat(format!(
+                "Nothing can be pushed from instance {instance_id}: every value stayed on the instance."
+            )),
+        ));
+    }
+    for (_, before, after) in &written {
+        if lh_core::component_source::source_layer_locked(doc, before, after) {
+            return Err(CommandError::Validation(
+                lh_core::ValidationError::InvalidFormat(format!(
+                    "The source of \u{201c}{}\u{201d} is locked, so its values cannot be pushed into it.",
+                    before.name
+                )),
+            ));
+        }
+    }
+    let mut impact_targets = Vec::new();
+    for target in targets
+        .iter()
+        .filter(|target| pushed_keys.contains(&target.key))
+    {
+        let component = &doc.components[target.component];
+        let mut own_keys = push_target_keys(component, target);
+        let differs = if let Some(index) = target.property {
+            let property = &lh_core::component_properties::properties(component)[index];
+            own_keys.push(lh_core::component_properties::property_key(property).to_string());
+            own_keys.extend_from_slice(lh_core::component_properties::property_targets(property));
+            property.default != target.value
+        } else {
+            component
+                .nodes
+                .iter()
+                .find(|node| target.layer_id.as_deref() == Some(node.id.as_str()))
+                .zip(target.suffix.as_deref())
+                .is_some_and(|(layer, suffix)| {
+                    let mut after = layer.clone();
+                    // The layer's own list of values is no part of what it shows.
+                    write_push_field(&mut after, suffix, &target.value) && after != *layer
+                })
+        };
+        impact_targets.push(lh_core::push_impact::ImpactTarget {
+            component_id: component.id.as_str().to_string(),
+            own_keys,
+            differs,
+        });
+    }
+    let mut of_sources = vec![&doc.components[component_index]];
+    of_sources.extend(written.iter().map(|(_, before, _)| before));
+    let (impact_changes, impact_keeps) =
+        lh_core::push_impact::push_impact(doc, &impact_targets, instance_id.as_str(), &of_sources);
+    if impact_changes > 0 && !confirm {
+        return Err(CommandError::PushConfirm(format!(
+            "changes: {impact_changes}; keeps_own: {impact_keeps}; kept_keys: {}",
+            kept_keys.join(", ")
+        )));
+    }
+    let mut changed = vec![instance_id.clone()];
+    for (index, before, after) in written {
+        let mut field_names: Vec<&'static str> = Vec::new();
+        for target in &targets {
+            if target.component == index {
+                if let Some(suffix) = &target.suffix {
+                    for field in push_field_names(suffix) {
+                        if !field_names.contains(field) {
+                            field_names.push(field);
+                        }
+                    }
+                }
+            }
+        }
+        doc.components[index] = after;
+        changed.extend(
+            lh_core::component_source::write_into_source_fields(doc, &before, index, &field_names)
+                .into_iter()
+                .chain(std::iter::once(doc.components[index].id.clone())),
+        );
+    }
+    if let Some(node) = doc
+        .manifest
+        .pages
+        .iter_mut()
+        .flat_map(|page| page.nodes.iter_mut())
+        .find(|node| &node.id == instance_id)
+    {
+        for key in &pushed_keys {
+            node.overrides.remove(key);
+        }
+    }
+    Ok(changed)
+}
+
+/// The Node fields a pushed suffix writes, for `write_into_source_fields`.
+fn push_field_names(suffix: &str) -> &'static [&'static str] {
+    match suffix {
+        "paint" => &["paint"],
+        "surface.fills" | "surface.strokes" | "surface.shadows" | "surface.blur"
+        | "surface.more_blur" => &["surface"],
+        "text.characters"
+        | "text.font_size"
+        | "text.font_id"
+        | "text.align"
+        | "text.line_height"
+        | "text.letter_spacing" => &["text"],
+        "visible" => &["visible"],
+        "name" => &["name"],
+        "geometry" => &["geometry"],
+        "layout" => &["layout"],
+        "asset_ref" => &["asset_ref"],
+        "style" => &["style"],
+        "effect_style" => &["effect_style"],
+        "token_bindings" => &["token_bindings"],
+        "size_mode" => &["size_mode"],
+        "min" => &["min"],
+        "max" => &["max"],
+        "variant" => &["variant"],
+        "component_ref" => &["component_ref"],
+        _ => &[],
+    }
+}
+
+fn override_locked_error(
+    doc: &lh_core::Document,
+    component: &Component,
+    prior: Option<&BTreeMap<String, serde_json::Value>>,
+    key: &str,
+    value: &serde_json::Value,
+) -> Option<CommandError> {
+    let (owner, final_key) = if key.contains('/') {
+        let (target, final_key) = lh_core::nested_override_target(
+            &doc.components,
+            component,
+            key,
+            prior.unwrap_or(&BTreeMap::new()),
+        )?;
+        (target, final_key)
+    } else {
+        (component, key.to_string())
+    };
+    // A style writes the keys it covers, so a lock on one of those keys refuses the style too.
+    if let Ok((layer_id, prop_name)) = lh_core::parse_property_path(owner, &final_key)
+        && (prop_name == "style" || prop_name == "effect_style")
+        && let Some(style_id) = value.as_str()
+        && let Some(style) = doc.styles.iter().find(|item| {
+            item.id.to_string() == style_id
+                && item.kind
+                    == if prop_name == "style" {
+                        "appearance"
+                    } else {
+                        "effects"
+                    }
+        })
+    {
+        let covered: &[(&str, &str)] = if prop_name == "style" {
+            &[
+                ("fills", "surface.fills"),
+                ("strokes", "surface.strokes"),
+                ("shadows", "surface.shadows"),
+                ("blur", "surface.blur"),
+                ("more_blur", "surface.more_blur"),
+            ]
+        } else {
+            &[
+                ("shadows", "surface.shadows"),
+                ("blur", "surface.blur"),
+                ("more_blur", "surface.more_blur"),
+            ]
+        };
+        for (field, suffix) in covered {
+            let present = match *field {
+                "fills" => style.fills.is_some(),
+                "strokes" => style.strokes.is_some(),
+                "shadows" => style.shadows.is_some(),
+                "blur" => style.blur.is_some(),
+                "more_blur" => style.more_blur.is_some(),
+                _ => false,
+            };
+            if !present {
+                continue;
+            }
+            let covered_key = format!("{}.{suffix}", layer_id.to_string());
+            if key_is_locked(owner, &covered_key) && find_property(owner, &covered_key).is_none() {
+                return Some(CommandError::OverrideLocked(format!(
+                    "style '{key}' on layer '{}' of component '{}' writes the locked '{covered_key}'",
+                    layer_id.to_string(),
+                    owner.name
+                )));
+            }
+        }
+    }
+    if !key_is_locked(owner, &final_key) {
+        return None;
+    }
+    if find_property(owner, &final_key).is_some() {
+        return None;
+    }
+    if let Some(prior) = prior
+        && let Some(current) = prior.get(key)
+    {
+        let mut current = current.clone();
+        let mut value = value.clone();
+        canonicalize_value(&mut current);
+        canonicalize_value(&mut value);
+        if current == value {
+            return None;
+        }
+    }
+    let layer_id = lh_core::parse_property_path(owner, &final_key)
+        .map(|(target, _)| target.to_string())
+        .unwrap_or_else(|_| {
+            final_key
+                .split('.')
+                .next()
+                .unwrap_or(&final_key)
+                .to_string()
+        });
+    Some(CommandError::OverrideLocked(format!(
+        "override '{key}' on layer '{layer_id}' of component '{}' is locked",
+        owner.name
+    )))
+}
+
+/// Whether a key is locked. `paint` and `<main layer>.paint` are one key, so a lock on one holds for both.
+fn key_is_locked(owner: &lh_core::Component, key: &str) -> bool {
+    if owner.locked_overrides.is_empty() {
+        return false;
+    }
+    let held = |wanted: &str| owner.locked_overrides.iter().any(|locked| locked == wanted);
+    if held(key) {
+        return true;
+    }
+    lh_core::parse_property_path(owner, key).is_ok_and(|(target, name)| {
+        target == owner.root_node_id
+            && (held(&name) || held(&format!("{}.{name}", target.to_string())))
+    })
+}
+
 /// Makes a change that may put a layer inside an instance on another variant, and lets the values
 /// follow.
 fn following_inner(
@@ -1457,6 +2071,7 @@ fn remove_from_set(
     Ok(())
 }
 
+/// `UpdateComponent` with properties: the new list, its defaults in the layers and the values of instances.
 fn replace_component_properties(
     doc: &mut lh_core::Document,
     comp_idx: usize,
@@ -2166,7 +2781,21 @@ impl DocumentStore {
                     .ok_or_else(|| CommandError::NodeNotFound(id.clone()))?;
                 let text_before = node.text.clone();
                 let surface_before = patch.surface.is_some().then(|| node.surface.clone());
+                if patch
+                    .own_size
+                    .flatten()
+                    .is_some_and(|sides| sides[0] || sides[1])
+                    && node.kind != NodeKind::Instance
+                {
+                    return Err(CommandError::Validation(ValidationError::InvalidFormat(
+                        format!("node {id}: own_size is for instances"),
+                    )));
+                }
+                let owned = node.own_size;
                 apply_node_patch_fields(node, patch);
+                if let Some(owned) = owned {
+                    follow_size_again(doc, container, id, owned, patch)?;
+                }
                 if let Some(before) = surface_before {
                     check_item_scopes(&doc.tokens, doc_node(doc, container, id)?, before.as_ref())?;
                 }
@@ -2753,6 +3382,7 @@ impl DocumentStore {
                             &val,
                             &doc.tokens,
                             &values,
+                            Some(&doc.styles),
                         )
                         .map_err(CommandError::InvalidOverride)?;
                     }
@@ -2909,6 +3539,30 @@ impl DocumentStore {
                 }
                 if let Some(wl) = &patch.overrides_whitelist {
                     doc.components[comp_idx].overrides_whitelist = wl.clone();
+                }
+                if let Some(locked_opt) = &patch.locked_overrides {
+                    match locked_opt {
+                        None => doc.components[comp_idx].locked_overrides.clear(),
+                        Some(keys) if keys.is_empty() => {
+                            doc.components[comp_idx].locked_overrides.clear()
+                        }
+                        Some(keys) => {
+                            for key in keys {
+                                lh_core::parse_property_path(&doc.components[comp_idx], key)
+                                    .map_err(|message| {
+                                        CommandError::Validation(
+                                            lh_core::ValidationError::InvalidFormat(format!(
+                                                "locked_overrides: {message}"
+                                            )),
+                                        )
+                                    })?;
+                            }
+                            doc.components[comp_idx].locked_overrides = keys.clone();
+                        }
+                    }
+                }
+                if let Some(update_by_hand) = &patch.update_by_hand {
+                    doc.components[comp_idx].update_by_hand = update_by_hand.unwrap_or(false);
                 }
                 if let Some(axes_opt) = &patch.variant_axes {
                     doc.components[comp_idx].variant_axes = axes_opt.clone();
@@ -3095,9 +3749,13 @@ impl DocumentStore {
                         v,
                         &doc.tokens,
                         &effective_overrides,
+                        Some(&doc.styles),
                     ) && !library.is_resting_value(&sets, &component, k, v, &effective_overrides)
                     {
                         return Err(CommandError::InvalidOverride(message));
+                    }
+                    if let Some(error) = override_locked_error(doc, &component, None, k, v) {
+                        return Err(error);
                     }
                 }
                 // The size and limits that are seen where it goes: a variable of the component may give them.
@@ -3119,6 +3777,7 @@ impl DocumentStore {
                     .clone()
                     .unwrap_or_else(|| format!("{} Instance", component.name));
                 let mut inst_node = Node {
+                    own_size: None,
                     variant_tokens: std::collections::BTreeMap::new(),
                     effect_style: None,
                     style: None,
@@ -3243,8 +3902,14 @@ impl DocumentStore {
                     value,
                     &doc.tokens,
                     &values,
+                    Some(&doc.styles),
                 )
                 .map_err(CommandError::InvalidOverride)?;
+                if let Some(error) =
+                    override_locked_error(doc, &component, Some(&node.overrides), key, value)
+                {
+                    return Err(error);
+                }
                 // A text property takes a token as the words of a layer do, so only where the
                 // token may go.
                 let taken = token_value_id(value)
@@ -3269,6 +3934,32 @@ impl DocumentStore {
                     key,
                     Some(value),
                 );
+                if (key.ends_with(".style")
+                    || key == "style"
+                    || key.ends_with(".effect_style")
+                    || key == "effect_style")
+                    && value.is_string()
+                {
+                    // Setting a style drops the values of the layer it covers.
+                    let prefix = key
+                        .rfind('.')
+                        .map_or(String::new(), |dot| key[..dot + 1].to_string());
+                    let covered: &[&str] =
+                        if key.ends_with("style") && !key.ends_with("effect_style") {
+                            &[
+                                "surface.fills",
+                                "surface.strokes",
+                                "surface.shadows",
+                                "surface.blur",
+                                "surface.more_blur",
+                            ]
+                        } else {
+                            &["surface.shadows", "surface.blur", "surface.more_blur"]
+                        };
+                    for suffix in covered {
+                        values.remove(&format!("{prefix}{suffix}"));
+                    }
+                }
                 values.insert(key.clone(), value.clone());
                 following_inner(doc, changed_ids, |doc, _| {
                     let node_mut = find_node_in_container_mut(doc, container, instance_id)
@@ -3315,6 +4006,18 @@ impl DocumentStore {
                     Ok(())
                 })?;
                 changed_ids.push(instance_id.clone());
+                Ok(())
+            }
+            Operation::PushOverrides {
+                instance_id,
+                keys,
+                confirm,
+            } => {
+                let container = find_node_container(doc, instance_id)
+                    .ok_or_else(|| CommandError::NodeNotFound(instance_id.clone()))?;
+                ensure_unlocked(doc, container, instance_id)?;
+                let changed = push_overrides(doc, instance_id, keys.as_deref(), *confirm)?;
+                changed_ids.extend(changed);
                 Ok(())
             }
             Operation::SetInstanceVariant {
@@ -3379,8 +4082,12 @@ impl DocumentStore {
                 changed_ids.push(instance_id.clone());
                 Ok(())
             }
-            Operation::DetachInstance { instance_id } => {
-                detach_instance_in_doc(doc, instance_id, changed_ids, batch_deleted)
+            Operation::DetachInstance { instance_id, deep } => {
+                if *deep {
+                    detach_everything_in_doc(doc, instance_id, changed_ids, batch_deleted)
+                } else {
+                    detach_instance_in_doc(doc, instance_id, changed_ids, batch_deleted)
+                }
             }
             Operation::PublishLibraryRelease { version } => {
                 lh_core::library::publish_library_release(doc, version).map_err(|message| {
@@ -3592,11 +4299,147 @@ fn update_style(doc: &mut lh_core::Document, id: &Id, patch: &StylePatch) -> Com
     Ok(())
 }
 
+/// An instance value that names a deleted style becomes the covered values of that style.
+/// A value the instance already has for one of the covered keys wins. A field the style does not
+/// have but the component's layer does is written empty, so the layer's own value does not come back.
+fn detach_instance_style_value(
+    doc: &lh_core::Document,
+    node: &mut lh_core::Node,
+    key: &str,
+    style: &lh_core::styles::SavedStyle,
+) {
+    let Some((head, property)) = key.rsplit_once('.') else {
+        return;
+    };
+    let template_id = head.rsplit('/').next().unwrap_or(head);
+    let prefix = &head[..head.len() - template_id.len()];
+    let mut target: Option<&lh_core::Component> = node
+        .component_ref
+        .as_ref()
+        .and_then(|component_id| doc.components.iter().find(|item| &item.id == component_id));
+    if key.contains('/') {
+        if let Some(component) = target {
+            if let Some((found, _)) =
+                lh_core::nested_override_target(&doc.components, component, key, &node.overrides)
+            {
+                target = Some(found);
+            }
+        }
+    }
+    let layer = target.and_then(|component| {
+        component
+            .nodes
+            .iter()
+            .find(|item| item.id.as_str() == template_id)
+    });
+    let fields: &[&str] = if property == "style" {
+        &["fills", "strokes"]
+    } else {
+        &["shadows", "blur", "more_blur"]
+    };
+    let style_value = |field: &str| -> Option<serde_json::Value> {
+        match field {
+            "fills" => style
+                .fills
+                .as_ref()
+                .map(|items| serde_json::to_value(items).ok()),
+            "strokes" => style
+                .strokes
+                .as_ref()
+                .map(|items| serde_json::to_value(items).ok()),
+            "shadows" => style
+                .shadows
+                .as_ref()
+                .map(|items| serde_json::to_value(items).ok()),
+            "blur" => style
+                .blur
+                .as_ref()
+                .map(|item| serde_json::to_value(item).ok()),
+            "more_blur" => style
+                .more_blur
+                .as_ref()
+                .map(|items| serde_json::to_value(items).ok()),
+            _ => None,
+        }
+        .flatten()
+    };
+    let surface_has = |field: &str| -> bool {
+        let Some(layer) = layer else { return false };
+        let Some(surface) = layer.surface.as_ref() else {
+            return false;
+        };
+        match field {
+            "fills" => surface
+                .fills
+                .as_ref()
+                .is_some_and(|items| !items.is_empty()),
+            "strokes" => surface
+                .strokes
+                .as_ref()
+                .is_some_and(|items| !items.is_empty()),
+            "shadows" => surface
+                .shadows
+                .as_ref()
+                .is_some_and(|items| !items.is_empty()),
+            "blur" => surface.blur.is_some(),
+            "more_blur" => surface
+                .more_blur
+                .as_ref()
+                .is_some_and(|items| !items.is_empty()),
+            _ => false,
+        }
+    };
+    for field in fields {
+        let dest = format!("{prefix}{template_id}.surface.{field}");
+        if node.overrides.contains_key(&dest) {
+            continue;
+        }
+        if let Some(value) = style_value(field) {
+            node.overrides.insert(dest, value);
+        } else if surface_has(field) {
+            node.overrides.insert(
+                dest,
+                if *field == "blur" {
+                    serde_json::Value::Null
+                } else {
+                    serde_json::Value::Array(Vec::new())
+                },
+            );
+        }
+    }
+    node.overrides.remove(key);
+}
+
+fn detach_instance_style_values(
+    doc: &lh_core::Document,
+    node: &mut lh_core::Node,
+    style: &lh_core::styles::SavedStyle,
+) {
+    let named: Vec<String> = node
+        .overrides
+        .iter()
+        .filter(|(key, value)| {
+            matches!(
+                lh_core::instance_values::override_property(key),
+                "style" | "effect_style"
+            ) && value.as_str() == Some(style.id.as_str())
+        })
+        .map(|(key, _)| key.clone())
+        .collect();
+    for key in named {
+        detach_instance_style_value(doc, node, &key, style);
+    }
+}
+
 fn delete_style(doc: &mut lh_core::Document, id: &Id, detach: bool) -> CommandResult<()> {
     let at = style_at(doc, id)?;
     let named = |node: &Node| {
         node.style.as_deref() == Some(id.as_str())
             || node.effect_style.as_deref() == Some(id.as_str())
+            || lh_core::instance_value_uses(&node.overrides)
+                .styles
+                .iter()
+                .any(|style| style == id.as_str())
     };
     if let Some((release, _)) = release_using(doc, named) {
         return Err(CommandError::Validation(ValidationError::StyleInUse(
@@ -3642,6 +4485,9 @@ fn delete_style(doc: &mut lh_core::Document, id: &Id, detach: bool) -> CommandRe
         .map(|(_, field)| field)
         .collect();
         detach_styles(&seen, node, &fields);
+        // An instance's look values name the style in a value: the value is replaced by the
+        // covered values of the style, so the layer keeps how it looks.
+        detach_instance_style_values(&seen, node, &seen.styles[at]);
     }
     doc.styles.remove(at);
     Ok(())
@@ -3762,6 +4608,9 @@ fn apply_node_patch_fields(node: &mut Node, patch: &NodePatch) {
     }
     if let Some(l) = &patch.layout {
         node.layout = l.clone();
+    }
+    if let Some(sides) = patch.own_size {
+        node.own_size = sides.filter(|sides| sides[0] || sides[1]);
     }
     if let Some(s) = patch.size_mode {
         node.size_mode = s;
@@ -3929,7 +4778,20 @@ fn detach_instance_in_doc(
     }
     let mut used_ids = collect_all_node_ids(doc);
     used_ids.extend(batch_deleted.iter().cloned());
-    let detached = build_detached_subtree(doc, &node, &used_ids)
+    detach_now(doc, page_idx, &node, &mut used_ids, changed_ids)
+}
+
+/// Puts the layers of its component in the place of an instance that may be detached. `used_ids`
+/// grows by the new ids.
+fn detach_now(
+    doc: &mut lh_core::Document,
+    page_idx: usize,
+    node: &Node,
+    used_ids: &mut HashSet<String>,
+    changed_ids: &mut Vec<Id>,
+) -> CommandResult<()> {
+    let instance_id = &node.id;
+    let detached = build_detached_subtree(doc, node, used_ids)
         .map_err(|msg| CommandError::Validation(ValidationError::InvalidFormat(msg)))?;
     let page = &mut doc.manifest.pages[page_idx];
     if let Some(slot) = page.nodes.iter_mut().find(|n| &n.id == instance_id) {
@@ -3948,7 +4810,172 @@ fn detach_instance_in_doc(
     }
     for child in detached.children {
         changed_ids.push(child.id.clone());
+        used_ids.insert(child.id.as_str().to_string());
         page.nodes.push(child);
+    }
+    Ok(())
+}
+
+/// The layers of a page from `root` down, itself first.
+fn page_layers_under<'a>(layers: &HashMap<&str, &'a Node>, root: &'a Node) -> Vec<&'a Node> {
+    let mut out = vec![root];
+    let mut at = 0;
+    while at < out.len() {
+        let node = out[at];
+        out.extend(
+            node.children
+                .iter()
+                .filter_map(|child| layers.get(child.as_str()).copied()),
+        );
+        at += 1;
+    }
+    out
+}
+
+/// C029: detaches an instance and every instance inside it. A locked instance of the page refuses
+/// it all, and so does a result over the limit, before anything changes. A layer the component has
+/// locked comes out detached and locked.
+fn detach_everything_in_doc(
+    doc: &mut lh_core::Document,
+    instance_id: &Id,
+    changed_ids: &mut Vec<Id>,
+    batch_deleted: &HashSet<String>,
+) -> CommandResult<()> {
+    let container = find_node_container(doc, instance_id);
+    if let Some(Container::Page(page_idx)) = container {
+        let layers: HashMap<&str, &Node> = doc.manifest.pages[page_idx]
+            .nodes
+            .iter()
+            .map(|node| (node.id.as_str(), node))
+            .collect();
+        if let Some(root) = layers
+            .get(instance_id.as_str())
+            .copied()
+            .filter(|node| node.kind == NodeKind::Instance)
+        {
+            for inside in page_layers_under(&layers, root) {
+                if inside.kind == NodeKind::Instance {
+                    ensure_unlocked(doc, Container::Page(page_idx), &inside.id)?;
+                }
+            }
+            let count = lh_core::detach_size::detached_layer_count(
+                &lh_core::component_sets::components_in_use(doc),
+                &layers,
+                root,
+            );
+            let limit = lh_core::detach_size::MAX_DETACHED_LAYERS;
+            if count > limit {
+                return Err(CommandError::Validation(ValidationError::InvalidFormat(
+                    format!(
+                        "detaching everything inside instance {instance_id} makes more than {limit} layers"
+                    ),
+                )));
+            }
+        }
+    }
+    detach_instance_in_doc(doc, instance_id, changed_ids, batch_deleted)?;
+    let Some(Container::Page(page_idx)) = container else {
+        return Ok(());
+    };
+    let mut used_ids = collect_all_node_ids(doc);
+    used_ids.extend(batch_deleted.iter().cloned());
+    // Each round detaches the instances the round before brought out; a component cannot stand
+    // inside itself.
+    loop {
+        let layers: HashMap<&str, &Node> = doc.manifest.pages[page_idx]
+            .nodes
+            .iter()
+            .map(|node| (node.id.as_str(), node))
+            .collect();
+        let Some(root) = layers.get(instance_id.as_str()).copied() else {
+            return Ok(());
+        };
+        let inside: Vec<Id> = page_layers_under(&layers, root)
+            .iter()
+            .filter(|node| node.kind == NodeKind::Instance)
+            .map(|node| node.id.clone())
+            .collect();
+        if inside.is_empty() {
+            return Ok(());
+        }
+        for id in inside {
+            // A round may have moved or replaced it: take it as the page has it now.
+            let Some(node) = doc.manifest.pages[page_idx]
+                .nodes
+                .iter()
+                .find(|node| node.id == id && node.kind == NodeKind::Instance)
+                .cloned()
+            else {
+                continue;
+            };
+            detach_now(doc, page_idx, &node, &mut used_ids, changed_ids)?;
+        }
+    }
+}
+
+/// A side that is no longer the instance's own takes the size and the mode of its component again.
+fn follow_size_again(
+    doc: &mut lh_core::Document,
+    container: Container,
+    id: &Id,
+    owned: [bool; 2],
+    patch: &NodePatch,
+) -> CommandResult<()> {
+    let Some(node) = find_node_in_container(doc, container, id) else {
+        return Ok(());
+    };
+    let given = [
+        owned[0] && !lh_core::own_size::owns_side(node, 0),
+        owned[1] && !lh_core::own_size::owns_side(node, 1),
+    ];
+    if !given[0] && !given[1] {
+        return Ok(());
+    }
+    let components = lh_core::component_sets::components_in_use(doc);
+    let Some(root) = components
+        .iter()
+        .find(|component| Some(&component.id) == node.component_ref.as_ref())
+        .and_then(|component| {
+            component
+                .nodes
+                .iter()
+                .find(|node| node.id == component.root_node_id)
+        })
+    else {
+        return Ok(());
+    };
+    // As it is seen where the instance stands: a variable of the component may give the size.
+    let parent = node
+        .parent_id
+        .as_ref()
+        .and_then(|parent| find_node_in_container(doc, container, parent));
+    let page = match container {
+        Container::Page(index) => doc.manifest.pages.get(index),
+        _ => None,
+    };
+    let placed = lh_core::modes::standing_in(doc, root, parent.or(Some(node)), page);
+    let theme = lh_core::effective_artwork_theme(doc);
+    let seen = lh_core::bound_node(doc, &placed, theme, &mut lh_core::ResolvedValues::new());
+    let (seen, modes) = (seen.geometry, root.size_mode);
+    let Some(node) = find_node_in_container_mut(doc, container, id) else {
+        return Ok(());
+    };
+    if patch.geometry.is_none() {
+        if given[0] {
+            node.geometry.width = seen.width;
+        }
+        if given[1] {
+            node.geometry.height = seen.height;
+        }
+    }
+    // Taking the free room of the frame is the place's matter, not a size of the instance's own.
+    if patch.size_mode.is_none() {
+        if given[0] && node.size_mode.0 != SizeMode::Fill {
+            node.size_mode.0 = modes.0;
+        }
+        if given[1] && node.size_mode.1 != SizeMode::Fill {
+            node.size_mode.1 = modes.1;
+        }
     }
     Ok(())
 }
@@ -4159,8 +5186,9 @@ fn collect_target_ids(operations: &[Operation]) -> Vec<Id> {
             Operation::CreateInstance { id, .. } => Some(id.clone()),
             Operation::SetOverride { instance_id, .. }
             | Operation::ResetOverride { instance_id, .. }
+            | Operation::PushOverrides { instance_id, .. }
             | Operation::SetInstanceVariant { instance_id, .. }
-            | Operation::DetachInstance { instance_id } => Some(instance_id.clone()),
+            | Operation::DetachInstance { instance_id, .. } => Some(instance_id.clone()),
             Operation::PublishLibraryRelease { .. }
             | Operation::PinLibraryRelease { .. }
             | Operation::MigrateInstances { .. }
@@ -4769,6 +5797,7 @@ mod tests {
 
     fn make_node(id: Id, kind: NodeKind, parent_id: Option<Id>) -> Node {
         Node {
+            own_size: None,
             variant_tokens: std::collections::BTreeMap::new(),
             effect_style: None,
             style: None,
@@ -5819,6 +6848,7 @@ mod tests {
                 operations: vec![Operation::UpdateNode {
                     id: root_id.clone(),
                     patch: NodePatch {
+                        own_size: None,
                         variant_tokens: None,
                         effect_style: None,
                         style: None,
@@ -5871,6 +6901,7 @@ mod tests {
                 operations: vec![Operation::UpdateNode {
                     id: root_id,
                     patch: NodePatch {
+                        own_size: None,
                         variant_tokens: None,
                         effect_style: None,
                         style: None,
@@ -6094,6 +7125,7 @@ mod tests {
                             ops.push(Operation::UpdateNode {
                                 id: target.id.clone(),
                                 patch: NodePatch {
+                                    own_size: None,
                                     variant_tokens: None,
                                     effect_style: None,
                                     style: None,
@@ -6290,6 +7322,7 @@ mod tests {
                         Operation::UpdateNode {
                             id: locked_id.clone(),
                             patch: NodePatch {
+                                own_size: None,
                                 variant_tokens: None,
                                 effect_style: None,
                                 style: None,
@@ -6330,6 +7363,7 @@ mod tests {
                         Operation::UpdateNode {
                             id: locked_id.clone(),
                             patch: NodePatch {
+                                own_size: None,
                                 variant_tokens: None,
                                 effect_style: None,
                                 style: None,
@@ -6518,6 +7552,7 @@ mod tests {
         let owner_ops = vec![Operation::UpdateNode {
             id: root_id.clone(),
             patch: NodePatch {
+                own_size: None,
                 variant_tokens: None,
                 effect_style: None,
                 style: None,
@@ -7647,6 +8682,8 @@ mod tests {
             root_node_id: tpl_root_id.clone(),
             nodes: vec![tpl_root, tpl_label],
             overrides_whitelist: vec!["cta-label.text.characters".to_string(), "paint".to_string()],
+            locked_overrides: Vec::new(),
+            update_by_hand: false,
             group: Some("Actions".to_string()),
             variant_axes: Some(vec![VariantAxis {
                 switch_on: None,
@@ -7845,6 +8882,7 @@ mod tests {
                 idempotency_key: None,
                 operations: vec![Operation::DetachInstance {
                     instance_id: inst_b.clone(),
+                    deep: false,
                 }],
             })
             .unwrap();
@@ -7888,6 +8926,8 @@ mod tests {
             root_node_id: id("k-card"),
             nodes: vec![card, tint, shade],
             overrides_whitelist: Vec::new(),
+            locked_overrides: Vec::new(),
+            update_by_hand: false,
             group: None,
             variant_axes: None,
             variants: None,
@@ -7911,6 +8951,7 @@ mod tests {
             },
             Operation::DetachInstance {
                 instance_id: id("placed"),
+                deep: false,
             },
         ] {
             store

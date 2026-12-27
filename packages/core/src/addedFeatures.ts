@@ -87,7 +87,21 @@ export const ADDED_FEATURES: readonly AddedFeature[] = [
   { name: "components.properties.2", component: (component) => componentUsesProperties2(component) },
   // Sets stand beside the components: the live list and the list a library release recorded.
   { name: "components.sets.1", document: (document) => documentUsesComponentSets(document) },
+  {
+    name: "components.overrides.2",
+    node: (node) => Object.keys(isRecord(node.overrides) ? node.overrides : {}).some(isNewLookKey),
+    component: (component) => Array.isArray(component.locked_overrides) && component.locked_overrides.length > 0,
+  },
+  { name: "components.follow.1", component: (component) => component.update_by_hand === true },
+  { name: "components.sizing.1", node: (node) => Array.isArray(node.own_size) && node.own_size.some((side) => side === true) },
 ];
+
+const NEW_LOOK_SUFFIXES = new Set(["surface.fills", "surface.strokes", "surface.shadows", "surface.blur", "surface.more_blur", "asset_ref", "style", "effect_style"]);
+/** A new look key, flat or nested: its last path segment ends in one of the new suffixes. */
+function isNewLookKey(key: string): boolean {
+  const last = key.slice(key.lastIndexOf("/") + 1);
+  return NEW_LOOK_SUFFIXES.has(last) || [...NEW_LOOK_SUFFIXES].some((suffix) => last.endsWith(`.${suffix}`));
+}
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);

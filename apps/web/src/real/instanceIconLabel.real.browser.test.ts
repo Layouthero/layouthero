@@ -69,14 +69,22 @@ describe("the label of a swapped icon in an instance", () => {
           await page.locator(`button:has-text("${locale === "pl" ? "Warstwy" : "Layers"}"), [role="tab"]:has-text("${locale === "pl" ? "Warstwy" : "Layers"}")`).first().click();
           await page.getByRole("tree", { name: locale === "pl" ? "Warstwy" : "Layers" }).getByRole("treeitem", { name: /^Use,/ }).first().click();
           await page.keyboard.press("Escape");
-          if (!(await page.locator('[data-override-key="mark.icon"]').filter({ visible: true }).count())) {
+          if (!(await page.getByTestId("instance-look-tree").filter({ visible: true }).count())) {
             await page.locator(`button:has-text("${locale === "pl" ? "Inspektor" : "Inspector"}"), [role="tab"]:has-text("${locale === "pl" ? "Inspektor" : "Inspector"}")`).first().click();
+            await page.getByTestId("instance-look-tree").filter({ visible: true }).first().waitFor();
           }
+          await page.getByTestId("instance-look-tree").filter({ visible: true }).first().getByRole("treeitem", { name: /^mark/ }).first().click();
           const row = page.locator('[data-override-key="mark.icon"]').last();
           await row.getByRole("button", { name: locale === "pl" ? "Zamień ikonę" : "Swap icon" }).click();
           await page.locator("[data-testid='icon-panel']").waitFor();
           await page.getByLabel(locale === "pl" ? "Szukaj ikon" : "Search icons").fill("bell");
           await cell(page, "lucide:bell").click();
+          await page.waitForTimeout(800);
+          if (!(await page.getByTestId("instance-icon-label").filter({ visible: true }).count())) {
+            await page.locator(`button:has-text("${locale === "pl" ? "Inspektor" : "Inspector"}"), [role="tab"]:has-text("${locale === "pl" ? "Inspektor" : "Inspector"}")`).first().click();
+            await page.getByTestId("instance-look-tree").filter({ visible: true }).first().waitFor();
+            await page.getByTestId("instance-look-tree").filter({ visible: true }).first().getByRole("treeitem", { name: /^mark/ }).first().click();
+          }
           await page.getByTestId("instance-icon-label").first().waitFor({ state: "attached" });
           if (!(await page.getByTestId("instance-icon-label").filter({ visible: true }).count())) {
             await page.locator(`button:has-text("${locale === "pl" ? "Inspektor" : "Inspector"}"), [role="tab"]:has-text("${locale === "pl" ? "Inspektor" : "Inspector"}")`).first().click();

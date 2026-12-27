@@ -1,4 +1,5 @@
 import * as React from "react";
+import { Fieldset } from "../components/Fieldset.tsx";
 import { hexCode, TokenSwatches } from "./TokenRow.tsx";
 import { FileField } from "../components/FileField.tsx";
 import { exportTokenFiles } from "@layouthero/export";
@@ -8,6 +9,7 @@ import { exportDiagnosticText } from "../i18n/exportMessages.ts";
 import { InspectorHelpButton } from "./InspectorHelp.tsx";
 import { formatLocaleNumber } from "../i18n/format.ts";
 import { numberDraft } from "../components/LocaleNumberInput.tsx";
+import { useStateOf } from "../components/useStateOf.ts";
 import {
   TOKEN_TIERS,
   exportTokenExchangePackage,
@@ -212,25 +214,18 @@ const TokenResolution: React.FC<{
   const { t, locale } = useI18n();
   const idPrefix = React.useId();
   const [editTheme, setEditTheme] = React.useState<ArtworkTheme>("dark");
-  const [draft, setDraft] = React.useState("");
   const editable = inspected && inspected.kind.kind !== "typography" && inspected.kind.kind !== "boolean";
 
-  // Prefill the draft with what the chosen mode resolves to now.
-  React.useEffect(() => {
-    if (!inspected) return;
-    const report = explainTokenResolution(document.tokens, inspected.id, editTheme);
-    if (report.ok && report.value) {
-      setDraft(
-        report.value.kind === "color"
-          ? hexCode(report.value.value)
-          : report.value.kind === "spacing" || report.value.kind === "radius" || report.value.kind === "number"
-            ? formatLocaleNumber(report.value.value, locale)
-            : report.value.kind === "text" ? report.value.value : "",
-      );
-    } else {
-      setDraft("");
-    }
+  // The draft starts as what the chosen mode resolves to now.
+  const now = React.useMemo(() => {
+    const report = inspected ? explainTokenResolution(document.tokens, inspected.id, editTheme) : null;
+    const value = report?.ok ? report.value : null;
+    if (!value) return "";
+    if (value.kind === "color") return hexCode(value.value);
+    if (value.kind === "spacing" || value.kind === "radius" || value.kind === "number") return formatLocaleNumber(value.value, locale);
+    return value.kind === "text" ? value.value : "";
   }, [document.tokens, inspected, editTheme, locale]);
+  const [draft, setDraft] = useStateOf(JSON.stringify([inspected?.id.value, editTheme, now]), now);
 
   const sourceLabel = (source: "mode" | "explicit_fallback" | "missing") =>
     t(`tokens.resolution.source.${source}` as MessageKey);
@@ -635,7 +630,7 @@ const TokenExchange: React.FC<{
       <FileField id={`${idPrefix}-file`} label={t("tokens.exchange.file")} accept="application/json,.json" onFile={(file) => void onFile(file)} onFiles={(files) => void onFiles(files)} />
       <p className="lh-inspector-hint">{t("tokens.exchange.fileHint")}</p>
       {modeFiles.length > 0 ? (
-        <fieldset className="lh-mode-files">
+        <Fieldset className="lh-mode-files">
           <legend>{t("tokens.exchange.modeFiles")}</legend>
           <label className="lh-inspector-field">
             {t("tokens.list.collectionName")}
@@ -654,7 +649,7 @@ const TokenExchange: React.FC<{
               />
             </label>
           ))}
-        </fieldset>
+        </Fieldset>
       ) : null}
       {themeChoices.length > 1 ? (
         <div className="lh-inspector-grid">

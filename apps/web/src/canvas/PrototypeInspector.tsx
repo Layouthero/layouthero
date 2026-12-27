@@ -32,6 +32,7 @@ import {
   type PrototypeTrigger,
 } from "@layouthero/core";
 import { Button } from "../components/Button.tsx";
+import { useStateOf } from "../components/useStateOf.ts";
 import { useI18n } from "../i18n/index.ts";
 import { isInsideFrame, variantValuesText } from "../play/hotspots.ts";
 import type { NodeCommandResult } from "./nodeCommand.ts";
@@ -70,7 +71,8 @@ export const PrototypeInspector: React.FC<PrototypeInspectorProps> = ({ document
   const [easing, setEasing] = React.useState<PrototypeEasing>("ease_in_out");
   // Filled fields look like a link that is already there, so they come only when a link is being made.
   // The same fields change a link that is there: they open under its row.
-  const [form, setForm] = React.useState<"new" | { link: string } | null>(null);
+  // Another layer begins without the form.
+  const [form, setForm] = useStateOf<"new" | { link: string } | null>(node.id.value, null);
   const adding = form === "new";
   const editedId = form !== null && form !== "new" ? form.link : null;
   const opener = React.useRef<HTMLButtonElement>(null);
@@ -79,6 +81,10 @@ export const PrototypeInspector: React.FC<PrototypeInspectorProps> = ({ document
   /** The row the keyboard goes back to; nothing: the button that adds a link. */
   const backTo = React.useRef<string | null>(null);
   const wasOpen = React.useRef<typeof form>(null);
+  // With another layer the keyboard stays where the person is.
+  React.useEffect(() => {
+    wasOpen.current = null;
+  }, [node.id.value]);
   React.useEffect(() => {
     if (form !== null && form !== wasOpen.current) firstField.current?.focus();
     else if (form === null && wasOpen.current !== null) {
@@ -89,11 +95,6 @@ export const PrototypeInspector: React.FC<PrototypeInspectorProps> = ({ document
     }
     wasOpen.current = form;
   }, [form, page]);
-  // Another layer begins without the form, and the keyboard stays where the person is.
-  React.useEffect(() => {
-    wasOpen.current = null;
-    setForm(null);
-  }, [node.id.value]);
   // The canvas shows links while this is on screen: with another tab, or no layer selected, it does not.
   React.useEffect(() => {
     setPrototypeSectionOpen(true);

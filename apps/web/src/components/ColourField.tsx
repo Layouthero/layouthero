@@ -10,6 +10,7 @@ import { LiveEditContext } from "./liveEdit.ts";
 import { NumberField } from "./NumberField.tsx";
 import { canPickFromCanvas, pickFromCanvas } from "./pickFromCanvas.ts";
 import { keepTab } from "./tabStops.ts";
+import { useStateOf } from "./useStateOf.ts";
 
 /** The document whose colours the picker offers. */
 export const ColourSourceContext = React.createContext<Document | null>(null);
@@ -58,8 +59,6 @@ export interface ColourFieldProps {
 export const ColourField: React.FC<ColourFieldProps> = ({ id, ariaLabel, name, value, placeholder, mixed, alphaLabel, alphaInCode = false, disabled, onChange, text, onText, variables }) => {
   const { t } = useI18n();
   const [open, setOpen] = React.useState(false);
-  const [draft, setDraft] = React.useState<string | null>(null);
-  const [invalid, setInvalid] = React.useState(false);
   /** The code of a colour that was taken for a value outside sRGB; the person is told until the colour changes. */
   const [taken, setTaken] = React.useState<string | null>(null);
   /** The colour under a slider that is held; it is not stored yet. */
@@ -69,12 +68,11 @@ export const ColourField: React.FC<ColourFieldProps> = ({ id, ariaLabel, name, v
   const swatch = React.useRef<HTMLButtonElement>(null);
   const codeOf = (colour: Rgba): string => (alphaInCode && colour.a < 255 ? `${hexOf(colour)}${colour.a.toString(16).padStart(2, "0").toUpperCase()}` : hexOf(colour));
   const code = value ? codeOf(value) : "";
+  // Another colour from outside ends what is being typed.
+  const [draft, setDraft] = useStateOf<string | null>(code, null);
+  const [invalid, setInvalid] = useStateOf(code, false);
   const seen = held ?? value;
   const written = held ? codeOf(held) : (text ?? draft ?? code);
-  React.useEffect(() => {
-    setDraft(null);
-    setInvalid(false);
-  }, [code]);
   React.useEffect(() => {
     if (disabled) setOpen(false);
   }, [disabled]);

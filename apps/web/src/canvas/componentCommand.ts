@@ -20,6 +20,7 @@ import {
 } from "@layouthero/core";
 import type { ComponentPatch, MigrationFieldMapEntry } from "@layouthero/core";
 import { PINNED_FONT_ID, validateComponentDeprecation } from "@layouthero/core";
+import { selectionBlock } from "./selection.ts";
 import type { CanvasBatch } from "./types.ts";
 import { storedDocumentOf } from "./boundValues.ts";
 import { sourceOperations } from "./componentSourceCommand.ts";
@@ -35,6 +36,10 @@ export type ComponentCommandResult =
 function batch(document: Document, operations: Operation[]): CanvasBatch {
   return { expected_revision: document.manifest.revision, operations };
 }
+
+/** Why a value of an instance is refused, in words: the text of the core holds keys and ids. */
+const refusedOverride = (reason: string): string =>
+  translateNow(reason.includes("overrides_whitelist") ? "cmdErr.OVERRIDE_LOCKED" : "cmdErr.INVALID_OVERRIDE");
 
 export function createComponentFromNodeCommand(input: {
   document: Document;
@@ -186,11 +191,11 @@ export function createInstanceCommand(input: {
   }
   const variantRes = validateVariantSelection(comp, input.variant ?? {});
   if (!variantRes.ok) {
-    return { ok: false, message: variantRes.error };
+    return { ok: false, message: translateNow("cmdErr.INVALID_VARIANT") };
   }
   for (const [k, v] of Object.entries(input.overrides ?? {})) {
     const ov = validateOverrideEntry(comp, k, v, input.document.tokens);
-    if (!ov.ok) return { ok: false, message: ov.error };
+    if (!ov.ok) return { ok: false, message: refusedOverride(ov.error) };
   }
   const instId = createId();
   return {
@@ -240,7 +245,7 @@ export function setInstanceVariantCommand(input: {
   const merged = { ...(inst.variant ?? {}), ...input.variant };
   const valid = validateVariantSelection(comp, merged);
   if (!valid.ok) {
-    return { ok: false, message: valid.error };
+    return { ok: false, message: refusedOverride(valid.error) };
   }
   return {
     ok: true,
@@ -276,7 +281,7 @@ export function setInstanceOverrideCommand(input: {
   }
   const valid = validateOverrideEntry(comp, input.key, input.value, input.document.tokens, input.document.components, inst.overrides);
   if (!valid.ok) {
-    return { ok: false, message: valid.error };
+    return { ok: false, message: refusedOverride(valid.error) };
   }
   return {
     ok: true,
@@ -318,6 +323,36 @@ export function detachInstanceCommand(input: {
     batch: batch(input.document, [
       { kind: "DetachInstance", instance_id: { value: input.instanceId } },
     ]),
+  };
+}
+
+/** The selected instances that have a side of their own, locked layers left out. */
+export function ownSizeInstances(document: Document, pageId: string, nodeIds: readonly string[]): Node[] {
+  const page = storedDocumentOf(document).manifest.pages.find((item) => item.id.value === pageId);
+  if (!page) return [];
+  return nodeIds.flatMap((id) => {
+    const node = page.nodes.find((item) => item.id.value === id);
+    return node?.kind === "instance" && node.own_size?.some(Boolean) && selectionBlock(page, id).ok ? [node] : [];
+  });
+}
+
+/** The sides that are own over the selected instances, or null when none has one. */
+export function ownSidesOfSelection(document: Document, pageId: string, nodeIds: readonly string[]): [boolean, boolean] | null {
+  const instances = ownSizeInstances(document, pageId, nodeIds);
+  if (instances.length === 0) return null;
+  return [instances.some((node) => node.own_size?.[0]), instances.some((node) => node.own_size?.[1])];
+}
+
+/** Take the own size back from every selected instance that has one, in one batch, one undo. */
+export function resetOwnSizeCommand(input: {
+  document: Document;
+  pageId: string;
+  nodeIds: readonly string[];
+}): ComponentCommandResult {
+  const instances = ownSizeInstances(input.document, input.pageId, input.nodeIds);
+  return {
+    ok: true,
+    batch: batch(input.document, instances.map((node) => ({ kind: "UpdateNode" as const, id: node.id, patch: { own_size: null } as const }))),
   };
 }
 
@@ -696,7 +731,7 @@ export function restoreDefaultVariantCommand(input: {
     return { ok: false, message: translateNow("cmd.component.nieZnalezionoInstancji", { instanceId: input.instanceId }) };
   }
   const valid = validateVariantSelection(comp, defaultVariantMap(comp));
-  if (!valid.ok) return { ok: false, message: valid.error };
+  if (!valid.ok) return { ok: false, message: refusedOverride(valid.error) };
   return {
     ok: true,
     instanceId: inst.id.value,

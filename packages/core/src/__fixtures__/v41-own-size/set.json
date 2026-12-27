@@ -1,0 +1,17 @@
+{
+  "files": [
+    {
+      "name": "own-size",
+      "file": "packages/core/src/__fixtures__/v41-own-size/own-size.lhproj",
+      "origin": "scripts/v5-f10/make-own-size-set.ts",
+      "stored": "own-size.json",
+      "pictures": [
+        "own-size.png"
+      ],
+      "features": [
+        "components.sizing.1",
+        "document.format.1"
+      ]
+    }
+  ]
+}

@@ -217,6 +217,30 @@ export function hiddenByStyleMessages(items: readonly HiddenByStyle[]): string[]
   return said;
 }
 
+
+const isTokenRef = (value: unknown): value is { token_id: string } =>
+  typeof value === "object" && value !== null && !Array.isArray(value)
+  && Object.keys(value).length === 1 && typeof (value as { token_id?: unknown }).token_id === "string";
+
+/** Drops token references inside an instance value, keeping the items they name. */
+function dropValueTokens(value: unknown, gone: (tokenId: string) => boolean): number {
+  if (Array.isArray(value)) return value.reduce((total, item) => total + dropValueTokens(item, gone), 0);
+  if (typeof value !== "object" || value === null) return 0;
+  let dropped = 0;
+  const record = value as Record<string, unknown>;
+  if (typeof record.color_token === "string" && gone(record.color_token)) {
+    delete record.color_token;
+    delete record.color_opacity;
+    dropped += 1;
+  }
+  if (typeof record.width_token === "string" && gone(record.width_token)) {
+    delete record.width_token;
+    dropped += 1;
+  }
+  for (const child of Object.values(record)) dropped += dropValueTokens(child, gone);
+  return dropped;
+}
+
 /**
  * Takes off `node` every reference to a variable that `gone` names: on its fields, in its overrides and on
  * the items of its appearance. The values the layer stores stay. Returns how many were taken off.
@@ -232,11 +256,14 @@ export function dropTokenReferences(node: Node, gone: (tokenId: string) => boole
   if (Object.keys(bindings).length > 0) node.token_bindings = bindings;
   else delete node.token_bindings;
   for (const [key, value] of Object.entries(node.overrides)) {
-    // An allowed value or a value of a property: either names its token the same way.
-    const id = (value as { token_id?: unknown } | null)?.token_id;
-    if (typeof id !== "string" || !gone(id)) continue;
-    delete node.overrides[key];
-    dropped += 1;
+    // A value that is itself {token_id} goes whole. Inside a look value, only the reference goes
+    // and the item stays, as on a layer.
+    if (isTokenRef(value) && gone(value.token_id)) {
+      delete node.overrides[key];
+      dropped += 1;
+      continue;
+    }
+    dropped += dropValueTokens(value, gone);
   }
   return dropped + dropItemTokens(node.surface, (use) => !gone(use.token_id));
 }

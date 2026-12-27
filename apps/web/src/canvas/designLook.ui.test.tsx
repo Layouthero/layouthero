@@ -177,6 +177,7 @@ describe("instance", () => {
   it("shows the colour and the radius it inherits, and leaves out values without a field", () => {
     const { node } = setup([makeSurfaceNode("i1", { kind: "instance", component_ref: { value: "comp" } } as Partial<Node>)], ["i1"], { components: [button] });
     const panel = within(screen.getByTestId("instance-inspector"));
+    fireEvent.click(within(panel.getByTestId("instance-look-tree")).getByRole("treeitem", { name: /^Tło/ }));
     expect(panel.getByRole("textbox", { name: /^Kolor/ })).toHaveValue("#0A141E");
     expect(panel.getByLabelText(/^promień/)).toHaveValue("6");
     expect(panel.queryByText(/^układ/)).toBeNull();

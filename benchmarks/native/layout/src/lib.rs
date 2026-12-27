@@ -1783,6 +1783,7 @@ mod tests {
 
     fn rect(id: &str, x: f32, y: f32, w: f32, h: f32) -> Node {
         Node {
+            own_size: None,
             variant_tokens: std::collections::BTreeMap::new(),
             effect_style: None,
             style: None,
@@ -3311,6 +3312,7 @@ mod tests {
         let catalog = lh_text::FontCatalog::new();
         let mut cache = lh_text::TextCache::new(64);
         let text_node = Node {
+            own_size: None,
             variant_tokens: std::collections::BTreeMap::new(),
             effect_style: None,
             style: None,

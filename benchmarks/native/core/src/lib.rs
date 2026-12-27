@@ -15,18 +15,22 @@ pub mod component_property_change;
 pub mod component_sets;
 pub mod component_source;
 pub mod components;
+pub mod detach_size;
 pub mod distribution;
 pub mod dtcg;
 pub mod editor_fields;
 pub mod grid_span;
 pub mod icons;
+pub mod instance_values;
 pub mod library;
 pub mod modes;
 pub mod opacity;
+pub mod own_size;
 pub mod paint_fields;
 pub mod placement;
 pub mod project_fonts;
 pub mod prototype;
+pub mod push_impact;
 pub mod slots;
 pub mod styles;
 pub mod surface;
@@ -53,15 +57,18 @@ pub use components::{
     affected_instance_ids, apply_property_to_node, build_detached_subtree,
     component_dependency_edges, component_impact_report, component_usage, default_property_values,
     default_variant_map, diagnose_document_components, document_dependency_graph,
-    missing_variant_combinations, parse_property_path, resolve_instance,
-    validate_component_definition, validate_component_property_value, validate_components,
-    validate_override_entry, validate_override_entry_with_components, validate_property_value,
-    validate_slots_for_document, validate_variant_selection,
+    missing_variant_combinations, nested_override_target, nested_values, parse_property_path,
+    resolve_instance, validate_component_definition, validate_component_property_value,
+    validate_components, validate_override_entry, validate_override_entry_with_components,
+    validate_property_value, validate_slots_for_document, validate_variant_selection,
 };
 pub use distribution::{Distribution, LAYOUT_DISTRIBUTE_FEATURE};
 pub use dtcg::{
     DtcgDiagnostic, DtcgExportOptions, DtcgExportResult, DtcgImportResult, export_tokens_to_dtcg,
     import_tokens_from_dtcg,
+};
+pub use instance_values::{
+    InstanceValueUses, instance_value_uses, look_value_uses, override_property, value_uses,
 };
 pub use opacity::{
     PAINT_OPACITY_FEATURE, combined_opacity, is_opacity, parse_opacity, unusable_opacity,
@@ -369,6 +376,10 @@ pub struct Node {
     /// Which slot of its instance the layer is in (`components.slots.2`). Omitted: the first.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub slot: Option<String>,
+    /// Only on an instance: the sides, width and height, whose size it says itself
+    /// (`components.sizing.1`). Omitted: both follow the component.
+    #[serde(default, skip_serializing_if = "own_size::follows_both")]
+    pub own_size: Option<[bool; 2]>,
 }
 
 /// Unpublished text body carried on [`Node::text`] and on the wire.
@@ -454,6 +465,10 @@ pub const TEXT_BODY_KEYS: &[&str] = &[
 /// # Errors
 /// Returns a message when `font_size` is not finite and positive, `font_id` is empty or
 /// `line_height` is out of range.
+fn is_false(value: &bool) -> bool {
+    !*value
+}
+
 pub fn validate_text_body(body: &TextBody) -> std::result::Result<(), String> {
     if !body.font_size.is_finite() || body.font_size <= 0.0 {
         return Err("text.font_size must be finite and positive".to_string());
@@ -700,6 +715,12 @@ pub struct Component {
     pub root_node_id: Id,
     pub nodes: Vec<Node>,
     pub overrides_whitelist: Vec<String>,
+    /// Keys an instance may not newly set (`components.overrides.2`); left out when empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub locked_overrides: Vec<String>,
+    /// The source waits for an update by hand (`components.follow.1`); left out when off.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub update_by_hand: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub group: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1230,6 +1251,7 @@ fn validate_node_fields(
     editor_fields::validate_node_grids(node)?;
     placement::validate_placement(node)?;
     grid_span::validate_grid_span(node)?;
+    own_size::validate_own_size(node)?;
     width_overrides::validate_width_override_shape(node)?;
     // The values of an override pass the same checks as the base values they replace.
     for entry in &node.width_overrides {
@@ -1742,6 +1764,10 @@ pub const SUPPORTED_FORMAT_FEATURES: &[&str] = &[
     "styles.saved.1",
     "components.properties.2",
     "components.sets.1",
+    "components.overrides.2",
+    "components.follow.1",
+    // Own size (0.3.6): `own_size` on an instance.
+    own_size::OWN_SIZE_FEATURE,
 ];
 
 /// Refuse a document that declares a feature this build does not have, instead of dropping what
@@ -2523,6 +2549,7 @@ mod tests {
 
     fn rect_node(id: Id) -> Node {
         Node {
+            own_size: None,
             variant_tokens: std::collections::BTreeMap::new(),
             effect_style: None,
             style: None,
@@ -3774,6 +3801,8 @@ mod tests {
             root_node_id: comp_root.clone(),
             nodes: vec![comp_root_node, comp_child_node],
             overrides_whitelist: Vec::new(),
+            locked_overrides: Vec::new(),
+            update_by_hand: false,
             group: None,
             variant_axes: None,
             variants: None,

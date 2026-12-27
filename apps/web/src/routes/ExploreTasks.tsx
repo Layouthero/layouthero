@@ -2,6 +2,7 @@
 // The results are combined in the same merge panel as the directions: a field two tasks changed differently
 // waits for a decision, and nothing changes the document before that.
 import * as React from "react";
+import { Fieldset } from "../components/Fieldset.tsx";
 import { snapshotView, type BriefDocument, type Document } from "@layouthero/core";
 import type { BackoffWait } from "@layouthero/provider";
 import { AiBackoffText } from "../ai/AiBackoffText.tsx";
@@ -143,7 +144,7 @@ export function ExploreTasks({ project, profile, document, frames, brief, loadBr
         <p>{t("tasks.intro")}</p>
         <div className="lh-explore-tasks">
         {tasks.map((task, index) => (
-          <fieldset key={task.id} className="lh-explore-merge-set" disabled={running} data-testid={`task-${index + 1}`}>
+          <Fieldset key={task.id} className="lh-explore-merge-set" disabled={running} data-testid={`task-${index + 1}`}>
             <legend>{t("tasks.task", { n: index + 1 })}</legend>
             <div className="lh-inspector-field">
               <label htmlFor={`${id}-command-${task.id}`}>{t("tasks.command", { n: index + 1 })}</label>
@@ -168,7 +169,7 @@ export function ExploreTasks({ project, profile, document, frames, brief, loadBr
                 {t("tasks.remove", { n: index + 1 })}
               </Button>
             ) : null}
-          </fieldset>
+          </Fieldset>
         ))}
         </div>
         <Button

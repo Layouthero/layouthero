@@ -60,6 +60,7 @@ function component(id: string, name: string, rootId: string, nodes: Node[], extr
     root_node_id: parseId(rootId),
     nodes,
     overrides_whitelist: extra.overrides_whitelist ?? [],
+    ...(extra.locked_overrides !== undefined ? { locked_overrides: extra.locked_overrides } : {}),
     ...(extra.variant_axes !== undefined ? { variant_axes: extra.variant_axes } : {}),
     ...(extra.variants !== undefined ? { variants: extra.variants } : {}),
     ...(extra.properties !== undefined ? { properties: extra.properties } : {}),
@@ -226,6 +227,92 @@ describe("withoutPrivateLayers", () => {
     expect(result.left).toEqual([
       { id: "inner-secret", name: "inner-secret", where: "component", holderId: "comp-inner", holderName: "Inner", inside: 0 },
     ]);
+    expect(result.document.manifest.pages[0]!.nodes[0]!.overrides).toEqual({});
+  });
+
+  it("removes new look values, allow-list entries and locks that name a private layer", () => {
+    const comp = component("comp-card", "Card", "card-root", [
+      layer("card-root", "frame", null, { children: [parseId("card-title"), parseId("card-secret")] }),
+      text("card-title", "card-root", "Title"),
+      layer("card-secret", "rect", "card-root", { semantic_role: "private" }),
+    ], {
+      overrides_whitelist: ["card-secret.surface.fills", "card-secret.paint", "card-title.text.characters"],
+      locked_overrides: ["card-secret.surface.fills", "card-title.text.characters"],
+    });
+    const document = doc(
+      [
+        page("page-1", "Home", [
+          instance("use-1", "comp-card", null, {
+            overrides: {
+              "card-secret.surface.fills": [{ id: "secret-fill", visible: true, opacity: 1, blend: "normal", paint: { kind: "solid", color: { r: 1, g: 1, b: 1, a: 255 } } }],
+              "card-title.text.characters": "Kept",
+            },
+          }),
+        ]),
+      ],
+      [comp],
+    );
+    const result = withoutPrivateLayers(document);
+    expect(JSON.stringify(result.document)).not.toContain("secret-fill");
+    expectPublicValid(result);
+    const kept = result.document.components.find((c) => c.id.value === "comp-card")!;
+    expect(kept.overrides_whitelist).toEqual(["card-title.text.characters"]);
+    expect(kept.locked_overrides).toEqual(["card-title.text.characters"]);
+    expect(result.document.manifest.pages[0]!.nodes[0]!.overrides).toEqual({ "card-title.text.characters": "Kept" });
+  });
+
+  it("drops a picture that only a value on a private layer names", () => {
+    const comp = component("comp-card", "Card", "card-root", [
+      layer("card-root", "frame", null, { children: [parseId("card-title"), parseId("card-secret")] }),
+      text("card-title", "card-root", "Title"),
+      layer("card-secret", "image", "card-root", { semantic_role: "private", asset_ref: "pic-secret" }),
+    ], { overrides_whitelist: ["card-secret.asset_ref", "card-title.text.characters"] });
+    const document = doc(
+      [
+        page("page-1", "Home", [
+          instance("use-1", "comp-card", null, {
+            overrides: { "card-secret.asset_ref": "pic-secret", "card-title.text.characters": "Kept" },
+          }),
+        ]),
+      ],
+      [comp],
+    );
+    const result = withoutPrivateLayers(document);
+    expect(JSON.stringify(result.document)).not.toContain("pic-secret");
+    expectPublicValid(result);
+    expect(result.document.manifest.pages[0]!.nodes[0]!.overrides).toEqual({ "card-title.text.characters": "Kept" });
+  });
+
+  it("takes a private layer's look with it: its picture file and its font", () => {
+    const inner = component("comp-inner", "Inner", "inner-root", [
+      layer("inner-root", "frame", null, { children: [parseId("secret-text"), parseId("secret-pic")] }),
+      text("secret-text", "inner-root", "Secret", { semantic_role: "private" }),
+      layer("secret-pic", "image", "inner-root", { semantic_role: "private", asset_ref: "pic-secret" }),
+    ], { overrides_whitelist: ["secret-text.text.font_id", "secret-pic.asset_ref", "secret-text.text.characters"] });
+    const outer = component("comp-outer", "Outer", "outer-root", [
+      layer("outer-root", "frame", null, { children: [parseId("nest")] }),
+      layer("nest", "instance", "outer-root", { component_ref: parseId("comp-inner") }),
+    ], { overrides_whitelist: ["nest/secret-text.text.font_id", "nest/secret-pic.asset_ref", "nest/secret-text.text.characters"] });
+    const document = doc(
+      [
+        page("page-1", "Home", [
+          instance("use-1", "comp-outer", null, {
+            overrides: {
+              "nest/secret-text.text.font_id": "font-secret",
+              "nest/secret-pic.asset_ref": "pic-secret",
+              "nest/secret-text.text.characters": "Secret kept out",
+            },
+          }),
+        ]),
+      ],
+      [outer, inner],
+    );
+    const result = withoutPrivateLayers(document);
+    const json = JSON.stringify(result.document);
+    expect(json).not.toContain("font-secret");
+    expect(json).not.toContain("pic-secret");
+    expect(json).not.toContain("Secret kept out");
+    expectPublicValid(result);
     expect(result.document.manifest.pages[0]!.nodes[0]!.overrides).toEqual({});
   });
 

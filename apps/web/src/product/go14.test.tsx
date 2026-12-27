@@ -1671,10 +1671,13 @@ probes.set("componentVariants", async () => {
     fireEvent.click(screen.getByRole("tab", { name: "Warstwy" }));
     fireEvent.click(screen.getByRole("treeitem", { name: /Primary CTA/i }));
     await waitFor(() => expectOk(screen.getByTestId("instance-inspector"), "instance inspector opened"), { timeout: 5000 });
-    expectOk((screen.getByLabelText(/Button Label — tekst/) as HTMLInputElement).value === "Continue", "initial override");
+    // The label's text stands on the chosen layer in "Layers inside".
+    fireEvent.click(within(screen.getByTestId("instance-look-tree")).getByRole("treeitem", { name: /^Button Label/ }));
+    const labelField = () => within(screen.getByTestId("instance-look")).getByLabelText("Tekst") as HTMLInputElement;
+    expectOk(labelField().value === "Continue", "initial override");
     fireEvent.change(screen.getByLabelText("tone"), { target: { value: "secondary" } });
     await waitFor(
-      () => expectOk((screen.getByLabelText(/Button Label — tekst/) as HTMLInputElement).value === "Continue", "override preserved after variant switch"),
+      () => expectOk(labelField().value === "Continue", "override preserved after variant switch"),
       { timeout: 5000 },
     );
     expectOk(harness.commands.getRevision() > revBefore, "revision advanced");

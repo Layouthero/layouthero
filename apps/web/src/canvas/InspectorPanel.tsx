@@ -101,6 +101,7 @@ import { VariableFields } from "./VariableFields.tsx";
 import { BoundNote } from "./BoundNote.tsx";
 import { bindFieldCommand, tokensForField } from "./variableEdits.ts";
 import { ComponentPropertiesSection, ComponentSourceSection, VariantLayersSection } from "./ComponentSource.tsx";
+import { InstanceMayChangeSection } from "./InstanceMayChange.tsx";
 import { SlotSourceSection } from "./SlotSourceSection.tsx";
 import { LayerCode } from "./LayerCode.tsx";
 import { NodeKindIcon, pictureKind } from "./NodeKindIcon.tsx";
@@ -127,6 +128,7 @@ import { ProjectFontNotice } from "./ProjectFontNotice.tsx";
 import { OpacityField } from "./OpacityField.tsx";
 import { TextCompositionInspector } from "./TextCompositionInspector.tsx";
 import { selectionBlock } from "./selection.ts";
+import { ownSidesOfSelection, resetOwnSizeCommand } from "./componentCommand.ts";
 import { nextLayoutGridId, validateLayoutGridForFrame } from "./layoutGrid.ts";
 import {
   computeFrameBaselinePositions,
@@ -141,6 +143,7 @@ import { ColourField } from "../components/ColourField.tsx";
 import { colorOffers } from "./colorMatch.ts";
 import { NumberField } from "../components/NumberField.tsx";
 import { numberProblem } from "../components/numberProblem.ts";
+import { useStateOf } from "../components/useStateOf.ts";
 import { GeometryNumberField } from "./GeometryNumberField.tsx";
 import { isLaidOut, shownGeometry } from "./shownGeometry.ts";
 import type { Asset } from "../components/AssetPanel.tsx";
@@ -162,6 +165,7 @@ export interface InspectorPanelProps {
   decodeAssetPixels?: AssetPixelDecoder;
   /** Gives an image layer another picture from the computer. */
   onReplacePicture?: (nodeId: string, file: File) => Promise<{ ok: boolean; error?: string }>;
+  onReplaceInstancePicture?: (instanceId: string, key: string, file: File) => Promise<{ ok: boolean; error?: string }>;
   /** M6-10.04: align / distribute / rotate; the canvas runs it against the engine scene. */
   onArrange?: ArrangeHandler;
 }
@@ -208,6 +212,7 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
   assets,
   decodeAssetPixels,
   onReplacePicture,
+  onReplaceInstancePicture,
   onArrange,
   ranges,
   rareRanges,
@@ -264,18 +269,26 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
 
   const lastCommittedFontSizeRef = React.useRef(committedFontSize);
 
-  // Drafts belong to the layer they were typed for. When the selected layer changes, drop them in the same render
-  // (before anything is committed to the DOM) so the fields never show one layer's values while targeting another.
-  const [draftOwner, setDraftOwner] = React.useState<string | null>(nodeId);
-  if (draftOwner !== nodeId) {
-    setDraftOwner(nodeId);
+  // Drafts belong to the layer and to the value they were typed over. When either changes, drop them in the same render
+  // (before anything is committed to the DOM) so the fields never show one layer's values while targeting another. An
+  // effect would come too late: it can run after the first letters are in a field that has just appeared, and take them.
+  const [draftOf, setDraftOf] = React.useState({ nodeId, name: committedName, text: committedCharacters });
+  const otherLayer = draftOf.nodeId !== nodeId;
+  const otherName = otherLayer || draftOf.name !== committedName;
+  const otherText = otherLayer || draftOf.text !== committedCharacters;
+  if (otherName || otherText) setDraftOf({ nodeId, name: committedName, text: committedCharacters });
+  if (otherName) {
     setDraftName(committedName);
+    lastCommittedNameRef.current = committedName;
+  }
+  if (otherText) {
     setDraftText(committedCharacters);
     setTextComposing(false);
-    nameComposingRef.current = false;
     textComposingRef.current = false;
-    lastCommittedNameRef.current = committedName;
     lastCommittedTextRef.current = committedCharacters;
+  }
+  if (otherLayer) {
+    nameComposingRef.current = false;
     lastCommittedFontSizeRef.current = committedFontSize;
   }
 
@@ -286,17 +299,19 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
     error: string | null;
   }>({ count: "12", margin: "60", gutter: "12", error: null });
 
-  const [baselineDraft, setBaselineDraft] = React.useState<{
+  const baseline = node?.baseline_grid;
+  const baselineToken = baseline?.typography_token_id?.value ?? "";
+  const [baselineDraft, setBaselineDraft] = useStateOf<{
     offset: string;
     step: string;
     visible: boolean;
     tokenId: string;
     error: string | null;
-  }>({
-    offset: formatLocaleNumber(node?.baseline_grid?.offset ?? 4, locale),
-    step: formatLocaleNumber(node?.baseline_grid?.step ?? 8, locale),
-    visible: node?.baseline_grid?.visible ?? true,
-    tokenId: node?.baseline_grid?.typography_token_id?.value ?? "",
+  }>(JSON.stringify([nodeId, baseline?.offset, baseline?.step, baseline?.visible, baselineToken]), {
+    offset: formatLocaleNumber(baseline?.offset ?? 4, locale),
+    step: formatLocaleNumber(baseline?.step ?? 8, locale),
+    visible: baseline?.visible ?? true,
+    tokenId: baselineToken,
     error: null,
   });
 
@@ -305,39 +320,8 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
   }, [nodeId, node?.geometry.width]);
 
   React.useEffect(() => {
-    setBaselineDraft({
-      offset: formatLocaleNumber(node?.baseline_grid?.offset ?? 4, locale),
-      step: formatLocaleNumber(node?.baseline_grid?.step ?? 8, locale),
-      visible: node?.baseline_grid?.visible ?? true,
-      tokenId: node?.baseline_grid?.typography_token_id?.value ?? "",
-      error: null,
-    });
-  }, [
-    nodeId,
-    node?.baseline_grid?.offset,
-    node?.baseline_grid?.step,
-    node?.baseline_grid?.visible,
-    node?.baseline_grid?.typography_token_id?.value,
-  ]);
-
-  React.useEffect(() => {
     setStatus(null);
-    nameComposingRef.current = false;
-    textComposingRef.current = false;
-    setTextComposing(false);
   }, [nodeId]);
-
-  React.useEffect(() => {
-    setDraftName(committedName);
-    lastCommittedNameRef.current = committedName;
-  }, [nodeId, committedName]);
-
-  React.useEffect(() => {
-    setDraftText(committedCharacters);
-    lastCommittedTextRef.current = committedCharacters;
-    textComposingRef.current = false;
-    setTextComposing(false);
-  }, [nodeId, committedCharacters]);
 
   React.useEffect(() => {
     lastCommittedFontSizeRef.current = committedFontSize;
@@ -963,6 +947,12 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
       </div>
     </div>
   );
+  // A side of the instance's own size: the button takes it back, and the hint says what a size that
+  // nothing inside follows is for. A locked layer shows neither.
+  const ownSides = node.kind === "instance" ? ownSidesOfSelection(document, pageId, [nodeId!]) : null;
+  const ownSizeStatic =
+    ownSides !== null && source?.layout.kind === "none" &&
+    !source.children.some((childId) => template?.nodes.some((child) => child.id.value === childId.value && child.placement));
   const positionAndSize = (
     <InspectorSection id="position" title={t("inspector.geometryGroup")} open>
       {onArrange ? (
@@ -976,6 +966,20 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
       ) : null}
       <div className="lh-inspector-grid" dir="ltr" data-project-geometry="true">
         {geometryFields(false)}
+        {ownSides ? (
+          <button
+            type="button"
+            className="lh-inspector-button lh-surface-quiet lh-inspector-reset-size"
+            disabled={disabled}
+            title={t(ownSides[0] && ownSides[1] ? "inspector.resetSizeBoth" : ownSides[0] ? "inspector.resetSizeWidth" : "inspector.resetSizeHeight")}
+            aria-label={t("inspector.resetSize")}
+            onClick={() => {
+              if (apply(resetOwnSizeCommand({ document, pageId, nodeIds: [nodeId!] }))) reportInfo(t("inspector.resetSizeDone"));
+            }}
+          >
+            {t("inspector.resetSize")}
+          </button>
+        ) : null}
         <BoundNote document={document} node={node} properties={["width", "height"]} />
         {isShapely || node.kind === "image" || node.kind === "instance"
           ? sizeModes.map(([axis, id, label, Icon]) => (
@@ -1001,6 +1005,7 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
         {geometryFields(true)}
         {onArrange ? <TurnButtons onArrange={turn} disabled={disabled} /> : null}
       </div>
+      {ownSizeStatic ? <p className="lh-inspector-hint">{t("inspector.ownSizeStatic")}</p> : null}
       {laidOut ? <p className="lh-inspector-hint">{t("inspector.placedByLayout")}</p> : null}
       {order}
     </InspectorSection>
@@ -1295,6 +1300,7 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
       <ComponentSourceSection nodeId={nodeId} />
       <VariantLayersSection selection={selection} disabled={disabled} />
       <ComponentPropertiesSection nodeId={nodeId} disabled={disabled} />
+      <InstanceMayChangeSection nodeId={nodeId} disabled={disabled} />
       <SlotSourceSection nodeIds={selection} disabled={disabled} />
       {isText ? (
         <InspectorSection id="text" title={t("inspector.heading.text")} open>
@@ -1491,6 +1497,8 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
           onPreview={onPreview}
           onError={reportError}
           onInfo={reportInfo}
+          assets={assets}
+          {...(onReplaceInstancePicture ? { onReplaceInstancePicture } : {})}
         />
       ) : null}
       {isShapely || node.kind === "image" || node.kind === "instance" ? (

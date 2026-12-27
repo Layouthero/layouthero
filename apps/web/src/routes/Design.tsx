@@ -1,5 +1,6 @@
 import { shownDocument } from "../canvas/boundValues.ts";
 import { withHandDetach } from "../canvas/handDetach.ts";
+import { withOwnSize } from "../canvas/ownSizeByHand.ts";
 import * as React from "react";
 import { assetDataUrl } from "../canvas/assetLayers.ts";
 import { primeProjectFontMetrics } from "../canvas/textParagraphCommand.ts";
@@ -93,7 +94,7 @@ import { hasAnySafeMode } from "../components/viewSafeMode.ts";
 import type { OpenCanvasMenu } from "../editor/CanvasMenu.tsx";
 import { CommandIcon } from "../editor/commandIcons.tsx";
 import { useEditorClipboard } from "../editor/useClipboard.tsx";
-import { createComponentFromNodeCommand } from "../canvas/componentCommand.ts";
+import { createComponentFromNodeCommand, setInstanceOverrideCommand } from "../canvas/componentCommand.ts";
 import { useSelectionSurface } from "../canvas/useSelectionSurface.ts";
 import type { EditorSession } from "../editor/useEditorSession.ts";
 import {
@@ -288,7 +289,8 @@ export const Design: React.FC<DesignProps> = ({
       ((batch: CanvasBatch): CommandResult<ApplyResult> => {
         const { document: before, storedDocument: stored, projectedNodes: nodes } = fitGroups.current;
         const fitted = before ? withFittedGroups(before, batch, nodes) : batch;
-        const edit = stored ? withHandDetach(stored, fitted) : { batch: fitted, detached: [], styles: [] };
+        const hand = stored ? withHandDetach(stored, fitted) : { batch: fitted, detached: [], styles: [] };
+        const edit = stored ? { ...hand, batch: withOwnSize(stored, hand.batch) } : hand;
         if (!onlyShown.current) {
           const result = onEdit(edit.batch);
           const said = [
@@ -318,7 +320,7 @@ export const Design: React.FC<DesignProps> = ({
       onCheck &&
       ((batch: CanvasBatch): CommandResult<PreviewResult> => {
         const stored = fitGroups.current.storedDocument;
-        if (!onlyShown.current) return onCheck(stored ? withHandDetach(stored, batch).batch : batch);
+        if (!onlyShown.current) return onCheck(stored ? withOwnSize(stored, withHandDetach(stored, batch).batch) : batch);
         const revision = batch.expected_revision;
         return { ok: true, value: { base_revision: revision, revision, changed_ids: [], valid: true, diff: { added_ids: [], removed_ids: [], modified_ids: [] } } };
       }),
@@ -498,6 +500,30 @@ export const Design: React.FC<DesignProps> = ({
     const lost = diagnostics.filter((entry) => entry.kind === "warning").map((entry) => `${file.name}: ${entry.message}`);
     if (lost.length > 0) editor?.notify?.(lost.join(" "), "info");
     setCanvasStatus(t("surface.image.replaced", { name: node.name, file: file.name }));
+    return { ok: true };
+  };
+
+  /**
+   * Gives a picture layer inside an instance another picture from the computer. The asset and the
+   * value of the layer go in one batch, one undo step; the layer's place in the component stays.
+   */
+  const replaceInstancePicture = async (instanceId: string, key: string, file: File): Promise<{ ok: boolean; error?: string }> => {
+    const { kind, data, diagnostics } = await readImportFile(file, locale);
+    const fault = diagnostics.find((entry) => entry.kind === "error")?.message ?? (kind === "lhproj" ? t("design.drop.project") : null);
+    if (fault !== null || kind === "lhproj" || kind === "unknown") return { ok: false, error: fault ?? undefined };
+    const kept = await keepPicture(kind, data);
+    if (!kept.ok) return kept;
+    const { document: current, pageId: onPage, onCommand: run, onPreview: preview } = latest.current;
+    if (!current || !onPage || !run) return { ok: false, error: translateNow("design.asset.noEditor") };
+    const built = setInstanceOverrideCommand({ document: current, pageId: onPage, instanceId, key, value: kept.asset.sha256 });
+    if (!built.ok) return { ok: false, error: built.message };
+    const seen = preview?.(built.batch);
+    if (seen && !seen.ok) return { ok: false, error: seen.error.message };
+    const applied = run(built.batch);
+    if (!applied.ok) return { ok: false, error: applied.error.message };
+    const lost = diagnostics.filter((entry) => entry.kind === "warning").map((entry) => `${file.name}: ${entry.message}`);
+    if (lost.length > 0) editor?.notify?.(lost.join(" "), "info");
+    setCanvasStatus(t("surface.image.replaced", { name: key, file: file.name }));
     return { ok: true };
   };
 
@@ -1478,6 +1504,7 @@ export const Design: React.FC<DesignProps> = ({
             : undefined
         }
         onCreateComponent={() => (selection.length === 1 ? createComponent(selection[0]!) : undefined)}
+        detach={document && pageId && onCommand ? { document, pageId, selection, onCommand, onPreview, onStatus: (message, level) => notifyAsset.current?.(message, level) } : undefined}
         pageId={pageId}
         assetUrls={assetUrls}
         layoutActions={layoutActions}
@@ -1809,6 +1836,8 @@ export const Design: React.FC<DesignProps> = ({
                   rendererDiagnostics={rendererDiagnostics}
                   assets={pictureAssets}
                   onReplacePicture={(nodeId, file) => replacePicture(nodeId, file, true)}
+                  onReplaceInstancePicture={(instanceId, key, file) => replaceInstancePicture(instanceId, key, file)}
+                  onStatus={setCanvasStatus}
                   {...widthTarget}
                 />
               </IconSwapContext.Provider>
@@ -1934,6 +1963,8 @@ export const Design: React.FC<DesignProps> = ({
                   rendererDiagnostics={rendererDiagnostics}
                   assets={pictureAssets}
                   onReplacePicture={(nodeId, file) => replacePicture(nodeId, file, true)}
+                  onReplaceInstancePicture={(instanceId, key, file) => replaceInstancePicture(instanceId, key, file)}
+                  onStatus={setCanvasStatus}
                   {...widthTarget}
                 />
               </IconSwapContext.Provider>

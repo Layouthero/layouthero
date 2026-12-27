@@ -1,4 +1,5 @@
 import * as React from "react";
+import { Fieldset } from "../components/Fieldset.tsx";
 import { MAX_SET_AXES, setOfComponent, type ApplyResult, type CommandResult, type Document } from "@layouthero/core";
 import { Button } from "../components/Button.tsx";
 import { ConfirmDialog } from "../components/ConfirmDialog.tsx";
@@ -108,7 +109,7 @@ export const CombineVariantsDialog: React.FC<CombineVariantsDialogProps> = ({ do
       }
     >
       <div className="lh-sets-form" data-testid="combine-variants">
-        <fieldset>
+        <Fieldset>
           <legend>{t("sets.combine.which")}</legend>
           <ul className="lh-sets-pick">
             {free.map((component) => (
@@ -129,7 +130,7 @@ export const CombineVariantsDialog: React.FC<CombineVariantsDialogProps> = ({ do
               </li>
             ))}
           </ul>
-        </fieldset>
+        </Fieldset>
 
         {chosen.length >= 2 ? (
           <>
@@ -138,7 +139,7 @@ export const CombineVariantsDialog: React.FC<CombineVariantsDialogProps> = ({ do
               <input id={`${id}-name`} className="lh-inspector-input" value={draft.name} onChange={(event) => setEdits({ ...edits, name: event.currentTarget.value })} />
             </div>
 
-            <fieldset>
+            <Fieldset>
               <legend>{t("sets.axes")}</legend>
               {draft.axes.map((axis, at) => (
                 <div key={at} className="lh-sets-line">
@@ -171,9 +172,9 @@ export const CombineVariantsDialog: React.FC<CombineVariantsDialogProps> = ({ do
                   {t("sets.addAxis")}
                 </button>
               ) : null}
-            </fieldset>
+            </Fieldset>
 
-            <fieldset>
+            <Fieldset>
               <legend>{t("sets.values")}</legend>
               <ul className="lh-sets-rows">
                 {draft.rows.map((row) => (
@@ -197,7 +198,7 @@ export const CombineVariantsDialog: React.FC<CombineVariantsDialogProps> = ({ do
                   </li>
                 ))}
               </ul>
-            </fieldset>
+            </Fieldset>
           </>
         ) : null}
 

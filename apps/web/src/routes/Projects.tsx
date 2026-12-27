@@ -160,11 +160,12 @@ export const Projects: React.FC<{
   // replace. A link, Back or Forward (anything but our own replace) loads ?q= into the draft.
   const [searchQuery, setSearchDraft] = React.useState(urlQuery);
   const navigationType = useNavigationType();
-  React.useEffect(() => {
+  // Told apart while rendering: an effect can run after the first letters are typed, and would take them away.
+  const [seenLocation, setSeenLocation] = React.useState(location.key);
+  if (seenLocation !== location.key) {
+    setSeenLocation(location.key);
     if (navigationType !== "REPLACE") setSearchDraft(urlQuery);
-    // Runs on location changes only; urlQuery is read at that moment.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [location.key]);
+  }
   const setSearchQuery = React.useCallback(
     (next: string) => {
       setSearchDraft(next);

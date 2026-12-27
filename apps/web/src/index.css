@@ -1203,7 +1203,8 @@ input[type="file"]::file-selector-button:hover { background: var(--raised); bord
 .lh-asset-version-list li > img { width: 48px; height: 48px; object-fit: contain; background: var(--canvas); }
 .lh-asset-version-list li > span { display: flex; flex-direction: column; flex: 1; min-width: 0; color: var(--muted); }
 .lh-asset-version-list strong { color: var(--text); }
-.lh-asset-version-form { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-3); align-self: stretch; border: 1px solid var(--line); border-radius: var(--radius-card); padding: var(--space-3); }
+.lh-asset-versions > .lh-fieldset { align-self: stretch; }
+.lh-asset-version-form { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-card); padding: var(--space-3); }
 .lh-asset-compare { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); align-self: stretch; }
 .lh-asset-compare-side { margin: 0; min-width: 0; }
 .lh-asset-compare-side img { width: 100%; height: 160px; object-fit: contain; background: var(--canvas); }
@@ -1264,6 +1265,9 @@ input[type="file"]::file-selector-button:hover { background: var(--raised); bord
 .lh-command-search,
 .lh-local-form input:not([type="checkbox"]):not([type="radio"]),
 .lh-brief-textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
   min-height: 34px;
   padding: 7px 10px;
   border: 1px solid var(--input-border);
@@ -1274,8 +1278,9 @@ input[type="file"]::file-selector-button:hover { background: var(--raised); bord
   transition: background-color var(--motion-hover) ease, border-color var(--motion-hover) ease;
 }
 
-/* One line of text or one choice is as high as the button beside it: 34 px, in the panels of the editor 28 px. */
-:where(select, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"])):where(:not(.lh-design-panel *, .lh-drawer *)) { height: 34px; }
+/* One line of text or one choice is as high as the button beside it: 34 px, in the panels of the editor and the dialogs
+   they open 28 px. */
+:where(select, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"])):where(:not(.lh-design-panel *, .lh-drawer *, .lh-modal :is(.lh-sets-form, .lh-mode-tools, .lh-mode-scroll, .lh-mode-ask) *)) { height: 34px; }
 /* The browser puts the words of a list in the middle by itself. Room above and below that is larger than what is left
    beside the line pushes them down, away from the arrow. */
 #root select:not([multiple], [size]), dialog select:not([multiple], [size]) { padding-block: 0; }
@@ -2696,6 +2701,9 @@ html[data-density="compact"] {
   gap: var(--space-2);
 }
 
+/* The place of a group of fields with a caption: see components/Fieldset.tsx. */
+.lh-fieldset { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; }
+
 .lh-checkbox-row,
 .lh-checkbox {
   display: flex;
@@ -3046,6 +3054,9 @@ span.lh-inspector-status { display: block; }
 .lh-audit[data-first] { min-height: 100vh; }
 .lh-audit[data-first="wait"] ~ *,
 .lh-audit[data-first="wait"] > :not(.lh-card-head, [role="status"], [role="alert"]) { visibility: hidden; }
+.lh-review-one-place { display: grid; }
+.lh-review-one-place > * { grid-area: 1 / 1; }
+.lh-review-workspace [data-waits] { visibility: hidden; }
 
 /* Progress: bar (determinate or indeterminate) and spinner; both respect reduced motion. */
 
@@ -3137,7 +3148,9 @@ span.lh-inspector-status { display: block; }
 .lh-modal {
   width: min(440px, 100%);
   max-height: calc(100dvh - 45px);
-  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   background: var(--panel);
   color: var(--text);
   border: 1px solid var(--line);
@@ -3169,6 +3182,13 @@ body.dark .lh-modal { box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55); }
   padding: 16px;
   color: var(--text);
   overflow-wrap: anywhere;
+  overflow-y: auto;
+  min-height: 0;
+}
+/* The bullets stand in the padding of the window, not inside the text. */
+:where(.lh-modal-body) ul {
+  margin: 0;
+  padding-left: 1.25em;
 }
 
 .lh-modal-body p { margin: 0; }
@@ -3181,6 +3201,7 @@ body.dark .lh-modal { box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55); }
   gap: 8px;
   padding: 12px 16px;
   border-top: 1px solid var(--line);
+  flex: none;
 }
 
 @media (max-width: 480px) {
@@ -3628,6 +3649,8 @@ body.dark .lh-editor-dialog { box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55); }
   margin: 0 0 var(--space-2);
 }
 .lh-design-panel-scroll {
+  /* What is placed inside scrolls with it: a name for a screen reader far down made the whole editor scroll. */
+  position: relative;
   flex: 1 1 auto;
   min-height: 0;
   overflow: auto;
@@ -4072,6 +4095,8 @@ h2.lh-page-bar-label {
   text-transform: none;
   color: var(--text);
 }
+/* The heading of a part of an instance and its "Push" stand apart, and wrap when the words are long. */
+.lh-instance-look-group > .lh-inspector-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 8px; }
 .lh-inspector > .lh-inspector-selection + .lh-inspector-heading { border-top: 0; padding-top: 0; margin-top: 0; }
 .lh-inspector-empty { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-4) 0; }
 .lh-inspector-empty p { margin: 0; }
@@ -5775,8 +5800,8 @@ div.lh-reading-note > ul { display: grid; gap: 1px; margin: 0; padding: 0; list-
    the panel stays calm. The strong border comes with the pointer and the focus, and it is always there for people who ask
    for more contrast. */
 @media not (prefers-contrast: more) {
-  .lh-design-panel, .lh-drawer .lh-inspector-panel, .lh-drawer .lh-library { --quiet-border: var(--control-border); }
-  :is(.lh-inspector-panel, .lh-library, .lh-layer-tree-wrap) :is(.lh-inspector-input, .lh-inspector-textarea, select, .lh-surface-cell, .lh-layer-filter-input, .lh-library-input):not(:hover, :focus, :focus-within, [aria-invalid="true"], :has([aria-invalid="true"])) { border-color: var(--quiet-border, var(--line)); background-color: var(--field); }
+  .lh-design-panel, .lh-drawer .lh-inspector-panel, .lh-drawer .lh-library, .lh-modal :is(.lh-sets-form, .lh-mode-tools, .lh-mode-scroll, .lh-mode-ask) { --quiet-border: var(--control-border); }
+  :is(.lh-inspector-panel, .lh-library, .lh-layer-tree-wrap, .lh-sets-form, .lh-mode-tools, .lh-mode-scroll, .lh-mode-ask) :is(.lh-inspector-input, .lh-inspector-textarea, select, .lh-surface-cell, .lh-layer-filter-input, .lh-library-input):not(:hover, :focus, :focus-within, [aria-invalid="true"], :has([aria-invalid="true"])) { border-color: var(--quiet-border, var(--line)); background-color: var(--field); }
   /* An edge is seen whatever the color in it is: a dark one on the dark panel, a pale one on the light panel. */
   .lh-inspector-panel .lh-colour-swatch { border-color: color-mix(in srgb, var(--text) 30%, transparent); background-clip: padding-box; }
 }
@@ -6107,9 +6132,10 @@ summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; 
 @supports (animation-timeline: scroll()) {
   .lh-library:not(.lh-library-aside)::after { content: ""; position: sticky; bottom: 0; z-index: 1; flex: none; height: 24px; margin-top: calc(-24px - var(--space-2)); background: linear-gradient(transparent, var(--panel)); pointer-events: none; opacity: 0; animation: lh-edge linear both reverse; animation-timeline: scroll(nearest); animation-range: calc(100% - 28px) 100%; }
 }
-/* The same measures as in the inspector: small names, low fields, lines instead of boxes in boxes. */
-.lh-library :is(.lh-inspector-input:not(textarea), select) { min-height: 28px; padding: 3px 8px; font-size: 12.5px; }
-.lh-library .lh-library-form > label:not(.lh-library-check), .lh-library .lh-inspector-field > label { font-size: 12px; font-weight: 550; line-height: 1.4; color: var(--muted); }
+/* The same measures as in the inspector: small names, low fields, lines instead of boxes in boxes.
+   The table of modes and the making of variants open from here as dialogs at the end of the page. */
+:is(.lh-library, .lh-sets-form, .lh-mode-tools, .lh-mode-scroll, .lh-mode-ask) :is(.lh-inspector-input:not(textarea), select) { min-height: 28px; padding: 3px 8px; font-size: 12.5px; }
+.lh-library .lh-library-form > label:not(.lh-library-check), :is(.lh-library, .lh-mode-tools, .lh-mode-ask) .lh-inspector-field > label { font-size: 12px; font-weight: 550; line-height: 1.4; color: var(--muted); }
 .lh-library :is(.lh-library-form, .lh-library-usage-card, .lh-library-dtcg) { gap: 6px; padding: var(--space-2) 0 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; }
 .lh-library .lh-library-section > .lh-library-form:first-of-type { padding-top: 0; border-top: 0; }
 .lh-library .lh-library-editor > .lh-library-form { padding: 0 0 var(--space-2); border: 0; }
@@ -6630,14 +6656,16 @@ summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; 
 /* The numbers of the inspector are read from the left on every page, and so is a list among them. */
 [dir="rtl"]:root [dir="ltr"] select:not([multiple], [size]) { background-position: right 7px center; }
 
-/* The panels of the editor under a finger. Their sizes for a mouse are set in many places above, so the 44 px come last. */
+/* The panels of the editor under a finger. Their sizes for a mouse are set in many places above, so the 44 px come last.
+   A dialog stands at the end of the page, outside the panel that opened it, and takes the same sizes. */
 @media (pointer: coarse) {
   .lh-drawer .lh-drawer-close { width: var(--touch-target); height: var(--touch-target); }
   .lh-drawer { width: min(calc(100vw - var(--touch-target)), 380px); }
-  :is(.lh-design-panel, .lh-drawer) :is(.lh-design-panel-tab, .lh-inspector-button, .lh-library-add, .lh-inspector-section > summary):is(*, .lh-inspector-order > *, .lh-inspector-layer > *) { min-height: var(--touch-target); }
-  :is(.lh-design-panel, .lh-drawer) :is(.lh-inspector-panel, .lh-library) :is(summary, select, .lh-inspector-input:not(textarea), input[type="file"]) { min-height: var(--touch-target); }
-  :is(.lh-design-panel, .lh-drawer) :is(.lh-inspector-button--icon, .lh-library-seg):is(*, .lh-inspector-order > *, .lh-inspector-layer > *) { width: var(--touch-target); min-width: var(--touch-target); }
-  :is(.lh-design-panel, .lh-drawer) .lh-inspector-button.lh-surface-quiet { min-width: var(--touch-target); }
+  :is(.lh-design-panel, .lh-drawer, .lh-modal) :is(.lh-design-panel-tab, .lh-inspector-button, .lh-library-add, .lh-inspector-section > summary):is(*, .lh-inspector-order > *, .lh-inspector-layer > *) { min-height: var(--touch-target); }
+  :is(.lh-design-panel, .lh-drawer) :is(.lh-inspector-panel, .lh-library) :is(summary, select, .lh-inspector-input:not(textarea), input[type="file"]),
+  .lh-modal :is(.lh-sets-form, .lh-mode-tools, .lh-mode-scroll, .lh-mode-ask) :is(select, .lh-inspector-input:not(textarea)) { min-height: var(--touch-target); }
+  :is(.lh-design-panel, .lh-drawer, .lh-modal) :is(.lh-inspector-button--icon, .lh-library-seg):is(*, .lh-inspector-order > *, .lh-inspector-layer > *) { width: var(--touch-target); min-width: var(--touch-target); }
+  :is(.lh-design-panel, .lh-drawer, .lh-modal) .lh-inspector-button.lh-surface-quiet { min-width: var(--touch-target); }
   .lh-icon-choice > label:has(> input) { display: grid; }
   .lh-history-dialog .lh-history-row :is(input, .lh-button) { height: auto; min-height: var(--touch-target); }
 }

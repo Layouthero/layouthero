@@ -3,6 +3,7 @@ import ReactDOM from "react-dom/client";
 import App from "./App";
 import "./index.css";
 import { focusWhatIsPressed } from "./components/pressFocus.ts";
+import { redrawBeforeLetters } from "./components/redrawBeforeLetters.ts";
 import { startOfflineRuntime } from "./offline/registerOffline.ts";
 import { startStorageCapabilityProbe } from "./storage/storageCapabilityStore.ts";
 import { applyLocaleToDocument, followBrowserLanguage, getLocaleSnapshot } from "./i18n/index.ts";
@@ -10,6 +11,7 @@ import { applyLocaleToDocument, followBrowserLanguage, getLocaleSnapshot } from 
 followBrowserLanguage();
 applyLocaleToDocument(getLocaleSnapshot());
 focusWhatIsPressed();
+redrawBeforeLetters();
 
 // Probe before the first paint so edit routes stay closed until durability is known.
 void startStorageCapabilityProbe();

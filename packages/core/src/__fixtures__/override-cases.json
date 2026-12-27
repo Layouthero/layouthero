@@ -1,0 +1,1189 @@
+{
+  "cases": [
+    {
+      "name": "fills on a flat layer",
+      "key": "box.surface.fills",
+      "value": [
+        {
+          "id": "f1",
+          "visible": true,
+          "opacity": 1,
+          "blend": "normal",
+          "paint": {
+            "kind": "solid",
+            "color": {
+              "r": 12,
+              "g": 34,
+              "b": 56,
+              "a": 255
+            }
+          }
+        }
+      ],
+      "ok": true,
+      "layer": "box",
+      "surface": {
+        "fills": [
+          {
+            "id": "f1",
+            "visible": true,
+            "opacity": 1,
+            "blend": "normal",
+            "paint": {
+              "kind": "solid",
+              "color": {
+                "r": 12,
+                "g": 34,
+                "b": 56,
+                "a": 255
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "fills with a token on a flat layer",
+      "key": "box.surface.fills",
+      "value": [
+        {
+          "id": "f1",
+          "visible": true,
+          "opacity": 1,
+          "blend": "normal",
+          "paint": {
+            "kind": "solid",
+            "color": {
+              "r": 12,
+              "g": 34,
+              "b": 56,
+              "a": 255
+            },
+            "color_token": "tok-fill"
+          }
+        }
+      ],
+      "ok": true,
+      "layer": "box",
+      "surface": {
+        "fills": [
+          {
+            "id": "f1",
+            "visible": true,
+            "opacity": 1,
+            "blend": "normal",
+            "paint": {
+              "kind": "solid",
+              "color": {
+                "r": 170,
+                "g": 0,
+                "b": 0,
+                "a": 255
+              },
+              "color_token": "tok-fill"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "empty fills on a flat layer",
+      "key": "box.surface.fills",
+      "value": [],
+      "ok": true,
+      "layer": "box",
+      "surface": {
+        "fills": []
+      }
+    },
+    {
+      "name": "strokes on a flat layer",
+      "key": "box.surface.strokes",
+      "value": [
+        {
+          "id": "s1",
+          "visible": true,
+          "thickness": 2,
+          "align": "inner",
+          "cap": "butt",
+          "join": "miter",
+          "dash": [],
+          "color": {
+            "r": 1,
+            "g": 2,
+            "b": 3,
+            "a": 255
+          }
+        }
+      ],
+      "ok": true,
+      "layer": "box",
+      "surface": {
+        "strokes": [
+          {
+            "id": "s1",
+            "visible": true,
+            "thickness": 2,
+            "align": "inner",
+            "cap": "butt",
+            "join": "miter",
+            "dash": [],
+            "color": {
+              "r": 1,
+              "g": 2,
+              "b": 3,
+              "a": 255
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "shadows on a flat layer",
+      "key": "box.surface.shadows",
+      "value": [
+        {
+          "id": "sh1",
+          "visible": true,
+          "kind": "outer",
+          "blur": 6,
+          "spread": 0,
+          "offset_x": 0,
+          "offset_y": 3,
+          "color": {
+            "r": 0,
+            "g": 0,
+            "b": 0,
+            "a": 128
+          }
+        }
+      ],
+      "ok": true,
+      "layer": "box",
+      "surface": {
+        "shadows": [
+          {
+            "id": "sh1",
+            "visible": true,
+            "kind": "outer",
+            "blur": 6,
+            "spread": 0,
+            "offset_x": 0,
+            "offset_y": 3,
+            "color": {
+              "r": 0,
+              "g": 0,
+              "b": 0,
+              "a": 128
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "blur on a flat layer",
+      "key": "box.surface.blur",
+      "value": {
+        "kind": "layer",
+        "radius": 4
+      },
+      "ok": true,
+      "layer": "box",
+      "surface": {
+        "blur": {
+          "kind": "layer",
+          "radius": 4
+        }
+      }
+    },
+    {
+      "name": "blur cleared on a flat layer",
+      "key": "box.surface.blur",
+      "value": null,
+      "ok": true,
+      "layer": "box",
+      "surface": {
+        "blur": null
+      }
+    },
+    {
+      "name": "more blurs beside the first on a flat layer",
+      "key": "box.surface.more_blur",
+      "value": [
+        {
+          "kind": "background",
+          "radius": 2
+        }
+      ],
+      "ok": true,
+      "layer": "box",
+      "surface": {
+        "more_blur": [
+          {
+            "kind": "background",
+            "radius": 2
+          }
+        ]
+      }
+    },
+    {
+      "name": "asset_ref on an image layer",
+      "key": "pic.asset_ref",
+      "value": "pic-1",
+      "ok": true,
+      "layer": "pic",
+      "asset_ref": "pic-1"
+    },
+    {
+      "name": "asset_ref cleared on an image layer",
+      "key": "pic.asset_ref",
+      "value": null,
+      "ok": true,
+      "layer": "pic",
+      "asset_ref": null
+    },
+    {
+      "name": "asset_ref on a layer that is no image",
+      "key": "box.asset_ref",
+      "value": "pic-1",
+      "ok": false
+    },
+    {
+      "name": "style on a text layer",
+      "key": "label.style",
+      "value": "style-app",
+      "ok": true,
+      "layer": "label",
+      "style": "style-app",
+      "surface": {
+        "fills": [
+          {
+            "id": "sf",
+            "visible": true,
+            "opacity": 1,
+            "blend": "normal",
+            "paint": {
+              "kind": "solid",
+              "color": {
+                "r": 9,
+                "g": 9,
+                "b": 9,
+                "a": 255
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "effect_style on a text layer",
+      "key": "label.effect_style",
+      "value": "style-fx",
+      "ok": true,
+      "layer": "label",
+      "effect_style": "style-fx",
+      "surface": {
+        "blur": {
+          "kind": "layer",
+          "radius": 5
+        }
+      }
+    },
+    {
+      "name": "style that does not exist",
+      "key": "label.style",
+      "value": "style-missing",
+      "ok": false
+    },
+    {
+      "name": "effect_style of the wrong kind",
+      "key": "label.effect_style",
+      "value": "style-app",
+      "ok": false
+    },
+    {
+      "name": "fills with a wrong value",
+      "key": "box.surface.fills",
+      "value": [
+        {
+          "visible": true
+        }
+      ],
+      "ok": false
+    },
+    {
+      "name": "fills that are not a list",
+      "key": "box.surface.fills",
+      "value": {
+        "id": "f1"
+      },
+      "ok": false
+    },
+    {
+      "name": "blur with a wrong kind",
+      "key": "box.surface.blur",
+      "value": {
+        "kind": "glow",
+        "radius": 2
+      },
+      "ok": false
+    },
+    {
+      "name": "a layer that does not exist",
+      "key": "ghost.surface.fills",
+      "value": [],
+      "ok": false
+    },
+    {
+      "name": "look key without the paint key allowed",
+      "key": "box.surface.fills",
+      "value": [],
+      "ok": false,
+      "withoutWhitelist": "box.paint"
+    },
+    {
+      "name": "style without the paint key allowed",
+      "key": "label.style",
+      "value": "style-app",
+      "ok": false,
+      "withoutWhitelist": "label.paint"
+    },
+    {
+      "name": "fills on a nested layer",
+      "key": "inner/inner-box.surface.fills",
+      "value": [
+        {
+          "id": "nf1",
+          "visible": true,
+          "opacity": 1,
+          "blend": "normal",
+          "paint": {
+            "kind": "solid",
+            "color": {
+              "r": 70,
+              "g": 80,
+              "b": 90,
+              "a": 255
+            }
+          }
+        }
+      ],
+      "ok": true,
+      "layer": "inner-box",
+      "nested": true,
+      "surface": {
+        "fills": [
+          {
+            "id": "nf1",
+            "visible": true,
+            "opacity": 1,
+            "blend": "normal",
+            "paint": {
+              "kind": "solid",
+              "color": {
+                "r": 70,
+                "g": 80,
+                "b": 90,
+                "a": 255
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "strokes on a nested layer",
+      "key": "inner/inner-box.surface.strokes",
+      "value": [
+        {
+          "id": "ns1",
+          "visible": true,
+          "thickness": 1,
+          "align": "outer",
+          "cap": "round",
+          "join": "bevel",
+          "dash": [
+            2,
+            1
+          ],
+          "color": {
+            "r": 4,
+            "g": 5,
+            "b": 6,
+            "a": 255
+          }
+        }
+      ],
+      "ok": true,
+      "layer": "inner-box",
+      "nested": true,
+      "surface": {
+        "strokes": [
+          {
+            "id": "ns1",
+            "visible": true,
+            "thickness": 1,
+            "align": "outer",
+            "cap": "round",
+            "join": "bevel",
+            "dash": [
+              2,
+              1
+            ],
+            "color": {
+              "r": 4,
+              "g": 5,
+              "b": 6,
+              "a": 255
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "blur on a nested layer",
+      "key": "inner/inner-box.surface.blur",
+      "value": {
+        "kind": "background",
+        "radius": 7
+      },
+      "ok": true,
+      "layer": "inner-box",
+      "nested": true,
+      "surface": {
+        "blur": {
+          "kind": "background",
+          "radius": 7
+        }
+      }
+    },
+    {
+      "name": "asset_ref on a nested image layer",
+      "key": "inner/inner-pic.asset_ref",
+      "value": "pic-2",
+      "ok": true,
+      "layer": "inner-pic",
+      "nested": true,
+      "asset_ref": "pic-2"
+    },
+    {
+      "name": "style on a nested text layer",
+      "key": "inner/inner-label.style",
+      "value": "style-app",
+      "ok": true,
+      "layer": "inner-label",
+      "nested": true,
+      "style": "style-app"
+    },
+    {
+      "name": "effect_style on a nested text layer",
+      "key": "inner/inner-label.effect_style",
+      "value": "style-fx",
+      "ok": true,
+      "layer": "inner-label",
+      "nested": true,
+      "effect_style": "style-fx"
+    },
+    {
+      "name": "asset_ref on a nested layer that is no image",
+      "key": "inner/inner-box.asset_ref",
+      "value": "pic-2",
+      "ok": false
+    },
+    {
+      "name": "a nested layer that does not exist",
+      "key": "inner/ghost.surface.fills",
+      "value": [],
+      "ok": false
+    },
+    {
+      "name": "a nested path through a layer that is no instance",
+      "key": "box/inner-box.surface.fills",
+      "value": [],
+      "ok": false
+    },
+    {
+      "name": "setting a style drops the fills of the layer",
+      "steps": [
+        {
+          "key": "label.surface.fills",
+          "value": [
+            {
+              "id": "old",
+              "visible": true,
+              "opacity": 1,
+              "blend": "normal",
+              "paint": {
+                "kind": "solid",
+                "color": {
+                  "r": 1,
+                  "g": 1,
+                  "b": 1,
+                  "a": 255
+                }
+              }
+            }
+          ]
+        },
+        {
+          "key": "label.style",
+          "value": "style-app"
+        }
+      ],
+      "ok": true,
+      "layer": "label",
+      "style": "style-app",
+      "surface": {
+        "fills": [
+          {
+            "id": "sf",
+            "visible": true,
+            "opacity": 1,
+            "blend": "normal",
+            "paint": {
+              "kind": "solid",
+              "color": {
+                "r": 9,
+                "g": 9,
+                "b": 9,
+                "a": 255
+              }
+            }
+          }
+        ]
+      },
+      "expectOverrides": {
+        "label.style": "style-app"
+      }
+    },
+    {
+      "name": "style on a rect layer",
+      "key": "box.style",
+      "value": "style-app",
+      "ok": true,
+      "layer": "box",
+      "style": "style-app",
+      "surface": {
+        "fills": [
+          {
+            "id": "sf",
+            "visible": true,
+            "opacity": 1,
+            "blend": "normal",
+            "paint": {
+              "kind": "solid",
+              "color": {
+                "r": 9,
+                "g": 9,
+                "b": 9,
+                "a": 255
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "fills on a layer with a style",
+      "key": "styled.surface.fills",
+      "value": [
+        {
+          "id": "own",
+          "visible": true,
+          "opacity": 1,
+          "blend": "normal",
+          "paint": {
+            "kind": "solid",
+            "color": {
+              "r": 11,
+              "g": 22,
+              "b": 33,
+              "a": 255
+            }
+          }
+        }
+      ],
+      "ok": true,
+      "layer": "styled",
+      "style": null,
+      "surface": {
+        "fills": [
+          {
+            "id": "own",
+            "visible": true,
+            "opacity": 1,
+            "blend": "normal",
+            "paint": {
+              "kind": "solid",
+              "color": {
+                "r": 11,
+                "g": 22,
+                "b": 33,
+                "a": 255
+              }
+            }
+          }
+        ],
+        "strokes": [
+          {
+            "id": "edge",
+            "visible": true,
+            "thickness": 2,
+            "align": "inner",
+            "cap": "butt",
+            "join": "miter",
+            "dash": [],
+            "color": {
+              "r": 24,
+              "g": 27,
+              "b": 42,
+              "a": 255
+            }
+          }
+        ],
+        "blur": {
+          "kind": "layer",
+          "radius": 3
+        }
+      }
+    },
+    {
+      "name": "shadows on a layer with an effect style",
+      "key": "fxed.surface.shadows",
+      "value": [
+        {
+          "id": "own-sh",
+          "visible": true,
+          "kind": "outer",
+          "blur": 2,
+          "spread": 0,
+          "offset_x": 0,
+          "offset_y": 1,
+          "color": {
+            "r": 10,
+            "g": 20,
+            "b": 30,
+            "a": 90
+          }
+        }
+      ],
+      "ok": true,
+      "layer": "fxed",
+      "effect_style": null,
+      "surface": {
+        "shadows": [
+          {
+            "id": "own-sh",
+            "visible": true,
+            "kind": "outer",
+            "blur": 2,
+            "spread": 0,
+            "offset_x": 0,
+            "offset_y": 1,
+            "color": {
+              "r": 10,
+              "g": 20,
+              "b": 30,
+              "a": 90
+            }
+          }
+        ],
+        "blur": {
+          "kind": "layer",
+          "radius": 5
+        }
+      }
+    },
+    {
+      "name": "instance style plus an own fill set later",
+      "steps": [
+        {
+          "key": "styled.style",
+          "value": "style-app"
+        },
+        {
+          "key": "styled.surface.fills",
+          "value": [
+            {
+              "id": "own",
+              "visible": true,
+              "opacity": 1,
+              "blend": "normal",
+              "paint": {
+                "kind": "solid",
+                "color": {
+                  "r": 11,
+                  "g": 22,
+                  "b": 33,
+                  "a": 255
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "ok": true,
+      "layer": "styled",
+      "style": null,
+      "surface": {
+        "fills": [
+          {
+            "id": "own",
+            "visible": true,
+            "opacity": 1,
+            "blend": "normal",
+            "paint": {
+              "kind": "solid",
+              "color": {
+                "r": 11,
+                "g": 22,
+                "b": 33,
+                "a": 255
+              }
+            }
+          }
+        ],
+        "shadows": [
+          {
+            "id": "sh",
+            "visible": true,
+            "kind": "outer",
+            "blur": 4,
+            "spread": 0,
+            "offset_x": 0,
+            "offset_y": 2,
+            "color": {
+              "r": 0,
+              "g": 0,
+              "b": 0,
+              "a": 128
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "fills on a nested layer with a style",
+      "key": "inner/inner-styled.surface.fills",
+      "value": [
+        {
+          "id": "own",
+          "visible": true,
+          "opacity": 1,
+          "blend": "normal",
+          "paint": {
+            "kind": "solid",
+            "color": {
+              "r": 11,
+              "g": 22,
+              "b": 33,
+              "a": 255
+            }
+          }
+        }
+      ],
+      "ok": true,
+      "layer": "inner-styled",
+      "nested": true,
+      "style": null,
+      "surface": {
+        "fills": [
+          {
+            "id": "own",
+            "visible": true,
+            "opacity": 1,
+            "blend": "normal",
+            "paint": {
+              "kind": "solid",
+              "color": {
+                "r": 11,
+                "g": 22,
+                "b": 33,
+                "a": 255
+              }
+            }
+          }
+        ],
+        "strokes": [
+          {
+            "id": "edge",
+            "visible": true,
+            "thickness": 2,
+            "align": "inner",
+            "cap": "butt",
+            "join": "miter",
+            "dash": [],
+            "color": {
+              "r": 24,
+              "g": 27,
+              "b": 42,
+              "a": 255
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "fills on a text layer draw",
+      "key": "label.surface.fills",
+      "value": [
+        {
+          "id": "own",
+          "visible": true,
+          "opacity": 1,
+          "blend": "normal",
+          "paint": {
+            "kind": "solid",
+            "color": {
+              "r": 11,
+              "g": 22,
+              "b": 33,
+              "a": 255
+            }
+          }
+        }
+      ],
+      "ok": true,
+      "layer": "label",
+      "on_content": true,
+      "surface": {
+        "fills": [
+          {
+            "id": "own",
+            "visible": true,
+            "opacity": 1,
+            "blend": "normal",
+            "paint": {
+              "kind": "solid",
+              "color": {
+                "r": 11,
+                "g": 22,
+                "b": 33,
+                "a": 255
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "fills on a picture draw",
+      "key": "pic.surface.fills",
+      "value": [
+        {
+          "id": "own",
+          "visible": true,
+          "opacity": 1,
+          "blend": "normal",
+          "paint": {
+            "kind": "solid",
+            "color": {
+              "r": 11,
+              "g": 22,
+              "b": 33,
+              "a": 255
+            }
+          }
+        }
+      ],
+      "ok": true,
+      "layer": "pic",
+      "on_content": true,
+      "surface": {
+        "fills": [
+          {
+            "id": "own",
+            "visible": true,
+            "opacity": 1,
+            "blend": "normal",
+            "paint": {
+              "kind": "solid",
+              "color": {
+                "r": 11,
+                "g": 22,
+                "b": 33,
+                "a": 255
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "an empty fills list does not mark a text",
+      "key": "label.surface.fills",
+      "value": [],
+      "ok": true,
+      "layer": "label",
+      "on_content": false,
+      "surface": {
+        "fills": []
+      }
+    },
+    {
+      "name": "blur set to null on a layer without a surface",
+      "key": "label.surface.blur",
+      "value": null,
+      "ok": true,
+      "layer": "label",
+      "surface": null
+    },
+    {
+      "name": "style set to null leaves no empty surface",
+      "key": "label.style",
+      "value": null,
+      "ok": true,
+      "layer": "label",
+      "style": null,
+      "surface": null
+    },
+    {
+      "name": "more_blur set to null",
+      "steps": [
+        {
+          "key": "box.surface.blur",
+          "value": {
+            "kind": "layer",
+            "radius": 4
+          }
+        },
+        {
+          "key": "box.surface.more_blur",
+          "value": null
+        }
+      ],
+      "ok": true,
+      "layer": "box",
+      "surface": {
+        "blur": {
+          "kind": "layer",
+          "radius": 4
+        },
+        "more_blur": null
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "name": "a locked key refuses a new value",
+      "kind": "lock-new",
+      "key": "box.surface.fills",
+      "value": [],
+      "locked": [
+        "box.surface.fills"
+      ]
+    },
+    {
+      "name": "a lock on the main layer refuses its short key",
+      "kind": "lock-new",
+      "key": "surface.fills",
+      "value": [],
+      "locked": [
+        "root.surface.fills"
+      ]
+    },
+    {
+      "name": "a lock on the short key of the main layer refuses it",
+      "kind": "lock-new",
+      "key": "surface.fills",
+      "value": [],
+      "locked": [
+        "surface.fills"
+      ]
+    },
+    {
+      "name": "a lock on the paint of the main layer refuses the short key",
+      "kind": "lock-new",
+      "key": "paint",
+      "value": "none",
+      "locked": [
+        "root.paint"
+      ]
+    },
+    {
+      "name": "a locked key keeps an old value and allows reset",
+      "kind": "lock-existing",
+      "key": "box.surface.fills",
+      "value": [
+        {
+          "id": "kept",
+          "visible": true,
+          "opacity": 1,
+          "blend": "normal",
+          "paint": {
+            "kind": "solid",
+            "color": {
+              "r": 21,
+              "g": 22,
+              "b": 23,
+              "a": 255
+            }
+          }
+        }
+      ],
+      "locked": [
+        "box.surface.fills"
+      ]
+    },
+    {
+      "name": "a property still drives a locked layer",
+      "kind": "lock-property",
+      "key": "show",
+      "value": false,
+      "locked": [
+        "box.visible"
+      ]
+    },
+    {
+      "name": "reset takes a look value back",
+      "kind": "reset",
+      "key": "box.surface.fills",
+      "value": []
+    },
+    {
+      "name": "undo takes a look value back",
+      "kind": "undo",
+      "key": "box.surface.fills",
+      "value": []
+    },
+    {
+      "name": "detach carries a look value",
+      "kind": "detach",
+      "key": "box.surface.fills",
+      "value": [
+        {
+          "id": "carried",
+          "visible": true,
+          "opacity": 1,
+          "blend": "normal",
+          "paint": {
+            "kind": "solid",
+            "color": {
+              "r": 31,
+              "g": 32,
+              "b": 33,
+              "a": 255
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "swap carries a look value",
+      "kind": "swap",
+      "key": "box.surface.fills",
+      "value": [
+        {
+          "id": "carried",
+          "visible": true,
+          "opacity": 1,
+          "blend": "normal",
+          "paint": {
+            "kind": "solid",
+            "color": {
+              "r": 31,
+              "g": 32,
+              "b": 33,
+              "a": 255
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "a nested look value survives a swap of the nested layer",
+      "kind": "swap-nested",
+      "key": "inner/inner-box.surface.fills",
+      "value": [
+        {
+          "id": "carried",
+          "visible": true,
+          "opacity": 1,
+          "blend": "normal",
+          "paint": {
+            "kind": "solid",
+            "color": {
+              "r": 41,
+              "g": 42,
+              "b": 43,
+              "a": 255
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "a lock holds for a nested path",
+      "kind": "lock-nested",
+      "key": "inner/inner-box.surface.fills",
+      "value": [],
+      "locked": [
+        "inner-box.surface.fills"
+      ]
+    },
+    {
+      "name": "a style changed afterwards still gives the other fields",
+      "kind": "style-changed",
+      "key": "styled.surface.fills",
+      "value": [
+        {
+          "id": "own",
+          "visible": true,
+          "opacity": 1,
+          "blend": "normal",
+          "paint": {
+            "kind": "solid",
+            "color": {
+              "r": 11,
+              "g": 22,
+              "b": 33,
+              "a": 255
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "detach of a styled layer with an own fill",
+      "kind": "detach-styled",
+      "key": "styled.surface.fills",
+      "value": [
+        {
+          "id": "own",
+          "visible": true,
+          "opacity": 1,
+          "blend": "normal",
+          "paint": {
+            "kind": "solid",
+            "color": {
+              "r": 11,
+              "g": 22,
+              "b": 33,
+              "a": 255
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "a style that writes a locked key is refused",
+      "kind": "lock-style",
+      "key": "box.style",
+      "value": "style-app",
+      "locked": [
+        "box.surface.fills"
+      ],
+      "expect": "refused"
+    },
+    {
+      "name": "a style that writes no locked key is taken",
+      "kind": "lock-style",
+      "key": "box.style",
+      "value": "style-shadow-only",
+      "locked": [
+        "box.surface.fills"
+      ],
+      "expect": "ok"
+    }
+  ]
+}

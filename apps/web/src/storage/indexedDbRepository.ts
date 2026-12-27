@@ -5,6 +5,7 @@ import {
   createId,
   isValidId,
   parseId,
+  instanceValueUses,
   pictureRefs,
   sha256Hex,
   toJson,
@@ -4487,11 +4488,12 @@ async function refreshAssetReferencesTx(
 /** The files a project cannot do without: those of its image layers and its fonts. */
 function collectAssetRefs(document: Document): string[] {
   const refs = new Set<string>();
-  const addNodes = (nodes: readonly { asset_ref?: string | null }[]) => {
+  const addNodes = (nodes: readonly { asset_ref?: string | null; overrides?: Record<string, unknown> }[]) => {
     for (const node of nodes) {
       if (typeof node.asset_ref === "string" && node.asset_ref.length > 0) {
         refs.add(node.asset_ref);
       }
+      for (const hash of instanceValueUses(node.overrides ?? {}).assets) refs.add(hash);
     }
   };
   for (const page of document.manifest.pages) {
@@ -4509,8 +4511,15 @@ function collectAssetRefs(document: Document): string[] {
  * One of these that the project does not have is left out; it is drawn as missing in the copy as in the project.
  */
 function withOtherPictures(needed: readonly string[], document: Document, atHand: ReadonlyMap<string, unknown>): string[] {
-  const others = [...pictureRefs(document)].filter((sha256) => atHand.has(sha256));
-  return [...new Set([...needed, ...others])].sort();
+  const others = new Set([...pictureRefs(document)]);
+  const addNodes = (nodes: readonly { overrides?: Record<string, unknown> }[]) => {
+    for (const node of nodes) {
+      for (const hash of instanceValueUses(node.overrides ?? {}).assets) others.add(hash);
+    }
+  };
+  for (const page of document.manifest.pages) addNodes(page.nodes);
+  for (const component of document.components) addNodes(component.nodes);
+  return [...new Set([...needed, ...[...others].filter((sha256) => atHand.has(sha256))])].sort();
 }
 
 function collectDocumentIds(document: Document): Set<string> {

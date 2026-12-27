@@ -24,7 +24,9 @@ const COMMAND_ERROR_KEYS: Record<string, MessageKey> = {
   LOCKED: "cmdErr.LOCKED",
   SLOT_VIOLATION: "cmdErr.SLOT_VIOLATION",
   INVALID_SWAP: "cmdErr.INVALID_SWAP",
+  OVERRIDE_LOCKED: "cmdErr.OVERRIDE_LOCKED",
   FONT_IN_USE: "cmdErr.FONT_IN_USE",
+  PUSH_CONFIRM: "cmdErr.PUSH_CONFIRM",
 };
 
 /** Why layers do not go into a slot, with their names and what to do. A hidden layer is counted, not named. */
@@ -51,8 +53,15 @@ export function commandErrorText(error: { code?: string; details?: unknown }): s
     scope?: unknown;
     allowed?: unknown;
     release?: unknown;
+    push?: unknown;
+    detach?: unknown;
     slot_problem?: SlotProblem;
   };
+  if (error.code === "VALIDATION" && details.detach === "too-large") return translateNow("cmdErr.detach.tooLarge");
+  // A push refused before anything happens says why, in words.
+  if (error.code === "VALIDATION" && typeof details.push === "string" && ["pinned", "source-waiting", "variant-rule", "locked-source", "nothing-to-push", "kept"].includes(details.push)) {
+    return translateNow(`cmdErr.push.${details.push}` as MessageKey);
+  }
   if (details.slot_problem) return slotProblemText(details.slot_problem);
   // Token errors name what is wrong: the alias chain, or the field and the token that does not fit it.
   if (Array.isArray(details.path)) {

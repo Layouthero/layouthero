@@ -442,4 +442,18 @@ describe("components on the real path", () => {
       const notes = page.getByTestId("canvas-notes");
       if (await notes.count()) expect((await notes.boundingBox())!.y + (await notes.boundingBox())!.height).toBeLessThanOrEqual((await name.boundingBox())!.y);
     }));
+
+  // Names for a screen reader in the long inspector stood outside its scrolling part: they made the whole editor
+  // scroll, and Safari moved it up as soon as the list of layers got the focus.
+  it("making a component leaves the editor in its place", T, () =>
+    inContext(async (page) => {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await open(page, "In place", [layer("frame", "Card", [40, 40, 300, 200], { rgb: RED }), { ...layer("text", "Title", [20, 20, 200, 30], { inside: "Card", rgb: BLUE, ...words("Bowl") }) }], []);
+      await page.getByRole("tree", { name: "Layers" }).getByRole("treeitem", { name: /^Card/ }).first().click({ button: "right" });
+      await page.getByRole("menu").getByRole("menuitem", { name: /^Create component/ }).click();
+      await page.getByTestId("instance-may-change").waitFor({ state: "attached" });
+      const place = () => page.locator("#main").evaluate((main) => ({ up: main.scrollTop, hidden: main.scrollHeight - main.clientHeight }));
+      await page.waitForTimeout(500);
+      expect(await place()).toEqual({ up: 0, hidden: 0 });
+    }));
 });

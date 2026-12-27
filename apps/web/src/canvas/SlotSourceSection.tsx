@@ -1,4 +1,5 @@
 import * as React from "react";
+import { Fieldset } from "../components/Fieldset.tsx";
 import { MAX_SLOT_LIMIT, MAX_SLOT_NAME, MAX_SLOT_DESCRIPTION, type Component, type ComponentSlot, type NodeKind, type Operation } from "@layouthero/core";
 import { Button } from "../components/Button.tsx";
 import { ConfirmDialog } from "../components/ConfirmDialog.tsx";
@@ -157,7 +158,7 @@ const SlotEditor: React.FC<{ actions: ComponentSourceActions; component: Compone
           />
         </label>
       )}
-      <fieldset className="lh-slot-kinds">
+      <Fieldset className="lh-slot-kinds">
         <legend>{t("slotsrc.takes")}</legend>
         {SLOT_KINDS.map((kind: NodeKind) => (
           <label key={kind} className="lh-property-check">
@@ -171,7 +172,7 @@ const SlotEditor: React.FC<{ actions: ComponentSourceActions; component: Compone
             {layerKindText(t, kind)}
           </label>
         ))}
-      </fieldset>
+      </Fieldset>
       {takes.includes("instance") && others.length > 0
         ? picker(t("slotsrc.allowed"), allowed ? String(allowed.length) : t("slotsrc.any"), others, allowed ?? [], (list) => save({ allowed_components: ids(list) }))
         : null}

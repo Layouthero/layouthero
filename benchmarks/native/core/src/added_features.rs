@@ -168,6 +168,42 @@ pub(crate) const ADDED_FEATURES: &[AddedFeature] = &[
         component: paint_fields::no_component_field,
         document: crate::component_sets::document_uses_component_sets,
     },
+    AddedFeature {
+        name: "components.overrides.2",
+        node: |node| {
+            node.overrides.keys().any(|key| {
+                let last = key.rsplit('/').next().unwrap_or(key);
+                const SUFFIXES: &[&str] = &[
+                    "surface.fills",
+                    "surface.strokes",
+                    "surface.shadows",
+                    "surface.blur",
+                    "surface.more_blur",
+                    "asset_ref",
+                    "style",
+                    "effect_style",
+                ];
+                SUFFIXES.contains(&last)
+                    || SUFFIXES
+                        .iter()
+                        .any(|suffix| last.ends_with(&format!(".{suffix}")))
+            })
+        },
+        component: |component| !component.locked_overrides.is_empty(),
+        document: |_| false,
+    },
+    AddedFeature {
+        name: "components.follow.1",
+        node: |_| false,
+        component: |component| component.update_by_hand,
+        document: |_| false,
+    },
+    AddedFeature {
+        name: crate::own_size::OWN_SIZE_FEATURE,
+        node: |node| !crate::own_size::follows_both(&node.own_size),
+        component: |_| false,
+        document: |_| false,
+    },
 ];
 
 /// The names of `added` that the content of `document` needs.
@@ -284,5 +320,67 @@ mod tests {
         );
         assert_eq!(needs(&node("modes", json!({}))), [""; 0]);
         assert_eq!(needs(&node("variant_tokens", json!({}))), [""; 0]);
+    }
+
+    /// 0.3.6 "change once": `update_by_hand` names `components.follow.1`.
+    #[test]
+    fn names_update_by_hand() {
+        let mut doc = minimal();
+        let mut node = doc["manifest"]["pages"][0]["nodes"][0].clone();
+        node["name"] = json!("card-root");
+        doc["components"] = json!([{
+            "id": "component-1", "name": "card", "root_node_id": node["id"],
+            "nodes": [node], "overrides_whitelist": [], "update_by_hand": true
+        }]);
+        let mut found = features_of(&from_json(&doc.to_string()).unwrap(), ADDED_FEATURES);
+        found.retain(|name| *name == "components.follow.1");
+        assert_eq!(found, ["components.follow.1"]);
+    }
+
+    /// The Web test "own look on an instance" holds the same cases.
+    #[test]
+    fn names_of_own_look_keys_and_locks() {
+        let needs = |change: &dyn Fn(&mut Value)| {
+            let mut doc = minimal();
+            change(&mut doc);
+            let mut found = features_of(&from_json(&doc.to_string()).unwrap(), ADDED_FEATURES);
+            found.retain(|name| *name == "components.overrides.2");
+            found
+        };
+        let overrides = |overrides: Value| {
+            move |doc: &mut Value| {
+                doc["manifest"]["pages"][0]["nodes"][0]["overrides"] = overrides.clone()
+            }
+        };
+        assert_eq!(
+            needs(&overrides(json!({"box.surface.fills": []}))),
+            ["components.overrides.2"]
+        );
+        assert_eq!(
+            needs(&overrides(json!({"inner/box.surface.blur": null}))),
+            ["components.overrides.2"]
+        );
+        assert_eq!(
+            needs(&overrides(json!({"pic.asset_ref": "p"}))),
+            ["components.overrides.2"]
+        );
+        assert_eq!(
+            needs(&overrides(json!({"label.style": "s"}))),
+            ["components.overrides.2"]
+        );
+        assert_eq!(needs(&overrides(json!({"box.paint": "none"}))), [""; 0]);
+        assert_eq!(needs(&overrides(json!({}))), [""; 0]);
+        assert_eq!(
+            needs(
+                &|doc| doc["components"] = json!([{"id": "c", "name": "C", "root_node_id": "n", "nodes": [], "overrides_whitelist": [], "locked_overrides": ["box.paint"]}])
+            ),
+            ["components.overrides.2"]
+        );
+        assert_eq!(
+            needs(
+                &|doc| doc["components"] = json!([{"id": "c", "name": "C", "root_node_id": "n", "nodes": [], "overrides_whitelist": []}])
+            ),
+            [""; 0]
+        );
     }
 }

@@ -405,6 +405,7 @@ fn limit_exceeded_is_uniform_across_inspect_apply_and_render() {
             last_node.children.push(id.clone());
         }
         nodes.push(lh_core::Node {
+            own_size: None,
             variant_tokens: std::collections::BTreeMap::new(),
             effect_style: None,
             style: None,

@@ -2,6 +2,7 @@
 // node/token; the same field changed differently needs an explicit choice. The preview is the merged
 // document drawn by the WASM renderer. Applying is ExplorationBoard.mergeSelected: one revision.
 import * as React from "react";
+import { Fieldset } from "../components/Fieldset.tsx";
 import type { BriefDocument, Document } from "@layouthero/core";
 import type { BranchChange, ExplorationBoard, MergeConflict, MergePreview, MergeSelectionPart } from "@layouthero/proposal";
 import { AiResultConflicts } from "../ai/AiBriefConflict.tsx";
@@ -270,7 +271,7 @@ export function MergePanel({
       ) : null}
       <div className="lh-explore-merge-columns">
         {branches.map((direction) => (
-          <fieldset key={direction.id} className="lh-explore-merge-set" data-testid={`explore-merge-set-${direction.id}`} disabled={stale}>
+          <Fieldset key={direction.id} className="lh-explore-merge-set" data-testid={`explore-merge-set-${direction.id}`} disabled={stale}>
             <legend>{directionName(direction.id)}</legend>
             {(changes.get(direction.id) ?? []).map((change: BranchChange) => (
               <label key={change.key} className="lh-checkbox-row">
@@ -286,11 +287,11 @@ export function MergePanel({
                 </span>
               </label>
             ))}
-          </fieldset>
+          </Fieldset>
         ))}
       </div>
       {conflicts.map((conflict) => (
-        <fieldset key={conflict.key} className="lh-explore-merge-set lh-explore-merge-conflict" data-testid="explore-merge-conflict" data-conflict={conflict.key} disabled={stale}>
+        <Fieldset key={conflict.key} className="lh-explore-merge-set lh-explore-merge-conflict" data-testid="explore-merge-conflict" data-conflict={conflict.key} disabled={stale}>
           <legend>{t("explore.merge.conflict", { change: changeLabel(conflict.id, conflict.field!) })}</legend>
           {conflict.branches.map((branchId) => (
             <label key={branchId} className="lh-checkbox-row">
@@ -312,7 +313,7 @@ export function MergePanel({
               </span>
             </label>
           ))}
-        </fieldset>
+        </Fieldset>
       ))}
       <p role="status" className="lh-inspector-status lh-explore-merge-status" data-testid="explore-merge-status">
         {unresolved > 0

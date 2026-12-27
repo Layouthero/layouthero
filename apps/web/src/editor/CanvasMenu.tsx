@@ -1,6 +1,10 @@
 import * as React from "react";
+import type { ApplyResult, CommandResult, Document, PreviewResult } from "@layouthero/core";
 import { ContextMenu, type MenuItem } from "../components/Menu.tsx";
 import { useI18n } from "../i18n/index.ts";
+import { localizeCommandResult } from "../i18n/commandErrors.ts";
+import type { CanvasBatch } from "../canvas/types.ts";
+import { countDetachInstances, detachBatch, detachLockedReason, detachTargets, DetachDialog, hasNestedInstance, needsDetachConfirm } from "../canvas/detachMenu.tsx";
 import { CommandIcon } from "./commandIcons.tsx";
 import { formatShortcut, type EditorCommand } from "./commands.ts";
 
@@ -56,32 +60,108 @@ export function canvasMenuItems(commands: readonly EditorCommand[], selected: nu
 }
 
 /** P2-B-02: the menu of the canvas, with the commands of the registry: a right click, Shift+F10 or the menu key. */
-export function CanvasMenu({ opener, commands, selected, focusCanvas }: {
+export function CanvasMenu({ opener, commands, selected, focusCanvas, detach }: {
   opener: React.RefObject<OpenCanvasMenu | null>;
   commands: readonly EditorCommand[];
   selected: number;
   focusCanvas: () => void;
+  detach?: {
+    document: Document;
+    pageId: string;
+    selection: readonly string[];
+    onCommand: (batch: CanvasBatch) => CommandResult<ApplyResult>;
+    onPreview?: (batch: CanvasBatch) => CommandResult<PreviewResult>;
+    onStatus?: (message: string, level?: "info" | "error") => void;
+  };
 }): React.ReactNode {
   const { t } = useI18n();
   const [anchor, setAnchor] = React.useState<{ x: number; y: number } | null>(null);
+  const [detachAsk, setDetachAsk] = React.useState<{ deep: boolean; count: number; ids: readonly string[] } | null>(null);
   React.useEffect(() => {
     opener.current = setAnchor;
     return () => {
       opener.current = null;
     };
   }, [opener]);
-  const items = anchor ? canvasMenuItems(commands, selected) : [];
-  if (!anchor || items.length === 0) return null;
+  const applyDetach = React.useCallback(
+    (ids: readonly string[], deep: boolean) => {
+      if (!detach) return;
+      const built = detachBatch(detach.document, detach.pageId, ids, deep);
+      if (built.operations.length === 0) return;
+      if (detach.onPreview) {
+        const preview = detach.onPreview(built);
+        if (!preview.ok) {
+          const localized = localizeCommandResult(preview);
+          if (!localized.ok) detach.onStatus?.(localized.error.message, "error");
+          return;
+        }
+      }
+      const localized = localizeCommandResult(detach.onCommand(built));
+      if (!localized.ok) detach.onStatus?.(localized.error.message, "error");
+      else detach.onStatus?.(t("instInsp.msg.detached"), "info");
+    },
+    [detach, t],
+  );
+  const requestDetach = React.useCallback(
+    (deep: boolean) => {
+      if (!detach) return;
+      const targets = detachTargets(detach.document, detach.pageId, detach.selection);
+      if (targets.length === 0) return;
+      if (needsDetachConfirm(targets, deep)) setDetachAsk({ deep, count: countDetachInstances(detach.document, detach.pageId, detach.selection, deep), ids: detach.selection });
+      else applyDetach(detach.selection, deep);
+    },
+    [detach, applyDetach],
+  );
+  let items = anchor ? canvasMenuItems(commands, selected) : [];
+  if (anchor && detach && detachTargets(detach.document, detach.pageId, detach.selection).length > 0) {
+    const locked = detachLockedReason(detach.document, detach.pageId, detach.selection);
+    const detachItems: MenuItem[] = [{
+      id: "detach",
+      icon: <CommandIcon id="detach" />,
+      label: t("layers.menu.detach"),
+      disabled: locked !== null,
+      ...(locked ? { title: locked } : {}),
+      separatorBefore: true,
+      testId: "canvas-menu-detach",
+      onSelect: () => requestDetach(false),
+    }];
+    if (hasNestedInstance(detach.document, detach.pageId, detach.selection)) {
+      detachItems.push({
+        id: "detach-deep",
+        icon: <CommandIcon id="detach-deep" />,
+        label: t("layers.menu.detachDeep"),
+        disabled: locked !== null,
+        ...(locked ? { title: locked } : {}),
+        testId: "canvas-menu-detach-deep",
+        onSelect: () => requestDetach(true),
+      });
+    }
+    const atDelete = items.findIndex((item) => item.id === "delete");
+    items = atDelete >= 0 ? [...items.slice(0, atDelete), ...detachItems, ...items.slice(atDelete)] : [...items, ...detachItems];
+  }
   return (
-    <ContextMenu
-      key={`${anchor.x} ${anchor.y}`}
-      label={t("editor.canvasMenu")}
-      items={items}
-      anchor={anchor}
-      onClose={(restoreFocus) => {
-        setAnchor(null);
-        if (restoreFocus) focusCanvas();
-      }}
-    />
+    <>
+      {anchor && items.length > 0 ? (
+        <ContextMenu
+          key={`${anchor.x} ${anchor.y}`}
+          label={t("editor.canvasMenu")}
+          items={items}
+          anchor={anchor}
+          onClose={(restoreFocus) => {
+            setAnchor(null);
+            if (restoreFocus) focusCanvas();
+          }}
+        />
+      ) : null}
+      <DetachDialog
+        open={detachAsk !== null}
+        count={detachAsk?.count ?? 0}
+        onCancel={() => setDetachAsk(null)}
+        onConfirm={() => {
+          if (detachAsk) applyDetach(detachAsk.ids, detachAsk.deep);
+          setDetachAsk(null);
+        }}
+      />
+    </>
   );
 }

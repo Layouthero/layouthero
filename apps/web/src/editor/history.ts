@@ -88,6 +88,7 @@ const OPERATION_LABELS: Record<Operation["kind"], MessageKey> = {
   DeleteComponentSet: "history.op.DeleteComponentSet",
   CreateInstance: "history.op.CreateInstance",
   SetOverride: "history.op.SetOverride",
+  PushOverrides: "history.op.PushOverrides",
   ResetOverride: "history.op.ResetOverride",
   SetInstanceVariant: "history.op.SetInstanceVariant",
   DetachInstance: "history.op.DetachInstance",

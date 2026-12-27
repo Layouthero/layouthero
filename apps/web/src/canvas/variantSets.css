@@ -21,7 +21,7 @@
 }
 @media (pointer: coarse), (max-width: 700px) {
   .lh-sets-pick label, .lh-sets-check { min-height: var(--touch-target, 44px); }
-  .lh-sets-form :is(.lh-inspector-input, .lh-inspector-button) { min-height: var(--touch-target, 44px); }
+  :is(.lh-sets-form, .lh-modal .lh-sets-form) :is(.lh-inspector-input, select, .lh-inspector-button) { min-height: var(--touch-target, 44px); }
 }
 
 /* The names of a set over its source frames: words of the canvas, not layers. */

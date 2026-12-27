@@ -8,6 +8,7 @@ import { keepModes } from "./modes";
 import { fitPaintFields } from "./paintFields";
 import { normalizedSurface, validateSurfaceRaw, type BlurEffect, type FillLayer, type NodeSurface, type ShadowEffect, type StrokeLayer } from "./surface";
 import { itemTokenUses } from "./surfaceTokens";
+import { instanceValueUses } from "./instanceValues";
 
 export const STYLE_KINDS = ["appearance", "effects"] as const;
 export type StyleKind = (typeof STYLE_KINDS)[number];
@@ -113,7 +114,7 @@ export function detachedStylePatch(document: Pick<Document, "styles">, node: Nod
 /** The pages' and components' layers that name a style. */
 export function stylePlaces(document: Pick<Document, "manifest" | "components">, styleId: string): Node[] {
   return [...document.manifest.pages.flatMap((page) => page.nodes), ...document.components.flatMap((component) => component.nodes)].filter(
-    (node) => node.style === styleId || node.effect_style === styleId,
+    (node) => node.style === styleId || node.effect_style === styleId || instanceValueUses(node.overrides).styles.includes(styleId),
   );
 }
 

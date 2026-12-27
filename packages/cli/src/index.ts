@@ -7,7 +7,7 @@ import { realpathSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createInterface } from "node:readline";
-import { BUNDLED_FACES, DocumentStore, createOwnerActor, describeSlot, fileNamePart, instanceSlotReport, packArchive, withoutPrivateLayers, type Document, type LeftOutLayer } from "@layouthero/core";
+import { BUNDLED_FACES, DocumentStore, createOwnerActor, describeSlot, fileNamePart, instanceSlotReport, lookSectionsForLayer, packArchive, withoutPrivateLayers, type Document, type LeftOutLayer } from "@layouthero/core";
 // The one version of the release, for the app and the command line: the build writes it in.
 import rootPackage from "../../../package.json";
 import type { ApprovalChannel } from "./approvals";
@@ -192,6 +192,14 @@ function slotSummary(doc: Document): { slots?: unknown[]; slotContent?: unknown[
   return { slots, ...(slotContent.length > 0 ? { slotContent } : {}) };
 }
 
+/** The instances on pages that size a side themselves: width, height. */
+function ownSizeSummary(doc: Document): { ownSizes?: unknown[] } {
+  const ownSizes = (doc.manifest?.pages ?? []).flatMap((page) =>
+    page.nodes.flatMap((node) => (node.own_size ? [{ instance: node.id.value, ownSize: node.own_size }] : [])),
+  );
+  return ownSizes.length > 0 ? { ownSizes: ownSizes.slice(0, 200) } : {};
+}
+
 async function cmdInspect(args: string[]): Promise<number> {
   const file = args[0];
   if (!file) {
@@ -209,7 +217,22 @@ async function cmdInspect(args: string[]): Promise<number> {
       tokenCount: doc.tokens?.length ?? 0,
       componentCount: doc.components?.length ?? 0,
       ...(doc.component_sets?.length ? { componentSetCount: doc.component_sets.length } : {}),
+      // Per layer, what an instance may change: the sections that are allowed and not locked.
+      components: (doc.components ?? []).slice(0, 200).map((component: Document["components"][number]) => ({
+        id: component.id.value,
+        name: component.name,
+        layers: component.nodes.slice(0, 200).map((layer) => ({
+          id: layer.id.value,
+          name: layer.name,
+          kind: layer.kind,
+          ...(layer.own_size ? { ownSize: layer.own_size } : {}),
+          mayChange: lookSectionsForLayer(component, layer.id.value)
+            .filter((section) => section.editable)
+            .map((section) => section.id),
+        })),
+      })),
       ...slotSummary(doc),
+      ...ownSizeSummary(doc),
     });
     return EXIT_SUCCESS;
   } catch (err: any) {

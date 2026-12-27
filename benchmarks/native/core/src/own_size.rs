@@ -1,0 +1,86 @@
+//! An instance's own size (`components.sizing.1`): for each side, whether the instance says how
+//! large it is, fixed or by content, whatever its component says. Without the field a side follows
+//! the component, as before. The TypeScript twin is `packages/core/src/ownSize.ts`.
+
+use crate::width_overrides::{WidthOverride, WidthOverrideSet};
+use crate::{Node, NodeKind, SizeMode, ValidationError};
+
+pub const OWN_SIZE_FEATURE: &str = "components.sizing.1";
+
+/// Whether the instance says the size of this side itself (0: width, 1: height).
+#[must_use]
+pub fn owns_side(node: &Node, axis: usize) -> bool {
+    node.own_size.is_some_and(|sides| sides[axis])
+}
+
+/// `skip_serializing_if` of [`Node::own_size`]: two sides that follow are never written.
+#[must_use]
+#[allow(clippy::trivially_copy_pass_by_ref)] // serde passes a reference
+pub fn follows_both(value: &Option<[bool; 2]>) -> bool {
+    value.is_none_or(|sides| !sides[0] && !sides[1])
+}
+
+pub fn validate_own_size(node: &Node) -> Result<(), ValidationError> {
+    if follows_both(&node.own_size) || node.kind == NodeKind::Instance {
+        return Ok(());
+    }
+    Err(ValidationError::InvalidFormat(format!(
+        "node {}: own_size is for instances",
+        node.id
+    )))
+}
+
+/// The size modes of an instance as it is seen. Whether a side takes the free room of the frame
+/// around it belongs to the place, so the instance decides it, as it does for a side of its own.
+/// Another side is as large as the component says: fixed, or its content.
+#[must_use]
+pub fn instance_size_mode(template: (SizeMode, SizeMode), instance: &Node) -> (SizeMode, SizeMode) {
+    let side = |axis: usize, template: SizeMode, own: SizeMode| {
+        if owns_side(instance, axis) || template == SizeMode::Fill || own == SizeMode::Fill {
+            own
+        } else {
+            template
+        }
+    };
+    (
+        side(0, template.0, instance.size_mode.0),
+        side(1, template.1, instance.size_mode.1),
+    )
+}
+
+/// The per-width values a component's root gives to an instance of it: a range does not change the
+/// size or the mode of a side that is the instance's own. Its limits and the other side stay the
+/// component's.
+pub fn keep_own_sides(overrides: &mut Vec<WidthOverride>, instance: &Node) {
+    let (width, height) = (owns_side(instance, 0), owns_side(instance, 1));
+    if !width && !height {
+        return;
+    }
+    for entry in overrides.iter_mut() {
+        if let Some(modes) = entry.set.size_mode.as_mut() {
+            if width {
+                modes.0 = instance.size_mode.0;
+            }
+            if height {
+                modes.1 = instance.size_mode.1;
+            }
+        }
+        if let Some(size) = entry.set.size.as_mut() {
+            if width {
+                size.width = None;
+            }
+            if height {
+                size.height = None;
+            }
+        }
+        if entry
+            .set
+            .size
+            .as_ref()
+            .is_some_and(|size| size.width.is_none() && size.height.is_none())
+        {
+            entry.set.size = None;
+        }
+    }
+    overrides.retain(|entry| entry.set != WidthOverrideSet::default());
+}

@@ -61,6 +61,7 @@ import {
 import { StrokeSides, toggledSide } from "./StrokeSides.tsx";
 import { BlendSelect, BlurRows, setBlurs } from "./effectsControls.tsx";
 import { ItemToken, itemColourVariables } from "./ItemToken.tsx";
+import { useStateOf } from "../components/useStateOf.ts";
 
 export interface SurfaceInspectorProps {
   document: Document;
@@ -77,6 +78,19 @@ export interface SurfaceInspectorProps {
   corner?: { radius: React.ReactNode; token: React.ReactNode } | undefined;
   /** `rare`: the parts that few layers have, for the place where the panel keeps them. */
   part?: "main" | "rare";
+  /**
+   * On a layer inside an instance: edits write whole lists back as overrides of the instance,
+   * read from the resolved node. Variable binding and corners are not offered here.
+   */
+  override?: {
+    setList: (list: "fills" | "strokes" | "shadows", value: readonly unknown[]) => void;
+    /** Which lists are off: only that list is off, the others keep working. */
+    listsOff?: Partial<Record<"fills" | "strokes" | "shadows", boolean>>;
+    /** The not-allowed note under the heading of an off list, linked from the list controls. */
+    hints?: Partial<Record<"fills" | "strokes" | "shadows", { id: string; text: string }>>;
+    /** A "no longer follows" note inside the list's section, resetting only that list. */
+    listNotes?: Partial<Record<"fills" | "strokes" | "shadows", React.ReactNode>>;
+  };
 }
 
 /** Edits `surface` in place. Returning a string aborts the edit and shows it as an error. */
@@ -171,6 +185,7 @@ export const SurfaceInspector: React.FC<SurfaceInspectorProps> = ({
   base,
   corner,
   part = "main",
+  override,
 }) => {
   const { t } = useI18n();
   const gradientEdit = React.useContext(GradientEditContext);
@@ -190,11 +205,21 @@ export const SurfaceInspector: React.FC<SurfaceInspectorProps> = ({
   const boxShadows = !isText && (isPicture || !hasPath);
 
   const edit = (mutate: Mutator): boolean => {
-    const next = cloneSurface(shownSurface(node));
+    const before = shownSurface(node);
+    const next = cloneSurface(before);
     const abort = mutate(next);
     if (typeof abort === "string") {
       onError(abort);
       return false;
+    }
+    if (override) {
+      // A whole list goes back as one override value, only when it changed.
+      for (const list of ["fills", "strokes", "shadows"] as const) {
+        if (JSON.stringify(next[list] ?? []) !== JSON.stringify(before[list] ?? [])) {
+          override.setList(list, next[list] ?? []);
+        }
+      }
+      return true;
     }
     return apply(buildSurfaceCommand(document, node.id.value, withContentPaint(node, next)));
   };
@@ -262,7 +287,8 @@ export const SurfaceInspector: React.FC<SurfaceInspectorProps> = ({
         delete holder.color_opacity;
       }
     });
-  const variable = (place: SurfaceItemRef, property: ItemTokenProperty, label: string, tokenId: string | undefined, factor?: number, onFactor?: (share: number) => boolean) => (
+  const variable = (place: SurfaceItemRef, property: ItemTokenProperty, label: string, tokenId: string | undefined, factor?: number, onFactor?: (share: number) => boolean) =>
+    override ? null : (
     <ItemToken
       document={document}
       nodeId={node.id.value}
@@ -279,7 +305,7 @@ export const SurfaceInspector: React.FC<SurfaceInspectorProps> = ({
     />
   );
 
-  const variablesAt = (place: SurfaceItemRef) => itemColourVariables(document, node.id.value, place, apply);
+  const variablesAt = (place: SurfaceItemRef) => (override ? undefined : itemColourVariables(document, node.id.value, place, apply));
 
   const moveLayer = (key: "fills" | "strokes" | "shadows", index: number, delta: number) =>
     edit((s) => {
@@ -1136,7 +1162,7 @@ export const SurfaceInspector: React.FC<SurfaceInspectorProps> = ({
 
   return (
     <section className="lh-surface" aria-label={t("surface.section")}>
-      {supportsCorners ? (
+      {supportsCorners && !override ? (
         <InspectorSection
           id="corners"
           title={t("surface.corners")}
@@ -1226,10 +1252,11 @@ export const SurfaceInspector: React.FC<SurfaceInspectorProps> = ({
         title={t("surface.fills.heading")}
         open
         note={fills.length > 1 ? fills.length : undefined}
-        add={{ label: t("surface.fills.add"), disabled, onAdd: addFill }}
+        add={{ label: t("surface.fills.add"), disabled: disabled || Boolean(override?.listsOff?.fills), onAdd: addFill }}
       >
+        {override?.hints?.fills ? <p id={override.hints.fills.id} className="lh-inspector-hint" role="status">{override.hints.fills.text}</p> : null}
         {fills.length > 0 ? (
-          <fieldset className="lh-surface-group" disabled={disabled} aria-label={t("surface.fills")}>
+          <fieldset className={override?.listsOff?.fills ? "lh-surface-group lh-surface-off" : "lh-surface-group"} disabled={disabled || Boolean(override?.listsOff?.fills)} aria-label={t("surface.fills")} {...(override?.hints?.fills ? { "aria-describedby": override.hints.fills.id } : {})}>
             {isText ? <p className="lh-inspector-hint">{t("surface.onText")}</p> : null}
             {isPicture && surface.on_content ? <p className="lh-inspector-hint">{t("surface.overPicture")}</p> : null}
             <ul className="lh-surface-list" aria-label={t("surface.fills")}>
@@ -1241,6 +1268,7 @@ export const SurfaceInspector: React.FC<SurfaceInspectorProps> = ({
           </fieldset>
         ) : null}
         {fills.length === 0 || (base?.colour?.a ?? 0) > 0 ? base?.field : null}
+        {override?.listNotes?.fills}
       </InspectorSection>
 
       <InspectorSection
@@ -1250,15 +1278,16 @@ export const SurfaceInspector: React.FC<SurfaceInspectorProps> = ({
         note={strokes.length > 1 ? strokes.length : undefined}
         add={{
           label: t("surface.strokes.add"),
-          disabled,
+          disabled: disabled || Boolean(override?.listsOff?.strokes),
           onAdd: () =>
             edit((s) => {
               s.strokes = [...(s.strokes ?? []), newStroke(s.strokes ?? [])];
             }),
         }}
       >
-        <fieldset className="lh-surface-group" disabled={disabled} aria-label={t("surface.strokes")}>
-          {hasPath ? (
+        {override?.hints?.strokes ? <p id={override.hints.strokes.id} className="lh-inspector-hint" role="status">{override.hints.strokes.text}</p> : null}
+        <fieldset className={override?.listsOff?.strokes ? "lh-surface-group lh-surface-off" : "lh-surface-group"} disabled={disabled || Boolean(override?.listsOff?.strokes)} aria-label={t("surface.strokes")} {...(override?.hints?.strokes ? { "aria-describedby": override.hints.strokes.id } : {})}>
+          {hasPath && !override ? (
             <label className="lh-surface-check">
               <input
                 type="checkbox"
@@ -1284,6 +1313,7 @@ export const SurfaceInspector: React.FC<SurfaceInspectorProps> = ({
               .map(({ stroke, index }) => renderStroke(stroke, index))}
           </ul>
         </fieldset>
+        {override?.listNotes?.strokes}
       </InspectorSection>
 
       <InspectorSection
@@ -1291,9 +1321,10 @@ export const SurfaceInspector: React.FC<SurfaceInspectorProps> = ({
         title={t("surface.shadows")}
         open={shadows.length > 0}
         note={shadows.length > 1 ? shadows.length : undefined}
-        add={{ label: t("surface.shadows.addOuter"), disabled, onAdd: () => addShadow("outer") }}
+        add={{ label: t("surface.shadows.addOuter"), disabled: disabled || Boolean(override?.listsOff?.shadows), onAdd: () => addShadow("outer") }}
       >
-        <fieldset className="lh-surface-group" disabled={disabled} aria-label={t("surface.shadows")}>
+        {override?.hints?.shadows ? <p id={override.hints.shadows.id} className="lh-inspector-hint" role="status">{override.hints.shadows.text}</p> : null}
+        <fieldset className={override?.listsOff?.shadows ? "lh-surface-group lh-surface-off" : "lh-surface-group"} disabled={disabled || Boolean(override?.listsOff?.shadows)} aria-label={t("surface.shadows")} {...(override?.hints?.shadows ? { "aria-describedby": override.hints.shadows.id } : {})}>
           {shadows.length === 0 ? <p className="lh-inspector-hint">{t("surface.shadows.empty")}</p> : null}
           <ul className="lh-surface-list" aria-label={t("surface.shadows")}>
             {shadows
@@ -1305,8 +1336,9 @@ export const SurfaceInspector: React.FC<SurfaceInspectorProps> = ({
             {t("surface.shadows.addInner")}
           </button>
         </fieldset>
+        {override?.listNotes?.shadows}
       </InspectorSection>
-      {surface.mask ? (
+      {surface.mask && !override ? (
         <InspectorSection id="mask" title={t("surface.mask")} open={true}>
           <fieldset className="lh-surface-group" disabled={disabled} aria-label={t("surface.mask")}>
           <div className="lh-surface-row">
@@ -1344,12 +1376,8 @@ interface DashFieldProps {
 const DashField: React.FC<DashFieldProps> = ({ label, value, disabled, onInvalid, onCommit }) => {
   const { locale } = useI18n();
   const committed = formatDash(value, locale);
-  const [draft, setDraft] = React.useState(committed);
-  const [invalid, setInvalid] = React.useState(false);
-  React.useEffect(() => {
-    setDraft(committed);
-    setInvalid(false);
-  }, [committed]);
+  const [draft, setDraft] = useStateOf(committed, committed);
+  const [invalid, setInvalid] = useStateOf(committed, false);
   const commit = () => {
     const parsed = parseDash(draft, locale);
     if (parsed === null) {

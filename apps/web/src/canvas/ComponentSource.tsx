@@ -1,5 +1,5 @@
 import * as React from "react";
-import { componentsBySource, componentSource, type ApplyResult, type CommandResult, type Component, type ComponentLoss, type Document, type Operation } from "@layouthero/core";
+import { componentsBySource, componentSource, followBlocker, type ApplyResult, type CommandResult, type Component, type ComponentLoss, type Document, type Operation } from "@layouthero/core";
 import { Button } from "../components/Button.tsx";
 import { ConfirmDialog } from "../components/ConfirmDialog.tsx";
 import { commandErrorText } from "../i18n/commandErrors.ts";
@@ -26,7 +26,7 @@ export interface ComponentSourceActions {
   /** Says why nothing was changed. */
   refuse: (message: string) => void;
   /** Changes what a component is made of. A change that takes something in use away is listed and asked about first. */
-  change: (component: Component, operations: Operation[], done: string) => void;
+  change: (component: Component, operations: Operation[], done: string, level?: "done" | "info") => void;
   /** The components made from a layer or from what it lies in. */
   at: (nodeId: string) => SourceOf[];
   /** The components made from each layer that is a source. */
@@ -50,7 +50,7 @@ export interface ComponentSourceOptions {
   pageId: string | undefined;
   sceneNodes: readonly SceneBox[] | null;
   onCommand: ((batch: CanvasBatch) => CommandResult<ApplyResult>) | undefined;
-  notify: (message: string, level: "done" | "error") => void;
+  notify: (message: string, level: "done" | "info" | "error") => void;
   /** Shows a layer of this page. */
   show: (nodeId: string) => void;
   /** Opens another page at a layer. */
@@ -66,7 +66,7 @@ export function useComponentSource(options: ComponentSourceOptions): { actions: 
   latest.current = options;
   const [asked, setAsked] = React.useState<Extract<SourceUpdate, { ok: true }> | null>(null);
   const [slotAsked, setSlotAsked] = React.useState<SlotAsked | null>(null);
-  const [changing, setChanging] = React.useState<{ component: Component; operations: Operation[]; done: string; losses: ComponentLoss[] } | null>(null);
+  const [changing, setChanging] = React.useState<{ component: Component; operations: Operation[]; done: string; level: "done" | "info"; losses: ComponentLoss[] } | null>(null);
 
   const run = React.useCallback(
     (batch: CanvasBatch, done: string): boolean => {
@@ -81,17 +81,17 @@ export function useComponentSource(options: ComponentSourceOptions): { actions: 
     [t],
   );
 
-  const change = React.useCallback((component: Component, operations: Operation[], done: string) => {
+  const change = React.useCallback((component: Component, operations: Operation[], done: string, level: "done" | "info" = "done") => {
     const { document: current, onCommand: send, notify } = latest.current;
     if (!current || !send || operations.length === 0) return;
     // The same words as "Update component", in the language of the interface.
     const pinned = pinnedAway(current, component);
     if (pinned) return notify(pinned, "error");
     const applied = send({ expected_revision: current.manifest.revision, operations });
-    if (applied.ok) return notify(done, "done");
+    if (applied.ok) return notify(done, level);
     const { losses, slot_content } = (applied.error.details ?? {}) as { losses?: ComponentLoss[]; slot_content?: SlotContentChange[] };
-    if (losses?.length) setChanging({ component, operations, done, losses });
-    else if (slot_content?.length) setSlotAsked({ component, operations, done, content: slot_content });
+    if (losses?.length) setChanging({ component, operations, done, level, losses });
+    else if (slot_content?.length) setSlotAsked({ component, operations, done, level, content: slot_content });
     else notify(commandErrorText(applied.error), "error");
   }, []);
 
@@ -177,7 +177,7 @@ export function useComponentSource(options: ComponentSourceOptions): { actions: 
             onClick={() => {
               forget();
               // A yes to what layers lose is none to what slot content loses: that is asked about next.
-              if (changing) change(changing.component, confirmed(changing.operations), changing.done);
+              if (changing) change(changing.component, confirmed(changing.operations), changing.done, changing.level);
             }}
           >
             {t("compprops.confirm.apply")}
@@ -195,7 +195,7 @@ export function useComponentSource(options: ComponentSourceOptions): { actions: 
       onClose={() => setSlotAsked(null)}
       onAnswer={(operations) => {
         setSlotAsked(null);
-        if (slotAsked) change(slotAsked.component, operations, slotAsked.done);
+        if (slotAsked) change(slotAsked.component, operations, slotAsked.done, slotAsked.level ?? "done");
       }}
     />
   );
@@ -248,6 +248,15 @@ const Losses: React.FC<{ document: Document; losses: readonly ComponentLoss[]; c
   );
 };
 
+/** Why a source that differs waits, from the same `followBlocker` the follow checks. */
+function waitReason(document: Document, item: SourceOf): string {
+  const blocker = followBlocker(document, item.component);
+  if (blocker === "pinned") return "compsrc.waitPinned";
+  if (blocker === "update-by-hand") return "compsrc.waitByHand";
+  if (blocker === "locked") return "compsrc.waitLocked";
+  return "compsrc.waits";
+}
+
 /** The part of the inspector for a layer that components are made from. */
 export const ComponentSourceSection: React.FC<{ nodeId: string }> = ({ nodeId }) => {
   const { t } = useI18n();
@@ -271,7 +280,20 @@ export const ComponentSourceSection: React.FC<{ nodeId: string }> = ({ nodeId })
           >
             {t(item.differs ? "compsrc.update" : "compsrc.upToDate")}
           </button>
-          {item.differs ? <p className="lh-inspector-hint">{t("compsrc.waits")}</p> : null}
+          {item.differs ? <p className="lh-inspector-hint">{t(waitReason(actions.document, item) as never)}</p> : null}
+          <div className="lh-inspector-field lh-inspector-toggle">
+            <label>
+              <input
+                type="checkbox"
+                role="switch"
+                data-testid="source-update-by-hand"
+                checked={item.component.update_by_hand === true}
+                onChange={(event) => actions.change(item.component, [{ kind: "UpdateComponent", id: item.component.id, patch: { update_by_hand: event.currentTarget.checked ? true : null } }], t(event.currentTarget.checked ? "compsrc.byHandOn" : "compsrc.byHandOff", { name: item.component.name }), event.currentTarget.checked ? "info" : "done")}
+              />
+              {t("compsrc.byHand")}
+            </label>
+          </div>
+          {item.component.update_by_hand === true ? <p className="lh-inspector-hint">{t("compsrc.byHandNote")}</p> : null}
         </div>
       ))}
     </InspectorSection>

@@ -96,6 +96,7 @@ const shows = (page: Page, of: StoredNode, colour: Rgb, what: string) =>
 const toPage = async (page: Page, name: "Page 1" | "Page 2") => {
   await page.locator(".lh-page-tab", { hasText: name }).click();
   await page.waitForURL(new RegExp(`/design/page-${name.at(-1)}`));
+  await page.locator('.lh-page-tab[aria-current="page"]', { hasText: name }).waitFor();
   await canvasOf(page).waitFor();
   await fit(page);
 };
@@ -126,10 +127,15 @@ async function combine(page: Page, id: string): Promise<void> {
   await dialog.getByLabel("Name of property 1").fill("Theme");
   await dialog.getByLabel("Name of property 2").fill("State");
   expect(await dialog.getByLabel(`State of ${NAMES[1]}`).inputValue()).toBe("Hover");
+  // The dialog stands outside the library, with the fields and the lists of the library.
+  expect(await dialog.locator("input.lh-inspector-input, select").evaluateAll((fields) => [...new Set(fields.map((field) => field.getBoundingClientRect().height))])).toEqual([28]);
+  expect(await dialog.locator("ul").evaluateAll((lists) => [...new Set(lists.map((list) => getComputedStyle(list).paddingLeft))])).toEqual(["0px"]);
   await shot(page, "1-combine");
   await dialog.getByTestId("combine-confirm").click();
   await storedJsonWhen(page, id, (_, document) => setOf(document) !== undefined, "the set");
 }
+
+const variantsOf = (document: StoredDocument) => componentsOf(document).slice(0, 3).map((component) => component.nodes.find((node) => node.name === "Label")!.paint);
 
 describe("sets of variants, by hand", () => {
   it("makes three buttons one set with two properties, and a copy on two pages goes through it and keeps its words", T, () =>
@@ -164,7 +170,8 @@ describe("sets of variants, by hand", () => {
         await layersTab(page);
         await page.locator(`[data-node-id="${(await copy(page, id, index)).id}"]`).first().click();
         await controls(page).waitFor();
-        const own = page.getByTestId("instance-overrides-controls").getByRole("textbox", { name: "Label — text" });
+        await page.getByTestId("instance-look-tree").getByRole("treeitem", { name: /^Label/ }).click();
+        const own = page.locator('[data-testid="instance-inspector"] textarea[id$="-chars"], [data-testid="instance-inspector"] input[id$="-chars"]').filter({ visible: true });
         await own.fill(`Pay now ${index + 1}`);
         await own.press("Enter");
         await storedJsonWhen(page, id, (_, document) => Object.values(copies(document)[index]!.overrides as object).includes(`Pay now ${index + 1}`), "the words");
@@ -212,34 +219,34 @@ describe("sets of variants, by hand", () => {
       expect(setOf((await storedJson(page, id)).document)!.members).toHaveLength(2);
     }));
 
-  it("changes a layer in every variant at once, and updates the variants together in one step", T, () =>
+  it.each([["and the variants follow in the same edit", false], ["and updates the variants together in one step when they are updated by hand", true]])("changes a layer in every variant at once, %s", T, (_, byHand) =>
     inContext(async (page) => {
-      const id = await importFile(page, app.base, await pack(prepared().document));
+      const id = await importFile(page, app.base, await pack(prepared(byHand).document));
       await layersTab(page);
       const labels = ["one-label", "two-label", "three-label"];
       await page.locator(`[data-node-id="${labels[0]}"]`).first().click();
       const section = page.getByTestId("variant-layers");
       expect(await section.getByTestId("variant-layers-count").textContent()).toBe("Found in 3 of 3 variants");
+      const first = variantsOf((await storedJson(page, id)).document);
       await section.getByRole("button", { name: "Select in all variants" }).click();
       await page.getByRole("textbox", { name: "Fill", exact: true }).fill("#ffd000");
       await page.keyboard.press("Enter");
       // The keys of a stored color stand in the order of the alphabet.
       const yellow = { solid: { a: 255, b: 0, g: 208, r: 255 } };
       const sources = (document: StoredDocument) => labels.map((label) => nodesOf(document).find((node) => node.id === label)!.paint);
-      const variants = (document: StoredDocument) => componentsOf(document).slice(0, 3).map((component) => component.nodes.find((node) => node.name === "Label")!.paint);
       const changed = await storedJsonWhen(page, id, (_, document) => sources(document).every((paint) => JSON.stringify(paint) === JSON.stringify(yellow)), "every source");
-      const before = variants(changed);
-      await section.getByTestId("variants-update").click();
-      await storedJsonWhen(page, id, (_, document) => variants(document).every((paint) => JSON.stringify(paint) === JSON.stringify(yellow)), "every variant");
+      const before = byHand ? variantsOf(changed) : first;
+      if (byHand) await section.getByTestId("variants-update").click();
+      await storedJsonWhen(page, id, (_, document) => variantsOf(document).every((paint) => JSON.stringify(paint) === JSON.stringify(yellow)), "every variant");
       await shot(page, "5-all-variants");
       expect(await section.getByTestId("variants-update").textContent()).toBe("All variants are up to date");
       await page.getByRole("button", { name: /^Undo/ }).first().click();
-      await storedJsonWhen(page, id, (_, document) => JSON.stringify(variants(document)) === JSON.stringify(before), "one step back");
+      await storedJsonWhen(page, id, (_, document) => JSON.stringify(variantsOf(document)) === JSON.stringify(before), "one step back");
     }));
 });
 
 /** The set as the dialog makes it, with a copy of one variant on the first page. */
-function prepared(): { document: Document; copy: string } {
+function prepared(byHand = false): { document: Document; copy: string } {
   const store = new DocumentStore({ document: documentOf("Sets", [buttons(), []]) as Document });
   const read = () => store.getDocument();
   const run = (operations: Operation[]) => {
@@ -258,6 +265,7 @@ function prepared(): { document: Document; copy: string } {
     run([{ kind: "CreateComponent", component: { id: parseId(`chip-${at}`), name, root_node_id: parseId(`chip-${at}-root`), nodes: [layer("frame", `chip-${at}-root`, [0, 0, 80, 24], { rgb: BLUE })], overrides_whitelist: [] } }]);
   }
   run(combineOperations(read(), { ...draft, axes: ["Theme", "State"] }, true).operations);
+  if (byHand) run(read().components.slice(0, 3).map((component) => ({ kind: "UpdateComponent", id: component.id, patch: { update_by_hand: true } })));
   const placed = createInstanceCommand({ document: read(), pageId, componentId: read().components[1]!.id.value });
   if (!placed.ok) throw new Error(placed.message);
   run(placed.batch.operations);

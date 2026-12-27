@@ -108,7 +108,8 @@ describe("DS05 UI: instance properties", () => {
     mount(api, "inst-btn-1");
     // `tone` is a property; the direct text wins over the property `label`, so it stays in sight.
     expect(screen.getByTestId("instance-other-changes")).toHaveTextContent("Inne zmiany (1)");
-    expect(screen.getByTestId("instance-overrides-controls").querySelector('[data-override-key="btn-label.text.characters"]')).not.toBeNull();
+    fireEvent.click(within(screen.getByTestId("instance-look-tree")).getByRole("treeitem", { name: /^Label/ }));
+    expect((within(screen.getByTestId("instance-look")).getByLabelText("Tekst") as HTMLInputElement).value).toBe("Send");
   });
 
   it("disabled mode blocks the property controls", () => {

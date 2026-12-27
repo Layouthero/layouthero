@@ -64,3 +64,19 @@ describe("modes, saved styles and variants chosen by a variable", () => {
     expect(needs({ ...page({ modes: {} }, { modes: {}, variant_tokens: {}, style: null }), styles: [], tokens: [{ mode_values: {} }], token_collections: [{ id: "c", name: "C" }] })).toEqual([]);
   });
 });
+
+describe("own look on an instance (components.overrides.2)", () => {
+  const needs = (document: unknown) => addedFeaturesOf(document).filter((name) => name === "components.overrides.2");
+  const page = (node: Record<string, unknown>) => ({ manifest: { pages: [{ nodes: [layer(node)] }] } });
+
+  it("names a new look key on a layer and a lock on a component, nothing for old keys", () => {
+    expect(needs(page({ overrides: { "box.surface.fills": [] } }))).toEqual(["components.overrides.2"]);
+    expect(needs(page({ overrides: { "inner/box.surface.blur": null } }))).toEqual(["components.overrides.2"]);
+    expect(needs(page({ overrides: { "pic.asset_ref": "p" } }))).toEqual(["components.overrides.2"]);
+    expect(needs(page({ overrides: { "label.style": "s" } }))).toEqual(["components.overrides.2"]);
+    expect(needs({ components: [{ locked_overrides: ["box.paint"], nodes: [] }] })).toEqual(["components.overrides.2"]);
+    expect(needs(page({ overrides: { "box.paint": "none" } }))).toEqual([]);
+    expect(needs({ components: [{ locked_overrides: [], nodes: [] }] })).toEqual([]);
+    expect(needs(page({ overrides: {} }))).toEqual([]);
+  });
+});

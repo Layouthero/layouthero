@@ -1,5 +1,7 @@
 import { TechnicalDetails } from "../components/TechnicalDetails.tsx";
 import * as React from "react";
+import { Fieldset } from "../components/Fieldset.tsx";
+import { useStateOf } from "../components/useStateOf.ts";
 import {
   componentAtPath,
   findProperty,
@@ -62,15 +64,9 @@ export const InstanceMigrationPanel: React.FC<InstanceMigrationPanelProps> = ({
 }) => {
   const { t } = useI18n();
   const idPrefix = React.useId();
-  const [targetId, setTargetId] = React.useState("");
-  const [excluded, setExcluded] = React.useState<Set<string>>(new Set());
-  const [mapping, setMapping] = React.useState<Record<string, string>>({});
-
-  React.useEffect(() => {
-    setTargetId("");
-    setExcluded(new Set());
-    setMapping({});
-  }, [component.id.value]);
+  const [targetId, setTargetId] = useStateOf(component.id.value, "");
+  const [excluded, setExcluded] = useStateOf<Set<string>>(component.id.value, new Set());
+  const [mapping, setMapping] = useStateOf<Record<string, string>>(component.id.value, {});
 
   const instances = pageInstances(document, component.id.value);
   const selected = instances.filter((n) => !excluded.has(n.id.value));
@@ -147,7 +143,7 @@ export const InstanceMigrationPanel: React.FC<InstanceMigrationPanelProps> = ({
       {target && (
         <>
           {fromKeys.length > 0 && (
-            <fieldset className="lh-inspector-field">
+            <Fieldset className="lh-inspector-field">
               <legend className="lh-inspector-group-label">{t("migration.fieldMap")}</legend>
               {fromKeys.map((from) => (
                 <div key={from} className="lh-inspector-token-row">
@@ -172,10 +168,10 @@ export const InstanceMigrationPanel: React.FC<InstanceMigrationPanelProps> = ({
                   </select>
                 </div>
               ))}
-            </fieldset>
+            </Fieldset>
           )}
 
-          <fieldset className="lh-inspector-field">
+          <Fieldset className="lh-inspector-field">
             <legend className="lh-inspector-group-label">{t("migration.selected", { selected: selected.length, total: instances.length })}</legend>
             {instances.map((n) => (
               <div key={n.id.value} className="lh-library-check">
@@ -197,7 +193,7 @@ export const InstanceMigrationPanel: React.FC<InstanceMigrationPanelProps> = ({
                 <label htmlFor={`${idPrefix}-inst-${n.id.value}`}>{n.name}</label>
               </div>
             ))}
-          </fieldset>
+          </Fieldset>
 
           {planResult && !planResult.ok && (
             <div className="lh-inspector-status lh-inspector-status--error" role="alert">

@@ -522,7 +522,7 @@ function fieldValue(doc: Document, targetId: string, field: string): string | nu
     return canonicalJson({ icon: node.icon ?? null, drawing_box: node.surface?.drawing_box ?? null });
   }
   // `placement` and `grid_span` are omitted when unused, so their absence is a value, not the whole layer.
-  if (["placement", "grid_span", "text", "token_bindings", "variant"].includes(field)) return canonicalJson(record[field] ?? null);
+  if (["placement", "grid_span", "own_size", "text", "token_bindings", "variant"].includes(field)) return canonicalJson(record[field] ?? null);
   if (field.startsWith("width:")) {
     const overrides = target as { width_overrides?: WidthOverride[] | null };
     const last = field.lastIndexOf(":");

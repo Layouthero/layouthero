@@ -119,6 +119,13 @@ export const SUPPORTED_FORMAT_FEATURES = [
   // properties of nested instances and a yes/no variant axis (V5-F10). An older build refuses the document.
   "components.properties.2",
   "components.sets.1",
+  // Own look on an instance (0.3.6): new override keys and `locked_overrides`. An older build
+  // would drop the values or draw them wrong, so it refuses the document.
+  "components.overrides.2",
+  // Change once (0.3.6): `update_by_hand` on a component. An older build would drop it.
+  "components.follow.1",
+  // Own size (0.3.6): `own_size` on an instance. An older build would size the instance by its component.
+  "components.sizing.1",
 ] as const;
 
 export interface ArchiveMigrationOptions {
@@ -188,6 +195,20 @@ export function computeRequiredFeatures(document: unknown): string[] {
     if (nodeUsesTextParagraph(node)) features.add(TEXT_PARAGRAPH_FEATURE);
     if (nodeUsesTextWeight(node)) features.add(TEXT_WEIGHT_FEATURE);
     for (const flag of surfaceFeatureFlags(node.surface)) features.add(flag);
+    // A value held on an instance names the same features as the surface it stands in.
+    if (isPlainRecord(node.overrides)) {
+      const synthetic: Record<string, unknown> = {};
+      for (const [key, value] of Object.entries(node.overrides)) {
+        const last = key.slice(key.lastIndexOf("/") + 1);
+        const surfaceMatch = /^[^.]+\.surface\.(fills|strokes|shadows|blur|more_blur)$/.exec(last);
+        if (surfaceMatch) synthetic[surfaceMatch[1]!] = value;
+        else if (last.endsWith(".paint") && isPlainRecord(value) && value.kind === "gradient") {
+          features.add("paint.gradients");
+          if (isPlainRecord(value.gradient) && value.gradient.kind === "angular") features.add("paint.angular");
+        }
+      }
+      for (const flag of surfaceFeatureFlags(synthetic)) features.add(flag);
+    }
     if (node.placement !== undefined && node.placement !== null) features.add(OUT_OF_FLOW_FEATURE);
     if (normalizedGridSpan(node.grid_span as GridSpan | null | undefined)) features.add(GRID_SPAN_FEATURE);
     if (Array.isArray(node.width_overrides) && node.width_overrides.length > 0) {

@@ -1,7 +1,7 @@
 // MCP server — M3-07 / C3-05.
 // JSON-RPC 2.0 over stdio and remote (HTTP/SSE). Discovers versioned
 // read/propose/apply/reject/undo/render tools; tool scopes are enforced.
-import { canonicalJson, type DocumentStore, type Operation, describeSlot, instanceSlotReport, itemPlaces, parsePropertyPath, propertyTargets, withheldLayerIds, type Component, type ComponentProperty, type ComponentSlot, type Document, type Node } from "@layouthero/core";
+import { canonicalJson, type DocumentStore, type Operation, describeSlot, instanceSlotReport, itemPlaces, lookSectionsForLayer, parsePropertyPath, propertyTargets, withheldLayerIds, type Component, type ComponentProperty, type ComponentSlot, type Document, type Node } from "@layouthero/core";
 import type { Provider } from "@layouthero/provider";
 import {
   ProposalEngine,
@@ -548,9 +548,23 @@ function listedComponents(
       room -= JSON.stringify(entry).length;
       properties.push(entry);
     }
-    if (properties.length === all.length) return { ...named, properties };
+    // What an instance may change on each layer: the sections that are allowed and not locked.
+    // A withheld layer is not named at all.
+    const layers = (component as Component).nodes
+      .filter((layer) => !withheld.has(layer.id.value))
+      .slice(0, LISTED_VALUES)
+      .map((layer) => ({
+        id: layer.id.value,
+        name: short(layer.name),
+        kind: layer.kind,
+        may_change: lookSectionsForLayer(component as Component, layer.id.value)
+          .filter((section) => section.editable)
+          .map((section) => section.id),
+      }));
+    const withLayers = layers.length > 0 ? { ...named, layers } : named;
+    if (properties.length === all.length) return { ...withLayers, properties };
     cut = true;
-    return { ...named, property_count: all.length, ...(properties.length > 0 ? { properties } : {}) };
+    return { ...withLayers, property_count: all.length, ...(properties.length > 0 ? { properties } : {}) };
   });
   return { components: listed, cut };
 }
@@ -655,6 +669,8 @@ export function buildInspectTool(store: DocumentStore, options: { includeHidden?
           ...(node.style ? { style: node.style } : {}),
           ...(node.effect_style ? { effect_style: node.effect_style } : {}),
           ...(node.variant_tokens ? { variant_tokens: node.variant_tokens } : {}),
+          // The sides, width and height, that an instance sizes itself.
+          ...(node.own_size ? { own_size: node.own_size } : {}),
           // The items of the appearance by name, so that a token can be bound to one with BindItemToken.
           ...(itemPlaces(node.surface).length > 0 ? { items: itemPlaces(node.surface).slice(0, cap) } : {}),
           ...slotsOf(node),

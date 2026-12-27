@@ -168,8 +168,11 @@ const variableKeys = ({ token_bindings }: Node, prefix = ""): string[] =>
     .filter((key) => key !== "fill" && key !== "typography" && key !== "gap" && key !== "padding" && key !== "radius")
     .map((key) => `${prefix}token_bindings.${key}`);
 
+/** The values of a text besides its words that an instance may change when nobody said otherwise. */
+const TEXT_LOOK_KEYS: readonly string[] = ["text.font_size", "text.align", "text.line_height", "text.letter_spacing"];
+
 const layerOverrideKeys = (node: Node): string[] => [
-  ...(node.kind === "text" ? [`${node.id.value}.text.characters`] : []),
+  ...(node.kind === "text" ? ["text.characters", ...TEXT_LOOK_KEYS].map((key) => `${node.id.value}.${key}`) : []),
   `${node.id.value}.paint`,
   `${node.id.value}.token_bindings.fill`,
   ...variableKeys(node, `${node.id.value}.`),
@@ -191,7 +194,7 @@ export function defaultOverrideKeys(nodes: readonly Node[], rootId: string): str
       // override of those on the root would do nothing.
       const own = variableKeys(node).filter((key) => !SET_ON_THE_INSTANCE.includes(key));
       if (isIconLayer(node)) return ["icon", ...own];
-      return [...(node.kind === "text" ? ["text.characters", "token_bindings.typography"] : []), ...own];
+      return [...(node.kind === "text" ? ["text.characters", ...TEXT_LOOK_KEYS, "token_bindings.typography"] : []), ...own];
     }),
   ];
 }
@@ -310,11 +313,11 @@ export function sourcePatches(
 const WRITTEN = ["text", "visible", "component_ref", "geometry", "token_bindings", "size_mode", "min", "max", "variant"] as const;
 
 /** Writes into the source what a change of the definition wrote into the layers. Returns the page layers that changed. */
-export function writeIntoSource(document: Document, before: Component, after: Component): Id[] {
+export function writeIntoSource(document: Document, before: Component, after: Component, fields: readonly (keyof Node)[] = WRITTEN): Id[] {
   const patches = after.nodes.flatMap((node) => {
     const old = before.nodes.find((item) => item.id.value === node.id.value);
     if (!old) return [];
-    const keys = WRITTEN.filter((key) => JSON.stringify(old[key]) !== JSON.stringify(node[key]));
+    const keys = fields.filter((key) => JSON.stringify(old[key]) !== JSON.stringify(node[key]));
     return keys.length === 0 ? [] : [{ id: node.id, patch: Object.fromEntries(keys.map((key) => [key, node[key] ?? null])) }];
   });
   const byId = new Map(document.manifest.pages.flatMap((page) => page.nodes).map((node) => [node.id.value, node]));

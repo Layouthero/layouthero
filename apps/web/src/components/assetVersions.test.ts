@@ -25,7 +25,7 @@ const fill = (assetRef: string, scale?: "crop" | "fit") => ({
   fills: [{ id: "f", visible: true, opacity: 1, blend: "normal", paint: { kind: "image" as const, asset_ref: assetRef, status: "ok" as const, ...(scale ? { scale_mode: scale } : {}) } }],
 });
 
-function documentWith(nodes: Node[]): Document {
+function documentWith(nodes: Node[], components: Document["components"] = []): Document {
   const iso = "2026-12-22T00:00:00.000Z";
   return {
     manifest: {
@@ -33,9 +33,15 @@ function documentWith(nodes: Node[]): Document {
       pages: [{ id: parseId("page"), name: "Page", nodes, ordered_root_ids: nodes.map((n) => n.id) }],
       active_branch: null, revision: 1,
     },
-    tokens: [], components: [],
+    tokens: [], components,
   };
 }
+
+const card = (): Document["components"][number] => ({
+  id: parseId("card"), name: "Card", root_node_id: parseId("card-root"),
+  nodes: [layer("card-root", { kind: "frame", children: [parseId("box"), parseId("pic")] }), layer("box", { kind: "rect", parent_id: parseId("card-root") }), layer("pic", { kind: "image", parent_id: parseId("card-root") })],
+  overrides_whitelist: ["box.paint", "pic.paint"],
+});
 
 describe("asset versions", () => {
   it("links a copy to its parent in the provenance field and keeps the parent's own source", () => {
@@ -70,6 +76,21 @@ describe("asset versions", () => {
     expect(refs()).toEqual([B, B, A, C]);
     expect(store.undo({ expected_revision: store.getRevision() })).toMatchObject({ ok: true });
     expect(refs()).toEqual([A, A, A, C]);
+  });
+
+  it("reaches a picture an instance's values hold when switching versions", () => {
+    const fills = fill(A, "crop").fills;
+    const document = documentWith([
+      layer("inst", { kind: "instance", component_ref: parseId("card"), overrides: { "box.surface.fills": fills, "pic.asset_ref": A } }),
+    ], [card()]);
+    expect(drawnAtNaturalSize(document, new Set([A]))).toBe(true);
+    const change = switchVersion(document, new Set([A]), B);
+    expect(change.changed).toBe(1);
+    const store = new DocumentStore({ document, defaultActor: createOwnerActor("o") });
+    expect(store.applyBatch({ expected_revision: 1, operations: change.operations, actor: createOwnerActor("o") })).toMatchObject({ ok: true });
+    const overrides = store.getDocument().manifest.pages[0]!.nodes[0]!.overrides;
+    expect(overrides["pic.asset_ref"]).toBe(B);
+    expect((overrides["box.surface.fills"] as { paint: { asset_ref: string } }[])[0]!.paint.asset_ref).toBe(B);
   });
 
   it("knows when a layer depends on the pixel size", () => {

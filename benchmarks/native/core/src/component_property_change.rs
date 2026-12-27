@@ -524,6 +524,7 @@ pub fn plan_property_change(
                     value,
                     &document.tokens,
                     &BTreeMap::new(),
+                    None,
                 )
                 .is_ok();
             let targets = property_targets(old);
@@ -551,7 +552,8 @@ pub fn plan_property_change(
                 };
                 let written = candidates.iter().find(|key| {
                     component.overrides_whitelist.contains(key)
-                        && validate_override_entry(component, key, value, &document.tokens).is_ok()
+                        && validate_override_entry(component, key, value, &document.tokens, None)
+                            .is_ok()
                 });
                 let taken = keys
                     .values_and_bound()
@@ -825,6 +827,7 @@ impl Walk<'_> {
                     &wanted,
                     &self.document.tokens,
                     &BTreeMap::new(),
+                    None,
                 )
                 .is_ok();
             if takes {

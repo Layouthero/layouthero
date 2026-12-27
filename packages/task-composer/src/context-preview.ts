@@ -156,6 +156,7 @@ const NODE_FIELDS = [
   "effect_style",
   "placement",
   "grid_span",
+  "own_size",
   "width_overrides",
 ] as const;
 

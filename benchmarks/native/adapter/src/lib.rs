@@ -404,6 +404,7 @@ mod tests {
 
         for cid in ["c1", "c2"] {
             page.nodes.push(Node {
+                own_size: None,
                 variant_tokens: std::collections::BTreeMap::new(),
                 effect_style: None,
                 style: None,
@@ -532,6 +533,7 @@ mod tests {
         let make_box =
             |id: &str, parent: &str, w: f32, h: f32, layout: Layout, sm: (SizeMode, SizeMode)| {
                 Node {
+                    own_size: None,
                     variant_tokens: std::collections::BTreeMap::new(),
                     effect_style: None,
                     style: None,

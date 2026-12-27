@@ -5,6 +5,7 @@ import { ICON_SET_TITLES, drawingBoxOf, iconOf, resolveNodePaint, effectiveArtwo
 import { ColourField } from "../components/ColourField.tsx";
 import { NumberField } from "../components/NumberField.tsx";
 import { numberProblem } from "../components/numberProblem.ts";
+import { useStateOf } from "../components/useStateOf.ts";
 import { useI18n } from "../i18n/index.ts";
 import { loadIcons } from "../icons/iconData.ts";
 import { ICON_WEIGHT_NAMES, pathsBatch, styleBatch, weightBatch } from "./iconCommands.ts";
@@ -40,8 +41,7 @@ export const IconInspector: React.FC<IconInspectorProps> = ({ document, nodes, d
   const names = one ? `${one.name} · ${ICON_SET_TITLES[one.set] ?? one.set}` : t("icons.many", { count: nodes.length });
   // The weight that was chosen shows at once, while its drawings are still being read.
   const [asked, setAsked] = React.useState<string | null>(null);
-  const [label, setLabel] = React.useState(one?.label ?? "");
-  React.useEffect(() => setLabel(one?.label ?? ""), [one?.label, nodes[0]?.id.value]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [label, setLabel] = useStateOf(`${nodes[0]?.id.value} ${one?.label ?? ""}`, one?.label ?? "");
 
   if (records.some((record) => record.detached)) {
     return (

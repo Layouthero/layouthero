@@ -1233,6 +1233,30 @@ pub fn validate_surface(
     Ok(())
 }
 
+/// Validate only the look fields of a surface (fills, strokes, shadows, blur and more blur),
+/// as an override of one of them is checked. Mirrors `validateSurfaceRaw` on a one-field surface.
+pub(crate) fn validate_look_surface(surface: &NodeSurface) -> Result<(), String> {
+    let invalid = |message: String| Err(message);
+    if let Some(message) = crate::surface_tokens::item_factor_error(surface) {
+        return invalid(format!("surface.{message}"));
+    }
+    for fill in surface.fills.iter().flatten() {
+        validate_paint(&fill.paint).map_err(|error| error.to_string())?;
+    }
+    for stroke in surface.strokes.iter().flatten() {
+        validate_stroke_fields(stroke).map_err(|error| error.to_string())?;
+    }
+    if let Some(blur) = &surface.blur
+        && (!matches!(blur.kind.as_str(), "background" | "layer")
+            || !blur.radius.is_finite()
+            || blur.radius < 0.0)
+    {
+        return invalid("surface.blur must be a background or layer radius".to_string());
+    }
+    validate_effects(surface).map_err(|error| error.to_string())?;
+    Ok(())
+}
+
 fn validate_paint(paint: &FillPaint) -> Result<(), ValidationError> {
     let invalid = |message: String| Err(ValidationError::InvalidFormat(message));
     match paint {

@@ -20,6 +20,7 @@ import { addOn } from "./extension/addOn";
 import { StarterMaterials } from "./routes/StarterMaterials";
 import { ProductPage } from "./routes/ProductPage";
 import { DocumentStore, snapshotView } from "@layouthero/core";
+import { createFollowingStore } from "@layouthero/core";
 import { installFlushOnHide } from "./storage/flushOnHide";
 import { clearRecoveryCopies, defaultRecoveryStorage, inspectRecovery, type RecoveryInspection } from "./storage/recoveryCopy";
 import { RecoveryPrompt, type RecoveryPromptKind } from "./components/RecoveryPrompt";
@@ -203,7 +204,7 @@ function Workspace({ theme, onThemeToggle, onOpenHelp, helpButtonRef, isHelpOpen
         setLoad({ id, value: { opened, commands, session: created, replaceCommands } });
       };
       const openDurable = () =>
-        mount(new DocumentStore({ document: opened.document, history: opened.history ?? undefined }));
+        mount(createFollowingStore({ document: opened.document, history: opened.history ?? undefined }));
       const inspection: RecoveryInspection = inspectRecovery(recoveryStorage, {
         projectId: id,
         revision: opened.revision,

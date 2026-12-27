@@ -8,8 +8,8 @@ use lh_core::surface::{CornerRadii, NodeSurface};
 use lh_core::validate_strict;
 use lh_core::{
     ComponentDiagnostic, ComponentDiagnosticCode, Document, Geometry, Id, Node, NodeKind, Paint,
-    ResolvedInstance, SizeMode, ValidationError, corners_with_radius, effective_artwork_theme,
-    from_json, resolve_instance, resolve_node_corners, resolve_node_layout, resolve_node_paint,
+    ResolvedInstance, ValidationError, corners_with_radius, effective_artwork_theme, from_json,
+    resolve_instance, resolve_node_corners, resolve_node_layout, resolve_node_paint,
     resolve_node_typography, text_body_value_issues, validate_node_edits, validate_strict_sized,
 };
 use lh_layout::{LayoutEngine, run_layout_cached};
@@ -80,6 +80,7 @@ const NODE_KEYS_SHAPES: &[&str] = &[
     "slot",
     "placement",
     "grid_span",
+    "own_size",
     "width_overrides",
     "clip_content",
     // Help for the person who draws: known, and never drawn.
@@ -303,6 +304,7 @@ const NODE_KEYS: &[&str] = &[
     "slot",
     "placement",
     "grid_span",
+    "own_size",
     "width_overrides",
     "clip_content",
     // Help for the person who draws: known, and never drawn.
@@ -3672,20 +3674,11 @@ fn instance_root_overrides(
     let ranges: Vec<Id> = merged.iter().flat_map(|o| o.range_ids.clone()).collect();
     let owned = ["visible", "size", "placement", "grid_span"].map(String::from);
     lh_core::width_overrides::clear_override_values(&mut merged, &ranges, Some(&owned));
+    lh_core::own_size::keep_own_sides(&mut merged, instance);
     for entry in &instance.width_overrides {
         lh_core::width_overrides::set_override_values(&mut merged, &entry.range_ids, &entry.set);
     }
     merged
-}
-
-/// Whether a side takes the free room of the frame around it belongs to the place, so the instance
-/// decides it. A side that takes none is as large as the component says: fixed, or its content.
-fn instance_size_mode(template: SizeMode, instance: SizeMode) -> SizeMode {
-    if template == SizeMode::Fill || instance == SizeMode::Fill {
-        instance
-    } else {
-        template
-    }
 }
 
 fn prepare_instance_expansion(
@@ -3815,10 +3808,7 @@ fn expand_instance(
             // The instance, not the template root, is the layer placed in its parent.
             lnode.placement = inst_node.placement;
             lnode.grid_span = inst_node.grid_span;
-            lnode.size_mode = (
-                instance_size_mode(lnode.size_mode.0, inst_node.size_mode.0),
-                instance_size_mode(lnode.size_mode.1, inst_node.size_mode.1),
-            );
+            lnode.size_mode = lh_core::own_size::instance_size_mode(lnode.size_mode, inst_node);
             lnode.width_overrides = instance_root_overrides(&lnode, inst_node);
             lnode.geometry.x = inst_node.geometry.x;
             lnode.geometry.y = inst_node.geometry.y;
@@ -4417,6 +4407,24 @@ fn scan_page(page: &Value, index: usize, profile: ProjectionProfile, scan: &mut 
     }
 }
 
+/// Fields of a component that the engine draws or that change no pixel.
+const COMPONENT_KEYS_SHAPES: &[&str] = &[
+    "id",
+    "name",
+    "root_node_id",
+    "nodes",
+    "overrides_whitelist",
+    "locked_overrides",
+    "update_by_hand",
+    "group",
+    "variant_axes",
+    "variants",
+    "slots",
+    "properties",
+    "nested_properties",
+    "deprecation",
+];
+
 fn scan_component(
     component: &Value,
     index: usize,
@@ -4430,20 +4438,7 @@ fn scan_component(
         ProjectionProfile::Rectangles => {
             &["id", "name", "root_node_id", "nodes", "overrides_whitelist"]
         }
-        ProjectionProfile::Shapes => &[
-            "id",
-            "name",
-            "root_node_id",
-            "nodes",
-            "overrides_whitelist",
-            "group",
-            "variant_axes",
-            "variants",
-            "slots",
-            "properties",
-            "nested_properties",
-            "deprecation",
-        ],
+        ProjectionProfile::Shapes => COMPONENT_KEYS_SHAPES,
     };
     extra_keys(
         obj,

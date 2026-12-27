@@ -3,6 +3,7 @@ import { parseArithmetic } from "../i18n/arithmetic.ts";
 import { formatLocaleNumber, parseLocaleNumber, type ParsedNumber } from "../i18n/format.ts";
 import { useI18n } from "../i18n/index.ts";
 import { LiveEditContext } from "./liveEdit.ts";
+import { useStateOf } from "./useStateOf.ts";
 
 /**
  * Shared numeric inspector field (UX08).
@@ -132,8 +133,9 @@ export const NumberField: React.FC<NumberFieldProps> = ({
     [parseProp, locale],
   );
   const inputRef = React.useRef<HTMLInputElement>(null);
-  const [draft, setDraft] = React.useState<string | null>(null);
-  const [invalid, setInvalid] = React.useState(false);
+  // External change of the committed value (commit, undo, other selection) ends any draft.
+  const [draft, setDraft] = useStateOf<string | null>(value, null);
+  const [invalid, setInvalid] = useStateOf(value, false);
   const [holdDisplay, setHoldDisplay] = React.useState<string | null>(null);
   const [scrubDisplay, setScrubDisplay] = React.useState<string | null>(null);
   const [scrubbing, setScrubbing] = React.useState(false);
@@ -149,12 +151,6 @@ export const NumberField: React.FC<NumberFieldProps> = ({
     [formatProp, locale],
   );
   const committedText = value === null ? "" : format(value);
-
-  // External change of the committed value (commit, undo, other selection) ends any draft.
-  React.useEffect(() => {
-    setDraft(null);
-    setInvalid(false);
-  }, [value]);
 
   const clamp = React.useCallback(
     (n: number) => {

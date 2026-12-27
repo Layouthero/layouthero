@@ -128,6 +128,16 @@ describe("dependency graph accepts batches the engine accepts", () => {
     expect(evaluation.unavailable.map((entry) => entry.node_id)).toEqual(["cmd-2"]);
   });
 
+  it("takes layers of an instance in a slot from a deep detach only", () => {
+    const ops = (deep: boolean): Operation[] => [
+      { kind: "CreateInstance", id: id("inst-new"), component_id: id("comp-leaf") },
+      { kind: "DetachInstance", instance_id: id("inst-new"), ...(deep ? { deep } : {}) },
+      { kind: "UpdateNode", id: id("in-slot__detached__comp-leaf-label"), patch: {} },
+    ];
+    expect(buildProposalDependencyGraph(ops(true), collectExistingIds(makeDoc())).ok).toBe(true);
+    expect(buildProposalDependencyGraph(ops(false), collectExistingIds(makeDoc())).ok).toBe(false);
+  });
+
   it("does not take detached layer ids from a later or unrelated detach", () => {
     const ops: Operation[] = [
       { kind: "UpdateNode", id: id("inst-new__detached__comp-leaf-label"), patch: {} },

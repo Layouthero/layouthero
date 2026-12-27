@@ -1,0 +1,1810 @@
+{
+ "document": {
+  "tokens": [
+   {
+    "id": "brand",
+    "name": "Brand",
+    "kind": {
+     "kind": "color"
+    },
+    "value": "#0aa040",
+    "alias": null
+   }
+  ],
+  "components": [
+   {
+    "id": "card",
+    "name": "Card",
+    "root": "card-root",
+    "nodes": [
+     {
+      "id": "card-root",
+      "kind": "frame",
+      "parent": null,
+      "children": [
+       "box",
+       "label",
+       "pic",
+       "inner",
+       "caption"
+      ]
+     },
+     {
+      "id": "box",
+      "kind": "rect",
+      "parent": "card-root",
+      "children": []
+     },
+     {
+      "id": "label",
+      "kind": "text",
+      "parent": "card-root",
+      "children": [],
+      "text": {
+       "characters": "Hello",
+       "font_size": 16,
+       "font_id": "inter-regular-4.0"
+      }
+     },
+     {
+      "id": "pic",
+      "kind": "image",
+      "parent": "card-root",
+      "children": [],
+      "asset_ref": "pic-0"
+     },
+     {
+      "id": "inner",
+      "kind": "instance",
+      "parent": "card-root",
+      "children": [],
+      "component_ref": "chip"
+     },
+     {
+      "id": "caption",
+      "kind": "text",
+      "parent": "card-root",
+      "children": [],
+      "text": {
+       "characters": "Small",
+       "font_size": 12,
+       "font_id": "inter-regular-4.0",
+       "runs": [
+        {
+         "start": 0,
+         "end": 5,
+         "font_size": 14
+        }
+       ]
+      }
+     }
+    ],
+    "properties": [
+     {
+      "id": "title",
+      "name": "Title",
+      "type": "text",
+      "default": "Hello",
+      "targets": [
+       "label.text.characters"
+      ]
+     },
+     {
+      "id": "show",
+      "name": "Show",
+      "type": "boolean",
+      "default": true,
+      "targets": [
+       "box.visible",
+       "label.visible"
+      ]
+     }
+    ],
+    "variant_axes": [
+     {
+      "name": "tone",
+      "values": [
+       "light",
+       "dark"
+      ],
+      "switch_on": "dark"
+     }
+    ],
+    "variants": [
+     {
+      "combination": {
+       "tone": "dark"
+      },
+      "properties": {
+       "box.surface.shadows": [
+        {
+         "id": "vs",
+         "visible": true,
+         "opacity": 1,
+         "blend": "normal",
+         "color": {
+          "r": 0,
+          "g": 0,
+          "b": 0,
+          "a": 80
+         },
+         "blur": 6,
+         "spread": 0,
+         "kind": "outer",
+         "offset_x": 0,
+         "offset_y": 2
+        }
+       ]
+      }
+     }
+    ],
+    "whitelist": [
+     "box.paint",
+     "box.surface.fills",
+     "label.text.characters",
+     "pic.asset_ref",
+     "pic.paint"
+    ]
+   },
+   {
+    "id": "chip",
+    "name": "Chip",
+    "root": "chip-root",
+    "nodes": [
+     {
+      "id": "chip-root",
+      "kind": "frame",
+      "parent": null,
+      "children": [
+       "chip-box"
+      ]
+     },
+     {
+      "id": "chip-box",
+      "kind": "rect",
+      "parent": "chip-root",
+      "children": []
+     }
+    ],
+    "whitelist": [
+     "chip-box.paint"
+    ]
+   },
+   {
+    "id": "card-b",
+    "name": "Card B",
+    "root": "card-b-root",
+    "nodes": [
+     {
+      "id": "card-b-root",
+      "kind": "frame",
+      "parent": null,
+      "children": [
+       "box-b"
+      ]
+     },
+     {
+      "id": "box-b",
+      "kind": "rect",
+      "parent": "card-b-root",
+      "children": []
+     }
+    ],
+    "whitelist": [
+     "box-b.paint"
+    ]
+   },
+   {
+    "id": "host",
+    "name": "Host",
+    "root": "host-root",
+    "nodes": [
+     {
+      "id": "host-root",
+      "kind": "frame",
+      "parent": null,
+      "children": [
+       "host-card"
+      ]
+     },
+     {
+      "id": "host-card",
+      "kind": "instance",
+      "parent": "host-root",
+      "children": [],
+      "component_ref": "card"
+     }
+    ],
+    "whitelist": []
+   },
+   {
+    "id": "mid",
+    "name": "Mid",
+    "root": "mid-root",
+    "nodes": [
+     {
+      "id": "mid-root",
+      "kind": "frame",
+      "parent": null,
+      "children": [
+       "mid-chip"
+      ]
+     },
+     {
+      "id": "mid-chip",
+      "kind": "instance",
+      "parent": "mid-root",
+      "children": [],
+      "component_ref": "chip"
+     }
+    ],
+    "whitelist": []
+   },
+   {
+    "id": "outer",
+    "name": "Outer",
+    "root": "outer-root",
+    "nodes": [
+     {
+      "id": "outer-root",
+      "kind": "frame",
+      "parent": null,
+      "children": [
+       "outer-mid"
+      ]
+     },
+     {
+      "id": "outer-mid",
+      "kind": "instance",
+      "parent": "outer-root",
+      "children": [],
+      "component_ref": "mid"
+     }
+    ],
+    "whitelist": []
+   }
+  ],
+  "sets": [
+   {
+    "id": "cards",
+    "name": "Cards",
+    "axes": [
+     {
+      "name": "member",
+      "values": [
+       "a",
+       "b"
+      ]
+     }
+    ],
+    "members": [
+     {
+      "component_id": "card",
+      "values": [
+       "a"
+      ]
+     },
+     {
+      "component_id": "card-b",
+      "values": [
+       "b"
+      ]
+     }
+    ]
+   }
+  ],
+  "styles": [
+   {
+    "id": "look",
+    "name": "Look",
+    "kind": "appearance",
+    "fills": [
+     {
+      "id": "sf",
+      "visible": true,
+      "opacity": 1,
+      "blend": "normal",
+      "paint": {
+       "kind": "solid",
+       "color": {
+        "r": 9,
+        "g": 9,
+        "b": 9,
+        "a": 255
+       }
+      }
+     }
+    ]
+   }
+  ],
+  "page": [
+   {
+    "id": "src-card-root",
+    "kind": "frame",
+    "parent": null,
+    "children": [
+     "src-box",
+     "src-label",
+     "src-pic",
+     "src-inner",
+     "src-caption"
+    ]
+   },
+   {
+    "id": "src-box",
+    "kind": "rect",
+    "parent": "src-card-root",
+    "children": []
+   },
+   {
+    "id": "src-label",
+    "kind": "text",
+    "parent": "src-card-root",
+    "children": [],
+    "text": {
+     "characters": "Hello",
+     "font_size": 16,
+     "font_id": "inter-regular-4.0"
+    }
+   },
+   {
+    "id": "src-pic",
+    "kind": "image",
+    "parent": "src-card-root",
+    "children": [],
+    "asset_ref": "pic-0"
+   },
+   {
+    "id": "src-caption",
+    "kind": "text",
+    "parent": "src-card-root",
+    "children": [],
+    "text": {
+     "characters": "Small",
+     "font_size": 12,
+     "font_id": "inter-regular-4.0",
+     "runs": [
+      {
+       "start": 0,
+       "end": 5,
+       "font_size": 14
+      }
+     ]
+    }
+   },
+   {
+    "id": "src-inner",
+    "kind": "instance",
+    "parent": "src-card-root",
+    "children": [],
+    "component_ref": "chip"
+   },
+   {
+    "id": "src-card-b-root",
+    "kind": "frame",
+    "parent": null,
+    "children": [
+     "src-box-b"
+    ]
+   },
+   {
+    "id": "src-box-b",
+    "kind": "rect",
+    "parent": "src-card-b-root",
+    "children": []
+   },
+   {
+    "id": "use",
+    "kind": "instance",
+    "parent": null,
+    "children": [],
+    "component_ref": "card"
+   },
+   {
+    "id": "use2",
+    "kind": "instance",
+    "parent": null,
+    "children": [],
+    "component_ref": "card",
+    "overrides": {
+     "box.paint": {
+      "kind": "solid",
+      "r": 200,
+      "g": 30,
+      "b": 30,
+      "a": 255
+     }
+    }
+   },
+   {
+    "id": "use3",
+    "kind": "instance",
+    "parent": null,
+    "children": [],
+    "component_ref": "card"
+   },
+   {
+    "id": "use-b",
+    "kind": "instance",
+    "parent": null,
+    "children": [],
+    "component_ref": "card-b"
+   },
+   {
+    "id": "host-use-1",
+    "kind": "instance",
+    "parent": null,
+    "children": [],
+    "component_ref": "host"
+   },
+   {
+    "id": "host-use-2",
+    "kind": "instance",
+    "parent": null,
+    "children": [],
+    "component_ref": "host"
+   },
+   {
+    "id": "use-outer",
+    "kind": "instance",
+    "parent": null,
+    "children": [],
+    "component_ref": "outer"
+   }
+  ]
+ },
+ "cases": [
+  {
+   "name": "flat paint",
+   "instance": "use",
+   "overrides": {
+    "box.paint": {
+     "kind": "solid",
+     "r": 10,
+     "g": 160,
+     "b": 64,
+     "a": 255
+    }
+   },
+   "confirm": true,
+   "expect": "ok",
+   "component_checks": [
+    {
+     "component": "card",
+     "layer": "box",
+     "field": "paint",
+     "expect": {
+      "r": 10,
+      "g": 160,
+      "b": 64,
+      "a": 255
+     }
+    }
+   ],
+   "source_checks": [
+    {
+     "layer": "src-box",
+     "field": "paint",
+     "expect": {
+      "r": 10,
+      "g": 160,
+      "b": 64,
+      "a": 255
+     }
+    }
+   ],
+   "instance_overrides_after": {}
+  },
+  {
+   "name": "only the chosen keys",
+   "instance": "use",
+   "overrides": {
+    "box.paint": {
+     "kind": "solid",
+     "r": 10,
+     "g": 160,
+     "b": 64,
+     "a": 255
+    },
+    "label.text.characters": "Hi there"
+   },
+   "keys": [
+    "box.paint"
+   ],
+   "confirm": true,
+   "expect": "ok",
+   "component_checks": [
+    {
+     "component": "card",
+     "layer": "box",
+     "field": "paint",
+     "expect": {
+      "r": 10,
+      "g": 160,
+      "b": 64,
+      "a": 255
+     }
+    },
+    {
+     "component": "card",
+     "property": "Title",
+     "field": "property_default",
+     "expect": "Hello"
+    }
+   ],
+   "instance_overrides_after": {
+    "label.text.characters": "Hi there"
+   }
+  },
+  {
+   "name": "a nested value goes to the inner component",
+   "instance": "use",
+   "overrides": {
+    "inner/chip-box.paint": {
+     "kind": "solid",
+     "r": 10,
+     "g": 160,
+     "b": 64,
+     "a": 255
+    }
+   },
+   "confirm": true,
+   "expect": "ok",
+   "component_checks": [
+    {
+     "component": "chip",
+     "layer": "chip-box",
+     "field": "paint",
+     "expect": {
+      "r": 10,
+      "g": 160,
+      "b": 64,
+      "a": 255
+     }
+    }
+   ],
+   "instance_overrides_after": {}
+  },
+  {
+   "name": "a property value becomes its default",
+   "instance": "use",
+   "overrides": {
+    "label.text.characters": "Hi"
+   },
+   "confirm": true,
+   "expect": "ok",
+   "component_checks": [
+    {
+     "component": "card",
+     "property": "Title",
+     "field": "property_default",
+     "expect": "Hi"
+    }
+   ],
+   "instance_overrides_after": {}
+  },
+  {
+   "name": "text",
+   "instance": "use",
+   "overrides": {
+    "label.text.font_size": 24
+   },
+   "confirm": true,
+   "expect": "ok",
+   "component_checks": [
+    {
+     "component": "card",
+     "layer": "label",
+     "field": "text_font_size",
+     "expect": 24
+    }
+   ],
+   "source_checks": [
+    {
+     "layer": "src-label",
+     "field": "text_font_size",
+     "expect": 24
+    }
+   ],
+   "instance_overrides_after": {}
+  },
+  {
+   "name": "a list of fills with a variable inside",
+   "instance": "use",
+   "overrides": {
+    "box.surface.fills": [
+     {
+      "id": "f1",
+      "visible": true,
+      "opacity": 1,
+      "blend": "normal",
+      "paint": {
+       "kind": "solid",
+       "color": {
+        "r": 10,
+        "g": 160,
+        "b": 64,
+        "a": 255
+       },
+       "color_token": "brand"
+      }
+     }
+    ]
+   },
+   "confirm": true,
+   "expect": "ok",
+   "component_checks": [
+    {
+     "component": "card",
+     "layer": "box",
+     "field": "surface_fills_count",
+     "expect": 1
+    },
+    {
+     "component": "card",
+     "layer": "box",
+     "field": "surface_fills_first_color",
+     "expect": {
+      "r": 10,
+      "g": 160,
+      "b": 64,
+      "a": 255
+     }
+    }
+   ],
+   "instance_overrides_after": {}
+  },
+  {
+   "name": "a saved style",
+   "instance": "use",
+   "overrides": {
+    "box.style": "look"
+   },
+   "confirm": true,
+   "expect": "ok",
+   "component_checks": [
+    {
+     "component": "card",
+     "layer": "box",
+     "field": "style",
+     "expect": "look"
+    }
+   ],
+   "source_checks": [
+    {
+     "layer": "src-box",
+     "field": "style",
+     "expect": "look"
+    }
+   ],
+   "instance_overrides_after": {}
+  },
+  {
+   "name": "a picture",
+   "instance": "use",
+   "overrides": {
+    "pic.asset_ref": "pic-9"
+   },
+   "confirm": true,
+   "expect": "ok",
+   "component_checks": [
+    {
+     "component": "card",
+     "layer": "pic",
+     "field": "asset_ref",
+     "expect": "pic-9"
+    }
+   ],
+   "source_checks": [
+    {
+     "layer": "src-pic",
+     "field": "asset_ref",
+     "expect": "pic-9"
+    }
+   ],
+   "instance_overrides_after": {}
+  },
+  {
+   "name": "others change, without confirm it is refused with the numbers",
+   "instance": "use",
+   "overrides": {
+    "box.paint": {
+     "kind": "solid",
+     "r": 10,
+     "g": 160,
+     "b": 64,
+     "a": 255
+    }
+   },
+   "expect": "refused",
+   "error_code": "PUSH_CONFIRM",
+   "details": {
+    "changes": 3,
+    "keeps_own": 1
+   },
+   "instance_overrides_after": {
+    "box.paint": {
+     "kind": "solid",
+     "r": 10,
+     "g": 160,
+     "b": 64,
+     "a": 255
+    }
+   }
+  },
+  {
+   "name": "others change, confirmed",
+   "instance": "use",
+   "overrides": {
+    "box.paint": {
+     "kind": "solid",
+     "r": 10,
+     "g": 160,
+     "b": 64,
+     "a": 255
+    }
+   },
+   "confirm": true,
+   "expect": "ok",
+   "component_checks": [
+    {
+     "component": "card",
+     "layer": "box",
+     "field": "paint",
+     "expect": {
+      "r": 10,
+      "g": 160,
+      "b": 64,
+      "a": 255
+     }
+    }
+   ],
+   "instance_overrides_after": {},
+   "other_overrides_after": {
+    "use2": {
+     "box.paint": {
+      "kind": "solid",
+      "r": 200,
+      "g": 30,
+      "b": 30,
+      "a": 255
+     }
+    }
+   }
+  },
+  {
+   "name": "a pinned component is refused",
+   "instance": "use",
+   "overrides": {
+    "box.paint": {
+     "kind": "solid",
+     "r": 10,
+     "g": 160,
+     "b": 64,
+     "a": 255
+    }
+   },
+   "confirm": true,
+   "pinned": true,
+   "expect": "refused",
+   "error_code": "VALIDATION",
+   "instance_overrides_after": {
+    "box.paint": {
+     "kind": "solid",
+     "r": 10,
+     "g": 160,
+     "b": 64,
+     "a": 255
+    }
+   }
+  },
+  {
+   "name": "a source waiting in the same field is refused",
+   "instance": "use",
+   "overrides": {
+    "box.paint": {
+     "kind": "solid",
+     "r": 10,
+     "g": 160,
+     "b": 64,
+     "a": 255
+    }
+   },
+   "confirm": true,
+   "source_change": {
+    "layer": "src-box",
+    "field": "paint",
+    "value": {
+     "kind": "solid",
+     "r": 200,
+     "g": 30,
+     "b": 30,
+     "a": 255
+    }
+   },
+   "expect": "refused",
+   "error_code": "VALIDATION",
+   "instance_overrides_after": {
+    "box.paint": {
+     "kind": "solid",
+     "r": 10,
+     "g": 160,
+     "b": 64,
+     "a": 255
+    }
+   }
+  },
+  {
+   "name": "a variant rule covering the key is refused",
+   "instance": "use",
+   "overrides": {
+    "box.surface.shadows": [
+     {
+      "id": "own",
+      "visible": true,
+      "opacity": 1,
+      "blend": "normal",
+      "color": {
+       "r": 10,
+       "g": 160,
+       "b": 64,
+       "a": 255
+      },
+      "blur": 4,
+      "spread": 0,
+      "kind": "outer",
+      "offset_x": 0,
+      "offset_y": 1
+     }
+    ]
+   },
+   "confirm": true,
+   "expect": "refused",
+   "error_code": "VALIDATION",
+   "instance_overrides_after": {
+    "box.surface.shadows": [
+     {
+      "id": "own",
+      "visible": true,
+      "opacity": 1,
+      "blend": "normal",
+      "color": {
+       "r": 10,
+       "g": 160,
+       "b": 64,
+       "a": 255
+      },
+      "blur": 4,
+      "spread": 0,
+      "offset_x": 0,
+      "offset_y": 1,
+      "kind": "outer"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a key that names no layer stays",
+   "instance": "use",
+   "overrides": {
+    "box.paint": {
+     "kind": "solid",
+     "r": 10,
+     "g": 160,
+     "b": 64,
+     "a": 255
+    },
+    "ghost.paint": {
+     "kind": "solid",
+     "r": 200,
+     "g": 30,
+     "b": 30,
+     "a": 255
+    }
+   },
+   "confirm": true,
+   "expect": "ok",
+   "component_checks": [
+    {
+     "component": "card",
+     "layer": "box",
+     "field": "paint",
+     "expect": {
+      "r": 10,
+      "g": 160,
+      "b": 64,
+      "a": 255
+     }
+    }
+   ],
+   "instance_overrides_after": {
+    "ghost.paint": {
+     "kind": "solid",
+     "r": 200,
+     "g": 30,
+     "b": 30,
+     "a": 255
+    }
+   }
+  },
+  {
+   "name": "a set: only the member the instance shows changes",
+   "instance": "use-b",
+   "overrides": {
+    "box-b.paint": {
+     "kind": "solid",
+     "r": 10,
+     "g": 160,
+     "b": 64,
+     "a": 255
+    }
+   },
+   "confirm": true,
+   "expect": "ok",
+   "component_checks": [
+    {
+     "component": "card-b",
+     "layer": "box-b",
+     "field": "paint",
+     "expect": {
+      "r": 10,
+      "g": 160,
+      "b": 64,
+      "a": 255
+     }
+    },
+    {
+     "component": "card",
+     "layer": "box",
+     "field": "paint_none",
+     "expect": true
+    }
+   ],
+   "instance_overrides_after": {}
+  },
+  {
+   "name": "blur",
+   "instance": "use",
+   "overrides": {
+    "box.surface.blur": {
+     "kind": "layer",
+     "radius": 4
+    }
+   },
+   "confirm": true,
+   "expect": "ok",
+   "component_checks": [
+    {
+     "component": "card",
+     "layer": "box",
+     "field": "surface_blur_radius",
+     "expect": 4
+    }
+   ],
+   "source_checks": [
+    {
+     "layer": "src-box",
+     "field": "surface_blur_radius",
+     "expect": 4
+    }
+   ],
+   "instance_overrides_after": {}
+  },
+  {
+   "name": "a pinned inner component is refused",
+   "instance": "use",
+   "overrides": {
+    "inner/chip-box.paint": {
+     "kind": "solid",
+     "r": 10,
+     "g": 160,
+     "b": 64,
+     "a": 255
+    }
+   },
+   "confirm": true,
+   "pinned_component": "chip",
+   "expect": "refused",
+   "error_code": "VALIDATION",
+   "instance_overrides_after": {
+    "inner/chip-box.paint": {
+     "kind": "solid",
+     "r": 10,
+     "g": 160,
+     "b": 64,
+     "a": 255
+    }
+   }
+  },
+  {
+   "name": "nothing to push is refused",
+   "instance": "use",
+   "overrides": {
+    "ghost.paint": {
+     "kind": "solid",
+     "r": 200,
+     "g": 30,
+     "b": 30,
+     "a": 255
+    }
+   },
+   "confirm": true,
+   "expect": "refused",
+   "error_code": "VALIDATION",
+   "instance_overrides_after": {
+    "ghost.paint": {
+     "kind": "solid",
+     "r": 200,
+     "g": 30,
+     "b": 30,
+     "a": 255
+    }
+   }
+  },
+  {
+   "name": "a value inside an inner instance in an inner instance",
+   "instance": "use-outer",
+   "overrides": {
+    "outer-mid/mid-chip/chip-box.paint": {
+     "kind": "solid",
+     "r": 10,
+     "g": 160,
+     "b": 64,
+     "a": 255
+    }
+   },
+   "confirm": true,
+   "expect": "ok",
+   "component_checks": [
+    {
+     "component": "chip",
+     "layer": "chip-box",
+     "field": "paint",
+     "expect": {
+      "r": 10,
+      "g": 160,
+      "b": 64,
+      "a": 255
+     }
+    }
+   ],
+   "instance_overrides_after": {}
+  },
+  {
+   "name": "a property with several targets becomes its default",
+   "instance": "use",
+   "overrides": {
+    "box.visible": false
+   },
+   "confirm": true,
+   "expect": "ok",
+   "component_checks": [
+    {
+     "component": "card",
+     "field": "property_default",
+     "property": "Show",
+     "expect": false
+    }
+   ],
+   "instance_overrides_after": {}
+  },
+  {
+   "name": "a value of the property itself becomes its default",
+   "instance": "use",
+   "overrides": {
+    "title": "Hi"
+   },
+   "confirm": true,
+   "expect": "ok",
+   "component_checks": [
+    {
+     "component": "card",
+     "property": "Title",
+     "field": "property_default",
+     "expect": "Hi"
+    }
+   ],
+   "instance_overrides_after": {}
+  },
+  {
+   "name": "a value of a property with several targets becomes its default",
+   "instance": "use",
+   "overrides": {
+    "show": false
+   },
+   "confirm": true,
+   "expect": "ok",
+   "component_checks": [
+    {
+     "component": "card",
+     "property": "Show",
+     "field": "property_default",
+     "expect": false
+    }
+   ],
+   "instance_overrides_after": {}
+  },
+  {
+   "name": "a value of a property of a nested instance becomes its default",
+   "instance": "h2",
+   "overrides": {
+    "host-card/title": "Hi"
+   },
+   "add_page": [
+    {
+     "id": "h2",
+     "kind": "instance",
+     "parent": null,
+     "children": [],
+     "component_ref": "host"
+    }
+   ],
+   "confirm": true,
+   "expect": "ok",
+   "component_checks": [
+    {
+     "component": "card",
+     "property": "Title",
+     "field": "property_default",
+     "expect": "Hi"
+    }
+   ],
+   "instance_overrides_after": {}
+  },
+  {
+   "name": "text keeps its styled ranges when its characters are pushed",
+   "instance": "use",
+   "overrides": {
+    "caption.text.characters": "Big"
+   },
+   "confirm": true,
+   "expect": "ok",
+   "component_checks": [
+    {
+     "component": "card",
+     "layer": "caption",
+     "field": "text_characters",
+     "expect": "Big"
+    }
+   ],
+   "instance_overrides_after": {}
+  },
+  {
+   "name": "count: many values, each place counted once",
+   "instance": "use",
+   "confirm": false,
+   "expect": "refused",
+   "error_code": "PUSH_CONFIRM",
+   "overrides": {
+    "box.paint": {
+     "kind": "solid",
+     "r": 10,
+     "g": 160,
+     "b": 64,
+     "a": 255
+    },
+    "label.text.characters": "Hi",
+    "label.text.font_size": 20
+   },
+   "details": {
+    "changes": 4,
+    "keeps_own": 1
+   },
+   "instance_overrides_after": {
+    "box.paint": {
+     "kind": "solid",
+     "r": 10,
+     "g": 160,
+     "b": 64,
+     "a": 255
+    },
+    "label.text.characters": "Hi",
+    "label.text.font_size": 20
+   }
+  },
+  {
+   "name": "count: the source of the component and the uses inside the pushing instance are not other instances",
+   "instance": "use",
+   "confirm": false,
+   "expect": "refused",
+   "error_code": "PUSH_CONFIRM",
+   "overrides": {
+    "inner/chip-box.paint": {
+     "kind": "solid",
+     "r": 10,
+     "g": 160,
+     "b": 64,
+     "a": 255
+    }
+   },
+   "instance_overrides_after": {
+    "inner/chip-box.paint": {
+     "kind": "solid",
+     "r": 10,
+     "g": 160,
+     "b": 64,
+     "a": 255
+    }
+   },
+   "details": {
+    "changes": 5,
+    "keeps_own": 0
+   }
+  },
+  {
+   "name": "count: an own value on an outer instance counts for the inner one",
+   "instance": "use",
+   "confirm": false,
+   "expect": "refused",
+   "error_code": "PUSH_CONFIRM",
+   "overrides": {
+    "inner/chip-box.paint": {
+     "kind": "solid",
+     "r": 10,
+     "g": 160,
+     "b": 64,
+     "a": 255
+    }
+   },
+   "instance_overrides_after": {
+    "inner/chip-box.paint": {
+     "kind": "solid",
+     "r": 10,
+     "g": 160,
+     "b": 64,
+     "a": 255
+    }
+   },
+   "details": {
+    "changes": 3,
+    "keeps_own": 2
+   },
+   "set_overrides": {
+    "use2": {
+     "inner/chip-box.paint": {
+      "kind": "solid",
+      "r": 200,
+      "g": 30,
+      "b": 30,
+      "a": 255
+     }
+    },
+    "host-use-1": {
+     "host-card/inner/chip-box.paint": {
+      "kind": "solid",
+      "r": 200,
+      "g": 30,
+      "b": 30,
+      "a": 255
+     }
+    }
+   }
+  },
+  {
+   "name": "count: uses more than one component deep",
+   "instance": "use",
+   "confirm": false,
+   "expect": "refused",
+   "error_code": "PUSH_CONFIRM",
+   "overrides": {
+    "box.paint": {
+     "kind": "solid",
+     "r": 10,
+     "g": 160,
+     "b": 64,
+     "a": 255
+    }
+   },
+   "instance_overrides_after": {
+    "box.paint": {
+     "kind": "solid",
+     "r": 10,
+     "g": 160,
+     "b": 64,
+     "a": 255
+    }
+   },
+   "add_components": [
+    {
+     "id": "host2",
+     "name": "Host 2",
+     "root": "host2-root",
+     "nodes": [
+      {
+       "id": "host2-root",
+       "kind": "frame",
+       "parent": null,
+       "children": [
+        "host2-host"
+       ]
+      },
+      {
+       "id": "host2-host",
+       "kind": "instance",
+       "parent": "host2-root",
+       "children": [],
+       "component_ref": "host"
+      }
+     ],
+     "whitelist": []
+    }
+   ],
+   "add_page": [
+    {
+     "id": "use-host2",
+     "kind": "instance",
+     "parent": null,
+     "children": [],
+     "component_ref": "host2"
+    }
+   ],
+   "details": {
+    "changes": 4,
+    "keeps_own": 1
+   }
+  },
+  {
+   "name": "count: a value the component already has changes nothing",
+   "instance": "use",
+   "overrides": {
+    "box.paint": {
+     "kind": "none"
+    }
+   },
+   "confirm": false,
+   "expect": "ok",
+   "component_checks": [
+    {
+     "component": "card",
+     "layer": "box",
+     "field": "paint",
+     "expect": "none"
+    }
+   ],
+   "instance_overrides_after": {}
+  },
+  {
+   "name": "count: a swapped place counts for what it shows",
+   "instance": "use",
+   "confirm": false,
+   "expect": "refused",
+   "error_code": "PUSH_CONFIRM",
+   "overrides": {
+    "inner/chip-box.paint": {
+     "kind": "solid",
+     "r": 10,
+     "g": 160,
+     "b": 64,
+     "a": 255
+    }
+   },
+   "instance_overrides_after": {
+    "inner/chip-box.paint": {
+     "kind": "solid",
+     "r": 10,
+     "g": 160,
+     "b": 64,
+     "a": 255
+    }
+   },
+   "add_components": [
+    {
+     "id": "swapper",
+     "name": "Swapper",
+     "root": "swap-root",
+     "nodes": [
+      {
+       "id": "swap-root",
+       "kind": "frame",
+       "parent": null,
+       "children": [
+        "sw"
+       ]
+      },
+      {
+       "id": "sw",
+       "kind": "instance",
+       "parent": "swap-root",
+       "children": [],
+       "component_ref": "chip"
+      }
+     ],
+     "whitelist": [],
+     "properties": [
+      {
+       "id": "icon",
+       "name": "Icon",
+       "type": "instance",
+       "default": "chip",
+       "targets": [
+        "sw.component"
+       ]
+      }
+     ]
+    }
+   ],
+   "add_page": [
+    {
+     "id": "s1",
+     "kind": "instance",
+     "parent": null,
+     "children": [],
+     "component_ref": "swapper"
+    },
+    {
+     "id": "s2",
+     "kind": "instance",
+     "parent": null,
+     "children": [],
+     "component_ref": "swapper",
+     "overrides": {
+      "icon": "card-b"
+     }
+    },
+    {
+     "id": "s3",
+     "kind": "instance",
+     "parent": null,
+     "children": [],
+     "component_ref": "swapper",
+     "overrides": {
+      "icon": "card-b"
+     }
+    }
+   ],
+   "details": {
+    "changes": 6,
+    "keeps_own": 0
+   }
+  },
+  {
+   "name": "count: example content that a filled slot replaces is no place",
+   "instance": "use",
+   "confirm": false,
+   "expect": "refused",
+   "error_code": "PUSH_CONFIRM",
+   "overrides": {
+    "inner/chip-box.paint": {
+     "kind": "solid",
+     "r": 10,
+     "g": 160,
+     "b": 64,
+     "a": 255
+    }
+   },
+   "instance_overrides_after": {
+    "inner/chip-box.paint": {
+     "kind": "solid",
+     "r": 10,
+     "g": 160,
+     "b": 64,
+     "a": 255
+    }
+   },
+   "add_components": [
+    {
+     "id": "boxed",
+     "name": "Boxed",
+     "root": "bx-root",
+     "nodes": [
+      {
+       "id": "bx-root",
+       "kind": "frame",
+       "parent": null,
+       "children": [
+        "bx-slot"
+       ]
+      },
+      {
+       "id": "bx-slot",
+       "kind": "frame",
+       "parent": "bx-root",
+       "children": [
+        "bx-chip"
+       ]
+      },
+      {
+       "id": "bx-chip",
+       "kind": "instance",
+       "parent": "bx-slot",
+       "children": [],
+       "component_ref": "chip"
+      }
+     ],
+     "whitelist": [],
+     "slots": [
+      {
+       "id": "body",
+       "name": "Body",
+       "node_id": "bx-slot",
+       "allowed_kinds": [
+        "rect"
+       ]
+      }
+     ]
+    }
+   ],
+   "add_page": [
+    {
+     "id": "b1",
+     "kind": "instance",
+     "parent": null,
+     "children": [],
+     "component_ref": "boxed"
+    },
+    {
+     "id": "b2",
+     "kind": "instance",
+     "parent": null,
+     "children": [
+      "fill2"
+     ],
+     "component_ref": "boxed"
+    },
+    {
+     "id": "fill2",
+     "kind": "rect",
+     "parent": "b2",
+     "children": [],
+     "slot": "body"
+    },
+    {
+     "id": "b3",
+     "kind": "instance",
+     "parent": null,
+     "children": [
+      "fill3"
+     ],
+     "component_ref": "boxed"
+    },
+    {
+     "id": "fill3",
+     "kind": "rect",
+     "parent": "b3",
+     "children": [],
+     "slot": "body"
+    }
+   ],
+   "details": {
+    "changes": 6,
+    "keeps_own": 0
+   }
+  },
+  {
+   "name": "a nested value of a swapped layer goes to the component chosen",
+   "instance": "s2",
+   "overrides": {
+    "icon": "card-b",
+    "sw/box-b.paint": {
+     "kind": "solid",
+     "r": 10,
+     "g": 160,
+     "b": 64,
+     "a": 255
+    }
+   },
+   "add_components": [
+    {
+     "id": "swapper",
+     "name": "Swapper",
+     "root": "swap-root",
+     "nodes": [
+      {
+       "id": "swap-root",
+       "kind": "frame",
+       "parent": null,
+       "children": [
+        "sw"
+       ]
+      },
+      {
+       "id": "sw",
+       "kind": "instance",
+       "parent": "swap-root",
+       "children": [],
+       "component_ref": "chip"
+      }
+     ],
+     "whitelist": [],
+     "properties": [
+      {
+       "id": "icon",
+       "name": "Icon",
+       "type": "instance",
+       "default": "chip",
+       "targets": [
+        "sw.component"
+       ]
+      }
+     ]
+    }
+   ],
+   "add_page": [
+    {
+     "id": "s2",
+     "kind": "instance",
+     "parent": null,
+     "children": [],
+     "component_ref": "swapper"
+    }
+   ],
+   "keys": [
+    "sw/box-b.paint"
+   ],
+   "confirm": true,
+   "expect": "ok",
+   "component_checks": [
+    {
+     "component": "card-b",
+     "layer": "box-b",
+     "field": "paint",
+     "expect": {
+      "r": 10,
+      "g": 160,
+      "b": 64,
+      "a": 255
+     }
+    }
+   ],
+   "instance_overrides_after": {
+    "icon": "card-b"
+   }
+  },
+  {
+   "name": "a list of the main layer under its short key",
+   "instance": "use",
+   "overrides": {
+    "surface.fills": [
+     {
+      "id": "own",
+      "visible": true,
+      "opacity": 1,
+      "blend": "normal",
+      "paint": {
+       "kind": "solid",
+       "color": {
+        "r": 10,
+        "g": 160,
+        "b": 64,
+        "a": 255
+       }
+      }
+     }
+    ]
+   },
+   "confirm": true,
+   "expect": "ok",
+   "component_checks": [
+    {
+     "component": "card",
+     "layer": "card-root",
+     "field": "surface_fills_first_color",
+     "expect": {
+      "r": 10,
+      "g": 160,
+      "b": 64,
+      "a": 255
+     }
+    }
+   ],
+   "instance_overrides_after": {}
+  },
+  {
+   "name": "count: the main layer is the same place under both keys",
+   "instance": "use",
+   "overrides": {
+    "paint": {
+     "kind": "solid",
+     "r": 10,
+     "g": 160,
+     "b": 64,
+     "a": 255
+    }
+   },
+   "confirm": false,
+   "expect": "refused",
+   "error_code": "PUSH_CONFIRM",
+   "instance_overrides_after": {
+    "paint": {
+     "kind": "solid",
+     "r": 10,
+     "g": 160,
+     "b": 64,
+     "a": 255
+    }
+   },
+   "set_overrides": {
+    "use2": {
+     "card-root.paint": {
+      "kind": "solid",
+      "r": 200,
+      "g": 30,
+      "b": 30,
+      "a": 255
+     }
+    }
+   },
+   "details": {
+    "changes": 3,
+    "keeps_own": 1
+   }
+  },
+  {
+   "name": "a variant rule covers the main layer under both keys",
+   "instance": "use-ruled",
+   "overrides": {
+    "paint": {
+     "kind": "solid",
+     "r": 10,
+     "g": 160,
+     "b": 64,
+     "a": 255
+    }
+   },
+   "confirm": true,
+   "expect": "refused",
+   "error_code": "VALIDATION",
+   "instance_overrides_after": {
+    "paint": {
+     "kind": "solid",
+     "r": 10,
+     "g": 160,
+     "b": 64,
+     "a": 255
+    }
+   },
+   "add_components": [
+    {
+     "id": "ruled",
+     "name": "Ruled",
+     "root": "ruled-root",
+     "nodes": [
+      {
+       "id": "ruled-root",
+       "kind": "frame",
+       "parent": null,
+       "children": []
+      }
+     ],
+     "whitelist": [
+      "paint"
+     ],
+     "variant_axes": [
+      {
+       "name": "Kind",
+       "values": [
+        "A",
+        "B"
+       ]
+      }
+     ],
+     "variants": [
+      {
+       "combination": {
+        "Kind": "B"
+       },
+       "properties": {
+        "ruled-root.paint": {
+         "kind": "solid",
+         "r": 200,
+         "g": 30,
+         "b": 30,
+         "a": 255
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "add_page": [
+    {
+     "id": "use-ruled",
+     "kind": "instance",
+     "parent": null,
+     "children": [],
+     "component_ref": "ruled"
+    }
+   ]
+  }
+ ]
+}

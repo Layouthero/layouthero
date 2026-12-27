@@ -4,6 +4,7 @@
 import { modesAt, tokenInMode, type ModeChoice } from "./modes";
 import type { ShadowEffect } from "./surface";
 import { colorWithFactor, describeItem, itemTokenUses, type SurfaceItemRef } from "./surfaceTokens";
+import { overrideProperty } from "./instanceValues";
 import {
   MAX_COORDINATE,
   ValidationError,
@@ -1345,6 +1346,16 @@ export function nodeTokenRefs(node: Node, tokens: readonly Token[] = []): NodeTo
     if (tokenId !== undefined) refs.push({ tokenId, property });
   }
   // An instance keeps what it changed: `token_bindings.width`, `label.token_bindings.fill`.
+  // A look value of an instance: the tokens of its items, as of a layer's own surface.
+  for (const [key, value] of Object.entries(node.overrides)) {
+    const property = overrideProperty(key);
+    const list = (["surface.fills", "surface.strokes", "surface.shadows"] as const).find((name) => name === property);
+    if (!list || !Array.isArray(value)) continue;
+    for (const use of itemTokenUses({ [list.slice("surface.".length)]: value })) {
+      const item: SurfaceItemRef = { list: use.list, item: use.item, ...(use.stop ? { stop: use.stop } : {}) };
+      refs.push({ tokenId: use.token_id, property: use.property === "width" ? "width" : "fill", item, override_key: key });
+    }
+  }
   for (const [key, value] of Object.entries(node.overrides)) {
     if (!isPlainObject(value) || typeof value.token_id !== "string") continue;
     // A value of a property names no slot: a yes/no variable shows a layer, any other gives its words.

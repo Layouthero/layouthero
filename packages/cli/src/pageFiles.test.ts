@@ -80,6 +80,27 @@ it("export writes the images and the fonts next to the page, under the names the
   }
 });
 
+it("a photo leaves its place behind; one that cannot be read to its end is written as it is, and said", async () => {
+  const ascii = (value: string): number[] => [...value].map((char) => char.charCodeAt(0));
+  const place = [...ascii("Exif\0\0MM"), 0, 42, 0, 0, 0, 8, 0, 1, 0x88, 0x25, 0, 4, 0, 0, 0, 1, 0, 0, 0, 26, 0, 0, 0, 0, ...ascii("PLACE-OF-HOME")];
+  const photo = new Uint8Array([0xff, 0xd8, 0xff, 0xe1, 0, place.length + 2, ...place, 0xff, 0xda, 0, 8, 1, 1, 0, 0, 63, 0, 0x12, 0x34, 0xff, 0xd9]);
+  for (const [bytes, held, rules] of [[photo, false, 0], [photo.slice(0, -2), true, 1]] as const) {
+    const hash = sha256HexSync(bytes);
+    const packed = await packArchive({
+      document: makeDoc([node("photo", { kind: "image", asset_ref: hash })]) as never,
+      assets: { [hash]: bytes },
+      manifest: { assets: { [hash]: { sha256: hash, mime_type: "image/jpeg", byte_size: bytes.byteLength, dimensions: { width: 8, height: 6 } } } },
+    });
+    expect(packed.errors).toEqual([]);
+    const file = path.join(dir, `Photo-${rules}.lhproj`);
+    fs.writeFileSync(file, packed.bytes!);
+    const folder = path.join(dir, `photo-${rules}`);
+    const { report } = await run(["export", file, "--target", "html", "--out", folder]);
+    expect(fs.readFileSync(path.join(folder, `assets/${hash}.jpg`), "latin1").includes("PLACE-OF-HOME")).toBe(held);
+    expect(report.diagnostics.filter((entry) => entry.ruleId === "ASSET_PHOTO_DATA")).toHaveLength(rules);
+  }
+});
+
 it("an image the design does not hold is still named, and so is a font nobody can give", async () => {
   const file = path.join(dir, "doc.json");
   fs.writeFileSync(file, JSON.stringify(makeDoc([node("photo", { kind: "image", asset_ref: MISSING }), node("title", { kind: "text", text: text("Welcome") })])));

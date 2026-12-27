@@ -11,6 +11,8 @@ import { CanvasMenu, type OpenCanvasMenu } from "./CanvasMenu.tsx";
 import { CommandPalette } from "./CommandPalette.tsx";
 import { HistoryDialog } from "./HistoryDialog.tsx";
 import { Notice } from "../components/Notice.tsx";
+import type { ApplyResult, CommandResult, Document, PreviewResult } from "@layouthero/core";
+import type { CanvasBatch } from "../canvas/types.ts";
 import type { EditorSession } from "./useEditorSession.ts";
 import type { ClipboardCommandActions } from "./useClipboard.tsx";
 import type { SelectionSurfaceController } from "../canvas/useSelectionSurface.ts";
@@ -63,6 +65,15 @@ export interface EditorChromeProps {
   toolbarTarget?: HTMLElement | null;
   /** P2-B-02: holds the function that opens the menu of the canvas at a point of the screen. */
   canvasMenu?: React.RefObject<OpenCanvasMenu | null>;
+  /** Detaching instances from the canvas menu (0.3.6); omitted, the menu has no detach items. */
+  detach?: {
+    document: Document;
+    pageId: string;
+    selection: readonly string[];
+    onCommand: (batch: CanvasBatch) => CommandResult<ApplyResult>;
+    onPreview?: (batch: CanvasBatch) => CommandResult<PreviewResult>;
+    onStatus?: (message: string, level?: "info" | "error") => void;
+  };
   /** Windows of the project menu, for the palette. */
   windowCommands?: readonly EditorCommand[];
   /** Filled with the way to open the history, for the project menu. */
@@ -107,6 +118,7 @@ export const EditorChrome: React.FC<EditorChromeProps> = ({
   onUpdateComponent,
   onEditComponent,
   pageId,
+  detach,
   assetUrls,
   layoutActions,
   onToggleAiAssist,
@@ -314,7 +326,7 @@ export const EditorChrome: React.FC<EditorChromeProps> = ({
       {editor?.notice && !paletteOpen && !historyOpen ? (
         <Notice key={`${editor.noticeLevel}:${editor.notice}`} level={editor.noticeLevel} onClose={editor.dismissNotice}>{editor.notice}</Notice>
       ) : null}
-      {canvasMenu ? <CanvasMenu opener={canvasMenu} commands={allCommands} selected={selectionCount} focusCanvas={() => canvasActions.current?.focus()} /> : null}
+      {canvasMenu ? <CanvasMenu opener={canvasMenu} commands={allCommands} selected={selectionCount} focusCanvas={() => canvasActions.current?.focus()} detach={detach} /> : null}
       <CommandPalette open={paletteOpen} commands={allCommands} selected={selectionCount} onClose={() => setPaletteOpen(false)} />
       {editor ? (
         <HistoryDialog

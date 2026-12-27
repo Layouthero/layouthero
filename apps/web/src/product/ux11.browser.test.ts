@@ -182,6 +182,9 @@ describe("UX11 browser: button component with variants", () => {
         await layersPanel.getByRole("tab", { name: "Biblioteka" }).click();
         await layersPanel.getByTestId("library-section").selectOption(tab);
       };
+      const lookLayer = async (name: RegExp) => {
+        await inspector.getByTestId("instance-look-tree").getByRole("treeitem", { name }).first().click();
+      };
       const treeSelect = async (name: RegExp) => {
         await showLayers();
         await page.getByRole("treeitem", { name }).first().click();
@@ -300,7 +303,9 @@ describe("UX11 browser: button component with variants", () => {
       await showLibrary("Komponenty");
       await insertAtOrigin();
       const revBefore = (await probe()).docRevision;
-      const field = inspector.getByLabel(/Etykieta — tekst/);
+      await lookLayer(/^Etykieta/);
+      const field = inspector.getByLabel("Tekst");
+      await field.fill("");
       await field.pressSequentially("Zapłać");
       expect((await probe()).docRevision).toBe(revBefore); // typing alone commits nothing
       await field.blur();
@@ -326,9 +331,11 @@ describe("UX11 browser: button component with variants", () => {
       const pagesNow = (await wire()).manifest.pages;
       expect(pagesNow).toHaveLength(2);
       await inspector.getByLabel("Wariant", { exact: true }).selectOption("Drugorzędny");
-      const field2 = inspector.getByLabel(/Etykieta — tekst/);
+      await lookLayer(/^Etykieta/);
+      const field2 = inspector.getByLabel("Tekst");
       await field2.fill("Dalej");
       await field2.blur();
+      await lookLayer(/^Przycisk/);
       await inspector.getByLabel(/^Token koloru/).selectOption({ label: "Marka" });
       await settle();
       let p2 = (await wire()).manifest.pages[1]!.nodes[0]!;
@@ -375,7 +382,8 @@ describe("UX11 browser: button component with variants", () => {
       await pageTabs.nth(1).click();
       await waitPixel(30, 20, rgbOf(AKCENT_2), "reloaded page 2 instance (second variant)");
       await treeSelect(/Instance/);
-      await expect.poll(() => inspector.getByLabel(/Etykieta — tekst/).inputValue()).toBe("Dalej");
+      await lookLayer(/^Etykieta/);
+      await expect.poll(() => inspector.getByLabel("Tekst").inputValue()).toBe("Dalej");
       expect(await inspector.getByLabel("Wariant", { exact: true }).inputValue()).toBe("Drugorzędny");
       await shot("5-after-reload-page2");
       expect(problems).toEqual([]);

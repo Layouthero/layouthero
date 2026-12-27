@@ -18,11 +18,16 @@ export const isInstalled = (engine: Engine): boolean => fs.existsSync(TYPES[engi
 export const ENGINE: Engine = (process.env.LH_ENGINE as Engine | undefined) || "chromium";
 
 /**
- * WebKit reports a file of the app whose loading was cut off by the next page in these words, as an error of the page.
- * Only its own files, and only WebKit: the same words about another address, or in another browser, stay a failure.
+ * A file of the app whose loading was cut off by the next page. WebKit reports it in these words as an error of the
+ * page. Firefox, when the service worker was just answering, reports it in the console; an answer that the service
+ * worker really failed to give has other words there ("passed a promise ... that rejected").
+ * Only the app's own files, and only these engines: the same words about another address, or in another browser, stay a failure.
  */
-export const cutOffByNextPage = (engine: Engine, base: string, error: string): boolean =>
-  engine === "webkit" && error.includes(`/${new URL(base).host}/`) && error.endsWith("due to access control checks.");
+export const cutOffByNextPage = (engine: Engine, base: string, error: string): boolean => {
+  const { host, origin } = new URL(base);
+  if (engine === "webkit") return error.includes(`/${host}/`) && error.endsWith("due to access control checks.");
+  return engine === "firefox" && error.includes(`Failed to load ‘${origin}/`) && error.includes("A ServiceWorker intercepted the request and encountered an unexpected error.");
+};
 
 export interface RealApp {
   engine: Engine;
@@ -96,6 +101,17 @@ export async function startRealApp(engine: Engine = ENGINE, served?: ServedApp):
       if (window.origin === "null") return;
       if (!window.localStorage.getItem("layouthero:locale-v1")) window.localStorage.setItem("layouthero:locale-v1", "en");
     });
+    // LH_LATE=400 holds back what React leaves for later by that many milliseconds, as a busy computer does: what a
+    // person has already typed or chosen must stay.
+    if (process.env.LH_LATE) {
+      await context.addInitScript((ms) => {
+        const post = MessagePort.prototype.postMessage as (this: MessagePort, ...message: unknown[]) => void;
+        MessagePort.prototype.postMessage = function (this: MessagePort, ...message: unknown[]) {
+          if (message.length === 1 && message[0] === null) setTimeout(() => post.apply(this, message), ms);
+          else post.apply(this, message);
+        } as MessagePort["postMessage"];
+      }, Number(process.env.LH_LATE));
+    }
     await context.route("**/*", (route) => {
       const { hostname, protocol } = new URL(route.request().url());
       // WebKit asks here for what the page made itself as well.
@@ -365,7 +381,7 @@ export const close = (a: readonly number[], b: readonly number[], by = 4): boole
 /** Selects layers in the tree: a click, then Ctrl/Cmd-clicks. */
 export async function select(page: Page, ...names: string[]): Promise<void> {
   for (const [index, name] of names.entries()) {
-    await page.getByRole("tree", { name: "Layers" }).getByRole("treeitem", { name: new RegExp(`^${name},`) }).click(index === 0 ? {} : { modifiers: ["ControlOrMeta"] });
+    await page.getByRole("tree", { name: "Layers", exact: true }).getByRole("treeitem", { name: new RegExp(`^${name},`) }).click(index === 0 ? {} : { modifiers: ["ControlOrMeta"] });
   }
 }
 

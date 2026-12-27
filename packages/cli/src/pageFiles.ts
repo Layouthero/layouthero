@@ -2,7 +2,7 @@
 // Without them the page has holes, and its lines break in other places than in the design.
 import type { Document } from "@layouthero/core";
 import { fontVerticalMetrics } from "@layouthero/core";
-import { assetFileName, cutTextOptions, exportFaces, exportProjectFonts, fontFilePath, fontNotice, withAssetFileNames, type CutEngine, type ExportDiagnostic, type ExportOptions } from "@layouthero/export";
+import { assetFileName, cutTextOptions, exportFaces, exportProjectFonts, fontFilePath, fontNotice, withAssetFileNames, withoutPhotoData, type CutEngine, type ExportDiagnostic, type ExportOptions } from "@layouthero/export";
 import { imageType } from "./images";
 
 export interface PageFile {
@@ -34,7 +34,17 @@ export async function pageFiles(
 ): Promise<PageFiles> {
   const fontHashes = new Set((document.fonts ?? []).map((font) => font.sha256));
   const images = Object.entries(assets).filter(([hash]) => !fontHashes.has(hash));
-  const pictures = new Map(images.map(([hash, bytes]) => [assetFileName(hash, imageType(bytes) ?? ""), bytes]));
+  // Pages are made to be published: a photo leaves its place, camera and comments behind.
+  const unread: string[] = [];
+  const pictures = new Map(
+    images.map(([hash, bytes]) => {
+      const type = imageType(bytes);
+      const name = assetFileName(hash, type ?? "");
+      const clean = withoutPhotoData(bytes);
+      if (!clean && (type === "image/png" || type === "image/jpeg")) unread.push(name);
+      return [name, clean ?? bytes];
+    }),
+  );
   const names = new Map(images.map(([hash], index) => [hash, [...pictures.keys()][index]!]));
   const faces = exportFaces(document);
   const files = faces.length > 0 ? await readFonts(faces.map((face) => face.id)) : null;
@@ -79,7 +89,14 @@ export async function pageFiles(
       return out;
     },
     findings(diagnostics) {
-      return diagnostics.filter((entry) => entry.ruleId !== "ASSET_NOT_EMBEDDED" || ![...pictures.keys()].some((name) => entry.message.startsWith(`Asset ${name} is `)));
+      return [
+        ...diagnostics.filter((entry) => entry.ruleId !== "ASSET_NOT_EMBEDDED" || ![...pictures.keys()].some((name) => entry.message.startsWith(`Asset ${name} is `))),
+        ...unread.map((name): ExportDiagnostic => ({
+          ruleId: "ASSET_PHOTO_DATA",
+          severity: "warning",
+          message: `The image file ${name} cannot be read to its end, so it is written as it is. It may say where and with what it was taken.`,
+        })),
+      ];
     },
   };
 }

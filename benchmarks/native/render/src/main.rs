@@ -21,6 +21,7 @@ fn main() {
     // Canonical M0 fixture: root column -> frames -> leaves
     let root_id = Id::parse("root").unwrap();
     let root = Node {
+        own_size: None,
         variant_tokens: std::collections::BTreeMap::new(),
         effect_style: None,
         style: None,
@@ -126,6 +127,7 @@ fn main() {
                 _ => SizeMode::Hug,
             };
             leaves.push(Node {
+                own_size: None,
                 variant_tokens: std::collections::BTreeMap::new(),
                 effect_style: None,
                 style: None,
@@ -176,6 +178,7 @@ fn main() {
             });
         }
         let frame_node = Node {
+            own_size: None,
             variant_tokens: std::collections::BTreeMap::new(),
             effect_style: None,
             style: None,

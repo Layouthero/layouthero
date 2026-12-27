@@ -95,9 +95,17 @@ export const InstanceNestedPanel: React.FC<InstanceNestedPanelProps> = ({
   const idPrefix = React.useId();
   const parts = React.useMemo(() => nestedParts(document, component, node), [document, component, node]);
   const shown = part === "shown";
-  const targets = shown ? parts.shown : part === "other" ? parts.other : [...parts.shown, ...parts.other];
+  // A nested instance without properties is covered by "Layers inside": not listed here.
+  const targets = (shown ? parts.shown : part === "other" ? parts.other : [...parts.shown, ...parts.other]).filter((target) => target.fields.length > 0);
   const orphaned = shown ? [] : parts.orphaned;
+  // Without an entry the section is not there: the inner instance is found in "Layers inside".
   if (targets.length === 0 && orphaned.length === 0) return null;
+  // The way is named by layer names; the full way stands only where two targets share a last name.
+  const lastNames = targets.map((target) => target.path_names[target.path_names.length - 1]);
+  const displayName = (target: NestedOverrideTarget) =>
+    lastNames.filter((name) => name === lastNames[lastNames.indexOf(target.path_names[target.path_names.length - 1]!)]).length > 1
+      ? target.path_names.join(" / ")
+      : (target.path_names[target.path_names.length - 1] ?? target.component_name);
   return (
     <div
       className="lh-inspector-field"
@@ -113,7 +121,7 @@ export const InstanceNestedPanel: React.FC<InstanceNestedPanelProps> = ({
       {targets.map((target) => {
         const pathId = target.path.map((p) => p.value).join("/");
         const fields = target.fields;
-        const partName = target.path_names.join(" › ");
+        const partName = displayName(target);
         const drawn = new Map(fields.map((field) => [field.full_key, drawnField(document, component, node, target, field)]));
         const reset = (field: NestedOverrideTarget["fields"][number]) => onReset(drawn.get(field.full_key)!.keys, field.full_key);
         const control = (field: NestedOverrideTarget["fields"][number], inputId: string, name: string, labelled: boolean) => (
@@ -140,9 +148,8 @@ export const InstanceNestedPanel: React.FC<InstanceNestedPanelProps> = ({
               {t("compprops.stylesLost")}
             </p>
           ) : null;
-        // A part the author shows reads like the properties above it, under the name of the part.
-        if (shown) {
-          return (
+        // A part reads like the properties above it, under the name of the part.
+        return (
             <div key={pathId} className="lh-inspector-rows" role="group" aria-label={partName} data-testid="nested-target" data-path={pathId}>
               <span className="lh-inspector-group-label">{partName}</span>
               {fields.map((field) => {
@@ -164,40 +171,6 @@ export const InstanceNestedPanel: React.FC<InstanceNestedPanelProps> = ({
               })}
             </div>
           );
-        }
-        return (
-          <fieldset key={pathId} className="lh-override-row" data-testid="nested-target" data-path={pathId}>
-            <legend>{`${partName} (${target.component_name})`}</legend>
-            <p className="lh-inspector-hint">{t("instNested.path", { path: pathId })}</p>
-            {fields.length === 0 && <p className="lh-inspector-hint">{t("instNested.noFields")}</p>}
-            {fields.map((field) => {
-              const overridden = drawn.get(field.full_key)!.overridden;
-              const inputId = `${idPrefix}-${field.full_key}`;
-              return (
-                <div key={field.full_key} className="lh-override-row" data-nested-key={field.full_key}>
-                  <div className="lh-inspector-token-row">
-                    <label htmlFor={inputId}>
-                      {field.name} {overridden ? t("instProps.overridden") : t("instProps.default")}
-                    </label>
-                    {overridden && (
-                      <button
-                        type="button"
-                        className="lh-inspector-button"
-                        disabled={disabled}
-                        aria-label={t("instNested.reset", { field: field.name, path: pathId })}
-                        onClick={() => reset(field)}
-                      >
-                        {t("instNested.resetShort")}
-                      </button>
-                    )}
-                  </div>
-                  {control(field, inputId, t("instNested.fieldName", { field: field.name, path: pathId }), false)}
-                  {styles(field, inputId)}
-                </div>
-              );
-            })}
-          </fieldset>
-        );
       })}
       {orphaned.length > 0 && (
         <div data-testid="nested-orphaned" role="group" aria-label={t("instNested.orphanedTitle")}>
