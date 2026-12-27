@@ -446,6 +446,7 @@ fn limit_exceeded_is_uniform_across_inspect_apply_and_render() {
             baseline_grid: None,
             layout_grids: Vec::new(),
             fill_color_opacity: None,
+            slot: None,
         });
         prev_id = Some(id);
     }

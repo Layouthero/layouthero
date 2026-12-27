@@ -1,0 +1,33 @@
+.lh-slot { display: flex; flex-direction: column; gap: var(--space-2); }
+.lh-slot p { margin: 0; overflow-wrap: anywhere; }
+.lh-slot + .lh-slot { padding-top: var(--space-2); border-top: 1px solid var(--line); }
+.lh-slot-add { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.lh-slot-add > select { flex: 1 1 0; min-width: 0; }
+.lh-slot-add > button { flex: none; }
+.lh-slot-description { font-size: 12px; color: var(--muted); }
+.lh-slot-mark { color: var(--text); font-weight: 600; }
+.lh-slot-rows { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.lh-slot-rows > li { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.lh-slot-rows > li > span { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; font-size: 12px; }
+@media (pointer: coarse), (max-width: 700px) {
+  .lh-slot-rows > li { min-height: var(--touch-target, 44px); }
+  .lh-slot-add > select, .lh-slot-add > button, .lh-slot > .lh-inspector-button { min-height: var(--touch-target, 44px); }
+  .lh-slot-add > button { min-width: var(--touch-target, 44px); }
+  .lh-slot-rows .lh-inspector-button--icon { width: var(--touch-target, 44px); min-width: var(--touch-target, 44px); height: var(--touch-target, 44px); }
+}
+.lh-slot-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 12px; }
+.lh-slot-field > textarea { resize: vertical; min-height: 44px; }
+.lh-slot-limits { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
+.lh-slot-limits input { min-width: 0; width: 100%; }
+.lh-slot-kinds { display: grid; grid-template-columns: 1fr 1fr; gap: 0 var(--space-2); margin: 0; padding: 0; border: 0; min-width: 0; }
+.lh-slot-kinds > legend { padding: 0; font-size: 12px; }
+@media (pointer: coarse), (max-width: 700px) {
+  .lh-slot-field > input, .lh-slot-field > textarea, .lh-slot > .lh-inspector-button { min-height: var(--touch-target, 44px); }
+}
+.lh-slot-outline { position: absolute; display: flex; align-items: center; justify-content: center; box-sizing: border-box; border: 1px dashed var(--accent); pointer-events: none; }
+.lh-slot-outline-name { display: inline-flex; align-items: center; justify-content: center; gap: 4px; max-width: 100%; min-width: 24px; min-height: 24px; padding: 0 6px; border: 0; border-radius: 6px; background: var(--panel); color: var(--text); font: inherit; font-size: 11px; cursor: pointer; pointer-events: auto; }
+.lh-slot-outline-name > svg { flex: none; }
+.lh-slot-outline-name > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (pointer: coarse) {
+  .lh-slot-outline-name { min-width: var(--touch-target, 44px); min-height: var(--touch-target, 44px); }
+}

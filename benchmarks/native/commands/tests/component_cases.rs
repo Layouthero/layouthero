@@ -3,9 +3,10 @@
 use lh_commands::{Batch, DocumentStore, Operation};
 use serde_json::{Value, json};
 
-const FILES: [&str; 2] = [
+const FILES: [&str; 3] = [
     include_str!("../../../../packages/core/src/__fixtures__/component-cases.json"),
     include_str!("../../../../packages/core/src/__fixtures__/component-set-cases.json"),
+    include_str!("../../../../packages/core/src/__fixtures__/slot-cases.json"),
 ];
 
 /// The fixture writes `{"kind": …, fields}` as the web does; the native enum is keyed by the name.
@@ -138,6 +139,7 @@ fn check(file: &Value) {
                 assert_eq!(&as_web(&layer[key.as_str()]), value, "{name}: {id}.{key}");
             }
         }
+        check_slots(&store.current, step, name);
         for (instance, expected) in step["diagnostics"].as_object().into_iter().flatten() {
             let layer = layers
                 .iter()
@@ -174,6 +176,56 @@ fn check(file: &Value) {
                 }
             }
         }
+    }
+}
+
+/// What a case of `slot-cases.json` says about slots: marks, placement, root order, preferred.
+fn check_slots(document: &lh_core::Document, step: &Value, name: &str) {
+    let page = &document.manifest.pages[0];
+    let layer = |id: &str| {
+        page.nodes
+            .iter()
+            .find(|node| node.id.as_str() == id)
+            .unwrap_or_else(|| panic!("{name}: no layer {id}"))
+    };
+    let component = |id: &str| {
+        document
+            .components
+            .iter()
+            .find(|item| item.id.as_str() == id)
+            .unwrap_or_else(|| panic!("{name}: no component {id}"))
+    };
+    for (instance, expected) in step["marks"].as_object().into_iter().flatten() {
+        let found: serde_json::Map<String, Value> =
+            lh_core::slots::slot_marks(document, layer(instance))
+                .into_iter()
+                .map(|(slot, marks)| (slot, serde_json::to_value(marks).expect("marks")))
+                .collect();
+        assert_eq!(&Value::Object(found), expected, "{name}: {instance}");
+    }
+    for (instance, expected) in step["placed"].as_object().into_iter().flatten() {
+        let instance_layer = layer(instance);
+        let content: Vec<&lh_core::Node> = instance_layer
+            .children
+            .iter()
+            .map(|id| layer(id.as_str()))
+            .collect();
+        let used = instance_layer.component_ref.as_ref().expect("a component");
+        let placement = lh_core::slots::slot_placement(component(used.as_str()), &content);
+        let found = json!({"hidden": placement.hidden, "into": placement.into});
+        assert_eq!(&found, expected, "{name}: {instance}");
+    }
+    if let Some(expected) = step.get("roots") {
+        assert_eq!(&json!(page.ordered_root_ids), expected, "{name}: roots");
+    }
+    for (id, expected) in step["slots"].as_object().into_iter().flatten() {
+        let found: Vec<_> = component(id)
+            .slots
+            .iter()
+            .flatten()
+            .map(|slot| slot.preferred.clone())
+            .collect();
+        assert_eq!(&json!(found), expected, "{name}: {id}");
     }
 }
 

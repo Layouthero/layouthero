@@ -1,7 +1,7 @@
 // V5-F10: both cores answer these component cases the same way; see `component_cases.rs`.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { DocumentStore, parseDocumentJson, parseId, planInstanceMigration, resolveInstance, type Document, type Operation } from "./index";
+import { DocumentStore, parseDocumentJson, parseId, planInstanceMigration, resolveInstance, resolveInstanceSlots, slotPlacement, type Document, type Operation } from "./index";
 
 interface Case {
   name: string;
@@ -20,6 +20,14 @@ interface Case {
   drawn?: Record<string, Record<string, Record<string, unknown>>>;
   /** The codes an instance is drawn with. */
   diagnostics?: Record<string, string[]>;
+  /** The marks of the slots of an instance, by the name of the slot. */
+  marks?: Record<string, Record<string, unknown>>;
+  /** Which example layers an instance leaves out, and which content goes into which slot frame. */
+  placed?: Record<string, { hidden: string[]; into: Record<string, string[]> }>;
+  /** The roots of the first page, in their order. */
+  roots?: string[];
+  /** The preferred components of the slots of a component. */
+  slots?: Record<string, Array<string[] | null>>;
 }
 interface CaseFile {
   document: unknown;
@@ -67,6 +75,19 @@ function created(file: CaseFile, operation: Record<string, unknown>, before: unk
   return { kind: "CreateComponent", component: parsed.value.components.at(-1)! };
 }
 
+/** New slots are written as in a file, so they are read as such. */
+function reslotted(operation: Record<string, unknown>): Operation {
+  const patch = operation.patch as { slots: Array<{ node_id: string; allowed_components?: string[]; preferred?: string[] }> };
+  const ids = (list: string[] | undefined) => list?.map((item) => parseId(item));
+  const slots = patch.slots.map((slot) => ({
+    ...slot,
+    node_id: parseId(slot.node_id),
+    ...(slot.allowed_components ? { allowed_components: ids(slot.allowed_components) } : {}),
+    ...(slot.preferred ? { preferred: ids(slot.preferred) } : {}),
+  }));
+  return { ...(withIds(operation) as object), patch: { ...patch, slots } } as Operation;
+}
+
 /** New layers of a component are written as in a file, so they are read as such. */
 function relayered(file: CaseFile, operation: Record<string, unknown>): Operation {
   const patch = operation.patch as { nodes: unknown[] };
@@ -76,6 +97,20 @@ function relayered(file: CaseFile, operation: Record<string, unknown>): Operatio
   if (!parsed.ok) throw parsed.error;
   const nodes = parsed.value.components.find((component) => component.id.value === operation.id)!.nodes;
   return { ...(withIds(operation) as object), patch: { ...patch, nodes } } as Operation;
+}
+
+/** A new layer is written as in a file, so it is read as one. */
+function createdLayer(file: CaseFile, operation: Record<string, unknown>): Operation {
+  const base = file.document as { manifest: { pages: Array<{ nodes: unknown[] }> } };
+  const node = operation.node as { id: string; parent_id: string | null; children: string[] };
+  // Read alone at the root of an empty page: its parent and children are put back afterwards.
+  const alone = { ...base, manifest: { ...base.manifest, pages: [{ ...base.manifest.pages[0]!, nodes: [{ ...node, parent_id: null, children: [] }], ordered_root_ids: [node.id] }] } };
+  const parsed = parseDocumentJson(JSON.stringify(alone));
+  if (!parsed.ok) throw parsed.error;
+  const read = parsed.value.manifest.pages[0]!.nodes[0]!;
+  read.parent_id = node.parent_id === null ? null : parseId(node.parent_id);
+  read.children = node.children.map((child) => parseId(child));
+  return { kind: "CreateNode", node: read };
 }
 
 /** A patch of a layer of a component names it by its id, a text in the fixture. */
@@ -109,7 +144,7 @@ function added(file: CaseFile, operation: Record<string, unknown>): Operation {
   return { kind: "CreateToken", token: parsed.value.tokens.at(-1)! };
 }
 
-describe.each(["component-cases.json", "component-set-cases.json"])("the shared cases of %s", (name) => {
+describe.each(["component-cases.json", "component-set-cases.json", "slot-cases.json"])("the shared cases of %s", (name) => {
   const file = read(name);
   it.each(file.cases)("$name", (step) => {
     const parsed = parseDocumentJson(JSON.stringify(file.document));
@@ -121,9 +156,10 @@ describe.each(["component-cases.json", "component-set-cases.json"])("the shared 
       const read = (item: Record<string, unknown>): Operation => {
         if (item.kind === "CreateComponent") return created(file, item, components);
         if (item.kind === "CreateToken") return added(file, item);
-        if (item.kind === "CreateNode") return placed(file, item, components);
-        const patch = item.patch as { nodes?: unknown; node_patches?: unknown } | undefined;
+        if (item.kind === "CreateNode") return item.page_id ? placed(file, item, components) : createdLayer(file, item);
+        const patch = item.patch as { nodes?: unknown; node_patches?: unknown; slots?: unknown } | undefined;
         if (item.kind === "UpdateComponent" && patch?.node_patches) return patched(item);
+        if (patch?.slots) return reslotted(item);
         return patch?.nodes ? relayered(file, item) : withIds(item);
       };
       const applied = store.applyBatch({ expected_revision: store.getRevision(), operations: operations.map(read) });
@@ -153,6 +189,23 @@ describe.each(["component-cases.json", "component-set-cases.json"])("the shared 
     for (const [id, expected] of Object.entries(step.diagnostics ?? {})) {
       const instance = layers.find((node) => node.id.value === id)!;
       expect(resolveInstance(store.getDocument(), instance).diagnostics.map((item) => item.code), id).toEqual(expected);
+    }
+    const after = store.getDocument();
+    for (const [id, expected] of Object.entries(step.marks ?? {})) {
+      const instance = layers.find((node) => node.id.value === id)!;
+      const found = Object.fromEntries(resolveInstanceSlots(after, instance).slots.map((slot) => [slot.name, slot.marks ?? {}]));
+      expect(found, id).toEqual(expected);
+    }
+    for (const [id, expected] of Object.entries(step.placed ?? {})) {
+      const instance = layers.find((node) => node.id.value === id)!;
+      const component = after.components.find((item) => item.id.value === instance.component_ref!.value)!;
+      const placement = slotPlacement(component, instance.children.map((child) => layers.find((node) => node.id.value === child.value)!));
+      expect({ hidden: [...placement.hidden].sort(), into: Object.fromEntries(placement.into) }, id).toEqual(expected);
+    }
+    if (step.roots) expect(after.manifest.pages[0]!.ordered_root_ids.map((root) => root.value)).toEqual(step.roots);
+    for (const [id, expected] of Object.entries(step.slots ?? {})) {
+      const component = after.components.find((item) => item.id.value === id)!;
+      expect((component.slots ?? []).map((slot) => slot.preferred?.map((item) => item.value) ?? null), id).toEqual(expected);
     }
     for (const [id, expected] of Object.entries(step.properties ?? {})) {
       expect(store.getDocument().components.find((component) => component.id.value === id)?.properties, id).toEqual(expected);

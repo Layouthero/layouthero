@@ -49,7 +49,7 @@ export {
 } from "./previewIsolation";
 export type { AngularGradientExport, AngularRasterTarget } from "./surface";
 export { ANGULAR_GRADIENT_FORMATS, angularGradientExport, angularRasterKey, angularRasterTargets, imageFillUrl } from "./surface";
-export { expandInstances, type ExpandedDocument } from "./expandInstances";
+export { expandInstances, inStoredIds, type ExpandedDocument } from "./expandInstances";
 export { cutTextOptions, cutTextsOf, type CutEngine } from "./cutTexts";
 export { ICON_NOTICE_PATH, iconNotice } from "./iconNotice";
 export { exportTokenFiles, type TokenFile } from "./tokenFiles";

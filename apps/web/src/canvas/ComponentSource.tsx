@@ -10,6 +10,7 @@ import { templateLayerOf } from "./componentPropertyEdits.ts";
 import { variantLayers, waitingBesides, type VariantLayers, type WaitingInVariant } from "./variantSetEdits.ts";
 import { editableCopyCommand, sourcesAt, updateFromSourceCommand, type SourceOf, type SourceUpdate, pinnedAway } from "./componentSourceCommand.ts";
 import { InspectorSection } from "./InspectorSection.tsx";
+import { SlotLossDialog, type SlotAsked, type SlotContentChange } from "./SlotLossDialog.tsx";
 import { boundsForIds } from "./selection.ts";
 import type { CanvasBatch, SceneBox } from "./types.ts";
 import "./componentSource.css";
@@ -19,6 +20,11 @@ const BESIDE = 80;
 
 export interface ComponentSourceActions {
   document: Document;
+  pageId: string;
+  /** Where the layers of the shown page are drawn, when they are. */
+  sceneNodes: () => readonly SceneBox[] | null;
+  /** Says why nothing was changed. */
+  refuse: (message: string) => void;
   /** Changes what a component is made of. A change that takes something in use away is listed and asked about first. */
   change: (component: Component, operations: Operation[], done: string) => void;
   /** The components made from a layer or from what it lies in. */
@@ -59,6 +65,7 @@ export function useComponentSource(options: ComponentSourceOptions): { actions: 
   const latest = React.useRef(options);
   latest.current = options;
   const [asked, setAsked] = React.useState<Extract<SourceUpdate, { ok: true }> | null>(null);
+  const [slotAsked, setSlotAsked] = React.useState<SlotAsked | null>(null);
   const [changing, setChanging] = React.useState<{ component: Component; operations: Operation[]; done: string; losses: ComponentLoss[] } | null>(null);
 
   const run = React.useCallback(
@@ -82,8 +89,9 @@ export function useComponentSource(options: ComponentSourceOptions): { actions: 
     if (pinned) return notify(pinned, "error");
     const applied = send({ expected_revision: current.manifest.revision, operations });
     if (applied.ok) return notify(done, "done");
-    const { losses } = (applied.error.details ?? {}) as { losses?: ComponentLoss[] };
+    const { losses, slot_content } = (applied.error.details ?? {}) as { losses?: ComponentLoss[]; slot_content?: SlotContentChange[] };
     if (losses?.length) setChanging({ component, operations, done, losses });
+    else if (slot_content?.length) setSlotAsked({ component, operations, done, content: slot_content });
     else notify(commandErrorText(applied.error), "error");
   }, []);
 
@@ -92,6 +100,9 @@ export function useComponentSource(options: ComponentSourceOptions): { actions: 
     const sources = componentsBySource(document);
     return {
       document,
+      pageId,
+      sceneNodes: () => latest.current.sceneNodes,
+      refuse: (message) => latest.current.notify(message, "error"),
       change,
       sources,
       at: (nodeId) => sourcesAt(document, pageId, nodeId, sources),
@@ -164,8 +175,9 @@ export function useComponentSource(options: ComponentSourceOptions): { actions: 
             variant="danger"
             data-testid="property-change-confirm"
             onClick={() => {
-              if (changing) run({ expected_revision: latest.current.document!.manifest.revision, operations: confirmed(changing.operations) }, changing.done);
               forget();
+              // A yes to what layers lose is none to what slot content loses: that is asked about next.
+              if (changing) change(changing.component, confirmed(changing.operations), changing.done);
             }}
           >
             {t("compprops.confirm.apply")}
@@ -176,11 +188,22 @@ export function useComponentSource(options: ComponentSourceOptions): { actions: 
       {changing && document ? <Losses document={document} losses={changing.losses} components={[changing.component]} body={t("compprops.confirm.body")} /> : null}
     </ConfirmDialog>
   );
-  return { actions, dialog: <>{dialog}{changeDialog}</> };
+  const slotDialog = (
+    <SlotLossDialog
+      document={document}
+      asked={slotAsked}
+      onClose={() => setSlotAsked(null)}
+      onAnswer={(operations) => {
+        setSlotAsked(null);
+        if (slotAsked) change(slotAsked.component, operations, slotAsked.done);
+      }}
+    />
+  );
+  return { actions, dialog: <>{dialog}{changeDialog}{slotDialog}</> };
 }
 
 const confirmed = (operations: readonly Operation[]): Operation[] =>
-  operations.map((operation) => (operation.kind === "UpdateComponent" ? { ...operation, confirm: true } : operation));
+  operations.map((operation) => (operation.kind === "UpdateComponent" && operation.patch.slots === undefined ? { ...operation, confirm: true } : operation));
 
 /** What an update takes away, counted and by name. */
 const Losses: React.FC<{ document: Document; losses: readonly ComponentLoss[]; components: readonly Component[]; body?: string }> = ({ document, losses, components, body }) => {

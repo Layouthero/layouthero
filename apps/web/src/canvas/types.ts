@@ -35,4 +35,6 @@ export interface SceneBox {
   painted: boolean;
   /** Engine hit shape of a path node; replaces the box test (ED31). */
   hit?: NodeHitShape;
+  /** Where the slots of an instance stand (`components.slots.2`); `shows` is false for an empty one. */
+  slots?: { id: string; x: number; y: number; width: number; height: number; rotation?: number; shows: boolean }[];
 }

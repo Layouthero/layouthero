@@ -27,6 +27,7 @@ pub mod paint_fields;
 pub mod placement;
 pub mod project_fonts;
 pub mod prototype;
+pub mod slots;
 pub mod styles;
 pub mod surface;
 pub mod surface_tokens;
@@ -365,6 +366,9 @@ pub struct Node {
     /// 0 to 1, multiplied into the alpha of the fill token (`tokens.types.2`). The token is not changed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fill_color_opacity: Option<f64>,
+    /// Which slot of its instance the layer is in (`components.slots.2`). Omitted: the first.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub slot: Option<String>,
 }
 
 /// Unpublished text body carried on [`Node::text`] and on the wire.
@@ -1685,6 +1689,8 @@ pub const SUPPORTED_FORMAT_FEATURES: &[&str] = &[
     "components.variants",
     "components.properties",
     "components.slots",
+    // Slots with an id (0.3.5).
+    slots::COMPONENT_SLOTS_2_FEATURE,
     "paint.corners",
     "paint.fills",
     "paint.gradients",
@@ -2558,6 +2564,7 @@ mod tests {
             baseline_grid: None,
             layout_grids: Vec::new(),
             fill_color_opacity: None,
+            slot: None,
         }
     }
 

@@ -9,6 +9,7 @@ import {
   validateSlotInsertion,
   type ComponentProperty,
 } from "./components";
+import { carrySlotContent, hasSlotIds, type SlotRekey } from "./slots";
 import type { Component, Document, Id, Node } from "./index";
 
 export const COMPONENT_SETS_FEATURE = "components.sets.1";
@@ -363,6 +364,8 @@ export interface VariantSwitch {
   /** What the instance takes from the size of the new variant, where it had the size of the old one. */
   follow: Partial<Pick<Node, "geometry" | "size_mode" | "min" | "max">>;
   resting: string[];
+  /** The content that goes into another slot, or another key of the same one. */
+  slots: SlotRekey[];
 }
 
 /** What an instance becomes on another variant, or why it cannot. `document` holds the components in use. */
@@ -377,15 +380,22 @@ export function variantSwitch(
   const carried = carryValues(document, node.overrides, set, from, to);
   const [before, after] = [rootOf(from), rootOf(to)];
   const follow = before && after ? followed(node, before, after) : {};
+  let slots: SlotRekey[] = [];
   if (node.children.length > 0) {
     const page = document.manifest.pages.find((item) => item.nodes.some((other) => other.id.value === node.id.value));
     const nodes = page?.nodes ?? document.components.find((item) => item.nodes.some((other) => other.id.value === node.id.value))?.nodes ?? [];
     const children = node.children.flatMap((child) => nodes.find((item) => item.id.value === child.value) ?? []);
-    const moved = { ...node, component_ref: { value: to.id.value }, overrides: carried.overrides };
-    const fits = validateSlotInsertion(document, moved, [], children);
-    if (!fits.ok) return { ok: false, error: `variant '${to.name}' cannot take the content of the slot: ${fits.error}` };
+    const content = carrySlotContent(from, to, children);
+    if (!content.ok) return { ok: false, error: `variant '${to.name}' cannot take the content of the slot: ${content.error}` };
+    slots = content.keys;
+    // A slot with an id keeps what it is given and marks what is over; an older one refuses it.
+    if (!hasSlotIds(to)) {
+      const moved = { ...node, component_ref: { value: to.id.value }, overrides: carried.overrides };
+      const fits = validateSlotInsertion(document, moved, [], children);
+      if (!fits.ok) return { ok: false, error: `variant '${to.name}' cannot take the content of the slot: ${fits.error}` };
+    }
   }
-  return { ok: true, value: { component: to, overrides: carried.overrides, follow, resting: carried.resting } };
+  return { ok: true, value: { component: to, overrides: carried.overrides, follow, resting: carried.resting, slots } };
 }
 
 /** The variant of an instance that a change of some values of its set asks for. */

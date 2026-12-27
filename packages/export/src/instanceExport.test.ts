@@ -181,6 +181,29 @@ describe("instance export", () => {
     expect(out).not.toContain("inst__fallback");
   });
 
+  it("draws the content of a slot with an id inside its frame, also in a nested instance", () => {
+    const card = component("card", [
+      node("root", null, ["host"]),
+      node("host", "root", ["fallback"]),
+      node("fallback", "host", []),
+    ]);
+    card.slots = [{ id: "body", name: "body", node_id: parseId("host"), allowed_kinds: ["rect"] }];
+    const panel = component("panel", [
+      node("panel-root", null, ["held"]),
+      instance("held", "panel-root", "card", { children: [parseId("given")] }),
+      node("given", "held", [], { kind: "rect" }),
+    ]);
+    const inst = instance("inst", null, "card", { children: [parseId("fill")] });
+    const out = html(doc([inst, node("fill", "inst", [], { kind: "rect" }), instance("outer", null, "panel")], [card, panel]));
+    const inside = (outer: string, inner: string) => {
+      const at = out.indexOf(`lh-id-${outer}`);
+      return out.slice(at, out.indexOf("</div>", at)).includes(`lh-id-${inner}`);
+    };
+    expect(inside("inst__host", "fill")).toBe(true);
+    expect(inside("outer__held__host", "outer__given")).toBe(true);
+    expect(out).not.toContain("fallback");
+  });
+
   it("reports overrides that do not apply, on the page instance, at every level", () => {
     const document = nested({ "a-root.paint": "none", "b-inst/gone.paint": "none" });
     const placed = document.components[1]!.nodes[1]!; // c-inst: refused by comp-c's whitelist

@@ -67,6 +67,7 @@ fn make_node(
         baseline_grid: None,
         layout_grids: Vec::new(),
         fill_color_opacity: None,
+        slot: None,
     }
 }
 

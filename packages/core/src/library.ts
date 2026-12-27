@@ -100,6 +100,10 @@ export function componentContractHash(component: Component): string {
       allowed_components: (slot.allowed_components ?? []).map((id) => id.value).sort(),
       min: slot.min ?? null,
       max: slot.max ?? null,
+      // Added later: named only where they are there, so that an older contract keeps its hash.
+      ...(slot.id !== undefined ? { id: slot.id } : {}),
+      ...(slot.description !== undefined ? { description: slot.description } : {}),
+      ...(slot.preferred !== undefined ? { preferred: slot.preferred.map((id) => id.value) } : {}),
     }))
     .sort((a, b) => a.name.localeCompare(b.name));
   return sha256HexSync(

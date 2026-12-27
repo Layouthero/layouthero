@@ -18,8 +18,9 @@ fn a_detached_instance_keeps_the_size_it_had() {
             .iter()
             .find(|node| node.id.as_str() == id)
             .expect("instance");
-        let (root, _) =
-            build_detached_subtree(&document, instance, &HashSet::new()).expect("detaches");
+        let root = build_detached_subtree(&document, instance, &HashSet::new())
+            .expect("detaches")
+            .root;
         let seen = bound_node(
             &document,
             &root,

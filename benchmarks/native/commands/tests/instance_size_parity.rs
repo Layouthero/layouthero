@@ -27,6 +27,7 @@ fn a_new_instance_is_as_large_as_the_component_is_seen() {
                 geometry: None,
                 variant: None,
                 overrides: None,
+                slot: None,
             }],
         })
         .expect("created");
@@ -77,6 +78,7 @@ fn a_new_instance_is_as_large_as_it_is_seen_where_a_mode_is_in_force() {
                     geometry: None,
                     variant: None,
                     overrides: None,
+                    slot: None,
                 }],
             })
             .expect(name);

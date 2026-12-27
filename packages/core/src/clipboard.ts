@@ -27,7 +27,9 @@ import {
   type TextBody,
   type Token,
 } from "./index";
-import { componentAtPath, swapValues, validateOverrideEntry } from "./components";
+import { componentAtPath, slotComponent, swapValues, validateOverrideEntry } from "./components";
+import { applySlotKeys } from "./slotCommands";
+import { followSlots } from "./slots";
 import { componentSetsIssue, matchLayer, ownRuleChoices, ownsKey, restsFor, setComponents, setOfComponent, siblingsOf, type ComponentSet, type ComponentSetMember } from "./componentSets";
 import { findProperty, propertyKey, tokenValueId } from "./componentProperties";
 import type { NodePatch, Operation } from "./commands";
@@ -287,6 +289,7 @@ function remapComponentReferences(
   componentIdMap: Record<string, string>,
   tokenIdMap: Record<string, string>,
   sets: Sets,
+  there: (componentId: string) => boolean,
 ): void {
   const own = layerIds[original.id.value] ?? {};
   const component = (id: string) => componentIdMap[id] ?? id;
@@ -304,6 +307,11 @@ function remapComponentReferences(
   }
   for (const slot of cloned.slots ?? []) {
     if (slot.allowed_components) slot.allowed_components = slot.allowed_components.map((allowed) => ({ value: component(allowed.value) }));
+    // A preferred component is only offered first, so it does not travel: one that is not there is let go.
+    if (slot.preferred) {
+      slot.preferred = slot.preferred.flatMap(({ value }) => (componentIdMap[value] !== undefined || there(value) ? [{ value: component(value) }] : []));
+      if (slot.preferred.length === 0) delete slot.preferred;
+    }
   }
   if (cloned.nested_properties) {
     cloned.nested_properties = cloned.nested_properties.map((path) => {
@@ -1134,7 +1142,7 @@ export function copyComponent(
   if (!original) return null;
   const layerIds: LayerIds = {};
   const component = remapComponentDefinition(original, id, name, nextId, {}, () => {}, layerIds);
-  remapComponentReferences(component, original, document.components, layerIds, {}, {}, {}, document.component_sets);
+  remapComponentReferences(component, original, document.components, layerIds, {}, {}, {}, document.component_sets, (id) => document.components.some((item) => item.id.value === id));
   return { component, layerIds: layerIds[componentId]! };
 }
 
@@ -1388,6 +1396,15 @@ export function planClipboardPaste(options: PastePlanOptions): PastePlanResult {
   const layerIds: LayerIds = {};
   const propertyKeys: PropertyKeys = {};
   const copies: Array<{ cloned: Component; original: Component }> = [];
+  // Components that are here already and are used as they are. Their slots may stand in another order.
+  const adopted: Array<{ source: string; target: string; from: Component; to: Component }> = [];
+  const followAdopted = (nodes: readonly Node[], by: "source" | "target") => {
+    const byId = new Map(nodes.map((node) => [node.id.value, node]));
+    for (const node of nodes) {
+      const pair = node.component_ref && node.children.length > 0 ? adopted.find((item) => item[by] === node.component_ref!.value) : undefined;
+      if (pair) applySlotKeys(followSlots(pair.from, pair.to, node.children.flatMap((child) => byId.get(child.value) ?? [])));
+    }
+  };
   for (const component of payloadComponents) {
     const existingById = document.components.find((c) => c.id.value === component.id.value);
     if (existingById && (sameDocument || canonicalJson(existingById) === canonicalJson(component))) {
@@ -1400,7 +1417,9 @@ export function planClipboardPaste(options: PastePlanOptions): PastePlanResult {
       const reason = existingById ? "id-collision" : "name-collision";
       const choice = options.componentChoices?.[component.id.value];
       if (choice === "use-existing") {
-        componentIdMap[component.id.value] = existingByName?.id.value ?? collision.id.value;
+        const taken = existingByName?.id.value ?? collision.id.value;
+        componentIdMap[component.id.value] = taken;
+        adopted.push({ source: component.id.value, target: taken, from: component, to: slotComponent(document, taken) ?? component });
         continue;
       }
       if (choice === "keep-both") {
@@ -1456,7 +1475,10 @@ export function planClipboardPaste(options: PastePlanOptions): PastePlanResult {
 
   // Pointed to each other only now: a component may name one that was copied after it.
   for (const { cloned, original } of copies) {
-    remapComponentReferences(cloned, original, payloadComponents, layerIds, propertyKeys, componentIdMap, tokenIdMap, payload.component_sets);
+    remapComponentReferences(cloned, original, payloadComponents, layerIds, propertyKeys, componentIdMap, tokenIdMap, payload.component_sets, (id) =>
+      document.components.some((item) => item.id.value === id),
+    );
+    followAdopted(cloned.nodes, "target");
     componentOps.push({ kind: "CreateComponent", component: componentWithUsableOpacity(componentWithUsableText(cloned)) });
   }
   if (conflicts.length > 0) {
@@ -1493,7 +1515,12 @@ export function planClipboardPaste(options: PastePlanOptions): PastePlanResult {
   }
   const defaultOffset = options.offset ?? { x: 0, y: 0 };
 
+  const target = targetParentId === null ? undefined : page.nodes.find((node) => node.id.value === targetParentId);
+  const targetSlots = target?.kind === "instance" && target.component_ref ? slotComponent(document, target.component_ref.value)?.slots : undefined;
+  const slotNames = new Set((targetSlots ?? []).flatMap((slot) => slot.id ?? []));
   for (const subtree of remapped.payload.subtrees) {
+    // Before the layers are pointed to the components here: the content says its slot by the copied ones.
+    followAdopted(subtree.nodes, "source");
     for (const node of subtree.nodes) {
       keepKnownRanges(node, document);
       pointToCopies(node, (id) => remapped.id_map[id], (id) => pageNodes.has(id));
@@ -1553,6 +1580,8 @@ export function planClipboardPaste(options: PastePlanOptions): PastePlanResult {
         node.geometry = geometry;
       }
       if (isRoot) {
+        // A copied layer stays in its slot where the instance it goes into has that slot, else it goes to the first.
+        if (node.slot !== undefined && !slotNames.has(node.slot)) delete node.slot;
         node.parent_id = targetParentId === null ? null : cloneId(targetParentId);
         rootIds.push(cloneId(node.id));
       }

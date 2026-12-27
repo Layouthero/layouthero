@@ -133,6 +133,7 @@ fn cpu_benchmark(width: f32, height: f32, samples: usize) -> f64 {
         baseline_grid: None,
         layout_grids: Vec::new(),
         fill_color_opacity: None,
+        slot: None,
     };
     let mut doc = lh_core::Document {
         styles: Default::default(),
@@ -220,6 +221,7 @@ fn cpu_benchmark(width: f32, height: f32, samples: usize) -> f64 {
                 baseline_grid: None,
                 layout_grids: Vec::new(),
                 fill_color_opacity: None,
+                slot: None,
             });
         }
         let frame_node = Node {
@@ -279,6 +281,7 @@ fn cpu_benchmark(width: f32, height: f32, samples: usize) -> f64 {
             baseline_grid: None,
             layout_grids: Vec::new(),
             fill_color_opacity: None,
+            slot: None,
         };
         leaves
             .iter()

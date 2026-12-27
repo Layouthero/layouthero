@@ -1,15 +1,15 @@
 {
   "schema": "layouthero-provenance-register/1",
-  "generatedAt": "2026-12-27T09:40:38.728Z",
+  "generatedAt": "2026-12-27T10:02:50.974Z",
   "baseCommit": "0000000000000000000000000000000000000000",
   "method": "pnpm-lock.yaml + Cargo.lock pins; licenses from installed package.json manifests and cached crate Cargo.toml; shipping crate graph from cargo tree -e normal (wasm32 lh-adapter + host lh-cli); materials from repo asset scan",
   "counts": {
-    "entries": 515,
-    "shipping": 169,
-    "approvedShipping": 169,
+    "entries": 516,
+    "shipping": 170,
+    "approvedShipping": 170,
     "excluded": 51,
     "unresolvedShipping": 0,
-    "assetFilesScanned": 59
+    "assetFilesScanned": 60
   },
   "gate": {
     "ok": true,
@@ -229,6 +229,18 @@
       "license": "AGPL-3.0-only",
       "licenseStatus": "approved",
       "distribution": "this repository (packages/core/src/__fixtures__/v41-component-sets)",
+      "integrity": null,
+      "shipping": true
+    },
+    {
+      "id": "material:packages/core/src/__fixtures__/v41-component-slots",
+      "kind": "material",
+      "name": "Slots baseline: an invented design and its rendered picture (original)",
+      "version": null,
+      "author": "whereapp",
+      "license": "AGPL-3.0-only",
+      "licenseStatus": "approved",
+      "distribution": "this repository (packages/core/src/__fixtures__/v41-component-slots)",
       "integrity": null,
       "shipping": true
     },

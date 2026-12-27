@@ -10,8 +10,8 @@ import {
   resolveInstance,
   nestedValues,
   setOverrideValues,
+  slotPlacement,
   keepModes,
-  slotFallbackIds,
   withBoundValues,
   type Component,
   type ComponentDiagnosticCode,
@@ -38,6 +38,8 @@ interface Expansion {
   /** The page instance; a layer inside it does not exist in the document, so findings point here. */
   pageInstance: Id;
   diagnostics: ExportDiagnostic[];
+  /** Content drawn inside a slot frame: the layer, and the layer that takes it. */
+  adopted: Map<string, Id>;
 }
 
 const RESOLVE_RULES: Partial<Record<ComponentDiagnosticCode, string>> = {
@@ -116,12 +118,26 @@ function placedBindings(template: Node, instance: Node): Node["token_bindings"] 
   return Object.keys(bindings).length > 0 ? bindings : null;
 }
 
-/** Appends the layers of `instance` to `state.out`, the root first; false when it has nothing to expand. */
-function expand(document: Document, instance: Node, resolved: ResolvedInstance, state: Expansion): boolean {
+/** The content of an instance that stands in a template, under the ids this expansion gives it. */
+function nestedContent(resolved: ResolvedInstance, placed: Node, ids: ReadonlyMap<string, Id>): Node[] {
+  return placed.children.flatMap((child) => {
+    const node = resolved.resolved_nodes.find((item) => item.template_node_id.value === child.value)?.node;
+    const id = ids.get(child.value);
+    return node && id ? [{ ...node, id }] : [];
+  });
+}
+
+/**
+ * Appends the layers of `instance` to `state.out`, the root first; false when it has nothing to expand. `content`
+ * is what the instance holds.
+ */
+function expand(document: Document, instance: Node, content: readonly Node[], resolved: ResolvedInstance, state: Expansion): boolean {
   const component = document.components.find((c) => c.id.value === resolved.component_id?.value);
   if (!component || resolved.resolved_nodes.length === 0) return false;
   const rootTemplate = component.root_node_id.value;
-  const fallback = slotFallbackIds(component, instance);
+  const placement = slotPlacement(component, content);
+  const fallback = placement.hidden;
+  const inFrame = new Set([...placement.into.values()].flat());
   state.chain.push(component.id.value);
   state.nodes += resolved.resolved_nodes.length;
 
@@ -149,6 +165,11 @@ function expand(document: Document, instance: Node, resolved: ResolvedInstance, 
       children: item.node.children.filter((c) => !fallback.has(c.value)).flatMap((c) => ids.get(c.value) ?? []),
       parent_id: item.node.parent_id ? (ids.get(item.node.parent_id.value) ?? null) : null,
     };
+    const held = placement.into.get(template);
+    if (held) {
+      layer.children = [...layer.children, ...held.map((value) => ({ value }))];
+      for (const value of held) state.adopted.set(value, layer.id);
+    }
     // A nested instance is resolved before its layer stands in a page: the modes in force go with it.
     keepModes(item.node, layer);
     if (template === rootTemplate) {
@@ -174,7 +195,7 @@ function expand(document: Document, instance: Node, resolved: ResolvedInstance, 
       layer.token_bindings = placedBindings(item.node, instance);
       // Slot fill layers placed inside the instance on the page stay its children.
       const own = new Set(layer.children.map((c) => c.value));
-      layer.children = [...layer.children, ...instance.children.filter((c) => !own.has(c.value))];
+      layer.children = [...layer.children, ...instance.children.filter((c) => !own.has(c.value) && !inFrame.has(c.value))];
       // The instance fades its component's picture, whatever the component says itself.
       const opacity = combinedOpacity(instance, item.node);
       if (opacity !== undefined) layer.opacity = opacity;
@@ -182,7 +203,7 @@ function expand(document: Document, instance: Node, resolved: ResolvedInstance, 
       if (instance.surface?.on_content) layer.surface = instanceSurface(instance, layer);
       // A hidden template root draws nothing, but the instance still takes its space.
       if (!item.node.visible) Object.assign(layer, { paint: { kind: "none" }, token_bindings: placedBindings({ ...item.node, token_bindings: null }, instance), surface: null, text: null, children: [] });
-    } else if (layer.kind === "instance" && expandNested(document, component, instance, resolved, template, layer, state)) {
+    } else if (layer.kind === "instance" && expandNested(document, component, instance, resolved, template, layer, nestedContent(resolved, item.node, ids), state)) {
       continue; // The nested component's root took the place of the instance layer.
     }
     state.out.push(layer);
@@ -202,6 +223,7 @@ function expandNested(
   outerResolved: ResolvedInstance,
   templateId: string,
   placed: Node,
+  content: readonly Node[],
   state: Expansion,
 ): boolean {
   const componentId = placed.component_ref?.value;
@@ -223,7 +245,7 @@ function expandNested(
   keepModes(placed, instance);
   const resolved = resolveInstance(document, instance, effectiveArtworkTheme(document));
   reportResolution(instance, resolved, state);
-  return expand(document, instance, resolved, state);
+  return expand(document, instance, content, resolved, state);
 }
 
 export interface ExpandedDocument {
@@ -259,12 +281,15 @@ export function expandInstances(stored: Document): ExpandedDocument {
   const templates = new Map<string, string>();
   const pages = document.manifest.pages.map((page) => {
     const nodes: Node[] = [];
+    const adopted = new Map<string, Id>();
+    const byId = new Map(page.nodes.map((node) => [node.id.value, node]));
     for (const node of page.nodes) {
       if (node.kind === "instance") {
-        const state: Expansion = { used: new Set([node.id.value]), chain: [], nodes: 0, out: [], templates, pageInstance: node.id, diagnostics };
+        const state: Expansion = { used: new Set([node.id.value]), chain: [], nodes: 0, out: [], templates, pageInstance: node.id, diagnostics, adopted };
         const resolved = resolveInstance(document, node, effectiveArtworkTheme(document));
         reportResolution(node, resolved, state);
-        if (expand(document, node, resolved, state)) {
+        const content = node.children.flatMap((child) => byId.get(child.value) ?? []);
+        if (expand(document, node, content, resolved, state)) {
           for (const layer of state.out) {
             templateLayers.set(layer.id.value, node.id);
             nodes.push(layer);
@@ -274,7 +299,9 @@ export function expandInstances(stored: Document): ExpandedDocument {
       }
       nodes.push(node);
     }
-    return { ...page, nodes };
+    // Layers in a slot frame stand in it, not in their instance.
+    const placed = adopted.size === 0 ? nodes : nodes.map((node) => (adopted.has(node.id.value) ? { ...node, parent_id: adopted.get(node.id.value)! } : node));
+    return { ...page, nodes: placed };
   });
   return { document: { ...document, manifest: { ...document.manifest, pages } }, diagnostics, templateLayers, templates };
 }

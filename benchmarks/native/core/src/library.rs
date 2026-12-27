@@ -225,7 +225,8 @@ fn switched_instance(
         .ok_or_else(|| format!("target component {} not found", target_id.as_str()))?;
     let mut draft = node.clone();
     draft.overrides = map_fields(&node.overrides, field_map);
-    variant_switch(document, &components, &draft, set, to)
+    // The caller rekeys the content itself (see `carry_migrated` in the commands).
+    variant_switch(document, &components, &draft, set, to).map(|switched| switched.node)
 }
 
 /// The values of an instance under the names the field map gives them; a dropped field is gone.
@@ -762,13 +763,24 @@ pub fn component_contract_hash(component: &Component) -> String {
                 .map(|id| id.as_str().to_string())
                 .collect();
             allowed.sort();
-            serde_json::json!({
+            let mut entry = serde_json::json!({
                 "name": slot.name,
                 "allowed_kinds": kinds,
                 "allowed_components": allowed,
                 "min": slot.min,
                 "max": slot.max,
-            })
+            });
+            if let Some(id) = &slot.id {
+                entry["id"] = serde_json::json!(id);
+            }
+            if let Some(description) = &slot.description {
+                entry["description"] = serde_json::json!(description);
+            }
+            if let Some(preferred) = &slot.preferred {
+                entry["preferred"] =
+                    serde_json::json!(preferred.iter().map(Id::as_str).collect::<Vec<_>>());
+            }
+            entry
         })
         .collect();
     slots.sort_by(|left, right| canonical(left).cmp(&canonical(right)));
@@ -1147,6 +1159,7 @@ mod tests {
             baseline_grid: None,
             layout_grids: Vec::new(),
             fill_color_opacity: None,
+            slot: None,
         }
     }
 

@@ -174,6 +174,8 @@ export function createInstanceCommand(input: {
   geometry?: Geometry;
   variant?: Record<string, string>;
   overrides?: Record<string, unknown>;
+  /** Under an instance: the id of the slot the new one goes into. */
+  slot?: string;
 }): ComponentCommandResult {
   const comp = input.document.components.find((c) => c.id.value === input.componentId);
   if (!comp) {
@@ -199,6 +201,7 @@ export function createInstanceCommand(input: {
         component_id: { value: comp.id.value },
         page_id: { value: input.pageId },
         ...(input.parentId ? { parent_id: { value: input.parentId } } : {}),
+        ...(input.slot ? { slot: input.slot } : {}),
         ...(input.name ? { name: input.name } : {}),
         ...(input.geometry ? { geometry: input.geometry } : {}),
         ...(Object.keys(variantRes.value).length > 0 ? { variant: variantRes.value } : {}),
@@ -321,6 +324,7 @@ export function addSlotFillNodeCommand(input: {
   pageId: string;
   instanceId: string;
   kind: Node["kind"];
+  slot?: string;
 }): ComponentCommandResult {
   const built = createNodeCommand({
     document: input.document,
@@ -335,13 +339,33 @@ export function addSlotFillNodeCommand(input: {
   if (!built.ok) return { ok: false, message: built.message };
   const ops = built.batch.operations.map((op) =>
     op.kind === "CreateNode"
-      ? { ...op, node: { ...op.node, parent_id: { value: input.instanceId } } }
+      ? { ...op, node: { ...op.node, parent_id: { value: input.instanceId }, ...(input.slot ? { slot: input.slot } : {}) } }
       : op,
   );
   return {
     ok: true,
     instanceId: input.instanceId,
     batch: { ...built.batch, operations: ops },
+  };
+}
+
+/** C065: put a layer of slot content where `other`, its neighbour in the same slot, stands. */
+export function moveSlotItemCommand(input: {
+  document: Document;
+  instance: Node;
+  id: string;
+  other: string;
+}): ComponentCommandResult {
+  return {
+    ok: true,
+    batch: batch(input.document, [
+      {
+        kind: "MoveNode",
+        id: { value: input.id },
+        parent_id: { value: input.instance.id.value },
+        index: input.instance.children.findIndex((child) => child.value === input.other),
+      },
+    ]),
   };
 }
 

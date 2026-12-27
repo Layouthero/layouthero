@@ -9,6 +9,8 @@ import { resolveBinding } from "../editor/keymap.ts";
 import { useKeymap } from "../preferences.ts";
 import { pluralLayers, useI18n, type MessageKey } from "../i18n/index.ts";
 import { ComponentSourceContext } from "./ComponentSource.tsx";
+import { slotFrames, slotOffers } from "./slotSourceCommand.ts";
+import { makeSlot } from "./SlotSourceSection.tsx";
 import { FullLayerName } from "./FullLayerName.tsx";
 import { keepInSight } from "./keepInSight.ts";
 import { pictureKind } from "./NodeKindIcon.tsx";
@@ -99,6 +101,8 @@ export interface Row {
   picture: string;
   /** The components made from this layer, by name; null when there are none. */
   sourceOf: string | null;
+  /** The name of the slot whose frame this layer is, in the component made from it. */
+  slot: string | null;
   level: number;
   expandable: boolean;
   locked: boolean;
@@ -167,6 +171,7 @@ function sameRow(a: Row, b: Row): boolean {
     a.kind === b.kind &&
     a.picture === b.picture &&
     a.sourceOf === b.sourceOf &&
+    a.slot === b.slot &&
     a.level === b.level &&
     a.expandable === b.expandable &&
     a.locked === b.locked &&
@@ -213,6 +218,10 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
   const { t, dir } = useI18n();
   const componentSource = React.useContext(ComponentSourceContext);
   const sources = componentSource?.sources;
+  const slots = React.useMemo(
+    () => (componentSource ? slotFrames(componentSource.document, pageId, componentSource.sources) : undefined),
+    [componentSource, pageId],
+  );
   const page = document.manifest.pages.find((item) => item.id.value === pageId) ?? null;
   const baseId = React.useId();
   const filterInputRef = React.useRef<HTMLInputElement>(null);
@@ -353,6 +362,7 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
         kind: node.kind,
         picture: sourceOf ? "component" : pictureKind(node),
         sourceOf,
+        slot: slots?.get(id) ?? null,
         level,
         expandable: includableChildren.length > 0,
         locked: node.locked,
@@ -390,7 +400,7 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
     previousRowsRef.current = kept;
     previousBlocksRef.current = blocks;
     return stable;
-  }, [page, expanded, filterActive, filterText, sources, document.token_collections]);
+  }, [page, expanded, filterActive, filterText, sources, slots, document.token_collections]);
 
   const foundActiveIndex = activeId ? rows.findIndex((row) => row.id === activeId) : -1;
   const activeIndex = foundActiveIndex >= 0 ? foundActiveIndex : 0;
@@ -969,6 +979,16 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
           disabled: !row.editable,
           testId: "layer-menu-edit-component",
           onSelect: () => componentSource.edit(instanceOf),
+        });
+      }
+      const offer = componentSource ? slotOffers(document, pageId, ids).find(({ kind }) => kind !== "edit") : undefined;
+      if (componentSource && offer) {
+        items.push({
+          id: "slot",
+          label: t(offer.kind === "make" ? "slotsrc.make" : "slotsrc.wrap"),
+          disabled: !row.selectable,
+          testId: "layer-menu-slot",
+          onSelect: () => makeSlot(componentSource, offer, ids, (name) => t("slotsrc.made", { name })),
         });
       }
       const made = single ? (componentSource?.at(row.id) ?? []) : [];

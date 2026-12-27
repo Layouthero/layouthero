@@ -8,6 +8,7 @@ use crate::components::{
     ComponentProperty, VariantAxis, component_at_path, follow_size, slot_fill_issue,
     swap_cycle_issue, validate_override_entry_with_components,
 };
+use crate::slots::{SlotRekey, carry_slot_content, has_slot_ids};
 use crate::{Component, Document, Id, Node, NodeKind, Token};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -723,6 +724,21 @@ fn root_of(component: &Component) -> Option<&Node> {
 }
 
 /// What an instance becomes on another variant of its set.
+pub struct VariantSwitch {
+    pub node: Node,
+    /// Which layers of the content are in another slot of the other variant.
+    pub slots: Vec<SlotRekey>,
+}
+
+/// The component an instance is drawn with: the one of the pinned release, else the live one.
+#[must_use]
+pub fn component_in_use<'a>(document: &'a Document, id: &Id) -> Option<&'a Component> {
+    pinned_release(document)
+        .and_then(|release| component(&release.components, id))
+        .or_else(|| component(&document.components, id))
+}
+
+/// What an instance becomes on another variant of its set.
 ///
 /// # Errors
 /// Content in a slot that the other variant cannot take.
@@ -732,7 +748,7 @@ pub fn variant_switch(
     node: &Node,
     set: &ComponentSet,
     to: &Component,
-) -> Result<Node, String> {
+) -> Result<VariantSwitch, String> {
     let from = node
         .component_ref
         .as_ref()
@@ -752,6 +768,7 @@ pub fn variant_switch(
     }
     moved.variant = moved.variant.filter(|choices| !choices.is_empty());
     moved.component_ref = Some(to.id.clone());
+    let mut slots = Vec::new();
     if !node.children.is_empty() {
         let fills: Vec<&Node> = node
             .children
@@ -766,14 +783,21 @@ pub fn variant_switch(
                     .find(|child| &child.id == id)
             })
             .collect();
-        if let Some(issue) = slot_fill_issue(to, &moved, &fills) {
-            return Err(format!(
+        let refused = |issue: String| {
+            format!(
                 "variant '{}' cannot take the content of the slot: {issue}",
                 to.name
-            ));
+            )
+        };
+        slots = carry_slot_content(from, to, &fills).map_err(refused)?;
+        // A slot with an id keeps what it has and marks what does not fit.
+        if !has_slot_ids(to)
+            && let Some(issue) = slot_fill_issue(to, &moved, &fills)
+        {
+            return Err(refused(issue));
         }
     }
-    Ok(moved)
+    Ok(VariantSwitch { node: moved, slots })
 }
 
 /// What a change leaves no variant for, on one instance.
