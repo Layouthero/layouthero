@@ -6934,6 +6934,7 @@ p.lh-icons-name { display: flex; flex-direction: column; gap: var(--space-1); }
 .lh-picture-quality { display: grid; grid-template-columns: minmax(0, 1fr) 3ch; align-items: center; gap: var(--space-2); width: 100%; }
 .lh-picture-hint { margin: 0; color: var(--muted); }
 .lh-picture-hidden { max-height: 3lh; overflow-y: auto; text-align: center; overflow-wrap: anywhere; }
+.lh-picture-losses { max-height: 9lh; margin: 0; padding-inline-start: 1.5em; overflow-y: auto; overflow-wrap: anywhere; }
 /* The mark in the middle of a slider is for a number that goes both ways; quality does not. */
 .lh-picture-quality > .lh-slider { background: none; }
 .lh-export-area-actions { display: flex; justify-content: flex-end; gap: var(--space-1); }

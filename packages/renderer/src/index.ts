@@ -27,6 +27,7 @@ export {
   type RustWasmPayload,
 } from "./wasmHost.ts";
 export * from "./precision.ts";
+export type * from "./vector.ts";
 export { cjkAsset, keepCjkFont, keepEmojiFont, keepFontFile, keptCjkFont, keptEmojiFont, keptFontFile, onFontKept } from "./projectFontFiles.ts";
 export * from "./precisionBoolean.ts";
 export {

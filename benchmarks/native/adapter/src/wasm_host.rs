@@ -1,7 +1,9 @@
 //! Single-threaded WASM host. One session lives in the module; `lh_dispose`
 //! drops it. Pointers are byte offsets into the exported `memory`.
 
-use crate::projection::{NodeChange, ProjectionProfile, ProjectionSession, RenderRegion};
+use crate::projection::{
+    NodeChange, ProjectionProfile, ProjectionSession, RenderRegion, parse_resampling,
+};
 use lh_render::{Resampling, with_resampling};
 use serde::Deserialize;
 use serde_json::Value;
@@ -146,6 +148,33 @@ pub unsafe extern "C" fn lh_open(
     }
 }
 
+/// The page of a document as shapes, for a vector file: see [`crate::vector_json`] for the input
+/// and the output. The live session is not touched. Status `1` is `{"ok":false,"error":...}`.
+///
+/// # Safety
+/// `in_ptr` must address `in_len` readable bytes. `out_ptr` and `out_len` must
+/// be writable and 4-byte aligned.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn lh_vector(
+    in_ptr: *const u8,
+    in_len: u32,
+    out_ptr: *mut u32,
+    out_len: *mut u32,
+) -> i32 {
+    let request = if in_ptr.is_null() {
+        Err(crate::AdapterError::Document("empty request".to_string()))
+    } else {
+        let bytes = unsafe { std::slice::from_raw_parts(in_ptr, in_len as usize) };
+        std::str::from_utf8(bytes).map_err(|err| crate::AdapterError::Document(err.to_string()))
+    };
+    let (status, json) = match request.and_then(crate::vector_json) {
+        Ok(json) => (0, json),
+        Err(err) => (1, error_json(&err.to_string())),
+    };
+    unsafe { write_out(out_ptr, out_len, &json) };
+    status
+}
+
 #[derive(Deserialize)]
 struct ProjectRequest<'a> {
     /// The text of the document as it came: it is read once, where it is parsed.
@@ -170,17 +199,6 @@ struct ProjectRequest<'a> {
     /// Optional window of the world to rasterize (D05); see [`OpenRequest::region`].
     #[serde(default)]
     region: Option<RegionRequest>,
-}
-
-fn parse_resampling(raw: Option<&str>) -> Result<Resampling, crate::AdapterError> {
-    match raw {
-        None | Some("smooth") => Ok(Resampling::Smooth),
-        Some("sharp") => Ok(Resampling::Sharp),
-        Some("pixels") => Ok(Resampling::Pixels),
-        Some(other) => Err(crate::AdapterError::Document(format!(
-            "unknown resampling {other}"
-        ))),
-    }
 }
 
 /// The open frame was drawn with another resampling than the canvas uses; its pixels are not kept.

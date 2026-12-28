@@ -162,6 +162,7 @@ impl Rasterizer {
             rect: self.clip_rect(),
             shapes: &clip_shapes,
             outline: self.outline,
+            shadows_only: self.shadows_only,
         };
         let Some(fx) = fx.filter(|fx| fx.blend.is_some() || !fx.blurs.is_empty()) else {
             paint_letters(&mut self.buf, size, letters, paint, surface, clip);
@@ -214,6 +215,7 @@ impl Rasterizer {
             rect: self.clip_rect(),
             shapes: &clip_shapes,
             outline: self.outline,
+            shadows_only: self.shadows_only,
         };
         let Some(fx) = fx.filter(|fx| {
             fx.mask.is_some() || fx.boolean.is_some() || fx.blend.is_some() || !fx.blurs.is_empty()

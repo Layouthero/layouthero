@@ -3,6 +3,7 @@ import {
   FORMAT_VERSION,
   isolateLayers,
   parseId,
+  PICTURE_MIME_TYPES,
   pictureFileName,
   pictureLimitProblem,
   pictureSize,
@@ -61,6 +62,7 @@ describe("a picture request", () => {
       resampling: "smooth",
       outside: true,
       frame_fill: true,
+      trim: false,
     });
   });
 
@@ -73,7 +75,7 @@ describe("a picture request", () => {
 
   it("refuses what it does not know, by name", () => {
     expect(refused(null)).toBe("The picture request is not valid.");
-    expect(refused({ ...layers, format: "gif" })).toBe("The format of a picture is png, jpg, webp or avif.");
+    expect(refused({ ...layers, format: "gif" })).toBe("The format of a picture is png, jpg, webp, avif or svg.");
     expect(refused({ ...layers, size: { by: "scale", value: 0 } })).toBe("The scale of a picture is a number from 0.01 to 64.");
     expect(refused({ ...layers, size: { by: "scale", value: Number.NaN } })).toBe("The scale of a picture is a number from 0.01 to 64.");
     expect(refused({ ...layers, size: { by: "width", value: 10.5 } })).toBe("The width or height of a picture is a whole number of pixels from 1.");
@@ -82,6 +84,7 @@ describe("a picture request", () => {
     expect(refused({ ...layers, background: { r: 0, g: 0, b: 256 } })).toBe("The background of a picture is transparent or a color with r, g and b from 0 to 255.");
     expect(refused({ ...layers, source: { kind: "layers", layer_ids: [] } })).toBe("A picture needs an export area or at least one layer.");
     expect(refused({ ...layers, outside: "yes" })).toBe("The field outside of a picture is true or false.");
+    expect(refused({ ...layers, trim: 1 })).toBe("The field trim of a picture is true or false.");
     expect(refused({ ...layers, colour: 1 })).toBe("A picture request has no field colour.");
   });
 });
@@ -213,5 +216,37 @@ describe("a layer alone", () => {
     expect(isolateLayers(tree(), "page", ["gone"])).toEqual({ ok: false, message: "Layer gone is not on this page." });
     const hidden = documentWith([["outer", null, { visible: false }], ["inner", "outer"]]);
     expect(isolateLayers(hidden, "page", ["inner"])).toEqual({ ok: false, message: "The layer inner is hidden." });
+  });
+});
+
+describe("an SVG request", () => {
+  const svg = { page_id: "p", source: { kind: "layers", layer_ids: ["a"] }, format: "svg" };
+
+  it("has its own settings, filled in when they are left out", () => {
+    expect(readPictureRequest(svg)).toMatchObject({ ok: true, request: { format: "svg", svg: { layer_ids: false, pictures: true, picture_scale: 2, text: "outlines" } } });
+    expect(readPictureRequest({ ...svg, svg: { layer_ids: true, pictures: false, picture_scale: 4, text: "text" } })).toMatchObject({
+      ok: true,
+      request: { svg: { layer_ids: true, pictures: false, picture_scale: 4, text: "text" } },
+    });
+  });
+
+  it("refuses settings it does not know, and SVG settings for another format", () => {
+    const refused = (raw: unknown) => {
+      const read = readPictureRequest(raw);
+      return read.ok ? "" : read.message;
+    };
+    expect(refused({ ...svg, svg: { picture_scale: 5 } })).toBe("The scale of the pictures inside an SVG is a number from 1 to 4.");
+    expect(refused({ ...svg, svg: { pictures: "yes" } })).toBe("The field pictures of the SVG settings is true or false.");
+    expect(refused({ ...svg, svg: { text: "curves" } })).toBe("The text of an SVG is outlines or text.");
+    expect(refused({ ...svg, svg: { ids: true } })).toBe("The SVG settings have no field ids.");
+    expect(refused({ ...svg, format: "png", svg: {} })).toBe("Only an SVG picture has SVG settings.");
+    expect(readPictureRequest({ ...svg, format: "png" })).not.toHaveProperty("request.svg");
+  });
+
+  it("is limited by its sides only, and named .svg", () => {
+    expect(pictureLimitProblem("svg", 32_767, 32_767)).toBeNull();
+    expect(pictureLimitProblem("svg", 32_768, 10)).toBe("The SVG would be 32768 × 10 pixels. The most for SVG is 32767 pixels on a side.");
+    expect(pictureFileName("Card", "svg", [])).toBe("Card.svg");
+    expect(PICTURE_MIME_TYPES.svg).toBe("image/svg+xml");
   });
 });

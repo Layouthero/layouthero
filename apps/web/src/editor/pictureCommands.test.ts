@@ -42,6 +42,15 @@ describe("V5-F14 picture commands", () => {
     expect(ids).toContain("export-picture");
   });
 
+  it("copies them as SVG code from the menu of the canvas", () => {
+    const copySvg = vi.fn();
+    const commands = buildEditorCommands(context, actions({ copyPng: noop, copySvg, exportPicture: noop }));
+    const ids = canvasMenuItems(commands, 1).map((item) => item.id);
+    expect(ids.slice(ids.indexOf("copy-png"), ids.indexOf("copy-png") + 3)).toEqual(["copy-png", "copy-svg", "export-picture"]);
+    commands.find((command) => command.id === "copy-svg")!.run();
+    expect(copySvg).toHaveBeenCalledTimes(1);
+  });
+
   it("is left out where the editor cannot do it", () => {
     expect(buildEditorCommands(context, actions({})).filter((command) => command.id === "copy-png" || command.id === "export-picture")).toEqual([]);
   });

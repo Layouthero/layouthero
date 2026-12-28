@@ -8,6 +8,7 @@ import {
   MousePointer2, Pencil, PenTool, Redo2, RefreshCw, Save, SlidersHorizontal, Download, FileDown, Images, Replace, TextCursorInput, Sparkles, Slash, Square, Trash2, Type, Undo2,
   SquarePlus, Ungroup, ZoomIn, ZoomOut, ArrowDownToLine, ArrowUpToLine, Shapes, Unlink, Unlink2, type LucideIcon,
   ClipboardCopy,
+  CodeXml,
   ImageDown,
 } from "lucide-react";
 
@@ -31,6 +32,7 @@ const COMMAND_ICONS: Readonly<Record<string, LucideIcon>> = {
   history: History,
   copy: Copy,
   "copy-png": ClipboardCopy,
+  "copy-svg": CodeXml,
   "export-picture": ImageDown,
   paste: ClipboardPaste,
   "paste-in-place": ClipboardPaste,

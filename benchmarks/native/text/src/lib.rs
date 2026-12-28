@@ -24,8 +24,11 @@ use thiserror::Error;
 
 mod breaks;
 mod cache;
+mod curves;
 mod paragraph;
+mod words;
 pub use cache::*;
+pub use curves::{ContourKey, Curve, CurveBook, CurveStep, Words, contour_key, with_curves};
 use paragraph::{AFTER_MARKER_EM, ELLIPSIS, LinePlan, lay_out, plan_paragraph_lines};
 pub use paragraph::{LINE_BREAK, ListItem, ParagraphOptions};
 mod font_file;
@@ -673,6 +676,29 @@ struct FontEntry<'a> {
 }
 
 impl<'a> FontEntry<'a> {
+    /// A glyph of this face as a vector file takes it: `x` is where the pen stands.
+    fn drawn(
+        &self,
+        glyph: &PlacedGlyph,
+        x: f32,
+        baseline: f32,
+        contours: Vec<ContourKey>,
+        paint: u16,
+    ) -> words::Drawn<'_> {
+        words::Drawn {
+            cluster: glyph.cluster,
+            face: self.face.id.as_str(),
+            size: self.scale * f32::from(self.units_per_em),
+            paint,
+            rtl: glyph.rtl,
+            x,
+            baseline,
+            advance: glyph.x_advance,
+            spacing: glyph.spacing,
+            contours,
+        }
+    }
+
     fn from_bytes(face: FontFace, bytes: &'a [u8], font_size: f32) -> Result<Self, TextError> {
         Self::from_bytes_with_axes(face, bytes, font_size, &[])
     }
@@ -1485,6 +1511,10 @@ struct PlacedGlyph {
     x_offset: f32,
     y_offset: f32,
     x_advance: f32,
+    /// The glyph reads from right to left.
+    rtl: bool,
+    /// Letter spacing in `x_advance`.
+    spacing: f32,
 }
 
 /// Whether the letter spacing stands after glyph `index`: after the last glyph of a character with
@@ -1578,6 +1608,8 @@ fn shape_visual_line(
                     x_offset: glyph.x_offset as f32 * entry.scale,
                     y_offset: glyph.y_offset as f32 * entry.scale,
                     x_advance: advance,
+                    rtl: run.is_rtl(),
+                    spacing: if ends { opts.letter_spacing } else { 0.0 },
                 });
                 if ends {
                     // From right to left the space after a letter is on its left.
@@ -1958,6 +1990,7 @@ pub fn shape_ink_with_chain_opts(
                 }
                 _ => (plan.range.clone(), None),
             };
+            let line_end = range.end;
             let (mut placed, width) = if range.is_empty() {
                 (Vec::new(), 0.0)
             } else {
@@ -1986,6 +2019,8 @@ pub fn shape_ink_with_chain_opts(
             }
             let mut pen_x = start_x + if plan.is_rtl { sign_width } else { 0.0 };
             let mut line = LineMarks::default();
+            // The words of the line, only while a vector file is made.
+            let mut drawn_glyphs = curves::recording().then(Vec::new);
             for pg in placed {
                 let entry = &shaper.fonts[pg.font_idx];
                 let origin_gx = pen_x + pg.x_offset;
@@ -1997,8 +2032,16 @@ pub fn shape_ink_with_chain_opts(
                 }
                 let at = (origin_gx, origin_gy);
                 let paint = span.map_or(0, |span| span.paint);
-                draw_glyph(entry, pg.glyph_id, at, paint, &mut project_points, &mut out)?;
+                let contours =
+                    draw_glyph(entry, pg.glyph_id, at, paint, &mut project_points, &mut out)?;
+                if let Some(glyphs) = &mut drawn_glyphs {
+                    let rise = span.map_or(0.0, |span| span.rise);
+                    glyphs.push(entry.drawn(&pg, pen_x, baseline - rise, contours, paint));
+                }
                 pen_x += pg.x_advance;
+            }
+            if let Some(glyphs) = drawn_glyphs {
+                words::record_line(text, line_end, share != 0.0, glyphs);
             }
             out.marks(&line, baseline, top, above + below);
         }
@@ -2101,7 +2144,7 @@ impl<'a> MarkerStyle<'a> {
         };
         let over = (origin_x - pen_x)
             .max(box_width.map_or(0.0, |box_width| pen_x + width - (origin_x + box_width)));
-        draw_plain(&shaper, &placed, pen_x, baseline, out)?;
+        draw_plain(&shaper, marker, &placed, pen_x, baseline, out)?;
         Ok(over.max(0.0))
     }
 }
@@ -2233,13 +2276,14 @@ impl<'a> Sign<'a> {
     }
 
     fn draw(&self, x: f32, baseline: f32, out: &mut InkCollector) -> Result<(), TextError> {
-        draw_plain(&self.shaper, &self.placed, x, baseline, out)
+        draw_plain(&self.shaper, ELLIPSIS, &self.placed, x, baseline, out)
     }
 }
 
-/// Draw letters of the text's own style, from `x` on.
+/// Draw letters of the text's own style, from `x` on. `text` is what they spell.
 fn draw_plain(
     shaper: &Shaper<'_>,
+    text: &str,
     placed: &[PlacedGlyph],
     x: f32,
     baseline: f32,
@@ -2247,11 +2291,18 @@ fn draw_plain(
 ) -> Result<(), TextError> {
     let mut pen_x = x;
     let mut points = 0;
+    let mut drawn_glyphs = curves::recording().then(Vec::new);
     for glyph in placed {
         let entry = &shaper.fonts[glyph.font_idx];
         let at = (pen_x + glyph.x_offset, baseline - glyph.y_offset);
-        draw_glyph(entry, glyph.glyph_id, at, 0, &mut points, out)?;
+        let contours = draw_glyph(entry, glyph.glyph_id, at, 0, &mut points, out)?;
+        if let Some(glyphs) = &mut drawn_glyphs {
+            glyphs.push(entry.drawn(glyph, pen_x, baseline, contours, 0));
+        }
         pen_x += glyph.x_advance;
+    }
+    if let Some(glyphs) = drawn_glyphs {
+        words::record_line(text, text.len(), false, glyphs);
     }
     Ok(())
 }
@@ -2266,7 +2317,10 @@ fn draw_glyph(
     paint: u16,
     points: &mut usize,
     out: &mut InkCollector,
-) -> Result<(), TextError> {
+) -> Result<Vec<ContourKey>, TextError> {
+    // What the glyph is drawn with, only while a vector file is made.
+    let keep = curves::recording();
+    let mut keys: Vec<ContourKey> = Vec::new();
     if let Some(file) = entry.cjk {
         out.cjk_glyph(file, glyph_id);
     }
@@ -2298,6 +2352,9 @@ fn draw_glyph(
                 ));
             }
         }
+        if keep {
+            keys.extend(drawn.iter().map(|points| curves::contour_key(points)));
+        }
         Ok(Some(drawn))
     };
     if !entry.emoji {
@@ -2314,7 +2371,7 @@ fn draw_glyph(
         // A sign of the emoji font without layers is in the color of the text.
         out.layer(None, paint, drawn);
     }
-    Ok(())
+    Ok(keys)
 }
 
 fn contours_from_outline(
@@ -2327,11 +2384,31 @@ fn contours_from_outline(
     let mut start = (0.0, 0.0);
     let mut pen = (0.0, 0.0);
     let mut open = false;
+    // The curve of the contour being made, only while a vector file is made.
+    let keep = curves::recording();
+    let mut steps = Vec::new();
+    let mut began = (0.0, 0.0);
+    let finish = |contours: &mut Vec<Vec<(f32, f32)>>,
+                  current: &mut Vec<(f32, f32)>,
+                  steps: &mut Vec<CurveStep>,
+                  began: (f32, f32)| {
+        let before = contours.len();
+        push_contour(contours, current);
+        if keep && contours.len() > before {
+            let curve = Curve {
+                start: began,
+                steps: std::mem::take(steps),
+            };
+            curves::record(&contours[before], curve);
+        }
+        steps.clear();
+    };
     for op in outline.ops() {
         match *op {
             PathOp::MoveTo { x, y } => {
-                push_contour(&mut contours, &mut current);
+                finish(&mut contours, &mut current, &mut steps, began);
                 start = map(x, y);
+                began = start;
                 pen = start;
                 open = true;
                 current.push(start);
@@ -2339,11 +2416,17 @@ fn contours_from_outline(
             PathOp::LineTo { x, y } => {
                 pen = map(x, y);
                 current.push(pen);
+                if keep {
+                    steps.push(CurveStep::Line(pen.0, pen.1));
+                }
             }
             PathOp::QuadTo { cx, cy, x, y } => {
                 let control = map(cx, cy);
                 let end = map(x, y);
                 flatten_quad(pen, control, end, &mut current);
+                if keep {
+                    steps.push(CurveStep::Quad([control.0, control.1, end.0, end.1]));
+                }
                 pen = end;
             }
             PathOp::CubicTo {
@@ -2358,18 +2441,21 @@ fn contours_from_outline(
                 let c2 = map(c2x, c2y);
                 let end = map(x, y);
                 flatten_cubic(pen, c1, c2, end, &mut current);
+                if keep {
+                    steps.push(CurveStep::Cubic([c1.0, c1.1, c2.0, c2.1, end.0, end.1]));
+                }
                 pen = end;
             }
             PathOp::Close => {
                 if open && current.last().copied() != Some(start) {
                     current.push(start);
                 }
-                push_contour(&mut contours, &mut current);
+                finish(&mut contours, &mut current, &mut steps, began);
                 open = false;
             }
         }
     }
-    push_contour(&mut contours, &mut current);
+    finish(&mut contours, &mut current, &mut steps, began);
     contours
 }
 

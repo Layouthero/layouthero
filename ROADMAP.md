@@ -7,7 +7,8 @@ What we are working on, what follows, and what comes later. The order can change
 Handing work over and daily edits take less time. One small version after another, in this order.
 
 - [x] Pictures in JPG, WebP and AVIF (0.4.0)
-- [ ] **Export settings and SVG.** SVG files, and export settings saved with a layer.
+- [x] Pictures as SVG (0.4.1)
+- [ ] **Export settings.** Formats and scales saved with a layer, and one button for all of them.
 - [ ] **Guides and spacing.** Guides from the rulers, layout grids, and equal space between layers.
 - [ ] **Work on many layers.** Select layers that match, change them together, and copy a look from one to another.
 

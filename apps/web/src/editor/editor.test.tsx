@@ -2036,6 +2036,8 @@ describe("project route history, shortcuts and conflicts", () => {
     const harness = await renderProject();
     try {
       const canvas = screen.getByRole("application", { name: "Płótno projektu" });
+      // The canvas takes no drawing until it knows whether the engine is there.
+      await waitFor(() => expect(canvas).not.toHaveAttribute("aria-busy"));
       Object.defineProperty(canvas, "getBoundingClientRect", {
         configurable: true,
         value: () => ({

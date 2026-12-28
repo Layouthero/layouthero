@@ -852,6 +852,8 @@ describe("Design keyboard actions on the fixture", () => {
         x: 0, y: 0, left: 0, top: 0, right: 640, bottom: 400, width: 640, height: 400,
         toJSON() { return {}; },
       }) as DOMRect;
+    // The canvas takes no drawing until it knows whether the engine is there.
+    await waitFor(() => expect(view).not.toHaveAttribute("aria-busy"));
     fireEvent.keyDown(view, { key: "r" });
     await waitFor(() => expect(view.className).toContain("lh-canvas-view--rect"));
     fireEvent.pointerDown(view, { button: 0, clientX: 10, clientY: 10, pointerId: 4 });
@@ -3211,6 +3213,8 @@ describe("M1-09.03 inline text editing on canvas", () => {
     }
     render(<EditHarness />);
     const editCanvas = screen.getByRole("application", { name: "Płótno projektu" });
+    // The note that the canvas loads is a status too, so it has to be gone first.
+    await waitFor(() => expect(editCanvas).not.toHaveAttribute("aria-busy"));
     editCanvas.focus();
     fireEvent.keyDown(editCanvas, { key: "Enter" });
     const editTextarea = (await screen.findByLabelText(/Edytuj tekst: Nagłówek/)) as HTMLTextAreaElement;
@@ -3276,6 +3280,8 @@ describe("M1-09.03 inline text editing on canvas", () => {
 
     render(<Harness />);
     const canvas = screen.getByRole("application", { name: "Płótno projektu" });
+    // The note that the canvas loads is a status too, so it has to be gone first.
+    await waitFor(() => expect(canvas).not.toHaveAttribute("aria-busy"));
     canvas.focus();
     fireEvent.keyDown(canvas, { key: "Enter" });
     const textarea = (await screen.findByLabelText(/Edytuj tekst: Nagłówek/)) as HTMLTextAreaElement;

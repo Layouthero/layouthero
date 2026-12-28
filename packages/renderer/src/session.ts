@@ -1,4 +1,5 @@
 import { fontLoader } from "./projectFontFiles.ts";
+import type { ShapeScene, ShapeOptions } from "./vector.ts";
 import { documentInUse, toJson, type Document } from "@layouthero/core";
 import {
   instantiateRustWasmHost,
@@ -183,6 +184,11 @@ export interface RustRenderer {
     height: number,
     options?: FrameOptions,
   ): RendererFrameScene;
+  /**
+   * The page as shapes, for a vector file (V5-F14). `width` and `height` are the layout viewport;
+   * the open frame stays as it is. Absent on renderers that predate it.
+   */
+  vectorShapes?(document: Document, width: number, height: number, options?: ShapeOptions): ShapeScene;
   /** Rasterize a pending layout-only projection (PF04). */
   rasterFrame?(): RendererFrameScene;
   /** Incremental revision + field diff upload (PF06). */
@@ -379,6 +385,34 @@ export async function openRustRenderer(
     projectFrameWire(wireJson, width, height, options) {
       return projectFrameWire(wireJson, width, height, options);
     },
+    ...(host.vectorShapes
+      ? {
+          vectorShapes(document: Document, width: number, height: number, options: ShapeOptions = {}) {
+            ensureLive();
+            if (!Number.isFinite(width) || !Number.isFinite(height)) {
+              throw new Error("invalid viewport: non-finite size");
+            }
+            const wire = toJson(documentInUse(document));
+            const { originals = [], pictures = true, pictureScale = 2, shown, text = false, softPictures = false, displayScale, resampling = "smooth" } = options;
+            const rest = {
+              width,
+              height,
+              resampling,
+              options: {
+                originals,
+                pictures,
+                picture_scale: pictureScale,
+                text,
+                soft_pictures: softPictures,
+                ...(displayScale === undefined ? {} : { display_scale: displayScale }),
+                ...(shown ? { shown: [shown.x, shown.y, shown.width, shown.height] } : {}),
+              },
+            };
+            loadFonts(wire);
+            return host.vectorShapes!(`{"document":${wire},${JSON.stringify(rest).slice(1)}`);
+          },
+        }
+      : {}),
     rasterFrame() {
       ensureLive();
       return rememberFrame(host.rasterFrame());

@@ -92,7 +92,7 @@ import type { RendererDiagnostic } from "@layouthero/renderer";
 import type { Camera, CanvasBatch, CanvasTool, SceneBox } from "../canvas/types.ts";
 import type { RustRenderer } from "@layouthero/renderer";
 import { EditorChrome } from "../editor/EditorChrome.tsx";
-import { copyPicture } from "../export/copyPicture.ts";
+import { copyPicture, copySvg } from "../export/copyPicture.ts";
 import { PictureExportDialog } from "../export/PictureExportDialog.tsx";
 import { pictureAssets as picturedFiles } from "../export/pictureAssets.ts";
 import { windowCommand, defaultShortcutFor, formatShortcut, labelWithBinding, type EditorCommand } from "../editor/commands.ts";
@@ -1042,6 +1042,10 @@ export const Design: React.FC<DesignProps> = ({
     if (!document || !pageId || ids.length === 0) return;
     void copyPicture({ document, pageId, layerIds: ids, assetUrls }).then((outcome) => editor?.notify?.(outcome.message, outcome.ok ? "done" : "error"));
   };
+  const copySvgOf = (ids: readonly string[]) => {
+    if (!document || !pageId || ids.length === 0) return;
+    void copySvg({ document, pageId, layerIds: ids, assetUrls }).then((outcome) => editor?.notify?.(outcome.message, outcome.ok ? "done" : "error"));
+  };
   const exportPictureOf = (ids: readonly string[]) => {
     if (ids.length > 0) setPictureLayers([...ids]);
   };
@@ -1228,6 +1232,7 @@ export const Design: React.FC<DesignProps> = ({
       onCreateComponent={createComponent}
                 onReplaceWithComponent={(ids) => openInsert(ids, true)}
       onCopyPng={copyPng}
+      onCopySvg={copySvgOf}
       onExportPicture={exportPictureOf}
     />
   ) : null;
@@ -1693,6 +1698,7 @@ export const Design: React.FC<DesignProps> = ({
         onCreateComponent={() => (selection.length === 1 ? createComponent(selection[0]!) : undefined)}
         detach={document && pageId && onCommand ? { document, pageId, selection, onCommand, onPreview, onStatus: (message, level) => notifyAsset.current?.(message, level) } : undefined}
         onCopyPng={hasPage ? () => copyPng(selection) : undefined}
+        onCopySvg={hasPage ? () => copySvgOf(selection) : undefined}
         onExportPicture={hasPage ? () => exportPictureOf(selection) : undefined}
         pageId={pageId}
         assetUrls={assetUrls}
@@ -2102,6 +2108,7 @@ export const Design: React.FC<DesignProps> = ({
                 onCreateComponent={createComponent}
                 onReplaceWithComponent={(ids) => openInsert(ids, true)}
                 onCopyPng={copyPng}
+                onCopySvg={copySvgOf}
                 onExportPicture={exportPictureOf}
               />
             </ViewErrorBoundary>

@@ -109,7 +109,7 @@ impl BoxShape {
     }
 
     /// Extent and exponent of the corner curves, as `smooth_rounded_rect_contains` draws them.
-    fn corner_curve(&self) -> ([f32; 4], f32) {
+    pub(crate) fn corner_curve(&self) -> ([f32; 4], f32) {
         let smooth = self.smooth.clamp(0.0, 1.0);
         let extents = self.radii.map(|r| r * (1.0 + smooth));
         let [tl, tr, br, bl] = extents;
@@ -516,6 +516,12 @@ pub struct ClipShape {
 }
 
 impl ClipShape {
+    /// The shape of the clip in its own frame, and the way from there to the page.
+    pub(crate) fn parts(&self) -> (&BoxShape, Option<Transform>) {
+        let to_page = self.to_local.as_ref().and_then(Transform::inverse);
+        (&self.cover.shape, to_page)
+    }
+
     /// The clip of a frame, or `None` when the upright box is all there is to it.
     #[must_use]
     pub fn of(rect: Geometry, surface: Option<&NodeSurface>) -> Option<Self> {
@@ -585,6 +591,9 @@ pub struct Clip<'a> {
     /// Paint every visible colour opaque: a boolean or a vector mask needs the outline of its
     /// sources, not how see-through they are.
     pub outline: bool,
+    /// Of a path, draw the shadows without its fills and strokes, see
+    /// [`crate::Rasterizer::only_shadows`].
+    pub shadows_only: bool,
 }
 
 impl Clip<'_> {

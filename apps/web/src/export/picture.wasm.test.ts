@@ -514,4 +514,16 @@ describeWasm("V5-F14 pictures on the real engine", () => {
     await drawn(document, request({ frame_fill: false, size: { by: "scale", value: 3 } }, ["Page"]));
     expect(JSON.stringify(document)).toBe(before);
   });
+
+  it("a trimmed SVG is cut to what is in it, not to the pixels of a small size", async () => {
+    const document = sample();
+    const before = JSON.stringify(document);
+    for (const size of [{ by: "width", value: 7 }, { by: "width", value: 333 }, { by: "scale", value: 0.25 }]) {
+      const file = await pictureFile({ document, request: request({ format: "svg", size, trim: true }), renderer, imageProblem: () => null });
+      if (!file.ok) throw new Error(file.message);
+      const svg = new TextDecoder().decode(file.bytes);
+      expect(/viewBox="([^"]*)"/.exec(svg)?.[1], `${size.by} ${size.value}`).toBe("0 0 100 50");
+    }
+    expect(JSON.stringify(document)).toBe(before);
+  });
 });

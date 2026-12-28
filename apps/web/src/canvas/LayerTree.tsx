@@ -73,6 +73,7 @@ export interface LayerTreeProps {
   onReplaceWithComponent?: (nodeIds: string[]) => void;
   /** V5-F14: the rows as one picture, on the clipboard or in the export window. */
   onCopyPng?: (ids: string[]) => void;
+  onCopySvg?: (ids: string[]) => void;
   onExportPicture?: (ids: string[]) => void;
 }
 
@@ -224,6 +225,7 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
   onCreateComponent,
   onReplaceWithComponent,
   onCopyPng,
+  onCopySvg,
   onExportPicture,
 }) => {
   const { t, dir } = useI18n();
@@ -965,6 +967,7 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
     const noPicture = single && row.hidden;
     const pictures: MenuItem[] = [];
     if (onCopyPng) pictures.push({ id: "copy-png", label: t("command.copyPng"), shortcut: shortcutHint("copy-png"), disabled: noPicture, testId: "layer-menu-copy-png", onSelect: () => onCopyPng(ids) });
+    if (onCopySvg) pictures.push({ id: "copy-svg", label: t("command.copySvg"), shortcut: shortcutHint("copy-svg"), disabled: noPicture, testId: "layer-menu-copy-svg", onSelect: () => onCopySvg(ids) });
     if (onExportPicture) pictures.push({ id: "export-picture", label: t("command.exportPicture"), disabled: noPicture, testId: "layer-menu-export-picture", onSelect: () => onExportPicture(ids) });
     if (onCommand) {
       if (single) {

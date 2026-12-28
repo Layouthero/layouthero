@@ -2,8 +2,11 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { createHash } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { FORMAT_VERSION, packArchive, sha256Hex, type Document } from "@layouthero/core";
+import { FORMAT_VERSION, fromJson, packArchive, sha256Hex, type Document } from "@layouthero/core";
+import { encodePng } from "@layouthero/export/src/tiles";
+import { expectSafeSvg } from "@layouthero/export/src/svgAllowed.test.util";
 import { buildMcpServeServer, main } from "./index";
 import { decodePng } from "./png";
 
@@ -162,7 +165,49 @@ describe("layouthero picture", () => {
     fs.writeFileSync(out, "mine");
     expect((await run(design(), "--layer", "card", "--out", out)).out).toContain("already exists");
     expect(fs.readFileSync(out, "utf8")).toBe("mine");
-    expect((await run(design(), "--layer", "card", "--out", path.join(dir, "card.gif"))).out).toContain("The format of a picture is png, jpg, webp or avif.");
+    expect((await run(design(), "--layer", "card", "--out", path.join(dir, "card.gif"))).out).toContain("The format of a picture is png, jpg, webp, avif or svg.");
+  });
+});
+
+describe("trim", () => {
+  const trimmed = async (name: string, ...args: string[]) => {
+    const out = path.join(dir, name);
+    const result = await run(design(), ...args, "--trim", "--out", out);
+    expect(result, result.out).toMatchObject({ code: 0 });
+    return out;
+  };
+
+  it("cuts a picture to what is in it, at the size asked for, before a background is laid", async () => {
+    // A frame without its paint holds two cards: from 20 to 240 across and from 60 to 110 down.
+    const png = await trimmed("cards.png", "--layer", "Screen", "--no-frame-fill");
+    expect([read(png).width, read(png).height]).toEqual([220, 50]);
+    expect(pixel(png, 0, 0)).toEqual([200, 20, 30, 255]);
+    const twice = await trimmed("cards-2.png", "--layer", "Screen", "--no-frame-fill", "--scale", "2", "--background", "#00ff00");
+    expect([read(twice).width, read(twice).height]).toEqual([440, 100]);
+    // What is see-through between the cards takes the color; the margin was cut before.
+    expect(pixel(twice, 220, 50)).toEqual([0, 255, 0, 255]);
+  });
+
+  it("cuts an SVG by its view and size", async () => {
+    const out = await trimmed("cards.svg", "--layer", "Screen", "--no-frame-fill", "--scale", "2");
+    expect(fs.readFileSync(out, "utf8")).toContain('width="440" height="100" viewBox="20 60 220 50"');
+  });
+
+  it("cuts an SVG with more pixels than a PNG may have, looking at it in a smaller copy", async () => {
+    // 30000 x 20000 untrimmed: what is in it is 22000 x 5000, to within a pixel of the copy.
+    const out = await trimmed("large.svg", "--layer", "Screen", "--no-frame-fill", "--width", "30000");
+    const [, width, height] = /width="(\d+)" height="(\d+)"/.exec(fs.readFileSync(out, "utf8"))!;
+    expect(Math.abs(Number(width) - 22000)).toBeLessThanOrEqual(8);
+    expect(Math.abs(Number(height) - 5000)).toBeLessThanOrEqual(8);
+  });
+
+  it("leaves a picture without margins as it is, and refuses one with nothing in it", async () => {
+    const area = await trimmed("top.png", "--area", "Top bar");
+    expect([read(area).width, read(area).height]).toEqual([300, 40]);
+    for (const format of ["png", "svg"]) {
+      const result = await run(design(), "--layer", "card", "--layer", "Screen", "--no-frame-fill", "--trim", "--out", path.join(dir, `both.${format}`));
+      expect(result.code, result.out).toBe(0);
+    }
   });
 });
 
@@ -224,6 +269,15 @@ describe("an export area that grows for shadows", () => {
       expect(at(15, 110), "the instance below").toEqual([0, 0, 0, 0]);
     }
   });
+
+  it("holds nothing of a neighbour in an SVG either", async () => {
+    const out = path.join(dir, "spot.svg");
+    expect((await run(crowded(), "--area", "Spot", "--out", out)).code).toBe(0);
+    const svg = fs.readFileSync(out, "utf8");
+    expect(svg).toContain("#c8141e");
+    expect(svg).not.toContain("#0000c8");
+    expect(svg).not.toContain("#00a000");
+  });
 });
 
 describe("MCP export_picture", () => {
@@ -282,9 +336,227 @@ describe("MCP export_picture", () => {
     expect(JSON.parse(answer.result.content[1].text)).toMatchObject({ name: "Top bar", width: 600, height: 80 });
   });
 
+  it("trims when asked", async () => {
+    const answer = await call({ layers: ["Screen"], frame_fill: false, trim: true });
+    expect(JSON.parse(answer.result.content[1].text)).toMatchObject({ width: 220, height: 50 });
+  });
+
   it("refuses a picture too large for an answer before it draws, and says what is wrong", async () => {
     expect((await call({ layers: ["Screen"], width: 6000 })).error.message).toBe("The picture would be 6000 × 4000 pixels. This tool gives at most 16.7 megapixels; ask for a smaller size.");
     expect((await call({ layers: ["Nothing"] })).error.message).toBe("no layer is named Nothing");
     expect((await call({ layers: ["card"], scale: "2" })).error.message).toContain('"scale" must be of type number');
+  });
+});
+
+describe("layouthero picture as SVG", () => {
+  const svg = (file: string) => {
+    const text = fs.readFileSync(file, "utf8");
+    expectSafeSvg(text);
+    return text;
+  };
+
+  /** The design with `change` made to its layers. */
+  function changed(change: (nodes: Record<string, unknown>[]) => void): string {
+    const source = design();
+    const stored = JSON.parse(fs.readFileSync(source, "utf8")) as { manifest: { pages: { nodes: Record<string, unknown>[] }[] } };
+    change(stored.manifest.pages[0]!.nodes);
+    fs.writeFileSync(source, JSON.stringify(stored));
+    return source;
+  }
+
+  it("writes a layer as shapes; the scale sets only the size it says it has", async () => {
+    const out = path.join(dir, "card.svg");
+    const result = await run(design(), "--layer", "card", "--scale", "2", "--out", out);
+    expect(result).toMatchObject({ code: 0 });
+    expect(result.out).toContain(`${out}: 200 × 100 pixels`);
+    const text = svg(out);
+    expect(text).toContain('width="200" height="100" viewBox="0 0 100 50"');
+    expect(text).toContain('fill="#c8141e"');
+    expect(text).not.toContain("<image");
+    expect(text).not.toContain(" id=");
+  });
+
+  it("writes a frame and an area, over a background, with layer names as ids", async () => {
+    const screen = path.join(dir, "screen.svg");
+    expect((await run(design(), "--layer", "Screen", "--layer-ids", "--out", screen)).code).toBe(0);
+    const text = svg(screen);
+    expect(text).toContain('viewBox="0 0 300 200"');
+    expect(text.match(/<g id="[^"]+"/g)).toEqual(['<g id="Screen"', '<g id="Card"', '<g id="Card-2"']);
+    const area = path.join(dir, "top.svg");
+    expect((await run(design(), "--area", "Top bar", "--width", "600", "--background", "#00ff00", "--out", area)).code).toBe(0);
+    expect(svg(area)).toContain('width="600" height="80" viewBox="0 0 300 40">');
+    // The colour lies under everything that is drawn.
+    expect(svg(area)).toContain('viewBox="0 0 300 40">\n<rect x="0" y="0" width="300" height="40" fill="#00ff00"/>\n<path ');
+  });
+
+  it("holds of an export area only what reaches into it, and says nothing of the rest", async () => {
+    // Card, Twin and the draft all lie below the 40 px of "Top bar".
+    const source = changed((nodes) => {
+      nodes.push({
+        ...layer("Draft", "text", "screen", [20, 150, 200, 30], [1, 2, 3]),
+        text: { characters: "not for them", font_size: 16, font_id: "inter-regular-4.0", runs: [{ start: 0, end: 3, link: "https://example.com/" }] },
+      });
+      (nodes[0]!.children as unknown[]).push(id("draft"));
+    });
+    const out = path.join(dir, "top.svg");
+    const result = await run(source, "--area", "Top bar", "--layer-ids", "--text-as-text", "--out", out);
+    expect(result).toMatchObject({ code: 0 });
+    const text = svg(out);
+    expect(text).toContain('id="Screen"');
+    for (const absent of ["#c8141e", "#0000c8", "#010203", 'id="Card', 'id="Draft"', "not", "<text"]) expect(text).not.toContain(absent);
+    expect(result.out).not.toContain("Draft");
+  });
+
+  /** The design with an image layer `Photo` of 1600 x 1600 pixels of noise, `side` px wide on a frame as large. */
+  async function noisy(side: number, own = 1600, names: string[] = ["Photo"]): Promise<string> {
+    const pixels = new Uint8Array(own * own * 4);
+    for (let at = 0, seed = 7; at < pixels.length; at += 4) {
+      seed = (seed * 48271) % 2147483647;
+      pixels.set([seed & 255, (seed >> 8) & 255, (seed >> 16) & 255, 255], at);
+    }
+    const bytes = await encodePng(own, own, (async function* () {
+      yield pixels;
+    })());
+    // At 1600 px, more than 10,000,000 characters of base64, and less than the 10 MB a stored image may have.
+    if (own === 1600) expect(bytes.length).toBeGreaterThan(7_500_000);
+    expect(bytes.length).toBeLessThan(10 * 1024 * 1024);
+    const ref = createHash("sha256").update(bytes).digest("hex");
+    const source = changed((nodes) => {
+      nodes[0]!.geometry = { x: 0, y: 0, width: Math.max(300, side), height: Math.max(200, side), rotation: 0 };
+      for (const name of names) {
+        nodes.push({ ...layer(name, "image", "screen", [0, 0, side, side], [0, 0, 0]), asset_ref: ref });
+        (nodes[0]!.children as unknown[]).push(id(name.toLowerCase()));
+      }
+    });
+    const entry = { sha256: ref, mime_type: "image/png", byte_size: bytes.length, dimensions: { width: own, height: own } };
+    const packed = await packArchive({ document: fromJson(fs.readFileSync(source, "utf8")), assets: { [ref]: bytes }, manifest: { assets: { [ref]: entry } } } as never);
+    if (!packed.ok) throw new Error(packed.errors.join("; "));
+    const file = path.join(dir, "photo.lhproj");
+    fs.writeFileSync(file, packed.bytes!);
+    return file;
+  }
+
+  it("puts a smaller copy of a picture too long for other programs, and says so", async () => {
+    const out = path.join(dir, "photo.svg");
+    const result = await run(await noisy(100), "--layer", "Photo", "--out", out);
+    expect(result).toMatchObject({ code: 0 });
+    expect(result.out).toContain("Photo: picture made smaller, as a picture inside");
+    // The 200 x 200 of a 100 px layer.
+    expect(svg(out).length).toBeLessThan(400_000);
+  });
+
+  it("refuses with the layer's name a picture that is too long even made small", async () => {
+    const out = path.join(dir, "large.svg");
+    const result = await run(await noisy(1600), "--layer", "Photo", "--out", out);
+    expect(result.code).not.toBe(0);
+    expect(result.out).toContain("The picture of Photo is too large for an SVG, even as a smaller copy.");
+    expect(fs.existsSync(out)).toBe(false);
+  });
+
+  it("names a picture that is short enough by itself but lies too far into the file for some programs", async () => {
+    const out = path.join(dir, "two.svg");
+    // About 5,300,000 characters of base64 each.
+    const result = await run(await noisy(100, 1150, ["Photo", "Second"]), "--layer", "Screen", "--out", out);
+    expect(result).toMatchObject({ code: 0 });
+    expect(result.out).toContain("Second: too much picture data for some programs, as a picture inside");
+    expect(result.out).not.toContain("Photo: too much");
+  });
+
+  it("is the same bytes each time", async () => {
+    const [one, two] = [path.join(dir, "one.svg"), path.join(dir, "two.svg")];
+    await run(design(), "--layer", "Screen", "--out", one);
+    await run(design(), "--layer", "Screen", "--out", two);
+    expect(fs.readFileSync(one)).toEqual(fs.readFileSync(two));
+  });
+
+  it("makes the ids inside from the design and the exported layer, so two files can stand in one page", async () => {
+    const source = changed((nodes) => {
+      nodes[1]!.surface = { shadows: [{ id: "s", visible: true, kind: "outer", blur: 4, spread: 0, offset_x: 2, offset_y: 2, color: { r: 0, g: 0, b: 0, a: 255 } }] };
+    });
+    const ids = async (name: string) => {
+      const out = path.join(dir, name);
+      expect((await run(source, "--layer", "card", "--out", out)).code).toBe(0);
+      return [...svg(out).matchAll(/ id="([^"]*)"/g)].map((match) => match[1]);
+    };
+    const first = await ids("first.svg");
+    expect(first.length).toBeGreaterThan(0);
+    expect(await ids("again.svg")).toEqual(first);
+    // The app gives a design it imports a new id of its own, and still writes these ids.
+    const replace = (from: string, to: string) => fs.writeFileSync(source, fs.readFileSync(source, "utf8").replaceAll(JSON.stringify(id(from)), JSON.stringify(id(to))));
+    replace("doc", "imported");
+    expect(await ids("imported.svg")).toEqual(first);
+    // Another page that draws the same.
+    replace("home", "about");
+    expect((await ids("page.svg")).filter((one) => first.includes(one))).toEqual([]);
+  });
+
+  it("names what SVG cannot express, as a picture inside or left out", async () => {
+    const source = changed((nodes) => {
+      nodes[1]!.surface = { blur: { kind: "layer", radius: 4 } };
+    });
+    const inside = path.join(dir, "inside.svg");
+    const first = await run(source, "--layer", "card", "--out", inside);
+    expect(first.out).toContain("Card: blur, as a picture inside");
+    expect(svg(inside)).toContain("data:image/png;base64,");
+    const out = path.join(dir, "without.svg");
+    const second = await run(source, "--layer", "card", "--no-pictures-inside", "--out", out);
+    expect(second.out).toContain("Card: blur, left out");
+    expect(svg(out)).not.toContain("<image");
+  });
+
+  it("writes text as text when asked, and warns that another computer may draw it differently", async () => {
+    const source = changed((nodes) => {
+      nodes[1]!.kind = "text";
+      nodes[1]!.text = { characters: "<Buy & \"go\">", font_size: 12, font_id: "inter-regular-4.0" };
+    });
+    const out = path.join(dir, "text.svg");
+    const result = await run(source, "--layer", "card", "--text-as-text", "--out", out);
+    expect(result).toMatchObject({ code: 0 });
+    expect(result.out).toContain("Text is written as text, without its fonts: another computer may draw it differently.");
+    expect(svg(out)).toMatch(/<text x="[^"]+" y="[^"]+" font-family="&apos;Inter&apos;" font-weight="400" font-size="12" textLength="[^"]+" xml:space="preserve" fill="#c8141e">&lt;Buy &amp; &quot;go&quot;&gt;<\/text>/);
+    const plain = await run(source, "--layer", "card", "--out", path.join(dir, "outlines.svg"));
+    expect(plain.out).not.toContain("another computer");
+    expect(svg(path.join(dir, "outlines.svg"))).not.toContain("<text");
+  });
+
+  it("names the layers whose text stays shapes", async () => {
+    const source = changed((nodes) => {
+      nodes[1]!.kind = "text";
+      nodes[1]!.text = { characters: "Buy", font_size: 12, font_id: "inter-regular-4.0" };
+      nodes[1]!.surface = { on_content: true, shadows: [{ id: "s", kind: "outer", offset_x: 1, offset_y: 1, blur: 0, spread: 0, color: { r: 0, g: 0, b: 0, a: 255 }, visible: true }] };
+    });
+    const result = await run(source, "--layer", "card", "--text-as-text", "--out", path.join(dir, "painted.svg"));
+    expect(result.out).toContain("Card: text, kept as shapes");
+    expect(result.out).not.toContain("another computer");
+  });
+
+  it("writes no file when an image is missing, and refuses SVG settings for a PNG", async () => {
+    const source = changed((nodes) => {
+      nodes[1]!.surface = { fills: [{ id: "i", visible: true, opacity: 1, blend: "normal", paint: { kind: "image", asset_ref: "a".repeat(64), status: "ok" } }] };
+    });
+    const out = path.join(dir, "card.svg");
+    const result = await run(source, "--layer", "card", "--out", out);
+    expect(result.code).not.toBe(0);
+    expect(result.out).toContain("needs an image that is not in this design");
+    expect((await run(design(), "--layer", "card", "--layer-ids", "--out", path.join(dir, "card.png"))).out).toContain("Only an SVG picture has SVG settings.");
+    expect(fs.readdirSync(dir).filter((name) => name !== "design.json")).toEqual([]);
+  });
+
+  it("comes to an agent as a file, with what was left out", async () => {
+    const file = design();
+    const { server, close } = await buildMcpServeServer(file);
+    try {
+      const call = async (args: Record<string, unknown>) =>
+        JSON.parse((await server.handleRequest(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "export_picture", arguments: args } })))!);
+      const answer = await call({ layers: ["card"], format: "svg", svg: { layer_ids: true } });
+      const [resource, info] = answer.result.content;
+      expect(resource).toMatchObject({ type: "resource", resource: { mimeType: "image/svg+xml", uri: "layouthero://picture/Card.svg" } });
+      const text = Buffer.from(resource.resource.blob, "base64").toString("utf8");
+      expectSafeSvg(text);
+      expect(text).toContain('<g id="Card">');
+      expect(JSON.parse(info.text)).toEqual({ name: "Card", format: "svg", width: 100, height: 50, bytes: Buffer.byteLength(text), losses: [] });
+    } finally {
+      close();
+    }
   });
 });

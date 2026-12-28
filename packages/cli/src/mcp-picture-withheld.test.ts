@@ -170,6 +170,30 @@ describe("a picture for an agent", () => {
     expect(title.info.greyed).toBeUndefined();
   });
 
+  it("leaves nothing of them in an SVG: no words, no names, no ids, nothing lost about them", async () => {
+    const inside = ["Salary", "Nothing at all", "Merger", "Lunch", "words layer", "photo layer", "group layer", "deep layer", "note layer", "sealed layer", PICTURE];
+    const svg = async (secrets: Secrets, args: Record<string, unknown>) => {
+      const tool = pictureTool({ document: () => design(secrets), assets: () => assetsOf(secrets), engine, encoders });
+      const made = (await tool.handler({ format: "svg", ...args }, undefined as never)) as McpImage;
+      return { text: Buffer.from(made.data, "base64").toString("utf8"), said: JSON.stringify(made.info) };
+    };
+    for (const text of ["outlines", "text"]) {
+      for (const source of [{ layers: ["board"] }, { area: "Top" }]) {
+        const args = { ...source, svg: { layer_ids: true, text } };
+        const first = await svg(FIRST, args);
+        const second = await svg(SECOND, args);
+        expect(first.text).toBe(second.text);
+        expect(inside.filter((word) => first.text.includes(word) || first.said.includes(word))).toEqual([]);
+        expect(first.text).not.toMatch(/id="[^"]*(words|photo|group|deep|note|sealed)/);
+        // The grey boxes are there, and the public layers keep their ids.
+        expect(first.text).toContain('fill="#999999"');
+        expect(first.text).toContain('id="board-layer"');
+        expect(first.said).toContain('"greyed"');
+      }
+    }
+    await expect(svg(FIRST, { layers: ["words"] })).rejects.toThrow("no layer is named words");
+  });
+
   it("is what `mcp serve` answers, with and without the flag for hidden layers", async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "lh-picture-withheld-"));
     try {

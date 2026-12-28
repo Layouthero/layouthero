@@ -1,7 +1,7 @@
 // V5-F14: one picture for the editor. The drawing is the export package's (the command line uses the same); added
 // here are the stored files of the design, the encoders of this app, the file name and the words of a refusal.
 import { pictureFileName, PICTURE_FORMAT_NAMES, PICTURE_MIME_TYPES, type Document, type PictureRequest } from "@layouthero/core";
-import { pictureFile } from "@layouthero/export";
+import { pictureFile, type PictureLoss } from "@layouthero/export";
 import { pictureEncoder, type LoadEncoder } from "@layouthero/export/src/encoders";
 import type { RustRenderer } from "@layouthero/renderer";
 import { assetDataUrl } from "../canvas/assetLayers.ts";
@@ -21,7 +21,7 @@ export interface PictureRunInput {
 export type PictureStage = "drawing" | "writing";
 
 export type PictureRunResult =
-  | { ok: true; name: string; width: number; height: number; scale: number; bytes: Uint8Array; fileName: string; mimeType: string; hidden?: string[]; leftOut?: string[] }
+  | { ok: true; name: string; width: number; height: number; scale: number; bytes: Uint8Array; fileName: string; mimeType: string; hidden?: string[]; leftOut?: string[]; losses?: PictureLoss[]; fontsNotInside?: true }
   | { ok: false; message: string; cancelled?: true };
 
 export interface PictureRunDeps {
@@ -52,7 +52,12 @@ export async function exportPicture({ document, request, assets }: PictureRunInp
     const pages = document.manifest.pages.filter((page) => page.id.value === request.page_id);
     const single = { ...document, manifest: { ...document.manifest, pages } };
     const urls: Record<string, string> = {};
-    for (const asset of exportReferencedAssets(document, request.page_id, assets)) urls[asset.sha256] = assetDataUrl(asset.mimeType, asset.bytes);
+    // An SVG holds the stored bytes of a PNG or a JPEG as they are, as the command line's does.
+    const originals: Record<string, Uint8Array> = {};
+    for (const asset of exportReferencedAssets(document, request.page_id, assets)) {
+      urls[asset.sha256] = assetDataUrl(asset.mimeType, asset.bytes);
+      originals[asset.sha256] = asset.bytes;
+    }
     const scale = request.size.by === "scale" ? request.size.value : SVG_SCALE_FOR_A_SIDE;
     const sync = syncDocumentAssets(renderer, single, urls, scale);
     if (sync.settled) await sync.settled;
@@ -63,6 +68,7 @@ export async function exportPicture({ document, request, assets }: PictureRunInp
       request,
       renderer,
       imageProblem: (ref) => (!urls[ref] ? "missing" : images.get(ref)?.status !== "ready" ? "unreadable" : null),
+      originals,
       encode: pictureEncoder(encoders),
       onWrite: () => onStage?.("writing"),
       ...(signal ? { signal } : {}),
@@ -80,6 +86,8 @@ export async function exportPicture({ document, request, assets }: PictureRunInp
       mimeType: PICTURE_MIME_TYPES[request.format],
       ...(made.hidden ? { hidden: made.hidden } : {}),
       ...(made.leftOut ? { leftOut: made.leftOut } : {}),
+      ...(made.losses ? { losses: made.losses } : {}),
+      ...(made.fontsNotInside ? { fontsNotInside: made.fontsNotInside } : {}),
     };
   } catch (cause) {
     if (signal?.aborted) return cancelled();

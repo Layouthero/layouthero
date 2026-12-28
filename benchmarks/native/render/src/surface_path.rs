@@ -14,7 +14,7 @@ use crate::box_shape::{BoxShape, Clip, blur_reach};
 use crate::coverage::{Mask, Piece, PixelArea, bounds};
 use crate::glyph_paint::soften;
 use crate::surface_paint::{
-    Split, StrokeColor, apply_fills, blend_over, faded, outside, paint_rgba, source_over,
+    NO_INK, Split, StrokeColor, apply_fills, blend_over, faded, outside, paint_rgba, source_over,
 };
 use lh_core::Geometry;
 use lh_core::Paint;
@@ -81,50 +81,116 @@ fn curve_segments(curve: &CubicCurve) -> usize {
     ((0.75 * bent / FLATNESS).sqrt().ceil() as usize).clamp(CURVE_SEGMENTS, MAX_CURVE_SEGMENTS)
 }
 
-/// Flatten the curves and network of a surface.
+/// One step of a run as it is written down, before it is flattened.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum RunStep {
+    Line(f32, f32),
+    Cubic([f32; 6]),
+}
+
+/// One run of a path in node-local space: where it starts and its steps.
+#[derive(Debug, Clone)]
+pub(crate) struct Run {
+    pub start: (f32, f32),
+    pub steps: Vec<RunStep>,
+    /// The last point joins back to the first.
+    pub closed: bool,
+    /// Inner/outer alignment applies.
+    pub aligned: bool,
+    /// The run goes around a fillable area.
+    pub region: bool,
+    /// The last step of a closed run repeats the start.
+    repeats: bool,
+}
+
+impl Run {
+    fn points(&self) -> Vec<(f32, f32)> {
+        let mut points = vec![self.start];
+        let mut from = self.start;
+        for step in &self.steps {
+            match *step {
+                RunStep::Line(x, y) => {
+                    points.push((x, y));
+                    from = (x, y);
+                }
+                RunStep::Cubic([ax, ay, bx, by, x, y]) => {
+                    let curve = CubicCurve {
+                        id: String::new(),
+                        p0: Vec2 {
+                            x: from.0,
+                            y: from.1,
+                        },
+                        c1: Vec2 { x: ax, y: ay },
+                        c2: Vec2 { x: bx, y: by },
+                        p1: Vec2 { x, y },
+                    };
+                    let segments = curve_segments(&curve);
+                    for i in 1..=segments {
+                        let p = cubic_at(&curve, i as f32 / segments as f32);
+                        points.push((p.x, p.y));
+                    }
+                    from = (x, y);
+                }
+            }
+        }
+        if self.repeats {
+            points.pop();
+        }
+        points
+    }
+}
+
+/// The edges of the regions that no other region lies along, and whether each is a whole loop.
+type Rim = Vec<(Vec<(f32, f32)>, bool)>;
+
+/// The runs of the curves and network of a surface: curves, then edges outside every region, then
+/// the loops of the regions. Beside them the rim of the network.
 ///
 /// Consecutive curves whose end meets the next start form one run. A run whose
 /// end meets its start is closed (stroke alignment applies, fill is drawn)
 /// unless the surface says `path_open`.
-#[must_use]
-pub fn path_geometry(surface: &NodeSurface) -> PathGeometry {
-    let mut geometry = PathGeometry::default();
+fn path_runs_and_rim(surface: &NodeSurface) -> (Vec<Run>, Rim) {
+    let mut runs: Vec<Run> = Vec::new();
+    let mut rim: Rim = Vec::new();
     let path_open = surface.path_open == Some(true);
     if let Some(curves) = &surface.curves {
-        let mut run: Vec<(f32, f32)> = Vec::new();
-        let flush = |run: &mut Vec<(f32, f32)>, geometry: &mut PathGeometry| {
-            if run.len() < 2 {
-                run.clear();
+        let mut open: Option<(Run, (f32, f32))> = None;
+        let flush = |open: &mut Option<(Run, (f32, f32))>, runs: &mut Vec<Run>| {
+            let Some((mut run, end)) = open.take() else {
                 return;
-            }
-            let closed = !path_open && run.len() > 3 && same_point(run[0], run[run.len() - 1]);
-            let mut points = std::mem::take(run);
-            if closed {
-                points.pop();
-                geometry.regions.push(points.clone());
-                geometry.rim.push((points.clone(), true));
-            }
-            geometry.subpaths.push(Subpath {
-                points,
-                closed,
-                aligned: closed,
-            });
+            };
+            let closed = !path_open && same_point(run.start, end);
+            run.closed = closed;
+            run.aligned = closed;
+            run.region = closed;
+            run.repeats = closed;
+            runs.push(run);
         };
         for curve in curves {
             let start = (curve.p0.x, curve.p0.y);
-            if run.last().is_some_and(|last| !same_point(*last, start)) {
-                flush(&mut run, &mut geometry);
+            if open
+                .as_ref()
+                .is_some_and(|(_, end)| !same_point(*end, start))
+            {
+                flush(&mut open, &mut runs);
             }
-            if run.is_empty() {
-                run.push(start);
-            }
-            let segments = curve_segments(curve);
-            for i in 1..=segments {
-                let p = cubic_at(curve, i as f32 / segments as f32);
-                run.push((p.x, p.y));
-            }
+            let (run, end) = open.get_or_insert_with(|| {
+                let run = Run {
+                    start,
+                    steps: Vec::new(),
+                    closed: false,
+                    aligned: false,
+                    region: false,
+                    repeats: false,
+                };
+                (run, start)
+            });
+            run.steps.push(RunStep::Cubic([
+                curve.c1.x, curve.c1.y, curve.c2.x, curve.c2.y, curve.p1.x, curve.p1.y,
+            ]));
+            *end = (curve.p1.x, curve.p1.y);
         }
-        flush(&mut run, &mut geometry);
+        flush(&mut open, &mut runs);
     }
     if let Some(network) = &surface.network {
         let vertices: HashMap<&str, (f32, f32)> = network
@@ -132,9 +198,17 @@ pub fn path_geometry(surface: &NodeSurface) -> PathGeometry {
             .iter()
             .map(|v| (v.id.as_str(), (v.x, v.y)))
             .collect();
+        let line = |start: (f32, f32), rest: &[(f32, f32)], closed: bool| Run {
+            start,
+            steps: rest.iter().map(|p| RunStep::Line(p.0, p.1)).collect(),
+            closed,
+            aligned: closed && !path_open,
+            region: closed,
+            repeats: false,
+        };
         let mut in_loop: HashSet<&str> = HashSet::new();
         let mut shared: HashSet<&str> = HashSet::new();
-        let mut loops: Vec<Subpath> = Vec::new();
+        let mut loops: Vec<Run> = Vec::new();
         for region in &network.regions {
             if let Some((points, edge_ids)) = region_loop(network, region, &vertices) {
                 for id in edge_ids {
@@ -142,12 +216,7 @@ pub fn path_geometry(surface: &NodeSurface) -> PathGeometry {
                         shared.insert(id);
                     }
                 }
-                geometry.regions.push(points.clone());
-                loops.push(Subpath {
-                    points,
-                    closed: true,
-                    aligned: !path_open,
-                });
+                loops.push(line(points[0], &points[1..], true));
             }
         }
         for edge in &network.edges {
@@ -157,16 +226,12 @@ pub fn path_geometry(surface: &NodeSurface) -> PathGeometry {
             if let (Some(a), Some(b)) =
                 (vertices.get(edge.a.as_str()), vertices.get(edge.b.as_str()))
             {
-                geometry.subpaths.push(Subpath {
-                    points: vec![*a, *b],
-                    closed: false,
-                    aligned: false,
-                });
+                runs.push(line(*a, &[*b], false));
             }
         }
         if shared.is_empty() {
-            let whole = loops.iter().map(|run| (run.points.clone(), true));
-            geometry.rim.extend(whole);
+            let whole = loops.iter().map(|run| (run.points(), true));
+            rim.extend(whole);
         } else {
             for edge in &network.edges {
                 let id = edge.id.as_str();
@@ -176,12 +241,41 @@ pub fn path_geometry(surface: &NodeSurface) -> PathGeometry {
                     vertices.get(edge.a.as_str()),
                     vertices.get(edge.b.as_str()),
                 ) {
-                    geometry.rim.push((vec![*a, *b], false));
+                    rim.push((vec![*a, *b], false));
                 }
             }
         }
-        geometry.subpaths.extend(loops);
+        runs.extend(loops);
     }
+    (runs, rim)
+}
+
+/// The runs of [`path_runs_and_rim`].
+pub(crate) fn path_runs(surface: &NodeSurface) -> Vec<Run> {
+    path_runs_and_rim(surface).0
+}
+
+/// Flatten the curves and network of a surface.
+#[must_use]
+pub fn path_geometry(surface: &NodeSurface) -> PathGeometry {
+    let mut geometry = PathGeometry::default();
+    let (runs, network_rim) = path_runs_and_rim(surface);
+    for run in runs {
+        let points = run.points();
+        if run.region {
+            geometry.regions.push(points.clone());
+        }
+        // A closed run of curves is a region of its own, and its own rim.
+        if run.repeats {
+            geometry.rim.push((points.clone(), true));
+        }
+        geometry.subpaths.push(Subpath {
+            points,
+            closed: run.closed,
+            aligned: run.aligned,
+        });
+    }
+    geometry.rim.extend(network_rim);
     geometry
 }
 
@@ -265,7 +359,7 @@ impl Placement {
     }
 
     /// Node-local point to canvas space.
-    fn map(&self, (px, py): (f32, f32)) -> (f32, f32) {
+    pub(crate) fn map(&self, (px, py): (f32, f32)) -> (f32, f32) {
         let (mut x, mut y) = (px + self.rect.x, py + self.rect.y);
         if self.rect.rotation != 0.0 {
             let (cx, cy) = (
@@ -281,23 +375,43 @@ impl Placement {
     }
 
     /// Length scale of the matrix (square root of the area scale).
-    fn length_scale(&self) -> f32 {
+    pub(crate) fn length_scale(&self) -> f32 {
         self.transform.length_scale()
     }
 }
 
 #[derive(Clone, Copy, PartialEq)]
-enum Cap {
+pub(crate) enum Cap {
     Butt,
     Round,
     Square,
 }
 
+impl Cap {
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Self::Butt => "butt",
+            Self::Round => "round",
+            Self::Square => "square",
+        }
+    }
+}
+
 #[derive(Clone, Copy, PartialEq)]
-enum Join {
+pub(crate) enum Join {
     Miter,
     Round,
     Bevel,
+}
+
+impl Join {
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Self::Miter => "miter",
+            Self::Round => "round",
+            Self::Bevel => "bevel",
+        }
+    }
 }
 
 fn unit(a: (f32, f32), b: (f32, f32)) -> Option<(f32, f32)> {
@@ -456,7 +570,7 @@ fn dash_pieces(points: &[(f32, f32)], closed: bool, dash: &[f32]) -> Option<Vec<
     Some(pieces)
 }
 
-fn parse_cap(name: &str) -> Cap {
+pub(crate) fn parse_cap(name: &str) -> Cap {
     match name {
         "round" => Cap::Round,
         "square" => Cap::Square,
@@ -464,7 +578,7 @@ fn parse_cap(name: &str) -> Cap {
     }
 }
 
-fn parse_join(name: &str) -> Join {
+pub(crate) fn parse_join(name: &str) -> Join {
     match name {
         "round" => Join::Round,
         "bevel" => Join::Bevel,
@@ -635,7 +749,7 @@ pub(crate) fn pixel_range(
     )
 }
 
-type Points = Vec<(f32, f32)>;
+pub(crate) type Points = Vec<(f32, f32)>;
 
 /// The inside of closed rings. With `together`, as `surface.fill_rule` asks, rings cut holes into
 /// each other; otherwise each one is filled by itself.
@@ -667,7 +781,8 @@ fn spread_rings(rings: &[Points], together: bool, spread: f32, area: PixelArea) 
 
 /// The paint and the surface that give everything a drawing has ink on: its closed regions, whether
 /// they are filled or not, and its strokes. A line drawing on a grid has its lines only.
-pub(crate) fn whole_ink(surface: &NodeSurface) -> (Paint, NodeSurface) {
+#[must_use]
+pub fn whole_ink(surface: &NodeSurface) -> (Paint, NodeSurface) {
     let paint = Paint::Solid {
         r: 0,
         g: 0,
@@ -1068,6 +1183,32 @@ pub fn paint_path_placed(
         })
         .collect();
 
+    if clip.shadows_only {
+        // What a file takes as a picture: the drop shadows where the fill does not cover them
+        // whole, and the inner shadows as a colour of their own, which lies on the ink.
+        for py in area.1..area.3 {
+            for px in area.0..area.2 {
+                let let_through = clip.cover(px as f32 + 0.5, py as f32 + 0.5);
+                if let_through <= 0.0 {
+                    continue;
+                }
+                let mut ink_here = NO_INK;
+                if fill.at(px, py) < 1.0 {
+                    for (color, mask) in &shadows {
+                        ink_here = source_over(ink_here, faded(*color, mask.at(px, py)));
+                    }
+                }
+                if px >= ink.0 && px < ink.2 && py >= ink.1 && py < ink.3 {
+                    for (color, shape) in &inner {
+                        ink_here = source_over(ink_here, faded(*color, 1.0 - shape.at(px, py)));
+                    }
+                }
+                let i = ((py * width + px) * 4) as usize;
+                blend_over(&mut buf[i..i + 4], faded(ink_here, let_through));
+            }
+        }
+        return;
+    }
     let base = paint_rgba(paint);
     for py in area.1..area.3 {
         for px in area.0..area.2 {
@@ -1108,15 +1249,22 @@ pub fn paint_path_placed(
     }
 }
 
-/// Coverage of one stroke layer in `area`: the runs that follow the alignment of the stroke, and the
-/// ones that are always centred.
-fn stroke_masks(
+/// The geometry of one stroke layer.
+pub(crate) struct StrokePieces {
+    /// The pieces of the runs that are stroked along their middle.
+    pub centred: Vec<Piece>,
+    /// What is stroked on one side: the loops it is cut along, with pieces of twice the width.
+    pub cut: Vec<(Vec<Points>, Vec<Piece>)>,
+}
+
+/// The pieces of one stroke layer of runs `scale` times their own size. Loops that cut holes into
+/// each other, as `together` says, are one shape.
+pub(crate) fn stroke_pieces(
     subpaths: &[Subpath],
     together: bool,
     stroke: &StrokeLayer,
     scale: f32,
-    area: PixelArea,
-) -> Vec<(StrokeAlign, Mask)> {
+) -> StrokePieces {
     let (cap, join) = (parse_cap(&stroke.cap), parse_join(&stroke.join));
     let dash: Vec<f32> = stroke.dash.iter().map(|d| d * scale).collect();
     let pieces = |sub: &Subpath, half: f32| -> Vec<Piece> {
@@ -1130,28 +1278,51 @@ fn stroke_masks(
     };
     let width = stroke.thickness * scale;
     let one_sided = |sub: &Subpath| sub.aligned && stroke.align != StrokeAlign::Center;
-    let mut masks = Vec::new();
-    let centred: Vec<Piece> = subpaths
-        .iter()
-        .filter(|sub| !one_sided(sub))
-        .flat_map(|sub| pieces(sub, width / 2.0))
-        .collect();
-    if !centred.is_empty() {
-        masks.push((StrokeAlign::Center, Mask::of_pieces(&centred, area)));
-    }
-    // A stroke on one side of a loop is one of twice the width, cut along the loop. Loops that cut
-    // holes into each other are one shape, so its inside is that of all of them.
-    let mut cut: Option<(Mask, Mask)> = None;
     let loops: Vec<Vec<&Subpath>> = if together {
         vec![subpaths.iter().filter(|sub| one_sided(sub)).collect()]
     } else {
         let each = subpaths.iter().filter(|sub| one_sided(sub));
         each.map(|sub| vec![sub]).collect()
     };
-    for shape in loops.iter().filter(|shape| !shape.is_empty()) {
-        let around: Vec<Piece> = shape.iter().flat_map(|sub| pieces(sub, width)).collect();
+    StrokePieces {
+        centred: subpaths
+            .iter()
+            .filter(|sub| !one_sided(sub))
+            .flat_map(|sub| pieces(sub, width / 2.0))
+            .collect(),
+        // A stroke on one side of a loop is one of twice the width, cut along the loop.
+        cut: loops
+            .iter()
+            .filter(|shape| !shape.is_empty())
+            .map(|shape| {
+                let around = shape.iter().flat_map(|sub| pieces(sub, width)).collect();
+                let points = shape.iter().map(|sub| sub.points.clone()).collect();
+                (points, around)
+            })
+            .collect(),
+    }
+}
+
+/// Coverage of one stroke layer in `area`: the runs that follow the alignment of the stroke, and the
+/// ones that are always centred.
+fn stroke_masks(
+    subpaths: &[Subpath],
+    together: bool,
+    stroke: &StrokeLayer,
+    scale: f32,
+    area: PixelArea,
+) -> Vec<(StrokeAlign, Mask)> {
+    let StrokePieces {
+        centred,
+        cut: loops,
+    } = stroke_pieces(subpaths, together, stroke, scale);
+    let mut masks = Vec::new();
+    if !centred.is_empty() {
+        masks.push((StrokeAlign::Center, Mask::of_pieces(&centred, area)));
+    }
+    let mut cut: Option<(Mask, Mask)> = None;
+    for (points, around) in loops {
         let both = Mask::of_pieces(&around, area);
-        let points: Vec<Points> = shape.iter().map(|sub| sub.points.clone()).collect();
         let ring = inside_of(&points, together, area);
         let inner = stroke.align == StrokeAlign::Inner;
         // In a pixel the end of a dash crosses the loop, so the shares multiply.
@@ -1423,16 +1594,22 @@ fn side_dashes(
         .collect()
 }
 
-/// Coverage of a stroke of chosen sides or with dashes on the corners (`paint.strokes.2`), or
+/// The band of a stroke of chosen sides or with dashes on the corners, in canvas px.
+pub(crate) struct SideInk {
+    pub outer: Points,
+    pub inner: Option<Points>,
+    /// The dashes that the band is cut to; `None` for a solid band.
+    pub dashes: Option<Vec<Piece>>,
+}
+
+/// The geometry of a stroke of chosen sides or with dashes on the corners (`paint.strokes.2`), or
 /// `None` for any other stroke. The band is what lies between the box moved out and the box moved
 /// in on the chosen sides only, so it is the border CSS draws.
-pub(crate) fn box_sides(
+pub(crate) fn side_ink(
     shape: &BoxShape,
     matrix: Option<&Transform>,
     stroke: &StrokeLayer,
-    (width, height): (u32, u32),
-    clip: Clip<'_>,
-) -> Option<Mask> {
+) -> Option<SideInk> {
     let fit = stroke.dash_fit.as_deref() == Some("corners") && stroke.dash.iter().any(|d| *d > 0.0);
     if shape.ellipse || (stroke.sides.is_none() && !fit) {
         return None;
@@ -1465,30 +1642,71 @@ pub(crate) fn box_sides(
         let arcs = moved_sides(shape, by(amount))?;
         Some(place(without_repeats(arcs.into_iter().flatten().collect())))
     };
-    let scale = matrix.map_or(1.0, Transform::length_scale);
-    let outer = ring(outward)?;
-    let area = clip.limit(pixel_range(
-        bounds(&outer),
-        1.0 + stroke.thickness * scale,
-        (width, height),
-    ));
-    let mut band = Mask::of_rings(std::slice::from_ref(&outer), area);
-    if let Some(inner) = ring(-inward) {
-        let inner = Mask::of_rings(std::slice::from_ref(&inner), area);
-        band = band.combine(&inner, u8::saturating_sub);
-    }
+    let mut ink = SideInk {
+        outer: ring(outward)?,
+        inner: ring(-inward),
+        dashes: None,
+    };
     if stroke.dash.iter().all(|d| *d <= 0.0) {
-        return Some(band);
+        return Some(ink);
     }
     let middle = moved_sides(shape, by((outward - inward) / 2.0))?;
     let cap = parse_cap(&stroke.cap);
-    let half = stroke.thickness * scale / 2.0;
-    let pieces: Vec<Piece> = side_dashes(&middle, chosen, &stroke.dash, fit)
-        .into_iter()
-        .flat_map(|(line, closed)| stroke_shapes(&place(line), closed, half, cap, Join::Miter))
-        .collect();
+    let half = stroke.thickness * matrix.map_or(1.0, Transform::length_scale) / 2.0;
+    ink.dashes = Some(
+        side_dashes(&middle, chosen, &stroke.dash, fit)
+            .into_iter()
+            .flat_map(|(line, closed)| stroke_shapes(&place(line), closed, half, cap, Join::Miter))
+            .collect(),
+    );
+    Some(ink)
+}
+
+/// Coverage of a [`side_ink`] stroke.
+pub(crate) fn box_sides(
+    shape: &BoxShape,
+    matrix: Option<&Transform>,
+    stroke: &StrokeLayer,
+    (width, height): (u32, u32),
+    clip: Clip<'_>,
+) -> Option<Mask> {
+    let ink = side_ink(shape, matrix, stroke)?;
+    let scale = matrix.map_or(1.0, Transform::length_scale);
+    let area = clip.limit(pixel_range(
+        bounds(&ink.outer),
+        1.0 + stroke.thickness * scale,
+        (width, height),
+    ));
+    let mut band = Mask::of_rings(std::slice::from_ref(&ink.outer), area);
+    if let Some(inner) = &ink.inner {
+        let inner = Mask::of_rings(std::slice::from_ref(inner), area);
+        band = band.combine(&inner, u8::saturating_sub);
+    }
+    let Some(pieces) = ink.dashes else {
+        return Some(band);
+    };
     let dashes = Mask::of_pieces(&pieces, area);
     Some(band.combine(&dashes, |band, dash| band.min(dash)))
+}
+
+/// The outline of a box as the run its dashes are measured on, or `None` when the stroke is a solid
+/// line.
+pub(crate) fn dash_run(
+    shape: &BoxShape,
+    matrix: Option<&Transform>,
+    stroke: &StrokeLayer,
+) -> Option<Subpath> {
+    let outline = box_outline(shape);
+    dash_pieces(&outline, true, &stroke.dash)?;
+    let points = match matrix {
+        Some(m) => outline.iter().map(|p| m.point(p.0, p.1)).collect(),
+        None => outline,
+    };
+    Some(Subpath {
+        points,
+        closed: true,
+        aligned: true,
+    })
 }
 
 /// Coverage of a dashed stroke on a box, or `None` when the stroke is a solid line. Dashes start at
@@ -1500,17 +1718,7 @@ pub(crate) fn box_dashes(
     (width, height): (u32, u32),
     clip: Clip<'_>,
 ) -> Option<Mask> {
-    let outline = box_outline(shape);
-    dash_pieces(&outline, true, &stroke.dash)?;
-    let points = match matrix {
-        Some(m) => outline.iter().map(|p| m.point(p.0, p.1)).collect(),
-        None => outline,
-    };
-    let run = Subpath {
-        points,
-        closed: true,
-        aligned: true,
-    };
+    let run = dash_run(shape, matrix, stroke)?;
     let scale = matrix.map_or(1.0, Transform::length_scale);
     let area = clip.limit(pixel_range(
         bounds(&run.points),

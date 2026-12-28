@@ -1,4 +1,6 @@
 import * as React from "react";
+import fs from "node:fs";
+import path from "node:path";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PictureRequest } from "@layouthero/core";
@@ -165,6 +167,74 @@ describe("V5-F14 the export window", () => {
     await act(async () => last().finish(done({ hidden: ["Old note", "Draft"] })));
     expect(screen.getByTestId("picture-hidden").textContent).toBe("Left out, because hidden: Old note, Draft.");
     expect(saveButton().disabled).toBe(false);
+  });
+
+  it("trims the margins of every format when asked", async () => {
+    await open();
+    expect(last().request.trim).toBe(false);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Trim transparent margins" }));
+    await settle();
+    expect(last().request.trim).toBe(true);
+    await press("JPG");
+    expect(last().request.trim).toBe(true);
+  });
+
+  it("offers SVG with its own settings, and nothing that means nothing to it", async () => {
+    await open();
+    await press("SVG");
+    expect(last().request).toMatchObject({ format: "svg", svg: { layer_ids: false, pictures: true, picture_scale: 2, text: "outlines" } });
+    expect(screen.queryByRole("slider", { name: "Quality" })).toBeNull();
+    fireEvent.change(screen.getByRole("combobox", { name: "Text in the SVG" }), { target: { value: "text" } });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Layer names as ids" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Scale of those pictures" }), { target: { value: "3" } });
+    await settle();
+    expect(last().request.svg).toEqual({ layer_ids: true, pictures: true, picture_scale: 3, text: "text" });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Keep what SVG cannot draw as pictures inside" }));
+    await settle();
+    expect(last().request.svg?.pictures).toBe(false);
+    expect(screen.queryByRole("combobox", { name: "Scale of those pictures" })).toBeNull();
+    await press("PNG");
+    expect(last().request.svg).toBeUndefined();
+    expect(screen.queryByRole("button", { name: "Copy SVG code" })).toBeNull();
+  });
+
+  it("has words for everything the engine says an SVG does not hold", async () => {
+    const source = ["vector.rs", "vector/pictures.rs", "vector/letters.rs"].map((file) => fs.readFileSync(path.resolve(process.cwd(), "../../benchmarks/native/adapter/src", file), "utf8")).join("");
+    const said = [...new Set([...source.matchAll(/\.(?:lose|note)\([^;]*?"([a-z ]+)"/g)].map((found) => found[1]!))];
+    expect(said).toContain("soft shadow");
+    await open();
+    await press("SVG");
+    await act(async () => setLocale("pl"));
+    await act(async () => last().finish(done({ bytes: new TextEncoder().encode("<svg/>"), fileName: "Card.svg", mimeType: "image/svg+xml", losses: said.map((what, at) => ({ layer: `${at}`, name: "Card", what, picture: true })) })));
+    const lines = [...screen.getByTestId("picture-losses").querySelectorAll("li")].map((item) => item.textContent!);
+    expect(lines.filter((line, at) => line.includes(said[at]!))).toEqual([]);
+  });
+
+  it("lists what the SVG does not hold as shapes, and copies its code", async () => {
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    await open();
+    await press("SVG");
+    const copy = () => screen.getByRole<HTMLButtonElement>("button", { name: "Copy SVG code" });
+    expect(copy().disabled).toBe(true);
+    const losses = [
+      { layer: "a", name: "Card", what: "background blur", picture: true },
+      { layer: "b", name: "Note", what: "link", picture: false },
+      { layer: "c", name: "Title", what: "text", picture: false, shapes: true as const },
+    ];
+    await act(async () => last().finish(done({ bytes: new TextEncoder().encode("<svg/>"), fileName: "Card.svg", mimeType: "image/svg+xml", losses, fontsNotInside: true })));
+    expect([...screen.getByTestId("picture-losses").querySelectorAll("li")].map((item) => item.textContent)).toEqual([
+      "Card: background blur, as a picture inside",
+      "Note: link, left out",
+      "Title: text, as shapes",
+    ]);
+    expect(screen.getByText("Text is written without its fonts: another computer may draw it differently.")).toBeTruthy();
+    await press("Copy SVG code");
+    expect(writeText).toHaveBeenCalledWith("<svg/>");
+    expect(screen.getByText("Copied the SVG code.")).toBeTruthy();
+    // In Polish the word for "left out" must not bend with the gender of what was left out.
+    await act(async () => setLocale("pl"));
+    expect(screen.getByTestId("picture-losses").textContent).toContain("Note: odnośnik (pominięto)");
   });
   it("shows why no picture could be made", async () => {
     await open();
