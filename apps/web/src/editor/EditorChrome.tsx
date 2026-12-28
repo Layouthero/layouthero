@@ -46,6 +46,7 @@ export interface EditorChromeProps {
   onCreateComponent?: () => void;
   /** V5-F14: the selection as a picture. */
   onCopyPng?: () => void;
+  onCopySvg?: () => void;
   onExportPicture?: () => void;
   componentSource?: EditorCommandContext["componentSource"];
   onUpdateComponent?: (() => void) | undefined;
@@ -125,6 +126,7 @@ export const EditorChrome: React.FC<EditorChromeProps> = ({
   selectionIsInstance,
   onCreateComponent,
   onCopyPng,
+  onCopySvg,
   onExportPicture,
   componentSource,
   onUpdateComponent,
@@ -213,6 +215,7 @@ export const EditorChrome: React.FC<EditorChromeProps> = ({
       createComponent: onCreateComponent,
       insertComponent: onInsertComponent,
       copyPng: onCopyPng,
+      copySvg: onCopySvg,
       exportPicture: onExportPicture,
       updateComponent: onUpdateComponent,
       editComponent: onEditComponent,

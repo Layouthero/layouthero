@@ -66,6 +66,13 @@ describeWasm("V5-F14 the picture of the editor", () => {
     expect(stages).toEqual(["drawing", "writing"]);
   });
 
+  it("writes an SVG with the stored bytes of the image, as the command line does", async () => {
+    const result = await run(request({ format: "svg" }));
+    if (!result.ok) throw new Error(result.message);
+    expect(new TextDecoder().decode(result.bytes)).toContain(Buffer.from(image.bytes).toString("base64"));
+    expect([result.fileName, result.mimeType]).toEqual(["Hero_image.svg", "image/svg+xml"]);
+  });
+
   it("writes the other formats with the encoder it is given", async () => {
     const result = await run(request({ format: "jpg" }));
     if (!result.ok) throw new Error(result.message);

@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.4.1, pre-alpha, 2026-12-28
+
+- **SVG**: save a layer, a frame, a selection or an export area as SVG, with its text as the shapes of the letters or as text that can be edited, and with layer names as ids if you wish.
+- **Nothing is lost without a word**: what SVG cannot express goes in as a picture or is left out, as you choose, and the window names each such layer before you save.
+- **Copy SVG code**: from the export window, or with "Copy as SVG" from the menu of a layer or of the canvas.
+- **Trim**: cut the transparent margins of a picture, in every format.
+- **Command line and agents**: `layouthero picture --out card.svg` and the MCP tool `export_picture` write the same SVG.
+
+Known limits: an SVG has at most 32767 pixels a side, 64 MiB and 200,000 paths. Links in text are left out and listed. Text written as text may look different on a computer without the same fonts. Soft shadows and blur are close to what the editor shows, not exact.
+
+Nothing new is stored in a project: projects from 0.4.0 and older open as before, and 0.4.0 opens what you save here.
+
 ## 0.4.0, pre-alpha, 2026-12-28
 
 - **Export as a picture**: a layer, a frame, a selection or an export area as PNG, JPG, WebP or AVIF, at 1×, 2×, 3× or any scale, or at a width or height you give. The window shows the file you will get, with its size, before you save it.

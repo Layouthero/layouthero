@@ -4,7 +4,7 @@ import type { Document, Id, Node } from "./index";
 import { sanitizeExportAreaFileBase } from "./exportAreas";
 import { hiddenLayers } from "./withheld";
 
-export const PICTURE_FORMATS = ["png", "jpg", "webp", "avif"] as const;
+export const PICTURE_FORMATS = ["png", "jpg", "webp", "avif", "svg"] as const;
 export type PictureFormat = (typeof PICTURE_FORMATS)[number];
 
 /** How the pictures inside a design are drawn at another size: smooth, sharp or with hard pixel edges. */
@@ -25,8 +25,24 @@ export interface PictureSize {
   value: number;
 }
 
+/** What only an SVG has (0.4.1). */
+export interface SvgSettings {
+  /** Layers get ids made from their names. */
+  layer_ids: boolean;
+  /** What SVG cannot express is embedded as a picture; otherwise it is left out. */
+  pictures: boolean;
+  /** Pixels of such a picture to a px of the design, 1 to 4. */
+  picture_scale: number;
+  /** Letters as their outlines, or as text that names the font and holds none of it. */
+  text: "outlines" | "text";
+}
+
+export const DEFAULT_SVG_SETTINGS: Readonly<SvgSettings> = { layer_ids: false, pictures: true, picture_scale: 2, text: "outlines" };
+
 export interface PictureSettings {
   format: PictureFormat;
+  /** Set for an SVG only. */
+  svg?: SvgSettings;
   size: PictureSize;
   /** 1 to 100; PNG and lossless WebP have none. */
   quality: number;
@@ -37,6 +53,8 @@ export interface PictureSettings {
   outside: boolean;
   /** Draw the fill of an exported frame. */
   frame_fill: boolean;
+  /** Cut the drawn picture to the pixels that are not fully transparent. */
+  trim: boolean;
 }
 
 export interface PictureRequest extends PictureSettings {
@@ -54,10 +72,12 @@ export const PICTURE_LIMITS: Readonly<Record<PictureFormat, { side: number; pixe
   jpg: { side: 32_767, pixels: 8192 * 8192 },
   webp: { side: 16_383, pixels: 8192 * 8192 },
   avif: { side: 16_383, pixels: 4096 * 4096 },
+  // An SVG holds shapes: only its sides are limited. The writer limits the file and its paths.
+  svg: { side: 32_767, pixels: 32_767 * 32_767 },
 };
 
 /** The formats as a person reads them. */
-export const PICTURE_FORMAT_NAMES: Readonly<Record<PictureFormat, string>> = { png: "PNG", jpg: "JPG", webp: "WebP", avif: "AVIF" };
+export const PICTURE_FORMAT_NAMES: Readonly<Record<PictureFormat, string>> = { png: "PNG", jpg: "JPG", webp: "WebP", avif: "AVIF", svg: "SVG" };
 
 /** The media type of the file. */
 export const PICTURE_MIME_TYPES: Readonly<Record<PictureFormat, string>> = {
@@ -65,11 +85,13 @@ export const PICTURE_MIME_TYPES: Readonly<Record<PictureFormat, string>> = {
   jpg: "image/jpeg",
   webp: "image/webp",
   avif: "image/avif",
+  svg: "image/svg+xml",
 };
 
 export type PictureRequestResult = { ok: true; request: PictureRequest } | { ok: false; message: string };
 
-const REQUEST_FIELDS = new Set(["page_id", "source", "format", "size", "quality", "lossless", "background", "resampling", "outside", "frame_fill"]);
+const REQUEST_FIELDS = new Set(["page_id", "source", "format", "size", "quality", "lossless", "background", "resampling", "outside", "frame_fill", "trim", "svg"]);
+const SVG_FIELDS = new Set(["layer_ids", "pictures", "picture_scale", "text"]);
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 const isText = (value: unknown): value is string => typeof value === "string" && value.length > 0 && value.length <= 200;
@@ -79,6 +101,20 @@ function readSource(raw: unknown): PictureSource | null {
   if (raw.kind === "area") return isText(raw.area_id) ? { kind: "area", area_id: raw.area_id } : null;
   const ids = raw.kind === "layers" ? raw.layer_ids : null;
   return Array.isArray(ids) && ids.length > 0 && ids.length <= 10_000 && ids.every(isText) ? { kind: "layers", layer_ids: [...ids] } : null;
+}
+
+function readSvgSettings(raw: unknown): SvgSettings | string {
+  if (!isRecord(raw)) return "The SVG settings are not valid.";
+  const unknown = Object.keys(raw).find((key) => !SVG_FIELDS.has(key));
+  if (unknown !== undefined) return `The SVG settings have no field ${unknown}.`;
+  for (const field of ["layer_ids", "pictures"] as const) {
+    if (raw[field] !== undefined && typeof raw[field] !== "boolean") return `The field ${field} of the SVG settings is true or false.`;
+  }
+  const scale = raw.picture_scale ?? DEFAULT_SVG_SETTINGS.picture_scale;
+  if (typeof scale !== "number" || !(scale >= 1 && scale <= 4)) return "The scale of the pictures inside an SVG is a number from 1 to 4.";
+  const text = raw.text ?? DEFAULT_SVG_SETTINGS.text;
+  if (text !== "outlines" && text !== "text") return "The text of an SVG is outlines or text.";
+  return { layer_ids: raw.layer_ids === true, pictures: raw.pictures !== false, picture_scale: scale, text };
 }
 
 /** Reads a request from outside the app (a command line, an agent) and fills in what it leaves out. */
@@ -91,7 +127,7 @@ export function readPictureRequest(raw: unknown): PictureRequestResult {
   if (!source) return no("A picture needs an export area or at least one layer.");
 
   const format = PICTURE_FORMATS.find((item) => item === (raw.format ?? "png"));
-  if (!format) return no("The format of a picture is png, jpg, webp or avif.");
+  if (!format) return no("The format of a picture is png, jpg, webp, avif or svg.");
 
   const size = raw.size ?? { by: "scale", value: 1 };
   if (!isRecord(size) || (size.by !== "scale" && size.by !== "width" && size.by !== "height")) return no("The picture request is not valid.");
@@ -105,7 +141,7 @@ export function readPictureRequest(raw: unknown): PictureRequestResult {
   const quality = raw.quality ?? DEFAULT_PICTURE_QUALITY;
   if (typeof quality !== "number" || !Number.isInteger(quality) || quality < 1 || quality > 100) return no("The quality of a picture is a whole number from 1 to 100.");
 
-  for (const field of ["lossless", "outside", "frame_fill"] as const) {
+  for (const field of ["lossless", "outside", "frame_fill", "trim"] as const) {
     if (raw[field] !== undefined && typeof raw[field] !== "boolean") return no(`The field ${field} of a picture is true or false.`);
   }
 
@@ -126,6 +162,10 @@ export function readPictureRequest(raw: unknown): PictureRequestResult {
     }
   }
 
+  if (format !== "svg" && raw.svg !== undefined) return no("Only an SVG picture has SVG settings.");
+  const svg = format === "svg" ? readSvgSettings(raw.svg ?? {}) : undefined;
+  if (typeof svg === "string") return no(svg);
+
   return {
     ok: true,
     request: {
@@ -139,6 +179,8 @@ export function readPictureRequest(raw: unknown): PictureRequestResult {
       resampling,
       outside: raw.outside !== false,
       frame_fill: raw.frame_fill !== false,
+      trim: raw.trim === true,
+      ...(svg ? { svg } : {}),
     },
   };
 }
@@ -167,6 +209,7 @@ export const megapixels = (pixels: number): number => Math.floor(pixels / 100_00
 export function pictureLimitProblem(format: PictureFormat, width: number, height: number): string | null {
   const limit = PICTURE_LIMITS[format];
   if (width <= limit.side && height <= limit.side && width * height <= limit.pixels) return null;
+  if (format === "svg") return `The SVG would be ${width} × ${height} pixels. The most for SVG is ${limit.side} pixels on a side.`;
   return `The picture would be ${width} × ${height} pixels. The most for ${PICTURE_FORMAT_NAMES[format]} is ${limit.side} pixels on a side and ${megapixels(limit.pixels)} megapixels.`;
 }
 

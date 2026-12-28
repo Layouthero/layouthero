@@ -1,12 +1,14 @@
 // V5-F14: the last choices of the export window, remembered on this device only. Nothing of them is stored in a design.
 import {
   DEFAULT_PICTURE_QUALITY,
+  DEFAULT_SVG_SETTINGS,
   PICTURE_FORMATS,
   PICTURE_RESAMPLINGS,
   type PictureColor,
   type PictureFormat,
   type PictureResampling,
   type PictureSize,
+  type SvgSettings,
 } from "@layouthero/core";
 
 export interface PictureChoices {
@@ -22,6 +24,13 @@ export interface PictureChoices {
   resampling: PictureResampling;
   outside: boolean;
   frameFill: boolean;
+  trim: boolean;
+  /** For SVG: letters as shapes, or as text that names its fonts. */
+  svgText: SvgSettings["text"];
+  layerIds: boolean;
+  /** For SVG: what it cannot draw goes in as pictures, at `pictureScale`; otherwise it is left out. */
+  pictures: boolean;
+  pictureScale: number;
 }
 
 export const DEFAULT_CHOICES: PictureChoices = {
@@ -35,6 +44,11 @@ export const DEFAULT_CHOICES: PictureChoices = {
   resampling: "smooth",
   outside: true,
   frameFill: true,
+  trim: false,
+  svgText: DEFAULT_SVG_SETTINGS.text,
+  layerIds: DEFAULT_SVG_SETTINGS.layer_ids,
+  pictures: DEFAULT_SVG_SETTINGS.pictures,
+  pictureScale: DEFAULT_SVG_SETTINGS.picture_scale,
 };
 
 const KEY = "layouthero.pictureExport.v1";
@@ -49,7 +63,7 @@ export function readChoices(): PictureChoices {
     // Storage that is closed or a broken entry: the defaults.
   }
   if (!isRecord(kept)) return DEFAULT_CHOICES;
-  const flag = (name: "lossless" | "opaque" | "outside" | "frameFill"): boolean => (typeof kept[name] === "boolean" ? (kept[name] as boolean) : DEFAULT_CHOICES[name]);
+  const flag = (name: "lossless" | "opaque" | "outside" | "frameFill" | "trim" | "layerIds" | "pictures"): boolean => (typeof kept[name] === "boolean" ? (kept[name] as boolean) : DEFAULT_CHOICES[name]);
   const number = (value: unknown, otherwise: number): number => (typeof value === "number" && Number.isFinite(value) && value > 0 ? value : otherwise);
   const numbers = isRecord(kept.numbers) ? kept.numbers : {};
   const color = isRecord(kept.color) ? kept.color : {};
@@ -69,6 +83,11 @@ export function readChoices(): PictureChoices {
     resampling: PICTURE_RESAMPLINGS.find((item) => item === kept.resampling) ?? DEFAULT_CHOICES.resampling,
     outside: flag("outside"),
     frameFill: flag("frameFill"),
+    trim: flag("trim"),
+    svgText: kept.svgText === "text" ? "text" : "outlines",
+    layerIds: flag("layerIds"),
+    pictures: flag("pictures"),
+    pictureScale: [1, 2, 3, 4].find((item) => item === kept.pictureScale) ?? DEFAULT_CHOICES.pictureScale,
   };
 }
 
@@ -92,5 +111,7 @@ export function requestFields(choices: PictureChoices, value: number): Record<st
     resampling: choices.resampling,
     outside: choices.outside,
     frame_fill: choices.frameFill,
+    trim: choices.trim,
+    ...(format === "svg" ? { svg: { layer_ids: choices.layerIds, pictures: choices.pictures, picture_scale: choices.pictureScale, text: choices.svgText } } : {}),
   };
 }

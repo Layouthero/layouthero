@@ -16,6 +16,7 @@ mod box_shape;
 mod coverage;
 mod faded;
 mod glyph_paint;
+pub mod outline;
 mod picture;
 pub use picture::{Resampling, with_resampling};
 pub mod surface_fx;
@@ -306,6 +307,8 @@ pub struct Rasterizer {
     clip_shapes: std::sync::Arc<[ClipShape]>,
     /// Paint every visible colour opaque, see [`Clip::outline`].
     outline: bool,
+    /// Of painted letters and of paths, draw the shadows without what casts them.
+    shadows_only: bool,
 }
 
 impl Rasterizer {
@@ -317,7 +320,14 @@ impl Rasterizer {
             clip_stack: vec![None],
             clip_shapes: std::sync::Arc::from([]),
             outline: false,
+            shadows_only: false,
         }
+    }
+
+    /// Of painted letters and of paths draw the shadows alone, for a file that takes them as
+    /// pictures. A box with no paint of its own shows its shadows alone by itself.
+    pub fn only_shadows(&mut self) {
+        self.shadows_only = true;
     }
 
     fn clip_rect(&self) -> Option<Geometry> {
@@ -329,6 +339,7 @@ impl Rasterizer {
             rect: self.clip_rect(),
             shapes,
             outline: self.outline,
+            shadows_only: self.shadows_only,
         }
     }
 
@@ -503,6 +514,7 @@ impl Rasterizer {
             clip_stack: vec![None],
             clip_shapes: std::sync::Arc::from([]),
             outline: false,
+            shadows_only: false,
         }
     }
 }
@@ -820,6 +832,7 @@ impl Rasterizer {
                     rect,
                     cut,
                     matrix: (matrix != Transform::identity()).then_some(&matrix),
+                    shadows_only: self.shadows_only,
                 };
                 self.draw_letters(&letters, paint, surface, fx.as_deref());
                 if clip.is_some() {

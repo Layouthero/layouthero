@@ -24,6 +24,8 @@ pub(crate) struct Letters<'a> {
     /// The box the letters are cut to.
     pub cut: &'a Geometry,
     pub matrix: Option<&'a Transform>,
+    /// Draw the shadows without the letters.
+    pub shadows_only: bool,
 }
 
 /// Paint the letters as `surface` has them, with their shadows, and mix the result over the buffer.
@@ -42,6 +44,9 @@ pub(crate) fn paint_letters(
         .filter(|shadow| shadow.visible && shadow.color.a > 0)
         .collect();
     if shadows.is_empty() {
+        if letters.shadows_only {
+            return;
+        }
         ink_letters(buf, size, letters, paint, surface, clip);
     } else {
         shadowed_letters(buf, size, letters, paint, surface, &shadows, clip);
@@ -143,16 +148,23 @@ fn shadowed_letters(
         let cols = (left.max(0))..i64::from(width).min(left + i64::from(size.0));
         for px in cols {
             let at = ((py - top) * i64::from(size.0) + (px - left)) as usize;
-            let mut ink = Rgba {
-                r: looks[at * 4],
-                g: looks[at * 4 + 1],
-                b: looks[at * 4 + 2],
-                a: looks[at * 4 + 3],
+            let mut ink = if letters.shadows_only {
+                NO_INK
+            } else {
+                Rgba {
+                    r: looks[at * 4],
+                    g: looks[at * 4 + 1],
+                    b: looks[at * 4 + 2],
+                    a: looks[at * 4 + 3],
+                }
             };
             let mut under = NO_INK;
             for (shadow, mask) in &cast {
                 let color = clip.ink(shadow.color);
-                if shadow.kind == "inner" {
+                if shadow.kind == "inner" && letters.shadows_only {
+                    // Without the letters: what the caller lays on them and cuts to them.
+                    ink = source_over(ink, faded(color, 1.0 - mask[at]));
+                } else if shadow.kind == "inner" {
                     // On the ink that is there, whose see-through part stays.
                     let over = faded(color, 1.0 - mask[at]);
                     let part = f32::from(over.a) / 255.0;
@@ -276,6 +288,7 @@ fn ink_letters(
         rect,
         cut,
         matrix,
+        shadows_only: _,
     } = *letters;
     let to_local = match matrix {
         Some(matrix) => match matrix.inverse() {

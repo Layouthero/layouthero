@@ -11,6 +11,9 @@ mod image_layer_tests;
 #[cfg(test)]
 mod picture_tests;
 mod projection;
+mod vector;
+#[cfg(test)]
+mod vector_tests;
 
 #[cfg(target_arch = "wasm32")]
 mod wasm_host;
@@ -18,6 +21,9 @@ mod wasm_host;
 pub use projection::{
     Diagnostic, GEOMETRY_TOLERANCE_CSS_PX, ProjectionProfile, ProjectionSession, RenderRegion,
     Scene, SceneBox, SceneNode, withhold,
+};
+pub use vector::{
+    Fill, Loss, Mask, Node, Pen, Source, VectorOptions, VectorScene, vector_json, vector_scene,
 };
 
 use lh_core::{

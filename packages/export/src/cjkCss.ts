@@ -4,6 +4,14 @@
 import { cjkFontFile, cjkLanguageOf, cjkLanguagesOf, documentCjkLanguage, needsCjkFont, textLanguageOf, type CjkFont, type Document, type Node, type TextLanguage } from "@layouthero/core";
 import { cjkFontsOf } from "./cjkFonts";
 
+const NOTO: Record<TextLanguage, string> = { "zh-Hans": "SC", "zh-Hant": "TC", ja: "JP", ko: "KR" };
+
+/** The font behind a face `cjk-<language>-<weight>` of the engine, by the name other programs know it. */
+export function cjkFaceByName(id: string): { family: string; weight: number } | undefined {
+  const [, language, weight] = /^cjk-(.+)-(\d+)$/.exec(id) ?? [];
+  return language && language in NOTO ? { family: `Noto Sans ${NOTO[language as TextLanguage]}`, weight: Number(weight) } : undefined;
+}
+
 export const cjkFontFamily = (language: TextLanguage): string => `LayoutHero CJK ${language}`;
 
 /** The declarations of an element that holds such a text, beside its family. Nothing is added between letters. */

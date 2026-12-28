@@ -6,6 +6,7 @@ import { dirname, extname, join } from "node:path";
 import { PICTURE_FORMAT_NAMES, PICTURE_MIME_TYPES, pictureFileName, readPictureRequest, type Document, type LeftOutLayer, type PictureRequest, type PictureSource } from "@layouthero/core";
 import { imageType } from "./images";
 import { pictureFile, picturePrivacy, withheldFromPictures } from "@layouthero/export";
+import type { PictureLoss } from "@layouthero/export/src/picture";
 import { pictureEncoder, type LoadEncoder } from "@layouthero/export/src/encoders";
 import { McpImage, type McpTool } from "@layouthero/mcp";
 import type { RustRenderer } from "@layouthero/renderer";
@@ -59,6 +60,8 @@ export interface MadePicture {
   width: number;
   height: number;
   bytes: Uint8Array;
+  losses?: PictureLoss[];
+  fontsNotInside?: true;
   greyed?: number;
   hidden?: string[];
   leftOut?: string[];
@@ -74,10 +77,10 @@ export async function makePicture(input: PictureFrom & { request: PictureRequest
     if (!unreadable.has(ref)) return null;
     return imageType(assets[ref]!) === "image/svg+xml" ? "svg" : "unreadable";
   };
-  const picture = await pictureFile({ document, request, renderer: engine, imageProblem, encode: pictureEncoder(encoders), withhold, ...(maxPixels === undefined ? {} : { maxPixels }) });
+  const picture = await pictureFile({ document, request, renderer: engine, imageProblem, originals: assets, encode: pictureEncoder(encoders), withhold, ...(maxPixels === undefined ? {} : { maxPixels }) });
   if (!picture.ok) throw new Error(picture.message);
-  const { name, width, height, bytes, greyed, hidden, leftOut } = picture;
-  return { name, width, height, bytes, ...(greyed ? { greyed } : {}), ...(hidden ? { hidden } : {}), ...(leftOut ? { leftOut } : {}) };
+  const { name, width, height, bytes, losses, fontsNotInside, greyed, hidden, leftOut } = picture;
+  return { name, width, height, bytes, ...(losses ? { losses } : {}), ...(fontsNotInside ? { fontsNotInside } : {}), ...(greyed ? { greyed } : {}), ...(hidden ? { hidden } : {}), ...(leftOut ? { leftOut } : {}) };
 }
 
 const number = (args: string[], name: string): number | undefined => {
@@ -106,6 +109,13 @@ export function pictureArguments(document: Document, args: string[], out: string
   const quality = number(args, "--quality");
   const resampling = one(args, "--resampling");
   const format = one(args, "--format") ?? (extname(out).slice(1).toLowerCase().replace("jpeg", "jpg") || "png");
+  const pictureScale = number(args, "--picture-scale");
+  const svg = {
+    ...(args.includes("--layer-ids") ? { layer_ids: true } : {}),
+    ...(args.includes("--no-pictures-inside") ? { pictures: false } : {}),
+    ...(args.includes("--text-as-text") ? { text: "text" } : {}),
+    ...(pictureScale === undefined ? {} : { picture_scale: pictureScale }),
+  };
   const read = readPictureRequest({
     ...pictureSource(document, { ...(page === undefined ? {} : { page }), layers, ...(area === undefined ? {} : { area }) }),
     format,
@@ -116,6 +126,8 @@ export function pictureArguments(document: Document, args: string[], out: string
     lossless: args.includes("--lossless"),
     outside: !args.includes("--no-outside"),
     frame_fill: !args.includes("--no-frame-fill"),
+    trim: args.includes("--trim"),
+    ...(Object.keys(svg).length > 0 ? { svg } : {}),
   });
   if (!read.ok) throw new Error(read.message);
   return read.request;
@@ -154,7 +166,11 @@ export async function runPicture(input: PictureFrom, args: string[], out: string
   print(`${out}: ${picture.width} × ${picture.height} pixels, ${picture.bytes.byteLength} bytes`);
   for (const name of picture.hidden ?? []) print(`  ${name}: hidden, left out`);
   for (const name of picture.leftOut ?? []) print(`  ${name}: could not be drawn, left out`);
+  for (const loss of picture.losses ?? []) print(`  ${loss.name}: ${loss.what}, ${loss.shapes ? "kept as shapes" : loss.picture ? "as a picture inside" : "left out"}`);
+  if (picture.fontsNotInside) print(`  ${FONTS_NOT_INSIDE}`);
 }
+
+const FONTS_NOT_INSIDE = "Text is written as text, without its fonts: another computer may draw it differently.";
 
 /** An answer to an agent stays small enough to be read. */
 const ANSWER_PIXELS = 4096 * 4096;
@@ -180,15 +196,16 @@ export function pictureTool(from: { document: () => Document; assets: () => Reco
     name: "export_picture",
     version: "1.0.0",
     description:
-      "One picture of layers (IDs or names, drawn alone) or of an export area, drawn by the engine. format png, jpg, webp or avif (an avif comes as a file); " +
+      "One picture of layers (IDs or names, drawn alone) or of an export area, drawn by the engine. format png, jpg, webp, avif or svg (an avif or svg comes as a file); " +
+      "for svg only: svg { layer_ids, pictures (false leaves out what SVG cannot express instead of embedding it), picture_scale 1-4, text 'outlines' (default) or 'text', which names fonts and holds none }, and the answer lists those parts; " +
       "give scale, width or height; quality 1-100 for jpg, webp and avif; lossless for webp; background transparent or #rrggbb; " +
-      "resampling smooth, sharp or pixels; outside keeps what reaches past the box (an export area: shadows only); frame_fill false leaves out an exported frame's fill; " +
+      "resampling smooth, sharp or pixels; outside keeps what reaches past the box (an export area: shadows only); frame_fill false leaves out an exported frame's fill; trim cuts the drawn picture to what is not fully transparent; " +
       "private and confidential layers are grey boxes, counted in greyed; hidden layers of a choice are left out and named in hidden; layers the engine cannot draw are named in leftOut (read-only)",
     inputSchema: {
       type: "object",
       properties: {
         page: text, layers: { type: "array" }, area: text, format: text, scale: number, width: number, height: number,
-        quality: number, lossless: flag, background: text, resampling: text, outside: flag, frame_fill: flag,
+        quality: number, lossless: flag, background: text, resampling: text, outside: flag, frame_fill: flag, trim: flag, svg: { type: "object" },
       },
       required: [],
       additionalProperties: false,
@@ -213,7 +230,7 @@ export function pictureTool(from: { document: () => Document; assets: () => Reco
         const picture = await makePicture({ document, assets: from.assets(), engine, encoders: from.encoders, request: read.request, maxPixels: ANSWER_PIXELS, withhold: true });
         if (picture.bytes.byteLength > ANSWER_BYTES) throw new Error(`The file would be ${picture.bytes.byteLength} bytes. This tool gives at most ${ANSWER_BYTES}; ask for a smaller size.`);
         const { format } = read.request;
-        const info = { name: picture.name, format, width: picture.width, height: picture.height, bytes: picture.bytes.byteLength, ...(picture.greyed ? { greyed: picture.greyed } : {}), ...(picture.hidden ? { hidden: picture.hidden } : {}), ...(picture.leftOut ? { leftOut: picture.leftOut } : {}) };
+        const info = { name: picture.name, format, width: picture.width, height: picture.height, bytes: picture.bytes.byteLength, ...(picture.losses ? { losses: picture.losses } : {}), ...(picture.fontsNotInside ? { warning: FONTS_NOT_INSIDE } : {}), ...(picture.greyed ? { greyed: picture.greyed } : {}), ...(picture.hidden ? { hidden: picture.hidden } : {}), ...(picture.leftOut ? { leftOut: picture.leftOut } : {}) };
         return new McpImage(PICTURE_MIME_TYPES[format], Buffer.from(picture.bytes).toString("base64"), info, pictureFileName(picture.name, format, []));
       } finally {
         engine.dispose();

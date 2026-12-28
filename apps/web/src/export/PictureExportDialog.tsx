@@ -4,6 +4,7 @@ import * as React from "react";
 import { Fieldset } from "../components/Fieldset.tsx";
 import { PICTURE_FORMAT_NAMES, readPictureRequest, type Document, type PictureFormat, type PictureRequest, type PictureSource } from "@layouthero/core";
 import { picturePrivacy } from "@layouthero/export";
+import type { PictureLoss } from "@layouthero/export";
 import { Button } from "../components/Button.tsx";
 import { ColourField } from "../components/ColourField.tsx";
 import { ConfirmDialog } from "../components/ConfirmDialog.tsx";
@@ -14,16 +15,35 @@ import { Slider } from "../components/Slider.tsx";
 import { coreMessageText } from "../i18n/coreMessages.ts";
 import { formatLocaleNumber } from "../i18n/format.ts";
 import { useI18n } from "../i18n/index.ts";
+import type { MessageKey } from "../i18n/pl.ts";
 import { saveFile } from "../support/saveFile.ts";
 import type { ExportAssetInput } from "./exportAreas.ts";
 import type { PictureRunResult, PictureStage } from "./exportPicture.ts";
 import { startPicture } from "./exportRunner.ts";
+import { copySvgCode } from "./copyPicture.ts";
 import { keepChoices, readChoices, requestFields, type PictureChoices } from "./pictureSettings.ts";
 
 /** Typing is let finish before the picture is drawn again. */
 const WAIT_MS = 250;
 
 const SCALES = [1, 2, 3] as const;
+const PICTURE_SCALES = [1, 2, 3, 4] as const;
+
+/** The words of the engine and of the export package for what SVG cannot express. */
+const LOSSES: Readonly<Record<string, MessageKey>> = {
+  blur: "picture.loss.blur",
+  "background blur": "picture.loss.backgroundBlur",
+  "angular gradient": "picture.loss.angularGradient",
+  path: "picture.loss.path",
+  "soft shadow": "picture.loss.softShadow",
+  "missing picture": "picture.loss.missingImage",
+  "boolean shape": "picture.loss.booleanShape",
+  "picture made smaller": "picture.loss.smaller",
+  "place not measured": "picture.loss.place",
+  text: "picture.loss.text",
+  link: "picture.loss.link",
+  "too much picture data for some programs": "picture.loss.tooMuch",
+};
 
 export interface PictureExportDialogProps {
   document: Document;
@@ -148,7 +168,14 @@ export function PictureExportDialog({ document, pageId, source, assets, includeP
   };
 
   const { format } = choices;
-  const hasQuality = format !== "png" && !(format === "webp" && choices.lossless);
+  const svg = format === "svg";
+  const hasQuality = format !== "png" && !svg && !(format === "webp" && choices.lossless);
+  const copyCode = (): void => {
+    if (!made) return;
+    void copySvgCode(new TextDecoder().decode(made.bytes)).then((copied) => setSaved(t(copied ? "picture.copiedCode" : "picture.copySvgRefused")));
+  };
+  const lossLine = ({ name: layer, what, picture, shapes }: PictureLoss): string =>
+    t(shapes ? "picture.loss.asShapes" : picture ? "picture.loss.asPicture" : "picture.loss.leftOut", { name: layer, what: LOSSES[what] ? t(LOSSES[what]) : what });
   const color = { ...choices.color, a: 255 };
   const colorField = (
     <ColourField
@@ -175,6 +202,7 @@ export function PictureExportDialog({ document, pageId, source, assets, includeP
         <>
           <span className="lh-picture-saved" role="status">{saved}</span>
           <Button variant="ghost" size="comfortable" onClick={onClose}>{t("picture.close")}</Button>
+          {svg ? <Button variant="ghost" size="comfortable" disabled={!made} onClick={copyCode}>{t("picture.copyCode")}</Button> : null}
           <Button variant="primary" size="comfortable" disabled={!made} onClick={save}>{t("picture.save", { format: PICTURE_FORMAT_NAMES[format] })}</Button>
         </>
       }
@@ -224,7 +252,7 @@ export function PictureExportDialog({ document, pageId, source, assets, includeP
           <PrivateLayersNote leftOut={privacy.left} included={included} onChange={setIncluded} />
           <Fieldset>
             <legend>{t("picture.format")}</legend>
-            <div className="lh-segmented">
+            <div className="lh-segmented lh-picture-formats">
               {(Object.keys(PICTURE_FORMAT_NAMES) as PictureFormat[]).map((item) => (
                 <Button key={item} variant="ghost" size="compact" aria-pressed={format === item} onClick={() => choose({ format: item })}>
                   {PICTURE_FORMAT_NAMES[item]}
@@ -280,6 +308,40 @@ export function PictureExportDialog({ document, pageId, source, assets, includeP
             </div>
           ) : null}
           {format === "webp" ? check(t("picture.lossless"), choices.lossless, (lossless) => choose({ lossless })) : null}
+          {svg ? (
+            <>
+              <div className="lh-picture-row">
+                <label htmlFor={`${id}-text`}>{t("picture.svgText")}</label>
+                <select id={`${id}-text`} className="lh-inspector-input" value={choices.svgText} onChange={(event) => choose({ svgText: event.currentTarget.value as PictureChoices["svgText"] })}>
+                  <option value="outlines">{t("picture.svgText.outlines")}</option>
+                  <option value="text">{t("picture.svgText.text")}</option>
+                </select>
+                {choices.svgText === "text" || made?.fontsNotInside ? <p className="lh-picture-hint">{t("picture.svgFonts")}</p> : null}
+              </div>
+              {check(t("picture.layerIds"), choices.layerIds, (layerIds) => choose({ layerIds }))}
+              <div className="lh-picture-row">
+                {check(t("picture.pictures"), choices.pictures, (pictures) => choose({ pictures }))}
+                {choices.pictures ? (
+                  <>
+                    <label htmlFor={`${id}-picture-scale`}>{t("picture.pictureScale")}</label>
+                    <select id={`${id}-picture-scale`} className="lh-inspector-input" value={choices.pictureScale} onChange={(event) => choose({ pictureScale: Number(event.currentTarget.value) })}>
+                      {PICTURE_SCALES.map((scale) => (
+                        <option key={scale} value={scale}>{`${scale}×`}</option>
+                      ))}
+                    </select>
+                  </>
+                ) : null}
+                {made?.losses?.length ? (
+                  <ul className="lh-picture-losses" data-testid="picture-losses" aria-label={t("picture.losses")}>
+                    {made.losses.map((loss) => (
+                      <li key={`${loss.layer} ${loss.what} ${loss.picture}`}>{lossLine(loss)}</li>
+                    ))}
+                  </ul>
+                ) : null}
+              </div>
+            </>
+          ) : null}
+          {check(t("picture.trim"), choices.trim, (trim) => choose({ trim }))}
 
           <details className="lh-picture-more">
             <summary>{t("picture.more")}</summary>

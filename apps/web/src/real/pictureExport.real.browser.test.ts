@@ -303,6 +303,42 @@ describe("exported pictures of a layer in the built app", () => {
     }),
   );
 
+  it("shows, saves and copies the SVG the command line writes", T, () =>
+    inContext(async (page) => {
+      const document = sample();
+      await importFile(page, app.base, await pack(document));
+      if (app.engine === "chromium") await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+      const dialog = await openWindow(page, "Card");
+      const wanted = await expected(document, "svg");
+      const saved = await save(page, dialog, "SVG");
+      expect(saved.toString("utf8")).toBe(wanted.bytes.toString("utf8"));
+      const shown = dialog.getByTestId("picture-preview");
+      await expect.poll(() => shown.evaluate((image: HTMLImageElement) => [image.naturalWidth, image.naturalHeight])).toEqual([wanted.picture.width, wanted.picture.height]);
+      await dialog.getByRole("button", { name: "Close", exact: true }).click();
+
+      await page.getByRole("tree", { name: "Layers" }).getByRole("treeitem", { name: /^Card,/ }).click({ button: "right" });
+      await page.getByRole("menuitem", { name: "Copy as SVG" }).click();
+      await page.getByText("Copied Card as SVG code.").waitFor();
+      // Only Chromium lets a test read the clipboard back.
+      if (app.engine !== "chromium") return;
+      const code = await page.evaluate(() => navigator.clipboard.readText());
+      expect(code).toBe(wanted.bytes.toString("utf8"));
+      // Put into a page as it is, it is a drawing of that size, with nothing that runs or calls out.
+      const inPage = await page.evaluate((text) => {
+        const host = window.document.createElement("div");
+        host.innerHTML = text;
+        const drawing = host.querySelector("svg")!;
+        return {
+          size: [drawing.getAttribute("width"), drawing.getAttribute("height")],
+          paths: drawing.querySelectorAll("path").length > 0,
+          active: host.querySelectorAll("script, style, foreignObject, a").length,
+          outside: [...host.querySelectorAll("*")].flatMap((node) => [...node.attributes]).filter((attribute) => attribute.name.startsWith("on") || (!attribute.name.startsWith("xmlns") && /https?:|javascript:/i.test(attribute.value))).length,
+        };
+      }, code);
+      expect(inPage).toEqual({ size: [String(wanted.picture.width), String(wanted.picture.height)], paths: true, active: 0, outside: 0 });
+    }),
+  );
+
   it("copies the chosen layer as PNG with the keyboard", T, () =>
     inContext(async (page) => {
       const document = sample();

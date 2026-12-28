@@ -91,4 +91,19 @@ describe("layouthero picture and private layers", () => {
     expect([decodePng(fs.readFileSync(out)).width, decodePng(fs.readFileSync(out)).height]).toEqual([20, 20]);
     expect(result.out).toContain('"Salaries"');
   });
+
+  it("holds no name, no id and no colour of them anywhere in the text of an SVG", async () => {
+    for (const [at, more] of [[], ["--layer-ids"], ["--layer-ids", "--text-as-text"]].entries()) {
+      const out = path.join(dir, `${at}.svg`);
+      const result = await run(design(), "--layer", "Screen", "--out", out, ...more);
+      expect(result.code, result.out).toBe(0);
+      const svg = fs.readFileSync(out, "utf8");
+      expect(svg).toContain("#c80000");
+      expect(svg).not.toMatch(/salaries|#0000c8/i);
+    }
+    const out = path.join(dir, "private.svg");
+    expect((await run(design(), "--layer", "Screen", "--include-private", "--layer-ids", "--out", out)).code).toBe(0);
+    expect(fs.readFileSync(out, "utf8")).toMatch(/#0000c8/);
+  });
 });
+

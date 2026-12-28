@@ -75,6 +75,7 @@ export interface EditorCommandActions {
   openTokenValues?: () => void;
   /** V5-F14: the chosen layers as a picture, on the clipboard or in the export window. Omit to hide the commands. */
   copyPng?: () => void;
+  copySvg?: () => void;
   exportPicture?: () => void;
   /** P2-B-02. Omit to hide the command. */
   cut?: () => void;
@@ -321,6 +322,15 @@ const SEEDS: readonly CommandSeed[] = [
     unavailable: (ctx) => (ctx.selectionCount === 0 ? "command.unavailable.noSelection" : null),
     run: (actions) => actions.copyPng?.(),
     requires: "copyPng",
+  },
+  {
+    id: "copy-svg",
+    label: "command.copySvg",
+    shortcut: null,
+    keywords: "copy svg vector code clipboard kopiuj wektor kod schowek",
+    unavailable: (ctx) => (ctx.selectionCount === 0 ? "command.unavailable.noSelection" : null),
+    run: (actions) => actions.copySvg?.(),
+    requires: "copySvg",
   },
   {
     id: "export-picture",

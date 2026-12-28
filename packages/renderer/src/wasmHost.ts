@@ -1,3 +1,4 @@
+import type { ShapeScene } from "./vector.ts";
 import type { ProjectedNode, RendererDiagnostic } from "./session.ts";
 
 export interface RustWasmPayload {
@@ -86,6 +87,8 @@ export interface RustWasmHost {
   /** Layers that later projections draw as grey boxes; absent from an engine that cannot. */
   withhold?(ids: readonly string[]): void;
   projectPayload(payloadJson: string): RustWasmPayload;
+  /** The page of a document as shapes (V5-F14); the open session is not touched. */
+  vectorShapes?(payloadJson: string): ShapeScene;
   /** Full interaction-path projection; returns a session-owned pixel buffer. */
   projectFrame(payloadJson: string): RustFramePayload;
   /** Rasterize a pending layout-only projection (`raster:false`). */
@@ -132,6 +135,7 @@ interface RawWasmExports {
   lh_raster: (outPtr: number, outLen: number) => number;
   lh_patch: (inPtr: number, inLen: number, outPtr: number, outLen: number) => number;
   lh_region?: (inPtr: number, inLen: number, outPtr: number, outLen: number) => number;
+  lh_vector?: (inPtr: number, inLen: number, outPtr: number, outLen: number) => number;
   lh_hit: (xBits: number, yBits: number, outPtr: number, outLen: number) => number;
   lh_bidi?: (inPtr: number, inLen: number, outPtr: number, outLen: number) => number;
   lh_fallback_fonts?: (outPtr: number, outLen: number) => number;
@@ -264,6 +268,7 @@ function readExports(instance: WebAssembly.Instance): RawWasmExports {
     ...(typeof raw.lh_region === "function"
       ? { lh_region: raw.lh_region as NonNullable<RawWasmExports["lh_region"]> }
       : {}),
+    ...(typeof raw.lh_vector === "function" ? { lh_vector: raw.lh_vector as NonNullable<RawWasmExports["lh_vector"]> } : {}),
     ...(typeof raw.lh_bidi === "function" ? { lh_bidi: raw.lh_bidi as NonNullable<RawWasmExports["lh_bidi"]> } : {}),
     ...(typeof raw.lh_fallback_fonts === "function"
       ? { lh_fallback_fonts: raw.lh_fallback_fonts as NonNullable<RawWasmExports["lh_fallback_fonts"]> }
@@ -504,6 +509,15 @@ export async function instantiateRustWasmHost(wasmBytes: Uint8Array): Promise<Ru
       ensureLive();
       return callWithInput<RustFramePayload>(exports.lh_project, payloadJson);
     },
+    ...(exports.lh_vector
+      ? {
+          vectorShapes(payloadJson: string): ShapeScene {
+            ensureLive();
+            const { nodes, losses, pictures, outlined } = callWithInput<ShapeScene & { ok: boolean; error?: string }>(exports.lh_vector!, payloadJson);
+            return { nodes, losses, pictures, ...(outlined ? { outlined } : {}) };
+          },
+        }
+      : {}),
     rasterFrame(): RustFramePayload {
       ensureLive();
       return callJson<RustFramePayload>(exports, exports.lh_raster, []);

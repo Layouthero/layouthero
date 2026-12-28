@@ -1,10 +1,15 @@
 // V5-F14: one picture of layers or of an export area. The editor, the worker, the command line and the MCP tool
 // draw it here, with the engine, at the size asked for. A document is never changed.
 import {
+  bundledFace,
+  parseProjectFace,
+  DEFAULT_SVG_SETTINGS,
   documentInUse,
   EXPORT_AREA_SCALES,
   isolateLayers,
   megapixels,
+  PICTURE_ENGINE_SCALES,
+  PICTURE_LIMITS,
   pictureLimitProblem,
   pictureScaleProblem,
   pictureSize,
@@ -17,13 +22,15 @@ import {
   type PictureColor,
   type PictureRequest,
 } from "@layouthero/core";
-import { layersLeftOut, type RendererScene, type RustRenderer } from "@layouthero/renderer";
+import { layersLeftOut, type RendererScene, type RustRenderer, type ShapeNode, type ShapeScene } from "@layouthero/renderer";
 import { shadowGrownRect, type InkBox } from "./shadowBounds";
 import { buildExportAreaDerivedDocument, drawArea, planArea, type AreaPlan } from "./areaPicture";
 import { layersOutside, ownReach, seeThrough, type Size } from "./areaReach";
+import { cjkFaceByName } from "./cjkCss";
 import type { PictureEncoder } from "./encoders";
+import { storedImage, SVG_LIMITS, writeSvg } from "./svg";
 import { expandInstances, pageLayerOf } from "./expandInstances";
-import { drawRgba, drawTiles, encodePng, layoutOnly, TILE_SIDE, withoutViewportFill } from "./tiles";
+import { drawRgba, drawTiles, encodePng, layoutOnly, layoutSide, TILE_SIDE, withoutViewportFill, type Tile } from "./tiles";
 
 export interface Picture {
   ok: true;
@@ -112,6 +119,27 @@ function reachOf(document: Document, ids: ReadonlySet<string>, laidOut: Readonly
   return Math.ceil([...ids].reduce((most, id) => Math.max(most, walk(id)), 0));
 }
 
+type Ink = { left: number; top: number; right: number; bottom: number };
+
+const noInk = (): Ink => ({ left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity });
+
+/** Grows `ink` to the pixels of the tile that are not fully transparent; `x` and `y` are where its region starts. */
+function addInk(ink: Ink, tile: Tile, x = 0, y = 0): void {
+  for (let row = 0; row < tile.rows; row += 1) {
+    for (let column = 0; column < tile.columns; column += 1) {
+      if (tile.rgba[(tile.first + row * tile.stride + column) * 4 + 3] === 0) continue;
+      const atX = x + tile.left + column;
+      const atY = y + tile.top + row;
+      ink.left = Math.min(ink.left, atX);
+      ink.right = Math.max(ink.right, atX + 1);
+      ink.top = Math.min(ink.top, atY);
+      ink.bottom = Math.max(ink.bottom, atY + 1);
+    }
+  }
+}
+
+const inkBox = ({ left, top, right, bottom }: Ink): Box | null => (right > left ? { x: left, y: top, width: right - left, height: bottom - top } : null);
+
 /**
  * The box of the pixels that are not fully transparent in `probe` around `inside`; both are in px of the page. The
  * tiles are looked at one at a time, so a large probe costs time and no memory. What is inside counts anyway.
@@ -127,31 +155,17 @@ async function inkAround(input: Omit<PictureInput, "request" | "maxPixels" | "im
     { x: x + inside.width, y, width: probe.width - x - inside.width, height: inside.height },
   ];
   const document = moved(input.document, probe.x, probe.y);
-  let left = Infinity;
-  let top = Infinity;
-  let right = -Infinity;
-  let bottom = -Infinity;
+  const ink = noInk();
   for (const strip of strips) {
     if (strip.width <= 0 || strip.height <= 0) continue;
     const tiles = drawTiles(
       { renderer, document, ...input.viewport, region: strip, ...(signal ? { signal } : {}) },
       { x: 0, y: 0, width: probe.width, height: probe.height },
     );
-    for await (const tile of tiles) {
-      for (let row = 0; row < tile.rows; row += 1) {
-        for (let column = 0; column < tile.columns; column += 1) {
-          if (tile.rgba[(tile.first + row * tile.stride + column) * 4 + 3] === 0) continue;
-          const atX = strip.x + tile.left + column;
-          const atY = strip.y + tile.top + row;
-          left = Math.min(left, atX);
-          right = Math.max(right, atX + 1);
-          top = Math.min(top, atY);
-          bottom = Math.max(bottom, atY + 1);
-        }
-      }
-    }
+    for await (const tile of tiles) addInk(ink, tile, strip.x, strip.y);
   }
-  return right > left ? { x: probe.x + left, y: probe.y + top, width: right - left, height: bottom - top } : null;
+  const found = inkBox(ink);
+  return found && { ...found, x: probe.x + found.x, y: probe.y + found.y };
 }
 
 /** Lays the color under the picture; the result is opaque. */
@@ -293,19 +307,26 @@ interface Plan {
   at: { x: number; y: number };
   /** Set for an area at one of the scales of the area export: it is drawn as that export draws it. */
   area?: AreaPlan;
+  /** The box of the picture in px of `document`, before the size is chosen; for an SVG. */
+  view?: Size;
+  /** The layers that are drawn when layers were chosen; an export area takes all that lies in it. */
+  drawn?: ReadonlySet<string>;
   /** How many layers are grey boxes. */
   greyed: number;
   /** The chosen layers left out because they are hidden. */
   hidden?: string[];
   /** The layers of the picture the engine could not draw. */
   leftOut?: string[];
+  /** The layers that are grey boxes. */
+  grey: ReadonlySet<string>;
 }
 
 function sizeProblem(request: PictureRequest, { width, height, scale = 1 }: Size & { scale?: number }, maxPixels: number | undefined): string | null {
   return (
     pictureLimitProblem(request.format, width, height) ??
-    pictureScaleProblem(scale, width, height) ??
-    (maxPixels !== undefined && width * height > maxPixels
+    // An SVG holds shapes, not pixels: no scale of the engine and no most of a caller holds for it; who takes it limits its bytes.
+    (request.format !== "svg" ? pictureScaleProblem(scale, width, height) : null) ??
+    (maxPixels !== undefined && request.format !== "svg" && width * height > maxPixels
       ? `The picture would be ${width} × ${height} pixels. This tool gives at most ${megapixels(maxPixels)} megapixels; ask for a smaller size.`
       : null)
   );
@@ -341,7 +362,7 @@ function planTodaysArea({ document, request, renderer, maxPixels, imageProblem }
   if (painted) return failure(painted(target.areaName));
   const greyed = greyedIn(derived, inArea, grey);
   const leftOut = undrawn(derived, area.scene, inArea, grey);
-  return { ok: true, name: target.areaName, document: area.drawn, viewport: { width: target.width, height: target.height }, width, height, scale, drawScale: 1, at: { x, y }, area, greyed, leftOut };
+  return { ok: true, name: target.areaName, document: area.drawn, viewport: { width: target.width, height: target.height }, width, height, scale, drawScale: 1, at: { x, y }, area, greyed, grey, leftOut };
 }
 
 /**
@@ -350,7 +371,7 @@ function planTodaysArea({ document, request, renderer, maxPixels, imageProblem }
 async function plan(input: PictureInput, grey: ReadonlySet<string>): Promise<Plan | PictureFailure> {
   const { document, request, renderer, signal, maxPixels, imageProblem } = input;
   const scaleOfAreas = request.size.by === "scale" ? EXPORT_AREA_SCALES.find((item) => item === request.size.value) : undefined;
-  if (request.source.kind === "area" && scaleOfAreas !== undefined) return planTodaysArea(input, grey, request.source.area_id, scaleOfAreas);
+  if (request.source.kind === "area" && scaleOfAreas !== undefined && request.format !== "svg") return planTodaysArea(input, grey, request.source.area_id, scaleOfAreas);
   const used = documentInUse(document);
   const page = used.manifest.pages.find((item) => item.id.value === request.page_id);
   if (!page) return failure(noPage(request.page_id));
@@ -443,7 +464,8 @@ async function plan(input: PictureInput, grey: ReadonlySet<string>): Promise<Pla
   const size = pictureSize(box, request.size);
   const over = problemOf(size);
   if (over) return tooLarge(over);
-  return { ok: true, name, document: moved(source, box.x, box.y), viewport, ...size, drawScale: size.scale, at: { x: 0, y: 0 }, greyed, hidden, leftOut };
+  const view = { width: box.width, height: box.height };
+  return { ok: true, name, document: moved(source, box.x, box.y), viewport, ...size, drawScale: size.scale, at: { x: 0, y: 0 }, view, ...(drawnIds ? { drawn: drawnIds } : {}), greyed, grey, hidden, leftOut };
 }
 
 export interface PictureInput {
@@ -455,7 +477,9 @@ export interface PictureInput {
   signal?: AbortSignal;
   /** Fewer pixels than the format allows, for a caller that cannot take a large picture. */
   maxPixels?: number;
-  /** Writes the formats other than PNG, for `pictureFile`. See encoders.ts. */
+  /** The stored bytes of the images; an SVG holds those of a PNG or a JPEG as they are. */
+  originals?: Readonly<Record<string, Uint8Array>>;
+  /** Writes the raster formats other than PNG, for `pictureFile`. See encoders.ts. */
   encode?: PictureEncoder;
   /** Called by `pictureFile` when the picture is drawn and the file is about to be written. */
   onWrite?: () => void;
@@ -466,9 +490,20 @@ export interface PictureInput {
   withhold?: boolean;
 }
 
+/** The pixels of `box` of a picture `width` pixels wide. */
+function cut(rgba: Uint8Array, width: number, box: Box): Uint8Array {
+  const out = new Uint8Array(box.width * box.height * 4);
+  for (let row = 0; row < box.height; row += 1) {
+    const from = ((box.y + row) * width + box.x) * 4;
+    out.set(rgba.subarray(from, from + box.width * 4), row * box.width * 4);
+  }
+  return out;
+}
+
 async function render(planned: Plan, { request, renderer, signal }: PictureInput): Promise<Picture | PictureFailure> {
-  const { name, width, height, scale } = planned;
-  const rgba = await drawRgba({
+  const { name, scale } = planned;
+  let { width, height } = planned;
+  let rgba = await drawRgba({
     renderer,
     document: planned.document,
     ...planned.viewport,
@@ -481,6 +516,14 @@ async function render(planned: Plan, { request, renderer, signal }: PictureInput
   });
   // Chosen layers that show nothing are a mistake to say; an area of an empty part of the page is one as today.
   if (request.source.kind === "layers" && rgba.every((value, at) => at % 4 !== 3 || value === 0)) return failure(nothingToDraw(name));
+  if (request.trim) {
+    const found = noInk();
+    addInk(found, { left: 0, top: 0, columns: width, rows: height, rgba, first: 0, stride: width });
+    const box = inkBox(found);
+    if (!box) return failure(nothingToDraw(name));
+    if (box.width !== width || box.height !== height) rgba = cut(rgba, width, box);
+    ({ width, height } = box);
+  }
   if (request.background !== "transparent") layOnBackground(rgba, request.background);
   return { ok: true, name, width, height, scale, rgba, ...counted(planned) };
 }
@@ -527,6 +570,11 @@ export interface PictureFile {
   height: number;
   scale: number;
   bytes: Uint8Array;
+  /** For an SVG: what it does not hold as shapes. */
+  losses?: PictureLoss[];
+  /** For an SVG: it holds text that names its fonts and carries none, so it may look different elsewhere. */
+  fontsNotInside?: true;
+  /** How many layers are grey boxes, in a picture with `withhold`; absent when none is. */
   greyed?: number;
   /** The chosen layers that are hidden and not in the picture, by name; absent when none is. */
   hidden?: string[];
@@ -534,23 +582,157 @@ export interface PictureFile {
   leftOut?: string[];
 }
 
+/** Something of a layer that SVG cannot express. */
+export interface PictureLoss {
+  layer: string;
+  name: string;
+  what: string;
+  /** The file holds it as a picture; otherwise it is left out. */
+  picture: boolean;
+  /** It is there as shapes, though something else was asked for. */
+  shapes?: true;
+}
+
+/** The layers of what is drawn, components as the layers the engine makes of them. */
+function drawnLayers(document: Document, drawn: ReadonlySet<string> | undefined): Node[] {
+  const nodes = expandInstances(document).document.manifest.pages[0]!.nodes;
+  return drawn ? nodes.filter((node) => drawn.has(node.id.value.split("/")[0]!)) : nodes;
+}
+
+/** The layers that have a shape in the file. */
+function layersIn(scene: ShapeScene): Set<string> {
+  const found = new Set<string>();
+  const walk = (nodes: readonly ShapeNode[]) => {
+    for (const node of nodes) {
+      if (node.t === "group") walk(node.c);
+      else found.add(node.layer);
+    }
+  };
+  walk(scene.nodes);
+  return found;
+}
+
+/**
+ * The part of an SVG that has something in it, found in the pixels the engine draws of it: its view and its size.
+ * A vector file is not cut to the pixels of the chosen size, so it is looked at with a whole number of pixels to a
+ * px of the design, one at the least; one with more pixels than a PNG may have, in a smaller copy.
+ */
+async function trimmedView(found: Plan, { request, renderer, signal }: PictureInput): Promise<{ view: Box; width: number; height: number } | null> {
+  const view = found.view!;
+  const [least, most] = PICTURE_ENGINE_SCALES;
+  const fits = Math.sqrt(PICTURE_LIMITS.png.pixels / (view.width * view.height));
+  const scale = Math.min(most, Math.max(least, Math.min(fits, Math.ceil(Math.max(1, found.drawScale)))));
+  const ink = noInk();
+  const region = { x: 0, y: 0, width: Math.max(1, Math.round(view.width * scale)), height: Math.max(1, Math.round(view.height * scale)) };
+  const tiles = drawTiles({ renderer, document: found.document, ...found.viewport, region, scale, resampling: request.resampling, surroundings: request.source.kind === "layers", ...(signal ? { signal } : {}) });
+  for await (const tile of tiles) addInk(ink, tile);
+  const box = inkBox(ink);
+  if (!box) return null;
+  const side = (pixels: number) => Math.max(1, Math.round((pixels / scale) * found.scale));
+  return { view: { x: box.x / scale, y: box.y / scale, width: box.width / scale, height: box.height / scale }, width: side(box.width), height: side(box.height) };
+}
+
+/** The SVG of the picture: the shapes of the engine, written by svg.ts. */
+async function svgFile(found: Plan, input: PictureInput): Promise<PictureFile | PictureFailure> {
+  const { request, renderer, originals = {}, onWrite } = input;
+  const { name, scale } = found;
+  if (!renderer.vectorShapes) return failure("SVG pictures cannot be written here.");
+  const settings = request.svg ?? DEFAULT_SVG_SETTINGS;
+  const whole = { view: { x: 0, y: 0, ...found.view! }, width: found.width, height: found.height };
+  const shown = request.trim ? await trimmedView(found, input) : whole;
+  if (!shown) return failure(nothingToDraw(name));
+  const { view, width, height } = shown;
+  const stored = new Map(Object.entries(originals).flatMap(([ref, bytes]) => {
+    const image = storedImage(bytes);
+    // One too long to stand in the file as it is: the engine writes its own picture, smaller if it has to.
+    return image && Math.ceil(image.bytes.length / 3) * 4 <= SVG_LIMITS.picture ? [[ref, image] as const] : [];
+  }));
+
+  let scene: ShapeScene;
+  try {
+    scene = renderer.vectorShapes(found.document, layoutSide(found.viewport.width), layoutSide(found.viewport.height), {
+      originals: [...stored.keys()],
+      pictures: settings.pictures,
+      pictureScale: settings.picture_scale,
+      shown: view,
+      text: settings.text === "text",
+      displayScale: width / view.width,
+      resampling: request.resampling,
+    });
+  } catch (cause) {
+    const said = cause instanceof Error ? cause.message : "";
+    const long = /a picture inside the file is too long for other programs: layer (\S+)/.exec(said);
+    if (long) {
+      const layer = drawnLayers(found.document, found.drawn).find((node) => node.id.value === long[1]);
+      return tooLarge(`The picture of ${layer?.name ?? long[1]} is too large for an SVG, even as a smaller copy. Use a smaller image, or leave the layer out.`);
+    }
+    const large = /a picture inside the file would be (\d+) x (\d+) px, more than (\d+) megapixels/.exec(said);
+    if (!large) throw cause;
+    return tooLarge(`A picture inside the SVG would be ${large[1]} × ${large[2]} pixels, more than ${large[3]} megapixels. Choose a smaller picture scale, or leave such parts out.`);
+  }
+  if (request.source.kind === "layers" && layersIn(scene).size === 0 && scene.losses.length === 0) return failure(nothingToDraw(name));
+
+  const layers = drawnLayers(found.document, found.drawn);
+  const byId = new Map(layers.map((node) => [node.id.value, node]));
+  const losses = new Map<string, PictureLoss>();
+  const lose = (layer: string, what: string, picture: boolean) =>
+    losses.set(`${layer}\n${what}\n${picture}`, { layer, name: byId.get(layer)?.name ?? layer, what, picture });
+  for (const item of scene.losses) lose(item.layer, item.what, item.picture);
+  // A shape whose place the engine could not measure is in the file though it may lie beside the picture.
+  for (const loss of losses.values()) if (loss.what === "place not measured") loss.shapes = true;
+  for (const layer of scene.outlined ?? []) losses.set(`${layer}\ntext`, { layer, name: byId.get(layer)?.name ?? layer, what: "text", picture: false, shapes: true });
+  // The engine leaves out what the picture does not show, so nothing is said about it either.
+  const inside = layersIn(scene);
+  for (const node of layers) if (!found.grey.has(node.id.value) && inside.has(node.id.value) && node.visible && node.text?.runs?.some((run) => run.link !== undefined)) lose(node.id.value, "link", false);
+
+  onWrite?.();
+  const source = request.source.kind === "area" ? [request.source.area_id] : [...request.source.layer_ids].sort();
+  const written = writeSvg({
+    scene,
+    // Not the id of the document: the app gives an imported design a new one, and it writes the command line's bytes.
+    key: JSON.stringify([request.page_id, request.source.kind, source]),
+    view,
+    width,
+    height,
+    ...(request.background !== "transparent" ? { background: request.background } : {}),
+    asset: (ref) => stored.get(ref) ?? null,
+    ...(request.resampling === "pixels" ? { pixelated: true } : {}),
+    face: (id) => {
+      const bundled = bundledFace(id);
+      if (bundled) return bundled;
+      const project = parseProjectFace(id);
+      const font = project && found.document.fonts?.find((item) => item.sha256 === project.sha256);
+      return font ? { family: font.family, weight: project.weight } : cjkFaceByName(id);
+    },
+    // A grey box has its place among the shapes of the layer around it, and no id of its own.
+    ...(settings.layer_ids
+      ? { names: new Map(layers.map((node) => [node.id.value, { name: found.grey.has(node.id.value) ? "" : node.name, parent: node.parent_id?.value ?? null, ...(found.grey.has(node.id.value) ? { unnamed: true as const } : {}) }])) }
+      : {}),
+  });
+  if (!written.ok) return { ok: false, message: written.message, ...(written.tooLarge ? { tooLarge: true as const } : {}) };
+  for (const layer of written.late ?? []) lose(layer, "too much picture data for some programs", true);
+  const fontsNotInside = written.svg.includes("<text ") ? { fontsNotInside: true as const } : {};
+  return { ok: true, name, width, height, scale, bytes: new TextEncoder().encode(written.svg), losses: [...losses.values()], ...fontsNotInside, ...counted(found) };
+}
+
 /** The file of the picture. A PNG of an area with today's settings has the bytes the area export writes. */
 export function pictureFile(input: PictureInput): Promise<PictureFile | PictureFailure> {
   const { request, renderer, signal, encode } = input;
   return planned<PictureFile>(input, async (found, drawn) => {
     const { name, width, height, scale, area } = found;
-    if (area && request.format === "png" && request.background === "transparent" && request.resampling === "smooth") {
+    if (area && request.format === "png" && request.background === "transparent" && request.resampling === "smooth" && !request.trim) {
       const scene = await drawArea(renderer, area, signal);
       return { ok: true, name, width, height, scale, bytes: scene.png!, ...counted(found) };
     }
     const { format, quality, lossless } = request;
+    if (format === "svg") return svgFile(found, drawn);
     if (format !== "png" && !encode) return failure(`${format.toUpperCase()} pictures cannot be written here.`);
     const picture = await render(found, drawn);
     if (!picture.ok) return picture;
     signal?.throwIfAborted();
     input.onWrite?.();
     const bytes = format === "png" ? await picturePng(picture) : await encode!(picture, { format, quality, lossless });
-    return { ok: true, name, width, height, scale, bytes, ...counted(found) };
+    return { ok: true, name, width: picture.width, height: picture.height, scale, bytes, ...counted(found) };
   });
 }
 

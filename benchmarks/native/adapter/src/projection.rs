@@ -15,9 +15,9 @@ use lh_core::{
 use lh_layout::{LayoutEngine, run_layout_cached};
 use lh_render::{
     BLUR_PREVIEW_BUDGET, BlendSpec, BlurSpec, BooleanSpec, ClipShape, DisplayItem, EffectExtent,
-    GeometryCache, GeometryCacheStats, LocalVectorShape, MaskSpec, Rasterizer, SurfaceFx,
-    Transform, View, cull_items, hit_test, intersect_geometry, lift_preview_limits, place_items,
-    placed_bounds, rasterize_cached, to_png,
+    GeometryCache, GeometryCacheStats, LocalVectorShape, MaskSpec, Rasterizer, Resampling,
+    SurfaceFx, Transform, View, cull_items, hit_test, intersect_geometry, lift_preview_limits,
+    place_items, placed_bounds, rasterize_cached, to_png,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -2699,6 +2699,11 @@ impl ProjectionSession {
             .collect();
     }
 
+    /// The display list in page px, as the raster is drawn from it.
+    pub(crate) fn display_items(&self) -> &[DisplayItem] {
+        &self.items
+    }
+
     /// # Errors
     /// Returns [`AdapterError::Disposed`] after [`Self::dispose`].
     pub fn scene(&self) -> Result<&Scene, AdapterError> {
@@ -4902,7 +4907,19 @@ fn extra_keys(obj: &Map<String, Value>, allowed: &[&str], prefix: &str, out: &mu
     }
 }
 
-fn base64_encode(data: &[u8]) -> String {
+/// The resampling a request of the host names; smooth when it names none.
+pub(crate) fn parse_resampling(raw: Option<&str>) -> Result<Resampling, AdapterError> {
+    match raw {
+        None | Some("smooth") => Ok(Resampling::Smooth),
+        Some("sharp") => Ok(Resampling::Sharp),
+        Some("pixels") => Ok(Resampling::Pixels),
+        Some(other) => Err(AdapterError::Document(format!(
+            "unknown resampling {other}"
+        ))),
+    }
+}
+
+pub(crate) fn base64_encode(data: &[u8]) -> String {
     const TABLE: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::new();
     let mut index = 0;
