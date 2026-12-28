@@ -2,7 +2,7 @@
 // share it, so a developer or an agent gets the same bytes as a person. A stored picture goes as it is, without the
 // data a camera or a program wrote beside it unless that is asked for; everything else is drawn. A file that cannot
 // be made is listed with the reason, and the rest is made.
-import { svgSize, validateImage, type Document } from "@layouthero/core";
+import { gifInfo, svgSize, validateImage, type Document } from "@layouthero/core";
 import type { RustRenderer } from "@layouthero/renderer";
 import type { HandOverFile } from "./assetPlan";
 import type { PictureEncoder } from "./encoders";
@@ -40,6 +40,8 @@ export interface MadeFile {
   bytes: number;
   losses?: PictureLoss[];
   fontsNotInside?: true;
+  /** A picture handed over as itself that moves: a GIF with two or more frames. */
+  animated?: true;
 }
 
 export interface MissingFile {
@@ -141,7 +143,7 @@ export async function checkHandOver(input: HandOverInput): Promise<{ files: Hand
 
 /** The list of what was handed over, for a program. The same design gives the same bytes. */
 export function handOverManifest(files: readonly MadeFile[], missing: readonly MissingFile[]): Uint8Array {
-  const listed = files.map(({ path, kind, name, page, width, height, bytes }) => ({ path, kind, name, page, width, height, bytes }));
+  const listed = files.map(({ path, kind, name, page, width, height, bytes, animated }) => ({ path, kind, name, page, width, height, bytes, ...(animated ? { animated: true } : {}) }));
   return new TextEncoder().encode(`${JSON.stringify({ version: 1, files: listed, missing }, null, 2)}\n`);
 }
 
@@ -199,6 +201,7 @@ export async function handOver(
       bytes: made.bytes.byteLength,
       ...(made.losses?.length ? { losses: made.losses } : {}),
       ...(made.fontsNotInside ? { fontsNotInside: true as const } : {}),
+      ...(file.original && (gifInfo(input.assets[file.original])?.frames ?? 0) >= 2 ? { animated: true as const } : {}),
     });
   }
   options.onProgress?.(total, total);

@@ -300,8 +300,8 @@ function cutLineRules(node: Node, document: Document, context: ExportContext): s
 }
 
 /** node.surface as CSS plus its loss diagnostics, and the not-embedded warning for image fills. */
-function surfaceStyle(node: Node, rasters?: ExportOptions["rasterFills"], reach?: { x: number; y: number }) {
-  const result = surfaceToCss(node, rasters, reach);
+function surfaceStyle(node: Node, rasters?: ExportOptions["rasterFills"], reach?: { x: number; y: number }, animated?: ReadonlySet<string>) {
+  const result = surfaceToCss(node, rasters, reach, animated);
   const diagnostics = [...result.diagnostics];
   const style = { ...result.style };
   if (node.kind === "ellipse") style.borderRadius = "50%";
@@ -420,6 +420,7 @@ function nodeStyle(
   variables = false,
   /** Whether the engine cut each limited text; see `isClamped`. */
   cutTexts?: ExportOptions["cutTexts"],
+  animated?: ReadonlySet<string>,
 ): Array<[string, string]> {
   // Token bindings and local overrides are resolved as the engine resolves them.
   const theme = effectiveArtworkTheme(document);
@@ -462,7 +463,7 @@ function nodeStyle(
   // A frame hides what its layers draw outside it. A path draws outside its own box, so it is not clipped.
   if (clipsContent(node) && node.children.length > 0 && !isNetworkNode(node)) style.overflow = "hidden";
 
-  const surface = surfaceStyle(variables ? withAppearanceVariables(node, document, modesAt(document, authored)) : node, rasters, letterReach(authored, document, metrics, clamped));
+  const surface = surfaceStyle(variables ? withAppearanceVariables(node, document, modesAt(document, authored)) : node, rasters, letterReach(authored, document, metrics, clamped), animated);
   diags.push(...surface.diagnostics);
   if (variables) diags.push(...appearanceReports(node, document, JSON.stringify([surface.style, surface.rules])));
   Object.assign(style, surface.style);
@@ -1099,7 +1100,7 @@ function nodeCssLines(
   const lines: NodeCssLine[] = [];
   // Only the HTML export has the variables beside its rules; the other writers take values.
   const variables = context.options.format === "html";
-  for (const [k, v] of nodeStyle(node, parent, document, diags, context.options.rasterFills, context.options.fontMetrics, beside, filters, glass, variables, context.options.cutTexts)) {
+  for (const [k, v] of nodeStyle(node, parent, document, diags, context.options.rasterFills, context.options.fontMetrics, beside, filters, glass, variables, context.options.cutTexts, context.options.animatedPictures)) {
     lines.push({ property: toCssProperty(k), value: v, source: "layer" });
   }
   if (context.cutAtEdge?.has(node.id.value)) lines.push({ property: "clip-path", value: "inset(0)", source: "layer" });
@@ -1175,11 +1176,19 @@ function drawingLabel(node: Node): string | undefined {
   return isIconDrawing(node) ? iconOf(node)?.label : undefined;
 }
 
-/** The color token that colors an icon and its value; null when the layer's own color does. */
+/** The color token that colors an icon, and its value there; null when the layer's own color does. */
 function iconToken(node: Node, document: Document): { id: Id; value: string } | null {
   const id = node.overrides.paint === undefined ? node.token_bindings?.fill : null;
-  const value = id ? resolveTokenValue(document, id) : null;
+  const value = id ? resolveTokenValue(document, id, modesAt(document, node)) : null;
   return id && value ? { id, value } : null;
+}
+
+/**
+ * The color of an icon in React: the variable beside its value. No element says its mode there, so the variable is
+ * that of the default modes, and an icon that has another value where it stands says the value alone.
+ */
+function reactIconColor(bound: { id: Id; value: string }, document: Document): string {
+  return resolveTokenValue(document, bound.id) === bound.value ? `var(--lh-token-${escapeCssIdent(bound.id.value)}, ${bound.value})` : bound.value;
 }
 
 /** The drawing of a network node with its diagnostics, or null for every other node. */
@@ -1435,7 +1444,7 @@ function reactResponsiveCss(document: Document, context: ExportContext): Respons
     document,
     (node, parent, diags) =>
       new Map(
-        nodeStyle(node, parent, document, diags, context.options.rasterFills, context.options.fontMetrics, undefined, undefined, undefined, false, context.options.cutTexts).map(([key, value]) => [toCssProperty(key), value]),
+        nodeStyle(node, parent, document, diags, context.options.rasterFills, context.options.fontMetrics, undefined, undefined, undefined, false, context.options.cutTexts, context.options.animatedPictures).map(([key, value]) => [toCssProperty(key), value]),
       ),
     (node) => `.lh-id-${escapeCssIdent(node.id.value)}`,
     true,
@@ -1457,7 +1466,7 @@ function htmlLooks(plan: StatePlan, context: ExportContext, languages: readonly 
     },
     content: (node, document, diags) => {
       const glass: Glass = { ground: {}, drawing: {} };
-      nodeStyle(node, null, document, [], context.options.rasterFills, context.options.fontMetrics, undefined, undefined, glass, false, context.options.cutTexts);
+      nodeStyle(node, null, document, [], context.options.rasterFills, context.options.fontMetrics, undefined, undefined, glass, false, context.options.cutTexts, context.options.animatedPictures);
       const written = ownHtml(node, document, context, diags, glass);
       return { written, key: `${written.html}\n${written.rules.join("\n")}` };
     },
@@ -1738,7 +1747,7 @@ function exportReactNode(
   const filters: string[] = [];
   const glass: Glass = { ground: {}, drawing: {} };
 
-  for (const [k, v] of nodeStyle(node, parent, document, diags, context.options.rasterFills, context.options.fontMetrics, beside, filters, glass, false, context.options.cutTexts)) {
+  for (const [k, v] of nodeStyle(node, parent, document, diags, context.options.rasterFills, context.options.fontMetrics, beside, filters, glass, false, context.options.cutTexts, context.options.animatedPictures)) {
     styleProps.push(`${k}: ${JSON.stringify(v)}`);
   }
   if (context.cutAtEdge?.has(node.id.value)) styleProps.push(`clipPath: "inset(0)"`);
@@ -1747,7 +1756,7 @@ function exportReactNode(
   // An icon bound to a color token is drawn in `currentColor`. Like every layer this component has the value
   // itself; beside it stands the variable, which the stylesheet of a React project defines.
   const bound = isIconDrawing(node) ? iconToken(node, document) : null;
-  if (bound) styleProps.push(`color: ${JSON.stringify(`var(--lh-token-${escapeCssIdent(bound.id.value)}, ${bound.value})`)}`);
+  if (bound) styleProps.push(`color: ${JSON.stringify(reactIconColor(bound, document))}`);
 
   const styleObj = `{${styleProps.join(",")}}`;
 
@@ -1808,17 +1817,17 @@ function reactLooks(plan: StatePlan, context: ExportContext, languages: readonly
   return looksOf(plan, context, interactiveKind, (value) => value, (name) => `React.createElement("span", { className: "lh__name" }, ${JSON.stringify(name)})`, languages, {
     declarations: (layer, extras, filters, diags) => {
       diags.push(...variableReports(layer.node, layer.document, null));
-      const lines = nodeStyle(layer.node, layer.parent, layer.document, diags, rasterFills, fontMetrics, extras, filters, undefined, false, cutTexts).map(
+      const lines = nodeStyle(layer.node, layer.parent, layer.document, diags, rasterFills, fontMetrics, extras, filters, undefined, false, cutTexts, context.options.animatedPictures).map(
         ([key, value]): [string, string] => [toCssProperty(key), value],
       );
       if (context.cutAtEdge?.has(layer.node.id.value)) lines.push(["clip-path", "inset(0)"]);
       const bound = isIconDrawing(layer.node) ? iconToken(layer.node, layer.document) : null;
-      if (bound) lines.push(["color", `var(--lh-token-${escapeCssIdent(bound.id.value)}, ${bound.value})`]);
+      if (bound) lines.push(["color", reactIconColor(bound, layer.document)]);
       return lines;
     },
     content: (node, document, diags) => {
       const glass: Glass = { ground: {}, drawing: {} };
-      nodeStyle(node, null, document, [], rasterFills, fontMetrics, undefined, undefined, glass, false, cutTexts);
+      nodeStyle(node, null, document, [], rasterFills, fontMetrics, undefined, undefined, glass, false, cutTexts, context.options.animatedPictures);
       const written = ownReact(node, document, context, diags, glass);
       return { written, key: `${written.jsx}\n${written.rules.join("\n")}` };
     },
@@ -1983,7 +1992,7 @@ function rulesBesideLayers(document: Document, context: ExportContext): string {
   const visit = (node: Node, parent: Node | null): void => {
     if (node.surface?.on_content === true || node.surface?.strokes?.some(needsOwnBox)) {
       const beside: ExtraRule[] = [];
-      nodeStyle(node, parent, document, [], context.options.rasterFills, context.options.fontMetrics, beside, undefined, undefined, false, context.options.cutTexts);
+      nodeStyle(node, parent, document, [], context.options.rasterFills, context.options.fontMetrics, beside, undefined, undefined, false, context.options.cutTexts, context.options.animatedPictures);
       css += beside.map((item) => `${extraRuleText(node, item)}\n`).join("");
     }
     // The markers and indents of list items, and what only one browser is told about a text with a limit.

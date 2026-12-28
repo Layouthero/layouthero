@@ -153,10 +153,14 @@ fn registry() -> &'static Registry {
     REGISTRY.get_or_init(|| RwLock::new(HashMap::new()))
 }
 
-fn store(id: &str, state: AssetState) {
+pub(crate) fn next_version() -> u64 {
     // 0 is the version of an asset that is not registered.
     static NEXT: AtomicU64 = AtomicU64::new(1);
-    let version = NEXT.fetch_add(1, Ordering::Relaxed);
+    NEXT.fetch_add(1, Ordering::Relaxed)
+}
+
+fn store(id: &str, state: AssetState) {
+    let version = next_version();
     let old = registry()
         .write()
         .unwrap_or_else(|err| err.into_inner())
@@ -228,6 +232,9 @@ pub fn register_rgba(
 /// Registry entry for `id`; `None` when the host never registered it (missing asset).
 #[must_use]
 pub fn lookup(id: &str) -> Option<AssetState> {
+    if let Some(frame) = crate::gif_motion::selected(id) {
+        return Some(frame.state);
+    }
     registry()
         .read()
         .unwrap_or_else(|err| err.into_inner())
@@ -250,6 +257,9 @@ pub struct LayerAsset {
 /// is one. `None` when nothing is registered.
 #[must_use]
 pub fn lookup_layer(id: &str) -> Option<LayerAsset> {
+    if let Some(frame) = crate::gif_motion::selected(id) {
+        return Some(frame);
+    }
     let map = registry().read().unwrap_or_else(|err| err.into_inner());
     let (state, version) = map
         .get(&format!("{id}{LAYER_VIEW_SUFFIX}"))
@@ -315,6 +325,133 @@ mod tests {
         out.extend(exif);
         out.extend(&plain[2..]);
         out
+    }
+
+    /// A GIF whose first frame is smaller than the logical screen, at an offset, and a second frame
+    /// that must not be drawn.
+    fn small_first_frame_gif() -> Vec<u8> {
+        use gif::{Encoder, Frame, Repeat};
+        let mut out = Vec::new();
+        let mut encoder =
+            Encoder::new(&mut out, 4, 3, &[0, 0, 0, 255, 255, 255, 255, 0, 0]).unwrap();
+        encoder.set_repeat(Repeat::Finite(1)).unwrap();
+        let first = Frame {
+            delay: 10,
+            left: 1,
+            top: 1,
+            width: 2,
+            height: 1,
+            buffer: std::borrow::Cow::Borrowed(&[2, 2]),
+            ..Default::default()
+        };
+        encoder.write_frame(&first).unwrap();
+        let second = Frame {
+            delay: 10,
+            width: 4,
+            height: 3,
+            buffer: std::borrow::Cow::Borrowed(&[0; 12]),
+            ..Default::default()
+        };
+        encoder.write_frame(&second).unwrap();
+        drop(encoder);
+        out
+    }
+
+    #[test]
+    fn a_gif_draws_its_first_frame_on_the_logical_screen() {
+        let decoded = decode_encoded(&small_first_frame_gif()).unwrap();
+        assert_eq!((decoded.width, decoded.height), (4, 3));
+        let [r, g, b, a] = decoded.texel(1, 1);
+        assert!(
+            r > 200.0 && g < 50.0 && b < 50.0 && a > 200.0,
+            "{r} {g} {b} {a}"
+        );
+        let [r, g, b, a] = decoded.texel(0, 0);
+        assert!(
+            a < 50.0 || (r < 50.0 && g < 50.0 && b < 50.0),
+            "{r} {g} {b} {a}"
+        );
+    }
+
+    #[test]
+    fn gif_playback_composes_and_evicts_frames_and_keeps_stills_isolated() {
+        use crate::gif_motion::{GifFrames, with_frames};
+        use gif::{DisposalMethod, Encoder, Frame};
+        use std::borrow::Cow;
+
+        let mut bytes = vec![];
+        {
+            let mut encoder = Encoder::new(&mut bytes, 3, 1, &[255, 0, 0, 0, 255, 0]).unwrap();
+            for (left, indices, dispose, local) in [
+                (0, &[0, 0, 0][..], DisposalMethod::Any, false),
+                (1, &[0, 1], DisposalMethod::Keep, true),
+                (0, &[1, 0], DisposalMethod::Background, false),
+                (2, &[1], DisposalMethod::Previous, false),
+                (0, &[0], DisposalMethod::Keep, false),
+            ] {
+                encoder
+                    .write_frame(&Frame {
+                        left,
+                        width: indices.len() as u16,
+                        height: 1,
+                        dispose,
+                        transparent: (left == 1).then_some(0),
+                        palette: local.then(|| vec![0, 0, 0, 0, 0, 255]),
+                        buffer: Cow::Borrowed(indices),
+                        ..Frame::default()
+                    })
+                    .unwrap();
+            }
+        }
+        let id = "gif-playback-composition";
+        register_encoded(id, &bytes).unwrap();
+        let mut frames = GifFrames::new(36);
+        assert!(frames.insert(id, &bytes));
+        assert!(!GifFrames::new(11).insert(id, &bytes));
+        let red = [255, 0, 0, 255];
+        let green = [0, 255, 0, 255];
+        let blue = [0, 0, 255, 255];
+        let clear = [0; 4];
+        for (index, pixels) in [
+            [red, red, red],
+            [red, red, blue],
+            [green, red, blue],
+            [clear, clear, green],
+            [red, clear, blue],
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let frame = frames.frame(id, index).unwrap();
+            assert_eq!(frame.index, index);
+            assert_eq!(frame.bitmap.rgba, pixels.concat());
+            with_frames([(id, &frame)], || {
+                assert!(
+                    matches!(lookup(id), Some(AssetState::Ready(bitmap)) if bitmap.rgba == pixels.concat())
+                );
+                assert!(
+                    matches!(lookup_layer(id), Some(LayerAsset { state: AssetState::Ready(bitmap), .. }) if bitmap.rgba == pixels.concat())
+                );
+            });
+            assert!(
+                matches!(lookup(id), Some(AssetState::Ready(bitmap)) if bitmap.rgba == [red; 3].concat())
+            );
+            assert!(frames.bytes_kept() <= 36);
+        }
+        assert!(!frames.is_cached(id, 0));
+        assert_eq!(
+            frames.frame(id, 1).unwrap().bitmap.rgba,
+            [red, red, blue].concat()
+        );
+
+        let mut damaged = bytes;
+        damaged.truncate(damaged.len() - 3);
+        assert!(frames.insert(id, &damaged));
+        let last = frames.frame(id, 4).unwrap();
+        assert_eq!(last.index, 3);
+        assert!(last.ended);
+        assert_eq!(last.bitmap.rgba, [clear, clear, green].concat());
+        remove(id);
     }
 
     #[test]

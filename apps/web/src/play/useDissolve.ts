@@ -34,6 +34,11 @@ function copyOf(screen: HTMLElement): HTMLElement {
   ghost.setAttribute("aria-hidden", "true");
   ghost.setAttribute("inert", "");
   for (const child of screen.children) ghost.append(child.cloneNode(true));
+  const originals = screen.querySelectorAll<HTMLCanvasElement>("canvas.lh-play-motion");
+  ghost.querySelectorAll<HTMLCanvasElement>("canvas.lh-play-motion").forEach((copy, index) => {
+    const original = originals[index];
+    if (original && !original.hidden) copy.getContext("2d")?.drawImage(original, 0, 0);
+  });
   for (const node of ghost.querySelectorAll("button, .lh-play-hotspots")) node.remove();
   for (const node of ghost.querySelectorAll("*")) {
     for (const name of ["id", "data-testid", "data-overlay-depth", "data-frame-id", "data-pending", "tabindex"]) {

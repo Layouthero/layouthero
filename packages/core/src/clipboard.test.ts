@@ -643,6 +643,23 @@ describe("ED03 system clipboard import", () => {
     }
   });
 
+  it("pastes a moving GIF with its own bytes and names it in animated_pictures", async () => {
+    const bytes = (from: (string | number[])[]) => new Uint8Array(from.flatMap((part) => (typeof part === "string" ? [...part].map((sign) => sign.charCodeAt(0)) : part)));
+    const gif = bytes(["GIF89a", [1, 0, 1, 0, 0, 0, 0], ...Array.from({ length: 2 }, () => [0x21, 0xf9, 0x04, 0, 10, 0, 0, 0, 0x2c, 0, 0, 0, 0, 1, 0, 1, 0, 0, 2, 2, 0x44, 1, 0]), [0x3b]] as never);
+    const imported = await importSystemClipboard([{ kind: "file", mime: "image/gif", bytes: gif, name: "anim.gif" }]);
+    expect(imported.rejected).toEqual([]);
+    expect(imported.accepted).toHaveLength(1);
+    expect(imported.accepted[0]).toMatchObject({ kind: "bitmap", mime_type: "image/gif", width: 1, height: 1 });
+    const document = makeDocument([makePage("page-1", [], [])]);
+    const planned = planSystemClipboardPaste({ document, pageId: "page-1", entries: imported.accepted, idFactory: idFactory("gif") });
+    expect(planned.ok).toBe(true);
+    if (!planned.ok) return;
+    expect(planned.operations).toContainEqual({ kind: "SetAnimatedPictures", add: [imported.accepted[0]!.sha256] });
+    const store = new DocumentStore({ document });
+    expect(store.applyBatch({ expected_revision: store.getRevision(), operations: planned.operations }).ok).toBe(true);
+    expect(store.getDocument().animated_pictures).toEqual([imported.accepted[0]!.sha256]);
+  });
+
   it("rejects malformed bitmaps and unsupported types", async () => {
     const imported = await importSystemClipboard([
       { kind: "file", mime: "image/png", bytes: new Uint8Array([1, 2, 3]), name: "broken.png" },
@@ -1602,5 +1619,28 @@ describe("tokens of a collection go to another project with their collection", (
   it("refuses a copy whose list of collections is not one", () => {
     const payload = { ...serializeClipboard(source(), "page-a", ["a"]), token_collections: [{ name: "no id" }] };
     expect(parseClipboardPayload(JSON.stringify(payload)).ok).toBe(false);
+  });
+});
+
+describe("half a character from the clipboard", () => {
+  // The native engine does not read a string with one half of a surrogate pair, so none may reach the document.
+  it("becomes the replacement character in copied layers, names and keys", () => {
+    const text = makeNode("t", { kind: "text", name: "a\ud800", text: { characters: "x\udc00y 🙂", font_size: 16, font_id: PINNED_FONT_ID }, overrides: { "k\ud800": true } });
+    const document = {
+      manifest: {
+        format_version: FORMAT_VERSION, document_id: parseId("doc"), project_id: parseId("proj"), title: "t", created_at: "0", updated_at: "0", active_branch: null, revision: 1,
+        pages: [makePage("page-1", [text], ["t"])],
+      },
+      tokens: [], components: [],
+    } as Document;
+    const parsed = parseClipboardPayload(serializeClipboardPayload(serializeClipboard(document, "page-1", ["t"])));
+    if (!parsed.ok) throw new Error(parsed.message);
+    const root = parsed.payload.subtrees[0]!.nodes[0]!;
+    expect([root.name, root.text && "characters" in root.text ? root.text.characters : null, Object.keys(root.overrides)]).toEqual(["a\ufffd", "x\ufffdy 🙂", ["k\ufffd"]]);
+  });
+
+  it("becomes the replacement character in text and file names from other programs", async () => {
+    const imported = await importSystemClipboard([{ kind: "text", mime: "text/plain", text: "cut \ud83d off 🙂" }]);
+    expect(imported.accepted[0]).toMatchObject({ text: "cut \ufffd off 🙂" });
   });
 });

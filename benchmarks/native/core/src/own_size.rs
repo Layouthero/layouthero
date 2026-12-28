@@ -2,8 +2,10 @@
 //! large it is, fixed or by content, whatever its component says. Without the field a side follows
 //! the component, as before. The TypeScript twin is `packages/core/src/ownSize.ts`.
 
-use crate::width_overrides::{WidthOverride, WidthOverrideSet};
-use crate::{Node, NodeKind, SizeMode, ValidationError};
+use crate::width_overrides::{
+    WidthOverride, WidthOverrideSet, clear_override_values, set_override_values,
+};
+use crate::{Id, Node, NodeKind, SizeMode, ValidationError};
 
 pub const OWN_SIZE_FEATURE: &str = "components.sizing.1";
 
@@ -83,4 +85,23 @@ pub fn keep_own_sides(overrides: &mut Vec<WidthOverride>, instance: &Node) {
         }
     }
     overrides.retain(|entry| entry.set != WidthOverrideSet::default());
+}
+
+/// Per-width values that belong to the place of an instance: its component's own say nothing about
+/// them.
+const OF_THE_PLACE: [&str; 4] = ["visible", "size", "placement", "grid_span"];
+
+/// The per-width values of an instance as it is seen, for the picture and for the layer that takes
+/// its place when it is detached: those of the component's root, without what the place decides,
+/// and the instance's own on top.
+#[must_use]
+pub fn instance_root_overrides(template: &Node, instance: &Node) -> Vec<WidthOverride> {
+    let mut merged = template.width_overrides.clone();
+    let ranges: Vec<Id> = merged.iter().flat_map(|o| o.range_ids.clone()).collect();
+    clear_override_values(&mut merged, &ranges, Some(&OF_THE_PLACE.map(String::from)));
+    keep_own_sides(&mut merged, instance);
+    for entry in &instance.width_overrides {
+        set_override_values(&mut merged, &entry.range_ids, &entry.set);
+    }
+    merged
 }

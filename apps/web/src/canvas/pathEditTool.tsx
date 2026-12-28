@@ -88,8 +88,8 @@ export interface PathEditTool {
 }
 
 type Drag =
-  | { kind: "anchor"; index: number; startClientX: number; startClientY: number; start: { x: number; y: number }; origin: { x: number; y: number }; base: PenAnchor[]; moved: boolean }
-  | { kind: "handle"; index: number; which: HandleName; startClientX: number; startClientY: number; start: { x: number; y: number }; origin: { x: number; y: number }; base: PenAnchor[]; moved: boolean };
+  | { kind: "anchor"; index: number; startClientX: number; startClientY: number; start: { x: number; y: number }; origin: { x: number; y: number }; base: PenAnchor[]; moved: boolean; node: Node }
+  | { kind: "handle"; index: number; which: HandleName; startClientX: number; startClientY: number; start: { x: number; y: number }; origin: { x: number; y: number }; base: PenAnchor[]; moved: boolean; node: Node };
 
 /** Two Alt-presses on one anchor within this time toggle corner/smooth. */
 const ALT_DOUBLE_CLICK_MS = 500;
@@ -97,6 +97,9 @@ const ALT_DOUBLE_CLICK_MS = 500;
 function hasCurves(node: Node): boolean {
   return !node.surface?.drawing_box && (node.surface?.curves?.length ?? 0) > 0;
 }
+
+/** What a drag works from: the points and the box they are counted in. */
+const drawnAs = (node: Node): string => JSON.stringify([node.surface?.curves, node.geometry]);
 
 /** The canvas maps points by offset only, so a path that is turned, itself or by a parent, is not edited here. */
 function editable(node: Node, scene: readonly SceneBox[] | null | undefined): boolean {
@@ -291,6 +294,7 @@ export function usePathEdit(options: PathEditOptions): PathEditTool {
           start: { ...anchors[sel]![which]! },
           origin: world,
           base: anchors,
+          node: cur.node,
           moved: false,
         };
         return true;
@@ -317,6 +321,7 @@ export function usePathEdit(options: PathEditOptions): PathEditTool {
         start: { x: anchors[index]!.x, y: anchors[index]!.y },
         origin: world,
         base: anchors,
+        node: cur.node,
         moved: false,
       };
       return true;
@@ -334,11 +339,29 @@ export function usePathEdit(options: PathEditOptions): PathEditTool {
     return false;
   };
 
+  /**
+   * A drag works from the path as it was pressed. When a key, the assistant or another person changed it since,
+   * letting go would write the old path over the change, so the drag is dropped instead.
+   */
+  const dropIfChanged = (drag: Drag, node: Node): boolean => {
+    if (drag.node === node) return false;
+    if (drawnAs(drag.node) === drawnAs(node)) {
+      drag.node = node;
+      return false;
+    }
+    dragRef.current = null;
+    setDraftBoth(null);
+    setGuides([]);
+    optionsRef.current.report(tRef.current("pathEdit.report.changed"));
+    return true;
+  };
+
   const onPointerMove: PathEditTool["onPointerMove"] = (event) => {
     const drag = dragRef.current;
     const cur = currentRef.current;
     if (!drag || !cur) return false;
     if (event.buttons === 0) return false;
+    if (dropIfChanged(drag, cur.node)) return true;
     if (!drag.moved && Math.hypot(event.clientX - drag.startClientX, event.clientY - drag.startClientY) < PEN_DRAG_THRESHOLD_PX) return true;
     drag.moved = true;
     const raw = worldOf(event);
@@ -358,6 +381,7 @@ export function usePathEdit(options: PathEditOptions): PathEditTool {
   const onPointerUp: PathEditTool["onPointerUp"] = () => {
     const drag = dragRef.current;
     if (!drag) return false;
+    if (currentRef.current && dropIfChanged(drag, currentRef.current.node)) return true;
     dragRef.current = null;
     setGuides([]);
     const next = draftRef.current;

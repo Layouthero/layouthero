@@ -2507,7 +2507,7 @@
 .lh-width-views-selection { position: absolute; box-sizing: border-box; border: 2px solid var(--accent, #2563eb); pointer-events: none; }
 
 .lh-canvas-rulers { position: absolute; inset: 0; pointer-events: none; z-index: 3; }
-.lh-canvas-ruler-bg { fill: var(--surface, #fff); opacity: 0.94; }
+.lh-canvas-ruler-bg { fill: var(--panel); opacity: 0.94; }
 .lh-canvas-ruler-selection { fill: var(--accent, #2563eb); opacity: 0.2; }
 .lh-canvas-rulers line { stroke: var(--line, #ccc); }
 .lh-canvas-rulers text { fill: currentColor; font-size: 10px; }

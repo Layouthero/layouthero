@@ -34,6 +34,11 @@ export interface MenuProps {
   /** Visible trigger content; defaults to a vertical ellipsis. */
   triggerContent?: React.ReactNode;
   disabled?: boolean;
+  /**
+   * Place the list against the window, not inside its row: for a trigger in a box that scrolls on its own and would
+   * cut the list off. The list then closes when the box scrolls, instead of scrolling the box under the trigger.
+   */
+  overWindow?: boolean;
 }
 
 /**
@@ -49,9 +54,11 @@ export const Menu: React.FC<MenuProps> = ({
   triggerClassName = "lh-button lh-button--ghost lh-button--comfortable",
   triggerContent,
   disabled,
+  overWindow = false,
 }) => {
   const [open, setOpen] = React.useState(false);
   const [above, setAbove] = React.useState(false);
+  const [at, setAt] = React.useState<{ x: number; y: number } | null>(null);
   const triggerRef = React.useRef<HTMLButtonElement>(null);
   const popRef = React.useRef<HTMLDivElement>(null);
   const pendingFocus = React.useRef<"first" | "last">("first");
@@ -66,7 +73,19 @@ export const Menu: React.FC<MenuProps> = ({
   React.useLayoutEffect(() => {
     const pop = popRef.current?.getBoundingClientRect();
     const trigger = triggerRef.current?.getBoundingClientRect();
-    if (!open || !pop || !trigger) return setAbove(false);
+    if (!open || !pop || !trigger) {
+      setAt(null);
+      return setAbove(false);
+    }
+    if (overWindow) {
+      // The list ends where its button ends (begins there from right to left), below it or else above it.
+      const x = getComputedStyle(triggerRef.current!).direction === "rtl" ? trigger.left : trigger.right - pop.width;
+      const y = trigger.bottom + 4 + pop.height <= window.innerHeight - 4 ? trigger.bottom + 4 : trigger.top - 4 - pop.height;
+      return setAt({
+        x: Math.max(4, Math.min(x, window.innerWidth - pop.width - 4)),
+        y: Math.max(4, Math.min(y, window.innerHeight - pop.height - 4)),
+      });
+    }
     const area = triggerRef.current?.closest(".lh-drawer-content, .lh-main")?.getBoundingClientRect();
     const roomBelow = Math.min(window.innerHeight, area?.bottom ?? Infinity) - trigger.bottom;
     const roomAbove = trigger.top - Math.max(0, area?.top ?? 0);
@@ -74,7 +93,27 @@ export const Menu: React.FC<MenuProps> = ({
     const opensAbove = !fits && pop.height + 4 <= roomAbove;
     setAbove(opensAbove);
     if (!fits && !opensAbove) popRef.current?.scrollIntoView?.({ block: "nearest" });
-  }, [open]);
+  }, [open, overWindow]);
+
+  // A list placed against the window would stay behind when its button moves away from under it.
+  React.useEffect(() => {
+    if (!at) return undefined;
+    const leave = () => setOpen(false);
+    // A scroll event comes a frame late: one of a scroll that brought the button into view before the press
+    // arrives after the list is open. Only a button that has moved since leaves the list behind.
+    const stood = triggerRef.current!.getBoundingClientRect();
+    const scrolled = (event: Event) => {
+      if (event.target instanceof Node && popRef.current?.contains(event.target)) return;
+      const now = triggerRef.current?.getBoundingClientRect();
+      if (!now || Math.abs(now.x - stood.x) >= 1 || Math.abs(now.y - stood.y) >= 1) setOpen(false);
+    };
+    window.addEventListener("resize", leave);
+    document.addEventListener("scroll", scrolled, true);
+    return () => {
+      window.removeEventListener("resize", leave);
+      document.removeEventListener("scroll", scrolled, true);
+    };
+  }, [at]);
 
   React.useEffect(() => {
     if (!open) return undefined;
@@ -126,7 +165,7 @@ export const Menu: React.FC<MenuProps> = ({
         {triggerContent ?? <span aria-hidden="true">⋯</span>}
       </button>
       {open ? (
-        <div ref={popRef} id={menuId} className={above ? "lh-menu-pop lh-menu-pop--above" : "lh-menu-pop"} role="menu" aria-label={label} onFocus={rememberItem} onKeyDown={onMenuKeyDown}>
+        <div ref={popRef} id={menuId} className={at ? "lh-menu-pop lh-menu-pop--context" : above ? "lh-menu-pop lh-menu-pop--above" : "lh-menu-pop"} style={at ? ({ "--menu-x": `${at.x}px`, "--menu-y": `${at.y}px` } as React.CSSProperties) : undefined} role="menu" aria-label={label} onFocus={rememberItem} onKeyDown={onMenuKeyDown}>
           {items.map((item) => (
             <React.Fragment key={item.id}>
               {item.separatorBefore ? <div className="lh-menu-sep" role="separator" /> : null}

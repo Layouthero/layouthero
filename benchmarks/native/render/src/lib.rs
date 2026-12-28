@@ -15,6 +15,7 @@ pub mod assets;
 mod box_shape;
 mod coverage;
 mod faded;
+pub mod gif_motion;
 mod glyph_paint;
 pub mod outline;
 mod picture;

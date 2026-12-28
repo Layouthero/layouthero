@@ -25,7 +25,7 @@ const WRITTEN: [&str; 9] = [
     "variant",
 ];
 /// Where the source lies and what it is called on the page is not the component's matter.
-const OF_THE_PAGE: [&str; 2] = ["visible", "geometry"];
+const OF_THE_PAGE: [&str; 4] = ["name", "visible", "locked", "geometry"];
 
 /// An id that is too long keeps its beginning and gets a mark of the whole.
 fn fit(id: &str) -> String {
@@ -248,6 +248,55 @@ pub fn source_layer_locked(document: &Document, before: &Component, after: &Comp
             && layers
                 .get(node.id.as_str())
                 .is_some_and(|&place| locked(nodes, place))
+    })
+}
+
+/// The fields in which the two states of a layer differ.
+#[must_use]
+pub fn changed_fields(before: &Node, after: &Node) -> Vec<String> {
+    let (Ok(Value::Object(old)), Ok(Value::Object(new))) =
+        (serde_json::to_value(before), serde_json::to_value(after))
+    else {
+        return Vec::new();
+    };
+    let same = |key: &String| {
+        comparable(old.get(key).unwrap_or(&Value::Null))
+            == comparable(new.get(key).unwrap_or(&Value::Null))
+    };
+    let mut keys: Vec<String> = old.keys().filter(|key| !same(key)).cloned().collect();
+    keys.extend(
+        new.keys()
+            .filter(|key| !old.contains_key(*key) && !same(key))
+            .cloned(),
+    );
+    keys
+}
+
+/// Whether the source layer of `after` says something else than the component in a field that
+/// changed: writing there would take a waiting change away, so the component must be updated from
+/// its source first.
+#[must_use]
+pub fn source_waits(document: &Document, component: &Component, after: &Node) -> bool {
+    let Some(before) = component.nodes.iter().find(|node| node.id == after.id) else {
+        return false;
+    };
+    let Some((page, root)) = source_of(document, component) else {
+        return false;
+    };
+    let nodes = &document.manifest.pages[page].nodes;
+    let Some(&place) = source_layers(component, nodes, root).get(after.id.as_str()) else {
+        return false;
+    };
+    let (Ok(old), Ok(there)) = (
+        serde_json::to_value(before),
+        serde_json::to_value(&nodes[place]),
+    ) else {
+        return false;
+    };
+    changed_fields(before, after).iter().any(|key| {
+        !(place == root && OF_THE_PAGE.contains(&key.as_str()))
+            && comparable(there.get(key).unwrap_or(&Value::Null))
+                != comparable(old.get(key).unwrap_or(&Value::Null))
     })
 }
 

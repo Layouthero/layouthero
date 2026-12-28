@@ -1,5 +1,6 @@
 // M6-10.03: rulers along the top and left of the canvas, in project units (document px).
 import * as React from "react";
+import { worldToScreen } from "./camera.ts";
 import type { Camera, Rect } from "./types.ts";
 
 export const RULER_SIZE = 20;
@@ -15,7 +16,7 @@ export function rulerStep(zoom: number): number {
 export function rulerTicks(offset: number, zoom: number, length: number): Array<{ value: number; screen: number }> {
   const step = rulerStep(zoom);
   const ticks: Array<{ value: number; screen: number }> = [];
-  // screen = offset + value * zoom (see worldToScreen).
+  // screen = offset + value * zoom, where the offset is the place of 0 on the screen.
   for (let i = Math.ceil(-offset / zoom / step); ticks.length < 500; i++) {
     const value = Number((i * step).toPrecision(12));
     const screen = offset + value * zoom;
@@ -32,6 +33,8 @@ export const Rulers: React.FC<{
 }> = ({ camera, viewSize, selection }) => {
   const width = Math.max(1, Math.round(viewSize.width));
   const height = Math.max(1, Math.round(viewSize.height));
+  // Where 0 stands on the screen: the camera is kept in document px, so its own numbers are no offset.
+  const zero = worldToScreen(camera, 0, 0);
   return (
     <svg className="lh-canvas-rulers" data-testid="canvas-rulers" aria-hidden="true" width={width} height={height}>
       <rect className="lh-canvas-ruler-bg" x={0} y={0} width={width} height={RULER_SIZE} />
@@ -41,7 +44,7 @@ export const Rulers: React.FC<{
           <rect
             className="lh-canvas-ruler-selection"
             data-ruler-selection="x"
-            x={camera.x + selection.x * camera.zoom}
+            x={zero.x + selection.x * camera.zoom}
             y={0}
             width={selection.width * camera.zoom}
             height={RULER_SIZE}
@@ -50,19 +53,19 @@ export const Rulers: React.FC<{
             className="lh-canvas-ruler-selection"
             data-ruler-selection="y"
             x={0}
-            y={camera.y + selection.y * camera.zoom}
+            y={zero.y + selection.y * camera.zoom}
             width={RULER_SIZE}
             height={selection.height * camera.zoom}
           />
         </>
       ) : null}
-      {rulerTicks(camera.x, camera.zoom, width).map((tick) => (
+      {rulerTicks(zero.x, camera.zoom, width).map((tick) => (
         <g key={`x${tick.value}`} data-ruler-x={tick.value}>
           <line x1={tick.screen} y1={RULER_SIZE - 6} x2={tick.screen} y2={RULER_SIZE} />
           <text x={tick.screen + 3} y={11}>{tick.value}</text>
         </g>
       ))}
-      {rulerTicks(camera.y, camera.zoom, height).map((tick) => (
+      {rulerTicks(zero.y, camera.zoom, height).map((tick) => (
         <g key={`y${tick.value}`} data-ruler-y={tick.value}>
           <line x1={RULER_SIZE - 6} y1={tick.screen} x2={RULER_SIZE} y2={tick.screen} />
           <text transform={`translate(11 ${tick.screen - 3}) rotate(-90)`}>{tick.value}</text>

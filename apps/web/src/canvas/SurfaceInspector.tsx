@@ -30,6 +30,7 @@ import {
 } from "@layouthero/core";
 import { angularGradientExport } from "@layouthero/export";
 import { InspectorSection } from "./InspectorSection.tsx";
+import { GifInspector } from "./GifInspector.tsx";
 import { useI18n, type MessageKey } from "../i18n/index.ts";
 import { coreMessageText } from "../i18n/coreMessages.ts";
 import { ColourField, type ColourVariables } from "../components/ColourField.tsx";
@@ -69,6 +70,8 @@ export interface SurfaceInspectorProps {
   disabled: boolean;
   /** Project assets from the Assets panel; image fills can pick from them. */
   assets?: readonly Asset[];
+  /** Stored bytes by SHA-256, so a moving picture in a fill can say how many frames it holds. */
+  assetBytes?: Readonly<Record<string, Uint8Array>>;
   /** Runs preview + apply and reports errors itself. Returns true when applied. */
   apply: (built: SurfaceBuild) => boolean;
   onError: (message: string) => void;
@@ -180,6 +183,7 @@ export const SurfaceInspector: React.FC<SurfaceInspectorProps> = ({
   node,
   disabled,
   assets = [],
+  assetBytes,
   apply,
   onError,
   base,
@@ -221,7 +225,17 @@ export const SurfaceInspector: React.FC<SurfaceInspectorProps> = ({
       }
       return true;
     }
-    return apply(buildSurfaceCommand(document, node.id.value, withContentPaint(node, next)));
+    const built = buildSurfaceCommand(document, node.id.value, withContentPaint(node, next));
+    if (!built.ok) return apply(built);
+    const gifRefs = (surface: NodeSurface) =>
+      [...(surface.fills ?? []), ...(surface.strokes ?? [])].flatMap((item) => {
+        const paint = "paint" in item ? item.paint : undefined;
+        return paint?.kind === "image" && assets.some((asset) => asset.sha256 === paint.asset_ref && asset.mime_type === "image/gif") ? [paint.asset_ref] : [];
+      });
+    const listed = new Set(document.animated_pictures ?? []);
+    const fresh = [...new Set(gifRefs(next))].filter((ref) => !listed.has(ref) && !gifRefs(before).includes(ref));
+    if (fresh.length === 0) return apply(built);
+    return apply({ ...built, batch: { ...built.batch, operations: [...built.batch.operations, { kind: "SetAnimatedPictures" as const, add: fresh }] } });
   };
   // The corners as they are drawn. A token gives the radius alone, so only a new radius takes its place.
   const boundCorners = resolveNodeCorners(document, node, effectiveArtworkTheme(document));
@@ -475,6 +489,7 @@ export const SurfaceInspector: React.FC<SurfaceInspectorProps> = ({
     const n = index + 1;
     const kind = fillKindOf(fill.paint);
     const picture = fill.paint.kind === "image" ? assets.find((asset) => asset.sha256 === (fill.paint as { asset_ref: string }).asset_ref) : undefined;
+    const imageHash = fill.paint.kind === "image" ? fill.paint.asset_ref : undefined;
     return (
       <li key={fill.id} className="lh-surface-item" data-fill-id={fill.id}>
         <div className="lh-surface-row">
@@ -688,6 +703,18 @@ export const SurfaceInspector: React.FC<SurfaceInspectorProps> = ({
           />
           {orderTools("fills", "fill", index, fills.length)}
         </div>
+        {imageHash && assetBytes?.[imageHash] && (
+          <GifInspector
+            document={document}
+            hash={imageHash}
+            bytes={assetBytes[imageHash]}
+            playing={(document.animated_pictures ?? []).includes(imageHash)}
+            disabled={disabled}
+            onToggle={(playing) =>
+              apply({ ok: true, batch: { expected_revision: document.manifest.revision, operations: [playing ? { kind: "SetAnimatedPictures" as const, add: [imageHash] } : { kind: "SetAnimatedPictures" as const, remove: [imageHash] }] } })
+            }
+          />
+        )}
         {fill.paint.kind === "gradient"
           ? renderGradient(
               "gradient",

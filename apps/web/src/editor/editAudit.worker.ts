@@ -1,7 +1,8 @@
 // AI13: the edit audit runs here, so layout and rules never hold up the editor.
 import type { LayoutEngine } from "@layouthero/quality";
 import { openRustRenderer } from "@layouthero/renderer";
-import { createAuditHost, layoutOnlyEngine, type AuditReply, type AuditRequest } from "./editAuditProtocol.ts";
+import { layoutOnlyEngine } from "../canvas/layoutProjections.ts";
+import { createAuditHost, type AuditReply, type AuditRequest } from "./editAuditProtocol.ts";
 
 const scope = self as unknown as {
   onmessage: ((event: MessageEvent<AuditRequest>) => void) | null;

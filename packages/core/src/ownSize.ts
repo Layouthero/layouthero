@@ -2,7 +2,7 @@
 // by content, whatever its component says. Without the field a side follows the component, as before. The Rust twin
 // is `benchmarks/native/core/src/own_size.rs`.
 import type { Node } from "./index";
-import type { WidthOverride } from "./widthOverrides";
+import { clearOverrideValues, setOverrideValues, type OverridableProperty, type WidthOverride } from "./widthOverrides";
 
 export const OWN_SIZE_FEATURE = "components.sizing.1";
 
@@ -64,4 +64,18 @@ export function ownSideOverrides(overrides: Node["width_overrides"], instance: P
     return Object.keys(set).length > 0 ? [{ ...entry, set }] : [];
   });
   return kept.length > 0 ? kept : undefined;
+}
+
+/** Per-width values that belong to the place of an instance: its component's own say nothing about them. */
+const OF_THE_PLACE: readonly OverridableProperty[] = ["visible", "size", "placement", "grid_span"];
+
+/**
+ * The per-width values of an instance as it is seen, for the picture, for exports and for the layer that takes its place
+ * when it is detached: those of the component's root, without what the place decides, and the instance's own on top.
+ */
+export function instanceRootOverrides(template: Pick<Node, "width_overrides">, instance: Node): Node["width_overrides"] {
+  const ranges = (template.width_overrides ?? []).flatMap((entry) => entry.range_ids);
+  let merged = ownSideOverrides(clearOverrideValues(template.width_overrides, ranges, OF_THE_PLACE), instance);
+  for (const entry of instance.width_overrides ?? []) merged = setOverrideValues(merged, entry.range_ids, entry.set);
+  return merged;
 }

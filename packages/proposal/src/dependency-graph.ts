@@ -327,6 +327,10 @@ function describeOperation(op: Operation, index: number): OperationDescriptor {
       targetId = op.sha256;
       label = `${op.kind} ${op.sha256.slice(0, 8)}`;
       break;
+    case "SetAnimatedPictures":
+      targetId = "animated-pictures";
+      label = "SetAnimatedPictures";
+      break;
     case "SetFallbackFonts":
       targetId = "fallback-fonts";
       label = "SetFallbackFonts";

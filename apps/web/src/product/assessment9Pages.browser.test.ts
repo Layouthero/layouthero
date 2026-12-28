@@ -4,7 +4,7 @@
 import type { Page } from "playwright";
 import { describe, expect, it } from "vitest";
 import { importDocument, openDeliverPart } from "../test/browserApp.ts";
-import { box, PHONE, useApp, type Look } from "./assessment6.shared.ts";
+import { audited, box, type Look, PHONE, useApp } from "./assessment6.shared.ts";
 import { faulty, pair } from "./assessment7.shared.ts";
 import { quiet } from "./assessment8.shared.ts";
 
@@ -17,8 +17,7 @@ describe("Review", () => {
     await on(options, look, async (page) => {
       const id = await importDocument(page, base(), faulty(1));
       await page.goto(`${base()}/p/${id}/review`);
-      await page.getByRole("heading", { level: 1 }).waitFor();
-      if ((await page.locator(".lh-finding-row").count()) === 0) await page.getByRole("button", { name: /Uruchom audyt|Run audit|Run the audit/ }).first().click();
+      await audited(page);
       const picture = page.getByTestId("quality-audit").getByTestId("page-picture");
       const range = page.getByTestId("review-picture-range");
       await range.waitFor();

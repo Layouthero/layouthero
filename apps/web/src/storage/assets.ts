@@ -32,7 +32,7 @@ import {
 export const MAX_ARCHIVE_FILE_BYTES = MAX_ARCHIVE_BYTES + MAX_ARCHIVE_ENTRIES * (8 + MAX_ARCHIVE_NAME_BYTES);
 
 const SHA256_HEX = /^[0-9a-f]{64}$/;
-const ALLOWED_MIME = new Set(["image/svg+xml", "image/png", "image/jpeg", "font/ttf", "font/otf"]);
+const ALLOWED_MIME = new Set(["image/svg+xml", "image/png", "image/jpeg", "image/gif", "font/ttf", "font/otf"]);
 
 export function assetStorageKey(projectId: string, sha256: string): string {
   return `${projectId}:${sha256}`;
@@ -288,7 +288,7 @@ function normalizeBytes(draft: ProjectAssetDraft): StorageResult<{
     return normalizeSvg(draft);
   }
 
-  if (looksSvg && (mime === "image/png" || mime === "image/jpeg")) {
+  if (looksSvg && (mime === "image/png" || mime === "image/jpeg" || mime === "image/gif")) {
     return storageErr("VALIDATION", `Declared ${mime} does not match SVG contents`);
   }
 

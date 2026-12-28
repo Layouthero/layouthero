@@ -56,6 +56,7 @@ import { closeTextBlocks } from "./textLayout";
 import { MAX_LIST_ITEMS_PER_TEXT, formatList, keepListItems, listFormatError, listItemsOf, paragraphCount, type TextListFormat } from "./textLists";
 import { dropAbsentTextValues, textOperationIssue } from "./textParagraph";
 import { textLanguageError, type TextLanguage } from "./scriptFonts";
+import { MAX_ANIMATED_PICTURES, isSha256Hex, normalizedAnimatedPictures } from "./animatedPictures";
 import { charLength, formatRuns, reconcileRuns, runFaceIssue, runsOf, sameStyle, textFormatError, tidyRuns, runsError, type TextFormat, type StyledRange } from "./textRuns";
 import { resolveNodeTypography, effectiveArtworkTheme } from "./tokens";
 import { LICENSE_NOT_STATED, projectFontsError, type ProjectFont } from "./projectFonts";
@@ -97,19 +98,19 @@ import {
   resolveNestedOverridePath,
   chosenComponentId,
   levelValues,
-  applyPropertyToNode,
   type ComponentSlot,
   type ComponentVariant,
   type VariantAxis,
   seenInPlace,
   seenLayer,
   swapValues,
+  writeOwnValues,
 } from "./components";
 import { resolvePinnedLibrary } from "./library";
 import { tidyWords } from "./componentDescription";
 import { applySlotKeys, followingSlots, keepBeside, placeInSlot, planSlotSettle, sameSlotOf, slotRefusalDetails } from "./slotCommands";
 import { carrySlotContent, noSlotFor } from "./slots";
-import { componentLayersFromSource, componentSource, sameLayerValue, planComponentLayers, sourceLayers, writeIntoSource } from "./componentSource";
+import { changedFields, componentSource, sameLayerValue, planComponentLayers, sourceLayers, sourceWaits, writeIntoSource } from "./componentSource";
 import { propertyKey, propertyTargets } from "./componentProperties";
 import {
   carriedChoices,
@@ -640,6 +641,13 @@ export interface OperationSetFallbackFonts {
   cjk?: TextLanguage | null;
 }
 
+/** Name pictures that move, by their SHA-256. Each list that is given is applied; adding one that is there changes nothing. */
+export interface OperationSetAnimatedPictures {
+  kind: "SetAnimatedPictures";
+  add?: string[];
+  remove?: string[];
+}
+
 export interface OperationReorderPage {
   kind: "ReorderPage";
   id: Id;
@@ -908,6 +916,7 @@ export type Operation =
   | OperationUpdateStyle
   | OperationDeleteStyle
   | OperationSetFallbackFonts
+  | OperationSetAnimatedPictures
   | OperationReorderPage
   | OperationDeletePage
   | OperationCreateSection
@@ -1621,6 +1630,7 @@ function computePreviewDiff(prev: Document, next: Document): PreviewDiff {
     modified_ids.push(next.manifest.document_id);
   } else if (
     !sameCanonicalJson(prev.fonts ?? [], next.fonts ?? []) ||
+    !sameCanonicalJson(prev.animated_pictures ?? [], next.animated_pictures ?? []) ||
     !sameCanonicalJson(prev.script_fonts ?? null, next.script_fonts ?? null) ||
     !sameCanonicalJson(prev.export_presets ?? [], next.export_presets ?? [])
   ) {
@@ -1764,6 +1774,8 @@ function collectTargetIds(operations: Operation[]): Id[] {
         return { value: "fonts" };
       case "SetFallbackFonts":
         return { value: "fallback-fonts" };
+      case "SetAnimatedPictures":
+        return { value: "animated-pictures" };
       case "SetExportPresets":
         return { value: "export-presets" };
       case "PublishLibraryRelease":
@@ -1812,59 +1824,19 @@ export interface RestoreOptions {
   actor?: Actor;
 }
 
-/** The layer and field a pushed key names on its target component, or null when it names no layer. */
+/** The layer and field a pushed key names on its target component. A key without a layer stands on the main layer. */
 function pushLayerAndSuffix(component: Component, finalKey: string): { layerId: string; suffix: string } | null {
   const first = finalKey.split(".")[0]!;
   if (component.nodes.some((node) => node.id.value === first)) {
     return { layerId: first, suffix: finalKey.slice(first.length + 1) };
   }
-  // A bare field (`paint`, `surface.fills`) stands on the root; another dotted key whose first part
-  // names no layer names no layer at all.
-  if (first === finalKey || Object.prototype.hasOwnProperty.call(PUSH_FIELDS, finalKey)) return { layerId: component.root_node_id.value, suffix: finalKey };
+  // Another dotted key whose first part names neither a layer nor a field names no layer at all.
+  if (first === finalKey || FIELD_GROUPS.has(first)) return { layerId: component.root_node_id.value, suffix: finalKey };
   return null;
 }
 
-/** The value a layer shows for a pushed field, for comparing a source with its component. */
-function pushFieldValue(node: Node, suffix: string): unknown {
-  switch (suffix) {
-    case "paint": return node.paint;
-    case "surface.fills": return node.surface?.fills;
-    case "surface.strokes": return node.surface?.strokes;
-    case "surface.shadows": return node.surface?.shadows;
-    case "surface.blur": return node.surface?.blur ?? null;
-    case "surface.more_blur": return node.surface?.more_blur;
-    case "visible": return node.visible;
-    case "name": return node.name;
-    case "geometry": return { width: node.geometry.width, height: node.geometry.height, rotation: node.geometry.rotation };
-    case "layout": return node.layout;
-    case "asset_ref": return node.asset_ref;
-    case "style": return node.style ?? null;
-    case "effect_style": return node.effect_style ?? null;
-    case "text.characters": return node.text?.characters;
-    case "text.font_size": return node.text?.font_size;
-    case "text.font_id": return node.text?.font_id;
-    case "text.align": return node.text?.align;
-    case "text.line_height": return node.text?.line_height;
-    case "text.letter_spacing": return node.text?.letter_spacing;
-    case "text.language": return node.text?.language;
-    default: return undefined;
-  }
-}
-
-/**
- * Writes a pushed field onto a layer, through `applyPropertyToNode` on a copy, so the layer's own
- * `overrides` bookkeeping never leaks into a component or a source. False when the field is not writable.
- */
-function writePushField(node: Node, suffix: string, value: unknown): boolean {
-  const clone = deepClone(node);
-  if (!applyPropertyToNode(clone, suffix, deepClone(value)).ok) return false;
-  for (const [key, next] of Object.entries(clone)) {
-    if (key !== "overrides" && key !== "id" && key !== "children" && key !== "parent_id") {
-      (node as unknown as Record<string, unknown>)[key] = next;
-    }
-  }
-  return true;
-}
+/** The first part of a key that names a value inside a field: `surface.fills`, `text.align`, `token_bindings.fill`. */
+const FIELD_GROUPS = new Set(["surface", "text", "token_bindings"]);
 
 interface PushTarget {
   key: string;
@@ -1914,8 +1886,47 @@ function pushSourceLocked(page: Page, layer: Node): boolean {
   return false;
 }
 
+/** Whether the source of the layer holds a change the component does not show yet, in a field this push writes. */
+function pushWaits(doc: Document, target: PushTarget): boolean {
+  const layer = target.property ? undefined : target.component.nodes.find((node) => node.id.value === target.layerId);
+  if (!layer) return false;
+  const after = deepClone(layer);
+  return writeOwnValues(doc, after, [{ propName: target.suffix!, value: target.value }])[0]! && sourceWaits(doc, target.component, after);
+}
+
+/**
+ * The components as the push leaves them, written on copies. All values of a layer go in together, so that their order
+ * does not matter. `kept`: what the component has no place for.
+ */
+function writePush(doc: Document, targets: readonly PushTarget[]): { written: Array<{ before: Component; after: Component }>; pushed: PushTarget[]; kept: PushTarget[] } {
+  const written = new Map<string, { before: Component; after: Component }>();
+  const pushed: PushTarget[] = [];
+  const kept: PushTarget[] = [];
+  const byLayer = new Map<Node, PushTarget[]>();
+  for (const target of targets) {
+    const id = target.component.id.value;
+    const entry = written.get(id) ?? { before: target.component, after: deepClone(target.component) };
+    written.set(id, entry);
+    if (target.property) {
+      const property = entry.after.properties?.find((item) => item.name === target.property!.name);
+      if (property) property.default = target.value as boolean | string;
+      (property ? pushed : kept).push(target);
+      continue;
+    }
+    const layer = entry.after.nodes.find((item) => item.id.value === target.layerId);
+    if (!layer || !target.suffix || !writeOwnValues(doc, deepClone(layer), [{ propName: target.suffix, value: target.value }])[0]) {
+      kept.push(target);
+      continue;
+    }
+    pushed.push(target);
+    byLayer.set(layer, [...(byLayer.get(layer) ?? []), target]);
+  }
+  for (const [layer, own] of byLayer) writeOwnValues(doc, layer, own.map((target) => ({ propName: target.suffix!, value: target.value })));
+  return { written: [...written.values()], pushed, kept };
+}
+
 /** What the count of a push needs of each value: who holds it as their own, and whether it shows anything new. */
-function impactTargets(pushed: readonly PushTarget[]): ImpactTarget[] {
+function impactTargets(doc: Document, pushed: readonly PushTarget[]): ImpactTarget[] {
   return pushed.map((target) => {
     const componentId = target.component.id.value;
     const property = target.property;
@@ -1924,7 +1935,7 @@ function impactTargets(pushed: readonly PushTarget[]): ImpactTarget[] {
     }
     const layer = target.component.nodes.find((node) => node.id.value === target.layerId)!;
     const written = deepClone(layer);
-    writePushField(written, target.suffix!, target.value);
+    writeOwnValues(doc, written, [{ propName: target.suffix!, value: target.value }]);
     return { componentId, ownKeys: pushTargetKeys(target), differs: !sameLayerValue(written, layer) };
   });
 }
@@ -1975,7 +1986,8 @@ export function previewPushOverrides(document: Document, instanceId: Id, keys?: 
   const component = document.components.find((item) => item.id.value === node.component_ref?.value);
   if (!component) return { ok: false, reason: "not-found", componentId: node.component_ref };
   const wanted = keys ?? Object.keys(node.overrides);
-  const present = wanted.filter((key) => Object.prototype.hasOwnProperty.call(node.overrides, key));
+  // In the order the values are drawn in: where two set one thing, the later key is the one seen.
+  const present = [...new Set(wanted)].filter((key) => Object.prototype.hasOwnProperty.call(node.overrides, key)).sort();
   if (present.length === 0) return { ok: false, reason: "nothing-to-push", componentId: component.id, componentName: component.name };
   const targets: PushTarget[] = [];
   const kept: PushPreviewKept[] = [];
@@ -2027,15 +2039,9 @@ export function previewPushOverrides(document: Document, instanceId: Id, keys?: 
     const written = targets.find((target) => pinnedIds.has(target.component.id.value));
     if (written) return { ok: false, reason: "pinned", componentId: written.component.id, componentName: written.component.name, version: pinned.version ?? "" };
   }
-  for (const target of targets) {
-    if (target.property || !target.layerId || !target.suffix) continue;
-    const source = componentSource(document, target.component);
-    if (!source) continue;
-    const derived = componentLayersFromSource(target.component, source).find((item) => item.id.value === target.layerId);
-    const current = target.component.nodes.find((item) => item.id.value === target.layerId);
-    if (derived && current && JSON.stringify(pushFieldValue(derived, target.suffix)) !== JSON.stringify(pushFieldValue(current, target.suffix))) {
-      return { ok: false, reason: "source-waiting", componentId: target.component.id, componentName: target.component.name, keyValue: describe(target) };
-    }
+  const waits = targets.find((target) => pushWaits(document, target));
+  if (waits) {
+    return { ok: false, reason: "source-waiting", componentId: waits.component.id, componentName: waits.component.name, keyValue: describe(waits) };
   }
   for (const target of targets) {
     if (target.component.variants?.some((variant) => pushTargetKeys(target).some((key) => Object.prototype.hasOwnProperty.call(variant.properties, key)))) {
@@ -2043,27 +2049,10 @@ export function previewPushOverrides(document: Document, instanceId: Id, keys?: 
     }
   }
   // Attempt the writes on clones: an unwritable field stays, and a locked source refuses.
-  const written = new Map<string, { before: Component; after: Component }>();
-  const pushable: PushTarget[] = [];
-  for (const target of targets) {
-    const entry = written.get(target.component.id.value) ?? { before: target.component, after: deepClone(target.component) };
-    written.set(target.component.id.value, entry);
-    if (target.property) {
-      const property = entry.after.properties?.find((item) => item.name === target.property!.name);
-      if (!property) { kept.push({ ...describe(target), reason: "property-value" }); continue; }
-      property.default = target.value as boolean | string;
-      pushable.push(target);
-      continue;
-    }
-    const layer = entry.after.nodes.find((item) => item.id.value === target.layerId);
-    if (!layer || !target.suffix || !writePushField(layer, target.suffix, target.value)) {
-      kept.push({ ...describe(target), reason: "unwritable" });
-      continue;
-    }
-    pushable.push(target);
-  }
+  const { written, pushed: pushable, kept: unwritable } = writePush(document, targets);
+  for (const target of unwritable) kept.push({ ...describe(target), reason: target.property ? "property-value" : "unwritable" });
   if (pushable.length === 0) return { ok: false, reason: "nothing-to-push", componentId: component.id, componentName: component.name, kept };
-  for (const { before, after } of written.values()) {
+  for (const { before, after } of written) {
     const source = componentSource(document, before);
     if (!source) continue;
     const layers = sourceLayers(before, source);
@@ -2076,7 +2065,7 @@ export function previewPushOverrides(document: Document, instanceId: Id, keys?: 
       }
     }
   }
-  const impact = pushImpact(document, impactTargets(pushable), instanceId, [component, ...[...written.values()].map(({ before }) => before)]);
+  const impact = pushImpact(document, impactTargets(document, pushable), instanceId, [component, ...written.map(({ before }) => before)]);
   const set = (document.component_sets ?? []).find((item) => item.members.some((member) => member.component_id.value === component.id.value));
   return {
     ok: true,
@@ -2089,18 +2078,6 @@ export function previewPushOverrides(document: Document, instanceId: Id, keys?: 
     kept,
   };
 }
-
-/** The Node fields a pushed suffix writes, for `writeIntoSource`. */
-const PUSH_FIELDS: Record<string, (keyof Node)[]> = {
-  paint: ["paint"],
-  "surface.fills": ["surface"], "surface.strokes": ["surface"], "surface.shadows": ["surface"],
-  "surface.blur": ["surface"], "surface.more_blur": ["surface"],
-  visible: ["visible"], name: ["name"], geometry: ["geometry"], layout: ["layout"],
-  asset_ref: ["asset_ref"], style: ["style"], effect_style: ["effect_style"],
-  "text.characters": ["text"], "text.font_size": ["text"], "text.font_id": ["text"],
-  "text.align": ["text"], "text.line_height": ["text"], "text.letter_spacing": ["text"], "text.language": ["text"],
-  token_bindings: ["token_bindings"], size_mode: ["size_mode"], min: ["min"], max: ["max"], variant: ["variant"],
-};
 
 
 export class DocumentStore {
@@ -3051,6 +3028,26 @@ export class DocumentStore {
         if (op.color === null) delete page.canvas_color;
         else page.canvas_color = { r: op.color.r, g: op.color.g, b: op.color.b, a: op.color.a };
         changedIds.push(deepClone(op.id));
+        return null;
+      }
+      case "SetAnimatedPictures": {
+        const bad = (list: string[] | undefined) => list?.find((entry) => !isSha256Hex(entry));
+        const refused =
+          bad(op.add) !== undefined
+            ? "SetAnimatedPictures.add holds a value that is no SHA-256"
+            : bad(op.remove) !== undefined
+              ? "SetAnimatedPictures.remove holds a value that is no SHA-256"
+              : null;
+        if (refused) return commandError("VALIDATION", refused, { id: "animated-pictures" });
+        const next = new Set(doc.animated_pictures ?? []);
+        for (const entry of op.remove ?? []) next.delete(entry);
+        for (const entry of op.add ?? []) next.add(entry);
+        if (next.size > MAX_ANIMATED_PICTURES) {
+          return commandError("VALIDATION", `animated_pictures has more than ${MAX_ANIMATED_PICTURES.toLocaleString("en-US")} pictures`, { id: "animated-pictures" });
+        }
+        if (next.size === 0) delete doc.animated_pictures;
+        else doc.animated_pictures = normalizedAnimatedPictures([...next]);
+        changedIds.push({ value: "animated-pictures" });
         return null;
       }
       case "SetFallbackFonts": {
@@ -4940,7 +4937,8 @@ export class DocumentStore {
         const component = doc.components.find((item) => item.id.value === node.component_ref?.value);
         if (!component) return commandError("COMPONENT_NOT_FOUND", `Component ${node.component_ref?.value} not found`);
         const wanted = op.keys ?? Object.keys(node.overrides);
-        const present = wanted.filter((key) => Object.prototype.hasOwnProperty.call(node.overrides, key));
+        // In the order the values are drawn in: where two set one thing, the later key is the one seen.
+        const present = [...new Set(wanted)].filter((key) => Object.prototype.hasOwnProperty.call(node.overrides, key)).sort();
         if (present.length === 0) {
           return commandError("VALIDATION", `Instance ${op.instance_id.value} has no values to push`, { push: "nothing-to-push" });
         }
@@ -4965,19 +4963,13 @@ export class DocumentStore {
           }
         }
         // A source that waits with a change in the same field must be updated first.
-        for (const target of targets) {
-          if (target.property || !target.layerId || !target.suffix) continue;
-          const source = componentSource(doc, target.component);
-          if (!source) continue;
-          const derived = componentLayersFromSource(target.component, source).find((item) => item.id.value === target.layerId);
-          const current = target.component.nodes.find((item) => item.id.value === target.layerId);
-          if (derived && current && JSON.stringify(pushFieldValue(derived, target.suffix)) !== JSON.stringify(pushFieldValue(current, target.suffix))) {
-            return commandError(
-              "VALIDATION",
-              `The source of “${target.component.name}” waits with a change in “${target.finalKey}”. Update the component first, then push.`,
-              { push: "source-waiting", componentId: target.component.id.value, key: target.finalKey }
-            );
-          }
+        const waits = targets.find((target) => pushWaits(doc, target));
+        if (waits) {
+          return commandError(
+            "VALIDATION",
+            `The source of “${waits.component.name}” waits with a change in “${waits.finalKey}”. Update the component first, then push.`,
+            { push: "source-waiting", componentId: waits.component.id.value, key: waits.finalKey }
+          );
         }
         // A variant rule that covers the key stays the word on it.
         for (const target of targets) {
@@ -4990,33 +4982,13 @@ export class DocumentStore {
           }
         }
         // Write into clones first, so a locked source refuses before anything changes.
-        const written = new Map<string, { before: Component; after: Component }>();
-        const pushedKeys: string[] = [];
-        const pushed: PushTarget[] = [];
-        for (const target of targets) {
-          const entry = written.get(target.component.id.value)
-            ?? { before: target.component, after: deepClone(target.component) };
-          written.set(target.component.id.value, entry);
-          if (target.property) {
-            const property = entry.after.properties?.find((item) => item.name === target.property!.name);
-            if (!property) { keptKeys.push(target.key); continue; }
-            property.default = target.value as boolean | string;
-            pushedKeys.push(target.key);
-            pushed.push(target);
-            continue;
-          }
-          const layer = entry.after.nodes.find((item) => item.id.value === target.layerId);
-          if (!layer || !target.suffix || !writePushField(layer, target.suffix, target.value)) {
-            keptKeys.push(target.key);
-            continue;
-          }
-          pushedKeys.push(target.key);
-          pushed.push(target);
-        }
+        const { written, pushed, kept } = writePush(doc, targets);
+        const pushedKeys = pushed.map(({ key }) => key);
+        keptKeys.push(...kept.map(({ key }) => key));
         if (pushedKeys.length === 0) {
           return commandError("VALIDATION", `Nothing can be pushed from instance ${op.instance_id.value}: every value stayed on the instance.`, { push: "nothing-to-push", kept_keys: keptKeys });
         }
-        for (const { before, after } of written.values()) {
+        for (const { before, after } of written) {
           const source = componentSource(doc, before);
           if (!source) continue;
           const layers = sourceLayers(before, source);
@@ -5029,7 +5001,7 @@ export class DocumentStore {
             }
           }
         }
-        const impact = pushImpact(doc, impactTargets(pushed), op.instance_id, [component, ...[...written.values()].map(({ before }) => before)]);
+        const impact = pushImpact(doc, impactTargets(doc, pushed), op.instance_id, [component, ...written.map(({ before }) => before)]);
         if (impact.changes > 0 && !op.confirm) {
           return commandError(
             "PUSH_CONFIRM",
@@ -5037,18 +5009,20 @@ export class DocumentStore {
             { changes: impact.changes, keeps_own: impact.keepsOwn, kept_keys: keptKeys }
           );
         }
-        for (const { before, after } of written.values()) {
+        for (const { before, after } of written) {
           const at = doc.components.findIndex((item) => item.id.value === before.id.value);
           if (at >= 0) doc.components[at] = after;
+          // Every field the values wrote goes into the source as well, whatever it is called.
           const fields = new Set<keyof Node>();
-          for (const target of targets) {
-            if (target.component.id.value === before.id.value && target.suffix) for (const field of PUSH_FIELDS[target.suffix] ?? []) fields.add(field);
+          for (const layerId of new Set(pushed.flatMap((target) => (target.component.id.value === before.id.value && target.layerId ? [target.layerId] : [])))) {
+            const [old, now] = [before, after].map((item) => item.nodes.find((layer) => layer.id.value === layerId)!);
+            for (const field of changedFields(old!, now!)) fields.add(field);
           }
           if (fields.size > 0) changedIds.push(...writeIntoSource(doc, before, after, [...fields]).map((id) => deepClone(id)));
         }
         for (const key of pushedKeys) delete node.overrides[key];
         changedIds.push(deepClone(op.instance_id));
-        for (const { before } of written.values()) changedIds.push(deepClone(before.id));
+        for (const { before } of written) changedIds.push(deepClone(before.id));
         return null;
       }
       case "SetInstanceVariant": {
@@ -5231,7 +5205,7 @@ export class DocumentStore {
             content_hash: contentHash,
           });
         }
-        const release = createLibraryRelease(op.version, snapshot, releases[releases.length - 1] ?? null, sets);
+        const release = createLibraryRelease(op.version, snapshot, releases[releases.length - 1] ?? null, sets, doc.animated_pictures ?? []);
         doc.library = { ...(doc.library ?? { releases: [] }), releases: [...releases, release] };
         changedIds.push({ value: "library" });
         return null;

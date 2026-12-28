@@ -13,8 +13,10 @@ import { PagePicture, placeAround, usePagePicture } from "../components/PagePict
 import { TechnicalDetails } from "../components/TechnicalDetails.tsx";
 import { proposalErrorText, unexpectedErrorText } from "../i18n/commandErrors.ts";
 import { StageLayout } from "../components/StageLayout";
-import { collectAuditOptions } from "../canvas/auditInputs.ts";
-import { loadCanvasRenderer } from "../canvas/wasmArtifact.ts";
+import { collectAuditOptionsAsync } from "../canvas/auditInputs.ts";
+import { readFetchedFonts } from "../canvas/rendererAssets.ts";
+import { loadCanvasRenderer, loadCanvasWasmBytes } from "../canvas/wasmArtifact.ts";
+import type { ReviewAuditReply, ReviewAuditRequest } from "./reviewAuditProtocol.ts";
 import { LocalProjectContext, type LocalProject } from "../components/LocalProjectContext";
 import { useLiveDocument } from "./useLiveDocument.ts";
 import { AutoFixPreview, AutoFixResult, useAutoFix } from "./ReviewAutoFix.tsx";
@@ -24,6 +26,8 @@ import { ReviewStressPanel } from "./ReviewStress.tsx";
 import { ExtensionsPanel } from "../extensions/ExtensionsPanel.tsx";
 import { RequestComparisonView, type RequestComparison } from "./RequestComparisonView.tsx";
 import {
+  CJK_FONTS,
+  EMOJI_FONT,
   type Document,
   type Node,
   type Operation,
@@ -39,12 +43,12 @@ import {
 } from "@layouthero/proposal";
 import {
   issueKey,
-  createScopedReview,
+  createScopedReviewAsync,
   listScopes,
-  rerunScope,
+  rerunScopeAsync,
   scopedReviewReport,
+  throwIfAborted,
   type QualityIssue,
-  type QualityOptions,
   type QualityReport,
   type QualitySeverity,
   type ScopeInfo,
@@ -102,11 +106,12 @@ import { AiBackoffText } from "../ai/AiBackoffText.tsx";
 import type { BackoffWait } from "@layouthero/provider";
 import { aiFailureDetail, aiFailureText } from "../ai/aiFailureText.ts";
 import { VaultUnlockPrompt } from "../secrets/VaultUnlockPrompt.tsx";
+import { keepFontFile, keptCjkFont, keptEmojiFont, keptFontFile } from "@layouthero/renderer";
 
-export const Review: React.FC = () => {
+export const Review: React.FC<{ auditRunner?: QualityAuditRunner }> = ({ auditRunner }) => {
   const project = React.useContext(LocalProjectContext);
   const { t } = useI18n();
-  if (project) return <ReviewWorkspace project={project} />;
+  if (project) return <ReviewWorkspace project={project} auditRunner={auditRunner} />;
   return (
     <StageLayout name="review" title={t("nav.stage.review")} subtitle={t("review.subtitle")}>
       <div className="lh-review-grid">
@@ -130,10 +135,10 @@ export const Review: React.FC = () => {
   );
 };
 
-function ReviewWorkspace({ project }: { project: LocalProject }) {
+function ReviewWorkspace({ project, auditRunner }: { project: LocalProject; auditRunner?: QualityAuditRunner }) {
   const { t } = useI18n();
   const [document, refreshDocument] = useLiveDocument(project);
-  const quality = useQualityAudit(project);
+  const quality = useQualityAudit(project, document.manifest.revision, refreshDocument, auditRunner);
   const [excluded, setExcluded] = React.useState<string[]>(() => privateRootIds(document));
   const running = quality.audit.status === "loading";
   // The audit runs by itself when the page opens: running it again is the main thing to do only after a change.
@@ -197,13 +202,6 @@ interface QualityAuditController {
   rerunScopeAudit: (scopeKey: string) => Promise<void>;
 }
 
-function pageForNode(document: Document, nodeId: string): string | null {
-  for (const page of document.manifest.pages) {
-    if (page.nodes.some((node) => node.id.value === nodeId)) return page.id.value;
-  }
-  return document.manifest.pages[0]?.id.value ?? null;
-}
-
 function issueNodeIds(issue: QualityIssue): string[] {
   if (issue.nodeIds && issue.nodeIds.length > 0) return issue.nodeIds.map((id) => id.value);
   if (issue.nodeId) return [issue.nodeId.value];
@@ -222,11 +220,205 @@ function layerNameIndex(document: Document): Map<string, string> {
   return names;
 }
 
+function layerPageIndex(document: Document): Map<string, string> {
+  const pages = new Map<string, string>();
+  for (const page of document.manifest.pages) {
+    for (const node of page.nodes) pages.set(node.id.value, page.id.value);
+  }
+  return pages;
+}
+
 /** After this long without a result, something is stuck (a download that hangs), and the other parts are shown anyway. */
 const STUCK_MS = 60_000;
 
+export interface QualityAuditRunner {
+  runFull(
+    document: Document,
+    assetHashes: string[] | undefined,
+    signal: AbortSignal,
+    fontAssets?: ReadonlyArray<{ sha256: string; bytes: Uint8Array }>,
+  ): Promise<{ scoped: ScopedReviewState; measured: boolean }>;
+  rerunScope(
+    state: ScopedReviewState,
+    document: Document,
+    scopeKey: string,
+    assetHashes: string[] | undefined,
+    signal: AbortSignal,
+    fontAssets?: ReadonlyArray<{ sha256: string; bytes: Uint8Array }>,
+  ): Promise<{ scoped: ScopedReviewState; measured: boolean }>;
+}
+
+function isAbortError(cause: unknown): boolean {
+  return cause instanceof DOMException
+    ? cause.name === "AbortError"
+    : cause instanceof Error && cause.name === "AbortError";
+}
+
+function workerFontMessages(
+  document: Document,
+  fontAssets?: ReadonlyArray<{ sha256: string; bytes: Uint8Array }>,
+): ReviewAuditRequest[] {
+  const sentFonts = new Set<string>();
+  const messages: ReviewAuditRequest[] = [];
+  for (const { sha256, bytes } of fontAssets ?? []) {
+    if (sentFonts.has(sha256)) continue;
+    sentFonts.add(sha256);
+    messages.push({ type: "font", sha256, bytes });
+  }
+  for (const { sha256 } of document.fonts ?? []) {
+    if (sentFonts.has(sha256)) continue;
+    const bytes = keptFontFile(sha256);
+    if (!bytes) continue;
+    sentFonts.add(sha256);
+    messages.push({ type: "font", sha256, bytes });
+  }
+  if (document.script_fonts?.emoji && !sentFonts.has("emoji")) {
+    const bytes = keptEmojiFont();
+    if (bytes) {
+      sentFonts.add("emoji");
+      messages.push({ type: "emoji-font", sha256: EMOJI_FONT.sha256, bytes });
+    }
+  }
+  for (const font of document.script_fonts?.cjk ? CJK_FONTS : []) {
+    const key = `cjk:${font.language}:${font.weight}:${font.sha256}`;
+    if (sentFonts.has(key)) continue;
+    const bytes = keptCjkFont(font);
+    if (!bytes) continue;
+    sentFonts.add(key);
+    messages.push({ type: "cjk-font", language: font.language, weight: font.weight, sha256: font.sha256, bytes });
+  }
+  return messages;
+}
+
+async function runFallbackFull(
+  document: Document,
+  assetHashes: string[] | undefined,
+  signal: AbortSignal,
+): Promise<{ scoped: ScopedReviewState; measured: boolean }> {
+  const options = await collectAuditOptionsAsync(document, assetHashes, loadCanvasRenderer, { signal });
+  throwIfAborted(signal);
+  const scoped = await createScopedReviewAsync(document, options, { signal });
+  return { scoped, measured: Boolean(options.layoutProjections) };
+}
+
+async function runFallbackScope(
+  state: ScopedReviewState,
+  document: Document,
+  scopeKey: string,
+  assetHashes: string[] | undefined,
+  signal: AbortSignal,
+): Promise<{ scoped: ScopedReviewState; measured: boolean }> {
+  const options = await collectAuditOptionsAsync(document, assetHashes, loadCanvasRenderer, { signal });
+  throwIfAborted(signal);
+  const scoped = await rerunScopeAsync(state, document, scopeKey, options, { signal });
+  return { scoped, measured: Boolean(options.layoutProjections) };
+}
+
+/**
+ * Runs Review's quality audit in a Web Worker when available so layout never blocks the page; falls back to
+ * cooperative yielding. A worker lives for one run: it holds an engine and the whole document.
+ */
+function createDefaultAuditRunner(): QualityAuditRunner {
+  let nextRun = 0;
+
+  const dispatchWorker = async (
+    document: Document,
+    signal: AbortSignal,
+    fontAssets: ReadonlyArray<{ sha256: string; bytes: Uint8Array }> | undefined,
+    buildPayload: (run: number) => ReviewAuditRequest,
+  ): Promise<{ scoped: ScopedReviewState; measured: boolean } | null> => {
+    if (typeof Worker === "undefined") return null;
+    let wasmBytes: Uint8Array;
+    try {
+      wasmBytes = await loadCanvasWasmBytes(signal);
+      await readFetchedFonts(document);
+    } catch {
+      // No engine bytes: the cooperative path on this thread judges by authored geometry.
+      throwIfAborted(signal);
+      return null;
+    }
+    throwIfAborted(signal);
+    let active: Worker;
+    try {
+      active = new Worker(new URL("./reviewAudit.worker.ts", import.meta.url), { type: "module" });
+    } catch {
+      return null;
+    }
+    const run = (nextRun += 1);
+    return new Promise<{ scoped: ScopedReviewState; measured: boolean } | null>((resolve, reject) => {
+      const end = () => {
+        signal.removeEventListener("abort", onAbort);
+        active.removeEventListener("message", onMessage);
+        active.removeEventListener("error", onBroken);
+        active.removeEventListener("messageerror", onBroken);
+        active.terminate();
+      };
+      const onAbort = () => {
+        end();
+        reject(signal.reason ?? new DOMException("The operation was aborted.", "AbortError"));
+      };
+      const onMessage = (event: MessageEvent<ReviewAuditReply>) => {
+        const reply = event.data;
+        if (reply.run !== run) return;
+        end();
+        if (reply.type === "failed") reject(new Error(reply.message));
+        else resolve(reply.type === "ready" ? { scoped: reply.scoped, measured: reply.measured } : null);
+      };
+      const onBroken = () => {
+        end();
+        resolve(null);
+      };
+      signal.addEventListener("abort", onAbort, { once: true });
+      active.addEventListener("message", onMessage);
+      active.addEventListener("error", onBroken);
+      active.addEventListener("messageerror", onBroken);
+      try {
+        active.postMessage({ type: "init", wasmBytes } satisfies ReviewAuditRequest);
+        for (const msg of workerFontMessages(document, fontAssets)) active.postMessage(msg);
+        active.postMessage(buildPayload(run));
+      } catch {
+        onBroken();
+      }
+    });
+  };
+
+  return {
+    async runFull(document, assetHashes, signal, fontAssets) {
+      const viaWorker = await dispatchWorker(document, signal, fontAssets, (run) => ({
+        type: "full",
+        run,
+        document,
+        assetHashes,
+      }));
+      if (viaWorker) return viaWorker;
+      throwIfAborted(signal);
+      return runFallbackFull(document, assetHashes, signal);
+    },
+    async rerunScope(state, document, scopeKey, assetHashes, signal, fontAssets) {
+      const viaWorker = await dispatchWorker(document, signal, fontAssets, (run) => ({
+        type: "scope",
+        run,
+        state,
+        document,
+        scopeKey,
+        assetHashes,
+      }));
+      if (viaWorker) return viaWorker;
+      throwIfAborted(signal);
+      return runFallbackScope(state, document, scopeKey, assetHashes, signal);
+    },
+  };
+}
+
+const defaultAuditRunner = createDefaultAuditRunner();
+
 /** Quality audit state and runner. Lives above the panel so the title bar can own the run button. */
-function useQualityAudit(project: LocalProject): QualityAuditController {
+function useQualityAudit(
+  project: LocalProject,
+  liveRevision: number,
+  onSyncDocument: () => void,
+  injectedRunner?: QualityAuditRunner,
+): QualityAuditController {
   const { commands, session } = project;
   const { t } = useI18n();
   const [audit, setAudit] = React.useState<QualityAuditState>({
@@ -234,33 +426,88 @@ function useQualityAudit(project: LocalProject): QualityAuditController {
     report: null,
     error: null,
   });
+  const runner = injectedRunner ?? defaultAuditRunner;
+  const scopedRef = React.useRef<ScopedReviewState | null>(null);
+  scopedRef.current = audit.scoped ?? null;
 
-  // The audit may finish after the view unmounts; never set state then.
+  // The audit may finish after the view unmounts; never set state or keep working then.
   const mounted = React.useRef(true);
+  const activeRunRef = React.useRef<{ id: number; controller: AbortController; revision: number; again: () => void } | null>(null);
+  const runCounterRef = React.useRef(0);
+  // The newest of the two checks, for the one that starts again after an edit.
+  const runAuditRef = React.useRef<() => Promise<unknown>>(async () => null);
+  const rerunScopeRef = React.useRef<(scopeKey: string) => Promise<void>>(async () => {});
+
+  const cancelActiveRun = React.useCallback(() => {
+    const active = activeRunRef.current;
+    if (!active) return;
+    activeRunRef.current = null;
+    active.controller.abort();
+  }, []);
+
   React.useEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
+      cancelActiveRun();
     };
-  }, []);
+  }, [cancelActiveRun]);
 
-  /** Audit inputs of the current document: known assets and the engine's computed layout. */
-  const collectOptions = React.useCallback(async (): Promise<{ current: Document; options: QualityOptions }> => {
-    let assetHashes: string[] | undefined;
-    if (typeof session.listAssets === "function") {
-      const listed = await session.listAssets();
-      if (!listed.ok) {
-        throw new Error(listed.error.message);
+  // If the document is edited while a check is running, the old run ends without a result and the same
+  // check starts again: what was asked for is a result of the document as it is.
+  const cancelIfEdited = React.useCallback(() => {
+    const active = activeRunRef.current;
+    if (!active) return;
+    if (commands.getRevision() === active.revision) return;
+    cancelActiveRun();
+    if (mounted.current) active.again();
+  }, [cancelActiveRun, commands]);
+
+  React.useEffect(() => {
+    cancelIfEdited();
+  }, [cancelIfEdited, liveRevision]);
+
+  React.useEffect(() => {
+    if (typeof session.subscribe !== "function") return;
+    return session.subscribe(cancelIfEdited);
+  }, [cancelIfEdited, session]);
+
+  /** Assets of the current document, checked against cancellation. */
+  const collectInputs = React.useCallback(
+    async (
+      signal: AbortSignal,
+    ): Promise<{
+      current: Document;
+      assetHashes: string[] | undefined;
+      fontAssets: Array<{ sha256: string; bytes: Uint8Array }>;
+    }> => {
+      let assetHashes: string[] | undefined;
+      const fontAssets: Array<{ sha256: string; bytes: Uint8Array }> = [];
+      if (typeof session.listAssets === "function") {
+        const listed = await session.listAssets();
+        throwIfAborted(signal);
+        if (!listed.ok) {
+          throw new Error(listed.error.message);
+        }
+        assetHashes = listed.value.assets.map((asset) => asset.sha256);
+        for (const asset of listed.value.assets) {
+          if (asset.mimeType.startsWith("font/")) {
+            // Kept here too: the check without a worker and the delivery gate measure with the same files.
+            keepFontFile(asset.sha256, asset.bytes);
+            fontAssets.push({ sha256: asset.sha256, bytes: asset.bytes });
+          }
+        }
       }
-      assetHashes = listed.value.assets.map((asset) => asset.sha256);
-    }
-    const current = snapshotView(commands.getSnapshot());
-    return { current, options: await collectAuditOptions(current, assetHashes, loadCanvasRenderer) };
-  }, [commands, session]);
+      const current = snapshotView(commands.getSnapshot());
+      return { current, assetHashes, fontAssets };
+    },
+    [commands, session],
+  );
 
   const failed = React.useCallback(
-    (cause: unknown) => {
-      if (!mounted.current) return;
+    (cause: unknown, runId: number) => {
+      if (isAbortError(cause) || !mounted.current || activeRunRef.current?.id !== runId) return;
+      activeRunRef.current = null;
       const detail = cause instanceof Error ? cause.message : String(cause);
       setAudit((prev) => ({
         ...prev,
@@ -273,51 +520,92 @@ function useQualityAudit(project: LocalProject): QualityAuditController {
   );
 
   const runAudit = React.useCallback(async (): Promise<QualityReport | null> => {
+    cancelActiveRun();
+    const runId = (runCounterRef.current += 1);
+    const controller = new AbortController();
+    const startedRevision = commands.getRevision();
+    activeRunRef.current = { id: runId, controller, revision: startedRevision, again: () => void runAuditRef.current() };
     setAudit((prev) => ({ ...prev, status: "loading", error: null, detail: null }));
     try {
-      const { current, options } = await collectOptions();
-      const scoped = createScopedReview(current, options);
+      const { current, assetHashes, fontAssets } = await collectInputs(controller.signal);
+      if (controller.signal.aborted || !mounted.current || activeRunRef.current?.id !== runId) return null;
+      if (commands.getRevision() !== startedRevision || current.manifest.revision !== startedRevision) {
+        cancelIfEdited();
+        return null;
+      }
+      const { scoped, measured } = await runner.runFull(current, assetHashes, controller.signal, fontAssets);
+      if (controller.signal.aborted || !mounted.current || activeRunRef.current?.id !== runId) return null;
+      if (commands.getRevision() !== current.manifest.revision) {
+        cancelIfEdited();
+        return null;
+      }
+      activeRunRef.current = null;
+      onSyncDocument();
       const report = scopedReviewReport(scoped, current);
-      if (!mounted.current) return report;
       setAudit({
         status: "ready",
         report,
         error: null,
         detail: null,
         scoped,
-        measured: Boolean(options.layoutProjections),
+        measured,
       });
       return report;
     } catch (cause) {
-      failed(cause);
+      failed(cause, runId);
       return null;
     }
-  }, [collectOptions, failed]);
+  }, [cancelActiveRun, cancelIfEdited, collectInputs, commands, failed, onSyncDocument, runner]);
 
   const rerunScopeAudit = React.useCallback(
     async (scopeKey: string) => {
+      const prevScoped = scopedRef.current;
+      if (!prevScoped) return;
+      cancelActiveRun();
+      const runId = (runCounterRef.current += 1);
+      const controller = new AbortController();
+      const startedRevision = commands.getRevision();
+      activeRunRef.current = { id: runId, controller, revision: startedRevision, again: () => void rerunScopeRef.current(scopeKey) };
       setAudit((prev) => ({ ...prev, status: "loading", error: null, detail: null }));
       try {
-        const { current, options } = await collectOptions();
-        if (!mounted.current) return;
-        setAudit((prev) => {
-          if (!prev.scoped) return prev;
-          const scoped = rerunScope(prev.scoped, current, scopeKey, options);
-          return {
-            status: "ready",
-            report: scopedReviewReport(scoped, current),
-            error: null,
-            detail: null,
-            scoped,
-            measured: Boolean(options.layoutProjections),
-          };
+        const { current, assetHashes, fontAssets } = await collectInputs(controller.signal);
+        if (controller.signal.aborted || !mounted.current || activeRunRef.current?.id !== runId) return;
+        if (commands.getRevision() !== startedRevision || current.manifest.revision !== startedRevision) {
+          cancelIfEdited();
+          return;
+        }
+        const { scoped, measured } = await runner.rerunScope(
+          prevScoped,
+          current,
+          scopeKey,
+          assetHashes,
+          controller.signal,
+          fontAssets,
+        );
+        if (controller.signal.aborted || !mounted.current || activeRunRef.current?.id !== runId) return;
+        if (commands.getRevision() !== current.manifest.revision) {
+          cancelIfEdited();
+          return;
+        }
+        activeRunRef.current = null;
+        onSyncDocument();
+        setAudit({
+          status: "ready",
+          report: scopedReviewReport(scoped, current),
+          error: null,
+          detail: null,
+          scoped,
+          measured,
         });
       } catch (cause) {
-        failed(cause);
+        failed(cause, runId);
       }
     },
-    [collectOptions, failed],
+    [cancelActiveRun, cancelIfEdited, collectInputs, commands, failed, runner],
   );
+
+  runAuditRef.current = runAudit;
+  rerunScopeRef.current = rerunScopeAudit;
 
   React.useEffect(() => {
     void runAudit();
@@ -326,6 +614,8 @@ function useQualityAudit(project: LocalProject): QualityAuditController {
   return { audit, runAudit, rerunScopeAudit };
 }
 
+
+const FINDING_BATCH = 50;
 
 function QualityAuditPanel({
   project,
@@ -368,12 +658,28 @@ function QualityAuditPanel({
       ),
     [issues, rule, severity],
   );
+  // A long list arrives in batches, so that one commit never freezes a slow machine. Another filter starts at the
+  // first batch again. A new report of the same list keeps what stands, with the focus and the scroll position in it.
+  const listKey = `${severity}:${rule}`;
+  const [batches, setBatches] = React.useState({ listKey, count: FINDING_BATCH });
+  if (batches.listKey !== listKey) setBatches({ listKey, count: FINDING_BATCH });
+  const renderedCount = batches.listKey === listKey ? batches.count : FINDING_BATCH;
+  const findingsReady = renderedCount >= filtered.length;
+  React.useEffect(() => {
+    if (findingsReady) return;
+    const timer = window.setTimeout(() => setBatches({ listKey, count: renderedCount + FINDING_BATCH }), 0);
+    return () => window.clearTimeout(timer);
+  }, [findingsReady, listKey, renderedCount]);
+  const visibleFindings = findingsReady ? filtered : filtered.slice(0, renderedCount);
   const counts = React.useMemo(() => {
     const result: Record<QualitySeverity, number> = { error: 0, warning: 0, info: 0 };
     for (const issue of issues) result[issue.severity] += 1;
     return result;
   }, [issues]);
   const layerNames = React.useMemo(() => layerNameIndex(document), [document]);
+  const layerPages = React.useMemo(() => layerPageIndex(document), [document]);
+  const firstPageId = document.manifest.pages[0]?.id.value ?? null;
+  const pageOfNode = (nodeId: string) => layerPages.get(nodeId) ?? firstPageId;
   const layerName = (nodeId: string) => {
     const name = layerNames.get(nodeId);
     if (name === undefined) return t("review.layer.missing");
@@ -384,10 +690,18 @@ function QualityAuditPanel({
     namesInText(message, (id) => (layerNames.has(id) ? layerName(id) : undefined));
   // D45 + M6-03.02: stale follows the live store (any source: canvas, undo, import), per scope. A frame
   // whose layers, tokens and components did not change keeps its result; only changed scopes go stale.
-  const scopes = React.useMemo<ScopeInfo[]>(
-    () => (audit.scoped ? listScopes(audit.scoped, document) : []),
-    [audit.scoped, document],
-  );
+  const scopes = React.useMemo<ScopeInfo[]>(() => {
+    if (!audit.scoped) return [];
+    if (audit.scoped.revision === document.manifest.revision) {
+      return Object.keys(audit.scoped.scopes)
+        .sort()
+        .map((key) => {
+          const [kind, ...rest] = key.split(":");
+          return { key, kind: kind as ScopeInfo["kind"], id: rest.join(":"), status: "fresh" as const };
+        });
+    }
+    return listScopes(audit.scoped, document);
+  }, [audit.scoped, document]);
   const scopeStatus = React.useMemo(() => new Map(scopes.map((scope) => [scope.key, scope.status])), [scopes]);
   const issueScope = React.useMemo(() => {
     const map = new Map<QualityIssue, string>();
@@ -410,14 +724,14 @@ function QualityAuditPanel({
   // The picture shows the page of the finding under the pointer or the focus, the first one until then.
   const shownIssue = filtered.find((issue, index) => findingKey(issue, index) === selectedFinding) ?? filtered[0];
   const shownNode = shownIssue ? issueNodeIds(shownIssue)[0] : undefined;
-  const shownPageId = shownNode ? pageForNode(document, shownNode) : (document.manifest.pages[0]?.id.value ?? null);
+  const shownPageId = shownNode ? (pageOfNode(shownNode)) : (document.manifest.pages[0]?.id.value ?? null);
   const shownPage = document.manifest.pages.find((page) => page.id.value === shownPageId);
   const drawn = usePagePicture(project, document, report ? shownPageId : null, undefined, true);
   const marks = shownIssue ? issueNodeIds(shownIssue) : [];
   // Until the first result and its picture stand, only the card with its message is seen: whatever stood on the screen
   // would move away under a click. A slow computer needs many seconds for it, so no short limit ends the wait.
   const stands = React.useRef(false);
-  stands.current ||= Boolean(audit.error) || (report !== null && (drawn.picture !== null || drawn.failed || !shownPage));
+  stands.current ||= Boolean(audit.error) || (report !== null && findingsReady && (drawn.picture !== null || drawn.failed || !shownPage));
   const [waited, setWaited] = React.useState(false);
   React.useEffect(() => {
     const timer = window.setTimeout(() => setWaited(true), STUCK_MS);
@@ -450,6 +764,13 @@ function QualityAuditPanel({
         ? { look: "warning", text: t("review.audit.resultWarnings") }
         : { look: "passed", text: t("review.audit.resultPassed") };
 
+  // A check of a design that has a result already stands in the place of the result, so that nothing under it moves.
+  const checking = audit.status === "loading" ? (
+    <p role="status" data-testid="quality-loading" className="lh-inspector-status">
+      {t("review.audit.loading")}
+    </p>
+  ) : null;
+
   return (
     <section
       className="lh-review-card lh-review-panel lh-audit"
@@ -463,11 +784,7 @@ function QualityAuditPanel({
           <p>{t("review.audit.body")}</p>
         </div>
       </div>
-      {audit.status === "loading" && (
-        <p role="status" data-testid="quality-loading" className="lh-inspector-status">
-          {t("review.audit.loading")}
-        </p>
-      )}
+      {report ? null : checking}
       {audit.error && (
         <div role="alert" data-testid="quality-error" className="lh-inspector-status lh-inspector-status--error">
           {audit.error}
@@ -490,10 +807,13 @@ function QualityAuditPanel({
         <>
           <div className="lh-review-toolbar">
             {/* The result in words; how many of what is counted once, by the buttons beside it. */}
-            <p data-testid="quality-summary" className="lh-review-result">
-              <strong className={`lh-severity lh-severity--${outcome.look}`} data-result={outcome.look}>{outcome.text}</strong>{" "}
-              {t("review.audit.summary", { revision: report.revision })}
-            </p>
+            <div className="lh-review-one-place">
+              <p data-testid="quality-summary" className="lh-review-result" data-waits={checking ? true : undefined}>
+                <strong className={`lh-severity lh-severity--${outcome.look}`} data-result={outcome.look}>{outcome.text}</strong>{" "}
+                {t("review.audit.summary", { revision: report.revision })}
+              </p>
+              {checking}
+            </div>
             {issues.length === 0 ? null : <div className="lh-count-tiles" role="group" aria-label={t("review.tiles.aria")} data-testid="quality-tiles">
               {tiles.map((level) => (
                 <button
@@ -577,7 +897,7 @@ function QualityAuditPanel({
                   </tr>
                 </thead>
                 <tbody>
-                  {filtered.map((issue, index) => {
+                  {visibleFindings.map((issue, index) => {
                     const nodeIds = issueNodeIds(issue);
                     const key = findingKey(issue, index);
                     const manual = issue.manualReview;
@@ -715,7 +1035,7 @@ function QualityAuditPanel({
                           <TechnicalDetails text={`${issue.ruleId} · ${report.ruleVersion}\n${t("review.finding.revision", { revision: issue.evidence.revision })}\n${issue.evidence.snapshotHash}`} />
                         </td>
                         <td className="lh-finding-layers" data-label={t("review.col.layer")}>
-                          {nodeIds.length > 0 && pageForNode(document, nodeIds[0]!) ? (
+                          {nodeIds.length > 0 && pageOfNode(nodeIds[0]!) ? (
                             <ul className="lh-finding-layer-list">
                               {nodeIds.map((nodeId, nodeIndex) => {
                                 const nameId = `${nameIdBase}-${index}-${nodeIndex}`;
@@ -727,7 +1047,7 @@ function QualityAuditPanel({
                                     {inRouter ? (
                                       <DesignNodeButton
                                         projectId={projectId}
-                                        pageId={pageForNode(document, nodeId) ?? ""}
+                                        pageId={pageOfNode(nodeId) ?? ""}
                                         nodeId={nodeId}
                                         nameId={nameId}
                                         name={layerName(nodeId)}
@@ -756,7 +1076,7 @@ function QualityAuditPanel({
                               {issue.tokenId ? t("review.finding.token", { token: issue.tokenId.value }) : ""}.
                             </p>
                           )}
-                          {nodeIds.length === 1 && pageForNode(document, nodeIds[0]!) ? null : actions}
+                          {nodeIds.length === 1 && pageOfNode(nodeIds[0]!) ? null : actions}
                         </td>
                       </tr>
                     );

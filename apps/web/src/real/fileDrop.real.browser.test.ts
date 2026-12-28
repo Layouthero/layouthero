@@ -131,12 +131,15 @@ describe("files dropped on the canvas", () => {
       await shot(page, "other-formats");
     }));
 
-  it("of an animation the first frame comes in, and the app says so", T, () =>
+  it("an animation comes in as it is and keeps moving", T, () =>
     inBoard(async (page, id) => {
       fs.writeFileSync(path.join(folder, "moving.gif"), ANIMATION);
       await dropFiles(page, await pointAt(page, 300, 200), ["moving.gif"]);
       await storedWhen(page, id, (nodes) => nodes.length === 3, "the picture is a layer");
-      await until(() => page.getByRole("status").allInnerTexts(), (texts) => texts.some((text) => text.includes("moving.gif") && text.includes("first frame")), "the notice about the animation");
+      const stored = (await storedProject(page, id)).document as unknown as { animated_pictures?: string[]; manifest: { pages: Array<{ nodes: Array<{ name: string; asset_ref?: string }> }> } };
+      const picture = stored.manifest.pages.flatMap((item) => item.nodes).find((node) => node.name === "moving")!;
+      expect(stored.animated_pictures).toEqual([picture.asset_ref]);
+      expect((await page.getByRole("status").allInnerTexts()).join(" ")).not.toContain("first frame");
       await shot(page, "animation");
     }));
 

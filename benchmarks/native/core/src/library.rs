@@ -425,6 +425,9 @@ pub struct LibraryRelease {
     /// The sets of variants among these components (`components.sets.1`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub component_sets: Vec<ComponentSet>,
+    /// The SHA-256 of the pictures that move among those these components carry.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub animated_pictures: Vec<String>,
 }
 
 /// Releases published into a document and the optional pin.
@@ -939,11 +942,42 @@ fn library_content_hash(components: &[Component], sets: &[ComponentSet]) -> Stri
     hash_value(&serde_json::json!({ "components": components, "component_sets": sets }))
 }
 
+/// The `asset_ref` values a release's components name anywhere inside them.
+fn release_picture_refs(components: &[Component]) -> std::collections::BTreeSet<String> {
+    fn walk(value: &Value, refs: &mut std::collections::BTreeSet<String>) {
+        match value {
+            Value::Object(map) => {
+                for (key, child) in map {
+                    if key == "asset_ref" || key.ends_with(".asset_ref") {
+                        if let Some(text) = child.as_str() {
+                            if !text.is_empty() {
+                                refs.insert(text.to_string());
+                            }
+                        }
+                    } else {
+                        walk(child, refs);
+                    }
+                }
+            }
+            Value::Array(items) => items.iter().for_each(|item| walk(item, refs)),
+            _ => {}
+        }
+    }
+    let mut refs = std::collections::BTreeSet::new();
+    for component in components {
+        if let Ok(value) = serde_json::to_value(component) {
+            walk(&value, &mut refs);
+        }
+    }
+    refs
+}
+
 fn create_release(
     version: &str,
     components: &[Component],
     previous: Option<&LibraryRelease>,
     sets: &[ComponentSet],
+    animated: &[String],
 ) -> LibraryRelease {
     let snapshot = components.to_vec();
     let records: Vec<LibraryReleaseComponentRecord> = snapshot
@@ -955,6 +989,16 @@ fn create_release(
             content_hash: component_content_hash(component),
         })
         .collect();
+    let pictures = if animated.is_empty() {
+        std::collections::BTreeSet::new()
+    } else {
+        release_picture_refs(&snapshot)
+    };
+    let carried = animated
+        .iter()
+        .filter(|entry| pictures.contains(*entry))
+        .cloned()
+        .collect::<Vec<_>>();
     let content_hash = library_content_hash(&snapshot, sets);
     let mut contract_changes = Vec::new();
     if let Some(previous) = previous {
@@ -1005,6 +1049,7 @@ fn create_release(
         },
         components: snapshot,
         component_sets: sets.to_vec(),
+        animated_pictures: carried,
     }
 }
 
@@ -1037,6 +1082,7 @@ pub fn publish_library_release(document: &mut Document, version: &str) -> Result
             .cloned()
             .as_ref(),
         &document.component_sets,
+        document.animated_pictures.as_deref().unwrap_or_default(),
     );
     release.manifest.content_hash = release.content_hash.clone();
     let published = release.content_hash.clone();
@@ -1311,6 +1357,7 @@ mod tests {
             token_collections: Vec::new(),
             component_sets: Vec::new(),
             script_fonts: None,
+            animated_pictures: None,
             export_presets: None,
         }
     }

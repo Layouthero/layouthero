@@ -8,7 +8,8 @@ import { openCanvasRenderer } from "../canvas/wasmArtifact.ts";
 import type { CanvasBatch } from "../canvas/types.ts";
 import { EditAuditPanel } from "./EditAuditPanel.tsx";
 import { useEditAudit, type AuditWorker } from "./useEditAudit.ts";
-import { createAuditHost, layoutOnlyEngine, type AuditRequest } from "./editAuditProtocol.ts";
+import { layoutOnlyEngine } from "../canvas/layoutProjections.ts";
+import { createAuditHost, type AuditRequest } from "./editAuditProtocol.ts";
 
 export const wasmPath = path.resolve(process.cwd(), "../../target/wasm32-unknown-unknown/release/lh_adapter.wasm");
 export const loadEngine = () => openCanvasRenderer(new Uint8Array(fs.readFileSync(wasmPath)));

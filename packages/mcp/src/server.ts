@@ -1,7 +1,7 @@
 // MCP server — M3-07 / C3-05.
 // JSON-RPC 2.0 over stdio and remote (HTTP/SSE). Discovers versioned
 // read/propose/apply/reject/undo/render tools; tool scopes are enforced.
-import { privateLetterLabels, canonicalJson, type DocumentStore, type Operation, describeSlot, instanceSlotReport, itemPlaces, lookSectionsForLayer, parsePropertyPath, propertyTargets, withheldLayerIds, type Component, type ComponentProperty, type ComponentSlot, type Document, type Node } from "@layouthero/core";
+import { gifInfo, pictureRefs, privateLetterLabels, canonicalJson, type DocumentStore, type Operation, describeSlot, instanceSlotReport, itemPlaces, lookSectionsForLayer, parsePropertyPath, propertyTargets, withheldLayerIds, type Component, type ComponentProperty, type ComponentSlot, type Document, type Node } from "@layouthero/core";
 import type { Provider } from "@layouthero/provider";
 import {
   ProposalEngine,
@@ -381,11 +381,13 @@ export function buildDefaultTools(
         if (options.onApplied) {
           await options.onApplied({ store, proposal_id: proposalId, actor_id: actorId });
         }
+        // A detach brings out layers that did not exist before: those are looked up in the document as it is now.
+        const after = withholding(store.getDocument(), options);
         return {
           proposal_id: proposalId,
           status: "applied",
           revision: result.value.revision,
-          changed_ids: withheld.visible(result.value.changed_ids),
+          changed_ids: after.visible(withheld.visible(result.value.changed_ids)),
           // Said again here: an agent that only reads this answer must not think that the value shows.
           ...mayBeSaid(proposal.diff.warnings, withheld),
           ...withheld.notice,
@@ -631,11 +633,21 @@ function listedSets(
   return { sets: listed, cut };
 }
 
+/** What moves on a layer, its own picture or one of its fills: frames and time when the bytes are at hand. */
+function movement(doc: { readonly animated_pictures?: readonly string[] | undefined }, node: unknown, assets: Record<string, Uint8Array> | undefined): { animated?: true | { frames: number; duration_ms: number; loop_count: number | null } } {
+  if (!doc.animated_pictures) return {};
+  const refs = pictureRefs(node);
+  const moving = doc.animated_pictures.find((hash) => refs.has(hash));
+  if (!moving) return {};
+  const info = assets?.[moving] ? gifInfo(assets[moving]) : null;
+  return { animated: info ? { frames: info.frames, duration_ms: info.duration_ms, loop_count: info.loop_count } : true };
+}
+
 /**
  * Read-only bounded document summary. Not part of `buildDefaultTools` (that list is the
  * stable AI19 surface); hosts such as `mcp serve` register it explicitly.
  */
-export function buildInspectTool(store: DocumentStore, options: { includeHidden?: boolean } = {}): McpTool {
+export function buildInspectTool(store: DocumentStore, options: { includeHidden?: boolean; assets?: Record<string, Uint8Array> } = {}): McpTool {
   return {
     name: "inspect",
     version: "1.0.0",
@@ -687,6 +699,8 @@ export function buildInspectTool(store: DocumentStore, options: { includeHidden?
           ...(node.variant_tokens ? { variant_tokens: node.variant_tokens } : {}),
           // The sides, width and height, that an instance sizes itself.
           ...(node.own_size ? { own_size: node.own_size } : {}),
+          // A picture that moves: frames and time when its bytes are at hand, else that it moves.
+          ...movement(doc, node, options.assets),
           // The items of the appearance by name, so that a token can be bound to one with BindItemToken.
           ...(itemPlaces(node.surface).length > 0 ? { items: itemPlaces(node.surface).slice(0, cap) } : {}),
           ...slotsOf(node),

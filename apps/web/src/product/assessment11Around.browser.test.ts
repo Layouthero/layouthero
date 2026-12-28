@@ -5,7 +5,7 @@ import { parseId } from "@layouthero/core";
 import type { Page } from "playwright";
 import { describe, expect, it } from "vitest";
 import { importDocument, openDeliverPart } from "../test/browserApp.ts";
-import { box, PHONE, useApp } from "./assessment6.shared.ts";
+import { audited, box, PHONE, useApp } from "./assessment6.shared.ts";
 import { directions, explored, pair } from "./assessment7.shared.ts";
 import { quiet } from "./assessment8.shared.ts";
 import { makeDocument, makeNode } from "./go14.browserFixtures.ts";
@@ -73,8 +73,7 @@ describe("Review", () => {
     await app.on(options, look, async (page) => {
       const id = await importDocument(page, app.base(), form());
       await page.goto(`${app.base()}/p/${id}/review`);
-      await page.getByRole("heading", { level: 1 }).waitFor();
-      if ((await page.locator(".lh-finding-row").count()) === 0) await page.getByRole("button", { name: /Uruchom audyt|Run audit/ }).first().click();
+      await audited(page);
       const picture = page.getByTestId("quality-audit").getByTestId("page-picture");
       await picture.getByTestId("page-mark").first().waitFor();
       expect(await picture.getByTestId("page-mark").first().getAttribute("data-node-id")).toBe("caption");

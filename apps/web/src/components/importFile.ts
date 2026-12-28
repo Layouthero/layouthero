@@ -6,7 +6,7 @@ import { MAX_ARCHIVE_FILE_BYTES } from "../storage/assets.ts";
 import { pictureToKeep, type KeptPicture, type PictureFormat } from "./pictureFile.ts";
 import { svgOutcome } from "./svgImport.ts";
 
-export type ImportFileKind = "svg" | "png" | "jpeg" | "lhproj" | "unknown";
+export type ImportFileKind = "svg" | "png" | "jpeg" | "gif" | "lhproj" | "unknown";
 
 export interface ImportDiagnostic {
   kind: "error" | "warning" | "info";
@@ -51,7 +51,8 @@ export function check(kind: ImportFileKind, data: Uint8Array, fileName: string, 
       ];
     }
     case "png":
-    case "jpeg": {
+    case "jpeg":
+    case "gif": {
       const result = validateImage(data);
       if (!result.ok) return result.errors.map((e) => ({ kind: "error", message: t("import.imageInvalid"), detail: e }));
       return [{ kind: "info", message: t("import.validImage", { format: kind.toUpperCase(), width: result.info?.width ?? "", height: result.info?.height ?? "" }) }];
@@ -64,11 +65,13 @@ export function check(kind: ImportFileKind, data: Uint8Array, fileName: string, 
 }
 
 /** What is said about a picture that is not kept byte for byte. */
-export function changes({ from, kind, redrawn, animated, smaller }: KeptPicture): ImportDiagnostic[] {
+export function changes({ from, kind, redrawn, animated, smaller, still }: KeptPicture): ImportDiagnostic[] {
   const saved = kind.toUpperCase();
   return [
     ...(redrawn && from !== saved ? [{ kind: "info" as const, message: t("import.savedAs", { format: from, saved }) }] : []),
-    ...(animated ? [{ kind: "warning" as const, message: t("import.firstFrame") }] : []),
+    ...(still?.reason === "too-large" ? [{ kind: "warning" as const, message: t("import.gifTooLarge", { max: "10 MB" }) }] : []),
+    ...(still?.reason === "too-many-frames" ? [{ kind: "warning" as const, message: t("import.gifTooManyFrames", { max: 1000 }) }] : []),
+    ...(animated && redrawn && !still ? [{ kind: "warning" as const, message: t("import.firstFrame") }] : []),
     ...(smaller ? [{ kind: "warning" as const, message: t("import.smaller", { width: smaller.width, height: smaller.height }) }] : []),
   ];
 }

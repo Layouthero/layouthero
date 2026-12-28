@@ -49,6 +49,7 @@ const OPERATION_LABELS: Record<Operation["kind"], MessageKey> = {
   RemoveProjectFont: "history.op.RemoveProjectFont",
   SetProjectFontLicense: "history.op.SetProjectFontLicense",
   SetFallbackFonts: "history.op.SetFallbackFonts",
+  SetAnimatedPictures: "history.op.SetAnimatedPictures",
   FormatText: "history.op.FormatText",
   FormatList: "history.op.FormatList",
   SwapIcon: "history.op.SwapIcon",
@@ -371,6 +372,7 @@ const PROJECT_FIELDS = {
   styles: "history.cmp.styles",
   component_sets: "history.cmp.sets",
   script_fonts: "history.cmp.scriptFonts",
+  animated_pictures: "history.cmp.animatedPictures",
   export_presets: "history.cmp.exportPresets",
 } satisfies Record<keyof Omit<Document, "manifest" | "tokens" | "components">, MessageKey>;
 

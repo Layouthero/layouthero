@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { readImportFile } from "./importFile.ts";
+import { readImportFile, changes } from "./importFile.ts";
 import { insideBox } from "./svgImport.ts";
-import { isAnimated, jpegOrientation, pictureFormatOf, pictureToKeep } from "./pictureFile.ts";
+import { gifStillReason, isAnimated, jpegOrientation, pictureFormatOf, pictureToKeep } from "./pictureFile.ts";
 
 const bytes = (...parts: (string | number[])[]) => new Uint8Array(parts.flatMap((part) => (typeof part === "string" ? [...part].map((sign) => sign.charCodeAt(0)) : part)));
 
@@ -42,6 +42,34 @@ describe("a picture from the computer", () => {
     expect(isAnimated("GIF", gif(3))).toBe(true);
     expect(isAnimated("WebP", bytes("RIFF", [0, 0, 0, 0], "WEBPVP8X", [10, 0, 0, 0, 0x02]))).toBe(true);
     expect(isAnimated("WebP", bytes("RIFF", [0, 0, 0, 0], "WEBPVP8X", [10, 0, 0, 0, 0x10]))).toBe(false);
+  });
+
+  it("keeps a moving GIF with its own bytes and names it moving", async () => {
+    const data = gif(2);
+    const read = await pictureToKeep(data);
+    expect(read).toMatchObject({ ok: true, picture: { kind: "gif", from: "GIF", redrawn: false, animated: true, smaller: null } });
+    expect(read?.ok && read.picture.data).toBe(data);
+    expect(read?.ok && read.picture.gif).toMatchObject({ frames: 2, width: 1, height: 1 });
+  });
+
+  it("says why a GIF that is too large or has too many frames does not move", () => {
+    expect(gifStillReason(gif(2))).toBeNull();
+    expect(gifStillReason(gif(1))).toBeNull();
+    expect(gifStillReason(gif(1001))).toBe("too-many-frames");
+    const padded = new Uint8Array(gif(2).length + 10 * 1024 * 1024 + 1);
+    padded.set(gif(2));
+    expect(gifStillReason(padded)).toBe("too-large");
+    const tooMany = { data: gif(1001), kind: "png" as const, from: "GIF" as const, redrawn: true, animated: true, smaller: null, still: { reason: "too-many-frames" as const } };
+    expect(changes(tooMany).map((entry) => entry.message).join(" ")).toContain("1000");
+    const tooLarge = { ...tooMany, still: { reason: "too-large" as const } };
+    expect(changes(tooLarge).map((entry) => entry.message).join(" ")).toContain("10");
+  });
+
+  it("imports a moving GIF as a GIF, not as its first frame", async () => {
+    const read = await readImportFile(new File([gif(2) as BlobPart], "anim.gif"), "en");
+    expect(read.kind).toBe("gif");
+    expect(read.format).toBe("GIF");
+    expect(read.data).toEqual(gif(2));
   });
 
   it("keeps an upright PNG or JPEG byte for byte", async () => {

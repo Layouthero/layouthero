@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { EMOJI_FONT, type Document } from "@layouthero/core";
 import type { RustRenderer } from "@layouthero/renderer";
 import { ensureEmojiFont } from "./emojiFont.ts";
-import { syncDocumentAssets, syncRendererAssets } from "./rendererAssets.ts";
+import { collectWorkerPictureAssets, syncDocumentAssets, syncRendererAssets } from "./rendererAssets.ts";
+import { makeSurfaceDocument, makeSurfaceNode } from "./surfaceFixture.ts";
 
 const SVG = `data:image/svg+xml;base64,${btoa('<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"/>')}`;
 
@@ -66,5 +67,19 @@ describe("an emoji font that could not be read", () => {
     window.dispatchEvent(new Event("online"));
     await ensureEmojiFont();
     expect(fetch).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe("the pictures handed to a worker", () => {
+  it("are the ones the engine of the page takes: PNG, JPEG and GIF", async () => {
+    const mimes = { p: "image/png", j: "image/jpeg", g: "image/gif" };
+    const urls = Object.fromEntries(Object.entries(mimes).map(([sha, mime]) => [sha, `data:${mime};base64,${btoa(sha)}`]));
+    const fills = Object.keys(mimes).map((sha) => ({ id: sha, visible: true, opacity: 1, blend: "normal", paint: { kind: "image", asset_ref: sha, status: "ok" } }));
+    const document = makeSurfaceDocument([makeSurfaceNode("photos", { surface: { fills } as never })]);
+    const registerAsset = vi.fn((_sha: string, _bytes: Uint8Array) => ({ ok: true }));
+    syncDocumentAssets({ registerAsset, registerAssetRgba: vi.fn(), removeAsset: vi.fn() } as unknown as RustRenderer, document, urls);
+    const inPage = registerAsset.mock.calls.map(([sha]) => sha).sort();
+    expect((await collectWorkerPictureAssets(document, urls)).map(({ sha256 }) => sha256).sort()).toEqual(inPage);
+    expect(inPage).toEqual(["g", "j", "p"]);
   });
 });

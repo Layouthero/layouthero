@@ -26,6 +26,7 @@ use std::collections::HashMap;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::sync::Arc;
 
+mod motion;
 mod moved;
 use moved::take_moved;
 
@@ -329,6 +330,7 @@ const DOCUMENT_KEYS: &[&str] = &[
     "styles",
     "component_sets",
     "script_fonts",
+    "animated_pictures",
     "export_presets",
 ];
 
@@ -3923,23 +3925,6 @@ fn make_synth_id(inst_id: &Id, tpl_id: &Id, used: &mut BTreeSet<String>) -> Opti
     Id::parse(&candidate).ok()
 }
 
-/// Per-width values of an expanded instance root: the template root's, except the fields the
-/// instance layer itself controls, with the instance's own overrides on top.
-fn instance_root_overrides(
-    template: &Node,
-    instance: &Node,
-) -> Vec<lh_core::width_overrides::WidthOverride> {
-    let mut merged = template.width_overrides.clone();
-    let ranges: Vec<Id> = merged.iter().flat_map(|o| o.range_ids.clone()).collect();
-    let owned = ["visible", "size", "placement", "grid_span"].map(String::from);
-    lh_core::width_overrides::clear_override_values(&mut merged, &ranges, Some(&owned));
-    lh_core::own_size::keep_own_sides(&mut merged, instance);
-    for entry in &instance.width_overrides {
-        lh_core::width_overrides::set_override_values(&mut merged, &entry.range_ids, &entry.set);
-    }
-    merged
-}
-
 fn prepare_instance_expansion(
     document: &Document,
     inst_node: &Node,
@@ -4069,7 +4054,7 @@ fn expand_instance(
             lnode.placement = inst_node.placement;
             lnode.grid_span = inst_node.grid_span;
             lnode.size_mode = lh_core::own_size::instance_size_mode(lnode.size_mode, inst_node);
-            lnode.width_overrides = instance_root_overrides(&lnode, inst_node);
+            lnode.width_overrides = lh_core::own_size::instance_root_overrides(&lnode, inst_node);
             lnode.geometry.x = inst_node.geometry.x;
             lnode.geometry.y = inst_node.geometry.y;
             if inst_node.geometry.width > 0.0 {

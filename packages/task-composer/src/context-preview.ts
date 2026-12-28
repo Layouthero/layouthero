@@ -9,6 +9,7 @@ import {
   parseModeAlias,
   resolveToken,
   sha256Hex,
+  yieldTask,
   textAlignOf,
   textLetterSpacingOf,
   textLanguageOf,
@@ -306,7 +307,25 @@ function previewPayloadForHash(preview: Pick<ContextPreview, "schema" | "documen
 export async function computeContextPreviewHash(
   preview: Pick<ContextPreview, "schema" | "document_id" | "revision" | "layers" | "items">,
 ): Promise<string> {
-  return sha256Hex(canonicalJson(previewPayloadForHash(preview)));
+  // Produces the exact same canonicalJson string while yielding between item slices on large documents.
+  const payload = previewPayloadForHash(preview) as Pick<ContextPreview, "schema" | "document_id" | "revision" | "layers" | "items">;
+  if (payload.items.length <= 250) {
+    return sha256Hex(canonicalJson(payload));
+  }
+  const itemParts: string[] = [];
+  for (let i = 0; i < payload.items.length; i += 250) {
+    for (const item of payload.items.slice(i, i + 250)) {
+      itemParts.push(canonicalJson(item));
+    }
+    if (i + 250 < payload.items.length) await yieldTask();
+  }
+  const json =
+    `{"document_id":${canonicalJson(payload.document_id)},` +
+    `"items":[${itemParts.join(",")}],` +
+    `"layers":${canonicalJson(payload.layers)},` +
+    `"revision":${canonicalJson(payload.revision)},` +
+    `"schema":${canonicalJson(payload.schema)}}`;
+  return sha256Hex(json);
 }
 
 /** Build the preview of the exact context that would be sent to the model. */
@@ -450,6 +469,7 @@ export async function buildContextPreview(input: ContextPreviewInput): Promise<C
     }
   };
 
+  let processedNodes = 0;
   for (const frameId of input.selection.frameIds) {
     const frame = byId.get(frameId);
     if (!frame) continue;
@@ -460,6 +480,8 @@ export async function buildContextPreview(input: ContextPreviewInput): Promise<C
       const top = rootAncestorId(node, byId);
       if (excluded.has(top) || excluded.has(node.id.value)) continue;
       await addNodeItems(node, top);
+      processedNodes += 1;
+      if (processedNodes % 8 === 0) await yieldTask();
     }
   }
 
@@ -538,6 +560,7 @@ export async function buildContextPreview(input: ContextPreviewInput): Promise<C
     layers,
     items,
   };
+  await yieldTask();
   const context_hash = await computeContextPreviewHash(previewBase);
 
   return {

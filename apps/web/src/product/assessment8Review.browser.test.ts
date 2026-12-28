@@ -2,7 +2,7 @@
 // The eighth assessment, Review: the repair of a finding stands beside the way to its layer.
 import { describe, expect, it } from "vitest";
 import { importDocument } from "../test/browserApp.ts";
-import { box, PHONE, useApp, type Look } from "./assessment6.shared.ts";
+import { audited, box, type Look, PHONE, useApp } from "./assessment6.shared.ts";
 import { faulty } from "./assessment7.shared.ts";
 
 const { on, base } = useApp();
@@ -12,8 +12,7 @@ describe("the buttons of a finding", () => {
     await on(options, look, async (page) => {
       const id = await importDocument(page, base(), faulty(1));
       await page.goto(`${base()}/p/${id}/review`);
-      await page.getByRole("heading", { level: 1 }).waitFor();
-      if ((await page.locator(".lh-finding-row").count()) === 0) await page.getByRole("button", { name: /Uruchom audyt|Run audit|Run the audit/ }).first().click();
+      await audited(page);
       const fix = page.getByTestId("finding-fix").first();
       await fix.waitFor();
       const row = page.getByTestId("finding").filter({ has: fix });

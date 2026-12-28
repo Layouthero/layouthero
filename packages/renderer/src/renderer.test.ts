@@ -207,6 +207,54 @@ withWasm("Rust WASM renderer behavior and error paths", () => {
     return openRustRenderer(new Uint8Array(fs.readFileSync(wasmPath)));
   }
 
+  it("replays a selected GIF frame through rotation, opacity, mask, blend, filters and upper layers without changing stills", async () => {
+    const fixtures = JSON.parse(fs.readFileSync(path.join(repo, "packages/core/src/__fixtures__/gif-cases.json"), "utf8")) as { name: string; bytes: string }[];
+    const gif = Buffer.from(fixtures.find((fixture) => fixture.name === "short-delays")!.bytes, "base64");
+    const second = gif.indexOf(Buffer.from([0x21, 0xf9, 4, 0, 2, 0, 0, 0]));
+    expect(second).toBeGreaterThan(19);
+    const secondAsStill = Buffer.concat([gif.subarray(0, 19), gif.subarray(second)]);
+    const hash = "b".repeat(64);
+    const upright = (x: number, y: number, width: number, height: number) => ({ x, y, width, height, rotation: 0 });
+    const make = (name: string, rect: Geometry, options?: Parameters<typeof makeNode>[3]) =>
+      makeNode(name, rect, { kind: "none" }, options);
+    const picture = make("picture", { ...upright(14, 14, 38, 36), rotation: 13 }, { kind: "image", assetRef: hash });
+    picture.opacity = 0.7;
+    picture.surface = {
+      corners: { radii: [6, 6, 6, 6], smooth: 0, proportion_lock: true },
+      mask: { mask_id: "mask", kind: "alpha" },
+      blend: { mode: "multiply", isolated: false },
+      blur: { kind: "layer", radius: 2 },
+    };
+    const mask = make("mask", upright(13, 14, 37, 39), { kind: "ellipse" });
+    const top = make("top", upright(25, 26, 12, 12), { kind: "rect" });
+    const background = make("background", upright(0, 0, 64, 64), { kind: "rect", paint: { kind: "solid", r: 220, g: 220, b: 220, a: 255 } });
+    const doc = makeDocument([background, picture, mask, top], ["background", "picture", "mask", "top"]);
+    doc.animated_pictures = [hash];
+    const play = await openWasm();
+    const still = await openWasm();
+    const region = { x: 7, y: 8, width: 52, height: 50 };
+    const options = { fullEffects: true, profile: "shapes", region } as const;
+    try {
+      expect(play.registerAsset!(hash, gif).ok).toBe(true);
+      expect(play.registerAsset!(`motion:${hash}`, gif).ok).toBe(true);
+      expect(still.registerAsset!(hash, gif).ok).toBe(true);
+      const first = still.projectFrame!(doc, 64, 64, options).rgba.slice();
+      play.projectFrame!(doc, 64, 64, { ...options, raster: false });
+      const motion = play.keepMotionProjection!();
+      expect(motion.bounds[hash]).toBeDefined();
+      const next = motion.draw(region, { [hash]: 1 }).rgba.slice();
+      expect(next).not.toEqual(first);
+      expect(still.projectFrame!(doc, 64, 64, options).rgba).toEqual(first);
+      expect(play.projectFrame!(doc, 64, 64, options).rgba).toEqual(first);
+      expect(still.registerAsset!(hash, secondAsStill).ok).toBe(true);
+      expect(still.projectFrame!(doc, 64, 64, options).rgba).toEqual(next);
+      motion.dispose();
+    } finally {
+      play.dispose();
+      still.dispose();
+    }
+  });
+
   it("positions a root node with viewport fill and preserves stable canonical IDs", async () => {
     const renderer = await openWasm();
     try {

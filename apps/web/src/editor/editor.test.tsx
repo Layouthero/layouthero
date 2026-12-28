@@ -243,7 +243,7 @@ describe("editor command search and history plans", () => {
       ["prototype", (page) => Object.assign(page, { prototype: { start_frame_id: id("one"), links: [] } })],
       ["page modes", (page) => Object.assign(page, { modes: { collection: "night" } })],
       ["breakpoints", (_page, doc) => Object.assign(doc.manifest, { breakpoints: [{ id: id("phone"), name: "Phone", min_width: 0, max_width: 400 }] })],
-      ...(["library", "quality_reviews", "fonts", "token_collections", "styles", "component_sets", "script_fonts", "export_presets"] as const)
+      ...(["library", "quality_reviews", "fonts", "token_collections", "styles", "component_sets", "script_fonts", "animated_pictures", "export_presets"] as const)
         .map((key): [string, (page: Document["manifest"]["pages"][number], doc: Document) => unknown] =>
           [key, (_page, doc) => Object.assign(doc, { [key]: key === "script_fonts" || key === "library" ? { marker: true } : [{ id: id("new"), name: "New" }] })]),
     ] as [string, (page: Document["manifest"]["pages"][number], doc: Document) => unknown][])("detects an isolated %s change", (_label, edit) => {

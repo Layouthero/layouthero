@@ -1,7 +1,7 @@
 // V5-F05 (0.3.2): the page export switches modes as the editor does, however the frames that name them are nested.
 import { describe, expect, it } from "vitest";
 import { fromJson, modesAt, parseId, resolveToken, toJson, type Document, type Node, type Token } from "@layouthero/core";
-import { exportHtml, exportTailwind } from "./index";
+import { exportHtml, exportReactProject, exportTailwind } from "./index";
 
 const rgb = (r: number, g: number, b: number) => ({ r, g, b, a: 255 });
 const node = (id: string, parent: string | null, children: string[], over: Partial<Node> = {}): Node => ({
@@ -167,5 +167,16 @@ describe("modes in the page export", () => {
     const content = exportTailwind(document).files.map((file) => file.content).join("\n");
     expect(content).toContain('data-lh-brand="poludnie-2"');
     expect(content).toContain('[data-lh-brand="poludnie-2"] {\n  --color-lh-ink: rgb(200,0,0);');
+  });
+
+  it("gives an icon in React the color of the mode it stands in", () => {
+    const curve = { id: "c", p0: { x: 3, y: 3 }, p1: { x: 21, y: 3 }, c1: { x: 9, y: 3 }, c2: { x: 15, y: 3 } };
+    const icon = (id: string, parent: string) => node(id, parent, [], { ...fill("ink"), icon: { set: "lucide", name: "minus", version: "1", license: "ISC" }, surface: { curves: [curve], drawing_box: { width: 24, height: 24, line_width: 2 } } as Node["surface"] });
+    const document = doc([node("root", null, ["plain", "card"]), icon("plain", "root"), node("card", "root", ["south"], { modes: { brand: "south" } }), icon("south", "card")], ["root"]);
+    const page = exportReactProject(document).files.map((file) => file.content).join("\n");
+    const colorOf = (id: string) => new RegExp(`lh-id-${id}[\\s\\S]*?color: ?"([^"]+)"`).exec(page)?.[1];
+    expect(colorOf("plain")).toBe("var(--lh-token-ink, rgb(0,0,200))");
+    // The project has the variable for the first mode only, and no element there says its mode.
+    expect(colorOf("south")).toBe("rgb(200,0,0)");
   });
 });

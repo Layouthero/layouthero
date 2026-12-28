@@ -23,7 +23,8 @@ export {
   SNAPSHOT_HASH_PREFIX,
   contrastFailSeverity,
 } from "./types";
-export { layoutBox, projectLayoutBoxes, RESPONSIVE_PREVIEW_WIDTHS, type LayoutEngine } from "./layoutBoxes";
+export { defaultPause, throwIfAborted, type AsyncAuditControls } from "./asyncWork";
+export { layoutBox, projectLayoutBoxes, projectLayoutBoxesAsync, RESPONSIVE_PREVIEW_WIDTHS, type LayoutEngine } from "./layoutBoxes";
 export {
   checkLayoutOverflow,
   checkContrast,
@@ -41,7 +42,9 @@ export {
   TARGET_MIN_PX,
   QualityDismissalRegistry,
   auditDocument,
+  auditDocumentAsync,
   auditDocumentScoped,
+  auditDocumentScopedAsync,
   evaluateTextContrast,
 } from "./rules";
 export type { TextContrastVerdict } from "./rules";
@@ -267,8 +270,10 @@ export type { ScopedReviewState, ScopeInfo, ScopeStatus } from "./scoped-review"
 export {
   SCOPED_REVIEW_SCHEMA,
   createScopedReview,
+  createScopedReviewAsync,
   isScopedReviewCurrent,
   listScopes,
   rerunScope,
+  rerunScopeAsync,
   scopedReviewReport,
 } from "./scoped-review";

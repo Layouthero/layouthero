@@ -2,6 +2,7 @@
 // Framework-independent: no DOM, React, SDK, or network imports.
 // `commands` first: `followingStore` extends its `DocumentStore`, and `commands` reads
 // index values only inside functions, so the cycle resolves safely this way.
+export { yieldTask } from "./yieldTask";
 export * from "./commands";
 
 import {
@@ -56,6 +57,7 @@ import {
 import type { CodeConsistencyMapping, ComponentDeprecation, DocumentLibrary } from "./library";
 import { projectFontsError, type ProjectFont } from "./projectFonts";
 import { scriptFontsError, type ScriptFonts, type TextLanguage } from "./scriptFonts";
+import { animatedPicturesError } from "./animatedPictures";
 import {
   isTokenTier,
   validateTokensAndBindings,
@@ -568,6 +570,8 @@ export interface Document {
   component_sets?: ComponentSet[];
   /** Fonts the app fetches that the document uses (`text.emoji.1`). Absent when it uses none. */
   script_fonts?: ScriptFonts;
+  /** The SHA-256 of the pictures that move (`images.animated.1`). Absent when there are none. */
+  animated_pictures?: string[];
   /** Named lists of export rows (`export.settings.1`). Absent when there are none. */
   export_presets?: ExportPreset[];
 }
@@ -1561,6 +1565,8 @@ function validateDocumentStructure(raw: unknown): ValidationError | null {
   if (fontsError) return fail("INVALID_FORMAT", fontsError, { context: "document.fonts" });
   const scriptError = scriptFontsError(raw.script_fonts);
   if (scriptError) return fail("INVALID_FORMAT", scriptError, { context: "document.script_fonts" });
+  const animatedError = animatedPicturesError(raw.animated_pictures);
+  if (animatedError) return fail("INVALID_FORMAT", animatedError, { context: "document.animated_pictures" });
   if (countInTexts(m.pages, raw.components, (text) => runsOf(text).length) > MAX_RUNS_PER_DOCUMENT) {
     return fail("INVALID_FORMAT", `the texts of a document have at most ${MAX_RUNS_PER_DOCUMENT} ranges together`);
   }
@@ -2673,6 +2679,7 @@ function documentToRustWire(document: DocumentSnapshot): Record<string, unknown>
     }));
   }
   if (document.script_fonts) wire.script_fonts = { ...document.script_fonts };
+  if (document.animated_pictures && document.animated_pictures.length > 0) wire.animated_pictures = [...document.animated_pictures];
   if (document.export_presets && document.export_presets.length > 0) {
     wire.export_presets = normalizedExportPresets(document.export_presets as ExportPreset[]).map((preset) => ({ ...preset, id: preset.id.value }));
   }
@@ -3629,6 +3636,9 @@ function rustWireToDocument(raw: Record<string, unknown>): ValidationResult<Docu
   const scriptFonts = raw.script_fonts ?? undefined;
   const scriptError = scriptFontsError(scriptFonts);
   if (scriptError) return err(fail("INVALID_FORMAT", scriptError, { context: "document.script_fonts" }));
+  const animatedPictures = Array.isArray(raw.animated_pictures) && raw.animated_pictures.length > 0 ? (raw.animated_pictures as string[]) : undefined;
+  const animatedError = animatedPicturesError(raw.animated_pictures);
+  if (animatedError) return err(fail("INVALID_FORMAT", animatedError, { context: "document.animated_pictures" }));
   let qualityReviews: QualityReview[] | undefined;
   if (raw.quality_reviews !== undefined && raw.quality_reviews !== null) {
     if (!Array.isArray(raw.quality_reviews)) {
@@ -3707,6 +3717,7 @@ function rustWireToDocument(raw: Record<string, unknown>): ValidationResult<Docu
     ...(Array.isArray(raw.styles) ? { styles: (raw.styles as Array<Omit<SavedStyle, "id"> & { id: string }>).map(({ id, ...style }) => ({ id: { value: id }, ...style })) } : {}),
     ...(componentSets ? { component_sets: componentSets } : {}),
     ...(scriptFonts ? { script_fonts: { ...(scriptFonts as ScriptFonts) } } : {}),
+    ...(animatedPictures ? { animated_pictures: [...animatedPictures] } : {}),
     ...(exportPresets !== undefined ? { export_presets: exportPresets } : {}),
   });
 }
@@ -4599,8 +4610,8 @@ export {
   normalizeEntryName,
 } from "./parserLimits";
 
-export type { ImageInfo, ImageValidationResult } from "./image";
-export { isSvgText, validateImage, validateSvgXml, MAX_IMAGE_BYTES } from "./image";
+export type { GifInfo, ImageInfo, ImageValidationResult } from "./image";
+export { isSvgText, validateImage, validateSvgXml, MAX_IMAGE_BYTES, MAX_GIF_FRAMES, GIF_LOOP_BLOCKS, gifInfo, gifPlayback } from "./image";
 
 export type { ArchiveDecodeResult, ArchiveEntry, ArchiveResult, ArchiveParseOptions } from "./archive";
 export {
@@ -4748,3 +4759,4 @@ export * from "./missingFonts";
 export * from "./projectFonts";
 export * from "./fontUses";
 export * from "./scriptFonts";
+export * from "./animatedPictures";

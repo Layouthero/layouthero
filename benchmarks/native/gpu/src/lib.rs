@@ -170,6 +170,7 @@ fn cpu_benchmark(width: f32, height: f32, samples: usize) -> f64 {
         token_collections: Vec::new(),
         component_sets: Vec::new(),
         script_fonts: None,
+        animated_pictures: None,
         export_presets: None,
     };
 

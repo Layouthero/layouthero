@@ -123,7 +123,7 @@ const WINDOW_SETTLE_MS = 90;
 /** Upper bound on how long continuous zooming may show the picture of another scale. */
 const WINDOW_SETTLE_MAX_MS = 400;
 import { translateNow } from "../i18n/index.ts";
-import { collectVisibleLayoutGrids } from "./layoutGrid.ts";
+import { collectVisibleLayoutGrids, turnStyle } from "./layoutGrid.ts";
 import { canvasSnapTargets } from "./canvasSnapTargets.ts";
 import { Rulers } from "./Rulers.tsx";
 import { PrototypeOverlay } from "./prototypeOverlay.tsx";
@@ -443,7 +443,7 @@ export interface CanvasActions {
    */
   insert: InsertOnCanvas;
   /** Adds what was let go at a point of the page, side by side in one undo step; a list is a layer and what is in it. */
-  drop: (layers: readonly (readonly Node[])[], at: { x: number; y: number }) => string | null;
+  drop: (layers: readonly (readonly Node[])[], at: { x: number; y: number }, animatedHashes?: readonly string[]) => string | null;
   /** A new layer with this icon, where it can be seen, or at a point of the page it was let go at. */
   insertIcon: (drawing: IconDrawing, at?: { x: number; y: number }) => string | null;
   /** A symbol of an icon font: at the end of the selected text in the same face, or as a new 24 px text layer. */
@@ -3231,8 +3231,9 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   const openMenuByKey = (view: DOMRect) => {
     const bounds = selection.length > 0 ? boundsForIds(page, shownScene?.nodes ?? null, selection) : null;
     const within = (value: number, size: number) => Math.min(Math.max(value, 8), size - 8);
-    const x = bounds ? within((bounds.x + bounds.width / 2) * camera.zoom + camera.x, view.width) : view.width / 2;
-    const y = bounds ? within((bounds.y + bounds.height / 2) * camera.zoom + camera.y, view.height) : view.height / 2;
+    const middle = bounds ? worldToScreen(camera, bounds.x + bounds.width / 2, bounds.y + bounds.height / 2) : null;
+    const x = middle ? within(middle.x, view.width) : view.width / 2;
+    const y = middle ? within(middle.y, view.height) : view.height / 2;
     onMenu?.({ x: view.left + x, y: view.top + y });
   };
 
@@ -3548,7 +3549,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     return { dragged, name: component.name, spot: spotAt(finderFor(size), size, x, y) };
   };
 
-  const dropLayers: CanvasActions["drop"] = (layers, at) => {
+  const dropLayers: CanvasActions["drop"] = (layers, at, animatedHashes) => {
     const boxes = layers.map(([root]) => root!.geometry);
     const place = placeAt(finderFor(), at.x, at.y);
     let left = Math.round(at.x - boxes[0]!.width / 2);
@@ -3556,7 +3557,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       const { width, height } = boxes[index]!;
       const rect = { x: left, y: Math.round(at.y - height / 2), width, height };
       left += Math.ceil(width) + DROPPED_GAP;
-      return { batch: { expected_revision: document.manifest.revision, operations: nodes.map((node) => ({ kind: "CreateNode" as const, node, page_id: page.id })) }, rect };
+      return { batch: { expected_revision: document.manifest.revision, operations: [...nodes.map((node) => ({ kind: "CreateNode" as const, node, page_id: page.id })), ...(index === 0 && animatedHashes && animatedHashes.length > 0 ? [{ kind: "SetAnimatedPictures" as const, add: [...animatedHashes] }] : [])] }, rect };
     });
     return insertAll(parts, layers.length === 1 ? layers[0]![0]!.name : t("viewport.report.pictures", { count: layers.length }), place);
   };
@@ -3906,7 +3907,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     bindCommands({
       arrange: (action) => canvasActionsRef.current?.arrange(action) ?? { ok: false, message: "" },
       insert: (batch, size, name) => (canvasActionsRef.current ? canvasActionsRef.current.insert(batch, size, name) : ""),
-      drop: (layers, at) => canvasActionsRef.current?.drop(layers, at) ?? null,
+      drop: (layers, at, animatedHashes) => canvasActionsRef.current?.drop(layers, at, animatedHashes) ?? null,
       insertIcon: (drawing, at) => (canvasActionsRef.current ? canvasActionsRef.current.insertIcon(drawing, at) : ""),
       insertSymbol: (choice) => canvasActionsRef.current?.insertSymbol(choice) ?? "",
       zoomIn: () => canvasActionsRef.current?.zoomIn(),
@@ -4312,10 +4313,11 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
           <FrameNames page={page} camera={camera} grid={screenGrid} boxForNode={boxForNode} view={viewSize} selection={selection} onSelectionChange={onSelectionChange} />
           <VariantGridLabels document={document} page={page} camera={camera} boxForNode={boxForNode} />
           {page
-            ? collectVisibleLayoutGrids(page, activeScene?.nodes ?? null, boxForNode).map((grid) => (
+            ? collectVisibleLayoutGrids(page, activeScene?.nodes ?? null, boxForNode, rotationForNode).map((grid) => (
                 <div
                   key={`layout-grid-${grid.nodeId}-${grid.gridId}`}
                   className="lh-canvas-layout-grid"
+                  style={turnStyle(grid.turn, camera)}
                   data-layout-grid-node={grid.nodeId}
                   data-layout-grid-id={grid.gridId}
                   data-layout-grid-col-width={String(Math.round(grid.columnWidth * 1000) / 1000)}
@@ -4345,6 +4347,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
                 page,
                 activeScene?.nodes ?? null,
                 boxForNode,
+                rotationForNode,
               ).map((bg) => {
                 const frameLeft = worldToScreen(camera, bg.x, bg.y).x;
                 const frameWidthPx = Math.max(1, bg.width * camera.zoom);
@@ -4352,6 +4355,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
                   <div
                     key={`baseline-grid-${bg.nodeId}`}
                     className="lh-canvas-baseline-grid"
+                    style={turnStyle(bg.turn, camera)}
                     data-baseline-grid-node={bg.nodeId}
                     data-baseline-offset={String(bg.offset)}
                     data-baseline-step={String(bg.step)}

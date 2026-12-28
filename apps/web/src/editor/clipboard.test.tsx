@@ -1420,4 +1420,26 @@ describe("picture fills pasted into another project", () => {
     await paste(repo);
     expect(await reopened(repo)).toEqual(hashes);
   }, 30_000);
+
+  it("does not write copied layers it cannot read into a text layer", async () => {
+    const { repo } = await setup();
+    resetSessionClipboardForTests();
+    const unreadable = JSON.stringify({ kind: "layouthero.clipboard", format_version: 999 });
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: vi.fn(() => Promise.resolve()), readText: vi.fn(() => Promise.resolve(unreadable)) },
+      configurable: true,
+    });
+    const mounted = await mountProject(repo, "proj-dst");
+    try {
+      const nodes = () => mounted.commands.getDocument().manifest.pages[0]!.nodes;
+      dispatchPasteEvent(makeClipboardData([{ kind: "string", type: "text/plain", text: unreadable }]));
+      expect(await screen.findByText(/^Nie wklejono skopiowanych warstw/)).toBeInTheDocument();
+      expect(nodes()).toHaveLength(0);
+      await runPaletteCommand("Wklej w miejscu");
+      expect(await screen.findAllByText(/^Nie wklejono skopiowanych warstw/)).not.toHaveLength(0);
+      expect(nodes()).toHaveLength(0);
+    } finally {
+      unmountProject(mounted);
+    }
+  }, 30_000);
 });

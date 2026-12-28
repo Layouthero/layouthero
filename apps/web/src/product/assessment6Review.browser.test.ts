@@ -7,7 +7,7 @@ import { parseId } from "@layouthero/core";
 import type { Page } from "playwright";
 import { describe, expect, it } from "vitest";
 import { importDocument } from "../test/browserApp.ts";
-import { PHONE, useApp, type Look } from "./assessment6.shared.ts";
+import { audited, type Look, PHONE, useApp } from "./assessment6.shared.ts";
 import { makeDocument, makeNode } from "./go14.browserFixtures.ts";
 
 const { on, base } = useApp();
@@ -29,13 +29,11 @@ function faulty(): ReturnType<typeof makeDocument> {
   return document;
 }
 
-async function audited(look: Look, options: object, visit: (page: Page) => Promise<void>): Promise<void> {
+async function withFindings(look: Look, options: object, visit: (page: Page) => Promise<void>): Promise<void> {
   await on(options, look, async (page) => {
     const id = await importDocument(page, base(), faulty());
     await page.goto(`${base()}/p/${id}/review`);
-    await page.getByRole("heading", { level: 1 }).waitFor();
-    if ((await page.locator(".lh-finding-row").count()) === 0) await page.getByRole("button", { name: /Uruchom audyt|Run audit|Run the audit/ }).first().click();
-    await page.locator(".lh-finding-row").first().waitFor();
+    await audited(page);
     await visit(page);
   });
 }
@@ -43,7 +41,7 @@ async function audited(look: Look, options: object, visit: (page: Page) => Promi
 describe("the findings", () => {
   it("numbers have the decimal sign of the language, and the name of a layer is not cut", async () => {
     for (const [locale, own, foreign] of [["pl", /\d,\d/, /\d\.\d/], ["en", /\d\.\d/, /\d,\d/]] as const)
-      await audited({ locale }, {}, async (page) => {
+      await withFindings({ locale }, {}, async (page) => {
         const said = await page.getByTestId("finding-clipped-edges").innerText();
         expect(said).toMatch(own);
         expect(said).not.toMatch(foreign);
@@ -52,7 +50,7 @@ describe("the findings", () => {
   }, 60_000);
 
   it("the words of a row of the preview of the fixes stand in one line", async () => {
-    await audited({}, {}, async (page) => {
+    await withFindings({}, {}, async (page) => {
       await page.getByRole("button", { name: /Popraw automatycznie/ }).click();
       const middles = await page.getByTestId("fix-row").first().evaluate((row) => {
         const lines = [...row.querySelectorAll("td")].slice(1).map((cell) => {
@@ -72,7 +70,7 @@ describe("the findings", () => {
 
 describe("the extension that comes with the app", () => {
   it.each([["pl", "Przykładowy panel projektu"], ["en", "Sample design panel"]] as const)("has a name in the language of the app (%s)", async (locale, name) => {
-    await audited({ locale }, PHONE, async (page) => {
+    await withFindings({ locale }, PHONE, async (page) => {
       const part = page.getByTestId("extensions");
       await part.locator("summary").first().click();
       expect(await part.getByRole("heading", { level: 3 }).innerText()).toBe(name);
@@ -81,7 +79,7 @@ describe("the extension that comes with the app", () => {
   });
 
   it.each([1440, 1024])("fills its card at %i px: what may be done beside what it is", async (width) => {
-    await audited({}, { viewport: { width, height: 900 } }, async (page) => {
+    await withFindings({}, { viewport: { width, height: 900 } }, async (page) => {
       const part = page.getByTestId("extensions");
       await part.locator("summary").first().click();
       const card = await part.locator(".lh-review-panel").boundingBox();

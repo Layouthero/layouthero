@@ -4,7 +4,8 @@ import {
   type Node,
   type Page,
 } from "@layouthero/core";
-import type { Rect, SceneBox } from "./types.ts";
+import { worldToScreen } from "./camera.ts";
+import type { Camera, Rect, SceneBox } from "./types.ts";
 
 export interface ColumnTrack {
   index: number;
@@ -14,11 +15,31 @@ export interface ColumnTrack {
   height: number;
 }
 
+/** The turn of a frame, around its middle, on the canvas. */
+export interface Turn {
+  degrees: number;
+  x: number;
+  y: number;
+}
+
+export function turnOf(box: Rect, degrees: number | undefined): Turn | null {
+  return degrees ? { degrees, x: box.x + box.width / 2, y: box.y + box.height / 2 } : null;
+}
+
+/** Turns a layer of the canvas overlay with its frame. */
+export function turnStyle(turn: Turn | undefined, camera: Camera): { transform: string; transformOrigin: string } | undefined {
+  if (!turn) return undefined;
+  const middle = worldToScreen(camera, turn.x, turn.y);
+  return { transform: `rotate(${turn.degrees}deg)`, transformOrigin: `${middle.x}px ${middle.y}px` };
+}
+
 export interface FrameColumnGridOverlay {
   nodeId: string;
   gridId: string;
   columnWidth: number;
   tracks: ColumnTrack[];
+  /** Absent when the frame stands upright. */
+  turn?: Turn;
 }
 
 export function validateLayoutGridForFrame(
@@ -78,6 +99,7 @@ export function collectVisibleLayoutGrids(
   page: Page,
   sceneNodes: readonly SceneBox[] | null,
   rectOverride?: (nodeId: string) => Rect | null,
+  rotationOverride?: (nodeId: string) => number,
 ): FrameColumnGridOverlay[] {
   // K07 stage 4: this runs on every render of the viewport (every pointer move of a drag). Most
   // pages have no column grid at all, so look before indexing the whole page.
@@ -96,7 +118,9 @@ export function collectVisibleLayoutGrids(
     const node = byId.get(id);
     if (!node || !isNodeEffectivelyVisible(byId, node, visibleCache)) return;
     if (node.kind === "frame" && node.layout_grids && node.layout_grids.length > 0) {
-      const box = rectOverride?.(id) ?? sceneById.get(id) ?? node.geometry;
+      const scene = sceneById.get(id);
+      const box = rectOverride?.(id) ?? scene ?? node.geometry;
+      const turn = turnOf(box, rotationOverride?.(id) ?? (scene ? scene.rotation : node.geometry.rotation));
       for (const grid of node.layout_grids) {
         if (!grid.visible) continue;
         const metrics = computeColumnGridMetrics(box.width, grid);
@@ -108,6 +132,7 @@ export function collectVisibleLayoutGrids(
             gridId: grid.id.value,
             columnWidth: metrics.columnWidth,
             tracks,
+            ...(turn ? { turn } : {}),
           });
         }
       }

@@ -58,6 +58,8 @@ export interface ExportOptions {
   cutWindows?: Readonly<Record<string, ReadonlyArray<readonly [window: number, cut: boolean, place?: CutPlace]>>>;
   /** Where the engine cut the texts `cutTexts` says are cut, at the size of the design. WebKit needs to be told. */
   cutPlaces?: Readonly<Record<string, CutPlace>>;
+  /** The asset references, as they stand in the document, of the moving pictures that play: a GIF with two or more frames in `animated_pictures`. A layer or a fill with one swaps in its still under reduced motion. */
+  animatedPictures?: ReadonlySet<string>;
 }
 
 export interface ExportDiagnostic {

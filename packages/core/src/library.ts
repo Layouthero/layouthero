@@ -4,6 +4,7 @@ import type { SlotProblem } from "./slots";
 import { componentUsage, planInstanceSwap } from "./components";
 import { canonicalJson, type Component, type Document, type Id, type Node } from "./index";
 import { sha256HexSync } from "./hash";
+import { pictureRefs } from "./assetRefs";
 
 export interface LibraryContractFingerprint {
   component_id: string;
@@ -240,6 +241,8 @@ export interface LibraryRelease {
   components: Component[];
   /** The sets of variants among these components (`components.sets.1`). Absent when there are none. */
   component_sets?: ComponentSet[];
+  /** The SHA-256 of the pictures that move among those these components carry. Absent when none moves. */
+  animated_pictures?: string[];
 }
 
 /** Deprecation notice on a component (DS12). Null replacement keeps every instance. */
@@ -487,7 +490,8 @@ export function createLibraryRelease(
   version: string,
   components: readonly Component[],
   previous: LibraryRelease | null,
-  sets: readonly ComponentSet[] = []
+  sets: readonly ComponentSet[] = [],
+  animatedPictures: readonly string[] = []
 ): LibraryRelease {
   const snapshot = components.map((component) => structuredClone(component));
   const records: LibraryReleaseComponentRecord[] = snapshot.map((component) => ({
@@ -531,6 +535,8 @@ export function createLibraryRelease(
       }
     }
   }
+  const pictures = animatedPictures.length > 0 ? pictureRefs(snapshot) : new Set<string>();
+  const carried = [...new Set(animatedPictures.filter((hash) => pictures.has(hash)))].sort();
   return {
     version,
     content_hash: contentHash,
@@ -542,6 +548,7 @@ export function createLibraryRelease(
     },
     components: snapshot,
     ...(recorded.length > 0 ? { component_sets: recorded } : {}),
+    ...(carried.length > 0 ? { animated_pictures: carried } : {}),
   };
 }
 

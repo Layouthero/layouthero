@@ -245,6 +245,23 @@ pub(crate) const ADDED_FEATURES: &[AddedFeature] = &[
         },
     },
     AddedFeature {
+        name: crate::ANIMATED_PICTURES_FEATURE,
+        node: |_| false,
+        component: paint_fields::no_component_field,
+        document: |document| {
+            document
+                .animated_pictures
+                .as_ref()
+                .is_some_and(|list| !list.is_empty())
+                || document.library.as_ref().is_some_and(|library| {
+                    library
+                        .releases
+                        .iter()
+                        .any(|release| !release.animated_pictures.is_empty())
+                })
+        },
+    },
+    AddedFeature {
         name: export_settings::EXPORT_SETTINGS_FEATURE,
         node: |node| node.export_settings.is_some(),
         component: paint_fields::no_component_field,

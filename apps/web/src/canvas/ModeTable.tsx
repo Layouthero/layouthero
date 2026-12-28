@@ -283,6 +283,7 @@ export function ModeTable({ document, collectionId, pageId, run, onClose, onShow
                       {mode.id && mode.id === fallback ? <span className="lh-mode-from">{t("tokens.modes.default")}</span> : null}
                       {mode.id ? (
                         <Menu
+                          overWindow
                           label={t("tokens.modes.menu", { name: mode.name })}
                           triggerClassName="lh-inspector-button lh-inspector-button--icon"
                           items={[

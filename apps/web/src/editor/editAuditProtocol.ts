@@ -3,9 +3,9 @@
  * since the previous run (a changed layer is a different object), in small pieces so that no single
  * copy holds up a frame; the worker keeps the document and runs {@link EditAudit} on it.
  */
-import { canonicalJson, toJson, type Document, type Node, type Page } from "@layouthero/core";
+import { canonicalJson, type Document, type Node, type Page } from "@layouthero/core";
 import type { LayoutEngine, QualityIssue } from "@layouthero/quality";
-import { keepCjkFont, keepEmojiFont, keepFontFile, type RustRenderer } from "@layouthero/renderer";
+import { keepCjkFont, keepEmojiFont, keepFontFile } from "@layouthero/renderer";
 import { EditAudit } from "./editAudit.ts";
 
 /** Layers per message. */
@@ -95,14 +95,6 @@ export function auditMessages(
     assetHashes,
   });
   return messages;
-}
-
-/** Layout only: the audit reads boxes, so no pixels are drawn. */
-export function layoutOnlyEngine(renderer: RustRenderer): LayoutEngine {
-  return {
-    projectShapes: (document, width, height) =>
-      renderer.projectFrameWire!(toJson(document), width, height, { profile: "shapes", raster: false }),
-  };
 }
 
 /** The worker's side. `loadEngine` resolves to null when there is no engine. */

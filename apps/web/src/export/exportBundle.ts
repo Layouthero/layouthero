@@ -2,9 +2,10 @@
 // All generation is local; nothing is uploaded and the document is never mutated.
 import { unexpectedErrorText } from "../i18n/commandErrors.ts";
 import { storageErrorMessage } from "../i18n/storageErrors.ts";
-import { documentInUse, withoutPrivateLayers, EMOJI_FONT, EMOJI_FONT_FILE, type BundledFace, type Document, type LeftOutLayer, fontVerticalMetrics, type CjkFont } from "@layouthero/core";
+import { documentInUse, gifInfo, withoutPrivateLayers, EMOJI_FONT, EMOJI_FONT_FILE, type BundledFace, type Document, type LeftOutLayer, fontVerticalMetrics, type CjkFont } from "@layouthero/core";
 import { packProject } from "./packProject.ts";
-import { angularRasterTargets, assetFileName, assetRefsIn, assetsLeftOut, cjkFontPath, cjkFontsOf, emojiTextOf, subsetCjkFont, subsetEmojiFont, exportFaces, exportFittedWebsite, exportProjectFonts, exportHtml, exportNodeCss, exportReact, exportReactProject, exportTailwind, FONT_LICENSE, fontFilePath, fontNotice, ICON_NOTICE_PATH, imageFillUrl, withAssetFileNames, type ExportOptions, type FittedScreen, type NodeCssExport, cutTextOptions, withoutPhotoData } from "@layouthero/export";
+import { animatedPictureNames, angularRasterTargets, assetFileName, assetRefsIn, assetsLeftOut, cjkFontPath, cjkFontsOf, emojiTextOf, stillFileName, subsetCjkFont, subsetEmojiFont, exportFaces, exportFittedWebsite, exportProjectFonts, exportHtml, exportNodeCss, exportReact, exportReactProject, exportTailwind, FONT_LICENSE, fontFilePath, fontNotice, ICON_NOTICE_PATH, imageFillUrl, withAssetFileNames, type ExportOptions, type FittedScreen, type NodeCssExport, cutTextOptions, withoutPhotoData } from "@layouthero/export";
+import { gifStillPng } from "./gifStill.ts";
 import { keptCjkFont, keptEmojiFont, type RustRenderer } from "@layouthero/renderer";
 import { ensureCjkFont, ensureEmojiFont } from "../canvas/emojiFont.ts";
 import { collectAuditOptions } from "../canvas/auditInputs.ts";
@@ -251,11 +252,40 @@ export async function buildExportBundle(
     if (fonts.length > 0) {
       fonts.push({ path: "fonts/LICENSE.txt", bytes: encoder.encode(fontNotice(embedded, ownFonts, emojiFile !== null, asian.map((file) => file.font))), mimeType: "text/plain;charset=utf-8" });
     }
+    const storedNames = new Map((assets?.value.assets ?? []).map((asset) => [asset.sha256, assetFileName(asset.sha256, asset.mimeType)]));
+    const animatedHashes = new Set(exportDocument.animated_pictures ?? []);
+    const animatedNames = animatedPictureNames(
+      exportDocument,
+      (hash) => {
+        const asset = (assets?.value.assets ?? []).find((item) => item.sha256 === hash);
+        return asset ? new Uint8Array(asset.bytes) : undefined;
+      },
+      (hash) => storedNames.get(hash),
+    );
+    // The first frame of every moving picture, as a PNG. A picture in the list keeps its GIF beside
+    // its still; one not in the list is written as its still only, so its file takes the still's name.
+    const stillBytes = new Map<string, Uint8Array>();
+    // A first frame that cannot be drawn is no file: the picture leaves the list, so no rule asks for it.
+    const unstilled = new Set<string>();
+    for (const asset of assets?.value.assets ?? []) {
+      if (asset.mimeType !== "image/gif") continue;
+      const bytes = new Uint8Array(asset.bytes);
+      if ((gifInfo(bytes)?.frames ?? 0) < 2) continue;
+      const still = await gifStillPng(bytes);
+      if (!still) {
+        unstilled.add(asset.sha256);
+        animatedNames.delete(storedNames.get(asset.sha256)!);
+        continue;
+      }
+      stillBytes.set(asset.sha256, still);
+      if (!animatedNames.has(storedNames.get(asset.sha256)!)) storedNames.set(asset.sha256, stillFileName(storedNames.get(asset.sha256)!));
+    }
     const base: Omit<ExportOptions, "format"> = {
       width: 1440,
       includeTokens: true,
       includeComponents: true,
       prettyPrint: true,
+      ...(animatedNames.size > 0 ? { animatedPictures: animatedNames } : {}),
       ...(Object.keys(raster.refs).length > 0 ? { rasterFills: raster.refs } : {}),
       ...cut,
       ...(embedded.length > 0 ? { fonts: embedded } : {}),
@@ -263,7 +293,6 @@ export async function buildExportBundle(
       ...(emojiFile ? { emojiFont: true } : {}),
       ...(asian.length > 0 ? { cjkFonts: asian.map((file) => file.font) } : {}),
     };
-    const storedNames = new Map((assets?.value.assets ?? []).map((asset) => [asset.sha256, assetFileName(asset.sha256, asset.mimeType)]));
     const source = withAssetFileNames(exportDocument, storedNames);
     const html = exportHtml(source, { ...base, format: "html" });
     const react = exportReact(source, { ...base, format: "react" });
@@ -296,8 +325,9 @@ export async function buildExportBundle(
     const pictures = loadedAssets
       .filter((asset) => !asset.mimeType.startsWith("font/") && !hidden.has(asset.sha256))
       .map((asset) => {
+        if (stillBytes.has(asset.sha256) && !animatedHashes.has(asset.sha256)) return { ...asset, bytes: stillBytes.get(asset.sha256)!, mimeType: "image/png" };
         const clean = withoutPhotoData(new Uint8Array(asset.bytes));
-        if (!clean && /^image\/(png|jpeg|svg\+xml)$/.test(asset.mimeType)) unread.add(asset.sha256);
+        if (!clean && /^image\/(png|jpeg|gif|svg\+xml)$/.test(asset.mimeType)) unread.add(asset.sha256);
         return clean ? { ...asset, bytes: clean } : asset;
       });
     const packed = await packProject(document, loadedAssets, storedBrief?.ok ? storedBrief.value?.brief : undefined);
@@ -366,6 +396,10 @@ export async function buildExportBundle(
         ...(asset.source ? { source: asset.source } : {}),
       });
     }
+    for (const [hash, bytes] of stillBytes) {
+      if (!animatedHashes.has(hash) || hidden.has(hash)) continue;
+      bundleInputs.push({ path: `assets/${stillFileName(storedNames.get(hash)!)}`, bytes, mimeType: "image/png" });
+    }
     for (const font of fonts) bundleInputs.push({ ...font, license: fontLicenses.get(font.path) ?? FONT_LICENSE });
     for (const file of icons) bundleInputs.push({ path: file.path, bytes: encoder.encode(file.content), mimeType: "text/plain;charset=utf-8" });
     const bundleManifest = buildBundleManifest(
@@ -387,6 +421,11 @@ export async function buildExportBundle(
       for (const asset of pictures) {
         const path = `assets/${storedNames.get(asset.sha256)!}`;
         if (project.some((file) => file.content.includes(path))) entries.push({ path: `${root}${path}`, bytes: asset.bytes });
+      }
+      for (const [hash, bytes] of stillBytes) {
+        if (!animatedHashes.has(hash)) continue;
+        const path = `assets/${stillFileName(storedNames.get(hash)!)}`;
+        if (project.some((file) => file.content.includes(path))) entries.push({ path: `${root}${path}`, bytes });
       }
       return writeZip(entries.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0)));
     };
@@ -423,6 +462,16 @@ export async function buildExportBundle(
           ruleId: "ASSET_PHOTO_DATA",
           severity: "warning",
           message: `The image file ${ref} of layer ${node.id.value} cannot be read to its end, so the packages have it as it is. It may say where and with what it was taken.`,
+          nodeId: node.id.value,
+          source: "export",
+        });
+      }
+      for (const ref of assetRefsIn(node)) {
+        if (!unstilled.has(ref)) continue;
+        addDiagnostic({
+          ruleId: "ASSET_STILL_MISSING",
+          severity: "warning",
+          message: `The first frame of the image file ${ref} of layer ${node.id.value} cannot be drawn, so ${animatedHashes.has(ref) ? "it keeps playing for people who ask for less motion" : "the packages have the moving picture as it is"}.`,
           nodeId: node.id.value,
           source: "export",
         });

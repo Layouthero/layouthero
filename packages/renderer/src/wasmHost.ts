@@ -77,6 +77,18 @@ export type AssetRegistration =
   | { ok: true; width: number; height: number }
   | { ok: false; error: string };
 
+export interface MotionRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export type MotionPayload = {
+  bounds: Record<string, MotionRect[]>;
+  halo: number;
+} & RustRegionPayload & { ended: Record<string, number> };
+
 export interface RustWasmHost {
   /** Decode PNG/JPEG/GIF/WebP `bytes` in Rust and keep them under `assetRef` (D06). */
   putAsset?(assetRef: string, bytes: Uint8Array): AssetRegistration;
@@ -99,6 +111,7 @@ export interface RustWasmHost {
   patchFrame(payloadJson: string): RustFramePayload;
   /** Draw another region of the page, or the same one at another scale, without a new layout (P1-B-01). */
   showRegion?(regionJson: string): RustRegionPayload;
+  motion?(requestJson: string): MotionPayload;
   /**
    * Fresh zero-copy view of the session-owned RGBA buffer. Always re-reads the
    * current memory buffer so a prior WASM memory growth cannot leave a detached
@@ -136,6 +149,7 @@ interface RawWasmExports {
   lh_project: (inPtr: number, inLen: number, outPtr: number, outLen: number) => number;
   lh_raster: (outPtr: number, outLen: number) => number;
   lh_patch: (inPtr: number, inLen: number, outPtr: number, outLen: number) => number;
+  lh_motion?: RawWasmExports["lh_project"];
   lh_region?: (inPtr: number, inLen: number, outPtr: number, outLen: number) => number;
   lh_vector?: (inPtr: number, inLen: number, outPtr: number, outLen: number) => number;
   lh_hit: (xBits: number, yBits: number, outPtr: number, outLen: number) => number;
@@ -268,6 +282,7 @@ function readExports(instance: WebAssembly.Instance): RawWasmExports {
         }) as RawWasmExports["lh_patch"],
     lh_hit: raw.lh_hit as RawWasmExports["lh_hit"],
     lh_dispose: raw.lh_dispose as RawWasmExports["lh_dispose"],
+    ...(typeof raw.lh_motion === "function" ? { lh_motion: raw.lh_motion as RawWasmExports["lh_project"] } : {}),
     ...(typeof raw.lh_region === "function"
       ? { lh_region: raw.lh_region as NonNullable<RawWasmExports["lh_region"]> }
       : {}),
@@ -557,6 +572,14 @@ export async function instantiateRustWasmHost(wasmBytes: Uint8Array): Promise<Ru
           showRegion(regionJson: string): RustRegionPayload {
             ensureLive();
             return callWithInput<RustRegionPayload>(exports.lh_region!, regionJson);
+          },
+        }
+      : {}),
+    ...(exports.lh_motion
+      ? {
+          motion(requestJson: string) {
+            ensureLive();
+            return callWithInput<MotionPayload>(exports.lh_motion!, requestJson);
           },
         }
       : {}),

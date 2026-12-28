@@ -1,6 +1,6 @@
 import * as React from "react";
 import { defaultVariantMap, documentInUse, parseId, setPrototypeStartFrameBatch, snapshotView, stateMember, type ControlStateFlags, type Document } from "@layouthero/core";
-import { ArrowLeft, ChevronDown, CircleHelp, Layers2, List, Maximize, Minimize, MoreHorizontal, RotateCcw, X, type LucideIcon } from "lucide-react";
+import { ArrowLeft, ChevronDown, CircleHelp, Layers2, List, Maximize, Minimize, MoreHorizontal, Pause, Play as PlayIcon, RotateCcw, X, type LucideIcon } from "lucide-react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Button } from "../components/Button";
 import { Menu } from "../components/Menu.tsx";
@@ -31,6 +31,8 @@ import { useDissolve } from "../play/useDissolve.ts";
 import { PlayFontNotice, usePlayFonts } from "../play/playFonts.tsx";
 import { useFrameRaster } from "../play/useFrameRaster.ts";
 import { useFrameRenderer } from "../play/useFrameRenderer.ts";
+import { MotionPicture } from "../play/MotionPicture.tsx";
+import { usePlayMotion } from "../play/usePlayMotion.ts";
 import { useSharpPicture } from "../play/useSharpPicture.ts";
 import { PLAY_SIZES, playScale, useFullScreen, useSpace, type PlaySize } from "../play/usePlayView.ts";
 import { formatLocaleNumber } from "../i18n/format.ts";
@@ -230,7 +232,9 @@ export const Play: React.FC<PlayProps> = ({ rasterize }) => {
     return () => window.removeEventListener("keydown", onTab);
   }, [lowestActive, overlayKey]);
 
-  const { draw: drawFrame, exact: drawExact, region: drawRegion } = useFrameRenderer(project);
+  const { draw: drawFrame, exact: drawExact, region: drawRegion, prepareMotion } = useFrameRenderer(project);
+  const motion = usePlayMotion(currentId, restarts);
+  const motionOptions = !rasterize && document?.animated_pictures?.length ? { prepare: prepareMotion, register: motion.register } : null;
   // Read again only for another document, frame or variant: `document` itself is a fresh object on every render.
   const controlsHere = React.useMemo(
     () => (document && currentFrame ? controlsOfFrame(document, currentFrame.id, variants) : []),
@@ -741,7 +745,21 @@ export const Play: React.FC<PlayProps> = ({ rasterize }) => {
 
   return (
     <div className="lh-route lh-play lh-play--full" data-testid="play" ref={rootRef}>
-      {header(names, viewControls)}
+      {header(names, <>
+        {motion.active ? (
+          <Button
+            variant="ghost"
+            size="compact"
+            title={t(motion.paused ? "play.motion.resume" : "play.motion.pause")}
+            aria-keyshortcuts="Alt+M"
+            onClick={motion.toggle}
+            data-testid="play-motion-toggle"
+          >
+            <BarLabel icon={motion.paused ? PlayIcon : Pause} text={t(motion.paused ? "play.motion.resume" : "play.motion.pause")} />
+          </Button>
+        ) : null}
+        {viewControls}
+      </>)}
       {unsupported ? <p className="lh-alert lh-alert--warning" role="status">{t("play.briefUnsupported", { schema: unsupported })}</p> : null}
       <PlayFontNotice failed={fonts.failed} />
       {offersStart ? (
@@ -809,19 +827,28 @@ export const Play: React.FC<PlayProps> = ({ rasterize }) => {
                 inert={screenInert}
                 data-pending={pending || undefined}
               >
-                <img
-                  className="lh-play-frame"
-                  src={sharp?.src ?? shown.raster.src}
-                  alt={t("play.stageAria", { frame: currentFrame.name })}
-                  width={Math.round(shown.raster.width * shown.raster.scale)}
-                  height={Math.round(shown.raster.height * shown.raster.scale)}
-                  data-testid="play-frame-img"
-                  data-frame-id={shown.raster.frameId}
-                  data-raster-scale={sharp?.scale ?? shown.raster.scale}
-                  data-sharp={sharp ? "" : undefined}
-                  style={underLook(lookRegion)}
-                />
-                <LookLayer picture={lookRegion} />
+                <MotionPicture
+                  motion={motionOptions}
+                  frameId={currentFrame.id}
+                  scale={lookRegion?.grown ? lookRegion.pictureWidth / grown!.width : sharp?.scale ?? shown.raster.scale}
+                  variants={variants}
+                  looks={lookRegion ? looksByFrame[currentFrame.id] : undefined}
+                  version={`${documentKey}|${fonts.read}`}
+                >
+                  <img
+                    className="lh-play-frame"
+                    src={sharp?.src ?? shown.raster.src}
+                    alt={t("play.stageAria", { frame: currentFrame.name })}
+                    width={Math.round(shown.raster.width * shown.raster.scale)}
+                    height={Math.round(shown.raster.height * shown.raster.scale)}
+                    data-testid="play-frame-img"
+                    data-frame-id={shown.raster.frameId}
+                    data-raster-scale={sharp?.scale ?? shown.raster.scale}
+                    data-sharp={sharp ? "" : undefined}
+                    style={underLook(lookRegion)}
+                  />
+                  <LookLayer picture={lookRegion} />
+                </MotionPicture>
                 <HotspotOverlay
                   // The variant key is left out: a variant change keeps the flags, and the
                   // overlay above still ends them when it covers the control.
@@ -857,6 +884,7 @@ export const Play: React.FC<PlayProps> = ({ rasterize }) => {
                 view={fitted && space ? { scale: fitted.scale, ...space } : null}
                 draw={draw}
                 drawSharp={drawSharp}
+                motion={motionOptions}
                 drawRegion={rasterize ? null : drawRegion}
                 variants={variants}
                 looks={looksByFrame[entry.frameId] ?? {}}

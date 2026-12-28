@@ -39,6 +39,10 @@ const FORMS: Record<string, Form[]> = {
     form(String.raw`The image file \S+ of layer (?<layer>\S+) is not in this project`, "exportDiag.assetMissing"),
   ],
   ASSET_PHOTO_DATA: [form(String.raw`The image file \S+ of layer (?<layer>\S+) cannot be read to its end`, "exportDiag.assetPhotoData")],
+  ASSET_STILL_MISSING: [
+    form(String.raw`The first frame of the image file \S+ of layer (?<layer>\S+) cannot be drawn, so it keeps playing`, "exportDiag.stillMissingPlays"),
+    form(String.raw`The first frame of the image file \S+ of layer (?<layer>\S+) cannot be drawn, so the packages`, "exportDiag.stillMissingUnchosen"),
+  ],
   GRID_SPAN_CLAMPED: [form(String.raw`The layer spans (?<span>\d+) columns; its grid has (?<columns>\d+)`, "exportDiag.gridSpan")],
   UNRESOLVED_TOKEN: [form(String.raw`Token binding (?<property>\S+) references unresolved token (?<token>\S+)\.$`, "exportDiag.tokenUnresolved")],
   TOKEN_NOT_WRITTEN: [form(String.raw`Left out of tokens\.css and tokens\.ts: (?<names>.*)\. tokens\.json`, "exportDiag.tokensLeftOut")],

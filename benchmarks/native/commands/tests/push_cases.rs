@@ -20,7 +20,7 @@ fn node(spec: &Value) -> Value {
         "overrides": spec.get("overrides").cloned().unwrap_or(json!({})),
         "semantic_role": null,
     });
-    for key in ["text", "slot"] {
+    for key in ["text", "slot", "icon", "surface", "style", "token_bindings"] {
         if let Some(value) = spec.get(key) {
             out[key] = value.clone();
         }
@@ -155,6 +155,15 @@ fn field_of(node: &lh_core::Node, field: &str) -> Value {
         "text_language" => serde_json::to_value(node.text.as_ref().and_then(|text| text.language))
             .expect("language"),
         "style" => json!(node.style),
+        "opacity" => json!(node.opacity),
+        "icon" => serde_json::to_value(&node.icon).expect("icon")["name"].clone(),
+        "bindings" => {
+            let mut bindings = serde_json::to_value(&node.token_bindings).expect("bindings");
+            if let Some(bindings) = bindings.as_object_mut() {
+                bindings.retain(|_, value| !value.is_null());
+            }
+            bindings
+        }
         "asset_ref" => json!(node.asset_ref),
         other => panic!("unknown field {other}"),
     }

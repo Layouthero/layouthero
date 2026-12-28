@@ -71,3 +71,11 @@ export function turned(page: Page, names: string[]): Promise<string[]> {
     return [...new Set(found)];
   }, names);
 }
+
+/** Review with its result: the first check has ended, and so has the one a click starts. Only then nothing moves. */
+export async function audited(page: Page): Promise<void> {
+  await page.getByRole("heading", { level: 1 }).waitFor();
+  if ((await page.locator(".lh-finding-row").count()) === 0) await page.getByRole("button", { name: /Uruchom audyt|Run audit|Run the audit/ }).first().click();
+  await page.locator(".lh-finding-row").first().waitFor();
+  await page.getByTestId("quality-loading").waitFor({ state: "detached" });
+}

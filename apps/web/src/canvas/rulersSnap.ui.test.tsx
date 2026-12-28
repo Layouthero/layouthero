@@ -7,7 +7,8 @@ import { DocumentStore, parseId, type Document, type Node } from "@layouthero/co
 import type { RendererScene, RustRenderer } from "@layouthero/renderer";
 import { CanvasViewport } from "./CanvasViewport.tsx";
 import { applyCanvasCommand } from "./connectCanvas.ts";
-import { rulerStep, rulerTicks } from "./Rulers.tsx";
+import { worldToScreen } from "./camera.ts";
+import { Rulers, rulerStep, rulerTicks } from "./Rulers.tsx";
 import { setLocale } from "../i18n/index.ts";
 import { boxDocument, boxNode } from "../export/layoutBoxes.test.util.ts";
 
@@ -89,6 +90,19 @@ describe("rulers and grid snapping", () => {
     expect(rulerStep(1)).toBe(100);
     expect(rulerStep(4)).toBe(20);
     expect(rulerTicks(10, 4, 200).map((t) => [t.value, t.screen])).toEqual([[0, 10], [20, 90], [40, 170]]);
+  });
+
+  it("keeps each number at its place when the view is moved and zoomed", () => {
+    const camera = { x: -260, y: 184, zoom: 0.5 };
+    const { container } = render(<Rulers camera={camera} viewSize={{ width: 900, height: 700 }} selection={{ x: 100, y: 300, width: 400, height: 200 }} />);
+    const at = (axis: "x" | "y", value: number) => Number(container.querySelector(`[data-ruler-${axis}="${value}"] line`)!.getAttribute(`${axis}1`));
+    for (const x of [-200, 0, 200, 1400]) expect(at("x", x)).toBeCloseTo(worldToScreen(camera, x, 0).x, 6);
+    for (const y of [200, 400, 1400]) expect(at("y", y)).toBeCloseTo(worldToScreen(camera, 0, y).y, 6);
+    // The first number is the first that is in view.
+    expect(Number(container.querySelector("[data-ruler-x]")!.getAttribute("data-ruler-x"))).toBe(-200);
+    const part = (axis: string) => container.querySelector(`[data-ruler-selection="${axis}"]`)!;
+    expect([part("x").getAttribute("x"), part("x").getAttribute("width")].map(Number)).toEqual([180, 200]);
+    expect([part("y").getAttribute("y"), part("y").getAttribute("height")].map(Number)).toEqual([58, 100]);
   });
 
   it.each([0.25, 4])("snaps to the column edge at zoom %s unless Mod is held", async (zoom) => {

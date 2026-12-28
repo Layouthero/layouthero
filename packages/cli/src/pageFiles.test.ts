@@ -4,9 +4,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { FORMAT_VERSION, packArchive, parseId, sha256HexSync, type AssetManifest } from "@layouthero/core";
+import { exportHtml } from "@layouthero/export";
 import { openRustRenderer } from "@layouthero/renderer";
 import { readValidDesign } from "./designFile";
 import { main } from "./index";
+import { pageFiles } from "./pageFiles";
 import { encodePng } from "./png";
 
 const PICTURE = encodePng({ width: 8, height: 6, rgba: new Uint8Array(8 * 6 * 4).fill(200) });
@@ -168,5 +170,65 @@ it("export begins the page at the layers that stand left of or above the canvas 
     await run(["export", file, "--target", target, "--out", folder]);
     const written = read(folder).filter((name) => /\.(html|css|tsx)$/.test(name)).map((name) => fs.readFileSync(path.join(folder, name), "utf8")).join("\n");
     expect(written, target).not.toMatch(/-162|-129/);
+  }
+});
+
+/** A 2x1 GIF: the first frame red, the second blue. */
+const gifFrame = (index: number): number[] => {
+  const codes: Array<[number, number]> = [[4, 3], [index, 3], [index, 3], [5, 4]];
+  const bits: number[] = [];
+  for (const [code, width] of codes) for (let at = 0; at < width; at += 1) bits.push((code >> at) & 1);
+  const bytes: number[] = [];
+  for (let at = 0; at < bits.length; at += 8) {
+    let byte = 0;
+    for (let bit = 0; bit < 8 && at + bit < bits.length; bit += 1) byte |= bits[at + bit]! << bit;
+    bytes.push(byte);
+  }
+  return [2, bytes.length, ...bytes, 0];
+};
+const GIF = new Uint8Array([
+  ... "GIF89a".split("").map((char) => char.charCodeAt(0)), 2, 0, 1, 0, 0xf1, 0, 0,
+  255, 0, 0, 0, 0, 255, 0, 0, 0, 255, 255, 255,
+  ...[0, 1].flatMap((index) => [0x21, 0xf9, 4, 0, 10, 0, 0, 0, 0x2c, 0, 0, 0, 0, 2, 0, 1, 0, 0, ...gifFrame(index)]),
+  0x3b,
+]);
+const GIF_HASH = sha256HexSync(GIF);
+
+it("export writes a moving picture with its first frame for reduced motion", async () => {
+  const document = makeDoc([node("pic", { kind: "image", asset_ref: GIF_HASH })]) as never as Record<string, unknown>;
+  document.animated_pictures = [GIF_HASH];
+  const packed = await packArchive({
+    document: document as never,
+    assets: { [GIF_HASH]: GIF },
+    manifest: { assets: { [GIF_HASH]: { sha256: GIF_HASH, mime_type: "image/gif", byte_size: GIF.byteLength, dimensions: { width: 2, height: 1 } } } },
+  });
+  expect(packed.errors).toEqual([]);
+  const file = path.join(dir, "Moving.lhproj");
+  fs.writeFileSync(file, packed.bytes!);
+  const folder = path.join(dir, "moving-html");
+  await run(["export", file, "--target", "html", "--out", folder]);
+  const written = read(folder).filter((name) => /\.(html|css)$/.test(name)).map((name) => fs.readFileSync(path.join(folder, name), "utf8")).join("\n");
+  expect(written).toContain(`background-image: url("assets/${GIF_HASH}.gif")`);
+  expect(written).toMatch(new RegExp(`reduced-motion: reduce\\) \\{\\s*\\.[\\w-]+ \\{\\s*background-image: url\\("assets/${GIF_HASH}-still\\.png"\\)`));
+  expect(fs.readFileSync(path.join(folder, `assets/${GIF_HASH}.gif`)).equals(GIF)).toBe(true);
+  const still = fs.readFileSync(path.join(folder, `assets/${GIF_HASH}-still.png`));
+  expect(still.subarray(1, 4).toString()).toBe("PNG");
+});
+
+it("a moving picture without a first frame: the page asks for no file that is not written, and the loss is said", async () => {
+  const frame = [0x21, 0xf9, 4, 0, 10, 0, 0, 0, 0x2c, 0, 0, 0, 0, 2, 0, 1, 0, 0, 2, 2, 0x44, 0x0a, 0];
+  const gif = new Uint8Array([..."GIF89a"].map((char) => char.charCodeAt(0)).concat([2, 0, 1, 0, 0xf1, 0, 0, 255, 0, 0, 0, 0, 255, 0, 0, 0, 255, 255, 255, ...frame, ...frame, 0x3b]));
+  const hash = sha256HexSync(gif);
+  for (const plays of [true, false]) {
+    const document = { ...makeDoc([node("loader", { kind: "image", asset_ref: hash })]), ...(plays ? { animated_pictures: [hash] } : {}) } as never;
+    // No engine to draw the first frame with.
+    const source = await pageFiles(document, { [hash]: gif }, async () => null);
+    const made = exportHtml(source.document, { format: "html", width: 1440, includeTokens: true, includeComponents: true, prettyPrint: true, ...source.options });
+    const written = source.with(made.files);
+    const names = new Set(written.map((file) => file.path));
+    const asked = made.files.flatMap((file) => [...file.content.matchAll(/assets\/[\w.-]+/g)].map((match) => match[0]));
+    expect(asked).toContain(`assets/${hash}.gif`);
+    for (const name of asked) expect(names, name).toContain(name);
+    expect(source.findings([]).filter((entry) => entry.ruleId === "ASSET_STILL_MISSING"), String(plays)).toMatchObject([{ severity: "warning" }]);
   }
 });

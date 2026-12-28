@@ -11,7 +11,7 @@ import { auditDocument, projectLayoutBoxes, type QualityIssue } from "@layouther
 import type { RustRenderer } from "@layouthero/renderer";
 import { applyCanvasCommand } from "../canvas/connectCanvas.ts";
 import { EditAudit } from "./editAudit.ts";
-import { layoutOnlyEngine } from "./editAuditProtocol.ts";
+import { layoutOnlyEngine } from "../canvas/layoutProjections.ts";
 import { hostFor, loadEngine, setup, wasmPath } from "./editAudit.fixture.tsx";
 
 const withWasm = fs.existsSync(wasmPath) || process.env.CI ? describe : describe.skip;

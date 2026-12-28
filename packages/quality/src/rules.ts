@@ -38,6 +38,7 @@ import {
   type ColorValue,
 } from "@layouthero/core";
 import { hashCanonicalValue } from "./prototype";
+import { DEFAULT_NODE_BATCH, pauseNow, throwIfAborted, type AsyncAuditControls } from "./asyncWork";
 import { inactiveLayers } from "./inactiveControls";
 import {
   contrastFailSeverity,
@@ -155,18 +156,21 @@ function boxIndex(view: LayoutProjection): Map<string, LayoutBox> {
   return index;
 }
 
-export function checkLayoutOverflow(
+function* checkLayoutOverflowSteps(
   document: Document,
   evidence: { revision: number; snapshotHash: string },
+  issues: QualityIssue[],
   scope?: RuleScopeFilter,
-  projections?: readonly LayoutProjection[]
-): QualityIssue[] {
-  const issues: QualityIssue[] = [];
+  projections?: readonly LayoutProjection[],
+  nodeBatch = Infinity,
+): Generator<void> {
   const views: Array<LayoutProjection | null> = projections && projections.length > 0 ? [...projections] : [null];
   for (const page of document.manifest.pages) {
     const byId = new Map(page.nodes.map((node) => [node.id.value, node]));
     const rootFrame = rootFrames(document, page, byId, views);
+    let processed = 0;
     for (const node of page.nodes) {
+      if ((processed += 1) % nodeBatch === 0) yield;
       if (!inNodeScope(scope, node.id.value)) continue;
       const parentId = node.parent_id;
       if (!parentId) continue;
@@ -203,7 +207,18 @@ export function checkLayoutOverflow(
         });
       }
     }
+    yield;
   }
+}
+
+export function checkLayoutOverflow(
+  document: Document,
+  evidence: { revision: number; snapshotHash: string },
+  scope?: RuleScopeFilter,
+  projections?: readonly LayoutProjection[]
+): QualityIssue[] {
+  const issues: QualityIssue[] = [];
+  for (const _step of checkLayoutOverflowSteps(document, evidence, issues, scope, projections)) {}
   return issues;
 }
 
@@ -528,24 +543,27 @@ function contrastEvidence(foreground: ColorValue, backgrounds: ColorValue[], thr
   };
 }
 
-export function checkContrast(
+function* checkContrastSteps(
   document: Document,
   options: Pick<Required<QualityOptions>, "contrastMinRatio" | "maxContrastFailures">,
   evidence: { revision: number; snapshotHash: string },
-  scope?: RuleScopeFilter
-): QualityIssue[] {
-  const issues: QualityIssue[] = [];
+  issues: QualityIssue[],
+  scope?: RuleScopeFilter,
+  nodeBatch = Infinity,
+): Generator<void> {
   const normalMin = options.contrastMinRatio;
   const inactive = inactiveLayers(document);
   for (const page of document.manifest.pages) {
     const boxes = paintOrder(page);
-    boxes.forEach((box, index) => {
+    for (let index = 0; index < boxes.length; index += 1) {
+      if (index > 0 && index % nodeBatch === 0) yield;
+      const box = boxes[index]!;
       const { node } = box;
-      if (box.hidden || inactive.has(node.id.value) || !inNodeScope(scope, node.id.value)) return;
+      if (box.hidden || inactive.has(node.id.value) || !inNodeScope(scope, node.id.value)) continue;
       const paint = resolveNodePaint(document, node, "light");
       if (node.kind === "text") {
         const verdict = judgeText(document, boxes, index, normalMin);
-        if (!verdict) return;
+        if (!verdict) continue;
         if (verdict.status === "manual") {
           issues.push({
             ruleId: "CONTRAST_MANUAL_REVIEW",
@@ -555,7 +573,7 @@ export function checkContrast(
             manualReview: { reason: verdict.reason, fingerprint: verdict.fingerprint },
             evidence,
           });
-          return;
+          continue;
         }
         if (verdict.status === "fail") {
           issues.push({
@@ -567,16 +585,16 @@ export function checkContrast(
             evidence,
           });
         }
-        return;
+        continue;
       }
 
-      if (paint.kind !== "solid") return;
+      if (paint.kind !== "solid") continue;
       // Non-text: only a control the model marks as button/link whose fill alone identifies it
       // (no label, no stroke) must stand out from what is behind it.
       const meaningful = node.semantic_role === "button" || node.semantic_role === "link";
-      if (!meaningful) return;
-      if (hasTextDescendant(boxes, node.id.value)) return;
-      if ((node.surface?.strokes ?? []).some((stroke) => stroke.visible)) return;
+      if (!meaningful) continue;
+      if (hasTextDescendant(boxes, node.id.value)) continue;
+      if ((node.surface?.strokes ?? []).some((stroke) => stroke.visible)) continue;
       const centre = box.rect ? { x: box.rect.x + box.rect.width / 2, y: box.rect.y + box.rect.height / 2 } : null;
       const backdrop = backdropOf(document, boxes, index, centre);
       if (box.opacity < 1 || backdrop.kind === "manual") {
@@ -593,7 +611,7 @@ export function checkContrast(
           manualReview: { reason, fingerprint: hashCanonicalValue({ control: paint, trace }) },
           evidence,
         });
-        return;
+        continue;
       }
       const ratio = contrastRatio({ r: paint.r, g: paint.g, b: paint.b, a: paint.a }, backdrop.color);
       if (ratio < NON_TEXT_MIN_RATIO) {
@@ -606,8 +624,19 @@ export function checkContrast(
           evidence,
         });
       }
-    });
+    }
+    yield;
   }
+}
+
+export function checkContrast(
+  document: Document,
+  options: Pick<Required<QualityOptions>, "contrastMinRatio" | "maxContrastFailures">,
+  evidence: { revision: number; snapshotHash: string },
+  scope?: RuleScopeFilter
+): QualityIssue[] {
+  const issues: QualityIssue[] = [];
+  for (const _step of checkContrastSteps(document, options, evidence, issues, scope)) {}
   return issues;
 }
 
@@ -662,14 +691,17 @@ export function checkTokenValidity(
   return issues;
 }
 
-export function checkDimensions(
+function* checkDimensionsSteps(
   document: Document,
   evidence: { revision: number; snapshotHash: string },
-  scope?: RuleScopeFilter
-): QualityIssue[] {
-  const issues: QualityIssue[] = [];
+  issues: QualityIssue[],
+  scope?: RuleScopeFilter,
+  nodeBatch = Infinity,
+): Generator<void> {
   for (const page of document.manifest.pages) {
+    let processed = 0;
     for (const node of page.nodes) {
+      if ((processed += 1) % nodeBatch === 0) yield;
       if (!inNodeScope(scope, node.id.value)) continue;
       const g = node.geometry;
       const checks: Array<[string, number]> = [
@@ -716,7 +748,17 @@ export function checkDimensions(
         });
       }
     }
+    yield;
   }
+}
+
+export function checkDimensions(
+  document: Document,
+  evidence: { revision: number; snapshotHash: string },
+  scope?: RuleScopeFilter
+): QualityIssue[] {
+  const issues: QualityIssue[] = [];
+  for (const _step of checkDimensionsSteps(document, evidence, issues, scope)) {}
   return issues;
 }
 
@@ -1015,20 +1057,23 @@ export const TARGET_MIN_PX = 24;
  * layers a prototype link starts from with a click. Texts are left out, because links in a line of text are allowed
  * to be small, and so is a small part of a target that is large enough.
  */
-export function checkTargetSize(
+function* checkTargetSizeSteps(
   document: Document,
   evidence: { revision: number; snapshotHash: string },
+  issues: QualityIssue[],
   scope?: RuleScopeFilter,
   projections?: readonly LayoutProjection[],
-): QualityIssue[] {
-  const issues: QualityIssue[] = [];
+  nodeBatch = Infinity,
+): Generator<void> {
   const views: Array<LayoutProjection | null> = projections && projections.length > 0 ? [...projections] : [null];
   const indexes = views.map((view) => (view ? boxIndex(view) : undefined));
   for (const page of document.manifest.pages) {
     const byId = new Map(page.nodes.map((node) => [node.id.value, node]));
     const linked = new Set((page.prototype?.links ?? []).flatMap((link) => (link.trigger === "click" ? [link.source_node_id.value] : [])));
     const pressed = (node: Node) => isControl(node) || linked.has(node.id.value);
+    let processed = 0;
     for (const node of page.nodes) {
+      if ((processed += 1) % nodeBatch === 0) yield;
       if (!inNodeScope(scope, node.id.value) || node.kind === "text" || !pressed(node)) continue;
       const above: Node[] = [];
       for (let at: Node | undefined = node; at && !above.includes(at); at = at.parent_id ? byId.get(at.parent_id.value) : undefined) above.push(at);
@@ -1052,7 +1097,18 @@ export function checkTargetSize(
         evidence,
       });
     }
+    yield;
   }
+}
+
+export function checkTargetSize(
+  document: Document,
+  evidence: { revision: number; snapshotHash: string },
+  scope?: RuleScopeFilter,
+  projections?: readonly LayoutProjection[],
+): QualityIssue[] {
+  const issues: QualityIssue[] = [];
+  for (const _step of checkTargetSizeSteps(document, evidence, issues, scope, projections)) {}
   return issues;
 }
 
@@ -1067,13 +1123,14 @@ function shownAt(document: Document, pageId: string, byId: ReadonlyMap<string, N
   return true;
 }
 
-export function checkTextOverlapAndClip(
+function* checkTextOverlapAndClipSteps(
   document: Document,
   evidence: { revision: number; snapshotHash: string },
+  issues: QualityIssue[],
   scope?: RuleScopeFilter,
-  projections?: readonly LayoutProjection[]
-): QualityIssue[] {
-  const issues: QualityIssue[] = [];
+  projections?: readonly LayoutProjection[],
+  nodeBatch = Infinity,
+): Generator<void> {
   const views: Array<LayoutProjection | null> = projections && projections.length > 0 ? [...projections] : [null];
   const indexes = new Map(views.flatMap((view) => (view ? [[view, boxIndex(view)] as const] : [])));
   for (const page of document.manifest.pages) {
@@ -1086,10 +1143,12 @@ export function checkTextOverlapAndClip(
       list.push(node);
       byParent.set(key, list);
     }
+    let processed = 0;
     for (const [parentId, siblings] of byParent) {
       const parentKey = parentId ?? "root";
       const parent = parentId === null ? undefined : byId.get(parentId);
       for (let i = 0; i < siblings.length; i += 1) {
+        if ((processed += 1) % nodeBatch === 0) yield;
         const a = siblings[i]!;
         if (a.text) {
           for (let j = i + 1; j < siblings.length; j += 1) {
@@ -1158,7 +1217,18 @@ export function checkTextOverlapAndClip(
         }
       }
     }
+    yield;
   }
+}
+
+export function checkTextOverlapAndClip(
+  document: Document,
+  evidence: { revision: number; snapshotHash: string },
+  scope?: RuleScopeFilter,
+  projections?: readonly LayoutProjection[]
+): QualityIssue[] {
+  const issues: QualityIssue[] = [];
+  for (const _step of checkTextOverlapAndClipSteps(document, evidence, issues, scope, projections)) {}
   return issues;
 }
 
@@ -1325,60 +1395,63 @@ export class QualityDismissalRegistry {
   }
 }
 
-function collectAuditIssues(
+function* collectAuditIssuesSteps(
   stored: Document,
   opts: ReturnType<typeof defaultOptions>,
   evidence: { revision: number; snapshotHash: string },
-  scope?: RuleScopeFilter
-): QualityIssue[] {
+  issues: QualityIssue[],
+  scope?: RuleScopeFilter,
+  nodeBatch = Infinity,
+): Generator<void> {
   // Sizes, visibility and text are those that are seen: a variable may give them. The evidence stays
   // that of the stored document.
   const document = withBoundValues(stored);
-  const issues: QualityIssue[] = [];
+  yield;
   if (opts.includeLayout) {
-    issues.push(...checkLayoutOverflow(document, evidence, scope, opts.layoutProjections));
+    yield* checkLayoutOverflowSteps(document, evidence, issues, scope, opts.layoutProjections, nodeBatch);
   }
   if (opts.includeContrast) {
-    issues.push(...checkContrast(document, opts, evidence, scope));
+    yield* checkContrastSteps(document, opts, evidence, issues, scope, nodeBatch);
   }
   if (opts.includeTokens) {
     issues.push(...checkTokenValidity(document, evidence, scope));
+    yield;
   }
   if (opts.includeDimensions) {
-    issues.push(...checkDimensions(document, evidence, scope));
+    yield* checkDimensionsSteps(document, evidence, issues, scope, nodeBatch);
   }
   if (opts.includeTokens) {
     issues.push(...checkUnresolvedBindings(document, evidence, scope));
+    yield;
     issues.push(...checkThemeTokens(document, evidence, scope?.wholeDocumentFindings ? undefined : scope));
+    yield;
   }
   if (opts.includeAssets) {
     issues.push(...checkAssets(document, opts, evidence, scope));
+    yield;
   }
   if (opts.includeTextChecks) {
     issues.push(...checkFonts(document, evidence, scope?.wholeDocumentFindings ? undefined : scope));
-    issues.push(...checkTextOverlapAndClip(document, evidence, scope, opts.layoutProjections));
+    yield;
+    yield* checkTextOverlapAndClipSteps(document, evidence, issues, scope, opts.layoutProjections, nodeBatch);
   }
   if (opts.includeStates) {
     issues.push(...checkMissingStates(document, evidence, scope));
     issues.push(...checkControlFocusState(document, evidence, scope));
+    yield;
   }
   if (opts.includeKeyboard) {
     issues.push(...checkKeyboardPath(document, evidence, scope));
-    issues.push(...checkTargetSize(document, evidence, scope, opts.layoutProjections));
+    yield;
+    yield* checkTargetSizeSteps(document, evidence, issues, scope, opts.layoutProjections, nodeBatch);
   }
   if (opts.includePrototype) {
     issues.push(...checkPrototypeLinks(document, evidence, scope));
+    yield;
   }
-  return issues;
 }
 
-export function auditDocument(
-  document: Document,
-  options: QualityOptions = {}
-): QualityReport {
-  const opts = { ...defaultOptions(), ...options };
-  const evidence = makeEvidence({ revision: document.manifest.revision, document });
-  const issues = collectAuditIssues(document, opts, evidence);
+function buildQualityReport(document: Document, issues: QualityIssue[]): QualityReport {
   const errors = issues.filter((i: QualityIssue) => i.severity === "error");
   return {
     documentId: document.manifest.document_id,
@@ -1388,6 +1461,17 @@ export function auditDocument(
     issues,
     passed: errors.length === 0,
   };
+}
+
+export function auditDocument(
+  document: Document,
+  options: QualityOptions = {}
+): QualityReport {
+  const opts = { ...defaultOptions(), ...options };
+  const evidence = makeEvidence({ revision: document.manifest.revision, document });
+  const issues: QualityIssue[] = [];
+  for (const _step of collectAuditIssuesSteps(document, opts, evidence, issues)) {}
+  return buildQualityReport(document, issues);
 }
 
 /** Run only the rules relevant to a scope of changed frames and dependencies. */
@@ -1398,14 +1482,36 @@ export function auditDocumentScoped(
 ): QualityReport {
   const opts = { ...defaultOptions(), ...options };
   const evidence = makeEvidence({ revision: document.manifest.revision, document });
-  const issues = collectAuditIssues(document, opts, evidence, scope);
-  const errors = issues.filter((i: QualityIssue) => i.severity === "error");
-  return {
-    documentId: document.manifest.document_id,
-    revision: document.manifest.revision,
-    ruleVersion: QUALITY_RULE_VERSION,
-    generatedAt: new Date().toISOString(),
-    issues,
-    passed: errors.length === 0,
-  };
+  const issues: QualityIssue[] = [];
+  for (const _step of collectAuditIssuesSteps(document, opts, evidence, issues, scope)) {}
+  return buildQualityReport(document, issues);
+}
+
+/** Cooperative async {@link auditDocument} / {@link auditDocumentScoped} sharing the exact rule logic. */
+export async function auditDocumentAsync(
+  document: Document,
+  options: QualityOptions = {},
+  controls?: AsyncAuditControls,
+  evidence?: { revision: number; snapshotHash: string },
+): Promise<QualityReport> {
+  return auditDocumentScopedAsync(document, options, undefined, controls, evidence);
+}
+
+export async function auditDocumentScopedAsync(
+  document: Document,
+  options: QualityOptions = {},
+  scope?: RuleScopeFilter,
+  controls?: AsyncAuditControls,
+  givenEvidence?: { revision: number; snapshotHash: string },
+): Promise<QualityReport> {
+  throwIfAborted(controls?.signal);
+  const opts = { ...defaultOptions(), ...options };
+  const evidence = givenEvidence ?? makeEvidence({ revision: document.manifest.revision, document });
+  await pauseNow(controls);
+  const issues: QualityIssue[] = [];
+  const batch = controls?.nodeBatch ?? DEFAULT_NODE_BATCH;
+  for (const _step of collectAuditIssuesSteps(document, opts, evidence, issues, scope, batch)) {
+    await pauseNow(controls);
+  }
+  return buildQualityReport(document, issues);
 }

@@ -1,0 +1,15 @@
+{
+  "files": [
+    {
+      "name": "gif",
+      "file": "packages/core/src/__fixtures__/v43-gif/gif.lhproj",
+      "origin": "scripts/v41-gif/make-gif-set.ts",
+      "stored": "gif.json",
+      "pictures": [],
+      "features": [
+        "document.format.1",
+        "images.animated.1"
+      ]
+    }
+  ]
+}

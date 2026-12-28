@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.4.5, pre-alpha, 2026-12-28
+
+- **Moving pictures**: a GIF you add keeps moving in Play, on overlays and in the exported page. In Play, `Alt+M` or the button in the bar stops and starts it. For people who ask their system for less motion, Play starts stopped and the page shows the first frame. The canvas, thumbnails and picture files show the first frame. A switch in the "Image" section keeps one GIF still.
+- React export: an icon colored by a token now takes the color of the mode of the frame it stands in. Before, it kept the color of the default mode.
+- MCP server: after an assistant detached an instance, the answer could hold the id of a private layer. It no longer does. Names and contents were never in it.
+- Rulers: after the view was moved or zoomed, the numbers and the marked part of the chosen layers stood in the wrong place. They count from the document's 0 again.
+- The menu of a layer opened with Shift+F10 or the menu key opens at the layer also after the view was moved.
+- Command list (Mod+K): Enter runs the first command that can be used. Before, a search could mark one that was switched off, and Enter did nothing.
+- The menu of a mode in the table of modes, and the menu of a page on a tablet, open over the window. Before, the box they stand in cut most of their entries off.
+- "Copy style" of a layer with a gradient, and "Paste style": the gradient comes along. Before, the other layer lost its color and got none. A plain color now takes the place of a gradient too, instead of lying hidden under it.
+- Rulers: their numbers can be read in the dark theme, and the note about missing characters no longer lies over them or under the zoom controls.
+- Column and baseline grids of a turned frame are drawn turned with it, and layers no longer snap to where they would stand upright.
+- Review: the page answers while the design is checked and while the pictures of its pages are drawn, also those with large photos. Before, a project of twelve screens held it for about a second in Chrome and for several seconds in Firefox. While a design with a result is checked again, the message stands in the place of the result, and nothing under it moves.
+- A point of a path that is dragged while the path changes by a key, by the assistant or by another person: the change stays and the drag is dropped, with a message. Before, the drag wrote the old path over it.
+- Copied layers that cannot be read (damaged, or from a newer version) are refused in words. Before, their data was pasted as a text layer.
+- Pasted text that holds half of a character, as some programs cut it, gets the sign for an unknown character there. Before, the canvas could not read such a design.
+- "Detach" of an instance keeps where it stands: its pins, the columns it takes in a grid and its own values for a range of widths. Before, they were lost, and the layer could take on such values of the component. In a project saved after such a detach they do not come back by themselves.
+- "Detach" also keeps a color, a text style and a radius that the instance had of its own over a variable or a saved style of the component. Before, the layer went back to the variable or the style. In the command line and for agents, an instance under a pinned library version now detaches with the layers of that version, as in the editor.
+- "Push to component" writes every value into the source layer of the component as well, also opacity, an icon, a whole text and a variable. Before, some stayed out, and the next update of the component from its source took them away again. A pushed value now wins over a variable or a saved style of the component's layer, as it did on the instance; before, it went away without a word. A value that a component has no field for stays on the instance. If the source layer waits with a change in the same field, the push is refused and says so. A whole text and its letters pushed together give the letters the instance showed.
+- "Replace with component" takes over for a range of widths only the place of the layer: whether it is shown, its pins and its columns. Before, the size and the layout of the old layer came along and bent the component. It also works in a slot that takes only so many layers and is full.
+
+A project with a moving picture needs this version or a newer one; older versions say so and leave the file as it is.
+
 ## 0.4.4, pre-alpha, 2026-12-28
 
 - **Files on your computer** (Chrome and Edge on a computer, not on a phone or a tablet): "Open file…" opens a `.lhproj` and connects it; "Save as…" writes to a chosen file; `Mod+S` saves in the browser and then writes the connected file. After a reload, press "Allow" to write again. If the file changed outside LayoutHero, you see what each version holds and choose: keep yours, save as, or open the disk version. Other browsers, phones and tablets download a copy.
@@ -199,7 +222,6 @@ A project that uses the new slots needs 0.3.5 or later: older versions refuse to
 Known limit: React and Tailwind exports draw the variant in use; they do not turn a set into one component with a prop per axis.
 
 A project with a set needs 0.3.4 or later: older versions refuse to open it and leave the file as it is.
-
 
 ## 0.3.3, pre-alpha, 2026-12-27
 

@@ -526,6 +526,11 @@ export function useEditorClipboard(options: EditorClipboardOptions): EditorClipb
           });
           return true;
         }
+        // Layers of this app that cannot be read are not text for a text layer.
+        if (parsed.reason !== "not-structural") {
+          latest.current.notify(tr("clip.unreadable"), "error");
+          return true;
+        }
         const style = parseClipboardStyle(item.text);
         if (style) {
           setSessionStyleClipboard(style);
@@ -800,6 +805,10 @@ export function useEditorClipboard(options: EditorClipboardOptions): EditorClipb
               mode: "in-place",
               assetBytes: sessionBytesFor(parsed.payload),
             });
+            return;
+          }
+          if (parsed.reason !== "not-structural") {
+            opts.notify(tr("clip.unreadable"), "error");
             return;
           }
         }

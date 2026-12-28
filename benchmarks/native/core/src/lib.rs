@@ -10,6 +10,7 @@
 #![allow(clippy::module_name_repetitions)]
 
 mod added_features;
+pub mod animated_pictures;
 pub mod cjk_text;
 pub mod component_description;
 pub mod component_properties;
@@ -22,6 +23,7 @@ pub mod distribution;
 pub mod dtcg;
 pub mod editor_fields;
 pub mod export_settings;
+pub mod gif;
 pub mod grid_span;
 pub mod icons;
 pub mod instance_values;
@@ -53,6 +55,9 @@ pub mod variable_features;
 pub mod variables;
 pub mod width_overrides;
 
+pub use animated_pictures::{
+    ANIMATED_PICTURES_FEATURE, MAX_ANIMATED_PICTURES, animated_pictures_error, is_sha256_hex,
+};
 pub use cjk_text::{cjk_language_of, cjk_weight, is_cjk, is_hangul, needs_cjk_font};
 pub use components::{
     ComponentDependencyEdge, ComponentDependencyVia, ComponentDiagnostic, ComponentDiagnosticCode,
@@ -66,6 +71,7 @@ pub use components::{
     resolve_instance, validate_component_definition, validate_component_property_value,
     validate_components, validate_override_entry, validate_override_entry_with_components,
     validate_property_value, validate_slots_for_document, validate_variant_selection,
+    write_own_values,
 };
 pub use distribution::{Distribution, LAYOUT_DISTRIBUTE_FEATURE};
 pub use dtcg::{
@@ -857,6 +863,9 @@ pub struct Document {
     /// Fonts the app fetches that the document uses (`text.emoji.1`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub script_fonts: Option<ScriptFonts>,
+    /// The SHA-256 of the pictures that move (`images.animated.1`). Absent when there are none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub animated_pictures: Option<Vec<String>>,
     /// Named lists of export rows (`export.settings.1`).
     #[serde(
         default,
@@ -1128,6 +1137,11 @@ pub fn validate_sized(document: &Document) -> Result<usize> {
     }
     if let Some(message) = script_fonts::script_fonts_error(document.script_fonts) {
         return Err(ValidationError::InvalidFormat(message.to_string()));
+    }
+    if let Some(message) =
+        animated_pictures::animated_pictures_error(document.animated_pictures.as_deref())
+    {
+        return Err(ValidationError::InvalidFormat(message));
     }
     if count_runs(document) > MAX_RUNS_PER_DOCUMENT {
         return Err(ValidationError::InvalidFormat(format!(
@@ -1842,6 +1856,7 @@ pub const SUPPORTED_FORMAT_FEATURES: &[&str] = &[
     "text.cjk.1",
     "text.cjk.2",
     "export.settings.1",
+    "images.animated.1",
 ];
 
 /// Refuse a document that declares a feature this build does not have, instead of dropping what
@@ -2703,6 +2718,7 @@ mod tests {
             quality_reviews: None,
             fonts: Vec::new(),
             script_fonts: None,
+            animated_pictures: None,
             token_collections: Vec::new(),
             component_sets: Vec::new(),
             export_presets: None,

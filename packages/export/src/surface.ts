@@ -5,6 +5,7 @@ import { statePlan } from "./controlStates";
 import { expandInstances } from "./expandInstances";
 import { blendsUnlikeCss, imageLayerAsset, isNetworkNode, surfaceWithoutNetwork } from "./networkSvg";
 import { needsOwnBox, ownStrokeBoxes, type ExtraRule } from "./strokeBox";
+import { stillFileName } from "./assetNames";
 import type { ExportDiagnostic, ExportFormat, RasterFillRef } from "./types";
 
 export interface SurfaceCss {
@@ -444,7 +445,8 @@ function fillLayers(
   assetRefs: string[],
   rasters: Record<string, RasterFillRef> | undefined,
   grown?: Reach,
-) {
+  animated?: ReadonlySet<string>,
+): { style: Record<string, string>; stillRule?: ExtraRule } {
   const images: string[] = [];
   const sizes: string[] = [];
   const positions: string[] = [];
@@ -543,7 +545,16 @@ function fillLayers(
       style.backgroundOrigin = images.map((image) => (image.startsWith("url(") ? "content-box" : "padding-box")).join(", ");
     }
   }
-  return style;
+  const stillImages = images.map((image) => {
+    for (const ref of animated ?? []) if (image === `url("${imageFillUrl(ref)}")`) return `url("${imageFillUrl(stillFileName(ref))}")`;
+    return image;
+  });
+  return {
+    style,
+    ...(images.length > 0 && stillImages.some((image, at) => image !== images[at])
+      ? { stillRule: { suffixes: [""], style: { backgroundImage: stillImages.join(", ") }, media: "(prefers-reduced-motion: reduce)" } }
+      : {}),
+  };
 }
 
 /**
@@ -648,22 +659,29 @@ const NOT_EXPORTED: Array<[keyof NonNullable<Node["surface"]>, string, string]> 
   ["image_adjust", "SURFACE_IMAGE_ADJUST_NOT_EXPORTED", "Image adjustments (exposure, saturation, contrast)"],
 ];
 
-export function surfaceToCss(node: Node, rasters?: Record<string, RasterFillRef>, reach?: Reach): SurfaceCss {
+export function surfaceToCss(node: Node, rasters?: Record<string, RasterFillRef>, reach?: Reach, animated?: ReadonlySet<string>): SurfaceCss {
   const diagnostics: ExportDiagnostic[] = [];
   const assetRefs: string[] = [];
   const style: Record<string, string> = {};
+  const stillRules: ExtraRule[] = [];
   const asset = imageLayerAsset(node);
   if (!node.surface) {
-    if (asset) Object.assign(style, fillLayers(node, [], diagnostics, assetRefs, rasters));
-    return { style, diagnostics, assetRefs };
+    if (asset) {
+      const filled = fillLayers(node, [], diagnostics, assetRefs, rasters, undefined, animated);
+      Object.assign(style, filled.style);
+      if (filled.stillRule) stillRules.push(filled.stillRule);
+    }
+    return { style, diagnostics, assetRefs, ...(stillRules.length > 0 ? { rules: stillRules } : {}) };
   }
-  if (node.kind === "text") return textSurface(node, node.surface, reach);
+  if (node.kind === "text") return textSurface(node, node.surface, reach, animated);
   // A network or path paints its shape, not its box: `networkSvg` draws fills, strokes and shadows.
   const surface = isNetworkNode(node) ? surfaceWithoutNetwork(node.surface) : node.surface;
   const size = fixedSize(node);
 
   if (asset || (surface.fills && surface.fills.length > 0)) {
-    Object.assign(style, fillLayers(node, surface.fills ?? [], diagnostics, assetRefs, rasters));
+    const filled = fillLayers(node, surface.fills ?? [], diagnostics, assetRefs, rasters, undefined, animated);
+    Object.assign(style, filled.style);
+    if (filled.stillRule) stillRules.push(filled.stillRule);
   }
 
   // The editor ignores corner radii on an ellipse; `nodeStyle` gives it its round shape.
@@ -708,7 +726,7 @@ export function surfaceToCss(node: Node, rasters?: Record<string, RasterFillRef>
 
   if (own.rules.length > 0) style.isolation = "isolate";
   notExported(node, surface, diagnostics);
-  return { style, diagnostics, assetRefs, rules: own.rules };
+  return { style, diagnostics, assetRefs, rules: [...stillRules, ...own.rules] };
 }
 
 /** The blurs of a surface that change something, `blur` first. */
@@ -935,7 +953,7 @@ function ownBoxes(
       dashKind,
       background: (fill, box) => {
         const style: Record<string, string> = {};
-        Object.assign(style, fillLayers({ ...box, asset_ref: null }, [fill], diagnostics, assetRefs, rasters));
+        Object.assign(style, fillLayers({ ...box, asset_ref: null }, [fill], diagnostics, assetRefs, rasters).style);
         return style;
       },
       diagnostics,
@@ -961,12 +979,12 @@ function notExported(node: Node, surface: NonNullable<Node["surface"]>, diagnost
 }
 
 /** The editor draws only the glyphs of a text layer, in its paint colour; no other surface style shows. */
-function textSurface(node: Node, surface: NonNullable<Node["surface"]>, reach?: Reach): SurfaceCss {
+function textSurface(node: Node, surface: NonNullable<Node["surface"]>, reach?: Reach, animated?: ReadonlySet<string>): SurfaceCss {
   const diagnostics: ExportDiagnostic[] = [];
   const report = (ruleId: string, message: string, suggestion: string) =>
     diagnostics.push({ ruleId, severity: "warning", nodeId: node.id, message, suggestion });
   const id = node.id.value;
-  if (surface.on_content === true) return letterSurface(node, surface, reach);
+  if (surface.on_content === true) return letterSurface(node, surface, reach, animated);
   if (surface.strokes?.some((stroke) => stroke.visible && stroke.thickness > 0)) {
     report(
       "SURFACE_STROKE_TEXT",
@@ -998,7 +1016,7 @@ function firstColor(stroke: StrokeLayer): Rgba {
  * Fills and strokes drawn on the letters (`paint.on-content.1`). The fills are a background cut to the
  * letters, over the color of the text; the text stays text for a screen reader, a selection and a copy.
  */
-function letterSurface(node: Node, surface: NonNullable<Node["surface"]>, reach?: Reach): SurfaceCss {
+function letterSurface(node: Node, surface: NonNullable<Node["surface"]>, reach?: Reach, animated?: ReadonlySet<string>): SurfaceCss {
   const diagnostics: ExportDiagnostic[] = [];
   const assetRefs: string[] = [];
   const style: Record<string, string> = {};
@@ -1026,8 +1044,10 @@ function letterSurface(node: Node, surface: NonNullable<Node["surface"]>, reach?
         "Use one color where the mix has to be the same everywhere.",
       );
     }
+    const filled = fillLayers(node, oneColour ? [oneColour] : stack, diagnostics, assetRefs, undefined, reach, animated);
+    if (filled.stillRule) rules.push(filled.stillRule);
     const painted = {
-      ...fillLayers(node, oneColour ? [oneColour] : stack, diagnostics, assetRefs, undefined, reach),
+      ...filled.style,
       WebkitBackgroundClip: "text",
       backgroundClip: "text",
     };

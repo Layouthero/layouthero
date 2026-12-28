@@ -34,6 +34,7 @@ const PICTURE_TYPES: Partial<Record<ImportFileKind, string>> = {
   svg: "image/svg+xml",
   png: "image/png",
   jpeg: "image/jpeg",
+  gif: "image/gif",
 };
 
 export const ImportWizard: React.FC<ImportWizardProps> = ({

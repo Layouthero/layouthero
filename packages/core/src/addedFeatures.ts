@@ -46,6 +46,7 @@ import {
 import { documentUsesTokenLibrary } from "./tokenLibrary";
 import { documentUsesModes, nodeNamesModes } from "./modes";
 import { TEXT_CHINESE_FEATURE, TEXT_CJK_FEATURE, TEXT_EMOJI_FEATURE, documentCjkLanguage, documentUsesEmojiFont, isChineseLanguage } from "./scriptFonts";
+import { ANIMATED_PICTURES_FEATURE, documentUsesAnimatedPictures } from "./animatedPictures";
 
 export interface AddedFeature {
   name: string;
@@ -123,6 +124,7 @@ export const ADDED_FEATURES: readonly AddedFeature[] = [
     },
   },
   { name: EXPORT_SETTINGS_FEATURE, node: (node) => nodeUsesExportSettings(node), document: (document) => documentUsesExportSettings(document) },
+  { name: ANIMATED_PICTURES_FEATURE, document: (document) => documentUsesAnimatedPictures(document) },
 ];
 
 const NEW_LOOK_SUFFIXES = new Set(["surface.fills", "surface.strokes", "surface.shadows", "surface.blur", "surface.more_blur", "asset_ref", "style", "effect_style"]);
