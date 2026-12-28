@@ -4453,7 +4453,7 @@ export const pl = {
   "deliver.preview.loading": "Wczytywanie podglądu…",
   "deliver.preview.ready": "Podgląd wersji {revision}.",
   "deliver.preview.scaled": "Strona ma {width} px szerokości, tu jest pomniejszona do {percent}%.",
-  "deliver.preview.imagesSkipped": "Obrazy pominięte w podglądzie z powodu rozmiaru: {count}. Są w wyeksportowanych plikach.",
+  "deliver.preview.imagesSkipped": "Pliki pominięte w podglądzie, bo są za duże: {count}. Są w wyeksportowanych plikach.",
   "ext.title": "Rozszerzenie",
   "ext.lead": "Przykładowe rozszerzenie dostarczane z aplikacją. Jego kod działa w zamkniętej ramce bez sieci, plików i dostępu do Twoich kluczy i innych projektów. Może prosić tylko o to, na co tutaj pozwolisz, a każda proponowana zmiana czeka na Twoją zgodę.",
   "ext.sample.name": "Przykładowy panel projektu",

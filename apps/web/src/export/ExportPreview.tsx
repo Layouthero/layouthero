@@ -24,7 +24,7 @@ export function inlineImages(html: string, images: readonly PageImage[], limit =
     const parts = html.split(image.path);
     if (parts.length === 1) continue;
     const size = Math.ceil(image.bytes.length / 3) * 4 * (parts.length - 1);
-    if (!/^(image\/[a-z+]+|font\/ttf)$/.test(image.mimeType) || size > room) {
+    if (!/^(image\/[a-z+]+|font\/(?:ttf|otf))$/.test(image.mimeType) || size > room) {
       skipped += 1;
       continue;
     }

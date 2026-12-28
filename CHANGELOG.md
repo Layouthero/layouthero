@@ -12,6 +12,7 @@
 - **Amiri and Noto Sans Hebrew in text styles**: choosing one now draws it. A style that holds only such a name says so, and one click repairs it.
 - **Deleting a layer and prototype links**: when a deletion leaves links pointing nowhere, it says how many, with a Show button for the first one. The audit warns about a link whose target frame is gone.
 - **Refused instance changes in plain words**: why a change cannot be carried over is written in English and Polish, not in the engine's text.
+- **Repaired: OTF fonts in the preview of the exported page**: your own OTF font was missing there, and the page said that an image was too large. The downloaded files had the font.
 
 A project that uses color emoji needs 0.3.9 or later: older versions refuse to open it and leave the file as it is. Known limits: an emoji added to an exported page later takes the viewer's own font, and with the current emoji font a family sign shows as its single people.
 

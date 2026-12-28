@@ -4429,7 +4429,7 @@ export const en: Record<keyof typeof pl, string> = {
   "deliver.preview.loading": "Loading the preview…",
   "deliver.preview.ready": "Preview of version {revision}.",
   "deliver.preview.scaled": "The page is {width} px wide, shown here at {percent}%.",
-  "deliver.preview.imagesSkipped": "Images left out of the preview because they are too large: {count}. They are in the exported files.",
+  "deliver.preview.imagesSkipped": "Files left out of the preview because they are too large: {count}. They are in the exported files.",
   "ext.title": "Extension",
   "ext.lead": "A sample extension that comes with the app. Its code runs in a closed frame without network, files or access to your keys and other projects. It can only ask for the things you allow here, and every change it proposes waits for your approval.",
   "ext.sample.name": "Sample design panel",
