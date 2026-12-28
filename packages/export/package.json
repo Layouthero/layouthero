@@ -11,10 +11,13 @@
     "lint": "tsc --noEmit"
   },
   "dependencies": {
+    "@jsquash/webp": "1.5.0",
     "@layouthero/core": "workspace:*",
-    "@layouthero/quality": "workspace:*"
+    "@layouthero/quality": "workspace:*",
+    "@layouthero/renderer": "workspace:*"
   },
   "devDependencies": {
+    "@types/node": "^22.0.0",
     "typescript": "~7.0.2",
     "vitest": "^5.1.2"
   }

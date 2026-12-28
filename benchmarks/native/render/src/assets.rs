@@ -17,6 +17,60 @@ pub const MAX_ASSET_EDGE: u32 = 16_384;
 /// Largest accepted decoded RGBA size, in bytes (256 MiB).
 pub const MAX_ASSET_BYTES: usize = 256 * 1024 * 1024;
 
+/// Pixels that can be read one at a time: a decoded picture, or one brought to another size part by part.
+pub(crate) trait Texels {
+    fn size(&self) -> (u32, u32);
+
+    /// Texel colour with the coordinates clamped to the image edge.
+    fn texel(&self, x: i64, y: i64) -> [f32; 4];
+
+    /// Bilinear sample at continuous image coordinates (texel centres at `n + 0.5`).
+    /// Colour is weighted by alpha so transparent texels do not bleed their RGB.
+    fn sample_bilinear(&self, x: f32, y: f32) -> [f32; 4] {
+        let fx = x - 0.5;
+        let fy = y - 0.5;
+        let x0 = fx.floor();
+        let y0 = fy.floor();
+        let tx = fx - x0;
+        let ty = fy - y0;
+        let (x0, y0) = (x0 as i64, y0 as i64);
+        let taps = [
+            (self.texel(x0, y0), (1.0 - tx) * (1.0 - ty)),
+            (self.texel(x0 + 1, y0), tx * (1.0 - ty)),
+            (self.texel(x0, y0 + 1), (1.0 - tx) * ty),
+            (self.texel(x0 + 1, y0 + 1), tx * ty),
+        ];
+        let mut rgb = [0.0_f32; 3];
+        let mut alpha = 0.0_f32;
+        for (texel, weight) in taps {
+            let a = texel[3] / 255.0 * weight;
+            alpha += a;
+            for c in 0..3 {
+                rgb[c] += texel[c] * a;
+            }
+        }
+        if alpha <= 0.0 {
+            return [0.0, 0.0, 0.0, 0.0];
+        }
+        [
+            rgb[0] / alpha,
+            rgb[1] / alpha,
+            rgb[2] / alpha,
+            alpha * 255.0,
+        ]
+    }
+}
+
+impl Texels for Bitmap {
+    fn size(&self) -> (u32, u32) {
+        (self.width, self.height)
+    }
+
+    fn texel(&self, x: i64, y: i64) -> [f32; 4] {
+        Bitmap::texel(self, x, y)
+    }
+}
+
 /// Decoded straight-alpha RGBA, row-major.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Bitmap {
@@ -68,41 +122,10 @@ impl Bitmap {
         ]
     }
 
-    /// Bilinear sample at continuous image coordinates (texel centres at `n + 0.5`).
-    /// Colour is weighted by alpha so transparent texels do not bleed their RGB.
+    /// Bilinear sample at continuous image coordinates, as [`Texels::sample_bilinear`].
     #[must_use]
     pub fn sample_bilinear(&self, x: f32, y: f32) -> [f32; 4] {
-        let fx = x - 0.5;
-        let fy = y - 0.5;
-        let x0 = fx.floor();
-        let y0 = fy.floor();
-        let tx = fx - x0;
-        let ty = fy - y0;
-        let (x0, y0) = (x0 as i64, y0 as i64);
-        let taps = [
-            (self.texel(x0, y0), (1.0 - tx) * (1.0 - ty)),
-            (self.texel(x0 + 1, y0), tx * (1.0 - ty)),
-            (self.texel(x0, y0 + 1), (1.0 - tx) * ty),
-            (self.texel(x0 + 1, y0 + 1), tx * ty),
-        ];
-        let mut rgb = [0.0_f32; 3];
-        let mut alpha = 0.0_f32;
-        for (texel, weight) in taps {
-            let a = texel[3] / 255.0 * weight;
-            alpha += a;
-            for c in 0..3 {
-                rgb[c] += texel[c] * a;
-            }
-        }
-        if alpha <= 0.0 {
-            return [0.0, 0.0, 0.0, 0.0];
-        }
-        [
-            rgb[0] / alpha,
-            rgb[1] / alpha,
-            rgb[2] / alpha,
-            alpha * 255.0,
-        ]
+        Texels::sample_bilinear(self, x, y)
     }
 }
 

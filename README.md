@@ -63,6 +63,7 @@ pnpm install --frozen-lockfile
 rustup target add wasm32-unknown-unknown
 cargo build --locked --release -p lh-adapter --target wasm32-unknown-unknown
 node scripts/fonts/fetch-emoji-font.mts   # the emoji, Chinese, Japanese and Korean fonts, downloaded once, each checked against its SHA-256
+cargo build --locked --profile encoders -p lh-encode-jpg -p lh-encode-avif --target wasm32-unknown-unknown
 pnpm --filter web run dev
 ```
 

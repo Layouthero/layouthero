@@ -1,10 +1,10 @@
 //! CPU paint for node surfaces: fills, gradients, strokes and shadows.
 
 use crate::Transform;
-use crate::assets::{self, AssetState, Bitmap};
+use crate::assets::{self, AssetState, Bitmap, Texels};
 use crate::box_shape::{BoxShape, Clip, Cover, SoftShape, blur_reach, whole_pixels};
 use crate::coverage::Mask;
-use crate::picture::LayerPicture;
+use crate::picture::{self, LayerPicture, Resampling};
 #[cfg(test)]
 use lh_core::Geometry;
 use lh_core::surface::{
@@ -754,7 +754,11 @@ fn image_fill_color(
         Some(AssetState::Undecodable(_)) => return placeholder(UNDECODABLE_STRIPES, u, v, size),
         None => return placeholder(MISSING_STRIPES, u, v, size),
     };
-    let texel = sample_image(&bitmap, scale.0, scale.1, u, v, size);
+    let texel = match picture::resampling() {
+        Resampling::Smooth => sample_image(&bitmap, scale.0, scale.1, u, v, size),
+        Resampling::Pixels => sample_image_at(&*bitmap, scale.0, scale.1, u, v, size, Tap::Nearest),
+        Resampling::Sharp => sharp_fill(asset_ref, &bitmap, scale, (u, v), size),
+    };
     match adjust {
         Some(adjust) => apply_image_adjust(texel, adjust),
         None => texel,
@@ -766,6 +770,50 @@ fn image_fill_color(
 #[allow(dead_code)]
 pub(crate) fn sample_cover(bitmap: &Bitmap, u: f32, v: f32, size: (f32, f32)) -> Rgba {
     sample_image(bitmap, ImageScaleMode::Fill, None, u, v, size)
+}
+
+/// How one point of an image fill is read.
+#[derive(Clone, Copy, PartialEq)]
+enum Tap {
+    /// Averaged over the texels a canvas pixel spans.
+    Averaged,
+    /// One bilinear sample, of a copy that already has the density of the canvas.
+    Single,
+    /// The nearest texel.
+    Nearest,
+}
+
+/// The image brought to the size it is drawn at, sharply, and sampled once per pixel.
+fn sharp_fill(
+    asset_ref: &str,
+    bitmap: &std::sync::Arc<Bitmap>,
+    (mode, tile_scale): (ImageScaleMode, Option<f32>),
+    (u, v): (f32, f32),
+    size: (f32, f32),
+) -> Rgba {
+    let (iw, ih) = (bitmap.width as f32, bitmap.height as f32);
+    let scale = match mode {
+        ImageScaleMode::Fill => (size.0 / iw).max(size.1 / ih),
+        ImageScaleMode::Fit => (size.0 / iw).min(size.1 / ih),
+        ImageScaleMode::Crop | ImageScaleMode::Tile => tile_scale.unwrap_or(1.0),
+    };
+    let dense = (
+        ((iw * scale).round() as u32).max(1),
+        ((ih * scale).round() as u32).max(1),
+    );
+    let copy =
+        (scale > 0.0 && scale.is_finite()).then(|| picture::sharp_copy(asset_ref, bitmap, dense));
+    match copy {
+        Some(copy) => {
+            let width = copy.size().0 as f32;
+            let tile = tile_scale.map(|_| scale * iw / width);
+            let tile = tile.or_else(|| {
+                matches!(mode, ImageScaleMode::Crop | ImageScaleMode::Tile).then(|| iw / width)
+            });
+            sample_image_at(&copy, mode, tile, u, v, size, Tap::Single)
+        }
+        None => sample_image(bitmap, mode, tile_scale, u, v, size),
+    }
 }
 
 const CLEAR: Rgba = Rgba {
@@ -793,8 +841,20 @@ pub(crate) fn sample_image(
     v: f32,
     size: (f32, f32),
 ) -> Rgba {
+    sample_image_at(bitmap, mode, tile_scale, u, v, size, Tap::Averaged)
+}
+
+fn sample_image_at(
+    bitmap: &impl Texels,
+    mode: ImageScaleMode,
+    tile_scale: Option<f32>,
+    u: f32,
+    v: f32,
+    size: (f32, f32),
+    tap: Tap,
+) -> Rgba {
     let (w, h) = size;
-    let (iw, ih) = (bitmap.width as f32, bitmap.height as f32);
+    let (iw, ih) = (bitmap.size().0 as f32, bitmap.size().1 as f32);
     let scale = match mode {
         ImageScaleMode::Fill => (w / iw).max(h / ih),
         ImageScaleMode::Fit => (w / iw).min(h / ih),
@@ -809,7 +869,14 @@ pub(crate) fn sample_image(
         _ => ((iw - w / scale) / 2.0, (ih - h / scale) / 2.0),
     };
     let footprint = 1.0 / scale;
-    let taps = (footprint.ceil() as u32).clamp(1, 6);
+    let taps = match tap {
+        Tap::Averaged => (footprint.ceil() as u32).clamp(1, 6),
+        Tap::Single | Tap::Nearest => 1,
+    };
+    let one = |x: f32, y: f32| match tap {
+        Tap::Nearest => bitmap.texel(x.floor() as i64, y.floor() as i64),
+        _ => bitmap.sample_bilinear(x, y),
+    };
     let mut sum = [0.0_f32; 4];
     let mut weight = 0.0_f32;
     for ty in 0..taps {
@@ -821,11 +888,15 @@ pub(crate) fn sample_image(
             let s = if mode == ImageScaleMode::Tile {
                 ix = ix.rem_euclid(iw);
                 iy = iy.rem_euclid(ih);
-                sample_wrapped(bitmap, ix, iy)
+                if tap == Tap::Nearest {
+                    one(ix, iy)
+                } else {
+                    sample_wrapped(bitmap, ix, iy)
+                }
             } else if matches!(mode, ImageScaleMode::Fill)
                 || ((0.0..iw).contains(&ix) && (0.0..ih).contains(&iy))
             {
-                bitmap.sample_bilinear(ix, iy)
+                one(ix, iy)
             } else {
                 [0.0, 0.0, 0.0, 0.0]
             };
@@ -851,8 +922,8 @@ pub(crate) fn sample_image(
 }
 
 /// Bilinear sample whose neighbours wrap around the image, so a tile seam shows no edge.
-fn sample_wrapped(bitmap: &Bitmap, x: f32, y: f32) -> [f32; 4] {
-    let (iw, ih) = (i64::from(bitmap.width), i64::from(bitmap.height));
+fn sample_wrapped(bitmap: &impl Texels, x: f32, y: f32) -> [f32; 4] {
+    let (iw, ih) = (i64::from(bitmap.size().0), i64::from(bitmap.size().1));
     let fx = x - 0.5;
     let fy = y - 0.5;
     let (x0f, y0f) = (fx.floor(), fy.floor());
@@ -987,6 +1058,30 @@ mod tests {
     fn pixel(buf: &[u8], width: u32, x: u32, y: u32) -> [u8; 4] {
         let i = ((y * width + x) * 4) as usize;
         [buf[i], buf[i + 1], buf[i + 2], buf[i + 3]]
+    }
+
+    #[test]
+    fn a_sharp_image_fill_too_large_to_copy_is_still_sharp() {
+        let edge = |x: u32| if x < 4 { 50 } else { 200 };
+        let rgba: Vec<u8> = (0..64).flat_map(|i| [edge(i % 8), 0, 0, 255]).collect();
+        crate::assets::register_rgba("fill-sharp-huge", 8, 8, rgba).unwrap();
+        // 3000 x 3000 px is 36 MB: more than one copy may have.
+        let size = (3000.0, 3000.0);
+        let row = |resampling| {
+            picture::with_resampling(resampling, || {
+                (0..3000_u32)
+                    .map(|x| {
+                        let u = (x as f32 + 0.5) / size.0;
+                        let fill = (ImageScaleMode::Fill, None);
+                        image_fill_color("fill-sharp-huge", None, fill, u, 0.5, size).r
+                    })
+                    .collect::<Vec<u8>>()
+            })
+        };
+        let (smooth, sharp) = (row(Resampling::Smooth), row(Resampling::Sharp));
+        // The overshoot beside an edge is what makes it sharp.
+        assert!(sharp.iter().any(|&red| red > 205) && sharp.iter().any(|&red| red < 45));
+        assert!(smooth.iter().all(|&red| (50..=200).contains(&red)));
     }
 
     #[test]

@@ -4,6 +4,9 @@ const PRECACHE = __LH_PRECACHE__;
 const CACHE_PREFIX = "layouthero-shell-";
 const CACHE_NAME = CACHE_PREFIX + VERSION;
 const META_URL = "/__lh_offline_meta__";
+// The picture encoders, kept when first used. Their names say their content, so a kept one is never out of date.
+const ENCODERS = "layouthero-encoders";
+const ENCODER_PATH = "/assets/encoders/";
 const clientVersions = new Map();
 
 self.addEventListener("install", (event) => {
@@ -84,6 +87,23 @@ async function handleFixedAsset(url, request, clientId) {
   return fetch(request);
 }
 
+async function handleEncoder(url, request) {
+  const cache = await caches.open(ENCODERS);
+  const kept = await cache.match(url.pathname);
+  if (kept) return kept;
+  const response = await fetch(request);
+  if (response.ok && (response.headers.get("content-type") || "").indexOf("text/html") === -1) {
+    // Only one version of each encoder stays.
+    const name = url.pathname.slice(0, url.pathname.lastIndexOf("-"));
+    for (const old of await cache.keys()) {
+      const path = new URL(old.url).pathname;
+      if (path.slice(0, path.lastIndexOf("-")) === name) await cache.delete(old);
+    }
+    await cache.put(url.pathname, response.clone());
+  }
+  return response;
+}
+
 async function handleHashedAsset(url, request, clientId) {
   const clientVersion = clientVersions.get(clientId) || VERSION;
   const allNames = await caches.keys();
@@ -118,6 +138,9 @@ self.addEventListener("fetch", (event) => {
       }
       if (url.pathname === "/lh_adapter.wasm" || url.pathname === "/favicon.svg") {
         return handleFixedAsset(url, request, event.clientId);
+      }
+      if (url.pathname.startsWith(ENCODER_PATH)) {
+        return handleEncoder(url, request);
       }
       if (url.pathname.startsWith("/assets/")) {
         return handleHashedAsset(url, request, event.clientId);

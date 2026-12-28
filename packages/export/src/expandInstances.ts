@@ -298,3 +298,14 @@ export function expandInstances(stored: Document): ExpandedDocument {
   });
   return { document: { ...document, manifest: { ...document.manifest, pages } }, diagnostics, templateLayers, templates };
 }
+
+/**
+ * The layer of the page that a diagnostic of the engine is about. The engine names a layer inside an instance
+ * `{instance}__{layer}`, as `expandInstances` does, and such a layer counts as its instance.
+ */
+export function pageLayerOf(nodes: readonly Node[]): (id: string) => string {
+  const layers = new Set(nodes.map((node) => node.id.value));
+  // The longest first: the name of one instance can begin with the name of another.
+  const instances = nodes.filter((node) => node.kind === "instance").map((node) => node.id.value).sort((a, b) => b.length - a.length);
+  return (id) => (layers.has(id) ? id : (instances.find((instance) => id.startsWith(`${instance}__`)) ?? id));
+}

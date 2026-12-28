@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.4.0, pre-alpha, 2026-12-28
+
+- **Export as a picture**: a layer, a frame, a selection or an export area as PNG, JPG, WebP or AVIF, at 1×, 2×, 3× or any scale, or at a width or height you give. The window shows the file you will get, with its size, before you save it.
+- **Images and PDF in Deliver**: every frame and every export area has "Export…", which saves it in any of the four formats. The card was called "PNG images and PDF" before.
+- **Copy as PNG**: put the selection on the clipboard from the menu, the command list or with `Ctrl/Cmd+Shift+C`.
+- **Quality and background**: set the quality of JPG, WebP and AVIF, save a lossless WebP, or put a color behind the picture. A JPG cannot be see-through, so it gets white unless you choose.
+- **What goes into the picture**: a layer comes alone, with its shadows unless you turn them off. Leave out the fill of a frame, and choose how images are resampled: smooth, sharp or with hard pixels.
+- **Shadows of an export area**: the room added for them no longer shows the layers beside the area.
+- **Blurs at other scales**: several blurs and a progressive blur keep their strength in exports at 2×, 3× and other scales, and large pictures show no edges with them.
+- **Text at other scales**: words with their own size, underlines, paragraph spacing, list spacing and indents now grow with the picture.
+- **Private layers stay home**: private and confidential layers are left out of a picture, as of every export. The window names them and lets you include them.
+- A picture of several layers where one is hidden shows the others and says which layer was left out.
+- A picture is no longer saved with boxes in place of emoji, Chinese, Japanese or Korean letters when their font did not load.
+- A picture says which layers could not be drawn, instead of leaving them out without a word.
+- A layer placed into a slot of a component can be exported on its own.
+- After the first style or link of a text is set from the bar over it, the next key you press goes into the text. Before, it was lost.
+- SVG text that begins with a comment is pasted as a drawing. Until now it became a text layer that showed the code.
+- Symbols of an icon font: a search typed with spaces finds the exact name first.
+- **Command line and agents**: `layouthero picture` writes the same pictures, and the MCP tool `export_picture` answers with one and writes no file. In a picture for an agent, private and confidential layers are grey boxes.
+
+Known limits: AVIF up to 16.7 megapixels, PNG and JPG up to 67 megapixels and 32767 pixels a side, WebP up to 16383 pixels a side. A large WebP or AVIF takes several seconds. Below quality 100 the soft edges of a see-through AVIF can differ slightly. A picture has the same pixels in every browser, except where the design holds an SVG image: each browser draws the edges of those in its own way. The command line and `export_picture` cannot draw an SVG image and say so; export such a design from the editor. Copy as PNG is at 1×. Exporting all areas at once still gives PNG or PDF. A layer exported alone has nothing behind it: it looks as with the blend mode Normal, and a blur of what is behind it shows nothing; export the frame or an area to keep the mix. The first time you use JPG, WebP or AVIF, the editor fetches the encoder, so it needs a network once.
+
+Nothing new is stored in a project: projects from 0.3.14 and older open as before, and 0.3.14 opens what you save here.
+
 ## 0.3.14, pre-alpha, 2026-12-28
 
 - The symbols of an icon font in the project are shown in a list, each drawn with the file, with its name when the file gives one and with its code otherwise. The list is searched by name or by code, and works with the keyboard. The exact name comes first, and a symbol with several codes stands there once. "Symbols" stands beside the font of a text, and "Show symbols" in the fonts of the project.

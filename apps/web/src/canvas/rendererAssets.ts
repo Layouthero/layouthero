@@ -99,14 +99,17 @@ export function decodeDataUrl(url: string): DecodedDataUrl | null {
 /** Bounds of the edge an SVG is drawn at for image layers. */
 const SVG_LAYER_EDGES = [512, 4096] as const;
 
+export interface SvgPixels {
+  width: number;
+  height: number;
+  rgba: Uint8Array;
+}
+
 /**
  * Rasterise an SVG data URL to straight-alpha RGBA through the browser's own SVG engine: at its own
  * size (at most `SVG_FILL_EDGE`), or with `edge` as its longest edge.
  */
-export async function rasterizeSvgDataUrl(
-  url: string,
-  edge?: number,
-): Promise<{ width: number; height: number; rgba: Uint8Array } | null> {
+export async function rasterizeSvgDataUrl(url: string, edge?: number): Promise<SvgPixels | null> {
   if (typeof document === "undefined" || typeof Image === "undefined") return null;
   const image = await new Promise<HTMLImageElement | null>((resolve) => {
     const el = new Image();
@@ -127,6 +130,13 @@ export async function rasterizeSvgDataUrl(
   context.drawImage(image, 0, 0, width, height);
   const data = context.getImageData(0, 0, width, height).data;
   return { width, height, rgba: new Uint8Array(data.buffer, data.byteOffset, data.byteLength) };
+}
+
+let drawSvg = rasterizeSvgDataUrl;
+
+/** Only a page has the browser's SVG engine: a worker draws an SVG through this, by asking its page for the pixels. */
+export function drawSvgWith(draw: typeof rasterizeSvgDataUrl): void {
+  drawSvg = draw;
 }
 
 /**
@@ -225,7 +235,7 @@ export function syncRendererAssets(
       // Until the raster is ready the fill paints the missing placeholder.
       renderer.removeAsset?.(sha);
       pending.push(
-        Promise.all([rasterizeSvgDataUrl(url), layerEdge > 0 ? rasterizeSvgDataUrl(url, layerEdge) : null]).then(([raster, view]) => {
+        Promise.all([drawSvg(url), layerEdge > 0 ? drawSvg(url, layerEdge) : null]).then(([raster, view]) => {
           if (known!.get(sha) !== record) return false;
           if (!raster) {
             record.entry = { status: "undecodable", reason: "SVG could not be rasterised" };

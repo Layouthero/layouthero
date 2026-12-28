@@ -73,6 +73,9 @@ export interface EditorCommandActions {
   copy?: () => void;
   /** V5-F05. Omit to hide the command. */
   openTokenValues?: () => void;
+  /** V5-F14: the chosen layers as a picture, on the clipboard or in the export window. Omit to hide the commands. */
+  copyPng?: () => void;
+  exportPicture?: () => void;
   /** P2-B-02. Omit to hide the command. */
   cut?: () => void;
   selectAll?: () => void;
@@ -309,6 +312,24 @@ const SEEDS: readonly CommandSeed[] = [
       return null;
     },
     run: (actions) => actions.copy?.(),
+  },
+  {
+    id: "copy-png",
+    label: "command.copyPng",
+    shortcut: "Mod+Shift+C",
+    keywords: "copy png picture image clipboard kopiuj obraz schowek",
+    unavailable: (ctx) => (ctx.selectionCount === 0 ? "command.unavailable.noSelection" : null),
+    run: (actions) => actions.copyPng?.(),
+    requires: "copyPng",
+  },
+  {
+    id: "export-picture",
+    label: "command.exportPicture",
+    shortcut: null,
+    keywords: "export picture image png jpg jpeg webp avif save eksport eksportuj obraz zapisz",
+    unavailable: (ctx) => (ctx.selectionCount === 0 ? "command.unavailable.noSelection" : null),
+    run: (actions) => actions.exportPicture?.(),
+    requires: "exportPicture",
   },
   {
     id: "cut",
@@ -665,7 +686,7 @@ export type CommandGroupId = "tools" | "edit" | "project" | "view" | "panels";
 export const COMMAND_GROUP_ORDER: readonly CommandGroupId[] = ["tools", "edit", "project", "view", "panels"];
 
 const TOOL_IDS = new Set(["select", "frame", "rect", "ellipse", "line", "text", "hand", "pen"]);
-const PROJECT_IDS = new Set(["save", "history", "search-projects", "import", "assets", "icons", "rename-project", "batch-rename", "find-replace", "export-project"]);
+const PROJECT_IDS = new Set(["save", "history", "search-projects", "import", "assets", "icons", "rename-project", "batch-rename", "find-replace", "export-project", "export-picture"]);
 const VIEW_IDS = new Set(["zoom-100", "outline", "pixel-snap", "zoom-in", "zoom-out", "fit-page", "fit-selection"]);
 
 /** Palette group of a command. The registry has no category field, so it is derived from the id. */
@@ -976,6 +997,7 @@ export function matchEditorShortcut(event: {
     if (key === "z") return "Mod+Shift+Z";
     if (key === "v") return "Mod+Shift+V";
     if (key === "g") return "Mod+Shift+G";
+    if (key === "c") return "Mod+Shift+C";
     return null;
   }
   if (key === "\\" || event.code === "Backslash") return "Mod+\\";

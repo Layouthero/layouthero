@@ -4538,7 +4538,7 @@ export {
 } from "./parserLimits";
 
 export type { ImageInfo, ImageValidationResult } from "./image";
-export { validateImage, validateSvgXml, MAX_IMAGE_BYTES } from "./image";
+export { isSvgText, validateImage, validateSvgXml, MAX_IMAGE_BYTES } from "./image";
 
 export type { ArchiveDecodeResult, ArchiveEntry, ArchiveResult, ArchiveParseOptions } from "./archive";
 export {
@@ -4625,6 +4625,7 @@ export type {
 
 export * from "./clipboard";
 export * from "./exportAreas";
+export * from "./pictureExport";
 export * from "./prototype";
 
 export type {

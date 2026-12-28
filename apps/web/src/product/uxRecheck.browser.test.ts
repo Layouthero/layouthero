@@ -79,7 +79,7 @@ describe("UX recheck", () => {
         await page.getByTestId("diagnostics-list").waitFor();
         expect(await nav.count()).toBe(1);
         expect(await page.locator(".lh-sidebar").getByTestId("stage-subnav").count()).toBe(size.width > 1024 ? 1 : 0);
-        await nav.getByRole("button", { name: size === PHONE ? "PNG and PDF" : "PNG images and PDF" }).focus();
+        await nav.getByRole("button", { name: "Images and PDF" }).focus();
         await page.keyboard.press("Enter");
         await page.waitForFunction(() => document.activeElement?.id === "deliver-export-areas-heading");
         await page.waitForFunction(() => {

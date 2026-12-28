@@ -7,7 +7,11 @@ import {
   parseId,
   scriptFontsError, textLanguageError,
   planClipboardPaste,
+  isolateLayers,
+  pictureLimitProblem,
+  pictureScaleProblem,
   planSystemClipboardPaste,
+  readPictureRequest,
   serializeClipboard,
   type Document,
 } from "@layouthero/core";
@@ -28,6 +32,16 @@ const document: Document = {
   components: [],
 };
 const rect = { x: 0, y: 0, width: 1, height: 1 };
+const picture = { page_id: "page", source: { kind: "layers", layer_ids: ["frame"] } };
+const withNodes = (nodes: Document["manifest"]["pages"][number]["nodes"]): Document => ({
+  ...document,
+  manifest: { ...document.manifest, pages: [{ ...document.manifest.pages[0]!, nodes }] },
+});
+const hidden = withNodes([{ ...node, visible: false }]);
+const inInstance = withNodes([
+  { ...node, kind: "instance", children: [parseId("child")] },
+  { ...node, id: parseId("child"), parent_id: node.id },
+]);
 const said = (result: { ok: boolean; message?: string; error?: string }) => (result.message ?? result.error)!;
 
 describe("messages of the core", () => {
@@ -41,6 +55,23 @@ describe("messages of the core", () => {
     [said(computeColumnGridMetrics(10, { count: 12, margin: 4, gutter: 4 })), "Szerokość kolumny wynosi -3.5 px (zbyt mała szerokość ramki lub zbyt duże marginesy/odstępy)."],
     [said(createExportAreaCommand({ document, pageId: "page", rect: { ...rect, width: 0 } })), "Szerokość i wysokość obszaru eksportu muszą być większe od zera."],
     [said(createExportAreaCommand({ document, pageId: "page", name: " ", rect })), "Nazwa obszaru eksportu nie może być pusta."],
+    [said(readPictureRequest({})), "Żądanie obrazu jest nieprawidłowe."],
+    [said(readPictureRequest({ ...picture, extra: 1 })), "Żądanie obrazu nie ma pola extra."],
+    [said(readPictureRequest({ page_id: "page" })), "Obraz wymaga obszaru eksportu albo co najmniej jednej warstwy."],
+    [said(readPictureRequest({ ...picture, format: "gif" })), "Format obrazu to png, jpg, webp albo avif."],
+    [said(readPictureRequest({ ...picture, size: { by: "scale", value: 0 } })), "Skala obrazu to liczba od 0,01 do 64."],
+    [said(readPictureRequest({ ...picture, size: { by: "width", value: 0 } })), "Szerokość lub wysokość obrazu to całkowita liczba pikseli od 1."],
+    [said(readPictureRequest({ ...picture, quality: 0 })), "Jakość obrazu to liczba całkowita od 1 do 100."],
+    [said(readPictureRequest({ ...picture, outside: 1 })), "Pole outside obrazu przyjmuje wartość true albo false."],
+    [said(readPictureRequest({ ...picture, resampling: "soft" })), "Metoda skalowania obrazu to smooth, sharp albo pixels."],
+    [said(readPictureRequest({ ...picture, format: "jpg", background: "transparent" })), "JPG nie może być przezroczysty. Wybierz kolor tła."],
+    [said(readPictureRequest({ ...picture, background: "red" })), "Tło obrazu jest przezroczyste albo ma kolor z r, g i b od 0 do 255."],
+    [pictureLimitProblem("webp", 20_000, 10)!, "Obraz miałby 20000 × 10 pikseli. Najwięcej dla WebP to 16383 pikseli na boku i 67,1 megapikseli."],
+    [pictureScaleProblem(600, 6000, 6000)!, "Obraz miałby 6000 × 6000 pikseli. Największe powiększenie to 512 razy względem rozmiaru w projekcie."],
+    [pictureScaleProblem(0.001, 1, 1)!, "Obraz miałby 1 × 1 pikseli. Najmniejszy rozmiar to 1/256 rozmiaru w projekcie."],
+    [said(isolateLayers(document, "page", ["gone"])), "Warstwy gone nie ma na tej stronie."],
+    [said(isolateLayers(hidden, "page", ["frame"])), "Warstwa F jest ukryta."],
+    [said(isolateLayers(inInstance, "page", ["child"])), "Warstwa F jest wewnątrz instancji komponentu. Wyeksportuj instancję."],
   ];
 
   it("are Polish in the Polish interface and left as they are in the English one", () => {

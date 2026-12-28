@@ -984,7 +984,11 @@ export const InlineTextEditor: React.FC<InlineTextEditorProps> = ({
           onRefuse={setRefusal}
           onFormat={format}
           onList={listed}
-          onDone={() => (surfaceRef.current ?? textareaRef.current)?.focus()}
+          onDone={() => {
+            // The first style changes the field: the focus goes on to the new one, the old one is about to go.
+            if (swappingRef.current) takeFocusRef.current = true;
+            else (surfaceRef.current ?? textareaRef.current)?.focus();
+          }}
         />
       ) : null}
       {/* A press beside the text saves it and Escape drops it, so the buttons only show on touch and by keyboard.

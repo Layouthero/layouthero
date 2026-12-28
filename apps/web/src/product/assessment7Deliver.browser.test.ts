@@ -15,10 +15,11 @@ const images = (options: object, look: Look, visit: (page: Page) => Promise<void
     const id = await importDocument(page, base(), pair());
     await page.goto(`${base()}/p/${id}/deliver`);
     await openDeliverPart(page, "export-areas");
-    await page.getByTestId("export-area-frames").locator("button").nth(1).waitFor();
+    await frames(page).nth(1).waitFor();
     await visit(page);
   });
-const frames = (page: Page) => page.getByTestId("export-area-frames").locator("button");
+/** The cards of the frames, each a button that puts its frame on the list; "Export…" by a card is another button. */
+const frames = (page: Page) => page.getByTestId("export-area-frames").locator("button.lh-export-frame");
 
 describe("pictures", () => {
   it.each([["1440", {}, {}], ["1024", { viewport: { width: 1024, height: 768 } }, { theme: "dark", locale: "en" }], ["390", PHONE, {}]] as [string, object, Look][])("at %s px the format is first, then the scale and the shadows, the button is last; all names of fields look the same", async (_, options, look) => {

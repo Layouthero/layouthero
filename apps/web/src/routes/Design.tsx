@@ -92,6 +92,9 @@ import type { RendererDiagnostic } from "@layouthero/renderer";
 import type { Camera, CanvasBatch, CanvasTool, SceneBox } from "../canvas/types.ts";
 import type { RustRenderer } from "@layouthero/renderer";
 import { EditorChrome } from "../editor/EditorChrome.tsx";
+import { copyPicture } from "../export/copyPicture.ts";
+import { PictureExportDialog } from "../export/PictureExportDialog.tsx";
+import { pictureAssets as picturedFiles } from "../export/pictureAssets.ts";
 import { windowCommand, defaultShortcutFor, formatShortcut, labelWithBinding, type EditorCommand } from "../editor/commands.ts";
 import { useViewMenu, ViewSwitch } from "../editor/ViewMenu.tsx";
 import { usePanelNames } from "../editor/usePanelNames.ts";
@@ -268,6 +271,8 @@ export const Design: React.FC<DesignProps> = ({
   const [renameOpen, setRenameOpen] = React.useState(false);
   const [findOpen, setFindOpen] = React.useState(false);
   const [wantedSection, setWantedSection] = React.useState<"values" | null>(null);
+  /** V5-F14: the layers the export window is open for. */
+  const [pictureLayers, setPictureLayers] = React.useState<string[] | null>(null);
   const [editNotice, setEditNotice] = React.useState<string | null>(null);
   const [previewWidthState, setPreviewWidthState] = React.useState(previewWidth);
   // M2-05: which width range is being edited and what is shown over the canvas. View state only.
@@ -1033,6 +1038,13 @@ export const Design: React.FC<DesignProps> = ({
     () => selection.length === 1 && document?.manifest.pages.find((item) => item.id.value === pageId)?.nodes.find((node) => node.id.value === selection[0])?.kind === "instance",
     [document, pageId, selection],
   );
+  const copyPng = (ids: readonly string[]) => {
+    if (!document || !pageId || ids.length === 0) return;
+    void copyPicture({ document, pageId, layerIds: ids, assetUrls }).then((outcome) => editor?.notify?.(outcome.message, outcome.ok ? "done" : "error"));
+  };
+  const exportPictureOf = (ids: readonly string[]) => {
+    if (ids.length > 0) setPictureLayers([...ids]);
+  };
   const createComponent = (nodeId: string) => {
     const source = document?.manifest.pages.find((item) => item.id.value === pageId)?.nodes.find((node) => node.id.value === nodeId);
     if (!document || !pageId || !source || !onCommand) return;
@@ -1215,6 +1227,8 @@ export const Design: React.FC<DesignProps> = ({
       clipboard={clipboard.actions}
       onCreateComponent={createComponent}
                 onReplaceWithComponent={(ids) => openInsert(ids, true)}
+      onCopyPng={copyPng}
+      onExportPicture={exportPictureOf}
     />
   ) : null;
 
@@ -1678,6 +1692,8 @@ export const Design: React.FC<DesignProps> = ({
         }
         onCreateComponent={() => (selection.length === 1 ? createComponent(selection[0]!) : undefined)}
         detach={document && pageId && onCommand ? { document, pageId, selection, onCommand, onPreview, onStatus: (message, level) => notifyAsset.current?.(message, level) } : undefined}
+        onCopyPng={hasPage ? () => copyPng(selection) : undefined}
+        onExportPicture={hasPage ? () => exportPictureOf(selection) : undefined}
         pageId={pageId}
         assetUrls={assetUrls}
         layoutActions={layoutActions}
@@ -2085,6 +2101,8 @@ export const Design: React.FC<DesignProps> = ({
                 clipboard={clipboard.actions}
                 onCreateComponent={createComponent}
                 onReplaceWithComponent={(ids) => openInsert(ids, true)}
+                onCopyPng={copyPng}
+                onExportPicture={exportPictureOf}
               />
             </ViewErrorBoundary>
           ) : activePanel === "library" && hasPage && onCommand ? (
@@ -2211,6 +2229,15 @@ export const Design: React.FC<DesignProps> = ({
       ) : null}
       {editNotice ? <p className="lh-editor-note" role="status">{editNotice}</p> : null}
       {clipboard.dialog}
+      {pictureLayers && document && pageId ? (
+        <PictureExportDialog
+          document={document}
+          pageId={pageId}
+          source={{ kind: "layers", layer_ids: pictureLayers }}
+          assets={() => picturedFiles(document, pageId, assetUrls)}
+          onClose={() => setPictureLayers(null)}
+        />
+      ) : null}
       {fontsDialog}
       {symbolPicker}
       {sourceDialog}

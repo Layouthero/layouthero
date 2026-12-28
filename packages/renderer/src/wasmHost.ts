@@ -83,6 +83,8 @@ export interface RustWasmHost {
   putAssetRgba?(assetRef: string, width: number, height: number, rgba: Uint8Array): AssetRegistration;
   removeAsset?(assetRef: string): void;
   clearAssets?(): void;
+  /** Layers that later projections draw as grey boxes; absent from an engine that cannot. */
+  withhold?(ids: readonly string[]): void;
   projectPayload(payloadJson: string): RustWasmPayload;
   /** Full interaction-path projection; returns a session-owned pixel buffer. */
   projectFrame(payloadJson: string): RustFramePayload;
@@ -155,6 +157,7 @@ interface RawWasmExports {
   ) => number;
   lh_asset_remove?: (idPtr: number, idLen: number) => void;
   lh_asset_clear?: () => void;
+  lh_withhold?: (ptr: number, len: number) => number;
 }
 
 const textEncoder = new TextEncoder();
@@ -279,6 +282,9 @@ function readExports(instance: WebAssembly.Instance): RawWasmExports {
       : {}),
     ...(typeof raw.lh_asset_clear === "function"
       ? { lh_asset_clear: raw.lh_asset_clear as NonNullable<RawWasmExports["lh_asset_clear"]> }
+      : {}),
+    ...(typeof raw.lh_withhold === "function"
+      ? { lh_withhold: raw.lh_withhold as NonNullable<RawWasmExports["lh_withhold"]> }
       : {}),
   };
 }
@@ -474,6 +480,22 @@ export async function instantiateRustWasmHost(wasmBytes: Uint8Array): Promise<Ru
       ensureLive();
       exports.lh_asset_clear?.();
     },
+    ...(exports.lh_withhold
+      ? {
+          withhold(ids: readonly string[]): void {
+            ensureLive();
+            const bytes = textEncoder.encode(JSON.stringify(ids));
+            const ptr = exports.lh_alloc(bytes.length) >>> 0;
+            if (ptr === 0) throw new Error("renderer allocation failed");
+            new Uint8Array(exports.memory.buffer, ptr, bytes.length).set(bytes);
+            try {
+              if (exports.lh_withhold!(ptr, bytes.length) !== 0) throw new Error("the renderer did not take the layers to withhold");
+            } finally {
+              exports.lh_dealloc(ptr, bytes.length);
+            }
+          },
+        }
+      : {}),
     projectPayload(payloadJson: string): RustWasmPayload {
       ensureLive();
       return callWithInput<RustWasmPayload>(exports.lh_open, payloadJson);

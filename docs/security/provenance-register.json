@@ -1,12 +1,12 @@
 {
   "schema": "layouthero-provenance-register/1",
-  "generatedAt": "2026-12-28T07:27:12.272Z",
+  "generatedAt": "2026-12-28T08:19:51.727Z",
   "baseCommit": "0000000000000000000000000000000000000000",
-  "method": "pnpm-lock.yaml + Cargo.lock pins; licenses from installed package.json manifests and cached crate Cargo.toml; shipping crate graph from cargo tree -e normal (wasm32 lh-adapter + host lh-cli); materials from repo asset scan",
+  "method": "pnpm-lock.yaml + Cargo.lock pins; licenses from installed package.json manifests and cached crate Cargo.toml; shipping crate graph from cargo tree -e normal (wasm32 lh-adapter and picture encoders + host lh-cli); materials from repo asset scan",
   "counts": {
-    "entries": 523,
-    "shipping": 177,
-    "approvedShipping": 177,
+    "entries": 528,
+    "shipping": 182,
+    "approvedShipping": 182,
     "excluded": 51,
     "unresolvedShipping": 0,
     "assetFilesScanned": 67
@@ -445,6 +445,18 @@
       "license": "Unicode-3.0",
       "licenseStatus": "approved",
       "distribution": "this repository and the built app",
+      "integrity": null,
+      "shipping": true
+    },
+    {
+      "id": "material:packages/export/src/encoders.ts",
+      "kind": "material",
+      "name": "libwebp 1.1.0, the WebP encoder in webp_enc.wasm of @jsquash/webp 1.5.0",
+      "version": "1.1.0",
+      "author": "Google Inc. (https://github.com/webmproject/libwebp)",
+      "license": "BSD-3-Clause",
+      "licenseStatus": "approved",
+      "distribution": "web build and command line; license text in apps/web/public/THIRD-PARTY-NOTICES.txt",
       "integrity": null,
       "shipping": true
     },
@@ -1561,6 +1573,30 @@
       "license": "AGPL-3.0-only",
       "licenseStatus": "approved",
       "distribution": "this repository (benchmarks/native/core)",
+      "integrity": null,
+      "shipping": true
+    },
+    {
+      "id": "pkg:cargo/lh-encode-avif@0.1.0",
+      "kind": "crate",
+      "name": "lh-encode-avif",
+      "version": "0.1.0",
+      "author": "whereapp",
+      "license": "AGPL-3.0-only",
+      "licenseStatus": "approved",
+      "distribution": "this repository (benchmarks/native/encode-avif)",
+      "integrity": null,
+      "shipping": true
+    },
+    {
+      "id": "pkg:cargo/lh-encode-jpg@0.1.0",
+      "kind": "crate",
+      "name": "lh-encode-jpg",
+      "version": "0.1.0",
+      "author": "whereapp",
+      "license": "AGPL-3.0-only",
+      "licenseStatus": "approved",
+      "distribution": "this repository (benchmarks/native/encode-jpg)",
       "integrity": null,
       "shipping": true
     },
@@ -3983,6 +4019,18 @@
       "shipping": false
     },
     {
+      "id": "pkg:npm/@jsquash/webp@1.5.0",
+      "kind": "npm",
+      "name": "@jsquash/webp",
+      "version": "1.5.0",
+      "author": "Jamie Sinclair",
+      "license": "Apache-2.0",
+      "licenseStatus": "approved",
+      "distribution": "npm registry (version pinned in pnpm-lock.yaml)",
+      "integrity": "sha512-KggLoj2MnRSfIqTeKe1EmbljTX2vuV7mh79k89PCL1pyqiDULcPM1L47twxXt0hkb68F70bXiL31MxsuoZtKFw==",
+      "shipping": true
+    },
+    {
       "id": "pkg:npm/@layouthero/cli@0.1.0",
       "kind": "npm",
       "name": "@layouthero/cli",
@@ -6258,6 +6306,18 @@
       "distribution": "npm registry (version pinned in pnpm-lock.yaml)",
       "integrity": "sha512-o8qghlI8NZHU1lLPrpi2+Uq7abh4GGPpYANlalzWxyWteJOCsr/P+oPBA49TOLu5FTZO4d3F9MnWJfiMo4BkmA==",
       "shipping": false
+    },
+    {
+      "id": "pkg:npm/wasm-feature-detect@1.10.1",
+      "kind": "npm",
+      "name": "wasm-feature-detect",
+      "version": "1.10.1",
+      "author": "Surma <surma@surma.link>",
+      "license": "Apache-2.0",
+      "licenseStatus": "approved",
+      "distribution": "npm registry (version pinned in pnpm-lock.yaml)",
+      "integrity": "sha512-+wz9+WpMKgQ7H1tm41nJbFwAvwX4DqY0jNY8Blw5Qe6hHg1yhCJ+AqU0R4lgX7p3pyo8irYIl1+mMNoBwSj2Zg==",
+      "shipping": true
     },
     {
       "id": "pkg:npm/web@0.0.0",

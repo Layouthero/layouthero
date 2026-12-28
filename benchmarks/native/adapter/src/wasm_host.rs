@@ -2,10 +2,12 @@
 //! drops it. Pointers are byte offsets into the exported `memory`.
 
 use crate::projection::{NodeChange, ProjectionProfile, ProjectionSession, RenderRegion};
+use lh_render::{Resampling, with_resampling};
 use serde::Deserialize;
 use serde_json::Value;
 use std::alloc::{Layout, alloc, dealloc};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 fn session() -> &'static Mutex<Option<ProjectionSession>> {
     static SESSION: Mutex<Option<ProjectionSession>> = Mutex::new(None);
@@ -53,6 +55,7 @@ struct ProjectArgs<'a> {
     raster: bool,
     reuse: bool,
     full_effects: bool,
+    resampling: Resampling,
     region: Option<RenderRegion>,
 }
 type OpenArgs = (String, f32, f32, ProjectionProfile, Option<RenderRegion>);
@@ -161,10 +164,27 @@ struct ProjectRequest<'a> {
     /// `true` when the pixels go to a file: see [`ProjectionSession::with_full_effects`].
     #[serde(default, rename = "fullEffects")]
     full_effects: Option<bool>,
+    /// How images are resampled in a picture for a file: `sharp` or `pixels`; absent is smooth.
+    #[serde(default)]
+    resampling: Option<String>,
     /// Optional window of the world to rasterize (D05); see [`OpenRequest::region`].
     #[serde(default)]
     region: Option<RegionRequest>,
 }
+
+fn parse_resampling(raw: Option<&str>) -> Result<Resampling, crate::AdapterError> {
+    match raw {
+        None | Some("smooth") => Ok(Resampling::Smooth),
+        Some("sharp") => Ok(Resampling::Sharp),
+        Some("pixels") => Ok(Resampling::Pixels),
+        Some(other) => Err(crate::AdapterError::Document(format!(
+            "unknown resampling {other}"
+        ))),
+    }
+}
+
+/// The open frame was drawn with another resampling than the canvas uses; its pixels are not kept.
+static RESAMPLED: AtomicBool = AtomicBool::new(false);
 
 fn parse_profile(raw: Option<&str>) -> Result<ProjectionProfile, crate::AdapterError> {
     match raw {
@@ -222,12 +242,14 @@ pub unsafe extern "C" fn lh_project(
             raster,
             reuse,
             full_effects,
+            resampling,
             region,
         } = args;
-        match previous.take() {
-            Some(shown) if reuse && !full_effects => {
-                shown.reopen(json, width, height, profile, raster, region)
-            }
+        let resampled = resampling != Resampling::Smooth;
+        let kept = reuse && !full_effects && !resampled && !RESAMPLED.load(Ordering::Relaxed);
+        RESAMPLED.store(resampled, Ordering::Relaxed);
+        with_resampling(resampling, || match previous.take() {
+            Some(shown) if kept => shown.reopen(json, width, height, profile, raster, region),
             other => {
                 // The old picture goes before the new one is made: both may not fit.
                 drop(other);
@@ -245,7 +267,7 @@ pub unsafe extern "C" fn lh_project(
                 }
                 Ok(opened)
             }
-        }
+        })
     }) {
         Ok(opened) => {
             let json = match frame_response(&opened) {
@@ -659,6 +681,26 @@ pub extern "C" fn lh_asset_clear() {
     lh_render::assets::clear();
 }
 
+/// Name the layers that later projections draw as grey boxes, as a JSON array of ids; `[]` draws
+/// everything again. See [`crate::projection::withhold`]. Status `0` done, `1` not a list of ids.
+///
+/// # Safety
+/// `in_ptr` must address `in_len` readable bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn lh_withhold(in_ptr: *const u8, in_len: u32) -> i32 {
+    if in_ptr.is_null() {
+        return 1;
+    }
+    let bytes = unsafe { std::slice::from_raw_parts(in_ptr, in_len as usize) };
+    match serde_json::from_slice(bytes) {
+        Ok(ids) => {
+            crate::projection::withhold(ids);
+            0
+        }
+        Err(_) => 1,
+    }
+}
+
 /// Drop the live session and its raster buffers.
 #[unsafe(no_mangle)]
 pub extern "C" fn lh_dispose() {
@@ -714,6 +756,7 @@ unsafe fn read_project<'a>(
         raster: request.raster.unwrap_or(true),
         reuse: request.reuse.unwrap_or(false),
         full_effects: request.full_effects.unwrap_or(false),
+        resampling: parse_resampling(request.resampling.as_deref())?,
         region,
     })
 }

@@ -18,7 +18,11 @@ const patterns = Object.entries(en)
 export function knownCoreMessage(message: string, locale: Locale = getLocaleSnapshot()): string | undefined {
   for (const [key, pattern] of patterns) {
     const found = pattern.exec(message);
-    if (found) return translate(locale, key, { ...found.groups });
+    if (!found) continue;
+    const values: Record<string, string> = { ...found.groups };
+    // Polish writes a decimal comma.
+    if (locale === "pl" && values.megapixels) values.megapixels = values.megapixels.replace(".", ",");
+    return translate(locale, key, values);
   }
   return undefined;
 }

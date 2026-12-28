@@ -16,6 +16,7 @@ import {
   snapshotView,
   withoutPrivateLayers,
   type ExportAreaScale,
+  type PictureSource,
 } from "@layouthero/core";
 import type { RustRenderer } from "@layouthero/renderer";
 import { Button } from "../components/Button.tsx";
@@ -28,6 +29,7 @@ import {
   type ExportAreaManifest,
 } from "../export/exportAreas.ts";
 import { ExportFrames } from "./ExportFrames.tsx";
+import { PictureExportDialog } from "../export/PictureExportDialog.tsx";
 import { startExportAreas, startPdf, type ExportRun, type ExportRunInfo } from "../export/exportRunner.ts";
 
 export interface ExportAreasCardProps {
@@ -116,6 +118,8 @@ export const ExportAreasCard: React.FC<ExportAreasCardProps> = ({ project, loadR
   const [scale, setScale] = React.useState<ExportAreaScale>(2);
   const [includeShadows, setIncludeShadows] = React.useState(true);
   const [status, setStatus] = React.useState<{ text: string; isError: boolean } | null>(null);
+  /** V5-F14: the area or frame the export window is open for: any format and size of it. */
+  const [pictured, setPictured] = React.useState<PictureSource | null>(null);
   const [exporting, setExporting] = React.useState(false);
   const [exported, setExported] = React.useState<ExportAreasState | null>(null);
   const [cuts, setCuts] = React.useState<ShadowCut[]>([]);
@@ -457,6 +461,20 @@ export const ExportAreasCard: React.FC<ExportAreasCardProps> = ({ project, loadR
       }}
     >
       <h2 id="deliver-export-areas-heading">{t("exportAreas.title")}</h2>
+      {page && pictured && (pictured.kind === "area" ? areas.some((area) => area.id.value === pictured.area_id) : frames.some((frame) => pictured.layer_ids.includes(frame.id))) ? (
+        <PictureExportDialog
+          document={document}
+          pageId={page.id.value}
+          source={pictured}
+          includePrivate={includePrivate}
+          assets={async () => {
+            const stored = await loadAssets();
+            // The card says what went wrong with the storage; the window draws nothing that lacks a file.
+            return stored ?? [];
+          }}
+          onClose={() => setPictured(null)}
+        />
+      ) : null}
       {/* Seen from 481 px up: on a phone the line by the buttons says the same. */}
       <p className="lh-export-areas-intro">{t("exportAreas.intro")}</p>
       <div className="lh-export-areas">
@@ -493,6 +511,7 @@ export const ExportAreasCard: React.FC<ExportAreasCardProps> = ({ project, loadR
             setStatus(null);
             createArea(frame.name, frame.rect);
           }}
+          onPicture={(frame) => setPictured({ kind: "layers", layer_ids: [frame.id] })}
         />
       ) : null}
       {areas.length === 0 ? null : (
@@ -503,14 +522,20 @@ export const ExportAreasCard: React.FC<ExportAreasCardProps> = ({ project, loadR
               <span className="lh-export-meta">
                 {area.rect.x}, {area.rect.y} · {`${area.rect.width}\u00a0×\u00a0${area.rect.height}`}
               </span>
-              <Button
-                variant="ghost"
-                size="compact"
-                aria-label={t("exportAreas.removeLabel", { name: area.name })}
-                onClick={() => removeArea(area.id.value)}
-              >
-                {t("sections.delete")}
-              </Button>
+              {/* One cell of the row for both, or the second goes to a row of its own. */}
+              <span className="lh-export-area-actions">
+                <Button variant="ghost" size="compact" aria-haspopup="dialog" aria-label={t("exportAreas.pictureLabel", { name: area.name })} onClick={() => setPictured({ kind: "area", area_id: area.id.value })}>
+                  {t("exportAreas.picture")}
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="compact"
+                  aria-label={t("exportAreas.removeLabel", { name: area.name })}
+                  onClick={() => removeArea(area.id.value)}
+                >
+                  {t("sections.delete")}
+                </Button>
+              </span>
             </li>
           ))}
         </ul>

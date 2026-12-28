@@ -16,6 +16,7 @@ export type OpenCanvasMenu = (at: { x: number; y: number }) => void;
  */
 const GROUPS: ReadonlyArray<readonly string[]> = [
   ["cut", "copy", "paste", "paste-in-place", "duplicate"],
+  ["copy-png", "export-picture"],
   ["copy-style", "paste-style", "swap-paint"],
   ["select-all", "fit-selection", "fit-page"],
   ["stack-front", "stack-forward", "stack-backward", "stack-back"],
@@ -34,7 +35,7 @@ const NOT_FOR_LAYERS = new Set(["fit-page", "select-all", "paste-in-place"]);
 /** On a phone the commands known by their sign stand four in a row and short pairs in two, so the whole menu is in sight. */
 const SPANS: Readonly<Record<string, 1 | 2>> = Object.fromEntries([
   ...["cut", "copy", "paste", "duplicate", "stack-front", "stack-forward", "stack-backward", "stack-back"].map((id) => [id, 1]),
-  ...["copy-style", "paste-style", "group", "ungroup", "frame-selection", "auto-layout", "create-component", "toggle-visible", "toggle-locked"].map((id) => [id, 2]),
+  ...["copy-png", "export-picture", "copy-style", "paste-style", "group", "ungroup", "frame-selection", "auto-layout", "create-component", "toggle-visible", "toggle-locked"].map((id) => [id, 2]),
 ]);
 
 export function canvasMenuItems(commands: readonly EditorCommand[], selected: number): MenuItem[] {

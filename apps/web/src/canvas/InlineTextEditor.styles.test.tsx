@@ -145,6 +145,17 @@ describe("styles of a part of a text in the editor", () => {
     expect(onCommit.mock.calls).toEqual([["Hello brave world"]]);
   });
 
+  it("goes on in the text after a link, though the field changes with the first style", () => {
+    open();
+    select(12, 17);
+    press("Link");
+    const field = screen.getByLabelText("Address");
+    act(() => field.focus());
+    fireEvent.change(field, { target: { value: "https://example.org/world" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(document.activeElement).toBe(surface());
+  });
+
   it("sets a link, and refuses an unsafe address", () => {
     const { onCommit } = open();
     select(12, 17);

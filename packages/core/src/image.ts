@@ -164,6 +164,25 @@ function validateJpeg(bytes: Uint8Array): ImageValidationResult {
   return { ok: false, errors };
 }
 
+/** Whether a text is an SVG drawing: a declaration, comments and a document type may stand before the drawing. */
+export function isSvgText(text: string): boolean {
+  const space = /[\ufeff\s]*/y;
+  for (let at = 0; ; ) {
+    space.lastIndex = at;
+    space.test(text);
+    at = space.lastIndex;
+    const other = NO_ELEMENT.find(([start]) => start !== "<![CDATA[" && text.startsWith(start, at));
+    let end = -1;
+    if (other) {
+      const found = text.indexOf(other[1], at + other[0].length);
+      if (found >= 0) end = found + other[1].length;
+    } else if (/^<!doctype/i.test(text.slice(at, at + 9))) end = doctypeEnd(text, at);
+    else return /^<(?:[\w.-]+:)?svg[\s>/]/i.test(text.slice(at, at + 64));
+    if (end < 0) return false;
+    at = end;
+  }
+}
+
 /** Parts of an XML file that are no elements: a comment, plain text and an instruction such as `<?xml … ?>`. */
 const NO_ELEMENT = [["<!--", "-->"], ["<![CDATA[", "]]>"], ["<?", "?>"]] as const;
 

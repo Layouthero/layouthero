@@ -31,6 +31,9 @@ jobs:
 
       - run: cargo build --locked --release --target wasm32-unknown-unknown -p lh-adapter
 
+      # The encoders of picture export, which the app and the command line load on demand.
+      - run: cargo build --locked --profile encoders -p lh-encode-jpg -p lh-encode-avif --target wasm32-unknown-unknown
+
       - run: cargo build --locked --release -p lh-cli
 
       - run: pnpm --filter web run build

@@ -34,8 +34,8 @@ describe("Deliver, stage 5", () => {
     // Each says what it is for; the pictures are on the same list.
     expect(within(files).getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent)).toEqual(["Do pokazania w internecie", "Dla programisty", "Do dalszej pracy"]);
     expect(files.querySelector(".lh-export-advice")).toBeNull();
-    fireEvent.click(within(files).getByRole("button", { name: "Wybierz ramki do obrazów PNG i PDF" }));
-    expect(screen.getByRole("heading", { name: "Obrazy PNG i PDF" })).toHaveFocus();
+    fireEvent.click(within(files).getByRole("button", { name: "Wybierz ramki do obrazów i PDF" }));
+    expect(screen.getByRole("heading", { name: "Obrazy i PDF" })).toHaveFocus();
     expect(files.querySelector("details")).not.toHaveAttribute("open");
     // The site is described in words a person knows; the name of the file is on its button.
     expect(roles[0]).toHaveTextContent("Strona WWW");

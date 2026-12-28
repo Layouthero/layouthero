@@ -18,6 +18,7 @@ import {
   serializeClipboardStyle,
   parseClipboardStyle,
   importSystemClipboard,
+  isSvgText,
   validateClipboardSvg,
   planSystemClipboardPaste,
   buildClipboardAssetManifest,
@@ -592,6 +593,22 @@ describe("ED03 system clipboard import", () => {
       expect(op.node.kind).toBe("text");
       expect(op.node.text?.characters).toBe("Zażółć gęślą jaźń\n第二行");
     }
+  });
+
+  it("knows an SVG text by its drawing, also behind a declaration, a comment and a document type", async () => {
+    const drawing = '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="4"><rect width="8" height="4"/></svg>';
+    for (const before of ["", "\ufeff", "<!-- Drawn by a program -->\n", '<?xml version="1.0"?>\n<!-- a > b -->\n', "<!--a--><!--b--> ", "<!DOCTYPE svg [<!-- it's ours ] > --><!ENTITY a 'b'>]>\n"]) {
+      const { accepted, rejected } = await importSystemClipboard([{ kind: "text", mime: "text/plain", text: before + drawing }]);
+      expect(rejected, before).toEqual([]);
+      expect(accepted.map(({ kind, width, height }) => [kind, width, height]), before).toEqual([["svg", 8, 4]]);
+    }
+    for (const text of [`<!-- a page --><div>${drawing}</div>`, `Look: ${drawing}`, "<!-- only a comment -->", `<svgs>${drawing}`]) {
+      const { accepted } = await importSystemClipboard([{ kind: "text", mime: "text/plain", text }]);
+      expect(accepted.map(({ kind }) => kind), text).toEqual(["text"]);
+    }
+    const start = performance.now();
+    expect(isSvgText("<!-- a -->".repeat(100_000))).toBe(false);
+    expect(performance.now() - start).toBeLessThan(500);
   });
 
   it("rejects disallowed SVG without creating nodes or making network requests", async () => {

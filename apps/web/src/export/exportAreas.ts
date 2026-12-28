@@ -1,22 +1,14 @@
 // ED20 — raster export of named export areas (independent clipping rectangles).
 // Uses the existing Rust WASM renderer and 2x derived document helper from ED14.
 import {
-  documentInUse,
-  parseId,
   planExportAreaTargets,
   sha256Hex,
-  shadowExportBounds,
   type Document,
-  type ExportAreaRect,
   type Node,
   type ExportAreaScale,
-  type ShadowEffect,
-  clipsContent,
 } from "@layouthero/core";
-import type { RendererScene, RustRenderer } from "@layouthero/renderer";
+import type { RustRenderer } from "@layouthero/renderer";
 import { layersLeftOut, reportedLayer } from "@layouthero/renderer";
-import { buildPixelPreviewDocument } from "../canvas/pixelPreview.ts";
-import { MAX_RENDER_SURFACE } from "../canvas/surface.ts";
 import { translateNow } from "../i18n/index.ts";
 import { coreMessageText } from "../i18n/coreMessages.ts";
 import {
@@ -27,9 +19,11 @@ import {
 } from "../canvas/assetLayers.ts";
 import { collectImageFills, documentImageFillAssets } from "../canvas/imageFills.ts";
 import { documentFontAssets, syncDocumentAssets } from "../canvas/rendererAssets.ts";
-import { centreOf, turnPoint, turnedBounds } from "../canvas/turnedBox.ts";
-import type { Rect, SceneBox } from "../canvas/types.ts";
-import { layoutOnly, MAX_PICTURE_PIXELS, MAX_PICTURE_SIDE, pictureFits, tiledPng, withoutViewportFill } from "./tiledPng.ts";
+import { turnedBounds } from "../canvas/turnedBox.ts";
+import type { SceneBox } from "../canvas/types.ts";
+import { buildExportAreaDerivedDocument, drawArea, drawnInk, MAX_PICTURE_PIXELS, MAX_PICTURE_SIDE, pictureFits, planArea } from "@layouthero/export";
+
+export { buildExportAreaDerivedDocument };
 
 /** A stored project asset handed to the export so image fills and layers carry real pixels (D34). */
 export interface ExportAssetInput {
@@ -152,98 +146,6 @@ function hasPngSignature(bytes: Uint8Array): boolean {
 }
 
 /**
- * Derived document for one export area: active page only, scaled by `scale`
- * (1x/2x) via the ED14 pixel-preview scaling helper, then translated so the
- * area origin lands at (0,0). Editor-only metadata is stripped before projection.
- * The canonical document is never mutated.
- */
-export function buildExportAreaDerivedDocument(
-  document: Document,
-  pageId: string,
-  rect: ExportAreaRect,
-  scale: ExportAreaScale,
-): Document | null {
-  const scaled = buildPixelPreviewDocument(documentInUse(document), scale);
-  const page = scaled.manifest.pages.find((item) => item.id.value === pageId);
-  if (!page) return null;
-  const dx = -rect.x * scale;
-  const dy = -rect.y * scale;
-  // Only roots carry world coordinates; children are relative to their parent and must not move.
-  const nodes = page.nodes.map((node) =>
-    node.parent_id
-      ? node
-      : {
-          ...node,
-          geometry: {
-            ...node.geometry,
-            x: node.geometry.x + dx,
-            y: node.geometry.y + dy,
-          },
-        },
-  );
-  const { sections: _sections, export_areas: _areas, prototype: _prototype, ...pageRest } = page;
-  // A page with nothing left (every layer of it left out) is an empty picture, not an error:
-  // the engine refuses a document with no root nodes, so give it one that paints nothing.
-  const placeholder: Node = {
-    id: parseId("empty-area-placeholder"),
-    kind: "rect",
-    name: "",
-    parent_id: null,
-    children: [],
-    visible: true,
-    locked: false,
-    geometry: { x: 0, y: 0, width: 1, height: 1, rotation: 0 },
-    layout: { kind: "none" },
-    size_mode: ["fixed", "fixed"],
-    min: [0, 0],
-    max: [10000, 10000],
-    paint: { kind: "none" },
-    asset_ref: null,
-    component_ref: null,
-    overrides: {},
-    semantic_role: null,
-  };
-  const withPlaceholder = nodes.length === 0
-    ? {
-        nodes: [placeholder],
-        ordered_root_ids: [placeholder.id],
-      }
-    : { nodes };
-  return {
-    ...scaled,
-    manifest: {
-      ...scaled.manifest,
-      pages: [{ ...pageRest, ...withPlaceholder }],
-    },
-  };
-}
-
-/** What a layer and its shadows cover in the raster; a turned layer turns its shadows along. */
-function shadowInk(box: SceneBox, shadows: readonly ShadowEffect[]): Rect {
-  const ink = shadowExportBounds({ x: box.x, y: box.y, width: box.width, height: box.height }, shadows);
-  if (!box.rotation) return ink;
-  const centre = centreOf(box);
-  const inkCentre = turnPoint(centreOf(ink), centre, box.rotation);
-  return turnedBounds({ ...ink, x: inkCentre.x - ink.width / 2, y: inkCentre.y - ink.height / 2, rotation: box.rotation });
-}
-
-/** The part of a layer and its shadows that its parent frames let through. */
-function drawnInk(box: SceneBox, node: Node, shadows: readonly ShadowEffect[], byId: ReadonlyMap<string, Node>, boxes: ReadonlyMap<string, SceneBox>) {
-  const ink = shadowInk(box, shadows);
-  let [left, top, right, bottom] = [ink.x, ink.y, ink.x + ink.width, ink.y + ink.height];
-  for (let parent = node.parent_id; parent; parent = byId.get(parent.value)?.parent_id ?? null) {
-    const parentBox = clipsContent(byId.get(parent.value)) ? boxes.get(parent.value) : undefined;
-    if (!parentBox) continue;
-    const frame = turnedBounds(parentBox);
-    left = Math.max(left, frame.x);
-    top = Math.max(top, frame.y);
-    right = Math.min(right, frame.x + frame.width);
-    bottom = Math.min(bottom, frame.y + frame.height);
-  }
-  return { left, top, right, bottom };
-}
-
-/**
  * An area is an explicit crop, so a shadow that reaches past its edge is cut. The size of the PNG is
  * what the user asked for and the manifest records it, so it is not grown silently; instead every
  * outer shadow that the crop cuts is reported. A shadow that ends at the edge of its frame is not cut by the
@@ -282,39 +184,6 @@ function clippedShadows(
     });
   }
   return out;
-}
-
-/**
- * ED25: raster rect that also holds the outer shadows of everything the area holds completely.
- * A layer the area cuts is cropped on purpose, so its shadow does not grow the PNG. A shadow that a
- * parent frame clips is not drawn past that frame, so it does not grow the PNG either.
- */
-function shadowGrownRect(
-  size: { width: number; height: number },
-  derivedNodes: readonly Node[],
-  scene: readonly SceneBox[],
-): { x: number; y: number; width: number; height: number } {
-  const byId = new Map(derivedNodes.map((node) => [node.id.value, node]));
-  const boxes = new Map(scene.map((box) => [box.id, box]));
-  let left = 0;
-  let top = 0;
-  let right = size.width;
-  let bottom = size.height;
-  for (const box of scene) {
-    const node = byId.get(box.id);
-    const shadows = (node?.surface?.shadows ?? []).filter((shadow) => shadow.visible && shadow.kind === "outer");
-    if (!node || shadows.length === 0 || box.painted === false) continue;
-    const own = turnedBounds(box);
-    if (own.x < -0.5 || own.y < -0.5 || own.x + own.width > size.width + 0.5 || own.y + own.height > size.height + 0.5) {
-      continue;
-    }
-    const ink = drawnInk(box, node, shadows, byId, boxes);
-    left = Math.min(left, Math.floor(ink.left));
-    top = Math.min(top, Math.floor(ink.top));
-    right = Math.max(right, Math.ceil(ink.right));
-    bottom = Math.max(bottom, Math.ceil(ink.bottom));
-  }
-  return { x: left, y: top, width: right - left, height: bottom - top };
 }
 
 export async function exportAreasToPng(input: {
@@ -384,35 +253,10 @@ export async function exportAreasToPng(input: {
       if (!derived) {
         return { ok: false, error: translateNow("exportAreas.err.nieZnalezionoStrony", { pageId: input.pageId }) };
       }
-      const large = target.width > MAX_RENDER_SURFACE || target.height > MAX_RENDER_SURFACE;
-      const drawn = large ? withoutViewportFill(derived, target.width, target.height) : derived;
-      let scene: Pick<RendererScene, "nodes" | "diagnostics"> & { png?: Uint8Array } = large
-        ? layoutOnly(input.renderer, drawn, target.width, target.height)
-        : input.renderer.projectShapes(derived, target.width, target.height);
-      let region = { x: 0, y: 0, width: target.width, height: target.height };
-      if (input.includeShadows && input.renderer.projectShapesRegion) {
-        region = shadowGrownRect(target, derived.manifest.pages[0]!.nodes, scene.nodes);
-      }
-      const { width, height } = region;
-      if (!pictureFits(width, height)) return tooLarge(target.areaName, region);
-      if (large || width > MAX_RENDER_SURFACE || height > MAX_RENDER_SURFACE) {
-        const png = await tiledPng({
-          renderer: input.renderer,
-          document: drawn,
-          width: target.width,
-          height: target.height,
-          region,
-          ...(input.signal ? { signal: input.signal } : {}),
-        });
-        scene = { ...scene, png };
-      } else if (width !== target.width || height !== target.height) {
-        // Layout still runs at the area size; only the rasterised window grows.
-        scene = input.renderer.projectShapesRegion!(derived, target.width, target.height, region);
-      }
-      if (region.x !== 0 || region.y !== 0) {
-        // Back into PNG pixels: the image passes below work from the bitmap's corner.
-        scene = { ...scene, nodes: scene.nodes.map((node) => ({ ...node, x: node.x - region.x, y: node.y - region.y })) };
-      }
+      const area = planArea(input.renderer, derived, target, input.includeShadows === true);
+      const { width, height } = area.region;
+      if (!pictureFits(width, height)) return tooLarge(target.areaName, area.region);
+      const scene = await drawArea(input.renderer, area, input.signal);
       const png = scene.png;
       if (!png || png.byteLength === 0 || !hasPngSignature(png)) {
         return {

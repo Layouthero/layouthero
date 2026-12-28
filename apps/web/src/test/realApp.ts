@@ -32,6 +32,13 @@ export const cutOffByNextPage = (engine: Engine, base: string, error: string): b
   return engine === "firefox" && error.includes(`Failed to load ‘${origin}/`) && error.includes("A ServiceWorker intercepted the request and encountered an unexpected error.");
 };
 
+/**
+ * WebKit writes these words when the offline worker asks a server that is off and gets no answer. Only for a test
+ * that takes the server away, and only WebKit: in another browser they stay a failure.
+ */
+export const askedServerThatIsOff = (engine: Engine, error: string): boolean =>
+  engine === "webkit" && error.endsWith("FetchEvent.respondWith received an error: TypeError: Load failed");
+
 export interface RealApp {
   engine: Engine;
   base: string;

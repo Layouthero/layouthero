@@ -58,6 +58,12 @@ function printUsage(): void {
     "  check approve <design> --baseline <dir>\n" +
     "                          Show the differences, ask, then make the current pictures the approved ones\n" +
     ICON_USAGE +
+    "  picture <design> (--layer <name|id>... | --area <name|id>) --out <file.png|jpg|webp|avif>\n" +
+    "               [--page <name|id>] [--scale <n> | --width <px> | --height <px>] [--quality <1-100>] [--lossless]\n" +
+    "               [--background <#rrggbb|transparent>] [--resampling smooth|sharp|pixels] [--no-outside] [--no-frame-fill]\n" +
+    "               [--include-private]\n" +
+    "                          Write one picture of layers or of an export area. Private and confidential layers\n" +
+    "                          are left out unless --include-private is given.\n" +
     "  mcp serve --file <file> Start MCP server (stdio JSON-RPC 2.0) on a .lhproj or .json\n" +
     "                          Private, confidential and hidden layers are withheld from the agent;\n" +
     "                          --include-hidden lets it see the hidden ones\n" +
@@ -74,14 +80,18 @@ function printUsage(): void {
   );
 }
 
+/** Where lh_adapter.wasm is: `--engine`, then LAYOUTHERO_ENGINE_WASM, then the build of this checkout. */
+function enginePath(explicit: string | undefined): string {
+  return explicit ?? process.env.LAYOUTHERO_ENGINE_WASM ?? join(dirname(fileURLToPath(import.meta.url)), "../../../target/wasm32-unknown-unknown/release/lh_adapter.wasm");
+}
+
 /**
  * The engine. `--engine` or LAYOUTHERO_ENGINE_WASM names lh_adapter.wasm (an unreadable one is an error);
  * without either the built artifact of this checkout is used, and null means there is none.
  */
 async function engineBytes(explicit: string | undefined): Promise<Uint8Array | null> {
   const named = explicit ?? process.env.LAYOUTHERO_ENGINE_WASM;
-  const here = dirname(fileURLToPath(import.meta.url));
-  const file = named ?? join(here, "../../../target/wasm32-unknown-unknown/release/lh_adapter.wasm");
+  const file = enginePath(explicit);
   try {
     return new Uint8Array(await readFile(file));
   } catch (err) {
@@ -708,6 +718,8 @@ async function buildMcpServeServer(path: string, channel?: ApprovalChannel, remo
       };
     },
   });
+  const { pictureTool, encodersBeside } = await import("./picture");
+  server.registerTool(pictureTool({ document: () => session.store.getDocument() as Document, assets: () => file.assets(), engine: () => openEngine(undefined), encoders: encodersBeside(enginePath(undefined)), includeHidden }));
   return {
     server,
     approvals,
@@ -924,6 +936,28 @@ async function cmdCheck(args: string[]): Promise<number> {
   }
 }
 
+async function cmdPicture(args: string[]): Promise<number> {
+  const [file, ...rest] = args;
+  try {
+    if (!file || file.startsWith("--")) throw new Error("picture requires <design>");
+    const out = flag(rest, "--out");
+    if (!out) throw new Error("--out is required");
+    const { document, assets = {} } = await readValidDesign(file);
+    const engine = await openEngine(flag(rest, "--engine"));
+    if (!engine) throw new Error("the picture is drawn with the engine: set LAYOUTHERO_ENGINE_WASM=<lh_adapter.wasm>, or pass --engine");
+    try {
+      const { runPicture, encodersBeside } = await import("./picture");
+      await runPicture({ document, assets, engine, encoders: encodersBeside(enginePath(flag(rest, "--engine"))) }, rest, out, (line) => console.log(line), (left) => console.error(leftOutNotice(left)));
+      return EXIT_SUCCESS;
+    } finally {
+      engine.dispose();
+    }
+  } catch (err: any) {
+    console.error(`Error: ${err.message}`);
+    return EXIT_FATAL;
+  }
+}
+
 const COMMANDS: Record<string, (args: string[]) => Promise<number>> = {
   init: cmdInit,
   inspect: cmdInspect,
@@ -933,6 +967,7 @@ const COMMANDS: Record<string, (args: string[]) => Promise<number>> = {
   bundle: cmdBundle,
   check: cmdCheck,
   fonts: cmdFonts,
+  picture: cmdPicture,
   code: cmdCode,
   icons: cmdIcons,
   mcp: async (args: string[]) => {

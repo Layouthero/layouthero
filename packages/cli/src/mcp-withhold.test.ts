@@ -110,7 +110,12 @@ describe("mcp serve leaves withheld layers out", () => {
     // A new tool must be sorted into one of these two lists.
     const reading = ["audit", "inspect", "read", "reload"];
     // "icons" searches the built-in sets and otherwise proposes; it has its own case below.
-    expect(listed).toEqual([...reading, "apply", "icons", "missing_fonts", "propose", "reject", "replace_fonts", "undo"].sort());
+    // `export_picture` reads too, but answers with a picture: mcp-picture-withheld.test.ts covers what it shows.
+    expect(listed).toEqual([...reading, "apply", "export_picture", "icons", "missing_fonts", "propose", "reject", "replace_fonts", "undo"].sort());
+    const drawn = JSON.parse((await served.server.handleRequest(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "export_picture", arguments: { layers: ["board"] } } })))!);
+    // Nothing in this design has paint, so the answer is a sentence; it names no withheld layer either way.
+    expect(drawn.error.message).toBe("There is nothing to draw in Board.");
+    toldNone(JSON.stringify(drawn), [...SECRETS_OF_HIDDEN, ...SECRETS_OF_PRIVATE]);
     for (const name of reading) {
       const answer = await call(served, name);
       expect(answer.error, name).toBeUndefined();

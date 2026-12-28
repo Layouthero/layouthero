@@ -1,10 +1,11 @@
-// PF23: runs the area export and the raster PDF in a Web Worker when the browser can, on the main
+// PF23: runs the area export, the raster PDF and (V5-F14) a picture in a Web Worker when the browser can, on the main
 // thread otherwise. The caller gets progress, a cancel handle and which runner was used (the UI says
 // so). The worker path produces the same bytes as the main-thread path (tested in Chromium).
 import type { RustRenderer } from "@layouthero/renderer";
 import type { Document, ExportAreaScale } from "@layouthero/core";
 import { translateNow, getLocaleSnapshot, getLayoutStressSnapshot } from "../i18n/index.ts";
 import { readAppVersion, versionedAssetUrl } from "../offline/version.ts";
+import { rasterizeSvgDataUrl } from "../canvas/rendererAssets.ts";
 import { loadCanvasRenderer, WASM_ASSET_PATH } from "../canvas/wasmArtifact.ts";
 import {
   exportAreasToPng,
@@ -16,9 +17,10 @@ import {
 import { buildPdf, PdfExportError, type PdfPageInput } from "./pdf.ts";
 import { assetPart, documentShell, nodeParts, pdfPart, postParts, type PartMaker } from "./exportParts.ts";
 import type { JobMessage, WorkerReply, WorkerRequest } from "./exportAreas.worker.ts";
+import type { PictureRunInput, PictureRunResult, PictureStage } from "./exportPicture.ts";
 
 /** Why the export is not running in a worker. Shown to the user. */
-export type MainThreadReason = "no-worker" | "no-offscreen" | "svg-assets" | "main-thread-requested" | "worker-failed";
+export type MainThreadReason = "no-worker" | "no-offscreen" | "main-thread-requested" | "worker-failed";
 
 export interface ExportRunInfo {
   runner: "worker" | "main";
@@ -82,6 +84,23 @@ function postJob(worker: Worker, job: JobMessage, parts: readonly PartMaker[], a
   );
 }
 
+/**
+ * Answers the worker's requests for the pixels of an SVG image, which only the page can draw. One at a time, with a turn
+ * for the page between them, so that many images do not add up to one long stop.
+ */
+function svgForWorker(alive: () => boolean): (worker: Worker, request: Extract<WorkerReply, { type: "svg" }>) => void {
+  let last: Promise<void> = Promise.resolve();
+  return (worker, { id, url, edge }) => {
+    last = last.then(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      if (!alive()) return;
+      const pixels = await rasterizeSvgDataUrl(url, edge).catch(() => null);
+      const answer: WorkerRequest = { type: "svg-pixels", id, pixels };
+      if (alive()) worker.postMessage(answer, pixels ? [pixels.rgba.buffer] : []);
+    });
+  };
+}
+
 function runOnMain(input: ExportAreasRunInput, options: ExportRunOptions, reason: MainThreadReason): ExportRun<ExportAreasResult> {
   const controller = new AbortController();
   const promise = (async (): Promise<ExportAreasResult> => {
@@ -115,8 +134,6 @@ export function startExportAreas(input: ExportAreasRunInput, options: ExportRunO
         : workerReason(false);
   if (reason) return runOnMain(input, options, reason);
   const referenced = exportReferencedAssets(input.document, input.pageId, input.assets);
-  // SVG images are rasterised with the browser's <img>, which a worker does not have.
-  if (referenced.some((asset) => asset.mimeType === "image/svg+xml")) return runOnMain(input, options, "svg-assets");
 
   let worker: Worker | null = null;
   let settled = false;
@@ -150,10 +167,12 @@ export function startExportAreas(input: ExportAreasRunInput, options: ExportRunO
   } catch {
     return runOnMain(input, options, "worker-failed");
   }
+  const drawSvg = svgForWorker(() => !settled && !fallback);
   worker.onmessage = (event: MessageEvent<WorkerReply>) => {
     const message = event.data;
     if (message.jobId !== jobId) return;
-    if (message.type === "progress") options.onProgress?.({ done: message.done, total: message.total, areaName: message.areaName });
+    if (message.type === "svg") drawSvg(event.currentTarget as Worker, message);
+    else if (message.type === "progress") options.onProgress?.({ done: message.done, total: message.total, areaName: message.areaName });
     else if (message.type === "export-done") finish(message.result);
     else if (message.type === "fatal") toMain();
   };
@@ -262,6 +281,112 @@ export function startPdf(pages: PdfPageInput[], options: PdfRunOptions = {}): Ex
       if (settled) return;
       fallback?.cancel();
       finish({ ok: false, code: "cancelled", cancelled: true });
+    },
+  };
+}
+
+export interface PictureRunOptions {
+  onStage?: (stage: PictureStage) => void;
+  forceMainThread?: boolean;
+}
+
+function cancelledPicture(): PictureRunResult {
+  return { ok: false, message: translateNow("core.picture.cancelled"), cancelled: true };
+}
+
+function failedPicture(): PictureRunResult {
+  return { ok: false, message: translateNow("picture.failed") };
+}
+
+function pictureOnMain(input: PictureRunInput, options: PictureRunOptions, reason: MainThreadReason): ExportRun<PictureRunResult> {
+  const controller = new AbortController();
+  const promise = (async (): Promise<PictureRunResult> => {
+    let renderer: RustRenderer | null = null;
+    try {
+      // Loaded here so that the drawing and the encoders are not part of what the app starts with.
+      const [{ exportPicture }, { loadEncoder }] = await Promise.all([import("./exportPicture.ts"), import("./encoderLoader.ts")]);
+      renderer = await loadCanvasRenderer(controller.signal);
+      return await exportPicture(input, {
+        renderer,
+        encoders: loadEncoder,
+        signal: controller.signal,
+        ...(options.onStage ? { onStage: options.onStage } : {}),
+      });
+    } catch (cause) {
+      return controller.signal.aborted ? cancelledPicture() : failedPicture();
+    } finally {
+      renderer?.dispose();
+    }
+  })();
+  return { promise, cancel: () => controller.abort(), info: { runner: "main", reason } };
+}
+
+/** Make one picture of layers or of an export area. The file is complete or there is none. */
+export function startPicture(input: PictureRunInput, options: PictureRunOptions = {}): ExportRun<PictureRunResult> {
+  const reason = workerReason(options.forceMainThread === true);
+  if (reason) return pictureOnMain(input, options, reason);
+  const pageId = input.request.page_id;
+  const referenced = exportReferencedAssets(input.document, pageId, input.assets);
+  let worker: Worker;
+  try {
+    worker = newWorker();
+  } catch {
+    return pictureOnMain(input, options, "worker-failed");
+  }
+  const jobId = (jobCounter += 1);
+  let settled = false;
+  let fallback: ExportRun<PictureRunResult> | null = null;
+  let resolveRun: (result: PictureRunResult) => void = () => {};
+  const promise = new Promise<PictureRunResult>((resolve) => {
+    resolveRun = resolve;
+  });
+  const info: ExportRunInfo = { runner: "worker" };
+  const finish = (result: PictureRunResult) => {
+    if (settled) return;
+    settled = true;
+    worker.terminate();
+    resolveRun(result);
+  };
+  const toMain = () => {
+    worker.terminate();
+    info.runner = "main";
+    info.reason = "worker-failed";
+    fallback = pictureOnMain(input, options, "worker-failed");
+    void fallback.promise.then(finish);
+  };
+  const drawSvg = svgForWorker(() => !settled && !fallback);
+  worker.onmessage = (event: MessageEvent<WorkerReply>) => {
+    const message = event.data;
+    if (message.jobId !== jobId) return;
+    if (message.type === "svg") drawSvg(worker, message);
+    else if (message.type === "picture-stage") options.onStage?.(message.stage);
+    else if (message.type === "picture-done") finish(message.result);
+    else if (message.type === "fatal") toMain();
+  };
+  worker.onerror = () => {
+    if (!settled && !fallback) toMain();
+  };
+  postJob(
+    worker,
+    {
+      type: "picture",
+      jobId,
+      wasmUrl: wasmUrl(),
+      locale: getLocaleSnapshot(),
+      layoutStress: getLayoutStressSnapshot(),
+      input: { document: documentShell(input.document, pageId), request: input.request },
+    },
+    [...nodeParts(input.document, pageId), ...referenced.map(assetPart)],
+    () => !settled && !fallback,
+    toMain,
+  );
+  return {
+    promise,
+    info,
+    cancel: () => {
+      if (settled) return;
+      fallback?.cancel();
+      finish(cancelledPicture());
     },
   };
 }

@@ -2585,3 +2585,22 @@ fn a_project_font_is_not_said_to_lack_the_emoji_another_font_draws() {
     let session = open(&emoji_page(doc, true));
     assert!(codes(&session).is_empty(), "{:?}", codes(&session));
 }
+
+#[test]
+fn the_scene_says_how_far_a_layer_of_an_instance_sticks_out() {
+    let root = with(
+        node("c", "frame", "", [0.0, 0.0, 60.0, 60.0], paint(GREY)),
+        "clip_content",
+        json!(false),
+    );
+    let at = |x, y| node("b", "rect", "c", [x, y, 20.0, 20.0], paint(RED));
+    let out = open(&instance(vec![root.clone(), at(50.0, -10.0)]));
+    let spill = scene_node(&out, "i").spill.unwrap();
+    // The instance stands at (20, 20), so the badge covers x 70..90 and y 10..30.
+    assert_eq!(
+        (spill.x, spill.y, spill.width, spill.height),
+        (20.0, 10.0, 70.0, 70.0)
+    );
+    let inside = open(&instance(vec![root, at(10.0, 10.0)]));
+    assert_eq!(scene_node(&inside, "i").spill, None);
+}

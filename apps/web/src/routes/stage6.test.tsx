@@ -270,7 +270,7 @@ describe("Deliver (Forma stage 6)", () => {
       "Uwagi do eksportu",
       "Podgląd",
       "Kod",
-      "Obrazy PNG i PDF",
+      "Obrazy i PDF",
     ]);
     expect(screen.getByTestId("deliver-generate-export").closest(".lh-titlebar-actions")).not.toBeNull();
   });

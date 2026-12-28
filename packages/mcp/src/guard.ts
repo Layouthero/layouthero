@@ -49,13 +49,46 @@ function* strings(value: unknown): Generator<string> {
   else if (value !== null && typeof value === "object") for (const item of Object.values(value)) yield* strings(item);
 }
 
+/** A tool's picture. Only a tool makes one; nothing read from a document is taken for it. */
+export class McpImage {
+  readonly mimeType: string;
+  /** Base64. */
+  readonly data: string;
+  /** Said about the picture, as data beside it. */
+  readonly info: unknown;
+  /** The name of its file. */
+  readonly fileName: string;
+
+  constructor(mimeType: string, data: string, info: unknown, fileName = "picture") {
+    this.mimeType = mimeType;
+    this.data = data;
+    this.info = info;
+    this.fileName = fileName;
+  }
+}
+
+/** The kinds of picture a model can look at. Another kind goes as a file, or the whole answer is refused by the model. */
+const SHOWN = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
+
 export interface GuardedResult {
-  content: Array<{ type: "text"; text: string }>;
+  content: Array<
+    | { type: "text"; text: string }
+    | { type: "image"; mimeType: string; data: string }
+    | { type: "resource"; resource: { uri: string; mimeType: string; blob: string } }
+  >;
   _meta: { "layouthero/content": "untrusted-data"; "layouthero/instruction-like": boolean };
 }
 
 /** The result as JSON (same values, hidden characters written as escapes), marked as data. */
 export function guardResult(result: unknown): GuardedResult {
+  if (result instanceof McpImage) {
+    const said = guardResult(result.info);
+    const { mimeType, data, fileName } = result;
+    const picture: GuardedResult["content"][number] = SHOWN.has(mimeType)
+      ? { type: "image", mimeType, data }
+      : { type: "resource", resource: { uri: `layouthero://picture/${encodeURIComponent(fileName)}`, mimeType, blob: data } };
+    return { ...said, content: [picture, ...said.content] };
+  }
   const text = escapeHidden(JSON.stringify(result) ?? "null");
   let suspicious = false;
   for (const value of strings(result)) {

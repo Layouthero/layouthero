@@ -17,7 +17,7 @@ mod wasm_host;
 
 pub use projection::{
     Diagnostic, GEOMETRY_TOLERANCE_CSS_PX, ProjectionProfile, ProjectionSession, RenderRegion,
-    Scene, SceneNode,
+    Scene, SceneBox, SceneNode, withhold,
 };
 
 use lh_core::{

@@ -1,0 +1,13 @@
+[package]
+license = "AGPL-3.0-only"
+name = "lh-encode-avif"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[dependencies]
+imgref = "1"
+ravif = { version = "=0.13.0", default-features = false }
+rgb = "0.8"

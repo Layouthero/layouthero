@@ -50,6 +50,11 @@ export interface ProjectedNode {
   links?: ProjectedLink[];
   /** The way of ids from the page instance to a nested instance. Only on a nested instance. */
   path?: string[];
+  /**
+   * Of a component instance with a painted layer past its box: the upright box around both. Those layers have no
+   * node of their own here.
+   */
+  spill?: { x: number; y: number; width: number; height: number };
 }
 
 /** Characters a diagnostic points at: scalar indexes `[start, end)` into the node's logical text. */
@@ -124,6 +129,8 @@ export interface FrameOptions {
    * because of its cost (`BLUR_PREVIEW_REDUCED`). Pictures with a `png` always have every effect.
    */
   fullEffects?: boolean;
+  /** How images are brought to another size in a picture for a file; the canvas and the default are smooth. */
+  resampling?: "smooth" | "sharp" | "pixels";
 }
 
 /** A single node field diff sent instead of the full document (PF06). */
@@ -205,6 +212,12 @@ export interface RustRenderer {
   removeAsset?(assetRef: string): void;
   /** Forget every asset. */
   clearAssets?(): void;
+  /**
+   * The layers that every later projection draws as flat grey boxes of their own size, without content and
+   * effects: what a picture for an agent does not show. `[]` draws everything again. Absent from an engine
+   * that cannot.
+   */
+  withhold?(ids: readonly string[]): void;
   dispose(): void;
 }
 
@@ -325,11 +338,12 @@ export async function openRustRenderer(
     if (!Number.isFinite(width) || !Number.isFinite(height)) {
       throw new Error("invalid viewport: non-finite size");
     }
-    const rest: { width: number; height: number; profile?: "shapes"; raster?: false; reuse?: true; fullEffects?: true; region?: RenderRegion } = { width, height };
+    const rest: { width: number; height: number; profile?: "shapes"; raster?: false; reuse?: true; fullEffects?: true; resampling?: "sharp" | "pixels"; region?: RenderRegion } = { width, height };
     if (options?.profile === "shapes") rest.profile = "shapes";
     if (options?.raster === false) rest.raster = false;
     if (options?.reuse) rest.reuse = true;
     if (options?.fullEffects) rest.fullEffects = true;
+    if (options?.resampling && options.resampling !== "smooth") rest.resampling = options.resampling;
     if (options?.region) rest.region = regionWire(options.region);
     loadFonts(wireJson);
     // The document is JSON already; a large page is not parsed and written again to wrap it.
@@ -411,6 +425,14 @@ export async function openRustRenderer(
       ensureLive();
       host.clearAssets?.();
     },
+    ...(host.withhold
+      ? {
+          withhold(ids: readonly string[]) {
+            ensureLive();
+            host.withhold!(ids);
+          },
+        }
+      : {}),
     dispose() {
       if (disposed) {
         return;

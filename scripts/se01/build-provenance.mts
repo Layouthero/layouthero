@@ -178,10 +178,22 @@ function collectCargoTree(args: string[]): void {
   }
 }
 collectCargoTree(["--target", "wasm32-unknown-unknown", "-p", "lh-adapter"]);
+// The picture encoders, each a wasm file of its own.
+collectCargoTree(["--target", "wasm32-unknown-unknown", "-p", "lh-encode-jpg", "-p", "lh-encode-avif"]);
 collectCargoTree(["-p", "lh-cli"]);
 
 // --- materials: fonts, graphics, templates ---------------------------------
 const allMaterials: MaterialRecord[] = [
+  {
+    // A library inside the wasm file of an npm package, which the lockfile does not name. The module reports
+    // 1.1.0; the notes of the package say 1.0.2.
+    path: "packages/export/src/encoders.ts",
+    name: "libwebp 1.1.0, the WebP encoder in webp_enc.wasm of @jsquash/webp 1.5.0",
+    author: "Google Inc. (https://github.com/webmproject/libwebp)",
+    license: "BSD-3-Clause",
+    distribution: "web build and command line; license text in apps/web/public/THIRD-PARTY-NOTICES.txt",
+    version: "1.1.0",
+  },
   {
     path: "benchmarks/native/text/fonts/Inter-Regular.ttf",
     name: "Inter Regular (bundled text-engine font)",
@@ -520,7 +532,7 @@ const register = {
   generatedAt: new Date().toISOString(),
   baseCommit,
   method:
-    "pnpm-lock.yaml + Cargo.lock pins; licenses from installed package.json manifests and cached crate Cargo.toml; shipping crate graph from cargo tree -e normal (wasm32 lh-adapter + host lh-cli); materials from repo asset scan",
+    "pnpm-lock.yaml + Cargo.lock pins; licenses from installed package.json manifests and cached crate Cargo.toml; shipping crate graph from cargo tree -e normal (wasm32 lh-adapter and picture encoders + host lh-cli); materials from repo asset scan",
   counts: {
     entries: entries.length,
     shipping: entries.filter((entry) => entry.shipping).length,

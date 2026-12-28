@@ -40,6 +40,8 @@ jobs:
           cargo build --locked --release -p lh-adapter --target wasm32-unknown-unknown --features perf-slowdown
           cp target/wasm32-unknown-unknown/release/lh_adapter.wasm target/pf25-slowdown/lh_adapter_slow.wasm
           cargo build --locked --release -p lh-adapter --target wasm32-unknown-unknown
+      # The encoders of picture export, which the app and the command line load on demand.
+      - run: cargo build --locked --profile encoders -p lh-encode-jpg -p lh-encode-avif --target wasm32-unknown-unknown
       - run: cargo build --locked --release --workspace
       - run: pnpm exec playwright install --with-deps chromium
       # The tests of the web app go on computers of their own, see web-tests.
@@ -107,6 +109,8 @@ jobs:
           cargo build --locked --release -p lh-adapter --target wasm32-unknown-unknown --features perf-slowdown
           cp target/wasm32-unknown-unknown/release/lh_adapter.wasm target/pf25-slowdown/lh_adapter_slow.wasm
           cargo build --locked --release -p lh-adapter --target wasm32-unknown-unknown
+      # The encoders of picture export, which the app and the command line load on demand.
+      - run: cargo build --locked --profile encoders -p lh-encode-jpg -p lh-encode-avif --target wasm32-unknown-unknown
       - run: cargo build --locked --release --workspace
       - run: pnpm exec playwright install --with-deps chromium
       # The limit of 50 ms for one task says something about the app only when no other browser is at work.
@@ -143,7 +147,7 @@ jobs:
       - run: cargo build --locked --release -p lh-adapter --target wasm32-unknown-unknown
       - run: pnpm exec playwright install --with-deps chromium
       - run: node scripts/fonts/fetch-emoji-font.mts
-      - run: pnpm --filter @layouthero/cli exec vitest run emojiSubset.test emojiFont.test cjkFont.test cjkPageFiles.test
+      - run: pnpm --filter @layouthero/cli exec vitest run emojiSubset.test emojiFont.test cjkFont.test cjkPageFiles.test picture-looks.test
       - run: pnpm --filter @layouthero/cli exec vitest run --root ../.. scripts/fonts/cjk-fonts
       - run: pnpm --filter web exec vitest run emojiFont.test emojiLineHeight cjkLoader cjkSubset exportAreas.cjk exportBundleCjk playFonts
       - run: pnpm --filter web exec vitest run emoji.real.browser cjk.real.browser

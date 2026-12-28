@@ -132,6 +132,21 @@ describe("PF23 worker export in Chromium", () => {
     }
   }, 600_000);
 
+  it("SVG images are drawn by the page for the worker, with the same bytes as on the page alone", async (ctx) => {
+    if (skipReason) return ctx.skip();
+    const page = await open();
+    try {
+      const worker = await call(page, "exportSvg", "worker");
+      const main = await call(page, "exportSvg", "main");
+      expect(worker.info).toEqual({ runner: "worker" });
+      expect(worker.value.ok, JSON.stringify(worker.value)).toBe(true);
+      expect(worker.value).toEqual(main.value);
+      expect(worker.maxFrameGapMs).toBeLessThan(main.maxFrameGapMs);
+    } finally {
+      await page.close();
+    }
+  }, 300_000);
+
   it("a page with 20,000 layers and many unused files is handed to the worker in parts, with the same result", async (ctx) => {
     if (skipReason) return ctx.skip();
     const page = await open();

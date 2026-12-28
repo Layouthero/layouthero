@@ -5,7 +5,7 @@ export type KeymapGroup = "tools" | "layers" | "edit" | "view";
 const GROUP_OF: ReadonlyArray<readonly [KeymapGroup, RegExp]> = [
   ["tools", /^(select|frame|rect|ellipse|line|text|hand|shape|pen)$/],
   ["view", /^(outline|pixel-snap|preview-|zoom-|fit-|layers$|token-values$|inspector$|toggle-(left-panel|right-panel|focus)|reset-layout|search-projects|palette|history)/],
-  ["edit", /^(undo|redo|save|copy|cut|paste|swap-paint|select-all|duplicate|delete)/],
+  ["edit", /^(undo|redo|save|copy|cut|paste|swap-paint|select-all|duplicate|delete|export-picture)/],
   ["layers", /^(group|ungroup|frame-selection|auto-layout|create-component|insert-component|update-component|edit-component|toggle-(visible|locked)|stack-|align-|distribute-|rotate-|nudge-)/],
 ];
 export function keymapGroup(id: string): KeymapGroup | null {

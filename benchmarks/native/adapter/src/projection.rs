@@ -263,6 +263,10 @@ fn unshift_scene_nodes(nodes: &mut [SceneNode], dx: f32, dy: f32) {
             slot.x += dx;
             slot.y += dy;
         }
+        if let Some(spill) = node.spill.as_mut() {
+            spill.x += dx;
+            spill.y += dy;
+        }
     }
 }
 
@@ -407,6 +411,20 @@ pub struct SceneNode {
     /// (`<instance>__<layer>`) cannot be built again safely.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub path: Option<Vec<String>>,
+    /// The upright box around an instance and the painted layers inside it, when one of them reaches
+    /// past the instance's own box: those layers have no scene node of their own. Absent otherwise,
+    /// so the scene JSON of every other node is unchanged.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub spill: Option<SceneBox>,
+}
+
+/// An upright box in canvas px.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct SceneBox {
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
 }
 
 /// The frame of one slot of an instance, in canvas px: an upright box turned by `rotation` degrees
@@ -424,6 +442,42 @@ pub struct SceneSlot {
     pub rotation: f32,
     /// False when neither content nor an example is visible in it.
     pub shows: bool,
+}
+
+/// `[left, top, right, bottom]` of a box as it is drawn, turned about its centre.
+fn turned_edges(at: &Geometry) -> [f32; 4] {
+    let (sin, cos) = at.rotation.to_radians().sin_cos();
+    let width = (at.width * cos).abs() + (at.height * sin).abs();
+    let height = (at.width * sin).abs() + (at.height * cos).abs();
+    let (x, y) = (at.x + at.width / 2.0, at.y + at.height / 2.0);
+    [
+        x - width / 2.0,
+        y - height / 2.0,
+        x + width / 2.0,
+        y + height / 2.0,
+    ]
+}
+
+/// The box around `own` and every box of `inside`, or `None` when those stay within `own`.
+fn spilled(own: [f32; 4], inside: impl Iterator<Item = [f32; 4]>) -> Option<SceneBox> {
+    let all = inside.fold(own, |all, at| {
+        [
+            all[0].min(at[0]),
+            all[1].min(at[1]),
+            all[2].max(at[2]),
+            all[3].max(at[3]),
+        ]
+    });
+    let past = all
+        .iter()
+        .zip(own)
+        .any(|(all, own)| (all - own).abs() > 0.01);
+    past.then(|| SceneBox {
+        x: all[0],
+        y: all[1],
+        width: all[2] - all[0],
+        height: all[3] - all[1],
+    })
 }
 
 /// One stretch of a link on one line, in canvas px: an upright box turned by `rotation` degrees
@@ -2025,6 +2079,7 @@ impl ProjectionSession {
                     links: Vec::new(),
                     slots: Vec::new(),
                     path: None,
+                    spill: None,
                 };
 
                 if profile == ProjectionProfile::Shapes && node.kind == NodeKind::Instance {
@@ -2046,10 +2101,11 @@ impl ProjectionSession {
                     }
                     let mut any_painted = false;
                     let mut links = Vec::new();
+                    let mut inside = Vec::new();
                     if paint_node && let Some(expansion) = instance_expansions.get(node.id.as_str())
                     {
                         for (layer, _) in &expansion.layout_nodes {
-                            any_painted |= attach_template_layer(
+                            let painted = attach_template_layer(
                                 &mut tree,
                                 layer,
                                 expansion,
@@ -2060,6 +2116,10 @@ impl ProjectionSession {
                                 &mut diagnostics,
                                 &mut links,
                             );
+                            any_painted |= painted;
+                            if painted && let Some(at) = tree.placed(&layer.id) {
+                                inside.push(turned_edges(&at));
+                            }
                         }
                     }
                     let mut drawn = scene_node(any_painted, None);
@@ -2068,6 +2128,7 @@ impl ProjectionSession {
                     {
                         drawn.slots = place_slots(&tree, &expansion.slot_frames);
                     }
+                    drawn.spill = spilled(turned_edges(&placed), inside.into_iter());
                     nodes.push(drawn);
                     if let Some(expansion) = instance_expansions.get(node.id.as_str()) {
                         for (synth, way) in &expansion.nested {
@@ -2100,6 +2161,15 @@ impl ProjectionSession {
                             nodes.push(nested_drawn);
                         }
                     }
+                    continue;
+                }
+
+                if tree.withheld(&node.id) {
+                    // Neither its picture nor its text is looked at.
+                    let painted = node.visible
+                        && !tree.in_hidden_layer(&node.id)
+                        && !node.parent_id.as_ref().is_some_and(|p| tree.withheld(p));
+                    nodes.push(scene_node(painted, None));
                     continue;
                 }
 
@@ -3130,8 +3200,50 @@ impl ClipChain {
     }
 }
 
+thread_local! {
+    static WITHHELD: std::cell::RefCell<BTreeSet<String>> = const { std::cell::RefCell::new(BTreeSet::new()) };
+}
+
+/// The layers that are drawn as flat grey boxes of their own size, without their content, their
+/// effects and what is in them: what a picture for an agent does not show. The layout does not move.
+/// Holds for every later projection until it is called again; an empty set draws everything.
+pub fn withhold(ids: BTreeSet<String>) {
+    WITHHELD.with(|withheld| *withheld.borrow_mut() = ids);
+}
+
+fn is_withheld(id: &str) -> bool {
+    WITHHELD.with(|withheld| withheld.borrow().contains(id))
+}
+
+fn push_grey_box(layer: &PaintLayer<'_>, clip: &ClipChain, items: &mut Vec<DisplayItem>) {
+    let Some(rect) = layer.placed else {
+        return;
+    };
+    let item = DisplayItem::Rect {
+        id: layer.owner.clone(),
+        rect,
+        paint: Paint::Solid {
+            r: 153,
+            g: 153,
+            b: 153,
+            a: 255,
+        },
+        transform: Transform::identity(),
+        clip: clip.rect,
+    };
+    items.push(match &clip.shapes {
+        Some(shapes) => DisplayItem::Clipped {
+            item: Box::new(item),
+            shapes: shapes.clone(),
+        },
+        None => item,
+    });
+}
+
 /// One layer to paint, of the page or of an expanded instance.
 struct PaintLayer<'a> {
+    /// Drawn as a grey box, see [`withhold`].
+    withheld: bool,
     node: Cow<'a, Node>,
     /// The page layer a click on it selects: itself, or its instance.
     owner: &'a Id,
@@ -3276,6 +3388,7 @@ impl<'a> PaintTree<'a> {
                     owner,
                     placed,
                     in_hidden_layer: false,
+                    withheld: is_withheld(id),
                     paint: None,
                     contours: Outlines::default(),
                     colours: ColourRuns::default(),
@@ -3348,6 +3461,12 @@ impl<'a> PaintTree<'a> {
 
     fn placed(&self, id: &Id) -> Option<Geometry> {
         self.layers.get(id.as_str())?.placed
+    }
+
+    fn withheld(&self, id: &Id) -> bool {
+        self.layers
+            .get(id.as_str())
+            .is_some_and(|layer| layer.withheld)
     }
 
     /// The layer's own visibility at this viewport.
@@ -3449,6 +3568,15 @@ impl<'a> PaintTree<'a> {
         clip: &ClipChain,
         items: &mut Vec<DisplayItem>,
     ) {
+        if let Some(layer) = self.layers.get(id)
+            && layer.withheld
+        {
+            // A layer made fully see-through shows no box either.
+            if layer.node.visible && !layer.in_hidden_layer && layer.node.layer_opacity() > 0.0 {
+                push_grey_box(layer, clip, items);
+            }
+            return;
+        }
         let opacity = self
             .layers
             .get(id)
@@ -4151,6 +4279,10 @@ fn attach_template_layer(
     };
     if !tree.visible(&layer.id) || tree.in_hidden_layer(&layer.id) {
         return false;
+    }
+    if tree.withheld(&layer.id) {
+        // What is in a grey box is not drawn.
+        return !layer.parent_id.as_ref().is_some_and(|p| tree.withheld(p));
     }
     let mut painted =
         has_ink(layer, &look.paint, ProjectionProfile::Shapes) || has_emoji_ink(layer, texts);
@@ -7416,6 +7548,12 @@ mod d05_region_tests {
             links: Vec::new(),
             slots: Vec::new(),
             path: None,
+            spill: Some(SceneBox {
+                x: 1.0,
+                y: 2.0,
+                width: 9.0,
+                height: 9.0,
+            }),
             id: "p".into(),
             kind: "vector".into(),
             x: 1.0,
@@ -7437,6 +7575,8 @@ mod d05_region_tests {
         assert_eq!(hit.regions[0], vec![(100.0, -10.0), (101.0, -9.0)]);
         assert_eq!(hit.polys[0], vec![(102.0, -8.0)]);
         assert_eq!(hit.discs[0], (105.0, -4.0, 1.5));
+        let spill = n.spill.unwrap();
+        assert_eq!((spill.x, spill.y, spill.width), (101.0, -8.0, 9.0));
     }
 }
 

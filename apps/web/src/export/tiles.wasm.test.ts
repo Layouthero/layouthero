@@ -13,7 +13,7 @@ import { openCanvasRenderer } from "../canvas/wasmArtifact.ts";
 import { documentOf, layer, words } from "../test/realDoc.ts";
 import { exportAreasToPng } from "./exportAreas.ts";
 import { decodePng, pixelAt } from "./png.test.util.ts";
-import { layoutOnly, tiledPng } from "./tiledPng.ts";
+import { layoutOnly, tiledPng } from "@layouthero/export";
 
 const wasmPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../..", "target/wasm32-unknown-unknown/release/lh_adapter.wasm");
 const describeWasm = fs.existsSync(wasmPath) || process.env.CI ? describe : describe.skip; // CI has the artifacts: fail there, never skip

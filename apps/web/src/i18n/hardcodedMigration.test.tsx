@@ -558,13 +558,13 @@ describe("migrated hard-coded strings follow the locale", () => {
     const project = { opened: null, commands: new DocumentStore({ document }), session: null } as never;
     setLocale("pl");
     render(<ExportAreasCard project={project} />);
-    expect(screen.getByRole("heading", { name: "Obrazy PNG i PDF" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Obrazy i PDF" })).toBeInTheDocument();
     expect(screen.getByLabelText("Nazwa obszaru")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Dodaj obszar" })).toBeInTheDocument();
     cleanup();
     setLocale("en");
     render(<ExportAreasCard project={project} />);
-    expect(screen.getByRole("heading", { name: "PNG images and PDF" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Images and PDF" })).toBeInTheDocument();
     expect(screen.getByLabelText("Area name")).toBeInTheDocument();
     expect(screen.getByLabelText("Width")).toBeInTheDocument();
     expect(screen.getByText("Choose a frame or add your own part of the page, then you can download the files.")).toBeInTheDocument();

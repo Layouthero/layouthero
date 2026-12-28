@@ -10,6 +10,8 @@ members = [
   "benchmarks/native/gpu",
   "benchmarks/native/commands",
   "benchmarks/native/adapter",
+  "benchmarks/native/encode-jpg",
+  "benchmarks/native/encode-avif",
 ]
 
 [workspace.dependencies]
@@ -29,3 +31,13 @@ opt-level = 1
 
 [profile.release]
 opt-level = 2
+
+# The encoders of picture export. Their files are loaded on demand, so they are built small and fast:
+# cargo build --profile encoders --target wasm32-unknown-unknown -p lh-encode-jpg -p lh-encode-avif
+[profile.encoders]
+inherits = "release"
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

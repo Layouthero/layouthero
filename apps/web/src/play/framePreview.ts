@@ -6,7 +6,7 @@ import { documentInUse, parseId, type Document, type Node, type Page, withBoundV
 import type { ProjectedNode, RustRenderer } from "@layouthero/renderer";
 import { buildExportAreaDerivedDocument, exportAreasToPng, exportReferencedAssets, type ExportAssetInput } from "../export/exportAreas.ts";
 import type { PlayVariants } from "./playNavigation.ts";
-import { encodePng, layoutOnly, pictureFits, tiledPixels, tiledPng, withoutViewportFill, type TiledInput } from "../export/tiledPng.ts";
+import { drawBands, encodePng, layoutOnly, pictureFits, tiledPng, withoutViewportFill, type TiledInput } from "@layouthero/export";
 import { assetDataUrl, imageLayerEdges } from "../canvas/assetLayers.ts";
 import { documentImageFillAssets } from "../canvas/imageFills.ts";
 import { documentFontAssets, syncRendererAssets } from "../canvas/rendererAssets.ts";
@@ -444,14 +444,14 @@ export async function drawLookRegion(input: {
 
   const key = JSON.stringify([input.document.manifest.revision, input.frameId, input.variants, pictureWidth, pictureHeight]);
   const kept = input.memory?.rest?.key === key ? input.memory.rest.bands : null;
-  const resting = kept ? null : tiledPixels(before);
+  const resting = kept ? null : drawBands(before);
   const drawn: Uint8Array[] = [];
   // Per band: its rows of RGBA with the look, or those at rest where nothing differs.
   const bands: Uint8Array[] = [];
   let box: { left: number; right: number; top: number; bottom: number } | null = null;
   let rows = 0;
   let bandRows = 0;
-  for await (const band of tiledPixels(after)) {
+  for await (const band of drawBands(after)) {
     const still = kept ? kept[bands.length]! : (await resting!.next()).value!;
     if (!kept) drawn.push(still);
     const found = differenceOf(still, band, pictureWidth);
