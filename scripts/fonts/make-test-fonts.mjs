@@ -60,9 +60,21 @@ function glyph(shapes) {
   return w.pad(2).done();
 }
 
-function cmapTable(chars) {
-  // Format 4, one segment per letter: simple and enough for a few hundred letters.
+function cmapTable(chars, format = 0) {
   const codes = [...chars].map((char, index) => [char.codePointAt(0), index + 1]).sort((a, b) => a[0] - b[0]);
+  if (format === 12 || codes.some(([code]) => code > 0xffff)) {
+    // Format 12, one group per run of consecutive code points with consecutive glyph ids.
+    const groups = [];
+    for (const [code, gid] of codes) {
+      const last = groups[groups.length - 1];
+      if (last && code === last[1] + 1 && gid === last[2] + last[1] - last[0] + 1) last[1] = code;
+      else groups.push([code, code, gid]);
+    }
+    const sub = new Writer().u16(12, 0).u32(16 + groups.length * 12, 0, groups.length);
+    for (const [start, end, gid] of groups) sub.u32(start, end, gid);
+    return new Writer().u16(0, 1, 3, 10).u32(12).raw(sub.done()).done();
+  }
+  // Format 4, one segment per letter: simple and enough for a few hundred letters.
   const segments = [...codes.map(([code, gid]) => ({ start: code, end: code, delta: (gid - code) & 0xffff })), { start: 0xffff, end: 0xffff, delta: 1 }];
   const count = segments.length;
   const power = 2 ** Math.floor(Math.log2(count));
@@ -74,6 +86,17 @@ function cmapTable(chars) {
   for (const s of segments) sub.u16(s.delta);
   for (const _ of segments) sub.u16(0);
   return new Writer().u16(0, 1, 3, 1).u32(12).raw(sub.done()).done();
+}
+
+/** `post` table: format 3 has no names, format 2 takes a name of the file for each glyph (after the 258 Macintosh ones). */
+function postTable(glyphCount, names) {
+  const w = new Writer().u32(names ? 0x00020000 : 0x00030000, 0).u16(-100, 50).u32(0, 0, 0, 0, 0);
+  if (!names) return w.done();
+  const own = [...new Set(names.filter(Boolean))];
+  w.u16(glyphCount);
+  for (let gid = 0; gid < glyphCount; gid += 1) w.u16(names[gid] ? 258 + own.indexOf(names[gid]) : 0);
+  for (const name of own) w.u8(name.length).raw([...name].map((char) => char.charCodeAt(0)));
+  return w.done();
 }
 
 function nameTable(records) {
@@ -129,7 +152,7 @@ function sfnt(version, tables) {
   return file;
 }
 
-function commonTables({ family, style, weight, fsType, italic, chars }) {
+function commonTables({ family, style, weight, fsType, italic, chars, glyphNames, cmapFormat }) {
   const advances = [500, ...[...chars].map(advance)];
   const count = advances.length;
   const head = new Writer();
@@ -148,10 +171,10 @@ function commonTables({ family, style, weight, fsType, italic, chars }) {
       head: head.done(),
       hhea: hhea.done(),
       hmtx: hmtx.done(),
-      cmap: cmapTable(chars),
+      cmap: cmapTable(chars, cmapFormat),
       name: nameTable([[1, family], [2, style], [4, `${family} ${style}`], [6, `${family.replaceAll(" ", "")}-${style}`]]),
       "OS/2": os2Table({ weight, fsType, italic, first: Math.min(...codes), last: Math.max(...codes) }),
-      post: new Writer().u32(0x00030000, 0).u16(-100, 50).u32(0, 0, 0, 0, 0).done(),
+      post: postTable(count, glyphNames),
     },
   };
 }
@@ -169,8 +192,8 @@ function glyfTables(chars) {
   return { glyf: glyf.done(), loca: loca.done(), maxp: maxp.done() };
 }
 
-export function trueTypeFont({ family = "Box Sans", style = "Regular", weight = 400, fsType = 0, italic = false, chars = BASIC } = {}) {
-  const common = commonTables({ family, style, weight, fsType, italic, chars });
+export function trueTypeFont({ family = "Box Sans", style = "Regular", weight = 400, fsType = 0, italic = false, chars = BASIC, glyphNames, cmapFormat } = {}) {
+  const common = commonTables({ family, style, weight, fsType, italic, chars, glyphNames, cmapFormat });
   return sfnt(0x00010000, { ...common.tables, ...glyfTables(chars) });
 }
 
@@ -425,6 +448,14 @@ export const FIXTURES = {
   "box-restricted.ttf": () => trueTypeFont({ family: "Box Restricted", fsType: 0x0002 }),
   "box-variable.ttf": () => variableFont(),
   "box-cff.otf": () => cffFont(),
+  // Two letters and 24 symbols under private codes, with a character map in format 12 like the icon fonts of the web.
+  "box-icons.ttf": () =>
+    trueTypeFont({
+      family: "Box Icons",
+      chars: "AB" + String.fromCodePoint(...Array.from({ length: 24 }, (_, index) => 0xe000 + index)),
+      glyphNames: [undefined, undefined, undefined, "home", "search", "star"],
+      cmapFormat: 12,
+    }),
   "box-color.ttf": () => colorFont(),
   // Japanese and Korean letters as boxes; a few letters only, so a missing one can be asked for.
   "box-cjk.ttf": () => trueTypeFont({ family: "Box CJK", chars: [...new Set(" 　ABC1)?漢字かなカナっゃー々한글안녕하세요。、「」（）！？")].join("") }),

@@ -1,7 +1,7 @@
 // V5-E02: the "Project fonts" dialog as the editor holds it: what adding and removing a file does, and font
 // files let go on the window.
 import * as React from "react";
-import { fontUses, missingFonts, type ApplyResult, type CommandResult, type Document, type FontUses, type Operation } from "@layouthero/core";
+import { fontUses, missingFonts, type ApplyResult, type CommandResult, type Document, type FontUses, type Operation, type ProjectFont } from "@layouthero/core";
 import { FONT_FILE_NAME, type PreparedFont } from "../canvas/projectFontFile.ts";
 import { commandErrorText } from "../i18n/commandErrors.ts";
 import { ProjectFontsDialog, type FontChange } from "./ProjectFontsDialog.tsx";
@@ -16,6 +16,8 @@ export interface ProjectFontsHost {
   sampleText?: string;
   /** Keeps the bytes with the project; a message when they were not kept. */
   keep: (prepared: PreparedFont) => Promise<string | null>;
+  /** Opens the symbols of a symbol font; absent when nothing can open them. */
+  onShowSymbols?: (font: ProjectFont) => void;
   /** Told after fonts were replaced, with the number of layers that changed. */
   replaced?: (changedLayers: number) => void;
 }
@@ -126,6 +128,15 @@ export function useProjectFonts(host: ProjectFontsHost): { openFonts: (() => voi
           onChange={onChange}
           missing={missing}
           onReplaceMissing={openReplaceFonts}
+          // The symbols take the place of this window: two windows would answer the same Escape.
+          {...(host.onShowSymbols
+            ? {
+                onShowSymbols: (font: ProjectFont) => {
+                  setOpen(false);
+                  latest.current.onShowSymbols?.(font);
+                },
+              }
+            : {})}
         />
       ) : null,
   };

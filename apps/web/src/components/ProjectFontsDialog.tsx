@@ -14,6 +14,7 @@ import {
   type Operation,
   type ProjectFont,
 } from "@layouthero/core";
+import { hasSymbols } from "../canvas/symbolPicker.ts";
 import { prepareProjectFont, type FontOrigin, type FontRefusal, type PreparedFont } from "../canvas/projectFontFile.ts";
 import { useI18n, type MessageKey } from "../i18n/index.ts";
 import { ConfirmDialog } from "./ConfirmDialog.tsx";
@@ -48,6 +49,8 @@ export interface ProjectFontsDialogProps {
   /** Stores the file and puts it in the document; a message when it could not. */
   onAdd: (prepared: PreparedFont) => Promise<string | null>;
   onChange: (operation: Operation) => FontChange;
+  /** Opens the symbols of a symbol font; absent when nothing can open them. */
+  onShowSymbols?: (font: ProjectFont) => void;
   /** How many fonts the document names and does not have. */
   missing?: number;
   onReplaceMissing?: () => void;
@@ -62,7 +65,7 @@ interface Waiting {
 const weightsOf = (font: ProjectFont): string => (font.weight_range ? font.weight_range.join("–") : String(font.weight));
 
 export const ProjectFontsDialog: React.FC<ProjectFontsDialogProps> = (props) => {
-  const { open, onClose, document, sizes, sampleText, dropped, onDroppedTaken, onAdd, onChange, missing = 0, onReplaceMissing } = props;
+  const { open, onClose, document, sizes, sampleText, dropped, onDroppedTaken, onAdd, onChange, missing = 0, onReplaceMissing, onShowSymbols } = props;
   const { t, locale } = useI18n();
   const input = React.useRef<HTMLInputElement>(null);
   const ids = React.useId();
@@ -324,6 +327,15 @@ export const ProjectFontsDialog: React.FC<ProjectFontsDialogProps> = (props) => 
                   <li key={font.sha256} className="lh-asset-card" data-project-font={font.sha256}>
                     <div className="lh-fonts-row">
                       <strong className="lh-fonts-name">{font.family}</strong>
+                      {onShowSymbols && hasSymbols(font) ? (
+                        <button
+                          type="button"
+                          className="lh-button lh-button--ghost lh-button--compact"
+                          onClick={() => onShowSymbols(font)}
+                        >
+                          {t("symbols.show")}
+                        </button>
+                      ) : null}
                       <button
                         type="button"
                         className="lh-button lh-button--ghost lh-button--compact"

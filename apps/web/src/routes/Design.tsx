@@ -59,6 +59,8 @@ import { readImportFile, type ImportDiagnostic, type ImportFileKind } from "../c
 import { AssetPanel, type Asset } from "../components/AssetPanel";
 import { useProjectFonts } from "../components/useProjectFonts.tsx";
 import { ProjectFontsContext, ReplaceFontsContext } from "../canvas/projectFontsContext.ts";
+import { SymbolPickerContext } from "../canvas/symbolPickerContext.ts";
+import { useSymbolPicker } from "../canvas/useSymbolPicker.tsx";
 import { FONT_FILE_NAME, type PreparedFont } from "../canvas/projectFontFile.ts";
 import { keepFontFile } from "@layouthero/renderer";
 import { assetUsages } from "../components/assetUsages.ts";
@@ -654,6 +656,10 @@ export const Design: React.FC<DesignProps> = ({
   };
 
   const fontSizes = React.useMemo(() => Object.fromEntries(assets.map((asset) => [asset.sha256, asset.byte_size])), [assets]);
+  const { openSymbols, symbolPicker } = useSymbolPicker({
+    editable: onCommand !== undefined && document !== null,
+    insertSymbol: (choice) => canvasActions.current?.insertSymbol(choice) ?? "",
+  });
   const { openFonts, openReplaceFonts, fontsDialog } = useProjectFonts({
     // The stored values: a replacement changes names of fonts, and words, sizes and tokens stay as they are stored.
     document: onProposal ? (storedDocument ?? null) : null,
@@ -662,6 +668,7 @@ export const Design: React.FC<DesignProps> = ({
     // A typeface is tried with the words of the chosen text layer.
     sampleText: selection.length === 1 ? document?.manifest.pages.find((item) => item.id.value === pageId)?.nodes.find((node) => node.id.value === selection[0])?.text?.characters : undefined,
     keep: keepProjectFont,
+    ...(openSymbols ? { onShowSymbols: openSymbols } : {}),
     replaced: (count) => editor?.notify?.(translateNow("replaceFonts.done", { count }), "done"),
   });
 
@@ -1590,6 +1597,7 @@ export const Design: React.FC<DesignProps> = ({
       <ColourSourceContext.Provider value={document ?? null}>
       <ComponentSourceContext.Provider value={sourceActions}>
       <ProjectFontsContext.Provider value={openFonts}>
+      <SymbolPickerContext.Provider value={openSymbols}>
       <ReplaceFontsContext.Provider value={openReplaceFonts}>
     <div
       ref={routeRef}
@@ -2203,6 +2211,7 @@ export const Design: React.FC<DesignProps> = ({
       {editNotice ? <p className="lh-editor-note" role="status">{editNotice}</p> : null}
       {clipboard.dialog}
       {fontsDialog}
+      {symbolPicker}
       {sourceDialog}
       {document && canEdit ? (
         <InsertComponentDialog open={insertOpen} document={document} onClose={closeInsert} onInsert={insertComponent} onReplace={replaceComponent} replaceNodeIds={replaceIds} replaceTitle={replaceTitle} assetUrls={assetUrls} />
@@ -2278,6 +2287,7 @@ export const Design: React.FC<DesignProps> = ({
       />
     </div>
       </ReplaceFontsContext.Provider>
+      </SymbolPickerContext.Provider>
       </ProjectFontsContext.Provider>
       </ComponentSourceContext.Provider>
       </ColourSourceContext.Provider>

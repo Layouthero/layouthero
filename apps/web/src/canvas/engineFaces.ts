@@ -13,15 +13,18 @@ const FAMILIES = [...new Set(BUNDLED_FACES.map((face) => face.family))];
  */
 const projectFamily = (sha256: string): string => `font-${sha256.slice(0, 16)}`;
 
-/**
- * The `font-family` of a text: its own family, the fallback it asks for, then the rest of the chain.
- * With `emoji` the emoji font of the build comes after them: a letter a text face has stays theirs.
- */
+/** The family of one file alone, for a sample that must not be written with another font while the file loads. */
+export const fileFontFamily = (sha256: string): string => `"${pageFamily(projectFamily(sha256))}"`;
+
 /** The emoji font alone, as the page knows it. In a chain a sign may go to a text face that has it; alone it stays. */
 export function emojiFamilyOnly(): string {
   return `"${pageFamily(EMOJI_FONT_FAMILY)}"`;
 }
 
+/**
+ * The `font-family` of a text: its own family, the fallback it asks for, then the rest of the chain.
+ * With `emoji` the emoji font of the build comes after them: a letter a text face has stays theirs.
+ */
 export function engineFontFamily(fontId?: string | null, fallbackId?: string | null, emoji?: boolean): string {
   const first = [fontId, fallbackId].flatMap((id) => {
     const project = parseProjectFace(id);

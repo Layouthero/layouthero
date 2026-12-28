@@ -4680,6 +4680,7 @@ export {
 } from "./brief";
 
 export * from "./fontFile";
+export * from "./privateLetters";
 export * from "./missingFonts";
 export * from "./projectFonts";
 export * from "./fontUses";

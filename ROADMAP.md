@@ -68,5 +68,6 @@ Where we are heading, in no fixed order.
 - [x] Shadows, blur and blend modes (0.2.6)
 - [x] Icons (0.2.7)
 - [x] Fonts installed on your computer (0.3.13)
+- [x] Icons inside a text (0.3.14)
 
 What is already out is in the [changelog](CHANGELOG.md). Ideas and problems belong in [Issues](https://github.com/layouthero/layouthero/issues).

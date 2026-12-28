@@ -1,3 +1,4 @@
+import { PRIVATE_AREAS } from "./privateLetters";
 // V5-E02: what a font file is, read before the engine sees one byte of it. The file is data from a stranger:
 // every offset is checked, every loop is bounded by the size of the file, and nothing here throws to a caller.
 // Mirrors benchmarks/native/text/src/font_file.rs.
@@ -410,6 +411,261 @@ export function fontLetters(bytes: Uint8Array): FontLetters {
 /** The letters of `text` that have no glyph, each once, in the order they come. Spaces and line breaks need none. */
 export function lettersMissing(letters: FontLetters, text: string): string[] {
   return [...new Set(text)].filter((letter) => !/[\s\p{Cc}\p{Cf}]/u.test(letter) && !letters(letter.codePointAt(0)!));
+}
+
+/** A private-use letter of a font, with the glyph it draws and, when the file names it, its name. */
+export interface FontSymbol {
+  codePoint: number;
+  glyph: number;
+  name?: string;
+}
+
+/** Glyph count for symbol reading: the `maxp` word is at most 65,535 by shape, so no larger cap applies. */
+function symbolGlyphCount(tables: Tables): number {
+  const maxp = required(tables, "maxp");
+  if (maxp.length < 6) damaged("maxp is too short");
+  const count = maxp.u16(4);
+  if (count === 0) damaged("no glyphs");
+  return count;
+}
+
+interface CmapReading {
+  /** The private-use letters the map leads to a glyph other than 0, in file order. */
+  symbols(): { codePoint: number; glyph: number }[];
+  /** Every code point the map leads to a glyph other than 0. */
+  mappedTotal: number;
+}
+
+/** The Unicode subtable with the best rank, mirroring `characterMap`, kept as data so that reading the
+ * private areas costs one pass over the map instead of one search per code point. */
+function parseCmap(tables: Tables, count: number): CmapReading {
+  const cmap = required(tables, "cmap");
+  const records = cmap.u16(2);
+  if (4 + records * 8 > cmap.length) damaged("character map records run past the table");
+  let best: { rank: number; offset: number } | null = null;
+  for (let index = 0; index < records; index += 1) {
+    const platform = cmap.u16(4 + index * 8);
+    const encoding = cmap.u16(6 + index * 8);
+    const offset = cmap.u32(8 + index * 8);
+    if (platform !== 0 && !(platform === 3 && (encoding === 1 || encoding === 10))) continue;
+    if (offset + 2 > cmap.length) continue;
+    const format = cmap.u16(offset);
+    const rank = format === 12 ? 3 : format === 4 ? 2 : format === 6 || format === 0 ? 1 : 0;
+    if (rank > 0 && (!best || rank > best.rank)) best = { rank, offset };
+  }
+  if (!best) throw new Refusal("FONT_FORMAT", "no Unicode character map");
+  const at = best.offset;
+  const format = cmap.u16(at);
+  const has = (glyph: number) => glyph > 0 && glyph < count;
+  if (format === 12) {
+    const groupsCount = cmap.u32(at + 12);
+    if (groupsCount > (cmap.length - at - 16) / 12) damaged("character map is too short");
+    const groups: [number, number, number][] = [];
+    let previousEnd = -1;
+    for (let index = 0; index < groupsCount; index += 1) {
+      const group = at + 16 + index * 12;
+      const [start, end, glyph] = [cmap.u32(group), cmap.u32(group + 4), cmap.u32(group + 8)];
+      if (end < start || end > 0x10ffff || start <= previousEnd) damaged("a character range runs backwards");
+      previousEnd = end;
+      groups.push([start, end, glyph]);
+    }
+    let mappedTotal = 0;
+    for (const [start, end, glyph] of groups) {
+      const lo = Math.max(start, start - glyph + 1);
+      const hi = Math.min(end, start - glyph + count - 1);
+      if (hi >= lo) mappedTotal += hi - lo + 1;
+    }
+    return {
+      mappedTotal,
+      symbols() {
+        const out: { codePoint: number; glyph: number }[] = [];
+        for (const [start, end, glyph] of groups) {
+          for (const [first, last] of PRIVATE_AREAS) {
+            for (let code = Math.max(start, first); code <= Math.min(end, last); code += 1) {
+              const id = glyph + code - start;
+              if (has(id)) out.push({ codePoint: code, glyph: id });
+            }
+          }
+        }
+        return out;
+      },
+    };
+  }
+  if (format === 4) {
+    const doubled = cmap.u16(at + 6);
+    if (doubled === 0 || doubled % 2 !== 0 || at + 14 + doubled * 3 + 2 > cmap.length) damaged("character map segments");
+    const segmentsCount = doubled / 2;
+    const endsAt = at + 14;
+    const startsAt = endsAt + doubled + 2;
+    const deltasAt = startsAt + doubled;
+    const rangesAt = deltasAt + doubled;
+    const segments: { start: number; end: number; delta: number; range: number }[] = [];
+    let previousEnd = -1;
+    for (let index = 0; index < segmentsCount; index += 1) {
+      const end = cmap.u16(endsAt + index * 2);
+      if (end <= previousEnd) damaged("character map segments run backwards");
+      previousEnd = end;
+      segments.push({ start: cmap.u16(startsAt + index * 2), end, delta: cmap.u16(deltasAt + index * 2), range: cmap.u16(rangesAt + index * 2) });
+    }
+    const glyphOf = (index: number, code: number): number | null => {
+      const segment = segments[index]!;
+      if (segment.range === 0) return (code + segment.delta) & 0xffff;
+      const glyphAt = rangesAt + index * 2 + segment.range + (code - segment.start) * 2;
+      if (glyphAt + 2 > cmap.length) return null;
+      const glyph = cmap.u16(glyphAt);
+      return glyph === 0 ? 0 : (glyph + segment.delta) & 0xffff;
+    };
+    let mappedTotal = 0;
+    segments.forEach((segment, index) => {
+      for (let code = segment.start; code <= segment.end; code += 1) {
+        const glyph = glyphOf(index, code);
+        if (glyph !== null && has(glyph)) mappedTotal += 1;
+      }
+    });
+    return {
+      mappedTotal,
+      symbols() {
+        const out: { codePoint: number; glyph: number }[] = [];
+        segments.forEach((segment, index) => {
+          for (let code = Math.max(segment.start, 0xe000); code <= Math.min(segment.end, 0xf8ff); code += 1) {
+            const glyph = glyphOf(index, code);
+            if (glyph !== null && has(glyph)) out.push({ codePoint: code, glyph });
+          }
+        });
+        return out;
+      },
+    };
+  }
+  if (format === 6) {
+    const first = cmap.u16(at + 6);
+    const entries = cmap.u16(at + 8);
+    if (at + 10 + entries * 2 > cmap.length) damaged("character map is too short");
+    const glyphs: number[] = [];
+    for (let index = 0; index < entries; index += 1) glyphs.push(cmap.u16(at + 10 + index * 2));
+    return {
+      mappedTotal: glyphs.filter(has).length,
+      symbols() {
+        const out: { codePoint: number; glyph: number }[] = [];
+        for (const [firstArea, lastArea] of PRIVATE_AREAS) {
+          for (let code = Math.max(first, firstArea); code <= Math.min(first + entries - 1, lastArea); code += 1) {
+            const glyph = glyphs[code - first]!;
+            if (has(glyph)) out.push({ codePoint: code, glyph });
+          }
+        }
+        return out;
+      },
+    };
+  }
+  // Format 0 covers only the first 256 code points, so no private letter can be in it.
+  if (at + 262 > cmap.length) damaged("character map is too short");
+  const glyphs: number[] = [];
+  for (let code = 0; code < 256; code += 1) glyphs.push(cmap.u8(at + 6 + code));
+  return { mappedTotal: glyphs.filter(has).length, symbols: () => [] };
+}
+
+/** The 258 glyph names of a Macintosh font, in the order that `post` formats 1 and 2 count them. */
+const MACINTOSH_NAMES = (
+  ".notdef .null nonmarkingreturn space exclam quotedbl numbersign dollar percent ampersand quotesingle parenleft " +
+  "parenright asterisk plus comma hyphen period slash zero one two three four five six seven eight nine colon " +
+  "semicolon less equal greater question at A B C D E F G H I J K L M N O P Q R S T U V W X Y Z bracketleft " +
+  "backslash bracketright asciicircum underscore grave a b c d e f g h i j k l m n o p q r s t u v w x y z " +
+  "braceleft bar braceright asciitilde Adieresis Aring Ccedilla Eacute Ntilde Odieresis Udieresis aacute agrave " +
+  "acircumflex adieresis atilde aring ccedilla eacute egrave ecircumflex edieresis iacute igrave icircumflex " +
+  "idieresis ntilde oacute ograve ocircumflex odieresis otilde uacute ugrave ucircumflex udieresis dagger degree " +
+  "cent sterling section bullet paragraph germandbls registered copyright trademark acute dieresis notequal AE " +
+  "Oslash infinity plusminus lessequal greaterequal yen mu partialdiff summation product pi integral ordfeminine " +
+  "ordmasculine Omega ae oslash questiondown exclamdown logicalnot radical florin approxequal Delta guillemotleft " +
+  "guillemotright ellipsis nonbreakingspace Agrave Atilde Otilde OE oe endash emdash quotedblleft quotedblright " +
+  "quoteleft quoteright divide lozenge ydieresis Ydieresis fraction currency guilsinglleft guilsinglright fi fl " +
+  "daggerdbl periodcentered quotesinglbase quotedblbase perthousand Acircumflex Ecircumflex Aacute Edieresis " +
+  "Egrave Iacute Icircumflex Idieresis Igrave Oacute Ocircumflex apple Ograve Uacute Ucircumflex Ugrave dotlessi " +
+  "circumflex tilde macron breve dotaccent ring cedilla hungarumlaut ogonek caron Lslash lslash Scaron scaron " +
+  "Zcaron zcaron brokenbar Eth eth Yacute yacute Thorn thorn minus multiply onesuperior twosuperior threesuperior " +
+  "onehalf onequarter threequarters franc Gbreve gbreve Idotaccent Scedilla scedilla Cacute cacute Ccaron ccaron " +
+  "dcroat"
+).split(" ");
+
+/** A name worth showing: printable, at most 63 letters, and not a generated placeholder. */
+function usableName(name: string | undefined): string | undefined {
+  if (!name || name.length > 63 || name === ".notdef") return undefined;
+  if (/^(?:uni|u)[0-9a-f]{4,6}$/i.test(name) || /^glyph[0-9]+$/i.test(name)) return undefined;
+  for (const char of name) {
+    const point = char.codePointAt(0)!;
+    if (point < 0x20 || (point >= 0x7f && point <= 0x9f)) return undefined;
+  }
+  return name;
+}
+
+/** The names of the `post` table, by glyph. CFF fonts get none, format 3 has none, and a damaged table gives none. */
+function postNames(tables: Tables, outlines: FontFileInfo["outlines"], count: number): Map<number, string> {
+  const names = new Map<number, string>();
+  if (outlines !== "truetype") return names;
+  const post = tables.get("post");
+  if (!post) return names;
+  try {
+    const version = post.u32(0);
+    if (version !== 0x00010000 && version !== 0x00020000) return names;
+    const put = (glyph: number, raw: string | undefined): void => {
+      const name = usableName(raw);
+      if (name !== undefined) names.set(glyph, name);
+    };
+    // Format 1 stores nothing more: the glyphs of the file are the Macintosh ones, in that order.
+    if (version === 0x00010000) {
+      for (let glyph = 0; glyph < Math.min(MACINTOSH_NAMES.length, count); glyph += 1) put(glyph, MACINTOSH_NAMES[glyph]);
+      return names;
+    }
+    const listed = post.u16(32);
+    const customs: string[] = [];
+    let at = 34 + listed * 2;
+    while (at < post.length) {
+      const length = post.u8(at);
+      at += 1;
+      // The padding at the end of a table is no name.
+      if (at + length > post.length) break;
+      let custom = "";
+      for (let offset = 0; offset < length; offset += 1) custom += String.fromCharCode(post.u8(at + offset));
+      customs.push(custom);
+      at += length;
+    }
+    for (let glyph = 0; glyph < Math.min(listed, count); glyph += 1) {
+      const index = post.u16(34 + glyph * 2);
+      put(glyph, index < MACINTOSH_NAMES.length ? MACINTOSH_NAMES[index] : customs[index - MACINTOSH_NAMES.length]);
+    }
+  } catch {
+    names.clear();
+  }
+  return names;
+}
+
+/** The private-use letters of a font, sorted by code point. Never throws: an unreadable file has none. */
+export function fontSymbols(bytes: Uint8Array): FontSymbol[] {
+  try {
+    const { tables, outlines } = directory(bytes);
+    const count = symbolGlyphCount(tables);
+    const found = parseCmap(tables, count).symbols().sort((a, b) => a.codePoint - b.codePoint);
+    const names = postNames(tables, outlines, count);
+    return found.map((symbol) => {
+      const name = names.get(symbol.glyph);
+      return name === undefined ? symbol : { ...symbol, name };
+    });
+  } catch {
+    return [];
+  }
+}
+
+/** Whether a font is a font of symbols: at least twenty of them, and at least half of what its character
+ * map leads to is private. Text faces fail the second test: they map letters, digits and punctuation, and
+ * use a private letter only by accident, so their private share stays near zero while an icon font's is near one. */
+export function isSymbolFont(bytes: Uint8Array): boolean {
+  try {
+    const { tables } = directory(bytes);
+    const reading = parseCmap(tables, symbolGlyphCount(tables));
+    if (reading.mappedTotal === 0) return false;
+    const symbols = reading.symbols().length;
+    return symbols >= 20 && symbols * 2 >= reading.mappedTotal;
+  } catch {
+    return false;
+  }
 }
 
 /** The limits of a font collection (`ttcf`) read from a stranger: many faces, many tables. */
