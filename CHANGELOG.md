@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.13, pre-alpha, 2026-12-28
+
+- **Installed fonts**: add a font of this computer to the project, with its licence stated. A face from a collection (`.ttc`) is taken out by its PostScript name and stored like a file. Nothing leaves the computer.
+- **Limit**: only Chrome and Edge on a computer give access to installed fonts; other browsers offer adding a font file instead.
+
 ## 0.3.11, pre-alpha, 2026-12-28
 
 - **Chinese, Simplified and Traditional**: text is drawn in Noto Sans CJK, Regular and Bold, the same in the editor, Play, PNG and PDF, and lines break by the rules of Chinese.

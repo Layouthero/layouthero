@@ -412,6 +412,199 @@ export function lettersMissing(letters: FontLetters, text: string): string[] {
   return [...new Set(text)].filter((letter) => !/[\s\p{Cc}\p{Cf}]/u.test(letter) && !letters(letter.codePointAt(0)!));
 }
 
+/** The limits of a font collection (`ttcf`) read from a stranger: many faces, many tables. */
+export const FONT_COLLECTION_LIMITS = {
+  maxFaces: 256,
+  maxTables: 4_096,
+} as const;
+
+export type FontCollectionErrorCode = "FONT_DAMAGED" | "FONT_FORMAT" | "FONT_TOO_LARGE" | "FONT_FACE_NOT_FOUND";
+
+export type FontCollectionResult =
+  | { ok: true; bytes: Uint8Array }
+  | { ok: false; code: FontCollectionErrorCode; detail: string };
+
+class CollectionRefusal extends Error {
+  readonly code: FontCollectionErrorCode;
+  constructor(code: FontCollectionErrorCode, detail: string) {
+    super(detail);
+    this.code = code;
+  }
+}
+
+const collectionDamaged = (detail: string): never => {
+  throw new CollectionRefusal("FONT_DAMAGED", detail);
+};
+const collectionTooLarge = (detail: string): never => {
+  throw new CollectionRefusal("FONT_TOO_LARGE", detail);
+};
+
+/** The OpenType checksum of a stretch of bytes, padded with zeros to a multiple of four. */
+function tableChecksum(data: Uint8Array): number {
+  let sum = 0;
+  for (let at = 0; at < data.length; at += 4) {
+    const word = ((data[at] ?? 0) << 24) | ((data[at + 1] ?? 0) << 16) | ((data[at + 2] ?? 0) << 8) | (data[at + 3] ?? 0);
+    sum = (sum + (word >>> 0)) >>> 0;
+  }
+  return sum >>> 0;
+}
+
+interface CollectionTable {
+  tag: string;
+  offset: number;
+  length: number;
+}
+interface CollectionFace {
+  version: number;
+  tables: CollectionTable[];
+}
+
+/** The PostScript names (name id 6) a `name` table states, each decoded as its platform writes it. */
+function postscriptNames(name: Table): string[] {
+  const count = name.u16(2);
+  const strings = name.u16(4);
+  const found: string[] = [];
+  for (let index = 0; index < count; index += 1) {
+    const record = 6 + index * 12;
+    const platform = name.u16(record);
+    const id = name.u16(record + 6);
+    if (id !== 6) continue;
+    if (platform !== 0 && platform !== 1 && platform !== 3) continue;
+    const length = name.u16(record + 8);
+    const data = name.part(strings + name.u16(record + 10), length);
+    let text = "";
+    if (platform === 1) {
+      for (let at = 0; at < length; at += 1) text += String.fromCharCode(data.u8(at));
+    } else {
+      for (let at = 0; at + 1 < length; at += 2) text += String.fromCharCode(data.u16(at));
+    }
+    found.push(text);
+  }
+  return found;
+}
+
+/**
+ * Takes one face out of a font collection (`.ttc`, tag `ttcf`) by its PostScript name, as a file of its own:
+ * a new directory, tables aligned to four bytes, the checksums and the head's `checkSumAdjustment` written
+ * again, and no `DSIG` table. A file that is not a collection is returned as it is. Never throws.
+ */
+export function fontFromCollection(bytes: Uint8Array, postscriptName: string): FontCollectionResult {
+  try {
+    if (bytes.length < 4 || String.fromCharCode(...bytes.subarray(0, 4)) !== "ttcf") return { ok: true, bytes: bytes.slice() };
+    const file = new Table(bytes, "the collection");
+    if (bytes.length < 12) collectionDamaged("a collection header cut short");
+    const version = file.u32(4);
+    if (version !== 0x00010000 && version !== 0x00020000) throw new CollectionRefusal("FONT_FORMAT", "an unknown collection version");
+    const faces = file.u32(8);
+    if (faces === 0) collectionDamaged("a collection with no faces");
+    if (faces > FONT_COLLECTION_LIMITS.maxFaces) collectionTooLarge(`${faces} faces in a collection`);
+    const headerEnd = 12 + faces * 4;
+    if (headerEnd > bytes.length) collectionDamaged("the face offsets are cut short");
+    const parsed: CollectionFace[] = [];
+    const ranges: { start: number; end: number }[] = [{ start: 0, end: headerEnd }];
+    let totalTables = 0;
+    for (let faceIndex = 0; faceIndex < faces; faceIndex += 1) {
+      const offset = file.u32(12 + faceIndex * 4);
+      if (offset < headerEnd || offset + 12 > bytes.length) collectionDamaged("a face lies outside the collection");
+      const face = new Table(bytes.subarray(offset, offset + 12), "a face");
+      const signature = face.u32(0);
+      if (signature !== 0x00010000 && signature !== 0x4f54544f && signature !== 0x74727565) {
+        throw new CollectionRefusal("FONT_FORMAT", "a face is not a TTF or OTF file");
+      }
+      const count = face.u16(4);
+      if (count === 0) collectionDamaged("a face with no tables");
+      if (count > FONT_LIMITS.maxTables) collectionTooLarge(`${count} tables in one face`);
+      totalTables += count;
+      if (totalTables > FONT_COLLECTION_LIMITS.maxTables) collectionTooLarge("more than 4,096 tables in a collection");
+      const dirEnd = offset + 12 + count * 16;
+      if (dirEnd > bytes.length) collectionDamaged("a face directory is cut short");
+      const tables: CollectionTable[] = [];
+      const seen = new Set<string>();
+      const ownRanges: { start: number; end: number }[] = [{ start: offset, end: dirEnd }];
+      for (let index = 0; index < count; index += 1) {
+        const record = offset + 12 + index * 16;
+        const tag = file.tag(record);
+        const tableOffset = file.u32(record + 8);
+        const length = file.u32(record + 12);
+        if (tableOffset < headerEnd || tableOffset > bytes.length || length > bytes.length - tableOffset) {
+          collectionDamaged(`table ${tag} lies outside the collection`);
+        }
+        if (seen.has(tag)) collectionDamaged(`two ${tag} tables in one face`);
+        seen.add(tag);
+        tables.push({ tag, offset: tableOffset, length });
+        ownRanges.push({ start: tableOffset, end: tableOffset + length });
+      }
+      // Within one face, tables and its directory may not overlap. Between faces, sharing a table is normal.
+      ownRanges.sort((a, b) => a.start - b.start);
+      for (let index = 1; index < ownRanges.length; index += 1) {
+        if (ownRanges[index]!.start < ownRanges[index - 1]!.end) collectionDamaged("tables overlap in one face");
+      }
+      ranges.push({ start: offset, end: dirEnd });
+      parsed.push({ version: signature, tables });
+    }
+    // A face directory may not sit inside another face's directory or table.
+    const dirs = ranges.slice(1);
+    dirs.sort((a, b) => a.start - b.start);
+    for (let index = 1; index < dirs.length; index += 1) {
+      if (dirs[index]!.start < dirs[index - 1]!.end) collectionDamaged("face directories overlap");
+    }
+    for (const face of parsed) {
+      for (const entry of face.tables) {
+        for (const dir of dirs) {
+          if (entry.offset < dir.end && dir.start < entry.offset + entry.length) collectionDamaged("a table overlaps a face directory");
+        }
+      }
+    }
+    const chosen = parsed.find((face) => {
+      const name = face.tables.find((entry) => entry.tag === "name");
+      if (!name) return false;
+      try {
+        return postscriptNames(new Table(bytes.subarray(name.offset, name.offset + name.length), "name")).includes(postscriptName);
+      } catch {
+        return false;
+      }
+    });
+    if (!chosen) throw new CollectionRefusal("FONT_FACE_NOT_FOUND", `no face named ${postscriptName}`);
+    const kept = chosen.tables.filter((entry) => entry.tag !== "DSIG");
+    if (kept.length === 0 || !kept.some((entry) => entry.tag === "head")) collectionDamaged("a face with no head table");
+    const data = kept.map((entry) => {
+      const copy = bytes.subarray(entry.offset, entry.offset + entry.length).slice();
+      if (entry.tag === "head" && copy.length >= 12) new DataView(copy.buffer, copy.byteOffset, copy.byteLength).setUint32(8, 0);
+      return copy;
+    });
+    const align4 = (value: number): number => (value + 3) & ~3;
+    let cursor = align4(12 + kept.length * 16);
+    const placed = data.map((entry) => {
+      const at = cursor;
+      cursor = align4(cursor + entry.length);
+      return at;
+    });
+    const out = new Uint8Array(cursor);
+    const view = new DataView(out.buffer);
+    view.setUint32(0, chosen.version);
+    view.setUint16(4, kept.length);
+    const power = Math.max(1, 2 ** Math.floor(Math.log2(kept.length)));
+    view.setUint16(6, 16 * power);
+    view.setUint16(8, Math.log2(power));
+    view.setUint16(10, 16 * kept.length - 16 * power);
+    kept.forEach((entry, index) => {
+      const record = 12 + index * 16;
+      out.set([...entry.tag].map((character) => character.charCodeAt(0)), record);
+      view.setUint32(record + 4, tableChecksum(data[index]!));
+      view.setUint32(record + 8, placed[index]!);
+      view.setUint32(record + 12, entry.length);
+    });
+    data.forEach((entry, index) => out.set(entry, placed[index]!));
+    // The adjustment that makes the whole file's checksum 0xB1B0AFBA, with the field itself at zero.
+    view.setUint32(placed[kept.findIndex((entry) => entry.tag === "head")]! + 8, (0xb1b0afba - tableChecksum(out)) >>> 0);
+    return { ok: true, bytes: out };
+  } catch (error) {
+    if (error instanceof CollectionRefusal) return { ok: false, code: error.code, detail: error.message };
+    if (error instanceof Refusal) return { ok: false, code: error.code === "FONT_NOT_EMBEDDABLE" ? "FONT_DAMAGED" : error.code, detail: error.message };
+    return { ok: false, code: "FONT_DAMAGED", detail: "the collection cannot be read" };
+  }
+}
+
 /** The vertical metrics of a file, as multiples of the font size; what a trimmed text is cut by. */
 export interface FontVerticalMetrics {
   ascender: number;

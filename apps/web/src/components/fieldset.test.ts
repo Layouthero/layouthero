@@ -10,6 +10,7 @@ const src = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const FINE = [
   "components/Fieldset.tsx",
   "components/GoogleFontsPicker.tsx",
+  "components/InstalledFontsPicker.tsx",
   "extensions/ExtensionsPanel.tsx",
   "routes/Explore.tsx",
 ];
