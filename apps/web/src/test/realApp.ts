@@ -433,6 +433,10 @@ export async function withScreen(page: Page, error: unknown): Promise<unknown> {
   const screen = await page.locator("body").innerText({ timeout: 2_000 }).catch(() => "");
   // LH_SHOTS=<folder> also keeps a picture of the moment it failed.
   if (process.env.LH_SHOTS) await page.screenshot({ path: path.join(process.env.LH_SHOTS, `failed-${Date.now()}.png`) }).catch(() => undefined);
-  if (error instanceof Error) error.message += `\nOn the screen: ${screen.replace(/\s+/g, " ").slice(0, 900)}`;
+  // A window over the page comes last in its text, which is cut: whether one was open is said on its own.
+  const windows = await page
+    .evaluate(() => [...window.document.querySelectorAll('[role="dialog"], [role="alertdialog"], dialog[open], [role="menu"]')].map((element) => `${element.getAttribute("role") ?? "dialog"} ${element.getAttribute("aria-label") ?? (element as HTMLElement).innerText.trim().split("\n")[0] ?? ""}`))
+    .catch(() => ["not known"]);
+  if (error instanceof Error) error.message += `\nOpen windows and menus: ${windows.join(", ") || "none"}\nOn the screen: ${screen.replace(/\s+/g, " ").slice(0, 900)}`;
   return error;
 }

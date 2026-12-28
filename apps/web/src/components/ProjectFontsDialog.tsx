@@ -18,6 +18,7 @@ import { prepareProjectFont, type FontOrigin, type FontRefusal, type PreparedFon
 import { useI18n, type MessageKey } from "../i18n/index.ts";
 import { ConfirmDialog } from "./ConfirmDialog.tsx";
 import { GoogleFontsPicker, type DownloadedFont } from "./GoogleFontsPicker.tsx";
+import { InstalledFontsPicker } from "./InstalledFontsPicker.tsx";
 
 const REFUSALS: Record<FontRefusal, MessageKey> = {
   too_large: "fonts.err.tooLarge",
@@ -67,6 +68,7 @@ export const ProjectFontsDialog: React.FC<ProjectFontsDialogProps> = (props) => 
   const ids = React.useId();
   const [waiting, setWaiting] = React.useState<readonly Waiting[]>([]);
   const [google, setGoogle] = React.useState(false);
+  const [installed, setInstalled] = React.useState(false);
   const [pending, setPending] = React.useState<PreparedFont | null>(null);
   const [license, setLicense] = React.useState("");
   const [refusals, setRefusals] = React.useState<readonly string[]>([]);
@@ -122,6 +124,7 @@ export const ProjectFontsDialog: React.FC<ProjectFontsDialogProps> = (props) => 
 
   const close = () => {
     setGoogle(false);
+    setInstalled(false);
     setWaiting([]);
     setPending(null);
     setRefusals([]);
@@ -178,167 +181,197 @@ export const ProjectFontsDialog: React.FC<ProjectFontsDialogProps> = (props) => 
     return <GoogleFontsPicker fonts={document.fonts ?? []} sampleText={sampleText} onBack={() => setGoogle(false)} onClose={close} onDownloaded={downloaded} />;
   }
 
-  return (
-    <ConfirmDialog
-      open={open}
-      onClose={close}
-      title={pending ? t("fonts.add.title", { family: pending.font.family }) : t("fonts.title")}
-      size="medium"
-      actions={
-        pending ? (
-          <>
-            <button type="button" className="lh-button lh-button--ghost lh-button--comfortable" data-autofocus="" onClick={() => setPending(null)}>
-              {t("fonts.cancel")}
-            </button>
-            <button type="button" className="lh-button lh-button--primary lh-button--comfortable" disabled={busy} onClick={() => void add()}>
-              {t("fonts.add.confirm")}
-            </button>
-          </>
-        ) : (
-          <>
-            <button type="button" className="lh-button lh-button--ghost lh-button--comfortable" onClick={close}>
-              {t("fonts.close")}
-            </button>
-            <button type="button" className="lh-button lh-button--ghost lh-button--comfortable" disabled={busy} onClick={() => setGoogle(true)}>
-              {t("fonts.google.title")}
-            </button>
-            <button type="button" className="lh-button lh-button--primary lh-button--comfortable" data-autofocus="" disabled={busy} onClick={() => input.current?.click()}>
-              {t("fonts.addFile")}
-            </button>
-          </>
-        )
-      }
-    >
-      <div className="lh-fonts" data-testid="project-fonts">
-        <input
-          ref={input}
-          type="file"
-          accept=".ttf,.otf"
-          multiple
-          hidden
-          data-testid="project-font-input"
-          onChange={(event) => {
-            take([...(event.currentTarget.files ?? [])]);
-            event.currentTarget.value = "";
+  // Outside both windows and at the same place next to each: the window of installed fonts opens the chooser
+  // and closes, and a file input that went away with it would never hand the file over.
+  const chooser = open ? (
+    <input
+      ref={input}
+      type="file"
+      accept=".ttf,.otf"
+      multiple
+      hidden
+      data-testid="project-font-input"
+      onChange={(event) => {
+        take([...(event.currentTarget.files ?? [])]);
+        event.currentTarget.value = "";
+      }}
+    />
+  ) : null;
+
+  if (open && installed && !pending) {
+    return (
+      <>
+        {chooser}
+        <InstalledFontsPicker
+          document={document}
+          sizes={sizes}
+          onBack={() => setInstalled(false)}
+          onClose={close}
+          onAddFile={() => {
+            setInstalled(false);
+            input.current?.click();
           }}
+          onAdd={onAdd}
         />
-        {refusals.length > 0 ? (
-          <div role="alert">
-            {refusals.map((text, index) => (
-              <p key={index} className="lh-field-error">
-                {text}
-              </p>
-            ))}
-          </div>
-        ) : null}
-        {!pending && cjkShown ? (
-          <label className="lh-fonts-row">
-            <span>{t("fonts.cjk")}</span>
-            <select
-              className="lh-inspector-input"
-              aria-label={t("fonts.cjk")}
-              value={documentCjkLanguage(document) ?? "off"}
-              onChange={(event) => {
-                const next = event.currentTarget.value;
-                const result = onChange({ kind: "SetFallbackFonts", cjk: next === "off" ? null : (next as (typeof TEXT_LANGUAGES)[number]) });
-                setRefusals(result.ok ? [] : [result.message]);
-              }}
-            >
-              <option value="off">{t("fonts.cjk.off")}</option>
-              {TEXT_LANGUAGES.map((tag) => (
-                <option key={tag} value={tag}>
-                  {t(`inspector.textLanguage.${tag}`)}
-                </option>
+      </>
+    );
+  }
+
+  return (
+    <>
+      {chooser}
+      <ConfirmDialog
+        open={open}
+        onClose={close}
+        title={pending ? t("fonts.add.title", { family: pending.font.family }) : t("fonts.title")}
+        size="medium"
+        actions={
+          pending ? (
+            <>
+              <button type="button" className="lh-button lh-button--ghost lh-button--comfortable" data-autofocus="" onClick={() => setPending(null)}>
+                {t("fonts.cancel")}
+              </button>
+              <button type="button" className="lh-button lh-button--primary lh-button--comfortable" disabled={busy} onClick={() => void add()}>
+                {t("fonts.add.confirm")}
+              </button>
+            </>
+          ) : (
+            <>
+              <button type="button" className="lh-button lh-button--ghost lh-button--comfortable" onClick={close}>
+                {t("fonts.close")}
+              </button>
+              <button type="button" className="lh-button lh-button--ghost lh-button--comfortable" disabled={busy} onClick={() => setGoogle(true)}>
+                {t("fonts.google.title")}
+              </button>
+              <button type="button" className="lh-button lh-button--ghost lh-button--comfortable" disabled={busy} onClick={() => setInstalled(true)}>
+                {t("fonts.installed.title")}
+              </button>
+              <button type="button" className="lh-button lh-button--primary lh-button--comfortable" data-autofocus="" disabled={busy} onClick={() => input.current?.click()}>
+                {t("fonts.addFile")}
+              </button>
+            </>
+          )
+        }
+      >
+        <div className="lh-fonts" data-testid="project-fonts">
+          {refusals.length > 0 ? (
+            <div role="alert">
+              {refusals.map((text, index) => (
+                <p key={index} className="lh-field-error">
+                  {text}
+                </p>
               ))}
-            </select>
-          </label>
-        ) : null}
-        {!pending && missing > 0 && onReplaceMissing ? (
-          <div className="lh-fonts-row" data-testid="missing-fonts-notice">
-            <p className="lh-library-warning">{t("replaceFonts.notice", { count: missing })}</p>
-            <button type="button" className="lh-button lh-button--ghost lh-button--comfortable" onClick={onReplaceMissing}>
-              {t("replaceFonts.open")}
-            </button>
-          </div>
-        ) : null}
-        {pending ? (
-          <>
-            <p className="lh-asset-meta">
-              {[pending.font.name, t("fonts.weight", { weight: weightsOf(pending.font) })].join(" · ")}
-            </p>
-            {pending.missingPolish && locale === "pl" ? (
-              <p className="lh-library-warning" role="status">
-                {t("fonts.missingPolish", { letters: [...pending.missingPolish].join(" ") })}
+            </div>
+          ) : null}
+          {!pending && cjkShown ? (
+            <label className="lh-fonts-row">
+              <span>{t("fonts.cjk")}</span>
+              <select
+                className="lh-inspector-input"
+                aria-label={t("fonts.cjk")}
+                value={documentCjkLanguage(document) ?? "off"}
+                onChange={(event) => {
+                  const next = event.currentTarget.value;
+                  const result = onChange({ kind: "SetFallbackFonts", cjk: next === "off" ? null : (next as (typeof TEXT_LANGUAGES)[number]) });
+                  setRefusals(result.ok ? [] : [result.message]);
+                }}
+              >
+                <option value="off">{t("fonts.cjk.off")}</option>
+                {TEXT_LANGUAGES.map((tag) => (
+                  <option key={tag} value={tag}>
+                    {t(`inspector.textLanguage.${tag}`)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
+          {!pending && missing > 0 && onReplaceMissing ? (
+            <div className="lh-fonts-row" data-testid="missing-fonts-notice">
+              <p className="lh-library-warning">{t("replaceFonts.notice", { count: missing })}</p>
+              <button type="button" className="lh-button lh-button--ghost lh-button--comfortable" onClick={onReplaceMissing}>
+                {t("replaceFonts.open")}
+              </button>
+            </div>
+          ) : null}
+          {pending ? (
+            <>
+              <p className="lh-asset-meta">
+                {[pending.font.name, t("fonts.weight", { weight: weightsOf(pending.font) })].join(" · ")}
               </p>
-            ) : null}
-            <label htmlFor={`${ids}-new`}>{t("fonts.license")}</label>
-            {licenseField(`${ids}-new`, "", {
-              "aria-describedby": `${ids}-hint`,
-              onChange: (event) => setLicense(event.currentTarget.value),
-              onKeyDown: (event) => {
-                if (event.key === "Enter") void add();
-              },
-            })}
-            <p id={`${ids}-hint`} className="lh-inspector-hint">
-              {t("fonts.license.hint")}
-            </p>
-          </>
-        ) : families.length === 0 ? (
-          <p className="lh-inspector-hint">{t("fonts.empty")}</p>
-        ) : (
-          <ul className="lh-asset-list" aria-label={t("fonts.title")}>
-            {families.flatMap(({ fonts }) =>
-              fonts.map((font) => (
-                <li key={font.sha256} className="lh-asset-card" data-project-font={font.sha256}>
-                  <div className="lh-fonts-row">
-                    <strong className="lh-fonts-name">{font.family}</strong>
-                    <button
-                      type="button"
-                      className="lh-button lh-button--ghost lh-button--compact"
-                      aria-label={t("fonts.remove.named", { family: font.family, weight: weightsOf(font) })}
-                      onClick={() => remove(font)}
-                    >
-                      {t("fonts.remove")}
-                    </button>
-                  </div>
-                  <p className="lh-asset-meta">
-                    {[
-                      font.weight_range
-                        ? t("fonts.weight", { weight: weightsOf(font) })
-                        : familyFaces(font.family, [font])[0]!.style,
-                      font.name,
-                      font.source.kind === "google_fonts" ? t("fonts.google.title") : "",
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </p>
-                  <label htmlFor={`${ids}-${font.sha256}`} className="lh-asset-meta">
-                    {t("fonts.license")}
-                  </label>
-                  {licenseField(`${ids}-${font.sha256}`, font.license === LICENSE_NOT_STATED ? "" : font.license, {
-                    key: font.license,
-                    placeholder: t("fonts.license.notStated"),
-                    onBlur: (event) => state(font, event.currentTarget.value),
-                    onKeyDown: (event) => {
-                      if (event.key === "Enter") state(font, event.currentTarget.value);
-                    },
-                  })}
-                  {refusedRemoval?.sha256 === font.sha256 ? (
-                    <p className="lh-field-error" role="alert">
-                      {refusedRemoval.text}
+              {pending.missingPolish && locale === "pl" ? (
+                <p className="lh-library-warning" role="status">
+                  {t("fonts.missingPolish", { letters: [...pending.missingPolish].join(" ") })}
+                </p>
+              ) : null}
+              <label htmlFor={`${ids}-new`}>{t("fonts.license")}</label>
+              {licenseField(`${ids}-new`, "", {
+                "aria-describedby": `${ids}-hint`,
+                onChange: (event) => setLicense(event.currentTarget.value),
+                onKeyDown: (event) => {
+                  if (event.key === "Enter") void add();
+                },
+              })}
+              <p id={`${ids}-hint`} className="lh-inspector-hint">
+                {t("fonts.license.hint")}
+              </p>
+            </>
+          ) : families.length === 0 ? (
+            <p className="lh-inspector-hint">{t("fonts.empty")}</p>
+          ) : (
+            <ul className="lh-asset-list" aria-label={t("fonts.title")}>
+              {families.flatMap(({ fonts }) =>
+                fonts.map((font) => (
+                  <li key={font.sha256} className="lh-asset-card" data-project-font={font.sha256}>
+                    <div className="lh-fonts-row">
+                      <strong className="lh-fonts-name">{font.family}</strong>
+                      <button
+                        type="button"
+                        className="lh-button lh-button--ghost lh-button--compact"
+                        aria-label={t("fonts.remove.named", { family: font.family, weight: weightsOf(font) })}
+                        onClick={() => remove(font)}
+                      >
+                        {t("fonts.remove")}
+                      </button>
+                    </div>
+                    <p className="lh-asset-meta">
+                      {[
+                        font.weight_range
+                          ? t("fonts.weight", { weight: weightsOf(font) })
+                          : familyFaces(font.family, [font])[0]!.style,
+                        font.name,
+                        font.source.kind === "google_fonts" ? t("fonts.google.title") : "",
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
                     </p>
-                  ) : null}
-                </li>
-              )),
-            )}
-          </ul>
-        )}
-        {waiting.length > 0 || busy ? (
-          <p className="lh-asset-meta" role="status">
-            {t("fonts.reading")}
-          </p>
-        ) : null}
-      </div>
-    </ConfirmDialog>
+                    <label htmlFor={`${ids}-${font.sha256}`} className="lh-asset-meta">
+                      {t("fonts.license")}
+                    </label>
+                    {licenseField(`${ids}-${font.sha256}`, font.license === LICENSE_NOT_STATED ? "" : font.license, {
+                      key: font.license,
+                      placeholder: t("fonts.license.notStated"),
+                      onBlur: (event) => state(font, event.currentTarget.value),
+                      onKeyDown: (event) => {
+                        if (event.key === "Enter") state(font, event.currentTarget.value);
+                      },
+                    })}
+                    {refusedRemoval?.sha256 === font.sha256 ? (
+                      <p className="lh-field-error" role="alert">
+                        {refusedRemoval.text}
+                      </p>
+                    ) : null}
+                  </li>
+                )),
+              )}
+            </ul>
+          )}
+          {waiting.length > 0 || busy ? (
+            <p className="lh-asset-meta" role="status">
+              {t("fonts.reading")}
+            </p>
+          ) : null}
+        </div>
+      </ConfirmDialog>
+    </>
   );
 };
