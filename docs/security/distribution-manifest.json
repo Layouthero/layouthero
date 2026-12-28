@@ -1,6 +1,6 @@
 {
   "schema": "layouthero-distribution-manifest/1",
-  "generatedAt": "2026-12-28T03:09:41.394Z",
+  "generatedAt": "2026-12-28T03:27:23.684Z",
   "baseCommit": "0000000000000000000000000000000000000000",
   "components": [
     {
@@ -220,6 +220,18 @@
       "shipping": true
     },
     {
+      "id": "material:packages/core/src/__fixtures__/v41-chinese",
+      "kind": "material",
+      "name": "Chinese baseline: an invented design (original)",
+      "version": null,
+      "author": "whereapp",
+      "license": "AGPL-3.0-only",
+      "licenseStatus": "approved",
+      "distribution": "this repository (packages/core/src/__fixtures__/v41-chinese)",
+      "integrity": null,
+      "shipping": true
+    },
+    {
       "id": "material:packages/core/src/__fixtures__/v41-cjk",
       "kind": "material",
       "name": "Japanese and Korean baseline: an invented design and its picture drawn with box letters (original)",
@@ -408,6 +420,18 @@
       "license": "AGPL-3.0-only",
       "licenseStatus": "approved",
       "distribution": "this repository (packages/core/src/__fixtures__/v41-variables)",
+      "integrity": null,
+      "shipping": true
+    },
+    {
+      "id": "material:packages/core/src/hanForms.ts",
+      "kind": "material",
+      "name": "Letters of one Chinese only, from the Unihan database 18.0.0 (scripts/fonts/make-han-forms.mts)",
+      "version": "18.0.0",
+      "author": "Unicode, Inc.",
+      "license": "Unicode-3.0",
+      "licenseStatus": "approved",
+      "distribution": "this repository and the built app",
       "integrity": null,
       "shipping": true
     },

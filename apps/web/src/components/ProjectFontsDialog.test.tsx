@@ -145,7 +145,7 @@ describe("the dialog of project fonts", () => {
 });
 
 describe("the language of Japanese and Korean letters in the project (V5-E03, 0.3.10)", () => {
-  const field = () => screen.queryByRole<HTMLSelectElement>("combobox", { name: "Znaki japońskie i koreańskie" });
+  const field = () => screen.queryByRole<HTMLSelectElement>("combobox", { name: "Znaki chińskie, japońskie i koreańskie" });
   const doc = (characters: string, extra: Record<string, unknown> = {}) =>
     ({ manifest: { pages: [{ nodes: [{ kind: "text", text: { characters } }] }] }, components: [], tokens: [], ...extra }) as unknown as Document;
 

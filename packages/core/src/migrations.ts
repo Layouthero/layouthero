@@ -133,6 +133,8 @@ export const SUPPORTED_FORMAT_FEATURES = [
   "text.emoji.1",
   // Document.script_fonts.cjk and TextBody.language (V5-E03). An older build would draw boxes, so it refuses.
   "text.cjk.1",
+  // A Chinese value in any of those places. 0.3.10 has `text.cjk.1` and would draw no Chinese, so it refuses.
+  "text.cjk.2",
 ] as const;
 
 export interface ArchiveMigrationOptions {

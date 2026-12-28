@@ -117,7 +117,7 @@ describe("V5-E03 (0.3.10): the offer to draw Japanese or Korean", () => {
     node.text = { ...node.text!, ...textExtra };
     const document = { ...makeSurfaceDocument([node]), ...extra };
     const view = render(<MissingGlyphNotice page={document.manifest.pages[0]!} diagnostics={boxes} onShow={() => {}} document={document} onDrawCjk={() => {}} />);
-    const found = screen.queryAllByRole("button", { name: /^Rysuj (japoński|koreański)$/ }).map((button) => button.textContent);
+    const found = screen.queryAllByRole("button", { name: /^Rysuj / }).map((button) => button.textContent);
     view.unmount();
     return found;
   };
@@ -125,10 +125,21 @@ describe("V5-E03 (0.3.10): the offer to draw Japanese or Korean", () => {
   it("names the language of the letters, and asks which for Han alone", () => {
     expect(offered("かな")).toEqual(["Rysuj japoński"]);
     expect(offered("한글")).toEqual(["Rysuj koreański"]);
-    expect(offered("漢字")).toEqual(["Rysuj japoński", "Rysuj koreański"]);
-    // Kana and Hangul in one layer: either language draws it, as Hangul comes from the Korean file behind.
-    expect(offered("かな 한글")).toEqual(["Rysuj japoński", "Rysuj koreański"]);
+    expect(offered("這是")).toEqual(["Rysuj chiński (tradycyjny)", "Rysuj chiński (uproszczony)"]);
     expect(offered("漢字", {}, { language: "ko" })).toEqual(["Rysuj koreański"]);
+  });
+
+  it("shows two languages and keeps the others in a menu", () => {
+    const document = makeSurfaceDocument([text("a", "这是")]);
+    const draw = vi.fn();
+    render(<MissingGlyphNotice page={document.manifest.pages[0]!} diagnostics={boxes} onShow={() => {}} document={document} onDrawCjk={draw} />);
+    expect(screen.getAllByRole("button", { name: /^Rysuj / }).map((button) => button.textContent)).toEqual(["Rysuj chiński (uproszczony)", "Rysuj chiński (tradycyjny)"]);
+    fireEvent.click(screen.getByRole("button", { name: "Inne języki" }));
+    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Japoński", "Koreański"]);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Koreański" }));
+    expect(draw).toHaveBeenCalledWith("ko");
+    fireEvent.click(screen.getByRole("button", { name: "Rysuj chiński (uproszczony)" }));
+    expect(draw).toHaveBeenLastCalledWith("zh-Hans");
   });
 
   it("asks which where the layers differ", () => {

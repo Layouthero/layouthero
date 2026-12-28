@@ -56,4 +56,25 @@ describe("the Japanese and Korean fonts on the command line", () => {
     expect(after).not.toContain("CJK_FONT_MISSING");
     expect(after).not.toContain("MISSING_GLYPH");
   }, 120_000);
+
+  it.skipIf(absent)("draws Chinese of both forms without a box", async () => {
+    for (const font of CJK_FONTS) keepCjkFont(font, readCjkFont(font)!);
+    const chinese = {
+      ...document,
+      script_fonts: { cjk: "zh-Hans" },
+      manifest: {
+        ...document.manifest,
+        required_features: ["text.cjk.1", "text.cjk.2"],
+        pages: [{ ...document.manifest.pages[0]!, nodes: [layer("a", 0, "这个网页很好，爱。"), layer("b", 40, "這個網頁很好，愛。", { language: "zh-Hant" }), layer("c", 80, "“简体”……——", { font_id: "inter-bold-4.0" })] }],
+      },
+    } as unknown as Document;
+    const engine = await openRustRenderer(new Uint8Array(readFileSync(WASM)));
+    try {
+      const found = engine.projectShapes(chinese, 600, 200).diagnostics.map((item) => item.code);
+      expect(found).not.toContain("CJK_FONT_MISSING");
+      expect(found).not.toContain("MISSING_GLYPH");
+    } finally {
+      engine.dispose();
+    }
+  }, 120_000);
 });

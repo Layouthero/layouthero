@@ -47,7 +47,7 @@ import {
 } from "./components";
 import type { CodeConsistencyMapping, ComponentDeprecation, DocumentLibrary } from "./library";
 import { projectFontsError, type ProjectFont } from "./projectFonts";
-import { isLaterTextLanguage, scriptFontsError, textLanguageError, type ScriptFonts, type TextLanguage } from "./scriptFonts";
+import { scriptFontsError, type ScriptFonts, type TextLanguage } from "./scriptFonts";
 import {
   isTokenTier,
   validateTokensAndBindings,
@@ -1051,7 +1051,6 @@ export function validateTextBody(raw: unknown, context = "node"): ValidationErro
       context,
     });
   }
-  if (isLaterTextLanguage(raw.language)) return fail("INVALID_FORMAT", `${context}.${textLanguageError(raw.language)}`, { context });
   const runsIssue = textRunsIssue(raw);
   if (runsIssue) return fail("INVALID_FORMAT", `${context}.${runsIssue}`, { context });
   return null;
@@ -4458,7 +4457,7 @@ export { ICON_LICENSE_TEXTS } from "./iconLicenses";
 export * from "./textWeight";
 export { CJK_FONTS, CJK_FONT_NOTICE, CJK_FONT_NOTICE_FILE, cjkFontFile, type CjkFont } from "./cjkFont";
 export * from "./emojiFont";
-export { cjkLanguageOf, cjkLanguagesOf, cjkWeight, isHangul, needsCjkFont } from "./cjkText";
+export { cjkLanguageOf, cjkLanguagesOf, cjkWeight, isHangul, lettersSay, needsCjkFont, type LetterSigns } from "./cjkText";
 export * from "./emojiText";
 export * from "./emojiSwitch";
 export * from "./textRuns";

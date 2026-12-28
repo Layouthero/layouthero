@@ -20,7 +20,7 @@ export function readCjkFont(font: CjkFont, folder = FETCHED): Uint8Array | null 
     // Not fetched: said below.
   }
   if (!said.has(name)) {
-    const language = font.language === "ja" ? "Japanese" : "Korean";
+    const language = { "zh-Hans": "Simplified Chinese", "zh-Hant": "Traditional Chinese", ja: "Japanese", ko: "Korean" }[font.language];
     console.error(`Warning: the ${language} ${font.weight === 700 ? "Bold" : "Regular"} font is missing, so those letters are not drawn. Run: node scripts/fonts/fetch-emoji-font.mts`);
   }
   said.add(name);

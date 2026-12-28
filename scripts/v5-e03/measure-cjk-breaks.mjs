@@ -1,6 +1,7 @@
-// V5-E03 (0.3.10): where Chromium, WebKit and Firefox end the lines of Japanese and Korean texts.
-// The engine test `benchmarks/native/text/tests/cjk_breaks.rs` holds the engine to what this writes.
-// Run from the repository root, with the fonts fetched: node scripts/v5-e03/measure-cjk-breaks.mjs
+// V5-E03 (0.3.10, Chinese in 0.3.11): where Chromium, WebKit and Firefox end the lines of Chinese, Japanese and
+// Korean texts. The engine test `benchmarks/native/text/tests/cjk_breaks.rs` holds the engine to what this writes.
+// Run from the repository root, with the fonts fetched:
+//   node scripts/v5-e03/measure-cjk-breaks.mjs [cjk_breaks.json | cjk_breaks_chinese.json]
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
@@ -10,11 +11,13 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
 const require = createRequire(path.join(ROOT, "apps/web/package.json"));
 const { chromium, webkit, firefox } = require("playwright");
 
-const FIXTURE = path.join(ROOT, "benchmarks/native/text/tests/fixtures/cjk_breaks.json");
+const FIXTURE = path.join(ROOT, "benchmarks/native/text/tests/fixtures", process.argv[2] ?? "cjk_breaks.json");
 const FONT_FILES = {
   "inter.ttf": "benchmarks/native/text/fonts/Inter-Regular.ttf",
   "ja.otf": "apps/web/public/fonts/cjk-ja-400-dff723ba59d57d13.otf",
   "ko.otf": "apps/web/public/fonts/cjk-ko-400-69975a0ac8472717.otf",
+  "zh-Hans.otf": "apps/web/public/fonts/cjk-zh-Hans-400-faa6c9df652116dd.otf",
+  "zh-Hant.otf": "apps/web/public/fonts/cjk-zh-Hant-400-5bab0cb3c1cf89dd.otf",
 };
 /** What an export writes for a text with these letters. */
 const CSS = "position:absolute;left:0;top:0;font-size:16px;line-height:24px;white-space:pre-wrap;overflow-wrap:anywhere;word-break:normal;line-break:strict;text-spacing-trim:space-all;text-autospace:no-autospace;font-synthesis:none";
@@ -30,7 +33,7 @@ for (const [name, type] of [["chromium", chromium], ["webkit", webkit], ["firefo
   });
   await page.goto("http://measure.test/page.html");
   await page.evaluate(async () => {
-    for (const [family, file] of [["Inter", "inter.ttf"], ["ja", "ja.otf"], ["ko", "ko.otf"]]) {
+    for (const [family, file] of [["Inter", "inter.ttf"], ["ja", "ja.otf"], ["ko", "ko.otf"], ["zh-Hans", "zh-Hans.otf"], ["zh-Hant", "zh-Hant.otf"]]) {
       const face = new FontFace(`measure-${family}`, `url(http://measure.test/${file})`);
       document.fonts.add(await face.load());
     }
@@ -42,7 +45,7 @@ for (const [name, type] of [["chromium", chromium], ["webkit", webkit], ["firefo
       for (const width of widths) {
         const box = document.createElement("div");
         box.lang = entry.lang;
-        box.style.cssText = `${CSS};width:${width}px;font-family:measure-Inter,measure-${entry.lang};text-align:${entry.justify ? "justify" : "start"}`;
+        box.style.cssText = `${CSS};width:${width}px;font-family:measure-Inter,measure-${entry.lang}${entry.lang.startsWith("zh") ? ",measure-ko" : ""};text-align:${entry.justify ? "justify" : "start"}`;
         box.textContent = entry.text;
         document.body.replaceChildren(box);
         const node = box.firstChild;

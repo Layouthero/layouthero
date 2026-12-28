@@ -1,4 +1,4 @@
-// V5-E03 (0.3.10): the one place that names the Japanese and Korean fonts of the build: Noto Sans CJK 2.004,
+// V5-E03 (0.3.10, Chinese in 0.3.11): the one place that names the CJK fonts of the build: Noto Sans CJK 2.004,
 // the region subset files, unchanged. They are not in Git: `node scripts/fonts/fetch-emoji-font.mts` puts
 // them into `apps/web/public/fonts/`. Another font is another value here (and, when its letters differ from
 // those a document was drawn with, another document feature).
@@ -10,6 +10,10 @@ export const CJK_FONTS = [
   { language: "ja", weight: 700, source: `${SOURCE}/JP/NotoSansJP-Bold.otf`, sha256: "1b0edfb500b73a4fa8a4fcaae1bbbd403994e08e73e3e0da37e70d3853f42c5f", bytes: 4_656_448 },
   { language: "ko", weight: 400, source: `${SOURCE}/KR/NotoSansKR-Regular.otf`, sha256: "69975a0ac8472717870aefeab0a4d52739308d90856b9955313b2ad5e0148d68", bytes: 4_644_748 },
   { language: "ko", weight: 700, source: `${SOURCE}/KR/NotoSansKR-Bold.otf`, sha256: "5a6ceb287ed2fc6cfc6213144ebea68cbd94b20fc9eb873d8486493bf02d9bda", bytes: 4_816_044 },
+  { language: "zh-Hans", weight: 400, source: `${SOURCE}/SC/NotoSansSC-Regular.otf`, sha256: "faa6c9df652116dde789d351359f3d7e5d2285a2b2a1f04a2d7244df706d5ea9", bytes: 8_331_336 },
+  { language: "zh-Hans", weight: 700, source: `${SOURCE}/SC/NotoSansSC-Bold.otf`, sha256: "c6cb5a93abaa9edc8ee7463b7ebb7f42d618d40e6ed2f7a5371c97b0b64767c0", bytes: 8_543_168 },
+  { language: "zh-Hant", weight: 400, source: `${SOURCE}/TC/NotoSansTC-Regular.otf`, sha256: "5bab0cb3c1cf89dde07c4a95a4054b195afbcfe784d69d75c340780712237537", bytes: 5_683_368 },
+  { language: "zh-Hant", weight: 700, source: `${SOURCE}/TC/NotoSansTC-Bold.otf`, sha256: "55420b259eb119bf5f2a0aadba10cf9d736c12d64ab93e78546d69ef5f43558b", bytes: 5_839_972 },
 ] as const;
 
 export type CjkFont = (typeof CJK_FONTS)[number];

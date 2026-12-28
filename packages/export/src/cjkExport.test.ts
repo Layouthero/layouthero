@@ -1,7 +1,7 @@
 // V5-E03 (0.3.10): Japanese and Korean in the code exports: the language on the text, lines that break as in the
 // editor, and the files cut to the letters with their license.
 import { describe, expect, it } from "vitest";
-import { CJK_FONTS, cjkFontFile, fromJson, parseId, toJson, type Document, type Node, type TextBody } from "@layouthero/core";
+import { CJK_FONTS, cjkFontFile, fromJson, parseId, toJson, type CjkFont, type Document, type Node, type TextBody } from "@layouthero/core";
 import { cjkFontsOf, exportHtml, exportReact, exportTailwind, fontNotice } from "./index";
 
 const node = (id: string, parent: string | null, over: Partial<Node> = {}): Node => ({
@@ -25,7 +25,7 @@ function doc(texts: Array<Record<string, unknown>>, cjk: "ja" | "ko" | undefined
 
 const [JA, , KO] = CJK_FONTS;
 const text = (out: ReturnType<typeof exportHtml>) => out.files.map((file) => file.content).join("\n");
-const outputs = (document: Document, fonts = [JA!, KO!]) => {
+const outputs = (document: Document, fonts: CjkFont[] = [JA!, KO!]) => {
   const options = { format: "html" as const, cjkFonts: fonts };
   const [html, react, tailwind] = [exportHtml(document, options), exportReact(document, { ...options, format: "react" }), exportTailwind(document, options)];
   return { html: text(html), react: text(react), tailwind: text(tailwind), rules: html.diagnostics.map((entry) => entry.ruleId) };
@@ -123,5 +123,45 @@ describe("text.cjk.1 in the export", () => {
     expect(notice).toContain(cjkFontFile(JA!));
     expect(notice).toContain("SIL OPEN FONT LICENSE Version 1.1");
     expect(notice).toContain("Adobe");
+  });
+});
+
+// 0.3.11: the two Chinese forms stand where Japanese and Korean stand.
+const [HANS, HANT] = (["zh-Hans", "zh-Hant"] as const).map((language) => CJK_FONTS.find((font) => font.language === language && font.weight === 400)!);
+
+/** The same switch and feature names as a stored file with a Chinese value has. */
+function chinese(texts: Array<Record<string, unknown>>, cjk: "zh-Hans" | "zh-Hant" | "ja"): Document {
+  const made = doc(texts, "ja");
+  return fromJson(toJson({ ...made, script_fonts: { cjk }, manifest: { ...made.manifest, required_features: ["text.runs.1", "text.cjk.1", "text.cjk.2"] } } as Document));
+}
+
+describe("text.cjk.2 in the export", () => {
+  const TWO = [{ characters: "这个网页很好 text" }, { characters: "這個網頁很好", language: "zh-Hant" }];
+  const made = () => chinese(TWO, "zh-Hans");
+
+  it("states each text's own form and gives each form its own family", () => {
+    const { html, react, tailwind, rules } = outputs(made(), [HANS!, HANT!]);
+    for (const [id, language] of [["t0", "zh-Hans"], ["t1", "zh-Hant"]]) {
+      expect(html).toMatch(new RegExp(`lang="${language}"[^>]*class="[^"]*lh-${id}\\b|class="[^"]*lh-${id}\\b[^"]*"[^>]*lang="${language}"`));
+      expect(html).toMatch(new RegExp(`\\.lh-${id} \\{[^}]*font-family: "Inter",[^;]*"LayoutHero CJK ${language}", sans-serif;[^}]*line-break: strict;`));
+      expect(react).toContain(`lang: "${language}"`);
+      expect(tailwind).toContain(`lang="${language}"`);
+      expect(tailwind).toContain(`"LayoutHero CJK ${language}", sans-serif`);
+    }
+    expect(rules).not.toContain("CJK_FONT_NOT_EMBEDDED");
+    expect(html).toContain('<html lang="zh-Hans">');
+    expect(outputs(chinese([{ characters: "繁體" }], "zh-Hant"), [HANT!]).html).toContain('<html lang="zh-Hant">');
+  });
+
+  it("cuts each file to the letters of its own texts", () => {
+    expect(cjkFontsOf(made()).map(({ font, letters }) => [font.language, letters.includes("这"), letters.includes("這")])).toEqual([["zh-Hans", true, false], ["zh-Hant", false, true]]);
+  });
+
+  it("names the letters of the files it brings, and the finding names no other language alone", () => {
+    const notice = fontNotice([], [], false, [HANS!, HANT!]);
+    expect(notice).toContain("the Simplified Chinese and Traditional Chinese letters of this design");
+    expect(fontNotice([], [], false, [JA!, KO!])).toContain("the Japanese and Korean letters of this design");
+    const message = exportHtml(made(), { format: "html", cjkFonts: [] }).diagnostics.find((entry) => entry.ruleId === "CJK_FONT_NOT_EMBEDDED")!.message;
+    expect(message).toContain("Chinese, Japanese or Korean font");
   });
 });

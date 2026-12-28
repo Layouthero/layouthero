@@ -65,7 +65,7 @@ export function prepare({ dist, out, fonts = PINNED_FONTS }) {
   for (const file of ["index.html", "sw.js", "lh_adapter.wasm", "THIRD-PARTY-NOTICES.txt"]) {
     if (!fs.existsSync(path.join(dist, file))) throw new Error(`${path.join(dist, file)} is missing: build the engine and the app first`);
   }
-  // Without them the app cannot draw color emoji, Japanese or Korean, and a document that asks for them shows boxes.
+  // Without them the app cannot draw color emoji, Chinese, Japanese or Korean, and a document that asks for them shows boxes.
   for (const font of fonts) {
     const file = path.join(dist, font.path);
     if (!fs.existsSync(file)) throw new Error(`${file} is missing: run node scripts/fonts/fetch-emoji-font.mts, then build the app again`);

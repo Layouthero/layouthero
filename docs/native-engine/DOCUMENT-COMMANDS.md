@@ -77,14 +77,14 @@ Optional `Document.script_fonts` = `{ "emoji": true }`: the emoji of the documen
 - HTML, React and Tailwind exports write each emoji in an element of its own with the family `LayoutHero Emoji`, and a text part that ends inside a sequence ends behind it. The zips hold the font cut to the emoji of the design and its license. An export made without the font writes the text unchanged and reports `EMOJI_FONT_NOT_EMBEDDED`.
 - The font file is not in Git: `node scripts/fonts/fetch-emoji-font.mts` puts the pinned one into `apps/web/public/fonts/`. A build without it draws no color emoji and says that the font did not load. The command line reads the same file.
 
-## Japanese and Korean (`text.cjk.1`)
-Optional `Document.script_fonts.cjk` = `"ja"` or `"ko"`: Han, kana and Hangul of the document are drawn with Noto Sans CJK of that language. Optional `text.language` (the same two values), on a layer or in an override (`text.language` or inside `text`), says the language of one layer. `zh-Hans` and `zh-Hant` are refused until their fonts come. A document with either field lists `text.cjk.1`. Without them a document keeps its bytes and its drawing.
+## Chinese, Japanese and Korean (`text.cjk.1`)
+Optional `Document.script_fonts.cjk` = `"zh-Hans"`, `"zh-Hant"`, `"ja"` or `"ko"`: Han, kana and Hangul of the document are drawn with Noto Sans CJK of that language. Optional `text.language` (the same four values), on a layer or in an override (`text.language` or inside `text`), says the language of one layer. A document with either field lists `text.cjk.1`. Without them a document keeps its bytes and its drawing.
 
 - Another value of `text.language` is kept as written, without effect; commands refuse to write it.
 - The language is not part of a layer's look: "paste properties" leaves it.
-- The face of a letter: the layer's own face when it has the letter, else one CJK file. Its language is `text.language`, else by the layer's letters (kana `ja`, Hangul `ko`), else the document's. Weights above 500 take Bold. No other language steps in: a letter the file lacks is a box and `MISSING_GLYPH` names it; a file that is not loaded is also reported as `CJK_FONT_MISSING`.
-- The files are not in Git (`node scripts/fonts/fetch-emoji-font.mts`). The host hands each to the engine as the asset `cjk:<language>:<weight>:<sha256>`. The command line reads the ones a design needs. The web app does not load them yet.
-- A space, a digit or a sign that the layer's own face has is drawn with that face, also between Japanese or Korean letters.
+- The face of a letter: the layer's own face when it has the letter, else one CJK file. Its language is `text.language`, else the document's when it is Chinese and the text is mostly Han, else by the layer's letters (kana `ja`, Hangul `ko`), else the document's. Hangul in a text of another language comes from the Korean file. Weights above 500 take Bold. No other language steps in: a letter the file lacks is a box and `MISSING_GLYPH` names it; a file that is not loaded is also reported as `CJK_FONT_MISSING`.
+- The files are not in Git (`node scripts/fonts/fetch-emoji-font.mts`). The host hands each to the engine as the asset `cjk:<language>:<weight>:<sha256>`. The command line reads the ones a design needs.
+- A space, a digit or a sign that the layer's own face has is drawn with that face, also between these letters.
 
 Lines of a text drawn with these fonts (the rules of `line-break: strict` and `word-break: normal`, measured in Chromium, WebKit and Firefox by `scripts/v5-e03/measure-cjk-breaks.mjs`):
 
@@ -96,6 +96,9 @@ Lines of a text drawn with these fonts (the rules of `line-break: strict` and `w
 Differences from the browsers that remain: Chromium lets a line begin with a small kana in a text marked as Korean (WebKit, Firefox and the engine do not). Where a justified line has Latin letters or ends in a space the three browsers differ from each other by a few pixels; the engine gives nothing after a Latin letter and nothing after the last letter of a line.
 
 The comparison is `cargo test -p lh-text --test cjk_breaks -- --ignored`, with the fonts fetched.
+
+## Chinese (`text.cjk.2`)
+`script_fonts.cjk` and `text.language` also take `"zh-Hans"` and `"zh-Hant"`; a tag such as `zh-CN` is refused. A document that holds either value anywhere (the project's default, a layer, an override, a variant, a property, a library release) needs `text.cjk.2` beside `text.cjk.1`: 0.3.10 knows only `ja` and `ko` and would draw an override wrongly.
 
 ## Prototype links (`prototype.1`)
 Optional `Page.prototype` = `{ start_frame_id?, links: [{ id, source_node_id, trigger: click|hover|after_delay, target_frame_id, delay_ms? }] }`. Page-level (not on `Node`) so one validated block holds the start frame and every link, copy/paste and duplicate never clone link ids, and Rust `Node` stays unchanged. The key is omitted when there is no start frame and no link, so a document without prototype data keeps exactly its previous bytes. `format_version` stays `1`; a package whose document uses it lists the required feature `prototype.1`.

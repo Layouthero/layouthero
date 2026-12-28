@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.11, pre-alpha, 2026-12-28
+
+- **Chinese, Simplified and Traditional**: text is drawn in Noto Sans CJK, Regular and Bold, the same in the editor, Play, PNG and PDF, and lines break by the rules of Chinese.
+- **The right offer**: a document with Chinese letters offers to draw them, the form its letters point to first. When they do not say, you can pick any of the four languages.
+- **Language of a text**: "Chinese (Simplified)" and "Chinese (Traditional)" join Japanese and Korean, for a text and as the default of a project.
+- **Export**: each text states its language and takes its own font file, cut to the letters of your design.
+- **Loaded when needed**: about 8 MB per weight for Simplified and 6 MB for Traditional, only when a document needs it. When you build from source, fetch the fonts first with `node scripts/fonts/fetch-emoji-font.mts`.
+
+A project with Chinese needs 0.3.11 or later: older versions refuse to open it and leave the file as it is. Known limits: Hong Kong letter shapes and vertical text are not supported; a rare letter, or a Simplified-only letter in a Japanese, Korean or Traditional text, shows as a box; a page of Han letters alone is marked with the project's language, while each text carries its own; line ends in an exported page can differ slightly between browsers.
+
 ## 0.3.10, pre-alpha, 2026-12-28
 
 - **Japanese and Korean**: text is drawn in Noto Sans CJK, Regular and Bold, the same in the editor, Play, PNG and PDF, and lines break by the rules of the language. The first kana or Hangul you type or paste switch this on. Kanji alone do not say which language it is, so the app asks, unless your browser is set to Japanese or Korean. A document that already has such letters offers to draw them, and undo turns it off.

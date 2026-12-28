@@ -399,6 +399,22 @@ const allMaterials: MaterialRecord[] = [
     version: null,
   },
   {
+    path: "packages/core/src/hanForms.ts",
+    name: "Letters of one Chinese only, from the Unihan database 18.0.0 (scripts/fonts/make-han-forms.mts)",
+    author: "Unicode, Inc.",
+    license: "Unicode-3.0",
+    distribution: "this repository and the built app",
+    version: "18.0.0",
+  },
+  {
+    path: "packages/core/src/__fixtures__/v41-chinese",
+    name: "Chinese baseline: an invented design (original)",
+    author: "whereapp",
+    license: "AGPL-3.0-only",
+    distribution: "this repository (packages/core/src/__fixtures__/v41-chinese)",
+    version: null,
+  },
+  {
     path: "benchmarks/native/text/src/emoji_tables.rs",
     name: "Emoji properties of Unicode 16.0, generated from emoji-data.txt by scripts/e03/make-emoji-tables.mjs",
     author: "Unicode, Inc.",

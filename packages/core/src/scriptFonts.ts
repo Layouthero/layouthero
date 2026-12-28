@@ -3,13 +3,26 @@
 
 /** A document that draws emoji in color. */
 export const TEXT_EMOJI_FEATURE = "text.emoji.1";
-/** A document that draws Japanese or Korean letters, or a text that states its language. */
+/** A document that draws Chinese, Japanese or Korean letters, or a text that states its language. */
 export const TEXT_CJK_FEATURE = "text.cjk.1";
+/** A document with a Chinese value anywhere. 0.3.10 has `text.cjk.1` and draws no Chinese. */
+export const TEXT_CHINESE_FEATURE = "text.cjk.2";
 
-/** The languages whose letters this version draws. `zh-Hans` and `zh-Hant` come with their fonts. */
-export const TEXT_LANGUAGES = ["ja", "ko"] as const;
+/** The languages whose letters this version draws, as a file writes them. */
+export const TEXT_LANGUAGES = ["zh-Hans", "zh-Hant", "ja", "ko"] as const;
 export type TextLanguage = (typeof TEXT_LANGUAGES)[number];
-const LATER_LANGUAGES: readonly string[] = ["zh-Hans", "zh-Hant"];
+
+export const isChineseLanguage = (value: unknown): boolean => value === "zh-Hans" || value === "zh-Hant";
+
+/** The language a tag from outside (a browser, a pasted page) stands for. A file never holds the tag itself. */
+export function textLanguageOfTag(tag: string): TextLanguage | undefined {
+  const [primary, ...rest] = tag.toLowerCase().split(/[-_]/);
+  if (primary === "ja" || primary === "ko") return primary;
+  if (primary !== "zh") return undefined;
+  const script = rest.find((part) => part === "hans" || part === "hant");
+  if (script) return script === "hans" ? "zh-Hans" : "zh-Hant";
+  return rest.some((part) => part === "tw" || part === "hk" || part === "mo") ? "zh-Hant" : "zh-Hans";
+}
 
 export interface ScriptFonts {
   /** Emoji are drawn with the color emoji font (`text.emoji.1`). */
@@ -21,13 +34,8 @@ export interface ScriptFonts {
 /** Why `value` of `field` is no language to draw with; `null` is the absent value. */
 export function textLanguageError(value: unknown, field = "text.language"): string | null {
   if (value === null || TEXT_LANGUAGES.includes(value as TextLanguage)) return null;
-  return LATER_LANGUAGES.includes(value as string)
-    ? `${field} ${value as string} is not available yet: this version draws ja and ko`
-    : `${field} must be zh-Hans, zh-Hant, ja or ko`;
+  return `${field} must be zh-Hans, zh-Hant, ja or ko`;
 }
-
-/** Whether a kept value names a language of a later version; anything else that is not one has no effect. */
-export const isLaterTextLanguage = (value: unknown): boolean => typeof value === "string" && LATER_LANGUAGES.includes(value);
 
 /** Why `document.script_fonts` cannot be taken, or null. An absent key is fine. */
 export function scriptFontsError(value: unknown): string | null {

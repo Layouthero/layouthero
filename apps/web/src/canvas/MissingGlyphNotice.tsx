@@ -1,8 +1,9 @@
 import * as React from "react";
 import { TriangleAlert, X } from "lucide-react";
-import { CJK_FONTS, cjkLanguageOf, hasEmoji, needsCjkFont, textLanguageOf, type Document, type Page, type TextLanguage } from "@layouthero/core";
+import { CJK_FONTS, TEXT_LANGUAGES, hasEmoji, lettersSay, needsCjkFont, textLanguageOf, textLanguageOfTag, type Document, type Page, type TextLanguage } from "@layouthero/core";
 import { cjkFontsOf, expandInstances } from "@layouthero/export";
 import type { RendererDiagnostic } from "@layouthero/renderer";
+import { Menu } from "../components/Menu.tsx";
 import { pluralLayers, useI18n } from "../i18n/index.ts";
 import { cjkFontState, emojiFontState, ensureCjkFont, ensureEmojiFont, onFontState } from "./emojiFont.ts";
 
@@ -22,7 +23,7 @@ export interface MissingGlyphs {
 export interface ShownLayer {
   owner: string;
   characters: string;
-  /** The language the layer states for its Japanese and Korean letters. */
+  /** The language the layer states for its Chinese, Japanese and Korean letters. */
   language?: TextLanguage | undefined;
 }
 
@@ -81,25 +82,27 @@ export function emojiOffer(document: Document, missing: MissingGlyphs, shown: Re
   return { others: [...holders].filter((id) => !listed.has(id)).length };
 }
 
+/** The order languages that letters name are offered in. */
+const NAMED: readonly TextLanguage[] = ["ja", "ko", "zh-Hans", "zh-Hant"];
+
 /**
- * The same for Japanese and Korean, with the languages to offer: the one of the listed layers' own setting or
- * letters; both where only Han letters say nothing, or where the layers differ.
+ * The same for Chinese, Japanese and Korean, with the languages to offer: those of the listed layers' own
+ * setting, kana, Hangul or bopomofo, and a Chinese whose letters Japanese does not write. Where nothing of the
+ * first kind says anything, all four: the Chinese whose letters stand there first, then the browser's.
  */
-export function cjkOffer(document: Document, missing: MissingGlyphs, shown: ReadonlyMap<string, ShownLayer>): { others: number; languages: TextLanguage[] } | null {
+export function cjkOffer(document: Document, missing: MissingGlyphs, shown: ReadonlyMap<string, ShownLayer>, browser: readonly string[] = navigator.languages ?? []): { others: number; languages: TextLanguage[] } | null {
   if (document.script_fonts?.cjk) return null;
   const listed = new Set(missing.nodeIds);
   const holders = [...shown.values()].filter((layer) => needsCjkFont(layer.characters));
   if (!holders.some((layer) => listed.has(layer.owner))) return null;
-  // Han letters alone give the same answer for either language of the document, and so say nothing.
-  const said = new Set(
-    holders.flatMap((layer) => {
-      const [japanese, korean] = [cjkLanguageOf(layer.characters, layer.language, "ja"), cjkLanguageOf(layer.characters, layer.language, "ko")];
-      return japanese === korean ? [japanese] : [];
-    }),
-  );
+  const signs = holders.map((layer) => (layer.language ? { says: [layer.language] } : lettersSay(layer.characters)));
+  const said = new Set(signs.flatMap((sign) => sign.says ?? []));
+  const own = signs.flatMap((sign) => ("own" in sign && sign.own && sign.form ? [sign.form] : []));
+  const leaning = new Set(signs.flatMap((sign) => ("form" in sign && sign.form ? [sign.form] : [])));
+  const all = [...(leaning.size === 1 ? leaning : []), ...browser.map(textLanguageOfTag).filter((tag) => tag !== undefined), ...TEXT_LANGUAGES];
   return {
     others: new Set(holders.filter((layer) => !listed.has(layer.owner)).map((layer) => layer.owner)).size,
-    languages: said.size === 1 ? [...said] : ["ja", "ko"],
+    languages: said.size > 0 ? NAMED.filter((tag) => said.has(tag) || own.includes(tag as (typeof own)[number])) : [...new Set(all)],
   };
 }
 
@@ -115,7 +118,7 @@ export const MissingGlyphNotice: React.FC<{
   document?: Document;
   /** Writes the emoji switch into the stored document; absent where nothing can be written. */
   onDrawEmoji?: () => void;
-  /** The same for the Japanese or Korean switch. */
+  /** The same for the Chinese, Japanese or Korean switch. */
   onDrawCjk?: (language: TextLanguage) => void;
 }> = ({ page, diagnostics, onShow, document, onDrawEmoji, onDrawCjk }) => {
   const { t, locale } = useI18n();
@@ -199,12 +202,20 @@ export const MissingGlyphNotice: React.FC<{
         </button>
       ) : null}
       {cjk && onDrawCjk
-        ? cjk.languages.map((tag) => (
+        ? cjk.languages.slice(0, 2).map((tag) => (
             <button key={tag} type="button" className="lh-button lh-button--compact" onClick={() => onDrawCjk(tag)}>
               {t(`viewport.cjk.draw.${tag}`)}
             </button>
           ))
         : null}
+      {cjk && onDrawCjk && cjk.languages.length > 2 ? (
+        <Menu
+          label={t("viewport.cjk.other")}
+          triggerClassName="lh-button lh-button--compact"
+          triggerContent={t("viewport.cjk.other")}
+          items={cjk.languages.slice(2).map((tag) => ({ id: tag, label: t(`inspector.textLanguage.${tag}`), onSelect: () => onDrawCjk(tag) }))}
+        />
+      ) : null}
       <button
         type="button"
         className="lh-button lh-button--compact"

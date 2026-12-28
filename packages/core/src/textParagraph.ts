@@ -8,7 +8,7 @@ import type { Operation } from "./commands";
 import { MAX_COORDINATE, type Component, type Document, type Node, type TextBody } from "./index";
 import { TEXT_LAYOUT_KEYS, holdsTextLayout, holdsTextLists, textLayoutValueError } from "./textLayout";
 import { listItemsError, listItemsOf } from "./textLists";
-import { textLanguageError, type TextLanguage } from "./scriptFonts";
+import { isChineseLanguage, textLanguageError, type TextLanguage } from "./scriptFonts";
 
 export const TEXT_PARAGRAPH_FEATURE = "text.paragraph.1";
 export const TEXT_SPACING_FEATURE = "text.spacing.1";
@@ -293,6 +293,33 @@ export function nodeUsesTextLanguage(node: Record<string, unknown>): boolean {
 
 export function componentUsesTextLanguage(component: Record<string, unknown>): boolean {
   return componentUses(component, isLanguageKey, hasLanguage);
+}
+
+/** Whether a map of overrides or variant values holds a Chinese language, by its key or in a whole text. */
+function chineseIn(properties: unknown): boolean {
+  if (!isRecord(properties)) return false;
+  return Object.entries(properties).some(([key, value]) => (isLanguageKey(key) && isChineseLanguage(value)) || (isTextKey(key) && isRecord(value) && isChineseLanguage(value.language)));
+}
+
+const recordsOf = (value: unknown): Record<string, unknown>[] => (Array.isArray(value) ? value.filter(isRecord) : []);
+
+/** Whether a layer needs `text.cjk.2`: its own text or an override on it is Chinese. */
+export function nodeUsesChinese(node: Record<string, unknown>): boolean {
+  return (isRecord(node.text) && isChineseLanguage(node.text.language)) || chineseIn(node.overrides);
+}
+
+/** The same for a component apart from its layers: variants and the default of a property that sets a language. */
+export function componentUsesChinese(component: Record<string, unknown>): boolean {
+  return (
+    recordsOf(component.variants).some((variant) => chineseIn(variant.properties)) ||
+    recordsOf(component.properties).some((property) => isLanguageKey(property.target) && isChineseLanguage(property.default))
+  );
+}
+
+/** A property of an older kind keeps its values on an instance under its own name, not under the language's key. */
+export function valuesOfLanguagePropertiesUseChinese(components: Record<string, unknown>[], nodes: Record<string, unknown>[]): boolean {
+  const names = components.flatMap((component) => recordsOf(component.properties).filter((property) => isLanguageKey(property.target)).map((property) => String(property.name)));
+  return names.length > 0 && nodes.some((node) => isRecord(node.overrides) && names.some((name) => isChineseLanguage((node.overrides as Record<string, unknown>)[name])));
 }
 
 /** `nodeUsesTextParagraph` for `text.paragraph.2`. Its fields have no override keys of their own. */

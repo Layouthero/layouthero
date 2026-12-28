@@ -229,33 +229,50 @@ pub(crate) const ADDED_FEATURES: &[AddedFeature] = &[
         component: crate::text_paragraph::component_uses_text_language,
         document: |document| crate::script_fonts::document_cjk_language(document).is_some(),
     },
+    AddedFeature {
+        name: crate::TEXT_CHINESE_FEATURE,
+        node: crate::text_paragraph::node_uses_chinese,
+        component: crate::text_paragraph::component_uses_chinese,
+        document: |document| {
+            crate::script_fonts::document_cjk_language(document)
+                .is_some_and(crate::TextLanguage::is_chinese)
+                || crate::text_paragraph::values_of_language_properties_use_chinese(
+                    components_of(document),
+                    nodes_of(document),
+                )
+        },
+    },
 ];
+
+/// The components of a document, those of releases too.
+fn components_of(document: &Document) -> impl Iterator<Item = &Component> {
+    document.components.iter().chain(
+        document
+            .library
+            .iter()
+            .flat_map(|library| library.releases.iter())
+            .flat_map(|release| release.components.iter()),
+    )
+}
+
+/// Every layer of pages and components.
+fn nodes_of(document: &Document) -> impl Iterator<Item = &Node> {
+    document
+        .manifest
+        .pages
+        .iter()
+        .flat_map(|page| page.nodes.iter())
+        .chain(components_of(document).flat_map(|component| component.nodes.iter()))
+}
 
 /// The names of `added` that the content of `document` needs.
 pub(crate) fn features_of(document: &Document, added: &[AddedFeature]) -> Vec<&'static str> {
-    let components = || {
-        document.components.iter().chain(
-            document
-                .library
-                .iter()
-                .flat_map(|library| library.releases.iter())
-                .flat_map(|release| release.components.iter()),
-        )
-    };
-    let nodes = || {
-        document
-            .manifest
-            .pages
-            .iter()
-            .flat_map(|page| page.nodes.iter())
-            .chain(components().flat_map(|component| component.nodes.iter()))
-    };
     added
         .iter()
         .filter(|feature| {
             (feature.document)(document)
-                || nodes().any(|node| (feature.node)(node))
-                || components().any(|component| (feature.component)(component))
+                || nodes_of(document).any(|node| (feature.node)(node))
+                || components_of(document).any(|component| (feature.component)(component))
         })
         .map(|feature| feature.name)
         .collect()

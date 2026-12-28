@@ -30,6 +30,9 @@ fn the_shared_documents() {
         if !case["script_fonts"].is_null() {
             document["script_fonts"] = case["script_fonts"].clone();
         }
+        if !case["component"].is_null() {
+            document["components"] = serde_json::json!([case["component"]]);
+        }
         let label = &mut document["manifest"]["pages"][0]["nodes"][1];
         for (field, target) in [("text", "text"), ("overrides", "overrides")] {
             for (key, value) in case[field].as_object().into_iter().flatten() {

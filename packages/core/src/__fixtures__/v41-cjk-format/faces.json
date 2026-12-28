@@ -13,7 +13,20 @@
     {"text": "・漢", "document": "ko", "layer": null, "needs": true, "language": "ko"},
     {"text": "Hello, 2 × 3 …", "document": "ja", "layer": null, "needs": false, "language": "ja"},
     {"text": "「」。", "document": "ko", "layer": null, "needs": true, "language": "ko"},
-    {"text": "ＡＢ１２", "document": "ja", "layer": null, "needs": true, "language": "ja"}
+    {"text": "ＡＢ１２", "document": "ja", "layer": null, "needs": true, "language": "ja"},
+    {"text": "漢字", "document": "zh-Hans", "layer": null, "needs": true, "language": "zh-Hans"},
+    {"text": "漢字", "document": "ja", "layer": "zh-Hant", "needs": true, "language": "zh-Hant"},
+    {"text": "かな", "document": "zh-Hans", "layer": "zh-Hant", "needs": true, "language": "zh-Hant"},
+    {"text": "鲜の味", "document": "zh-Hans", "layer": null, "needs": true, "language": "zh-Hans"},
+    {"text": "鮮の味", "document": "zh-Hant", "layer": null, "needs": true, "language": "zh-Hant"},
+    {"text": "我们用한글写字", "document": "zh-Hans", "layer": null, "needs": true, "language": "zh-Hans"},
+    {"text": "これは漢字です", "document": "zh-Hans", "layer": null, "needs": true, "language": "ja"},
+    {"text": "かな", "document": "zh-Hant", "layer": null, "needs": true, "language": "ja"},
+    {"text": "漢かな字", "document": "zh-Hans", "layer": null, "needs": true, "language": "ja"},
+    {"text": "한글 漢", "document": "zh-Hans", "layer": null, "needs": true, "language": "ko"},
+    {"text": "漢かな한", "document": "zh-Hant", "layer": null, "needs": true, "language": "zh-Hant"},
+    {"text": "鲜の味", "document": "ja", "layer": null, "needs": true, "language": "ja"},
+    {"text": "我们用한글写字", "document": "ja", "layer": null, "needs": true, "language": "ko"}
   ],
   "weights": [[100, 400], [400, 400], [500, 400], [600, 700], [700, 700], [900, 700]]
 }
