@@ -480,6 +480,7 @@ function requiredToolForOperation(op: Operation): AgentTool {
     case "DeletePrototypeLink":
     case "SetArtworkTheme":
     case "SetPageModes":
+    case "SetExportPresets":
       return "write_pages";
     case "SetQualityReview":
     case "ClearQualityReview":
@@ -614,6 +615,7 @@ function operationTargets(op: Operation): {
     case "CreatePrototypeLink":
     case "DeletePrototypeLink":
     case "SetArtworkTheme":
+    case "SetExportPresets":
     case "SetQualityReview":
     case "ClearQualityReview":
     case "AddProjectFont":

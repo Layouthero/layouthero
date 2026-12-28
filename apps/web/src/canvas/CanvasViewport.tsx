@@ -168,6 +168,7 @@ import { cpuFallbackAvailable, isCanvasContextLost } from "./contextRecovery.ts"
 import { documentFontAssets, syncRendererAssets, type RendererAssetEntry } from "./rendererAssets.ts";
 import type { Camera, CanvasBatch, CanvasTool, Rect, SceneBox } from "./types.ts";
 import { usePenTool } from "./penTool.tsx";
+import { useSliceTool } from "./slice/sliceTool.tsx";
 import { usePathEdit } from "./pathEditTool.tsx";
 import { useNetworkEdit } from "./networkEditTool.tsx";
 import { loadCanvasRenderer } from "./wasmArtifact.ts";
@@ -471,6 +472,9 @@ export interface CanvasViewportProps {
   pageId: string;
   tool: CanvasTool;
   onToolChange: (tool: CanvasTool) => void;
+  /** V5-F14: the export area chosen with the slice tool. */
+  sliceArea?: string | null | undefined;
+  onSliceAreaChange?: ((id: string | null) => void) | undefined;
   selection: readonly string[];
   onSelectionChange: (ids: string[]) => void;
   onCommand: (batch: CanvasBatch) => CommandResult<ApplyResult>;
@@ -555,6 +559,8 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   pageId,
   tool,
   onToolChange,
+  sliceArea,
+  onSliceAreaChange,
   selection,
   onSelectionChange,
   onCommand: onCommandProp,
@@ -2134,6 +2140,18 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   const noteInBar = useMediaQuery("(min-width: 1280px)", false);
   const touch = useMediaQuery("(pointer: coarse)", false);
   const pathTool = tool === "pen" ? pen : tool === "line" ? line : null;
+  const slice = useSliceTool({
+    enabled: tool === "slice",
+    document,
+    pageId,
+    page,
+    camera,
+    areaId: sliceArea ?? null,
+    onAreaChange: (id) => onSliceAreaChange?.(id),
+    onCommand,
+    report,
+    touch,
+  });
   // D64b: on-canvas point editing of a selected path (Select tool; see pathEditTool.tsx).
   const pathEdit = usePathEdit({
     enabled: tool === "select",
@@ -2220,6 +2238,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     tool === "rect" && !panning ? "lh-canvas-view--rect" : "",
     tool === "ellipse" && !panning ? "lh-canvas-view--ellipse" : "",
     tool === "text" && !panning ? "lh-canvas-view--text" : "",
+    tool === "slice" && !panning ? "lh-canvas-view--rect" : "",
     pathTool && !panning ? "lh-canvas-view--pen" : "",
     page.canvas_color ? "lh-canvas-view--colored" : "",
     loading ? "lh-canvas-view--loading" : "",
@@ -2431,6 +2450,10 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     const world = pointFromEvent(event);
     if (pathTool) {
       pathTool.onPointerDown(event);
+      return;
+    }
+    if (tool === "slice") {
+      slice.onPointerDown(event, world, drawnPoint(world, isSnapOverride(event)));
       return;
     }
     if (tool === "select" && pathEdit.onPointerDown(event)) return;
@@ -2910,6 +2933,10 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     if (tool === "select" && pathEdit.onPointerMove(event)) return;
     if (tool === "select" && networkEdit.onPointerMove(event)) return;
     const world = pointFromEvent(event);
+    if (tool === "slice") {
+      slice.onPointerMove(event, world, drawnPoint(world, isSnapOverride(event)));
+      return;
+    }
 
     if (draftRef.current) {
       const snapped = drawnPoint(world, isSnapOverride(event));
@@ -2987,6 +3014,10 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
 
     if (pathTool) {
       pathTool.onPointerUp(event);
+      return;
+    }
+    if (tool === "slice") {
+      slice.onPointerUp(event);
       return;
     }
     if (tool === "select" && pathEdit.onPointerUp()) return;
@@ -3246,6 +3277,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       return;
     }
     if (pathTool?.onKeyDown(event)) return;
+    if (slice.onKeyDown(event)) return;
     if (tool === "select" && pathEdit.onKeyDown(event)) return;
     if (tool === "select" && networkEdit.onKeyDown(event)) return;
     if (event.key === "Escape") {
@@ -3344,6 +3376,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   const onKeyUp = (event: React.KeyboardEvent<HTMLDivElement>) => {
     if (event.key === "Alt") onAltKey(false);
     if (event.key === "Shift") onShiftKey(false);
+    slice.onKeyUp(event);
     if (!bindCommands) fallbackDispatcher.onKeyUp(event.nativeEvent);
   };
 
@@ -3814,7 +3847,9 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     zoomOut: () => zoomStep("out", true),
     fitPage: fitPageAsked,
     fitSelection,
-    deleteSelection,
+    deleteSelection: () => {
+      if (!slice.remove()) deleteSelection();
+    },
     groupSelection,
     ungroupSelection,
     frameSelection,
@@ -3827,7 +3862,9 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     },
     stackSelection,
     duplicate: duplicateSelection,
-    nudge: nudgeSelection,
+    nudge: (dx, dy) => {
+      if (!slice.nudge(dx, dy)) nudgeSelection(dx, dy);
+    },
     toggleOutline: toggleOutlineMode,
     togglePixelSnap,
     setPreviewWidth: setPreviewWidthTo,
@@ -4075,6 +4112,10 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
         // Before the handles and the tools, which may keep the press to themselves.
         onPointerDownCapture={() => {
           workedRef.current = true;
+          // A press may choose other layers before the browser moves the focus, and the field would go with its
+          // layer: a field of the inspector takes what was typed into it first.
+          const typing = window.document.activeElement;
+          if (typing instanceof HTMLElement && typing.matches("input, textarea") && typing.closest(".lh-inspector-panel")) typing.blur();
         }}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
@@ -4082,6 +4123,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
         onPointerCancel={() => {
           cancelInteractions();
           line.cancel();
+          slice.cancel();
         }}
         onDoubleClick={onDoubleClick}
         onContextMenu={onContextMenu}
@@ -4514,7 +4556,8 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
               </div>
             );
           })}
-          {[...selectionBoxes, ...(commonBox ? [{ id: null, rect: commonBox, rotation: commonBox.rotation, interactive: commonInteractive }] : [])].map((box) => {
+          {/* With the area tool the handles on the canvas are the area's: the layers keep their selection unmarked. */}
+          {(tool === "slice" ? [] : [...selectionBoxes, ...(commonBox ? [{ id: null, rect: commonBox, rotation: commonBox.rotation, interactive: commonInteractive }] : [])]).map((box) => {
             const origin = worldToScreen(camera, box.rect.x, box.rect.y);
             const { handles, size } = handlesFor(box.rect.width * camera.zoom, box.rect.height * camera.zoom);
             // One layer has the handles itself; several have one box around them that has the handles.
@@ -4583,6 +4626,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
               </span>
             </div>
           ) : null}
+          {slice.overlay}
           {pen.overlay}
           {line.overlay}
           {pathEdit.overlay}

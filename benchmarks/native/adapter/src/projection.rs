@@ -86,6 +86,7 @@ const NODE_KEYS_SHAPES: &[&str] = &[
     // Help for the person who draws: known, and never drawn.
     "layout_grids",
     "baseline_grid",
+    "export_settings",
 ];
 
 const MAX_SURFACE: f32 = 4096.0;
@@ -314,6 +315,7 @@ const NODE_KEYS: &[&str] = &[
     // Help for the person who draws: known, and never drawn.
     "layout_grids",
     "baseline_grid",
+    "export_settings",
 ];
 
 const DOCUMENT_KEYS: &[&str] = &[
@@ -327,6 +329,7 @@ const DOCUMENT_KEYS: &[&str] = &[
     "styles",
     "component_sets",
     "script_fonts",
+    "export_presets",
 ];
 
 const MANIFEST_KEYS: &[&str] = &[

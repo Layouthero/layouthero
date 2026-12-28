@@ -9,7 +9,9 @@ Handing work over and daily edits take less time. One small version after anothe
 - [x] Pictures in JPG, WebP and AVIF (0.4.0)
 - [x] Pictures as SVG (0.4.1)
 - [x] Pictures as PDF (0.4.2)
-- [ ] **Export settings.** Formats and scales saved with a layer, and one button for all of them.
+- [x] Export settings (0.4.3)
+- [ ] **Files on your computer.** Open a project from a file, and save back into the same file.
+- [ ] **Moving GIFs.** A GIF that moves in Play and on the exported page.
 - [ ] **Guides and spacing.** Guides from the rulers, layout grids, and equal space between layers.
 - [ ] **Work on many layers.** Select layers that match, change them together, and copy a look from one to another.
 

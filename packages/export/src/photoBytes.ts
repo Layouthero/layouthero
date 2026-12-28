@@ -240,9 +240,13 @@ function pngMarks(bytes: Uint8Array): PhotoMarks | null {
   return null;
 }
 
-/** Null for a file that is no PNG or JPEG, or cannot be read to its end. */
+/** Null for a file that is no PNG, JPEG or SVG, or cannot be read to its end. */
 export function photoMarks(bytes: Uint8Array): PhotoMarks | null {
   if (isPng(bytes)) return pngMarks(bytes);
+  if (isSvg(bytes)) {
+    const drawing = svgDrawing(bytes);
+    return drawing && { place: false, camera: false, extra: drawing !== bytes };
+  }
   return bytes[0] === 0xff && bytes[1] === 0xd8 ? jpegMarks(bytes) : null;
 }
 

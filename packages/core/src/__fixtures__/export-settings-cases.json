@@ -1,0 +1,1914 @@
+{
+ "rows": [
+  {
+   "name": "an empty row is a PNG at 1x",
+   "rows": [
+    {}
+   ],
+   "written": [
+    {}
+   ]
+  },
+  {
+   "name": "every field, none of them the default",
+   "rows": [
+    {
+     "format": "webp",
+     "size": {
+      "by": "width",
+      "value": 640
+     },
+     "quality": 80,
+     "lossless": true,
+     "background": {
+      "r": 1,
+      "g": 2,
+      "b": 3
+     },
+     "resampling": "sharp",
+     "outside": false,
+     "frame_fill": false,
+     "prefix": "web-",
+     "suffix": "@2x"
+    }
+   ],
+   "written": [
+    {
+     "format": "webp",
+     "size": {
+      "by": "width",
+      "value": 640
+     },
+     "quality": 80,
+     "lossless": true,
+     "background": {
+      "r": 1,
+      "g": 2,
+      "b": 3
+     },
+     "resampling": "sharp",
+     "outside": false,
+     "frame_fill": false,
+     "prefix": "web-",
+     "suffix": "@2x"
+    }
+   ]
+  },
+  {
+   "name": "defaults are never written",
+   "rows": [
+    {
+     "format": "png",
+     "size": {
+      "by": "scale",
+      "value": 1
+     },
+     "quality": 90,
+     "lossless": false,
+     "background": "transparent",
+     "resampling": "smooth",
+     "outside": true,
+     "frame_fill": true,
+     "prefix": "",
+     "suffix": ""
+    }
+   ],
+   "written": [
+    {}
+   ]
+  },
+  {
+   "name": "white is the default behind a JPG",
+   "rows": [
+    {
+     "format": "jpg",
+     "background": {
+      "r": 255,
+      "g": 255,
+      "b": 255
+     }
+    }
+   ],
+   "written": [
+    {
+     "format": "jpg"
+    }
+   ]
+  },
+  {
+   "name": "white is said for a PNG",
+   "rows": [
+    {
+     "background": {
+      "r": 255,
+      "g": 255,
+      "b": 255
+     }
+    }
+   ],
+   "written": [
+    {
+     "background": {
+      "r": 255,
+      "g": 255,
+      "b": 255
+     }
+    }
+   ]
+  },
+  {
+   "name": "a scale of a part",
+   "rows": [
+    {
+     "size": {
+      "by": "scale",
+      "value": 1.5
+     },
+     "suffix": "@1.5x"
+    }
+   ],
+   "written": [
+    {
+     "size": {
+      "by": "scale",
+      "value": 1.5
+     },
+     "suffix": "@1.5x"
+    }
+   ]
+  },
+  {
+   "name": "ten rows",
+   "rows": [
+    {
+     "suffix": "0"
+    },
+    {
+     "suffix": "1"
+    },
+    {
+     "suffix": "2"
+    },
+    {
+     "suffix": "3"
+    },
+    {
+     "suffix": "4"
+    },
+    {
+     "suffix": "5"
+    },
+    {
+     "suffix": "6"
+    },
+    {
+     "suffix": "7"
+    },
+    {
+     "suffix": "8"
+    },
+    {
+     "suffix": "9"
+    }
+   ],
+   "written": [
+    {
+     "suffix": "0"
+    },
+    {
+     "suffix": "1"
+    },
+    {
+     "suffix": "2"
+    },
+    {
+     "suffix": "3"
+    },
+    {
+     "suffix": "4"
+    },
+    {
+     "suffix": "5"
+    },
+    {
+     "suffix": "6"
+    },
+    {
+     "suffix": "7"
+    },
+    {
+     "suffix": "8"
+    },
+    {
+     "suffix": "9"
+    }
+   ]
+  },
+  {
+   "name": "a suffix may hold path characters: the file name cleans them",
+   "rows": [
+    {
+     "suffix": "../a/b"
+    }
+   ],
+   "written": [
+    {
+     "suffix": "../a/b"
+    }
+   ]
+  },
+  {
+   "name": "32 characters of two UTF-16 units each",
+   "rows": [
+    {
+     "prefix": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+    }
+   ],
+   "written": [
+    {
+     "prefix": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+    }
+   ]
+  },
+  {
+   "name": "two rows that are the same: the file names tell them apart",
+   "rows": [
+    {},
+    {}
+   ],
+   "written": [
+    {},
+    {}
+   ]
+  },
+  {
+   "name": "an SVG row, transparent and without a size",
+   "rows": [
+    {
+     "format": "svg",
+     "suffix": "-icon"
+    }
+   ],
+   "written": [
+    {
+     "format": "svg",
+     "suffix": "-icon"
+    }
+   ]
+  },
+  {
+   "name": "an SVG with a background",
+   "rows": [
+    {
+     "format": "svg",
+     "background": {
+      "r": 0,
+      "g": 0,
+      "b": 0
+     },
+     "outside": false
+    }
+   ],
+   "written": [
+    {
+     "format": "svg",
+     "background": {
+      "r": 0,
+      "g": 0,
+      "b": 0
+     },
+     "outside": false
+    }
+   ]
+  },
+  {
+   "name": "an SVG scales: it keeps no size",
+   "rows": [
+    {
+     "format": "svg",
+     "size": {
+      "by": "scale",
+      "value": 2
+     }
+    }
+   ],
+   "error": "an SVG row has no size"
+  },
+  {
+   "name": "no rows",
+   "rows": [],
+   "error": "a list of 1 to 10 rows"
+  },
+  {
+   "name": "eleven rows",
+   "rows": [
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {}
+   ],
+   "error": "a list of 1 to 10 rows"
+  },
+  {
+   "name": "not a list",
+   "rows": {
+    "format": "png"
+   },
+   "error": "a list of 1 to 10 rows"
+  },
+  {
+   "name": "a row that is not an object",
+   "rows": [
+    "png"
+   ],
+   "error": "export_settings[0]: a row is an object"
+  },
+  {
+   "name": "a format of a later version is named",
+   "rows": [
+    {},
+    {
+     "format": "gif"
+    }
+   ],
+   "error": "export_settings[1]: this version cannot write the format \"gif\"; it writes png, jpg, webp, avif, svg"
+  },
+  {
+   "name": "an unknown field",
+   "rows": [
+    {
+     "profile": "p3"
+    }
+   ],
+   "error": "a row has no field profile"
+  },
+  {
+   "name": "null",
+   "rows": [
+    {
+     "quality": null
+    }
+   ],
+   "error": "quality must not be null"
+  },
+  {
+   "name": "a scale past the engine's",
+   "rows": [
+    {
+     "size": {
+      "by": "scale",
+      "value": 65
+     }
+    }
+   ],
+   "error": "a scale is a number from 0.01 to 64"
+  },
+  {
+   "name": "a width of a part of a pixel",
+   "rows": [
+    {
+     "size": {
+      "by": "width",
+      "value": 10.5
+     }
+    }
+   ],
+   "error": "a width or height is a whole number of pixels from 1"
+  },
+  {
+   "name": "a size by area",
+   "rows": [
+    {
+     "size": {
+      "by": "area",
+      "value": 1
+     }
+    }
+   ],
+   "error": "a size is by scale, width or height"
+  },
+  {
+   "name": "a size with a third field",
+   "rows": [
+    {
+     "size": {
+      "by": "scale",
+      "value": 1,
+      "unit": "px"
+     }
+    }
+   ],
+   "error": "a size is { by, value }"
+  },
+  {
+   "name": "quality 0",
+   "rows": [
+    {
+     "quality": 0
+    }
+   ],
+   "error": "a quality is a whole number from 1 to 100"
+  },
+  {
+   "name": "outside as text",
+   "rows": [
+    {
+     "outside": "no"
+    }
+   ],
+   "error": "outside is true or false"
+  },
+  {
+   "name": "another resampling",
+   "rows": [
+    {
+     "resampling": "cubic"
+    }
+   ],
+   "error": "a resampling is smooth, sharp or pixels"
+  },
+  {
+   "name": "a color with alpha",
+   "rows": [
+    {
+     "background": {
+      "r": 0,
+      "g": 0,
+      "b": 0,
+      "a": 1
+     }
+    }
+   ],
+   "error": "a background is transparent or a color"
+  },
+  {
+   "name": "a channel past 255",
+   "rows": [
+    {
+     "background": {
+      "r": 256,
+      "g": 0,
+      "b": 0
+     }
+    }
+   ],
+   "error": "a background is transparent or a color"
+  },
+  {
+   "name": "a see-through JPG",
+   "rows": [
+    {
+     "format": "jpg",
+     "background": "transparent"
+    }
+   ],
+   "error": "JPG cannot be transparent"
+  },
+  {
+   "name": "a suffix of 33 characters",
+   "rows": [
+    {
+     "suffix": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+   ],
+   "error": "a suffix is a text of at most 32 characters"
+  },
+  {
+   "name": "a prefix that is a number",
+   "rows": [
+    {
+     "prefix": 3
+    }
+   ],
+   "error": "a prefix is a text of at most 32 characters"
+  },
+  {
+   "name": "a PDF row with its settings and a size",
+   "rows": [
+    {
+     "format": "pdf",
+     "size": {
+      "by": "scale",
+      "value": 2
+     },
+     "pdf": {
+      "pictures": false,
+      "picture_scale": 3
+     }
+    }
+   ],
+   "written": [
+    {
+     "format": "pdf",
+     "size": {
+      "by": "scale",
+      "value": 2
+     },
+     "pdf": {
+      "pictures": false,
+      "picture_scale": 3
+     }
+    }
+   ]
+  },
+  {
+   "name": "an SVG row with its settings",
+   "rows": [
+    {
+     "format": "svg",
+     "svg": {
+      "layer_ids": true,
+      "pictures": false,
+      "picture_scale": 1.5,
+      "text": "text"
+     }
+    }
+   ],
+   "written": [
+    {
+     "format": "svg",
+     "svg": {
+      "layer_ids": true,
+      "pictures": false,
+      "picture_scale": 1.5,
+      "text": "text"
+     }
+    }
+   ]
+  },
+  {
+   "name": "the default settings of SVG and PDF are not written",
+   "rows": [
+    {
+     "format": "svg",
+     "svg": {
+      "layer_ids": false,
+      "pictures": true,
+      "picture_scale": 2,
+      "text": "outlines"
+     }
+    },
+    {
+     "format": "pdf",
+     "pdf": {
+      "pictures": true,
+      "picture_scale": 2
+     }
+    },
+    {
+     "format": "pdf",
+     "pdf": {}
+    },
+    {
+     "format": "svg",
+     "svg": {
+      "text": "text",
+      "pictures": true
+     }
+    }
+   ],
+   "written": [
+    {
+     "format": "svg"
+    },
+    {
+     "format": "pdf"
+    },
+    {
+     "format": "pdf"
+    },
+    {
+     "format": "svg",
+     "svg": {
+      "text": "text"
+     }
+    }
+   ]
+  },
+  {
+   "name": "SVG settings on a PNG",
+   "rows": [
+    {
+     "svg": {}
+    }
+   ],
+   "error": "only an SVG row has SVG settings"
+  },
+  {
+   "name": "PDF settings on an SVG",
+   "rows": [
+    {
+     "format": "svg",
+     "pdf": {}
+    }
+   ],
+   "error": "only a PDF row has PDF settings"
+  },
+  {
+   "name": "SVG settings that are a list",
+   "rows": [
+    {
+     "format": "svg",
+     "svg": []
+    }
+   ],
+   "error": "the SVG settings are { layer_ids, pictures, picture_scale, text }"
+  },
+  {
+   "name": "an unknown SVG setting",
+   "rows": [
+    {
+     "format": "svg",
+     "svg": {
+      "ids": true
+     }
+    }
+   ],
+   "error": "the SVG settings are { layer_ids, pictures, picture_scale, text }"
+  },
+  {
+   "name": "an unknown PDF setting",
+   "rows": [
+    {
+     "format": "pdf",
+     "pdf": {
+      "text": "text"
+     }
+    }
+   ],
+   "error": "the PDF settings are { pictures, picture_scale }"
+  },
+  {
+   "name": "pictures inside as text",
+   "rows": [
+    {
+     "format": "pdf",
+     "pdf": {
+      "pictures": "yes"
+     }
+    }
+   ],
+   "error": "pictures is true or false"
+  },
+  {
+   "name": "a picture scale past 4",
+   "rows": [
+    {
+     "format": "svg",
+     "svg": {
+      "picture_scale": 5
+     }
+    }
+   ],
+   "error": "a picture scale is a number from 1 to 4"
+  },
+  {
+   "name": "an SVG text that is neither",
+   "rows": [
+    {
+     "format": "svg",
+     "svg": {
+      "text": "curves"
+     }
+    }
+   ],
+   "error": "the text of an SVG is outlines or text"
+  }
+ ],
+ "presets": [
+  {
+   "name": "names are trimmed and rows are written without defaults",
+   "presets": [
+    {
+     "id": "p1",
+     "name": "  Web  ",
+     "rows": [
+      {
+       "format": "png",
+       "quality": 90,
+       "suffix": "@2x"
+      }
+     ]
+    }
+   ],
+   "written": [
+    {
+     "id": "p1",
+     "name": "Web",
+     "rows": [
+      {
+       "suffix": "@2x"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "fifty presets",
+   "presets": [
+    {
+     "id": "p0",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p1",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p2",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p3",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p4",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p5",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p6",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p7",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p8",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p9",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p10",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p11",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p12",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p13",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p14",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p15",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p16",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p17",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p18",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p19",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p20",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p21",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p22",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p23",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p24",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p25",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p26",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p27",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p28",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p29",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p30",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p31",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p32",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p33",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p34",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p35",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p36",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p37",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p38",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p39",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p40",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p41",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p42",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p43",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p44",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p45",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p46",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p47",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p48",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p49",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    }
+   ]
+  },
+  {
+   "name": "fifty-one presets",
+   "presets": [
+    {
+     "id": "p0",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p1",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p2",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p3",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p4",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p5",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p6",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p7",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p8",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p9",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p10",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p11",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p12",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p13",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p14",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p15",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p16",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p17",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p18",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p19",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p20",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p21",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p22",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p23",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p24",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p25",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p26",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p27",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p28",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p29",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p30",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p31",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p32",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p33",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p34",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p35",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p36",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p37",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p38",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p39",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p40",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p41",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p42",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p43",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p44",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p45",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p46",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p47",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p48",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p49",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p50",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    }
+   ],
+   "error": "a list of at most 50 presets"
+  },
+  {
+   "name": "one id twice",
+   "presets": [
+    {
+     "id": "p1",
+     "name": "Web",
+     "rows": [
+      {}
+     ]
+    },
+    {
+     "id": "p1",
+     "name": "Print",
+     "rows": [
+      {}
+     ]
+    }
+   ],
+   "error": "export_presets[1].id p1 is used twice"
+  },
+  {
+   "name": "a name of spaces",
+   "presets": [
+    {
+     "id": "p1",
+     "name": "   ",
+     "rows": [
+      {}
+     ]
+    }
+   ],
+   "error": "export_presets[0].name is a text of 1 to 80 characters"
+  },
+  {
+   "name": "a preset without rows",
+   "presets": [
+    {
+     "id": "p1",
+     "name": "Web",
+     "rows": []
+    }
+   ],
+   "error": "export_presets[0].rows is a list of 1 to 10 rows"
+  },
+  {
+   "name": "a preset with an unknown field",
+   "presets": [
+    {
+     "id": "p1",
+     "name": "Web",
+     "rows": [
+      {}
+     ],
+     "color": "red"
+    }
+   ],
+   "error": "export_presets[0] is { id, name, rows }"
+  },
+  {
+   "name": "a row of a preset is checked as any row",
+   "presets": [
+    {
+     "id": "p1",
+     "name": "Web",
+     "rows": [
+      {
+       "format": "gif"
+      }
+     ]
+    }
+   ],
+   "error": "export_presets[0].rows[0]: this version cannot write the format \"gif\""
+  }
+ ],
+ "commands": [
+  {
+   "name": "rows of a layer and of an area, and undo",
+   "steps": [
+    {
+     "do": "layer_rows",
+     "rows": [
+      {
+       "format": "jpg"
+      },
+      {
+       "size": {
+        "by": "scale",
+        "value": 2
+       },
+       "suffix": "@2x"
+      }
+     ]
+    },
+    {
+     "do": "area_rows",
+     "rows": [
+      {
+       "format": "webp"
+      }
+     ]
+    },
+    {
+     "do": "undo"
+    }
+   ],
+   "after": {
+    "layer": [
+     {
+      "format": "jpg"
+     },
+     {
+      "size": {
+       "by": "scale",
+       "value": 2
+      },
+      "suffix": "@2x"
+     }
+    ],
+    "area": null,
+    "presets": null
+   }
+  },
+  {
+   "name": "written without defaults",
+   "steps": [
+    {
+     "do": "layer_rows",
+     "rows": [
+      {
+       "format": "png",
+       "outside": true,
+       "suffix": ""
+      }
+     ]
+    },
+    {
+     "do": "area_rows",
+     "rows": [
+      {
+       "quality": 90
+      }
+     ]
+    }
+   ],
+   "after": {
+    "layer": [
+     {}
+    ],
+    "area": [
+     {}
+    ],
+    "presets": null
+   }
+  },
+  {
+   "name": "no rows takes them away",
+   "steps": [
+    {
+     "do": "layer_rows",
+     "rows": [
+      {
+       "format": "jpg"
+      },
+      {
+       "size": {
+        "by": "scale",
+        "value": 2
+       },
+       "suffix": "@2x"
+      }
+     ]
+    },
+    {
+     "do": "area_rows",
+     "rows": [
+      {
+       "format": "webp"
+      }
+     ]
+    },
+    {
+     "do": "layer_rows",
+     "rows": []
+    },
+    {
+     "do": "area_rows",
+     "rows": null
+    }
+   ],
+   "after": {
+    "layer": null,
+    "area": null,
+    "presets": null
+   }
+  },
+  {
+   "name": "rows that are not valid change nothing",
+   "steps": [
+    {
+     "do": "layer_rows",
+     "rows": [
+      {
+       "format": "jpg"
+      },
+      {
+       "size": {
+        "by": "scale",
+        "value": 2
+       },
+       "suffix": "@2x"
+      }
+     ]
+    },
+    {
+     "do": "layer_rows",
+     "rows": [
+      {
+       "format": "gif"
+      }
+     ],
+     "error": "this version cannot write the format"
+    },
+    {
+     "do": "area_rows",
+     "rows": [
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {}
+     ],
+     "error": "a list of 1 to 10 rows"
+    },
+    {
+     "do": "presets",
+     "presets": [
+      {
+       "id": "p1",
+       "name": "Web",
+       "rows": [
+        {}
+       ]
+      },
+      {
+       "id": "p1",
+       "name": "Web",
+       "rows": [
+        {}
+       ]
+      }
+     ],
+     "error": "used twice"
+    }
+   ],
+   "after": {
+    "layer": [
+     {
+      "format": "jpg"
+     },
+     {
+      "size": {
+       "by": "scale",
+       "value": 2
+      },
+      "suffix": "@2x"
+     }
+    ],
+    "area": null,
+    "presets": null
+   }
+  },
+  {
+   "name": "a preset applied over rows is a copy of its rows",
+   "steps": [
+    {
+     "do": "layer_rows",
+     "rows": [
+      {
+       "format": "webp"
+      }
+     ]
+    },
+    {
+     "do": "presets",
+     "presets": [
+      {
+       "id": "p1",
+       "name": "Web",
+       "rows": [
+        {
+         "format": "jpg"
+        },
+        {
+         "size": {
+          "by": "scale",
+          "value": 2
+         },
+         "suffix": "@2x"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "do": "layer_rows",
+     "rows": [
+      {
+       "format": "jpg"
+      },
+      {
+       "size": {
+        "by": "scale",
+        "value": 2
+       },
+       "suffix": "@2x"
+      }
+     ]
+    },
+    {
+     "do": "presets",
+     "presets": [
+      {
+       "id": "p1",
+       "name": "Web",
+       "rows": [
+        {
+         "format": "webp"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "after": {
+    "layer": [
+     {
+      "format": "jpg"
+     },
+     {
+      "size": {
+       "by": "scale",
+       "value": 2
+      },
+      "suffix": "@2x"
+     }
+    ],
+    "area": null,
+    "presets": [
+     {
+      "id": "p1",
+      "name": "Web",
+      "rows": [
+       {
+        "format": "webp"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "deleting the last preset changes no layer",
+   "steps": [
+    {
+     "do": "presets",
+     "presets": [
+      {
+       "id": "p1",
+       "name": "Web",
+       "rows": [
+        {
+         "format": "jpg"
+        },
+        {
+         "size": {
+          "by": "scale",
+          "value": 2
+         },
+         "suffix": "@2x"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "do": "layer_rows",
+     "rows": [
+      {
+       "format": "jpg"
+      },
+      {
+       "size": {
+        "by": "scale",
+        "value": 2
+       },
+       "suffix": "@2x"
+      }
+     ]
+    },
+    {
+     "do": "presets",
+     "presets": []
+    }
+   ],
+   "after": {
+    "layer": [
+     {
+      "format": "jpg"
+     },
+     {
+      "size": {
+       "by": "scale",
+       "value": 2
+      },
+      "suffix": "@2x"
+     }
+    ],
+    "area": null,
+    "presets": null
+   }
+  },
+  {
+   "name": "undo gives the presets back",
+   "steps": [
+    {
+     "do": "presets",
+     "presets": [
+      {
+       "id": "p1",
+       "name": "Web",
+       "rows": [
+        {
+         "format": "jpg"
+        },
+        {
+         "size": {
+          "by": "scale",
+          "value": 2
+         },
+         "suffix": "@2x"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "do": "presets",
+     "presets": []
+    },
+    {
+     "do": "undo"
+    }
+   ],
+   "after": {
+    "layer": null,
+    "area": null,
+    "presets": [
+     {
+      "id": "p1",
+      "name": "Web",
+      "rows": [
+       {
+        "format": "jpg"
+       },
+       {
+        "size": {
+         "by": "scale",
+         "value": 2
+        },
+        "suffix": "@2x"
+       }
+      ]
+     }
+    ]
+   }
+  }
+ ]
+}

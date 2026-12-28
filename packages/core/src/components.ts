@@ -3401,6 +3401,8 @@ export function buildDetachedSubtree(
       if (instanceNode.surface?.on_content) concrete.surface = instanceSurface(instanceNode, concrete);
       if (both) delete concrete.token_bindings?.opacity;
       else if (faded) concrete.token_bindings = { ...(concrete.token_bindings ?? {}), opacity: { value: faded.value } };
+      // The instance's own rows count before those of its component.
+      if (instanceNode.export_settings?.length) concrete.export_settings = deepClone(instanceNode.export_settings);
       detachedRoot = concrete;
     } else {
       const newId = idMap.get(item.template_node_id.value);

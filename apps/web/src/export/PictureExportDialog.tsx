@@ -4,7 +4,6 @@ import * as React from "react";
 import { Fieldset } from "../components/Fieldset.tsx";
 import { PICTURE_FORMAT_NAMES, readPictureRequest, type Document, type PictureFormat, type PictureRequest, type PictureSource } from "@layouthero/core";
 import { picturePrivacy } from "@layouthero/export";
-import type { PictureLoss } from "@layouthero/export";
 import { Button } from "../components/Button.tsx";
 import { ColourField } from "../components/ColourField.tsx";
 import { ConfirmDialog } from "../components/ConfirmDialog.tsx";
@@ -15,12 +14,12 @@ import { Slider } from "../components/Slider.tsx";
 import { coreMessageText } from "../i18n/coreMessages.ts";
 import { formatLocaleNumber } from "../i18n/format.ts";
 import { useI18n } from "../i18n/index.ts";
-import type { MessageKey } from "../i18n/pl.ts";
 import { saveFile } from "../support/saveFile.ts";
 import type { ExportAssetInput } from "./exportAreas.ts";
 import type { PictureRunResult, PictureStage } from "./exportPicture.ts";
 import { startPicture } from "./exportRunner.ts";
 import { copySvgCode } from "./copyPicture.ts";
+import { pictureLossLine } from "./pictureLossLine.ts";
 import { keepChoices, readChoices, requestFields, type PictureChoices } from "./pictureSettings.ts";
 
 /** Typing is let finish before the picture is drawn again. */
@@ -30,21 +29,6 @@ const SCALES = [1, 2, 3] as const;
 const PICTURE_SCALES = [1, 2, 3, 4] as const;
 
 /** The words of the engine and of the export package for what SVG cannot express. */
-const LOSSES: Readonly<Record<string, MessageKey>> = {
-  blur: "picture.loss.blur",
-  "background blur": "picture.loss.backgroundBlur",
-  "angular gradient": "picture.loss.angularGradient",
-  path: "picture.loss.path",
-  "soft shadow": "picture.loss.softShadow",
-  "missing picture": "picture.loss.missingImage",
-  "boolean shape": "picture.loss.booleanShape",
-  "picture made smaller": "picture.loss.smaller",
-  "place not measured": "picture.loss.place",
-  text: "picture.loss.text",
-  link: "picture.loss.link",
-  "too much picture data for some programs": "picture.loss.tooMuch",
-};
-
 export interface PictureExportDialogProps {
   document: Document;
   pageId: string;
@@ -176,8 +160,6 @@ export function PictureExportDialog({ document, pageId, source, assets, includeP
     if (!made) return;
     void copySvgCode(new TextDecoder().decode(made.bytes)).then((copied) => setSaved(t(copied ? "picture.copiedCode" : "picture.copySvgRefused")));
   };
-  const lossLine = ({ name: layer, what, picture, shapes }: PictureLoss): string =>
-    t(shapes ? "picture.loss.asShapes" : picture ? "picture.loss.asPicture" : "picture.loss.leftOut", { name: layer, what: LOSSES[what] ? t(LOSSES[what]) : what });
   const color = { ...choices.color, a: 255 };
   const colorField = (
     <ColourField
@@ -349,7 +331,7 @@ export function PictureExportDialog({ document, pageId, source, assets, includeP
               {made?.losses?.length ? (
                 <ul className="lh-picture-losses" data-testid="picture-losses" aria-label={t("picture.losses")}>
                   {made.losses.map((loss) => (
-                    <li key={`${loss.layer} ${loss.what} ${loss.picture}`}>{lossLine(loss)}</li>
+                    <li key={`${loss.layer} ${loss.what} ${loss.picture}`}>{pictureLossLine(t, loss)}</li>
                   ))}
                 </ul>
               ) : null}

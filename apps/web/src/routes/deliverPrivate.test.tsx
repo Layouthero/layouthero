@@ -1,6 +1,6 @@
 import * as React from "react";
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import {
   DocumentStore,
   FORMAT_VERSION,
@@ -156,6 +156,25 @@ describe("Deliver page pager", () => {
 function filesNote() {
   return screen.getByTestId("deliver-inspect").parentElement!.querySelector<HTMLElement>('[data-testid="private-layers"]')!;
 }
+
+describe("Deliver private layers in Export all and Assets", () => {
+  it("leaves them and their names out until the switch of the note is on", async () => {
+    const document = makeDocument(true);
+    for (const node of document.manifest.pages[0]!.nodes) {
+      if (node.id.value === "text-1" || node.id.value === "secret-text") node.export_settings = [{}];
+    }
+    renderDeliver(makeProject(document));
+    await screen.findByTestId("export-files");
+    const all = () => screen.getByTestId("export-all");
+    const assets = () => screen.getByTestId("assets");
+    expect(await within(all()).findByRole("button", { name: "Pokaż 1 plik", hidden: true })).toBeInTheDocument();
+    await waitFor(() => expect(assets().textContent).toContain("Heading"));
+    expect(assets().textContent).not.toContain("Secret heading");
+    fireEvent.click(filesNote().querySelector('[data-testid="private-layers-include"]')!);
+    expect(await within(all()).findByRole("button", { name: "Pokaż 2 pliki", hidden: true })).toBeInTheDocument();
+    await waitFor(() => expect(assets().textContent).toContain("Secret heading"));
+  });
+});
 
 describe("Deliver private layers note", () => {
   it("shows no note when nothing is private", async () => {

@@ -18,6 +18,8 @@ import { onePiece, translateNow, useI18n, stateLabel } from "../i18n/index.ts";
 import { findingText, namesInText } from "../i18n/engineMessages.ts";
 import { exportDiagnosticText } from "../i18n/exportMessages.ts";
 import { LocalProjectContext, type LocalProject } from "../components/LocalProjectContext";
+import { ExportAllCard } from "../export/rows/ExportAllCard.tsx";
+import { AssetsCard } from "../export/assets/AssetsCard.tsx";
 import { ExportAreasCard } from "./ExportAreasCard";
 import { engineFontFiles } from "../canvas/engineFaces.ts";
 import { loadCanvasRenderer } from "../canvas/wasmArtifact.ts";
@@ -569,7 +571,11 @@ function DeliverWorkspace({
             pageOf={inRouter ? pageOf : undefined}
             projectId={project.opened.projectId}
           />
+          {/* The area images first: their button is on the first screen of a phone. */}
           <ExportAreasCard project={project} loadRenderer={loadRenderer} includePrivate={includePrivate} />
+          {/* A new card for each choice: a list, or a run, made with private layers does not outlive the switch. */}
+          <ExportAllCard key={`all-${includePrivate}`} project={project} loadRenderer={loadRenderer} includePrivate={includePrivate} />
+          <AssetsCard key={`assets-${includePrivate}`} project={project} loadRenderer={loadRenderer} includePrivate={includePrivate} />
         </div>
       </StageView>
     </StageLayout>

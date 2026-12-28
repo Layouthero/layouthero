@@ -71,6 +71,7 @@ fn main() {
         layout_grids: Vec::new(),
         fill_color_opacity: None,
         slot: None,
+        export_settings: None,
     };
     engine.add_node(&root, None);
 
@@ -131,6 +132,7 @@ fn main() {
             layout_grids: Vec::new(),
             fill_color_opacity: None,
             slot: None,
+            export_settings: None,
         };
         engine.add_node(&frame, Some(root_id.clone()));
         // add to root children
@@ -192,6 +194,7 @@ fn main() {
                 layout_grids: Vec::new(),
                 fill_color_opacity: None,
                 slot: None,
+                export_settings: None,
             };
             engine.add_node(&leaf, Some(frame_id.clone()));
             if let Some(n) = engine.nodes.get_mut(&frame_id) {

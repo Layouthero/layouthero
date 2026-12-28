@@ -1,7 +1,8 @@
 // PF23 browser harness: runs the real export runner (worker or main thread) on a generated
 // document and reports the bytes, long tasks and progress. Nothing is mocked.
-import { FORMAT_VERSION, parseId, sha256Hex, type Document, type Node } from "@layouthero/core";
-import { startExportAreas, startPdf, type ExportRun } from "../../export/exportRunner.ts";
+import { FORMAT_VERSION, parseId, planExportAll, sha256Hex, type Document, type Node } from "@layouthero/core";
+import { planHandOver } from "@layouthero/export";
+import { startAssets, startExportAll, startExportAreas, startPdf, type ExportRun } from "../../export/exportRunner.ts";
 import type { ExportAreasResult, ExportAssetInput } from "../../export/exportAreas.ts";
 
 const FILL_SHA = "a".repeat(64);
@@ -145,16 +146,40 @@ async function exportOnce(mode: "worker" | "main", areas = DOC_AREAS, scale: 1 |
   return { ...measured, value: await digest(measured.value) };
 }
 
-/** As `exportOnce`, with an SVG drawing as the image fill and the image layer: only the page can draw it. */
-async function exportSvg(mode: "worker" | "main") {
+/** A page whose image fill and image layer are an SVG drawing: only the page can draw it. */
+async function svgFixture() {
   const { document, assets: list } = await fixture(2);
   const circles = Array.from({ length: 200 }, (_, i) => `<circle cx="${(i * 37) % 600}" cy="${(i * 91) % 450}" r="${6 + (i % 20)}" fill="hsl(${(i * 47) % 360} 70% 50%)" fill-opacity=".7"/>`).join("");
   const bytes = new TextEncoder().encode(`<svg xmlns="http://www.w3.org/2000/svg" width="600" height="450">${circles}</svg>`);
   const drawn = list.map((asset) => (asset.sha256 === ADJUST_SHA ? asset : { ...asset, mimeType: "image/svg+xml", bytes }));
+  return { document, assets: drawn };
+}
+
+/** As `exportOnce`, with SVG images. */
+async function exportSvg(mode: "worker" | "main") {
+  const { document, assets: drawn } = await svgFixture();
   const measured = await measure<ExportAreasResult>((onProgress) =>
     startExportAreas({ document, pageId: "page-1", scale: 2, assets: drawn, generatedAt: GENERATED_AT }, { forceMainThread: mode === "main", onProgress: (p) => onProgress(p.done, p.total) }),
   );
   return { ...measured, value: await digest(measured.value) };
+}
+
+/** "Export all" and "Assets" of the same page, whose areas have a PNG and a JPG row each. */
+async function exportRowsSvg(which: "all" | "assets", mode: "worker" | "main") {
+  const { document: plain, assets: list } = await svgFixture();
+  const document = structuredClone(plain);
+  for (const area of document.manifest.pages[0]!.export_areas!) area.export_settings = [{}, { format: "jpg", suffix: "-photo" }];
+  const limits = { files: 100, bytes: 100_000_000 };
+  const options = (onProgress: (done: number, total: number) => void) => ({ forceMainThread: mode === "main", onProgress });
+  const sums = async (files: { path: string; bytes: Uint8Array }[]) => Promise.all(files.map(async ({ path, bytes }) => [path, await sha256Hex(bytes)]));
+  if (which === "all") {
+    const run = await measure((onProgress) => startExportAll({ document, entries: planExportAll(document), assets: list, limits, check: false }, options(onProgress)));
+    const { value } = run;
+    return { ...run, value: value.ok && value.kind === "made" ? { ok: true, files: value.files.length, sum: await sha256Hex(value.zip) } : { ok: false, value } };
+  }
+  const run = await measure((onProgress) => startAssets({ ...planHandOver(document, { audience: "person" }), assets: list, limits, zip: false }, options(onProgress)));
+  const { value } = run;
+  return { ...run, value: value.ok ? { ok: true, files: await sums(value.files), missing: value.missing.length } : { ok: false, value } };
 }
 
 /** What one copy of `value` costs on this machine, the median of five. */
@@ -253,4 +278,4 @@ async function noWorkerFallback() {
   }
 }
 
-(window as unknown as { __pf23: unknown }).__pf23 = { exportOnce, exportSvg, exportLarge, pdfOnce, cancelExport, cancelPdf, noWorkerFallback };
+(window as unknown as { __pf23: unknown }).__pf23 = { exportOnce, exportSvg, exportRowsSvg, exportLarge, pdfOnce, cancelExport, cancelPdf, noWorkerFallback };

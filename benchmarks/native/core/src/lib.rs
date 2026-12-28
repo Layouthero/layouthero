@@ -21,6 +21,7 @@ pub mod detach_size;
 pub mod distribution;
 pub mod dtcg;
 pub mod editor_fields;
+pub mod export_settings;
 pub mod grid_span;
 pub mod icons;
 pub mod instance_values;
@@ -388,6 +389,13 @@ pub struct Node {
     /// (`components.sizing.1`). Omitted: both follow the component.
     #[serde(default, skip_serializing_if = "own_size::follows_both")]
     pub own_size: Option<[bool; 2]>,
+    /// What is exported of this layer (`export.settings.1`). See `export_settings.rs`.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "surface::present"
+    )]
+    pub export_settings: Option<serde_json::Value>,
 }
 
 /// Unpublished text body carried on [`Node::text`] and on the wire.
@@ -849,6 +857,13 @@ pub struct Document {
     /// Fonts the app fetches that the document uses (`text.emoji.1`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub script_fonts: Option<ScriptFonts>,
+    /// Named lists of export rows (`export.settings.1`).
+    #[serde(
+        default,
+        skip_serializing_if = "export_settings::no_presets",
+        deserialize_with = "surface::present"
+    )]
+    pub export_presets: Option<serde_json::Value>,
 }
 
 /// One manual-review mark; `fingerprint` is the judged content of `node_id` at marking time.
@@ -1101,6 +1116,13 @@ pub fn validate_sized(document: &Document) -> Result<usize> {
             )));
         }
     }
+    if let Some(message) = document
+        .export_presets
+        .as_ref()
+        .and_then(export_settings::export_presets_error)
+    {
+        return Err(ValidationError::InvalidFormat(message));
+    }
     if let Some(message) = project_fonts_error(&document.fonts) {
         return Err(ValidationError::InvalidFormat(message));
     }
@@ -1282,6 +1304,7 @@ fn validate_node_fields(
         )));
     }
     editor_fields::validate_node_grids(node)?;
+    export_settings::validate_node_rows(node)?;
     placement::validate_placement(node)?;
     grid_span::validate_grid_span(node)?;
     own_size::validate_own_size(node)?;
@@ -1818,6 +1841,7 @@ pub const SUPPORTED_FORMAT_FEATURES: &[&str] = &[
     "text.emoji.1",
     "text.cjk.1",
     "text.cjk.2",
+    "export.settings.1",
 ];
 
 /// Refuse a document that declares a feature this build does not have, instead of dropping what
@@ -2642,6 +2666,7 @@ mod tests {
             layout_grids: Vec::new(),
             fill_color_opacity: None,
             slot: None,
+            export_settings: None,
         }
     }
 
@@ -2661,10 +2686,10 @@ mod tests {
                     id: Id::new(),
                     name: "Page 1".to_string(),
                     nodes: vec![rect_node(root.clone())],
+                    export_areas: Vec::new(),
                     prototype: None,
                     canvas_color: None,
                     ordered_root_ids: vec![root],
-                    export_areas: Vec::new(),
                     sections: Vec::new(),
                 }],
                 active_branch: None,
@@ -2680,6 +2705,7 @@ mod tests {
             script_fonts: None,
             token_collections: Vec::new(),
             component_sets: Vec::new(),
+            export_presets: None,
         }
     }
 
@@ -2894,10 +2920,10 @@ mod tests {
             id: dup,
             name: "Page 2".to_string(),
             nodes: vec![],
+            export_areas: Vec::new(),
             prototype: None,
             canvas_color: None,
             ordered_root_ids: vec![],
-            export_areas: Vec::new(),
             sections: Vec::new(),
         });
         assert!(matches!(

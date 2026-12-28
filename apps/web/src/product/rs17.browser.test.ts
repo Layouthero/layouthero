@@ -60,6 +60,8 @@ async function start(type: BrowserType, directory: string, fault?: "QuotaExceede
   await page.goto(`${app!.url}/projects`);
   await page.getByRole("heading", { name: "Projekty", exact: true, level: 1 }).waitFor();
   await page.getByTestId("storage-probe-pending").waitFor({ state: "detached" });
+  // The list comes a moment after the probe: read before it, "nothing is kept" would be true of any project.
+  await page.getByTestId("projects-loading").waitFor({ state: "detached" });
   return { context, page };
 }
 

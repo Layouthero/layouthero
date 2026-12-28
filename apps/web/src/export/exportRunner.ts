@@ -15,7 +15,9 @@ import {
   type ExportAssetInput,
 } from "./exportAreas.ts";
 import { buildPdf, PdfExportError, type PdfPageInput } from "./pdf.ts";
-import { assetPart, documentShell, nodeParts, pdfPart, postParts, type PartMaker } from "./exportParts.ts";
+import { assetPart, documentShell, nodeParts, pagesShell, pdfPart, postParts, type PartMaker } from "./exportParts.ts";
+import type { ExportAllRunInput, ExportAllRunResult } from "./rows/exportAllRun.ts";
+import type { AssetsRunInput, AssetsRunResult } from "./assets/assetsRun.ts";
 import type { JobMessage, WorkerReply, WorkerRequest } from "./exportAreas.worker.ts";
 import type { PictureRunInput, PictureRunResult, PictureStage } from "./exportPicture.ts";
 
@@ -387,6 +389,204 @@ export function startPicture(input: PictureRunInput, options: PictureRunOptions 
       if (settled) return;
       fallback?.cancel();
       finish(cancelledPicture());
+    },
+  };
+}
+
+export interface ExportAllRunOptions {
+  onProgress?: (done: number, total: number) => void;
+  /** A renderer supplied by the caller (tests) always runs on the main thread. */
+  loadRenderer?: (signal?: AbortSignal) => Promise<RustRenderer>;
+  forceMainThread?: boolean;
+}
+
+const cancelledAll = (): ExportAllRunResult => ({ ok: false, cancelled: true, message: translateNow("exportAreas.progress.cancelled") });
+const failedAll = (): ExportAllRunResult => ({ ok: false, message: translateNow("exportAll.failed") });
+
+function allOnMain(input: ExportAllRunInput, options: ExportAllRunOptions, reason: MainThreadReason): ExportRun<ExportAllRunResult> {
+  const controller = new AbortController();
+  const promise = (async (): Promise<ExportAllRunResult> => {
+    let renderer: RustRenderer | null = null;
+    try {
+      const [{ runExportAll }, { loadEncoder }] = await Promise.all([import("./rows/exportAllRun.ts"), import("./encoderLoader.ts")]);
+      renderer = await (options.loadRenderer ?? loadCanvasRenderer)(controller.signal);
+      return await runExportAll(input, {
+        renderer,
+        encoders: loadEncoder,
+        signal: controller.signal,
+        ...(options.onProgress ? { onProgress: options.onProgress } : {}),
+      });
+    } catch {
+      return controller.signal.aborted ? cancelledAll() : failedAll();
+    } finally {
+      renderer?.dispose();
+    }
+  })();
+  return { promise, cancel: () => controller.abort(), info: { runner: "main", reason } };
+}
+
+/** "Export all": say which files will be missing, or make them and the ZIP. */
+export function startExportAll(input: ExportAllRunInput, options: ExportAllRunOptions = {}): ExportRun<ExportAllRunResult> {
+  const reason = options.loadRenderer !== undefined ? ("main-thread-requested" as const) : workerReason(options.forceMainThread === true);
+  if (reason) return allOnMain(input, options, reason);
+  const referenced = new Map<string, ExportAssetInput>();
+  for (const page of input.document.manifest.pages) {
+    for (const asset of exportReferencedAssets(input.document, page.id.value, input.assets)) referenced.set(asset.sha256, asset);
+  }
+  let worker: Worker;
+  try {
+    worker = newWorker();
+  } catch {
+    return allOnMain(input, options, "worker-failed");
+  }
+  const jobId = (jobCounter += 1);
+  let settled = false;
+  let fallback: ExportRun<ExportAllRunResult> | null = null;
+  let resolveRun: (result: ExportAllRunResult) => void = () => {};
+  const promise = new Promise<ExportAllRunResult>((resolve) => {
+    resolveRun = resolve;
+  });
+  const info: ExportRunInfo = { runner: "worker" };
+  const finish = (result: ExportAllRunResult) => {
+    if (settled) return;
+    settled = true;
+    worker.terminate();
+    resolveRun(result);
+  };
+  const toMain = () => {
+    worker.terminate();
+    info.runner = "main";
+    info.reason = "worker-failed";
+    fallback = allOnMain(input, options, "worker-failed");
+    void fallback.promise.then(finish);
+  };
+  const drawSvg = svgForWorker(() => !settled && !fallback);
+  worker.onmessage = (event: MessageEvent<WorkerReply>) => {
+    const message = event.data;
+    if (message.jobId !== jobId) return;
+    if (message.type === "svg") drawSvg(worker, message);
+    else if (message.type === "export-all-progress") options.onProgress?.(message.done, message.total);
+    else if (message.type === "export-all-done") finish(message.result);
+    else if (message.type === "fatal") toMain();
+  };
+  worker.onerror = () => {
+    if (!settled && !fallback) toMain();
+  };
+  const { assets: _assets, document, ...rest } = input;
+  postJob(
+    worker,
+    {
+      type: "export-all",
+      jobId,
+      wasmUrl: wasmUrl(),
+      locale: getLocaleSnapshot(),
+      layoutStress: getLayoutStressSnapshot(),
+      input: { ...rest, document: pagesShell(document) },
+    },
+    [...document.manifest.pages.flatMap((page) => nodeParts(document, page.id.value)), ...[...referenced.values()].map(assetPart)],
+    () => !settled && !fallback,
+    toMain,
+  );
+  return {
+    promise,
+    info,
+    cancel: () => {
+      if (settled) return;
+      fallback?.cancel();
+      finish(cancelledAll());
+    },
+  };
+}
+
+const cancelledAssets = (): AssetsRunResult => ({ ok: false, cancelled: true, message: translateNow("exportAreas.progress.cancelled") });
+
+function assetsOnMain(input: AssetsRunInput, options: ExportAllRunOptions, reason: MainThreadReason): ExportRun<AssetsRunResult> {
+  const controller = new AbortController();
+  const promise = (async (): Promise<AssetsRunResult> => {
+    let renderer: RustRenderer | null = null;
+    try {
+      const [{ runAssets }, { loadEncoder }] = await Promise.all([import("./assets/assetsRun.ts"), import("./encoderLoader.ts")]);
+      renderer = await (options.loadRenderer ?? loadCanvasRenderer)(controller.signal);
+      return await runAssets(input, {
+        renderer,
+        encoders: loadEncoder,
+        signal: controller.signal,
+        ...(options.onProgress ? { onProgress: options.onProgress } : {}),
+      });
+    } catch {
+      return controller.signal.aborted ? cancelledAssets() : { ok: false, message: translateNow("exportAll.failed") };
+    } finally {
+      renderer?.dispose();
+    }
+  })();
+  return { promise, cancel: () => controller.abort(), info: { runner: "main", reason } };
+}
+
+/** "Assets": make the listed files, one by one or as one ZIP. */
+export function startAssets(input: AssetsRunInput, options: ExportAllRunOptions = {}): ExportRun<AssetsRunResult> {
+  const reason = options.loadRenderer !== undefined ? ("main-thread-requested" as const) : workerReason(options.forceMainThread === true);
+  if (reason) return assetsOnMain(input, options, reason);
+  let worker: Worker;
+  try {
+    worker = newWorker();
+  } catch {
+    return assetsOnMain(input, options, "worker-failed");
+  }
+  const jobId = (jobCounter += 1);
+  let settled = false;
+  let fallback: ExportRun<AssetsRunResult> | null = null;
+  let resolveRun: (result: AssetsRunResult) => void = () => {};
+  const promise = new Promise<AssetsRunResult>((resolve) => {
+    resolveRun = resolve;
+  });
+  const info: ExportRunInfo = { runner: "worker" };
+  const finish = (result: AssetsRunResult) => {
+    if (settled) return;
+    settled = true;
+    worker.terminate();
+    resolveRun(result);
+  };
+  const toMain = () => {
+    worker.terminate();
+    info.runner = "main";
+    info.reason = "worker-failed";
+    fallback = assetsOnMain(input, options, "worker-failed");
+    void fallback.promise.then(finish);
+  };
+  const drawSvg = svgForWorker(() => !settled && !fallback);
+  worker.onmessage = (event: MessageEvent<WorkerReply>) => {
+    const message = event.data;
+    if (message.jobId !== jobId) return;
+    if (message.type === "svg") drawSvg(worker, message);
+    else if (message.type === "assets-progress") options.onProgress?.(message.done, message.total);
+    else if (message.type === "assets-done") finish(message.result);
+    else if (message.type === "fatal") toMain();
+  };
+  worker.onerror = () => {
+    if (!settled && !fallback) toMain();
+  };
+  const { assets, document, ...rest } = input;
+  postJob(
+    worker,
+    {
+      type: "assets",
+      jobId,
+      wasmUrl: wasmUrl(),
+      locale: getLocaleSnapshot(),
+      layoutStress: getLayoutStressSnapshot(),
+      input: { ...rest, document: pagesShell(document) },
+    },
+    [...document.manifest.pages.flatMap((page) => nodeParts(document, page.id.value)), ...assets.map(assetPart)],
+    () => !settled && !fallback,
+    toMain,
+  );
+  return {
+    promise,
+    info,
+    cancel: () => {
+      if (settled) return;
+      fallback?.cancel();
+      finish(cancelledAssets());
     },
   };
 }

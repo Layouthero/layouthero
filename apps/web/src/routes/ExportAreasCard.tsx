@@ -92,7 +92,8 @@ function collectLeftOut(runs: ReadonlyArray<{ warnings: readonly ExportAreaWarni
 const DOWNLOAD_GAP_MS = 150;
 
 function downloadPng(file: ExportAreasState["files"][number]): void {
-  saveFile(file.fileName, new Blob([new Uint8Array(file.bytes).buffer], { type: file.mimeType }));
+  // A slash in the name of an area makes a folder in a ZIP; one file on its own cannot have it.
+  saveFile(file.fileName.replaceAll("/", "_"), new Blob([new Uint8Array(file.bytes).buffer], { type: file.mimeType }));
 }
 
 /** Only the scales the export pipeline supports; anything else falls back to 2×. */

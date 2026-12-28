@@ -27,7 +27,7 @@ export { exportFittedWebsite, fittedScreens, type FittedScreen, type FittedWebsi
 export { exportTailwind, TAILWIND_VERSION } from "./tailwind";
 export { photoMarks, withoutPhotoData, type PhotoMarks } from "./photoBytes";
 export { isSvg } from "./svgBytes";
-export { ASSET_KEY, assetFileName, assetRefsIn, assetsLeftOut, withAssetFileNames } from "./assetNames";
+export { ASSET_KEY, assetFileName, assetRefsIn, assetsLeftOut, withAssetFileNames, imageType } from "./assetNames";
 export { exportFaces, exportProjectFonts, fontFilePath, fontNotice, FONT_LICENSE } from "./fontFaces";
 export { cjkFontsOf } from "./cjkFonts";
 export { CJK_STYLE, cjkFontFamily, cjkFontPath } from "./cjkCss";
@@ -77,7 +77,11 @@ export {
 export { crc32 } from "./crc32";
 export { picturePrivacy, type PicturePrivacy } from "./picturePrivacy";
 export { pngPixels, type PngPixels } from "./pngPixels";
-export { drawPicture, layOnBackground, pictureFile, picturePng, withheldFromPictures, type Picture, type PictureFailure, type PictureFile, type PictureLoss } from "./picture";
+export { drawPicture, layOnBackground, pictureFile, picturePng, pictureProblem, withheldFromPictures, type ImageProblem, type Picture, type PictureFailure, type PictureFile, type PictureInput, type PictureLoss } from "./picture";
+export { checkExport, exportAll, exportCountProblem, type ExportAllInput, type ExportAllResult, type ExportLimits, type MadeEntry } from "./exportAll";
+export { assetExtensions, listAssets, planHandOver, ICON_ROWS, ICON_SIDE, type AssetItem, type AssetKind, type AssetMark, type Audience, type HandOverChoice, type HandOverFile, type ListChoice } from "./assetPlan";
+export { checkHandOver, handOver, handOverManifest, MANIFEST_PATH, type HandOverInput, type HandOverResult, type MadeFile, type MissingFile } from "./assetHandOver";
+export { assertSafeZipPath, readZip, writeZip, type ZipEntry } from "./zip";
 export { buildExportAreaDerivedDocument, drawArea, planArea, type AreaPlan } from "./areaPicture";
 export { scaledDocument } from "./scaleDocument";
 export { drawnInk, shadowGrownRect, type InkBox } from "./shadowBounds";

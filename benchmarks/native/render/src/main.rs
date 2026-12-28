@@ -74,6 +74,7 @@ fn main() {
         layout_grids: Vec::new(),
         fill_color_opacity: None,
         slot: None,
+        export_settings: None,
     };
 
     let mut doc = lh_core::Document {
@@ -90,10 +91,10 @@ fn main() {
                 id: Id::new(),
                 name: "p1".into(),
                 nodes: vec![root],
+                export_areas: Vec::new(),
                 prototype: None,
                 canvas_color: None,
                 ordered_root_ids: vec![root_id.clone()],
-                export_areas: Vec::new(),
                 sections: Vec::new(),
             }],
             active_branch: None,
@@ -109,6 +110,7 @@ fn main() {
         token_collections: Vec::new(),
         component_sets: Vec::new(),
         script_fonts: None,
+        export_presets: None,
     };
 
     let root_children: Vec<Id> = (0..10)
@@ -176,6 +178,7 @@ fn main() {
                 layout_grids: Vec::new(),
                 fill_color_opacity: None,
                 slot: None,
+                export_settings: None,
             });
         }
         let frame_node = Node {
@@ -237,6 +240,7 @@ fn main() {
             layout_grids: Vec::new(),
             fill_color_opacity: None,
             slot: None,
+            export_settings: None,
         };
         all_leaves.extend(leaves);
         all_frames.push(frame_node);

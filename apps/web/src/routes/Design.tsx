@@ -6,7 +6,7 @@ import { assetDataUrl } from "../canvas/assetLayers.ts";
 import { primeProjectFontMetrics } from "../canvas/textParagraphCommand.ts";
 import { layerKindText } from "../i18n/layerKind.ts";
 import { createPortal } from "react-dom";
-import { Circle, Columns3, Command, Ellipsis, Eye, Frame, Hand, Layers, LibraryBig, Monitor, MonitorSmartphone, MousePointer2, PanelLeftOpen, PanelRightOpen, PenTool, SlidersHorizontal, Slash, Smartphone, Sparkles, Square, SquarePlus, Type } from "lucide-react";
+import { Circle, Columns3, Command, Crop, Ellipsis, Eye, Frame, Hand, Layers, LibraryBig, Monitor, MonitorSmartphone, MousePointer2, PanelLeftOpen, PanelRightOpen, PenTool, SlidersHorizontal, Slash, Smartphone, Sparkles, Square, SquarePlus, Type } from "lucide-react";
 import { getLocaleSnapshot, translateCount, translateNow, useI18n } from "../i18n/index.ts";
 import { linksMadeDangling } from "../canvas/danglingLinks.ts";
 import { commandErrorText, localizeCommandResult } from "../i18n/commandErrors.ts";
@@ -32,6 +32,8 @@ import {
   componentSource,
   type Component,
   iconLayer,
+  createExportAreaCommand,
+  nextExportAreaName,
 } from "@layouthero/core";
 import { Button } from "../components/Button";
 import { ColourSourceContext } from "../components/ColourField.tsx";
@@ -76,6 +78,8 @@ import { ComponentsView } from "../canvas/ComponentsView.tsx";
 import { LibraryPanel } from "../canvas/LibraryPanel.tsx";
 import { IconSwapContext, useIconLibrary } from "../canvas/iconLibrary.ts";
 import { LibraryInPlace } from "../canvas/LibraryAside.tsx";
+import { SlicePanel } from "../canvas/slice/SlicePanel.tsx";
+import { boxAround } from "../canvas/slice/areaRect.ts";
 import { InspectorPanel } from "../canvas/InspectorPanel.tsx";
 import { SelectedLayerBar } from "../canvas/SelectedLayerBar.tsx";
 import { EditAuditPanel } from "../editor/EditAuditPanel.tsx";
@@ -138,13 +142,14 @@ const TOUCH_PHONE_QUERY = "(max-width: 600px) and (pointer: coarse)";
 /** Where the widths of the page and the zoom do not fit beside each other as rows of buttons. */
 const NARROW_CANVAS_QUERY = "(max-width: 600px), (min-width: 1000px) and (max-width: 1100px) and (pointer: coarse)";
 const TOUCH_TABLET_QUERY = "(min-width: 1000px) and (max-width: 1100px) and (pointer: coarse)";
-type ToolKey = "command.select" | "command.frame" | "command.rect" | "command.ellipse" | "command.line" | "command.text" | "command.hand" | "command.pen" | "insert.title";
+type ToolKey = "command.select" | "command.frame" | "command.rect" | "command.ellipse" | "command.line" | "command.text" | "command.hand" | "command.pen" | "insert.title" | "command.slice";
 /** The tools that draw one thing each; where the row is short they share one button. */
 const DRAWING_TOOLS = [
   { id: "rect", key: "command.rect", Icon: Square },
   { id: "ellipse", key: "command.ellipse", Icon: Circle },
   { id: "line", key: "command.line", Icon: Slash },
   { id: "pen", key: "command.pen", Icon: PenTool },
+  { id: "slice", key: "command.slice", Icon: Crop },
 ] as const;
 /** Height of the canvas that the assistant of a narrow window leaves free, also under a notice: a layer with room around it. */
 const CANVAS_IN_SIGHT = 104;
@@ -254,6 +259,11 @@ export const Design: React.FC<DesignProps> = ({
   const handleExitSafeMode = React.useCallback(() => setSafeMode(hasAnySafeMode()), []);
   const [leftTab, setLeftTab] = React.useState<LeftTab>("layers");
   const [tool, setTool] = React.useState<CanvasTool>("select");
+  /** V5-F14: the export area chosen with the slice tool; no other tool keeps one. */
+  const [sliceArea, setSliceArea] = React.useState<string | null>(null);
+  React.useEffect(() => {
+    if (tool !== "slice") setSliceArea(null);
+  }, [tool]);
   const [selection, setSelection] = React.useState<string[]>(() => {
     if (!initialSelection || initialSelection.length === 0 || !document || !pageId) return [];
     const page = document.manifest.pages.find((entry) => entry.id.value === pageId);
@@ -1042,6 +1052,21 @@ export const Design: React.FC<DesignProps> = ({
     if (!document || !pageId || ids.length === 0) return;
     void copyPicture({ document, pageId, layerIds: ids, assetUrls }).then((outcome) => editor?.notify?.(outcome.message, outcome.ok ? "done" : "error"));
   };
+  /** V5-F14: "Area from selection": the box around the chosen layers, then the slice tool with that area chosen. */
+  const areaFromSelection = () => {
+    const places = canvasActions.current?.pagePlaces(selection);
+    const rect = places ? boxAround([...places.values()].map((place) => place.box)) : null;
+    if (!rect || !document || !pageId || !onCommand) return;
+    const name = nextExportAreaName(document, pageId, t("exportAreas.defaultName"));
+    const built = createExportAreaCommand({ document, pageId, name, rect });
+    if (!built.ok) return;
+    if (!onCommand(built.batch as CanvasBatch).ok) return;
+    setTool("slice");
+    setSliceArea(built.areaId);
+    closePanel();
+    canvasActions.current?.focus();
+  };
+
   const copySvgOf = (ids: readonly string[]) => {
     if (!document || !pageId || ids.length === 0) return;
     void copySvg({ document, pageId, layerIds: ids, assetUrls }).then((outcome) => editor?.notify?.(outcome.message, outcome.ok ? "done" : "error"));
@@ -1326,7 +1351,7 @@ export const Design: React.FC<DesignProps> = ({
   React.useEffect(() => (sheetOpen ? () => canvasActions.current?.leaveSheet() : undefined), [sheetOpen]);
 
   // In a short row the shapes share one button; on a phone the pen is one of them.
-  const sharedTools = DRAWING_TOOLS.slice(0, touchPhone ? 4 : 3);
+  const sharedTools = DRAWING_TOOLS.slice(0, touchPhone ? 5 : 3);
   const shownShape = sharedTools.find((item) => item.id === tool) ?? sharedTools.find((item) => item.id === lastShape) ?? sharedTools[0]!;
   const shapeMenu = (
     <Menu
@@ -1700,6 +1725,7 @@ export const Design: React.FC<DesignProps> = ({
         onCopyPng={hasPage ? () => copyPng(selection) : undefined}
         onCopySvg={hasPage ? () => copySvgOf(selection) : undefined}
         onExportPicture={hasPage ? () => exportPictureOf(selection) : undefined}
+        onAreaFromSelection={hasPage && onCommand ? areaFromSelection : undefined}
         pageId={pageId}
         assetUrls={assetUrls}
         layoutActions={layoutActions}
@@ -1923,6 +1949,8 @@ export const Design: React.FC<DesignProps> = ({
                 pageId={pageId}
                 tool={tool}
                 onToolChange={setTool}
+                sliceArea={sliceArea}
+                onSliceAreaChange={setSliceArea}
                 initialCamera={initialCamera}
                 onCameraChange={onCameraChange}
                 cameraRef={cameraRef}
@@ -1961,7 +1989,7 @@ export const Design: React.FC<DesignProps> = ({
                 overlaySaysLoading={showEmptyCard}
                 overlay={
                   <>
-                    {phoneBar && !dockOpen ? (
+                    {phoneBar && !dockOpen && tool !== "slice" ? (
                       <SelectedLayerBar page={page} selection={selection} projectedNodes={projectedNodes} onOpen={() => setActivePanel("inspector")} />
                     ) : null}
                     {toolPill}
@@ -2036,25 +2064,38 @@ export const Design: React.FC<DesignProps> = ({
                 onExitSafeMode={handleExitSafeMode}
             >
               <ViewFaultProbe scope="inspector" />
-              <IconSwapContext.Provider value={icons.ask}>
-                <InspectorPanel
-                  document={writing?.document ?? document!}
+              {tool === "slice" ? (
+                <SlicePanel
+                  document={document!}
                   pageId={pageId!}
-                  selection={writing?.selection ?? selection}
+                  areaId={sliceArea}
+                  onAreaChange={setSliceArea}
                   onCommand={onCommand}
-                  onPreview={onPreview}
-                  onSelectionChange={setSelection}
-                  onArrange={(action) => canvasActions.current?.arrange(action)}
-                  onSelectInstances={selectInstances}
-                  projectedNodes={projectedNodes}
-                  rendererDiagnostics={rendererDiagnostics}
-                  assets={pictureAssets}
-                  onReplacePicture={(nodeId, file) => replacePicture(nodeId, file, true)}
-                  onReplaceInstancePicture={(instanceId, key, file) => replaceInstancePicture(instanceId, key, file)}
-                  onStatus={setCanvasStatus}
-                  {...widthTarget}
+                  onFromSelection={selection.length > 0 ? areaFromSelection : undefined}
+                  files={() => picturedFiles(document!, pageId!, assetUrls)}
                 />
-              </IconSwapContext.Provider>
+              ) : (
+                <IconSwapContext.Provider value={icons.ask}>
+                  <InspectorPanel
+                    document={writing?.document ?? document!}
+                    pageId={pageId!}
+                    selection={writing?.selection ?? selection}
+                    onCommand={onCommand}
+                    onPreview={onPreview}
+                    onSelectionChange={setSelection}
+                    onArrange={(action) => canvasActions.current?.arrange(action)}
+                    onSelectInstances={selectInstances}
+                    projectedNodes={projectedNodes}
+                    rendererDiagnostics={rendererDiagnostics}
+                    assets={pictureAssets}
+                    onReplacePicture={(nodeId, file) => replacePicture(nodeId, file, true)}
+                    onReplaceInstancePicture={(instanceId, key, file) => replaceInstancePicture(instanceId, key, file)}
+                    exportFiles={() => picturedFiles(document!, pageId!, assetUrls)}
+                    onStatus={setCanvasStatus}
+                    {...widthTarget}
+                  />
+                </IconSwapContext.Provider>
+              )}
               <EditAuditPanel
                 store={editAudit}
                 document={document!}
@@ -2171,25 +2212,38 @@ export const Design: React.FC<DesignProps> = ({
                 onExitSafeMode={handleExitSafeMode}
             >
               <ViewFaultProbe scope="inspector" />
-              <IconSwapContext.Provider value={icons.ask}>
-                <InspectorPanel
+              {tool === "slice" ? (
+                <SlicePanel
                   document={document!}
                   pageId={pageId!}
-                  selection={selection}
+                  areaId={sliceArea}
+                  onAreaChange={setSliceArea}
                   onCommand={onCommand}
-                  onPreview={onPreview}
-                  onSelectionChange={setSelection}
-                  onArrange={(action) => canvasActions.current?.arrange(action)}
-                  onSelectInstances={selectInstances}
-                  projectedNodes={projectedNodes}
-                  rendererDiagnostics={rendererDiagnostics}
-                  assets={pictureAssets}
-                  onReplacePicture={(nodeId, file) => replacePicture(nodeId, file, true)}
-                  onReplaceInstancePicture={(instanceId, key, file) => replaceInstancePicture(instanceId, key, file)}
-                  onStatus={setCanvasStatus}
-                  {...widthTarget}
+                  onFromSelection={selection.length > 0 ? areaFromSelection : undefined}
+                  files={() => picturedFiles(document!, pageId!, assetUrls)}
                 />
-              </IconSwapContext.Provider>
+              ) : (
+                <IconSwapContext.Provider value={icons.ask}>
+                  <InspectorPanel
+                    document={document!}
+                    pageId={pageId!}
+                    selection={selection}
+                    onCommand={onCommand}
+                    onPreview={onPreview}
+                    onSelectionChange={setSelection}
+                    onArrange={(action) => canvasActions.current?.arrange(action)}
+                    onSelectInstances={selectInstances}
+                    projectedNodes={projectedNodes}
+                    rendererDiagnostics={rendererDiagnostics}
+                    assets={pictureAssets}
+                    onReplacePicture={(nodeId, file) => replacePicture(nodeId, file, true)}
+                    onReplaceInstancePicture={(instanceId, key, file) => replaceInstancePicture(instanceId, key, file)}
+                    exportFiles={() => picturedFiles(document!, pageId!, assetUrls)}
+                    onStatus={setCanvasStatus}
+                    {...widthTarget}
+                  />
+                </IconSwapContext.Provider>
+              )}
               <EditAuditPanel
                 store={editAudit}
                 document={document!}

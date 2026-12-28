@@ -375,10 +375,10 @@ mod tests {
                     id: Id::new(),
                     name: "Empty".to_string(),
                     nodes: vec![],
+                    export_areas: Vec::new(),
                     prototype: None,
                     canvas_color: None,
                     ordered_root_ids: vec![],
-                    export_areas: Vec::new(),
                     sections: Vec::new(),
                 }],
                 active_branch: None,
@@ -394,6 +394,7 @@ mod tests {
             token_collections: Vec::new(),
             component_sets: Vec::new(),
             script_fonts: None,
+            export_presets: None,
         };
         let err = match render_document(&doc, 100.0, 100.0) {
             Err(e) => e,
@@ -466,6 +467,7 @@ mod tests {
                 layout_grids: Vec::new(),
                 fill_color_opacity: None,
                 slot: None,
+                export_settings: None,
             });
         }
 
@@ -599,6 +601,7 @@ mod tests {
                     layout_grids: Vec::new(),
                     fill_color_opacity: None,
                     slot: None,
+                    export_settings: None,
                 }
             };
 

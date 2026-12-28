@@ -84,6 +84,7 @@ fn build_fixture(node_count: usize, width: f32) -> (lh_core::Document, Vec<Id>) 
         layout_grids: Vec::new(),
         fill_color_opacity: None,
         slot: None,
+        export_settings: None,
     };
 
     let mut doc = lh_core::Document {
@@ -100,10 +101,10 @@ fn build_fixture(node_count: usize, width: f32) -> (lh_core::Document, Vec<Id>) 
                 id: Id::new(),
                 name: "p1".into(),
                 nodes: vec![root],
+                export_areas: Vec::new(),
                 prototype: None,
                 canvas_color: None,
                 ordered_root_ids: vec![root_id.clone()],
-                export_areas: Vec::new(),
                 sections: Vec::new(),
             }],
             active_branch: None,
@@ -119,6 +120,7 @@ fn build_fixture(node_count: usize, width: f32) -> (lh_core::Document, Vec<Id>) 
         token_collections: Vec::new(),
         component_sets: Vec::new(),
         script_fonts: None,
+        export_presets: None,
     };
 
     let frame_count = 20;
@@ -182,6 +184,7 @@ fn build_fixture(node_count: usize, width: f32) -> (lh_core::Document, Vec<Id>) 
                 layout_grids: Vec::new(),
                 fill_color_opacity: None,
                 slot: None,
+                export_settings: None,
             });
         }
         let frame_node = Node {
@@ -238,6 +241,7 @@ fn build_fixture(node_count: usize, width: f32) -> (lh_core::Document, Vec<Id>) 
             layout_grids: Vec::new(),
             fill_color_opacity: None,
             slot: None,
+            export_settings: None,
         };
         root_children.push(fid.clone());
         all_leaves.extend(leaves);

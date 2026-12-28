@@ -77,6 +77,8 @@ export interface EditorCommandActions {
   copyPng?: () => void;
   copySvg?: () => void;
   exportPicture?: () => void;
+  /** V5-F14: an export area around the chosen layers. Omit to hide the command. */
+  areaFromSelection?: () => void;
   /** P2-B-02. Omit to hide the command. */
   cut?: () => void;
   selectAll?: () => void;
@@ -248,6 +250,14 @@ const SEEDS: readonly CommandSeed[] = [
     run: (actions) => actions.setTool("pen"),
   },
   {
+    id: "slice",
+    label: "command.slice",
+    shortcut: "S",
+    keywords: "slice wycinek obszar eksportu export area",
+    unavailable: (ctx) => (ctx.canEdit ? null : EDITING),
+    run: (actions) => actions.setTool("slice"),
+  },
+  {
     id: "undo",
     label: "command.undo",
     shortcut: "Mod+Z",
@@ -340,6 +350,15 @@ const SEEDS: readonly CommandSeed[] = [
     unavailable: (ctx) => (ctx.selectionCount === 0 ? "command.unavailable.noSelection" : null),
     run: (actions) => actions.exportPicture?.(),
     requires: "exportPicture",
+  },
+  {
+    id: "area-from-selection",
+    label: "command.areaFromSelection",
+    shortcut: null,
+    keywords: "area from selection slice export obszar z zaznaczenia wycinek eksport",
+    unavailable: (ctx) => (!ctx.canEdit ? EDITING : ctx.selectionCount === 0 ? "command.unavailable.noSelection" : null),
+    run: (actions) => actions.areaFromSelection?.(),
+    requires: "areaFromSelection",
   },
   {
     id: "cut",
@@ -695,7 +714,7 @@ export type CommandGroupId = "tools" | "edit" | "project" | "view" | "panels";
 /** Display order of palette groups. */
 export const COMMAND_GROUP_ORDER: readonly CommandGroupId[] = ["tools", "edit", "project", "view", "panels"];
 
-const TOOL_IDS = new Set(["select", "frame", "rect", "ellipse", "line", "text", "hand", "pen"]);
+const TOOL_IDS = new Set(["select", "frame", "rect", "ellipse", "line", "text", "hand", "pen", "slice"]);
 const PROJECT_IDS = new Set(["save", "history", "search-projects", "import", "assets", "icons", "rename-project", "batch-rename", "find-replace", "export-project", "export-picture"]);
 const VIEW_IDS = new Set(["zoom-100", "outline", "pixel-snap", "zoom-in", "zoom-out", "fit-page", "fit-selection"]);
 
