@@ -689,7 +689,7 @@ input[type="file"]::file-selector-button:hover { background: var(--raised); bord
 .lh-project-row-open .lh-project-open { flex: none; width: 108px; }
 /* A picture this small has no room for words: the state is its name for a screen reader and its tooltip. */
 .lh-project-row-open .lh-project-preview { aspect-ratio: 1.5; border: 1px solid var(--line); border-radius: 5px; }
-.lh-project-row-open .lh-project-preview-initial { width: 24px; height: 24px; border-radius: 6px; font-size: 12.5px; }
+.lh-project-row-open .lh-project-preview-initial { width: 24px; height: 24px; border-radius: 6px; font-size: 13px; }
 .lh-project-row-open .lh-project-preview-state { inset: 0; padding: 0; font-size: 0; }
 /* On a phone the name has the room: the last change stands under it, the star and the menu stay on the screen without
    their heads in sight, and the folder and the last opening are in the tile view. */
@@ -1980,7 +1980,7 @@ input[type="radio"]:checked { border: 5px solid var(--primary); }
 
 .lh-trash-picture { flex: none; width: 72px; }
 .lh-trash-picture .lh-project-preview { aspect-ratio: 1.5; border: 1px solid var(--line); border-radius: 5px; }
-.lh-trash-picture .lh-project-preview-initial { width: 24px; height: 24px; border-radius: 6px; font-size: 12.5px; }
+.lh-trash-picture .lh-project-preview-initial { width: 24px; height: 24px; border-radius: 6px; font-size: 13px; }
 .lh-trash-picture .lh-project-preview-state { inset: 0; padding: 0; font-size: 0; }
 
 .lh-trash-info h2 {
