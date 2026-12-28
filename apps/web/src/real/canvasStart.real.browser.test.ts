@@ -76,3 +76,40 @@ describe("the canvas before the engine is there", () => {
     }
   });
 });
+
+describe("the first text of an empty page", () => {
+  it("has no card over it while it is written, and gives the card back when nothing was written", { timeout: 90_000 }, async () => {
+    const context = await app.context();
+    const page = await context.newPage();
+    try {
+      await createBlank(page, app.base, "First text", false);
+      const canvas = page.getByRole("application", { name: "Design canvas" });
+      const card = page.getByTestId("empty-canvas");
+      await card.waitFor();
+      const box = (await canvas.boundingBox())!;
+      const write = async (words: string) => {
+        await canvas.focus();
+        await page.keyboard.press("t");
+        await page.mouse.click(box.x + 60, box.y + 80);
+        await page.locator(".lh-canvas-inline-textarea").waitFor();
+        await page.keyboard.type(words);
+      };
+      await write("Hi");
+      await card.waitFor({ state: "detached" });
+      await page.keyboard.press("Backspace");
+      await page.keyboard.press("Backspace");
+      await page.keyboard.press("Escape");
+      await card.waitFor();
+      expect(await layerNames(page)).toEqual([]);
+      await write("Hello");
+      await card.waitFor({ state: "detached" });
+      await page.keyboard.press("ControlOrMeta+Enter");
+      await until(() => layerNames(page), (names) => names.length === 1, "the text layer");
+      expect(await card.count()).toBe(0);
+    } catch (error) {
+      throw await withScreen(page, error);
+    } finally {
+      await context.close();
+    }
+  });
+});

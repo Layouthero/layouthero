@@ -332,10 +332,64 @@ function collectPages(document: Document): ComparableMap {
   for (const page of document.manifest.pages) {
     items.set(page.id.value, {
       label: translateNow("history.cmp.page", { name: page.name || page.id.value }),
-      canonical: page.name,
+      canonical: pageSettings(page),
     });
   }
   return items;
+}
+
+/** What a page holds besides its layers and sections, which are compared one by one. A field left out and an empty one say the same. */
+function pageSettings(page: Document["manifest"]["pages"][number]): string {
+  const { nodes: _nodes, ordered_root_ids: _roots, sections: _sections, ...own } = page;
+  return canonicalJson(Object.fromEntries(Object.entries(own).filter(([, value]) => value !== undefined && value !== null && !(Array.isArray(value) && value.length === 0))));
+}
+
+function collectSections(document: Document): ComparableMap {
+  return new Map(
+    document.manifest.pages.flatMap((page) =>
+      (page.sections ?? []).map((section) => [
+        canonicalJson([page.id.value, section.id.value]),
+        { label: translateNow("history.cmp.section", { name: section.name }), canonical: canonicalJson(section) },
+      ] as const),
+    ),
+  );
+}
+
+/** Whether what both versions hold stands in another order. Something added or removed is told on its own. */
+function orderChanged(current: readonly { value: string }[], selected: readonly { value: string }[]): boolean {
+  const [now, then] = [new Set(current.map((id) => id.value)), new Set(selected.map((id) => id.value))];
+  return canonicalJson(current.filter((id) => then.has(id.value))) !== canonicalJson(selected.filter((id) => now.has(id.value)));
+}
+
+/** Every field of a document that is not compared piece by piece. A new field of the format has to be named here. */
+const PROJECT_FIELDS = {
+  library: "history.cmp.library",
+  quality_reviews: "history.cmp.reviews",
+  fonts: "history.cmp.fonts",
+  token_collections: "history.cmp.collections",
+  styles: "history.cmp.styles",
+  component_sets: "history.cmp.sets",
+  script_fonts: "history.cmp.scriptFonts",
+} satisfies Record<keyof Omit<Document, "manifest" | "tokens" | "components">, MessageKey>;
+
+function compareSettings(current: Document, selected: Document, changed: Set<string>): void {
+  const said = (value: unknown): string => canonicalJson(value === undefined || (Array.isArray(value) && value.length === 0) ? null : value);
+  for (const field of Object.keys(PROJECT_FIELDS) as (keyof typeof PROJECT_FIELDS)[]) {
+    if (said(current[field]) !== said(selected[field])) changed.add(translateNow(PROJECT_FIELDS[field]));
+  }
+  if (said(current.manifest.breakpoints) !== said(selected.manifest.breakpoints)) changed.add(translateNow("history.cmp.breakpoints"));
+  const [pages, before] = [current.manifest.pages, selected.manifest.pages];
+  if (orderChanged(pages.map((page) => page.id), before.map((page) => page.id))) changed.add(translateNow("history.cmp.pageOrder"));
+  if (orderChanged((current.tokens ?? []).map((token) => token.id), (selected.tokens ?? []).map((token) => token.id))) changed.add(translateNow("history.cmp.tokenOrder"));
+  const beforeById = new Map(before.map((page) => [page.id.value, page]));
+  for (const page of pages) {
+    const other = beforeById.get(page.id.value);
+    if (!other) continue;
+    if (orderChanged(page.ordered_root_ids ?? [], other.ordered_root_ids ?? [])) changed.add(translateNow("history.cmp.rootOrder", { name: page.name }));
+    if (orderChanged((page.sections ?? []).map((section) => section.id), (other.sections ?? []).map((section) => section.id))) {
+      changed.add(translateNow("history.cmp.sectionOrder", { name: page.name }));
+    }
+  }
 }
 
 function diffComparableMaps(
@@ -376,6 +430,8 @@ export function compareRevisionDocuments(
   diffComparableMaps(collectTokens(current.document), collectTokens(selected.document), buckets);
   diffComparableMaps(collectComponents(current.document), collectComponents(selected.document), buckets);
   diffComparableMaps(collectPages(current.document), collectPages(selected.document), buckets);
+  diffComparableMaps(collectSections(current.document), collectSections(selected.document), buckets);
+  compareSettings(current.document, selected.document, changed);
   const currentTheme = current.document.manifest.artwork_theme ?? "light";
   const selectedTheme = selected.document.manifest.artwork_theme ?? "light";
   if (currentTheme !== selectedTheme) changed.add(translateNow("history.cmp.theme"));

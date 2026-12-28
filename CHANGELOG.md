@@ -8,6 +8,10 @@
 - A symbol typed after letters that its font lacks is drawn with its own font. Until now it could be drawn with Inter, which keeps another picture under the same code.
 - Exported web pages leave behind what a drawing program wrote into an SVG image: its author, comments and the place of the file on a disk. Photos already lost such data.
 - An SVG image can be added as drawing programs save it. Until now a file with an XML declaration or a comment before the drawing, or with elements such as `<rdf:RDF>` in it, was refused as an invalid file. An older version refuses a project with such an image.
+- The same holds for a file whose DOCTYPE lists namespaces, and for one with editing data of Illustrator in it, as Illustrator writes them.
+- The check of an added SVG image looks under every prefix. A script, a style sheet or a link to another site written as `<s:script>`, `<s:style>` or `l:href` passed it. In the editor and on exported pages such an image is shown as a picture, where a browser runs and loads nothing; only the file opened by itself would have.
+- The card “Empty page” goes away while the first text of a page is written; it stood over the text.
+- History compares everything a project holds. It said “The content is identical.” about two versions that differed only in export areas, prototype links, sections, page or token order, saved styles, token collections, variant sets, project fonts, review marks or width ranges.
 - Known limit: a symbol goes to the end of the text; it does not replace marked letters.
 
 ## 0.3.13, pre-alpha, 2026-12-28

@@ -202,6 +202,59 @@ describe("editor command search and history plans", () => {
     expect(sameContent.summary).toMatch(/Zawartość identyczna/);
   });
 
+  describe("history compares page and project settings", () => {
+    const id = (value: string) => ({ value });
+    const section = (identity: string, name: string) => ({ id: id(identity), name, frame_ids: [id("one"), id("two")] });
+    const compare = (edit: (page: Document["manifest"]["pages"][number], document: Document) => unknown) => {
+      const current = {
+        manifest: {
+          revision: 1, title: "Test", pages: [
+            { id: id("page"), name: "One", nodes: [], ordered_root_ids: [id("one"), id("two")], sections: [section("a", "Alpha"), section("b", "Beta")] },
+            { id: id("other"), name: "Two", nodes: [], ordered_root_ids: [] },
+          ],
+        }, tokens: [{ id: id("red"), name: "red" }, { id: id("blue"), name: "blue" }], components: [],
+      } as unknown as Document;
+      const selected = structuredClone(current);
+      edit(selected.manifest.pages[0]!, selected);
+      return compareRevisionDocuments({ revision: 1, document: current }, { revision: 2, document: selected });
+    };
+
+    it("names added, removed and renamed sections by their identities", () => {
+      const outcome = compare((page) => {
+        page.sections![0]!.name = "Renamed";
+        page.sections!.splice(1, 1, section("c", "New"));
+      });
+      expect(outcome.sameContent).toBe(false);
+      expect(outcome.changed).toEqual([expect.stringMatching(/Alpha.*Renamed/)]);
+      expect(outcome.onlyCurrent).toEqual([expect.stringContaining("Beta")]);
+      expect(outcome.onlySelected).toEqual([expect.stringContaining("New")]);
+    });
+
+    it.each([
+      ["section order", (page) => page.sections!.reverse()],
+      ["section member order", (page) => page.sections![0]!.frame_ids.reverse()],
+      ["section members", (page) => page.sections![0]!.frame_ids.pop()],
+      ["root order", (page) => page.ordered_root_ids.reverse()],
+      ["token order", (_page, doc) => doc.tokens.reverse()],
+      ["page order", (_page, doc) => doc.manifest.pages.reverse()],
+      ["page canvas color", (page) => Object.assign(page, { canvas_color: { r: 0, g: 0, b: 0, a: 255 } })],
+      ["page guides", (page) => Object.assign(page, { guides: [{ id: id("guide"), axis: "x", position: 15 }] })],
+      ["export areas", (page) => Object.assign(page, { export_areas: [{ id: id("area"), rect: { x: 1, y: 1, width: 20, height: 20 } }] })],
+      ["prototype", (page) => Object.assign(page, { prototype: { start_frame_id: id("one"), links: [] } })],
+      ["page modes", (page) => Object.assign(page, { modes: { collection: "night" } })],
+      ["breakpoints", (_page, doc) => Object.assign(doc.manifest, { breakpoints: [{ id: id("phone"), name: "Phone", min_width: 0, max_width: 400 }] })],
+      ...(["library", "quality_reviews", "fonts", "token_collections", "styles", "component_sets", "script_fonts"] as const)
+        .map((key): [string, (page: Document["manifest"]["pages"][number], doc: Document) => unknown] =>
+          [key, (_page, doc) => Object.assign(doc, { [key]: key === "script_fonts" || key === "library" ? { marker: true } : [{ id: id("new"), name: "New" }] })]),
+    ] as [string, (page: Document["manifest"]["pages"][number], doc: Document) => unknown][])("detects an isolated %s change", (_label, edit) => {
+      expect(compare(edit).sameContent).toBe(false);
+    });
+
+    it("ignores changing revision and storage timestamps", () => {
+      expect(compare((_page, doc) => Object.assign(doc.manifest, { revision: 2, updated_at: "later" })).sameContent).toBe(true);
+    });
+  });
+
   it("upserts bounded named point snapshots with stable ids and validation", () => {
     const doc2 = {
       manifest: { revision: 2, pages: [{ nodes: [] }], components: [] },
