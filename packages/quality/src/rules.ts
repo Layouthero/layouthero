@@ -38,6 +38,7 @@ import {
   type ColorValue,
 } from "@layouthero/core";
 import { hashCanonicalValue } from "./prototype";
+import { inactiveLayers } from "./inactiveControls";
 import {
   contrastFailSeverity,
   defaultOptions,
@@ -209,7 +210,7 @@ export function checkLayoutOverflow(
 // D18: contrast is judged where the user can see it. Text is compared with the colour actually
 // painted under it (alpha-composited, painter's order) using the WCAG AA thresholds; filled shapes
 // are only judged when the model says they carry meaning (button/link role). Decorative fills
-// are never flagged. Finding code stays CONTRAST_LOW.
+// are never flagged, nor is a variant drawn for a control that cannot be used. Finding code stays CONTRAST_LOW.
 const LARGE_TEXT_MIN_RATIO = 3;
 const NON_TEXT_MIN_RATIO = 3;
 const LARGE_TEXT_PX = 24; // 18pt
@@ -496,7 +497,7 @@ export function evaluateTextContrast(
     const index = boxes.findIndex((b) => b.node.id.value === nodeId);
     if (index >= 0) {
       const box = boxes[index]!;
-      if (box.hidden || box.node.kind !== "text") return null;
+      if (box.hidden || box.node.kind !== "text" || inactiveLayers(document).has(nodeId)) return null;
       return judgeText(document, boxes, index, minRatio);
     }
   }
@@ -535,11 +536,12 @@ export function checkContrast(
 ): QualityIssue[] {
   const issues: QualityIssue[] = [];
   const normalMin = options.contrastMinRatio;
+  const inactive = inactiveLayers(document);
   for (const page of document.manifest.pages) {
     const boxes = paintOrder(page);
     boxes.forEach((box, index) => {
       const { node } = box;
-      if (box.hidden || !inNodeScope(scope, node.id.value)) return;
+      if (box.hidden || inactive.has(node.id.value) || !inNodeScope(scope, node.id.value)) return;
       const paint = resolveNodePaint(document, node, "light");
       if (node.kind === "text") {
         const verdict = judgeText(document, boxes, index, normalMin);
@@ -1184,6 +1186,27 @@ export function checkMissingStates(
   return issues;
 }
 
+export function checkControlFocusState(
+  document: Document,
+  evidence: { revision: number; snapshotHash: string },
+  _scope?: RuleScopeFilter
+): QualityIssue[] {
+  const issues: QualityIssue[] = [];
+  for (const set of document.component_sets ?? []) {
+    const stated = set.axes.filter((axis) => axis.states !== undefined && Object.keys(axis.states).length > 0);
+    if (stated.length === 0) continue;
+    if (stated.some((axis) => axis.states?.focus !== undefined)) continue;
+    issues.push({
+      ruleId: "CONTROL_NO_FOCUS_STATE",
+      severity: "warning",
+      message: `Set '${set.name}' has states but no focus look.`,
+      fix: { description: "Add a focus look to the state axis.", safe: true, kind: "manual" },
+      evidence,
+    });
+  }
+  return issues;
+}
+
 export function checkKeyboardPath(
   document: Document,
   evidence: { revision: number; snapshotHash: string },
@@ -1307,6 +1330,7 @@ function collectAuditIssues(
   }
   if (opts.includeStates) {
     issues.push(...checkMissingStates(document, evidence, scope));
+    issues.push(...checkControlFocusState(document, evidence, scope));
   }
   if (opts.includeKeyboard) {
     issues.push(...checkKeyboardPath(document, evidence, scope));

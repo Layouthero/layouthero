@@ -48,6 +48,8 @@ export interface ProjectedNode {
   hit?: NodeHitShape;
   /** Where the links of a text stand (`text.runs.1`), in the px of this box. */
   links?: ProjectedLink[];
+  /** The way of ids from the page instance to a nested instance. Only on a nested instance. */
+  path?: string[];
 }
 
 /** Characters a diagnostic points at: scalar indexes `[start, end)` into the node's logical text. */

@@ -51,7 +51,7 @@ import { imageFillUrl, shadowCss, surfaceToCss } from "./surface";
 import { iconNoticeFiles } from "./iconNotice";
 import { isNetworkNode, networkMask, networkSvg } from "./networkSvg";
 import { expandInstances, inStoredIds } from "./expandInstances";
-import { framesCutAtTheirEdge, roomBefore, fromPageOrigin, onPage, pageOrigin } from "./pageOrigin";
+import { framesCutAtTheirEdge, roomBefore, fromPageOrigin, lookFromPageOrigin, onPage, pageOrigin } from "./pageOrigin";
 import {
   absoluteItemCss,
   anchoredItemCss,
@@ -68,6 +68,9 @@ import { layerTrim, textCharacters, textCss, textFont } from "./textCss";
 import { linkGroups, textParts, type TextPart } from "./runCss";
 import { responsiveCss, type ResponsiveCss } from "./responsive";
 import { exportPages, pageClass, uniqueDiagnostics } from "./pages";
+import { expandWithLooks, statePlan, withLookNodes, type ExportControl, type StatePlan } from "./controlStates";
+import { rulesCss, type RuleWords, type StateRule } from "./stateRules";
+import { looksOf, withAdded, type Looks } from "./looks";
 import {
   appearanceReports,
   CSS_TEXT_CASE,
@@ -405,7 +408,7 @@ function nodeStyle(
   rasters?: ExportOptions["rasterFills"],
   metrics?: ExportOptions["fontMetrics"],
   /** Receives the rules the layer needs beside its own. */
-  beside?: string[],
+  beside?: ExtraRule[],
   /** Receives the SVG filters the layer refers to, to be written inside its element. */
   filters?: string[],
   /** Receives what a drawing over blurred ground takes from its element, see `Glass`. */
@@ -458,7 +461,7 @@ function nodeStyle(
   diags.push(...surface.diagnostics);
   if (variables) diags.push(...appearanceReports(node, document, JSON.stringify([surface.style, surface.rules])));
   Object.assign(style, surface.style);
-  beside?.push(...surface.rules.map((rule) => extraRuleText(node, rule)));
+  beside?.push(...surface.rules);
   if (surface.filter) filters?.push(surface.filter);
 
   if (anchored) {
@@ -644,6 +647,45 @@ function insideInteractive(document: Document, node: Node): boolean {
   return false;
 }
 
+/** Whether a layer around this one is written as an element that takes words but no blocks. */
+function underPhrasing(document: Document, node: Node): boolean {
+  const nodes = document.manifest.pages.flatMap((page) => page.nodes);
+  let at: Node | undefined = node;
+  for (let left = nodes.length; at && left > 0; left -= 1) {
+    const parent: string | undefined = at.parent_id?.value;
+    at = parent === undefined ? undefined : nodes.find((item) => item.id.value === parent);
+    if (at && ["a", "button", "h2"].includes(semanticTag(at))) return true;
+  }
+  return false;
+}
+
+/** The blocks that neither a button nor a heading may hold, however deep. */
+const BLOCKS = new Set(["div", "p", "h2", "main", "header", "footer"]);
+
+/** What the layers inside this one stand in. */
+function withinLayer(node: Node, around: ExportContext["within"]): ExportContext["within"] {
+  const tag = semanticTag(node);
+  if (tag === "h2" || tag === "button") return { ...around, phrasing: true, ...(tag === "button" ? { button: true } : {}) };
+  return tag === "a" ? { ...around, link: true } : around;
+}
+
+/** Whether HTML would close the element around this one before it: a button in a button or a link, a link in a link. */
+const isNested = (tag: string, within: ExportContext["within"]): boolean =>
+  (tag === "button" && Boolean(within?.button || within?.link)) || (tag === "a" && Boolean(within?.link));
+
+/**
+ * The element of a layer where it stands, and what it says there. Inside a button or a heading a block becomes a
+ * `span`: every layer there is laid out by its parent or by its place, so the browser draws it as a block all the same.
+ */
+function placedElement(node: Node, control: ExportControl | undefined, element: string | undefined, context: ExportContext): { tag: string; attributes: Record<string, string> } {
+  const own = element ?? semanticTag(node);
+  const nested = isNested(own, context.within);
+  const written = control
+    ? controlElement(own, control, nested || (context.looks?.nested.has(control.id) ?? false))
+    : { tag: nested ? "div" : own, attributes: (nested ? { role: own === "a" ? "link" : "button", tabindex: "0" } : {}) as Record<string, string> };
+  return context.within?.phrasing && BLOCKS.has(written.tag) ? { ...written, tag: "span" } : written;
+}
+
 /** The parts of a text layer with ranges; a link that has no place in HTML is left out and reported. */
 function layerParts(node: Node, document: Document, diags: ExportDiagnostic[]): TextPart[] | undefined {
   const theme = effectiveArtworkTheme(document);
@@ -691,8 +733,8 @@ function blockTags(node: Node, document: Document, diags: ExportDiagnostic[]): {
     });
   }
   // Its own element is gone by now; what lies around it still counts.
-  const inside = own !== "div" && insideInteractive(document, node);
-  const element = own === "p" ? (inside ? "span" : "div") : own;
+  const inside = underPhrasing(document, node);
+  const element = own === "p" || own === "div" ? (inside ? "span" : "div") : own;
   return { element, block: PHRASING.has(element) || inside ? "span" : "p" };
 }
 
@@ -976,7 +1018,7 @@ function collectProvenance(document: Document): ExportProvenance[] {
       }
       for (const ref of refs) {
         const list = byAsset.get(ref) ?? [];
-        list.push(node.id.value);
+        if (!list.includes(node.id.value)) list.push(node.id.value);
         byAsset.set(ref, list);
       }
     }
@@ -1010,7 +1052,7 @@ function nodeCssLines(
   document: Document,
   context: ExportContext,
   diags: ExportDiagnostic[],
-  beside?: string[],
+  beside?: ExtraRule[],
   filters?: string[],
   glass?: Glass,
 ): NodeCssLine[] {
@@ -1160,8 +1202,63 @@ function reportUnsupported(node: Node, diags: ExportDiagnostic[]): void {
   }
 }
 
+/** What an element holds beside its layers, as HTML. */
+interface HtmlContent {
+  html: string;
+  rules: string[];
+  element?: string;
+}
+
+/** A drawing of a network layer as HTML, with the ground it blurs. */
+function drawingHtml(node: Node, drawing: string, glass: Glass): string {
+  const style = inlineStyle({ ...NETWORK_SVG_STYLE, ...glass.drawing });
+  const ground = Object.keys(glass.ground).length > 0 ? `<span aria-hidden="true" style="${inlineStyle(glass.ground)}"></span>` : "";
+  const { width, height } = node.geometry;
+  const label = drawingLabel(node);
+  const spoken = label ? `role="img" aria-label="${escapeHtml(label)}"` : 'aria-hidden="true"';
+  return `${ground}<svg width="${width}" height="${height}" ${spoken} style="${style}">${drawing}</svg>`;
+}
+
+/** The words and the drawing of one layer; `glass` is what its declarations took from the drawing. */
+function ownHtml(node: Node, document: Document, context: ExportContext, diags: ExportDiagnostic[], glass: Glass): HtmlContent {
+  const text = node.text && "characters" in node.text ? textHtml(node, document, context, diags) : undefined;
+  const drawing = networkDrawing(node, { ...context, document }, diags);
+  return {
+    html: `${drawing === null ? "" : drawingHtml(node, drawing, glass)}${text?.html ?? ""}`,
+    rules: text?.rules ?? [],
+    ...(text?.element ? { element: text.element } : {}),
+  };
+}
+
+const elementSelector = (id: string): string => `.lh-id-${escapeCssIdent(id)}`;
+
+/** The selector the rules of the looks name an element by: the class it shares with its copies, or its own. */
+const lookSelector = (looks: Looks<unknown> | undefined) => (id: string): string => {
+  const shared = looks?.shared.get(id);
+  return shared ? `.${shared}` : elementSelector(id);
+};
+
+/** The element of a control, and what says on it what it is and whether it can be used. */
+function controlElement(own: string, control: ExportControl, nested: boolean): { tag: string; attributes: Record<string, string> } {
+  // HTML closes a button before a button in it, and a link before a link: the inner one says its role instead.
+  const tag = nested ? "div" : own;
+  const attributes: Record<string, string> = {};
+  if (tag !== own) attributes.role = own === "a" ? "link" : "button";
+  if (tag === "button") {
+    if (control.disabled) attributes.disabled = "";
+  } else {
+    if (control.disabled) attributes["aria-disabled"] = "true";
+    // A link or a button that is not an element of its kind is reached by the keys only with a tab index; so is a
+    // layer without a role that draws a focus look.
+    if (tag === "a" || attributes.role || control.states.includes("focus")) attributes.tabindex = control.disabled ? "-1" : "0";
+  }
+  // Safari on a phone draws `:active` only on an element that listens for touches.
+  if (control.states.includes("pressed")) attributes.ontouchstart = "";
+  return { tag, attributes };
+}
+
 /** How the declarations of one node reach the page: classes for its element and rules for the style sheet. */
-export type NodeRuleWriter = (node: Node, lines: NodeCssLine[], diags: ExportDiagnostic[]) => { classes: string; css: string };
+export type NodeRuleWriter = (node: Node, lines: NodeCssLine[], diags: ExportDiagnostic[], context: ExportContext) => { classes: string; css: string };
 
 /** What a browser gives an element of its own; one rule of the page takes it away, so the rules of the layers need not. */
 const RESET: ReadonlySet<string> = new Set(["box-sizing: border-box", "margin: 0", "padding: 0", "border: 0"]);
@@ -1192,16 +1289,18 @@ function exportNode(
 
   reportUnsupported(node, diags);
 
-  const beside: string[] = [];
+  const beside: ExtraRule[] = [];
   const filters: string[] = [];
   const glass: Glass = { ground: {}, drawing: {} };
   const lines = nodeCssLines(node, parent, document, context, diags, beside, filters, glass);
   diags.push(...variableReports(node, document, lines));
-  const rule = writeRule(node, lines, diags);
+  const rule = writeRule(node, lines, diags, context);
   if (rule.css) cssRules.push(rule.css);
-  cssRules.push(...beside.flatMap((item) => item.split("\n")));
+  cssRules.push(...beside.flatMap((item) => extraRuleText(node, item).split("\n")));
 
   let childrenHtml = "";
+  const around = context.within;
+  context.within = withinLayer(node, around);
   for (const childId of node.children) {
     const child = document.manifest.pages.flatMap((p) => p.nodes).find((n) => n.id.value === childId.value);
     if (child) {
@@ -1213,34 +1312,34 @@ function exportNode(
       diags.push(...result.diagnostics);
     }
   }
+  context.within = around;
 
-  let innerHtml = childrenHtml;
-  let element: string | undefined;
-  if (node.text && "characters" in node.text) {
-    const written = textHtml(node, document, context, diags);
-    cssRules.push(...written.rules.flatMap((item) => item.split("\n")));
-    innerHtml = `${written.html}${childrenHtml}`;
-    element = written.element;
+  // Under looks a layer can hold other words or another drawing: each stands once, and the rules show one.
+  const looks = context.looks as Looks<HtmlContent> | undefined;
+  const variants = looks?.contents.get(node.id.value) ?? [ownHtml(node, document, context, diags, glass)];
+  cssRules.push(...variants.flatMap((variant) => variant.rules).flatMap((item) => item.split("\n")));
+  let innerHtml = variants.length > 1 ? variants.map((variant, index) => `<span class="lh__w lh__w${index}">${variant.html}</span>`).join("") : variants[0]!.html;
+  innerHtml += childrenHtml;
+  const element = variants.find((variant) => variant.element)?.element;
+  const allFilters = [...filters, ...(looks?.filtersOf(node.id.value) ?? [])];
+  if (allFilters.length > 0) {
+    innerHtml = `<svg width="0" height="0" aria-hidden="true" style="position:absolute">${allFilters.join("")}</svg>${innerHtml}`;
   }
 
-  const drawing = networkDrawing(node, context, diags);
-  if (drawing !== null) {
-    const style = inlineStyle({ ...NETWORK_SVG_STYLE, ...glass.drawing });
-    const ground = Object.keys(glass.ground).length > 0 ? `<span aria-hidden="true" style="${inlineStyle(glass.ground)}"></span>` : "";
-    const { width, height } = node.geometry;
-    const label = drawingLabel(node);
-    const spoken = label ? `role="img" aria-label="${escapeHtml(label)}"` : 'aria-hidden="true"';
-    innerHtml = `${ground}<svg width="${width}" height="${height}" ${spoken} style="${style}">${drawing}</svg>${innerHtml}`;
-  }
-  if (filters.length > 0) {
-    innerHtml = `<svg width="0" height="0" aria-hidden="true" style="position:absolute">${filters.join("")}</svg>${innerHtml}`;
-  }
-
-  const tag = element ?? semanticTag(node);
-  const label = addedLabel(node, context.document);
-  const roleAttrs = (tag === "button" ? ' type="button"' : "") + (label === null ? "" : ` aria-label="${escapeHtml(label)}"`);
+  const control = looks?.controls.get(node.id.value);
+  const written = placedElement(node, control, element, context);
+  const tag = written.tag;
+  const label = looks?.named.has(node.id.value) ? null : addedLabel(node, context.document);
+  // A link of a layer has no address, and an <a> without one takes no focus on its own.
+  const roleAttrs =
+    (tag === "button" ? ' type="button"' : "") +
+    (tag === "a" && !control ? ' tabindex="0"' : "") +
+    Object.entries(written.attributes).map(([name, value]) => ` ${name}="${value}"`).join("") +
+    (label === null ? "" : ` aria-label="${escapeHtml(label)}"`);
   const modeAttrs = modeWords(context, node.modes, () => modesAt(document, node));
-  const html = `<${tag}${roleAttrs}${modeAttrs} class="${nodeToHtmlClass(node, shownByRange.has(node.id.value))} ${escapeHtml(rule.classes)}">${innerHtml}</${tag}>`;
+  const shown = shownByRange.has(node.id.value) || (looks?.layers.has(node.id.value) ?? false);
+  const shared = looks?.shared.get(node.id.value);
+  const html = `<${tag}${roleAttrs}${modeAttrs} class="${nodeToHtmlClass(node, shown)} ${escapeHtml(rule.classes)}${shared ? ` ${shared}` : ""}">${innerHtml}</${tag}>`;
 
   return { html, css: cssRules.join("\n"), diagnostics: diags };
 }
@@ -1289,6 +1388,30 @@ function reactResponsiveCss(document: Document, context: ExportContext): Respons
     (node) => `.lh-id-${escapeCssIdent(node.id.value)}`,
     true,
   );
+}
+
+const interactiveKind = (node: Node): "a" | "button" | null => {
+  const tag = semanticTag(node);
+  return tag === "a" || tag === "button" ? tag : null;
+};
+
+/** Gives the looks of the HTML export: the same declarations and the same contents as for the page at rest. */
+function htmlLooks(plan: StatePlan, context: ExportContext, languages: readonly (string | undefined)[]): Looks<HtmlContent> {
+  return looksOf(plan, context, interactiveKind, escapeHtml, (name) => `<span class="lh__name">${name}</span>`, languages, {
+    declarations: (layer, extras, filters, diags) => {
+      const lines = nodeCssLines(layer.node, layer.parent, layer.document, context, diags, extras, filters);
+      diags.push(...variableReports(layer.node, layer.document, lines));
+      return lines.map((line): [string, string] => [line.property, line.value]);
+    },
+    content: (node, document, diags) => {
+      const glass: Glass = { ground: {}, drawing: {} };
+      nodeStyle(node, null, document, [], context.options.rasterFills, context.options.fontMetrics, undefined, undefined, glass, false, context.options.cutTexts);
+      const written = ownHtml(node, document, context, diags, glass);
+      return { written, key: `${written.html}\n${written.rules.join("\n")}` };
+    },
+    named: (written, extra) => ({ ...written, html: `${written.html}${extra}` }),
+    renamed: (written, from, to) => ({ ...written, rules: written.rules.map((rule) => rule.replace(from, to)) }),
+  });
 }
 
 /** `:root` token variables plus the document box and responsive rules; call after the node walk filled `tokenMap`. */
@@ -1378,14 +1501,19 @@ export interface HtmlParts {
   nodeCss: string;
   /** Media rules of the width ranges; they come after the rules of the nodes. */
   responsiveCss: string;
+  /** The rules of the looks of the controls, which come after everything else; empty where nothing draws one. */
+  stateRules: StateRule[];
+  /** What the page at rest needs for the looks. */
+  lookCss: string;
+  stateWords: RuleWords;
   diagnostics: ExportDiagnostic[];
   provenance: ExportProvenance[];
 }
 
 /** Gives `context` the modes of `document`, when it has any; every `ExportContext` gets them alike. */
-function modesOf(document: Document, context: ExportContext): void {
+function modesOf(document: Document, context: ExportContext, also: readonly Node[] = []): void {
   const axes = modeAxes(document);
-  if (axes.names.size > 0) context.modes = { axes, used: usedTokens(document), said: [] };
+  if (axes.names.size > 0) context.modes = { axes, used: usedTokens(withLookNodes(document, also)), said: [] };
 }
 
 /** The pages of every HTML-based export; they differ only in how a node's declarations are written. */
@@ -1393,7 +1521,13 @@ export function htmlParts(source: Document, options: ExportOptions, writeRule: N
   const spoken = languages ?? exportPages(source).map((page) => page.lang);
   const expanded = expandInstances(source);
   const placed = fromPageOrigin(expanded.document);
-  const document = options.format === "html" ? withCaseAsCss(placed) : placed;
+  const rest = options.format === "html" ? withCaseAsCss(placed) : placed;
+  const prepare = (document: Document) => {
+    const moved = lookFromPageOrigin(expanded.document, document);
+    return options.format === "html" ? withCaseAsCss(moved) : moved;
+  };
+  const plan = statePlan(source, expanded, rest, prepare);
+  const document = plan ? plan.document() : rest;
   const context: ExportContext = {
     document,
     options,
@@ -1405,38 +1539,52 @@ export function htmlParts(source: Document, options: ExportOptions, writeRule: N
   };
 
   collectTokens(document, context);
-  modesOf(document, context);
+  modesOf(document, context, plan?.lookNodes);
 
-  const responsive = htmlResponsiveCss(document, context);
+  // The looks first: a combination of them can bring a layer of its own, which the page then holds.
+  const looks = plan ? htmlLooks(plan, context, spoken) : undefined;
+  if (looks) {
+    context.looks = looks;
+    context.diagnostics.push(...looks.diagnostics);
+  }
+  const merged = plan ? plan.document() : document;
+  context.document = merged;
+  const responsive = htmlResponsiveCss(merged, context);
   context.diagnostics.push(...responsive.diagnostics);
+  context.ranged = (id) => new RegExp(`\\.lh-(id-)?${escapeCssIdent(id)}(?![\\w-])`).test(responsive.css);
 
   let nodeCss = "";
-  const bodies = document.manifest.pages.map((page, index) => {
+  const bodies = merged.manifest.pages.map((page, index) => {
     context.language = spoken[index];
     const parts: string[] = [];
     for (const root of rootNodes(page)) {
-      const result = exportNode(root, document, context, null, responsive.shownByRange, writeRule);
+      const result = exportNode(root, merged, context, null, responsive.shownByRange, writeRule);
       parts.push(result.html);
       if (result.css) nodeCss += result.css + "\n";
       context.diagnostics.push(...result.diagnostics);
     }
-    const classes = ["lh-document", pageClass(document, index)].filter(Boolean).join(" ");
-    const modes = modeWords(context, page.modes, () => modeChoice(document.token_collections ?? [], page.modes));
-    return [`<div class="${classes}"${modes} id="${escapeHtml(document.manifest.document_id.value)}">`, ...parts, "</div>"].join("\n");
+    const classes = ["lh-document", pageClass(merged, index)].filter(Boolean).join(" ");
+    const modes = modeWords(context, page.modes, () => modeChoice(merged.token_collections ?? [], page.modes));
+    return [`<div class="${classes}"${modes} id="${escapeHtml(merged.manifest.document_id.value)}">`, ...parts, "</div>"].join("\n");
   });
 
+  const stateWords: RuleWords = { native: (control) => looks?.native(control) ?? false, element: lookSelector(looks), important: false };
+  const used = plan ? withLookNodes(merged, plan.lookNodes) : merged;
   return {
-    document,
+    document: merged,
     bodies,
-    fontCss: fontFaceCss(expanded, options),
-    tokenCss: tokenVariablesCss(document, context),
+    fontCss: fontFaceCss(plan ? { document: used } : expanded, options),
+    tokenCss: tokenVariablesCss(merged, context),
     modeCss: (declare) => (context.modes ? modeRules(context.modes.axes, context.modes.said, [...context.modes.used], declare) : ""),
     // Tailwind has a reset of its own, and its classes say the same for each element.
-    boxCss: (options.format === "tailwind" ? "" : RESET_CSS) + documentBoxCss(document),
+    boxCss: (options.format === "tailwind" ? "" : RESET_CSS) + documentBoxCss(rest),
     nodeCss,
     responsiveCss: responsive.css,
-    diagnostics: inStoredIds(context.diagnostics, expanded),
-    provenance: collectProvenance(document),
+    stateRules: looks?.rules ?? [],
+    lookCss: looks?.css ?? "",
+    stateWords,
+    diagnostics: inStoredIds(context.diagnostics, withAdded(expanded, plan)),
+    provenance: collectProvenance(used),
   };
 }
 
@@ -1464,8 +1612,8 @@ export function exportHtml(source: Document, options: ExportOptions): ExportResu
   const files: ExportResult["files"] = [];
   const found: ExportDiagnostic[] = [];
   for (const page of pages) {
-    const { bodies, fontCss, tokenCss, boxCss, nodeCss, responsiveCss, diagnostics } = htmlParts(page.document, options, undefined, [page.lang]);
-    const css = fontCss + tokenCss + boxCss + nodeCss + responsiveCss;
+    const { bodies, fontCss, tokenCss, boxCss, nodeCss, responsiveCss, lookCss, stateRules, stateWords, diagnostics } = htmlParts(page.document, options, undefined, [page.lang]);
+    const css = fontCss + tokenCss + boxCss + nodeCss + responsiveCss + lookCss + rulesCss(stateRules, stateWords);
     // Document text (a font or token name) must not end the style element; in CSS "\/" means "/".
     files.push({ path: `${page.slug}.html`, content: htmlPage(page, ["<style>", css.replaceAll("</", "<\\/"), "</style>"], bodies[0] ?? "") }, { path: `${page.slug}.css`, content: css });
     found.push(...diagnostics);
@@ -1479,10 +1627,44 @@ export function exportHtml(source: Document, options: ExportOptions): ExportResu
     documentId: source.manifest.document_id,
     files,
     diagnostics,
-    provenance: collectProvenance(expandInstances(source).document),
+    provenance: collectProvenance(expandWithLooks(source).document),
     supported: !diagnostics.some((d) => d.severity === "error"),
     generatedAt: new Date().toISOString(),
   };
+}
+
+/** What an element holds beside its layers, as the source of a React component. */
+interface ReactContent {
+  jsx: string;
+  rules: string[];
+  element?: string;
+}
+
+/** The words and the drawing of one layer; `glass` is what its declarations took from the drawing. */
+function ownReact(node: Node, document: Document, context: ExportContext, diags: ExportDiagnostic[], glass: Glass): ReactContent {
+  const drawing = networkDrawing(node, { ...context, document }, diags);
+  let drawn = "";
+  if (drawing !== null) {
+    const { width, height } = node.geometry;
+    const label = drawingLabel(node);
+    const spoken = label ? `role: "img", "aria-label": ${JSON.stringify(label)}` : '"aria-hidden": true';
+    const ground = Object.keys(glass.ground).length > 0 ? `React.createElement("span", { "aria-hidden": true, style: ${JSON.stringify(glass.ground)} }), ` : "";
+    drawn = `${ground}React.createElement("svg", { width: ${width}, height: ${height}, ${spoken}, style: ${JSON.stringify({ ...NETWORK_SVG_STYLE, ...glass.drawing })}, dangerouslySetInnerHTML: { __html: ${JSON.stringify(drawing)} } })`;
+  }
+  const text = node.text && "characters" in node.text ? textJsx(node, document, context, diags) : undefined;
+  return {
+    jsx: [text?.jsx, drawn].filter(Boolean).join(", "),
+    rules: text?.rules ?? [],
+    ...(text?.element ? { element: text.element } : {}),
+  };
+}
+
+/** An attribute of `controlElement` as a React component says it. */
+function reactAttribute(name: string, value: string): string {
+  if (name === "disabled") return "disabled: true";
+  if (name === "tabindex") return `tabIndex: ${value}`;
+  if (name === "ontouchstart") return "onTouchStart: () => {}";
+  return `${JSON.stringify(name)}: ${JSON.stringify(value)}`;
 }
 
 function exportReactNode(
@@ -1497,7 +1679,7 @@ function exportReactNode(
   diags.push(...variableReports(node, document, null));
   const className = `LH${escapeCssIdent(node.id.value).replaceAll("-", "_")}`;
   const styleProps: string[] = [];
-  const beside: string[] = [];
+  const beside: ExtraRule[] = [];
   const filters: string[] = [];
   const glass: Glass = { ground: {}, drawing: {} };
 
@@ -1505,7 +1687,7 @@ function exportReactNode(
     styleProps.push(`${k}: ${JSON.stringify(v)}`);
   }
   if (context.cutAtEdge?.has(node.id.value)) styleProps.push(`clipPath: "inset(0)"`);
-  rules.push(...beside);
+  rules.push(...beside.map((rule) => extraRuleText(node, rule)));
 
   // An icon bound to a color token is drawn in `currentColor`. Like every layer this component has the value
   // itself; beside it stands the variable, which the stylesheet of a React project defines.
@@ -1516,6 +1698,8 @@ function exportReactNode(
 
   let childrenJsx = "";
   let childComponents = "";
+  const around = context.within;
+  context.within = withinLayer(node, around);
   for (const childId of node.children) {
     const child = document.manifest.pages.flatMap((p) => p.nodes).find((n) => n.id.value === childId.value);
     if (child) {
@@ -1527,29 +1711,33 @@ function exportReactNode(
       diags.push(...result.diagnostics);
     }
   }
+  context.within = around;
 
-  const drawing = networkDrawing(node, context, diags);
-  if (drawing !== null) {
-    const { width, height } = node.geometry;
-    const label = drawingLabel(node);
-    const spoken = label ? `role: "img", "aria-label": ${JSON.stringify(label)}` : '"aria-hidden": true';
-    const ground = Object.keys(glass.ground).length > 0 ? `React.createElement("span", { "aria-hidden": true, style: ${JSON.stringify(glass.ground)} }), ` : "";
-    childrenJsx = `${ground}React.createElement("svg", { width: ${width}, height: ${height}, ${spoken}, style: ${JSON.stringify({ ...NETWORK_SVG_STYLE, ...glass.drawing })}, dangerouslySetInnerHTML: { __html: ${JSON.stringify(drawing)} } }), ${childrenJsx}`;
-  }
-
-  const text = node.text && "characters" in node.text ? textJsx(node, document, context, diags) : undefined;
-  const tag = text?.element ?? semanticTag(node);
-  const label = addedLabel(node, context.document);
+  // Under looks a layer can hold other words or another drawing: each stands once, and the rules show one.
+  const looks = context.looks as Looks<ReactContent> | undefined;
+  const variants = looks?.contents.get(node.id.value) ?? [ownReact(node, document, context, diags, glass)];
+  const own =
+    variants.length > 1
+      ? variants.map((variant, index) => `React.createElement("span", { className: "lh__w lh__w${index}" }${variant.jsx ? `, ${variant.jsx}` : ""})`).join(", ")
+      : variants[0]!.jsx;
+  if (own) childrenJsx = `${own}, ${childrenJsx}`;
+  const element = variants.find((variant) => variant.element)?.element;
+  const control = looks?.controls.get(node.id.value);
+  const written = placedElement(node, control, element, context);
+  const tag = written.tag;
+  const label = looks?.named.has(node.id.value) ? null : addedLabel(node, context.document);
   const attrs = [
-    `className: "lh-node lh-kind-${escapeCssIdent(node.kind)} lh-id-${escapeCssIdent(node.id.value)}"`,
+    `className: "lh-node lh-kind-${escapeCssIdent(node.kind)} lh-id-${escapeCssIdent(node.id.value)}${looks?.shared.has(node.id.value) ? ` ${looks.shared.get(node.id.value)}` : ""}"`,
     `style: ${styleObj}`,
     ...(tag === "button" ? ['type: "button"'] : []),
+    ...(tag === "a" && !control ? ["tabIndex: 0"] : []),
+    ...Object.entries(written.attributes).map(([name, value]) => reactAttribute(name, value)),
     ...(label === null ? [] : [`"aria-label": ${JSON.stringify(label)}`]),
   ].join(", ");
-  if (text) childrenJsx = `${text.jsx}, ${childrenJsx}`;
-  rules.push(...(text?.rules ?? []));
-  if (filters.length > 0) {
-    childrenJsx = `React.createElement("svg", { width: 0, height: 0, "aria-hidden": true, style: { position: "absolute" }, dangerouslySetInnerHTML: { __html: ${JSON.stringify(filters.join(""))} } }), ${childrenJsx}`;
+  rules.push(...variants.flatMap((variant) => variant.rules));
+  const allFilters = [...filters, ...(looks?.filtersOf(node.id.value) ?? [])];
+  if (allFilters.length > 0) {
+    childrenJsx = `React.createElement("svg", { width: 0, height: 0, "aria-hidden": true, style: { position: "absolute" }, dangerouslySetInnerHTML: { __html: ${JSON.stringify(allFilters.join(""))} } }), ${childrenJsx}`;
   }
   const content = childrenJsx ? `React.createElement(React.Fragment, null, ${childrenJsx.replace(/,\s*$/, "")})` : "null";
   const component = `${childComponents}export const ${className} = () => React.createElement("${tag}", { ${attrs} }, ${content});`;
@@ -1557,21 +1745,65 @@ function exportReactNode(
   return { component, rules, diagnostics: diags };
 }
 
-export function exportReact(source: Document, options: ExportOptions): ExportResult {
+/** Gives the looks of the React export: the same declarations and the same contents as for the page at rest. */
+function reactLooks(plan: StatePlan, context: ExportContext, languages: readonly (string | undefined)[]): Looks<ReactContent> {
+  const { rasterFills, fontMetrics, cutTexts } = context.options;
+  return looksOf(plan, context, interactiveKind, (value) => value, (name) => `React.createElement("span", { className: "lh__name" }, ${JSON.stringify(name)})`, languages, {
+    declarations: (layer, extras, filters, diags) => {
+      diags.push(...variableReports(layer.node, layer.document, null));
+      const lines = nodeStyle(layer.node, layer.parent, layer.document, diags, rasterFills, fontMetrics, extras, filters, undefined, false, cutTexts).map(
+        ([key, value]): [string, string] => [toCssProperty(key), value],
+      );
+      if (context.cutAtEdge?.has(layer.node.id.value)) lines.push(["clip-path", "inset(0)"]);
+      const bound = isIconDrawing(layer.node) ? iconToken(layer.node, layer.document) : null;
+      if (bound) lines.push(["color", `var(--lh-token-${escapeCssIdent(bound.id.value)}, ${bound.value})`]);
+      return lines;
+    },
+    content: (node, document, diags) => {
+      const glass: Glass = { ground: {}, drawing: {} };
+      nodeStyle(node, null, document, [], rasterFills, fontMetrics, undefined, undefined, glass, false, cutTexts);
+      const written = ownReact(node, document, context, diags, glass);
+      return { written, key: `${written.jsx}\n${written.rules.join("\n")}` };
+    },
+    named: (written, extra) => ({ ...written, jsx: [written.jsx, extra].filter(Boolean).join(", ") }),
+    renamed: (written, from, to) => ({ ...written, rules: written.rules.map((rule) => rule.replace(from, to)) }),
+  });
+}
+
+/** What the React exports read: the layers with those only a look has, and the looks. Without states, the page. */
+function reactParts(source: Document, options: ExportOptions) {
   const expanded = expandInstances(source);
-  const document = fromPageOrigin(expanded.document);
-  const instanceDiagnostics = [...expanded.diagnostics, ...editorDifferences(expanded, [...(options.fonts ?? []), ...(options.projectFonts ?? [])])];
+  const rest = fromPageOrigin(expanded.document);
+  const plan = statePlan(source, expanded, rest, (document) => lookFromPageOrigin(expanded.document, document));
+  const start = plan ? plan.document() : rest;
   const context: ExportContext = {
-    document,
+    document: start,
     options,
     tokenMap: new Map(),
     componentMap: new Map(),
-    cutAtEdge: framesCutAtTheirEdge(document),
+    cutAtEdge: framesCutAtTheirEdge(start),
     diagnostics: [],
   };
+  modesOf(start, context, plan?.lookNodes);
+  collectTokens(start, context);
+  const looks = plan ? reactLooks(plan, context, exportPages(source).map((page) => page.lang)) : undefined;
+  context.looks = looks;
+  context.language = undefined;
+  // Writing the looks can add layers that only a combination of them has.
+  const document = plan ? plan.document() : rest;
+  context.document = document;
+  return { expanded, plan, looks, document, context };
+}
 
-  collectTokens(document, context);
-  modesOf(document, context);
+/** The style sheet of the looks, for React, whose layers keep their declarations in `style`. */
+function reactStateRules(looks: Looks<ReactContent>): string {
+  return looks.css + rulesCss(looks.rules, { native: looks.native, element: lookSelector(looks), important: true });
+}
+
+export function exportReact(source: Document, options: ExportOptions): ExportResult {
+  const { expanded, plan, looks, document, context } = reactParts(source, options);
+  const instanceDiagnostics = [...expanded.diagnostics, ...editorDifferences(expanded, [...(options.fonts ?? []), ...(options.projectFonts ?? [])])];
+  const used = plan ? withLookNodes(document, plan.lookNodes) : document;
 
   let componentCode = "";
   let besideCss = "";
@@ -1594,9 +1826,10 @@ export function exportReact(source: Document, options: ExportOptions): ExportRes
 
   const responsive = reactResponsiveCss(document, context);
   diagnostics.push(...responsive.diagnostics);
-  diagnostics = inStoredIds(diagnostics, expanded);
+  if (looks) diagnostics = uniqueDiagnostics([...diagnostics, ...looks.diagnostics]);
+  diagnostics = inStoredIds(diagnostics, withAdded(expanded, plan));
   const stylesheet = `Document-${fileNamePart(document.manifest.document_id.value)}.react.css`;
-  const css = fontFaceCss(expanded, options) + besideCss + responsive.css;
+  const css = fontFaceCss(plan ? { document: used } : expanded, options) + besideCss + responsive.css + (looks ? reactStateRules(looks) : "");
 
   const hasErrors = diagnostics.some((d) => d.severity === "error");
 
@@ -1613,7 +1846,7 @@ export function exportReact(source: Document, options: ExportOptions): ExportRes
       ...iconNoticeFiles(source),
     ],
     diagnostics,
-    provenance: collectProvenance(document),
+    provenance: collectProvenance(used),
     supported: !hasErrors,
     generatedAt: new Date().toISOString(),
   };
@@ -1654,8 +1887,9 @@ export function exportNodeCss(source: Document, options: ExportOptions): Map<str
   for (const node of byId.values()) {
     if (!sourceIds.has(node.id.value)) continue;
     const diagnostics: ExportDiagnostic[] = [];
-    const beside: string[] = [];
-    const declarations = nodeCssLines(node, parentOf.get(node.id.value) ?? null, document, context, diagnostics, beside);
+    const extras: ExtraRule[] = [];
+    const declarations = nodeCssLines(node, parentOf.get(node.id.value) ?? null, document, context, diagnostics, extras);
+    const beside = extras.map((rule) => extraRuleText(node, rule));
     const selector = `.${cssClassName(node)}`;
     out.set(node.id.value, {
       nodeId: node.id.value,
@@ -1670,18 +1904,16 @@ export function exportNodeCss(source: Document, options: ExportOptions): Map<str
 
 /** Reset, token variables and document box of the HTML export, for a React project's stylesheet. */
 export function exportBaseCss(source: Document, options: ExportOptions): string {
-  const expanded = expandInstances(source);
-  const document = fromPageOrigin(expanded.document);
-  const context: ExportContext = { document, options, tokenMap: new Map(), componentMap: new Map(), diagnostics: [] };
-  modesOf(document, context);
-  collectTokens(document, context);
+  const { plan, document, context } = reactParts(source, options);
+  // What follows reads the page at rest.
+  context.looks = undefined;
   const beside = rulesBesideLayers(document, context);
   const languages = exportPages(source).map((page) => page.lang);
   for (const [index, page] of document.manifest.pages.entries()) {
     context.language = languages[index];
     for (const root of rootNodes(page)) exportNode(root, document, context);
   }
-  return fontFaceCss({ document }, options) + buildBaseCss(document, context) + beside;
+  return fontFaceCss({ document: plan ? withLookNodes(document, plan.lookNodes) : document }, options) + buildBaseCss(document, context) + beside;
 }
 
 /**
@@ -1693,9 +1925,9 @@ function rulesBesideLayers(document: Document, context: ExportContext): string {
   let css = "";
   const visit = (node: Node, parent: Node | null): void => {
     if (node.surface?.on_content === true || node.surface?.strokes?.some(needsOwnBox)) {
-      const beside: string[] = [];
+      const beside: ExtraRule[] = [];
       nodeStyle(node, parent, document, [], context.options.rasterFills, context.options.fontMetrics, beside, undefined, undefined, false, context.options.cutTexts);
-      css += beside.map((item) => `${item}\n`).join("");
+      css += beside.map((item) => `${extraRuleText(node, item)}\n`).join("");
     }
     // The markers and indents of list items, and what only one browser is told about a text with a limit.
     if (node.text && (listItemsOf(node.text).length > 0 || webkitRagged(node, "", isClamped(node, document, context.options.cutTexts)) !== undefined || signRule(node, "", isClamped(node, document, context.options.cutTexts)) !== undefined || webkitSignRule(node, document, context) !== undefined || chromiumSignRule(node, document, context) !== undefined)) {
@@ -1712,12 +1944,18 @@ function rulesBesideLayers(document: Document, context: ExportContext): string {
 
 /** Per-width media rules for a React project's stylesheet; empty without exported overrides. */
 export function exportReactResponsiveCss(source: Document, options: ExportOptions): string {
-  const expanded = expandInstances(source);
-  const document = fromPageOrigin(expanded.document);
-  const context: ExportContext = { document, options, tokenMap: new Map(), componentMap: new Map(), diagnostics: [] };
+  const { document, context } = reactParts(source, options);
   context.language = exportPages(source)[0]?.lang;
-  modesOf(document, context);
   return reactResponsiveCss(document, context).css;
+}
+
+/** The rules of the looks of the controls for a React project's stylesheet; empty where nothing draws one. */
+export function exportReactStateCss(source: Document, options: ExportOptions): string {
+  const { looks } = reactParts(source, options);
+  if (!looks) return "";
+  // The rules of the words a look adds; those of the words at rest stand with the other rules of the layers.
+  const added = [...looks.contents.values()].flatMap((variants) => variants.slice(1)).flatMap((variant) => variant.rules);
+  return added.map((rule) => `${rule}\n`).join("") + reactStateRules(looks);
 }
 
 /** Names the React export gives the root components, in document order. Roots keep their ids through instance expansion. */

@@ -13,10 +13,19 @@ import { carrySlotContent, hasSlotIds, slotAddProblem, type SlotProblem, type Sl
 import type { Component, Document, Id, Node } from "./index";
 
 export const COMPONENT_SETS_FEATURE = "components.sets.1";
+export const COMPONENT_STATES_FEATURE = "components.states.1";
 export const MAX_SET_MEMBERS = 500;
 export const MAX_SET_LAYERS = 4_000;
 export const MAX_SET_AXES = 6;
 export const MAX_SET_NAME = 64;
+
+/** The looks of a control, each the value of the state axis that draws it. Rest is the value of the default member. */
+export interface ComponentSetStates {
+  hover?: string;
+  focus?: string;
+  pressed?: string;
+  disabled?: string;
+}
 
 /** One way the variants of a set differ. The order of axes and values is the author's. */
 export interface ComponentSetAxis {
@@ -24,6 +33,8 @@ export interface ComponentSetAxis {
   values: string[];
   /** On an axis of two values: the one that means yes. The instance then shows a switch. */
   switch_on?: string;
+  /** The value of this axis that draws each look of a control. Only one axis of a set may have them. */
+  states?: ComponentSetStates;
 }
 
 /** One variant: a component with one value for every axis. */
@@ -44,6 +55,21 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 /** Whether a raw document holds a set, live or recorded in a release of its library. */
 export function documentUsesComponentSets(document: Record<string, unknown>): boolean {
   const has = (value: unknown) => isRecord(value) && Array.isArray(value.component_sets) && value.component_sets.length > 0;
+  const releases = isRecord(document.library) && Array.isArray(document.library.releases) ? document.library.releases : [];
+  return has(document) || releases.some(has);
+}
+
+/** Whether any axis, live or recorded in a release, has states. */
+export function documentUsesComponentStates(document: Record<string, unknown>): boolean {
+  const has = (value: unknown) =>
+    isRecord(value) &&
+    Array.isArray(value.component_sets) &&
+    value.component_sets.some(
+      (set) =>
+        isRecord(set) &&
+        Array.isArray(set.axes) &&
+        set.axes.some((axis) => isRecord(axis) && isRecord(axis.states) && Object.keys(axis.states).length > 0),
+    );
   const releases = isRecord(document.library) && Array.isArray(document.library.releases) ? document.library.releases : [];
   return has(document) || releases.some(has);
 }
@@ -74,7 +100,8 @@ export function componentSetsIssue(sets: unknown, components: readonly Component
     const axes = set.axes;
     if (!Array.isArray(axes) || axes.length === 0 || axes.length > MAX_SET_AXES) return `${at} needs 1 to ${MAX_SET_AXES} axes`;
     const names = new Set<string>();
-    for (const axis of axes as unknown[]) {
+    const stateAxes: Array<{ index: number; name: string; states: Record<string, string> }> = [];
+    for (const [axisIndex, axis] of (axes as unknown[]).entries()) {
       if (!isRecord(axis) || !isWord(axis.name)) return `${at} has an axis without a name`;
       if (names.has(axis.name)) return `${at} has the axis '${axis.name}' twice`;
       names.add(axis.name);
@@ -85,6 +112,24 @@ export function componentSetsIssue(sets: unknown, components: readonly Component
       if (new Set(values).size !== values.length) return `${at}: axis '${axis.name}' has a value twice`;
       if (axis.switch_on !== undefined && (values.length !== 2 || !values.includes(axis.switch_on as string))) {
         return `${at}: axis '${axis.name}' is a switch only with exactly two values, one of them on`;
+      }
+      if (axis.states !== undefined) {
+        // Named by the set and the axis, never by an id: a person reads this.
+        const named = `set '${set.name}': axis '${axis.name}'`;
+        if (stateAxes.length > 0) return `set '${set.name}': only one axis may have states, but '${stateAxes[0]!.name}' and '${axis.name}' both do`;
+        if (!isRecord(axis.states)) return `${named} needs states as a list of looks`;
+        const states = axis.states as Record<string, unknown>;
+        if (Object.keys(states).length === 0) return `${named} has states with no look; leave states out instead`;
+        const looks: Record<string, string> = {};
+        const taken = new Map<string, string>();
+        for (const [look, value] of Object.entries(states)) {
+          if (!(look === "hover" || look === "focus" || look === "pressed" || look === "disabled")) return `${named} has the unknown state '${look}'`;
+          if (typeof value !== "string" || !(values as string[]).includes(value)) return `${named} has the state '${look}' with the value '${String(value)}', which the axis does not have`;
+          if (taken.has(value)) return `${named} uses the value '${value}' for two states`;
+          taken.set(value, look);
+          looks[look] = value;
+        }
+        stateAxes.push({ index: axisIndex, name: axis.name, states: looks });
       }
     }
     const members = set.members;
@@ -112,9 +157,75 @@ export function componentSetsIssue(sets: unknown, components: readonly Component
       if (clash) return `${at}: '${component.name}' has a variant rule axis '${clash.name}', which is also an axis of the set`;
       layers += Array.isArray(component.nodes) ? component.nodes.length : 0;
     }
+    // The rest look is the value of the default member, so no state may use it.
+    const first = members[0] as Record<string, unknown> | undefined;
+    if (first && Array.isArray(first.values)) {
+      for (const { index, name, states } of stateAxes) {
+        const rest = first.values[index];
+        if (typeof rest === "string" && Object.values(states).includes(rest)) {
+          return `set '${set.name}': axis '${name}' uses the rest value '${rest}' as a state; the default variant stands on the rest value, so a state may not use it`;
+        }
+      }
+    }
     if (layers > MAX_SET_LAYERS) return `${at} has more than ${MAX_SET_LAYERS} layers`;
   }
   return null;
+}
+
+/**
+ * The axes of an `UpdateComponentSet` patch, with the states of the axes they replace carried over.
+ * An axis that carries its own `states` keeps them; an empty `states` takes them away. An axis
+ * without one takes the states of the old axis of the same name, or of the old axis in its place
+ * when the name changed and the members' values there are the same: a value that is still there
+ * keeps its look; a value that is gone is renamed only when the patch carries members and every
+ * member that had the old value has the new one now, the same component, and the look goes
+ * otherwise. A patch without members can only add values, so no rename is guessed there.
+ * An axis that is gone takes its states with it.
+ */
+export function carryAxisStates(
+  oldAxes: readonly ComponentSetAxis[],
+  newAxes: readonly ComponentSetAxis[],
+  oldMembers?: readonly ComponentSetMember[],
+  newMembers?: readonly ComponentSetMember[],
+): ComponentSetAxis[] {
+  const looks = ["hover", "focus", "pressed", "disabled"] as const;
+  const membersSameAt = (at: number): boolean => {
+    if (!newMembers) return true;
+    return oldMembers!.every((member) => {
+      const next = newMembers.find((item) => item.component_id.value === member.component_id.value);
+      return next !== undefined && next.values[at] === member.values[at];
+    });
+  };
+  return newAxes.map((axis, newAt) => {
+    if (axis.states !== undefined) {
+      if (Object.keys(axis.states).length === 0) {
+        const { states: _dropped, ...rest } = axis;
+        return rest;
+      }
+      return axis;
+    }
+    let oldAt = oldAxes.findIndex((item) => item.name === axis.name);
+    if (oldAt < 0 && newAt < oldAxes.length && oldMembers && membersSameAt(newAt)) oldAt = newAt;
+    const old = oldAt >= 0 ? oldAxes[oldAt]! : undefined;
+    if (!old?.states) return axis;
+    const carried: ComponentSetStates = {};
+    for (const look of looks) {
+      const value = old.states[look];
+      if (value === undefined) continue;
+      if (axis.values.includes(value)) {
+        carried[look] = value;
+        continue;
+      }
+      if (!newMembers || !oldMembers) continue;
+      const had = oldMembers.filter((member) => member.values[oldAt] === value);
+      if (had.length === 0) continue;
+      const renamed = axis.values.find((candidate) =>
+        had.every((member) => newMembers.find((item) => item.component_id.value === member.component_id.value)?.values[newAt] === candidate),
+      );
+      if (renamed !== undefined) carried[look] = renamed;
+    }
+    return Object.keys(carried).length > 0 ? { ...axis, states: carried } : axis;
+  });
 }
 
 export interface SetPlace {
@@ -211,6 +322,39 @@ export function ownRuleChoices(component: Component, siblings: readonly Componen
 }
 
 const rootOf = (component: Component): Node | undefined => component.nodes.find((node) => node.id.value === component.root_node_id.value);
+
+/**
+ * Every layer of `from` that has a counterpart in `to`, in one walk of both trees: children pair by
+ * name and kind, in the order they stand among alike siblings, just as `matchLayer` decides it.
+ * Layers without a counterpart are left out.
+ */
+export function matchLayers(from: Component, to: Component): Map<string, string> {
+  const source = new Map(from.nodes.map((node) => [node.id.value, node]));
+  const target = new Map(to.nodes.map((node) => [node.id.value, node]));
+  const matched = new Map<string, string>();
+  const alike = (index: Map<string, Node>, parent: Node) => {
+    const groups = new Map<string, Node[]>();
+    for (const child of parent.children.flatMap((id) => index.get(id.value) ?? [])) {
+      const key = `${child.kind}\u0000${child.name}`;
+      groups.set(key, [...(groups.get(key) ?? []), child]);
+    }
+    return groups;
+  };
+  const pair = (a: Node, b: Node): void => {
+    matched.set(a.id.value, b.id.value);
+    const [sourceGroups, targetGroups] = [alike(source, a), alike(target, b)];
+    for (const [key, siblings] of sourceGroups) {
+      for (const [at, sibling] of siblings.entries()) {
+        const counterpart = targetGroups.get(key)?.[at];
+        if (counterpart) pair(sibling, counterpart);
+      }
+    }
+  };
+  const root = source.get(from.root_node_id.value);
+  const counterpart = target.get(to.root_node_id.value);
+  if (root && counterpart) pair(root, counterpart);
+  return matched;
+}
 
 /** The layer of `to` that stands where `layerId` stands in `from`: the same names and kinds from below the root. */
 export function matchLayer(from: Component, layerId: string, to: Component): string | null {
@@ -400,6 +544,50 @@ export function variantSwitch(
     }
   }
   return { ok: true, value: { component: to, overrides: carried.overrides, follow, resting: carried.resting, slots } };
+}
+
+/** The flags of a control at one moment. */
+export interface ControlStateFlags {
+  disabled: boolean;
+  pressed: boolean;
+  focused: boolean;
+  hovered: boolean;
+}
+
+/** The member whose values are `values`, or null when the set has no such member. */
+function memberWith(set: ComponentSet, values: readonly string[]): ComponentSetMember | null {
+  return set.members.find((member) => member.values.length === values.length && member.values.every((value, at) => value === values[at])) ?? null;
+}
+
+/**
+ * The member of `set` to draw for an instance that stands on `current`, under `flags`.
+ * Pressed, then focus, then hover: the first flag that is on AND whose look has a member for
+ * the other axis values as the instance has them. A flag without a look, or a look this size
+ * does not have, does not hide the next flag. When no flag has a look, the member the
+ * instance stands on. Disabled stands apart: its look when there is one, else the member the
+ * instance stands on, never pressed, focus or hover. Values travel by the carry rule, so a
+ * caller changes the instance with `variantSwitch`, not by hand.
+ */
+export function stateMember(set: ComponentSet, current: readonly string[], flags: ControlStateFlags): ComponentSetMember | null {
+  const at = set.axes.findIndex((axis) => axis.states !== undefined);
+  if (at < 0) return memberWith(set, current);
+  const states = set.axes[at]!.states!;
+  const look = (value: string | undefined): ComponentSetMember | null =>
+    value === undefined ? null : memberWith(set, current.map((item, index) => (index === at ? value : item)));
+  if (flags.disabled) return look(states.disabled) ?? memberWith(set, current);
+  if (flags.pressed) {
+    const found = look(states.pressed);
+    if (found) return found;
+  }
+  if (flags.focused) {
+    const found = look(states.focus);
+    if (found) return found;
+  }
+  if (flags.hovered) {
+    const found = look(states.hover);
+    if (found) return found;
+  }
+  return memberWith(set, current);
 }
 
 /** The variant of an instance that a change of some values of its set asks for. */

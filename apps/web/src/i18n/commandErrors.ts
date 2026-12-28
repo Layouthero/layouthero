@@ -43,7 +43,7 @@ export function slotProblemText(problem: SlotProblem): string {
     : translateNow("cmdErr.slot.noSuch", { component: problem.component, slot: problem.slot, layers });
 }
 
-export function commandErrorText(error: { code?: string; details?: unknown }): string {
+export function commandErrorText(error: { code?: string; details?: unknown; message?: string }): string {
   const details = (error.details ?? {}) as {
     kind?: unknown;
     component?: unknown;
@@ -56,6 +56,7 @@ export function commandErrorText(error: { code?: string; details?: unknown }): s
     scope?: unknown;
     allowed?: unknown;
     release?: unknown;
+    developerMessage?: unknown;
     push?: unknown;
     detach?: unknown;
     slot_problem?: SlotProblem;
@@ -66,6 +67,18 @@ export function commandErrorText(error: { code?: string; details?: unknown }): s
     return translateNow(`cmdErr.push.${details.push}` as MessageKey);
   }
   if (details.slot_problem) return slotProblemText(details.slot_problem);
+  // Set refusals name the set, the axis and the value; the person's language says it without
+  // the core's "axis '…'" phrasing. A result that has been localized already keeps the core's
+  // words in details.developerMessage.
+  const developer = (typeof details.developerMessage === "string" ? details.developerMessage : undefined) ?? error.message;
+  if (error.code === "VALIDATION" && typeof developer === "string") {
+    const rest = /^set '(.*?)': axis '(.*?)' uses the rest value '(.*?)' as a state/.exec(developer);
+    if (rest) return translateNow("cmdErr.setRestState", { set: rest[1]!, axis: rest[2]!, value: rest[3]! });
+    const twoStates = /^set '(.*?)': axis '(.*?)' uses the value '(.*?)' for two states/.exec(developer);
+    if (twoStates) return translateNow("cmdErr.setValueTwoStates", { set: twoStates[1]!, axis: twoStates[2]!, value: twoStates[3]! });
+    const twoAxes = /^set '(.*?)': only one axis may have states, but '(.*?)' and '(.*?)' both do/.exec(developer);
+    if (twoAxes) return translateNow("cmdErr.setTwoStateAxes", { set: twoAxes[1]!, first: twoAxes[2]!, second: twoAxes[3]! });
+  }
   // Token errors name what is wrong: the alias chain, or the field and the token that does not fit it.
   if (Array.isArray(details.path)) {
     return translateNow("cmdErr.tokenCycle", { path: details.path.join(" → ") });
@@ -118,7 +131,7 @@ export function unexpectedErrorText(): string {
 export function localizeCommandResult<T>(result: CommandResult<T>): CommandResult<T> {
   if (result.ok) return result;
   const { code, message, details } = result.error;
-  const localized = new CommandError(code, commandErrorText({ code, details }), {
+  const localized = new CommandError(code, commandErrorText({ code, details, message }), {
     developerMessage: message,
     ...(details && typeof details === "object" ? (details as object) : {}),
   });

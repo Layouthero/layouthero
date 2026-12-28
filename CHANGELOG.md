@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.3.8, pre-alpha, 2026-12-28
+
+- **Control states**: one axis of a set of variants can name the hover, focus, pressed and disabled looks of a control. Rest is the value of the default variant.
+- **Changing a set keeps its states**: renaming or removing a value, or the axis itself, carries the states with it.
+- **For agents**: `inspect` shows the states of a set, and the audit warns when a set has states but no focus look.
+- **Audit**: a pale disabled look is no contrast error. WCAG asks no contrast of controls that cannot be used.
+- **In Preview**: the controls of a frame are real buttons and links in layer order. Hover, pressed and focus draw their looks; a disabled control is out of the tab order and its link is not followed. Redraws of a look are coalesced and cached.
+- **In exports**: HTML, React and Tailwind pages react to the pointer, the keys and a disabled state as the design does, with no script for the looks. Copies of a button share their rules.
+- **Valid buttons and headings**: exported layers inside them are written as `span`, not as `div` or `p`, which HTML does not allow there. Pages look the same.
+
+Known limit: in Firefox, an exported button does not show its pressed look while Space is held. The browser does not report it.
+
+A project that uses control states needs 0.3.8 or later: older versions refuse to open it and leave the file as it is. Sets made before work as they did.
+
 ## 0.3.7, pre-alpha, 2026-12-27
 
 - **Insert component**: a list of pictures you can search, opened with Shift+I or from the tools. Arrows and Enter are enough; Shift+Enter keeps it open. On a phone it fills the screen.

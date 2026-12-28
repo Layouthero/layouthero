@@ -9,6 +9,12 @@
 .lh-sets-pick label, .lh-sets-check { display: flex; align-items: center; gap: var(--space-2); min-height: 28px; min-width: 0; overflow-wrap: anywhere; }
 .lh-sets-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-width: 0; }
 .lh-sets-line > input, .lh-sets-line > select { flex: 1 1 96px; min-width: 0; }
+.lh-sets-looks { align-items: start; }
+.lh-sets-look-cell { display: flex; flex-direction: column; gap: 4px; flex: 1 1 140px; min-width: 0; }
+.lh-sets-look { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); align-items: center; gap: var(--space-2); min-width: 0; }
+.lh-sets-look > select { min-width: 0; }
+.lh-sets-look > span { min-width: 0; overflow-wrap: anywhere; }
+.lh-sets-check--state { font-weight: 550; }
 .lh-sets-rows > li { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); align-items: center; gap: var(--space-2); }
 .lh-sets-row-name { min-width: 0; overflow-wrap: anywhere; }
 .lh-sets-problems > li { color: var(--danger); }

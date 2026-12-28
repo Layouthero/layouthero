@@ -1364,7 +1364,7 @@ export function validateComponents(
   return { ok: true };
 }
 
-const componentById = (components: readonly Component[], id: string | undefined): Component | undefined =>
+export const componentById = (components: readonly Component[], id: string | undefined): Component | undefined =>
   components.find((c) => c.id.value === id);
 
 /** The property of `owner` that swaps the nested layer `layerId`. */

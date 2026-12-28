@@ -116,6 +116,8 @@ export function findingText(
     }
     case "COMPONENT_MISSING_STATES":
       return t("finding.missingStates", { count: /missing (\d+)/.exec(message)?.[1] ?? "—" });
+    case "CONTROL_NO_FOCUS_STATE":
+      return t("finding.noFocusState", { set: /Set '(.*)' has states/.exec(message)?.[1] ?? "—" });
     case "KEYBOARD_PATH_MISSING":
       return t("finding.keyboardName", { layer });
     case "COORDINATE_OUT_OF_BOUNDS":
@@ -144,6 +146,7 @@ export function findingFixText(issue: QualityIssue, locale: Locale): string {
     : issue.ruleId === "TEXT_TOO_LONG" ? "findingFix.textTooLong"
     : issue.ruleId === "TARGET_TOO_SMALL" ? "findingFix.targetTooSmall"
     : issue.ruleId === "COMPONENT_MISSING_STATES" ? "findingFix.states"
+    : issue.ruleId === "CONTROL_NO_FOCUS_STATE" ? "findingFix.noFocusState"
     : issue.ruleId === "KEYBOARD_PATH_MISSING" ? "findingFix.keyboard"
     : null;
   return key ? translate(locale, key, { token: quoted, min: /(\d+) by/.exec(description)?.[1] ?? "" }) : description;

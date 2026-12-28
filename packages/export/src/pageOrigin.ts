@@ -91,6 +91,21 @@ export function onPage(node: Node, origin: { x: number; y: number }): { x: numbe
   return { x: toUnit(node.geometry.x - origin.x), y: toUnit(node.geometry.y - origin.y) };
 }
 
+/**
+ * A document that holds a part of the pages of `whole` under a look, its roots moved as those of `whole` are: a part
+ * alone would begin elsewhere.
+ */
+export function lookFromPageOrigin(whole: Document, part: Document): Document {
+  const origins = new Map(whole.manifest.pages.map((page) => [page.id.value, pageOrigin(page)]));
+  const pages = part.manifest.pages.map((page) => {
+    const origin = origins.get(page.id.value);
+    if (!origin || (origin.x === 0 && origin.y === 0)) return page;
+    const ids = new Set(page.ordered_root_ids.map((id) => id.value));
+    return { ...page, nodes: page.nodes.map((node) => (ids.has(node.id.value) ? { ...node, geometry: { ...node.geometry, ...onPage(node, origin) } } : node)) };
+  });
+  return { ...part, manifest: { ...part.manifest, pages } };
+}
+
 /** The document with each page's layers placed from that page's corner; the same document when no page has to move. */
 export function fromPageOrigin(document: Document): Document {
   let moved = false;

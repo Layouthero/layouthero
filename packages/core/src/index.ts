@@ -2649,7 +2649,21 @@ function wireComponentSet(set: DeepReadonly<ComponentSet>): Record<string, unkno
   return {
     id: set.id.value,
     name: set.name,
-    axes: set.axes.map((axis) => ({ name: axis.name, values: [...axis.values], ...(axis.switch_on !== undefined ? { switch_on: axis.switch_on } : {}) })),
+    axes: set.axes.map((axis) => ({
+      name: axis.name,
+      values: [...axis.values],
+      ...(axis.switch_on !== undefined ? { switch_on: axis.switch_on } : {}),
+      ...(axis.states !== undefined
+        ? {
+            states: {
+              ...(axis.states.hover !== undefined ? { hover: axis.states.hover } : {}),
+              ...(axis.states.focus !== undefined ? { focus: axis.states.focus } : {}),
+              ...(axis.states.pressed !== undefined ? { pressed: axis.states.pressed } : {}),
+              ...(axis.states.disabled !== undefined ? { disabled: axis.states.disabled } : {}),
+            },
+          }
+        : {}),
+    })),
     members: set.members.map((member) => ({ component_id: member.component_id.value, values: [...member.values] })),
   };
 }
@@ -2673,12 +2687,31 @@ function readRustSets(raw: unknown, context: string): ValidationResult<Component
       members.push({ component_id: component.value, values: [...(member.values as string[])] });
     }
     const axes: ComponentSet["axes"] = [];
-    for (const axis of entry.axes) {
+    for (const [axisIndex, axis] of (entry.axes as unknown[]).entries()) {
       if (!isPlainObject(axis) || !Array.isArray(axis.values)) return err(fail("INVALID_TYPE", `${at} has an axis without values`));
+      let states: ComponentSet["axes"][number]["states"];
+      if (axis.states !== undefined && axis.states !== null) {
+        const stateAt = `${at}.axes[${axisIndex}].states`;
+        if (!isPlainObject(axis.states)) return err(fail("INVALID_FORMAT", `${stateAt} must be an object`, { context: stateAt }));
+        const read: NonNullable<ComponentSet["axes"][number]["states"]> = {};
+        for (const key of ["hover", "focus", "pressed", "disabled"] as const) {
+          const value = axis.states[key];
+          if (value === undefined || value === null) continue;
+          if (typeof value !== "string") return err(fail("INVALID_FORMAT", `set '${entry.name}': axis '${axis.name}' has the state '${key}' with a value that is not text`, { context: `${stateAt}.${key}` }));
+          read[key] = value;
+        }
+        for (const key of Object.keys(axis.states)) {
+          if (!(["hover", "focus", "pressed", "disabled"] as string[]).includes(key)) {
+            return err(fail("INVALID_FORMAT", `set '${entry.name}': axis '${axis.name}' has the unknown state '${key}'`, { context: stateAt }));
+          }
+        }
+        states = read;
+      }
       axes.push({
         name: axis.name as string,
         values: [...(axis.values as string[])],
         ...(axis.switch_on !== undefined && axis.switch_on !== null ? { switch_on: axis.switch_on as string } : {}),
+        ...(states !== undefined ? { states } : {}),
       });
     }
     sets.push({ id: id.value, name: entry.name as string, axes, members });
@@ -4424,6 +4457,7 @@ export * from "./followingStore";
 export * from "./componentProperties";
 export * from "./componentSets";
 export * from "./componentDescription";
+export { applyControlLooks, controlKey, controlsOfInstance, type ControlLook, type InstanceControl } from "./controlLooks";
 export { directKeys, writeDefaults } from "./componentPropertyChange";
 export * from "./tokens";
 export * from "./tokenLibrary";

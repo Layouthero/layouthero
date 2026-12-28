@@ -101,8 +101,19 @@ function setsWithout(sets: readonly ComponentSet[], gone: ReadonlySet<string>): 
       const values = axis.values.filter(
         (value) => members.some((member) => member.values[index] === value) || !removed.some((member) => member.values[index] === value),
       );
-      const { switch_on, ...rest } = axis;
-      return { ...rest, values, ...(switch_on !== undefined && values.length === 2 ? { switch_on } : {}) };
+      const { switch_on, states, ...rest } = axis;
+      // When the default member goes, the next member becomes the default; a look on its value
+      // would be the rest value, which a state may not be.
+      const restValue = members[0]?.values[index];
+      const kept = states
+        ? Object.fromEntries(Object.entries(states).filter(([, value]) => values.includes(value) && value !== restValue))
+        : undefined;
+      return {
+        ...rest,
+        values,
+        ...(switch_on !== undefined && values.length === 2 ? { switch_on } : {}),
+        ...(kept !== undefined && Object.keys(kept).length > 0 ? { states: kept } : {}),
+      };
     });
     return [{ ...set, axes, members }];
   });

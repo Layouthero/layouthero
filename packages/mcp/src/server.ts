@@ -585,10 +585,21 @@ function listedSets(
     const members = set.members.filter((member) => !secret.has(member.component_id.value));
     if (members.length === set.members.length) return [set];
     if (members.length === 0) return [];
-    const axes = set.axes.map(({ switch_on, ...axis }, at) => {
+    const axes = set.axes.map(({ switch_on, states, ...axis }, at) => {
       // A member holds its values in the order of the axes.
       const values = axis.values.filter((value) => members.some((member) => member.values[at] === value));
-      return { ...axis, values, ...(switch_on !== undefined && values.includes(switch_on) ? { switch_on } : {}) };
+      // When the default member is withheld, the next member becomes the default; a look on
+      // its value would be the rest value, which a state may not be.
+      const restValue = members[0]?.values[at];
+      const kept = states
+        ? Object.fromEntries(Object.entries(states).filter(([, value]) => values.includes(value) && value !== restValue))
+        : undefined;
+      return {
+        ...axis,
+        values,
+        ...(switch_on !== undefined && values.includes(switch_on) ? { switch_on } : {}),
+        ...(kept !== undefined && Object.keys(kept).length > 0 ? { states: kept } : {}),
+      };
     });
     return [{ ...set, members, axes }];
   });
@@ -603,6 +614,7 @@ function listedSets(
         values: axis.values.slice(0, LISTED_VALUES),
         ...(axis.values.length > LISTED_VALUES ? { value_count: axis.values.length } : {}),
         ...(axis.switch_on === undefined ? {} : { switch_on: axis.switch_on }),
+        ...(axis.states === undefined ? {} : { states: axis.states }),
       })),
       variants: set.members.slice(0, LISTED_VALUES).map((member) => ({ component_id: member.component_id.value, values: member.values })),
       ...(set.members.length > LISTED_VALUES ? { variant_count: set.members.length } : {}),

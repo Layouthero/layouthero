@@ -20,7 +20,7 @@ export interface ResponsiveCss {
 
 const px = (value: number): string => `${Number(value.toFixed(4))}px`;
 
-function mediaQuery(min: number, max: number | null): string {
+export function mediaQuery(min: number, max: number | null): string {
   return max === null ? `(width >= ${px(min)})` : `(${px(min)} <= width < ${px(max)})`;
 }
 

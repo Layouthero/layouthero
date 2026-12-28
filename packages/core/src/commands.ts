@@ -111,6 +111,7 @@ import { componentLayersFromSource, componentSource, sameLayerValue, planCompone
 import { propertyKey, propertyTargets } from "./componentProperties";
 import {
   carriedChoices,
+  carryAxisStates,
   carryInnerValues,
   componentSetsIssue,
   dropResting,
@@ -4548,7 +4549,8 @@ export class DocumentStore {
         else {
           const next = { ...sets[index]! };
           if (op.patch.name !== undefined) next.name = op.patch.name;
-          if (op.patch.axes !== undefined) next.axes = deepClone(op.patch.axes);
+          if (op.patch.axes !== undefined)
+            next.axes = carryAxisStates(sets[index]!.axes, deepClone(op.patch.axes), sets[index]!.members, op.patch.members !== undefined ? deepClone(op.patch.members) : undefined);
           if (op.patch.members !== undefined) next.members = deepClone(op.patch.members);
           sets[index] = next;
         }
@@ -5405,6 +5407,9 @@ function removeFromSet(doc: Document, op: OperationDeleteComponent, changedIds: 
   const members = place.set.members.filter((member) => member !== place.member);
   const sets = before.flatMap((set) => (set !== place.set ? [set] : members.length > 0 ? [{ ...set, members }] : []));
   const components = doc.components.filter((component) => component.id.value !== id);
+  // The next default member may stand on a state value; the set must stay valid.
+  const issue = componentSetsIssue(sets, components);
+  if (issue) return commandError("VALIDATION", issue, { id });
   // A pinned release that has the component goes on drawing it.
   const published = componentsInUse({ ...doc, components }).some((component) => component.id.value === id);
   const users = published

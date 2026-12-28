@@ -95,6 +95,12 @@ export interface ExportContext {
   modes?: { axes: ModeAxes; used: ReadonlySet<string>; said: ModeMap[] };
   /** The language of the page being written. */
   language?: string;
+  /** The looks of the controls of the page; absent where nothing draws one. */
+  looks?: import("./looks").Looks<unknown>;
+  /** What the layer being written stands in: an element that holds no blocks, a link, a button. */
+  within?: { phrasing?: boolean; link?: boolean; button?: boolean };
+  /** Whether a layer has rules of its own for a width range. */
+  ranged?: (id: string) => boolean;
 }
 
 export const SUPPORTED_NODE_KINDS = new Set(["frame", "group", "rect", "ellipse", "text", "image", "instance"]);

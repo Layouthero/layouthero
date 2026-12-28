@@ -210,6 +210,13 @@ pub(crate) const ADDED_FEATURES: &[AddedFeature] = &[
         component: crate::component_description::component_uses_description,
         document: |_| false,
     },
+    // One axis of a set may name the looks of a control.
+    AddedFeature {
+        name: crate::component_sets::COMPONENT_STATES_FEATURE,
+        node: |_| false,
+        component: paint_fields::no_component_field,
+        document: crate::component_sets::document_uses_component_states,
+    },
 ];
 
 /// The names of `added` that the content of `document` needs.

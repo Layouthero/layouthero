@@ -16,6 +16,7 @@ import {
   MAX_SET_LAYERS,
   MAX_SET_MEMBERS,
   MAX_SET_NAME,
+  matchLayers,
   nearestMember,
   ownsKey,
   setComponents,
@@ -26,6 +27,7 @@ import {
   type ComponentSet,
   type ComponentSetAxis,
   type ComponentSetMember,
+  type ComponentSetStates,
   type Document,
   type Node,
   type Operation,
@@ -226,6 +228,135 @@ export function combineOperations(document: Document, draft: CombineDraft, move:
   return { set, operations: [{ kind: "CreateComponentSet", set }, ...(move ? gridMoves(document, set).operations : [])] };
 }
 
+/** The looks a control can draw, in the order they win. */
+export const CONTROL_LOOKS = ["hover", "focus", "pressed", "disabled"] as const;
+export type ControlLook = (typeof CONTROL_LOOKS)[number];
+
+/** Axis names that already say the axis is the state of a control. */
+const STATE_AXIS_NAMES = new Set(["state", "stan", "status", "interaction"]);
+export const isStateAxisName = (name: string): boolean => STATE_AXIS_NAMES.has(name.trim().toLowerCase());
+
+const LOOK_NAMES: Record<ControlLook, readonly string[]> = {
+  hover: ["Hover", "Najazd"],
+  focus: ["Focus", "Fokus"],
+  pressed: ["Pressed", "Active", "Down", "Wciśnięty"],
+  disabled: ["Disabled", "Off", "Wyłączony"],
+};
+
+/** The looks guessed from the names of the values; nothing is guessed that is not one of them, and never the rest value. */
+export function guessStates(axis: ComponentSetAxis, restValue: string): ComponentSetStates {
+  const guessed: ComponentSetStates = {};
+  for (const look of CONTROL_LOOKS) {
+    const found = axis.values.find(
+      (value) => value !== restValue && LOOK_NAMES[look].some((name) => name.toLowerCase() === value.toLowerCase()),
+    );
+    if (found !== undefined) guessed[look] = found;
+  }
+  return guessed;
+}
+
+const rootOf = (component: Component): Node | undefined => component.nodes.find((node) => node.id.value === component.root_node_id.value);
+
+/** The role a root keeps for itself: private and confidential roots are never re-roled. */
+const keptRole = (component: Component | undefined): string | null => {
+  const role = component ? rootOf(component)?.semantic_role : undefined;
+  return role === "private" || role === "confidential" ? role : null;
+};
+
+/** How many members keep their own role, and why. */
+export function roleKeptBy(set: ComponentSet, document: Document): { private: number; confidential: number; total: number } {
+  const kept = { private: 0, confidential: 0 };
+  for (const member of set.members) {
+    const role = keptRole(document.components.find((item) => item.id.value === member.component_id.value));
+    if (role === "private" || role === "confidential") kept[role] += 1;
+  }
+  return { ...kept, total: kept.private + kept.confidential };
+}
+
+/**
+ * The role to write when an axis turns on: the one every root already shares when it is button or
+ * link, Button when no root has a role, and nothing when they differ or a role is neither.
+ * Members that keep their own role are left out of the count.
+ */
+export function initialRole(set: ComponentSet, document: Document): "button" | "link" | undefined {
+  const roles: string[] = [];
+  for (const member of set.members) {
+    const component = document.components.find((item) => item.id.value === member.component_id.value);
+    if (!component || keptRole(component)) continue;
+    roles.push(rootOf(component)?.semantic_role ?? "");
+  }
+  if (roles.length === 0 || !roles.every((role) => role === roles[0])) return undefined;
+  return roles[0] === "button" || roles[0] === "link" ? roles[0] : roles[0] === "" ? "button" : undefined;
+}
+
+/** The role every member's root has, when they agree and none keeps its own; else null. */
+export function commonRole(set: ComponentSet, document: Document): string | null {
+  const roles = new Set<string | null>();
+  for (const member of set.members) {
+    const component = document.components.find((item) => item.id.value === member.component_id.value);
+    if (!component || keptRole(component)) return null;
+    roles.add(rootOf(component)?.semantic_role ?? null);
+  }
+  return roles.size === 1 ? [...roles][0]! : null;
+}
+
+/**
+ * Turning an axis into the state of a control, or taking it away. The states go in one
+ * `UpdateComponentSet`; a role, when given, goes with them in the same batch, on the root of
+ * every member whose root does not keep its own role.
+ */
+export function setAxisStates(
+  document: Document,
+  set: ComponentSet,
+  axis: number,
+  states: ComponentSetStates | null,
+  role?: "button" | "link" | null,
+): Operation[] {
+  const axes = set.axes.map((item, at) =>
+    at === axis ? { ...item, ...(states === null ? { states: {} } : { states }) } : item,
+  );
+  const operations: Operation[] = [{ kind: "UpdateComponentSet", id: set.id, patch: { axes } }];
+  return role !== undefined ? [...operations, ...roleOperations(document, set, role)] : operations;
+}
+
+/** The role on the root of every member whose root does not keep its own role. */
+export function roleOperations(document: Document, set: ComponentSet, role: "button" | "link" | null): Operation[] {
+  const operations: Operation[] = [];
+  for (const member of set.members) {
+    const component = document.components.find((item) => item.id.value === member.component_id.value);
+    const root = component ? rootOf(component) : undefined;
+    if (!component || !root || keptRole(component) || root.semantic_role === role) continue;
+    operations.push({ kind: "UpdateNode", id: root.id, patch: { semantic_role: role } });
+  }
+  return operations;
+}
+
+/** One value takes a look, or gives its look up. Taking a look moves it from the value that had it. */
+export function assignLook(set: ComponentSet, axis: number, value: string, look: ControlLook | null): Operation {
+  const next: ComponentSetStates = {};
+  for (const [name, held] of Object.entries(set.axes[axis]?.states ?? {})) {
+    if (held !== value) next[name as ControlLook] = held;
+  }
+  if (look !== null) next[look] = value;
+  return update(set, {
+    axes: set.axes.map((item, at) => (at === axis ? { ...item, ...(Object.keys(next).length > 0 ? { states: next } : { states: {} }) } : item)),
+  });
+}
+
+/** Layers of `state` that match none at rest, by the path of names and kinds from the root. One walk matches every layer. */
+export function separateLayers(rest: Component, state: Component): Array<{ id: string; path: string }> {
+  const byId = new Map(state.nodes.map((node) => [node.id.value, node]));
+  const matched = matchLayers(state, rest);
+  return state.nodes.flatMap((node) => {
+    if (node.id.value === state.root_node_id.value || matched.has(node.id.value)) return [];
+    const parts: string[] = [];
+    for (let at: Node | undefined = node; at && at.id.value !== state.root_node_id.value; at = at.parent_id ? byId.get(at.parent_id.value) : undefined) {
+      parts.unshift(`${at.name} (${at.kind})`);
+    }
+    return [{ id: node.id.value, path: parts.join(" / ") }];
+  });
+}
+
 /** The values that some variant has, in the order the set knew them, new ones last. A switch needs two. */
 function axesFor(set: ComponentSet, members: readonly ComponentSetMember[]): ComponentSetAxis[] {
   return set.axes.map((axis, at) => {
@@ -253,7 +384,17 @@ export function renameValue(set: ComponentSet, axis: number, from: string, to: s
   const next = variantWord(to);
   const word = (value: string) => (value === from ? next : value);
   return update(set, {
-    axes: set.axes.map((item, at) => (at === axis ? { ...item, values: item.values.map(word), ...(item.switch_on === from ? { switch_on: next } : {}) } : item)),
+    axes: set.axes.map((item, at) => {
+      if (at !== axis) return item;
+      return {
+        ...item,
+        values: item.values.map(word),
+        ...(item.switch_on === from ? { switch_on: next } : {}),
+        ...(item.states
+          ? { states: Object.fromEntries(Object.entries(item.states).map(([look, value]) => [look, word(value)])) }
+          : {}),
+      };
+    }),
     members: set.members.map((member) => ({ ...member, values: member.values.map((value, at) => (at === axis ? word(value) : value)) })),
   });
 }

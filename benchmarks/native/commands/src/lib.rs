@@ -20,9 +20,9 @@ use lh_core::component_property_change::{
 };
 use lh_core::component_sets::{
     ComponentSet, ComponentSetAxis, ComponentSetMember, Library, SetsAndComponents,
-    carry_inner_values, component_sets_issue, components_in_use, drop_resting, inner_choices,
-    member_for, nearest_member, orphaned_resting, own_rule_choices, resting_text, set_of_component,
-    sets_for_instance, sets_for_values, siblings_of, variant_switch,
+    carry_axis_states, carry_inner_values, component_sets_issue, components_in_use, drop_resting,
+    inner_choices, member_for, nearest_member, orphaned_resting, own_rule_choices, resting_text,
+    set_of_component, sets_for_instance, sets_for_values, siblings_of, variant_switch,
 };
 use lh_core::components::{ComponentProperty, component_at_path, parse_property_path, swap_values};
 use lh_core::modes::{
@@ -1942,7 +1942,13 @@ fn replace_component_set(
             set.name.clone_from(name);
         }
         if let Some(axes) = &patch.axes {
-            set.axes.clone_from(axes);
+            let carried = carry_axis_states(
+                &set.axes,
+                axes,
+                Some(&set.members),
+                patch.members.as_deref(),
+            );
+            set.axes = carried;
         }
         if let Some(members) = &patch.members {
             set.members.clone_from(members);
@@ -2007,6 +2013,10 @@ fn remove_from_set(
         .filter(|item| &item.id != id)
         .cloned()
         .collect();
+    // The next default member may stand on a state value; the set must stay valid.
+    if let Some(issue) = component_sets_issue(&sets, &components) {
+        return Err(invalid_command(issue));
+    }
     // A pinned release that has the component goes on drawing it.
     let mut without = doc.clone();
     without.components.clone_from(&components);

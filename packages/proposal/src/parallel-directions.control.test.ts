@@ -1,5 +1,5 @@
 // Explore: bounded concurrency and caller cancellation of generateParallelDirections.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { FORMAT_VERSION, parseId, type Document, type Node, type Operation } from "@layouthero/core";
 import { generateParallelDirections, type ParallelDirectionTask } from "./index";
 
@@ -124,7 +124,7 @@ describe("generateParallelDirections: signal", () => {
       directions: [task("a", never("a")), task("b", never("b")), task("c", never("c"))],
       signal: controller.signal,
     });
-    await tick(10);
+    await vi.waitFor(() => expect(started).toEqual(["a", "b"]), { timeout: 10_000 });
     controller.abort();
     const outcome = await run;
     expect(outcome.ok).toBe(true);

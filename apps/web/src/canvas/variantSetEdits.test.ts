@@ -6,7 +6,9 @@ import {
   componentSource,
   DocumentStore,
   FORMAT_VERSION,
+  matchLayer,
   parseId,
+  type Component,
   type Document,
   type Node,
   type Operation,
@@ -20,7 +22,15 @@ import {
   instanceSetState,
   nameParts,
   proposeCombine,
+  assignLook,
+  commonRole,
+  guessStates,
+  initialRole,
   renameValue,
+  roleKeptBy,
+  roleOperations,
+  separateLayers,
+  setAxisStates,
   setMemberValues,
   switchAxis,
   takeOutOfSet,
@@ -164,6 +174,14 @@ describe("changing a set", () => {
     expect(read().components).toHaveLength(3);
   });
 
+  it("renames a value in the states of its axis too", () => {
+    const { run, set } = combined();
+    const withStates = { ...set(), axes: set().axes.map((axis, at) => (at === 1 ? { ...axis, states: { hover: "Hover" } } : axis)) };
+    run([{ kind: "UpdateComponentSet", id: withStates.id, patch: { axes: withStates.axes } } as never]);
+    run([renameValue(set(), 1, "Hover", "Over")]);
+    expect(set().axes[1]).toEqual({ name: "State", values: ["Default", "Over"], states: { hover: "Over" } });
+  });
+
   it("drops a value that no variant has any more, and the set with its last variant", () => {
     const { ids, run, set, read } = combined();
     run([setMemberValues(set(), ids[1]!, ["Light", "Hover"])]);
@@ -267,5 +285,122 @@ describe("changing a set", () => {
     expect(state.axes[0]!.choices).toEqual([{ value: "Dark", standsIn: null }, { value: "Light", standsIn: ["Light", "Default"] }]);
     expect(state.resting).toEqual([]);
     expect(set().members).toHaveLength(3);
+  });
+});
+
+describe("control states of an axis", () => {
+  const setWith = (values: string[], states?: Record<string, string>) => ({
+    id: parseId("buttons"),
+    name: "Button",
+    axes: [{ name: "State", values, ...(states ? { states } : {}) }],
+    members: values.map((value, at) => ({ component_id: parseId(`v${at}`), values: [value] })),
+  });
+  const component = (id: string, role: string | null = null, child = false): Component => ({
+    id: parseId(id),
+    name: id,
+    root_node_id: parseId(`${id}-root`),
+    nodes: [
+      layer(`${id}-root`, "frame", id, null, child ? [`${id}-label`] : [], 0, 0),
+      ...(child ? [layer(`${id}-label`, "text", "Label", `${id}-root`, [], 0, 0)] : []),
+    ].map((node) => (node.id.value === `${id}-root` ? { ...node, semantic_role: role } : node)),
+    overrides_whitelist: [],
+  });
+  const docOf = (components: Component[]) => ({ components } as Document);
+
+  it("guesses looks by name, in English and Polish, and never on the rest value", () => {
+    expect(guessStates({ name: "State", values: ["Default", "Hover", "Focus", "Down", "Off"] }, "Default"))
+      .toEqual({ hover: "Hover", focus: "Focus", pressed: "Down", disabled: "Off" });
+    expect(guessStates({ name: "Stan", values: ["Spoczynek", "Najazd", "Fokus", "Wciśnięty", "Wyłączony"] }, "Spoczynek"))
+      .toEqual({ hover: "Najazd", focus: "Fokus", pressed: "Wciśnięty", disabled: "Wyłączony" });
+    expect(guessStates({ name: "State", values: ["Default", "Active", "Selected"] }, "Default")).toEqual({ pressed: "Active" });
+    expect(guessStates({ name: "State", values: ["Hover", "Focus"] }, "Hover")).toEqual({ focus: "Focus" });
+    expect(guessStates({ name: "State", values: ["Default", "Calm"] }, "Default")).toEqual({});
+  });
+
+  it("turning an axis on writes the states and the role of every member in one batch", () => {
+    const set = setWith(["Default", "Hover", "Off"]);
+    const document = docOf([component("v0"), component("v1", "private"), component("v2")]);
+    const operations = setAxisStates(document, set, 0, { hover: "Hover", disabled: "Off" }, "button");
+    expect(operations).toEqual([
+      { kind: "UpdateComponentSet", id: parseId("buttons"), patch: { axes: [{ name: "State", values: ["Default", "Hover", "Off"], states: { hover: "Hover", disabled: "Off" } }] } },
+      { kind: "UpdateNode", id: parseId("v0-root"), patch: { semantic_role: "button" } },
+      { kind: "UpdateNode", id: parseId("v2-root"), patch: { semantic_role: "button" } },
+    ]);
+  });
+
+  it("turning an axis off leaves the states out and touches no role", () => {
+    const set = setWith(["Default", "Hover"], { hover: "Hover" });
+    const operations = setAxisStates(docOf([component("v0")]), set, 0, null);
+    expect(operations).toEqual([
+      { kind: "UpdateComponentSet", id: parseId("buttons"), patch: { axes: [{ name: "State", values: ["Default", "Hover"], states: {} }] } },
+    ]);
+  });
+
+  it("taking a look moves it, and taking it off leaves the value without one", () => {
+    const set = setWith(["Default", "Hover", "Focus"], { hover: "Hover", focus: "Focus" });
+    expect(assignLook(set, 0, "Focus", "hover")).toEqual(
+      { kind: "UpdateComponentSet", id: parseId("buttons"), patch: { axes: [{ name: "State", values: ["Default", "Hover", "Focus"], states: { hover: "Focus" } }] } },
+    );
+    expect(assignLook(set, 0, "Hover", null)).toEqual(
+      { kind: "UpdateComponentSet", id: parseId("buttons"), patch: { axes: [{ name: "State", values: ["Default", "Hover", "Focus"], states: { focus: "Focus" } }] } },
+    );
+  });
+
+  it("says which members keep their own role", () => {
+    const set = setWith(["Default", "Hover"]);
+    const document = docOf([component("v0", "private"), component("v1", "confidential")]);
+    expect(roleKeptBy(set, document)).toEqual({ private: 1, confidential: 1, total: 2 });
+    expect(commonRole(set, document)).toBeNull();
+  });
+
+  it("keeps a role the roots already share, says Button when none has one, and writes nothing else", () => {
+    const set = setWith(["Default", "Hover", "Off"]);
+    expect(initialRole(set, docOf([component("v0", "link"), component("v1", "link"), component("v2", "link")]))).toBe("link");
+    expect(initialRole(set, docOf([component("v0", "button"), component("v1", "button"), component("v2", "button")]))).toBe("button");
+    expect(initialRole(set, docOf([component("v0"), component("v1"), component("v2")]))).toBe("button");
+    expect(initialRole(set, docOf([component("v0", "button"), component("v1", "link"), component("v2")]))).toBeUndefined();
+    expect(initialRole(set, docOf([component("v0", "tab"), component("v1", "tab"), component("v2", "tab")]))).toBeUndefined();
+    expect(initialRole(set, docOf([component("v0", "private"), component("v1", "private"), component("v2", "private")]))).toBeUndefined();
+    expect(initialRole(set, docOf([component("v0", "link"), component("v1", "private"), component("v2", "link")]))).toBe("link");
+  });
+
+  it("sends no role operations when every member has the role or keeps its own", () => {
+    const set = setWith(["Default", "Hover"]);
+    expect(roleOperations(docOf([component("v0", "button"), component("v1", "private")]), set, "button")).toEqual([]);
+    expect(roleOperations(docOf([component("v0", "private"), component("v1", "confidential")]), set, "button")).toEqual([]);
+  });
+
+  it("lists layers a state member has that match none at rest", () => {
+    const rest = component("rest", null, true);
+    const hover = component("hover", null, true);
+    hover.nodes.push(layer("hover-badge", "text", "Badge", "hover-root", [], 0, 0));
+    hover.nodes[0]!.children.push(parseId("hover-badge"));
+    expect(separateLayers(rest, hover)).toEqual([{ id: "hover-badge", path: "Badge (text)" }]);
+    expect(separateLayers(rest, rest)).toEqual([]);
+  });
+
+  it("matches 800-layer variants in one walk, the same as layer by layer, under 50 ms", () => {
+    const big = (id: string, extras: number): Component => {
+      const nodes: Node[] = [layer(`${id}-root`, "frame", id, null, Array.from({ length: 20 }, (_, at) => `${id}-g${at}`), 0, 0)];
+      for (let group = 0; group < 20; group++) {
+        nodes.push(layer(`${id}-g${group}`, "frame", `Group ${group}`, `${id}-root`, Array.from({ length: 40 }, (_, at) => `${id}-g${group}-l${at}`), 0, 0));
+        for (let leaf = 0; leaf < 40; leaf++) nodes.push(layer(`${id}-g${group}-l${leaf}`, "text", `Leaf ${group}/${leaf}`, `${id}-g${group}`, [], 0, 0));
+      }
+      for (let extra = 0; extra < extras; extra++) {
+        nodes.push(layer(`${id}-extra${extra}`, "text", `Extra ${extra}`, `${id}-root`, [], 0, 0));
+        nodes[0]!.children.push(parseId(`${id}-extra${extra}`));
+      }
+      return { id: parseId(id), name: id, root_node_id: parseId(`${id}-root`), nodes, overrides_whitelist: [] };
+    };
+    const rest = big("rest", 0);
+    const states = [big("hover", 1), big("focus", 2), big("pressed", 3), big("disabled", 4)];
+    const reference = (state: Component) =>
+      state.nodes.flatMap((node) =>
+        node.id.value === state.root_node_id.value || matchLayer(state, node.id.value, rest) !== null ? [] : [node.id.value],
+      );
+    const start = performance.now();
+    const answers = states.map((state) => separateLayers(rest, state));
+    expect(performance.now() - start).toBeLessThan(50);
+    expect(answers.map((rows) => rows.map((row) => row.id))).toEqual(states.map((state) => reference(state)));
   });
 });

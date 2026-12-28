@@ -231,6 +231,12 @@ async function cmdInspect(args: string[]): Promise<number> {
             .map((section) => section.id),
         })),
       })),
+      ...(() => {
+        const states = (doc.component_sets ?? []).flatMap((set: { name: string; axes: Array<{ name: string; states?: Record<string, string> }> }) =>
+          set.axes.flatMap((axis) => (axis.states ? [{ set: set.name, axis: axis.name, states: axis.states }] : [])),
+        );
+        return states.length > 0 ? { componentSetStates: states } : {};
+      })(),
       ...slotSummary(doc),
       ...ownSizeSummary(doc),
     });

@@ -6,6 +6,7 @@ import { iconNoticeFiles } from "./iconNotice";
 import { documentInUse, type Document, type Node, type Page } from "@layouthero/core";
 import { cssClassName, htmlPage, htmlParts } from "./html";
 import { exportPages, fileSlug, uniqueDiagnostics } from "./pages";
+import { rulesCss } from "./stateRules";
 import type { ExportDiagnostic, ExportOptions } from "./types";
 
 export interface ScreenVariant {
@@ -167,7 +168,7 @@ export function exportFittedWebsite(source: Document, options: ExportOptions): F
       const fluid = new Set(screen.variants.map((variant) => variant.frameId).filter((id) => rangesOf(document, page, frames.get(id)!) !== null));
       const only = pageOfScreen(page, screen, fluid);
       const parts = htmlParts({ ...source, manifest: { ...source.manifest, pages: [only] } }, options, undefined, [languages[pageIndex] ?? "en"], true);
-      const css = parts.fontCss + parts.tokenCss + parts.boxCss + parts.nodeCss + parts.responsiveCss + chooserCss(screen, only.nodes, fluid);
+      const css = parts.fontCss + parts.tokenCss + parts.boxCss + parts.nodeCss + parts.responsiveCss + parts.lookCss + rulesCss(parts.stateRules, parts.stateWords) + chooserCss(screen, only.nodes, fluid);
       const base = files.length === 0 ? "index" : fileSlug(screen.name, "screen", files.length / 2 + 1);
       let slug = base;
       for (let n = 2; taken.has(slug); n += 1) slug = `${base}-${n}`;

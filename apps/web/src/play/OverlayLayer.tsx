@@ -1,15 +1,18 @@
 // One overlay of the prototype preview: a rendered frame in a dialog above the current screen, drawn
 // to the same scale as that screen (and shrunk to fit when it is larger).
 import * as React from "react";
-import type { Document } from "@layouthero/core";
+import type { ControlStateFlags, Document } from "@layouthero/core";
 import { useI18n } from "../i18n/index.ts";
 import type { FrameRaster, FrameRasterResult } from "./framePreview.ts";
 import { HotspotOverlay } from "./HotspotOverlay.tsx";
 import { TextLinkOverlay } from "./TextLinkOverlay.tsx";
 import { hotspotsForFrame, type PlayHotspot } from "./hotspots.ts";
+import { controlKey, controlsOfFrame, layerOrderOf, type PlayControl } from "./controls.ts";
 import type { PlayOverlay, PlayVariants } from "./playNavigation.ts";
 import { useFrameRaster } from "./useFrameRaster.ts";
 import { useSharpPicture, type DrawExact } from "./useSharpPicture.ts";
+import { useLookRegion, type DrawLook } from "./useLookRegion.ts";
+import { grownControls, LookLayer, underLook } from "./LookLayer.tsx";
 import { LeftOutNote } from "../components/LeftOutNote.tsx";
 
 export interface OverlayLayerProps {
@@ -25,8 +28,16 @@ export interface OverlayLayerProps {
   draw: (frameId: string) => Promise<FrameRasterResult>;
   /** Draws the frame for the pixels it takes on the screen; null where only `draw` is known. */
   drawSharp?: DrawExact | null;
+  /** Draws the part of a frame a set of looks changes, at the shown scale. */
+  drawRegion?: DrawLook | null;
   /** Variant values of the session, for the hotspots. */
   variants: PlayVariants;
+  /** A control of this overlay changed flags: the caller draws its look. */
+  onControlFlags?: (control: PlayControl, flags: ControlStateFlags) => void;
+  /** The looks this overlay's controls draw, by control key; a rest look is no key. */
+  looks?: Readonly<Record<string, string>>;
+  /** Changes with the document: its pictures are cached by the key and forgotten when it changes. */
+  documentKey?: number;
   /** Called after the overlay's image changed. */
   onDrawn: () => void;
   /** A modal overlay above this one makes it inert. */
@@ -57,19 +68,37 @@ export function overlayWidthPx(
 }
 
 export const OverlayLayer: React.FC<OverlayLayerProps> = (props) => {
-  const { document, overlay, depth, frameName, base, view, draw, drawSharp = null, variants, onDrawn, inert, top, errorText, onActivate, onClose } = props;
+  const { document, overlay, depth, frameName, base, view, draw, drawSharp = null, drawRegion = null, variants, onControlFlags, looks = {}, documentKey = 0, onDrawn, inert, top, errorText, onActivate, onClose } = props;
   const { t } = useI18n();
-  const { result: shown, pending } = useFrameRaster(overlay.frameId, draw);
+  const { result: shown, pending } = useFrameRaster(overlay.frameId, draw, `${documentKey}|${overlay.frameId}|${JSON.stringify(variants)}`);
   React.useLayoutEffect(onDrawn);
   const raster = shown?.ok ? shown.raster : null;
+  const controlsHere = React.useMemo(
+    () => controlsOfFrame(document, overlay.frameId, variants),
+    // `document` is a fresh object on every render; its revision is the word for a change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [documentKey, overlay.frameId, JSON.stringify(variants)],
+  );
+  const layerOrder = React.useMemo(() => layerOrderOf(document, overlay.frameId), [document, overlay.frameId]);
   const shownWidth = raster && base && view ? Math.floor(overlayWidthPx(raster, base, view)) : null;
   const sharp = useSharpPicture(pending ? null : raster, shownWidth, drawSharp);
+  const lookRegion = useLookRegion({
+    drawRegion,
+    frameId: overlay.frameId,
+    looks,
+    variants,
+    shownWidth: pending || shownWidth === null ? null : Math.round(shownWidth * (window.devicePixelRatio || 1)),
+    documentKey,
+  });
+  // A look can make the frame another size: it is then shown that much larger or smaller, at the same scale.
+  const grown = lookRegion?.grown;
+  const [wider, taller] = grown && raster ? [grown.width / raster.width, grown.height / raster.height] : [1, 1];
   const style: React.CSSProperties | undefined = sharp
-    ? { width: `${sharp.width}px`, height: `${sharp.height}px` }
+    ? { width: `${sharp.width * wider}px`, height: `${sharp.height * taller}px` }
     : raster
     ? {
-        aspectRatio: `${raster.width} / ${raster.height}`,
-        width: shownWidth !== null ? `${shownWidth}px` : base ? `${overlayWidthPercent(raster, base)}%` : `min(100%, ${raster.width}px)`,
+        aspectRatio: `${raster.width * wider} / ${raster.height * taller}`,
+        width: shownWidth !== null ? `${shownWidth * wider}px` : base ? `${overlayWidthPercent(raster, base) * wider}%` : `min(100%, ${raster.width * wider}px)`,
       }
     : undefined;
   return (
@@ -99,7 +128,7 @@ export const OverlayLayer: React.FC<OverlayLayerProps> = (props) => {
         >
           {raster ? (
             <>
-              <div className="lh-play-frame-wrap" data-pending={pending || undefined}>
+              <div className="lh-play-frame-wrap" data-pending={pending || undefined} data-grown={grown ? "" : undefined}>
                 <img
                   className="lh-play-frame"
                   src={sharp?.src ?? raster.src}
@@ -107,17 +136,28 @@ export const OverlayLayer: React.FC<OverlayLayerProps> = (props) => {
                   data-testid="play-overlay-img"
                   data-frame-id={raster.frameId}
                   data-sharp={sharp ? "" : undefined}
+                  style={underLook(lookRegion)}
                 />
+                <LookLayer picture={lookRegion} />
                 <HotspotOverlay
                   frameId={overlay.frameId}
-                  hotspots={hotspotsForFrame(document, overlay.frameId, raster.nodeRects ?? {}, variants)}
-                  frameWidth={raster.width}
-                  frameHeight={raster.height}
+                  hotspots={hotspotsForFrame(document, overlay.frameId, grown?.nodeRects ?? raster.nodeRects ?? {}, variants)}
+                  frameWidth={grown?.width ?? raster.width}
+                  frameHeight={grown?.height ?? raster.height}
+                  grown={Boolean(grown)}
                   onActivate={onActivate}
                   canClose
                   testId="play-overlay-hotspots"
+                  controls={grownControls(
+                    controlsHere
+                      .filter((control) => (raster.controlRects ?? {})[controlKey(control)])
+                      .map((control) => ({ control, rect: (raster.controlRects ?? {})[controlKey(control)]! })),
+                    grown,
+                  )}
+                  orderOf={(nodeId) => layerOrder.get(nodeId) ?? Number.MAX_SAFE_INTEGER}
+                  onControlFlags={onControlFlags}
                 />
-                <TextLinkOverlay links={raster.textLinks ?? []} frameWidth={raster.width} frameHeight={raster.height} />
+                <TextLinkOverlay links={grown?.textLinks ?? raster.textLinks ?? []} frameWidth={grown?.width ?? raster.width} frameHeight={grown?.height ?? raster.height} />
               </div>
               {/* The frame under an overlay says its own; this one is about the overlay. */}
               <LeftOutNote names={raster.leftOut} />

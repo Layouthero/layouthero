@@ -198,6 +198,55 @@ describe("sets of variants over MCP", () => {
     expect(store.getDocument().manifest.pages[0]!.nodes[0]!.component_ref).toEqual(parseId("light"));
   });
 
+  it("lists the states of an axis, and drops a state whose value is withheld with its variant", async () => {
+    const withStates = (members: string[]) => ({
+      id: parseId("buttons"), name: "Button",
+      axes: [{ name: "State", values: members.map((member) => member.toUpperCase()), states: { hover: "HOVER" } }],
+      members: members.map((member) => ({ component_id: parseId(member), values: [member.toUpperCase()] })),
+    });
+    const { server } = setup((document) => {
+      document.components.push(copy("dark"), copy("hover"));
+      document.component_sets = [withStates(["dark", "hover"])];
+    });
+    const summary = JSON.parse(text(await call(server, "inspect", {}))) as { component_sets: unknown[] };
+    expect(summary.component_sets).toEqual([{
+      id: "buttons", name: "Button",
+      axes: [{ name: "State", values: ["DARK", "HOVER"], states: { hover: "HOVER" } }],
+      variants: [{ component_id: "dark", values: ["DARK"] }, { component_id: "hover", values: ["HOVER"] }],
+    }]);
+
+    const hidden = (id: string) => ({ ...copy(id), nodes: [layer(`${id}-root`, "frame", null, { semantic_role: "private" })] });
+    const withheld = setup((document) => {
+      document.components.push(copy("dark"), hidden("hover"));
+      document.component_sets = [withStates(["dark", "hover"])];
+    });
+    const cut = JSON.parse(text(await call(withheld.server, "inspect", {}))) as { component_sets: unknown[] };
+    expect(cut.component_sets).toEqual([{
+      id: "buttons", name: "Button",
+      axes: [{ name: "State", values: ["DARK"] }],
+      variants: [{ component_id: "dark", values: ["DARK"] }],
+    }]);
+  });
+
+  it("drops the look of the new rest value when the default member is withheld", async () => {
+    const hidden = (id: string) => ({ ...copy(id), nodes: [layer(`${id}-root`, "frame", null, { semantic_role: "private" })] });
+    const withStates = {
+      id: parseId("buttons"), name: "Button",
+      axes: [{ name: "State", values: ["DARK", "HOVER"], states: { hover: "HOVER" } }],
+      members: [{ component_id: parseId("dark"), values: ["DARK"] }, { component_id: parseId("hover"), values: ["HOVER"] }],
+    };
+    const withheld = setup((document) => {
+      document.components.push(hidden("dark"), copy("hover"));
+      document.component_sets = [withStates];
+    });
+    const cut = JSON.parse(text(await call(withheld.server, "inspect", {}))) as { component_sets: unknown[] };
+    expect(cut.component_sets).toEqual([{
+      id: "buttons", name: "Button",
+      axes: [{ name: "State", values: ["HOVER"] }],
+      variants: [{ component_id: "hover", values: ["HOVER"] }],
+    }]);
+  });
+
   it("says nothing of a variant whose component is withheld", async () => {
     const hidden = (id: string) => ({ ...copy(id), nodes: [layer(`${id}-root`, "frame", null, { semantic_role: "private" })] });
     const { server } = setup((document) => {

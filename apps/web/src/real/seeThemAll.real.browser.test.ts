@@ -671,23 +671,27 @@ describe("see them all", () => {
       await page.keyboard.press("Escape");
       await page.getByTestId("components-view").waitFor({ state: "detached", timeout: 5_000 });
       await select(page, "Plain");
-      const insertMs = await page.evaluate(async () => {
+      const [insertMs, firstRows] = await page.evaluate(async () => {
         const canvas = document.querySelector('[role="application"][aria-label="Design canvas"]') as HTMLElement;
         canvas.focus();
         const started = performance.now();
-        const done = new Promise<number>((resolve) => {
+        const done = new Promise<[number, number]>((resolve) => {
           const observer = new MutationObserver(() => {
             if ([...document.querySelectorAll('[role="dialog"]')].some((dialog) => dialog.getAttribute("aria-label")?.includes("Insert") || dialog.textContent?.includes("Insert component"))) {
               observer.disconnect();
-              resolve(Math.round(performance.now() - started));
+              resolve([Math.round(performance.now() - started), document.querySelectorAll('[role="dialog"] [role="option"]').length]);
             }
           });
           observer.observe(document.body, { childList: true, subtree: true });
         });
         canvas.dispatchEvent(new KeyboardEvent("keydown", { key: "I", shiftKey: true, bubbles: true }));
-        return Promise.race([done, new Promise<number>((resolve) => setTimeout(() => resolve(-1), 5_000))]);
+        return Promise.race([done, new Promise<[number, number]>((resolve) => setTimeout(() => resolve([-1, 0]), 5_000))]);
       });
-      await page.getByRole("dialog", { name: "Insert component" }).waitFor();
+      const dialog = page.getByRole("dialog", { name: "Insert component" });
+      await dialog.waitFor();
+      // The first rows come with the dialog, the rest right after it.
+      expect(firstRows).toBeLessThanOrEqual(60);
+      await dialog.getByRole("option").nth(499).waitFor({ state: "attached" });
 
       const numbers = { viewMs, searchMs, insertMs, components: 500, engine: app.engine };
       console.log("MEASUREMENTS-500", JSON.stringify(numbers));

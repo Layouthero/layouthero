@@ -5,7 +5,7 @@
 import { COMPONENT_DESCRIPTION_FEATURE, componentUsesDescription } from "./componentDescription";
 import { componentUsesIcons, nodeUsesIcons } from "./icons";
 import { componentUsesProperties2 } from "./componentProperties";
-import { documentUsesComponentSets } from "./componentSets";
+import { documentUsesComponentSets, documentUsesComponentStates } from "./componentSets";
 import { componentUsesOpacity, nodeUsesOpacity } from "./opacity";
 import {
   documentUsesCanvasColor,
@@ -96,6 +96,8 @@ export const ADDED_FEATURES: readonly AddedFeature[] = [
   { name: "components.follow.1", component: (component) => component.update_by_hand === true },
   { name: "components.sizing.1", node: (node) => Array.isArray(node.own_size) && node.own_size.some((side) => side === true) },
   { name: COMPONENT_DESCRIPTION_FEATURE, component: (component) => componentUsesDescription(component) },
+  // One axis of a set may name the looks of a control.
+  { name: "components.states.1", document: (document) => documentUsesComponentStates(document) },
 ];
 
 const NEW_LOOK_SUFFIXES = new Set(["surface.fills", "surface.strokes", "surface.shadows", "surface.blur", "surface.more_blur", "asset_ref", "style", "effect_style"]);

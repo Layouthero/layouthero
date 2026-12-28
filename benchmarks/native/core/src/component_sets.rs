@@ -15,10 +15,48 @@ use serde_json::Value;
 use std::collections::{BTreeMap, HashSet};
 
 pub const COMPONENT_SETS_FEATURE: &str = "components.sets.1";
+pub const COMPONENT_STATES_FEATURE: &str = "components.states.1";
 pub const MAX_SET_MEMBERS: usize = 500;
 pub const MAX_SET_LAYERS: usize = 4_000;
 pub const MAX_SET_AXES: usize = 6;
 pub const MAX_SET_NAME: usize = 64;
+
+/// The looks of a control, each the value of the state axis that draws it. Rest is the value of
+/// the default member.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(default, deny_unknown_fields)]
+pub struct AxisStates {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hover: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub focus: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pressed: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub disabled: Option<String>,
+}
+
+impl AxisStates {
+    /// The looks that are named, in the order the file keeps them.
+    #[must_use]
+    pub fn named(&self) -> Vec<(&'static str, &str)> {
+        [
+            ("hover", self.hover.as_deref()),
+            ("focus", self.focus.as_deref()),
+            ("pressed", self.pressed.as_deref()),
+            ("disabled", self.disabled.as_deref()),
+        ]
+        .into_iter()
+        .filter_map(|(name, value)| value.map(|value| (name, value)))
+        .collect()
+    }
+
+    /// Whether any look is named.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.named().is_empty()
+    }
+}
 
 /// One way the variants of a set differ. The order of axes and values is the author's.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -28,6 +66,9 @@ pub struct ComponentSetAxis {
     /// On an axis of two values: the one that means yes. The instance then shows a switch.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub switch_on: Option<String>,
+    /// The value of this axis that draws each look of a control. Only one axis of a set may have them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub states: Option<AxisStates>,
 }
 
 /// One variant: a component with one value for every axis.
@@ -84,7 +125,8 @@ pub fn component_sets_issue(sets: &[ComponentSet], components: &[Component]) -> 
             return Some(format!("{at} needs 1 to {MAX_SET_AXES} axes"));
         }
         let mut names = HashSet::new();
-        for axis in &set.axes {
+        let mut state_axes: Vec<(usize, &str, &AxisStates)> = Vec::new();
+        for (axis_index, axis) in set.axes.iter().enumerate() {
             let name = &axis.name;
             if !is_word(name) {
                 return Some(format!("{at} has an axis without a name"));
@@ -109,6 +151,35 @@ pub fn component_sets_issue(sets: &[ComponentSet], components: &[Component]) -> 
                 return Some(format!(
                     "{at}: axis '{name}' is a switch only with exactly two values, one of them on"
                 ));
+            }
+            if let Some(states) = &axis.states {
+                // Named by the set and the axis, never by an id: a person reads this.
+                let issue_at = format!("set '{}': axis '{name}'", set.name);
+                if let Some((_, first, _)) = state_axes.first() {
+                    return Some(format!(
+                        "set '{}': only one axis may have states, but '{first}' and '{name}' both do",
+                        set.name
+                    ));
+                }
+                if states.is_empty() {
+                    return Some(format!(
+                        "{issue_at} has states with no look; leave states out instead"
+                    ));
+                }
+                let mut taken: HashSet<&str> = HashSet::new();
+                for (look, value) in states.named() {
+                    if !axis.values.iter().any(|item| item == value) {
+                        return Some(format!(
+                            "{issue_at} has the state '{look}' with the value '{value}', which the axis does not have"
+                        ));
+                    }
+                    if !taken.insert(value) {
+                        return Some(format!(
+                            "{issue_at} uses the value '{value}' for two states"
+                        ));
+                    }
+                }
+                state_axes.push((axis_index, name.as_str(), states));
             }
         }
         if set.members.is_empty() {
@@ -162,6 +233,20 @@ pub fn component_sets_issue(sets: &[ComponentSet], components: &[Component]) -> 
             }
             layers += found.nodes.len();
         }
+        // The rest look is the value of the default member, so no state may use it.
+        if let Some(first) = set.members.first() {
+            for (axis_index, name, states) in &state_axes {
+                let Some(rest) = first.values.get(*axis_index) else {
+                    continue;
+                };
+                if states.named().iter().any(|(_, value)| value == rest) {
+                    return Some(format!(
+                        "set '{}': axis '{name}' uses the rest value '{rest}' as a state; the default variant stands on the rest value, so a state may not use it",
+                        set.name
+                    ));
+                }
+            }
+        }
         if layers > MAX_SET_LAYERS {
             return Some(format!("{at} has more than {MAX_SET_LAYERS} layers"));
         }
@@ -178,6 +263,128 @@ pub(crate) fn document_uses_component_sets(document: &Document) -> bool {
                 .iter()
                 .any(|release| !release.component_sets.is_empty())
         })
+}
+
+/// Whether any axis, live or recorded in a release, has states.
+#[must_use]
+pub fn document_uses_component_states(document: &Document) -> bool {
+    let has = |sets: &[ComponentSet]| {
+        sets.iter().any(|set| {
+            set.axes.iter().any(|axis| {
+                axis.states
+                    .as_ref()
+                    .is_some_and(|states| !states.is_empty())
+            })
+        })
+    };
+    has(&document.component_sets)
+        || document.library.as_ref().is_some_and(|library| {
+            library
+                .releases
+                .iter()
+                .any(|release| has(&release.component_sets))
+        })
+}
+
+/// The axes of an `UpdateComponentSet` patch, with the states of the axes they replace carried
+/// over. An axis that carries its own `states` keeps them; an empty `states` takes them away. An
+/// axis without one takes the states of the old axis of the same name, or of the old axis in its
+/// place when the name changed and the members' values there are the same: a value that is still
+/// there keeps its look; a value that is gone is renamed only when the patch carries members and
+/// every member that had the old value has the new one now, the same component, and the look goes
+/// otherwise. A patch without members can only add values, so no rename is guessed there.
+/// An axis that is gone takes its states with it.
+#[must_use]
+pub fn carry_axis_states(
+    old_axes: &[ComponentSetAxis],
+    new_axes: &[ComponentSetAxis],
+    old_members: Option<&[ComponentSetMember]>,
+    new_members: Option<&[ComponentSetMember]>,
+) -> Vec<ComponentSetAxis> {
+    let members_same_at = |at: usize| -> bool {
+        let (Some(old_members), Some(new_members)) = (old_members, new_members) else {
+            return new_members.is_none();
+        };
+        old_members.iter().all(|member| {
+            new_members
+                .iter()
+                .find(|item| item.component_id == member.component_id)
+                .is_some_and(|next| next.values.get(at) == member.values.get(at))
+        })
+    };
+    new_axes
+        .iter()
+        .enumerate()
+        .map(|(new_at, axis)| {
+            let Some(states) = &axis.states else {
+                let mut old_at = old_axes.iter().position(|item| item.name == axis.name);
+                if old_at.is_none()
+                    && new_at < old_axes.len()
+                    && old_members.is_some()
+                    && members_same_at(new_at)
+                {
+                    old_at = Some(new_at);
+                }
+                let Some(old_at) = old_at else {
+                    return axis.clone();
+                };
+                let Some(old_states) = &old_axes[old_at].states else {
+                    return axis.clone();
+                };
+                let mut carried = AxisStates::default();
+                let mut kept = false;
+                let mut set_look = |look: &str, value: String, carried: &mut AxisStates| match look
+                {
+                    "hover" => carried.hover = Some(value),
+                    "focus" => carried.focus = Some(value),
+                    "pressed" => carried.pressed = Some(value),
+                    _ => carried.disabled = Some(value),
+                };
+                for (look, value) in old_states.named() {
+                    if axis.values.iter().any(|item| item == value) {
+                        kept = true;
+                        set_look(look, value.to_string(), &mut carried);
+                        continue;
+                    }
+                    let (Some(old_members), Some(new_members)) = (old_members, new_members) else {
+                        continue;
+                    };
+                    let had: Vec<&ComponentSetMember> = old_members
+                        .iter()
+                        .filter(|member| {
+                            member.values.get(old_at).is_some_and(|item| item == value)
+                        })
+                        .collect();
+                    if had.is_empty() {
+                        continue;
+                    }
+                    if let Some(renamed) = axis.values.iter().find(|candidate| {
+                        had.iter().all(|member| {
+                            new_members
+                                .iter()
+                                .find(|item| item.component_id == member.component_id)
+                                .is_some_and(|next| next.values.get(new_at) == Some(*candidate))
+                        })
+                    }) {
+                        kept = true;
+                        set_look(look, renamed.to_string(), &mut carried);
+                    }
+                }
+                if !kept {
+                    return axis.clone();
+                }
+                let mut next = axis.clone();
+                next.states = Some(carried);
+                return next;
+            };
+            if states.is_empty() {
+                let mut next = axis.clone();
+                next.states = None;
+                return next;
+            }
+            axis.clone()
+        })
+        .collect()
 }
 
 fn pinned_release(document: &Document) -> Option<&crate::library::LibraryRelease> {
@@ -672,6 +879,70 @@ pub fn nearest_member<'a>(
         .map(|(member, _)| member)
 }
 
+/// The flags of a control at one moment.
+#[allow(clippy::struct_excessive_bools)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct ControlStateFlags {
+    pub disabled: bool,
+    pub pressed: bool,
+    pub focused: bool,
+    pub hovered: bool,
+}
+
+fn member_with<'a>(set: &'a ComponentSet, values: &[String]) -> Option<&'a ComponentSetMember> {
+    set.members.iter().find(|member| {
+        member.values.len() == values.len()
+            && member
+                .values
+                .iter()
+                .zip(values)
+                .all(|(found, wanted)| found == wanted)
+    })
+}
+
+/// The member of `set` to draw for an instance that stands on `current`, under `flags`.
+/// Disabled, then pressed, then focus, then hover, then rest; the other axes stay as the
+/// instance has them. A state a person chose on the screen keeps: an instance standing on a
+/// state value stays there whatever the pointer does, except that a disabled control draws its
+/// disabled look. A combination that does not exist keeps the rest member. Values travel by the
+/// carry rule, so a caller changes the instance with [`variant_switch`], not by hand.
+#[must_use]
+pub fn state_member<'a>(
+    set: &'a ComponentSet,
+    current: &[String],
+    flags: ControlStateFlags,
+) -> Option<&'a ComponentSetMember> {
+    let at = set.axes.iter().position(|axis| axis.states.is_some())?;
+    let states = set.axes[at].states.as_ref()?;
+    let look = |value: Option<&String>| -> Option<&'a ComponentSetMember> {
+        let value = value?;
+        let mut values = current.to_vec();
+        values.get_mut(at)?.clone_from(value);
+        member_with(set, &values)
+    };
+    // Disabled stands apart: its look when there is one, else the standing member,
+    // never pressed, focus or hover.
+    if flags.disabled {
+        return look(states.disabled.as_ref()).or_else(|| member_with(set, current));
+    }
+    if flags.pressed {
+        if let Some(found) = look(states.pressed.as_ref()) {
+            return Some(found);
+        }
+    }
+    if flags.focused {
+        if let Some(found) = look(states.focus.as_ref()) {
+            return Some(found);
+        }
+    }
+    if flags.hovered {
+        if let Some(found) = look(states.hover.as_ref()) {
+            return Some(found);
+        }
+    }
+    member_with(set, current)
+}
+
 /// The variant of an instance that a change of some values of its set asks for.
 ///
 /// # Errors
@@ -1116,6 +1387,391 @@ mod tests {
         }))
         .expect("a set");
         (vec![set], components)
+    }
+
+    /// A set of `count` one-layer variants on the axes given, each member taking the value at its
+    /// position of every axis.
+    fn states_case(
+        axes: &Value,
+        member_values: &[Vec<&str>],
+    ) -> (Vec<ComponentSet>, Vec<Component>) {
+        let (_, components) = case(member_values.len(), 1);
+        let set: ComponentSet = serde_json::from_value(json!({
+            "id": "set", "name": "Button", "axes": axes,
+            "members": member_values.iter().enumerate().map(|(at, values)| json!({
+                "component_id": format!("v{at}"), "values": values
+            })).collect::<Vec<_>>()
+        }))
+        .expect("a set");
+        (vec![set], components)
+    }
+
+    #[test]
+    fn states_are_written_only_when_there_are_some() {
+        let (sets, components) = states_case(
+            &json!([{ "name": "State", "values": ["Default", "Hover", "Focus", "Down", "Off"],
+                    "states": { "hover": "Hover", "focus": "Focus", "pressed": "Down", "disabled": "Off" } }]),
+            &[vec!["Default"], vec!["Hover"], vec!["Focus"], vec!["Down"]],
+        );
+        assert_eq!(component_sets_issue(&sets, &components), None);
+        let written = serde_json::to_value(&sets[0]).expect("a set as JSON");
+        assert_eq!(
+            written["axes"][0]["states"],
+            json!({ "hover": "Hover", "focus": "Focus", "pressed": "Down", "disabled": "Off" })
+        );
+        let back: ComponentSet = serde_json::from_value(written).expect("the set back");
+        assert_eq!(back, sets[0]);
+
+        let (plain, components) = states_case(
+            &json!([{ "name": "State", "values": ["Default", "Hover"] }]),
+            &[vec!["Default"], vec!["Hover"]],
+        );
+        assert_eq!(component_sets_issue(&plain, &components), None);
+        assert!(
+            !serde_json::to_value(&plain[0]).expect("a set as JSON")["axes"][0]
+                .as_object()
+                .expect("an axis")
+                .contains_key("states")
+        );
+    }
+
+    #[test]
+    fn states_are_refused_with_the_set_and_axis_by_name() {
+        let members = vec![vec!["Default"], vec!["Hover"]];
+        for (axes, refusal) in [
+            (
+                json!([
+                    { "name": "State", "values": ["Default", "Hover"], "states": { "hover": "Hover" } },
+                    { "name": "Size", "values": ["Small", "Large"], "states": { "hover": "Large" } }
+                ]),
+                "only one axis may have states",
+            ),
+            (
+                json!([{ "name": "State", "values": ["Default", "Hover"], "states": { "hover": "Shiny" } }]),
+                "which the axis does not have",
+            ),
+            (
+                json!([{ "name": "State", "values": ["Default", "Hover", "Focus"], "states": { "hover": "Hover", "focus": "Hover" } }]),
+                "uses the value 'Hover' for two states",
+            ),
+            (
+                json!([{ "name": "State", "values": ["Default", "Hover"], "states": {} }]),
+                "states with no look",
+            ),
+            (
+                json!([{ "name": "State", "values": ["Default", "Hover"], "states": { "hover": "Default" } }]),
+                "rest value",
+            ),
+        ] {
+            let (sets, components) = states_case(&axes, &members);
+            let issue = component_sets_issue(&sets, &components).expect("a refusal");
+            assert!(
+                issue.contains("Button") && issue.contains("'State'") && issue.contains(refusal),
+                "{issue}"
+            );
+            assert!(!issue.contains("'set'"), "{issue}");
+        }
+        // An unknown key is not read at all.
+        assert!(serde_json::from_value::<ComponentSet>(json!({
+            "id": "set", "name": "Button",
+            "axes": [{ "name": "State", "values": ["Default", "Hover"], "states": { "active": "Hover" } }],
+            "members": [{ "component_id": "v0", "values": ["Default"] }]
+        })).is_err());
+    }
+
+    #[test]
+    fn a_document_with_states_uses_the_feature() {
+        let document = |sets: Value| -> Document {
+            serde_json::from_value(json!({
+                "manifest": { "format_version": 1, "document_id": "doc", "project_id": "proj", "title": "T",
+                    "created_at": "2026-12-25T00:00:00Z", "updated_at": "2026-12-25T00:00:00Z", "pages": [], "active_branch": null, "revision": 1 },
+                "tokens": [], "components": [], "component_sets": sets
+            })).expect("a document")
+        };
+        let with = document(json!([{ "id": "set", "name": "Button",
+            "axes": [{ "name": "State", "values": ["Default", "Hover"], "states": { "hover": "Hover" } }],
+            "members": [{ "component_id": "v0", "values": ["Default"] }] }]));
+        assert!(document_uses_component_states(&with));
+        let without = document(json!([{ "id": "set", "name": "Button",
+            "axes": [{ "name": "State", "values": ["Default", "Hover"] }],
+            "members": [{ "component_id": "v0", "values": ["Default"] }] }]));
+        assert!(!document_uses_component_states(&without));
+    }
+
+    fn control_set(members: &[(&str, [&str; 2])]) -> ComponentSet {
+        serde_json::from_value(json!({
+            "id": "buttons", "name": "Button",
+            "axes": [
+                { "name": "State", "values": ["Default", "Hover", "Focus", "Down", "Off"],
+                  "states": { "hover": "Hover", "focus": "Focus", "pressed": "Down", "disabled": "Off" } },
+                { "name": "Size", "values": ["Small", "Large"] }
+            ],
+            "members": members.iter().map(|(value, sizes)| json!({ "component_id": format!("{}-{}", value, sizes[1]), "values": [value, sizes[1]] })).collect::<Vec<_>>(),
+        })).expect("a control set")
+    }
+
+    fn control_set_states(
+        members: &[(&str, [&str; 2])],
+        states: serde_json::Value,
+    ) -> ComponentSet {
+        serde_json::from_value(json!({
+            "id": "buttons", "name": "Button",
+            "axes": [
+                { "name": "State", "values": ["Default", "Hover", "Focus", "Down", "Off"], "states": states },
+                { "name": "Size", "values": ["Small", "Large"] }
+            ],
+            "members": members.iter().map(|(value, sizes)| json!({ "component_id": format!("{}-{}", value, sizes[1]), "values": [value, sizes[1]] })).collect::<Vec<_>>(),
+        })).expect("a control set")
+    }
+
+    fn control_set_without_pressed(members: &[(&str, [&str; 2])]) -> ComponentSet {
+        control_set_states(
+            members,
+            json!({ "hover": "Hover", "focus": "Focus", "disabled": "Off" }),
+        )
+    }
+
+    fn control_set_without_disabled(members: &[(&str, [&str; 2])]) -> ComponentSet {
+        control_set_states(
+            members,
+            json!({ "hover": "Hover", "focus": "Focus", "pressed": "Down" }),
+        )
+    }
+
+    fn all_members() -> Vec<(&'static str, [&'static str; 2])> {
+        ["Default", "Hover", "Focus", "Down", "Off"]
+            .into_iter()
+            .flat_map(|value| {
+                ["Small", "Large"]
+                    .into_iter()
+                    .map(move |size| (value, [value, size]))
+            })
+            .collect()
+    }
+
+    #[test]
+    fn state_member_orders_all_16_combinations() {
+        let set = control_set(&all_members());
+        let current = vec!["Default".to_string(), "Small".to_string()];
+        let mut expected = Vec::new();
+        for disabled in [false, true] {
+            for pressed in [false, true] {
+                for focused in [false, true] {
+                    for hovered in [false, true] {
+                        let want = if disabled {
+                            "Off-Small"
+                        } else if pressed {
+                            "Down-Small"
+                        } else if focused {
+                            "Focus-Small"
+                        } else if hovered {
+                            "Hover-Small"
+                        } else {
+                            "Default-Small"
+                        };
+                        expected.push((
+                            ControlStateFlags {
+                                disabled,
+                                pressed,
+                                focused,
+                                hovered,
+                            },
+                            want,
+                        ));
+                    }
+                }
+            }
+        }
+        assert_eq!(expected.len(), 16);
+        for (flags, want) in expected {
+            let found =
+                state_member(&set, &current, flags).map(|member| member.component_id.as_str());
+            assert_eq!(found, Some(want), "{flags:?}");
+        }
+        // The other axes stay as the instance has them.
+        let large = vec!["Default".to_string(), "Large".to_string()];
+        assert_eq!(
+            state_member(
+                &set,
+                &large,
+                ControlStateFlags {
+                    hovered: true,
+                    ..Default::default()
+                }
+            )
+            .map(|member| member.component_id.as_str()),
+            Some("Hover-Large")
+        );
+    }
+
+    #[test]
+    fn state_member_keeps_the_standing_member_without_a_look_and_disabled_wins() {
+        let mut members = all_members();
+        members.retain(|(value, sizes)| !(*value == "Hover" && sizes[1] == "Large"));
+        let set = control_set(&members);
+        let large = vec!["Default".to_string(), "Large".to_string()];
+        assert_eq!(
+            state_member(
+                &set,
+                &large,
+                ControlStateFlags {
+                    hovered: true,
+                    ..Default::default()
+                }
+            )
+            .map(|member| member.component_id.as_str()),
+            Some("Default-Large")
+        );
+        let off = vec!["Off".to_string(), "Small".to_string()];
+        assert_eq!(
+            state_member(
+                &set,
+                &off,
+                ControlStateFlags {
+                    hovered: true,
+                    ..Default::default()
+                }
+            )
+            .map(|member| member.component_id.as_str()),
+            Some("Hover-Small")
+        );
+        let hover = vec!["Hover".to_string(), "Small".to_string()];
+        assert_eq!(
+            state_member(
+                &set,
+                &hover,
+                ControlStateFlags {
+                    pressed: true,
+                    ..Default::default()
+                }
+            )
+            .map(|member| member.component_id.as_str()),
+            Some("Down-Small")
+        );
+        assert_eq!(
+            state_member(
+                &set,
+                &hover,
+                ControlStateFlags {
+                    disabled: true,
+                    ..Default::default()
+                }
+            )
+            .map(|member| member.component_id.as_str()),
+            Some("Off-Small")
+        );
+    }
+
+    #[test]
+    fn state_member_falls_through_a_flag_without_a_look() {
+        // No pressed look: hover and focus are not hidden under the finger.
+        let set = control_set_without_pressed(&all_members());
+        let small = vec!["Default".to_string(), "Small".to_string()];
+        assert_eq!(
+            state_member(
+                &set,
+                &small,
+                ControlStateFlags {
+                    pressed: true,
+                    hovered: true,
+                    ..Default::default()
+                }
+            )
+            .map(|member| member.component_id.as_str()),
+            Some("Hover-Small")
+        );
+        assert_eq!(
+            state_member(
+                &set,
+                &small,
+                ControlStateFlags {
+                    pressed: true,
+                    focused: true,
+                    ..Default::default()
+                }
+            )
+            .map(|member| member.component_id.as_str()),
+            Some("Focus-Small")
+        );
+        assert_eq!(
+            state_member(
+                &set,
+                &small,
+                ControlStateFlags {
+                    pressed: true,
+                    ..Default::default()
+                }
+            )
+            .map(|member| member.component_id.as_str()),
+            Some("Default-Small")
+        );
+        // Disabled without a look draws the standing member, never pressed, focus or hover.
+        let no_disabled = control_set_without_disabled(&all_members());
+        assert_eq!(
+            state_member(
+                &no_disabled,
+                &small,
+                ControlStateFlags {
+                    disabled: true,
+                    pressed: true,
+                    focused: true,
+                    hovered: true
+                }
+            )
+            .map(|member| member.component_id.as_str()),
+            Some("Default-Small")
+        );
+        let hover = vec!["Hover".to_string(), "Small".to_string()];
+        assert_eq!(
+            state_member(
+                &no_disabled,
+                &hover,
+                ControlStateFlags {
+                    disabled: true,
+                    hovered: true,
+                    ..Default::default()
+                }
+            )
+            .map(|member| member.component_id.as_str()),
+            Some("Hover-Small")
+        );
+    }
+
+    #[test]
+    fn state_member_falls_through_a_look_this_size_does_not_have() {
+        let mut members = all_members();
+        members.retain(|(value, sizes)| !(*value == "Focus" && sizes[1] == "Large"));
+        let set = control_set(&members);
+        let large = vec!["Default".to_string(), "Large".to_string()];
+        assert_eq!(
+            state_member(
+                &set,
+                &large,
+                ControlStateFlags {
+                    focused: true,
+                    hovered: true,
+                    ..Default::default()
+                }
+            )
+            .map(|member| member.component_id.as_str()),
+            Some("Hover-Large")
+        );
+        let mut members = all_members();
+        members.retain(|(value, sizes)| !(*value == "Down" && sizes[1] == "Large"));
+        let set = control_set(&members);
+        assert_eq!(
+            state_member(
+                &set,
+                &large,
+                ControlStateFlags {
+                    pressed: true,
+                    hovered: true,
+                    ..Default::default()
+                }
+            )
+            .map(|member| member.component_id.as_str()),
+            Some("Hover-Large")
+        );
     }
 
     #[test]

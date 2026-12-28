@@ -14,7 +14,7 @@ import {
   type Document,
 } from "@layouthero/core";
 import { useI18n } from "../i18n/index.ts";
-import { useComponentPictures } from "./useComponentPictures.ts";
+import { useComponentPictures, type ComponentPicture } from "./useComponentPictures.ts";
 import { ComponentPlayground } from "./ComponentPlayground.tsx";
 import { useInView } from "./useInView.ts";
 import type { MatrixRenderLoader } from "./useMatrixRenders.ts";
@@ -28,6 +28,53 @@ export interface ComponentsViewProps {
   loadRenderer?: MatrixRenderLoader | undefined;
   assetUrls?: Readonly<Record<string, string>> | undefined;
 }
+
+/** One card. It is drawn again only when something on it changes, so a letter in the search costs no work for the cards that stay. */
+const ComponentCard = React.memo(function ComponentCard(props: {
+  component: Component;
+  picture: ComponentPicture | undefined;
+  setName: string | undefined;
+  uses: number;
+  selected: boolean;
+  theme: string;
+  onSelect: (id: string) => void;
+  cards: Map<string, HTMLButtonElement>;
+  watch: (element: Element | null) => (() => void) | undefined;
+}) {
+  const { component, picture, setName, uses, selected, theme, onSelect, cards, watch } = props;
+  const { t, tCount } = useI18n();
+  const id = component.id.value;
+  return (
+    <button
+      type="button"
+      ref={(element) => {
+        if (element) cards.set(id, element);
+        else cards.delete(id);
+      }}
+      data-component={id}
+      data-testid={`component-card-${id}`}
+      className={`lh-components-view-card${selected ? " lh-components-view-card--selected" : ""}`}
+      aria-pressed={selected}
+      aria-label={component.deprecation ? `${component.name} (${t("complib.deprecated")})` : component.name}
+      onClick={() => onSelect(id)}
+    >
+      <span ref={watch} className="lh-components-view-card-picture" data-ground={theme}>
+        {picture ? (
+          <img src={picture.src} width={picture.width} height={picture.height} alt="" draggable={false} />
+        ) : (
+          <ComponentIcon size={20} aria-hidden="true" />
+        )}
+      </span>
+      <span className="lh-components-view-card-name">{component.name}</span>
+      {component.description ? <span className="lh-components-view-card-description">{component.description}</span> : null}
+      <span className="lh-components-view-card-meta">
+        {setName !== undefined ? <em className="lh-component-group-badge">{setName}</em> : null}
+        {component.deprecation ? <em className="lh-component-group-badge">{t("complib.deprecated")}</em> : null}
+        <span>{tCount("view.uses", uses)}</span>
+      </span>
+    </button>
+  );
+});
 
 export const ComponentsView: React.FC<ComponentsViewProps> = ({ document, onClose, onInsertWithValues, onOpenSource, loadRenderer, assetUrls }) => {
   const { t, tCount } = useI18n();
@@ -148,38 +195,20 @@ export const ComponentsView: React.FC<ComponentsViewProps> = ({ document, onClos
                 <h3>{group.name ?? t("view.noGroup")}</h3>
                 <div className="lh-components-view-cards">
                   {group.components.map((component) => {
-                    const picture = pictures[component.id.value];
-                    const inSet = setOfComponent(document.component_sets, component.id.value);
+                    const id = component.id.value;
                     return (
-                      <button
-                        key={component.id.value}
-                        type="button"
-                        ref={(element) => {
-                          if (element) cardRefs.current.set(component.id.value, element);
-                          else cardRefs.current.delete(component.id.value);
-                        }}
-                        data-component={component.id.value}
-                        data-testid={`component-card-${component.id.value}`}
-                        className={`lh-components-view-card${selectedId === component.id.value ? " lh-components-view-card--selected" : ""}`}
-                        aria-pressed={selectedId === component.id.value}
-                        aria-label={component.deprecation ? `${component.name} (${t("complib.deprecated")})` : component.name}
-                        onClick={() => setSelectedId(component.id.value)}
-                      >
-                        <span ref={watch(component.id.value)} className="lh-components-view-card-picture" data-ground={theme}>
-                          {picture ? (
-                            <img src={picture.src} width={picture.width} height={picture.height} alt="" draggable={false} />
-                          ) : (
-                            <ComponentIcon size={20} aria-hidden="true" />
-                          )}
-                        </span>
-                        <span className="lh-components-view-card-name">{component.name}</span>
-                        {component.description ? <span className="lh-components-view-card-description">{component.description}</span> : null}
-                        <span className="lh-components-view-card-meta">
-                          {inSet ? <em className="lh-component-group-badge">{inSet.set.name}</em> : null}
-                          {component.deprecation ? <em className="lh-component-group-badge">{t("complib.deprecated")}</em> : null}
-                          <span>{tCount("view.uses", usageOf(component))}</span>
-                        </span>
-                      </button>
+                      <ComponentCard
+                        key={id}
+                        component={component}
+                        picture={pictures[id]}
+                        setName={setOfComponent(document.component_sets, id)?.set.name}
+                        uses={usageOf(component)}
+                        selected={selectedId === id}
+                        theme={theme}
+                        onSelect={setSelectedId}
+                        cards={cardRefs.current}
+                        watch={watch(id)}
+                      />
                     );
                   })}
                 </div>

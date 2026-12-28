@@ -1,0 +1,1549 @@
+{
+  "document": {
+    "component_sets": [
+      {
+        "axes": [
+          {
+            "name": "Tone",
+            "states": {
+              "focus": "Focus",
+              "hover": "Hover"
+            },
+            "values": [
+              "Primary",
+              "Ghost",
+              "Hover",
+              "Focus"
+            ]
+          },
+          {
+            "name": "Size",
+            "values": [
+              "Small",
+              "Large"
+            ]
+          }
+        ],
+        "id": "buttons",
+        "members": [
+          {
+            "component_id": "ps",
+            "values": [
+              "Primary",
+              "Small"
+            ]
+          },
+          {
+            "component_id": "pl",
+            "values": [
+              "Primary",
+              "Large"
+            ]
+          },
+          {
+            "component_id": "gs",
+            "values": [
+              "Ghost",
+              "Small"
+            ]
+          },
+          {
+            "component_id": "gl",
+            "values": [
+              "Ghost",
+              "Large"
+            ]
+          }
+        ],
+        "name": "Button"
+      }
+    ],
+    "components": [
+      {
+        "id": "ps",
+        "name": "Button/Primary/Small",
+        "nodes": [
+          {
+            "asset_ref": null,
+            "children": [
+              "ps-label"
+            ],
+            "component_ref": null,
+            "geometry": {
+              "height": 32,
+              "rotation": 0,
+              "width": 140,
+              "x": 0,
+              "y": 0
+            },
+            "id": "ps-root",
+            "kind": "frame",
+            "layout": "none",
+            "locked": false,
+            "max": [
+              10000,
+              10000
+            ],
+            "min": [
+              0,
+              0
+            ],
+            "name": "Button/Primary/Small",
+            "overrides": {},
+            "paint": {
+              "solid": {
+                "a": 255,
+                "b": 214,
+                "g": 91,
+                "r": 74
+              }
+            },
+            "parent_id": null,
+            "semantic_role": null,
+            "size_mode": [
+              "fixed",
+              "fixed"
+            ],
+            "visible": true
+          },
+          {
+            "asset_ref": null,
+            "children": [],
+            "component_ref": null,
+            "geometry": {
+              "height": 22,
+              "rotation": 0,
+              "width": 92,
+              "x": 36,
+              "y": 5
+            },
+            "id": "ps-label",
+            "kind": "text",
+            "layout": "none",
+            "locked": false,
+            "max": [
+              10000,
+              10000
+            ],
+            "min": [
+              0,
+              0
+            ],
+            "name": "Label",
+            "overrides": {},
+            "paint": {
+              "solid": {
+                "a": 255,
+                "b": 255,
+                "g": 255,
+                "r": 255
+              }
+            },
+            "parent_id": "ps-root",
+            "semantic_role": null,
+            "size_mode": [
+              "fixed",
+              "fixed"
+            ],
+            "text": {
+              "characters": "Button",
+              "font_id": "inter-regular-4.0",
+              "font_size": 16
+            },
+            "visible": true
+          }
+        ],
+        "overrides_whitelist": [],
+        "properties": [
+          {
+            "default": "Button",
+            "id": "caption",
+            "name": "Caption",
+            "targets": [
+              "ps-label.text.characters"
+            ],
+            "type": "text"
+          }
+        ],
+        "root_node_id": "ps-root"
+      },
+      {
+        "id": "pl",
+        "name": "Button/Primary/Large",
+        "nodes": [
+          {
+            "asset_ref": null,
+            "children": [
+              "pl-label",
+              "pl-mark"
+            ],
+            "component_ref": null,
+            "geometry": {
+              "height": 48,
+              "rotation": 0,
+              "width": 220,
+              "x": 0,
+              "y": 0
+            },
+            "id": "pl-root",
+            "kind": "frame",
+            "layout": "none",
+            "locked": false,
+            "max": [
+              10000,
+              10000
+            ],
+            "min": [
+              0,
+              0
+            ],
+            "name": "Button/Primary/Large",
+            "overrides": {},
+            "paint": {
+              "solid": {
+                "a": 255,
+                "b": 214,
+                "g": 91,
+                "r": 74
+              }
+            },
+            "parent_id": null,
+            "semantic_role": null,
+            "size_mode": [
+              "fixed",
+              "fixed"
+            ],
+            "visible": true
+          },
+          {
+            "asset_ref": null,
+            "children": [],
+            "component_ref": null,
+            "geometry": {
+              "height": 22,
+              "rotation": 0,
+              "width": 172,
+              "x": 36,
+              "y": 13
+            },
+            "id": "pl-label",
+            "kind": "text",
+            "layout": "none",
+            "locked": false,
+            "max": [
+              10000,
+              10000
+            ],
+            "min": [
+              0,
+              0
+            ],
+            "name": "Label",
+            "overrides": {},
+            "paint": {
+              "solid": {
+                "a": 255,
+                "b": 255,
+                "g": 255,
+                "r": 255
+              }
+            },
+            "parent_id": "pl-root",
+            "semantic_role": null,
+            "size_mode": [
+              "fixed",
+              "fixed"
+            ],
+            "text": {
+              "characters": "Button",
+              "font_id": "inter-regular-4.0",
+              "font_size": 16
+            },
+            "visible": true
+          },
+          {
+            "asset_ref": null,
+            "children": [],
+            "component_ref": null,
+            "geometry": {
+              "height": 16,
+              "rotation": 0,
+              "width": 16,
+              "x": 12,
+              "y": 16
+            },
+            "id": "pl-mark",
+            "kind": "ellipse",
+            "layout": "none",
+            "locked": false,
+            "max": [
+              10000,
+              10000
+            ],
+            "min": [
+              0,
+              0
+            ],
+            "name": "Mark",
+            "overrides": {},
+            "paint": {
+              "solid": {
+                "a": 255,
+                "b": 255,
+                "g": 255,
+                "r": 255
+              }
+            },
+            "parent_id": "pl-root",
+            "semantic_role": null,
+            "size_mode": [
+              "fixed",
+              "fixed"
+            ],
+            "visible": true
+          }
+        ],
+        "overrides_whitelist": [
+          "pl-mark.visible"
+        ],
+        "properties": [
+          {
+            "default": "Button",
+            "id": "caption",
+            "name": "Caption",
+            "targets": [
+              "pl-label.text.characters"
+            ],
+            "type": "text"
+          }
+        ],
+        "root_node_id": "pl-root"
+      },
+      {
+        "id": "gs",
+        "name": "Button/Ghost/Small",
+        "nodes": [
+          {
+            "asset_ref": null,
+            "children": [
+              "gs-label"
+            ],
+            "component_ref": null,
+            "geometry": {
+              "height": 32,
+              "rotation": 0,
+              "width": 140,
+              "x": 0,
+              "y": 0
+            },
+            "id": "gs-root",
+            "kind": "frame",
+            "layout": "none",
+            "locked": false,
+            "max": [
+              10000,
+              10000
+            ],
+            "min": [
+              0,
+              0
+            ],
+            "name": "Button/Ghost/Small",
+            "overrides": {},
+            "paint": {
+              "solid": {
+                "a": 255,
+                "b": 240,
+                "g": 232,
+                "r": 226
+              }
+            },
+            "parent_id": null,
+            "semantic_role": null,
+            "size_mode": [
+              "fixed",
+              "fixed"
+            ],
+            "visible": true
+          },
+          {
+            "asset_ref": null,
+            "children": [],
+            "component_ref": null,
+            "geometry": {
+              "height": 22,
+              "rotation": 0,
+              "width": 92,
+              "x": 36,
+              "y": 5
+            },
+            "id": "gs-label",
+            "kind": "text",
+            "layout": "none",
+            "locked": false,
+            "max": [
+              10000,
+              10000
+            ],
+            "min": [
+              0,
+              0
+            ],
+            "name": "Label",
+            "overrides": {},
+            "paint": {
+              "solid": {
+                "a": 255,
+                "b": 42,
+                "g": 27,
+                "r": 24
+              }
+            },
+            "parent_id": "gs-root",
+            "semantic_role": null,
+            "size_mode": [
+              "fixed",
+              "fixed"
+            ],
+            "text": {
+              "characters": "Button",
+              "font_id": "inter-regular-4.0",
+              "font_size": 16
+            },
+            "visible": true
+          }
+        ],
+        "overrides_whitelist": [],
+        "properties": [
+          {
+            "default": "Button",
+            "id": "caption",
+            "name": "Caption",
+            "targets": [
+              "gs-label.text.characters"
+            ],
+            "type": "text"
+          }
+        ],
+        "root_node_id": "gs-root"
+      },
+      {
+        "id": "gl",
+        "name": "Button/Ghost/Large",
+        "nodes": [
+          {
+            "asset_ref": null,
+            "children": [
+              "gl-label",
+              "gl-mark"
+            ],
+            "component_ref": null,
+            "geometry": {
+              "height": 48,
+              "rotation": 0,
+              "width": 220,
+              "x": 0,
+              "y": 0
+            },
+            "id": "gl-root",
+            "kind": "frame",
+            "layout": "none",
+            "locked": false,
+            "max": [
+              10000,
+              10000
+            ],
+            "min": [
+              0,
+              0
+            ],
+            "name": "Button/Ghost/Large",
+            "overrides": {},
+            "paint": {
+              "solid": {
+                "a": 255,
+                "b": 240,
+                "g": 232,
+                "r": 226
+              }
+            },
+            "parent_id": null,
+            "semantic_role": null,
+            "size_mode": [
+              "fixed",
+              "fixed"
+            ],
+            "visible": true
+          },
+          {
+            "asset_ref": null,
+            "children": [],
+            "component_ref": null,
+            "geometry": {
+              "height": 22,
+              "rotation": 0,
+              "width": 172,
+              "x": 36,
+              "y": 13
+            },
+            "id": "gl-label",
+            "kind": "text",
+            "layout": "none",
+            "locked": false,
+            "max": [
+              10000,
+              10000
+            ],
+            "min": [
+              0,
+              0
+            ],
+            "name": "Label",
+            "overrides": {},
+            "paint": {
+              "solid": {
+                "a": 255,
+                "b": 42,
+                "g": 27,
+                "r": 24
+              }
+            },
+            "parent_id": "gl-root",
+            "semantic_role": null,
+            "size_mode": [
+              "fixed",
+              "fixed"
+            ],
+            "text": {
+              "characters": "Button",
+              "font_id": "inter-regular-4.0",
+              "font_size": 16
+            },
+            "visible": true
+          },
+          {
+            "asset_ref": null,
+            "children": [],
+            "component_ref": null,
+            "geometry": {
+              "height": 16,
+              "rotation": 0,
+              "width": 16,
+              "x": 12,
+              "y": 16
+            },
+            "id": "gl-mark",
+            "kind": "ellipse",
+            "layout": "none",
+            "locked": false,
+            "max": [
+              10000,
+              10000
+            ],
+            "min": [
+              0,
+              0
+            ],
+            "name": "Mark",
+            "overrides": {},
+            "paint": {
+              "solid": {
+                "a": 255,
+                "b": 42,
+                "g": 27,
+                "r": 24
+              }
+            },
+            "parent_id": "gl-root",
+            "semantic_role": null,
+            "size_mode": [
+              "fixed",
+              "fixed"
+            ],
+            "visible": true
+          }
+        ],
+        "overrides_whitelist": [
+          "gl-mark.visible"
+        ],
+        "properties": [
+          {
+            "default": "Button",
+            "id": "caption",
+            "name": "Caption",
+            "targets": [
+              "gl-label.text.characters"
+            ],
+            "type": "text"
+          }
+        ],
+        "root_node_id": "gl-root"
+      }
+    ],
+    "manifest": {
+      "active_branch": null,
+      "created_at": "2026-12-25T00:00:00.000Z",
+      "document_id": "doc-sets",
+      "format_version": 1,
+      "pages": [
+        {
+          "id": "page-1",
+          "name": "Page 1",
+          "nodes": [
+            {
+              "asset_ref": null,
+              "children": [],
+              "component_ref": "ps",
+              "geometry": {
+                "height": 32,
+                "rotation": 0,
+                "width": 140,
+                "x": 20,
+                "y": 20
+              },
+              "id": "first",
+              "kind": "instance",
+              "layout": "none",
+              "locked": false,
+              "max": [
+                10000,
+                10000
+              ],
+              "min": [
+                0,
+                0
+              ],
+              "name": "Button/Primary/Small Instance",
+              "overrides": {
+                "caption": "Buy now"
+              },
+              "paint": "none",
+              "parent_id": null,
+              "semantic_role": null,
+              "size_mode": [
+                "fixed",
+                "fixed"
+              ],
+              "visible": true
+            },
+            {
+              "asset_ref": null,
+              "children": [],
+              "component_ref": "pl",
+              "geometry": {
+                "height": 48,
+                "rotation": 0,
+                "width": 220,
+                "x": 20,
+                "y": 68
+              },
+              "id": "second",
+              "kind": "instance",
+              "layout": "none",
+              "locked": false,
+              "max": [
+                10000,
+                10000
+              ],
+              "min": [
+                0,
+                0
+              ],
+              "name": "Button/Primary/Large Instance",
+              "overrides": {
+                "caption": "Add to basket"
+              },
+              "paint": "none",
+              "parent_id": null,
+              "semantic_role": null,
+              "size_mode": [
+                "fixed",
+                "fixed"
+              ],
+              "visible": true
+            },
+            {
+              "asset_ref": null,
+              "children": [],
+              "component_ref": "gs",
+              "geometry": {
+                "height": 32,
+                "rotation": 0,
+                "width": 140,
+                "x": 20,
+                "y": 132
+              },
+              "id": "third",
+              "kind": "instance",
+              "layout": "none",
+              "locked": false,
+              "max": [
+                10000,
+                10000
+              ],
+              "min": [
+                0,
+                0
+              ],
+              "name": "Button/Ghost/Small Instance",
+              "overrides": {},
+              "paint": "none",
+              "parent_id": null,
+              "semantic_role": null,
+              "size_mode": [
+                "fixed",
+                "fixed"
+              ],
+              "visible": true
+            },
+            {
+              "asset_ref": null,
+              "children": [],
+              "component_ref": "ps",
+              "geometry": {
+                "height": 32,
+                "rotation": 0,
+                "width": 140,
+                "x": 20,
+                "y": 180
+              },
+              "id": "fourth",
+              "kind": "instance",
+              "layout": "none",
+              "locked": false,
+              "max": [
+                10000,
+                10000
+              ],
+              "min": [
+                0,
+                0
+              ],
+              "name": "Button/Primary/Large Instance",
+              "overrides": {
+                "caption": "Later",
+                "pl-mark.visible": false
+              },
+              "paint": "none",
+              "parent_id": null,
+              "semantic_role": null,
+              "size_mode": [
+                "fixed",
+                "fixed"
+              ],
+              "visible": true
+            }
+          ],
+          "ordered_root_ids": [
+            "first",
+            "second",
+            "third",
+            "fourth"
+          ]
+        }
+      ],
+      "project_id": "proj-sets",
+      "required_features": [
+        "components.properties.2",
+        "components.sets.1",
+        "components.states.1"
+      ],
+      "revision": 12,
+      "title": "Variants",
+      "updated_at": "2026-12-25T22:46:14.793Z"
+    },
+    "tokens": []
+  },
+  "cases": [
+    {
+      "name": "setting the remaining states of the axis",
+      "operations": [
+        {
+          "kind": "UpdateComponentSet",
+          "id": "buttons",
+          "patch": {
+            "axes": [
+              {
+                "name": "Tone",
+                "values": [
+                  "Primary",
+                  "Ghost",
+                  "Hover",
+                  "Focus",
+                  "Down",
+                  "Off"
+                ],
+                "states": {
+                  "hover": "Hover",
+                  "focus": "Focus",
+                  "pressed": "Down",
+                  "disabled": "Off"
+                }
+              },
+              {
+                "name": "Size",
+                "values": [
+                  "Small",
+                  "Large"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "expect_axes": {
+        "set": "buttons",
+        "axes": [
+          {
+            "name": "Tone",
+            "values": [
+              "Primary",
+              "Ghost",
+              "Hover",
+              "Focus",
+              "Down",
+              "Off"
+            ],
+            "states": {
+              "hover": "Hover",
+              "focus": "Focus",
+              "pressed": "Down",
+              "disabled": "Off"
+            }
+          },
+          {
+            "name": "Size",
+            "values": [
+              "Small",
+              "Large"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "renaming a value renames it in states",
+      "operations": [
+        {
+          "kind": "UpdateComponentSet",
+          "id": "buttons",
+          "patch": {
+            "members": [
+              {
+                "component_id": "ps",
+                "values": [
+                  "Primary",
+                  "Small"
+                ]
+              },
+              {
+                "component_id": "pl",
+                "values": [
+                  "Hover",
+                  "Large"
+                ]
+              },
+              {
+                "component_id": "gs",
+                "values": [
+                  "Ghost",
+                  "Small"
+                ]
+              },
+              {
+                "component_id": "gl",
+                "values": [
+                  "Ghost",
+                  "Large"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "expect_axes": {
+        "set": "buttons",
+        "axes": [
+          {
+            "name": "Tone",
+            "values": [
+              "Primary",
+              "Ghost",
+              "Over",
+              "Focus"
+            ],
+            "states": {
+              "hover": "Over",
+              "focus": "Focus"
+            }
+          },
+          {
+            "name": "Size",
+            "values": [
+              "Small",
+              "Large"
+            ]
+          }
+        ]
+      },
+      "then": [
+        {
+          "kind": "UpdateComponentSet",
+          "id": "buttons",
+          "patch": {
+            "axes": [
+              {
+                "name": "Tone",
+                "values": [
+                  "Primary",
+                  "Ghost",
+                  "Over",
+                  "Focus"
+                ]
+              },
+              {
+                "name": "Size",
+                "values": [
+                  "Small",
+                  "Large"
+                ]
+              }
+            ],
+            "members": [
+              {
+                "component_id": "ps",
+                "values": [
+                  "Primary",
+                  "Small"
+                ]
+              },
+              {
+                "component_id": "pl",
+                "values": [
+                  "Over",
+                  "Large"
+                ]
+              },
+              {
+                "component_id": "gs",
+                "values": [
+                  "Ghost",
+                  "Small"
+                ]
+              },
+              {
+                "component_id": "gl",
+                "values": [
+                  "Ghost",
+                  "Large"
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "removing a value removes its state",
+      "operations": [
+        {
+          "kind": "UpdateComponentSet",
+          "id": "buttons",
+          "patch": {
+            "axes": [
+              {
+                "name": "Tone",
+                "values": [
+                  "Primary",
+                  "Ghost",
+                  "Focus"
+                ]
+              },
+              {
+                "name": "Size",
+                "values": [
+                  "Small",
+                  "Large"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "expect_axes": {
+        "set": "buttons",
+        "axes": [
+          {
+            "name": "Tone",
+            "values": [
+              "Primary",
+              "Ghost",
+              "Focus"
+            ],
+            "states": {
+              "focus": "Focus"
+            }
+          },
+          {
+            "name": "Size",
+            "values": [
+              "Small",
+              "Large"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "removing the state axis removes its states",
+      "operations": [
+        {
+          "kind": "UpdateComponentSet",
+          "id": "buttons",
+          "patch": {
+            "axes": [
+              {
+                "name": "Size",
+                "values": [
+                  "Small",
+                  "Large"
+                ]
+              }
+            ],
+            "members": [
+              {
+                "component_id": "ps",
+                "values": [
+                  "Small"
+                ]
+              },
+              {
+                "component_id": "pl",
+                "values": [
+                  "Large"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "expect_axes": {
+        "set": "buttons",
+        "axes": [
+          {
+            "name": "Size",
+            "values": [
+              "Small",
+              "Large"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "removing the states with an empty list",
+      "operations": [
+        {
+          "kind": "UpdateComponentSet",
+          "id": "buttons",
+          "patch": {
+            "axes": [
+              {
+                "name": "Tone",
+                "values": [
+                  "Primary",
+                  "Ghost",
+                  "Hover",
+                  "Focus"
+                ],
+                "states": {}
+              },
+              {
+                "name": "Size",
+                "values": [
+                  "Small",
+                  "Large"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "expect_axes": {
+        "set": "buttons",
+        "axes": [
+          {
+            "name": "Tone",
+            "values": [
+              "Primary",
+              "Ghost",
+              "Hover",
+              "Focus"
+            ]
+          },
+          {
+            "name": "Size",
+            "values": [
+              "Small",
+              "Large"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "changing the default member to a state value is refused",
+      "operations": [
+        {
+          "kind": "UpdateComponentSet",
+          "id": "buttons",
+          "patch": {
+            "members": [
+              {
+                "component_id": "ps",
+                "values": [
+                  "Hover",
+                  "Small"
+                ]
+              },
+              {
+                "component_id": "pl",
+                "values": [
+                  "Primary",
+                  "Large"
+                ]
+              },
+              {
+                "component_id": "gs",
+                "values": [
+                  "Ghost",
+                  "Small"
+                ]
+              },
+              {
+                "component_id": "gl",
+                "values": [
+                  "Ghost",
+                  "Large"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "refused": "rest value"
+    },
+    {
+      "name": "a state value that the axis does not have is refused",
+      "operations": [
+        {
+          "kind": "UpdateComponentSet",
+          "id": "buttons",
+          "patch": {
+            "axes": [
+              {
+                "name": "Tone",
+                "values": [
+                  "Primary",
+                  "Ghost",
+                  "Hover"
+                ],
+                "states": {
+                  "hover": "Focus"
+                }
+              },
+              {
+                "name": "Size",
+                "values": [
+                  "Small",
+                  "Large"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "refused": "which the axis does not have"
+    },
+    {
+      "name": "adding states to a second axis is refused",
+      "operations": [
+        {
+          "kind": "UpdateComponentSet",
+          "id": "buttons",
+          "patch": {
+            "axes": [
+              {
+                "name": "Tone",
+                "values": [
+                  "Primary",
+                  "Ghost",
+                  "Hover",
+                  "Focus"
+                ],
+                "states": {
+                  "hover": "Hover"
+                }
+              },
+              {
+                "name": "Size",
+                "values": [
+                  "Small",
+                  "Large",
+                  "Hover"
+                ],
+                "states": {
+                  "hover": "Hover"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "refused": "only one axis may have states"
+    },
+    {
+      "name": "setting the remaining states is one undo step",
+      "operations": [
+        {
+          "kind": "UpdateComponentSet",
+          "id": "buttons",
+          "patch": {
+            "axes": [
+              {
+                "name": "Tone",
+                "values": [
+                  "Primary",
+                  "Ghost",
+                  "Hover",
+                  "Focus",
+                  "Down",
+                  "Off"
+                ],
+                "states": {
+                  "hover": "Hover",
+                  "focus": "Focus",
+                  "pressed": "Down",
+                  "disabled": "Off"
+                }
+              },
+              {
+                "name": "Size",
+                "values": [
+                  "Small",
+                  "Large"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "undo": true
+    },
+    {
+      "name": "deleting the default member onto a state value is refused",
+      "operations": [
+        {
+          "kind": "UpdateComponentSet",
+          "id": "buttons",
+          "patch": {
+            "members": [
+              {
+                "component_id": "ps",
+                "values": [
+                  "Primary",
+                  "Small"
+                ]
+              },
+              {
+                "component_id": "pl",
+                "values": [
+                  "Hover",
+                  "Large"
+                ]
+              },
+              {
+                "component_id": "gs",
+                "values": [
+                  "Ghost",
+                  "Small"
+                ]
+              },
+              {
+                "component_id": "gl",
+                "values": [
+                  "Ghost",
+                  "Large"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "kind": "DeleteComponent",
+          "id": "ps",
+          "confirm": true
+        }
+      ],
+      "refused": "rest value"
+    },
+    {
+      "name": "removing a value and adding another in one patch does not guess a rename",
+      "operations": [
+        {
+          "kind": "UpdateComponentSet",
+          "id": "buttons",
+          "patch": {
+            "axes": [
+              {
+                "name": "Tone",
+                "values": [
+                  "Primary",
+                  "Ghost",
+                  "Selected",
+                  "Focus"
+                ]
+              },
+              {
+                "name": "Size",
+                "values": [
+                  "Small",
+                  "Large"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "expect_axes": {
+        "set": "buttons",
+        "axes": [
+          {
+            "name": "Tone",
+            "values": [
+              "Primary",
+              "Ghost",
+              "Selected",
+              "Focus"
+            ],
+            "states": {
+              "focus": "Focus"
+            }
+          },
+          {
+            "name": "Size",
+            "values": [
+              "Small",
+              "Large"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "a look is renamed only when every member moves with it",
+      "operations": [
+        {
+          "kind": "UpdateComponentSet",
+          "id": "buttons",
+          "patch": {
+            "members": [
+              {
+                "component_id": "ps",
+                "values": [
+                  "Primary",
+                  "Small"
+                ]
+              },
+              {
+                "component_id": "pl",
+                "values": [
+                  "Hover",
+                  "Large"
+                ]
+              },
+              {
+                "component_id": "gs",
+                "values": [
+                  "Hover",
+                  "Small"
+                ]
+              },
+              {
+                "component_id": "gl",
+                "values": [
+                  "Ghost",
+                  "Large"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "then": [
+        {
+          "kind": "UpdateComponentSet",
+          "id": "buttons",
+          "patch": {
+            "axes": [
+              {
+                "name": "Tone",
+                "values": [
+                  "Primary",
+                  "Ghost",
+                  "Selected",
+                  "Focus"
+                ]
+              },
+              {
+                "name": "Size",
+                "values": [
+                  "Small",
+                  "Large"
+                ]
+              }
+            ],
+            "members": [
+              {
+                "component_id": "ps",
+                "values": [
+                  "Primary",
+                  "Small"
+                ]
+              },
+              {
+                "component_id": "pl",
+                "values": [
+                  "Selected",
+                  "Large"
+                ]
+              },
+              {
+                "component_id": "gs",
+                "values": [
+                  "Focus",
+                  "Small"
+                ]
+              },
+              {
+                "component_id": "gl",
+                "values": [
+                  "Ghost",
+                  "Large"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "expect_axes": {
+        "set": "buttons",
+        "axes": [
+          {
+            "name": "Tone",
+            "values": [
+              "Primary",
+              "Ghost",
+              "Selected",
+              "Focus"
+            ],
+            "states": {
+              "focus": "Focus"
+            }
+          },
+          {
+            "name": "Size",
+            "values": [
+              "Small",
+              "Large"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "renaming the axis keeps its states",
+      "operations": [
+        {
+          "kind": "UpdateComponentSet",
+          "id": "buttons",
+          "patch": {
+            "axes": [
+              {
+                "name": "Colour",
+                "values": [
+                  "Primary",
+                  "Ghost",
+                  "Hover",
+                  "Focus"
+                ]
+              },
+              {
+                "name": "Size",
+                "values": [
+                  "Small",
+                  "Large"
+                ]
+              }
+            ],
+            "members": [
+              {
+                "component_id": "ps",
+                "values": [
+                  "Primary",
+                  "Small"
+                ]
+              },
+              {
+                "component_id": "pl",
+                "values": [
+                  "Primary",
+                  "Large"
+                ]
+              },
+              {
+                "component_id": "gs",
+                "values": [
+                  "Ghost",
+                  "Small"
+                ]
+              },
+              {
+                "component_id": "gl",
+                "values": [
+                  "Ghost",
+                  "Large"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "expect_axes": {
+        "set": "buttons",
+        "axes": [
+          {
+            "name": "Colour",
+            "values": [
+              "Primary",
+              "Ghost",
+              "Hover",
+              "Focus"
+            ],
+            "states": {
+              "hover": "Hover",
+              "focus": "Focus"
+            }
+          },
+          {
+            "name": "Size",
+            "values": [
+              "Small",
+              "Large"
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}
