@@ -540,6 +540,7 @@ fn build_oracle_document() -> Document {
         token_collections: Vec::new(),
         component_sets: Vec::new(),
         script_fonts: None,
+        animated_pictures: None,
         export_presets: None,
     }
 }

@@ -22,6 +22,10 @@ interface NodeSpec {
   component_ref?: string | null;
   overrides?: Record<string, unknown>;
   slot?: string;
+  icon?: Node["icon"];
+  surface?: Node["surface"];
+  style?: string;
+  token_bindings?: Record<string, string>;
 }
 
 interface ComponentSpec {
@@ -38,7 +42,7 @@ interface ComponentSpec {
 
 interface Fixture {
   document: {
-    tokens: Array<{ id: string; name: string; kind: { kind: "color" }; value: string; alias: null }>; 
+    tokens: Array<{ id: string; name: string; kind: { kind: "color" | "number" | "boolean" }; value: string | number | boolean; alias: null }>; 
     components: ComponentSpec[];
     sets: Array<{ id: string; name: string; axes: Array<{ name: string; values: string[] }>; members: Array<{ component_id: string; values: string[] }> }>;
     styles: Array<Record<string, unknown>>;
@@ -70,6 +74,10 @@ function makeNode(spec: NodeSpec): Node {
     semantic_role: null,
     ...(spec.text ? { text: { ...spec.text } } : {}),
     ...(spec.slot ? { slot: spec.slot } : {}),
+    ...(spec.icon ? { icon: structuredClone(spec.icon) } : {}),
+    ...(spec.style ? { style: spec.style } : {}),
+    ...(spec.token_bindings ? { token_bindings: Object.fromEntries(Object.entries(spec.token_bindings).map(([key, id]) => [key, parseId(id)])) } : {}),
+    ...(spec.surface ? { surface: structuredClone(spec.surface) } : {}),
   };
 }
 
@@ -125,6 +133,9 @@ function fieldOf(node: Node, field: string): unknown {
     case "text_characters": return node.text?.characters;
     case "text_language": return node.text?.language ?? null;
     case "style": return node.style ?? null;
+    case "opacity": return node.opacity ?? null;
+    case "icon": return node.icon?.name ?? null;
+    case "bindings": return Object.fromEntries(Object.entries(node.token_bindings ?? {}).flatMap(([key, id]) => (id ? [[key, id.value]] : [])));
     case "asset_ref": return node.asset_ref;
     default: throw new Error(`unknown field ${field}`);
   }

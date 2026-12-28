@@ -5,6 +5,7 @@ import {
   PINNED_FONT_ID,
   createId,
   packArchive,
+  pictureRefs,
   sanitizeSvg,
   unpackArchive,
   validateStrict,
@@ -940,6 +941,13 @@ export function instantiateStarterKit(kitId: StarterKitId, titleOverride?: strin
   }
 
   const copy = structuredClone(kit.document);
+  // Only the entries of the pictures the kit carries travel with it.
+  if (copy.animated_pictures) {
+    const pictures = pictureRefs(copy);
+    const carried = copy.animated_pictures.filter((hash) => pictures.has(hash));
+    if (carried.length > 0) copy.animated_pictures = carried;
+    else delete copy.animated_pictures;
+  }
   const nowIso = new Date().toISOString();
   copy.manifest.document_id = createId();
   copy.manifest.project_id = createId();

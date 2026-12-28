@@ -309,6 +309,24 @@ export function sourcePatches(
   });
 }
 
+/**
+ * Whether the source layer of `after` says something else than the component in a field that changed: writing there
+ * would take a waiting change away, so the component must be updated from its source first.
+ */
+export function sourceWaits(document: Document, component: Component, after: Node): boolean {
+  const before = component.nodes.find((node) => node.id.value === after.id.value);
+  const source = before && componentSource(document, component);
+  const layer = source && sourceLayers(component, source).get(after.id.value);
+  if (!before || !layer) return false;
+  return changedFields(before, after).some((key) => !(layer === source.root && OF_THE_PAGE.has(key)) && !sameLayerValue(layer[key], before[key]));
+}
+
+/** The fields in which the two states of a layer differ. */
+export function changedFields(before: Node, after: Node): (keyof Node)[] {
+  const keys = new Set([...Object.keys(before), ...Object.keys(after)]) as Set<keyof Node>;
+  return [...keys].filter((key) => !sameLayerValue(before[key], after[key]));
+}
+
 /** What a new default can change on a layer. */
 const WRITTEN = ["text", "visible", "component_ref", "geometry", "token_bindings", "size_mode", "min", "max", "variant"] as const;
 

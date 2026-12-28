@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DocumentStore, parseId, sanitizeSvg, svgToLayers, validateStrict, type Document, type Node } from "./index";
+import { svgPathCurves } from "./svgLayers";
 
 const NAMES = { root: "logo", group: "Group", rect: "Rectangle", ellipse: "Ellipse", path: "Path" };
 const convert = (body: string, attributes = 'width="200" height="100"') => {
@@ -82,5 +83,14 @@ describe("a simple SVG as layers", () => {
     expect(validateStrict(store.getDocument()).ok).toBe(true);
     expect(store.undo().ok).toBe(true);
     expect(store.getDocument().manifest.pages[0]!.nodes).toEqual([]);
+  });
+});
+
+describe("a closed path whose sides add up to its start", () => {
+  it("gets no curve of no length, which would be a second point on one corner", () => {
+    // 0.1 + 0.2 - 0.2 is not 0.1 as a number.
+    const [path] = svgPathCurves("M0.1 0.1h0.2v0.2h-0.2v-0.2z");
+    expect(path!.closed).toBe(true);
+    expect(path!.curves).toHaveLength(4);
   });
 });

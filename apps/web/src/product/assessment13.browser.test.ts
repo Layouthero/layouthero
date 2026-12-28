@@ -6,7 +6,7 @@ import type { Page } from "playwright";
 import { describe, expect, it } from "vitest";
 import { startStub } from "../test/aiStubServer.ts";
 import { importDocument, openDeliverPart } from "../test/browserApp.ts";
-import { box, PHONE, useApp, type Look } from "./assessment6.shared.ts";
+import { audited, box, type Look, PHONE, useApp } from "./assessment6.shared.ts";
 import { directions, explored, faulty, pair } from "./assessment7.shared.ts";
 import { quiet } from "./assessment8.shared.ts";
 
@@ -32,8 +32,7 @@ describe("Review", () => {
     await app.on(options, look, async (page) => {
       const id = await importDocument(page, app.base(), faulty(0));
       await page.goto(`${app.base()}/p/${id}/review`);
-      await page.getByRole("heading", { level: 1 }).waitFor();
-      if ((await page.locator(".lh-finding-row").count()) === 0) await page.getByRole("button", { name: /Uruchom audyt|Run audit/ }).first().click();
+      await audited(page);
       const picture = page.getByTestId("quality-audit").getByTestId("page-picture");
       const past = picture.getByTestId("page-past");
       await past.first().waitFor();
@@ -55,6 +54,39 @@ describe("Review", () => {
         const columns = await page.locator(".lh-finding-row").first().evaluate((row) => [...row.children].map((cell) => cell.getBoundingClientRect().width));
         expect(columns[1]!, columns.join()).toBeGreaterThan(columns[0]! * 1.8);
       }
+    });
+  }, 90_000);
+});
+
+describe("Review checks again", () => {
+  it.each([["1440", sized(1440), {}], ["390", sized(390), {}], ["320 long right to left", sized(320), { rtl: true, locale: "en" }]] as [string, object, Look][])("and nothing under the result moves (%s)", async (_name, options, look) => {
+    await app.on(options, look, async (page) => {
+      const id = await importDocument(page, app.base(), faulty(0));
+      await page.goto(`${app.base()}/p/${id}/review`);
+      await audited(page);
+      await quiet(page);
+      // Every frame of the screen from the click until the check has ended.
+      const seen = await page.evaluate(async () => {
+        const card = document.querySelector('[data-testid="quality-audit"]')!;
+        const row = card.querySelector(".lh-finding-row")!;
+        const button = [...document.querySelectorAll("button")].find((item) => /Uruchom audyt|Run audit/.test(item.textContent ?? ""))!;
+        const top = () => row.getBoundingClientRect().top - card.getBoundingClientRect().top;
+        const [tops, running] = [[top()], [false]];
+        const ended = new Promise<void>((resolve) => {
+          const watch = new MutationObserver(() => {
+            const loads = card.querySelector('[data-testid="quality-loading"]') !== null;
+            tops.push(top());
+            running.push(loads);
+            if (!loads && running.includes(true)) { watch.disconnect(); resolve(); }
+          });
+          watch.observe(card, { childList: true, subtree: true, attributes: true });
+        });
+        button.click();
+        await ended;
+        return { ran: running.includes(true), least: Math.min(...tops), most: Math.max(...tops) };
+      });
+      expect(seen.ran).toBe(true);
+      expect(seen.most - seen.least).toBeLessThanOrEqual(0.5);
     });
   }, 90_000);
 });

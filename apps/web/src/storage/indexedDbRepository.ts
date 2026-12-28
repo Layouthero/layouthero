@@ -4269,6 +4269,7 @@ function extractSharedBlobSource(raw: unknown): SharedBlobSource | null {
     record.mimeType !== "image/svg+xml" &&
     record.mimeType !== "image/png" &&
     record.mimeType !== "image/jpeg" &&
+    record.mimeType !== "image/gif" &&
     record.mimeType !== "font/ttf" &&
     record.mimeType !== "font/otf"
   ) {

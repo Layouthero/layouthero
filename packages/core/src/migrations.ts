@@ -138,6 +138,8 @@ export const SUPPORTED_FORMAT_FEATURES = [
   // Node.export_settings, ExportArea.export_settings and Document.export_presets (V5-F14). Nothing of them is drawn; an
   // older build refuses the document instead of dropping them.
   "export.settings.1",
+  // Document.animated_pictures (0.4.3). An older build would drop the list, so it refuses the document.
+  "images.animated.1",
 ] as const;
 
 export interface ArchiveMigrationOptions {

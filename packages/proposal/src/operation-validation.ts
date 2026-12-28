@@ -25,6 +25,7 @@ export type OperationKind =
   | "RenamePage"
   | "SetPageCanvas"
   | "SetFallbackFonts"
+  | "SetAnimatedPictures"
   | "CreateNode"
   | "UpdateNode"
   | "FormatText"
@@ -77,6 +78,7 @@ export const OPERATION_COMMAND_LIST: Record<SupportedSchemaVersion, readonly Ope
     "RenamePage",
     "SetPageCanvas",
     "SetFallbackFonts",
+    "SetAnimatedPictures",
     "CreateNode",
     "UpdateNode",
     "FormatText",
@@ -131,6 +133,7 @@ const REQUIRED_FIELDS: Record<OperationKind, readonly string[]> = {
   SetPageCanvas: ["id", "color"],
   // Each switch is optional; the command refuses one that names neither.
   SetFallbackFonts: [],
+  SetAnimatedPictures: [],
   CreateNode: ["node"],
   UpdateNode: ["id", "patch"],
   FormatText: ["id", "start", "end", "format"],

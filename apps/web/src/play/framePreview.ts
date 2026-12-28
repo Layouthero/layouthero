@@ -2,11 +2,11 @@
 // export-raster path (`exportAreasToPng`). The crop is an in-memory export area on a copy of the
 // document; nothing is written to the project and `CanvasViewport` is not involved.
 
-import { documentInUse, parseId, type Document, type Node, type Page, withBoundValues } from "@layouthero/core";
+import { documentInUse, parseId, pictureRefs, type Document, type Node, type Page, withBoundValues } from "@layouthero/core";
 import type { ProjectedNode, RustRenderer } from "@layouthero/renderer";
 import { buildExportAreaDerivedDocument, exportAreasToPng, exportReferencedAssets, type ExportAssetInput } from "../export/exportAreas.ts";
 import type { PlayVariants } from "./playNavigation.ts";
-import { drawBands, encodePng, layoutOnly, pictureFits, tiledPng, withoutViewportFill, type TiledInput } from "@layouthero/export";
+import { drawBands, encodePng, layoutOnly, layoutSide, pictureFits, tiledPng, withoutViewportFill, type TiledInput } from "@layouthero/export";
 import { assetDataUrl, imageLayerEdges } from "../canvas/assetLayers.ts";
 import { documentImageFillAssets } from "../canvas/imageFills.ts";
 import { documentFontAssets, syncRendererAssets } from "../canvas/rendererAssets.ts";
@@ -259,6 +259,37 @@ function devicePixels(document: Document, renderer: RustRenderer, frame: NonNull
     region: { x: 0, y: 0, width, height },
     scale,
   };
+}
+
+/** The retained Play scene, at the same origin and layout size as its still picture. */
+export function projectMotionFrame(input: {
+  document: Document;
+  frameId: string;
+  renderer: RustRenderer;
+  variants: PlayVariants;
+  looks: Readonly<Record<string, string>>;
+}) {
+  const { renderer } = input;
+  if (!renderer.projectFrame || !renderer.keepMotionProjection) return null;
+  const rest = shownDocument(input.document, input.variants);
+  const frame = frameToDraw(rest, input.frameId, renderer);
+  if (!frame) return null;
+  const looked = Object.keys(input.looks).length === 0 ? rest :
+    applyControlLooks(applyPlayVariants(withBoundValues(input.document), input.variants), looksFromKeys(input.looks)).document;
+  const { rect } = looked === rest ? frame : grownFrame(renderer, rest, looked, frame, input.frameId) ?? frame;
+  const derived = buildExportAreaDerivedDocument(looked, frame.pageId, rect, 1);
+  if (!derived) return null;
+  const refs = pictureRefs([derived.manifest.pages, derived.components]);
+  if (!derived.animated_pictures?.some((hash) => refs.has(hash))) return null;
+  const width = Math.ceil(rect.width);
+  const height = Math.ceil(rect.height);
+  renderer.projectFrame(withoutViewportFill(derived, width, height), layoutSide(width), layoutSide(height), {
+    profile: "shapes",
+    raster: false,
+    fullEffects: true,
+    region: { x: 0, y: 0, width: 1, height: 1 },
+  });
+  return { scene: renderer.keepMotionProjection(), width: rect.width, height: rect.height };
 }
 
 /**

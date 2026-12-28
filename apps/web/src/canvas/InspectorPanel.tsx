@@ -150,6 +150,7 @@ import { useStateOf } from "../components/useStateOf.ts";
 import { GeometryNumberField } from "./GeometryNumberField.tsx";
 import { isLaidOut, shownGeometry } from "./shownGeometry.ts";
 import type { Asset } from "../components/AssetPanel.tsx";
+import { GifInspector } from "./GifInspector.tsx";
 
 export interface InspectorPanelProps {
   document: Document;
@@ -164,6 +165,8 @@ export interface InspectorPanelProps {
   rendererDiagnostics?: readonly RendererDiagnostic[];
   /** Project assets (Assets panel data); image fills choose from these. */
   assets?: readonly Asset[];
+  /** Stored bytes by SHA-256, so a moving picture can say how many frames it holds. */
+  assetBytes?: Readonly<Record<string, Uint8Array>>;
   /** Pixel decoder for the image-adjust preview (D06); defaults to the browser decoder. */
   decodeAssetPixels?: AssetPixelDecoder;
   /** Gives an image layer another picture from the computer. */
@@ -217,6 +220,7 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
   projectedNodes,
   rendererDiagnostics,
   assets,
+  assetBytes,
   decodeAssetPixels,
   onReplacePicture,
   onReplaceInstancePicture,
@@ -1749,6 +1753,7 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
               node={node}
               disabled={disabled}
               assets={assets}
+              assetBytes={assetBytes}
               apply={apply}
               onError={reportError}
               corner={cornerFields}
@@ -1780,7 +1785,7 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
         />
       )}
       {node.kind === "image" && (
-        <SurfaceInspector document={document} node={node} disabled={disabled} assets={assets} apply={apply} onError={reportError} />
+        <SurfaceInspector document={document} node={node} disabled={disabled} assets={assets} assetBytes={assetBytes} apply={apply} onError={reportError} />
       )}
       {node.kind === "image" || node.kind === "group" || node.kind === "instance" ? (
         <SurfaceInspector part="rare" document={document} node={node} disabled={disabled} apply={apply} onError={reportError} />
@@ -1797,6 +1802,18 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
             : {})}
           {...(decodeAssetPixels ? { decodePixels: decodeAssetPixels } : {})}
           {...(onReplacePicture ? { onReplace: (file: File) => onReplacePicture(node.id.value, file) } : {})}
+          moving={node.asset_ref && assetBytes?.[node.asset_ref] ? (
+            <GifInspector
+              document={document}
+              hash={node.asset_ref}
+              bytes={assetBytes[node.asset_ref]}
+              playing={(document.animated_pictures ?? []).includes(node.asset_ref)}
+              disabled={disabled}
+              onToggle={(playing) =>
+                apply({ ok: true, batch: { expected_revision: document.manifest.revision, operations: [playing ? { kind: "SetAnimatedPictures" as const, add: [node.asset_ref!] } : { kind: "SetAnimatedPictures" as const, remove: [node.asset_ref!] }] } })
+              }
+            />
+          ) : null}
         />
       )}
       {isText && (

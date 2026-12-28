@@ -1,3 +1,4 @@
+import { turnOf, type Turn } from "./layoutGrid.ts";
 import {
   MAX_COORDINATE,
   PINNED_FONT_ID,
@@ -37,6 +38,8 @@ export interface FrameBaselineGridOverlay {
   step: number;
   lines: FrameBaselineLine[];
   fontStatus: BaselineFontStatus;
+  /** Absent when the frame stands upright. */
+  turn?: Turn;
 }
 
 /** Check whether a typography font family maps to a bundled renderer font without fallback metrics. */
@@ -128,6 +131,7 @@ export function collectVisibleBaselineGrids(
   page: Page,
   sceneNodes: readonly SceneBox[] | null,
   rectOverride?: (nodeId: string) => Rect | null,
+  rotationOverride?: (nodeId: string) => number,
 ): FrameBaselineGridOverlay[] {
   // K07 stage 4: runs on every viewport render; most pages have no visible baseline grid.
   if (!page.nodes.some((node) => node.kind === "frame" && node.baseline_grid?.visible)) return [];
@@ -144,7 +148,9 @@ export function collectVisibleBaselineGrids(
     const positions = computeFrameBaselinePositions(box.height, node.baseline_grid);
     if (positions.length === 0) continue;
     const fontStatus = evaluateBaselineFontStatus(document, node.baseline_grid);
+    const turn = turnOf(box, rotationOverride?.(node.id.value) ?? (sceneBox ? sceneBox.rotation : node.geometry.rotation));
     overlays.push({
+      ...(turn ? { turn } : {}),
       nodeId: node.id.value,
       x: box.x,
       y: box.y,

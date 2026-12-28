@@ -146,7 +146,8 @@ const line = (from: Vec2, to: Vec2): Curve => ({
   c2: { x: from.x + ((to.x - from.x) * 2) / 3, y: from.y + ((to.y - from.y) * 2) / 3 },
   p1: to,
 });
-const same = (a: Vec2, b: Vec2): boolean => a.x === b.x && a.y === b.y;
+// Relative steps add up with float error: a side drawn back to the start ends a hair beside it.
+const same = (a: Vec2, b: Vec2): boolean => Math.abs(a.x - b.x) <= 1e-9 && Math.abs(a.y - b.y) <= 1e-9;
 
 /** An elliptical arc as cubic curves (SVG 2, appendix B.2.4). */
 function arc(from: Vec2, rxIn: number, ryIn: number, degrees: number, large: boolean, sweep: boolean, to: Vec2): Curve[] {

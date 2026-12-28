@@ -73,7 +73,8 @@ function groupCommands(
 export const CommandPalette: React.FC<CommandPaletteProps> = ({ open, commands, selected = 0, findComponents, onClose }) => {
   const [query, setQuery] = React.useState("");
   const { t } = useI18n();
-  const [active, setActive] = React.useState(0);
+  /** The place the arrow keys or the mouse chose; null: nobody has yet. */
+  const [active, setActive] = React.useState<number | null>(null);
   const listId = React.useId();
   // A search shows every match in its own group, so that the same words always give the same list. What it names comes first.
   const groups = groupCommands(
@@ -83,14 +84,15 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ open, commands, 
   );
   // Arrow keys follow the visual order (grouped), not the registry order.
   const ordered = groups.flatMap((group) => group.commands);
-  const bounded = ordered.length === 0 ? 0 : Math.min(active, ordered.length - 1);
+  // Enter begins at a command that can be run, also when one that cannot stands above it.
+  const bounded = Math.max(0, active === null ? ordered.findIndex((command) => command.available) : Math.min(active, ordered.length - 1));
   const activeOption = ordered[bounded];
   const activeOptionId = activeOption ? `${listId}-${activeOption.id}` : undefined;
 
   React.useEffect(() => {
     if (!open) {
       setQuery("");
-      setActive(0);
+      setActive(null);
     }
   }, [open]);
 
@@ -111,10 +113,10 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ open, commands, 
   const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     if (event.key === "ArrowDown") {
       event.preventDefault();
-      setActive((index) => (ordered.length === 0 ? 0 : (index + 1) % ordered.length));
+      if (ordered.length > 0) setActive((bounded + 1) % ordered.length);
     } else if (event.key === "ArrowUp") {
       event.preventDefault();
-      setActive((index) => (ordered.length === 0 ? 0 : (index - 1 + ordered.length) % ordered.length));
+      if (ordered.length > 0) setActive((bounded - 1 + ordered.length) % ordered.length);
     } else if (event.key === "Enter") {
       event.preventDefault();
       execute(ordered[bounded]);
@@ -137,7 +139,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ open, commands, 
           value={query}
           onChange={(event) => {
             setQuery(event.target.value);
-            setActive(0);
+            setActive(null);
           }}
         />
         {ordered.length === 0 ? (

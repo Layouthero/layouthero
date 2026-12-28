@@ -247,8 +247,8 @@ describe("the export's diagnostics in the chosen language", () => {
   it("real exports reach every rule it translates", () => {
     const reached = new Set(real.map((entry) => entry.ruleId));
     // INSTANCE_INVALID is the exporter's fallback for a resolver code it has no rule for; none exists today.
-    // ASSET_PHOTO_DATA comes from the package around the exporters: exportBundlePhotos.test.ts reads its sentence.
-    expect(TRANSLATED_EXPORT_RULES.filter((rule) => !reached.has(rule))).toEqual(["ASSET_PHOTO_DATA", "INSTANCE_INVALID"]);
+    // ASSET_PHOTO_DATA and ASSET_STILL_MISSING come from the package around the exporters: exportBundlePhotos.test.ts and exportBundleStill.test.ts read their sentences.
+    expect(TRANSLATED_EXPORT_RULES.filter((rule) => !reached.has(rule))).toEqual(["ASSET_PHOTO_DATA", "ASSET_STILL_MISSING", "INSTANCE_INVALID"]);
   });
 
   it("knows every rule the export package can write", () => {

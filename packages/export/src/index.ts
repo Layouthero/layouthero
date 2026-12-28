@@ -25,9 +25,9 @@ export {
 } from "./html";
 export { exportFittedWebsite, fittedScreens, type FittedScreen, type FittedWebsite, type ScreenVariant } from "./byWidth";
 export { exportTailwind, TAILWIND_VERSION } from "./tailwind";
-export { photoMarks, withoutPhotoData, type PhotoMarks } from "./photoBytes";
+export { gifToEmbed, photoMarks, withoutPhotoData, type PhotoMarks } from "./photoBytes";
 export { isSvg } from "./svgBytes";
-export { ASSET_KEY, assetFileName, assetRefsIn, assetsLeftOut, withAssetFileNames, imageType } from "./assetNames";
+export { ASSET_KEY, animatedPictureNames, assetFileName, assetRefsIn, assetsLeftOut, stillFileName, withAssetFileNames, imageType } from "./assetNames";
 export { exportFaces, exportProjectFonts, fontFilePath, fontNotice, FONT_LICENSE } from "./fontFaces";
 export { cjkFontsOf } from "./cjkFonts";
 export { CJK_STYLE, cjkFontFamily, cjkFontPath } from "./cjkCss";

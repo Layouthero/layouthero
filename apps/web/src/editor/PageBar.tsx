@@ -292,6 +292,7 @@ export const PageBar: React.FC<PageBarProps> = ({
             <div key={page.id.value} className="lh-page-row">
               {row}
               <Menu
+                overWindow
                 label={t("pagebar.actionsAria")}
                 triggerClassName="lh-button lh-button--ghost lh-button--compact lh-page-icon-btn"
                 triggerContent={<Ellipsis {...icon} />}

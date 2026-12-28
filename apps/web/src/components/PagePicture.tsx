@@ -1,10 +1,11 @@
 import * as React from "react";
 import type { Document } from "@layouthero/core";
-import { layersLeftOut, type RustRenderer } from "@layouthero/renderer";
+import { layersLeftOut, type RendererScene, type RustRenderer } from "@layouthero/renderer";
 import { assetDataUrl } from "../canvas/assetLayers.ts";
-import { syncDocumentAssets } from "../canvas/rendererAssets.ts";
+import { collectWorkerFonts, collectWorkerPictureAssets, syncDocumentAssets } from "../canvas/rendererAssets.ts";
 import { surfaceForPage } from "../canvas/surface.ts";
-import { loadCanvasRenderer } from "../canvas/wasmArtifact.ts";
+import { loadCanvasRenderer, loadCanvasWasmBytes } from "../canvas/wasmArtifact.ts";
+import type { PagePictureReply, PagePictureRequest } from "./pagePictureProtocol.ts";
 import { MAX_THUMBNAIL_PIXELS, pngBytesToDataUrl } from "../projects/useProjectThumbnails.ts";
 import type { LocalProject } from "./LocalProjectContext.ts";
 import { useI18n } from "../i18n/index.ts";
@@ -34,6 +35,8 @@ interface Picture {
   leftOut?: readonly string[];
   /** A part of the same page drawn by the engine at `scale` pixels to one of the page, with what it covers. */
   part?: (place: Box, scale: number) => (Box & { src: string }) | null;
+  /** Async zoomed detail crop from the worker renderer. */
+  partAsync?: (place: Box, scale: number) => Promise<(Box & { src: string }) | null>;
 }
 
 /** The place of the marked layers with some of what is around them, or null when that is most of the page anyway. It lies
@@ -126,7 +129,7 @@ export function usePagePicture(
   const load = React.useRef(loadRenderer);
   load.current = loadRenderer;
   // The engine of the picture that is shown, when parts of it may be asked for.
-  const held = React.useRef<RustRenderer | null>(null);
+  const held = React.useRef<{ dispose: () => void } | null>(null);
   React.useEffect(
     () => () => {
       held.current?.dispose();
@@ -137,42 +140,153 @@ export function usePagePicture(
   React.useEffect(() => {
     if (!page) return;
     const abort = new AbortController();
+    // Also a page of few layers: one large photo takes the engine as long as a hundred layers.
+    const useWorker = load.current === loadCanvasRenderer && typeof Worker !== "undefined";
+    const buildPicture = (
+      single: Document,
+      scene: Pick<RendererScene, "png" | "width" | "height" | "nodes" | "diagnostics">,
+    ): Picture => {
+      const boxes = new Map(scene.nodes.map((box) => [box.id, box]));
+      const frames = page.ordered_root_ids.flatMap((id) => (page.nodes.find((node) => node.id.value === id.value)?.kind === "frame" ? (boxes.get(id.value) ?? []) : []));
+      const words = page.nodes.flatMap((node) => (node.kind === "text" || node.kind === "instance" ? (boxes.get(node.id.value) ?? []) : []));
+      const parents = new Map(page.nodes.flatMap((node) => {
+        const box = node.parent_id ? boxes.get(node.parent_id.value) : undefined;
+        return box ? [[node.id.value, box] as const] : [];
+      }));
+      const leftOut = layersLeftOut(single, scene).map((layer) => layer.name);
+      return { key, src: pngBytesToDataUrl(scene.png), width: scene.width, height: scene.height, boxes, parents, frames, words, leftOut };
+    };
     void (async () => {
       let renderer: RustRenderer | null = null;
+      let worker: Worker | null = null;
       let picture: Picture | null = null;
       try {
         const surface = page.ordered_root_ids.length > 0 ? surfaceForPage(page) : null;
         if (surface?.ok && surface.width * surface.height <= MAX_THUMBNAIL_PIXELS * 4) {
           const listed = typeof project.session.listAssets === "function" ? await project.session.listAssets() : null;
+          if (abort.signal.aborted) return;
           const urls = Object.fromEntries((listed?.ok ? listed.value.assets : []).map((asset) => [asset.sha256, assetDataUrl(asset.mimeType, asset.bytes)]));
-          renderer = await load.current(abort.signal);
-          if (abort.signal.aborted) return;
           const single = { ...document, manifest: { ...document.manifest, pages: [page] } };
-          await syncDocumentAssets(renderer, single, urls).settled;
-          if (abort.signal.aborted) return;
-          const scene = renderer.projectShapes(single, surface.width, surface.height);
-          if (scene.png.byteLength > 0) {
-            const boxes = new Map(scene.nodes.map((box) => [box.id, box]));
-            const frames = page.ordered_root_ids.flatMap((id) => (page.nodes.find((node) => node.id.value === id.value)?.kind === "frame" ? (boxes.get(id.value) ?? []) : []));
-            const words = page.nodes.flatMap((node) => (node.kind === "text" || node.kind === "instance" ? (boxes.get(node.id.value) ?? []) : []));
-            const parents = new Map(page.nodes.flatMap((node) => {
-              const box = node.parent_id ? boxes.get(node.parent_id.value) : undefined;
-              return box ? [[node.id.value, box] as const] : [];
-            }));
-            const leftOut = layersLeftOut(single, scene).map((layer) => layer.name);
-            picture = { key, src: pngBytesToDataUrl(scene.png), width: scene.width, height: scene.height, boxes, parents, frames, words, leftOut };
-            const engine = renderer;
-            if (parts && engine.projectShapesRegion) picture.part = (place, scale) => drawPart(engine, single, surface, place, scale);
+          if (useWorker) {
+            try {
+              const [wasmBytes, assets, fonts] = await Promise.all([
+                loadCanvasWasmBytes(abort.signal),
+                collectWorkerPictureAssets(single, urls),
+                collectWorkerFonts(single, urls),
+              ]);
+              if (abort.signal.aborted) return;
+              const active = new Worker(new URL("./pagePicture.worker.ts", import.meta.url), { type: "module" });
+              worker = active;
+              let nextId = 1;
+              const scene = await new Promise<Pick<RendererScene, "png" | "width" | "height" | "nodes" | "diagnostics">> ((resolve, reject) => {
+                const reqId = nextId++;
+                const cleanup = () => {
+                  abort.signal.removeEventListener("abort", onAbort);
+                  active.removeEventListener("message", onMessage);
+                  active.removeEventListener("error", onError);
+                };
+                const onAbort = () => {
+                  cleanup();
+                  reject(new DOMException("Aborted", "AbortError"));
+                };
+                const onMessage = (event: MessageEvent<PagePictureReply>) => {
+                  const reply = event.data;
+                  if (reply.id !== reqId) return;
+                  cleanup();
+                  if (reply.type === "rendered") resolve(reply);
+                  else reject(new Error(reply.type === "failed" ? reply.message : "unexpected reply"));
+                };
+                const onError = () => {
+                  cleanup();
+                  reject(new Error("picture worker failed"));
+                };
+                abort.signal.addEventListener("abort", onAbort, { once: true });
+                active.addEventListener("message", onMessage);
+                active.addEventListener("error", onError);
+                active.postMessage({
+                  type: "render",
+                  id: reqId,
+                  wasmBytes,
+                  document: single,
+                  width: surface.width,
+                  height: surface.height,
+                  assets,
+                  fonts,
+                } satisfies PagePictureRequest);
+              });
+              if (abort.signal.aborted) return;
+              if (scene.png.byteLength > 0) {
+                picture = buildPicture(single, scene);
+                if (parts) {
+                  picture.partAsync = (place, wanted) => {
+                    const scale = Math.min(wanted, MAX_PART_EDGE / Math.max(place.width, place.height));
+                    const [width, height] = [Math.ceil(place.width * scale), Math.ceil(place.height * scale)];
+                    if (!(width > 0 && height > 0) || abort.signal.aborted) return Promise.resolve(null);
+                    const reqId = nextId++;
+                    return new Promise((resolve) => {
+                      const cleanup = () => {
+                        abort.signal.removeEventListener("abort", onAbort);
+                        active.removeEventListener("message", onMessage);
+                        active.removeEventListener("error", onError);
+                      };
+                      const onAbort = () => { cleanup(); resolve(null); };
+                      const onMessage = (event: MessageEvent<PagePictureReply>) => {
+                        const reply = event.data;
+                        if (reply.id !== reqId) return;
+                        cleanup();
+                        if (reply.type === "region" && reply.png && reply.png.byteLength > 0) {
+                          resolve({ src: pngBytesToDataUrl(reply.png), x: place.x, y: place.y, width: width / scale, height: height / scale });
+                        } else {
+                          resolve(null);
+                        }
+                      };
+                      const onError = () => { cleanup(); resolve(null); };
+                      abort.signal.addEventListener("abort", onAbort, { once: true });
+                      active.addEventListener("message", onMessage);
+                      active.addEventListener("error", onError);
+                      active.postMessage({
+                        type: "region",
+                        id: reqId,
+                        document: single,
+                        width: surface.width,
+                        height: surface.height,
+                        region: { x: place.x, y: place.y, width, height, scale },
+                      } satisfies PagePictureRequest);
+                    });
+                  };
+                }
+              }
+            } catch {
+              worker?.terminate();
+              worker = null;
+              picture = null;
+            }
+          }
+          if (!picture && !abort.signal.aborted) {
+            renderer = await load.current(abort.signal);
+            if (abort.signal.aborted) return;
+            await syncDocumentAssets(renderer, single, urls).settled;
+            if (abort.signal.aborted) return;
+            const scene = renderer.projectShapes(single, surface.width, surface.height);
+            if (scene.png.byteLength > 0) {
+              picture = buildPicture(single, scene);
+              const engine = renderer;
+              if (parts && engine.projectShapesRegion) picture.part = (place, scale) => drawPart(engine, single, surface, place, scale);
+            }
           }
         }
       } catch {
         // No engine, no picture: the page around it says everything in words.
       } finally {
         if (!picture?.part || abort.signal.aborted) renderer?.dispose();
+        if (!picture?.partAsync || abort.signal.aborted) {
+          worker?.terminate();
+          worker = null;
+        }
       }
       if (abort.signal.aborted) return;
       held.current?.dispose();
-      held.current = picture?.part ? renderer : null;
+      held.current = picture?.part ? renderer : picture?.partAsync && worker ? { dispose: () => worker?.terminate() } : null;
       setDrawn({ key, picture });
     })();
     return () => abort.abort();
@@ -230,10 +344,23 @@ export function PagePicture({ picture, failed, label, note, marks = [], place: s
     return () => watch.disconnect();
   }, []);
   const { x, y, width: wide, height: high } = shown ?? { x: 0, y: 0, width: 0, height: 0 };
-  const sharp = React.useMemo(
+  const syncSharp = React.useMemo(
     () => (wide > 0 && across > 0 ? (picture?.part?.({ x, y, width: wide, height: high }, across / wide) ?? null) : null),
     [picture, x, y, wide, high, across],
   );
+  const [asyncSharp, setAsyncSharp] = React.useState<{ key: string; value: (Box & { src: string }) | null }>({ key: "", value: null });
+  const sharpKey = picture ? `${picture.key}:${x}:${y}:${wide}:${high}:${across}` : "";
+  React.useEffect(() => {
+    if (!picture?.partAsync || !(wide > 0 && across > 0)) return;
+    let cancelled = false;
+    void picture.partAsync({ x, y, width: wide, height: high }, across / wide).then((value) => {
+      if (!cancelled) setAsyncSharp({ key: sharpKey, value });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [picture, x, y, wide, high, across, sharpKey]);
+  const sharp = syncSharp ?? (asyncSharp.key === sharpKey ? asyncSharp.value : null);
   if (failed) return <p className="lh-hint">{note}</p>;
   if (!picture) return <div className="lh-page-picture" aria-hidden="true" data-state="loading" />;
   const share = (value: number, of: number) => `${(value / of) * 100}%`;

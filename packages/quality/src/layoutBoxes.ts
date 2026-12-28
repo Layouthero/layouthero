@@ -2,6 +2,7 @@
 // both judge the same geometry.
 import type { Document, Node } from "@layouthero/core";
 import type { LayoutProjection } from "./types";
+import { DEFAULT_MEASURE_BATCH, pauseNow, throwIfAborted, type AsyncAuditControls } from "./asyncWork";
 
 /** The part of the renderer the projection needs (RustRenderer satisfies it). */
 export interface LayoutEngine {
@@ -87,12 +88,13 @@ function measureTexts(
  * handed to the renderer (the same derivation the canvas uses). A page the renderer rejects is
  * skipped, so the audit falls back to authored geometry for it.
  */
-export function projectLayoutBoxes(
+function* projectLayoutBoxesSteps(
   renderer: LayoutEngine,
   document: Document,
-  widths: readonly number[] = RESPONSIVE_PREVIEW_WIDTHS,
-): LayoutProjection[] {
-  const out: LayoutProjection[] = widths.map((width) => ({ width, boxes: [] }));
+  widths: readonly number[],
+  measureBatch: number,
+  out: LayoutProjection[],
+): Generator<void> {
   for (const page of document.manifest.pages) {
     if (page.ordered_root_ids.length === 0) continue;
     const { sections: _s, export_areas: _e, prototype: _p, ...rest } = page;
@@ -104,20 +106,59 @@ export function projectLayoutBoxes(
       }),
     };
     const pageDocument = { ...document, manifest: { ...document.manifest, pages: [cleanPage] } };
-    widths.forEach((width, index) => {
+    for (let index = 0; index < widths.length; index += 1) {
+      const width = widths[index]!;
       try {
         const scene = renderer.projectShapes(pageDocument, width, Math.round((width * 9) / 16));
         const boxes = scene.nodes.map(layoutBox);
         const byId = new Map(boxes.map((box) => [box.id, box]));
         const texts = textsToMeasure(cleanPage.nodes, byId);
-        const measured = texts.length > 0 ? measureTexts(renderer, document, page, texts, byId, width) : null;
+        yield;
+        let measured: Map<string, { width: number; height: number }> | null = null;
+        if (texts.length > 0) {
+          measured = new Map();
+          const step = Number.isFinite(measureBatch) && measureBatch > 0 ? measureBatch : texts.length;
+          for (let start = 0; start < texts.length; start += step) {
+            const batch = measureTexts(renderer, document, page, texts.slice(start, start + step), byId, width);
+            for (const [id, size] of batch) measured.set(id, size);
+            if (start + step < texts.length || step < texts.length) yield;
+          }
+        }
         out[index]!.boxes = out[index]!.boxes.concat(
           measured ? boxes.map((box) => (measured.has(box.id) ? { ...box, text: measured.get(box.id)! } : box)) : boxes,
         );
       } catch {
         // Unsupported page: authored geometry stays in force for its nodes.
+        yield;
       }
-    });
+    }
+  }
+}
+
+export function projectLayoutBoxes(
+  renderer: LayoutEngine,
+  document: Document,
+  widths: readonly number[] = RESPONSIVE_PREVIEW_WIDTHS,
+): LayoutProjection[] {
+  const out: LayoutProjection[] = widths.map((width) => ({ width, boxes: [] }));
+  for (const _step of projectLayoutBoxesSteps(renderer, document, widths, Infinity, out)) {
+    // Sync path drains every step without yielding.
+  }
+  return out;
+}
+
+/** Cooperative async {@link projectLayoutBoxes} that yields between widths and small text-measurement batches. */
+export async function projectLayoutBoxesAsync(
+  renderer: LayoutEngine,
+  document: Document,
+  widths: readonly number[] = RESPONSIVE_PREVIEW_WIDTHS,
+  controls?: AsyncAuditControls,
+): Promise<LayoutProjection[]> {
+  throwIfAborted(controls?.signal);
+  const out: LayoutProjection[] = widths.map((width) => ({ width, boxes: [] }));
+  const batch = controls?.measureBatch ?? DEFAULT_MEASURE_BATCH;
+  for (const _step of projectLayoutBoxesSteps(renderer, document, widths, batch, out)) {
+    await pauseNow(controls);
   }
   return out;
 }

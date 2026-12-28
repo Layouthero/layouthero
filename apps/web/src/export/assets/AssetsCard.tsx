@@ -2,7 +2,7 @@
 // file, a format and size choice and "Download"; all or a ticked part as one ZIP. The thumbnail is the file itself, so
 // where the browser allows it, it can be dragged to the desktop. Nothing is stored in the design.
 import * as React from "react";
-import { EXPORT_ZIP_LIMITS, snapshotView, withoutPrivateLayers, type Document, type ExportRow } from "@layouthero/core";
+import { EXPORT_ZIP_LIMITS, gifInfo, snapshotView, withoutPrivateLayers, type Document, type ExportRow } from "@layouthero/core";
 import type { MadeFile } from "@layouthero/export/src/assetHandOver";
 import { assetExtensions, listAssets, planHandOver, type AssetItem, type HandOverFile } from "@layouthero/export/src/assetPlan";
 import { photoMarks, withoutPhotoData, type PhotoMarks } from "@layouthero/export/src/photoBytes";
@@ -298,7 +298,9 @@ export function AssetsCard({ project, loadRenderer, includePrivate = false }: As
   const kindLine = (item: AssetItem): string => {
     const kind = item.found ? t("handOver.iconFound") : item.kind === "icon" ? t("handOver.icon") : item.kind === "picture" ? t("handOver.picture") : t("handOver.rows");
     const size = `${Math.round(item.width)} × ${Math.round(item.height)}`;
-    return [kind, size, item.page_name, ...(item.uses > 1 ? [tCount("handOver.uses", item.uses)] : [])].join(" · ");
+    const bytes = item.asset_ref ? bytesOf[item.asset_ref] : undefined;
+    const moves = item.kind === "picture" && bytes ? (gifInfo(bytes)?.frames ?? 0) >= 2 : false;
+    return [kind, ...(moves ? [t("handOver.moves")] : []), size, item.page_name, ...(item.uses > 1 ? [tCount("handOver.uses", item.uses)] : [])].join(" · ");
   };
   const ownChoice = (item: AssetItem): string =>
     item.kind === "picture" ? t("handOver.original") : item.kind === "icon" ? "SVG" : t("handOver.asRows", { formats: [...new Set((item.rows ?? []).map((row) => (row.format ?? "png").toUpperCase()))].join(", ") });

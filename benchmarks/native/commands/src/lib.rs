@@ -354,6 +354,14 @@ pub enum Operation {
     /// Which fonts the app fetches the document uses: color emoji (`text.emoji.1`), Japanese or
     /// Korean (`text.cjk.1`).
     SetFallbackFonts(FallbackFontsChange),
+    /// Name pictures that move, by their SHA-256 (`images.animated.1`). Each list that is given is
+    /// applied; adding one that is there changes nothing.
+    SetAnimatedPictures {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        add: Option<Vec<String>>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        remove: Option<Vec<String>>,
+    },
     UpdateNode {
         id: Id,
         patch: NodePatch,
@@ -1359,93 +1367,23 @@ fn drop_property_direct_values(
     }
 }
 
-/// A lock refuses a new value of its key; a value already there, and a property, still work.
-/// A nested key is judged by the lock of the component the path ends at, on its final key.
-/// `prior` is the values the instance already holds; `None` when the instance is new.
-/// The template id a `src-` copy stands for, or `None` for a page layer that is no copy.
-fn push_copy_of(id: &str) -> Option<&str> {
-    let rest = id.strip_prefix("src")?;
-    for prefix in ["-", "2-", "3-", "4-", "5-", "6-", "7-", "8-", "9-"] {
-        if let Some(plain) = rest.strip_prefix(prefix) {
-            return Some(plain);
-        }
-    }
-    None
-}
-
-/// The source node standing for a component layer, when the component has a source.
-fn push_source_node<'a>(doc: &'a lh_core::Document, layer_id: &str) -> Option<&'a lh_core::Node> {
-    doc.manifest
-        .pages
-        .iter()
-        .flat_map(|page| page.nodes.iter())
-        .find(|node| push_copy_of(node.id.as_str()) == Some(layer_id))
-}
-
-/// The value a layer shows for a pushed field, for comparing a source with its component.
-fn push_field_value(node: &lh_core::Node, suffix: &str) -> Option<serde_json::Value> {
-    let value: serde_json::Value = match suffix {
-        "paint" => serde_json::to_value(&node.paint).ok()?,
-        "surface.fills" => serde_json::to_value(node.surface.as_ref()?.fills.clone()).ok()?,
-        "surface.strokes" => serde_json::to_value(node.surface.as_ref()?.strokes.clone()).ok()?,
-        "surface.shadows" => serde_json::to_value(node.surface.as_ref()?.shadows.clone()).ok()?,
-        "surface.blur" => node
-            .surface
-            .as_ref()?
-            .blur
-            .as_ref()
-            .map(|blur| serde_json::json!({ "kind": blur.kind, "radius": blur.radius }))?,
-        "surface.more_blur" => {
-            serde_json::to_value(node.surface.as_ref()?.more_blur.clone()).ok()?
-        }
-        "visible" => serde_json::json!(node.visible),
-        "name" => serde_json::json!(node.name),
-        "asset_ref" => serde_json::to_value(&node.asset_ref).ok()?,
-        "style" => serde_json::to_value(&node.style).ok()?,
-        "effect_style" => serde_json::to_value(&node.effect_style).ok()?,
-        "text.characters" => serde_json::json!(node.text.as_ref()?.characters),
-        "text.font_size" => serde_json::json!(node.text.as_ref()?.font_size),
-        "text.font_id" => serde_json::json!(node.text.as_ref()?.font_id),
-        "text.align" => serde_json::to_value(node.text.as_ref()?.align).ok()?,
-        "text.line_height" => serde_json::json!(node.text.as_ref()?.line_height),
-        "text.letter_spacing" => serde_json::json!(node.text.as_ref()?.letter_spacing),
-        "text.language" => serde_json::to_value(node.text.as_ref()?.language).ok()?,
-        _ => return None,
-    };
-    Some(value)
-}
-
-/// Writes a pushed field onto a layer through `apply_property_to_node` on a copy, so the layer's own
-/// `overrides` bookkeeping never leaks into a component or a source. `false` when the field is not writable.
-fn write_push_field(node: &mut lh_core::Node, suffix: &str, value: &serde_json::Value) -> bool {
-    let mut clone = node.clone();
-    if lh_core::apply_property_to_node(&mut clone, suffix, value).is_err() {
+/// Whether the source of the layer holds a change the component does not show yet, in a field this
+/// push writes.
+fn push_waits(doc: &lh_core::Document, target: &PushTarget) -> bool {
+    let (Some(layer_id), Some(suffix)) = (&target.layer_id, &target.suffix) else {
         return false;
-    }
-    node.name = clone.name;
-    node.visible = clone.visible;
-    node.locked = clone.locked;
-    node.geometry = clone.geometry;
-    node.layout = clone.layout;
-    node.size_mode = clone.size_mode;
-    node.min = clone.min;
-    node.max = clone.max;
-    node.paint = clone.paint;
-    node.asset_ref = clone.asset_ref;
-    node.component_ref = clone.component_ref;
-    node.semantic_role = clone.semantic_role;
-    node.text = clone.text;
-    node.token_bindings = clone.token_bindings;
-    node.variant = clone.variant;
-    node.variant_tokens = clone.variant_tokens;
-    node.modes = clone.modes;
-    node.style = clone.style;
-    node.effect_style = clone.effect_style;
-    node.surface = clone.surface;
-    node.placement = clone.placement;
-    node.grid_span = clone.grid_span;
-    node.width_overrides = clone.width_overrides;
-    true
+    };
+    let component = &doc.components[target.component];
+    let Some(layer) = component
+        .nodes
+        .iter()
+        .find(|node| node.id.as_str() == layer_id)
+    else {
+        return false;
+    };
+    let mut after = layer.clone();
+    lh_core::write_own_values(doc, &mut after, &[(suffix.clone(), target.value.clone())])[0]
+        && lh_core::component_source::source_waits(doc, component, &after)
 }
 
 struct PushTarget {
@@ -1574,7 +1512,8 @@ fn push_overrides(
         Some(keys) => keys.to_vec(),
         None => instance.overrides.keys().cloned().collect(),
     };
-    let present: Vec<String> = wanted
+    // In the order the values are drawn in: where two set one thing, the later key is the one seen.
+    let present: std::collections::BTreeSet<String> = wanted
         .into_iter()
         .filter(|key| instance.overrides.contains_key(key))
         .collect();
@@ -1619,28 +1558,13 @@ fn push_overrides(
         }
     }
     // A source that waits with a change in the same field must be updated first.
-    for target in &targets {
-        let (Some(layer_id), Some(suffix)) = (&target.layer_id, &target.suffix) else {
-            continue;
-        };
-        let Some(source_node) = push_source_node(doc, layer_id) else {
-            continue;
-        };
-        let Some(current) = doc.components[target.component]
-            .nodes
-            .iter()
-            .find(|node| node.id.as_str() == layer_id)
-        else {
-            continue;
-        };
-        if push_field_value(source_node, suffix) != push_field_value(current, suffix) {
-            return Err(CommandError::Validation(
-                lh_core::ValidationError::InvalidFormat(format!(
-                    "The source of the component waits with a change in \u{201c}{}\u{201d}. Update the component first, then push.",
-                    target.final_key
-                )),
-            ));
-        }
+    if let Some(target) = targets.iter().find(|target| push_waits(doc, target)) {
+        return Err(CommandError::Validation(
+            lh_core::ValidationError::InvalidFormat(format!(
+                "The source of the component waits with a change in \u{201c}{}\u{201d}. Update the component first, then push.",
+                target.final_key
+            )),
+        ));
     }
     // A variant rule that covers the key stays the word on it.
     for target in &targets {
@@ -1667,6 +1591,7 @@ fn push_overrides(
     // Write into clones first, so a locked source refuses before anything changes.
     let mut written: Vec<(usize, lh_core::Component, lh_core::Component)> = Vec::new();
     let mut pushed_keys: Vec<String> = Vec::new();
+    let mut by_layer = BTreeMap::new();
     for target in &targets {
         let entry_at = match written
             .iter()
@@ -1693,16 +1618,31 @@ fn push_overrides(
         let (Some(layer_id), Some(suffix)) = (&target.layer_id, &target.suffix) else {
             continue;
         };
-        let written_ok = after
+        let value = (suffix.clone(), target.value.clone());
+        let taken = after
             .nodes
-            .iter_mut()
-            .find(|node| node.id.as_str() == layer_id.as_str())
-            .is_some_and(|layer| write_push_field(layer, suffix, &target.value));
-        if !written_ok {
+            .iter()
+            .position(|node| node.id.as_str() == layer_id.as_str())
+            .filter(|&at| {
+                lh_core::write_own_values(
+                    doc,
+                    &mut after.nodes[at].clone(),
+                    std::slice::from_ref(&value),
+                )[0]
+            });
+        let Some(at) = taken else {
             kept_keys.push(target.key.clone());
             continue;
-        }
+        };
+        by_layer
+            .entry((entry_at, at))
+            .or_insert_with(Vec::new)
+            .push(value);
         pushed_keys.push(target.key.clone());
+    }
+    // All values of a layer go in together, so that their order does not matter.
+    for ((entry_at, at), values) in by_layer {
+        lh_core::write_own_values(doc, &mut written[entry_at].2.nodes[at], &values);
     }
     if pushed_keys.is_empty() {
         return Err(CommandError::Validation(
@@ -1741,8 +1681,8 @@ fn push_overrides(
                 .zip(target.suffix.as_deref())
                 .is_some_and(|(layer, suffix)| {
                     let mut after = layer.clone();
-                    // The layer's own list of values is no part of what it shows.
-                    write_push_field(&mut after, suffix, &target.value) && after != *layer
+                    let value = (suffix.to_string(), target.value.clone());
+                    lh_core::write_own_values(doc, &mut after, &[value])[0] && after != *layer
                 })
         };
         impact_targets.push(lh_core::push_impact::ImpactTarget {
@@ -1763,18 +1703,33 @@ fn push_overrides(
     }
     let mut changed = vec![instance_id.clone()];
     for (index, before, after) in written {
-        let mut field_names: Vec<&'static str> = Vec::new();
+        // Every field the values wrote goes into the source as well, whatever it is called.
+        let mut field_names: Vec<String> = Vec::new();
         for target in &targets {
-            if target.component == index {
-                if let Some(suffix) = &target.suffix {
-                    for field in push_field_names(suffix) {
-                        if !field_names.contains(field) {
-                            field_names.push(field);
-                        }
+            let Some(layer_id) = target
+                .layer_id
+                .as_ref()
+                .filter(|_| target.component == index && pushed_keys.contains(&target.key))
+            else {
+                continue;
+            };
+            let layer_of = |component: &lh_core::Component| {
+                component
+                    .nodes
+                    .iter()
+                    .position(|node| node.id.as_str() == layer_id)
+            };
+            if let (Some(old), Some(new)) = (layer_of(&before), layer_of(&after)) {
+                for field in
+                    lh_core::component_source::changed_fields(&before.nodes[old], &after.nodes[new])
+                {
+                    if !field_names.contains(&field) {
+                        field_names.push(field);
                     }
                 }
             }
         }
+        let field_names: Vec<&str> = field_names.iter().map(String::as_str).collect();
         doc.components[index] = after;
         changed.extend(
             lh_core::component_source::write_into_source_fields(doc, &before, index, &field_names)
@@ -1796,36 +1751,9 @@ fn push_overrides(
     Ok(changed)
 }
 
-/// The Node fields a pushed suffix writes, for `write_into_source_fields`.
-fn push_field_names(suffix: &str) -> &'static [&'static str] {
-    match suffix {
-        "paint" => &["paint"],
-        "surface.fills" | "surface.strokes" | "surface.shadows" | "surface.blur"
-        | "surface.more_blur" => &["surface"],
-        "text.characters"
-        | "text.font_size"
-        | "text.font_id"
-        | "text.align"
-        | "text.line_height"
-        | "text.letter_spacing"
-        | "text.language" => &["text"],
-        "visible" => &["visible"],
-        "name" => &["name"],
-        "geometry" => &["geometry"],
-        "layout" => &["layout"],
-        "asset_ref" => &["asset_ref"],
-        "style" => &["style"],
-        "effect_style" => &["effect_style"],
-        "token_bindings" => &["token_bindings"],
-        "size_mode" => &["size_mode"],
-        "min" => &["min"],
-        "max" => &["max"],
-        "variant" => &["variant"],
-        "component_ref" => &["component_ref"],
-        _ => &[],
-    }
-}
-
+/// A lock refuses a new value of its key; a value already there, and a property, still work.
+/// A nested key is judged by the lock of the component the path ends at, on its final key.
+/// `prior` is the values the instance already holds; `None` when the instance is new.
 fn override_locked_error(
     doc: &lh_core::Document,
     component: &Component,
@@ -2838,6 +2766,47 @@ impl DocumentStore {
                     .ok_or_else(|| CommandError::NodeNotFound(id.clone()))?;
                 page.modes = modes.clone().unwrap_or_default();
                 changed_ids.push(id.clone());
+                Ok(())
+            }
+            Operation::SetAnimatedPictures { add, remove } => {
+                if [add.as_deref(), remove.as_deref()]
+                    .into_iter()
+                    .flatten()
+                    .flatten()
+                    .any(|entry| !lh_core::animated_pictures::is_sha256_hex(entry))
+                {
+                    return Err(CommandError::Validation(
+                        lh_core::ValidationError::InvalidFormat(
+                            "SetAnimatedPictures holds a value that is no SHA-256".to_string(),
+                        ),
+                    ));
+                }
+                let mut next: std::collections::BTreeSet<String> = doc
+                    .animated_pictures
+                    .clone()
+                    .unwrap_or_default()
+                    .into_iter()
+                    .collect();
+                if let Some(remove) = remove {
+                    for entry in remove {
+                        next.remove(entry.as_str());
+                    }
+                }
+                if let Some(add) = add {
+                    for entry in add {
+                        next.insert(entry.clone());
+                    }
+                }
+                if next.len() > lh_core::animated_pictures::MAX_ANIMATED_PICTURES {
+                    return Err(CommandError::Validation(
+                        lh_core::ValidationError::InvalidFormat(format!(
+                            "animated_pictures has more than {} pictures",
+                            lh_core::animated_pictures::MAX_ANIMATED_PICTURES
+                        )),
+                    ));
+                }
+                doc.animated_pictures = (!next.is_empty()).then(|| next.into_iter().collect());
+                changed_ids.extend(Id::parse("animated-pictures").ok());
                 Ok(())
             }
             Operation::SetFallbackFonts(change) => {
@@ -5097,7 +5066,13 @@ fn detach_now(
     changed_ids: &mut Vec<Id>,
 ) -> CommandResult<()> {
     let instance_id = &node.id;
-    let detached = build_detached_subtree(doc, node, used_ids)
+    // Under a pinned library an instance shows the components of that version, and so do its layers.
+    let pinned = lh_core::library::resolve_pinned_library(doc).0.then(|| {
+        let mut seen = doc.clone();
+        seen.components = lh_core::component_sets::components_in_use(doc);
+        seen
+    });
+    let detached = build_detached_subtree(pinned.as_ref().unwrap_or(doc), node, used_ids)
         .map_err(|msg| CommandError::Validation(ValidationError::InvalidFormat(msg)))?;
     let page = &mut doc.manifest.pages[page_idx];
     if let Some(slot) = page.nodes.iter_mut().find(|n| &n.id == instance_id) {
@@ -5504,6 +5479,7 @@ fn collect_target_ids(operations: &[Operation]) -> Vec<Id> {
             | Operation::RemoveProjectFont { .. }
             | Operation::SetProjectFontLicense { .. } => Id::parse("fonts").ok(),
             Operation::SetFallbackFonts(_) => Id::parse("fallback-fonts").ok(),
+            Operation::SetAnimatedPictures { .. } => Id::parse("animated-pictures").ok(),
             Operation::SetExportPresets { .. } => Id::parse("export-presets").ok(),
         })
         .collect()
@@ -6187,6 +6163,7 @@ mod tests {
             quality_reviews: None,
             fonts: Vec::new(),
             script_fonts: None,
+            animated_pictures: None,
             token_collections: Vec::new(),
             component_sets: Vec::new(),
             export_presets: None,
@@ -9818,6 +9795,61 @@ mod paint_field_tests {
         apply(&mut store, false).unwrap();
         assert_eq!(store.current.script_fonts, None);
         assert!(serde_json::from_value::<Operation>(json!({"SetFallbackFonts": {}})).is_err());
+    }
+
+    #[test]
+    fn pictures_that_move_are_named_sorted_and_undoable() {
+        let mut store = store();
+        let apply = |store: &mut DocumentStore, op: Value| {
+            let operation: Operation = serde_json::from_value(op).unwrap();
+            let batch = Batch {
+                expected_revision: store.revision(),
+                idempotency_key: None,
+                operations: vec![operation],
+            };
+            store.apply_batch(&batch).map(|_| ())
+        };
+        let a = "a".repeat(64);
+        let b = "b".repeat(64);
+        apply(
+            &mut store,
+            json!({"SetAnimatedPictures": {"add": [b.clone(), a.clone()]}}),
+        )
+        .unwrap();
+        assert_eq!(
+            store.current.animated_pictures,
+            Some(vec![a.clone(), b.clone()])
+        );
+        apply(
+            &mut store,
+            json!({"SetAnimatedPictures": {"add": [a.clone()]}}),
+        )
+        .unwrap();
+        assert_eq!(
+            store.current.animated_pictures,
+            Some(vec![a.clone(), b.clone()])
+        );
+        apply(&mut store, json!({"SetAnimatedPictures": {"remove": [a]}})).unwrap();
+        assert_eq!(store.current.animated_pictures, Some(vec![b]));
+        store.undo().unwrap();
+        assert_eq!(
+            store.current.animated_pictures,
+            Some(vec!["a".repeat(64), "b".repeat(64)])
+        );
+        store.undo().unwrap();
+        assert_eq!(
+            store.current.animated_pictures,
+            Some(vec!["a".repeat(64), "b".repeat(64)])
+        );
+        store.undo().unwrap();
+        assert_eq!(store.current.animated_pictures, None);
+        assert!(
+            apply(
+                &mut store,
+                json!({"SetAnimatedPictures": {"add": ["nope"]}})
+            )
+            .is_err()
+        );
     }
 
     #[test]

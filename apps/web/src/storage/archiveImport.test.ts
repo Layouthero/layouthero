@@ -391,3 +391,33 @@ describe("RS10 atomic .lhproj import", () => {
     expect(openFailed.ok).toBe(false);
   });
 });
+
+it("imports and reopens a GIF asset with its original bytes", async () => {
+  const { solidGif } = await import("../test/gifFixture.ts");
+  const { documentOf, layer } = await import("../test/realDoc.ts");
+  const bytes = solidGif(180, 140, [50, 50]);
+  const sha256 = await sha256Hex(bytes);
+  const document = documentOf("Moving project", [[
+    layer("frame", "Home", [0, 0, 420, 500]),
+    layer("image", "Picture", [30, 30, 180, 140], {
+      asset_ref: sha256, inside: "Home",
+      surface: { corners: { radii: [28, 28, 28, 28], smooth: 0, proportion_lock: true } },
+    }),
+  ]]);
+  document.animated_pictures = [sha256];
+  const packed = await packArchive({
+    document,
+    assets: { [sha256]: bytes },
+    manifest: { assets: { [sha256]: { sha256, mime_type: "image/gif", byte_size: bytes.length, dimensions: { width: 180, height: 140 } } } },
+  });
+  expect(packed.ok, packed.errors.join("; ")).toBe(true);
+  const repo = createRepo(new MockIndexedDbEnvironment(), "gif");
+  const loaded = await repo.importProjectArchive({ bytes: packed.bytes! });
+  expect(loaded.ok, loaded.ok ? "" : loaded.error.message).toBe(true);
+  if (!loaded.ok) return;
+  expect(loaded.value.document.animated_pictures).toEqual([sha256]);
+  const assets = await repo.listProjectAssets(loaded.value.projectId);
+  expect(assets.ok, assets.ok ? "" : assets.error.message).toBe(true);
+  if (assets.ok) expect(assets.value.assets).toMatchObject([{ mimeType: "image/gif", bytes }]);
+  await repo.close();
+});

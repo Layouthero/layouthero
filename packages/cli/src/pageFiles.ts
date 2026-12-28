@@ -1,8 +1,8 @@
 // What an exported page loads beside its own files: the pictures of the design and the fonts its texts are drawn with.
 // Without them the page has holes, and its lines break in other places than in the design.
 import type { CjkFont, Document } from "@layouthero/core";
-import { EMOJI_FONT_FILE, fontVerticalMetrics } from "@layouthero/core";
-import { assetFileName, emojiTextOf, subsetEmojiFont, exportFaces, exportProjectFonts, cjkFontPath, cjkFontsOf, subsetCjkFont, fontFilePath, fontNotice, withAssetFileNames, type ExportDiagnostic, type ExportOptions, cutTextOptions, withoutPhotoData, type CutEngine } from "@layouthero/export";
+import { EMOJI_FONT_FILE, fontVerticalMetrics, gifInfo, parseId } from "@layouthero/core";
+import { animatedPictureNames, assetFileName, assetRefsIn, emojiTextOf, stillFileName, subsetEmojiFont, exportFaces, exportProjectFonts, cjkFontPath, cjkFontsOf, subsetCjkFont, fontFilePath, fontNotice, withAssetFileNames, type ExportDiagnostic, type ExportOptions, cutTextOptions, withoutPhotoData, type CutEngine } from "@layouthero/export";
 import { readEmojiFont } from "./emojiFont";
 import { readCjkFont } from "./cjkFont";
 import { imageType } from "./images";
@@ -36,18 +36,21 @@ export async function pageFiles(
 ): Promise<PageFiles> {
   const fontHashes = new Set((document.fonts ?? []).map((font) => font.sha256));
   const images = Object.entries(assets).filter(([hash]) => !fontHashes.has(hash));
+  const animatedHashes = new Set(document.animated_pictures ?? []);
+  // The names the exporters see: a GIF not in the list takes its first frame's name, as a PNG.
+  const names = new Map(images.map(([hash, bytes]) => [hash, assetFileName(hash, imageType(bytes) ?? "")]));
+  const animatedNames = animatedPictureNames(document, (hash) => assets[hash], (hash) => names.get(hash));
   // Pages are made to be published: a photo leaves its place, camera and comments behind.
   const unread: string[] = [];
   const pictures = new Map(
     images.map(([hash, bytes]) => {
       const type = imageType(bytes);
-      const name = assetFileName(hash, type ?? "");
+      const name = names.get(hash)!;
       const clean = withoutPhotoData(bytes);
       if (!clean && type) unread.push(name);
       return [name, clean ?? bytes];
     }),
   );
-  const names = new Map(images.map(([hash], index) => [hash, [...pictures.keys()][index]!]));
   const emojiText = emojiTextOf(document);
   const whole = emojiText ? readEmojiFont() : null;
   const emoji = whole ? subsetEmojiFont(whole, emojiText) : null;
@@ -74,20 +77,53 @@ export async function pageFiles(
     }),
   );
   let cut: Pick<ExportOptions, "cutTexts" | "cutWindows" | "cutPlaces"> = {};
+  // The first frame of every moving picture, drawn by the engine on its logical screen.
+  const stills = new Map<string, Uint8Array>();
   if (loadEngine) {
     let engine: (CutEngine & { dispose(): void }) | null = null;
     try {
       engine = await loadEngine();
-      if (engine) cut = cutTextOptions(document, engine);
+      if (engine) {
+        cut = cutTextOptions(document, engine);
+        const renderer = engine as unknown as {
+          registerAsset?: (ref: string, bytes: Uint8Array) => { ok: boolean };
+          projectShapes?: (document: Document, width: number, height: number) => { png: Uint8Array };
+        };
+        if (renderer.registerAsset && renderer.projectShapes) {
+          for (const [hash, bytes] of images) {
+            const info = gifInfo(bytes);
+            if (!info || info.frames < 2) continue;
+            if (renderer.registerAsset(hash, bytes).ok !== true) continue;
+            const still = renderer.projectShapes(stillDocument(hash, info.width, info.height), info.width, info.height).png;
+            if (still.length > 0) stills.set(hash, still);
+          }
+        }
+      }
     } catch {
       cut = {};
     } finally {
       engine?.dispose();
     }
   }
+  // A first frame that cannot be drawn is no file: the picture leaves the list, so no rule asks for it.
+  const unstilled: Array<{ name: string; plays: boolean }> = [];
+  for (const [hash, bytes] of images) {
+    if ((gifInfo(bytes)?.frames ?? 0) < 2 || stills.has(hash)) continue;
+    animatedNames.delete(names.get(hash)!);
+    unstilled.push({ name: names.get(hash)!, plays: animatedHashes.has(hash) });
+  }
+  // A picture not in the list is written as its first frame only: its name and its bytes become the still's.
+  for (const [hash, bytes] of stills) {
+    if (animatedHashes.has(hash)) continue;
+    pictures.set(stillFileName(names.get(hash)!), bytes);
+    pictures.delete(names.get(hash)!);
+    names.set(hash, stillFileName(names.get(hash)!));
+  }
+  const named = withAssetFileNames(document, names);
   return {
-    document: withAssetFileNames(document, names),
+    document: named,
     options: {
+      ...(animatedNames.size > 0 ? { animatedPictures: animatedNames } : {}),
       ...(brought.length > 0 ? { fonts: brought } : {}),
       ...(own.length > 0 ? { projectFonts: own, fontMetrics: metrics } : {}),
       ...cut,
@@ -101,6 +137,11 @@ export async function pageFiles(
         const path = `assets/${name}`;
         if (written.some((file) => file.content.includes(path))) out.push({ path, content: bytes });
       }
+      for (const [hash, bytes] of stills) {
+        if (!animatedHashes.has(hash)) continue;
+        const path = `assets/${stillFileName(names.get(hash)!)}`;
+        if (written.some((file) => file.content.includes(path))) out.push({ path, content: bytes });
+      }
       for (const face of brought) out.push({ path: fontFilePath(face), content: files!.get(face.id)! });
       for (const font of own) out.push({ path: fontFilePath(font), content: assets[font.sha256]! });
       if (emoji) out.push({ path: `fonts/${EMOJI_FONT_FILE}`, content: emoji });
@@ -111,6 +152,12 @@ export async function pageFiles(
     findings(diagnostics) {
       return [
         ...diagnostics.filter((entry) => entry.ruleId !== "ASSET_NOT_EMBEDDED" || ![...pictures.keys()].some((name) => entry.message.startsWith(`Asset ${name} is `))),
+        // Only a picture the pages ask for: one that no layer shows is not written.
+        ...unstilled.filter(({ name }) => assetRefsIn(named).has(name)).map(({ name, plays }): ExportDiagnostic => ({
+          ruleId: "ASSET_STILL_MISSING",
+          severity: "warning",
+          message: `The first frame of the image file ${name} cannot be drawn, so ${plays ? "it keeps playing for people who ask for less motion" : "the pages have the moving picture as it is"}.`,
+        })),
         ...unread.map((name): ExportDiagnostic => ({
           ruleId: "ASSET_PHOTO_DATA",
           severity: "warning",
@@ -118,5 +165,51 @@ export async function pageFiles(
         })),
       ];
     },
+  };
+}
+
+/** One image layer at the picture's own size, for the engine to draw its first frame. */
+function stillDocument(hash: string, width: number, height: number): Document {
+  return {
+    manifest: {
+      format_version: 1,
+      document_id: parseId("still-doc"),
+      project_id: parseId("still-project"),
+      title: "Still",
+      created_at: "2026-12-20T00:00:00Z",
+      updated_at: "2026-12-20T00:00:00Z",
+      pages: [
+        {
+          id: parseId("page-1"),
+          name: "Page",
+          nodes: [
+            {
+              id: parseId("picture"),
+              kind: "image",
+              name: "Picture",
+              parent_id: null,
+              children: [],
+              visible: true,
+              locked: false,
+              geometry: { x: 0, y: 0, width, height, rotation: 0 },
+              layout: { kind: "none" },
+              size_mode: ["fixed", "fixed"] as const,
+              min: [0, 0],
+              max: [1_000_000, 1_000_000],
+              paint: { kind: "none" },
+              asset_ref: hash,
+              component_ref: null,
+              overrides: {},
+              semantic_role: null,
+            },
+          ],
+          ordered_root_ids: [parseId("picture")],
+        },
+      ],
+      active_branch: null,
+      revision: 1,
+    },
+    tokens: [],
+    components: [],
   };
 }

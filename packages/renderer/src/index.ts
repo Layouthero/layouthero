@@ -2,6 +2,7 @@ export {
   GEOMETRY_TOLERANCE_CSS_PX,
   openRustRenderer,
   type FrameOptions,
+  type MotionProjection,
   type NodeFieldChange,
   type PatchRequest,
   type NodeHitShape,
@@ -17,6 +18,7 @@ export {
 export {
   instantiateRustWasmHost,
   type AssetRegistration,
+  type MotionRect,
   type FrameDirtyRect,
   type FrameStats,
   type RustFramePayload,

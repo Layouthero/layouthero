@@ -16,13 +16,14 @@ export function canvasSnapTargets(
   const frames = new Set(layers.map((box) => box.id));
   const grids: SnapBox[] = [];
   for (const grid of collectVisibleLayoutGrids(page, sceneNodes)) {
-    if (!frames.has(grid.nodeId)) continue;
+    // The grids of a turned frame are drawn turned; a layer's box has no edge to lay along them.
+    if (!frames.has(grid.nodeId) || grid.turn) continue;
     for (const { index, x, y, width, height } of grid.tracks) {
       grids.push({ id: `${grid.nodeId}:${grid.gridId}:${index}`, x, y, width, height, edgesOnly: true });
     }
   }
   for (const grid of collectVisibleBaselineGrids(document, page, sceneNodes)) {
-    if (!frames.has(grid.nodeId)) continue;
+    if (!frames.has(grid.nodeId) || grid.turn) continue;
     for (const line of grid.lines) {
       grids.push({ id: `${grid.nodeId}:baseline:${line.index}`, x: grid.x, y: line.worldY, width: grid.width, height: 0, edgesOnly: true });
     }

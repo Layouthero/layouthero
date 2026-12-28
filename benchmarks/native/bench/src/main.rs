@@ -120,6 +120,7 @@ fn build_fixture(node_count: usize, width: f32) -> (lh_core::Document, Vec<Id>) 
         token_collections: Vec::new(),
         component_sets: Vec::new(),
         script_fonts: None,
+        animated_pictures: None,
         export_presets: None,
     };
 

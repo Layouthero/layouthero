@@ -54,7 +54,7 @@ import { pictureRefs } from "./assetRefs";
 import { restoreIcons, withPlainIcons } from "./clipboardIcons";
 import type { AssetEntry, AssetManifest } from "./types";
 import { MAX_ASSET_BYTES } from "./types";
-import { validateImage } from "./image";
+import { gifInfo, validateImage } from "./image";
 import { sanitizeSvg } from "./svg";
 import { svgSize } from "./svgSize";
 import { isSvgText, validateSvgXml } from "./image";
@@ -181,6 +181,8 @@ export interface ClipboardPayload {
   styles?: SavedStyle[];
   /** Entries of the project fonts that the copy names; absent when it names none. Their files are in `assets`. */
   fonts?: ProjectFont[];
+  /** The SHA-256 of the pictures that move among those the copy carries; absent when none of them moves. */
+  animated_pictures?: string[];
 }
 
 function assetMapFrom(
@@ -600,6 +602,8 @@ export function serializeClipboard(
     if (entry) assets[sha256] = deepClone(entry);
   }
 
+  const animatedPictures = [...new Set((document.animated_pictures ?? []).filter((hash) => usedAssetHashes.has(hash) || pictureHashes.has(hash)))].sort();
+
   return {
     kind: CLIPBOARD_KIND,
     format_version: CLIPBOARD_FORMAT_VERSION,
@@ -619,6 +623,7 @@ export function serializeClipboard(
     ...(collections.length > 0 ? { token_collections: deepClone(collections) } : {}),
     ...(styles.length > 0 ? { styles: deepClone(styles) } : {}),
     ...(fonts.length > 0 ? { fonts: deepClone(fonts) } : {}),
+    ...(animatedPictures.length > 0 ? { animated_pictures: animatedPictures } : {}),
   };
 }
 
@@ -710,10 +715,21 @@ export type ParseClipboardResult =
   | { ok: false; reason: "not-structural" | "unsupported-version" | "invalid"; message: string };
 
 /** Parse and validate the serialized structural clipboard JSON. */
+// Half of a surrogate pair alone. A document with one cannot be read by the native engine.
+const LONE_SURROGATE = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g;
+const wellFormed = (text: string): string => text.replace(LONE_SURROGATE, "\ufffd");
+
+/** For `JSON.parse`: every string and every key in well formed text. */
+function wellFormedJson(_key: string, value: unknown): unknown {
+  if (typeof value === "string") return wellFormed(value);
+  if (!isPlainObject(value) || Object.keys(value).every((key) => key === wellFormed(key))) return value;
+  return Object.fromEntries(Object.entries(value).map(([key, item]) => [wellFormed(key), item]));
+}
+
 export function parseClipboardPayload(text: string): ParseClipboardResult {
   let raw: unknown;
   try {
-    raw = JSON.parse(text);
+    raw = JSON.parse(text, wellFormedJson);
   } catch {
     return { ok: false, reason: "not-structural", message: "Not JSON clipboard data" };
   }
@@ -1664,10 +1680,13 @@ export function planClipboardPaste(options: PastePlanOptions): PastePlanResult {
   }
 
   const written = operations.flatMap((operation) => (operation.kind === "CreateNode" ? [operation.node] : operation.kind === "CreateComponent" ? operation.component.nodes : []));
+  const pastedPictures = pictureRefs(operations);
+  const carried = [...new Set((payload.animated_pictures ?? []).filter((hash) => usedAssetHashes.has(hash) || pastedPictures.has(hash)))].sort();
+  const animatedOps = carried.length > 0 ? [{ kind: "SetAnimatedPictures" as const, add: carried }] : [];
   return {
     ok: true,
     // A collection stands before the tokens that are in it.
-    operations: [...fontOps, ...collections.creations(writtenTokens, written), ...operations],
+    operations: [...fontOps, ...collections.creations(writtenTokens, written), ...operations, ...animatedOps],
     id_map: remapped.id_map,
     root_ids: rootIds,
     assets,
@@ -1702,6 +1721,8 @@ export interface ClipboardStyleFields {
   strokes?: StrokeLayer[];
   /** Fills drawn on the letters of a text or over a picture (`paint.on-content.1`). */
   content_fills?: FillLayer[];
+  /** All fills that are drawn on a frame, a shape or a text, without the pictures; empty where only the paint shows. */
+  fills?: FillLayer[];
   /** Of a frame: whether it cuts what is outside it (`paint.clip.1`). */
   clip_content?: boolean;
   /** Shadows, blurs and the blend mode, when one of them is of 0.2.6. */
@@ -1761,6 +1782,9 @@ function copiedPaintFields(node: Node): Pick<ClipboardStyleFields, "strokes" | "
   return out;
 }
 
+/** Layers that lie their fills over their paint. */
+const FILLED_KINDS: ReadonlySet<NodeKind> = new Set(["frame", "rect", "ellipse", "text"]);
+
 /** Puts the copied paint fields on `target`, each without what a layer of its kind cannot hold. */
 function applyPaintFields(fields: ClipboardStyleFields, target: Node, patch: NodePatch, applied: string[], skipped: string[], tokens: readonly Token[]): void {
   // A style that says nothing about clipping is that of a layer which is not a frame.
@@ -1768,11 +1792,13 @@ function applyPaintFields(fields: ClipboardStyleFields, target: Node, patch: Nod
     patch.clip_content = fields.clip_content ? null : false;
     applied.push("clip_content");
   }
-  const { strokes, content_fills: fills } = fields;
+  const { strokes } = fields;
+  // Over a picture go only the fills that lay on a picture or on letters, as before.
+  const fills = target.kind === "image" ? fields.content_fills : (fields.fills ?? fields.content_fills);
   if (!strokes && !fills) return;
   const text = target.kind === "text";
   const takesStrokes = text || target.kind === "frame" || target.kind === "rect" || target.kind === "ellipse" || target.kind === "image";
-  const takesFills = text || target.kind === "image";
+  const takesFills = target.kind === "image" || FILLED_KINDS.has(target.kind);
   // A text that is not painted keeps entries that nothing draws; painting it starts without them.
   const dormant = text && target.surface?.on_content !== true;
   const { fills: oldFills, strokes: oldStrokes, shadows, blur, blend, ...rest } = target.surface ?? {};
@@ -1799,8 +1825,16 @@ function applyPaintFields(fields: ClipboardStyleFields, target: Node, patch: Nod
     applied.push("surface.strokes");
     changed = true;
   }
-  if (fills && !takesFills) skipped.push("surface.fills");
-  else if (fills) {
+  if (fills && !takesFills) {
+    if (fills.length > 0) skipped.push("surface.fills");
+  } else if (fills && fills.length === 0) {
+    // Fills lie over the paint, so those of the target would hide the pasted one.
+    if (surface.fills?.length) {
+      delete surface.fills;
+      applied.push("surface.fills");
+      changed = true;
+    }
+  } else if (fills) {
     surface.fills = deepClone(fills);
     applied.push("surface.fills");
     changed = true;
@@ -1817,6 +1851,10 @@ function applyPaintFields(fields: ClipboardStyleFields, target: Node, patch: Nod
   if (gone > 0) skipped.push("surface.tokens");
   if (text || (target.kind === "image" && fills)) surface.on_content = true;
   patch.surface = surface;
+  if (text && !surface.fills?.length && !surface.strokes?.length && !surface.shadows?.length && !surface.blur && !surface.blend) {
+    delete surface.on_content;
+    patch.surface = normalizedSurface(surface) ?? null;
+  }
 }
 
 /** Puts the copied shadows, blurs and blend mode on `target`, on top of what `applyPaintFields` made. */
@@ -1917,6 +1955,16 @@ export function copyNodeStyle(node: Node, document?: Pick<Document, "styles">): 
     };
   }
   Object.assign(fields, copiedPaintFields(node));
+  if (FILLED_KINDS.has(node.kind)) {
+    const drawn = node.kind === "text" && node.surface?.on_content !== true ? [] : (node.surface?.fills ?? []);
+    const kept = drawn.filter((fill) => fill.paint.kind !== "image");
+    // Under a picture that stays behind lies a paint that nobody saw, often none at all: it would empty the target.
+    if (drawn.some((fill) => fill.visible) && !kept.some((fill) => fill.visible)) {
+      delete fields.paint;
+      delete fields.token_bindings?.fill;
+      delete fields.fill_color_opacity;
+    } else fields.fills = deepClone(kept);
+  }
   const saved = (id: string | null | undefined, kind: StyleKind): ClipboardSavedStyle | undefined => {
     const found = document?.styles?.find((style) => style.id.value === id && style.kind === kind);
     return found && { id: found.id.value, name: found.name };
@@ -1928,6 +1976,7 @@ export function copyNodeStyle(node: Node, document?: Pick<Document, "styles">): 
     delete fields.paint;
     delete fields.strokes;
     delete fields.content_fills;
+    delete fields.fills;
     delete fields.token_bindings?.fill;
     delete fields.fill_color_opacity;
   }
@@ -2285,7 +2334,8 @@ export async function importSystemClipboard(
   const labels = { ...DEFAULT_PASTE_LABELS, ...options.labels };
   const accepted: ImportedClipboardEntry[] = [];
   const rejected: RejectedClipboardEntry[] = [];
-  for (const item of items) {
+  for (const given of items) {
+    const item = given.kind === "text" ? { ...given, text: wellFormed(given.text) } : { ...given, ...(given.name !== undefined ? { name: wellFormed(given.name) } : {}) };
     if (item.kind === "text") {
       const mime = item.mime.toLowerCase();
       const trimmed = item.text.trim();
@@ -2355,7 +2405,7 @@ export async function importSystemClipboard(
       });
       continue;
     }
-    if (mime === "image/png" || mime === "image/jpeg" || mime === "image/jpg") {
+    if (mime === "image/png" || mime === "image/jpeg" || mime === "image/jpg" || mime === "image/gif") {
       if (item.bytes.byteLength > MAX_ASSET_BYTES) {
         rejected.push({ kind: "bitmap", mime, reason: "The image is over the asset size limit." });
         continue;
@@ -2578,6 +2628,10 @@ export function planSystemClipboardPaste(
     }
   }
 
+  const moving = [...new Set(options.entries.flatMap((entry) =>
+    entry.mime_type === "image/gif" && entry.bytes && gifInfo(entry.bytes)?.frames && gifInfo(entry.bytes)!.frames >= 2 ? [entry.sha256] : [],
+  ))].filter((hash) => hash !== undefined);
+  if (moving.length > 0) operations.push({ kind: "SetAnimatedPictures", add: moving });
   return {
     ok: true,
     operations,

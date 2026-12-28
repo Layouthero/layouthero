@@ -60,6 +60,21 @@ describe("replace with a component", () => {
     expect(inst.grid_span).toEqual({ columns: 2 });
   });
 
+  it("replaces the content of a slot that takes one layer, and keeps it in the slot", () => {
+    const card = textCard("host", "Host", "h");
+    card.slots = [{ id: "slot-1", name: "Content", node_id: card.root_node_id, allowed_kinds: ["rect", "instance"], max: 1 }];
+    const own = makeNode("own", "rect", "use", {});
+    const use = instanceOf("use", "host");
+    use.parent_id = null;
+    use.children = [own.id];
+    const document = docWith([use, own], [card, textCard("badge", "Badge", "New")]);
+    const page = apply(document, replaceWithComponentCommand({ document, nodeIds: ["own"], componentId: "badge", confirm: true })).manifest.pages[0]!;
+    const inst = page.nodes.find((n) => n.component_ref?.value === "badge")!;
+    expect(inst.parent_id?.value).toBe("use");
+    expect(page.nodes.find((n) => n.id.value === "use")!.children).toEqual([inst.id]);
+    expect(page.nodes.some((n) => n.id.value === "own")).toBe(false);
+  });
+
   it("leaves out a chosen layer inside another chosen one and a locked layer, naming the locked one", () => {
     const label = text("label", "box");
     const document = docWith([frame("box", [label]), label, frame("locked", [], { locked: true })]);
@@ -108,7 +123,7 @@ describe("replace with a component", () => {
       visible: false,
       paint: { kind: "solid", r: 1, g: 2, b: 3, a: 255 },
     });
-    hidden.width_overrides = [{ range_ids: [parseId("bp-1")], set: { visible: false, size: { width: 90 } } }]; // makeNode ignores it too.
+    hidden.width_overrides = [{ range_ids: [parseId("bp-1")], set: { visible: false, placement: null, size: { width: 90 }, size_mode: ["fixed", "hug"] } }]; // makeNode ignores it too.
     hidden.semantic_role = "confidential";
     hidden.visible = false; // makeNode ignores visible in extra.
     hidden.token_bindings = { visible: parseId("show"), fill: parseId("brand") }; // and token_bindings.
@@ -124,7 +139,8 @@ describe("replace with a component", () => {
     // Carried: hidden, the variable that chooses visibility, the width override, the role.
     expect(inst.visible).toBe(false);
     expect(inst.token_bindings).toEqual({ visible: { value: "show" } });
-    expect(inst.width_overrides).toEqual([{ range_ids: [{ value: "bp-1" }], set: { visible: false, size: { width: 90 } } }]);
+    // For a range as well only its place: not the width it had there, nor whether it was as tall as its content.
+    expect(inst.width_overrides).toEqual([{ range_ids: [{ value: "bp-1" }], set: { visible: false, placement: null } }]);
     expect(inst.semantic_role).toBe("confidential");
     // Lost: the look the component draws itself, the children, the opacity.
     expect(inst.paint).toEqual({ kind: "none" });

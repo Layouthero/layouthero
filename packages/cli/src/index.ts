@@ -7,7 +7,7 @@ import { realpathSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createInterface } from "node:readline";
-import { privateLetterLabels, BUNDLED_FACES, DocumentStore, createOwnerActor, describeSlot, fileNamePart, instanceSlotReport, lookSectionsForLayer, packArchive, withoutPrivateLayers, type Document, type LeftOutLayer } from "@layouthero/core";
+import { gifInfo, privateLetterLabels, BUNDLED_FACES, DocumentStore, createOwnerActor, describeSlot, fileNamePart, instanceSlotReport, lookSectionsForLayer, packArchive, withoutPrivateLayers, type Document, type LeftOutLayer } from "@layouthero/core";
 // The one version of the release, for the app and the command line: the build writes it in.
 import rootPackage from "../../../package.json";
 import type { ApprovalChannel } from "./approvals";
@@ -227,7 +227,14 @@ async function cmdInspect(args: string[]): Promise<number> {
     return EXIT_FATAL;
   }
   try {
-    const doc = (await readDesign(file)).document as any;
+    const design = await readDesign(file);
+    const doc = design.document as any;
+    const animated = (doc.animated_pictures ?? []).flatMap((hash: string) => {
+      const bytes = design.archive?.assets?.[hash];
+      if (!bytes) return [{ asset_ref: hash, animated: true }];
+      const info = gifInfo(bytes);
+      return info ? [{ asset_ref: hash, animated: true, frames: info.frames, duration_ms: info.duration_ms, loop_count: info.loop_count }] : [{ asset_ref: hash, animated: true }];
+    });
     // Private-use letters are said in words ("U+E123"), never as invisible characters.
     const symbols = (doc.manifest?.pages ?? [])
       .flatMap((page: any) =>
@@ -245,6 +252,7 @@ async function cmdInspect(args: string[]): Promise<number> {
       tokenCount: doc.tokens?.length ?? 0,
       componentCount: doc.components?.length ?? 0,
       ...(doc.component_sets?.length ? { componentSetCount: doc.component_sets.length } : {}),
+      ...(animated.length > 0 ? { animatedPictures: animated } : {}),
       ...(symbols.length > 0 ? { symbols } : {}),
       // Per layer, what an instance may change: the sections that are allowed and not locked.
       components: (doc.components ?? []).slice(0, 200).map((component: Document["components"][number]) => ({
@@ -673,7 +681,7 @@ async function buildMcpServeServer(path: string, channel?: ApprovalChannel, remo
       // An icon that is inserted or swapped is a proposal like any other.
       if (tool.name === "propose") server.registerTool(buildIconTool(() => seen(store.getDocument()), loadIconSets, tool));
     }
-    server.registerTool(buildInspectTool(store, { includeHidden }));
+    server.registerTool(buildInspectTool(store, { includeHidden, assets: file.assets() }));
     const propose = registered.find((tool) => tool.name === "propose")!;
     for (const tool of buildFontTools(store, propose, letterSource(() => file.assets(), engineFonts(undefined)))) server.registerTool(tool);
     return { store, engine, close: connected.close };

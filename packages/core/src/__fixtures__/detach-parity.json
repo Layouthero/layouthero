@@ -210,5 +210,1273 @@
     "width": "wide"
    }
   }
+ },
+ "placed": {
+  "document": {
+   "manifest": {
+    "format_version": 1,
+    "document_id": "doc",
+    "project_id": "proj",
+    "title": "t",
+    "created_at": "0",
+    "updated_at": "0",
+    "breakpoints": [
+     {
+      "id": "narrow",
+      "name": "Narrow",
+      "min_width": 0,
+      "max_width": 600
+     }
+    ],
+    "active_branch": null,
+    "revision": 1,
+    "pages": [
+     {
+      "id": "page",
+      "name": "Page 1",
+      "ordered_root_ids": [
+       "board"
+      ],
+      "nodes": [
+       {
+        "id": "board",
+        "kind": "frame",
+        "name": "board",
+        "parent_id": null,
+        "children": [
+         "pinned",
+         "ranged",
+         "plain"
+        ],
+        "visible": true,
+        "locked": false,
+        "geometry": {
+         "x": 0,
+         "y": 0,
+         "width": 100,
+         "height": 50,
+         "rotation": 0
+        },
+        "layout": "none",
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "max": [
+         10000,
+         10000
+        ],
+        "paint": "none",
+        "asset_ref": null,
+        "component_ref": null,
+        "overrides": {},
+        "semantic_role": null
+       },
+       {
+        "id": "pinned",
+        "kind": "instance",
+        "name": "pinned",
+        "parent_id": "board",
+        "children": [],
+        "visible": true,
+        "locked": false,
+        "geometry": {
+         "x": 0,
+         "y": 0,
+         "width": 100,
+         "height": 50,
+         "rotation": 0
+        },
+        "layout": "none",
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "max": [
+         10000,
+         10000
+        ],
+        "paint": "none",
+        "asset_ref": null,
+        "component_ref": "tag",
+        "overrides": {},
+        "semantic_role": null,
+        "placement": {
+         "x": {
+          "kind": "end",
+          "offset": 8
+         },
+         "y": {
+          "kind": "start",
+          "offset": 8
+         }
+        }
+       },
+       {
+        "id": "ranged",
+        "kind": "instance",
+        "name": "ranged",
+        "parent_id": "board",
+        "children": [],
+        "visible": true,
+        "locked": false,
+        "geometry": {
+         "x": 0,
+         "y": 0,
+         "width": 100,
+         "height": 50,
+         "rotation": 0
+        },
+        "layout": "none",
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "max": [
+         10000,
+         10000
+        ],
+        "paint": "none",
+        "asset_ref": null,
+        "component_ref": "tag",
+        "overrides": {},
+        "semantic_role": null,
+        "grid_span": {
+         "columns": 2
+        },
+        "width_overrides": [
+         {
+          "range_ids": [
+           "narrow"
+          ],
+          "set": {
+           "visible": false,
+           "size": {
+            "width": 60
+           }
+          }
+         }
+        ]
+       },
+       {
+        "id": "plain",
+        "kind": "instance",
+        "name": "plain",
+        "parent_id": "board",
+        "children": [],
+        "visible": true,
+        "locked": false,
+        "geometry": {
+         "x": 0,
+         "y": 0,
+         "width": 100,
+         "height": 50,
+         "rotation": 0
+        },
+        "layout": "none",
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "max": [
+         10000,
+         10000
+        ],
+        "paint": "none",
+        "asset_ref": null,
+        "component_ref": "tag",
+        "overrides": {},
+        "semantic_role": null
+       }
+      ]
+     }
+    ]
+   },
+   "tokens": [],
+   "components": [
+    {
+     "id": "tag",
+     "name": "Tag",
+     "root_node_id": "tag-root",
+     "overrides_whitelist": [],
+     "nodes": [
+      {
+       "id": "tag-root",
+       "kind": "frame",
+       "name": "tag-root",
+       "parent_id": null,
+       "children": [],
+       "visible": true,
+       "locked": false,
+       "geometry": {
+        "x": 0,
+        "y": 0,
+        "width": 100,
+        "height": 50,
+        "rotation": 0
+       },
+       "layout": "none",
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "max": [
+        10000,
+        10000
+       ],
+       "paint": "none",
+       "asset_ref": null,
+       "component_ref": null,
+       "overrides": {},
+       "semantic_role": null,
+       "grid_span": {
+        "columns": 4
+       },
+       "width_overrides": [
+        {
+         "range_ids": [
+          "narrow"
+         ],
+         "set": {
+          "visible": true,
+          "size": {
+           "width": 44
+          },
+          "grid_span": {
+           "columns": 3
+          },
+          "min": [
+           20,
+           0
+          ],
+          "max": [
+           500,
+           10000
+          ]
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  "expected": {
+   "pinned": {
+    "placement": {
+     "x": {
+      "kind": "end",
+      "offset": 8
+     },
+     "y": {
+      "kind": "start",
+      "offset": 8
+     }
+    },
+    "width_overrides": [
+     {
+      "range_ids": [
+       "narrow"
+      ],
+      "set": {
+       "min": [
+        20,
+        0
+       ],
+       "max": [
+        500,
+        10000
+       ]
+      }
+     }
+    ]
+   },
+   "ranged": {
+    "grid_span": {
+     "columns": 2
+    },
+    "width_overrides": [
+     {
+      "range_ids": [
+       "narrow"
+      ],
+      "set": {
+       "min": [
+        20,
+        0
+       ],
+       "visible": false,
+       "size": {
+        "width": 60
+       },
+       "max": [
+        500,
+        10000
+       ]
+      }
+     }
+    ]
+   },
+   "plain": {
+    "width_overrides": [
+     {
+      "range_ids": [
+       "narrow"
+      ],
+      "set": {
+       "min": [
+        20,
+        0
+       ],
+       "max": [
+        500,
+        10000
+       ]
+      }
+     }
+    ]
+   }
+  }
+ },
+ "looks": {
+  "document": {
+   "manifest": {
+    "format_version": 1,
+    "document_id": "doc",
+    "project_id": "proj",
+    "title": "t",
+    "created_at": "0",
+    "updated_at": "0",
+    "active_branch": null,
+    "revision": 1,
+    "pages": [
+     {
+      "id": "page",
+      "name": "Page 1",
+      "ordered_root_ids": [
+       "values",
+       "variables",
+       "own-root",
+       "nested"
+      ],
+      "nodes": [
+       {
+        "id": "values",
+        "kind": "instance",
+        "name": "values",
+        "parent_id": null,
+        "children": [],
+        "visible": true,
+        "locked": false,
+        "geometry": {
+         "x": 0,
+         "y": 0,
+         "width": 100,
+         "height": 50,
+         "rotation": 0
+        },
+        "layout": "none",
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "max": [
+         10000,
+         10000
+        ],
+        "paint": "none",
+        "asset_ref": null,
+        "component_ref": "look",
+        "overrides": {
+         "box.paint": {
+          "solid": {
+           "r": 255,
+           "g": 0,
+           "b": 0,
+           "a": 255
+          }
+         },
+         "label.typography": {
+          "font_family": "Inter",
+          "font_weight": 400,
+          "font_size": 30,
+          "line_height": 1.5
+         },
+         "round.radius": 12,
+         "plain.radius": 7,
+         "styled.paint": {
+          "solid": {
+           "r": 0,
+           "g": 0,
+           "b": 255,
+           "a": 255
+          }
+         }
+        },
+        "semantic_role": null
+       },
+       {
+        "id": "variables",
+        "kind": "instance",
+        "name": "variables",
+        "parent_id": null,
+        "children": [],
+        "visible": true,
+        "locked": false,
+        "geometry": {
+         "x": 0,
+         "y": 0,
+         "width": 100,
+         "height": 50,
+         "rotation": 0
+        },
+        "layout": "none",
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "max": [
+         10000,
+         10000
+        ],
+        "paint": "none",
+        "asset_ref": null,
+        "component_ref": "look",
+        "overrides": {
+         "box.token_bindings.fill": {
+          "token_id": "green"
+         },
+         "round.token_bindings.radius": {
+          "token_id": "wide"
+         }
+        },
+        "semantic_role": null
+       },
+       {
+        "id": "own-root",
+        "kind": "instance",
+        "name": "own-root",
+        "parent_id": null,
+        "children": [],
+        "visible": true,
+        "locked": false,
+        "geometry": {
+         "x": 0,
+         "y": 0,
+         "width": 100,
+         "height": 50,
+         "rotation": 0
+        },
+        "layout": "none",
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "max": [
+         10000,
+         10000
+        ],
+        "paint": "none",
+        "asset_ref": null,
+        "component_ref": "look",
+        "overrides": {
+         "paint": {
+          "solid": {
+           "r": 255,
+           "g": 0,
+           "b": 0,
+           "a": 255
+          }
+         },
+         "radius": 5
+        },
+        "semantic_role": null
+       },
+       {
+        "id": "nested",
+        "kind": "instance",
+        "name": "nested",
+        "parent_id": null,
+        "children": [],
+        "visible": true,
+        "locked": false,
+        "geometry": {
+         "x": 0,
+         "y": 0,
+         "width": 100,
+         "height": 50,
+         "rotation": 0
+        },
+        "layout": "none",
+        "size_mode": [
+         "fixed",
+         "fixed"
+        ],
+        "min": [
+         0,
+         0
+        ],
+        "max": [
+         10000,
+         10000
+        ],
+        "paint": "none",
+        "asset_ref": null,
+        "component_ref": "outer",
+        "overrides": {},
+        "semantic_role": null
+       }
+      ]
+     }
+    ]
+   },
+   "tokens": [
+    {
+     "id": "blue",
+     "name": "blue",
+     "kind": "color",
+     "value": "#0000ff",
+     "alias": null
+    },
+    {
+     "id": "green",
+     "name": "green",
+     "kind": "color",
+     "value": "#00ff00",
+     "alias": null
+    },
+    {
+     "id": "soft",
+     "name": "soft",
+     "kind": "radius",
+     "value": 3,
+     "alias": null
+    },
+    {
+     "id": "wide",
+     "name": "wide",
+     "kind": "radius",
+     "value": 20,
+     "alias": null
+    },
+    {
+     "id": "small",
+     "name": "small",
+     "kind": "typography",
+     "value": {
+      "font_family": "Inter",
+      "font_weight": 400,
+      "font_size": 10,
+      "line_height": 1.5
+     },
+     "alias": null
+    }
+   ],
+   "components": [
+    {
+     "id": "look",
+     "name": "look",
+     "root_node_id": "look-root",
+     "overrides_whitelist": [
+      "paint",
+      "radius",
+      "box.paint",
+      "label.typography",
+      "round.radius",
+      "plain.radius",
+      "box.token_bindings.fill",
+      "round.token_bindings.radius",
+      "styled.paint"
+     ],
+     "nodes": [
+      {
+       "id": "look-root",
+       "kind": "frame",
+       "name": "look-root",
+       "parent_id": null,
+       "children": [
+        "box",
+        "label",
+        "round",
+        "plain",
+        "styled"
+       ],
+       "visible": true,
+       "locked": false,
+       "geometry": {
+        "x": 0,
+        "y": 0,
+        "width": 100,
+        "height": 50,
+        "rotation": 0
+       },
+       "layout": "none",
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "max": [
+        10000,
+        10000
+       ],
+       "paint": {
+        "solid": {
+         "r": 9,
+         "g": 9,
+         "b": 9,
+         "a": 255
+        }
+       },
+       "asset_ref": null,
+       "component_ref": null,
+       "overrides": {},
+       "semantic_role": null,
+       "token_bindings": {
+        "fill": "blue",
+        "radius": "soft"
+       }
+      },
+      {
+       "id": "box",
+       "kind": "rect",
+       "name": "box",
+       "parent_id": "look-root",
+       "children": [],
+       "visible": true,
+       "locked": false,
+       "geometry": {
+        "x": 0,
+        "y": 0,
+        "width": 100,
+        "height": 50,
+        "rotation": 0
+       },
+       "layout": "none",
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "max": [
+        10000,
+        10000
+       ],
+       "paint": {
+        "solid": {
+         "r": 9,
+         "g": 9,
+         "b": 9,
+         "a": 255
+        }
+       },
+       "asset_ref": null,
+       "component_ref": null,
+       "overrides": {},
+       "semantic_role": null,
+       "token_bindings": {
+        "fill": "blue"
+       }
+      },
+      {
+       "id": "label",
+       "kind": "text",
+       "name": "label",
+       "parent_id": "look-root",
+       "children": [],
+       "visible": true,
+       "locked": false,
+       "geometry": {
+        "x": 0,
+        "y": 0,
+        "width": 100,
+        "height": 50,
+        "rotation": 0
+       },
+       "layout": "none",
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "max": [
+        10000,
+        10000
+       ],
+       "paint": {
+        "solid": {
+         "r": 9,
+         "g": 9,
+         "b": 9,
+         "a": 255
+        }
+       },
+       "asset_ref": null,
+       "component_ref": null,
+       "overrides": {},
+       "semantic_role": null,
+       "text": {
+        "characters": "Name",
+        "font_size": 16,
+        "font_id": "inter-regular-4.0"
+       },
+       "token_bindings": {
+        "typography": "small"
+       }
+      },
+      {
+       "id": "round",
+       "kind": "rect",
+       "name": "round",
+       "parent_id": "look-root",
+       "children": [],
+       "visible": true,
+       "locked": false,
+       "geometry": {
+        "x": 0,
+        "y": 0,
+        "width": 100,
+        "height": 50,
+        "rotation": 0
+       },
+       "layout": "none",
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "max": [
+        10000,
+        10000
+       ],
+       "paint": {
+        "solid": {
+         "r": 9,
+         "g": 9,
+         "b": 9,
+         "a": 255
+        }
+       },
+       "asset_ref": null,
+       "component_ref": null,
+       "overrides": {},
+       "semantic_role": null,
+       "surface": {
+        "corners": {
+         "radii": [
+          1,
+          2,
+          3,
+          4
+         ],
+         "smooth": 0.5,
+         "proportion_lock": false
+        }
+       },
+       "token_bindings": {
+        "radius": "soft"
+       }
+      },
+      {
+       "id": "plain",
+       "kind": "rect",
+       "name": "plain",
+       "parent_id": "look-root",
+       "children": [],
+       "visible": true,
+       "locked": false,
+       "geometry": {
+        "x": 0,
+        "y": 0,
+        "width": 100,
+        "height": 50,
+        "rotation": 0
+       },
+       "layout": "none",
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "max": [
+        10000,
+        10000
+       ],
+       "paint": {
+        "solid": {
+         "r": 9,
+         "g": 9,
+         "b": 9,
+         "a": 255
+        }
+       },
+       "asset_ref": null,
+       "component_ref": null,
+       "overrides": {},
+       "semantic_role": null
+      },
+      {
+       "id": "styled",
+       "kind": "rect",
+       "name": "styled",
+       "parent_id": "look-root",
+       "children": [],
+       "visible": true,
+       "locked": false,
+       "geometry": {
+        "x": 0,
+        "y": 0,
+        "width": 100,
+        "height": 50,
+        "rotation": 0
+       },
+       "layout": "none",
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "max": [
+        10000,
+        10000
+       ],
+       "paint": {
+        "solid": {
+         "r": 9,
+         "g": 9,
+         "b": 9,
+         "a": 255
+        }
+       },
+       "asset_ref": null,
+       "component_ref": null,
+       "overrides": {},
+       "semantic_role": null,
+       "style": "glass"
+      }
+     ]
+    },
+    {
+     "id": "outer",
+     "name": "outer",
+     "root_node_id": "outer-root",
+     "overrides_whitelist": [],
+     "nodes": [
+      {
+       "id": "outer-root",
+       "kind": "frame",
+       "name": "outer-root",
+       "parent_id": null,
+       "children": [
+        "inner"
+       ],
+       "visible": true,
+       "locked": false,
+       "geometry": {
+        "x": 0,
+        "y": 0,
+        "width": 100,
+        "height": 50,
+        "rotation": 0
+       },
+       "layout": "none",
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "max": [
+        10000,
+        10000
+       ],
+       "paint": {
+        "solid": {
+         "r": 9,
+         "g": 9,
+         "b": 9,
+         "a": 255
+        }
+       },
+       "asset_ref": null,
+       "component_ref": null,
+       "overrides": {},
+       "semantic_role": null
+      },
+      {
+       "id": "inner",
+       "kind": "instance",
+       "name": "inner",
+       "parent_id": "outer-root",
+       "children": [],
+       "visible": true,
+       "locked": false,
+       "geometry": {
+        "x": 0,
+        "y": 0,
+        "width": 100,
+        "height": 50,
+        "rotation": 0
+       },
+       "layout": "none",
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "max": [
+        10000,
+        10000
+       ],
+       "paint": "none",
+       "asset_ref": null,
+       "component_ref": "look",
+       "overrides": {},
+       "semantic_role": null
+      }
+     ]
+    }
+   ],
+   "styles": [
+    {
+     "id": "glass",
+     "name": "glass",
+     "kind": "appearance",
+     "fills": [
+      {
+       "id": "f",
+       "visible": true,
+       "opacity": 0.5,
+       "blend": "normal",
+       "paint": {
+        "kind": "solid",
+        "color": {
+         "r": 77,
+         "g": 0,
+         "b": 0,
+         "a": 255
+        }
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "expected": {
+   "values": {
+    "look-root": {
+     "paint": {
+      "kind": "solid",
+      "r": 0,
+      "g": 0,
+      "b": 255,
+      "a": 255
+     },
+     "corners": {
+      "radii": [
+       3,
+       3,
+       3,
+       3
+      ],
+      "smooth": 0,
+      "proportion_lock": false
+     },
+     "font_size": null
+    },
+    "box": {
+     "paint": {
+      "kind": "solid",
+      "r": 255,
+      "g": 0,
+      "b": 0,
+      "a": 255
+     },
+     "corners": null,
+     "font_size": null
+    },
+    "label": {
+     "paint": {
+      "kind": "solid",
+      "r": 9,
+      "g": 9,
+      "b": 9,
+      "a": 255
+     },
+     "corners": null,
+     "font_size": 30
+    },
+    "round": {
+     "paint": {
+      "kind": "solid",
+      "r": 9,
+      "g": 9,
+      "b": 9,
+      "a": 255
+     },
+     "corners": {
+      "radii": [
+       12,
+       12,
+       12,
+       12
+      ],
+      "smooth": 0.5,
+      "proportion_lock": false
+     },
+     "font_size": null
+    },
+    "plain": {
+     "paint": {
+      "kind": "solid",
+      "r": 9,
+      "g": 9,
+      "b": 9,
+      "a": 255
+     },
+     "corners": {
+      "radii": [
+       7,
+       7,
+       7,
+       7
+      ],
+      "smooth": 0,
+      "proportion_lock": false
+     },
+     "font_size": null
+    },
+    "styled": {
+     "paint": {
+      "kind": "solid",
+      "r": 0,
+      "g": 0,
+      "b": 255,
+      "a": 255
+     },
+     "corners": null,
+     "font_size": null
+    }
+   },
+   "variables": {
+    "look-root": {
+     "paint": {
+      "kind": "solid",
+      "r": 0,
+      "g": 0,
+      "b": 255,
+      "a": 255
+     },
+     "corners": {
+      "radii": [
+       3,
+       3,
+       3,
+       3
+      ],
+      "smooth": 0,
+      "proportion_lock": false
+     },
+     "font_size": null
+    },
+    "box": {
+     "paint": {
+      "kind": "solid",
+      "r": 0,
+      "g": 255,
+      "b": 0,
+      "a": 255
+     },
+     "corners": null,
+     "font_size": null
+    },
+    "label": {
+     "paint": {
+      "kind": "solid",
+      "r": 9,
+      "g": 9,
+      "b": 9,
+      "a": 255
+     },
+     "corners": null,
+     "font_size": 10
+    },
+    "round": {
+     "paint": {
+      "kind": "solid",
+      "r": 9,
+      "g": 9,
+      "b": 9,
+      "a": 255
+     },
+     "corners": {
+      "radii": [
+       20,
+       20,
+       20,
+       20
+      ],
+      "smooth": 0.5,
+      "proportion_lock": false
+     },
+     "font_size": null
+    },
+    "plain": {
+     "paint": {
+      "kind": "solid",
+      "r": 9,
+      "g": 9,
+      "b": 9,
+      "a": 255
+     },
+     "corners": null,
+     "font_size": null
+    },
+    "styled": {
+     "paint": {
+      "kind": "none"
+     },
+     "corners": null,
+     "font_size": null
+    }
+   },
+   "own-root": {
+    "look-root": {
+     "paint": {
+      "kind": "solid",
+      "r": 255,
+      "g": 0,
+      "b": 0,
+      "a": 255
+     },
+     "corners": {
+      "radii": [
+       5,
+       5,
+       5,
+       5
+      ],
+      "smooth": 0,
+      "proportion_lock": false
+     },
+     "font_size": null
+    },
+    "box": {
+     "paint": {
+      "kind": "solid",
+      "r": 0,
+      "g": 0,
+      "b": 255,
+      "a": 255
+     },
+     "corners": null,
+     "font_size": null
+    },
+    "label": {
+     "paint": {
+      "kind": "solid",
+      "r": 9,
+      "g": 9,
+      "b": 9,
+      "a": 255
+     },
+     "corners": null,
+     "font_size": 10
+    },
+    "round": {
+     "paint": {
+      "kind": "solid",
+      "r": 9,
+      "g": 9,
+      "b": 9,
+      "a": 255
+     },
+     "corners": {
+      "radii": [
+       3,
+       3,
+       3,
+       3
+      ],
+      "smooth": 0.5,
+      "proportion_lock": false
+     },
+     "font_size": null
+    },
+    "plain": {
+     "paint": {
+      "kind": "solid",
+      "r": 9,
+      "g": 9,
+      "b": 9,
+      "a": 255
+     },
+     "corners": null,
+     "font_size": null
+    },
+    "styled": {
+     "paint": {
+      "kind": "none"
+     },
+     "corners": null,
+     "font_size": null
+    }
+   }
+  }
  }
 }

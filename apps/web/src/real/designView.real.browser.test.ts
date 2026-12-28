@@ -392,6 +392,73 @@ describe("P1-B-16 on the built app", () => {
   });
 });
 
+describe("places on the canvas after the view was moved", () => {
+  it("the rulers count from the edge of the frame, and the menu by the keyboard opens at the layer", { timeout: 120_000 }, async () => {
+    await open(async (page) => {
+      await select(page, "Sculpture");
+      await page.getByRole("button", { name: "View", exact: true }).click();
+      await page.getByRole("button", { name: "Rulers" }).click();
+      await page.keyboard.press("Escape");
+      const rulers = page.getByTestId("canvas-rulers");
+      await rulers.waitFor({ state: "attached" });
+      const canvas = canvasOf(page);
+      const box = (await canvas.boundingBox())!;
+      const camera = () => canvas.getAttribute("data-camera");
+
+      /** The numbers 0 stand where the frame begins, and the marked parts cover the chosen layer (816, 416, 520 × 520). */
+      const check = async (what: string) => {
+        const drawn = await rulers.evaluate((svg) => {
+          const left = svg.getBoundingClientRect();
+          const line = (axis: string) => svg.querySelector(`[data-ruler-${axis}="0"] line`)?.getAttribute(`${axis}1`);
+          const part = (axis: string) => svg.querySelector(`[data-ruler-selection="${axis}"]`)!.getBoundingClientRect();
+          const zero = { x: line("x"), y: line("y") };
+          return { x: zero.x == null ? null : left.x + Number(zero.x), y: zero.y == null ? null : left.y + Number(zero.y), across: [part("x").left, part("x").right], down: [part("y").top, part("y").bottom] };
+        });
+        const [x0, y0] = await pointAt(page, 0, 0);
+        const [left, top] = await pointAt(page, 816, 416);
+        const [right, bottom] = await pointAt(page, 1336, 936);
+        const near = (now: number | null, wanted: number, name: string) => expect(Math.abs((now ?? Number.NaN) - wanted), `${name}, ${what}: ${now} and ${wanted}`).toBeLessThan(1);
+        near(drawn.x, x0, "0 across");
+        near(drawn.y, y0, "0 down");
+        near(drawn.across[0]!, left, "left");
+        near(drawn.across[1]!, right, "right");
+        near(drawn.down[0]!, top, "top");
+        near(drawn.down[1]!, bottom, "bottom");
+      };
+      const turn = async (what: string, act: () => Promise<void>) => {
+        const before = await camera();
+        await act();
+        await until(camera, (now) => now !== before, what);
+        await check(what);
+      };
+      const menuAt = async (what: string) => {
+        await canvas.focus();
+        await page.keyboard.press("Shift+F10");
+        const menu = page.getByRole("menu");
+        await menu.waitFor();
+        const [x] = await pointAt(page, 1076, 676);
+        expect(Math.abs((await menu.boundingBox())!.x - x), what).toBeLessThan(2);
+        await page.keyboard.press("Escape");
+        await menu.waitFor({ state: "detached" });
+      };
+
+      await canvas.focus();
+      await page.keyboard.press("Shift+1");
+      await until(camera, (now) => Number(now!.split(",")[0]) < 0, "the whole page is in view");
+      await check("the whole page");
+      await menuAt("the whole page");
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await turn("moved right and down", () => page.mouse.wheel(-120, -90));
+      await turn("moved left and up", () => page.mouse.wheel(60, 40));
+      await menuAt("moved");
+      await page.keyboard.down("Control");
+      await turn("zoomed out", () => page.mouse.wheel(0, 60));
+      await turn("zoomed in", () => page.mouse.wheel(0, -40));
+      await page.keyboard.up("Control");
+    });
+  });
+});
+
 describe("the export of the editor", () => {
   it.each([1440, 820, 390])("at %i px: asks what to take, and leads to the part of Deliver that makes it", { timeout: 90_000 }, async (width) => {
     await open(async (page) => {

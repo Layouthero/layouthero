@@ -6,7 +6,8 @@
 // only the scopes whose fingerprint changed are stale; a frame that did not change keeps its
 // result, and re-running one scope replaces only that scope's findings.
 import type { Document } from "@layouthero/core";
-import { auditDocument, auditDocumentScoped } from "./rules";
+import { auditDocument, auditDocumentAsync, auditDocumentScoped, auditDocumentScopedAsync } from "./rules";
+import { pauseNow, throwIfAborted, type AsyncAuditControls } from "./asyncWork";
 import {
   buildEntries,
   computeIncrementalFingerprints,
@@ -104,12 +105,37 @@ export function createScopedReview(document: Document, options: QualityOptions =
   const report = auditDocument(document, options);
   const fp = computeIncrementalFingerprints(document);
   const entries = buildEntries(report.issues, fp);
+  const snapshotHash = report.issues[0]?.evidence.snapshotHash ?? makeEvidence({ revision: document.manifest.revision, document }).snapshotHash;
   return {
     schema: SCOPED_REVIEW_SCHEMA,
     revision: document.manifest.revision,
-    snapshotHash: makeEvidence({ revision: document.manifest.revision, document }).snapshotHash,
+    snapshotHash,
     entries,
     scopes: computeScopes(entries, fp),
+  };
+}
+
+/** Cooperative async {@link createScopedReview} yielding between checks, fingerprinting, and scope hashing. */
+export async function createScopedReviewAsync(
+  document: Document,
+  options: QualityOptions = {},
+  controls?: AsyncAuditControls,
+): Promise<ScopedReviewState> {
+  throwIfAborted(controls?.signal);
+  const evidence = makeEvidence({ revision: document.manifest.revision, document });
+  await pauseNow(controls);
+  const report = await auditDocumentAsync(document, options, controls, evidence);
+  const fp = computeIncrementalFingerprints(document);
+  await pauseNow(controls);
+  const entries = buildEntries(report.issues, fp);
+  await pauseNow(controls);
+  const scopes = computeScopes(entries, fp);
+  return {
+    schema: SCOPED_REVIEW_SCHEMA,
+    revision: document.manifest.revision,
+    snapshotHash: evidence.snapshotHash,
+    entries,
+    scopes,
   };
 }
 
@@ -141,50 +167,31 @@ export function isScopedReviewCurrent(state: ScopedReviewState, document: Docume
  * Re-run one scope against the current document and replace only that scope's findings.
  * Other scopes keep their findings and their (possibly stale) fingerprint.
  */
-export function rerunScope(
+function scopeFilterFor(
+  kind: string,
+  id: string,
+  fp: IncrementalAuditFingerprints,
+): { full: boolean; filter?: { nodeIds: Set<string>; tokenIds: Set<string>; componentIds: Set<string> } } | null {
+  if (kind === "document") return { full: true };
+  if (kind === "frame") return { full: false, filter: { nodeIds: new Set(nodesOfRoot(fp, id)), tokenIds: new Set(), componentIds: new Set() } };
+  if (kind === "page") {
+    const roots = new Set(Object.keys(fp.root_page).filter((root) => fp.root_page[root] === id && fp.top_level_roots.includes(root)));
+    const nodeIds = new Set(Object.keys(fp.node_root).filter((nodeId) => roots.has(fp.node_root[nodeId]!)));
+    return { full: false, filter: { nodeIds, tokenIds: new Set(), componentIds: new Set() } };
+  }
+  if (kind === "token") return { full: false, filter: { nodeIds: new Set(), tokenIds: new Set([id]), componentIds: new Set() } };
+  if (kind === "component") return { full: false, filter: { nodeIds: new Set(), tokenIds: new Set(), componentIds: new Set([id]) } };
+  return null;
+}
+
+function mergeRerunScope(
   state: ScopedReviewState,
   document: Document,
   key: string,
-  options: QualityOptions = {},
+  fp: IncrementalAuditFingerprints,
+  fingerprint: string | null,
+  issues: QualityIssue[],
 ): ScopedReviewState {
-  const fp = computeIncrementalFingerprints(document);
-  const [kind, ...rest] = key.split(":");
-  const id = rest.join(":");
-  let issues: QualityIssue[] = [];
-  const fingerprint = scopeFingerprint(key, fp);
-  if (fingerprint !== null) {
-    if (kind === "document") {
-      issues = auditDocument(document, options).issues;
-    } else if (kind === "frame") {
-      issues = auditDocumentScoped(document, options, {
-        nodeIds: new Set(nodesOfRoot(fp, id)),
-        tokenIds: new Set<string>(),
-        componentIds: new Set<string>(),
-      }).issues;
-    } else if (kind === "page") {
-      const roots = new Set(
-        Object.keys(fp.root_page).filter((root) => fp.root_page[root] === id && fp.top_level_roots.includes(root)),
-      );
-      const nodeIds = new Set(Object.keys(fp.node_root).filter((nodeId) => roots.has(fp.node_root[nodeId]!)));
-      issues = auditDocumentScoped(document, options, {
-        nodeIds,
-        tokenIds: new Set<string>(),
-        componentIds: new Set<string>(),
-      }).issues;
-    } else if (kind === "token") {
-      issues = auditDocumentScoped(document, options, {
-        nodeIds: new Set<string>(),
-        tokenIds: new Set([id]),
-        componentIds: new Set<string>(),
-      }).issues;
-    } else if (kind === "component") {
-      issues = auditDocumentScoped(document, options, {
-        nodeIds: new Set<string>(),
-        tokenIds: new Set<string>(),
-        componentIds: new Set([id]),
-      }).issues;
-    }
-  }
   const fresh = buildEntries(issues, fp).filter((entry) => entry.scope_key === key);
   const kept = state.entries.filter((entry) => entry.scope_key !== key);
   const entries = [...kept, ...fresh];
@@ -197,10 +204,52 @@ export function rerunScope(
     return {
       ...next,
       revision: document.manifest.revision,
-      snapshotHash: makeEvidence({ revision: document.manifest.revision, document }).snapshotHash,
+      snapshotHash: issues[0]?.evidence.snapshotHash ?? makeEvidence({ revision: document.manifest.revision, document }).snapshotHash,
     };
   }
   return next;
+}
+
+export function rerunScope(
+  state: ScopedReviewState,
+  document: Document,
+  key: string,
+  options: QualityOptions = {},
+): ScopedReviewState {
+  const fp = computeIncrementalFingerprints(document);
+  const [kind, ...rest] = key.split(":");
+  const id = rest.join(":");
+  const fingerprint = scopeFingerprint(key, fp);
+  const target = fingerprint === null ? null : scopeFilterFor(kind!, id, fp);
+  const issues = !target
+    ? []
+    : target.full
+      ? auditDocument(document, options).issues
+      : auditDocumentScoped(document, options, target.filter).issues;
+  return mergeRerunScope(state, document, key, fp, fingerprint, issues);
+}
+
+/** Cooperative async {@link rerunScope}. */
+export async function rerunScopeAsync(
+  state: ScopedReviewState,
+  document: Document,
+  key: string,
+  options: QualityOptions = {},
+  controls?: AsyncAuditControls,
+): Promise<ScopedReviewState> {
+  throwIfAborted(controls?.signal);
+  const fp = computeIncrementalFingerprints(document);
+  await pauseNow(controls);
+  const [kind, ...rest] = key.split(":");
+  const id = rest.join(":");
+  const fingerprint = scopeFingerprint(key, fp);
+  const target = fingerprint === null ? null : scopeFilterFor(kind!, id, fp);
+  const issues = !target
+    ? []
+    : target.full
+      ? (await auditDocumentAsync(document, options, controls)).issues
+      : (await auditDocumentScopedAsync(document, options, target.filter, controls)).issues;
+  return mergeRerunScope(state, document, key, fp, fingerprint, issues);
 }
 
 /** Report view of the state, for UI that already renders a QualityReport. */

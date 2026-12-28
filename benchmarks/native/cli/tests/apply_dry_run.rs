@@ -485,6 +485,7 @@ fn limit_exceeded_is_uniform_across_inspect_apply_and_render() {
         token_collections: Vec::new(),
         component_sets: Vec::new(),
         script_fonts: None,
+        animated_pictures: None,
         export_presets: None,
     };
     let deep_path = root.join("deep.json");

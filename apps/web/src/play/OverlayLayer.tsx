@@ -13,6 +13,7 @@ import { useFrameRaster } from "./useFrameRaster.ts";
 import { useSharpPicture, type DrawExact } from "./useSharpPicture.ts";
 import { useLookRegion, type DrawLook } from "./useLookRegion.ts";
 import { grownControls, LookLayer, underLook } from "./LookLayer.tsx";
+import { MotionPicture, type MotionOptions } from "./MotionPicture.tsx";
 import { LeftOutNote } from "../components/LeftOutNote.tsx";
 
 export interface OverlayLayerProps {
@@ -32,6 +33,7 @@ export interface OverlayLayerProps {
   drawRegion?: DrawLook | null;
   /** Variant values of the session, for the hotspots. */
   variants: PlayVariants;
+  motion?: MotionOptions | null;
   /** A control of this overlay changed flags: the caller draws its look. */
   onControlFlags?: (control: PlayControl, flags: ControlStateFlags) => void;
   /** The looks this overlay's controls draw, by control key; a rest look is no key. */
@@ -129,16 +131,25 @@ export const OverlayLayer: React.FC<OverlayLayerProps> = (props) => {
           {raster ? (
             <>
               <div className="lh-play-frame-wrap" data-pending={pending || undefined} data-grown={grown ? "" : undefined}>
-                <img
-                  className="lh-play-frame"
-                  src={sharp?.src ?? raster.src}
-                  alt={t("play.stageAria", { frame: frameName })}
-                  data-testid="play-overlay-img"
-                  data-frame-id={raster.frameId}
-                  data-sharp={sharp ? "" : undefined}
-                  style={underLook(lookRegion)}
-                />
-                <LookLayer picture={lookRegion} />
+                <MotionPicture
+                  motion={props.motion}
+                  frameId={overlay.frameId}
+                  scale={lookRegion?.grown ? lookRegion.pictureWidth / grown!.width : sharp?.scale ?? raster.scale}
+                  variants={variants}
+                  looks={lookRegion ? looks : undefined}
+                  version={documentKey}
+                >
+                  <img
+                    className="lh-play-frame"
+                    src={sharp?.src ?? raster.src}
+                    alt={t("play.stageAria", { frame: frameName })}
+                    data-testid="play-overlay-img"
+                    data-frame-id={raster.frameId}
+                    data-sharp={sharp ? "" : undefined}
+                    style={underLook(lookRegion)}
+                  />
+                  <LookLayer picture={lookRegion} />
+                </MotionPicture>
                 <HotspotOverlay
                   frameId={overlay.frameId}
                   hotspots={hotspotsForFrame(document, overlay.frameId, grown?.nodeRects ?? raster.nodeRects ?? {}, variants)}

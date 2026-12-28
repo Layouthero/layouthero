@@ -11,7 +11,7 @@ Handing work over and daily edits take less time. One small version after anothe
 - [x] Pictures as PDF (0.4.2)
 - [x] Export settings (0.4.3)
 - [x] Files on your computer (0.4.4)
-- [ ] **Moving GIFs.** A GIF that moves in Play and on the exported page.
+- [x] Moving GIFs (0.4.5)
 - [ ] **Guides and spacing.** Guides from the rulers, layout grids, and equal space between layers.
 - [ ] **Work on many layers.** Select layers that match, change them together, and copy a look from one to another.
 

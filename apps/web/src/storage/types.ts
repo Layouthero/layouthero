@@ -399,7 +399,7 @@ export interface DeleteTrashedProjectResult {
 }
 
 /** Pictures, and the font files of the project. */
-export type AssetMimeType = "image/svg+xml" | "image/png" | "image/jpeg" | "font/ttf" | "font/otf";
+export type AssetMimeType = "image/svg+xml" | "image/png" | "image/jpeg" | "image/gif" | "font/ttf" | "font/otf";
 
 export interface ProjectAssetDraft {
   bytes: Uint8Array;

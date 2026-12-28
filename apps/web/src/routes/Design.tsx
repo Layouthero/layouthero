@@ -412,6 +412,8 @@ export const Design: React.FC<DesignProps> = ({
         return `data:image/png;base64,${encoded}`;
       case "jpeg":
         return `data:image/jpeg;base64,${encoded}`;
+      case "gif":
+        return `data:image/gif;base64,${encoded}`;
       default:
         return `data:application/octet-stream;base64,${encoded}`;
     }
@@ -419,7 +421,7 @@ export const Design: React.FC<DesignProps> = ({
 
   function panelAsset(asset: LoadedAsset): Asset {
     const kind: ImportFileKind =
-      asset.mimeType === "image/svg+xml" ? "svg" : asset.mimeType === "image/png" ? "png" : "jpeg";
+      asset.mimeType === "image/svg+xml" ? "svg" : asset.mimeType === "image/png" ? "png" : asset.mimeType === "image/gif" ? "gif" : "jpeg";
     return {
       id: `asset-${asset.sha256.slice(0, 8)}`,
       sha256: asset.sha256,
@@ -466,12 +468,15 @@ export const Design: React.FC<DesignProps> = ({
   const placeAsset = (asset: Asset): void => placeNodes([imageLayer(asset)]);
 
   /** Puts layers on the canvas in one step and selects the first; a parent comes before its children. */
-  const placeNodes = (nodes: readonly Node[]): void => {
+  const placeNodes = (nodes: readonly Node[], animatedHash?: string): void => {
     if (!document || !pageId || !onCommand) return;
     const [first] = nodes;
     const batch: CanvasBatch = {
       expected_revision: document.manifest.revision,
-      operations: nodes.map((node) => ({ kind: "CreateNode", node, page_id: parseId(pageId) })),
+      operations: [
+        ...nodes.map((node) => ({ kind: "CreateNode" as const, node, page_id: parseId(pageId) })),
+        ...(animatedHash ? [{ kind: "SetAnimatedPictures" as const, add: [animatedHash] }] : []),
+      ],
     };
     const fault = insertOnCanvas(batch, first!.geometry, first!.name);
     if (fault !== null) return editor?.notify?.(translateNow("design.err.placeAsset", { message: fault }), "error");
@@ -536,9 +541,10 @@ export const Design: React.FC<DesignProps> = ({
       patch: { asset_ref: kept.asset.sha256, ...(fit && free ? { geometry: { ...node.geometry, ...insideBox(node.geometry, placedSize(kept.asset)) } } : {}) },
     });
     if (!built.ok) return { ok: false, error: built.message };
-    const seen = preview?.(built.batch);
+    const batch = kind === "gif" ? { ...built.batch, operations: [...built.batch.operations, { kind: "SetAnimatedPictures" as const, add: [kept.asset.sha256] }] } : built.batch;
+    const seen = preview?.(batch);
     if (seen && !seen.ok) return { ok: false, error: seen.error.message };
-    const applied = run(built.batch);
+    const applied = run(batch);
     if (!applied.ok) return { ok: false, error: applied.error.message };
     const lost = diagnostics.filter((entry) => entry.kind === "warning").map((entry) => `${file.name}: ${entry.message}`);
     if (lost.length > 0) editor?.notify?.(lost.join(" "), "info");
@@ -560,9 +566,10 @@ export const Design: React.FC<DesignProps> = ({
     if (!current || !onPage || !run) return { ok: false, error: translateNow("design.asset.noEditor") };
     const built = setInstanceOverrideCommand({ document: current, pageId: onPage, instanceId, key, value: kept.asset.sha256 });
     if (!built.ok) return { ok: false, error: built.message };
-    const seen = preview?.(built.batch);
+    const batch = kind === "gif" ? { ...built.batch, operations: [...built.batch.operations, { kind: "SetAnimatedPictures" as const, add: [kept.asset.sha256] }] } : built.batch;
+    const seen = preview?.(batch);
     if (seen && !seen.ok) return { ok: false, error: seen.error.message };
-    const applied = run(built.batch);
+    const applied = run(batch);
     if (!applied.ok) return { ok: false, error: applied.error.message };
     const lost = diagnostics.filter((entry) => entry.kind === "warning").map((entry) => `${file.name}: ${entry.message}`);
     if (lost.length > 0) editor?.notify?.(lost.join(" "), "info");
@@ -584,7 +591,7 @@ export const Design: React.FC<DesignProps> = ({
   ): Promise<void> => {
     if (diagnostics.some((d) => d.kind === "error")) return;
     editor?.dismissNotice?.();
-    if (kind !== "svg" && kind !== "png" && kind !== "jpeg") {
+    if (kind !== "svg" && kind !== "png" && kind !== "jpeg" && kind !== "gif") {
       if (kind !== "lhproj") return;
       const unpacked = await unpackArchiveBytes(rawData);
       if (!unpacked.ok || !unpacked.archive) {
@@ -617,12 +624,12 @@ export const Design: React.FC<DesignProps> = ({
       });
       return;
     }
-    const layers = await storedLayers(kind, rawData, fileName);
-    if (layers) placeNodes(layers);
+    const stored = await storedLayers(kind, rawData, fileName);
+    if (stored) placeNodes(stored.nodes, stored.animatedHash);
   };
 
   /** Keeps a picture that passed the import checks with the project. */
-  const keepPicture = async (kind: "svg" | "png" | "jpeg", rawData: Uint8Array): Promise<{ ok: true; asset: Asset; data: Uint8Array } | { ok: false; error: string }> => {
+  const keepPicture = async (kind: "svg" | "png" | "jpeg" | "gif", rawData: Uint8Array): Promise<{ ok: true; asset: Asset; data: Uint8Array } | { ok: false; error: string }> => {
     let data = rawData;
     if (kind === "svg") {
       const sanitized = sanitizeSvg(new TextDecoder().decode(rawData));
@@ -630,7 +637,7 @@ export const Design: React.FC<DesignProps> = ({
       if (rejection) return { ok: false, error: `${t("import.svgRejected")} ${rejection}` };
       data = new TextEncoder().encode(sanitized.svg);
     }
-    const mimeType = kind === "svg" ? "image/svg+xml" : kind === "png" ? "image/png" : "image/jpeg";
+    const mimeType = kind === "svg" ? "image/svg+xml" : kind === "png" ? "image/png" : kind === "gif" ? "image/gif" : "image/jpeg";
     const sha256 = await sha256Hex(data);
     if (assetPersistence) {
       assetEpoch.current += 1;
@@ -692,9 +699,9 @@ export const Design: React.FC<DesignProps> = ({
   });
 
   /** Keeps the picture and makes its layers; null, after a message, when it was not kept. */
-  const storedLayers = async (kind: "svg" | "png" | "jpeg", rawData: Uint8Array, fileName: string): Promise<readonly Node[] | null> => {
+  const storedLayers = async (kind: "svg" | "png" | "jpeg" | "gif", rawData: Uint8Array, fileName: string): Promise<{ nodes: readonly Node[]; animatedHash?: string } | null> => {
     const kept = await keepPicture(kind, rawData);
-    if (kept.ok) return importedLayers(kept.asset, kind, kept.data, fileName);
+    if (kept.ok) return { nodes: importedLayers(kept.asset, kind, kept.data, fileName), ...(kind === "gif" ? { animatedHash: kept.asset.sha256 } : {}) };
     notifyAsset.current?.(kept.error, "error");
     return null;
   };
@@ -702,6 +709,7 @@ export const Design: React.FC<DesignProps> = ({
   /** Files let go on the canvas: kept with the project and put there in one step, side by side. */
   const dropFiles = async (files: readonly File[], at: { x: number; y: number }): Promise<void> => {
     const layers: (readonly Node[])[] = [];
+    const animatedHashes: string[] = [];
     const faults: string[] = [];
     const notes: string[] = [];
     for (const file of files) {
@@ -711,13 +719,14 @@ export const Design: React.FC<DesignProps> = ({
       const fault = diagnostics.find((entry) => entry.kind === "error")?.message ?? (kind === "lhproj" ? t("design.drop.project") : null);
       const made = fault === null && kind !== "lhproj" && kind !== "unknown" ? await storedLayers(kind, data, file.name) : null;
       if (made) {
-        layers.push(made);
+        layers.push(made.nodes);
+        if (made.animatedHash) animatedHashes.push(made.animatedHash);
         for (const entry of diagnostics) if (entry.kind === "warning") notes.push(`${file.name}: ${entry.message}`);
       }
       if (fault !== null) faults.push(`${file.name}: ${fault}`);
     }
     if (layers.length > 0) {
-      const fault = canvasActions.current?.drop(layers, at) ?? null;
+      const fault = canvasActions.current?.drop(layers, at, animatedHashes) ?? null;
       if (fault !== null) faults.push(translateNow("design.err.placeAsset", { message: fault }));
     }
     // What was lost on the way is said too, after what did not come at all.
@@ -2098,6 +2107,7 @@ export const Design: React.FC<DesignProps> = ({
                     projectedNodes={projectedNodes}
                     rendererDiagnostics={rendererDiagnostics}
                     assets={pictureAssets}
+                    assetBytes={assetBytes}
                     onReplacePicture={(nodeId, file) => replacePicture(nodeId, file, true)}
                     onReplaceInstancePicture={(instanceId, key, file) => replaceInstancePicture(instanceId, key, file)}
                     exportFiles={() => picturedFiles(document!, pageId!, assetUrls)}
@@ -2246,6 +2256,7 @@ export const Design: React.FC<DesignProps> = ({
                     projectedNodes={projectedNodes}
                     rendererDiagnostics={rendererDiagnostics}
                     assets={pictureAssets}
+                    assetBytes={assetBytes}
                     onReplacePicture={(nodeId, file) => replacePicture(nodeId, file, true)}
                     onReplaceInstancePicture={(instanceId, key, file) => replaceInstancePicture(instanceId, key, file)}
                     exportFiles={() => picturedFiles(document!, pageId!, assetUrls)}

@@ -2,7 +2,8 @@
 // outside the canvas (thumbnails, exports, width views) hand over their image layers the same way.
 import { EMOJI_FONT, type CjkFont, type Document } from "@layouthero/core";
 import { cjkFontsOf } from "@layouthero/export";
-import { cjkAsset, keepFontFile, keptCjkFont, keptEmojiFont, type RustRenderer } from "@layouthero/renderer";
+import { CJK_FONTS } from "@layouthero/core";
+import { cjkAsset, keepFontFile, keptCjkFont, keptEmojiFont, keptFontFile, type RustRenderer } from "@layouthero/renderer";
 import { cjkFontOfAsset, cjkFontState, emojiFontState, ensureCjkFont, ensureEmojiFont } from "./emojiFont.ts";
 import { imageLayerEdges } from "./assetLayers.ts";
 import { documentImageFillAssets } from "./imageFills.ts";
@@ -132,6 +133,9 @@ export async function rasterizeSvgDataUrl(url: string, edge?: number): Promise<S
   return { width, height, rgba: new Uint8Array(data.buffer, data.byteOffset, data.byteLength) };
 }
 
+/** The pictures the engine decodes by itself; one list, so that the page and its workers draw the same ones. */
+const readByEngine = (mime: string): boolean => mime === "image/png" || mime === "image/jpeg" || mime === "image/gif";
+
 let drawSvg = rasterizeSvgDataUrl;
 
 /** Only a page has the browser's SVG engine: a worker draws an SVG through this, by asking its page for the pixels. */
@@ -256,7 +260,7 @@ export function syncRendererAssets(
           return true;
         }),
       );
-    } else if (decoded.mime === "image/png" || decoded.mime === "image/jpeg") {
+    } else if (readByEngine(decoded.mime)) {
       const result = renderer.registerAsset(sha, decoded.bytes);
       record.entry = result.ok ? { status: "ready" } : { status: "undecodable", reason: result.error };
     } else {
@@ -282,4 +286,72 @@ export function syncDocumentAssets(
 ): RendererAssetSyncResult {
   const edges = new Map([...imageLayerEdges(document)].map(([sha, edge]) => [sha, edge * scale]));
   return syncRendererAssets(renderer, urls, new Set([...documentImageFillAssets(document), ...edges.keys(), ...documentFontAssets(document)]), edges, true);
+}
+
+export type WorkerAssetEntry =
+  | { kind: "bytes"; sha256: string; bytes: Uint8Array }
+  | { kind: "rgba"; sha256: string; width: number; height: number; rgba: Uint8Array };
+
+export type WorkerFontEntry =
+  | { type: "font"; sha256: string; bytes: Uint8Array }
+  | { type: "emoji-font"; sha256: string; bytes: Uint8Array }
+  | { type: "cjk-font"; language: string; weight: number; sha256: string; bytes: Uint8Array };
+
+/** Reads fetched build fonts and project fonts so a worker renderer draws the exact same letters. */
+export async function collectWorkerFonts(
+  document: Document,
+  urls?: Readonly<Record<string, string>>,
+): Promise<WorkerFontEntry[]> {
+  await readFetchedFonts(document);
+  const fonts: WorkerFontEntry[] = [];
+  const seen = new Set<string>();
+  for (const { sha256 } of document.fonts ?? []) {
+    if (seen.has(sha256)) continue;
+    const url = urls?.[sha256];
+    const decoded = url?.startsWith("data:font/") ? decodeDataUrl(url) : null;
+    const bytes = decoded?.bytes ?? keptFontFile(sha256);
+    if (!bytes) continue;
+    seen.add(sha256);
+    // The picture is drawn elsewhere, but this thread measures the delivery with the same files.
+    keepFontFile(sha256, bytes);
+    fonts.push({ type: "font", sha256, bytes });
+  }
+  if (document.script_fonts?.emoji) {
+    const bytes = keptEmojiFont();
+    if (bytes) fonts.push({ type: "emoji-font", sha256: EMOJI_FONT.sha256, bytes });
+  }
+  if (document.script_fonts?.cjk) {
+    for (const font of CJK_FONTS) {
+      const bytes = keptCjkFont(font);
+      if (bytes) fonts.push({ type: "cjk-font", language: font.language, weight: font.weight, sha256: font.sha256, bytes });
+    }
+  }
+  return fonts;
+}
+
+/** Decodes image assets (and rasterises SVGs on the main thread) so a worker renderer draws the same pixels. */
+export async function collectWorkerPictureAssets(
+  document: Document,
+  urls: Readonly<Record<string, string>>,
+  scale = 1,
+): Promise<WorkerAssetEntry[]> {
+  const edges = new Map([...imageLayerEdges(document)].map(([sha, edge]) => [sha, edge * scale]));
+  const needed = new Set([...documentImageFillAssets(document), ...edges.keys()]);
+  const out: WorkerAssetEntry[] = [];
+  for (const sha of needed) {
+    const url = urls[sha];
+    if (!url) continue;
+    const decoded = decodeDataUrl(url);
+    if (!decoded) continue;
+    if (decoded.mime === "image/svg+xml") {
+      const shown = edges.get(sha);
+      const layerEdge = shown === undefined ? 0 : Math.min(SVG_LAYER_EDGES[1], Math.max(SVG_LAYER_EDGES[0], Math.ceil(shown * 2)));
+      const [raster, view] = await Promise.all([rasterizeSvgDataUrl(url), layerEdge > 0 ? rasterizeSvgDataUrl(url, layerEdge) : null]);
+      if (raster) out.push({ kind: "rgba", sha256: sha, width: raster.width, height: raster.height, rgba: raster.rgba });
+      if (view) out.push({ kind: "rgba", sha256: `${sha}#view`, width: view.width, height: view.height, rgba: view.rgba });
+    } else if (readByEngine(decoded.mime)) {
+      out.push({ kind: "bytes", sha256: sha, bytes: decoded.bytes });
+    }
+  }
+  return out;
 }

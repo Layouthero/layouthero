@@ -21,6 +21,24 @@
   border-radius: 0;
 }
 
+/* Use the frame's own backing colour for transparent pixels in the replacement.
+   Keeping the still underneath avoids a seam when the patch lands between CSS pixels. */
+.lh-play-motions {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.lh-play-motion {
+  position: absolute;
+  pointer-events: none;
+  background: var(--panel);
+}
+
+.lh-play-motion[hidden] {
+  display: none;
+}
+
 /* The part of a frame a look changes, drawn at the shown scale and laid over the base picture. */
 .lh-play-region {
   position: absolute;

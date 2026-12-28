@@ -13,7 +13,7 @@ import { DocumentStore, parseId, type CubicCurve, type Document, type Node } fro
 import { CanvasViewport } from "./CanvasViewport.tsx";
 import { applyCanvasCommand, previewCanvasCommand } from "./connectCanvas.ts";
 import { cubicPoint } from "./pathEdit.ts";
-import { newStroke } from "./surfaceEdit.ts";
+import { buildSurfaceCommand, newStroke } from "./surfaceEdit.ts";
 import { openCanvasRenderer } from "./wasmArtifact.ts";
 import type { CanvasTool } from "./types.ts";
 
@@ -632,5 +632,51 @@ withWasm("D64b snapping while editing and drawing", () => {
     expect(c2!.c1).toEqual(c2!.p0);
     undo(store);
     expect(pathOf(store)).toEqual(original);
+  }, 120_000);
+});
+
+withWasm("a path that changes while the pointer is down", () => {
+  /** What an assistant or another person writes: the last point moved, past the hand that holds the pointer. */
+  const outside = (store: DocumentStore) => {
+    const surface = structuredClone(pathOf(store).surface!);
+    surface.curves![1]!.p1 = { x: 100, y: 100 };
+    const built = buildSurfaceCommand(store.getDocument(), "path", surface);
+    if (!built.ok) throw new Error(built.message);
+    expect(applyCanvasCommand(store, built.batch).ok).toBe(true);
+    fireEvent.click(screen.getByText("sync"));
+  };
+
+  it("keeps the other change when a drag is let go: the drag is dropped and said to be", async () => {
+    mockCanvas();
+    const store = new DocumentStore({ document: makeDocument() });
+    await enterAndCalibrate(store);
+    const from = toScreen(300, 100);
+    const to = toScreen(320, 130);
+    press(from);
+    moveTo(to);
+    outside(store);
+    const after = structuredClone(pathOf(store));
+    const revision = store.getRevision();
+    release(to);
+    expect(store.getRevision()).toBe(revision);
+    expect(pathOf(store)).toEqual(after);
+    expect(screen.getByText(/przeciągnięcie nie zostało zastosowane/)).toBeInTheDocument();
+  }, 120_000);
+
+  it("keeps a nudge made with a key during a drag", async () => {
+    mockCanvas();
+    const store = new DocumentStore({ document: makeDocument() });
+    await enterAndCalibrate(store);
+    const revision = store.getRevision();
+    const from = toScreen(300, 100);
+    const to = toScreen(320, 130);
+    press(from);
+    moveTo(to);
+    key("ArrowDown", { shiftKey: true });
+    const nudged = structuredClone(pathOf(store));
+    moveTo(toScreen(330, 140));
+    release(toScreen(330, 140));
+    expect(store.getRevision()).toBe(revision + 1);
+    expect(pathOf(store)).toEqual(nudged);
   }, 120_000);
 });

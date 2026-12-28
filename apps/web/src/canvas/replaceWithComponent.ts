@@ -226,6 +226,8 @@ export function replaceWithComponentCommand(input: {
     const index = node.parent_id
       ? (nodes.find((item) => item.id.value === node.parent_id!.value)?.children.findIndex((child) => child.value === node.id.value) ?? -1)
       : document.manifest.pages[container.index]!.ordered_root_ids.findIndex((id) => id.value === node.id.value);
+    // The layer goes first: a slot that takes only so many layers has no room for both.
+    operations.push({ kind: "DeleteNode", id: { value: node.id.value } });
     operations.push({
       kind: "CreateInstance",
       id: instanceId,
@@ -247,10 +249,12 @@ export function replaceWithComponentCommand(input: {
     if (node.semantic_role) patch.semantic_role = node.semantic_role;
     if (node.token_bindings?.visible) patch.token_bindings = { visible: node.token_bindings.visible };
     if (Object.keys(patch).length > 0) operations.push({ kind: "UpdateNode", id: { value: instanceId.value }, patch });
+    // For a range of widths too: how large it is and how its content lies are the component's own.
     for (const override of node.width_overrides ?? []) {
-      operations.push({ kind: "SetWidthOverride", id: { value: instanceId.value }, range_ids: override.range_ids, set: override.set });
+      const { visible, placement, grid_span } = override.set;
+      const set = { ...(visible !== undefined ? { visible } : {}), ...(placement !== undefined ? { placement } : {}), ...(grid_span !== undefined ? { grid_span } : {}) };
+      if (Object.keys(set).length > 0) operations.push({ kind: "SetWidthOverride", id: { value: instanceId.value }, range_ids: override.range_ids, set });
     }
-    operations.push({ kind: "DeleteNode", id: { value: node.id.value } });
   }
 
   // Links are decided once per page, from the original document: a link from a replaced layer moves

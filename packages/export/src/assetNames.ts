@@ -1,5 +1,5 @@
 // The names of the stored images. A document refers to an image by its hash; a page asks for a file with an ending.
-import type { Document } from "@layouthero/core";
+import { gifInfo, type Document } from "@layouthero/core";
 import { isSvg } from "./svgBytes";
 
 const EXTENSIONS: Record<string, string> = {
@@ -27,6 +27,30 @@ export const imageExtension = (bytes: Uint8Array): string | null => EXTENSIONS[i
 /** The file name of a stored image: its hash with the ending of its kind. */
 export function assetFileName(sha256: string, mimeType: string): string {
   return `${sha256}.${EXTENSIONS[mimeType] ?? "bin"}`;
+}
+
+/**
+ * The names, under `nameOf`, of the pictures that play: hashes in `document.animated_pictures` whose stored
+ * bytes are a GIF with two or more frames. A hash without stored bytes, or whose file does not move, is not one.
+ */
+export function animatedPictureNames(
+  document: Document,
+  bytesOf: (hash: string) => Uint8Array | undefined,
+  nameOf: (hash: string) => string | undefined,
+): Set<string> {
+  const names = new Set<string>();
+  for (const hash of document.animated_pictures ?? []) {
+    const bytes = bytesOf(hash);
+    if (!bytes || (gifInfo(bytes)?.frames ?? 0) < 2) continue;
+    const name = nameOf(hash);
+    if (name) names.add(name);
+  }
+  return names;
+}
+
+/** The first-frame file of a stored image, named beside the image's own file: `pic.gif` becomes `pic-still.png`. */
+export function stillFileName(fileName: string): string {
+  return `${fileName.replace(/\.[^.]+$/, "")}-still.png`;
 }
 
 /** A layer's own image, the image of a fill, or an instance's change of either (`layer.asset_ref`). */

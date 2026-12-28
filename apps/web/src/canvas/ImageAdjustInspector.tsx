@@ -30,6 +30,8 @@ export interface ImageAdjustInspectorProps {
   decodePixels?: AssetPixelDecoder;
   /** Another picture for this layer; the button is there only with it. */
   onReplace?: (file: File) => Promise<{ ok: boolean; error?: string }>;
+  /** What a moving picture says about itself, on top of the section. */
+  moving?: React.ReactNode;
 }
 
 /** Longest edge, in px, of the decoded preview. */
@@ -58,6 +60,7 @@ export const ImageAdjustInspector: React.FC<ImageAdjustInspectorProps> = ({
   assetUrl,
   decodePixels = decodeAssetPixelsInBrowser,
   onReplace,
+  moving,
 }) => {
   const { t } = useI18n();
   const idPrefix = React.useId();
@@ -167,6 +170,7 @@ export const ImageAdjustInspector: React.FC<ImageAdjustInspectorProps> = ({
   return (
     <InspectorSection id="image" title={t("surface.image.section")} open>
     <section className="lh-surface" aria-label={t("surface.image.section")}>
+      {moving}
       <fieldset className="lh-surface-group" disabled={disabled} aria-label={t("surface.image.params")}>
         {adjusted ? (
           <canvas

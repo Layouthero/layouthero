@@ -113,11 +113,11 @@ jobs:
       - run: cargo build --locked --profile encoders -p lh-encode-jpg -p lh-encode-avif --target wasm32-unknown-unknown
       - run: cargo build --locked --release --workspace
       - run: pnpm exec playwright install --with-deps chromium
-      # The limit of 50 ms for one task says something about the app only when no other browser is at work.
+      # A limit of 50 or 200 ms for one task says something about the app only when no other browser is at work.
       - name: Time limits, with nothing beside them
         if: matrix.part == 1
-        run: pnpm --filter web exec vitest run src/canvas/imageDecode.browser.test.ts
-      - run: pnpm --filter web exec vitest run --shard=${{ matrix.part }}/4 --exclude '**/imageDecode.browser.test.ts'
+        run: pnpm --filter web exec vitest run --maxWorkers=1 src/canvas/imageDecode.browser.test.ts src/real/reviewBusy.real.browser.test.ts
+      - run: pnpm --filter web exec vitest run --shard=${{ matrix.part }}/4 --exclude '**/imageDecode.browser.test.ts' --exclude '**/reviewBusy.real.browser.test.ts'
       # Normal test runs must not rewrite committed evidence (see docs/testing-evidence.md).
       - run: node scripts/check-clean-tree.mjs
 

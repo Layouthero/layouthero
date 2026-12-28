@@ -4,6 +4,9 @@ name = "lh-render"
 version = "0.1.0"
 edition = "2024"
 
+[dev-dependencies]
+gif = "=0.14.2"
+
 [dependencies]
 lh-core = { path = "../core" }
 lh-layout = { path = "../layout" }

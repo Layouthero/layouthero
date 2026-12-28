@@ -8,7 +8,7 @@ use crate::component_properties::{
 use crate::component_sets::{Library, own_rule_choices, sets_for_values, siblings_of};
 use crate::distribution::parse_distribution;
 use crate::modes::{modes_at, set_instance_modes};
-use crate::own_size::{instance_size_mode, keep_own_sides, owns_side};
+use crate::own_size::{instance_root_overrides, instance_size_mode, owns_side};
 use crate::tokens::{
     ArtworkTheme, TokenBindingProperty, TypedTokenValue, TypographyValue, bound_token_id,
     effective_artwork_theme, parse_color_value, parse_non_negative_scalar, parse_typography_value,
@@ -2855,7 +2855,122 @@ fn drop_bindings(node: &mut Node, properties: &[TokenBindingProperty]) {
         node.overrides
             .remove(&format!("token_bindings.{}", property.as_str()));
     }
+    // The factor belongs to the color of the variable.
+    let had_fill = node
+        .token_bindings
+        .as_ref()
+        .is_some_and(|b| b.fill.is_some());
+    if had_fill && bindings.fill.is_none() {
+        node.fill_color_opacity = None;
+    }
     node.token_bindings = (!bindings.is_empty()).then_some(bindings);
+}
+
+/// What only the list of an instance can say, a color over a variable, a text style and a radius,
+/// written into the layer itself, before the list goes: the color and the style stand there
+/// already, and the variable they cover goes.
+fn keep_own_look(node: &mut Node, radius: Option<f32>) {
+    let mut covered = Vec::new();
+    if node.overrides.contains_key("paint") {
+        covered.push(TokenBindingProperty::Fill);
+    }
+    if node.overrides.contains_key("typography") {
+        covered.push(TokenBindingProperty::Typography);
+    }
+    if node.overrides.contains_key("radius") {
+        covered.push(TokenBindingProperty::Radius);
+        let own = node.surface.as_ref().and_then(|s| s.corners.as_ref());
+        if let Some(corners) =
+            radius.and_then(|radius| crate::tokens::corners_with_radius(own, radius))
+        {
+            node.surface.get_or_insert_default().corners = Some(corners);
+        }
+    }
+    if !covered.is_empty() {
+        drop_bindings(node, &covered);
+    }
+}
+
+const STYLE_COVERS: [&str; 6] = [
+    "paint",
+    "surface.fills",
+    "surface.strokes",
+    "surface.shadows",
+    "surface.blur",
+    "surface.more_blur",
+];
+const EFFECT_STYLE_COVERS: [&str; 3] = ["surface.shadows", "surface.blur", "surface.more_blur"];
+
+/// An own value on a field that a saved style of the layer covers: the layer stops naming the
+/// style, keeps its present values for the other fields, and shows the own value.
+fn own_values_over_styles(document: &Document, node: &mut Node, own: &[(String, Value)]) {
+    use crate::styles::StyleField;
+    let has = |covers: &[&str]| own.iter().any(|(prop, _)| covers.contains(&prop.as_str()));
+    let mut fields = Vec::new();
+    if node.style.is_some() && has(&STYLE_COVERS) {
+        fields.push(StyleField::Style);
+    }
+    if node.effect_style.is_some() && has(&EFFECT_STYLE_COVERS) {
+        fields.push(StyleField::EffectStyle);
+    }
+    if fields.is_empty() {
+        return;
+    }
+    crate::styles::detach_styles(document, node, &fields);
+    for (prop, value) in own {
+        let covered = (fields.contains(&StyleField::Style)
+            && STYLE_COVERS.contains(&prop.as_str()))
+            || (fields.contains(&StyleField::EffectStyle)
+                && EFFECT_STYLE_COVERS.contains(&prop.as_str()));
+        if covered {
+            let _ = apply_property_to_node(node, prop, value);
+        }
+    }
+}
+
+/// Writes values an instance holds as its own into the layer of the component, so that the
+/// component then shows what the instance showed: a value wins over the variable of its field and
+/// over the saved style that covers it. Says for each value whether the layer took it: a layer of a
+/// component has no field for a `radius` or a `typography`, they live only in the list of an
+/// instance. The layer's own list of values stays as it was.
+pub fn write_own_values(
+    document: &Document,
+    layer: &mut Node,
+    values: &[(String, Value)],
+) -> Vec<bool> {
+    let mut next = layer.clone();
+    let mut own = Vec::new();
+    let taken = values
+        .iter()
+        .map(|(prop, value)| {
+            if matches!(prop.as_str(), "radius" | "typography") {
+                return false;
+            }
+            let mut tried = next.clone();
+            if apply_property_to_node(&mut tried, prop, value).is_err() {
+                return false;
+            }
+            next = tried;
+            own.push((prop.clone(), value.clone()));
+            true
+        })
+        .collect();
+    let replaced: Vec<TokenBindingProperty> = own
+        .iter()
+        .flat_map(|(prop, value)| {
+            if prop == "paint" {
+                vec![TokenBindingProperty::Fill]
+            } else {
+                bindings_replaced_by(prop, value)
+            }
+        })
+        .collect();
+    drop_bindings(&mut next, &replaced);
+    own.retain(|(prop, _)| prop != "style" && prop != "effect_style");
+    own_values_over_styles(document, &mut next, &own);
+    next.overrides = std::mem::take(&mut layer.overrides);
+    *layer = next;
+    taken
 }
 
 /// Resolve an [`NodeKind::Instance`] node against its master [`Component`], active variant,
@@ -3253,14 +3368,6 @@ pub fn resolve_instance(
     // An own value on a field a style covers is seen: the layer stops naming the style and takes the
     // style's present values for the fields the instance does not set, then the own value. The style is
     // read again at the next resolve, so a style changed afterwards still gives the other fields.
-    let style_covered = [
-        "surface.fills",
-        "surface.strokes",
-        "surface.shadows",
-        "surface.blur",
-        "surface.more_blur",
-    ];
-    let effect_covered = ["surface.shadows", "surface.blur", "surface.more_blur"];
     for node in cloned_nodes.iter_mut() {
         let own: Vec<(String, serde_json::Value)> = overridden_per_node
             .get(node.id.as_str())
@@ -3275,34 +3382,7 @@ pub fn resolve_instance(
                 .then(|| (prop_name, instance_node.overrides[raw_key].clone()))
             })
             .collect();
-        let mut fields = Vec::new();
-        if node.style.is_some()
-            && own
-                .iter()
-                .any(|(prop, _)| style_covered.contains(&prop.as_str()))
-        {
-            fields.push(crate::styles::StyleField::Style);
-        }
-        if node.effect_style.is_some()
-            && own
-                .iter()
-                .any(|(prop, _)| effect_covered.contains(&prop.as_str()))
-        {
-            fields.push(crate::styles::StyleField::EffectStyle);
-        }
-        if fields.is_empty() {
-            continue;
-        }
-        crate::styles::detach_styles(document, node, &fields);
-        for (prop, value) in own {
-            let covered = (fields.contains(&crate::styles::StyleField::Style)
-                && style_covered.contains(&prop.as_str()))
-                || (fields.contains(&crate::styles::StyleField::EffectStyle)
-                    && effect_covered.contains(&prop.as_str()));
-            if covered {
-                let _ = apply_property_to_node(node, &prop, &value);
-            }
-        }
+        own_values_over_styles(document, node, &own);
     }
 
     // The modes of the instance's place count inside it; a layer of the component that names one keeps it.
@@ -3615,6 +3695,7 @@ pub fn build_detached_subtree(
                 &document.components,
             );
         } else {
+            keep_own_look(&mut concrete, item.effective_radius);
             concrete.overrides.clear();
             concrete.component_ref = None;
             concrete.variant = None;
@@ -3651,7 +3732,11 @@ pub fn build_detached_subtree(
             concrete.geometry = instance_node.geometry;
             // As large as it was seen: a side that filled or was its own keeps the instance's mode.
             concrete.size_mode = instance_size_mode(concrete.size_mode, instance_node);
-            keep_own_sides(&mut concrete.width_overrides, instance_node);
+            // Where it stands is the instance's: its pins, its cells and what it says for a range of
+            // widths.
+            concrete.placement.clone_from(&instance_node.placement);
+            concrete.grid_span.clone_from(&instance_node.grid_span);
+            concrete.width_overrides = instance_root_overrides(&concrete, instance_node);
             concrete.own_size = None;
             // What is private stays private, whichever of the two said so.
             if !matches!(
@@ -4001,6 +4086,7 @@ mod tests {
             token_collections: Vec::new(),
             component_sets: Vec::new(),
             script_fonts: None,
+            animated_pictures: None,
             export_presets: None,
         }
     }
@@ -4707,6 +4793,7 @@ mod tests {
             token_collections: Vec::new(),
             component_sets: Vec::new(),
             script_fonts: None,
+            animated_pictures: None,
             export_presets: None,
         };
         crate::validate_strict(&doc).unwrap();

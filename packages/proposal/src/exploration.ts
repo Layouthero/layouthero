@@ -535,7 +535,9 @@ function fieldValue(doc: Document, targetId: string, field: string): string | nu
     // "Inherited" (absent) and an explicit null override are different values.
     return canonicalJson(property in set ? { value: set[property] } : {});
   }
-  return canonicalJson(field in record ? (record[field] ?? null) : record);
+  // An operation that names no field is judged by the whole of what it changes. A named field that is absent is
+  // one the layer does not use: that is its value, and a rename beside it changes nothing about it.
+  return canonicalJson(field in record || !/^[A-Z]/.test(field) ? (record[field] ?? null) : record);
 }
 
 function validRequirementLink(link: DirectionRequirementLink): boolean {

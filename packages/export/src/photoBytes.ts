@@ -3,6 +3,7 @@
 // parts named here are kept. A file that cannot be read to its end gives null, and the
 // engine's picture of it goes in instead; so does one that a camera wrote on its side, which not every program turns.
 // A stored picture that is handed over as a file of its own loses the same parts, and keeps its turn and its frames.
+import { GIF_LOOP_BLOCKS } from "@layouthero/core";
 import { crc32 } from "./crc32";
 import { isSvg, svgDrawing } from "./svgBytes";
 
@@ -140,6 +141,97 @@ export function pngToEmbed(bytes: Uint8Array, ownFile = false): Uint8Array | nul
   return null;
 }
 
+const isGif = (bytes: Uint8Array): boolean => {
+  const header = new TextDecoder().decode(bytes.subarray(0, 6));
+  return header === "GIF87a" || header === "GIF89a";
+};
+
+/**
+ * A GIF without what a program wrote beside its frames: comment blocks and application blocks go,
+ * except the loop block, which says how often it plays. Every frame
+ * stays byte for byte. Null when the blocks cannot be read to their end.
+ */
+export function gifToEmbed(bytes: Uint8Array): Uint8Array | null {
+  if (bytes.length < 13) return null;
+  let at = 13;
+  const parts: Uint8Array[] = [bytes.subarray(0, 13)];
+  let framed = false;
+  if (bytes[10]! & 0x80) {
+    const table = 3 * 2 ** ((bytes[10]! & 0x07) + 1);
+    if (at + table > bytes.length) return null;
+    parts.push(bytes.subarray(at, at + table));
+    at += table;
+  }
+  const subBlocks = (start: number): number | null => {
+    let cursor = start;
+    for (;;) {
+      if (cursor >= bytes.length) return null;
+      const size = bytes[cursor]!;
+      cursor += 1;
+      if (size === 0) return cursor;
+      if (cursor + size > bytes.length) return null;
+      cursor += size;
+    }
+  };
+  while (at < bytes.length) {
+    const start = at;
+    const introducer = bytes[at]!;
+    at += 1;
+    if (introducer === 0x3b) {
+      parts.push(bytes.subarray(start, at));
+      return joined(parts, bytes);
+    }
+    if (introducer === 0x21) {
+      if (at >= bytes.length) return null;
+      const label = bytes[at]!;
+      at += 1;
+      if (label === 0xf9) {
+        if (at + 6 > bytes.length || bytes[at] !== 4 || bytes[at + 5] !== 0) return null;
+        parts.push(bytes.subarray(start, at + 6));
+        at += 6;
+      } else if (label === 0xff) {
+        if (at >= bytes.length || bytes[at] !== 11 || at + 12 > bytes.length) return null;
+        const id = new TextDecoder().decode(bytes.subarray(at + 1, at + 12));
+        const end = subBlocks(at + 12);
+        if (end === null) return null;
+        // Only the count itself stays: another sub-block of it could hold anything.
+        const count = at + 12;
+        if (GIF_LOOP_BLOCKS.has(id) && bytes[count] === 3 && bytes[count + 1] === 1) parts.push(bytes.subarray(start, count + 4), new Uint8Array([0]));
+        at = end;
+      } else {
+        const end = subBlocks(at);
+        if (end === null) return null;
+        at = end; // A comment, or another extension: it goes.
+      }
+    } else if (introducer === 0x2c) {
+      if (at + 9 > bytes.length) return null;
+      const packed = bytes[at + 8]!;
+      at += 9;
+      if (packed & 0x80) {
+        const table = 3 * 2 ** ((packed & 0x07) + 1);
+        if (at + table > bytes.length) return null;
+        at += table;
+      }
+      if (at >= bytes.length) return null;
+      at += 1;
+      const end = subBlocks(at);
+      if (end === null) return null;
+      parts.push(bytes.subarray(start, end));
+      framed = true;
+      at = end;
+    } else return null;
+  }
+  // `gifInfo` takes a file that ends after a whole frame, so it is cleaned as well.
+  return framed ? joined([...parts, new Uint8Array([0x3b])], new Uint8Array(0)) : null;
+}
+
+/** Whether a GIF carries a comment or an application block other than the loop block. */
+function gifMarks(bytes: Uint8Array): PhotoMarks | null {
+  const kept = gifToEmbed(bytes);
+  if (kept === null) return null;
+  return { place: false, camera: false, extra: kept.length !== bytes.length };
+}
+
 /** What a stored picture says beside its pixels: a place, something of the camera, anything else that can go. */
 export interface PhotoMarks {
   place: boolean;
@@ -240,9 +332,10 @@ function pngMarks(bytes: Uint8Array): PhotoMarks | null {
   return null;
 }
 
-/** Null for a file that is no PNG, JPEG or SVG, or cannot be read to its end. */
+/** Null for a file that is no PNG, JPEG, GIF or SVG, or cannot be read to its end. */
 export function photoMarks(bytes: Uint8Array): PhotoMarks | null {
   if (isPng(bytes)) return pngMarks(bytes);
+  if (isGif(bytes)) return gifMarks(bytes);
   if (isSvg(bytes)) {
     const drawing = svgDrawing(bytes);
     return drawing && { place: false, camera: false, extra: drawing !== bytes };
@@ -252,6 +345,7 @@ export function photoMarks(bytes: Uint8Array): PhotoMarks | null {
 
 /** The stored picture without what a camera or a program wrote beside it; null where that cannot be checked. */
 export function withoutPhotoData(bytes: Uint8Array): Uint8Array | null {
+  if (isGif(bytes)) return gifToEmbed(bytes);
   if (isPng(bytes)) return pngToEmbed(bytes, true);
   return isSvg(bytes) ? svgDrawing(bytes) : jpegToEmbed(bytes, true);
 }

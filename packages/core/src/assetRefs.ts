@@ -14,7 +14,7 @@ export function pictureRefs(part: unknown): Set<string> {
     }
     for (const [key, child] of Object.entries(value)) {
       if (typeof child === "string") {
-        if (key === "asset_ref" && child !== "") refs.add(child);
+        if ((key === "asset_ref" || key.endsWith(".asset_ref")) && child !== "") refs.add(child);
       } else open.push(child);
     }
   }

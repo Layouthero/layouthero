@@ -107,7 +107,7 @@ function makeProject(): Harness {
       harness.saved += 1;
       return { ok: true };
     },
-    listAssets: async () => ({ ok: true, value: { assets: [{ sha256: "sha256:x" }], rejected: [] } }),
+    listAssets: async () => ({ ok: true, value: { assets: [{ sha256: "sha256:x", mimeType: "image/png", bytes: new Uint8Array() }], rejected: [] } }),
   } as unknown as LocalProject["session"];
   harness.store = store;
   harness.project = { opened: { projectId: "proj-autofix" } as LocalProject["opened"], commands: store, session };
@@ -372,7 +372,7 @@ describe("M4-01.03 manual review in Review", () => {
     const project = {
       opened: { projectId: "proj-autofix" } as LocalProject["opened"],
       commands: store,
-      session: { getNamedPoints: () => [], markDirty: () => undefined, save: async () => ({ ok: true }), listAssets: async () => ({ ok: true, value: { assets: [{ sha256: "sha256:x" }], rejected: [] } }) } as unknown as LocalProject["session"],
+      session: { getNamedPoints: () => [], markDirty: () => undefined, save: async () => ({ ok: true }), listAssets: async () => ({ ok: true, value: { assets: [{ sha256: "sha256:x", mimeType: "image/png", bytes: new Uint8Array() }], rejected: [] } }) } as unknown as LocalProject["session"],
     };
     renderReview(project);
     await screen.findByTestId("quality-summary");

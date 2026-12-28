@@ -908,6 +908,7 @@ dependencies = [
 name = "lh-render"
 version = "0.1.0"
 dependencies = [
+ "gif",
  "image",
  "lh-core",
  "lh-layout",

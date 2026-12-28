@@ -1,9 +1,14 @@
 //! Single-threaded WASM host. One session lives in the module; `lh_dispose`
 //! drops it. Pointers are byte offsets into the exported `memory`.
 
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+
 use crate::projection::{
     NodeChange, ProjectionProfile, ProjectionSession, RenderRegion, parse_resampling,
 };
+use lh_render::assets::MAX_ASSET_BYTES;
+use lh_render::gif_motion::GifFrames;
 use lh_render::{Resampling, with_resampling};
 use serde::Deserialize;
 use serde_json::Value;
@@ -375,6 +380,123 @@ pub unsafe extern "C" fn lh_region(
     status
 }
 
+struct Motion {
+    frames: GifFrames,
+    projections: BTreeMap<u32, ProjectionSession>,
+    pixels: Vec<u8>,
+}
+
+impl Default for Motion {
+    fn default() -> Self {
+        Self {
+            frames: GifFrames::new(MAX_ASSET_BYTES),
+            projections: BTreeMap::new(),
+            pixels: Vec::new(),
+        }
+    }
+}
+
+thread_local! {
+    static MOTION: RefCell<Motion> = RefCell::new(Motion::default());
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "action", rename_all = "snake_case")]
+enum MotionRequest {
+    Keep {
+        id: u32,
+    },
+    Release {
+        id: u32,
+    },
+    Draw {
+        id: u32,
+        region: RegionRequest,
+        frames: BTreeMap<String, usize>,
+    },
+}
+
+fn motion(request: MotionRequest) -> Result<Value, String> {
+    MOTION.with_borrow_mut(|motion| match request {
+        MotionRequest::Keep { id } => {
+            let opened = session()
+                .lock()
+                .unwrap_or_else(|err| err.into_inner())
+                .take()
+                .ok_or("session disposed")?;
+            let (bounds, halo) = opened.motion_bounds();
+            motion.projections.insert(id, opened);
+            Ok(serde_json::json!({ "ok": true, "bounds": bounds, "halo": halo }))
+        }
+        MotionRequest::Release { id } => {
+            motion.projections.remove(&id);
+            if motion.projections.is_empty() {
+                motion.pixels = Vec::new();
+            }
+            Ok(serde_json::json!({ "ok": true }))
+        }
+        MotionRequest::Draw { id, region, frames } => {
+            let projection = motion
+                .projections
+                .get_mut(&id)
+                .ok_or("motion projection disposed")?;
+            let region = region.region().map_err(|err| err.to_string())?;
+            // Finish decoding before borrowing the selected frames. An oversized combination
+            // may evict one another; the evicted picture uses its still in that drawing.
+            let mut ended = BTreeMap::new();
+            let chosen = frames
+                .into_iter()
+                .filter_map(|(id, index)| {
+                    let frame = motion.frames.frame(&id, index)?;
+                    if frame.ended {
+                        ended.insert(id.clone(), frame.index);
+                    }
+                    Some((id, frame.index))
+                })
+                .collect::<Vec<_>>();
+            let frames = chosen
+                .into_iter()
+                .filter_map(|(id, index)| {
+                    let frame = motion.frames.cached(&id, index)?.clone();
+                    Some((id, frame))
+                })
+                .collect::<Vec<_>>();
+            motion.pixels = projection.draw_motion_region(region, &frames);
+            Ok(serde_json::json!({
+                "ok": true, "ended": ended, "width": region.width, "height": region.height,
+                "rgbaPtr": motion.pixels.as_ptr() as usize as u32, "rgbaLen": motion.pixels.len(),
+            }))
+        }
+    })
+}
+
+/// Play-only operations for projections and their GIF frame selections.
+///
+/// # Safety
+/// Same pointer requirements as [`lh_region`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn lh_motion(
+    in_ptr: *const u8,
+    in_len: u32,
+    out_ptr: *mut u32,
+    out_len: *mut u32,
+) -> i32 {
+    let result = if in_ptr.is_null() {
+        Err("empty request".to_owned())
+    } else {
+        let bytes = unsafe { std::slice::from_raw_parts(in_ptr, in_len as usize) };
+        serde_json::from_slice(bytes)
+            .map_err(|err| err.to_string())
+            .and_then(motion)
+    };
+    let (status, json) = match result {
+        Ok(value) => (0, value.to_string()),
+        Err(message) => (1, error_json(&message)),
+    };
+    unsafe { write_out(out_ptr, out_len, &json) };
+    status
+}
+
 #[derive(Deserialize)]
 struct PatchRequest {
     #[serde(rename = "baseRevision")]
@@ -632,6 +754,15 @@ pub unsafe extern "C" fn lh_asset_put(
 /// The emoji font of the app comes under `emoji:` and the SHA-256 of its bytes, a Japanese or Korean
 /// font under `cjk:<language>:<weight>:<SHA-256>`.
 pub(crate) fn register_asset(id: &str, data: &[u8]) -> Result<(u32, u32), String> {
+    if let Some(id) = id.strip_prefix("motion:") {
+        return MOTION.with_borrow_mut(|motion| {
+            motion
+                .frames
+                .insert(id, data)
+                .then_some((0, 0))
+                .ok_or_else(|| "GIF cannot be animated".to_owned())
+        });
+    }
     if id.starts_with("emoji:") {
         return lh_text::register_emoji_font(data)
             .map(|()| (0, 0))
@@ -722,6 +853,7 @@ pub unsafe extern "C" fn lh_withhold(in_ptr: *const u8, in_len: u32) -> i32 {
 /// Drop the live session and its raster buffers.
 #[unsafe(no_mangle)]
 pub extern "C" fn lh_dispose() {
+    MOTION.replace(Motion::default());
     let mut guard = session().lock().unwrap_or_else(|err| err.into_inner());
     if let Some(mut opened) = guard.take() {
         opened.dispose();

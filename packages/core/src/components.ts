@@ -2,7 +2,7 @@
 // instance resolution, propagation diagnostics, and dependency graphs (M2-04 / C2-03).
 // Framework-independent: no DOM, React, SDK, or network imports.
 
-import { instanceSizeMode, ownSideOverrides, ownsSide } from "./ownSize";
+import { instanceRootOverrides, instanceSizeMode, ownsSide } from "./ownSize";
 import { itemTokenIds } from "./surfaceTokens";
 import { detachedStylePatch, type StyleField } from "./styles";
 import { pointToCopies, validateSurfaceRaw } from "./surface";
@@ -52,6 +52,7 @@ import {
   parseTypographyValue,
   resolveNodeLayout,
   resolveNodePaint,
+  resolveNodeCorners,
   resolveNodeRadius,
   resolveNodeTypography,
   resolveToken,
@@ -666,8 +667,86 @@ function dropBindings(node: Node, properties: Iterable<TokenBindingProperty>): v
     delete bindings[property];
     delete node.overrides[`token_bindings.${property}`];
   }
+  // The factor belongs to the color of the variable.
+  if (node.token_bindings.fill && !bindings.fill) delete node.fill_color_opacity;
   if (Object.values(bindings).some(Boolean)) node.token_bindings = bindings;
   else delete node.token_bindings;
+}
+
+/**
+ * What only the list of an instance can say, a color over a variable, a text style and a radius, written into the layer
+ * itself, before the list goes: the color and the style stand there already, and the variable they cover goes.
+ */
+function keepOwnLook(document: Document, node: Node, theme: ArtworkTheme): void {
+  const covered: TokenBindingProperty[] = [];
+  if (node.overrides.paint !== undefined) covered.push("fill");
+  if (node.overrides.typography !== undefined) covered.push("typography");
+  if (node.overrides.radius !== undefined) {
+    covered.push("radius");
+    const corners = resolveNodeCorners(document, node, theme);
+    if (corners) node.surface = { ...node.surface, corners };
+  }
+  if (covered.length > 0) dropBindings(node, covered);
+}
+
+const STYLE_COVERS = ["paint", "surface.fills", "surface.strokes", "surface.shadows", "surface.blur", "surface.more_blur"];
+const EFFECT_STYLE_COVERS = ["surface.shadows", "surface.blur", "surface.more_blur"];
+
+/**
+ * An own value on a field that a saved style of the layer covers: the layer stops naming the style, keeps its present
+ * values for the other fields, and shows the own value.
+ */
+function ownValuesOverStyles(document: Document, layer: Node, own: readonly { propName: string; value: unknown }[]): void {
+  const fields: StyleField[] = [];
+  if (layer.style && own.some((item) => STYLE_COVERS.includes(item.propName))) fields.push("style");
+  if (layer.effect_style && own.some((item) => EFFECT_STYLE_COVERS.includes(item.propName))) fields.push("effect_style");
+  if (fields.length === 0) return;
+  const patch = detachedStylePatch(document, layer, fields);
+  if (patch.style === null) delete layer.style;
+  if (patch.effect_style === null) delete layer.effect_style;
+  if (patch.paint !== undefined) layer.paint = patch.paint;
+  if (patch.surface !== undefined) {
+    if (patch.surface === null) delete layer.surface;
+    else layer.surface = patch.surface;
+  }
+  if (patch.token_bindings !== undefined) layer.token_bindings = patch.token_bindings;
+  if (patch.fill_color_opacity !== undefined) {
+    if (patch.fill_color_opacity === null) delete layer.fill_color_opacity;
+    else layer.fill_color_opacity = patch.fill_color_opacity;
+  }
+  for (const item of own) {
+    const covered = (fields.includes("style") && STYLE_COVERS.includes(item.propName))
+      || (fields.includes("effect_style") && EFFECT_STYLE_COVERS.includes(item.propName));
+    if (covered) applyPropertyToNode(layer, item.propName, item.value);
+  }
+}
+
+/**
+ * Writes values an instance holds as its own into the layer of the component, so that the component then shows what the
+ * instance showed: a value wins over the variable of its field and over the saved style that covers it. Says for each
+ * value whether the layer took it: a layer of a component has no field for a `radius` or a `typography`, they live only
+ * in the list of an instance. The layer's own list of values stays as it was.
+ */
+export function writeOwnValues(document: Document, layer: Node, values: readonly { propName: string; value: unknown }[]): boolean[] {
+  const target = layer as unknown as Record<string, unknown>;
+  let next = deepClone(layer);
+  const taken = values.map(({ propName, value }) => {
+    if (propName === "radius" || propName === "typography") return false;
+    const tried = deepClone(next);
+    if (!applyPropertyToNode(tried, propName, deepClone(value)).ok) return false;
+    next = tried;
+    return true;
+  });
+  const own = values.filter((_, index) => taken[index]);
+  dropBindings(next, own.flatMap(({ propName, value }): TokenBindingProperty[] => (propName === "paint" ? ["fill"] : bindingsReplacedBy(propName, value))));
+  ownValuesOverStyles(document, next, own.filter(({ propName }) => propName !== "style" && propName !== "effect_style"));
+  const written = next as unknown as Record<string, unknown>;
+  for (const key of new Set([...Object.keys(layer), ...Object.keys(next)])) {
+    if (key === "overrides") continue;
+    if (written[key] === undefined) delete target[key];
+    else target[key] = written[key];
+  }
+  return taken;
 }
 
 /** A text variable on a layer that is not a text has nothing to set. */
@@ -2392,30 +2471,7 @@ export function resolveInstance(
         own.push({ propName: parsed.propName, value: instanceNode.overrides[rawKey] });
       }
     }
-    const styleCovered = ["surface.fills", "surface.strokes", "surface.shadows", "surface.blur", "surface.more_blur"];
-    const effectCovered = ["surface.shadows", "surface.blur", "surface.more_blur"];
-    const fields: StyleField[] = [];
-    if (clone.style && own.some((item) => styleCovered.includes(item.propName))) fields.push("style");
-    if (clone.effect_style && own.some((item) => effectCovered.includes(item.propName))) fields.push("effect_style");
-    if (fields.length === 0) continue;
-    const patch = detachedStylePatch(document, clone, fields);
-    if (patch.style === null) delete clone.style;
-    if (patch.effect_style === null) delete clone.effect_style;
-    if (patch.paint !== undefined) clone.paint = patch.paint;
-    if (patch.surface !== undefined) {
-      if (patch.surface === null) delete clone.surface;
-      else clone.surface = patch.surface;
-    }
-    if (patch.token_bindings !== undefined) clone.token_bindings = patch.token_bindings;
-    if (patch.fill_color_opacity !== undefined) {
-      if (patch.fill_color_opacity === null) delete clone.fill_color_opacity;
-      else clone.fill_color_opacity = patch.fill_color_opacity;
-    }
-    for (const item of own) {
-      const covered = (fields.includes("style") && styleCovered.includes(item.propName))
-        || (fields.includes("effect_style") && effectCovered.includes(item.propName));
-      if (covered) applyPropertyToNode(clone, item.propName, item.value);
-    }
+    ownValuesOverStyles(document, clone, own);
   }
 
   const inheritedKeys = [
@@ -3345,6 +3401,7 @@ export function buildDetachedSubtree(
         document.components
       );
     } else {
+      keepOwnLook(document, concrete, theme);
       concrete.overrides = {};
       concrete.component_ref = null;
       delete concrete.variant;
@@ -3375,7 +3432,12 @@ export function buildDetachedSubtree(
       concrete.geometry = deepClone(instanceNode.geometry);
       // As large as it was seen: a side that filled or was its own keeps the instance's mode.
       concrete.size_mode = instanceSizeMode(concrete, instanceNode);
-      const ranged = ownSideOverrides(concrete.width_overrides, instanceNode);
+      // Where it stands is the instance's: its pins, its cells and what it says for a range of widths.
+      if (instanceNode.placement) concrete.placement = deepClone(instanceNode.placement);
+      else delete concrete.placement;
+      if (instanceNode.grid_span) concrete.grid_span = deepClone(instanceNode.grid_span);
+      else delete concrete.grid_span;
+      const ranged = instanceRootOverrides(concrete, instanceNode);
       if (ranged) concrete.width_overrides = ranged;
       else delete concrete.width_overrides;
       delete concrete.own_size;

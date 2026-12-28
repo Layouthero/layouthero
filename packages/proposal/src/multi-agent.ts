@@ -488,6 +488,7 @@ function requiredToolForOperation(op: Operation): AgentTool {
     case "RemoveProjectFont":
     case "SetProjectFontLicense":
     case "SetFallbackFonts":
+    case "SetAnimatedPictures":
       return "write_pages";
   }
 }
@@ -623,6 +624,7 @@ function operationTargets(op: Operation): {
     case "SetProjectFontLicense":
     case "SetPageModes":
     case "SetFallbackFonts":
+    case "SetAnimatedPictures":
       return { nodeIds: [], tokenIds: [], documentLevel: true };
   }
 }

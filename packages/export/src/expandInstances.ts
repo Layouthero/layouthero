@@ -2,16 +2,14 @@
 // expansion in benchmarks/native/adapter/src/projection.rs. Export-only: the document is not changed.
 import {
   combinedOpacity,
-  instanceSizeMode, ownSideOverrides,
+  instanceRootOverrides, instanceSizeMode,
   ownsSide,
   instanceSurface,
-  clearOverrideValues,
   documentInUse,
   effectiveArtworkTheme,
   parseId,
   resolveInstance,
   nestedValues,
-  setOverrideValues,
   slotPlacement,
   keepModes,
   withBoundValues,
@@ -72,14 +70,6 @@ function reportResolution(instance: Node, resolved: ResolvedInstance, state: Exp
           : `${item.message}.`,
     });
   }
-}
-
-/** Per-width values of an expanded root: the template root's, except what the instance layer controls itself. */
-function rootWidthOverrides(template: Node, instance: Node): Node["width_overrides"] {
-  const ranges = (template.width_overrides ?? []).flatMap((entry) => entry.range_ids);
-  let merged = ownSideOverrides(clearOverrideValues(template.width_overrides, ranges, ["visible", "size", "placement", "grid_span"]), instance);
-  for (const entry of instance.width_overrides ?? []) merged = setOverrideValues(merged, entry.range_ids, entry.set);
-  return merged;
 }
 
 function synthId(instanceId: string, templateId: string, used: Set<string>): Id {
@@ -177,7 +167,7 @@ function expand(document: Document, instance: Node, content: readonly Node[], re
         placement: instance.placement,
         grid_span: instance.grid_span,
         size_mode: instanceSizeMode(item.node, instance),
-        width_overrides: rootWidthOverrides(item.node, instance),
+        width_overrides: instanceRootOverrides(item.node, instance),
         geometry: {
           ...instance.geometry,
           width: width > 0 ? width : layer.geometry.width,

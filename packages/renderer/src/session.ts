@@ -5,6 +5,7 @@ import {
   instantiateRustWasmHost,
   type AssetRegistration,
   type FrameStats,
+  type MotionRect,
   type RustFramePayload,
   type RustWasmHost,
   type RustWasmPayload,
@@ -114,6 +115,14 @@ export interface RenderRegion {
   scale?: number;
 }
 
+/** A retained Play display list. Its raster is borrowed until the next renderer call. */
+export interface MotionProjection {
+  bounds: Record<string, MotionRect[]>;
+  halo: number;
+  draw(region: RenderRegion, frames: Record<string, number>): { rgba: Uint8Array; ended: Record<string, number> };
+  dispose(): void;
+}
+
 export interface FrameOptions {
   profile?: "rectangles" | "shapes";
   /** When false, build the display list but defer rasterization (PF04). */
@@ -201,6 +210,8 @@ export interface RustRenderer {
    * {@link RendererFrameScene}. After an error the frame shows what it did.
    */
   showRegion?(region: RenderRegion): { width: number; height: number; rgba: Uint8Array };
+  /** Retain the just-projected page for Play motion, independently of the ordinary projection. */
+  keepMotionProjection?(): MotionProjection;
   hitTest(x: number, y: number): string | null;
   /**
    * Give the renderer the decoded pixels of an image asset (D06). `assetRef` is the asset's
@@ -249,6 +260,7 @@ export async function openRustRenderer(
 ): Promise<RustRenderer> {
   const instantiate = options?.instantiateHost ?? instantiateRustWasmHost;
   const host = await instantiate(wasmBytes);
+  let nextMotionId = 0;
   let disposed = false;
 
   function ensureLive(): void {
@@ -444,6 +456,27 @@ export async function openRustRenderer(
               width: shown.width,
               height: shown.height,
               rgba: host.readRgba(shown.rgbaPtr, shown.rgbaLen),
+            };
+          },
+        }
+      : {}),
+    ...(host.motion
+      ? {
+          keepMotionProjection() {
+            ensureLive();
+            const id = ++nextMotionId;
+            const call = (request: object) => host.motion!(JSON.stringify({ ...request, id }));
+            const { bounds, halo } = call({ action: "keep" });
+            return {
+              bounds,
+              halo,
+              draw(region: RenderRegion, frames: Record<string, number>) {
+                const shown = call({ action: "draw", region: regionWire(region), frames });
+                return { rgba: host.readRgba(shown.rgbaPtr, shown.rgbaLen), ended: shown.ended };
+              },
+              dispose() {
+                if (!disposed) call({ action: "release" });
+              },
             };
           },
         }

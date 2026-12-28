@@ -8,8 +8,10 @@ import { ProposalEngine } from "@layouthero/proposal";
 import {
   buildFixBatch,
   compareAudits,
+  defaultPause,
   issueKey,
   proposeAutoFix,
+  type CollisionBox,
   type AutoFixChange,
   type AutoFixProposal,
   type QualityIssue,
@@ -95,7 +97,20 @@ export function useAutoFix(args: {
       let dispose: (() => void) | undefined;
       try {
         const renderer = await loadCanvasRenderer();
-        project = textCollisionProjector(renderer);
+        const baseProject = textCollisionProjector(renderer);
+        // Cache the unchanged document's boxes per width so multiple overlap findings don't re-layout it repeatedly.
+        const docCache = new Map<number, CollisionBox[]>();
+        project = (target, width) => {
+          if (target === document) {
+            let cached = docCache.get(width);
+            if (!cached) {
+              cached = baseProject(target, width);
+              docCache.set(width, cached);
+            }
+            return cached;
+          }
+          return baseProject(target, width);
+        };
         dispose = () => renderer.dispose();
       } catch {
         project = undefined; // no renderer: authored geometry
@@ -103,13 +118,19 @@ export function useAutoFix(args: {
       try {
         const next: AutoFixProposal[] = [];
         const seen = new Set<string>();
-        for (const issue of report.issues) {
+        for (let index = 0; index < report.issues.length; index += 1) {
+          if (cancelled) return;
+          const issue = report.issues[index]!;
           const key = issueKey(issue);
-          if (seen.has(key)) continue;
-          const fix = proposeAutoFix(document, issue, project ? { project } : {});
-          if (fix) {
-            seen.add(key);
-            next.push(fix);
+          if (!seen.has(key)) {
+            const fix = proposeAutoFix(document, issue, project ? { project } : {});
+            if (fix) {
+              seen.add(key);
+              next.push(fix);
+            }
+          }
+          if (index + 1 < report.issues.length && (index + 1) % 8 === 0) {
+            await defaultPause();
           }
         }
         if (!cancelled) setOfferList(next);

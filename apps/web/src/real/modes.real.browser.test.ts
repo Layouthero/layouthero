@@ -247,6 +247,17 @@ describe("modes in the built app", () => {
 
       // A mode in use: the layers are named and nothing is removed without saying so.
       await dialog.getByRole("button", { name: "Mode South" }).click();
+      // The table scrolls on its own and has few rows: its box must not cut the menu off.
+      expect(
+        await page.getByRole("menuitem").evaluateAll((items) =>
+          items.filter((item) => {
+            const box = item.getBoundingClientRect();
+            return !item.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+          }).map((item) => item.textContent),
+        ),
+        "entries of the menu that cannot be seen",
+      ).toEqual([]);
+      await picture(page, "mode-menu.png");
       await page.getByRole("menuitem", { name: "Delete mode" }).click();
       await dialog.getByText(/Used by: .*Mirror/).waitFor();
       await picture(page, "mode-delete-in-use.png");

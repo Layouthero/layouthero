@@ -6,7 +6,7 @@
 import { doctypeEnd } from "./svg";
 
 export interface ImageInfo {
-  mime_type: "image/png" | "image/jpeg";
+  mime_type: "image/png" | "image/jpeg" | "image/gif";
   width: number;
   height: number;
   byte_size: number;
@@ -57,7 +57,14 @@ export function validateImage(bytes: Uint8Array): ImageValidationResult {
     return validateJpeg(bytes);
   }
 
-  errors.push("Unrecognized image format: not a valid PNG or JPEG file.");
+  // GIF detection: GIF87a / GIF89a.
+  if (bytes.length >= 6 && (bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x38 && (bytes[4] === 0x37 || bytes[4] === 0x39) && bytes[5] === 0x61)) {
+    const info = gifInfo(bytes);
+    if (!info) return { ok: false, errors: ["GIF file is damaged or has no frame."] };
+    return { ok: true, info: { mime_type: "image/gif", width: info.width, height: info.height, byte_size: bytes.length }, errors: [] };
+  }
+
+  errors.push("Unrecognized image format: not a valid PNG, JPEG or GIF file.");
   return { ok: false, errors };
 }
 
@@ -162,6 +169,111 @@ function validateJpeg(bytes: Uint8Array): ImageValidationResult {
 
   errors.push("JPEG file missing SOF frame header; dimensions unavailable.");
   return { ok: false, errors };
+}
+
+/** The most frames a GIF may hold. */
+export const MAX_GIF_FRAMES = 1_000;
+
+/** The application blocks that say how often a GIF plays. */
+export const GIF_LOOP_BLOCKS: ReadonlySet<string> = new Set(["NETSCAPE2.0", "ANIMEXTS1.0"]);
+
+/** What a GIF holds, from its blocks only: no pixel is decoded. Mirrors `gif.rs` in the Rust core. */
+export interface GifInfo {
+  width: number;
+  height: number;
+  frames: number;
+  /** `null`: no loop block. `0`: forever. Any other number: that many times again after the first. */
+  loop_count: number | null;
+  /** The sum of the frame delays in milliseconds; a delay of 0 or 10 ms counts as 100 ms, as browsers do. */
+  duration_ms: number;
+}
+
+/**
+ * Walk a GIF's blocks and say what it holds, or null when it is damaged: every length is checked
+ * against the end of the bytes, so a cut or hostile file errors and never loops forever.
+ */
+export function gifInfo(bytes: Uint8Array): GifInfo | null {
+  return readGif(bytes);
+}
+
+/** End time of each complete frame. A corrupt tail plays only the readable prefix, once. */
+export function gifPlayback(bytes: Uint8Array): { ends: number[]; loopCount: number | null } | null {
+  const ends: number[] = [];
+  const info = readGif(bytes, (end) => ends.push(end));
+  return ends.length > 1 && ends.length <= MAX_GIF_FRAMES ? { ends, loopCount: info?.loop_count ?? null } : null;
+}
+
+function readGif(bytes: Uint8Array, onFrame?: (end: number) => void): GifInfo | null {
+  if (bytes.length < 13) return null;
+  const header = new TextDecoder().decode(bytes.subarray(0, 6));
+  if (header !== "GIF87a" && header !== "GIF89a") return null;
+  const u16 = (at: number): number => bytes[at]! | (bytes[at + 1]! << 8);
+  const width = u16(6);
+  const height = u16(8);
+  if (width === 0 || height === 0) return null;
+  let at = 13;
+  if (bytes[10]! & 0x80) {
+    const table = 3 * 2 ** ((bytes[10]! & 0x07) + 1);
+    if (at + table > bytes.length) return null;
+    at += table;
+  }
+  let frames = 0;
+  let duration = 0;
+  let loopCount: number | null = null;
+  let pendingDelay: number | null = null;
+  const subBlocks = (): boolean => {
+    for (;;) {
+      if (at >= bytes.length) return false;
+      const size = bytes[at]!;
+      at += 1;
+      if (size === 0) return true;
+      if (at + size > bytes.length) return false;
+      at += size;
+    }
+  };
+  while (at < bytes.length) {
+    const introducer = bytes[at]!;
+    at += 1;
+    if (introducer === 0x3b) return frames > 0 ? { width, height, frames, loop_count: loopCount, duration_ms: duration } : null;
+    if (introducer === 0x21) {
+      if (at >= bytes.length) return null;
+      const label = bytes[at]!;
+      at += 1;
+      if (label === 0xf9) {
+        if (at + 6 > bytes.length || bytes[at] !== 4 || bytes[at + 5] !== 0) return null;
+        pendingDelay = u16(at + 2);
+        at += 6;
+      } else if (label === 0xff) {
+        if (at >= bytes.length || bytes[at] !== 11 || at + 12 > bytes.length) return null;
+        const id = new TextDecoder().decode(bytes.subarray(at + 1, at + 12));
+        at += 12;
+        if (GIF_LOOP_BLOCKS.has(id)) {
+          if (at >= bytes.length) return null;
+          if (bytes[at] === 3 && at + 4 <= bytes.length && bytes[at + 1] === 1) loopCount = u16(at + 2);
+        }
+        if (!subBlocks()) return null;
+      } else if (!subBlocks()) return null;
+    } else if (introducer === 0x2c) {
+      if (at + 9 > bytes.length) return null;
+      const packed = bytes[at + 8]!;
+      at += 9;
+      if (packed & 0x80) {
+        const table = 3 * 2 ** ((packed & 0x07) + 1);
+        if (at + table > bytes.length) return null;
+        at += table;
+      }
+      if (at >= bytes.length) return null;
+      at += 1; // LZW minimum code size.
+      if (!subBlocks()) return null;
+      frames += 1;
+      duration += pendingDelay === null || pendingDelay <= 1 ? 100 : pendingDelay * 10;
+      onFrame?.(duration);
+      if (frames > MAX_GIF_FRAMES) return null;
+      pendingDelay = null;
+    } else return null;
+  }
+  // A clean end right after a whole frame is as good as a trailer.
+  return frames > 0 ? { width, height, frames, loop_count: loopCount, duration_ms: duration } : null;
 }
 
 /** Whether a text is an SVG drawing: a declaration, comments and a document type may stand before the drawing. */

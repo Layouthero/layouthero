@@ -196,6 +196,22 @@ describe("Forma stage 3 command palette", () => {
     expect(within(edit).getAllByRole("option")[0]).not.toHaveAttribute("aria-disabled");
   });
 
+  it("begins at the first command that can be run, below one that cannot", () => {
+    const zoomIn = vi.fn();
+    const commands = buildEditorCommands(ctx, { ...actions, zoomIn }).filter(({ id }) => id === "undo" || id === "zoom-in");
+    render(<CommandPalette open commands={commands} onClose={() => {}} />);
+    const search = screen.getByRole("searchbox");
+    const [off, on] = screen.getAllByRole("option");
+    expect(off).toHaveAttribute("aria-disabled", "true");
+    expect(search).toHaveAttribute("aria-activedescendant", on!.id);
+    // The one that cannot be run can still be reached, to read why.
+    fireEvent.keyDown(search, { key: "ArrowUp" });
+    expect(search).toHaveAttribute("aria-activedescendant", off!.id);
+    fireEvent.keyDown(search, { key: "ArrowDown" });
+    fireEvent.keyDown(search, { key: "Enter" });
+    expect(zoomIn).toHaveBeenCalledTimes(1);
+  });
+
   it("arrow keys follow the grouped order, Enter runs the active command and Esc closes", () => {
     const setTool = vi.fn();
     const onClose = vi.fn();
