@@ -1356,7 +1356,8 @@ export const Design: React.FC<DesignProps> = ({
     </div>
   );
 
-  const showEmptyCard = canEdit && page !== null && page.nodes.length === 0 && emptyDismissedFor !== pageId;
+  // The first text of a page is no layer yet while it is written; the card would stand over it.
+  const showEmptyCard = canEdit && page !== null && page.nodes.length === 0 && emptyDismissedFor !== pageId && !textDraft;
   const emptyCard = showEmptyCard ? (
     <section className="lh-empty-canvas" aria-labelledby={emptyTitleId} data-testid="empty-canvas">
       <div className="lh-empty-canvas-head">

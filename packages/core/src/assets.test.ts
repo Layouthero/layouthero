@@ -306,6 +306,31 @@ describe("validateSvgXml", () => {
     for (const [name, file] of Object.entries(files)) expect(validateSvgXml(file), name).toBe(true);
   });
 
+  it("reads a DOCTYPE with its list, as older drawing programs write it", () => {
+    const body = '<rect width="10" height="10"/></svg>';
+    const lists = {
+      illustrator: `<?xml version="1.0"?><!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd" [\n\t<!ENTITY ns_svg "http://www.w3.org/2000/svg">\n]>\n<svg xmlns="&ns_svg;" width="10" height="10">${body}`,
+      apostrophe: `<!DOCTYPE svg [\n<!-- it's ours, a > b ] -->\n<!ENTITY ns_svg 'http://www.w3.org/2000/svg'>\n]><svg xmlns='&ns_svg;'>${body}`,
+      elements: `<!DOCTYPE svg [<!ELEMENT a (b)><?php a > b ?>]>\n<svg xmlns="http://www.w3.org/2000/svg">${body}`,
+    };
+    for (const [name, file] of Object.entries(lists)) {
+      expect(validateSvgXml(file), name).toBe(true);
+      const { svg } = sanitizeSvg(file);
+      expect(validateSvgXml(svg), name).toBe(true);
+      expect(svg.trimStart().replace(/^<\?xml[^>]*>\s*/, ""), name).toMatch(/^<svg xmlns=["']http:\/\/www\.w3\.org\/2000\/svg["']/);
+    }
+  });
+
+  it("puts only plain entities into whole attribute values, and checks what they bring", () => {
+    const clean = (list: string, root: string) => sanitizeSvg(`<!DOCTYPE svg [${list}]><svg xmlns="http://www.w3.org/2000/svg">${root}</svg>`).svg;
+    expect(clean('<!ENTITY bad "javascript:alert(1)">', '<a href="&bad;"><path/></a>')).not.toContain("javascript");
+    expect(clean('<!ENTITY a "x"><!ENTITY b "&a;&a;">', '<g id="&b;"/>')).toContain('id="&b;"');
+    expect(clean('<!ENTITY a "x">', "<text>&a;</text>")).toContain("<text>&a;</text>");
+    expect(clean('<!ENTITY a SYSTEM "file:///etc/passwd">', '<g id="&a;"/>')).not.toContain("passwd");
+    const long = "y".repeat(512);
+    expect(sanitizeSvg(`<!DOCTYPE svg [<!ENTITY a "${long}">]><svg>${'<g id="&a;"/>'.repeat(5000)}</svg>`, { limits: { maxBytes: 200_000, maxElements: 10_000 } }).svg).toBe("");
+  });
+
   it("still refuses a file that is no drawing or ends too early", () => {
     for (const file of ["<?xml version='1.0'?><html><svg/></html>", "a <svg/>", "<?xml version='1.0'?>", "<!-- <svg/> -->", "</svg>", "<svg><!-- a", '<svg a="b', "<svg><rdf:RDF></rdf:Bag></svg>", "<svg/></g>"]) {
       expect(validateSvgXml(file), file).toBe(false);
@@ -314,7 +339,7 @@ describe("validateSvgXml", () => {
 
   it("reads a hostile file once", () => {
     const from = performance.now();
-    for (const part of ["<!--", "<?", '<a b="', "<![CDATA["]) expect(validateSvgXml(`<svg>${part.repeat(200_000)}`)).toBe(false);
+    for (const part of ["<!--", "<?", '<a b="', "<![CDATA[", "<!DOCTYPE a [", "<!DOCTYPE a [<!--"]) expect(validateSvgXml(`<svg>${part.repeat(200_000)}`)).toBe(false);
     expect(performance.now() - from).toBeLessThan(1500);
   });
 });

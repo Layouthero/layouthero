@@ -3,6 +3,8 @@
 // SVG XML validation is regex/string based (no DOM dependency) so it runs in
 // Node and browser alike.
 
+import { doctypeEnd } from "./svg";
+
 export interface ImageInfo {
   mime_type: "image/png" | "image/jpeg";
   width: number;
@@ -181,11 +183,11 @@ export function validateSvgXml(input: string): boolean {
       at = end + other[1].length;
       continue;
     }
-    const end = tagEnd(input, at);
+    const end = /^<!doctype/i.test(input.slice(at, at + 9)) ? doctypeEnd(input, at) : tagEnd(input, at);
     if (end < 0) return false;
     const tag = input.slice(at, end);
     at = end;
-    if (tag[1] === "!") continue; // doctype
+    if (tag[1] === "!") continue;
     const name = /^<\/?([^\s/>]+)/.exec(tag)?.[1]?.toLowerCase();
     if (!name) return false;
     if (tag[1] === "/") {

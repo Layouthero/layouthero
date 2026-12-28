@@ -43,7 +43,7 @@ export function check(kind: ImportFileKind, data: Uint8Array, fileName: string, 
       const sanitized = sanitizeSvg(text);
       const rejection = svgImportRejection(sanitized);
       if (rejection) return [{ kind: "error", message: t("import.svgRejected"), detail: rejection }];
-      if (sanitized.diagnostics.length > 0) return sanitized.diagnostics.map((d) => ({ kind: "warning", message: t("import.svgStripped"), detail: d.message }));
+      // What is left out of an accepted file is its DOCTYPE, which says nothing about the drawing.
       const { width, height } = svgSize(sanitized.svg);
       return [
         { kind: "info", message: t("import.validImage", { format: "SVG", width: Math.round(width), height: Math.round(height) }) },
