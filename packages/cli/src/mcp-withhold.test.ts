@@ -111,7 +111,12 @@ describe("mcp serve leaves withheld layers out", () => {
     const reading = ["audit", "inspect", "read", "reload"];
     // "icons" searches the built-in sets and otherwise proposes; it has its own case below.
     // `export_picture` reads too, but answers with a picture: mcp-picture-withheld.test.ts covers what it shows.
-    expect(listed).toEqual([...reading, "apply", "export_picture", "icons", "missing_fonts", "propose", "reject", "replace_fonts", "undo"].sort());
+    // `export_all` and `export_assets` answer with files: exportAllSvg.test.ts and exportAssets.test.ts compare them.
+    expect(listed).toEqual([...reading, "apply", "export_all", "export_assets", "export_picture", "icons", "missing_fonts", "propose", "reject", "replace_fonts", "undo"].sort());
+    for (const name of ["export_all", "export_assets"]) {
+      const answer = await served.server.handleRequest(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: { list_only: true } } }));
+      toldNone(answer!, [...SECRETS_OF_HIDDEN, ...SECRETS_OF_PRIVATE]);
+    }
     const drawn = JSON.parse((await served.server.handleRequest(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "export_picture", arguments: { layers: ["board"] } } })))!);
     // Nothing in this design has paint, so the answer is a sentence; it names no withheld layer either way.
     expect(drawn.error.message).toBe("There is nothing to draw in Board.");

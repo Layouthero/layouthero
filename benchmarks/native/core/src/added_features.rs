@@ -3,7 +3,9 @@
 //! snapshots were never looked at for them, and doing it now would change the bytes of old documents.
 //! Mirrors `addedFeatures.ts`.
 
-use crate::{Component, Document, Node, paint_fields, project_fonts, variable_features};
+use crate::{
+    Component, Document, Node, export_settings, paint_fields, project_fonts, variable_features,
+};
 
 pub(crate) struct AddedFeature {
     pub(crate) name: &'static str,
@@ -241,6 +243,12 @@ pub(crate) const ADDED_FEATURES: &[AddedFeature] = &[
                     nodes_of(document),
                 )
         },
+    },
+    AddedFeature {
+        name: export_settings::EXPORT_SETTINGS_FEATURE,
+        node: |node| node.export_settings.is_some(),
+        component: paint_fields::no_component_field,
+        document: export_settings::document_uses_export_settings,
     },
 ];
 

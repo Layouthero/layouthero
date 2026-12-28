@@ -12,7 +12,7 @@ import { buildMcpServeServer, cmdMcpConnect } from "./index";
 import { assertSafeSpec, nodeStdioLauncher, safeChildEnv } from "./stdioLauncher";
 
 const pkgDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const REAL_TOOLS = ["apply", "audit", "export_picture", "icons", "inspect", "missing_fonts", "propose", "read", "reject", "reload", "replace_fonts", "undo"];
+const REAL_TOOLS = ["apply", "audit", "export_all", "export_assets", "export_picture", "icons", "inspect", "missing_fonts", "propose", "read", "reject", "reload", "replace_fonts", "undo"];
 
 const rect = (id: string) => ({
   id: parseId(id), kind: "rect", name: id, parent_id: null, children: [], visible: true, locked: false,
@@ -78,6 +78,18 @@ describe("mcp serve tool surface", () => {
     const ok = await call(server, "tools/call", { name: "apply", arguments: { proposal_id: p.proposal_id, actor_id: "x", approval_id: a.id } });
     expect(JSON.parse(ok.result.content[0].text).revision).toBe(2);
     expect(store.getRevision()).toBe(2);
+  });
+});
+
+describe("export rows through an agent", () => {
+  it("are proposed, applied with an approval, and listed by export_all", async () => {
+    const { server, store, approvals } = await buildMcpServeServer(docFile);
+    const op = { kind: "UpdateNode", id: parseId("n-1"), patch: { export_settings: [{ format: "svg", suffix: "-agent" }] } };
+    const proposed = await call(server, "tools/call", { name: "propose", arguments: { operations: [op] } });
+    const p = JSON.parse(proposed.result.content[0].text);
+    const approval = approvals.createApproval(store.getRevision(), p.operations_digest);
+    await call(server, "tools/call", { name: "apply", arguments: { proposal_id: p.proposal_id, actor_id: "x", approval_id: approval.id } });
+    expect(store.getDocument().manifest.pages[0]!.nodes[0]!.export_settings).toEqual([{ format: "svg", suffix: "-agent" }]);
   });
 });
 

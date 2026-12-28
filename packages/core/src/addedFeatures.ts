@@ -6,6 +6,7 @@ import { COMPONENT_DESCRIPTION_FEATURE, componentUsesDescription } from "./compo
 import { componentUsesIcons, nodeUsesIcons } from "./icons";
 import { componentUsesProperties2 } from "./componentProperties";
 import { documentUsesComponentSets, documentUsesComponentStates } from "./componentSets";
+import { EXPORT_SETTINGS_FEATURE, documentUsesExportSettings, nodeUsesExportSettings } from "./exportSettings";
 import { componentUsesOpacity, nodeUsesOpacity } from "./opacity";
 import {
   documentUsesCanvasColor,
@@ -121,6 +122,7 @@ export const ADDED_FEATURES: readonly AddedFeature[] = [
       return valuesOfLanguagePropertiesUseChinese(components, nodes);
     },
   },
+  { name: EXPORT_SETTINGS_FEATURE, node: (node) => nodeUsesExportSettings(node), document: (document) => documentUsesExportSettings(document) },
 ];
 
 const NEW_LOOK_SUFFIXES = new Set(["surface.fills", "surface.strokes", "surface.shadows", "surface.blur", "surface.more_blur", "asset_ref", "style", "effect_style"]);

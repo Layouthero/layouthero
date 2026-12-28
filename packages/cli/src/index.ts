@@ -66,6 +66,10 @@ function printUsage(): void {
     "               [--include-private]\n" +
     "                          Write one picture of layers or of an export area. Private and confidential layers\n" +
     "                          are left out unless --include-private is given.\n" +
+    "  export-all <design> --out <folder|file.zip> [--only <name|id>]... [--include-private] [--engine <wasm>]\n" +
+    "                          Write every file of the export rows kept on layers and export areas\n" +
+    "  export-assets <design> --out <folder|file.zip> [--only <name|id>]... [--include-private] [--engine <wasm>]\n" +
+    "                          Write those files, the icons and the pictures, with manifest.json\n" +
     "  mcp serve --file <file> Start MCP server (stdio JSON-RPC 2.0) on a .lhproj or .json\n" +
     "                          Private, confidential and hidden layers are withheld from the agent;\n" +
     "                          --include-hidden lets it see the hidden ones\n" +
@@ -721,7 +725,10 @@ async function buildMcpServeServer(path: string, channel?: ApprovalChannel, remo
     },
   });
   const { pictureTool, encodersBeside } = await import("./picture");
-  server.registerTool(pictureTool({ document: () => session.store.getDocument() as Document, assets: () => file.assets(), engine: () => openEngine(undefined), encoders: encodersBeside(enginePath(undefined)), includeHidden }));
+  const drawing = { document: () => session.store.getDocument() as Document, assets: () => file.assets(), engine: () => openEngine(undefined), encoders: encodersBeside(enginePath(undefined)), includeHidden };
+  server.registerTool(pictureTool(drawing));
+  server.registerTool((await import("./exportAll")).exportAllTool(drawing));
+  server.registerTool((await import("./exportAssets")).exportAssetsTool(drawing));
   return {
     server,
     approvals,
@@ -960,6 +967,50 @@ async function cmdPicture(args: string[]): Promise<number> {
   }
 }
 
+async function cmdExportAll(args: string[]): Promise<number> {
+  const [file, ...rest] = args;
+  try {
+    if (!file || file.startsWith("--")) throw new Error("export-all requires <design>");
+    const out = flag(rest, "--out");
+    if (!out) throw new Error("--out is required");
+    const { document, assets = {} } = await readValidDesign(file);
+    const engine = await openEngine(flag(rest, "--engine"));
+    if (!engine) throw new Error("the pictures are drawn with the engine: set LAYOUTHERO_ENGINE_WASM=<lh_adapter.wasm>, or pass --engine");
+    try {
+      const [{ runExportAll }, { encodersBeside }] = await Promise.all([import("./exportAll"), import("./picture")]);
+      const whole = await runExportAll({ document, assets, engine, encoders: encodersBeside(enginePath(flag(rest, "--engine"))) }, rest, out, (line) => console.log(line));
+      return whole ? EXIT_SUCCESS : EXIT_FINDINGS;
+    } finally {
+      engine.dispose();
+    }
+  } catch (err: any) {
+    console.error(`Error: ${err.message}`);
+    return EXIT_FATAL;
+  }
+}
+
+async function cmdExportAssets(args: string[]): Promise<number> {
+  const [file, ...rest] = args;
+  try {
+    if (!file || file.startsWith("--")) throw new Error("export-assets requires <design>");
+    const out = flag(rest, "--out");
+    if (!out) throw new Error("--out is required");
+    const { document, assets = {} } = await readValidDesign(file);
+    const engine = await openEngine(flag(rest, "--engine"));
+    if (!engine) throw new Error("the pictures are drawn with the engine: set LAYOUTHERO_ENGINE_WASM=<lh_adapter.wasm>, or pass --engine");
+    try {
+      const [{ runExportAssets }, { encodersBeside }] = await Promise.all([import("./exportAssets"), import("./picture")]);
+      const whole = await runExportAssets({ document, assets, engine, encoders: encodersBeside(enginePath(flag(rest, "--engine"))) }, rest, out, (line) => console.log(line));
+      return whole ? EXIT_SUCCESS : EXIT_FINDINGS;
+    } finally {
+      engine.dispose();
+    }
+  } catch (err: any) {
+    console.error(`Error: ${err.message}`);
+    return EXIT_FATAL;
+  }
+}
+
 const COMMANDS: Record<string, (args: string[]) => Promise<number>> = {
   init: cmdInit,
   inspect: cmdInspect,
@@ -970,6 +1021,8 @@ const COMMANDS: Record<string, (args: string[]) => Promise<number>> = {
   check: cmdCheck,
   fonts: cmdFonts,
   picture: cmdPicture,
+  "export-all": cmdExportAll,
+  "export-assets": cmdExportAssets,
   code: cmdCode,
   icons: cmdIcons,
   mcp: async (args: string[]) => {

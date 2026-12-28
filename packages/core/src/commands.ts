@@ -46,6 +46,7 @@ import {
   validateStrict,
   wireValueByteLength,
 } from "./index";
+import { exportPresetsError, exportRowsError, normalizedExportPresets, normalizedExportRows, type ExportPreset, type ExportRow } from "./exportSettings";
 import { normalizedPlacement, sizeModesForPlacement, type Placement } from "./placement";
 import { gridSpanError, normalizedGridSpan, type GridSpan } from "./gridSpan";
 import { opacityOperationIssue } from "./opacity";
@@ -311,6 +312,8 @@ export interface NodePatch {
    * component again, and a side that is given back takes the component's size and mode unless the patch has them.
    */
   own_size?: OwnSize | null;
+  /** All rows of the layer (`export.settings.1`); `null` and `[]` remove them. */
+  export_settings?: ExportRow[] | null;
 }
 
 /** Give an icon layer another drawing and keep its place, size, color, label and line width (`icons.1`). */
@@ -689,7 +692,14 @@ export interface OperationUpdateExportArea {
   kind: "UpdateExportArea";
   page_id: Id;
   id: Id;
-  patch: { name?: string; rect?: ExportAreaRect };
+  /** `export_settings` replaces all rows of the area; `null` and `[]` remove them. */
+  patch: { name?: string; rect?: ExportAreaRect; export_settings?: ExportRow[] | null };
+}
+
+/** The export presets of the document (`export.settings.1`): the list takes the place of the one before. */
+export interface OperationSetExportPresets {
+  kind: "SetExportPresets";
+  presets: ExportPreset[];
 }
 
 export interface OperationDeleteExportArea {
@@ -907,6 +917,7 @@ export type Operation =
   | OperationCreateExportArea
   | OperationUpdateExportArea
   | OperationDeleteExportArea
+  | OperationSetExportPresets
   | OperationSetPrototypeStartFrame
   | OperationCreatePrototypeLink
   | OperationDeletePrototypeLink
@@ -1610,7 +1621,8 @@ function computePreviewDiff(prev: Document, next: Document): PreviewDiff {
     modified_ids.push(next.manifest.document_id);
   } else if (
     !sameCanonicalJson(prev.fonts ?? [], next.fonts ?? []) ||
-    !sameCanonicalJson(prev.script_fonts ?? null, next.script_fonts ?? null)
+    !sameCanonicalJson(prev.script_fonts ?? null, next.script_fonts ?? null) ||
+    !sameCanonicalJson(prev.export_presets ?? [], next.export_presets ?? [])
   ) {
     modified_ids.push(next.manifest.document_id);
   }
@@ -1752,6 +1764,8 @@ function collectTargetIds(operations: Operation[]): Id[] {
         return { value: "fonts" };
       case "SetFallbackFonts":
         return { value: "fallback-fonts" };
+      case "SetExportPresets":
+        return { value: "export-presets" };
       case "PublishLibraryRelease":
       case "PinLibraryRelease":
       case "MigrateInstances":
@@ -3322,7 +3336,25 @@ export class DocumentStore {
             height: op.patch.rect.height,
           };
         }
+        if (op.patch.export_settings !== undefined) {
+          const rows = op.patch.export_settings;
+          if (rows === null || (Array.isArray(rows) && rows.length === 0)) {
+            delete area.export_settings;
+          } else {
+            const rowsError = exportRowsError(rows);
+            if (rowsError) return commandError("VALIDATION", rowsError, { id: op.id.value });
+            area.export_settings = normalizedExportRows(rows);
+          }
+        }
         changedIds.push(deepClone(op.id));
+        return null;
+      }
+      case "SetExportPresets": {
+        const presetsError = exportPresetsError(op.presets);
+        if (presetsError) return commandError("VALIDATION", presetsError);
+        if (op.presets.length === 0) delete doc.export_presets;
+        else doc.export_presets = normalizedExportPresets(op.presets);
+        changedIds.push(deepClone(doc.manifest.document_id));
         return null;
       }
       case "DeleteExportArea": {
@@ -5839,6 +5871,12 @@ function applyNodePatchFields(node: Node, patch: NodePatch): void {
     // Clipping is what a frame without the field does. A value of another type is left to validation.
     if (cloned.clip_content === null || cloned.clip_content === true) delete node.clip_content;
     else node.clip_content = cloned.clip_content;
+  }
+  if (cloned.export_settings !== undefined) {
+    const rows = cloned.export_settings;
+    if (rows === null || (Array.isArray(rows) && rows.length === 0)) delete node.export_settings;
+    // Rows that are not valid are left as given: the checks of the batch refuse them.
+    else node.export_settings = exportRowsError(rows) ? rows : normalizedExportRows(rows);
   }
   if (cloned.surface !== undefined) {
     if (cloned.surface === null) {

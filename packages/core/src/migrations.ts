@@ -135,6 +135,9 @@ export const SUPPORTED_FORMAT_FEATURES = [
   "text.cjk.1",
   // A Chinese value in any of those places. 0.3.10 has `text.cjk.1` and would draw no Chinese, so it refuses.
   "text.cjk.2",
+  // Node.export_settings, ExportArea.export_settings and Document.export_presets (V5-F14). Nothing of them is drawn; an
+  // older build refuses the document instead of dropping them.
+  "export.settings.1",
 ] as const;
 
 export interface ArchiveMigrationOptions {

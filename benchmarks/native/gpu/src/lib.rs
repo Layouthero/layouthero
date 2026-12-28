@@ -135,6 +135,7 @@ fn cpu_benchmark(width: f32, height: f32, samples: usize) -> f64 {
         layout_grids: Vec::new(),
         fill_color_opacity: None,
         slot: None,
+        export_settings: None,
     };
     let mut doc = lh_core::Document {
         styles: Default::default(),
@@ -150,10 +151,10 @@ fn cpu_benchmark(width: f32, height: f32, samples: usize) -> f64 {
                 id: Id::new(),
                 name: "p1".into(),
                 nodes: vec![root],
+                export_areas: Vec::new(),
                 prototype: None,
                 canvas_color: None,
                 ordered_root_ids: vec![root_id.clone()],
-                export_areas: Vec::new(),
                 sections: Vec::new(),
             }],
             active_branch: None,
@@ -169,6 +170,7 @@ fn cpu_benchmark(width: f32, height: f32, samples: usize) -> f64 {
         token_collections: Vec::new(),
         component_sets: Vec::new(),
         script_fonts: None,
+        export_presets: None,
     };
 
     for i in 0..10 {
@@ -225,6 +227,7 @@ fn cpu_benchmark(width: f32, height: f32, samples: usize) -> f64 {
                 layout_grids: Vec::new(),
                 fill_color_opacity: None,
                 slot: None,
+                export_settings: None,
             });
         }
         let frame_node = Node {
@@ -286,6 +289,7 @@ fn cpu_benchmark(width: f32, height: f32, samples: usize) -> f64 {
             layout_grids: Vec::new(),
             fill_color_opacity: None,
             slot: None,
+            export_settings: None,
         };
         leaves
             .iter()

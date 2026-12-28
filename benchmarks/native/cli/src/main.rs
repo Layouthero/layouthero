@@ -438,11 +438,12 @@ fn blank_document() -> lh_core::Document {
                     layout_grids: Vec::new(),
                     fill_color_opacity: None,
                     slot: None,
+                    export_settings: None,
                 }],
+                export_areas: Vec::new(),
                 prototype: None,
                 canvas_color: None,
                 ordered_root_ids: vec![root],
-                export_areas: Vec::new(),
                 sections: Vec::new(),
             }],
             active_branch: None,
@@ -458,6 +459,7 @@ fn blank_document() -> lh_core::Document {
         token_collections: Vec::new(),
         component_sets: Vec::new(),
         script_fonts: None,
+        export_presets: None,
     }
 }
 

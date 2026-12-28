@@ -1258,6 +1258,7 @@ input[type="file"]::file-selector-button:hover { background: var(--raised); bord
 .lh-setting-card select,
 .lh-locale-switch select,
 .lh-dialog-form select,
+.lh-hand-over-controls select,
 .lh-editor-dialog label > input:not([type="checkbox"]):not([type="radio"]),
 .lh-editor-dialog label > select,
 .lh-assets-tools input,
@@ -1883,7 +1884,7 @@ input[type="radio"]:checked { border: 5px solid var(--primary); }
 .lh-drawer--sheet > .lh-drawer-content { padding-block: var(--space-3); }
 /* The tabs of the inspector are its title: the button that closes the sheet stands beside them, and the fields begin higher.
    It ends where the ground of the tabs ends, so that scrolled fields are cut by one line. */
-.lh-drawer--sheet:has(.lh-inspector-tabs) > .lh-drawer-header { position: absolute; z-index: 4; top: 0; inset-inline-end: 0; box-sizing: border-box; width: calc(var(--touch-target) + 2 * var(--space-2)); height: calc(40px + var(--space-3) + var(--space-1)); padding: calc(var(--space-3) - var(--space-1)) 0 0; justify-content: center; border: 0; border-start-end-radius: 14px; background: var(--panel); }
+.lh-drawer--sheet:has(.lh-inspector-tabs) > .lh-drawer-header { position: absolute; z-index: 4; top: 0; inset-inline-end: 0; box-sizing: border-box; width: calc(var(--touch-target) + 2 * var(--space-2) + var(--space-1)); height: calc(40px + var(--space-3) + var(--space-1)); padding: calc(var(--space-3) - var(--space-1)) 0 0; justify-content: center; border: 0; border-start-end-radius: 14px; background: var(--panel); }
 .lh-drawer--sheet:has(.lh-inspector-tabs) .lh-drawer-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .lh-drawer--sheet .lh-inspector-tabs { margin-top: 0; margin-inline-end: calc(var(--touch-target) + var(--space-1)); }
 @media (pointer: coarse) { .lh-drawer--sheet:has(.lh-inspector-tabs) > .lh-drawer-header { height: calc(50px + var(--space-3) + var(--space-1)); } }
@@ -5793,9 +5794,9 @@ div.lh-reading-note > ul { display: grid; gap: 1px; margin: 0; padding: 0; list-
   .lh-design:has(#lh-ai-dock) .lh-width-all > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 /* Beside the assistant the canvas of a small window has room for one row of tools without gaps. */
-@media (min-width: 1000px) and (max-width: 1100px) and (pointer: fine) { .lh-design .lh-tool-pill { gap: 0; } .lh-design .lh-tool-pill .lh-tool.lh-button { width: 31px; } }
-/* With a mouse on a window as narrow as a phone the tools and the commands share one row: the twelve buttons take its width. */
-@media (max-width: 420px) and (pointer: fine) { .lh-design .lh-tool-pill .lh-tool.lh-button { width: clamp(24px, calc((100vw - 30px) / 13), 32px); min-width: 0; padding: 0; } }
+@media (min-width: 1000px) and (max-width: 1100px) and (pointer: fine) { .lh-design .lh-tool-pill { gap: 0; } .lh-design .lh-tool-pill .lh-tool.lh-button { width: 28px; } }
+/* With a mouse on a window as narrow as a phone the tools and the commands share one row: the fourteen buttons take its width. */
+@media (max-width: 420px) and (pointer: fine) { .lh-design .lh-tool-pill .lh-tool.lh-button { width: clamp(24px, calc((100vw - 30px) / 14), 32px); min-width: 0; padding: 0; } }
 /* Where twelve buttons for a finger have no room, the shapes share one button and everything stays in one row. */
 @media (pointer: coarse) { :root { --tools-room: 76px; } }
 @media (max-width: 600px) and (pointer: coarse), (min-width: 1000px) and (max-width: 1100px) and (pointer: coarse) {
@@ -5867,6 +5868,8 @@ summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; 
 /* The plus of a part lies in its heading, next to the summary and not in it: a button there would not be one for everybody. */
 .lh-inspector-part { position: relative; }
 .lh-inspector-part > .lh-inspector-section > summary { padding-inline-end: 34px; }
+/* On a touch screen the button at the end of the heading is 44 px wide, and the count stands clear of it. */
+@media (pointer: coarse) { .lh-inspector-part > .lh-inspector-section > summary { padding-inline-end: 50px; } }
 .lh-inspector-button.lh-inspector-add { position: absolute; top: 4px; inset-inline-end: 0; width: 28px; min-width: 28px; min-height: 28px; border-color: transparent; background: transparent; color: var(--muted); }
 .lh-inspector-button.lh-inspector-add:hover:not(:disabled) { background: var(--hover); color: var(--text); }
 .lh-inspector-section-body { display: flex; flex-direction: column; gap: var(--space-2); padding-bottom: var(--space-3); }

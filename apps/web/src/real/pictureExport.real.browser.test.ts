@@ -17,7 +17,7 @@ import { openCanvasRenderer } from "../canvas/wasmArtifact.ts";
 import { importDocument, openDeliverPart, serveApp } from "../test/browserApp.ts";
 import { decodePng } from "../export/png.test.util.ts";
 import { documentOf, layer } from "../test/realDoc.ts";
-import { askedServerThatIsOff, canvasOf, downloadOf, importFile, pack, select, startRealApp, until, withScreen, type RealApp } from "../test/realApp.ts";
+import { askedServerThatIsOff, canvasOf, cutOffByNextPage, downloadOf, importFile, pack, select, startRealApp, until, withScreen, type RealApp } from "../test/realApp.ts";
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../..");
 const built = (file: string) => new Uint8Array(fs.readFileSync(path.join(repo, "target/wasm32-unknown-unknown", file)));
@@ -98,7 +98,7 @@ async function inContext(run: (page: Page) => Promise<void>, on: RealApp = app, 
   });
   const page = await context.newPage();
   const problems: string[] = [];
-  page.on("pageerror", (error) => void (expected(String(error)) || problems.push(String(error))));
+  page.on("pageerror", (error) => void (expected(String(error)) || cutOffByNextPage(on.engine, on.base, String(error)) || problems.push(String(error))));
   try {
     await run(page);
     expect(problems).toEqual([]);
@@ -174,6 +174,11 @@ describe("exported pictures of a layer in the built app", () => {
     });
     const own = await startRealApp(app.engine, served);
     let gone = false;
+    // With the server off, the editor may still ask for a file it did not need before, as the worker of its audit.
+    // WebKit does not take a worker's file from the offline worker and reports that as an error of the page. Only a
+    // file of the stopped server that could not be loaded is expected, and only after it stopped.
+    const notLoaded = (error: string) =>
+      gone && error.includes(`/${new URL(own.base).host}/`) && /due to access control checks|failed to (fetch|load)|error loading|load failed|NetworkError|could not connect/i.test(error);
     await inContext(async (page) => {
       const document = sample();
       await importFile(page, own.base, await pack(document));
@@ -192,7 +197,7 @@ describe("exported pictures of a layer in the built app", () => {
       await dialog.getByRole("button", { name: "AVIF", exact: true }).click();
       await expect.poll(() => dialog.getByRole("alert").textContent(), { timeout: 30_000 }).toBe("The AVIF encoder is not on this device yet. Connect to the network and export again.");
       expect(await dialog.getByRole("button", { name: "Save AVIF" }).isDisabled()).toBe(true);
-    }, own, (error) => askedServerThatIsOff(own.engine, error)).finally(async () => {
+    }, own, (error) => askedServerThatIsOff(own.engine, error) || notLoaded(error)).finally(async () => {
       await own.close();
       if (!gone) await served.close();
     });

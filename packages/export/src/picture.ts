@@ -387,6 +387,15 @@ function planTodaysArea({ document, request, renderer, maxPixels, imageProblem }
 }
 
 /**
+ * Why a picture cannot be made, as far as that can be said without drawing it: null when nothing is known against
+ * it. The size is looked at without what reaches outside the layer, so a picture can still turn out too large.
+ */
+export async function pictureProblem(input: PictureInput): Promise<PictureFailure | null> {
+  const found = await planned<{ ok: true }>({ ...input, request: { ...input.request, outside: false } }, async () => ({ ok: true }));
+  return found.ok ? null : found;
+}
+
+/**
  * Finds what to draw and how large the picture is. `renderer` has the images and fonts of the document.
  */
 async function plan(input: PictureInput, grey: ReadonlySet<string>): Promise<Plan | PictureFailure> {

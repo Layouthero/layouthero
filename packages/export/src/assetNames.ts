@@ -1,5 +1,6 @@
 // The names of the stored images. A document refers to an image by its hash; a page asks for a file with an ending.
 import type { Document } from "@layouthero/core";
+import { isSvg } from "./svgBytes";
 
 const EXTENSIONS: Record<string, string> = {
   "image/png": "png",
@@ -8,6 +9,20 @@ const EXTENSIONS: Record<string, string> = {
   "image/gif": "gif",
   "image/svg+xml": "svg",
 };
+
+const starts = (bytes: Uint8Array, text: string, at = 0): boolean => [...text].every((char, index) => bytes[at + index] === char.charCodeAt(0));
+
+/** The media type the bytes of a stored image say they are; null when they are none the app stores. */
+export function imageType(bytes: Uint8Array): string | null {
+  if (starts(bytes, "\x89PNG\r\n\x1a\n")) return "image/png";
+  if (starts(bytes, "\xff\xd8\xff")) return "image/jpeg";
+  if (starts(bytes, "GIF8")) return "image/gif";
+  if (starts(bytes, "RIFF") && starts(bytes, "WEBP", 8)) return "image/webp";
+  return isSvg(bytes) ? "image/svg+xml" : null;
+}
+
+/** The ending the bytes of a stored image call for; null when they are none the app stores. */
+export const imageExtension = (bytes: Uint8Array): string | null => EXTENSIONS[imageType(bytes) ?? ""] ?? null;
 
 /** The file name of a stored image: its hash with the ending of its kind. */
 export function assetFileName(sha256: string, mimeType: string): string {

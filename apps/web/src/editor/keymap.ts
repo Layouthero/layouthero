@@ -184,8 +184,14 @@ export function resolveBinding(id: string, defaultShortcut: string | null, keyma
   if (keymap.profile !== "default" && Object.prototype.hasOwnProperty.call(keymap.overrides, id)) {
     return keymap.overrides[id] ?? null;
   }
-  return profileBinding(keymap.profile, id, defaultShortcut);
+  const binding = profileBinding(keymap.profile, id, defaultShortcut);
+  // A key that came after people had chosen their own gives way to theirs, or neither command would run.
+  if (binding !== null && keymap.profile !== "default" && TAKEN_LATER.test(id) && Object.values(keymap.overrides).includes(binding)) return null;
+  return binding;
 }
+
+/** The commands whose default key came with a later release. */
+const TAKEN_LATER = /^slice$/;
 
 /** Keys the layer tree and other composite widgets consume themselves. */
 const WIDGET_LOCAL_KEYS = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End", "Enter", " ", "l", "L", "h", "H"]);

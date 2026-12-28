@@ -1,0 +1,35 @@
+/* V5-F14: export areas while the slice tool is in the hand. The canvas takes the pointer, not these. */
+.lh-slice-area { position: absolute; pointer-events: none; border: 1px dashed var(--accent); box-sizing: border-box; }
+.lh-slice-area--chosen { border-style: solid; background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.lh-slice-name { position: absolute; bottom: 100%; left: -1px; max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 1px 6px; font-size: var(--type-label-size); background: var(--accent); color: var(--on-accent, #fff); }
+/* The name stands clear of the handles. */
+.lh-slice-area--chosen .lh-slice-name { margin-bottom: 5px; }
+.lh-slice-handle { position: absolute; width: 8px; height: 8px; margin: -4.5px; box-sizing: border-box; border: 1px solid var(--accent); background: #fff; }
+.lh-slice-handle--nw { left: 0; top: 0; }
+.lh-slice-handle--n { left: 50%; top: 0; }
+.lh-slice-handle--ne { left: 100%; top: 0; }
+.lh-slice-handle--e { left: 100%; top: 50%; }
+.lh-slice-handle--se { left: 100%; top: 100%; }
+.lh-slice-handle--s { left: 50%; top: 100%; }
+.lh-slice-handle--sw { left: 0; top: 100%; }
+.lh-slice-handle--w { left: 0; top: 50%; }
+@media (pointer: coarse) {
+  .lh-slice-handle { width: 14px; height: 14px; margin: -7.5px; }
+  .lh-slice-area--chosen .lh-slice-name { margin-bottom: 9px; }
+}
+
+.lh-inspector-panel .lh-inspector.lh-slice-panel { display: flex; flex-direction: column; gap: var(--space-3, 12px); padding: var(--space-3, 12px); }
+.lh-slice-panel h2 { margin: 0; font-size: 15px; }
+.lh-slice-list { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.lh-slice-list button { display: flex; justify-content: space-between; gap: 8px; width: 100%; text-align: start; }
+.lh-slice-list button[aria-pressed="true"] { border-color: var(--accent); }
+.lh-slice-list button > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lh-slice-list button > span + span { flex: none; color: var(--muted); }
+.lh-slice-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.lh-slice-name-field, .lh-slice-fields > div { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: var(--type-label-size); color: var(--muted); }
+.lh-slice-fields label { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: var(--type-label-size); color: var(--muted); }
+.lh-slice-fields .lh-inspector-input, .lh-slice-name-field .lh-inspector-input { width: 100%; }
+@media (pointer: coarse) {
+  .lh-slice-panel .lh-inspector-input,
+  .lh-slice-panel .lh-inspector-button { min-height: var(--touch-target, 44px); }
+}

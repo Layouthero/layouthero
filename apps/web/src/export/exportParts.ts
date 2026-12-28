@@ -12,6 +12,8 @@ const SLICE_MS = 8;
 
 export interface ExportPart {
   nodes?: Node[];
+  /** The page `nodes` belong to, where a job takes several pages. */
+  pageId?: string;
   asset?: ExportAssetInput;
   pdfPage?: PdfPageInput;
 }
@@ -25,6 +27,16 @@ export function documentShell(document: Document, pageId: string): Document {
   return { ...document, manifest: { ...document.manifest, pages } };
 }
 
+/** Every page without its layers: they follow in parts that name their page. */
+export function pagesShell(document: Document): Document {
+  return { ...document, manifest: { ...document.manifest, pages: document.manifest.pages.map((page) => ({ ...page, nodes: [] })) } };
+}
+
+/** Undo {@link pagesShell} in the worker. */
+export function withPageNodes(shell: Document, nodes: ReadonlyMap<string, Node[]>): Document {
+  return { ...shell, manifest: { ...shell.manifest, pages: shell.manifest.pages.map((page) => ({ ...page, nodes: nodes.get(page.id.value) ?? [] })) } };
+}
+
 /** Undo {@link documentShell} in the worker. */
 export function withNodes(shell: Document, nodes: Node[]): Document {
   return { ...shell, manifest: { ...shell.manifest, pages: shell.manifest.pages.map((page) => ({ ...page, nodes })) } };
@@ -34,7 +46,7 @@ export function nodeParts(document: Document, pageId: string): PartMaker[] {
   const nodes = document.manifest.pages.find((page) => page.id.value === pageId)?.nodes ?? [];
   const parts: PartMaker[] = [];
   for (let at = 0; at < nodes.length; at += NODES_PER_PART) {
-    parts.push(() => ({ part: { nodes: nodes.slice(at, at + NODES_PER_PART) }, transfer: [] }));
+    parts.push(() => ({ part: { pageId, nodes: nodes.slice(at, at + NODES_PER_PART) }, transfer: [] }));
   }
   return parts;
 }

@@ -1,7 +1,7 @@
 // V5-F14: the one description of a picture export: what is exported and how. The editor, the worker, the command
 // line and the MCP tool all read it from here. Nothing of it is stored in a document.
 import type { Document, Id, Node } from "./index";
-import { sanitizeExportAreaFileBase } from "./exportAreas";
+import { exportFileName } from "./exportName";
 import { hiddenLayers } from "./withheld";
 
 export const PICTURE_FORMATS = ["png", "jpg", "webp", "avif", "svg", "pdf"] as const;
@@ -257,12 +257,7 @@ export function pictureScaleProblem(scale: number, width: number, height: number
 
 /** A file name from the name of a layer or area, different from those already `used` (in any letter case). */
 export function pictureFileName(name: string, format: PictureFormat, used: Iterable<string>): string {
-  const taken = new Set(Array.from(used, (item) => item.toLowerCase()));
-  const cleaned = sanitizeExportAreaFileBase(name);
-  const base = cleaned === "area" && sanitizeExportAreaFileBase(`x${name}`) === "x" ? "picture" : cleaned;
-  let candidate = `${base}.${format}`;
-  for (let index = 2; taken.has(candidate.toLowerCase()); index += 1) candidate = `${base}-${index}.${format}`;
-  return candidate;
+  return exportFileName({ name, extension: format, folders: false, fallback: "picture" }, used);
 }
 
 export type IsolateResult =

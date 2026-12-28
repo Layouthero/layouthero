@@ -166,4 +166,31 @@ withWasm("edit audit worker", () => {
     });
     expect(store.getRevision()).toBe(2);
   }, 60_000);
+
+  // A worker whose file cannot be loaded, as in a browser that lost the network: the label says so, nothing hangs,
+  // and the next edit tries with a new worker.
+  it("tries again with a new worker at the next edit when the worker could not be loaded", async () => {
+    const { store, tall } = setup();
+    const workers: Array<ReturnType<typeof inProcessWorker>> = [];
+    const create = () => {
+      const worker = inProcessWorker();
+      if (workers.length === 0) worker.postMessage = () => void setTimeout(() => worker.onerror?.(new Event("error")), 0);
+      workers.push(worker);
+      return worker;
+    };
+    const { host, Host } = hostFor(store, vi.fn((batch) => applyCanvasCommand(store, batch)), create);
+    render(<Host />);
+    const toggle = screen.getByTestId("edit-audit-toggle");
+    await waitFor(() => expect(toggle).toHaveTextContent("niedostępny"), { timeout: 10_000 });
+    await wait(400);
+    // It does not go on trying by itself.
+    expect(workers).toHaveLength(1);
+    expect(workers[0]!.terminated).toBe(true);
+    act(() => {
+      tall();
+      host.rerender();
+    });
+    await waitFor(() => expect(toggle).toHaveTextContent(/: \d+$/), { timeout: 10_000 });
+    expect(workers).toHaveLength(2);
+  }, 60_000);
 });

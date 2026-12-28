@@ -1167,6 +1167,7 @@ mod tests {
             layout_grids: Vec::new(),
             fill_color_opacity: None,
             slot: None,
+            export_settings: None,
         }
     }
 
@@ -1291,10 +1292,10 @@ mod tests {
                     id: Id::parse("page-1").unwrap(),
                     name: "Page".to_string(),
                     nodes: Vec::new(),
+                    export_areas: Vec::new(),
                     prototype: None,
                     canvas_color: None,
                     ordered_root_ids: Vec::new(),
-                    export_areas: Vec::new(),
                     sections: Vec::new(),
                 }],
                 active_branch: None,
@@ -1310,6 +1311,7 @@ mod tests {
             token_collections: Vec::new(),
             component_sets: Vec::new(),
             script_fonts: None,
+            export_presets: None,
         }
     }
 

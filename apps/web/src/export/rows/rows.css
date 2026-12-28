@@ -1,0 +1,79 @@
+/* V5-F14: export rows. They stand in the inspector, which is from 240 px wide, and in the sheet of a phone. */
+.lh-export-rows { display: flex; flex-direction: column; gap: var(--space-3, 12px); margin: 0; padding: 0; list-style: none; }
+.lh-export-rows > li { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.lh-export-rows > li + li { padding-top: var(--space-3, 12px); border-top: 1px solid var(--line); }
+.lh-export-row-main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(56px, 0.8fr); gap: 6px; }
+.lh-export-row-main > * { min-width: 0; width: 100%; }
+.lh-export-row-end { display: flex; align-items: flex-end; gap: 6px; }
+.lh-export-row-end > .lh-export-row-text { flex: 1; }
+.lh-export-row-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: var(--type-label-size); color: var(--muted); }
+.lh-export-row-text .lh-inspector-input { width: 100%; }
+.lh-export-row-check { display: flex; align-items: center; gap: 8px; font-size: var(--type-label-size); }
+.lh-export-row-offer { align-self: flex-start; }
+.lh-export-row-more > summary, .lh-export-preset-manage > summary { cursor: pointer; font-size: var(--type-label-size); color: var(--muted); }
+.lh-export-row-more[open] { display: flex; flex-direction: column; }
+.lh-export-row-more[open] > * + * { margin-top: 8px; }
+.lh-export-presets { display: flex; flex-direction: column; gap: 6px; margin-top: var(--space-3, 12px); }
+.lh-export-preset-new { display: flex; flex-wrap: wrap; gap: 6px; }
+.lh-export-preset-new > input { flex: 1 0 100%; min-width: 0; }
+.lh-export-preset-manage ul { display: flex; flex-direction: column; gap: 8px; margin: 6px 0 0; padding: 0; list-style: none; }
+.lh-export-preset-manage li { display: flex; flex-wrap: wrap; gap: 6px; }
+.lh-export-preset-manage li > input { flex: 1; min-width: 0; }
+.lh-export-preset-update { flex: 1 0 100%; }
+
+@media (pointer: coarse) {
+  .lh-export-rows .lh-inspector-input,
+  .lh-export-rows .lh-inspector-button,
+  .lh-export-presets .lh-inspector-input,
+  .lh-export-presets .lh-inspector-button { min-height: var(--touch-target, 44px); }
+  .lh-export-rows .lh-inspector-button--icon,
+  .lh-export-presets .lh-inspector-button--icon { min-width: var(--touch-target, 44px); }
+  .lh-export-row-check,
+  .lh-export-row-more > summary,
+  .lh-export-preset-manage > summary { min-height: var(--touch-target, 44px); align-content: center; }
+}
+
+.lh-export-all-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.lh-export-all-list {
+  position: relative;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 320px;
+  overflow: auto;
+}
+
+.lh-export-all-list li {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 12px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.lh-export-all-path {
+  overflow-wrap: anywhere;
+}
+
+.lh-export-all-from {
+  color: var(--muted);
+}
+
+.lh-export-all-reason {
+  flex-basis: 100%;
+  color: var(--warning, var(--text));
+}
+
+@media (pointer: coarse) {
+  .lh-export-all-actions button {
+    min-height: var(--touch-target, 44px);
+  }
+}
+
+.lh-export-all { margin-top: var(--space-3, 12px); }
+.lh-export-all-actions + p { margin-top: var(--space-3, 12px); }

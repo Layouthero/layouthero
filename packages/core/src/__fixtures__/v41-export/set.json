@@ -1,0 +1,15 @@
+{
+  "files": [
+    {
+      "name": "export",
+      "file": "packages/core/src/__fixtures__/v41-export/export.lhproj",
+      "origin": "scripts/v5-f14/make-export-set.ts",
+      "stored": "export.json",
+      "pictures": [],
+      "features": [
+        "document.format.1",
+        "export.settings.1"
+      ]
+    }
+  ]
+}

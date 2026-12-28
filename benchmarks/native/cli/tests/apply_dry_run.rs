@@ -448,6 +448,7 @@ fn limit_exceeded_is_uniform_across_inspect_apply_and_render() {
             layout_grids: Vec::new(),
             fill_color_opacity: None,
             slot: None,
+            export_settings: None,
         });
         prev_id = Some(id);
     }
@@ -466,9 +467,9 @@ fn limit_exceeded_is_uniform_across_inspect_apply_and_render() {
                 name: "Page 1".to_string(),
                 canvas_color: None,
                 nodes,
+                export_areas: Vec::new(),
                 prototype: None,
                 ordered_root_ids: vec![root_id_opt.unwrap()],
-                export_areas: Vec::new(),
                 sections: Vec::new(),
             }],
             active_branch: None,
@@ -484,6 +485,7 @@ fn limit_exceeded_is_uniform_across_inspect_apply_and_render() {
         token_collections: Vec::new(),
         component_sets: Vec::new(),
         script_fonts: None,
+        export_presets: None,
     };
     let deep_path = root.join("deep.json");
     write_text(&deep_path, &lh_core::to_json(&deep_doc).unwrap());

@@ -3,10 +3,10 @@ export type KeymapGroup = "tools" | "layers" | "edit" | "view";
 
 /** Where a person looks for a command: the tools, the edit menu, the order and place of layers, the view. */
 const GROUP_OF: ReadonlyArray<readonly [KeymapGroup, RegExp]> = [
-  ["tools", /^(select|frame|rect|ellipse|line|text|hand|shape|pen)$/],
+  ["tools", /^(select|frame|rect|ellipse|line|text|hand|shape|pen|slice)$/],
   ["view", /^(outline|pixel-snap|preview-|zoom-|fit-|layers$|token-values$|inspector$|toggle-(left-panel|right-panel|focus)|reset-layout|search-projects|palette|history)/],
   ["edit", /^(undo|redo|save|copy|cut|paste|swap-paint|select-all|duplicate|delete|export-picture)/],
-  ["layers", /^(group|ungroup|frame-selection|auto-layout|create-component|insert-component|update-component|edit-component|toggle-(visible|locked)|stack-|align-|distribute-|rotate-|nudge-)/],
+  ["layers", /^(group|ungroup|frame-selection|area-from-selection|auto-layout|create-component|insert-component|update-component|edit-component|toggle-(visible|locked)|stack-|align-|distribute-|rotate-|nudge-)/],
 ];
 export function keymapGroup(id: string): KeymapGroup | null {
   return GROUP_OF.find(([, pattern]) => pattern.test(id))?.[0] ?? null;

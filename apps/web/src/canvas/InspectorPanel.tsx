@@ -95,6 +95,8 @@ import { bindNodeTokenCommand } from "./tokenCommand.ts";
 import { ComponentInstanceInspector } from "./ComponentInstanceInspector.tsx";
 import { IconSection } from "./IconSection.tsx";
 import { MultiSelectionInspector } from "./MultiSelectionInspector.tsx";
+import { ExportSection } from "../export/rows/ExportSection.tsx";
+import type { ExportFiles } from "../export/rows/useRowExport.ts";
 import { ArrangeControls, TurnButtons, type ArrangeHandler } from "./ArrangeControls.tsx";
 import { IconChoice, type IconChoiceItem } from "./IconChoice.tsx";
 import { InspectorSection } from "./InspectorSection.tsx";
@@ -167,6 +169,8 @@ export interface InspectorPanelProps {
   /** Gives an image layer another picture from the computer. */
   onReplacePicture?: (nodeId: string, file: File) => Promise<{ ok: boolean; error?: string }>;
   onReplaceInstancePicture?: (instanceId: string, key: string, file: File) => Promise<{ ok: boolean; error?: string }>;
+  /** V5-F14: the stored files of the design, for the export of one row. Without it there is no "Export" part. */
+  exportFiles?: ExportFiles;
   /** M6-10.04: align / distribute / rotate; the canvas runs it against the engine scene. */
   onArrange?: ArrangeHandler;
   /** Selects the instances of a component; for another page, opens that page. */
@@ -218,6 +222,7 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
   onReplaceInstancePicture,
   onArrange,
   onSelectInstances,
+  exportFiles,
   ranges,
   rareRanges,
 }) => {
@@ -817,6 +822,17 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
             ) : undefined
           }
         />
+        {exportFiles ? (
+          <ExportSection
+            key={selection.join(" ")}
+            document={document}
+            pageId={pageId}
+            nodes={page.nodes.filter((item) => selection.includes(item.id.value))}
+            disabled={page.nodes.some((item) => selection.includes(item.id.value) && item.locked)}
+            apply={apply}
+            files={exportFiles}
+          />
+        ) : null}
       </>
     );
   }
@@ -2211,6 +2227,7 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
           ) : null}
         </InspectorSection>
       ) : null}
+      {exportFiles ? <ExportSection key={nodeId} document={document} pageId={pageId} nodes={[node]} disabled={disabled} apply={apply} files={exportFiles} /> : null}
       {rareRanges}
     </div>
   );

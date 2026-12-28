@@ -1,0 +1,367 @@
+{
+ "names": [
+  {
+   "name": "a plain name",
+   "files": [
+    {
+     "extension": "png",
+     "folders": true,
+     "fallback": "picture",
+     "name": "Hero"
+    }
+   ],
+   "expected": [
+    "Hero.png"
+   ]
+  },
+  {
+   "name": "spaces and signs become one underscore",
+   "files": [
+    {
+     "extension": "png",
+     "folders": true,
+     "fallback": "picture",
+     "name": "Hero (dark) #2"
+    }
+   ],
+   "expected": [
+    "Hero_dark_2.png"
+   ]
+  },
+  {
+   "name": "letters of any language stay",
+   "files": [
+    {
+     "extension": "png",
+     "folders": true,
+     "fallback": "picture",
+     "name": "Zażółć gęślą"
+    }
+   ],
+   "expected": [
+    "Zażółć_gęślą.png"
+   ]
+  },
+  {
+   "name": "a prefix and a suffix keep @ . - _",
+   "files": [
+    {
+     "extension": "png",
+     "folders": true,
+     "fallback": "picture",
+     "name": "Hero",
+     "prefix": "web-",
+     "suffix": "@2x.v2"
+    }
+   ],
+   "expected": [
+    "web-Hero@2x.v2.png"
+   ]
+  },
+  {
+   "name": "path characters in a suffix become underscores",
+   "files": [
+    {
+     "extension": "png",
+     "folders": true,
+     "fallback": "picture",
+     "name": "Hero",
+     "suffix": "../a\\b"
+    }
+   ],
+   "expected": [
+    "Hero.._a_b.png"
+   ]
+  },
+  {
+   "name": "a leading dot would hide the file",
+   "files": [
+    {
+     "extension": "png",
+     "folders": true,
+     "fallback": "picture",
+     "name": "Hero",
+     "prefix": "."
+    }
+   ],
+   "expected": [
+    "Hero.png"
+   ]
+  },
+  {
+   "name": "a slash makes folders",
+   "files": [
+    {
+     "extension": "png",
+     "folders": true,
+     "fallback": "picture",
+     "name": "icons/small/Close"
+    }
+   ],
+   "expected": [
+    "icons/small/Close.png"
+   ]
+  },
+  {
+   "name": "empty parts and dots go",
+   "files": [
+    {
+     "extension": "png",
+     "folders": true,
+     "fallback": "picture",
+     "name": "../a//./b"
+    }
+   ],
+   "expected": [
+    "a/b.png"
+   ]
+  },
+  {
+   "name": "a single download makes no folder",
+   "files": [
+    {
+     "extension": "png",
+     "folders": false,
+     "fallback": "picture",
+     "name": "icons/Close"
+    }
+   ],
+   "expected": [
+    "icons_Close.png"
+   ]
+  },
+  {
+   "name": "a name with nothing to keep",
+   "files": [
+    {
+     "extension": "png",
+     "folders": true,
+     "fallback": "picture",
+     "name": "***"
+    }
+   ],
+   "expected": [
+    "picture.png"
+   ]
+  },
+  {
+   "name": "a name that ends with a slash",
+   "files": [
+    {
+     "extension": "png",
+     "folders": true,
+     "fallback": "picture",
+     "name": "icons/"
+    }
+   ],
+   "expected": [
+    "icons.png"
+   ]
+  },
+  {
+   "name": "a reserved name of Windows",
+   "files": [
+    {
+     "extension": "png",
+     "folders": true,
+     "fallback": "picture",
+     "name": "CON"
+    }
+   ],
+   "expected": [
+    "CON_.png"
+   ]
+  },
+  {
+   "name": "a reserved name before a dot",
+   "files": [
+    {
+     "extension": "png",
+     "folders": true,
+     "fallback": "picture",
+     "name": "nul",
+     "suffix": ".v2"
+    }
+   ],
+   "expected": [
+    "nul_.v2.png"
+   ]
+  },
+  {
+   "name": "a reserved folder",
+   "files": [
+    {
+     "extension": "png",
+     "folders": true,
+     "fallback": "picture",
+     "name": "com1/LPT9"
+    }
+   ],
+   "expected": [
+    "com1_/LPT9_.png"
+   ]
+  },
+  {
+   "name": "a name that only starts like a reserved one",
+   "files": [
+    {
+     "extension": "png",
+     "folders": true,
+     "fallback": "picture",
+     "name": "console"
+    }
+   ],
+   "expected": [
+    "console.png"
+   ]
+  },
+  {
+   "name": "two equal names",
+   "files": [
+    {
+     "extension": "png",
+     "folders": true,
+     "fallback": "picture",
+     "name": "Icon"
+    },
+    {
+     "extension": "png",
+     "folders": true,
+     "fallback": "picture",
+     "name": "Icon"
+    },
+    {
+     "extension": "png",
+     "folders": true,
+     "fallback": "picture",
+     "name": "icon"
+    }
+   ],
+   "expected": [
+    "Icon.png",
+    "Icon-2.png",
+    "icon-3.png"
+   ]
+  },
+  {
+   "name": "one folder, spelled as first seen",
+   "files": [
+    {
+     "extension": "png",
+     "folders": true,
+     "fallback": "picture",
+     "name": "Icons/a"
+    },
+    {
+     "extension": "png",
+     "folders": true,
+     "fallback": "picture",
+     "name": "icons/b"
+    },
+    {
+     "extension": "png",
+     "folders": true,
+     "fallback": "picture",
+     "name": "ICONS/A"
+    }
+   ],
+   "expected": [
+    "Icons/a.png",
+    "Icons/b.png",
+    "Icons/A-2.png"
+   ]
+  },
+  {
+   "name": "the same file in two folders",
+   "files": [
+    {
+     "extension": "png",
+     "folders": true,
+     "fallback": "picture",
+     "name": "a/Icon"
+    },
+    {
+     "extension": "png",
+     "folders": true,
+     "fallback": "picture",
+     "name": "b/Icon"
+    }
+   ],
+   "expected": [
+    "a/Icon.png",
+    "b/Icon.png"
+   ]
+  },
+  {
+   "name": "a name is cut at 60 characters",
+   "files": [
+    {
+     "extension": "png",
+     "folders": true,
+     "fallback": "picture",
+     "name": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+    }
+   ],
+   "expected": [
+    "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn.png"
+   ]
+  },
+  {
+   "name": "a part is at most 120 characters, and the name gives way first",
+   "files": [
+    {
+     "extension": "png",
+     "folders": true,
+     "fallback": "picture",
+     "name": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
+     "prefix": "pppppppppppppppppppppppppppppppp",
+     "suffix": "ssssssssssssssssssssssssssssss"
+    }
+   ],
+   "expected": [
+    "ppppppppppppppppppppppppppppppppnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnssssssssssssssssssssssssssssss.png"
+   ]
+  },
+  {
+   "name": "two names a disk that ignores case holds for one file",
+   "files": [
+    {
+     "extension": "png",
+     "folders": true,
+     "fallback": "picture",
+     "name": "straße"
+    },
+    {
+     "extension": "png",
+     "folders": true,
+     "fallback": "picture",
+     "name": "STRASSE"
+    },
+    {
+     "extension": "png",
+     "folders": true,
+     "fallback": "picture",
+     "name": "straße/a"
+    },
+    {
+     "extension": "png",
+     "folders": true,
+     "fallback": "picture",
+     "name": "Strasse/a"
+    }
+   ],
+   "expected": [
+    "straße.png",
+    "STRASSE-2.png",
+    "straße/a.png",
+    "straße/a-2.png"
+   ]
+  },
+    {"name": "emoji become underscores, and a name of emoji alone the fallback", "files": [{"name": "\ud83c\udf89 Party \ud83d\udc69\u200d\ud83d\udcbb", "extension": "png", "folders": true, "fallback": "picture"}, {"name": "\ud83c\udf89\ud83c\udf89", "extension": "png", "folders": true, "fallback": "picture"}], "expected": ["Party.png", "picture.png"]},
+    {"name": "the invisible mark of an emoji goes with it", "files": [{"name": "\u2764\ufe0f", "extension": "png", "folders": true, "fallback": "picture"}, {"name": "\u2764\ufe0f love", "extension": "png", "folders": true, "fallback": "picture"}, {"name": "a \u2714\ufe0f/\u2714\ufe0f", "extension": "png", "folders": true, "fallback": "picture"}, {"name": "ok", "extension": "png", "folders": true, "fallback": "picture", "prefix": "\u2764\ufe0f"}], "expected": ["picture.png", "love.png", "a.png", "_ok.png"]},
+    {"name": "the mark of a keycap stays with its digit", "files": [{"name": "1\ufe0f\u20e3", "extension": "png", "folders": true, "fallback": "picture"}], "expected": ["1\ufe0f\u20e3.png"]},
+    {"name": "Japanese and Korean stay, composed", "files": [{"name": "\u30dc\u30bf\u30f3/\u8a2d\u5b9a", "extension": "png", "folders": true, "fallback": "picture"}, {"name": "\ubc84\ud2bc", "extension": "png", "folders": true, "fallback": "picture"}, {"name": "\u304c", "extension": "png", "folders": true, "fallback": "picture"}], "expected": ["\u30dc\u30bf\u30f3/\u8a2d\u5b9a.png", "\ubc84\ud2bc.png", "\u304c.png"]},
+    {"name": "300 letters are cut to 60", "files": [{"name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", "extension": "png", "folders": true, "fallback": "picture"}, {"name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", "extension": "png", "folders": true, "fallback": "picture"}], "expected": ["xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx.png", "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx-2.png"]},
+    {"name": "a name of only dots, and dots as folders", "files": [{"name": "...", "extension": "png", "folders": true, "fallback": "picture"}, {"name": ".", "extension": "png", "folders": true, "fallback": "picture"}, {"name": "../..", "extension": "png", "folders": true, "fallback": "picture"}, {"name": "../../etc/passwd", "extension": "png", "folders": true, "fallback": "picture"}, {"name": "..", "extension": "png", "folders": false, "fallback": "picture"}], "expected": ["picture.png", "picture-2.png", "picture-3.png", "etc/passwd.png", "picture-4.png"]}
+  ]
+}

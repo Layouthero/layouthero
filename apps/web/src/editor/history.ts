@@ -39,6 +39,7 @@ const OPERATION_LABELS: Record<Operation["kind"], MessageKey> = {
   CreateExportArea: "history.op.CreateExportArea",
   UpdateExportArea: "history.op.UpdateExportArea",
   DeleteExportArea: "history.op.DeleteExportArea",
+  SetExportPresets: "history.op.SetExportPresets",
   SetPrototypeStartFrame: "history.op.SetPrototypeStartFrame",
   CreatePrototypeLink: "history.op.CreatePrototypeLink",
   DeletePrototypeLink: "history.op.DeletePrototypeLink",
@@ -370,6 +371,7 @@ const PROJECT_FIELDS = {
   styles: "history.cmp.styles",
   component_sets: "history.cmp.sets",
   script_fonts: "history.cmp.scriptFonts",
+  export_presets: "history.cmp.exportPresets",
 } satisfies Record<keyof Omit<Document, "manifest" | "tokens" | "components">, MessageKey>;
 
 function compareSettings(current: Document, selected: Document, changed: Set<string>): void {

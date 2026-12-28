@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.4.3, pre-alpha, 2026-12-28
+
+- **Say once what to export**: give a layer, a frame or an export area its export rows, one for each file: format, size, quality, background, prefix and suffix. They are kept in the project.
+- **Presets**: save a list of rows under a name and apply it to other layers. Changing a preset later changes no layer.
+- **Export all**: in Deliver, see the list of every file, then download them together as one ZIP. A row can also write SVG or PDF, with their settings; the list names what such a file could not keep as shapes.
+- **Folders from names**: a slash in a name makes a folder in a ZIP, also in the ZIP of all areas at 1×, 2× and 3×.
+- **Export area tool**: press `S` and drag on the canvas, or make an area around the selected layers. Move and size it with the mouse or the arrow keys.
+- **Command line and agents**: `layouthero export-all` writes the same files, and the MCP tool `export_all` answers with them. An agent gets grey boxes in place of private and confidential layers, and nothing of hidden ones.
+- **Private layers stay out**: "Export all", Assets and one row leave private and confidential layers out until you tick the box, as for a picture. On the command line it is `--include-private`.
+- **Assets**: in Deliver, every icon, picture and export row, each with a thumbnail. Choose a format and size, download one file or everything as a ZIP, or drag a thumbnail to your desktop (Chromium on a computer).
+- **Photo data**: a picture that says where or with what it was taken is marked, and the downloaded copy always leaves that out. The picture in your project stays as it is.
+- **For developers and agents**: `layouthero export-assets` and the MCP tool `export_assets` give the files with a list of them.
+
+One ZIP holds at most 500 files and 512 MiB, on a phone or tablet 200 files and 128 MiB. A project with export rows or presets needs this version or a newer one; older versions say so and leave the file as it is. Projects without them open as before.
+
 ## 0.4.2, pre-alpha, 2026-12-28
 
 - **PDF**: save a layer, a frame, a selection or an export area as a one-page PDF of shapes, with a page as large as what you export.

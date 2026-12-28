@@ -1,7 +1,8 @@
 /**
  * AI13: audits each committed edit in a worker, never starting while a pointer gesture is in
  * progress. One run is in flight; only the newest revision waits behind it. Without a worker the
- * audit is unavailable; it never runs on the main thread.
+ * audit is unavailable; it never runs on the main thread. A worker that could not be loaded or
+ * stopped is replaced at the next edit: a browser without a network can fail to load it once.
  */
 import { cjkAsset, keptCjkFont, keptEmojiFont, keptFontFile, onFontKept } from "@layouthero/renderer";
 import * as React from "react";
@@ -59,7 +60,6 @@ class AuditClient implements EditAuditStore {
   private readonly fonts = new Set<string>();
   private run = 0;
   private busy = false;
-  private dead = false;
   private timer = 0;
   /** Its own timer: an edit during a long send must not cancel the rest of that send. */
   private sendTimer = 0;
@@ -81,7 +81,6 @@ class AuditClient implements EditAuditStore {
   }
 
   edit(input: Input): void {
-    if (this.dead) return;
     this.waiting = input;
     this.show({ pending: true });
     this.schedule();
@@ -97,7 +96,6 @@ class AuditClient implements EditAuditStore {
     this.fonts.clear();
     this.waiting = null;
     this.busy = false;
-    this.dead = false;
     this.run += 1;
   }
 
@@ -114,7 +112,7 @@ class AuditClient implements EditAuditStore {
   }
 
   private start(): void {
-    if (this.busy || !this.waiting || this.dead) return;
+    if (this.busy || !this.waiting) return;
     if (this.pointerDown) {
       this.schedule();
       return;
@@ -193,7 +191,6 @@ class AuditClient implements EditAuditStore {
 
   private fail(): void {
     this.close();
-    this.dead = true;
     this.show({ result: null, pending: false, failed: true });
   }
 }

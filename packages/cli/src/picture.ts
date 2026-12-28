@@ -5,7 +5,7 @@ import { createRequire } from "node:module";
 import { dirname, extname, join } from "node:path";
 import { PICTURE_FORMAT_NAMES, PICTURE_MIME_TYPES, pictureFileName, readPictureRequest, type Document, type LeftOutLayer, type PictureRequest, type PictureSource } from "@layouthero/core";
 import { imageType } from "./images";
-import { pictureFile, picturePrivacy, withheldFromPictures } from "@layouthero/export";
+import { pictureFile, picturePrivacy, withheldFromPictures, type ImageProblem } from "@layouthero/export";
 import type { PictureLoss } from "@layouthero/export/src/picture";
 import { pictureEncoder, type LoadEncoder } from "@layouthero/export/src/encoders";
 import { McpImage, type McpTool } from "@layouthero/mcp";
@@ -68,16 +68,21 @@ export interface MadePicture {
   leftOut?: string[];
 }
 
-/** Draws and writes the file of a picture in memory. Throws with the reason in words. */
-export async function makePicture(input: PictureFrom & { request: PictureRequest; maxPixels?: number; withhold?: boolean }): Promise<MadePicture> {
-  const { document, assets, engine, encoders, request, maxPixels, withhold = false } = input;
+/** Gives the engine the images of the design; the answer says which of them a picture cannot use, and why. */
+export function registerImages(engine: RustRenderer, assets: Record<string, Uint8Array>): ImageProblem {
   const unreadable = new Set<string>();
   for (const [ref, bytes] of Object.entries(assets)) if (engine.registerAsset?.(ref, bytes).ok === false) unreadable.add(ref);
-  const imageProblem = (ref: string) => {
+  return (ref) => {
     if (!(ref in assets)) return "missing";
     if (!unreadable.has(ref)) return null;
     return imageType(assets[ref]!) === "image/svg+xml" ? "svg" : "unreadable";
   };
+}
+
+/** Draws and writes the file of a picture in memory. Throws with the reason in words. */
+export async function makePicture(input: PictureFrom & { request: PictureRequest; maxPixels?: number; withhold?: boolean }): Promise<MadePicture> {
+  const { document, assets, engine, encoders, request, maxPixels, withhold = false } = input;
+  const imageProblem = registerImages(engine, assets);
   const picture = await pictureFile({ document, request, renderer: engine, imageProblem, originals: assets, encode: pictureEncoder(encoders), withhold, ...(maxPixels === undefined ? {} : { maxPixels }) });
   if (!picture.ok) throw new Error(picture.message);
   const { name, width, height, bytes, losses, fontsNotInside, textAsShapes, greyed, hidden, leftOut } = picture;

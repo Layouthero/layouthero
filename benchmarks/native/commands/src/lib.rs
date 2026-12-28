@@ -264,6 +264,38 @@ pub struct Position {
     pub y: f32,
 }
 
+/// Partial fields of an export area.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ExportAreaPatch {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rect: Option<lh_core::editor_fields::ExportAreaRect>,
+    /// All rows of the area; `null` or an empty list removes them.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_double_option"
+    )]
+    pub export_settings: Option<Option<serde_json::Value>>,
+}
+
+/// The rows a layer or an area keeps after a patch. Rows that are not valid stay as given, so that
+/// the checks of the batch refuse them.
+fn patched_export_rows(rows: Option<&serde_json::Value>) -> Option<serde_json::Value> {
+    let rows = rows?;
+    if rows.is_null() || rows.as_array().is_some_and(Vec::is_empty) {
+        return None;
+    }
+    Some(
+        if lh_core::export_settings::export_rows_error(rows, "export_settings").is_some() {
+            rows.clone()
+        } else {
+            lh_core::export_settings::normalized_export_rows(rows)
+        },
+    )
+}
+
 /// A discriminated union of document mutations.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum Operation {
@@ -302,6 +334,17 @@ pub enum Operation {
         /// Written always: a command without it says nothing.
         #[serde(deserialize_with = "Deserialize::deserialize")]
         modes: Option<ModeMap>,
+    },
+    /// Change the name, the rectangle or the export rows of an export area.
+    UpdateExportArea {
+        page_id: Id,
+        id: Id,
+        patch: ExportAreaPatch,
+    },
+    /// The export presets of the document (`export.settings.1`): the list takes the place of the
+    /// one before.
+    SetExportPresets {
+        presets: serde_json::Value,
     },
     CreateNode {
         node: Node,
@@ -918,6 +961,13 @@ pub struct NodePatch {
         deserialize_with = "deserialize_double_option"
     )]
     pub variant_tokens: Option<Option<BTreeMap<String, String>>>,
+    /// All rows of the layer (`export.settings.1`); `null` or an empty list removes them.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_double_option"
+    )]
+    pub export_settings: Option<Option<serde_json::Value>>,
 }
 
 impl NodePatch {
@@ -950,6 +1000,7 @@ impl NodePatch {
             && self.effect_style.is_none()
             && self.variant_tokens.is_none()
             && self.own_size.is_none()
+            && self.export_settings.is_none()
     }
 }
 
@@ -2724,10 +2775,10 @@ impl DocumentStore {
                     id: id.clone(),
                     name: trimmed,
                     nodes: Vec::new(),
+                    export_areas: Vec::new(),
                     prototype: None,
                     canvas_color: None,
                     ordered_root_ids: Vec::new(),
-                    export_areas: Vec::new(),
                     sections: Vec::new(),
                 });
                 changed_ids.push(id.clone());
@@ -2800,6 +2851,40 @@ impl DocumentStore {
                 // Without a switch the key goes, so the file is as it was.
                 doc.script_fonts = (fonts.emoji || fonts.cjk.is_some()).then_some(fonts);
                 changed_ids.extend(Id::parse("fallback-fonts").ok());
+                Ok(())
+            }
+            Operation::UpdateExportArea { page_id, id, patch } => {
+                let page = doc
+                    .manifest
+                    .pages
+                    .iter_mut()
+                    .find(|page| &page.id == page_id)
+                    .ok_or_else(|| CommandError::NodeNotFound(page_id.clone()))?;
+                let area = page
+                    .export_areas
+                    .iter_mut()
+                    .find(|area| &area.id == id)
+                    .ok_or_else(|| CommandError::NodeNotFound(id.clone()))?;
+                if let Some(name) = &patch.name {
+                    area.name = name.trim().to_string();
+                }
+                if let Some(rect) = &patch.rect {
+                    area.rect = rect.clone();
+                }
+                if let Some(rows) = &patch.export_settings {
+                    area.export_settings = patched_export_rows(rows.as_ref());
+                }
+                changed_ids.push(id.clone());
+                Ok(())
+            }
+            Operation::SetExportPresets { presets } => {
+                if let Some(message) = lh_core::export_settings::export_presets_error(presets) {
+                    return Err(invalid_command(message));
+                }
+                let kept = lh_core::export_settings::normalized_export_presets(presets);
+                doc.export_presets =
+                    Some(kept).filter(|list| list.as_array().is_some_and(|list| !list.is_empty()));
+                changed_ids.push(doc.manifest.document_id.clone());
                 Ok(())
             }
             Operation::CreateNode { node, page_id } => {
@@ -4035,6 +4120,7 @@ impl DocumentStore {
                     layout_grids: Vec::new(),
                     fill_color_opacity: None,
                     slot: slot.clone(),
+                    export_settings: None,
                 };
                 if let Some(pid) = parent_id {
                     let container = find_node_container(doc, pid)
@@ -4869,6 +4955,9 @@ fn apply_node_patch_fields(node: &mut Node, patch: &NodePatch) {
         }
         node.variant = var_opt.clone();
     }
+    if let Some(rows) = &patch.export_settings {
+        node.export_settings = patched_export_rows(rows.as_ref());
+    }
     if let Some(tokens) = &patch.variant_tokens {
         node.variant_tokens = tokens.clone().unwrap_or_default();
     }
@@ -5374,6 +5463,7 @@ fn collect_target_ids(operations: &[Operation]) -> Vec<Id> {
             | Operation::SetPageModes { id, .. }
             | Operation::UpdateStyle { id, .. }
             | Operation::DeleteStyle { id, .. }
+            | Operation::UpdateExportArea { id, .. }
             | Operation::UpdateNode { id, .. }
             | Operation::FormatText { id, .. }
             | Operation::SetTextRuns { id, .. }
@@ -5414,6 +5504,7 @@ fn collect_target_ids(operations: &[Operation]) -> Vec<Id> {
             | Operation::RemoveProjectFont { .. }
             | Operation::SetProjectFontLicense { .. } => Id::parse("fonts").ok(),
             Operation::SetFallbackFonts(_) => Id::parse("fallback-fonts").ok(),
+            Operation::SetExportPresets { .. } => Id::parse("export-presets").ok(),
         })
         .collect()
 }
@@ -5825,12 +5916,11 @@ fn id_exists_in_document(doc: &lh_core::Document, id: &Id) -> bool {
     if &doc.manifest.document_id == id || &doc.manifest.project_id == id {
         return true;
     }
-    if doc
-        .manifest
-        .pages
-        .iter()
-        .any(|p| &p.id == id || p.nodes.iter().any(|n| &n.id == id))
-    {
+    if doc.manifest.pages.iter().any(|p| {
+        &p.id == id
+            || p.nodes.iter().any(|n| &n.id == id)
+            || p.export_areas.iter().any(|area| &area.id == id)
+    }) {
         return true;
     }
     if doc.tokens.iter().any(|t| &t.id == id)
@@ -6058,6 +6148,7 @@ mod tests {
             layout_grids: Vec::new(),
             fill_color_opacity: None,
             slot: None,
+            export_settings: None,
         }
     }
 
@@ -6079,10 +6170,10 @@ mod tests {
                     id: Id::new(),
                     name: "Page 1".to_string(),
                     nodes: vec![root_node],
+                    export_areas: Vec::new(),
                     prototype: None,
                     canvas_color: None,
                     ordered_root_ids: vec![root],
-                    export_areas: Vec::new(),
                     sections: Vec::new(),
                 }],
                 active_branch: None,
@@ -6098,6 +6189,7 @@ mod tests {
             script_fonts: None,
             token_collections: Vec::new(),
             component_sets: Vec::new(),
+            export_presets: None,
         };
         DocumentStore::new(doc).unwrap()
     }
@@ -7095,6 +7187,7 @@ mod tests {
                         baseline_grid: None,
                         layout_grids: None,
                         fill_color_opacity: None,
+                        export_settings: None,
                     },
                 }],
             })
@@ -7148,6 +7241,7 @@ mod tests {
                         baseline_grid: None,
                         layout_grids: None,
                         fill_color_opacity: None,
+                        export_settings: None,
                     },
                 }],
             })
@@ -7378,6 +7472,7 @@ mod tests {
                                     baseline_grid: None,
                                     layout_grids: None,
                                     fill_color_opacity: None,
+                                    export_settings: None,
                                 },
                             });
                         }
@@ -7569,6 +7664,7 @@ mod tests {
                                 baseline_grid: None,
                                 layout_grids: None,
                                 fill_color_opacity: None,
+                                export_settings: None,
                             },
                         },
                         Operation::CreateNode {
@@ -7610,6 +7706,7 @@ mod tests {
                                 baseline_grid: None,
                                 layout_grids: None,
                                 fill_color_opacity: None,
+                                export_settings: None,
                             },
                         },
                     ],
@@ -7799,6 +7896,7 @@ mod tests {
                 baseline_grid: None,
                 layout_grids: None,
                 fill_color_opacity: None,
+                export_settings: None,
             },
         }];
         let owner_batch = Batch {
@@ -9829,5 +9927,104 @@ mod paint_field_tests {
         let error = run(&mut store, &[json!({"name": "kept out"}), too_many]).unwrap_err();
         assert!(error.contains("more_blur"), "{error}");
         assert_eq!(store.current, kept);
+    }
+}
+
+#[cfg(test)]
+mod export_settings_tests {
+    use super::*;
+    use serde_json::{Value, json};
+
+    /// A page with a layer and one export area.
+    fn start() -> (DocumentStore, String, String) {
+        let mut document =
+            lh_core::from_json(include_str!("../../adapter/fixtures/m1-04-rects.json")).unwrap();
+        let page = &mut document.manifest.pages[0];
+        page.export_areas = vec![lh_core::editor_fields::ExportArea {
+            id: Id::parse("area-1").unwrap(),
+            name: "Area".to_string(),
+            rect: lh_core::editor_fields::ExportAreaRect {
+                x: 0.into(),
+                y: 0.into(),
+                width: 100.into(),
+                height: 100.into(),
+            },
+            export_settings: None,
+        }];
+        let page_id = page.id.to_string();
+        let layer = page.nodes[0].id.to_string();
+        (DocumentStore::new(document).unwrap(), page_id, layer)
+    }
+
+    fn apply(store: &mut DocumentStore, operation: Value) -> Result<(), String> {
+        let operation = serde_json::from_value(operation).map_err(|error| error.to_string())?;
+        store
+            .apply_batch(&Batch {
+                expected_revision: store.revision(),
+                idempotency_key: None,
+                operations: vec![operation],
+            })
+            .map(|_| ())
+            .map_err(|error| error.to_string())
+    }
+
+    #[test]
+    fn the_commands_do_what_the_shared_cases_say() {
+        let all: Value = serde_json::from_str(include_str!(
+            "../../../../packages/core/src/__fixtures__/export-settings-cases.json"
+        ))
+        .unwrap();
+        for case in all["commands"].as_array().unwrap() {
+            let name = case["name"].as_str().unwrap();
+            let (mut store, page, layer) = start();
+            for step in case["steps"].as_array().unwrap() {
+                let operation = match step["do"].as_str().unwrap() {
+                    "undo" => {
+                        store.undo().unwrap();
+                        continue;
+                    }
+                    "layer_rows" => json!({"UpdateNode": {
+                        "id": layer, "patch": {"export_settings": step["rows"]}
+                    }}),
+                    "area_rows" => json!({"UpdateExportArea": {
+                        "page_id": page, "id": "area-1", "patch": {"export_settings": step["rows"]}
+                    }}),
+                    "presets" => json!({"SetExportPresets": {"presets": step["presets"]}}),
+                    other => panic!("{name}: no step {other}"),
+                };
+                let before = serde_json::to_value(&store.current).unwrap();
+                match (apply(&mut store, operation), step.get("error")) {
+                    (Ok(()), None) => {}
+                    (Err(message), Some(error)) => {
+                        let error = error.as_str().unwrap();
+                        assert!(message.contains(error), "{name}: {message}");
+                        assert_eq!(
+                            serde_json::to_value(&store.current).unwrap(),
+                            before,
+                            "{name}"
+                        );
+                    }
+                    (result, _) => panic!("{name}: {result:?}"),
+                }
+            }
+            let page = &store.current.manifest.pages[0];
+            let after = &case["after"];
+            let rows = |rows: &Option<Value>| rows.clone().unwrap_or(Value::Null);
+            assert_eq!(
+                rows(&page.nodes[0].export_settings),
+                after["layer"],
+                "{name}"
+            );
+            assert_eq!(
+                rows(&page.export_areas[0].export_settings),
+                after["area"],
+                "{name}"
+            );
+            assert_eq!(
+                rows(&store.current.export_presets),
+                after["presets"],
+                "{name}"
+            );
+        }
     }
 }

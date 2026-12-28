@@ -48,6 +48,8 @@ export interface EditorChromeProps {
   onCopyPng?: () => void;
   onCopySvg?: () => void;
   onExportPicture?: () => void;
+  /** V5-F14: an export area around the selection. */
+  onAreaFromSelection?: (() => void) | undefined;
   componentSource?: EditorCommandContext["componentSource"];
   onUpdateComponent?: (() => void) | undefined;
   onEditComponent?: (() => void) | undefined;
@@ -128,6 +130,7 @@ export const EditorChrome: React.FC<EditorChromeProps> = ({
   onCopyPng,
   onCopySvg,
   onExportPicture,
+  onAreaFromSelection,
   componentSource,
   onUpdateComponent,
   onEditComponent,
@@ -217,6 +220,7 @@ export const EditorChrome: React.FC<EditorChromeProps> = ({
       copyPng: onCopyPng,
       copySvg: onCopySvg,
       exportPicture: onExportPicture,
+      areaFromSelection: onAreaFromSelection,
       updateComponent: onUpdateComponent,
       editComponent: onEditComponent,
       toggleFlag: (field) => canvasActions.current?.toggleFlag(field),

@@ -2,6 +2,8 @@
 // Pure command builders and file-name planning; rasterization lives in the web/export layer.
 import { createId, type Document, type ExportArea, type ExportAreaRect, type Id } from "./index";
 import type { Batch } from "./commands";
+import type { ExportRow } from "./exportSettings";
+import { cleanedName, exportFileName, exportNames } from "./exportName";
 
 export const MAX_EXPORT_AREA_NAME_LENGTH = 80;
 export const EXPORT_AREA_SCALES = [0.5, 1, 2, 3, 4] as const;
@@ -134,15 +136,18 @@ export function updateExportAreaCommand(input: {
   areaId: string;
   name?: string;
   rect?: ExportAreaRect;
+  /** All rows of the area; `[]` removes them. */
+  export_settings?: readonly ExportRow[];
 }): ExportAreaCommandResult {
   const page = findPage(input.document, input.pageId);
   if (!page) return { ok: false, message: `Page ${input.pageId} is not part of this document.` };
   const area = page.export_areas?.find((item) => item.id.value === input.areaId);
   if (!area) return { ok: false, message: `Export area ${input.areaId} is not on this page.` };
-  if (input.name === undefined && input.rect === undefined) {
+  if (input.name === undefined && input.rect === undefined && input.export_settings === undefined) {
     return { ok: false, message: "No change to the export area." };
   }
-  const patch: { name?: string; rect?: ExportAreaRect } = {};
+  const patch: { name?: string; rect?: ExportAreaRect; export_settings?: ExportRow[] | null } = {};
+  if (input.export_settings !== undefined) patch.export_settings = input.export_settings.length > 0 ? [...input.export_settings] : null;
   if (input.name !== undefined) {
     const validatedName = validateExportAreaName(input.name);
     if (!validatedName.ok) return validatedName;
@@ -188,32 +193,18 @@ export function deleteExportAreaCommand(input: {
 
 /** Safe file stem for an export area name: the letters and digits of any language, `_` and `-`, as in the name of a project file. */
 export function sanitizeExportAreaFileBase(rawName: string): string {
-  const cleaned = rawName
-    .normalize("NFC")
-    .replace(/[^\p{L}\p{M}\p{N}_-]+/gu, "_")
-    .replace(/_+/g, "_");
-  // Cut first: the cut must not leave a dash at the end, nor half of a letter.
-  return Array.from(cleaned).slice(0, 60).join("").replace(/^[_-]+|[_-]+$/g, "") || "area";
+  return cleanedName(rawName) || "area";
 }
 
 /**
- * Resolve a duplicate export area name to a distinct file name (case-insensitive)
- * so a second area never overwrites a file already produced in the same export.
+ * The PNG name of an area in an export of several: different from the files already produced, in any letter case, so
+ * a second area never overwrites one. A slash in the name makes a folder.
  */
 export function uniqueExportAreaFileName(
   rawName: string,
   usedNames: ReadonlySet<string> | Iterable<string>,
 ): string {
-  const used = new Set<string>();
-  for (const name of usedNames) used.add(name.toLowerCase());
-  const base = sanitizeExportAreaFileBase(rawName);
-  let candidate = `${base}.png`;
-  let index = 2;
-  while (used.has(candidate.toLowerCase())) {
-    candidate = `${base}-${index}.png`;
-    index += 1;
-  }
-  return candidate;
+  return exportFileName({ name: rawName, extension: "png", folders: true, fallback: "area" }, usedNames);
 }
 
 export interface ExportAreaRasterTarget {
@@ -254,15 +245,14 @@ export function planExportAreaTargets(input: {
       if (wanted.delete(areaId)) areas.push(area);
     }
   }
-  const usedFileNames = new Set<string>();
+  const nameFile = exportNames();
   const targets: ExportAreaRasterTarget[] = [];
   for (const area of areas) {
     const checked = validateExportAreaRect(area.rect);
     if (!checked.ok) return checked;
     const width = Math.max(1, Math.round(checked.rect.width * input.scale));
     const height = Math.max(1, Math.round(checked.rect.height * input.scale));
-    const fileName = uniqueExportAreaFileName(area.name, usedFileNames);
-    usedFileNames.add(fileName);
+    const fileName = nameFile({ name: area.name, extension: "png", folders: true, fallback: "area" });
     targets.push({
       areaId: area.id.value,
       areaName: area.name,

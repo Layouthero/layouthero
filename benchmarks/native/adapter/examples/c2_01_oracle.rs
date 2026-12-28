@@ -69,6 +69,7 @@ fn make_node(
         layout_grids: Vec::new(),
         fill_color_opacity: None,
         slot: None,
+        export_settings: None,
     }
 }
 
@@ -521,9 +522,9 @@ fn build_oracle_document() -> Document {
                     grid_card_2,
                     grid_card_3,
                 ],
+                export_areas: Vec::new(),
                 prototype: None,
                 ordered_root_ids: vec![Id::parse("root").unwrap()],
-                export_areas: Vec::new(),
                 sections: Vec::new(),
             }],
             active_branch: None,
@@ -539,6 +540,7 @@ fn build_oracle_document() -> Document {
         token_collections: Vec::new(),
         component_sets: Vec::new(),
         script_fonts: None,
+        export_presets: None,
     }
 }
 

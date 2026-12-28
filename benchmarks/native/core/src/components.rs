@@ -3723,6 +3723,12 @@ pub fn build_detached_subtree(
                     .get_or_insert_default()
                     .set(TokenBindingProperty::Opacity, Some(id.clone()));
             }
+            // The instance's own rows count before those of its component.
+            if instance_node.export_settings.is_some() {
+                concrete
+                    .export_settings
+                    .clone_from(&instance_node.export_settings);
+            }
             concrete.surface = crate::instance_surface(instance_node, &concrete);
             detached_root = Some(concrete);
         } else {
@@ -3824,6 +3830,7 @@ mod tests {
             layout_grids: Vec::new(),
             fill_color_opacity: None,
             slot: None,
+            export_settings: None,
         }
     }
 
@@ -3940,13 +3947,13 @@ mod tests {
                     id: Id::parse("page-1").unwrap(),
                     name: "Main".to_string(),
                     nodes: vec![inst1, inst2],
+                    export_areas: Vec::new(),
                     prototype: None,
                     canvas_color: None,
                     ordered_root_ids: vec![
                         Id::parse("inst-1").unwrap(),
                         Id::parse("inst-2").unwrap(),
                     ],
-                    export_areas: Vec::new(),
                     sections: Vec::new(),
                 }],
                 active_branch: None,
@@ -3994,6 +4001,7 @@ mod tests {
             token_collections: Vec::new(),
             component_sets: Vec::new(),
             script_fonts: None,
+            export_presets: None,
         }
     }
 
@@ -4675,6 +4683,7 @@ mod tests {
                     nodes: vec![
                         section, hero, inst_card, toolbar, inst_btn, icons, inst_icon, unused,
                     ],
+                    export_areas: Vec::new(),
                     prototype: None,
                     canvas_color: None,
                     ordered_root_ids: vec![
@@ -4683,7 +4692,6 @@ mod tests {
                         Id::parse("frame-icons").unwrap(),
                         Id::parse("frame-unused").unwrap(),
                     ],
-                    export_areas: Vec::new(),
                     sections: Vec::new(),
                 }],
                 active_branch: None,
@@ -4699,6 +4707,7 @@ mod tests {
             token_collections: Vec::new(),
             component_sets: Vec::new(),
             script_fonts: None,
+            export_presets: None,
         };
         crate::validate_strict(&doc).unwrap();
         let report = component_impact_report(&doc, &Id::parse("comp-icon").unwrap());

@@ -34,6 +34,14 @@ import {
 import { normalizedSurface, surfaceGraphError, validateSurfaceRaw, type NodeSurface, type Rgba } from "./surface";
 import { fillFactorError } from "./surfaceTokens";
 import { canvasColorError, paintFieldsError } from "./paintFields";
+import {
+  exportPresetsError,
+  exportRowsError,
+  normalizedExportPresets,
+  normalizedExportRows,
+  type ExportPreset,
+  type ExportRow,
+} from "./exportSettings";
 import type { DeepReadonly, DocumentSnapshot } from "./snapshot";
 import {
   validateComponents,
@@ -312,6 +320,8 @@ export interface Node {
   clip_content?: boolean;
   /** The icon the layer was made from (`icons.1`): set, name, variant and license. */
   icon?: IconRef | null;
+  /** What is exported of this layer (`export.settings.1`). Absent when unused; see `exportRowsOf`. */
+  export_settings?: ExportRow[];
 }
 
 export interface TokenKindColor {
@@ -431,6 +441,8 @@ export interface ExportArea {
   id: Id;
   name: string;
   rect: ExportAreaRect;
+  /** What is exported of this area (`export.settings.1`). Absent when unused. */
+  export_settings?: ExportRow[];
 }
 
 /** What fires a prototype link. */
@@ -556,6 +568,8 @@ export interface Document {
   component_sets?: ComponentSet[];
   /** Fonts the app fetches that the document uses (`text.emoji.1`). Absent when it uses none. */
   script_fonts?: ScriptFonts;
+  /** Named lists of export rows (`export.settings.1`). Absent when there are none. */
+  export_presets?: ExportPreset[];
 }
 
 export class ValidationError extends Error {
@@ -871,6 +885,10 @@ function validateNodeStructure(raw: unknown, context: string): ValidationError |
   const surfaceErr = validateSurfaceRaw(raw.surface, context) ?? paintFieldsError(raw, context) ?? fillFactorError(raw, context);
   if (surfaceErr) {
     return fail("INVALID_FORMAT", surfaceErr, { context });
+  }
+  if (raw.export_settings !== undefined) {
+    const rowsErr = exportRowsError(raw.export_settings, `${context}.export_settings`);
+    if (rowsErr) return fail("INVALID_FORMAT", rowsErr, { context });
   }
   const placementErr = placementError(raw, context);
   if (placementErr) {
@@ -1247,6 +1265,10 @@ function validateDocumentStructure(raw: unknown): ValidationError | null {
         if ((rect.width as number) <= 0 || (rect.height as number) <= 0) {
           return fail("INVALID_DIMENSION", `${areaCtx}.rect width and height must be positive`);
         }
+        if (area.export_settings !== undefined) {
+          const rowsErr = exportRowsError(area.export_settings, `${areaCtx}.export_settings`);
+          if (rowsErr) return fail("INVALID_FORMAT", rowsErr, { context: areaCtx });
+        }
       }
     }
     if (p.prototype !== undefined && p.prototype !== null) {
@@ -1531,6 +1553,10 @@ function validateDocumentStructure(raw: unknown): ValidationError | null {
   if (setsError) return fail("INVALID_FORMAT", setsError, { context: "document.component_sets" });
   const libraryError = validateLibraryField(raw.library);
   if (libraryError) return libraryError;
+  if (raw.export_presets !== undefined) {
+    const presetsError = exportPresetsError(raw.export_presets, "document.export_presets");
+    if (presetsError) return fail("INVALID_FORMAT", presetsError, { context: "document.export_presets" });
+  }
   const fontsError = projectFontsError(raw.fonts);
   if (fontsError) return fail("INVALID_FORMAT", fontsError, { context: "document.fonts" });
   const scriptError = scriptFontsError(raw.script_fonts);
@@ -1752,6 +1778,10 @@ function validateGeometry(node: Node): ValidationError | null {
     ?? fillFactorError(node, `node ${node.id.value}`);
   if (surfaceErr) {
     return fail("INVALID_FORMAT", surfaceErr, { nodeId: node.id.value });
+  }
+  if (node.export_settings !== undefined) {
+    const rowsErr = exportRowsError(node.export_settings, `node ${node.id.value}.export_settings`);
+    if (rowsErr) return fail("INVALID_FORMAT", rowsErr, { nodeId: node.id.value });
   }
   const placementErr = placementError(node, `node ${node.id.value}`);
   if (placementErr) {
@@ -2378,6 +2408,7 @@ export function nodeToRustWire(node: DeepReadonly<Node>): Record<string, unknown
   if (node.fill_color_opacity != null) wire.fill_color_opacity = node.fill_color_opacity;
   if (node.clip_content === false) wire.clip_content = false;
   if (node.icon != null) wire.icon = node.icon;
+  if (node.export_settings?.length) wire.export_settings = normalizedExportRows(node.export_settings as ExportRow[]);
   return wire;
 }
 
@@ -2417,6 +2448,7 @@ function documentToRustWire(document: DocumentSnapshot): Record<string, unknown>
             width: area.rect.width,
             height: area.rect.height,
           },
+          ...(area.export_settings?.length ? { export_settings: normalizedExportRows(area.export_settings) } : {}),
         }));
       }
       if (page.canvas_color) {
@@ -2641,6 +2673,9 @@ function documentToRustWire(document: DocumentSnapshot): Record<string, unknown>
     }));
   }
   if (document.script_fonts) wire.script_fonts = { ...document.script_fonts };
+  if (document.export_presets && document.export_presets.length > 0) {
+    wire.export_presets = normalizedExportPresets(document.export_presets as ExportPreset[]).map((preset) => ({ ...preset, id: preset.id.value }));
+  }
   if (document.quality_reviews && document.quality_reviews.length > 0) {
     wire.quality_reviews = document.quality_reviews.map((review) => ({
       rule: review.rule,
@@ -3028,6 +3063,10 @@ function readRustNode(raw: unknown, context: string): ValidationResult<Node> {
   const ownSize = normalizedOwnSize(raw.own_size);
   const widthOverrides = readRustWidthOverrides(raw.width_overrides, context);
   if (!widthOverrides.ok) return widthOverrides;
+  if (raw.export_settings !== undefined) {
+    const rowsErr = exportRowsError(raw.export_settings, `${context}.export_settings`);
+    if (rowsErr) return err(fail("INVALID_FORMAT", rowsErr, { context }));
+  }
   return ok({
     id: id.value,
     kind: raw.kind as Node["kind"],
@@ -3067,6 +3106,7 @@ function readRustNode(raw: unknown, context: string): ValidationResult<Node> {
     ...(raw.clip_content === false ? { clip_content: false } : {}),
     ...(raw.icon !== undefined && raw.icon !== null ? { icon: raw.icon as IconRef } : {}),
     ...(typeof raw.fill_color_opacity === "number" ? { fill_color_opacity: raw.fill_color_opacity } : {}),
+    ...(raw.export_settings !== undefined ? { export_settings: normalizedExportRows(raw.export_settings as ExportRow[]) } : {}),
   });
 }
 
@@ -3282,7 +3322,12 @@ function readRustPage(raw: unknown, index: number): ValidationResult<Page> {
           return err(fail("INVALID_TYPE", `${areaCtx}.rect.${field} must be a finite number`));
         }
       }
+      if (rawArea.export_settings !== undefined) {
+        const rowsErr = exportRowsError(rawArea.export_settings, `${areaCtx}.export_settings`);
+        if (rowsErr) return err(fail("INVALID_FORMAT", rowsErr, { context: areaCtx }));
+      }
       exportAreas.push({
+        ...(rawArea.export_settings !== undefined ? { export_settings: normalizedExportRows(rawArea.export_settings as ExportRow[]) } : {}),
         id: areaId.value,
         name: rawArea.name,
         rect: {
@@ -3606,6 +3651,19 @@ function rustWireToDocument(raw: Record<string, unknown>): ValidationResult<Docu
     }
     if (qualityReviews.length === 0) qualityReviews = undefined;
   }
+  let exportPresets: ExportPreset[] | undefined;
+  if (raw.export_presets !== undefined) {
+    const presetsError = exportPresetsError(raw.export_presets, "document.export_presets");
+    if (presetsError) return err(fail("INVALID_FORMAT", presetsError, { context: "document.export_presets" }));
+    const read = (raw.export_presets as Record<string, unknown>[]).map((preset) => ({
+      id: readRustId(preset.id, "document.export_presets.id"),
+      name: preset.name as string,
+      rows: preset.rows as ExportRow[],
+    }));
+    const bad = read.find((preset) => !preset.id.ok);
+    if (bad && !bad.id.ok) return bad.id;
+    if (read.length > 0) exportPresets = normalizedExportPresets(read.map((preset) => ({ ...preset, id: (preset.id as { value: Id }).value })));
+  }
   let breakpoints: BreakpointRange[] | undefined;
   if (manifestRaw.breakpoints !== undefined && manifestRaw.breakpoints !== null) {
     const rangeErr = breakpointsError(manifestRaw.breakpoints);
@@ -3649,6 +3707,7 @@ function rustWireToDocument(raw: Record<string, unknown>): ValidationResult<Docu
     ...(Array.isArray(raw.styles) ? { styles: (raw.styles as Array<Omit<SavedStyle, "id"> & { id: string }>).map(({ id, ...style }) => ({ id: { value: id }, ...style })) } : {}),
     ...(componentSets ? { component_sets: componentSets } : {}),
     ...(scriptFonts ? { script_fonts: { ...(scriptFonts as ScriptFonts) } } : {}),
+    ...(exportPresets !== undefined ? { export_presets: exportPresets } : {}),
   });
 }
 
@@ -4440,6 +4499,9 @@ export function repairLegacyDocumentWithBackup(
 export * from "./assetRefs";
 export * from "./instanceValues";
 export * from "./instanceLook";
+export * from "./exportName";
+export * from "./exportSettings";
+export * from "./exportPlan";
 export * from "./surface";
 export * from "./placement";
 export * from "./distribution";

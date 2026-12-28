@@ -62,6 +62,13 @@ pub struct ExportArea {
     pub id: Id,
     pub name: String,
     pub rect: ExportAreaRect,
+    /// What is exported of the area (`export.settings.1`). See `export_settings.rs`.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::surface::present"
+    )]
+    pub export_settings: Option<serde_json::Value>,
 }
 
 /// A list that the TypeScript core also accepts as `null`.
@@ -172,6 +179,12 @@ pub(crate) fn validate_page_fields(
                 "export area {} has a rectangle of positive size within the coordinate limit",
                 area.id
             )));
+        }
+        let rows = area.export_settings.as_ref();
+        if let Some(why) =
+            rows.and_then(|rows| crate::export_settings::export_rows_error(rows, "export_settings"))
+        {
+            return Err(invalid(format!("export area {}: {why}", area.id)));
         }
     }
     Ok(())

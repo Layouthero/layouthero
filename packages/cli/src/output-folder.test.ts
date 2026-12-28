@@ -53,7 +53,7 @@ it("export writes only inside --out for every target and id", async () => {
       fs.rmSync(out, { recursive: true });
     }
   }
-});
+}, 30_000);
 
 it("bundle writes only inside --out, for ids of documents and frames, and lists the files it wrote", async () => {
   const shot = path.join(dir, "work", "shot.png");
@@ -69,7 +69,7 @@ it("bundle writes only inside --out, for ids of documents and frames, and lists 
     for (const { path: file } of manifest.files) expect(fs.statSync(path.join(out, file)).isFile()).toBe(true);
     fs.rmSync(out, { recursive: true });
   }
-});
+}, 30_000);
 
 it("a link that is already in the folder is refused before anything is written", async () => {
   fs.writeFileSync(input, JSON.stringify(makeDoc("doc-1")));

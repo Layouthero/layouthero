@@ -57,6 +57,19 @@ Optional fields and further words. Without them a layer keeps its bytes, its dra
 
 Out of range refuses the whole batch and the load. The fields travel in `surface` of the existing commands. Cases both cores must answer the same way: `paint-field-cases.json` and `blend-cases.json` in `packages/core/src/__fixtures__/`. What an export cannot draw the same way is reported.
 
+## Export settings (`export.settings.1`)
+What to export, said once. Optional fields; a design without them keeps its bytes.
+
+- `export_settings` on a layer and on an export area: 1 to 10 rows. A row is one file: `format` (`png`, `jpg`, `webp`, `avif`, `svg`), `size` (`{by: scale|width|height, value}`; an `svg` row has none), `quality`, `lossless`, `background`, `resampling`, `outside`, `frame_fill`, as in a picture request, and `prefix` and `suffix` of at most 32 characters. A default is never written: `{}` is a PNG at 1x.
+- `export_presets` on the document: up to 50 `{id, name, rows}`. Applying a preset copies its rows to layers. Changing or deleting a preset changes no layer.
+- A format this version does not write is refused by its name, at load and by a command. Another format is another feature name.
+- `UpdateNode` and `UpdateExportArea` patch `export_settings` with the whole list; `null` or `[]` removes it. `SetExportPresets {presets}` replaces the list of presets. Each is one undo step.
+- An instance without rows of its own is exported with those of the root of its component, as published while a library version is pinned. Detaching keeps the rows on the layer. Copy and paste of a layer take them; copying a style does not.
+- File names: prefix, name, suffix, extension. In a ZIP or a chosen folder a slash in the name of a layer or area makes a folder; each part is cleaned on its own, names equal but for letter case get `-2`, names Windows keeps for devices get `_`, and a part has at most 120 characters and 240 bytes.
+- The engine draws no row. It keeps and checks them.
+
+Cases both cores must answer the same way: `packages/core/src/__fixtures__/export-settings-cases.json`. Names of files: `export-name-cases.json`.
+
 ## Project fonts (`fonts.project.1`)
 Optional `Document.fonts` = `[{ sha256, family, name, weight, weight_range?, license, source }]`, omitted when empty. The file is the asset `assets/<sha256>` of the project. `license` is what the user states, `not stated` when empty. `source` is `{ "kind": "file" }` or `{ "kind": "google_fonts", "commit", "path" }`. A layer names a face in `text.font_id` as `font:<sha256>@<weight>`; a text style names a family and a weight and takes the nearest weight of the family. A family may not take the name of a bundled one. A document that lists a font, or names a `font:` face on a layer, in a component or in a library release snapshot, lists the required feature `fonts.project.1`. `format_version` stays `1`.
 

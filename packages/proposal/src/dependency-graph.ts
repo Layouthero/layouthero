@@ -452,6 +452,10 @@ function describeOperation(op: Operation, index: number): OperationDescriptor {
       targetId = "document";
       label = `SetArtworkTheme ${op.theme}`;
       break;
+    case "SetExportPresets":
+      targetId = "document";
+      label = `SetExportPresets ${op.presets.length}`;
+      break;
   }
 
   return { nodeId, index, kind: op.kind, targetId, creates, alsoCreates, references, targets, label };
