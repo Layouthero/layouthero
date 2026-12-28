@@ -46,6 +46,8 @@ import { useMediaQuery } from "../components/useMediaQuery.ts";
 import { HeaderSlotsContext, StatusBarSlotContext } from "../components/shellSlots.ts";
 import { appItems, ExportMenu, HEADER_BAR_QUERY, ProjectNameMenu } from "../components/StageProjectBar.tsx";
 import { downloadProjectFile } from "../export/projectFile.ts";
+import { DiskFileStatus } from "../components/DiskFileStatus.tsx";
+import { diskFilesSupported } from "../storage/diskFile.ts";
 import { PanelResizer } from "../components/PanelResizer";
 import {
   DEFAULT_LAYOUT,
@@ -138,6 +140,8 @@ type LeftTab = "layers" | "library";
 
 const PHONE_BAR_QUERY = "(max-width: 700px)";
 /** Buttons as large as a finger, in a row as narrow as this: a phone, and a tablet between its two panels. */
+/** Under this width the header has no room for the file's line without taking the project's name. */
+const FILE_LINE_QUERY = "(max-width: 1279px)";
 const TOUCH_PHONE_QUERY = "(max-width: 600px) and (pointer: coarse)";
 /** Where the widths of the page and the zoom do not fit beside each other as rows of buttons. */
 const NARROW_CANVAS_QUERY = "(max-width: 600px), (min-width: 1000px) and (max-width: 1100px) and (pointer: coarse)";
@@ -783,6 +787,7 @@ export const Design: React.FC<DesignProps> = ({
   // A phone has no room for every button of the bar: the panels, the preview and the export stay, the rest is one menu.
   const phoneBar = useMediaQuery(PHONE_BAR_QUERY, false) && !desktop;
   const panelNames = usePanelNames();
+  const fileLine = useMediaQuery(FILE_LINE_QUERY, false);
   const touchPhone = useMediaQuery(TOUCH_PHONE_QUERY, false);
   const touchTablet = useMediaQuery(TOUCH_TABLET_QUERY, false);
   const narrowCanvas = useMediaQuery(NARROW_CANVAS_QUERY, false);
@@ -1590,6 +1595,8 @@ export const Design: React.FC<DesignProps> = ({
           ...(onRenameProject ? [menuItem("rename-project")] : []),
           ...(saveAction ? [{ id: "save", label: t("projectDesign.save"), icon: <CommandIcon id="save" />, shortcut: shortcutOf("save"), disabled: saveAction.disabled, onSelect: saveAction.run }] : []),
           { id: "history", label: t("design.menu.history"), icon: <CommandIcon id="history" />, shortcut: shortcutOf("history"), onSelect: () => openHistory.current?.() },
+          ...(editor?.openFile && diskFilesSupported() ? [{ id: "open-file", label: t("command.openFile"), icon: <CommandIcon id="open-file" />, onSelect: () => editor.openFile() }] : []),
+          ...(editor?.saveAs ? [{ id: "save-as", label: t("command.saveAs"), hint: diskFilesSupported() ? undefined : t("diskFile.saveAsDownloads"), icon: <CommandIcon id="save-as" />, onSelect: () => editor.saveAs() }] : []),
           { ...menuItem("import"), separatorBefore: true },
           menuItem("assets"),
           menuItem("find-replace"),
@@ -1603,8 +1610,10 @@ export const Design: React.FC<DesignProps> = ({
     </>
   );
   const exportButton = canEdit && document ? <ExportMenu onDeliver={onDeliver} onProjectFile={handleExportLhproj} /> : null;
+  const fileStatus = editor?.diskState ? <DiskFileStatus state={editor.diskState} onAllow={editor.allowDiskFile} /> : null;
   const barActions = (
     <>
+      {fileLine ? null : fileStatus}
       {saveAction?.button}
       {canEdit ? (
         <Button variant="ghost" size="compact" className="lh-bar-assistant" aria-label={t("ai.dock.open")} aria-pressed={aiOpen} aria-controls={aiOpen ? "lh-ai-dock" : undefined} title={t("ai.dock.open")} onClick={toggleAiAssist}>
@@ -1691,6 +1700,7 @@ export const Design: React.FC<DesignProps> = ({
           {phoneBar ? phoneActions : barActions}
         </div>
       )}
+      {fileLine ? fileStatus : null}
       {statusSlot && canvasStatus ? createPortal(<span className="lh-statusbar-hint" aria-hidden="true">{canvasStatus}</span>, statusSlot) : null}
       <EditorChrome
         editor={editor ?? null}

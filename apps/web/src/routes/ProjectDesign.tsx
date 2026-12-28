@@ -29,6 +29,7 @@ import { playPath } from "../play/playNavigation.ts";
 import { clearEditorReturn, existingSelection, readEditorReturn, saveEditorReturn } from "../play/editorReturn.ts";
 import { SaveDetails } from "../components/SaveDetails.tsx";
 import { SaveProblemBar } from "../components/StorageRecovery.tsx";
+import { DiskConflictDialog } from "../components/DiskConflictDialog.tsx";
 
 const CAMERA_SAVE_DELAY_MS = 250;
 
@@ -78,7 +79,8 @@ function ProjectCanvas({ project }: { project: LocalProject }) {
     save: (draft) => session.putAsset(draft),
     remove: (sha256) => session.deleteAsset(sha256),
     loadBrief: () => session.loadBrief(),
-  }), [session]);
+  // A new object makes the editor read the pictures again, after a disk version brought some.
+  }), [session, editor.diskReloads]);
 
   const shownNotice = React.useRef<string | null>(null);
   React.useEffect(() => {
@@ -96,6 +98,12 @@ function ProjectCanvas({ project }: { project: LocalProject }) {
     : pages.find((entry) => entry.id.value === routePage);
   const missingPage = !page && pages.length > 0;
   const projectId = project.opened.projectId;
+
+  // "Open file…" imports (or finds) a project: go to it once.
+  React.useEffect(() => {
+    if (!editor.diskOpenedProjectId || editor.diskOpenedProjectId === projectId) return;
+    navigate(`/p/${encodeURIComponent(editor.diskOpenedProjectId)}/design`);
+  }, [editor.diskOpenedProjectId, projectId, navigate]);
   const pageKey = page?.id.value ?? null;
 
   React.useEffect(() => {
@@ -219,12 +227,14 @@ function ProjectCanvas({ project }: { project: LocalProject }) {
   const saving = storageState?.status === "saving";
   // In a conflict saving again cannot help: the bar above the work has the ways out.
   const conflict = storageState?.status === "conflict";
-  const saveDisabled = !dirty || saving || conflict;
+  // A file that does not hold the project yet is something to save, also when the browser has it all.
+  const fileBehind = editor.diskState.kind === "notWritten" || editor.diskState.kind === "notConnected";
+  const saveDisabled = (!dirty && !fileBehind) || saving || conflict;
   const saveDisabledReason = saving
     ? t("projectDesign.saveDisabled.saving")
     : conflict && dirty
       ? t("projectDesign.saveDisabled.conflict")
-    : !dirty
+    : !dirty && !fileBehind
       ? t("projectDesign.saveDisabled.clean")
       : undefined;
   const failed = storageState?.status === "error" || storageState?.status === "conflict";
@@ -258,6 +268,15 @@ function ProjectCanvas({ project }: { project: LocalProject }) {
   );
   return (
     <>
+      <DiskConflictDialog
+        fileName={editor.diskConflict?.fileName ?? null}
+        sides={editor.diskConflictSides}
+        busy={editor.diskBusy}
+        onKeepMine={() => editor.resolveDiskConflict("keepMine")}
+        onSaveAs={() => editor.resolveDiskConflict("saveAs")}
+        onOpenDisk={() => editor.resolveDiskConflict("openDisk")}
+        onCancel={editor.dismissDiskConflict}
+      />
       <StatusBarPortal>
         <StorageStatusLine state={storageState} />
         {failed ? null : <SaveDetails>{facts}</SaveDetails>}

@@ -3275,6 +3275,27 @@ body.dark .lh-modal { box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55); }
 
 .lh-menu-sep { height: 1px; margin: 6px -6px; background: var(--line); }
 
+.lh-menu-hint { flex: none; color: var(--muted); font-size: 12px; }
+
+/* The file a project is connected to: its name, what it holds, and the way to connect it again. */
+.lh-disk-file-status { display: inline-flex; align-items: center; gap: var(--space-2); min-width: 0; white-space: nowrap; color: var(--muted); font-size: 12px; }
+.lh-disk-file-name { max-width: 16ch; overflow: hidden; text-overflow: ellipsis; color: var(--text); }
+.lh-disk-file-status[data-disk-state="notWritten"] > :not(.lh-disk-file-name, button),
+.lh-disk-file-status[data-disk-state="notConnected"] > :not(.lh-disk-file-name, button) { color: var(--danger); }
+
+/* In the header the name stands over the state: side by side they squeeze the project's name. */
+.lh-header .lh-disk-file-status { display: grid; flex: none; grid-template-columns: max-content max-content; column-gap: var(--space-2); font-size: 11px; line-height: 1.3; }
+.lh-header .lh-disk-file-status > span { grid-column: 1; }
+.lh-header .lh-disk-file-status > button { grid-column: 2; grid-row: 1 / span 2; }
+.lh-route.lh-design > .lh-disk-file-status { justify-content: center; flex: none; padding: 2px var(--space-2); }
+/* The answers to "the file was changed", each with what it loses. Wide enough for the four in one row, in both languages. */
+.lh-modal:has(.lh-disk-conflict) { width: min(600px, 100%); }
+.lh-disk-conflict { margin: 0; }
+.lh-disk-conflict dt { font-weight: 600; }
+.lh-disk-conflict dd { margin: 2px 0 0; color: var(--muted); }
+.lh-disk-conflict dd + dt { margin-top: 10px; }
+.lh-disk-conflict-sides { margin-bottom: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+
 /* A shortcut reads from its modifier to its key in every language of the interface. */
 kbd { direction: ltr; unicode-bidi: isolate; }
 /* Code and what a machine wrote read from left to right in every language of the interface. */

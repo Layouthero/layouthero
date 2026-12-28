@@ -23,6 +23,9 @@ import {
   type SessionHistoryEntry,
 } from "./history.ts";
 import { commandConflictMessage, isBlockingCommandCode, storageStatusText } from "./messages.ts";
+import type { DiskFileUiState } from "./diskFileActions.ts";
+import type { DiskConflictSides } from "./diskConflictSides.ts";
+import { useDiskFile } from "./useDiskFile.ts";
 import { commandErrorText } from "../i18n/commandErrors.ts";
 import { translateNow } from "../i18n/index.ts";
 
@@ -54,6 +57,24 @@ export interface EditorSession {
   undo: (undoRef?: number, mode?: "undo" | "restore") => void;
   redo: () => void;
   save: () => void;
+  openFile: () => void;
+  saveAs: () => void;
+  /** File-on-disk state for the top bar; `unsupported` where the file interface is absent. */
+  diskState: DiskFileUiState;
+  /** Ask for permission again, from the Allow button. */
+  allowDiskFile: () => void;
+  /** Set when a file write found the file changed on disk; the changed-on-disk question shows it. */
+  diskConflict: { fileName: string } | null;
+  /** What the question says about the two versions. */
+  diskConflictSides: DiskConflictSides | null;
+  resolveDiskConflict: (action: "keepMine" | "saveAs" | "openDisk") => void;
+  dismissDiskConflict: () => void;
+  /** Project id opened by `openFile`; the host navigates to it. */
+  diskOpenedProjectId: string | null;
+  /** Grows when the disk file brought pictures the editor has not read yet. */
+  diskReloads: number;
+  /** An answer to the changed-on-disk question is being carried out. */
+  diskBusy: boolean;
   notify: (message: string, level?: NoticeLevel, action?: NoticeAction) => void;
   nameCheckpoint: (name: string) => string | null;
   copyNamedPoint: (pointId: string) => Promise<CopyNamedPointOutcome>;
@@ -342,19 +363,6 @@ export function useEditorSession(
     [beforeChange, publishDocument, store],
   );
 
-  const save = React.useCallback(() => {
-    const state = session.getState();
-    if (!state?.dirty) {
-      setNotice(translateNow("command.unavailable.clean"));
-      return;
-    }
-    if (state.status === "saving") {
-      setNotice(translateNow("command.unavailable.saving"));
-      return;
-    }
-    void session.save();
-  }, [session]);
-
   const notify = React.useCallback((message: string, level?: NoticeLevel, action?: NoticeAction) => {
     setNotice(message, level, action);
   }, [setNotice]);
@@ -383,6 +391,46 @@ export function useEditorSession(
     },
     [persist, store],
   );
+
+  /**
+   * The content of the open project becomes `incoming`, after the present one is stored as a named point. Waits
+   * for that: when it cannot be stored, nothing is replaced.
+   */
+  const replaceContent = React.useCallback(
+    async (incoming: Document, pointName: string): Promise<{ ok: true } | { ok: false; message: string }> => {
+      const notKept = { ok: false as const, message: translateNow("diskFile.pointNotStored") };
+      const before = store.getRevision();
+      // A named point of this revision already holds exactly this document, under the person's own name.
+      if (!namedPointsRef.current.some((point) => point.revision === before)) {
+        const message = nameCheckpoint(pointName);
+        if (message) return { ok: false, message: `${notKept.message} ${message}` };
+      }
+      if (!(await session.save()).ok) return notKept;
+      beforeChange();
+      const previous = snapshotView(store.getSnapshot());
+      const result = store.replaceDocument({ expected_revision: before, document: incoming });
+      if (!result.ok) return { ok: false, message: commandErrorText(result.error) };
+      const document = snapshotView(store.getSnapshot());
+      setHistory((current) =>
+        appendHistory(current, {
+          revision: result.value.revision,
+          kind: "restore",
+          label: translateNow("diskFile.openedDiskVersion"),
+          change: summarizeChange(previous, document, result.value.changed_ids),
+          at: document.manifest.updated_at,
+          name: null,
+          nodeCount: countNodes(document),
+        }),
+      );
+      setConflict(null);
+      publishDocument(document);
+      if (!(await session.save()).ok) return { ok: false, message: translateNow("diskFile.versionNotStored") };
+      return { ok: true };
+    },
+    [beforeChange, nameCheckpoint, publishDocument, session, setNotice, store],
+  );
+
+  const disk = useDiskFile({ store, session, storage, setNotice, replaceContent });
 
   const copyNamedPoint = React.useCallback(
     async (pointId: string): Promise<CopyNamedPointOutcome> => {
@@ -503,7 +551,7 @@ export function useEditorSession(
     apply,
     undo,
     redo,
-    save,
+    ...disk,
     notify,
     nameCheckpoint,
     copyNamedPoint,

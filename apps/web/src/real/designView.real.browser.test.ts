@@ -343,7 +343,8 @@ describe("P1-B-16 on the built app", () => {
       expect(await page.locator(".lh-header-project").isVisible()).toBe(false);
       await project.focus();
       await page.keyboard.press("Enter");
-      expect(await page.getByRole("menuitem").evaluateAll((items) => items.map((item) => item.querySelector("span")?.textContent))).toEqual(["Rename project…", "Save", "History…", "Import…", "Assets…", "Find & replace…", "All projects", "Settings"]);
+      // Only Chromium opens a file on the disk, so only there the menu offers it.
+      expect(await page.getByRole("menuitem").evaluateAll((items) => items.map((item) => item.querySelector("span")?.textContent))).toEqual(["Rename project…", "Save", "History…", ...(app.engine === "chromium" ? ["Open file…"] : []), "Save as…", "Import…", "Assets…", "Find & replace…", "All projects", "Settings"]);
       await page.keyboard.press("ArrowDown");
       await page.keyboard.press("Enter");
       await page.getByRole("dialog", { name: "History" }).waitFor();

@@ -80,6 +80,12 @@ describe("Assets without an engine", () => {
     expect(made).toBe(9);
   }, 60_000);
 
+  it("says how many items there are, since the list scrolls", async () => {
+    const stored = Array.from({ length: 7 }, (_, at) => large(at + 1, 1));
+    render(<AssetsCard project={project(design(stored.map((bytes, at) => picture(`photo ${at}`, sha(bytes)))), stored)} loadRenderer={noEngine} />);
+    expect((await screen.findByTestId("assets-count")).textContent).toBe("7 elementów");
+  });
+
   it("says in the interface language why a file is missing", async () => {
     const lost = large(1, 0);
     render(<AssetsCard project={project(design([picture("photo", sha(lost))]), [])} loadRenderer={noEngine} />);

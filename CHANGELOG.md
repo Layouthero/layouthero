@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.4, pre-alpha, 2026-12-28
+
+- **Files on your computer** (Chrome and Edge on a computer, not on a phone or a tablet): "Open file…" opens a `.lhproj` and connects it; "Save as…" writes to a chosen file; `Mod+S` saves in the browser and then writes the connected file. After a reload, press "Allow" to write again. If the file changed outside LayoutHero, you see what each version holds and choose: keep yours, save as, or open the disk version. Other browsers, phones and tablets download a copy.
+
 ## 0.4.3, pre-alpha, 2026-12-28
 
 - **Say once what to export**: give a layer, a frame or an export area its export rows, one for each file: format, size, quality, background, prefix and suffix. They are kept in the project.

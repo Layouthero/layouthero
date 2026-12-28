@@ -132,6 +132,7 @@ import {
   type ProjectFolder,
   type ProjectLibrarySnapshot,
   type StoredProjectMetaRecord,
+  type ProjectAssetDraft,
 } from "./types.ts";
 import { noteStorageUpgrade } from "./upgradeNotice.ts";
 
@@ -417,6 +418,83 @@ function uniqueProjectTitle(
     if (!occupied.has(projectTitleKey(candidate))) return candidate;
   }
   return fitProjectTitle(trimmed, `${collisionSuffix} ${Date.now()}`);
+}
+
+export interface ProjectArchiveContent {
+  document: Document;
+  assets: ProjectAssetDraft[];
+  brief: unknown;
+  migrated: boolean;
+  migrations: NonNullable<LoadedProject["archiveMigrations"]>;
+}
+
+/**
+ * The checks of an imported `.lhproj` file, with nothing stored: what the file holds, or why it is refused. The
+ * import as a new project and "Open the disk version" refuse the same files with the same words.
+ */
+export async function readProjectArchive(
+  bytes: Uint8Array,
+  migrationOptions?: ImportArchiveProjectInput["migrationOptions"],
+): Promise<StorageResult<ProjectArchiveContent>> {
+  if (!(bytes instanceof Uint8Array) || bytes.byteLength === 0) {
+    return storageErr("VALIDATION", "Archive bytes are empty or not a byte array");
+  }
+  const unpacked = await unpackArchiveBytes(bytes, migrationOptions);
+  if (!unpacked.ok || !unpacked.archive) {
+    if (unpacked.newerFormat) {
+      return storageErr(
+        "UNSUPPORTED_NEWER_FORMAT",
+        unpacked.newerFormat.message,
+        {
+          newerFormat: unpacked.newerFormat,
+          preserveOriginal: true,
+          updateRequired: true,
+          downgrade: "forbidden",
+          errors: unpacked.errors,
+        },
+        undefined,
+      );
+    }
+    return storageErr(
+      "VALIDATION",
+      `Invalid .lhproj archive: ${unpacked.errors.join("; ")}`,
+      unpacked.migrations && unpacked.migrations.length > 0
+        ? { migrations: unpacked.migrations, interrupted: true }
+        : undefined,
+    );
+  }
+  const strict = validateStrict(unpacked.archive.document as Document);
+  if (!strict.ok) {
+    return storageErr(
+      "VALIDATION",
+      `Invalid document in .lhproj archive: ${strict.error.message}`,
+      strict.error.details,
+      strict.error,
+    );
+  }
+  const document = strict.value;
+
+  const initialAssets = Object.entries(unpacked.archive.assets).map(([sha256, bytes]) => {
+    const entry = unpacked.archive!.manifest.assets[sha256];
+    const width = entry?.dimensions?.width ?? 0;
+    const height = entry?.dimensions?.height ?? 0;
+    return {
+      bytes: bytes.slice(),
+      sha256,
+      mimeType: entry?.mime_type,
+      width: width > 0 ? width : null,
+      height: height > 0 ? height : null,
+      license: entry?.license ?? null,
+      source: entry?.source ?? null,
+    };
+  });
+  return storageOk({
+    document,
+    assets: initialAssets,
+    brief: unpacked.archive.brief,
+    migrated: unpacked.migrated ?? false,
+    migrations: unpacked.migrations ?? [],
+  });
 }
 
 export class IndexedDbCheckpointRepository {
@@ -914,43 +992,9 @@ export class IndexedDbCheckpointRepository {
   }
 
   async importProjectArchive(input: ImportArchiveProjectInput): Promise<StorageResult<LoadedProject>> {
-    if (!(input.bytes instanceof Uint8Array) || input.bytes.byteLength === 0) {
-      return storageErr("VALIDATION", "Archive bytes are empty or not a byte array");
-    }
-    const unpacked = await unpackArchiveBytes(input.bytes, input.migrationOptions);
-    if (!unpacked.ok || !unpacked.archive) {
-      if (unpacked.newerFormat) {
-        return storageErr(
-          "UNSUPPORTED_NEWER_FORMAT",
-          unpacked.newerFormat.message,
-          {
-            newerFormat: unpacked.newerFormat,
-            preserveOriginal: true,
-            updateRequired: true,
-            downgrade: "forbidden",
-            errors: unpacked.errors,
-          },
-          undefined,
-        );
-      }
-      return storageErr(
-        "VALIDATION",
-        `Invalid .lhproj archive: ${unpacked.errors.join("; ")}`,
-        unpacked.migrations && unpacked.migrations.length > 0
-          ? { migrations: unpacked.migrations, interrupted: true }
-          : undefined,
-      );
-    }
-    const strict = validateStrict(unpacked.archive.document as Document);
-    if (!strict.ok) {
-      return storageErr(
-        "VALIDATION",
-        `Invalid document in .lhproj archive: ${strict.error.message}`,
-        strict.error.details,
-        strict.error,
-      );
-    }
-    const doc = strict.value;
+    const read = await readProjectArchive(input.bytes, input.migrationOptions);
+    if (!read.ok) return read;
+    const { document: doc, assets: initialAssets, brief: archiveBrief, migrated, migrations } = read.value;
     const title = input.newTitle?.trim() || doc.manifest.title.trim();
     if (title.length === 0) {
       return storageErr("VALIDATION", "Imported project title cannot be empty");
@@ -960,20 +1004,6 @@ export class IndexedDbCheckpointRepository {
     if (newProjectId === newDocumentId) {
       return storageErr("VALIDATION", "newProjectId and newDocumentId must be distinct");
     }
-    const initialAssets = Object.entries(unpacked.archive.assets).map(([sha256, bytes]) => {
-      const entry = unpacked.archive!.manifest.assets[sha256];
-      const width = entry?.dimensions?.width ?? 0;
-      const height = entry?.dimensions?.height ?? 0;
-      return {
-        bytes: bytes.slice(),
-        sha256,
-        mimeType: entry?.mime_type,
-        width: width > 0 ? width : null,
-        height: height > 0 ? height : null,
-        license: entry?.license ?? null,
-        source: entry?.source ?? null,
-      };
-    });
     // Validation, asset preparation and the project entry happen in one createProject call.
     // prepareProjectAssets rejects a bad asset before the transaction starts; the commit
     // transaction stores the project, checkpoint, history, journal and assets atomically.
@@ -983,14 +1013,13 @@ export class IndexedDbCheckpointRepository {
       documentId: newDocumentId,
       initialDocument: doc,
       ...(initialAssets.length > 0 ? { initialAssets } : {}),
-      ...(unpacked.archive.brief !== undefined ? { initialBrief: unpacked.archive.brief } : {}),
+      ...(archiveBrief !== undefined ? { initialBrief: archiveBrief } : {}),
     });
     if (!created.ok) return created;
-    const archiveBrief = unpacked.archive.brief;
     return storageOk({
       ...created.value,
-      migrated: unpacked.migrated ?? false,
-      archiveMigrations: unpacked.migrations ?? [],
+      migrated,
+      archiveMigrations: migrations,
       briefImport: isStorableBrief(archiveBrief)
         ? { schema: archiveBrief.schema, supported: archiveBrief.schema === BRIEF_SCHEMA }
         : null,
@@ -3742,6 +3771,17 @@ export class IndexedDbCheckpointRepository {
     }
     assets.sort((a, b) => a.sha256.localeCompare(b.sha256));
     return storageOk({ assets, rejected });
+  }
+
+  async listProjectAssetHashes(projectId: string): Promise<StorageResult<string[]>> {
+    if (!isValidId(projectId)) {
+      return storageErr("VALIDATION", `Invalid projectId "${projectId}"`);
+    }
+    return this.withTransaction<string[]>([STORE_ASSETS], "readonly", async (tx) => {
+      const index = tx.objectStore(STORE_ASSETS).index(INDEX_ASSETS_PROJECT_ID);
+      const keys = await requestToPromise<IDBValidKey[]>(index.getAllKeys(projectId));
+      return storageOk(keys.map((key) => String(key).slice(projectId.length + 1)));
+    });
   }
 
   async putProjectAsset(input: PutProjectAssetInput): Promise<StorageResult<LoadedAsset>> {

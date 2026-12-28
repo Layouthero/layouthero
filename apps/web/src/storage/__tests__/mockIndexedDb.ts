@@ -27,8 +27,17 @@ export interface MockFaultContext {
 
 export type MockFaultInjector = (context: MockFaultContext) => DOMException | Error | null;
 
+/**
+ * Marks a stand-in for an object the real database can keep with its methods (a `FileSystemFileHandle`).
+ * `structuredClone` would strip a stand-in's methods, so a record that holds one keeps the same object.
+ */
+export const HOST_OBJECT = Symbol.for("layouthero.mock.hostObject");
+
+const isHostObject = (value: unknown): boolean => typeof value === "object" && value !== null && HOST_OBJECT in value;
+
 function cloneValue<T>(value: T): T {
-  return structuredClone(value);
+  if (typeof value !== "object" || value === null || !Object.values(value).some(isHostObject)) return structuredClone(value);
+  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, isHostObject(item) ? item : structuredClone(item)])) as T;
 }
 
 function byteSizeOfRecord(value: unknown): number {

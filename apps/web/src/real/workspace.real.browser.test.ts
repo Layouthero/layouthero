@@ -22,11 +22,14 @@ afterAll(async () => {
 const T = { timeout: 240_000 };
 const RED: [number, number, number] = [210, 20, 30];
 const BLUE: [number, number, number] = [20, 40, 200];
+/** The addresses the app is opened at: its server, and the servers that a test cuts off. */
+const bases = new Set<string>();
 async function inContext(run: (page: Page, context: BrowserContext) => Promise<void>): Promise<void> {
   const context = await app.context();
   const page = await context.newPage();
   const problems: string[] = [];
-  page.on("pageerror", (error) => void (cutOffByNextPage(app.engine, app.base, String(error)) || problems.push(String(error))));
+  bases.add(app.base);
+  page.on("pageerror", (error) => void ([...bases].some((base) => cutOffByNextPage(app.engine, base, String(error))) || problems.push(String(error))));
   try {
     await run(page, context);
     expect(problems).toEqual([]);
@@ -39,6 +42,7 @@ async function inContext(run: (page: Page, context: BrowserContext) => Promise<v
 /** The first visit stores the app; after that the network is cut. The walkthrough goes on at the address it returns. */
 async function offline(page: Page, context: BrowserContext): Promise<string> {
   const own = await ownServer(app);
+  bases.add(own.base);
   await page.goto(`${own.base}/projects`);
   await page.evaluate(() => navigator.serviceWorker.ready);
   await until(() => page.evaluate(() => navigator.serviceWorker.controller !== null || caches.keys().then((keys) => keys.length > 0)), Boolean, "the app is stored");
