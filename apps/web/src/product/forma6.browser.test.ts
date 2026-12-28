@@ -175,7 +175,7 @@ describe("Forma stage 6 stage routes (browser)", () => {
             return { cardRight: card.right, rowRight: row.right, buttonLeft: button.left, buttonRight: button.right, buttonWidth: button.width };
           });
         });
-        // Ten files (the React component has a style sheet with its fonts) and the row that leads to the PNG images and PDF.
+        // Ten files (the React component has a style sheet with its fonts) and the row that leads to the images and PDF.
         expect(boxes.length).toBe(11);
         for (const box of boxes) {
           expect(box.buttonRight).toBeLessThanOrEqual(box.rowRight + 0.5);

@@ -1,6 +1,8 @@
 // The frames of a page as pictures: a press puts a frame on the list of images to export, another press takes it off.
+// The button in the corner of a card opens the export window for that frame alone.
 import * as React from "react";
-import { Check, Frame, Plus } from "lucide-react";
+import { Check, Frame, ImageDown, Plus } from "lucide-react";
+import { Button } from "../components/Button.tsx";
 import type { LocalProject } from "../components/LocalProjectContext.ts";
 import type { Document } from "@layouthero/core";
 import { LeftOutMark, leftOutWords } from "../components/LeftOutNote.tsx";
@@ -17,7 +19,16 @@ export interface ExportFrame {
   added?: string;
 }
 
-export function ExportFrames({ project, frames, reduce, onPress }: { project: LocalProject; frames: readonly ExportFrame[]; /** Draw the picture from this document instead of the whole project, e.g. with private layers left out. */ reduce?: (document: Document) => Document; onPress: (frame: ExportFrame) => void }): React.ReactElement {
+export interface ExportFramesProps {
+  project: LocalProject;
+  frames: readonly ExportFrame[];
+  /** Draw the card from this document instead of the whole project, e.g. with private layers left out. */
+  reduce?: (document: Document) => Document;
+  onPress: (frame: ExportFrame) => void;
+  onPicture: (frame: ExportFrame) => void;
+}
+
+export function ExportFrames({ project, frames, reduce, onPress, onPicture }: ExportFramesProps): React.ReactElement {
   const { t } = useI18n();
   const { near, observe } = useNearViewport();
   const { draw: drawFrame } = useFrameRenderer(project);
@@ -48,6 +59,11 @@ export function ExportFrames({ project, frames, reduce, onPress }: { project: Lo
                 {onePiece(`${frame.rect.width}\u00a0×\u00a0${frame.rect.height}`)}
               </span>
             </button>
+            <Button variant="ghost" size="compact" className="lh-export-frame-picture" aria-haspopup="dialog" aria-label={t("exportAreas.framePictureLabel", { name: frame.name })} onClick={() => onPicture(frame)}>
+              {/* On a phone the button is this picture alone, inside the card. */}
+              <ImageDown size={18} aria-hidden="true" />
+              <span>{t("exportAreas.picture")}</span>
+            </Button>
           </li>
         );
       })}

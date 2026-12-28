@@ -32,6 +32,18 @@ describe("symbol labels and search", () => {
     expect(searchSymbols(SYMBOLS, "  ")).toEqual(SYMBOLS);
   });
 
+  it("takes a space for the hyphen or the underscore of a name", () => {
+    const font: FontSymbol[] = [
+      { codePoint: 0xe000, glyph: 3, name: "arrow-right-to-city" },
+      { codePoint: 0xe001, glyph: 4, name: "arrow-right" },
+      { codePoint: 0xe002, glyph: 5, name: "arrow_left" },
+    ];
+    expect(found(font, "arrow right")).toEqual(["arrow-right", "arrow-right-to-city"]);
+    expect(found(font, "right arrow")).toEqual(["arrow-right-to-city", "arrow-right"]);
+    expect(found(font, "arrow left")).toEqual(["arrow_left"]);
+    expect(found(font, "arrow-left")).toEqual(["arrow_left"]);
+  });
+
   it("shows a glyph with several codes once, and reaches it by each of them", () => {
     const font: FontSymbol[] = [
       { codePoint: 0xe000, glyph: 3, name: "star" },

@@ -16,6 +16,7 @@ COPY rust-toolchain.toml Cargo.toml Cargo.lock ./
 COPY benchmarks/native ./benchmarks/native
 RUN rustup target add wasm32-unknown-unknown
 RUN cargo build --locked --release -p lh-adapter --target wasm32-unknown-unknown
+RUN cargo build --locked --profile encoders -p lh-encode-jpg -p lh-encode-avif --target wasm32-unknown-unknown
 
 # --- Stage 2: build the web app ---
 FROM node:22-alpine AS builder
@@ -38,6 +39,7 @@ COPY scripts/fonts ./scripts/fonts
 RUN pnpm install --frozen-lockfile
 
 COPY --from=engine /engine/target/wasm32-unknown-unknown/release/lh_adapter.wasm ./target/wasm32-unknown-unknown/release/
+COPY --from=engine /engine/target/wasm32-unknown-unknown/encoders/*.wasm ./target/wasm32-unknown-unknown/encoders/
 
 # The emoji, Japanese and Korean fonts are not in Git: the script downloads the files whose SHA-256 the sources name, or fails.
 RUN node scripts/fonts/fetch-emoji-font.mts

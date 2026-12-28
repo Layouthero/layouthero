@@ -2,19 +2,19 @@
 // drawing who made it, with what, and where the file lay on the disk. As with a photo, only the drawing goes: comments,
 // `metadata`, and the elements and attributes of other vocabularies (`inkscape:`, `sodipodi:`, `i:`) stay behind.
 
+import { isSvgText } from "@layouthero/core";
+
 /** The prefixes a drawing itself uses, by their usual names. */
 const KEPT_PREFIXES = ["svg", "xlink", "xml"];
 const KEPT_VOCABULARIES = new Set(["http://www.w3.org/2000/svg", "http://www.w3.org/1999/xlink"]);
 
-// Each part can end in one place only, so a long file that is no SVG is refused as fast as it is read.
-const START = /^\s*(?:<\?xml[^>]*>\s*)?(?:<!--(?:(?!-->)[\s\S])*-->\s*|<!DOCTYPE[^>[]*(?:\[[^\]]*\]\s*)?>\s*)*<(?:[\w.-]+:)?svg[\s>/]/i;
 const ATTRIBUTE = /(\s+)([^\s=/>"']+)\s*=\s*("[^"]*"|'[^']*')/y;
 
 export function isSvg(bytes: Uint8Array): boolean {
   let at = 0;
   if (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) at = 3;
   while (at < bytes.length && bytes[at]! <= 0x20) at += 1;
-  return bytes[at] === 0x3c && START.test(new TextDecoder().decode(bytes).replace(/^\ufeff/, ""));
+  return bytes[at] === 0x3c && isSvgText(new TextDecoder().decode(bytes));
 }
 
 /** The drawing alone; the bytes themselves when there is nothing else in them, null when it cannot be read to its end. */

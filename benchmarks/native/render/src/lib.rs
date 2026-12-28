@@ -17,6 +17,7 @@ mod coverage;
 mod faded;
 mod glyph_paint;
 mod picture;
+pub use picture::{Resampling, with_resampling};
 pub mod surface_fx;
 mod surface_paint;
 pub mod surface_path;

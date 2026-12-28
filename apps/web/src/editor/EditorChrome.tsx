@@ -44,6 +44,9 @@ export interface EditorChromeProps {
   selectionIsInstance?: boolean;
   /** Puts the one selected layer into the library as a component. */
   onCreateComponent?: () => void;
+  /** V5-F14: the selection as a picture. */
+  onCopyPng?: () => void;
+  onExportPicture?: () => void;
   componentSource?: EditorCommandContext["componentSource"];
   onUpdateComponent?: (() => void) | undefined;
   onEditComponent?: (() => void) | undefined;
@@ -121,6 +124,8 @@ export const EditorChrome: React.FC<EditorChromeProps> = ({
   selectionFlags,
   selectionIsInstance,
   onCreateComponent,
+  onCopyPng,
+  onExportPicture,
   componentSource,
   onUpdateComponent,
   onEditComponent,
@@ -207,6 +212,8 @@ export const EditorChrome: React.FC<EditorChromeProps> = ({
       autoLayout: () => canvasActions.current?.autoLayoutSelection(),
       createComponent: onCreateComponent,
       insertComponent: onInsertComponent,
+      copyPng: onCopyPng,
+      exportPicture: onExportPicture,
       updateComponent: onUpdateComponent,
       editComponent: onEditComponent,
       toggleFlag: (field) => canvasActions.current?.toggleFlag(field),

@@ -6220,9 +6220,14 @@ summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; 
 /* A few frames are shown large, many of them in even columns. */
 .lh-export-frames { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr)); gap: var(--space-4) var(--space-3); margin: var(--space-3) 0; padding: 0; list-style: none; }
 .lh-export-frame { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; width: 100%; height: 100%; align-content: start; padding: 8px 8px 10px; border: 1px solid var(--control-border); border-radius: 10px; background: var(--panel); color: var(--text); font: inherit; text-align: start; cursor: pointer; }
-.lh-export-frames > li { max-width: 380px; }
+.lh-export-frames > li { position: relative; display: flex; flex-direction: column; align-items: start; gap: var(--space-1); max-width: 380px; }
+.lh-export-frames > li > .lh-export-frame { flex: 1; height: auto; }
+/* The frame's own export stands in the corner of its card, beside "Add": under the card it looked like a part of the next one. */
+.lh-export-frames > li > .lh-export-frame-picture { position: absolute; right: 7px; bottom: 7px; }
+@media (pointer: coarse) { .lh-export-frame { padding-bottom: 16px; } }
 /* Two frames stand next to each other, not at the two ends of the card. */
 @media (min-width: 900px) { .lh-export-frames { grid-template-columns: repeat(auto-fill, minmax(0, 340px)); } .lh-export-frame > .lh-plan-screen-picture { height: 230px; } .lh-export-frame > .lh-plan-screen-picture > img { max-height: 206px; } }
+.lh-export-frame-picture > svg { display: none; }
 .lh-export-frame:hover { border-color: var(--accent); }
 .lh-export-frame[data-added] { border-color: var(--primary-edge); background: var(--selection); box-shadow: inset 0 0 0 1px var(--primary-edge); }
 .lh-export-frame:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
@@ -6738,6 +6743,12 @@ summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; 
   .lh-deliver-layout .lh-export-areas-intro { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .lh-export-frame > .lh-plan-screen-picture { height: 124px; padding: 8px; }
   .lh-export-frame > .lh-plan-screen-picture > img { max-height: 108px; }
+  /* The cards are too narrow for the word: the frame's own export is a picture alone, which its label names for a screen
+     reader. */
+  .lh-export-frames > li > .lh-export-frame { padding-bottom: 14px; }
+  .lh-export-frames > li > .lh-export-frame-picture { right: 5px; bottom: 5px; width: 44px; min-width: 44px; height: 44px; min-height: 44px; padding: 0; justify-content: center; }
+  .lh-export-frame-picture > svg { display: block; }
+  .lh-export-frame-picture > span { display: none; }
 }
 
 /* Conditions of use (package 6). A word longer than its line breaks, and a long name stays inside its card. */
@@ -6895,3 +6906,46 @@ p.lh-icons-name { display: flex; flex-direction: column; gap: var(--space-1); }
 .lh-style-row { display: flex; align-items: center; gap: 8px; }
 .lh-style-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lh-mode-files { display: grid; gap: 6px; margin: 0; padding: 8px; border: 1px solid var(--line); border-radius: 8px; }
+/* V5-F14: the window that exports a picture: the picture itself beside its choices. */
+.lh-picture-export { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--space-4); }
+.lh-picture-stage {
+  display: grid;
+  place-items: center;
+  height: min(420px, 50dvh);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  /* The squares under a picture show where it is transparent. */
+  background: repeating-conic-gradient(var(--hover) 0 25%, var(--panel) 0 50%) 0 0 / 16px 16px;
+  text-align: center;
+}
+.lh-picture-stage > img { max-width: 100%; max-height: 100%; min-width: 0; min-height: 0; object-fit: contain; }
+.lh-picture-stage > div,
+.lh-picture-stage > p { display: grid; justify-items: center; gap: var(--space-2); padding: var(--space-3); margin: 0; border-radius: 8px; background: var(--panel); }
+.lh-picture-facts { margin: var(--space-2) 0 0; text-align: center; font-variant-numeric: tabular-nums; }
+.lh-picture-settings { display: grid; align-content: start; gap: var(--space-3); min-width: 0; }
+.lh-picture-settings fieldset { margin: 0; padding: 0; border: 0; }
+.lh-picture-settings legend { padding: 0 0 var(--space-1); }
+.lh-picture-settings .lh-segmented { justify-self: start; flex-wrap: wrap; }
+.lh-picture-row { display: grid; justify-items: start; gap: var(--space-1); }
+.lh-picture-row > select,
+.lh-picture-size { width: 100%; }
+.lh-picture-size { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-2); }
+.lh-picture-quality { display: grid; grid-template-columns: minmax(0, 1fr) 3ch; align-items: center; gap: var(--space-2); width: 100%; }
+.lh-picture-hint { margin: 0; color: var(--muted); }
+.lh-picture-hidden { max-height: 3lh; overflow-y: auto; text-align: center; overflow-wrap: anywhere; }
+/* The mark in the middle of a slider is for a number that goes both ways; quality does not. */
+.lh-picture-quality > .lh-slider { background: none; }
+.lh-export-area-actions { display: flex; justify-content: flex-end; gap: var(--space-1); }
+.lh-picture-check { display: flex; align-items: center; gap: var(--space-2); min-height: var(--touch-target, 44px); cursor: pointer; }
+.lh-picture-more > summary { min-height: var(--touch-target, 44px); display: flex; align-items: center; cursor: pointer; }
+.lh-picture-more > * + * { margin-top: var(--space-2); }
+.lh-picture-saved { margin-inline-end: auto; align-self: center; }
+@media (pointer: coarse) {
+  .lh-picture-settings :is(select, input[type="text"], input[type="range"]) { min-height: var(--touch-target, 44px); }
+  .lh-picture-settings .lh-segmented .lh-button { min-height: var(--touch-target, 44px); min-width: var(--touch-target, 44px); }
+}
+@media (max-width: 720px) {
+  .lh-picture-export { grid-template-columns: minmax(0, 1fr); }
+  .lh-picture-stage { height: min(260px, 36dvh); }
+}

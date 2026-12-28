@@ -29,14 +29,18 @@ describe("V5-F14 the export worker while the engine opens", () => {
     vi.stubGlobal("fetch", async () => new Response(new Uint8Array(4)));
     await import("./exportAreas.worker.ts");
     vi.useFakeTimers();
-    scope.onmessage!({ data: { type: "export", jobId: 1, wasmUrl: "/engine.wasm", locale: "en", layoutStress: false, input: {} } });
-    expect(vi.getTimerCount()).toBe(0);
-    scope.onmessage!({ data: { type: "go" } });
-    await vi.advanceTimersByTimeAsync(1000);
-    expect(vi.getTimerCount()).toBeGreaterThan(0);
-    open.settle(new Error("no engine"));
-    await vi.advanceTimersByTimeAsync(1000);
-    expect(posted.map((message) => message.type)).toEqual(["fatal"]);
-    expect(vi.getTimerCount()).toBe(0);
+    // An area export and a picture are jobs of the same worker.
+    for (const [jobId, type] of [[1, "export"], [2, "picture"]] as const) {
+      posted.length = 0;
+      scope.onmessage!({ data: { type, jobId, wasmUrl: "/engine.wasm", locale: "en", layoutStress: false, input: {} } });
+      expect(vi.getTimerCount()).toBe(0);
+      scope.onmessage!({ data: { type: "go" } });
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(vi.getTimerCount()).toBeGreaterThan(0);
+      open.settle(new Error("no engine"));
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(posted.map((message) => message.type)).toEqual(["fatal"]);
+      expect(vi.getTimerCount()).toBe(0);
+    }
   });
 });

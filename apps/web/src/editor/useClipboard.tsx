@@ -27,6 +27,7 @@ import {
   type PasteParentChoice,
   type PastePlanMode,
   type SystemClipboardRawItem,
+  isSvgText,
 } from "@layouthero/core";
 import type { LoadedAsset, ProjectAssetDraft, StorageResult } from "../storage/index.ts";
 import { assetDataUrl } from "../canvas/assetLayers.ts";
@@ -287,7 +288,7 @@ interface PastedItem {
 
 async function readPasted(item: SystemClipboardRawItem): Promise<PastedItem> {
   const locale = getLocaleSnapshot();
-  const svg = item.kind === "file" ? item.mime === "image/svg+xml" : /^(<svg\b|<\?xml[^]*<svg\b)/i.test(item.text.trim());
+  const svg = item.kind === "file" ? item.mime === "image/svg+xml" : isSvgText(item.text);
   if (svg) {
     const data = item.kind === "file" ? item.bytes : new TextEncoder().encode(item.text);
     const error = check("svg", data, "", locale).find((entry) => entry.kind === "error");

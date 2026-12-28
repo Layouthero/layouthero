@@ -7,6 +7,8 @@ import {
   RotateCcw, RotateCw, ClipboardPaste, Command, Copy, CopyPlus, Frame, Group, Hand, History, Layers, Variable, Maximize, Circle,
   MousePointer2, Pencil, PenTool, Redo2, RefreshCw, Save, SlidersHorizontal, Download, FileDown, Images, Replace, TextCursorInput, Sparkles, Slash, Square, Trash2, Type, Undo2,
   SquarePlus, Ungroup, ZoomIn, ZoomOut, ArrowDownToLine, ArrowUpToLine, Shapes, Unlink, Unlink2, type LucideIcon,
+  ClipboardCopy,
+  ImageDown,
 } from "lucide-react";
 
 /** The commands that insert one component, which the list of commands finds by its words: this and the id. */
@@ -28,6 +30,8 @@ const COMMAND_ICONS: Readonly<Record<string, LucideIcon>> = {
   palette: Command,
   history: History,
   copy: Copy,
+  "copy-png": ClipboardCopy,
+  "export-picture": ImageDown,
   paste: ClipboardPaste,
   "paste-in-place": ClipboardPaste,
   duplicate: CopyPlus,

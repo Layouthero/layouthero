@@ -7,6 +7,7 @@ import react from "@vitejs/plugin-react";
 import type { Plugin } from "vite";
 import { defineConfig } from "vitest/config";
 import { withContentPolicy } from "./src/contentPolicy.ts";
+import { encoderAssets } from "./encoderAssets.ts";
 import { resolveSourceOfferUrl } from "./src/sourceOfferBuild.ts";
 
 const webDir = path.dirname(fileURLToPath(import.meta.url));
@@ -98,6 +99,8 @@ function offlineServiceWorkerPlugin(): Plugin {
             if (ICON_DATA_FILE.test(relative)) continue;
             // Fonts fetched on demand are not part of the install: a document asks for them (V5-E03).
             if (relative.startsWith("fonts/")) continue;
+            // The picture encoders are not part of the app as installed: each is kept when it is first used.
+            if (relative.startsWith("assets/encoders/")) continue;
             entries.push({
               url: `/${relative}`,
               digest: sha256(fs.readFileSync(full)),
@@ -176,7 +179,9 @@ function sourceOfferDefine(command: "build" | "serve"): Record<string, string> {
 
 export default defineConfig(({ command }) => ({
   define: sourceOfferDefine(command),
-  plugins: [react(), rustWasmPlugin(), contentPolicyPlugin(), offlineServiceWorkerPlugin()],
+  plugins: [react(), rustWasmPlugin(), encoderAssets(webDir, { emit: true }), contentPolicyPlugin(), offlineServiceWorkerPlugin()],
+  // The export worker takes the glue of an encoder through the same rules.
+  worker: { plugins: () => [encoderAssets(webDir, { emit: false })] },
   test: {
     include: ["src/**/*.test.{ts,tsx}"],
     environment: "jsdom",

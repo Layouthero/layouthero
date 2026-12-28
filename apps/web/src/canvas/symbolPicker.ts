@@ -39,9 +39,12 @@ export function listSymbols(symbols: readonly FontSymbol[]): ListedSymbol[] {
   });
 }
 
+/** Fonts write their names with hyphens or underscores, people with spaces: "arrow right" is the name "arrow-right". */
+const joined = (text: string): string => text.replace(/[\s_-]+/g, "-");
+
 /** How well a symbol fits a search, 0 the best; null when it does not fit. */
 function fit(symbol: ListedSymbol, wanted: string, words: readonly string[], hex: string | undefined): number | null {
-  const name = symbol.name?.toLowerCase() ?? "";
+  const name = joined(symbol.name?.toLowerCase() ?? "");
   const codes = hex === undefined ? [] : symbol.codes.map((code) => code.toString(16));
   if (name === wanted || codes.some((code) => code === hex)) return 0;
   if (name.startsWith(wanted)) return 1;
@@ -57,11 +60,12 @@ function fit(symbol: ListedSymbol, wanted: string, words: readonly string[], hex
 export function searchSymbols(symbols: readonly ListedSymbol[], query: string): ListedSymbol[] {
   const wanted = query.trim().toLowerCase();
   if (!wanted) return [...symbols];
-  const words = wanted.split(/\s+/);
+  const whole = joined(wanted);
+  const words = wanted.split(/\s+/).map(joined);
   const hex = /^(?:u\+?)?([0-9a-f]+)$/.exec(wanted)?.[1];
   const groups: ListedSymbol[][] = [[], [], [], []];
   for (const symbol of symbols) {
-    const place = fit(symbol, wanted, words, hex);
+    const place = fit(symbol, whole, words, hex);
     if (place !== null) groups[place]!.push(symbol);
   }
   return groups.flat();

@@ -63,7 +63,11 @@ async function start(type: BrowserType, directory: string, fault?: "QuotaExceede
   return { context, page };
 }
 
-const titles = (page: Page) => page.getByTestId("project-title").allTextContents();
+/** The titles once the list is read: until then the page says that it loads, and has none. */
+const titles = async (page: Page) => {
+  await page.getByTestId("projects-loading").waitFor({ state: "detached" });
+  return page.getByTestId("project-title").allTextContents();
+};
 
 describe.each(BROWSERS)("RS17 storage in %s", (name, type) => {
   const available = installed(type);

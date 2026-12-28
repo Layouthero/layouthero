@@ -56,8 +56,27 @@ export {
 } from "./previewIsolation";
 export type { AngularGradientExport, AngularRasterTarget } from "./surface";
 export { ANGULAR_GRADIENT_FORMATS, angularGradientExport, angularRasterKey, angularRasterTargets, imageFillUrl } from "./surface";
-export { expandInstances, inStoredIds, type ExpandedDocument } from "./expandInstances";
+export { expandInstances, inStoredIds, pageLayerOf, type ExpandedDocument } from "./expandInstances";
 export { cutTextOptions, cutTextsOf, type CutEngine } from "./cutTexts";
 export { ICON_NOTICE_PATH, iconNotice } from "./iconNotice";
 export { exportTokenFiles, type TokenFile } from "./tokenFiles";
+export {
+  drawBands,
+  drawRgba,
+  encodePng,
+  layoutOnly,
+  layoutSide,
+  MAX_PICTURE_PIXELS,
+  MAX_PICTURE_SIDE,
+  pictureFits,
+  TILE_SIDE,
+  tiledPng,
+  type TiledInput,
+  withoutViewportFill,
+} from "./tiles";
+export { crc32 } from "./crc32";
+export { picturePrivacy, type PicturePrivacy } from "./picturePrivacy";
+export { drawPicture, layOnBackground, pictureFile, picturePng, withheldFromPictures, type Picture, type PictureFailure, type PictureFile } from "./picture";
+export { buildExportAreaDerivedDocument, drawArea, planArea, type AreaPlan } from "./areaPicture";
 export { scaledDocument } from "./scaleDocument";
+export { drawnInk, shadowGrownRect, type InkBox } from "./shadowBounds";

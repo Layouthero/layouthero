@@ -145,6 +145,18 @@ async function exportOnce(mode: "worker" | "main", areas = DOC_AREAS, scale: 1 |
   return { ...measured, value: await digest(measured.value) };
 }
 
+/** As `exportOnce`, with an SVG drawing as the image fill and the image layer: only the page can draw it. */
+async function exportSvg(mode: "worker" | "main") {
+  const { document, assets: list } = await fixture(2);
+  const circles = Array.from({ length: 200 }, (_, i) => `<circle cx="${(i * 37) % 600}" cy="${(i * 91) % 450}" r="${6 + (i % 20)}" fill="hsl(${(i * 47) % 360} 70% 50%)" fill-opacity=".7"/>`).join("");
+  const bytes = new TextEncoder().encode(`<svg xmlns="http://www.w3.org/2000/svg" width="600" height="450">${circles}</svg>`);
+  const drawn = list.map((asset) => (asset.sha256 === ADJUST_SHA ? asset : { ...asset, mimeType: "image/svg+xml", bytes }));
+  const measured = await measure<ExportAreasResult>((onProgress) =>
+    startExportAreas({ document, pageId: "page-1", scale: 2, assets: drawn, generatedAt: GENERATED_AT }, { forceMainThread: mode === "main", onProgress: (p) => onProgress(p.done, p.total) }),
+  );
+  return { ...measured, value: await digest(measured.value) };
+}
+
 /** What one copy of `value` costs on this machine, the median of five. */
 function copyMs(value: unknown): number {
   const times = [0, 1, 2, 3, 4].map(() => {
@@ -241,4 +253,4 @@ async function noWorkerFallback() {
   }
 }
 
-(window as unknown as { __pf23: unknown }).__pf23 = { exportOnce, exportLarge, pdfOnce, cancelExport, cancelPdf, noWorkerFallback };
+(window as unknown as { __pf23: unknown }).__pf23 = { exportOnce, exportSvg, exportLarge, pdfOnce, cancelExport, cancelPdf, noWorkerFallback };

@@ -71,6 +71,9 @@ export interface LayerTreeProps {
   onCreateComponent?: (nodeId: string) => void;
   /** Opens the component list to replace the chosen layers with an instance. */
   onReplaceWithComponent?: (nodeIds: string[]) => void;
+  /** V5-F14: the rows as one picture, on the clipboard or in the export window. */
+  onCopyPng?: (ids: string[]) => void;
+  onExportPicture?: (ids: string[]) => void;
 }
 
 interface LayerMenuState {
@@ -220,6 +223,8 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
   clipboard,
   onCreateComponent,
   onReplaceWithComponent,
+  onCopyPng,
+  onExportPicture,
 }) => {
   const { t, dir } = useI18n();
   const componentSource = React.useContext(ComponentSourceContext);
@@ -956,6 +961,11 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
     const ids = targetsFor(row.id);
     const single = ids.length === 1;
     const items: MenuItem[] = [];
+    // A hidden layer has no picture; a locked one has. Of several, the picture holds those that are shown.
+    const noPicture = single && row.hidden;
+    const pictures: MenuItem[] = [];
+    if (onCopyPng) pictures.push({ id: "copy-png", label: t("command.copyPng"), shortcut: shortcutHint("copy-png"), disabled: noPicture, testId: "layer-menu-copy-png", onSelect: () => onCopyPng(ids) });
+    if (onExportPicture) pictures.push({ id: "export-picture", label: t("command.exportPicture"), disabled: noPicture, testId: "layer-menu-export-picture", onSelect: () => onExportPicture(ids) });
     if (onCommand) {
       if (single) {
         items.push({
@@ -1107,6 +1117,7 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
         onSelect: () => setFlagFor(ids, "locked", anyUnlocked, row.name),
       });
     }
+    items.push(...pictures.map((item, index) => ({ ...item, separatorBefore: index === 0 && items.length > 0 })));
     if (onSelectOnCanvas) {
       items.push({
         id: "select-on-canvas",

@@ -399,7 +399,7 @@ describe("the export of the editor", () => {
       const button = page.locator(".lh-bar-export");
       await button.click();
       const menu = page.getByRole("menu", { name: "Export" });
-      expect((await menu.getByRole("menuitem").allInnerTexts()).map((text) => text.trim())).toEqual(["Website and code…", "PNG and PDF images…", "LayoutHero project (.lhproj)"]);
+      expect((await menu.getByRole("menuitem").allInnerTexts()).map((text) => text.trim())).toEqual(["Website and code…", "Images and PDF…", "LayoutHero project (.lhproj)"]);
       const box = (await menu.boundingBox())!;
       expect(box.x).toBeGreaterThanOrEqual(0);
       expect(box.x + box.width).toBeLessThanOrEqual(width);
@@ -408,7 +408,7 @@ describe("the export of the editor", () => {
       expect(box.x + box.width).toBeGreaterThan(at.x);
       expect(box.x).toBeLessThan(at.x + at.width);
 
-      await menu.getByRole("menuitem", { name: "PNG and PDF images…" }).click();
+      await menu.getByRole("menuitem", { name: "Images and PDF…" }).click();
       const images = page.locator("#deliver-export-areas-heading");
       await images.waitFor();
       // The page makes the files right after the press; Firefox answers no question for the first second.

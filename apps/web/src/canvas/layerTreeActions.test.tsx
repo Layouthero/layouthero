@@ -61,7 +61,7 @@ function fixtureDocument(): Document {
   return document;
 }
 
-function harness(opts: { onSelectOnCanvas?: (ids: string[]) => void; connected?: boolean; initialSelection?: string[] } = {}) {
+function harness(opts: { onSelectOnCanvas?: (ids: string[]) => void; connected?: boolean; initialSelection?: string[]; onCopyPng?: (ids: string[]) => void } = {}) {
   const store = new DocumentStore({ document: fixtureDocument() });
   const page = () => store.getDocument().manifest.pages[0]!;
   const byId = (id: string) => page().nodes.find((node) => node.id.value === id);
@@ -90,6 +90,7 @@ function harness(opts: { onSelectOnCanvas?: (ids: string[]) => void; connected?:
               }
         }
         onSelectOnCanvas={opts.onSelectOnCanvas}
+        onCopyPng={opts.onCopyPng}
       />
     );
   }
@@ -246,6 +247,20 @@ describe("D38 layer tree context menu", () => {
     expect(screen.queryByTestId("layer-menu-rename")).toBeNull();
     fireEvent.click(screen.getByTestId("layer-menu-delete"));
     expect(page().nodes.some((node) => node.id.value === "r2" || node.id.value === "r3")).toBe(false);
+  });
+
+  it("offers the picture of a choice that holds a hidden layer, and none of a hidden layer alone", () => {
+    const onCopyPng = vi.fn();
+    harness({ onCopyPng });
+    fireEvent.contextMenu(row("r2"));
+    fireEvent.click(screen.getByTestId("layer-menu-visibility"));
+    fireEvent.contextMenu(row("r2"));
+    expect(screen.getByTestId("layer-menu-copy-png")).toBeDisabled();
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+    fireEvent.click(row("r3"), { ctrlKey: true });
+    fireEvent.contextMenu(row("r2"));
+    fireEvent.click(screen.getByTestId("layer-menu-copy-png"));
+    expect(onCopyPng).toHaveBeenCalledWith(expect.arrayContaining(["r2", "r3"]));
   });
 
   it("Select on canvas selects the targets and calls the canvas hook", () => {

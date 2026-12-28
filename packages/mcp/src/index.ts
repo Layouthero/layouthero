@@ -16,5 +16,5 @@ export { McpServerImpl, createMcpServer, buildDefaultTools, buildInspectTool, se
 export { withholding, mayTell, WITHHELD_REFUSAL } from "./withhold";
 export type { Withholding, Disguised } from "./withhold";
 export { buildFontTools, type FontLettersSource } from "./fonts";
-export { guardArguments, guardResult, MAX_REQUEST_CHARS, SERVER_INSTRUCTIONS, UNTRUSTED_NOTICE } from "./guard";
+export { guardArguments, guardResult, McpImage, MAX_REQUEST_CHARS, SERVER_INSTRUCTIONS, UNTRUSTED_NOTICE } from "./guard";
 export { buildIconTool, iconResults, insertIconOperations, namedDrawing, parseIconColor, swapIconOperations, MAX_ICON_HITS, type IconResult, type IconPlace } from "./icons";

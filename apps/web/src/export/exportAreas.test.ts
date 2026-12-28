@@ -9,7 +9,7 @@ import {
   type Node,
 } from "@layouthero/core";
 import type { RendererScene, RustRenderer } from "@layouthero/renderer";
-import { buildExportAreaDerivedDocument, exportAreasToPng } from "./exportAreas.ts";
+import { buildExportAreaDerivedDocument, exportAreasToPng, exportReferencedAssets } from "./exportAreas.ts";
 
 function makeNode(id: string, name: string, x: number, y: number, w: number, h: number): Node {
   return {
@@ -204,5 +204,21 @@ describe("ED20 export areas export", () => {
       rect: { x: 20, y: 10, width: 120, height: 80 },
     });
     expect(created.ok).toBe(true);
+  });
+});
+
+describe("V5-F14 the stored images an export loads", () => {
+  it("takes the image fill that only the component of a pinned library release has", () => {
+    const [pinned, current] = ["a".repeat(64), "b".repeat(64)];
+    const painted = (sha: string): Node => ({
+      ...makeNode("card-root", "Card", 0, 0, 40, 40),
+      surface: { fills: [{ id: "i", visible: true, opacity: 1, blend: "normal", paint: { kind: "image", asset_ref: sha, status: "ok", scale_mode: "fill" } }] },
+    }) as unknown as Node;
+    const card = (sha: string) => ({ id: parseId("card"), name: "Card", root_node_id: parseId("card-root"), nodes: [painted(sha)], overrides_whitelist: [] });
+    const document = makeDoc();
+    document.components = [card(current)];
+    document.library = { pin: "v1", releases: [{ version: "v1", components: [card(pinned)] }] } as unknown as NonNullable<Document["library"]>;
+    const stored = [pinned, current].map((sha256) => ({ sha256, mimeType: "image/png", bytes: new Uint8Array() }));
+    expect(exportReferencedAssets(document, document.manifest.pages[0]!.id.value, stored).map((asset) => asset.sha256)).toContain(pinned);
   });
 });

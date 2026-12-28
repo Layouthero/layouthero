@@ -1,4 +1,4 @@
-import { imagePaints, type Document, type Node, type Page } from "@layouthero/core";
+import { imagePaints, type Document, type Node, type Page, documentInUse } from "@layouthero/core";
 import type { SceneBox } from "./types.ts";
 
 /** One visible image fill on a node, with the node's projected box (D06). */
@@ -35,7 +35,8 @@ export function documentImageFillAssets(document: Document): Set<string> {
     }
   };
   for (const page of document.manifest.pages) scan(page.nodes);
-  for (const component of document.components) scan(component.nodes);
+  // Instances show the components of a pinned library release, which may paint with other images.
+  for (const component of [...document.components, ...documentInUse(document).components]) scan(component.nodes);
   return refs;
 }
 

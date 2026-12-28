@@ -5,17 +5,54 @@
 //! to about the size of its box, at every pixel. Both copies are kept, so drawing a part of the
 //! canvas again gives the same pixels and costs only that part.
 
-use crate::assets::{self, AssetState, Bitmap};
+use crate::assets::{self, AssetState, Bitmap, Texels};
 use crate::surface_paint::{MISSING_STRIPES, UNDECODABLE_STRIPES, placeholder};
 use lh_core::surface::{ImageAdjust, Rgba, apply_image_adjust};
-use std::cell::LazyCell;
+use std::cell::{Cell, LazyCell, RefCell};
 use std::collections::VecDeque;
+use std::ops::Range;
+use std::rc::Rc;
 use std::sync::{Arc, Mutex, OnceLock};
 
 /// Resampled copies kept for later frames, in bytes of RGBA.
 const MAX_KEPT_BYTES: usize = 64 * 1024 * 1024;
-/// A box that needs a larger copy than this is sampled pixel by pixel instead.
+/// A box that needs a larger copy than this is sampled pixel by pixel instead, or, when it is to be
+/// sharp, copied one part at a time.
 const MAX_COPY_BYTES: usize = 32 * 1024 * 1024;
+/// The side of one such part.
+const PART: u32 = 256;
+
+/// How pictures are brought to another size. `Smooth` is what the canvas shows.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Resampling {
+    /// Area average when a picture shrinks, bilinear when it grows.
+    #[default]
+    Smooth,
+    /// Lanczos, three lobes: harder edges.
+    Sharp,
+    /// The nearest texel: pixel art stays pixel art.
+    Pixels,
+}
+
+thread_local! {
+    static RESAMPLING: Cell<Resampling> = const { Cell::new(Resampling::Smooth) };
+}
+
+/// Draw with another resampling, for a picture that goes to a file.
+pub fn with_resampling<T>(resampling: Resampling, draw: impl FnOnce() -> T) -> T {
+    struct Restore(Resampling);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            RESAMPLING.set(self.0);
+        }
+    }
+    let _restore = Restore(RESAMPLING.replace(resampling));
+    draw()
+}
+
+pub(crate) fn resampling() -> Resampling {
+    RESAMPLING.get()
+}
 
 /// An asset resampled to `width` x `height` and colour corrected.
 struct Copy {
@@ -29,6 +66,9 @@ struct CopyKey {
     version: u64,
     size: (u32, u32),
     adjust: Option<ImageAdjust>,
+    resampling: Resampling,
+    /// Which part of a copy too large to keep whole, counted in parts across and down.
+    part: Option<(u32, u32)>,
 }
 
 #[derive(Default)]
@@ -61,7 +101,7 @@ fn copy_of(source: &Arc<Bitmap>, key: CopyKey) -> Arc<Copy> {
             return copy;
         }
     }
-    let same_size = (source.width, source.height) == key.size;
+    let same_size = key.part.is_none() && (source.width, source.height) == key.size;
     // An untouched asset is shared, not copied, and counts as nothing.
     let (bitmap, bytes) = if same_size && key.adjust.is_none() {
         (source.clone(), 0)
@@ -73,7 +113,12 @@ fn copy_of(source: &Arc<Bitmap>, key: CopyKey) -> Arc<Copy> {
                 rgba: source.rgba.clone(),
             }
         } else {
-            resample(source, key.size)
+            let (width, height) = key.size;
+            let of = |part: u32, side: u32| part * PART..((part + 1) * PART).min(side);
+            let (columns, rows) = key.part.map_or((0..width, 0..height), |(across, down)| {
+                (of(across, width), of(down, height))
+            });
+            resample_part(source, key.size, (columns, rows), key.resampling)
         };
         if let Some(adjust) = &key.adjust {
             for pixel in bitmap.rgba.chunks_exact_mut(4) {
@@ -98,6 +143,127 @@ fn copy_of(source: &Arc<Bitmap>, key: CopyKey) -> Arc<Copy> {
     copy
 }
 
+/// The part read last, and where it lies.
+type LastPart = Option<((u32, u32), Arc<Copy>)>;
+
+/// A copy too large to keep whole. Each part is made when a pixel of it is first read, with the
+/// weights the whole copy would use, so it has the same pixels.
+pub(crate) struct Parts {
+    source: Arc<Bitmap>,
+    version: u64,
+    size: (u32, u32),
+    adjust: Option<ImageAdjust>,
+    resampling: Resampling,
+    last: RefCell<LastPart>,
+}
+
+impl Parts {
+    fn new(
+        source: Arc<Bitmap>,
+        version: u64,
+        size: (u32, u32),
+        adjust: Option<ImageAdjust>,
+        resampling: Resampling,
+    ) -> Self {
+        Self {
+            source,
+            version,
+            size,
+            adjust,
+            resampling,
+            last: RefCell::new(None),
+        }
+    }
+}
+
+impl Texels for Parts {
+    fn size(&self) -> (u32, u32) {
+        self.size
+    }
+
+    fn texel(&self, x: i64, y: i64) -> [f32; 4] {
+        let x = x.clamp(0, i64::from(self.size.0) - 1) as u32;
+        let y = y.clamp(0, i64::from(self.size.1) - 1) as u32;
+        let part = (x / PART, y / PART);
+        let (column, row) = (i64::from(x % PART), i64::from(y % PART));
+        let mut last = self.last.borrow_mut();
+        if let Some((have, copy)) = last.as_ref()
+            && *have == part
+        {
+            return copy.bitmap.texel(column, row);
+        }
+        let key = CopyKey {
+            version: self.version,
+            size: self.size,
+            adjust: self.adjust.clone(),
+            resampling: self.resampling,
+            part: Some(part),
+        };
+        let copy = copy_of(&self.source, key);
+        let texel = copy.bitmap.texel(column, row);
+        *last = Some((part, copy));
+        texel
+    }
+}
+
+/// An image fill brought to the size it is drawn at.
+#[derive(Clone)]
+pub(crate) enum Dense {
+    Whole(Arc<Bitmap>),
+    Parts(Rc<Parts>),
+}
+
+impl Texels for Dense {
+    fn size(&self) -> (u32, u32) {
+        match self {
+            Self::Whole(bitmap) => (bitmap.width, bitmap.height),
+            Self::Parts(parts) => parts.size,
+        }
+    }
+
+    fn texel(&self, x: i64, y: i64) -> [f32; 4] {
+        match self {
+            Self::Whole(bitmap) => bitmap.texel(x, y),
+            Self::Parts(parts) => parts.texel(x, y),
+        }
+    }
+}
+
+/// The sharp copy used last: the asset version, its size and the pixels.
+type LastSharp = Option<(u64, (u32, u32), Dense)>;
+
+/// A sharp copy of `source` at `size`, for an image fill, which is sampled pixel by pixel. The last one
+/// is at hand without a search.
+pub(crate) fn sharp_copy(id: &str, source: &Arc<Bitmap>, size: (u32, u32)) -> Dense {
+    thread_local! {
+        static LAST: RefCell<LastSharp> = const { RefCell::new(None) };
+    }
+    let version = assets::layer_version(id);
+    LAST.with_borrow_mut(|last| {
+        if let Some((have, at, dense)) = last
+            && (*have, *at) == (version, size)
+        {
+            return dense.clone();
+        }
+        let bytes = u64::from(size.0) * u64::from(size.1) * 4;
+        let dense = if bytes > MAX_COPY_BYTES as u64 && size != (source.width, source.height) {
+            let parts = Parts::new(source.clone(), version, size, None, Resampling::Sharp);
+            Dense::Parts(Rc::new(parts))
+        } else {
+            let key = CopyKey {
+                version,
+                size,
+                adjust: None,
+                resampling: Resampling::Sharp,
+                part: None,
+            };
+            Dense::Whole(copy_of(source, key).bitmap.clone())
+        };
+        *last = Some((version, size, dense.clone()));
+        dense
+    })
+}
+
 fn rgba(pixel: &[u8]) -> Rgba {
     Rgba {
         r: pixel[0],
@@ -107,11 +273,55 @@ fn rgba(pixel: &[u8]) -> Rgba {
     }
 }
 
-/// Source pixels and weights of every output pixel along one axis: the covered span when the image
-/// shrinks, the two neighbours when it grows. The weights of one pixel sum to 1.
-fn taps(from: u32, to: u32) -> Vec<(u32, Vec<f32>)> {
+/// The Lanczos window with three lobes.
+fn lanczos(x: f64) -> f64 {
+    let sinc = |x: f64| {
+        let angle = x * std::f64::consts::PI;
+        if angle == 0.0 {
+            1.0
+        } else {
+            angle.sin() / angle
+        }
+    };
+    if x.abs() < 3.0 {
+        sinc(x) * sinc(x / 3.0)
+    } else {
+        0.0
+    }
+}
+
+/// Source pixels and weights of every output pixel along one axis. Smooth takes the covered span when
+/// the image shrinks and the two neighbours when it grows; sharp takes the Lanczos window, widened by
+/// how much the image shrinks; hard pixels take one. The weights of one pixel sum to 1.
+fn taps(from: u32, to: u32, wanted: Range<u32>, resampling: Resampling) -> Vec<(u32, Vec<f32>)> {
     let step = f64::from(from) / f64::from(to);
-    (0..to)
+    match resampling {
+        Resampling::Smooth => {}
+        Resampling::Pixels => {
+            return wanted
+                .map(|i| {
+                    let nearest = ((f64::from(i) + 0.5) * step).floor() as u32;
+                    (nearest.min(from - 1), vec![1.0])
+                })
+                .collect();
+        }
+        Resampling::Sharp => {
+            let wide = step.max(1.0);
+            return wanted
+                .map(|i| {
+                    let centre = (f64::from(i) + 0.5) * step - 0.5;
+                    let first = ((centre - 3.0 * wide).floor() as i64 + 1).max(0) as u32;
+                    let last = ((centre + 3.0 * wide).ceil() as i64 - 1).min(i64::from(from) - 1);
+                    let weights: Vec<f64> = (first..=last as u32)
+                        .map(|s| lanczos((f64::from(s) - centre) / wide))
+                        .collect();
+                    let sum: f64 = weights.iter().sum();
+                    (first, weights.iter().map(|w| (w / sum) as f32).collect())
+                })
+                .collect();
+        }
+    }
+    wanted
         .map(|i| {
             if step >= 1.0 {
                 let (start, end) = (f64::from(i) * step, f64::from(i + 1) * step);
@@ -206,11 +416,23 @@ fn mix_rows(above: &[[f32; 4]], below: &[[f32; 4]], (near, far): (f32, f32), out
 }
 
 /// `source` at another size. Colour is weighted by alpha, so a see-through edge keeps its colour.
-fn resample(source: &Bitmap, (width, height): (u32, u32)) -> Bitmap {
+#[cfg(test)]
+fn resample(source: &Bitmap, (width, height): (u32, u32), resampling: Resampling) -> Bitmap {
+    resample_part(source, (width, height), (0..width, 0..height), resampling)
+}
+
+/// The columns and rows `wanted` of `source` at the size `width` x `height`.
+fn resample_part(
+    source: &Bitmap,
+    (width, height): (u32, u32),
+    wanted: (Range<u32>, Range<u32>),
+    resampling: Resampling,
+) -> Bitmap {
     // Only an output row made of two source rows asks, and a much smaller picture has none.
     let opaque = LazyCell::new(|| source.rgba.chunks_exact(4).all(|pixel| pixel[3] == 255));
-    let columns = taps(source.width, width);
-    let rows = taps(source.height, height);
+    let columns = taps(source.width, width, wanted.0, resampling);
+    let rows = taps(source.height, height, wanted.1, resampling);
+    let width = columns.len();
     let stride = source.width as usize * 4;
     let across = |row: u32| {
         let line = &source.rgba[row as usize * stride..][..stride];
@@ -218,7 +440,7 @@ fn resample(source: &Bitmap, (width, height): (u32, u32)) -> Bitmap {
     };
     // Source rows already reduced; an output row needs only the few it covers.
     let mut ready: VecDeque<(u32, Vec<[f32; 4]>)> = VecDeque::new();
-    let mut out = Vec::with_capacity(width as usize * height as usize * 4);
+    let mut out = Vec::with_capacity(width * rows.len() * 4);
     for (first, weights) in &rows {
         while ready.front().is_some_and(|(row, _)| row < first) {
             ready.pop_front();
@@ -243,7 +465,7 @@ fn resample(source: &Bitmap, (width, height): (u32, u32)) -> Bitmap {
             }
             continue;
         }
-        let mut sum = vec![[0.0_f32; 4]; width as usize];
+        let mut sum = vec![[0.0_f32; 4]; width];
         for (row, weight) in (*first..).zip(weights) {
             for (total, part) in sum.iter_mut().zip(line(row)) {
                 for (total, part) in total.iter_mut().zip(part) {
@@ -256,8 +478,8 @@ fn resample(source: &Bitmap, (width, height): (u32, u32)) -> Bitmap {
         }
     }
     Bitmap {
-        width,
-        height,
+        width: width as u32,
+        height: rows.len() as u32,
         rgba: out,
     }
 }
@@ -274,6 +496,9 @@ enum Ink {
     Sampled(Arc<Copy>),
     /// Too large to copy: sampled from the asset itself.
     Direct(Arc<Bitmap>, Option<ImageAdjust>),
+    /// Too large to copy and to be sharp: copied part by part. An upright box says at which canvas
+    /// pixel the first texel lies.
+    Parts(Parts, Option<(i64, i64)>),
     Stripes([Rgba; 2]),
 }
 
@@ -282,6 +507,8 @@ pub(crate) struct LayerPicture {
     ink: Ink,
     origin: (f32, f32),
     size: (f32, f32),
+    /// Sample one texel, without mixing.
+    nearest: bool,
 }
 
 impl LayerPicture {
@@ -305,12 +532,18 @@ impl LayerPicture {
             None => Ink::Stripes(MISSING_STRIPES),
             Some((AssetState::Undecodable(_), _)) => Ink::Stripes(UNDECODABLE_STRIPES),
             Some((AssetState::Ready(bitmap), version)) => {
+                let resampling = resampling();
                 let place = (first_pixel(x), first_pixel(y));
                 let (columns, rows) = if upright {
                     (first_pixel(x + w) - place.0, first_pixel(y + h) - place.1)
                 } else {
+                    // Smooth samples a turned layer straight from a picture it would only enlarge.
                     let fit = |edge: f32, texels: u32| {
-                        (edge.round() as i64).clamp(1, i64::from(texels).max(1))
+                        let most = match resampling {
+                            Resampling::Sharp => i64::from(u32::MAX),
+                            _ => i64::from(texels).max(1),
+                        };
+                        (edge.round() as i64).clamp(1, most)
                     };
                     (fit(w, bitmap.width), fit(h, bitmap.height))
                 };
@@ -326,7 +559,14 @@ impl LayerPicture {
                 }
                 let bytes = u64::from(size.0) * u64::from(size.1) * 4;
                 let shared = size == (bitmap.width, bitmap.height) && adjust.is_none();
-                if bytes > MAX_COPY_BYTES as u64 && !shared {
+                let too_large = bytes > MAX_COPY_BYTES as u64 && !shared;
+                if too_large
+                    && resampling == Resampling::Sharp
+                    && size != (bitmap.width, bitmap.height)
+                {
+                    let parts = Parts::new(bitmap, version, size, adjust, resampling);
+                    Ink::Parts(parts, upright.then_some(place))
+                } else if too_large {
                     Ink::Direct(bitmap, adjust)
                 } else {
                     let copy = copy_of(
@@ -335,6 +575,8 @@ impl LayerPicture {
                             version,
                             size,
                             adjust,
+                            resampling,
+                            part: None,
                         },
                     );
                     if upright {
@@ -349,6 +591,7 @@ impl LayerPicture {
             ink,
             origin: (x, y),
             size: (w, h),
+            nearest: resampling() == Resampling::Pixels,
         })
     }
 
@@ -359,7 +602,12 @@ impl LayerPicture {
             (ly - self.origin.1) / self.size.1,
         );
         let sampled = |bitmap: &Bitmap| {
-            let c = bitmap.sample_bilinear(u * bitmap.width as f32, v * bitmap.height as f32);
+            let (x, y) = (u * bitmap.width as f32, v * bitmap.height as f32);
+            let c = if self.nearest {
+                bitmap.texel(x.floor() as i64, y.floor() as i64)
+            } else {
+                bitmap.sample_bilinear(x, y)
+            };
             let [r, g, b, a] = c.map(|c| c.round().clamp(0.0, 255.0) as u8);
             Rgba { r, g, b, a }
         };
@@ -371,6 +619,16 @@ impl LayerPicture {
                 rgba(&bitmap.rgba[(row * bitmap.width as usize + col) * 4..][..4])
             }
             Ink::Sampled(copy) => sampled(&copy.bitmap),
+            Ink::Parts(parts, place) => {
+                let c = if let Some((x0, y0)) = place {
+                    parts.texel(i64::from(px) - x0, i64::from(py) - y0)
+                } else {
+                    let (width, height) = parts.size;
+                    parts.sample_bilinear(u * width as f32, v * height as f32)
+                };
+                let [r, g, b, a] = c.map(|c| c.round().clamp(0.0, 255.0) as u8);
+                Rgba { r, g, b, a }
+            }
             Ink::Direct(bitmap, adjust) => {
                 let color = sampled(bitmap);
                 adjust
@@ -413,15 +671,61 @@ mod tests {
         Bitmap::new(width, height, rgba).unwrap()
     }
 
+    fn reds(picture: &Bitmap) -> Vec<u8> {
+        picture.rgba.chunks_exact(4).map(|p| p[0]).collect()
+    }
+
+    #[test]
+    fn hard_pixels_copy_the_nearest_texel() {
+        let source = bitmap(2, 1, |x, _| [x as u8 * 200, 0, 0, 255]);
+        assert_eq!(
+            reds(&resample(&source, (6, 1), Resampling::Pixels)),
+            [0, 0, 0, 200, 200, 200]
+        );
+        let stripes = bitmap(4, 1, |x, _| [x as u8 * 60, 0, 0, 255]);
+        assert_eq!(
+            reds(&resample(&stripes, (2, 1), Resampling::Pixels)),
+            [60, 180]
+        );
+    }
+
+    #[test]
+    fn sharp_keeps_a_flat_color_and_steepens_an_edge() {
+        let flat = bitmap(7, 5, |_, _| [90, 120, 30, 255]);
+        for size in [(3, 2), (20, 11)] {
+            let out = resample(&flat, size, Resampling::Sharp);
+            assert!(
+                out.rgba.chunks_exact(4).all(|p| p == [90, 120, 30, 255]),
+                "{size:?}"
+            );
+        }
+        let edge = bitmap(8, 1, |x, _| [if x < 4 { 50 } else { 200 }, 0, 0, 255]);
+        let sharp = reds(&resample(&edge, (32, 1), Resampling::Sharp));
+        let smooth = reds(&resample(&edge, (32, 1), Resampling::Smooth));
+        let jump = |row: &[u8]| i16::from(row[16]) - i16::from(row[15]);
+        assert!(jump(&sharp) > jump(&smooth), "{sharp:?} {smooth:?}");
+        // The overshoot beside an edge is what makes it look sharp.
+        assert!(sharp.iter().any(|&red| red > 205) && sharp.iter().any(|&red| red < 45));
+    }
+
+    #[test]
+    fn the_resampling_holds_only_for_the_drawing_it_was_asked_for() {
+        assert_eq!(resampling(), Resampling::Smooth);
+        let inside = with_resampling(Resampling::Pixels, resampling);
+        assert_eq!(inside, Resampling::Pixels);
+        assert_eq!(resampling(), Resampling::Smooth);
+    }
+
     #[test]
     fn shrinking_averages_every_covered_texel() {
         let source = bitmap(4, 2, |x, _| [if x % 2 == 0 { 0 } else { 200 }, 0, 0, 255]);
-        let small = resample(&source, (2, 1));
+        let small = resample(&source, (2, 1), Resampling::Smooth);
         assert_eq!(small.rgba, [100, 0, 0, 255, 100, 0, 0, 255]);
         // 3 -> 2: each output pixel covers one texel and half of the middle one.
         let uneven = resample(
             &bitmap(3, 1, |x, _| [[0, 90, 180][x as usize], 0, 0, 255]),
             (2, 1),
+            Resampling::Smooth,
         );
         assert_eq!((uneven.rgba[0], uneven.rgba[4]), (30, 150));
     }
@@ -433,13 +737,16 @@ mod tests {
             1,
             |x, _| if x == 0 { [250, 10, 10, 255] } else { [0; 4] },
         );
-        assert_eq!(resample(&source, (1, 1)).rgba, [250, 10, 10, 128]);
+        assert_eq!(
+            resample(&source, (1, 1), Resampling::Smooth).rgba,
+            [250, 10, 10, 128]
+        );
     }
 
     #[test]
     fn growing_keeps_the_edges_and_blends_between() {
         let source = bitmap(2, 1, |x, _| [x as u8 * 200, 0, 0, 255]);
-        let big = resample(&source, (4, 1));
+        let big = resample(&source, (4, 1), Resampling::Smooth);
         let reds: Vec<u8> = big.rgba.chunks_exact(4).map(|p| p[0]).collect();
         assert_eq!(reds, [0, 50, 150, 200]);
     }
@@ -453,8 +760,8 @@ mod tests {
                 [(x * 28) as u8, (y * 40) as u8, (x * y * 5) as u8, alpha]
             })
         };
-        let opaque = resample(&source(255), (40, 31));
-        let other = resample(&source(254), (40, 31));
+        let opaque = resample(&source(255), (40, 31), Resampling::Smooth);
+        let other = resample(&source(254), (40, 31), Resampling::Smooth);
         for (at, (a, b)) in opaque.rgba.iter().zip(&other.rgba).enumerate() {
             let (column, row) = (at / 4 % 40, at / 160);
             if column < 32 || row < 24 {
@@ -482,6 +789,33 @@ mod tests {
         .unwrap();
         assert!(matches!(picture.ink, Ink::Direct(..)));
         assert_eq!(picture.at((10.0, 10.0), (10, 10)).r, 200);
+    }
+
+    #[test]
+    fn a_sharp_box_too_large_to_copy_has_the_pixels_of_the_copy() {
+        let edge = |x: u32, y: u32| if x < 4 && y < 5 { 50 } else { 200 };
+        let source = bitmap(8, 8, |x, y| [edge(x, y), 0, 0, 255]);
+        assets::register_rgba("picture-sharp-huge", 8, 8, source.rgba.clone()).unwrap();
+        // 3000 x 3000 px is 36 MB: more than one copy may have.
+        let side = 3000;
+        let whole = resample(&source, (side, side), Resampling::Sharp);
+        let smooth = resample(&source, (side, side), Resampling::Smooth);
+        let place = (0.0, 0.0, side as f32, side as f32);
+        let picture = with_resampling(Resampling::Sharp, || {
+            LayerPicture::of("picture-sharp-huge", None, place, true)
+        })
+        .unwrap();
+        let mut differs = false;
+        // Beside the edge and on both sides of the places where one part of the copy meets the next.
+        for y in [0, 255, 256, 1700, 1875, 2999] {
+            for x in 0..side {
+                let at = (y * side + x) as usize * 4;
+                let red = picture.at((x as f32 + 0.5, y as f32 + 0.5), (x, y)).r;
+                assert_eq!(red, whole.rgba[at], "{x},{y}");
+                differs |= red != smooth.rgba[at];
+            }
+        }
+        assert!(differs);
     }
 
     #[test]

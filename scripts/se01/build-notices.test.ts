@@ -61,6 +61,16 @@ describe("SE01 third-party notices", () => {
     expect(committed).toContain("Copyright (c) 2023 Phosphor Icons");
   });
 
+  it("covers the picture encoders, with the license of the library inside the WebP module", () => {
+    const ids = components.map(componentId);
+    for (const id of ["npm:@jsquash/webp@1.5.0", "cargo:ravif@0.13.0", "cargo:rav1e@0.8.1", "cargo:image@0.25.10"]) expect(ids).toContain(id);
+    // libwebp is compiled into the module of @jsquash/webp: its license and its version stand in the file.
+    expect(committed).toContain("Copyright (c) 2010, Google Inc.");
+    expect(committed).toContain("libwebp 1.1.0");
+    const rav1e = components.find((c) => c.name === "rav1e")!;
+    expect(rav1e.files.map((file) => file.name)).toEqual(expect.arrayContaining(["LICENSE", "PATENTS"]));
+  });
+
   it("states the project licence and does not change it", () => {
     expect(committed).toContain("AGPL-3.0-only");
     expect(JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")).license).toBe("AGPL-3.0-only");

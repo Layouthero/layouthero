@@ -57,7 +57,7 @@ import { MAX_ASSET_BYTES } from "./types";
 import { validateImage } from "./image";
 import { sanitizeSvg } from "./svg";
 import { svgSize } from "./svgSize";
-import { validateSvgXml } from "./image";
+import { isSvgText, validateSvgXml } from "./image";
 import { sha256Hex } from "./hash";
 import { ADDED_BLEND_MODES, normalizedSurface, pointToCopies, type FillLayer, type NodeSurface, type StrokeLayer } from "./surface";
 import { nodeUsesAddedEffects, nodeUsesTextEffects } from "./paintFields";
@@ -2244,10 +2244,12 @@ export function validateClipboardSvg(input: string): SvgClipboardValidation {
   if (EXTERNAL_SVG_REF_RE.test(trimmed)) {
     return { ok: false, reason: "The SVG refers to something on the network." };
   }
-  if (sanitized.diagnostics.length > 0) {
+  // A document type goes away and takes nothing of the drawing with it, as when the file is added.
+  const refused = sanitized.diagnostics.filter((diagnostic) => diagnostic.location !== "prolog");
+  if (refused.length > 0) {
     return {
       ok: false,
-      reason: `The SVG has elements that are not allowed: ${sanitized.diagnostics
+      reason: `The SVG has elements that are not allowed: ${refused
         .map((diagnostic) => diagnostic.message)
         .join("; ")}`,
     };
@@ -2291,11 +2293,7 @@ export async function importSystemClipboard(
         rejected.push({ kind: "text", mime: item.mime, reason: "The text data is empty." });
         continue;
       }
-      if (
-        mime === "image/svg+xml" ||
-        /^<svg\b/i.test(trimmed) ||
-        (/^<\?xml/i.test(trimmed) && /<svg\b/i.test(trimmed))
-      ) {
+      if (mime === "image/svg+xml" || isSvgText(trimmed)) {
         const validation = validateClipboardSvg(item.text);
         if (!validation.ok) {
           rejected.push({ kind: "svg", mime: "image/svg+xml", reason: validation.reason });

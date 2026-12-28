@@ -1,20 +1,23 @@
 // A picture larger than one engine surface (4096 px per side) is drawn in tiles and written to one PNG
 // row by row. Only one band of tiles is held as raw pixels, so the memory does not grow with the height.
-import { documentInUse, type Document } from "@layouthero/core";
+import { documentInUse, PICTURE_LIMITS, type Document, type PictureResampling } from "@layouthero/core";
 import type { RenderRegion, RustRenderer } from "@layouthero/renderer";
-import { MAX_RENDER_SURFACE } from "../canvas/surface.ts";
-import { crc32 } from "./zip.ts";
+import { crc32 } from "./crc32";
+
+/** Longest side of one engine surface. */
+const MAX_RENDER_SURFACE = 4096;
 
 /** Longest side of one tile. Smaller than the engine surface: a tile's raw pixels stay at 16 MB. */
 export const TILE_SIDE = 2048;
 /** One PNG: larger pictures cannot be opened by common programs, or would need too much memory. */
-export const MAX_PICTURE_SIDE = 32_767;
-export const MAX_PICTURE_PIXELS = 8192 * 8192;
+export const MAX_PICTURE_SIDE = PICTURE_LIMITS.png.side;
+export const MAX_PICTURE_PIXELS = PICTURE_LIMITS.png.pixels;
 
 export const pictureFits = (width: number, height: number): boolean =>
   width <= MAX_PICTURE_SIDE && height <= MAX_PICTURE_SIDE && width * height <= MAX_PICTURE_PIXELS;
 
-const layoutSide = (side: number) => Math.min(side, MAX_RENDER_SURFACE);
+/** The side of the layout viewport for a picture side: one surface at most. */
+export const layoutSide = (side: number) => Math.min(side, MAX_RENDER_SURFACE);
 
 /**
  * The layout viewport is one surface at most. Only a root that fills the viewport depends on it, so
@@ -125,7 +128,7 @@ export async function encodePng(width: number, height: number, bands: AsyncItera
 }
 
 /**
- * Draw `region` of the document as one PNG. `width` x `height` is the layout viewport of the whole picture.
+ * Draw `region` of the document. `width` x `height` is the layout viewport of the whole picture.
  * With `scale` the region counts raster pixels, that many per pixel of the document.
  */
 export interface TiledInput {
@@ -137,45 +140,90 @@ export interface TiledInput {
   scale?: number;
   tileSide?: number;
   signal?: AbortSignal;
+  resampling?: PictureResampling;
+  /** A blur at an edge of the region takes in what lies past it, as when the region is cut out of the page. */
+  surroundings?: boolean;
 }
 
-export function tiledPng(input: TiledInput): Promise<Uint8Array> {
-  return encodePng(input.region.width, input.region.height, tiledPixels(input));
+/** A part of a region, drawn with some of its surroundings. */
+export interface Tile {
+  /** Where the part lies in the region, and its size. */
+  left: number;
+  top: number;
+  columns: number;
+  rows: number;
+  /** The pixels of the tile, lent until the next one is asked for. Row `y` of the part starts at pixel `first + y * stride`. */
+  rgba: Uint8Array | Uint8ClampedArray;
+  first: number;
+  stride: number;
 }
 
-/** The raw RGBA of `region`, top to bottom in bands of `tileSide` rows; each band is the caller's to keep. */
-export function tiledPixels(input: TiledInput): AsyncGenerator<Uint8Array> {
+/**
+ * The tiles of `region`, row by row. Each is drawn with what a blur needs of its surroundings, as far as `within`
+ * goes: without it, to the edge of the region, or past it with `surroundings`. `width` x `height` is the layout viewport. With `scale` the region counts raster pixels, that many per pixel
+ * of the document.
+ */
+export async function* drawTiles(input: TiledInput, within?: RenderRegion): AsyncGenerator<Tile> {
   const { renderer, region } = input;
   const document = documentInUse(input.document);
   const side = input.tileSide ?? TILE_SIDE;
   const scale = input.scale ?? 1;
   const around = Math.min(Math.ceil(blurReach([document.manifest.pages, document.components]) * scale), (MAX_RENDER_SURFACE - side) / 2);
-  async function* bands(): AsyncGenerator<Uint8Array> {
-    for (let top = 0; top < region.height; top += side) {
-      const rows = Math.min(side, region.height - top);
-      const y0 = Math.max(0, top - around);
-      const height = Math.min(region.height, top + rows + around) - y0;
-      const band = new Uint8Array(region.width * rows * 4);
-      for (let left = 0; left < region.width; left += side) {
-        input.signal?.throwIfAborted();
-        const columns = Math.min(side, region.width - left);
-        const x0 = Math.max(0, left - around);
-        const width = Math.min(region.width, left + columns + around) - x0;
-        const tile = renderer.projectFrame!(document, layoutSide(input.width), layoutSide(input.height), {
-          profile: "shapes",
-          fullEffects: true,
-          region: { x: (region.x + x0) / scale, y: (region.y + y0) / scale, width, height, ...(scale === 1 ? {} : { scale }) },
-        }).rgba;
-        // The engine lends these pixels until its next call.
-        for (let row = 0; row < rows; row += 1) {
-          const from = ((top - y0 + row) * width + left - x0) * 4;
-          band.set(tile.subarray(from, from + columns * 4), (row * region.width + left) * 4);
-        }
-        // Between tiles the page handles input (Cancel) on the main-thread path.
-        await new Promise<void>((resolve) => setTimeout(resolve, 0));
-      }
-      yield band;
+  const right = region.x + region.width;
+  const bottom = region.y + region.height;
+  const past = input.surroundings ? around : 0;
+  const room = within ?? { x: region.x - past, y: region.y - past, width: region.width + 2 * past, height: region.height + 2 * past };
+  for (let top = region.y; top < bottom; top += side) {
+    const rows = Math.min(side, bottom - top);
+    const y0 = Math.max(room.y, top - around);
+    const height = Math.min(room.y + room.height, top + rows + around) - y0;
+    for (let left = region.x; left < right; left += side) {
+      input.signal?.throwIfAborted();
+      const columns = Math.min(side, right - left);
+      const x0 = Math.max(room.x, left - around);
+      const width = Math.min(room.x + room.width, left + columns + around) - x0;
+      const { rgba } = renderer.projectFrame!(document, layoutSide(input.width), layoutSide(input.height), {
+        profile: "shapes",
+        fullEffects: true,
+        ...(input.resampling ? { resampling: input.resampling } : {}),
+        region: { x: x0 / scale, y: y0 / scale, width, height, ...(scale === 1 ? {} : { scale }) },
+      });
+      yield { left: left - region.x, top: top - region.y, columns, rows, rgba, first: (top - y0) * width + left - x0, stride: width };
+      // Between tiles the page handles input (Cancel) on the main-thread path.
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
     }
   }
-  return bands();
+}
+
+/** The pixels of `region`, a band of whole rows at a time, top to bottom. */
+export async function* drawBands(input: TiledInput): AsyncGenerator<Uint8Array> {
+  const { width } = input.region;
+  let band: Uint8Array | null = null;
+  for await (const tile of drawTiles(input)) {
+    band ??= new Uint8Array(width * tile.rows * 4);
+    for (let row = 0; row < tile.rows; row += 1) {
+      const from = (tile.first + row * tile.stride) * 4;
+      band.set(tile.rgba.subarray(from, from + tile.columns * 4), (row * width + tile.left) * 4);
+    }
+    if (tile.left + tile.columns >= width) {
+      yield band;
+      band = null;
+    }
+  }
+}
+
+/** The whole `region` as one buffer of RGBA. The caller has checked that its size is within the limits. */
+export async function drawRgba(input: TiledInput): Promise<Uint8Array> {
+  const rgba = new Uint8Array(input.region.width * input.region.height * 4);
+  let at = 0;
+  for await (const band of drawBands(input)) {
+    rgba.set(band, at);
+    at += band.byteLength;
+  }
+  return rgba;
+}
+
+/** Draw `region` of the document as one PNG. */
+export function tiledPng(input: TiledInput): Promise<Uint8Array> {
+  return encodePng(input.region.width, input.region.height, drawBands(input));
 }
