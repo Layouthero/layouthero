@@ -83,7 +83,7 @@ export const OverlayLayer: React.FC<OverlayLayerProps> = (props) => {
   );
   const layerOrder = React.useMemo(() => layerOrderOf(document, overlay.frameId), [document, overlay.frameId]);
   const shownWidth = raster && base && view ? Math.floor(overlayWidthPx(raster, base, view)) : null;
-  const sharp = useSharpPicture(pending ? null : raster, shownWidth, drawSharp);
+  const sharp = useSharpPicture(raster, shownWidth, drawSharp, pending);
   const lookRegion = useLookRegion({
     drawRegion,
     frameId: overlay.frameId,
@@ -138,6 +138,7 @@ export const OverlayLayer: React.FC<OverlayLayerProps> = (props) => {
                   variants={variants}
                   looks={lookRegion ? looks : undefined}
                   version={documentKey}
+                  pending={pending}
                 >
                   <img
                     className="lh-play-frame"

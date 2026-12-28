@@ -134,13 +134,15 @@ function paintMotion(ready: Ready, scale: number, surface: HTMLElement): { paint
   return { paint, stop: () => clearTimeout(waiting) };
 }
 
-export function MotionPicture({ motion, frameId, scale, variants, looks, version, children }: {
+export function MotionPicture({ motion, frameId, scale, variants, looks, version, pending = false, children }: {
   motion?: MotionOptions | null;
   frameId: string;
   scale: number;
   variants: PlayVariants;
   looks?: Readonly<Record<string, string>>;
   version: string | number;
+  /** The picture below still shows the state before these variants: nothing moves over it until the new one stands. */
+  pending?: boolean;
   children: React.ReactNode;
 }) {
   const patchesRef = React.useRef<HTMLDivElement>(null);
@@ -166,7 +168,7 @@ export function MotionPicture({ motion, frameId, scale, variants, looks, version
       live?.scene.dispose();
     };
   }, [prepare, ticket]);
-  const projected = ready?.ticket === ticket && prepare ? ready.projected : null;
+  const projected = !pending && ready?.ticket === ticket && prepare ? ready.projected : null;
   React.useLayoutEffect(() => {
     if (!projected || !register || !patchesRef.current) return;
     const surface = patchesRef.current;

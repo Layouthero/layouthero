@@ -80,14 +80,14 @@ const rasterize: PlayRasterize = async (frameId, variants) => {
   };
 };
 
-async function renderPlay(document: Document) {
+async function renderPlay(document: Document, raster: PlayRasterize = rasterize) {
   const entry = await kit.project("p1", {});
   const project = { ...entry.project, commands: { getDocument: () => document, getSnapshot: () => document } as unknown as DocumentStore };
   return render(
     <LocalProjectContext.Provider value={project}>
       <MemoryRouter initialEntries={["/p/p1/play"]}>
         <Routes>
-          <Route path="/p/:projectId/play" element={<Play rasterize={rasterize} />} />
+          <Route path="/p/:projectId/play" element={<Play rasterize={raster} />} />
         </Routes>
       </MemoryRouter>
     </LocalProjectContext.Provider>,
@@ -198,6 +198,27 @@ describe("Play with variant changes and transitions", () => {
 
     act(() => animations[1]!.onfinish!());
     expect(ghosts()).toHaveLength(0);
+  });
+
+  it("a dissolve to another variant waits for the picture of the new state, then fades", async () => {
+    const user = userEvent.setup();
+    let finish: () => void = () => undefined;
+    const slow = new Promise<void>((resolve) => (finish = resolve));
+    await renderPlay(doc([setState("von", "on", "on", { transition: DISSOLVE })]), async (frameId, variants) => {
+      const result = await rasterize(frameId, variants);
+      if (variants.sw?.state === "on") await slow;
+      return result;
+    });
+    await press(user, "von");
+    await waitFor(() => expect(lastState()).toBe("on"));
+    // The copy of the old state stands still over the old picture: nothing fades to it.
+    expect(ghosts()).toHaveLength(1);
+    expect(screen.getByTestId("play-frame-img").getAttribute("src")).not.toContain("sw=on");
+    expect(animations).toHaveLength(0);
+
+    await act(async () => finish());
+    await waitFor(() => expect(animations).toHaveLength(1));
+    expect(screen.getByTestId("play-frame-img").getAttribute("src")).toContain("sw=on");
   });
 
   it("Back during a dissolve drops it at once", async () => {

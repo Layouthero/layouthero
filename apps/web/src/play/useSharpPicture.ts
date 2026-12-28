@@ -18,14 +18,17 @@ export interface SharpPicture {
   scale: number;
 }
 
-/** `shownWidth` is in CSS px. Null while there is no such picture: the first one is shown then. */
-export function useSharpPicture(raster: FrameRaster | null, shownWidth: number | null, draw: DrawExact | null): SharpPicture | null {
+/**
+ * `shownWidth` is in CSS px. Null while there is no such picture: the first one is shown then. While `pending`, `raster`
+ * is about to be replaced by another state of the frame: its sharp picture stays, and no new one is drawn for it.
+ */
+export function useSharpPicture(raster: FrameRaster | null, shownWidth: number | null, draw: DrawExact | null, pending = false): SharpPicture | null {
   const ratio = window.devicePixelRatio || 1;
   const width = shownWidth === null ? null : Math.round(shownWidth * ratio);
   const [state, setState] = React.useState<{ raster: FrameRaster; width: number; picture: NonNullable<ExactPicture> } | null>(null);
   const exact = raster !== null && width !== null && Math.abs(raster.width * raster.scale - width) < 0.5;
   React.useEffect(() => {
-    if (!raster || !width || !draw || exact) return;
+    if (!raster || !width || !draw || exact || pending) return;
     let left = false;
     const timer = window.setTimeout(() => {
       draw(raster.frameId, width).then(
@@ -40,7 +43,7 @@ export function useSharpPicture(raster: FrameRaster | null, shownWidth: number |
       left = true;
       window.clearTimeout(timer);
     };
-  }, [raster, width, draw, exact]);
+  }, [raster, width, draw, exact, pending]);
   if (!state || state.raster !== raster || state.width !== width) return null;
   return { src: state.picture.src, width: state.picture.width / ratio, height: state.picture.height / ratio, scale: state.picture.width / raster.width };
 }

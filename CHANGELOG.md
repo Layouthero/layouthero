@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.4.5, pre-alpha, 2026-12-28
+## 0.4.5, pre-alpha, 2026-12-29
 
 - **Moving pictures**: a GIF you add keeps moving in Play, on overlays and in the exported page. In Play, `Alt+M` or the button in the bar stops and starts it. For people who ask their system for less motion, Play starts stopped and the page shows the first frame. The canvas, thumbnails and picture files show the first frame. A switch in the "Image" section keeps one GIF still.
 - React export: an icon colored by a token now takes the color of the mode of the frame it stands in. Before, it kept the color of the default mode.
@@ -20,6 +20,7 @@
 - "Detach" also keeps a color, a text style and a radius that the instance had of its own over a variable or a saved style of the component. Before, the layer went back to the variable or the style. In the command line and for agents, an instance under a pinned library version now detaches with the layers of that version, as in the editor.
 - "Push to component" writes every value into the source layer of the component as well, also opacity, an icon, a whole text and a variable. Before, some stayed out, and the next update of the component from its source took them away again. A pushed value now wins over a variable or a saved style of the component's layer, as it did on the instance; before, it went away without a word. A value that a component has no field for stays on the instance. If the source layer waits with a change in the same field, the push is refused and says so. A whole text and its letters pushed together give the letters the instance showed.
 - "Replace with component" takes over for a range of widths only the place of the layer: whether it is shown, its pins and its columns. Before, the size and the layout of the old layer came along and bent the component. It also works in a slot that takes only so many layers and is full.
+- Play: a click that only changes the variant of a component, with a dissolve, fades to the new state again. Since 0.3.8 the fade could run over the old picture, and the new one jumped in at its end, most of all on large screens. A moving picture of the new state also waits for the new picture.
 
 A project with a moving picture needs this version or a newer one; older versions say so and leave the file as it is.
 

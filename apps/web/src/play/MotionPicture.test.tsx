@@ -57,3 +57,26 @@ it("asks nothing of a screen that was left", async () => {
   expect(dispose).toHaveBeenCalledTimes(1);
   expect(draw).not.toHaveBeenCalled();
 });
+
+it("moves nothing over the picture of the state before; what is prepared meanwhile starts with the new one", async () => {
+  const dispose = vi.fn();
+  const register = vi.fn(() => () => {});
+  const prepare = vi.fn(() => Promise.resolve({ width: 400, height: 300, timing: new Map(), scene: { bounds: {}, halo: 0, draw: vi.fn(), dispose } }));
+  const motion = { prepare, register } as unknown as MotionOptions;
+  const picture = (state: string, pending: boolean) => (
+    <div className="lh-play-viewport"><div>
+      <MotionPicture motion={motion} frameId="home" scale={1} variants={{ lamp: { state } }} version={1} pending={pending}><i /></MotionPicture>
+    </div></div>
+  );
+  const view = render(picture("off", false));
+  await act(async () => {});
+  expect(register).toHaveBeenCalledTimes(1);
+  view.rerender(picture("on", true));
+  await act(async () => {});
+  expect(prepare).toHaveBeenCalledTimes(2);
+  expect(register).toHaveBeenCalledTimes(1);
+  expect(view.container.querySelector(".lh-play-motions")).toBeNull();
+  view.rerender(picture("on", false));
+  expect(prepare).toHaveBeenCalledTimes(2);
+  expect(register).toHaveBeenCalledTimes(2);
+});
