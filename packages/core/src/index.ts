@@ -47,7 +47,7 @@ import {
 } from "./components";
 import type { CodeConsistencyMapping, ComponentDeprecation, DocumentLibrary } from "./library";
 import { projectFontsError, type ProjectFont } from "./projectFonts";
-import { scriptFontsError, type ScriptFonts } from "./scriptFonts";
+import { isLaterTextLanguage, scriptFontsError, textLanguageError, type ScriptFonts, type TextLanguage } from "./scriptFonts";
 import {
   isTokenTier,
   validateTokensAndBindings,
@@ -209,6 +209,8 @@ export interface TextBody {
   line_height?: number | null;
   /** Own letter spacing in px; absent: none. Read it with `textLetterSpacingOf`. */
   letter_spacing?: number | null;
+  /** The language of its Han, kana and Hangul (`text.cjk.1`); absent: by its letters, else the document's. */
+  language?: TextLanguage | null;
   /** Px between two paragraphs (`text.paragraph.2`). Read the fields below with `textLayout.ts`. */
   paragraph_spacing?: number | null;
   /** Px the first line of each paragraph starts further in. */
@@ -1049,6 +1051,7 @@ export function validateTextBody(raw: unknown, context = "node"): ValidationErro
       context,
     });
   }
+  if (isLaterTextLanguage(raw.language)) return fail("INVALID_FORMAT", `${context}.${textLanguageError(raw.language)}`, { context });
   const runsIssue = textRunsIssue(raw);
   if (runsIssue) return fail("INVALID_FORMAT", `${context}.${runsIssue}`, { context });
   return null;
@@ -4453,7 +4456,9 @@ export * from "./iconLayer";
 export * from "./iconSets";
 export { ICON_LICENSE_TEXTS } from "./iconLicenses";
 export * from "./textWeight";
+export { CJK_FONTS, CJK_FONT_NOTICE, CJK_FONT_NOTICE_FILE, cjkFontFile, type CjkFont } from "./cjkFont";
 export * from "./emojiFont";
+export { cjkLanguageOf, cjkLanguagesOf, cjkWeight, isHangul, needsCjkFont } from "./cjkText";
 export * from "./emojiText";
 export * from "./emojiSwitch";
 export * from "./textRuns";

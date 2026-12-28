@@ -21,10 +21,13 @@ export const ENGINE: Engine = (process.env.LH_ENGINE as Engine | undefined) || "
  * A file of the app whose loading was cut off by the next page. WebKit reports it in these words as an error of the
  * page. Firefox, when the service worker was just answering, reports it in the console; an answer that the service
  * worker really failed to give has other words there ("passed a promise ... that rejected").
+ * WebKit also reports a cache it was reading or writing when the page was left, although the app catches that; the
+ * context is "stopped" only then.
  * Only the app's own files, and only these engines: the same words about another address, or in another browser, stay a failure.
  */
 export const cutOffByNextPage = (engine: Engine, base: string, error: string): boolean => {
   const { host, origin } = new URL(base);
+  if (engine === "webkit" && error === "Cache API operation failed: Context is stopped") return true;
   if (engine === "webkit") return error.includes(`/${host}/`) && error.endsWith("due to access control checks.");
   return engine === "firefox" && error.includes(`Failed to load ‘${origin}/`) && error.includes("A ServiceWorker intercepted the request and encountered an unexpected error.");
 };

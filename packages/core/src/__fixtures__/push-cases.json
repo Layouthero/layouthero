@@ -142,6 +142,8 @@
      "box.paint",
      "box.surface.fills",
      "label.text.characters",
+     "label.text.language",
+     "label.text.line_height",
      "pic.asset_ref",
      "pic.paint"
     ]
@@ -1805,6 +1807,10 @@
      "component_ref": "ruled"
     }
    ]
-  }
+  },
+  {"name": "the language of a text", "instance": "use", "overrides": {"label.text.language": "ko"}, "confirm": true, "expect": "ok", "component_checks": [{"component": "card", "layer": "label", "field": "text_language", "expect": "ko"}], "source_checks": [{"layer": "src-label", "field": "text_language", "expect": "ko"}], "instance_overrides_after": {}},
+  {"name": "a source waiting in the language is refused", "instance": "use", "overrides": {"label.text.language": "ko"}, "confirm": true, "source_change": {"layer": "src-label", "field": "language", "value": "ja"}, "instance_overrides_after": {"label.text.language": "ko"}, "expect": "refused", "error_code": "VALIDATION"},
+  {"name": "a source waiting in the letters is refused", "instance": "use", "overrides": {"caption.text.characters": "Big"}, "confirm": true, "source_change": {"layer": "src-caption", "field": "characters", "value": "Other"}, "instance_overrides_after": {"caption.text.characters": "Big"}, "expect": "refused", "error_code": "VALIDATION"},
+  {"name": "a source waiting in the line height is refused", "instance": "use", "overrides": {"label.text.line_height": 30}, "confirm": true, "source_change": {"layer": "src-label", "field": "line_height", "value": 40}, "instance_overrides_after": {"label.text.line_height": 30}, "expect": "refused", "error_code": "VALIDATION"}
  ]
 }

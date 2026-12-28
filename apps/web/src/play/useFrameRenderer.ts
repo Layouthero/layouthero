@@ -1,6 +1,6 @@
 import * as React from "react";
 import { documentInUse, snapshotView, type Document } from "@layouthero/core";
-import type { RustRenderer } from "@layouthero/renderer";
+import { onFontKept, type RustRenderer } from "@layouthero/renderer";
 import type { LocalProject } from "../components/LocalProjectContext";
 import { loadCanvasRenderer } from "../canvas/wasmArtifact.ts";
 import type { ExportAssetInput } from "../export/exportAreas.ts";
@@ -30,6 +30,8 @@ export function useFrameRenderer(project: LocalProject | null) {
   React.useEffect(() => {
     memoryRef.current = lookMemory();
   }, [project]);
+  // A font of the build that arrives late changes what the letters look like, so nothing kept holds.
+  React.useEffect(() => onFontKept(() => void (memoryRef.current = lookMemory())), []);
   // Everything on the page shares the renderer, so frames are drawn one at a time.
   const queueRef = React.useRef<Promise<unknown>>(Promise.resolve());
   const ensureAssets = React.useCallback(async () => {

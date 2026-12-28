@@ -21,6 +21,10 @@ describe("notes about the drawing", () => {
     ]);
   });
 
+  it("says that a font of the build has not loaded", () => {
+    expect(canvasNotes(page, [report("CJK_FONT_MISSING"), report("EMOJI_FONT_MISSING")]).map((note) => note.sentence)).toEqual(["viewport.note.cjkFont", "viewport.note.emojiFont"]);
+  });
+
   it("says it in words, shows the layer, and keeps the exact report", () => {
     const onShow = vi.fn();
     render(<CanvasNotes page={page} diagnostics={[report("NOT_PAINTED_HIDDEN"), report("BLUR_PREVIEW_REDUCED")]} onShow={onShow} />);

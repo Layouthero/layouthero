@@ -11,9 +11,14 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { CJK_FONTS, cjkFontFile } from "../../packages/core/src/cjkFont.ts";
 import { EMOJI_FONT, EMOJI_FONT_FILE } from "../../packages/core/src/emojiFont.ts";
 
-const PINNED_FONT = { path: `fonts/${EMOJI_FONT_FILE}`, sha256: EMOJI_FONT.sha256 };
+/** The files of the build that are not in Git: without one the app cannot draw those letters. */
+export const PINNED_FONTS = [
+  { path: `fonts/${EMOJI_FONT_FILE}`, sha256: EMOJI_FONT.sha256 },
+  ...CJK_FONTS.map((font) => ({ path: `fonts/${cjkFontFile(font)}`, sha256: font.sha256 })),
+];
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -23,7 +28,7 @@ export const EVERYWHERE = {
   "X-Frame-Options": "DENY",
   "Referrer-Policy": "no-referrer",
 };
-/** Only these files have the hash of their content in the name. */
+/** Only the files in assets/ and fonts/ have the hash or the version of their content in the name. */
 export const HASHED = { "Cache-Control": "public, max-age=31536000, immutable" };
 /** Everything else keeps its name in a new version, so the browser has to ask. */
 export const NAMED = { "Cache-Control": "no-cache" };
@@ -38,30 +43,34 @@ export function vercelConfig() {
     installCommand: null,
     outputDirectory: ".",
     cleanUrls: false,
-    // A file that exists is served first. A missing file of an old version stays a 404 and does not become the page.
-    rewrites: [{ source: "/((?!assets/).*)", destination: "/index.html" }],
+    // A file that exists is served first. A missing file of an old version or a missing font stays a 404 and does not become the page.
+    rewrites: [{ source: "/((?!assets/|fonts/).*)", destination: "/index.html" }],
     headers: [
       { source: "/(.*)", headers: pairs(EVERYWHERE) },
       { source: "/assets/(.*)", headers: pairs(HASHED) },
-      { source: "/((?!assets/).*)", headers: pairs(NAMED) },
+      { source: "/fonts/(.*)", headers: pairs(HASHED) },
+      { source: "/((?!assets/|fonts/).*)", headers: pairs(NAMED) },
     ],
   };
 }
 
 export function headersFile() {
   const lines = (headers) => Object.entries(headers).map(([key, value]) => `  ${key}: ${value}`);
-  // Hosts of this kind join the values of two rules that fit, so "no-cache" is taken off again for /assets/.
-  return ["/*", ...lines(EVERYWHERE), ...lines(NAMED), "/assets/*", "  ! Cache-Control", ...lines(HASHED), ""].join("\n");
+  // Hosts of this kind join the values of two rules that fit, so "no-cache" is taken off again for /assets/ and /fonts/.
+  const kept = ["/assets/*", "/fonts/*"].flatMap((folder) => [folder, "  ! Cache-Control", ...lines(HASHED)]);
+  return ["/*", ...lines(EVERYWHERE), ...lines(NAMED), ...kept, ""].join("\n");
 }
 
-export function prepare({ dist, out, font = PINNED_FONT }) {
+export function prepare({ dist, out, fonts = PINNED_FONTS }) {
   for (const file of ["index.html", "sw.js", "lh_adapter.wasm", "THIRD-PARTY-NOTICES.txt"]) {
     if (!fs.existsSync(path.join(dist, file))) throw new Error(`${path.join(dist, file)} is missing: build the engine and the app first`);
   }
-  // Without it the app cannot draw color emoji, and a document that asks for them shows boxes.
-  const emoji = path.join(dist, font.path);
-  if (!fs.existsSync(emoji)) throw new Error(`${emoji} is missing: run node scripts/fonts/fetch-emoji-font.mts, then build the app again`);
-  if (createHash("sha256").update(fs.readFileSync(emoji)).digest("hex") !== font.sha256) throw new Error(`${emoji} is not the pinned file: run node scripts/fonts/fetch-emoji-font.mts, then build the app again`);
+  // Without them the app cannot draw color emoji, Japanese or Korean, and a document that asks for them shows boxes.
+  for (const font of fonts) {
+    const file = path.join(dist, font.path);
+    if (!fs.existsSync(file)) throw new Error(`${file} is missing: run node scripts/fonts/fetch-emoji-font.mts, then build the app again`);
+    if (createHash("sha256").update(fs.readFileSync(file)).digest("hex") !== font.sha256) throw new Error(`${file} is not the pinned file: run node scripts/fonts/fetch-emoji-font.mts, then build the app again`);
+  }
   if (fs.existsSync(out) && fs.readdirSync(out).length > 0) throw new Error(`${out} is not empty`);
   const site = path.join(out, "site");
   fs.cpSync(dist, site, { recursive: true });

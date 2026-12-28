@@ -22,6 +22,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 use thiserror::Error;
 
+mod breaks;
 mod cache;
 mod paragraph;
 pub use cache::*;
@@ -34,6 +35,8 @@ pub use spans::*;
 use spans::{InkCollector, LineMarks};
 mod project;
 pub use project::{has_project_font, letters_not_in_project_face, register_project_font};
+mod cjk;
+pub use cjk::{CjkGlyphs, CjkStyle, TextLanguage, cjk_fonts_for, has_cjk_font, register_cjk_font};
 mod emoji;
 mod emoji_tables;
 pub use emoji::{
@@ -496,6 +499,9 @@ pub struct ShapedInkReport {
     /// Px the ink may reach left or right of its box: the markers of hanging bullets.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub bleed_x: f32,
+    /// The glyphs taken from the Japanese and Korean files (`text.cjk.1`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cjk_glyphs: Vec<CjkGlyphs>,
 }
 
 #[allow(clippy::trivially_copy_pass_by_ref)] // serde passes the field by reference
@@ -662,6 +668,8 @@ struct FontEntry<'a> {
     hhea_line_gap: i16,
     /// The emoji font, the last face of a chain that has it.
     emoji: bool,
+    /// A Japanese or Korean file, behind the faces of the text.
+    cjk: Option<(TextLanguage, u16)>,
 }
 
 impl<'a> FontEntry<'a> {
@@ -739,7 +747,13 @@ impl<'a> FontEntry<'a> {
             hhea_descent: hhea.descent,
             hhea_line_gap: hhea.line_gap,
             emoji: false,
+            cjk: None,
         })
+    }
+
+    /// The language the shaper is told: that of a CJK file, else what the text says.
+    fn language<'l>(&self, text: Option<&'l str>) -> Option<&'l str> {
+        self.cjk.map_or(text, |(language, _)| Some(language.tag()))
     }
 
     fn has_glyph(&self, ch: char) -> bool {
@@ -995,12 +1009,18 @@ fn segment_run_by_font(
     for (rel_idx, ch) in slice.char_indices() {
         let abs_start = run.range.start + rel_idx;
         let abs_end = abs_start + ch.len_utf8();
-        if ch.is_whitespace() || is_non_glyph_control(ch) {
+        let wide_space = ch == '\u{3000}' && fonts.iter().any(|font| font.cjk.is_some());
+        if ch.is_whitespace() && !wide_space || is_non_glyph_control(ch) {
             chars.push((abs_start, abs_end, ch, None));
             continue;
         }
+        // A digit or a sign stays with the letter before it, but not with a Japanese or Korean file: a browser
+        // takes those from the first face of its list again. A mark stays with its letter in any face.
         let chosen = if script_of(ch) == UnicodeScript::Other
             && let Some(pf) = prev_font
+            && (fonts[pf].cjk.is_none()
+                || is_cluster_extension(ch)
+                || matches!(ch, '\u{3099}' | '\u{309a}'))
             && fonts[pf].has_glyph(ch)
         {
             Some(pf)
@@ -1030,10 +1050,13 @@ fn segment_run_by_font(
 
     // Resolve whitespace / control characters to neighboring resolved font so spaces
     // do not split contiguous fallback runs.
+    // A Japanese or Korean file gives its space to nothing: beside such a letter a space is the one of the
+    // layer's own face, as in a browser.
+    let gives = |idx: usize| (fonts[idx].cjk.is_none()).then_some(idx);
     let mut forward: Option<usize> = None;
     for entry in &mut chars {
         if let Some(idx) = entry.3 {
-            forward = Some(idx);
+            forward = gives(idx);
         } else if let Some(idx) = forward {
             entry.3 = Some(idx);
         }
@@ -1041,7 +1064,7 @@ fn segment_run_by_font(
     let mut backward: Option<usize> = None;
     for entry in chars.iter_mut().rev() {
         if let Some(idx) = entry.3 {
-            backward = Some(idx);
+            backward = gives(idx);
         } else {
             entry.3 = backward.or(Some(0));
         }
@@ -1106,49 +1129,55 @@ fn segment_run_by_cluster(
         let end = emoji::cluster_end(text, at, run.range.end);
         let cluster = &text[at..end];
         let base = cluster.chars().next().unwrap_or(' ');
-        let chosen = if base.is_whitespace() || cluster.chars().all(is_non_glyph_control) {
-            None
-        } else if shows_as_emoji(cluster) && emoji_font.has_glyph(base) {
-            Some(emoji_at)
-        } else {
-            let has_all = |&index: &usize| {
-                cluster
-                    .chars()
-                    .all(|ch| is_non_glyph_control(ch) || own[index].has_glyph(ch))
-            };
-            let kept = previous
-                .filter(|_| script_of(base) == UnicodeScript::Other)
-                .filter(has_all);
-            let found = kept
-                .or_else(|| (0..own.len()).find(has_all))
-                .or_else(|| (0..own.len()).find(|&index| own[index].has_glyph(base)));
-            if let Some(t) = tracker.as_deref_mut() {
-                match found {
-                    Some(index) if index > 0 => t.record_fallback(first + index, base),
-                    Some(_) => {}
-                    None => t.record_missing(at, base),
+        let wide_space = base == '\u{3000}' && own.iter().any(|font| font.cjk.is_some());
+        let chosen =
+            if base.is_whitespace() && !wide_space || cluster.chars().all(is_non_glyph_control) {
+                None
+            } else if shows_as_emoji(cluster) && emoji_font.has_glyph(base) {
+                Some(emoji_at)
+            } else {
+                let has_all = |&index: &usize| {
+                    cluster
+                        .chars()
+                        .all(|ch| is_non_glyph_control(ch) || own[index].has_glyph(ch))
+                };
+                // As in [`segment_run_by_font`]: a sign does not stay with a Japanese or Korean file.
+                let kept = previous
+                    .filter(|_| script_of(base) == UnicodeScript::Other)
+                    .filter(|&index| own[index].cjk.is_none())
+                    .filter(has_all);
+                let found = kept
+                    .or_else(|| (0..own.len()).find(has_all))
+                    .or_else(|| (0..own.len()).find(|&index| own[index].has_glyph(base)));
+                if let Some(t) = tracker.as_deref_mut() {
+                    match found {
+                        Some(index) if index > 0 => t.record_fallback(first + index, base),
+                        Some(_) => {}
+                        None => t.record_missing(at, base),
+                    }
                 }
-            }
-            previous = Some(found.unwrap_or(0));
-            previous
-        };
+                previous = Some(found.unwrap_or(0));
+                previous
+            };
         parts.push((at..end, chosen));
         at = end;
     }
 
     // Spaces and controls take the text font next to them, never the emoji font.
     let text_font = |part: &(Range<usize>, Option<usize>)| part.1.filter(|&idx| idx != emoji_at);
+    // As in [`segment_run_by_font`], a Japanese or Korean file gives its space to nothing.
+    let gives = |idx: usize| (own[idx].cjk.is_none()).then_some(idx);
     let mut near = None;
     let before: Vec<Option<usize>> = parts
         .iter()
         .map(|part| {
-            near = text_font(part).or(near);
+            near = text_font(part).map_or(near, gives);
             near
         })
         .collect();
     near = None;
     for (part, before) in parts.iter_mut().zip(before).rev() {
-        near = text_font(part).or(near);
+        near = text_font(part).map_or(near, gives);
         if part.1.is_none() {
             part.1 = before.or(near).or(Some(0));
         }
@@ -1198,12 +1227,17 @@ struct Shaper<'a> {
     font_size: f32,
     /// Whether every chain ends with the emoji font, and clusters are kept whole.
     emoji: bool,
+    /// Whether this is Japanese or Korean of a document that draws it (`text.cjk.1`): a line may then end
+    /// between such letters, and a justified one grows there.
+    cjk: bool,
 }
 
 fn load_chain<'a>(
     chain: &[(FontFace, &'a [u8])],
     font_size: f32,
     style: &TextStyleOptions,
+    cjk: Option<TextLanguage>,
+    hangul: bool,
     fonts: &mut Vec<FontEntry<'a>>,
 ) -> Result<Range<usize>, TextError> {
     let first = fonts.len();
@@ -1214,6 +1248,21 @@ fn load_chain<'a>(
             font_size,
             &style.variation_axes,
         )?);
+    }
+    // The file of the chosen language, in the weight that goes with the chain's own face; behind it the
+    // Korean one for Hangul, which the Japanese file does not have.
+    if let Some(language) = cjk
+        && let Some((own, _)) = chain.first()
+    {
+        let weight = cjk::weight_beside(own.id.as_str());
+        let behind = (hangul && language != TextLanguage::Ko).then_some(TextLanguage::Ko);
+        for language in std::iter::once(language).chain(behind) {
+            if let Some((face, bytes)) = cjk::cjk_face(language, weight) {
+                let mut entry = FontEntry::from_bytes(face, bytes, font_size)?;
+                entry.cjk = Some((language, weight));
+                fonts.push(entry);
+            }
+        }
     }
     if style.emoji
         && let Some((face, bytes)) = emoji::emoji_face()
@@ -1235,7 +1284,12 @@ impl<'a> Shaper<'a> {
         style: &'a TextStyleOptions,
     ) -> Result<Self, TextError> {
         let mut fonts = Vec::with_capacity(chain.len());
-        let mut chains = vec![load_chain(chain, font_size, style, &mut fonts)?];
+        // One language for the whole text, so a range does not change it.
+        let cjk = cjk::language_for(text, style);
+        let hangul = text.chars().any(lh_core::is_hangul);
+        let mut chains = vec![load_chain(
+            chain, font_size, style, cjk, hangul, &mut fonts,
+        )?];
         let mut made: Vec<(Option<&str>, u32)> = vec![(None, font_size.to_bits())];
         let mut pieces = Vec::new();
         let emoji = style.emoji && has_emoji_font();
@@ -1261,8 +1315,8 @@ impl<'a> Shaper<'a> {
                 None => {
                     // A face that is not registered leaves the letters in the text's own face.
                     let loaded = match face.and_then(pinned_font_chain) {
-                        Some(other) => load_chain(&other, size, style, &mut fonts)?,
-                        None => load_chain(chain, size, style, &mut fonts)?,
+                        Some(other) => load_chain(&other, size, style, cjk, hangul, &mut fonts)?,
+                        None => load_chain(chain, size, style, cjk, hangul, &mut fonts)?,
                     };
                     chains.push(loaded);
                     made.push(wanted);
@@ -1281,6 +1335,7 @@ impl<'a> Shaper<'a> {
             spans,
             font_size,
             emoji,
+            cjk: cjk.is_some(),
         })
     }
 
@@ -1294,6 +1349,7 @@ impl<'a> Shaper<'a> {
             spans: Cow::Borrowed(&[]),
             font_size,
             emoji: false,
+            cjk: false,
         }
     }
 
@@ -1474,7 +1530,7 @@ fn shape_visual_line(
             let shaped = bidi
                 .shape_run(
                     &entry.font,
-                    &buffer_with_language(opts.language),
+                    &buffer_with_language(entry.language(opts.language)),
                     &features,
                     &sub_run,
                 )
@@ -1538,8 +1594,22 @@ fn measure_logical_slice(
     slice_range: Range<usize>,
     opts: ShapeOpts<'_>,
 ) -> Result<f32, TextError> {
-    let text = bidi.text();
     let mut width = 0.0;
+    logical_advances(bidi, shaper, slice_range, opts, |_, advance| {
+        width += advance
+    })?;
+    Ok(width)
+}
+
+/// The advance of each glyph of `slice_range`, letter spacing included, with the byte its cluster begins at.
+fn logical_advances(
+    bidi: &BidiParagraph,
+    shaper: &Shaper<'_>,
+    slice_range: Range<usize>,
+    opts: ShapeOpts<'_>,
+    mut add: impl FnMut(usize, f32),
+) -> Result<(), TextError> {
+    let text = bidi.text();
     let first = bidi
         .runs()
         .partition_point(|r| r.range.end <= slice_range.start);
@@ -1569,7 +1639,7 @@ fn measure_logical_slice(
             let shaped = bidi
                 .shape_run(
                     &entry.font,
-                    &buffer_with_language(opts.language),
+                    &buffer_with_language(entry.language(opts.language)),
                     &features,
                     &BidiRun {
                         range: sub_range,
@@ -1578,19 +1648,19 @@ fn measure_logical_slice(
                 )
                 .map_err(|err| TextError::Shape(entry.face.id.clone(), err.to_string()))?;
             for (index, g) in shaped.glyphs.iter().enumerate() {
-                width += g.x_advance as f32 * entry.scale;
+                add(g.cluster as usize, g.x_advance as f32 * entry.scale);
                 if opts.letter_spacing != 0.0
                     && starts.as_ref().map_or_else(
                         || ends_character(&shaped.glyphs, index, text, run.is_rtl()),
                         |starts| ends_cluster(&shaped.glyphs, index, starts),
                     )
                 {
-                    width += opts.letter_spacing;
+                    add(g.cluster as usize, opts.letter_spacing);
                 }
             }
         }
     }
-    Ok(width)
+    Ok(())
 }
 
 fn next_cluster_end(text: &str, start: usize, limit: usize) -> usize {
@@ -1772,6 +1842,7 @@ pub fn shape_ink_with_chain_opts(
             missing_glyphs: None,
             bleed: 0.0,
             bleed_x: 0.0,
+            cjk_glyphs: Vec::new(),
         });
     }
     let shaper = Shaper::new(chain, text, font_size, style)?;
@@ -1869,7 +1940,7 @@ pub fn shape_ink_with_chain_opts(
                             let range = plan.range.clone();
                             let (placed, width) =
                                 shape_visual_line(&bidi, &shaper, range, opts, None)?;
-                            free_per_space(&placed, text, width, full)
+                            free_per_place(&placed, text, shaper.cjk, width, full)
                         }
                         None => 0.0,
                     };
@@ -1885,9 +1956,11 @@ pub fn shape_ink_with_chain_opts(
                 shape_visual_line(&bidi, &shaper, range, opts, Some(&mut tracker))?
             };
             let share = cut_share.unwrap_or_else(|| {
-                justified.map_or(0.0, |room| free_per_space(&placed, text, width, room))
+                justified.map_or(0.0, |room| {
+                    free_per_place(&placed, text, shaper.cjk, width, room)
+                })
             });
-            let line_width = width + justify(&mut placed, text, share);
+            let line_width = width + justify(&mut placed, text, shaper.cjk, share);
             let start_x = if box_width.is_none() {
                 origin_x + left
             } else {
@@ -1932,6 +2005,15 @@ pub fn shape_ink_with_chain_opts(
         links: out.links,
         fallbacks,
         missing_glyphs,
+        cjk_glyphs: out
+            .cjk
+            .into_iter()
+            .map(|((language, weight), glyphs)| CjkGlyphs {
+                language,
+                weight,
+                glyphs: glyphs.into_iter().collect(),
+            })
+            .collect(),
         bleed: trim_top.max(trim_bottom).max(0.0),
         bleed_x,
     })
@@ -2024,27 +2106,45 @@ fn is_space(text: &str, byte: usize) -> bool {
         .is_some_and(|rest| rest.starts_with([' ', '\u{a0}']))
 }
 
-/// The free width of a line for each of its spaces; 0 without a space or without room.
-fn free_per_space(placed: &[PlacedGlyph], text: &str, width: f32, room: f32) -> f32 {
-    let spaces = placed
-        .iter()
-        .filter(|glyph| is_space(text, glyph.cluster))
-        .count();
-    if spaces == 0 {
+/// Whether a justified line grows at this glyph: at a space, and with `cjk` after a Japanese letter that
+/// another one follows on the line. A letter of a joined script never grows, so its letters stay joined.
+fn grows(placed: &[PlacedGlyph], index: usize, text: &str, cjk: bool) -> bool {
+    let cluster = placed[index].cluster;
+    is_space(text, cluster)
+        || cjk
+            && placed
+                .get(index + 1)
+                .is_some_and(|next| next.cluster != cluster)
+            && text
+                .get(cluster..)
+                .and_then(|rest| rest.chars().next())
+                .is_some_and(breaks::grows_after)
+}
+
+/// How often a justified line grows.
+fn places(placed: &[PlacedGlyph], text: &str, cjk: bool) -> usize {
+    (0..placed.len())
+        .filter(|&index| grows(placed, index, text, cjk))
+        .count()
+}
+
+/// The free width of a line for each place it grows at; 0 without such a place or without room.
+fn free_per_place(placed: &[PlacedGlyph], text: &str, cjk: bool, width: f32, room: f32) -> f32 {
+    let places = places(placed, text, cjk);
+    if places == 0 {
         return 0.0;
     }
     #[allow(clippy::cast_precision_loss)]
-    let share = (room - width).max(0.0) / spaces as f32;
+    let share = (room - width).max(0.0) / places as f32;
     share
 }
 
-/// Give each space of a wrapped line its share of the free width, never a letter, so joined letters stay
-/// joined. How much wider the line became.
-fn justify(placed: &mut [PlacedGlyph], text: &str, share: f32) -> f32 {
+/// Give each such place of a wrapped line its share of the free width. How much wider the line became.
+fn justify(placed: &mut [PlacedGlyph], text: &str, cjk: bool, share: f32) -> f32 {
     let mut added = 0.0;
-    for glyph in placed {
-        if is_space(text, glyph.cluster) {
-            glyph.x_advance += share;
+    for index in 0..placed.len() {
+        if grows(placed, index, text, cjk) {
+            placed[index].x_advance += share;
             added += share;
         }
     }
@@ -2065,11 +2165,8 @@ fn shortened(
     while !range.is_empty() {
         let (placed, width) = shape_visual_line(bidi, shaper, range.clone(), opts, None)?;
         #[allow(clippy::cast_precision_loss)]
-        let spaces = placed
-            .iter()
-            .filter(|glyph| is_space(text, glyph.cluster))
-            .count() as f32;
-        if width + stretch * spaces <= room + 0.01 {
+        let places = places(&placed, text, shaper.cjk) as f32;
+        if width + stretch * places <= room + 0.01 {
             break;
         }
         // The last letter with its marks goes.
@@ -2162,6 +2259,9 @@ fn draw_glyph(
     points: &mut usize,
     out: &mut InkCollector,
 ) -> Result<(), TextError> {
+    if let Some(file) = entry.cjk {
+        out.cjk_glyph(file, glyph_id);
+    }
     let outside = entry.emoji
         || entry
             .face
@@ -2894,6 +2994,7 @@ mod tests {
             shown: None,
             paragraph: ParagraphOptions::default(),
             emoji: false,
+            cjk: None,
         };
 
         let m_base = cache

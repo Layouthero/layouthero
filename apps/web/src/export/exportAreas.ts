@@ -336,10 +336,10 @@ export async function exportAreasToPng(input: {
    */
   includeShadows?: boolean;
   /**
-   * Draw boxes where emoji belong when the font of the build cannot be read, instead of refusing: for a
+   * Draw boxes where emoji, Japanese or Korean letters belong when the font of the build cannot be read, instead of refusing: for a
    * picture that is only looked at, such as a screen of Play (V5-E03).
    */
-  emojiBoxes?: boolean;
+  fontBoxes?: boolean;
   /** Called before each area and after the last one. */
   onProgress?: (progress: ExportAreasProgress) => void;
   /** Checked between areas and between the tiles of a large area. */
@@ -452,9 +452,13 @@ export async function exportAreasToPng(input: {
       if (fontless) {
         return { ok: false, error: translateNow("exportAreas.err.fontMissing", { areaName: target.areaName }) };
       }
-      // Nor would one with boxes where emoji belong, because the font of the build did not load (V5-E03).
-      if (!input.emojiBoxes && reportedInArea("EMOJI_FONT_MISSING")) {
+      // Nor would one with boxes where emoji, Japanese or Korean letters belong, because the font of the
+      // build did not load (V5-E03).
+      if (!input.fontBoxes && reportedInArea("EMOJI_FONT_MISSING")) {
         return { ok: false, error: translateNow("exportAreas.err.emojiFontMissing", { areaName: target.areaName }) };
+      }
+      if (!input.fontBoxes && reportedInArea("CJK_FONT_MISSING")) {
+        return { ok: false, error: translateNow("exportAreas.err.cjkFontMissing", { areaName: target.areaName }) };
       }
       if (missing.size > 0) {
         return {

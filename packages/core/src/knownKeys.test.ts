@@ -11,7 +11,7 @@ type Named<T> = keyof { [K in keyof T as string extends K ? never : number exten
 type Every<T> = Record<Named<T>, true>;
 
 const TEXT: Every<TextBody> = {
-  characters: true, font_size: true, font_id: true, align: true, line_height: true, letter_spacing: true,
+  characters: true, font_size: true, font_id: true, align: true, line_height: true, letter_spacing: true, language: true,
   paragraph_spacing: true, paragraph_indent: true, justify: true, vertical_align: true, trim: true, list_items: true,
   list_spacing: true, hanging_bullets: true, line_limit: true, wrap: true, runs: true,
 };

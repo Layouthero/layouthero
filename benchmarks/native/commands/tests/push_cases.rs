@@ -40,7 +40,19 @@ fn document(case: &Value) -> lh_core::Document {
     let doc = &fixture["document"];
     let pinned = case["pinned"].as_bool() == Some(true);
     let pinned_component = case["pinned_component"].as_str();
-    let page_specs = with_added(doc, "page", case, "add_page");
+    let mut page_specs = with_added(doc, "page", case, "add_page");
+    // A change that waits in a text of the source; a paint is changed on the parsed document.
+    if let Some(change) = case
+        .get("source_change")
+        .filter(|item| item["field"] != "paint")
+    {
+        for spec in page_specs
+            .iter_mut()
+            .filter(|spec| spec["id"] == change["layer"])
+        {
+            spec["text"][change["field"].as_str().unwrap()] = change["value"].clone();
+        }
+    }
     let components: Vec<Value> = with_added(doc, "components", case, "add_components")
         .iter()
         .map(|spec| {
@@ -140,6 +152,8 @@ fn field_of(node: &lh_core::Node, field: &str) -> Value {
         ),
         "text_font_size" => json!(node.text.as_ref().map(|text| text.font_size as u64)),
         "text_characters" => json!(node.text.as_ref().map(|text| text.characters.as_str())),
+        "text_language" => serde_json::to_value(node.text.as_ref().and_then(|text| text.language))
+            .expect("language"),
         "style" => json!(node.style),
         "asset_ref" => json!(node.asset_ref),
         other => panic!("unknown field {other}"),

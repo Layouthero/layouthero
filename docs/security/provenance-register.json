@@ -1,15 +1,15 @@
 {
   "schema": "layouthero-provenance-register/1",
-  "generatedAt": "2026-12-28T02:11:27.200Z",
+  "generatedAt": "2026-12-28T03:09:41.394Z",
   "baseCommit": "0000000000000000000000000000000000000000",
   "method": "pnpm-lock.yaml + Cargo.lock pins; licenses from installed package.json manifests and cached crate Cargo.toml; shipping crate graph from cargo tree -e normal (wasm32 lh-adapter + host lh-cli); materials from repo asset scan",
   "counts": {
-    "entries": 520,
-    "shipping": 174,
-    "approvedShipping": 174,
+    "entries": 521,
+    "shipping": 175,
+    "approvedShipping": 175,
     "excluded": 51,
     "unresolvedShipping": 0,
-    "assetFilesScanned": 64
+    "assetFilesScanned": 66
   },
   "gate": {
     "ok": true,
@@ -229,6 +229,18 @@
       "license": "AGPL-3.0-only",
       "licenseStatus": "approved",
       "distribution": "this repository (packages/core/src/__fixtures__/v4-baseline)",
+      "integrity": null,
+      "shipping": true
+    },
+    {
+      "id": "material:packages/core/src/__fixtures__/v41-cjk",
+      "kind": "material",
+      "name": "Japanese and Korean baseline: an invented design and its picture drawn with box letters (original)",
+      "version": null,
+      "author": "whereapp",
+      "license": "AGPL-3.0-only",
+      "licenseStatus": "approved",
+      "distribution": "this repository (packages/core/src/__fixtures__/v41-cjk)",
       "integrity": null,
       "shipping": true
     },

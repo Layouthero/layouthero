@@ -4,11 +4,12 @@ import { createHash } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { BUNDLED_FACES, EMOJI_FONT_FAMILY, hiddenLayers, type Document, type Id, type Node } from "@layouthero/core";
-import { cssClassName, exportHtml } from "@layouthero/export";
+import { cjkFontFamily, cjkFontsOf, cssClassName, exportHtml } from "@layouthero/export";
 import { verifyImplementation, type ComponentRegionInput, type ImplementationCapture } from "@layouthero/platform";
 import { many, need, one, writeNewFolder } from "./args";
 import { safeText } from "./changePreview";
 import { readEmojiFont } from "./emojiFont";
+import { readCjkFont } from "./cjkFont";
 import { imagesNotDrawn, imagesNotDrawnLines, imageType, type ImageNotDrawn } from "./images";
 import { decodePng, encodePng, markChanges, withHeight, type Picture } from "./png";
 import { folderSource, memorySource, openBrowser, openViewer, siteSource, type SeenElement, type Source } from "./siteBrowser";
@@ -150,6 +151,10 @@ export function fontFiles(args: string[], defaults: string, { document, assets }
   }
   const emoji = document.script_fonts?.emoji ? readEmojiFont() : null;
   if (emoji) files.push({ family: EMOJI_FONT_FAMILY, weight: "400", body: Buffer.from(emoji) });
+  for (const { font } of cjkFontsOf(document)) {
+    const bytes = readCjkFont(font);
+    if (bytes) files.push({ family: cjkFontFamily(font.language), weight: font.weight === 400 ? "1 500" : "501 1000", body: Buffer.from(bytes) });
+  }
   for (const entry of many(args, "--font")) {
     const split = entry.indexOf("=");
     if (split <= 0) throw new Error('--font must be "<family>=<font file>"');

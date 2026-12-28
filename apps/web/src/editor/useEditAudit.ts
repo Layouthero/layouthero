@@ -3,9 +3,9 @@
  * progress. One run is in flight; only the newest revision waits behind it. Without a worker the
  * audit is unavailable; it never runs on the main thread.
  */
-import { keptEmojiFont, keptFontFile } from "@layouthero/renderer";
+import { cjkAsset, keptCjkFont, keptEmojiFont, keptFontFile, onFontKept } from "@layouthero/renderer";
 import * as React from "react";
-import { EMOJI_FONT, type Document } from "@layouthero/core";
+import { CJK_FONTS, EMOJI_FONT, type Document } from "@layouthero/core";
 import type { QualityIssue } from "@layouthero/quality";
 import { WASM_ASSET_PATH } from "../canvas/wasmArtifact.ts";
 import { readAppVersion, versionedAssetUrl } from "../offline/version.ts";
@@ -136,6 +136,12 @@ class AuditClient implements EditAuditStore {
         this.fonts.add("emoji");
         fonts.push({ type: "emoji-font", sha256: EMOJI_FONT.sha256, bytes: emoji });
       }
+      for (const font of document.script_fonts?.cjk ? CJK_FONTS : []) {
+        const bytes = this.fonts.has(cjkAsset(font)) ? undefined : keptCjkFont(font);
+        if (!bytes) continue;
+        this.fonts.add(cjkAsset(font));
+        fonts.push({ type: "cjk-font", language: font.language, weight: font.weight, sha256: font.sha256, bytes });
+      }
       // What was laid out without a font cannot be reused once the worker has it.
       const messages = [...fonts, ...auditMessages(fonts.length > 0 ? null : this.sent, document, (this.run += 1), assetHashes)];
       performance.measure("lh:edit-audit-diff", "lh:edit-audit-diff-start");
@@ -218,9 +224,13 @@ export function useEditAudit(input: {
     };
   }, [client]);
 
+  // A font that arrives changes what the same document measures.
+  const [fontsRead, setFontsRead] = React.useState(0);
+  React.useEffect(() => onFontKept(() => setFontsRead((value) => value + 1)), []);
+
   React.useEffect(() => {
     if (document && enabled) client.edit({ document, assetHashes });
-  }, [client, document, assetHashes, enabled]);
+  }, [client, document, assetHashes, enabled, fontsRead]);
 
   return client;
 }

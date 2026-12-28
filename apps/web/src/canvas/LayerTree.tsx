@@ -1516,7 +1516,8 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
                         disabled={frames.length === 0}
                         onClick={() => onSelectionChange(frames.map((frame) => frame.id.value))}
                       >
-                        {section.name} ({frames.length})
+                        <span className="lh-page-section-name" dir="auto" title={section.name}>{section.name}</span>
+                        <span className="lh-page-section-count">{` (${frames.length})`}</span>
                       </button>
                       {onCommand ? (
                         <div className="lh-page-section-actions">
@@ -1589,7 +1590,7 @@ export const LayerTree: React.FC<LayerTreeProps> = ({
                             className="lh-button lh-button--ghost lh-button--compact"
                             onClick={() => onSelectionChange([frame.id.value])}
                           >
-                            {frame.name}
+                            <span className="lh-page-section-name" dir="auto" title={frame.name}>{frame.name}</span>
                           </button>
                           {onCommand ? (
                             <button

@@ -21,6 +21,7 @@ import type { MessageKey } from "../i18n/pl.ts";
 import { downloadRecovery } from "../editor/recoveryDownload.ts";
 import { downloadLhproj } from "../editor/lhprojDownload.ts";
 import { createPortal } from "react-dom";
+import { afterPointerRests } from "./pointerRest.ts";
 import { NoticeDockContext } from "./shellSlots.ts";
 import { LocalProjectContext } from "./LocalProjectContext.ts";
 import { StatePanel } from "./StatePanel.tsx";
@@ -149,10 +150,10 @@ const StorageWarningNotice: React.FC<{
   const projectKey = project?.opened.projectId ?? "";
   // Expanded once per project per session; then it collapses into the status bar indicator,
   // which re-opens it on demand (an explicit re-open stays until dismissed).
-  const timer = React.useRef<number | null>(null);
+  const timer = React.useRef<(() => void) | null>(null);
   const autoActive = React.useRef(false);
   const disarm = React.useCallback(() => {
-    if (timer.current !== null) window.clearTimeout(timer.current);
+    timer.current?.();
     timer.current = null;
   }, []);
   const markSeen = React.useCallback(() => {
@@ -172,7 +173,8 @@ const StorageWarningNotice: React.FC<{
   const arm = React.useCallback(() => {
     disarm();
     if (!autoActive.current) return;
-    timer.current = window.setTimeout(() => {
+    // The page grows by the strip, and in Design the tools move down by it: not under a press.
+    timer.current = afterPointerRests(() => {
       keepPlace(dock);
       collapse();
     }, STORAGE_NOTICE_AUTO_COLLAPSE_MS);

@@ -3,6 +3,8 @@
 // and a lock in `locked_overrides` keeps new values out. The instance panel and the source-layer
 // section read the same table, so they cannot disagree.
 
+import { needsCjkFont } from "./cjkText";
+
 export type LookSectionId = "text" | "textSize" | "textStyle" | "fill" | "stroke" | "effects" | "picture" | "shown";
 
 export interface LookSectionDefinition {
@@ -19,7 +21,7 @@ export interface LookSectionDefinition {
 
 export const LOOK_SECTIONS: readonly LookSectionDefinition[] = [
   { id: "text", gate: "text.characters", keys: ["text.characters"], kinds: ["text"] },
-  { id: "textSize", gate: "text.font_size", keys: ["text.font_size", "text.align", "text.line_height", "text.letter_spacing"], kinds: ["text"], each: true },
+  { id: "textSize", gate: "text.font_size", keys: ["text.font_size", "text.align", "text.line_height", "text.letter_spacing", "text.language"], kinds: ["text"], each: true },
   { id: "textStyle", gate: "paint", keys: ["style"], kinds: ["text"] },
   { id: "fill", gate: "paint", keys: ["paint", "surface.fills"], kinds: ["frame", "rect", "ellipse", "text", "image", "line", "path"] },
   { id: "stroke", gate: "paint", keys: ["surface.strokes"], kinds: ["frame", "rect", "ellipse", "text", "image", "line", "path"] },
@@ -30,10 +32,13 @@ export const LOOK_SECTIONS: readonly LookSectionDefinition[] = [
 
 type LookOwner = {
   root_node_id?: { value: string };
-  nodes: readonly { id: { value: string }; kind: string }[];
+  nodes: readonly { id: { value: string }; kind: string; text?: { characters?: string; language?: unknown } | null }[];
   overrides_whitelist: readonly string[];
   locked_overrides?: readonly string[];
 };
+
+/** Whether a text has a language to set: letters that need one of the Japanese or Korean fonts, or a language already. */
+const takesLanguage = (text: LookOwner["nodes"][number]["text"]): boolean => text?.language != null || needsCjkFont(text?.characters ?? "");
 
 /**
  * The spellings of one key. The main layer of a component has two that mean the same: `paint`, which the allow
@@ -86,7 +91,10 @@ export function lookSectionsForLayer(
   return LOOK_SECTIONS.filter((section) => section.kinds.includes(layer.kind) && !(main && section.id === "shown")).map((section) => {
     const fullKeys = section.keys.map((key) => lookKeyFor(component, layerId, key));
     const allKeys = section.keys.flatMap((key) => lookKeySpellings(component, layerId, key));
-    const allowed = (section.each ? section.keys : [section.gate]).every((gate) =>
+    // The language is asked for only of a layer whose letters take one: a component made before 0.3.10
+    // does not name it, and stays on for every other text.
+    const asked = section.each ? section.keys.filter((key) => key !== "text.language" || takesLanguage(layer.text)) : [section.gate];
+    const allowed = asked.every((gate) =>
       lookKeySpellings(component, layerId, gate).some((key) => component.overrides_whitelist.includes(key)),
     );
     const locked = allKeys.some((key) => locks.has(key));

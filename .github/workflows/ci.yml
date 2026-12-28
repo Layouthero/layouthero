@@ -125,9 +125,10 @@ jobs:
     steps:
       - run: test "${{ needs.web-tests-part.result }}" = success
 
-  # The emoji font is not in Git: the other jobs build and test without it, and skip what needs the real file.
+  # The emoji font and the Japanese and Korean fonts are not in Git: the other jobs build and test without them, and
+  # skip what needs a real file. Every test that asks for one stands in this list.
   emoji-font:
-    name: Tests with the emoji font
+    name: Tests with the fetched fonts
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -142,8 +143,11 @@ jobs:
       - run: cargo build --locked --release -p lh-adapter --target wasm32-unknown-unknown
       - run: pnpm exec playwright install --with-deps chromium
       - run: node scripts/fonts/fetch-emoji-font.mts
-      - run: pnpm --filter @layouthero/cli exec vitest run emojiSubset.test emojiFont.test
-      - run: pnpm --filter web exec vitest run emojiFont.test emoji.real.browser
+      - run: pnpm --filter @layouthero/cli exec vitest run emojiSubset.test emojiFont.test cjkFont.test cjkPageFiles.test
+      - run: pnpm --filter @layouthero/cli exec vitest run --root ../.. scripts/fonts/cjk-fonts
+      - run: pnpm --filter web exec vitest run emojiFont.test emojiLineHeight cjkLoader cjkSubset exportAreas.cjk exportBundleCjk playFonts
+      - run: pnpm --filter web exec vitest run emoji.real.browser cjk.real.browser
+      - run: cargo test --locked -p lh-text --test cjk_breaks -- --ignored
       - run: node scripts/check-clean-tree.mjs
 
   fmt:

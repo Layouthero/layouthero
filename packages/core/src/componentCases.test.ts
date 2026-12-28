@@ -42,6 +42,7 @@ function drawnLayer(document: Document, instanceId: string, templateId: string, 
   const node = resolveInstance(document, instance).resolved_nodes.find((item) => item.template_node_id.value === templateId)?.node;
   const values: Record<string, unknown> = {
     characters: node?.text?.characters,
+    language: node?.text?.language,
     visible: node?.visible,
     component: node?.component_ref?.value,
     width: node?.geometry.width,

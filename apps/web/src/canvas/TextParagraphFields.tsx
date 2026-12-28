@@ -27,6 +27,10 @@ import {
   type Document,
   type Node,
   type TextAlign,
+  TEXT_LANGUAGES,
+  needsCjkFont,
+  textLanguageOf,
+  type TextLanguage,
 } from "@layouthero/core";
 import {
   ALargeSmall,
@@ -193,7 +197,10 @@ const ParagraphMore: React.FC<{
   const limitLabel = t("inspector.lineLimit");
   const wrap = common(nodes.map((node) => textWrapOf(node.text) ?? "normal"));
   const wrapLabel = t("inspector.wrap");
-  const [open, setOpen] = React.useState(spacing !== 0 || indent !== 0 || trim !== false || vertical !== "top" || limit !== 0 || wrap !== "normal" || hasListSettings(nodes));
+  const language = common(nodes.map((node) => textLanguageOf(node.text) ?? "project"));
+  const languageLabel = t("inspector.textLanguage");
+  const lettersWithLanguage = language !== "project" || nodes.some((node) => needsCjkFont(node.text?.characters ?? ""));
+  const [open, setOpen] = React.useState(spacing !== 0 || indent !== 0 || trim !== false || vertical !== "top" || limit !== 0 || wrap !== "normal" || hasListSettings(nodes) || language !== "project");
   const number = (
     key: "paragraph_spacing" | "paragraph_indent",
     value: number | "mixed",
@@ -275,6 +282,34 @@ const ParagraphMore: React.FC<{
             <option value="pretty">{t("inspector.wrap.pretty")}</option>
           </select>
         </div>
+        {lettersWithLanguage ? (
+          <label className="lh-inspector-rows">
+            <span className="lh-inspector-hint">{languageLabel}</span>
+            <select
+              className="lh-inspector-input"
+              aria-label={languageLabel}
+              value={language}
+              disabled={disabled}
+              data-mixed={language === "mixed" ? "true" : "false"}
+              onChange={(event) => {
+                const next = event.currentTarget.value;
+                run({ language: next === "project" ? null : (next as TextLanguage) }, languageLabel);
+              }}
+            >
+              {language === "mixed" ? (
+                <option value="mixed" disabled>
+                  {t("multi.mixed")}
+                </option>
+              ) : null}
+              <option value="project">{t("inspector.textLanguage.project")}</option>
+              {TEXT_LANGUAGES.map((tag) => (
+                <option key={tag} value={tag}>
+                  {t(`inspector.textLanguage.${tag}`)}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
         <label className="lh-checkbox">
           <input
             type="checkbox"

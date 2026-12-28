@@ -62,7 +62,7 @@ cd layouthero
 pnpm install --frozen-lockfile
 rustup target add wasm32-unknown-unknown
 cargo build --locked --release -p lh-adapter --target wasm32-unknown-unknown
-node scripts/fonts/fetch-emoji-font.mts   # the emoji font, downloaded once and checked against its SHA-256
+node scripts/fonts/fetch-emoji-font.mts   # the emoji, Japanese and Korean fonts, downloaded once, each checked against its SHA-256
 pnpm --filter web run dev
 ```
 

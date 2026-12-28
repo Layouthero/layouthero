@@ -904,6 +904,7 @@ version = "0.1.0"
 dependencies = [
  "lh-core",
  "serde",
+ "serde_json",
  "sigilbuzz",
  "thiserror",
 ]

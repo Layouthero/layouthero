@@ -765,3 +765,66 @@ describe("P2-B-08 on the built app", () => {
     });
   });
 });
+
+describe("a long name of a section", () => {
+  it("is cut in the layer list and in the list of sections, and covers nothing", { timeout: 90_000 }, async () => {
+    const long = "A very long section name that keeps going and going";
+    const project = landing();
+    const first = project.manifest.pages[0]!;
+    const [desktop, mobile] = first.ordered_root_ids;
+    first.nodes.find((node) => node.id.value === mobile!.value)!.name = "Landing on a phone, with a name that is long too";
+    first.sections = [{ id: { value: "section-long" }, name: long, frame_ids: [desktop!, mobile!] }];
+    for (const viewport of [{ width: 1440, height: 900 }, { width: 1280, height: 800 }]) {
+      await open(async (page) => {
+        const badge = page.locator(".lh-layer-row .lh-component-group-badge");
+        await badge.first().waitFor();
+        const found = await page.evaluate(() => {
+          const box = (element: Element) => element.getBoundingClientRect();
+          const wide = (element: Element) => box(element).right - box(element.closest(".lh-page-section-card, .lh-layer-row")!).right;
+          return {
+            tall: [...document.querySelectorAll(".lh-layer-row .lh-component-group-badge")].filter((item) => box(item).height > box(item.closest(".lh-layer-row")!).height).length,
+            out: [...document.querySelectorAll(".lh-layer-row .lh-component-group-badge, .lh-page-section-card button")].filter((item) => wide(item) > 0.5).length,
+            names: [...document.querySelectorAll(".lh-layer-row:has(.lh-component-group-badge) .lh-layer-name")].filter((item) => box(item).width < 30).length,
+            count: document.querySelector(".lh-page-section-row .lh-page-section-count")?.textContent,
+          };
+        });
+        expect(found).toEqual({ tall: 0, out: 0, names: 0, count: " (2)" });
+        expect(await badge.first().getAttribute("title")).toBe(long);
+        if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/sections-${viewport.width}-${process.env.LH_ENGINE ?? "chromium"}.png` });
+      }, viewport, project);
+    }
+  });
+});
+
+describe("a phone held in the hand", () => {
+  it("cuts scrolled fields by one line under the tabs, and the note about missing characters stands clear of the bar over it", { timeout: 90_000 }, async () => {
+    const context = await app.context({ viewport: { width: 390, height: 844 }, hasTouch: true });
+    const page = await context.newPage();
+    try {
+      const project = documentOf("Letters", [[
+        layer("frame", "Landing", [0, 0, 1440, 960], { rgb: [246, 243, 236] }),
+        layer("text", "Runes", [80, 240, 560, 220], { inside: "Landing", rgb: [32, 31, 28], ...words("Tactile \u1200\u1208\u1210 forms.", 96) }),
+      ]]);
+      await page.goto(`${app.base}/projects`);
+      await page.getByLabel(".lhproj archive file").setInputFiles({ name: "file.lhproj", mimeType: "application/octet-stream", buffer: await pack(project) });
+      await page.waitForURL(/\/p\/[^/]+\/design\//);
+      const note = page.getByTestId("canvas-missing-glyphs");
+      await note.waitFor();
+      const box = async (selector: string) => (await page.locator(selector).first().boundingBox())!;
+      const bar = await box(".lh-canvas-topbar > :last-child");
+      expect((await note.boundingBox())!.y).toBeGreaterThanOrEqual(bar.y + bar.height + 4);
+      await page.locator(".lh-design-panel-controls button").nth(0).click();
+      await select(page, "Runes");
+      await page.keyboard.press("Escape");
+      await page.locator(".lh-design-panel-controls button").nth(2).click();
+      await page.locator(".lh-drawer--sheet .lh-inspector-tabs").waitFor();
+      const [tabs, head] = [await box(".lh-drawer--sheet .lh-inspector-tabs"), await box(".lh-drawer--sheet > .lh-drawer-header")];
+      // The ground of the tabs reaches 4 px under them.
+      expect(Math.abs(head.y + head.height - (tabs.y + tabs.height + 4))).toBeLessThanOrEqual(1);
+    } catch (error) {
+      throw await withScreen(page, error);
+    } finally {
+      await context.close();
+    }
+  });
+});

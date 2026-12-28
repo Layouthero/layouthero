@@ -1,6 +1,6 @@
-// V5-E03: the editor switches color emoji on with the first emoji a person types or pastes. A document
-// that already shows some keeps them as they are until the person asks: a file of an earlier version
-// does not change its look by itself.
+// V5-E03: the editor switches color emoji, and Japanese or Korean, on with the first such signs a person types
+// or pastes. A document that already shows some keeps them as they are until the person asks: a file of an
+// earlier version does not change its look by itself.
 import { DocumentStore, type Operation } from "./commands";
 import { hasEmoji } from "./emojiText";
 import type { Document, Node } from "./index";
@@ -11,11 +11,12 @@ export function emojiLayerIds(document: Document): string[] {
   return [...document.manifest.pages, ...document.components].flatMap((owner) => owner.nodes.filter(holds).map((node) => node.id.value));
 }
 
-/** Whether any layer, override, text variable, variant or property default of the document holds an emoji. */
-export function documentHasEmojiText(document: Document): boolean {
-  const written = (value: unknown): boolean => hasEmoji(JSON.stringify(value) ?? "");
+/** Whether any layer, override, text variable, variant or property default of the document holds what `has` finds. */
+function documentWrites(document: Document, has: (words: string) => boolean): boolean {
+  const written = (value: unknown): boolean => has(JSON.stringify(value) ?? "");
+  const holds = (node: Node): boolean => has(node.text?.characters ?? "") || written(node.overrides ?? {});
   return (
-    emojiLayerIds(document).length > 0 ||
+    [...document.manifest.pages, ...document.components].some((owner) => owner.nodes.some(holds)) ||
     document.tokens.some((token) => written(token.value) || written(token.modes)) ||
     document.components.some(
       (component) =>
@@ -25,13 +26,46 @@ export function documentHasEmojiText(document: Document): boolean {
   );
 }
 
-/** `operations`, with `SetFallbackFonts` after them when they bring the first emoji into the document. */
-export function operationsWithEmojiSwitch(document: Document, operations: readonly Operation[]): Operation[] {
+export const documentHasEmojiText = (document: Document): boolean => documentWrites(document, hasEmoji);
+
+/** `operations` and `switchOn` after them, when they bring into the document the first signs `has` finds. */
+function withSwitch(document: Document, operations: readonly Operation[], has: (words: string) => boolean, switchOn: Operation): Operation[] {
   const same = [...operations];
-  if (document.script_fonts?.emoji || !hasEmoji(JSON.stringify(operations)) || documentHasEmojiText(document)) return same;
+  if (!has(JSON.stringify(operations)) || documentWrites(document, has)) return same;
   const store = new DocumentStore({ document });
   const applied = store.applyBatch({ expected_revision: store.getRevision(), operations: same });
   // A refused edit stays as it is; the real command says why.
-  if (!applied.ok || !documentHasEmojiText(store.getDocument())) return same;
-  return [...operations, { kind: "SetFallbackFonts", emoji: true }];
+  if (!applied.ok || !documentWrites(store.getDocument(), has)) return same;
+  return [...operations, switchOn];
+}
+
+/** `operations`, with `SetFallbackFonts` after them when they bring the first emoji into the document. */
+export function operationsWithEmojiSwitch(document: Document, operations: readonly Operation[]): Operation[] {
+  if (document.script_fonts?.emoji) return [...operations];
+  return withSwitch(document, operations, hasEmoji, { kind: "SetFallbackFonts", emoji: true });
+}
+
+const LETTERS = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
+const hasCjkLetters = (words: string): boolean => LETTERS.test(words);
+
+/** Whether any layer, override, text variable, variant or property default holds Japanese, Korean or Han letters. */
+export const documentHasCjkText = (document: Document): boolean => documentWrites(document, hasCjkLetters);
+
+/**
+ * The language a document takes with its first Japanese or Korean letters: that of the letters, else of the first
+ * of `languages` (those of the browser) that is one of the two. Undefined without such letters, and where neither
+ * says it: the person is asked then.
+ */
+export function firstCjkLanguage(written: string, languages: readonly string[]): "ja" | "ko" | undefined {
+  if (!hasCjkLetters(written)) return undefined;
+  if (/[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(written)) return "ja";
+  if (/\p{Script=Hangul}/u.test(written)) return "ko";
+  return languages.map((language) => language.slice(0, 2).toLowerCase()).find((language) => language === "ja" || language === "ko") as "ja" | "ko" | undefined;
+}
+
+/** `operations`, with `SetFallbackFonts` after them when they bring the first Japanese or Korean letters into the document. */
+export function operationsWithCjkSwitch(document: Document, operations: readonly Operation[], languages: readonly string[]): Operation[] {
+  if (document.script_fonts?.cjk) return [...operations];
+  const cjk = firstCjkLanguage(JSON.stringify(operations), languages);
+  return cjk ? withSwitch(document, operations, hasCjkLetters, { kind: "SetFallbackFonts", cjk }) : [...operations];
 }

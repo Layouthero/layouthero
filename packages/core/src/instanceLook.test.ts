@@ -60,6 +60,28 @@ describe("lookSectionsForLayer", () => {
     });
   });
 
+  describe("the language of the letters", () => {
+    // As a component of 0.3.9 says it: the four values, not the language.
+    const four = ["text.font_size", "text.align", "text.line_height", "text.letter_spacing"].map((key) => `word.${key}`);
+    const word = (characters: string, language?: string) => ({
+      root_node_id: { value: "root" },
+      nodes: [{ id: { value: "word" }, kind: "text", text: { characters, ...(language ? { language } : {}) } }],
+      overrides_whitelist: four,
+    });
+    const size = (owner: Parameters<typeof lookSectionsForLayer>[0]) => lookSectionsForLayer(owner, "word").find((section) => section.id === "textSize")!;
+
+    it("is one of the values of the section", () => {
+      expect(size(word("かな")).fullKeys).toContain("word.text.language");
+    });
+
+    it("leaves an older component on for Latin letters, and off until allowed where the letters need it", () => {
+      expect(size(word("Word"))).toMatchObject({ allowed: true, editable: true });
+      expect(size(word("かな"))).toMatchObject({ allowed: false });
+      expect(size(word("Word", "ko"))).toMatchObject({ allowed: false });
+      expect(size({ ...word("かな"), overrides_whitelist: [...four, "word.text.language"] })).toMatchObject({ allowed: true, editable: true });
+    });
+  });
+
   describe("the main layer, which a new component allows by the short key", () => {
     const made = {
       root_node_id: { value: "root" },

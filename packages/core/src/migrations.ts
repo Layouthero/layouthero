@@ -131,6 +131,8 @@ export const SUPPORTED_FORMAT_FEATURES = [
   "components.states.1",
   // Document.script_fonts.emoji (V5-E03). An older build would draw boxes for emoji, so it refuses.
   "text.emoji.1",
+  // Document.script_fonts.cjk and TextBody.language (V5-E03). An older build would draw boxes, so it refuses.
+  "text.cjk.1",
 ] as const;
 
 export interface ArchiveMigrationOptions {

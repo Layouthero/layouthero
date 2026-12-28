@@ -129,7 +129,8 @@ const REQUIRED_FIELDS: Record<OperationKind, readonly string[]> = {
   CreatePage: ["id", "name"],
   RenamePage: ["id", "name"],
   SetPageCanvas: ["id", "color"],
-  SetFallbackFonts: ["emoji"],
+  // Each switch is optional; the command refuses one that names neither.
+  SetFallbackFonts: [],
   CreateNode: ["node"],
   UpdateNode: ["id", "patch"],
   FormatText: ["id", "start", "end", "format"],

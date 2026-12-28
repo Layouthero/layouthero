@@ -1906,8 +1906,8 @@ export function copyNodeStyle(node: Node, document?: Pick<Document, "styles">): 
     };
     const extras: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(body)) {
-      // Ranges belong to the letters of their text, not to the look of a layer.
-      if (key === "characters" || key === "font_size" || key === "font_id" || key === "runs") continue;
+      // Ranges and the language belong to the letters of their text, not to the look of a layer.
+      if (key === "characters" || key === "font_size" || key === "font_id" || key === "runs" || key === "language") continue;
       extras[key] = deepClone(value);
     }
     fields.typography = {

@@ -67,7 +67,8 @@ import { combinedOpacity, opacityError } from "./opacity";
 import { instanceSurface } from "./paintFields";
 import { applyInstanceIcon, iconDrawingError, iconRefusal, type IconDrawing } from "./icons";
 import { textLayoutOf, type TextLayoutKey } from "./textLayout";
-import { textAlignError, textAlignOf, textLetterSpacingError, textLetterSpacingOf, textLineHeightError, textLineHeightOf } from "./textParagraph";
+import { textAlignError, textAlignOf, textLanguageOf, textLetterSpacingError, textLetterSpacingOf, textLineHeightError, textLineHeightOf } from "./textParagraph";
+import { textLanguageError } from "./scriptFonts";
 import { interFace, isInter } from "./textWeight";
 import { runsOf, textRunsIssue } from "./textRuns";
 import { keepListItems, listItemsOf } from "./textLists";
@@ -233,6 +234,7 @@ const ROOT_PROPERTY_NAMES = new Set([
   "text.align",
   "text.line_height",
   "text.letter_spacing",
+  "text.language",
   ...TOKEN_BINDING_PROPERTIES.map((property) => `token_bindings.${property}`),
   "icon",
   // Own look on an instance (0.3.6): a whole surface list, one blur, a picture or a saved style.
@@ -562,11 +564,12 @@ function parseTextBodyOverride(
   };
 }
 
-type ParagraphKey = "align" | "line_height" | "letter_spacing" | TextLayoutKey;
+type ParagraphKey = "align" | "line_height" | "letter_spacing" | "language" | TextLayoutKey;
 const PARAGRAPH_ERRORS = {
   "text.align": textAlignError,
   "text.line_height": textLineHeightError,
   "text.letter_spacing": textLetterSpacingError,
+  "text.language": textLanguageError,
 } as const;
 
 /** The usable paragraph values of a text body. */
@@ -574,10 +577,12 @@ function paragraphOf(body: Record<string, unknown> | null | undefined): Pick<Tex
   const align = textAlignOf(body);
   const lineHeight = textLineHeightOf(body);
   const spacing = textLetterSpacingOf(body);
+  const language = textLanguageOf(body);
   return {
     ...(align !== undefined ? { align } : {}),
     ...(lineHeight !== undefined ? { line_height: lineHeight } : {}),
     ...(spacing !== undefined ? { letter_spacing: spacing } : {}),
+    ...(language !== undefined ? { language } : {}),
     ...textLayoutOf(body),
   };
 }
@@ -763,7 +768,8 @@ export function validatePropertyValue(
         : { ok: false, error: "text.font_id must be a non-empty string" };
     case "text.align":
     case "text.line_height":
-    case "text.letter_spacing": {
+    case "text.letter_spacing":
+    case "text.language": {
       const issue = PARAGRAPH_ERRORS[prop](value);
       return issue ? { ok: false, error: issue } : { ok: true };
     }
@@ -931,7 +937,8 @@ export function applyPropertyToNode(
     }
     case "text.align":
     case "text.line_height":
-    case "text.letter_spacing": {
+    case "text.letter_spacing":
+    case "text.language": {
       const issue = PARAGRAPH_ERRORS[prop](value);
       if (issue) return { ok: false, error: issue };
       setParagraphValue(node, prop.slice("text.".length) as ParagraphKey, value);

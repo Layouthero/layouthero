@@ -18,9 +18,13 @@ import {
   type BundledFace,
   type Document,
   type ProjectFont,
+  CJK_FONT_NOTICE,
+  cjkFontFile,
+  type CjkFont,
 } from "@layouthero/core";
 import { expandWithLooks } from "./controlStates";
 import { emojiExported, emojiTextIn } from "./emojiCss";
+import { cjkFontFamily, cjkFontPath, cjkFontsBrought } from "./cjkCss";
 import type { ExpandedDocument } from "./expandInstances";
 import type { ExportOptions } from "./types";
 
@@ -40,7 +44,7 @@ export function fontFilePath(face: BundledFace | ProjectFont): string {
 /** The licence of every bundled face; the full notice is inside each file, and `fontNotice` goes beside them. */
 export const FONT_LICENSE = "OFL-1.1";
 
-export function fontNotice(faces: readonly BundledFace[], project: readonly ProjectFont[] = [], emoji = false): string {
+export function fontNotice(faces: readonly BundledFace[], project: readonly ProjectFont[] = [], emoji = false, cjk: readonly CjkFont[] = []): string {
   const bundled = faces.length === 0 ? [] : [
     "Fonts used by this design:",
     ...faces.map((face) => `- ${face.file} (${face.family} ${face.style})`),
@@ -67,7 +71,16 @@ export function fontNotice(faces: readonly BundledFace[], project: readonly Proj
         "",
       ]
     : [];
-  return [...bundled, ...added, ...colored].join("\n");
+  const asian = cjk.length === 0
+    ? []
+    : [
+        `${cjk.map(cjkFontFile).join(", ")}: the Japanese and Korean letters of this design and no others. Letters added to`,
+        "the page later take the viewer's own font. They are cut from Noto Sans CJK 2.004, under this license:",
+        "",
+        CJK_FONT_NOTICE,
+        "",
+      ];
+  return [...bundled, ...added, ...colored, ...asian].join("\n");
 }
 
 function facesIn({ document }: Pick<ExpandedDocument, "document">): { bundled: BundledFace[]; project: ProjectFont[] } {
@@ -115,10 +128,12 @@ const rule = (family: string, weight: string, path: string): string =>
 /** The rules that load the files a document needs and the caller has; empty when there are none. */
 export function fontFaceCss(
   expanded: Pick<ExpandedDocument, "document">,
-  options: Pick<ExportOptions, "fonts" | "projectFonts" | "emojiFont">,
+  options: Pick<ExportOptions, "fonts" | "projectFonts" | "emojiFont" | "cjkFonts">,
 ): string {
   const emoji = emojiExported(expanded.document, options) && emojiTextIn(expanded.document) !== "" ? rule(EMOJI_FONT_FAMILY, "400", `fonts/${EMOJI_FONT_FILE}`) : "";
-  if (!options.fonts?.length && !options.projectFonts?.length) return emoji;
+  // As the engine: weights above 500 take the Bold file.
+  const asian = cjkFontsBrought(expanded.document, options.cjkFonts).map((font) => rule(cjkFontFamily(font.language), font.weight === 400 ? "1 500" : "501 1000", cjkFontPath(font)));
+  if (!options.fonts?.length && !options.projectFonts?.length) return [emoji, ...asian].join("");
   const had = new Set((options.fonts ?? []).map((face) => face.id));
   const kept = new Set((options.projectFonts ?? []).map((font) => font.sha256));
   const { bundled, project } = facesIn(expanded);
@@ -128,5 +143,6 @@ export function fontFaceCss(
       .filter((font) => kept.has(font.sha256))
       .map((font) => rule(font.family, font.weight_range ? font.weight_range.join(" ") : String(font.weight), fontFilePath(font))),
     emoji,
+    ...asian,
   ].join("");
 }

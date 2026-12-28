@@ -16,7 +16,7 @@ const KINDS = ["frame", "rect", "ellipse", "text", "image", "line", "path"];
 const colour = { kind: "solid", r: 1, g: 2, b: 3, a: 255 };
 const fill = { id: "f", visible: true, opacity: 1, blend: "normal", paint: { kind: "solid", color: { r: 1, g: 2, b: 3, a: 255 } } };
 const VALUES: Record<string, unknown> = {
-  "text.characters": "Other", "text.font_size": 20, "text.align": "center", "text.line_height": 30, "text.letter_spacing": 2,
+  "text.characters": "Other", "text.font_size": 20, "text.align": "center", "text.line_height": 30, "text.letter_spacing": 2, "text.language": "ja",
   style: "look", effect_style: "glow", paint: colour, "surface.fills": [fill],
   "surface.strokes": [{ id: "s-1", visible: true, thickness: 1, align: "center", cap: "butt", join: "miter", dash: [], color: { r: 1, g: 2, b: 3, a: 255 } }],
   "surface.shadows": [{ id: "s", visible: true, kind: "outer", offset_x: 0, offset_y: 1, blur: 2, spread: 0, color: { r: 0, g: 0, b: 0, a: 90 } }],

@@ -223,6 +223,12 @@ pub(crate) const ADDED_FEATURES: &[AddedFeature] = &[
         component: paint_fields::no_component_field,
         document: crate::script_fonts::document_uses_emoji_font,
     },
+    AddedFeature {
+        name: crate::TEXT_CJK_FEATURE,
+        node: crate::text_paragraph::node_uses_text_language,
+        component: crate::text_paragraph::component_uses_text_language,
+        document: |document| crate::script_fonts::document_cjk_language(document).is_some(),
+    },
 ];
 
 /// The names of `added` that the content of `document` needs.

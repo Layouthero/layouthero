@@ -6,6 +6,9 @@ import {
   lookKeyEditable,
   lookKeyFor,
   lookKeySpellings,
+  needsCjkFont,
+  textLanguageOf,
+  TEXT_LANGUAGES,
   lookSectionsForLayer,
   parsePropertyPath,
   propertyTargets,
@@ -154,7 +157,7 @@ const isOf = (row: TreeRow, key: string): boolean => {
   return parsed?.ok === true && parsed.targetNodeId.value === row.template.id.value;
 };
 
-const TEXT_SIZE_KEYS: readonly string[] = ["text.font_size", "text.align", "text.line_height", "text.letter_spacing"];
+const TEXT_SIZE_KEYS: readonly string[] = ["text.font_size", "text.align", "text.line_height", "text.letter_spacing", "text.language"];
 
 /** The layer a person chose last on each instance: the panel remounts when a panel opens over it, and the choice stays. Keyed by the node itself, so a fresh document starts fresh. */
 const chosenLayer = new WeakMap<object, string>();
@@ -356,6 +359,8 @@ export const InstanceLookPanel: React.FC<InstanceLookPanelProps> = ({
     selectedRow !== null && lookKeySpellings(selectedRow.component, selectedRow.template.id.value, suffix).some((key) => (selectedRow.component.locked_overrides ?? []).includes(key));
   /** The values of a text besides its words are allowed one by one: a component may allow the alignment alone. */
   const mayText = (suffix: string): boolean => selectedRow !== null && lookKeyEditable(selectedRow.component, selectedRow.template.id.value, suffix);
+  /** As for a text of the page: only for letters that need these fonts, or once a language is set. */
+  const offersLanguage = drawn?.kind === "text" && (needsCjkFont(drawn.text?.characters ?? "") || textLanguageOf(drawn.text) !== undefined);
   const paintAllowed = sectionById("fill")?.allowed ?? false;
   const listOff = {
     fills: !paintAllowed || suffixLocked("paint") || suffixLocked("surface.fills"),
@@ -526,7 +531,7 @@ export const InstanceLookPanel: React.FC<InstanceLookPanelProps> = ({
               </LookGroup>
             )}
             {drawn.kind === "text" && (
-              <LookGroup panel={ofGroup} id="text-size" heading={t("instLook.textSize")} push={TEXT_SIZE_KEYS} off={!TEXT_SIZE_KEYS.every(mayText)}>
+              <LookGroup panel={ofGroup} id="text-size" heading={t("instLook.textSize")} push={TEXT_SIZE_KEYS} off={!TEXT_SIZE_KEYS.every((key) => (key === "text.language" && !offersLanguage) || mayText(key))}>
               <fieldset disabled={disabled} className="lh-surface-group">
                 <div className="lh-inspector-row">
                   <label htmlFor={`${idPrefix}-size`}>{t("instLook.fontSize")}</label>
@@ -570,6 +575,25 @@ export const InstanceLookPanel: React.FC<InstanceLookPanelProps> = ({
                     onCommit={(value) => onSet(fullKey(selectedRow, "text.letter_spacing"), value)}
                   />
                 </div>
+                {offersLanguage ? (
+                  <div className="lh-inspector-row">
+                    <label htmlFor={`${idPrefix}-language`}>{t("inspector.textLanguage")}</label>
+                    <select
+                      id={`${idPrefix}-language`}
+                      className="lh-inspector-input"
+                      disabled={disabled || !mayText("text.language")}
+                      value={TEXT_LANGUAGES.find((tag) => tag === node.overrides[fullKey(selectedRow, "text.language")]) ?? ""}
+                      onChange={(event) => (event.currentTarget.value ? onSet(fullKey(selectedRow, "text.language"), event.currentTarget.value) : onReset([fullKey(selectedRow, "text.language")]))}
+                    >
+                      <option value="">{t("instLook.inherited")}</option>
+                      {TEXT_LANGUAGES.map((tag) => (
+                        <option key={tag} value={tag}>
+                          {t(`inspector.textLanguage.${tag}`)}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                ) : null}
               </fieldset>
               </LookGroup>
             )}

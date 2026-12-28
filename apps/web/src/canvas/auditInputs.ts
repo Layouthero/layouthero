@@ -3,6 +3,7 @@ import type { Document } from "@layouthero/core";
 import type { QualityOptions } from "@layouthero/quality";
 import type { RustRenderer } from "@layouthero/renderer";
 import { projectLayoutBoxes } from "./layoutProjections.ts";
+import { readFetchedFonts } from "./rendererAssets.ts";
 
 /**
  * Clip/overlap/overflow rules judge the engine's computed layout at each preview width.
@@ -16,6 +17,8 @@ export async function collectAuditOptions(
   try {
     const renderer = await loadRenderer();
     try {
+      // Letters are measured with the files they are drawn with.
+      await readFetchedFonts(document);
       return { assetHashes, layoutProjections: projectLayoutBoxes(renderer, document) };
     } finally {
       renderer.dispose();

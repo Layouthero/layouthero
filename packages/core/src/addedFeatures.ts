@@ -17,9 +17,11 @@ import {
   nodeUsesTextEffects,
 } from "./paintFields";
 import {
+  componentUsesTextLanguage,
   componentUsesTextLayout,
   componentUsesTextLists,
   componentUsesTextSpacing,
+  nodeUsesTextLanguage,
   nodeUsesTextLayout,
   nodeUsesTextLists,
   nodeUsesTextSpacing,
@@ -39,7 +41,7 @@ import {
 } from "./variableFeatures";
 import { documentUsesTokenLibrary } from "./tokenLibrary";
 import { documentUsesModes, nodeNamesModes } from "./modes";
-import { TEXT_EMOJI_FEATURE, documentUsesEmojiFont } from "./scriptFonts";
+import { TEXT_CJK_FEATURE, TEXT_EMOJI_FEATURE, documentCjkLanguage, documentUsesEmojiFont } from "./scriptFonts";
 
 export interface AddedFeature {
   name: string;
@@ -100,6 +102,12 @@ export const ADDED_FEATURES: readonly AddedFeature[] = [
   // One axis of a set may name the looks of a control.
   { name: "components.states.1", document: (document) => documentUsesComponentStates(document) },
   { name: TEXT_EMOJI_FEATURE, document: (document) => documentUsesEmojiFont(document) },
+  {
+    name: TEXT_CJK_FEATURE,
+    node: (node) => nodeUsesTextLanguage(node),
+    component: (component) => componentUsesTextLanguage(component),
+    document: (document) => documentCjkLanguage(document) !== undefined,
+  },
 ];
 
 const NEW_LOOK_SUFFIXES = new Set(["surface.fills", "surface.strokes", "surface.shadows", "surface.blur", "surface.more_blur", "asset_ref", "style", "effect_style"]);

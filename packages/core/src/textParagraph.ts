@@ -8,6 +8,7 @@ import type { Operation } from "./commands";
 import { MAX_COORDINATE, type Component, type Document, type Node, type TextBody } from "./index";
 import { TEXT_LAYOUT_KEYS, holdsTextLayout, holdsTextLists, textLayoutValueError } from "./textLayout";
 import { listItemsError, listItemsOf } from "./textLists";
+import { textLanguageError, type TextLanguage } from "./scriptFonts";
 
 export const TEXT_PARAGRAPH_FEATURE = "text.paragraph.1";
 export const TEXT_SPACING_FEATURE = "text.spacing.1";
@@ -16,7 +17,7 @@ export type TextAlign = (typeof TEXT_ALIGNS)[number];
 /** Smallest own line height in CSS px. Keeps out CSS multiples such as `1.4`. */
 export const MIN_LINE_HEIGHT = 4;
 
-type RawText = { align?: unknown; line_height?: unknown; letter_spacing?: unknown };
+type RawText = { align?: unknown; line_height?: unknown; letter_spacing?: unknown; language?: unknown };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -47,6 +48,7 @@ const PARAGRAPH_KEYS = [
   ["align", textAlignError],
   ["line_height", textLineHeightError],
   ["letter_spacing", textLetterSpacingError],
+  ["language", textLanguageError],
   ...TEXT_LAYOUT_KEYS.map((key) => [key, (value: unknown) => textLayoutValueError(key, value)] as const),
 ] as const;
 
@@ -68,6 +70,12 @@ export function textLetterSpacingOf(body: RawText | null | undefined): number | 
   return value != null && textLetterSpacingError(value) === null ? (value as number) : undefined;
 }
 
+/** The language of the layer's Han, kana and Hangul (`text.cjk.1`); undefined: by its letters, else the document's. */
+export function textLanguageOf(body: RawText | null | undefined): TextLanguage | undefined {
+  const value = body?.language;
+  return value != null && textLanguageError(value) === null ? (value as TextLanguage) : undefined;
+}
+
 /** A copy of `body` with only usable values: no `null` and nothing outside the limits. */
 export function usableTextBody<T extends TextBody | null | undefined>(body: T): T {
   if (!isRecord(body)) return body;
@@ -75,6 +83,7 @@ export function usableTextBody<T extends TextBody | null | undefined>(body: T): 
   if (textAlignOf(next) === undefined) delete next.align;
   if (textLineHeightOf(next) === undefined) delete next.line_height;
   if (textLetterSpacingOf(next) === undefined) delete next.letter_spacing;
+  if (textLanguageOf(next) === undefined) delete next.language;
   for (const key of TEXT_LAYOUT_KEYS) {
     if (next[key] !== undefined && (next[key] === null || textLayoutValueError(key, next[key]) !== null)) delete next[key];
   }
@@ -113,6 +122,7 @@ export function dropAbsentTextValues(node: Pick<Node, "text">): void {
   if (node.text?.align === null) delete node.text.align;
   if (node.text?.line_height === null) delete node.text.line_height;
   if (node.text?.letter_spacing === null) delete node.text.letter_spacing;
+  if (node.text?.language === null) delete node.text.language;
   for (const key of TEXT_LAYOUT_KEYS) {
     if (node.text?.[key] === null) delete node.text[key];
   }
@@ -139,6 +149,8 @@ function textIssue(next: unknown, before?: unknown): string | null {
 const isTextKey = (key: string) => /(^|[./])text$/.test(key);
 const isParagraphKey = (key: unknown) => typeof key === "string" && /(^|[./])text\.(align|line_height)$/.test(key);
 const isSpacingKey = (key: unknown) => typeof key === "string" && /(^|[./])text\.letter_spacing$/.test(key);
+
+const isLanguageKey = (key: unknown) => typeof key === "string" && /(^|[./])text\.language$/.test(key);
 
 /** Why an instance override or a variant must not carry this text or one of its paragraph values. */
 export function textOverrideIssue(key: string, value: unknown): string | null {
@@ -270,6 +282,17 @@ export function nodeUsesTextSpacing(node: Record<string, unknown>): boolean {
 
 export function componentUsesTextSpacing(component: Record<string, unknown>): boolean {
   return componentUses(component, isSpacingKey, hasSpacing);
+}
+
+const hasLanguage = (text: RawText) => textLanguageOf(text) !== undefined;
+
+/** `nodeUsesTextParagraph` for the language of a text (`text.cjk.1`). */
+export function nodeUsesTextLanguage(node: Record<string, unknown>): boolean {
+  return layerUses(node, isLanguageKey, hasLanguage);
+}
+
+export function componentUsesTextLanguage(component: Record<string, unknown>): boolean {
+  return componentUses(component, isLanguageKey, hasLanguage);
 }
 
 /** `nodeUsesTextParagraph` for `text.paragraph.2`. Its fields have no override keys of their own. */

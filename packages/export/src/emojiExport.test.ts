@@ -31,6 +31,13 @@ const outputs = (document: Document, emojiFont = true) => {
 const FAMILY = "👨‍👩‍👧";
 
 describe("text.emoji.1 in the export", () => {
+  it("names the emoji font among the fonts of the package only where it is there", () => {
+    const named = (emoji: boolean, emojiFont: boolean) =>
+      exportHtml(doc({}, emoji), { format: "html", emojiFont, fonts: [{ family: "Inter" }] as never }).diagnostics.find((entry) => entry.ruleId === "FONT_EMBEDDED")?.message;
+    expect(named(true, true)).toContain("the font Inter, LayoutHero Emoji. Browsers");
+    expect([named(true, false), named(false, true)].map((message) => /font Inter\. Browsers/.test(message!))).toEqual([true, true]);
+  });
+
   it("writes each emoji in its own element and loads the font of the build", () => {
     const { html, react, tailwind, rules } = outputs(doc({}, true));
     expect(html).toContain(`Go <span class="lh-emoji">${FAMILY}</span> now ©`);

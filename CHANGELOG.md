@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.3.10, pre-alpha, 2026-12-28
+
+- **Japanese and Korean**: text is drawn in Noto Sans CJK, Regular and Bold, the same in the editor, Play, PNG and PDF, and lines break by the rules of the language. The first kana or Hangul you type or paste switch this on. Kanji alone do not say which language it is, so the app asks, unless your browser is set to Japanese or Korean. A document that already has such letters offers to draw them, and undo turns it off.
+- **Language of a text**: choose it under "Paragraph", or a default for the project in the fonts dialog. It picks the shapes of the characters both languages share. A text inside a component instance can have its own.
+- **Both in one text**: Japanese and Korean can stand in the same layer.
+- **A font that does not load**: the editor and Play say so and offer "Try again".
+- **Typing**: the text field on the canvas uses the same fonts from the first letter on, and input methods can compose as usual.
+- **Export**: HTML, React, Tailwind, the website and the command line take font files along, cut to the letters of your design, with their license.
+- **Export notes**: they name every font in the package, and speak of other line breaks only where a browser breaks a line and the editor does not, now also after signs such as "…" and "!".
+- **Tidier editor**: a long name of a section is cut in the layer list and in the list of sections instead of covering the rows around it. On a phone, scrolled settings end in one line under the tabs, and the note about missing characters stands clear of the zoom bar.
+- **Steady tools**: the notice about storage closes by itself only when the pointer rests. A press on a tool at that moment was lost.
+- **Loaded when needed**: a font, about 5 MB, is read only when a document needs it. When you build from source, fetch the fonts first with `node scripts/fonts/fetch-emoji-font.mts`.
+
+A project that uses this needs 0.3.10 or later: older versions refuse to open it and leave the file as it is. Known limits: a letter added to an exported page later takes the viewer's own font; Chinese and vertical text are not supported.
+
 ## 0.3.9, pre-alpha, 2026-12-28
 
 - **Color emoji**: emoji in a text are drawn in color, the same in the editor, Play and PNG. The first emoji you type or paste switches this on; a document that already has emoji offers "Draw emoji", and undo turns it off.

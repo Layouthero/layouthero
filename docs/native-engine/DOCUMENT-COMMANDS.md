@@ -68,7 +68,7 @@ Optional `Document.fonts` = `[{ sha256, family, name, weight, weight_range?, lic
 ## Color emoji (`text.emoji.1`)
 Optional `Document.script_fonts` = `{ "emoji": true }`: the emoji of the document are drawn in color. The key is omitted when off; `{}` and `false` are refused. A document with it lists `text.emoji.1`. Without it a document keeps its bytes and its drawing, whether or not the engine holds an emoji font.
 
-- Command (strict, one undo step): `SetFallbackFonts {emoji}`. `true` writes the key, `false` removes it.
+- Command (strict, one undo step): `SetFallbackFonts {emoji?, cjk?}`, at least one of the two. Each switch that is given is set, one that is left out stays. `emoji: false` and `cjk: null` remove a switch; without any the key goes.
 - The emoji font is part of the build, not of the project. The host gives it to the engine as the asset `emoji:<sha256>`. It has to be COLR version 0 with a CPAL table. Without it, text is drawn as without the key and the engine reports `EMOJI_FONT_MISSING`.
 - What shows as emoji (Unicode 16.0): a character with `Emoji_Presentation`; an `Extended_Pictographic` one followed by U+FE0F, joined by U+200D or with a skin tone; a keycap with U+20E3. U+FE0E keeps the text form.
 - A grapheme cluster is drawn from one face. No line breaks inside it, no style run is cut inside it, and letter spacing is added after it, not inside it.
@@ -76,6 +76,26 @@ Optional `Document.script_fonts` = `{ "emoji": true }`: the emoji of the documen
 - The editor switches it on with the first emoji typed or pasted into a document that had none. A document that already holds emoji offers "Draw emoji".
 - HTML, React and Tailwind exports write each emoji in an element of its own with the family `LayoutHero Emoji`, and a text part that ends inside a sequence ends behind it. The zips hold the font cut to the emoji of the design and its license. An export made without the font writes the text unchanged and reports `EMOJI_FONT_NOT_EMBEDDED`.
 - The font file is not in Git: `node scripts/fonts/fetch-emoji-font.mts` puts the pinned one into `apps/web/public/fonts/`. A build without it draws no color emoji and says that the font did not load. The command line reads the same file.
+
+## Japanese and Korean (`text.cjk.1`)
+Optional `Document.script_fonts.cjk` = `"ja"` or `"ko"`: Han, kana and Hangul of the document are drawn with Noto Sans CJK of that language. Optional `text.language` (the same two values), on a layer or in an override (`text.language` or inside `text`), says the language of one layer. `zh-Hans` and `zh-Hant` are refused until their fonts come. A document with either field lists `text.cjk.1`. Without them a document keeps its bytes and its drawing.
+
+- Another value of `text.language` is kept as written, without effect; commands refuse to write it.
+- The language is not part of a layer's look: "paste properties" leaves it.
+- The face of a letter: the layer's own face when it has the letter, else one CJK file. Its language is `text.language`, else by the layer's letters (kana `ja`, Hangul `ko`), else the document's. Weights above 500 take Bold. No other language steps in: a letter the file lacks is a box and `MISSING_GLYPH` names it; a file that is not loaded is also reported as `CJK_FONT_MISSING`.
+- The files are not in Git (`node scripts/fonts/fetch-emoji-font.mts`). The host hands each to the engine as the asset `cjk:<language>:<weight>:<sha256>`. The command line reads the ones a design needs. The web app does not load them yet.
+- A space, a digit or a sign that the layer's own face has is drawn with that face, also between Japanese or Korean letters.
+
+Lines of a text drawn with these fonts (the rules of `line-break: strict` and `word-break: normal`, measured in Chromium, WebKit and Firefox by `scripts/v5-e03/measure-cjk-breaks.mjs`):
+
+- A line may end between two Han, kana or Hangul letters, and between such a letter and Latin letters or digits, without a space. Korean therefore breaks at spaces and between syllables.
+- No line begins with a closing bracket or full stop, a small kana, `ー`, `々` or another mark of repetition, a middle dot, a hyphen, a dash, an ellipsis or a percent sign. None ends with an opening bracket or a sign of money before its number. Quotation marks hold on to both sides.
+- A justified line grows after every Han, kana and punctuation letter of these scripts and at its spaces, never between Hangul syllables.
+- A text without these fonts breaks and justifies as before: at spaces, and anywhere in a word that is too long.
+
+Differences from the browsers that remain: Chromium lets a line begin with a small kana in a text marked as Korean (WebKit, Firefox and the engine do not). Where a justified line has Latin letters or ends in a space the three browsers differ from each other by a few pixels; the engine gives nothing after a Latin letter and nothing after the last letter of a line.
+
+The comparison is `cargo test -p lh-text --test cjk_breaks -- --ignored`, with the fonts fetched.
 
 ## Prototype links (`prototype.1`)
 Optional `Page.prototype` = `{ start_frame_id?, links: [{ id, source_node_id, trigger: click|hover|after_delay, target_frame_id, delay_ms? }] }`. Page-level (not on `Node`) so one validated block holds the start frame and every link, copy/paste and duplicate never clone link ids, and Rust `Node` stays unchanged. The key is omitted when there is no start frame and no link, so a document without prototype data keeps exactly its previous bytes. `format_version` stays `1`; a package whose document uses it lists the required feature `prototype.1`.

@@ -219,7 +219,7 @@ export async function buildAiContext(document: Document, selectionIds: readonly 
   }
   for (const item of preview.texts) {
     // An UpdateNode replaces the whole text, so the model has to know what to write back.
-    const json = JSON.stringify({ node: item.node_id, text: item.text, align: item.align, line_height: item.line_height, letter_spacing: item.letter_spacing });
+    const json = JSON.stringify({ node: item.node_id, text: item.text, align: item.align, line_height: item.line_height, letter_spacing: item.letter_spacing, language: item.language });
     fragments.push({ id: item.id, kind: "text", label: item.label, mandatory: false, tokens: size(json), json, owner: { id: item.node_id!, name: nameOf(item.node_id!) } });
   }
   for (const item of preview.tokens) {

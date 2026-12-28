@@ -8,6 +8,8 @@ import { ReplaceFontsContext } from "./projectFontsContext.ts";
 /** A sentence for each report of the engine that has one; the rest share `viewport.note.other`. */
 const SENTENCES: Readonly<Record<string, MessageKey>> = {
   MISSING_GLYPH: "viewport.note.missingGlyph",
+  CJK_FONT_MISSING: "viewport.note.cjkFont",
+  EMOJI_FONT_MISSING: "viewport.note.emojiFont",
   FONT_FALLBACK: "viewport.note.fontFallback",
   FONT_SUBSTITUTED: "viewport.note.fontSubstituted",
   UNSUPPORTED_FONT: "viewport.note.fontUnknown",

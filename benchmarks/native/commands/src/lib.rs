@@ -308,10 +308,9 @@ pub enum Operation {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         page_id: Option<Id>,
     },
-    /// Which fonts the app fetches the document uses: color emoji (`text.emoji.1`).
-    SetFallbackFonts {
-        emoji: bool,
-    },
+    /// Which fonts the app fetches the document uses: color emoji (`text.emoji.1`), Japanese or
+    /// Korean (`text.cjk.1`).
+    SetFallbackFonts(FallbackFontsChange),
     UpdateNode {
         id: Id,
         patch: NodePatch,
@@ -954,6 +953,46 @@ impl NodePatch {
     }
 }
 
+/// The switches `SetFallbackFonts` sets: each one that is given; one that is left out stays.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(try_from = "RawFallbackFontsChange")]
+pub struct FallbackFontsChange {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub emoji: Option<bool>,
+    /// The language Han, kana and Hangul are drawn with; `null` takes the switch away.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cjk: Option<Option<lh_core::TextLanguage>>,
+}
+
+#[derive(Deserialize)]
+struct RawFallbackFontsChange {
+    #[serde(default)]
+    emoji: Option<bool>,
+    /// Present with `null` is not the same as absent.
+    #[serde(default, deserialize_with = "given")]
+    cjk: Option<Option<lh_core::TextLanguage>>,
+}
+
+fn given<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
+    deserializer: D,
+) -> Result<Option<Option<T>>, D::Error> {
+    Option::<T>::deserialize(deserializer).map(Some)
+}
+
+impl TryFrom<RawFallbackFontsChange> for FallbackFontsChange {
+    type Error = &'static str;
+
+    fn try_from(raw: RawFallbackFontsChange) -> Result<Self, Self::Error> {
+        if raw.emoji.is_none() && raw.cjk.is_none() {
+            return Err("SetFallbackFonts needs emoji or cjk");
+        }
+        Ok(Self {
+            emoji: raw.emoji,
+            cjk: raw.cjk,
+        })
+    }
+}
+
 /// A validated batch of operations.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Batch {
@@ -1315,6 +1354,11 @@ fn push_field_value(node: &lh_core::Node, suffix: &str) -> Option<serde_json::Va
         "effect_style" => serde_json::to_value(&node.effect_style).ok()?,
         "text.characters" => serde_json::json!(node.text.as_ref()?.characters),
         "text.font_size" => serde_json::json!(node.text.as_ref()?.font_size),
+        "text.font_id" => serde_json::json!(node.text.as_ref()?.font_id),
+        "text.align" => serde_json::to_value(node.text.as_ref()?.align).ok()?,
+        "text.line_height" => serde_json::json!(node.text.as_ref()?.line_height),
+        "text.letter_spacing" => serde_json::json!(node.text.as_ref()?.letter_spacing),
+        "text.language" => serde_json::to_value(node.text.as_ref()?.language).ok()?,
         _ => return None,
     };
     Some(value)
@@ -1712,7 +1756,8 @@ fn push_field_names(suffix: &str) -> &'static [&'static str] {
         | "text.font_id"
         | "text.align"
         | "text.line_height"
-        | "text.letter_spacing" => &["text"],
+        | "text.letter_spacing"
+        | "text.language" => &["text"],
         "visible" => &["visible"],
         "name" => &["name"],
         "geometry" => &["geometry"],
@@ -2744,9 +2789,23 @@ impl DocumentStore {
                 changed_ids.push(id.clone());
                 Ok(())
             }
-            Operation::SetFallbackFonts { emoji } => {
-                // One switch so far: without it the key goes, so the file is as it was.
-                doc.script_fonts = emoji.then_some(lh_core::ScriptFonts { emoji: true });
+            Operation::SetFallbackFonts(change) => {
+                let mut fonts = doc.script_fonts.unwrap_or_default();
+                if let Some(emoji) = change.emoji {
+                    fonts.emoji = emoji;
+                }
+                if let Some(cjk) = change.cjk {
+                    if let Some(refused) =
+                        cjk.and_then(|language| language.refusal("SetFallbackFonts.cjk"))
+                    {
+                        return Err(CommandError::Validation(ValidationError::InvalidFormat(
+                            refused,
+                        )));
+                    }
+                    fonts.cjk = cjk;
+                }
+                // Without a switch the key goes, so the file is as it was.
+                doc.script_fonts = (fonts.emoji || fonts.cjk.is_some()).then_some(fonts);
                 changed_ids.extend(Id::parse("fallback-fonts").ok());
                 Ok(())
             }
@@ -5361,7 +5420,7 @@ fn collect_target_ids(operations: &[Operation]) -> Vec<Id> {
             Operation::AddProjectFont { .. }
             | Operation::RemoveProjectFont { .. }
             | Operation::SetProjectFontLicense { .. } => Id::parse("fonts").ok(),
-            Operation::SetFallbackFonts { .. } => Id::parse("fallback-fonts").ok(),
+            Operation::SetFallbackFonts(_) => Id::parse("fallback-fonts").ok(),
         })
         .collect()
 }
@@ -9657,7 +9716,10 @@ mod paint_field_tests {
         apply(&mut store, true).unwrap();
         assert_eq!(
             store.current.script_fonts,
-            Some(lh_core::ScriptFonts { emoji: true })
+            Some(lh_core::ScriptFonts {
+                emoji: true,
+                cjk: None
+            })
         );
         store.undo().unwrap();
         assert_eq!(store.current.script_fonts, None);

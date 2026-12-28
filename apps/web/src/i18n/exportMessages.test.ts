@@ -193,6 +193,10 @@ manyModes.tokens = [
 const emoji = documentOf([layer("emoji", text("Kawa \u2615"))]);
 emoji.script_fonts = { emoji: true };
 
+// Japanese in an export that was not given its font (V5-E03).
+const asian = documentOf([layer("asian", text("\u304B\u306A"))]);
+asian.script_fonts = { cjk: "ja" };
+
 function exported(document: Document): ExportDiagnostic[] {
   return [
     ...exportHtml(document, { format: "html" }).diagnostics,
@@ -226,7 +230,7 @@ const names: LayerNames = { layer: (id) => `L-${id}`, readable: (value) => value
 
 const isChild = (node: Node) => surfaces.some((other) => other.children.some((id) => id.value === node.id.value));
 const root = layer("root", { kind: "frame", children: surfaces.filter((node) => !isChild(node)).map((node) => node.id) });
-const real = [...[documentOf([root, ...surfaces]), instances, ranges, tokens, trimmed, listed, variables, fading, emoji].flatMap(exported), ...exportHtml(documentOf([layer("plain", text("Kawa"))]), { format: "html", fonts: BUNDLED_FACES }).diagnostics, ...(await angularFills()), ...exportTokenFiles(tokens).diagnostics, ...exportTokenFiles(manyModes).diagnostics];
+const real = [...[documentOf([root, ...surfaces]), instances, ranges, tokens, trimmed, listed, variables, fading, emoji, asian].flatMap(exported), ...exportHtml(documentOf([layer("plain", text("Kawa"))]), { format: "html", fonts: BUNDLED_FACES }).diagnostics, ...(await angularFills()), ...exportTokenFiles(tokens).diagnostics, ...exportTokenFiles(manyModes).diagnostics];
 
 describe("the export's diagnostics in the chosen language", () => {
   it("says every sentence of real exports in Polish and in English, with the layer's name", () => {
@@ -290,4 +294,10 @@ describe("the export's diagnostics in the chosen language", () => {
     expect(overlap.source).toBe("handoff");
     expect(findingText(overlap.issue!, "pl", names)).toMatch(/„L-t-[12]” i „L-t-[12]” nachodzą na siebie/);
   });
+});
+
+it("a list of fonts keeps all its names in both languages", () => {
+  const finding: ExportDiagnostic = { ruleId: "FONT_EMBEDDED", severity: "info", message: "The packages contain the font Inter, LayoutHero Emoji, Noto Sans JP. Browsers put text lines on whole pixels, so text can sit up to 2 px higher than in the editor." };
+  const names: LayerNames = { layer: () => "", readable: (value) => value };
+  for (const locale of ["en", "pl"] as const) expect(exportDiagnosticText(finding, locale, names)).toContain(": Inter, LayoutHero Emoji, Noto Sans JP. ");
 });

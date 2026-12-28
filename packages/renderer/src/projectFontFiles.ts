@@ -38,6 +38,24 @@ export function keptEmojiFont(): Uint8Array | undefined {
   return emoji?.bytes;
 }
 
+/** The Japanese and Korean files of the build that were read (V5-E03), by the name the engine takes them as. */
+const cjk = new Map<string, Uint8Array>();
+
+/** The name the engine takes a CJK file as. */
+export const cjkAsset = (font: { language: string; weight: number; sha256: string }): string => `cjk:${font.language}:${font.weight}:${font.sha256}`;
+
+export function keptCjkFont(font: { language: string; weight: number; sha256: string }): Uint8Array | undefined {
+  return cjk.get(cjkAsset(font));
+}
+
+/** Keep one CJK file, so that renderers draw documents that ask for it. The first one of a language and weight stays. */
+export function keepCjkFont(font: { language: string; weight: number; sha256: string }, bytes: Uint8Array): void {
+  const asset = cjkAsset(font);
+  if (cjk.has(asset)) return;
+  cjk.set(asset, bytes);
+  for (const listener of listeners) listener();
+}
+
 /** Loads into one engine the kept files a document in wire form names and it does not have yet. */
 export function fontLoader(put: (asset: string, bytes: Uint8Array) => void): (documentJson: string) => void {
   const loaded = new Set<string>();
@@ -51,6 +69,8 @@ export function fontLoader(put: (asset: string, bytes: Uint8Array) => void): (do
       if (documentJson.includes(sha256)) load(sha256, bytes);
     }
     // Only a document with the switch has the key; a text that says it is escaped in JSON.
-    if (emoji && documentJson.includes('"script_fonts":')) load(emoji.asset, emoji.bytes);
+    if (!documentJson.includes('"script_fonts":')) return;
+    if (emoji) load(emoji.asset, emoji.bytes);
+    for (const [asset, bytes] of cjk) load(asset, bytes);
   };
 }

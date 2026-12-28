@@ -475,11 +475,13 @@ describe("own look on an instance", () => {
       const may = page.getByTestId("instance-may-change").getByRole("checkbox", { name: "Text size and spacing" });
       expect(await may.isChecked()).toBe(true);
       await may.uncheck();
-      await storedJsonWhen(page, id, (_, document) => ((document.components.find((item) => item.name === "Card") as unknown as { locked_overrides?: string[] }).locked_overrides ?? []).length === 4, "four locks");
+      await storedJsonWhen(page, id, (_, document) => ((document.components.find((item) => item.name === "Card") as unknown as { locked_overrides?: string[] }).locked_overrides ?? []).length === 5, "five locks: the four values and the language of the letters");
       await selectInstance(page);
       await row.click();
       expect(await look.getByLabel("Size", { exact: true }).isDisabled()).toBe(true);
       expect(await look.getByLabel("Size", { exact: true }).inputValue()).toBe("28");
+      // Latin letters take no language, so no choice of one is shown.
+      expect(await look.getByLabel("Language of the letters").count()).toBe(0);
       expect(await look.getByLabel("Text", { exact: true }).isDisabled()).toBe(false);
       expect(await page.locator("body").innerText()).not.toMatch(/overrides_whitelist|override key/);
     }));

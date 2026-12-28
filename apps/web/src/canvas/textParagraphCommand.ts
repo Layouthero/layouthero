@@ -31,6 +31,7 @@ import {
   listItemsOf,
   paragraphCount,
   type TextListFormat,
+  type TextLanguage,
   type TextListKind,
   textTrimOf,
   textTrimOfFace,
@@ -109,6 +110,8 @@ export type TextParagraphChange =
   | { line_limit_delta: number }
   | { wrap: TextWrap | null }
   | { line_height: number | null }
+  /** The language of Han, kana and Hangul of the layer; null: as the project and the letters say. */
+  | { language: TextLanguage | null }
   /** Every layer from its own value; one without starts at the height of its font. */
   | { line_height_delta: number }
   /** 0 takes the value of the layer away. */
@@ -241,6 +244,11 @@ function changedText(node: Node, change: TextParagraphChange, fonts: Document["f
     else delete next.line_limit;
     return next;
   }
+  if ("language" in change) {
+    if (change.language) next.language = change.language;
+    else delete next.language;
+    return next;
+  }
   if ("wrap" in change) {
     if (change.wrap) next.wrap = change.wrap;
     else delete next.wrap;
@@ -323,7 +331,7 @@ function withListChange(text: TextBody, change: ListChange): TextBody {
 }
 
 /** The keys of a text body that these commands write. */
-const WRITTEN = ["align", "line_height", "letter_spacing", "font_size", "font_id", "runs", "justify", "vertical_align", "paragraph_spacing", "paragraph_indent", "trim", "list_items", "list_spacing", "hanging_bullets", "line_limit", "wrap"] as const;
+const WRITTEN = ["align", "line_height", "letter_spacing", "font_size", "font_id", "runs", "justify", "vertical_align", "paragraph_spacing", "paragraph_indent", "trim", "list_items", "list_spacing", "hanging_bullets", "line_limit", "wrap", "language"] as const;
 
 /** Change one of the values on every given text layer; layers that have it already are left out. */
 export function updateNodesTextCommand(input: {

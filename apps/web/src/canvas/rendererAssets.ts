@@ -1,8 +1,9 @@
 // D06: hand project asset bytes to the Rust renderer so image fills draw real pixels. Pictures made
 // outside the canvas (thumbnails, exports, width views) hand over their image layers the same way.
-import { EMOJI_FONT, type Document } from "@layouthero/core";
-import { keepFontFile, keptEmojiFont, type RustRenderer } from "@layouthero/renderer";
-import { emojiFontState, ensureEmojiFont } from "./emojiFont.ts";
+import { EMOJI_FONT, type CjkFont, type Document } from "@layouthero/core";
+import { cjkFontsOf } from "@layouthero/export";
+import { cjkAsset, keepFontFile, keptCjkFont, keptEmojiFont, type RustRenderer } from "@layouthero/renderer";
+import { cjkFontOfAsset, cjkFontState, emojiFontState, ensureCjkFont, ensureEmojiFont } from "./emojiFont.ts";
 import { imageLayerEdges } from "./assetLayers.ts";
 import { documentImageFillAssets } from "./imageFills.ts";
 
@@ -36,15 +37,39 @@ const perRenderer = new WeakMap<RustRenderer, Map<string, Registered>>();
 /** The project fonts each renderer has. A font stays: the engine draws it only where a document names it. */
 const fontsOf = new WeakMap<RustRenderer, Map<string, RendererAssetEntry>>();
 
-/** The files of the project fonts a document lists. */
+/** The files of the project fonts a document lists, and the fonts of the build its texts are drawn with. */
 export function documentFontAssets(document: Document): string[] {
-  return [...(document.fonts ?? []).map((font) => font.sha256), ...(document.script_fonts?.emoji ? [EMOJI_ASSET] : [])];
+  return [
+    ...(document.fonts ?? []).map((font) => font.sha256),
+    ...(document.script_fonts?.emoji ? [EMOJI_ASSET] : []),
+    ...(document.script_fonts?.cjk ? cjkFontsOf(document).map(({ font }) => cjkAsset(font)) : []),
+  ];
+}
+
+/** Reads the fonts of the build that `document` is drawn with, for a caller that only measures (V5-E03). */
+export async function readFetchedFonts(document: Document): Promise<void> {
+  await Promise.all(documentFontAssets(document).map((asset) => fetchedAsset(asset)?.ensure()));
 }
 
 /** The emoji font of the build is no asset of the project; the list above names it for documents that ask. */
 const EMOJI_ASSET = `emoji:${EMOJI_FONT.sha256}`;
-/** The renderers that were seen since the font was read: the first sight asks for a new picture. */
-const withEmoji = new WeakSet<RustRenderer>();
+/** The fonts of the build each renderer was seen with since they were read: the first sight asks for a new picture. */
+const withFetched = new WeakMap<RustRenderer, Set<string>>();
+
+interface FetchedAsset {
+  /** The language of the letters in a Japanese or Korean file; none for the emoji. */
+  language?: CjkFont["language"];
+  kept: boolean;
+  failed: boolean;
+  ensure: () => Promise<boolean>;
+}
+
+/** The font of the build that `asset` names, or null for any other asset. */
+export function fetchedAsset(asset: string): FetchedAsset | null {
+  if (asset === EMOJI_ASSET) return { kept: keptEmojiFont() !== undefined, failed: emojiFontState() === "failed", ensure: ensureEmojiFont };
+  const font = cjkFontOfAsset(asset);
+  return font ? { language: font.language, kept: keptCjkFont(font) !== undefined, failed: cjkFontState(font) === "failed", ensure: () => ensureCjkFont(font) } : null;
+}
 
 /** Longest edge, in px, an SVG is rasterised to for use as an image fill. */
 export const SVG_FILL_EDGE = 2048;
@@ -113,15 +138,15 @@ export async function rasterizeSvgDataUrl(
  * `layerEdges` is the longest edge, in px, at which image layers show an asset. An SVG gets a second
  * copy of about that size, which only layers use: a fill may repeat the image at its own size.
  *
- * An emoji font that could not be read is left alone, as this runs at every redraw of the canvas;
- * `retryEmoji` asks for it once more.
+ * A font of the build that could not be read is left alone, as this runs at every redraw of the canvas;
+ * `retryFonts` asks for it once more.
  */
 export function syncRendererAssets(
   renderer: RustRenderer,
   urls: Readonly<Record<string, string>>,
   needed: ReadonlySet<string>,
   layerEdges?: ReadonlyMap<string, number>,
-  retryEmoji = false,
+  retryFonts = false,
 ): RendererAssetSyncResult {
   const entries = new Map<string, RendererAssetEntry>();
   if (!renderer.registerAsset || !renderer.registerAssetRgba) {
@@ -146,15 +171,22 @@ export function syncRendererAssets(
     changed = true;
   }
   const pending: Array<Promise<boolean>> = [];
-  if (needed.has(EMOJI_ASSET)) {
+  let seen = withFetched.get(renderer);
+  if (!seen) {
+    seen = new Set();
+    withFetched.set(renderer, seen);
+  }
+  for (const asset of needed) {
+    const font = fetchedAsset(asset);
+    if (!font) continue;
     // The renderer takes a read font by itself (`fontLoader`); here it is read and the picture drawn again.
-    if (!keptEmojiFont() && (retryEmoji || emojiFontState() !== "failed")) {
-      pending.push(ensureEmojiFont().then((found) => {
-        if (found) withEmoji.add(renderer);
+    if (!font.kept && (retryFonts || !font.failed)) {
+      pending.push(font.ensure().then((found) => {
+        if (found) seen.add(asset);
         return found;
       }));
-    } else if (keptEmojiFont() && !withEmoji.has(renderer)) {
-      withEmoji.add(renderer);
+    } else if (font.kept && !seen.has(asset)) {
+      seen.add(asset);
       changed = true;
     }
   }

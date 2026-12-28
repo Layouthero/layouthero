@@ -1,0 +1,32 @@
+{
+  "document": {"manifest": {"format_version": 1, "document_id": "doc-cjk", "project_id": "proj-cjk", "title": "CJK", "created_at": "2026-12-27T00:00:00Z", "updated_at": "2026-12-27T00:00:00Z", "pages": [{"id": "page-1", "name": "Page 1", "nodes": [{"id": "root", "kind": "frame", "name": "Root", "parent_id": null, "children": ["label"], "visible": true, "locked": false, "geometry": {"x": 0, "y": 0, "width": 800, "height": 600, "rotation": 0}, "layout": "none", "size_mode": ["fixed", "fixed"], "min": [0, 0], "max": [10000, 10000], "paint": "none", "asset_ref": null, "component_ref": null, "overrides": {}, "semantic_role": null}, {"id": "label", "kind": "text", "name": "Label", "parent_id": "root", "children": [], "visible": true, "locked": false, "geometry": {"x": 0, "y": 0, "width": 200, "height": 40, "rotation": 0}, "layout": "none", "size_mode": ["fixed", "fixed"], "min": [0, 0], "max": [10000, 10000], "paint": "none", "asset_ref": null, "component_ref": null, "overrides": {}, "semantic_role": null, "text": {"characters": "漢字かな", "font_size": 20, "font_id": "inter-regular-4.0"}}], "ordered_root_ids": ["root"]}], "active_branch": null, "revision": 1}, "tokens": [], "components": []},
+  "documents": [
+    {"name": "without the fields", "features": []},
+    {"name": "Japanese document", "script_fonts": {"cjk": "ja"}, "features": ["text.cjk.1"]},
+    {"name": "Korean beside emoji", "script_fonts": {"emoji": true, "cjk": "ko"}, "features": ["text.emoji.1", "text.cjk.1"]},
+    {"name": "simplified Chinese document", "script_fonts": {"cjk": "zh-Hans"}, "error": "script_fonts.cjk zh-Hans is not available yet: this version draws ja and ko"},
+    {"name": "traditional Chinese document", "script_fonts": {"cjk": "zh-Hant"}, "error": "script_fonts.cjk zh-Hant is not available yet: this version draws ja and ko"},
+    {"name": "a language that is not one of the four", "script_fonts": {"cjk": "fr"}, "refused": true},
+    {"name": "a switch instead of a language", "script_fonts": {"cjk": true}, "refused": true},
+    {"name": "emoji off beside a language", "script_fonts": {"emoji": false, "cjk": "ja"}, "refused": true},
+    {"name": "Japanese text", "text": {"language": "ja"}, "features": ["text.cjk.1"]},
+    {"name": "Korean text", "text": {"language": "ko"}, "features": ["text.cjk.1"]},
+    {"name": "simplified Chinese text", "text": {"language": "zh-Hans"}, "error": "text.language zh-Hans is not available yet: this version draws ja and ko"},
+    {"name": "traditional Chinese text", "text": {"language": "zh-Hant"}, "error": "text.language zh-Hant is not available yet: this version draws ja and ko"},
+    {"name": "another language is kept without effect", "text": {"language": "fr"}, "features": []},
+    {"name": "an override of the language", "overrides": {"text.language": "ko"}, "features": ["text.cjk.1"]},
+    {"name": "an override of the whole text", "overrides": {"text": {"characters": "漢字かな", "font_size": 20, "font_id": "inter-regular-4.0", "language": "ja"}}, "features": ["text.cjk.1"]}
+  ],
+  "operations": [
+    {"name": "a language on a plain document", "start": null, "operation": {"cjk": "ja"}, "result": {"cjk": "ja"}},
+    {"name": "a language beside emoji", "start": {"emoji": true}, "operation": {"cjk": "ko"}, "result": {"emoji": true, "cjk": "ko"}},
+    {"name": "emoji beside a language", "start": {"cjk": "ja"}, "operation": {"emoji": true}, "result": {"emoji": true, "cjk": "ja"}},
+    {"name": "emoji off keeps the language", "start": {"emoji": true, "cjk": "ja"}, "operation": {"emoji": false}, "result": {"cjk": "ja"}},
+    {"name": "the language goes, emoji stay", "start": {"emoji": true, "cjk": "ja"}, "operation": {"cjk": null}, "result": {"emoji": true}},
+    {"name": "the last switch takes the key away", "start": {"cjk": "ja"}, "operation": {"cjk": null}, "result": null},
+    {"name": "both at once", "start": null, "operation": {"emoji": true, "cjk": "ko"}, "result": {"emoji": true, "cjk": "ko"}},
+    {"name": "Chinese comes later", "start": null, "operation": {"cjk": "zh-Hans"}, "error": "SetFallbackFonts.cjk zh-Hans is not available yet: this version draws ja and ko"},
+    {"name": "a language that is not one", "start": null, "operation": {"cjk": "fr"}, "refused": true},
+    {"name": "nothing to set", "start": {"cjk": "ja"}, "operation": {}, "refused": true}
+  ]
+}

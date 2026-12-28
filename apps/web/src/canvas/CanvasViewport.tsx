@@ -8,13 +8,14 @@ import { ariaShortcut, buildEditorCommands, defaultShortcutFor, formatShortcut, 
 import { createKeyDispatcher } from "../editor/keyDispatch.ts";
 import { resolveBinding } from "../editor/keymap.ts";
 import { getKeymapSnapshot, useKeymap } from "../preferences.ts";
-import { DEFAULT_ICON_SIZE, iconLayer, type IconDrawing } from "@layouthero/core";
+import { DEFAULT_ICON_SIZE, iconLayer, type IconDrawing, type TextLanguage, textLanguageOf } from "@layouthero/core";
 import type { ApplyResult, ClipboardPagePlace, CommandResult, CornerRadii, Document, Node, Operation, Page, PreviewResult, TextBody } from "@layouthero/core";
 import { CommandError, PINNED_FONT_ID, componentsInUse, effectiveArtworkTheme, resolveNodeCorners, resolveNodeTypography, runsOf,
   carryListItems,
   listItemsOf,
   type TextListItem, textLineHeightOf, toJson, type StyledRange,
   seenLayer,
+  documentHasCjkText,
   documentHasEmojiText,
 } from "@layouthero/core";
 import { sceneKeyOf } from "./sceneKey.ts";
@@ -473,6 +474,7 @@ export interface CanvasViewportProps {
   onShowInspector?: () => void;
   /** Switches color emoji on in the stored document (V5-E03). */
   onDrawEmoji?: () => void;
+  onDrawCjk?: (language: TextLanguage) => void;
   onPreview?: (batch: CanvasBatch) => CommandResult<PreviewResult>;
   onStatus?: (message: string) => void;
   loadRenderer?: (signal?: AbortSignal) => Promise<RustRenderer>;
@@ -554,6 +556,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   onCommand: onCommandProp,
   onShowInspector,
   onDrawEmoji,
+  onDrawCjk,
   onPreview: onPreviewProp,
   onStatus,
   loadRenderer = loadCanvasRenderer,
@@ -3927,7 +3930,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     return t("viewport.selection.many", { count: selection.length, names: `${names.join(", ")}${suffix}` });
   }, [page, selection, t]);
 
-  const glyphNote = activeScene ? <MissingGlyphNotice page={page} diagnostics={activeScene.diagnostics} onShow={showLayer} document={document} onDrawEmoji={onDrawEmoji} /> : null;
+  const glyphNote = activeScene ? <MissingGlyphNotice page={page} diagnostics={activeScene.diagnostics} onShow={showLayer} document={document} onDrawEmoji={onDrawEmoji} onDrawCjk={onDrawCjk} /> : null;
   const zoomPercent = String(Math.round(camera.zoom * 100));
   const zoomText = t("viewport.zoom", { percent: Number(zoomPercent) });
   return (
@@ -4599,7 +4602,9 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
               {...drawnText(document, inlineNode)}
               fontFamily={engineFontFamily(drawnText(document, inlineNode).fontId, inlineNode.surface?.text_composition?.fallback_font_id, document.script_fonts?.emoji)}
               emoji={document.script_fonts?.emoji === true}
+              cjk={document.script_fonts?.cjk ? { document: document.script_fonts.cjk, layer: textLanguageOf(inlineNode.text) } : undefined}
               firstEmoji={() => !documentHasEmojiText(document)}
+              firstCjk={() => !documentHasCjkText(document)}
               rect={inlineRect}
               grows={inlineNode.size_mode[0] === "hug"}
               colours={editorColours(document, page, activeScene?.nodes ?? [], inlineNode, inlineRect)}

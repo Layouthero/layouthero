@@ -54,6 +54,7 @@ import type { Rgba } from "./surface";
 import { closeTextBlocks } from "./textLayout";
 import { MAX_LIST_ITEMS_PER_TEXT, formatList, keepListItems, listFormatError, listItemsOf, paragraphCount, type TextListFormat } from "./textLists";
 import { dropAbsentTextValues, textOperationIssue } from "./textParagraph";
+import { textLanguageError, type TextLanguage } from "./scriptFonts";
 import { charLength, formatRuns, reconcileRuns, runFaceIssue, runsOf, sameStyle, textFormatError, tidyRuns, runsError, type TextFormat, type StyledRange } from "./textRuns";
 import { resolveNodeTypography, effectiveArtworkTheme } from "./tokens";
 import { LICENSE_NOT_STATED, projectFontsError, type ProjectFont } from "./projectFonts";
@@ -627,10 +628,13 @@ export interface OperationSetPageModes {
   modes: ModeMap | null;
 }
 
-/** Which fonts the app fetches the document uses: color emoji (`text.emoji.1`). */
+/** Which fonts the app fetches the document uses: color emoji (`text.emoji.1`), Japanese or Korean (`text.cjk.1`). */
 export interface OperationSetFallbackFonts {
   kind: "SetFallbackFonts";
-  emoji: boolean;
+  /** Each switch that is given is set; one that is left out stays. */
+  emoji?: boolean;
+  /** The language Han, kana and Hangul are drawn with; `null` takes the switch away. */
+  cjk?: TextLanguage | null;
 }
 
 export interface OperationReorderPage {
@@ -1822,12 +1826,13 @@ function pushFieldValue(node: Node, suffix: string): unknown {
     case "asset_ref": return node.asset_ref;
     case "style": return node.style ?? null;
     case "effect_style": return node.effect_style ?? null;
-    case "text.characters": return node.text?.text;
+    case "text.characters": return node.text?.characters;
     case "text.font_size": return node.text?.font_size;
     case "text.font_id": return node.text?.font_id;
     case "text.align": return node.text?.align;
     case "text.line_height": return node.text?.line_height;
     case "text.letter_spacing": return node.text?.letter_spacing;
+    case "text.language": return node.text?.language;
     default: return undefined;
   }
 }
@@ -2079,7 +2084,7 @@ const PUSH_FIELDS: Record<string, (keyof Node)[]> = {
   visible: ["visible"], name: ["name"], geometry: ["geometry"], layout: ["layout"],
   asset_ref: ["asset_ref"], style: ["style"], effect_style: ["effect_style"],
   "text.characters": ["text"], "text.font_size": ["text"], "text.font_id": ["text"],
-  "text.align": ["text"], "text.line_height": ["text"], "text.letter_spacing": ["text"],
+  "text.align": ["text"], "text.line_height": ["text"], "text.letter_spacing": ["text"], "text.language": ["text"],
   token_bindings: ["token_bindings"], size_mode: ["size_mode"], min: ["min"], max: ["max"], variant: ["variant"],
 };
 
@@ -2976,11 +2981,19 @@ export class DocumentStore {
         return null;
       }
       case "SetFallbackFonts": {
-        if (typeof op.emoji !== "boolean") {
-          return commandError("VALIDATION", "SetFallbackFonts.emoji must be true or false", { id: "fallback-fonts" });
-        }
-        // One switch so far: without it the key goes, so the file is as it was.
-        if (op.emoji) doc.script_fonts = { emoji: true };
+        const refused =
+          op.emoji === undefined && op.cjk === undefined
+            ? "SetFallbackFonts needs emoji or cjk"
+            : op.emoji !== undefined && typeof op.emoji !== "boolean"
+              ? "SetFallbackFonts.emoji must be true or false"
+              : op.cjk !== undefined
+                ? textLanguageError(op.cjk, "SetFallbackFonts.cjk")
+                : null;
+        if (refused) return commandError("VALIDATION", refused, { id: "fallback-fonts" });
+        const emoji = op.emoji ?? doc.script_fonts?.emoji === true;
+        const cjk = op.cjk === undefined ? doc.script_fonts?.cjk : op.cjk;
+        // Without a switch the key goes, so the file is as it was.
+        if (emoji || cjk) doc.script_fonts = { ...(emoji ? { emoji: true as const } : {}), ...(cjk ? { cjk } : {}) };
         else delete doc.script_fonts;
         changedIds.push({ value: "fallback-fonts" });
         return null;

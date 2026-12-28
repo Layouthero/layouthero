@@ -15,7 +15,7 @@ One change reaches the whole product. One small version after another, in this o
 - [x] Finding components (0.3.7)
 - [x] States of a control (0.3.8)
 - [x] Color emoji (0.3.9)
-- [ ] **Japanese and Korean text.** Fonts and line breaks for both languages.
+- [x] Japanese and Korean text (0.3.10)
 - [ ] **Chinese text.** Fonts and line breaks for simplified and traditional characters.
 
 ## Next

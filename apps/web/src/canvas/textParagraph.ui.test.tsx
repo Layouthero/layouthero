@@ -372,3 +372,35 @@ describe("paragraphs of text layers", () => {
     expect(text("a").characters).toBe("a\nb");
   });
 });
+
+describe("the language of the letters (V5-E03, 0.3.10)", () => {
+  const field = () => screen.queryByRole<HTMLSelectElement>("combobox", { name: "Język znaków" });
+  const unfold = (user: ReturnType<typeof userEvent.setup>) => user.click(screen.getByText("Akapit"));
+
+  it("is not there for a text without such letters and without a setting", () => {
+    mount(page(layer("a")), ["a"]);
+    expect(field()).toBeNull();
+  });
+
+  it("is folded, sets the language of the layer and takes it away again", async () => {
+    const user = userEvent.setup();
+    const { text, revision } = mount(page(layer("a", { characters: "漢字" })), ["a"]);
+    expect(field()?.closest("details")?.open).toBe(false);
+    await unfold(user);
+    expect(field()).toHaveValue("project");
+    await user.selectOptions(field()!, "ko");
+    expect(text("a").language).toBe("ko");
+    await user.selectOptions(field()!, "project");
+    expect("language" in text("a")).toBe(false);
+    expect(revision()).toBe(3);
+  });
+
+  it("shows several layers that differ as mixed and sets all in one step", async () => {
+    const user = userEvent.setup();
+    const { text, revision } = mount(page(layer("a", { characters: "漢", language: "ja" }), layer("b", { characters: "abc" })), ["a", "b"]);
+    expect(field()).toHaveValue("mixed");
+    await user.selectOptions(field()!, "ko");
+    expect([text("a").language, text("b").language]).toEqual(["ko", "ko"]);
+    expect(revision()).toBe(2);
+  });
+});

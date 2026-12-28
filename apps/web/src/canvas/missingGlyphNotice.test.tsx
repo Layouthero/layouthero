@@ -1,9 +1,9 @@
 // P2-B-14: characters without a font are named over the canvas, from the engine's report.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { PINNED_FONT_ID, type Node } from "@layouthero/core";
+import { CJK_FONTS, PINNED_FONT_ID, type Node } from "@layouthero/core";
 import type { RendererDiagnostic } from "@layouthero/renderer";
-import { ensureEmojiFont } from "./emojiFont.ts";
+import { ensureCjkFont, ensureEmojiFont } from "./emojiFont.ts";
 import { MissingGlyphNotice, missingGlyphsOf } from "./MissingGlyphNotice.tsx";
 import { resetLocaleCacheForTests } from "../i18n/index.ts";
 import { makeSurfaceDocument, makeSurfaceNode } from "./surfaceFixture.ts";
@@ -105,6 +105,65 @@ describe("V5-E03: the offer to draw emoji", () => {
       await reading;
     });
     expect(screen.getByRole("status")).toHaveTextContent("Emoji się nie wczytały");
+    expect(screen.getByRole("button", { name: "Spróbuj ponownie" })).toBeEnabled();
+    vi.unstubAllGlobals();
+  });
+});
+
+describe("V5-E03 (0.3.10): the offer to draw Japanese or Korean", () => {
+  const boxes = [missing("a", [0, 1, "U+6F22"])];
+  const offered = (characters: string, extra: Record<string, unknown> = {}, textExtra: Record<string, unknown> = {}) => {
+    const node = text("a", characters);
+    node.text = { ...node.text!, ...textExtra };
+    const document = { ...makeSurfaceDocument([node]), ...extra };
+    const view = render(<MissingGlyphNotice page={document.manifest.pages[0]!} diagnostics={boxes} onShow={() => {}} document={document} onDrawCjk={() => {}} />);
+    const found = screen.queryAllByRole("button", { name: /^Rysuj (japoński|koreański)$/ }).map((button) => button.textContent);
+    view.unmount();
+    return found;
+  };
+
+  it("names the language of the letters, and asks which for Han alone", () => {
+    expect(offered("かな")).toEqual(["Rysuj japoński"]);
+    expect(offered("한글")).toEqual(["Rysuj koreański"]);
+    expect(offered("漢字")).toEqual(["Rysuj japoński", "Rysuj koreański"]);
+    // Kana and Hangul in one layer: either language draws it, as Hangul comes from the Korean file behind.
+    expect(offered("かな 한글")).toEqual(["Rysuj japoński", "Rysuj koreański"]);
+    expect(offered("漢字", {}, { language: "ko" })).toEqual(["Rysuj koreański"]);
+  });
+
+  it("asks which where the layers differ", () => {
+    const document = makeSurfaceDocument([text("a", "かな"), text("b", "한글")]);
+    render(<MissingGlyphNotice page={document.manifest.pages[0]!} diagnostics={boxes} onShow={() => {}} document={document} onDrawCjk={() => {}} />);
+    expect(screen.getAllByRole("button", { name: /^Rysuj/ })).toHaveLength(2);
+  });
+
+  it("is not there with the switch on or for other boxes, and draws with one press", () => {
+    expect(offered("漢字", { script_fonts: { cjk: "ja" } })).toEqual([]);
+    expect(offered("abc")).toEqual([]);
+    const document = makeSurfaceDocument([text("a", "한글"), text("b", "漢")]);
+    const draw = vi.fn();
+    render(<MissingGlyphNotice page={document.manifest.pages[0]!} diagnostics={boxes} onShow={() => {}} document={document} onDrawCjk={draw} />);
+    expect(screen.getByRole("status")).toHaveTextContent("Zmieni też gdzie indziej: 1 warstwa.");
+    fireEvent.click(screen.getByRole("button", { name: "Rysuj koreański" }));
+    expect(draw).toHaveBeenCalledWith("ko");
+  });
+
+  it("says that the file is loading until it has failed, then offers to try again", async () => {
+    let fail!: (reason: Error) => void;
+    vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>((_, reject) => (fail = reject))));
+    const [ja] = CJK_FONTS;
+    const reading = ensureCjkFont(ja!);
+    const node = text("a", "かな");
+    const document = { ...makeSurfaceDocument([node]), script_fonts: { cjk: "ja" as const } };
+    render(<MissingGlyphNotice page={document.manifest.pages[0]!} diagnostics={[{ code: "CJK_FONT_MISSING", nodeId: "a", message: "engine words" }, ...boxes]} onShow={() => {}} document={document} />);
+    expect(screen.getByRole("status")).toHaveTextContent("Wczytywanie czcionki (japoński)…");
+    expect(screen.queryByRole("button")).toBeNull();
+    await vi.waitFor(() => expect(fail).toBeDefined());
+    await act(async () => {
+      fail(new TypeError("offline"));
+      await reading;
+    });
+    expect(screen.getByRole("status")).toHaveTextContent("Czcionka się nie wczytała (japoński)");
     expect(screen.getByRole("button", { name: "Spróbuj ponownie" })).toBeEnabled();
     vi.unstubAllGlobals();
   });
