@@ -2,7 +2,8 @@
 .lh-hand-over { margin-top: var(--space-3, 12px); }
 .lh-hand-over-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .lh-hand-over-said { margin: 8px 0 0; padding-left: 18px; font-size: var(--type-label-size); overflow-wrap: anywhere; }
-.lh-hand-over-list { position: relative; margin: 0; padding: 0; list-style: none; max-height: 420px; overflow: auto; }
+/* Six rows and a half: the cut row says that there is more below. */
+.lh-hand-over-list { position: relative; margin: 0; padding: 0; list-style: none; max-height: 474px; overflow: auto; }
 .lh-hand-over-list li {
   display: grid;
   grid-template-columns: auto 56px minmax(0, 1fr) auto;

@@ -33,6 +33,8 @@ export interface EditorCommandContext {
   canRedo: boolean;
   dirty: boolean;
   saving: boolean;
+  /** The project is connected to a file on the computer. */
+  fileConnected?: boolean;
   selectionCount: number;
   canvasReady: boolean;
   tool: CanvasTool;
@@ -117,6 +119,10 @@ export interface EditorCommandActions {
   openAiAssist?: () => void;
   /** UX03: focus the project search on /projects. Omit (the editor) to hide the command. */
   searchProjects?: () => void;
+  /** 0.4.3: open a .lhproj from the computer and connect it. Omit to hide the command. */
+  openFile?: () => void;
+  /** 0.4.3: write to a chosen file, or download a copy where the file interface is absent. */
+  saveAs?: () => void;
 }
 
 const LAYOUT_COMMANDS: ReadonlyArray<{
@@ -290,11 +296,31 @@ const SEEDS: readonly CommandSeed[] = [
     keywords: "save zapisz ctrl+s",
     unavailable: (ctx) => {
       if (!ctx.canEdit) return EDITING;
+      // A connected file is written after the browser's own save, running or done: the key always has that to do.
+      if (ctx.fileConnected) return null;
       if (ctx.saving) return "command.unavailable.saving";
       if (!ctx.dirty) return "command.unavailable.clean";
       return null;
     },
     run: (actions) => actions.save(),
+  },
+  {
+    id: "open-file",
+    label: "command.openFile",
+    shortcut: null,
+    keywords: "open file otwórz plik lhproj",
+    unavailable: (ctx) => (ctx.canEdit ? null : EDITING),
+    run: (actions) => actions.openFile?.(),
+    requires: "openFile",
+  },
+  {
+    id: "save-as",
+    label: "command.saveAs",
+    shortcut: null,
+    keywords: "save as zapisz jako plik file",
+    unavailable: (ctx) => (ctx.canEdit ? null : EDITING),
+    run: (actions) => actions.saveAs?.(),
+    requires: "saveAs",
   },
   {
     id: "palette",
@@ -715,7 +741,7 @@ export type CommandGroupId = "tools" | "edit" | "project" | "view" | "panels";
 export const COMMAND_GROUP_ORDER: readonly CommandGroupId[] = ["tools", "edit", "project", "view", "panels"];
 
 const TOOL_IDS = new Set(["select", "frame", "rect", "ellipse", "line", "text", "hand", "pen", "slice"]);
-const PROJECT_IDS = new Set(["save", "history", "search-projects", "import", "assets", "icons", "rename-project", "batch-rename", "find-replace", "export-project", "export-picture"]);
+const PROJECT_IDS = new Set(["save", "history", "search-projects", "open-file", "save-as", "import", "assets", "icons", "rename-project", "batch-rename", "find-replace", "export-project", "export-picture"]);
 const VIEW_IDS = new Set(["zoom-100", "outline", "pixel-snap", "zoom-in", "zoom-out", "fit-page", "fit-selection"]);
 
 /** Palette group of a command. The registry has no category field, so it is derived from the id. */

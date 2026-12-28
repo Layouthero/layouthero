@@ -3,6 +3,7 @@
 import { writeInstalled } from "../extensions/extensionStore.ts";
 import { forgetLastContext } from "../lastContext.ts";
 import { clearEditorReturn } from "../play/editorReturn.ts";
+import { deleteDiskConnection } from "../storage/diskFile.ts";
 import { defaultRecoveryStorage, removeAllRecoveryCopies } from "../storage/recoveryCopy.ts";
 import { forgetTutorialRecord } from "../tutorial.ts";
 
@@ -12,4 +13,5 @@ export function forgetProjectRecords(projectId: string): void {
   removeAllRecoveryCopies(defaultRecoveryStorage(), projectId);
   clearEditorReturn(projectId);
   writeInstalled(projectId, null);
+  void deleteDiskConnection(projectId);
 }

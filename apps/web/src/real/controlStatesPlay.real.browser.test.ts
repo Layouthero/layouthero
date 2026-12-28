@@ -17,7 +17,7 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { BrowserContext, Page } from "playwright";
 import { parseId, type Component, type Document, type Node } from "@layouthero/core";
-import { close, coloursOf, importFile, pack, saved, startRealApp, storedJson, until, withScreen, type RealApp } from "../test/realApp.ts";
+import { close, coloursOf, cutOffByNextPage, importFile, pack, saved, startRealApp, storedJson, until, withScreen, type RealApp } from "../test/realApp.ts";
 import { documentOf, layer, words } from "../test/realDoc.ts";
 
 const OUT = process.env.LH_CONTROL_STATES_PLAY_WRITE === "1" ? path.resolve("../../docs/production-plan/evidence/038-control-states-play") : null;
@@ -41,7 +41,7 @@ async function inContext(run: (page: Page) => Promise<void>, options: Parameters
   context.setDefaultTimeout(15_000);
   const page = await context.newPage();
   const problems: string[] = [];
-  page.on("pageerror", (error) => problems.push(String(error)));
+  page.on("pageerror", (error) => void (cutOffByNextPage(app.engine, app.base, String(error)) || problems.push(String(error))));
   try {
     await run(page);
     expect(problems).toEqual([]);

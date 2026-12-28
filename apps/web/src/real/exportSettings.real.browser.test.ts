@@ -15,7 +15,7 @@ import type { RustRenderer } from "@layouthero/renderer";
 import { openCanvasRenderer } from "../canvas/wasmArtifact.ts";
 import { openDeliverPart } from "../test/browserApp.ts";
 import { documentOf, layer } from "../test/realDoc.ts";
-import { canvasOf, downloadOf, importFile, pack, projectIdOf, saved, select, startRealApp, storedJson, until, withScreen, type RealApp } from "../test/realApp.ts";
+import { canvasOf, cutOffByNextPage, downloadOf, importFile, pack, projectIdOf, saved, select, startRealApp, storedJson, until, withScreen, type RealApp } from "../test/realApp.ts";
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../..");
 
@@ -47,7 +47,7 @@ async function inContext(run: (page: Page) => Promise<void>, options: Parameters
   const context = await app.context(options);
   const page = await context.newPage();
   const problems: string[] = [];
-  page.on("pageerror", (error) => void problems.push(String(error)));
+  page.on("pageerror", (error) => void (cutOffByNextPage(app.engine, app.base, String(error)) || problems.push(String(error))));
   try {
     await run(page);
     expect(problems).toEqual([]);

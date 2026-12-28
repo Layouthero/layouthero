@@ -354,6 +354,11 @@ export class TemporaryCheckpointRepository {
     return storageOk({ assets: list, rejected: [] });
   }
 
+  async listProjectAssetHashes(projectId: string): Promise<StorageResult<string[]>> {
+    const listed = await this.listProjectAssets(projectId);
+    return listed.ok ? storageOk(listed.value.assets.map((asset) => asset.sha256)) : listed;
+  }
+
   async putProjectAsset(input: PutProjectAssetInput): Promise<StorageResult<LoadedAsset>> {
     if (!temporaryProjects.has(input.projectId)) {
       return storageErr("NOT_FOUND", `Project "${input.projectId}" not found in temporary mode`);

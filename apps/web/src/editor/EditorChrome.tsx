@@ -169,6 +169,7 @@ export const EditorChrome: React.FC<EditorChromeProps> = ({
       canRedo: editor?.canRedo === true,
       dirty: editor?.storage?.dirty === true,
       saving: editor?.storage?.status === "saving",
+      fileConnected: editor?.diskState !== undefined && editor.diskState.kind !== "unsupported" && editor.diskState.kind !== "unconnected",
       selectionCount,
       canvasReady,
       tool,
@@ -183,6 +184,9 @@ export const EditorChrome: React.FC<EditorChromeProps> = ({
       undo: () => editor?.undo(),
       redo: () => editor?.redo(),
       save: () => editor?.save(),
+      // Without the browser's file interface there is nothing to open in place: the command is not offered.
+      ...(editor?.diskState !== undefined && editor.diskState.kind !== "unsupported" ? { openFile: () => editor.openFile() } : {}),
+      saveAs: () => editor?.saveAs(),
       openHistory: () => {
         setPaletteOpen(false);
         setHistoryOpen(true);

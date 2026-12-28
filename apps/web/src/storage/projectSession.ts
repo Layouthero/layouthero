@@ -50,6 +50,7 @@ export class ProjectStorageSession {
   private readonly autosaveMaxWaitMs: number | null;
   private readonly listeners = new Set<(state: ProjectSessionState) => void>();
   private readonly peerConflictListeners = new Set<(n: ConflictNotification) => void>();
+  private readonly contentListeners = new Set<() => void>();
 
   private state: ProjectSessionState | null = null;
   private history: DocumentHistorySnapshot | null = null;
@@ -670,6 +671,24 @@ export class ProjectStorageSession {
     return result;
   }
 
+  /** Calls `listener` after a picture or the plan was written here: the document does not change with them. */
+  subscribeContent(listener: () => void): () => void {
+    this.contentListeners.add(listener);
+    return () => this.contentListeners.delete(listener);
+  }
+
+  private emitContent(): void {
+    for (const listener of this.contentListeners) listener();
+  }
+
+  /** The hashes of a project's pictures, without reading their bytes. */
+  async listAssetHashes(projectId: string = this.projectId): Promise<StorageResult<string[]>> {
+    if (this.disposed) {
+      return { ok: false, error: new StorageError("VALIDATION", "Project session is closed") };
+    }
+    return this.repository.listProjectAssetHashes(projectId);
+  }
+
   /** Stored project brief (D21), or null when the project has none yet. */
   async loadBrief(): Promise<StorageResult<StoredBriefRecord | null>> {
     if (this.disposed) {
@@ -705,6 +724,7 @@ export class ProjectStorageSession {
       this.pendingBriefWrites -= 1;
     }
     if (this.disposed) return result;
+    if (result.ok) this.emitContent();
     if (!result.ok) {
       this.briefSaveFailed = true;
       if (this.state && this.state.status !== "conflict") {
@@ -723,6 +743,16 @@ export class ProjectStorageSession {
       }
     }
     return result;
+  }
+
+  /**
+   * The title of a project of this browser, or `null` when it is in the trash or gone. A list that cannot be
+   * read counts as "there": nothing is taken from a project on a guess.
+   */
+  async projectTitle(projectId: string): Promise<string | null> {
+    const list = await this.repository.listProjects();
+    if (!list.ok) return "";
+    return list.value.find((project) => project.projectId === projectId)?.title ?? null;
   }
 
   async importArchiveAsNewProject(bytes: Uint8Array): Promise<StorageResult<LoadedProject>> {
@@ -752,11 +782,13 @@ export class ProjectStorageSession {
         error: new StorageError("VALIDATION", "Project session is not ready to store an asset"),
       };
     }
-    return this.repository.putProjectAsset({
+    const result = await this.repository.putProjectAsset({
       projectId: this.projectId,
       draft,
       expectedRevision: this.state.revision,
     });
+    if (result.ok) this.emitContent();
+    return result;
   }
 
   async deleteAsset(sha256: string): Promise<StorageResult<{ projectId: string; sha256: string }>> {
@@ -766,11 +798,13 @@ export class ProjectStorageSession {
         error: new StorageError("VALIDATION", "Project session is not ready to delete an asset"),
       };
     }
-    return this.repository.deleteProjectAsset({
+    const result = await this.repository.deleteProjectAsset({
       projectId: this.projectId,
       sha256,
       expectedRevision: this.state.revision,
     });
+    if (result.ok) this.emitContent();
+    return result;
   }
 
   /**

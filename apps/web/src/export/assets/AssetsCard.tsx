@@ -360,6 +360,7 @@ export function AssetsCard({ project, loadRenderer, includePrivate = false }: As
               )}
             </ul>
           ) : null}
+          <p className="lh-hint" data-testid="assets-count">{tCount("handOver.count", items.length)}</p>
           <ul className="lh-hand-over-list">
             {listed.map((item) => {
               const picture = drawn.get(item.key);

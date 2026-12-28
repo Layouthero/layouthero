@@ -12,6 +12,8 @@ export interface MenuItem {
   title?: string;
   /** Shortcut hint shown on the right, already formatted for display. */
   shortcut?: string | null;
+  /** A few words about what the item does, at the end of the row. */
+  hint?: string;
   testId?: string;
   /** A sign before the label. In a menu where one item has it, the others keep its place free (`null`). */
   icon?: React.ReactNode;
@@ -142,6 +144,7 @@ export const Menu: React.FC<MenuProps> = ({
               >
                 <MenuItemIcon icon={item.icon} />
                 <span>{item.label}</span>
+                {item.hint ? <small className="lh-menu-hint">{item.hint}</small> : null}
                 {item.shortcut ? <kbd className="lh-keycap">{item.shortcut}</kbd> : null}
               </button>
             </React.Fragment>

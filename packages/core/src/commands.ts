@@ -2751,6 +2751,65 @@ export class DocumentStore {
     };
   }
 
+  /**
+   * Replace the whole content with another document, as one step that undo takes back. The project keeps its
+   * identity (project id, document id, time of creation); the revision goes on. Used when a person takes the
+   * version of a project from a file.
+   */
+  replaceDocument(options: { expected_revision: Revision; document: Document; actor?: Actor }): CommandResult<ApplyResult> {
+    const actor = deepClone(options.actor ?? this.defaultActor);
+    const authErr = this.authorize(actor, "undo", [], undefined, "");
+    if (authErr) return { ok: false, error: authErr };
+
+    if (options.expected_revision !== this.revision) {
+      return {
+        ok: false,
+        error: commandError(
+          "REVISION_CONFLICT",
+          `Revision conflict: expected ${options.expected_revision}, current ${this.revision}`,
+          { expected: options.expected_revision, current: this.revision }
+        ),
+      };
+    }
+    if (!Number.isSafeInteger(this.revision) || this.revision >= Number.MAX_SAFE_INTEGER) {
+      return { ok: false, error: commandError("VALIDATION", "Revision overflow") };
+    }
+
+    const incoming = deepClone(options.document);
+    const { project_id, document_id, created_at } = this.currentDoc.manifest;
+    const next = rebase(
+      { ...incoming, manifest: { ...incoming.manifest, project_id, document_id, created_at } },
+      this.revision + 1
+    );
+    const validation = validateStrict(next);
+    if (!validation.ok) {
+      return {
+        ok: false,
+        error: commandError("VALIDATION", validation.error.message, validation.error.details),
+      };
+    }
+
+    const priorRevision = this.revision;
+    const diff = computePreviewDiff(this.currentDoc, next);
+    const changedIds = [...diff.added_ids, ...diff.removed_ids, ...diff.modified_ids];
+    this.updateDeletedIds(this.currentDoc, next);
+    this.past.push({
+      document: this.currentDoc,
+      target_revision: priorRevision,
+      changed_ids: deepClone(changedIds),
+    });
+    this.trimPast();
+    this.future = [];
+    this.freeze(next);
+    this.currentDoc = next;
+    this.revision = priorRevision + 1;
+    this.wireBytes = null;
+    return {
+      ok: true,
+      value: { revision: this.revision, changed_ids: changedIds, undo_ref: priorRevision },
+    };
+  }
+
   private trimPast(): void {
     this.past = this.maxHistoryEntries === 0 ? [] : this.past.slice(-this.maxHistoryEntries);
   }
