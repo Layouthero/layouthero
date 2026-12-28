@@ -339,6 +339,26 @@ describe("exported pictures of a layer in the built app", () => {
     }),
   );
 
+  it("shows the picture of a PDF, and saves the PDF the command line writes", T, () =>
+    inContext(async (page) => {
+      const document = sample();
+      (document.manifest.pages[0]!.nodes.find((node) => node.name === "Card") as Node).geometry.width = 100.5;
+      await importFile(page, app.base, await pack(document));
+      const dialog = await openWindow(page, "Card");
+      const saved = await save(page, dialog, "PDF");
+      const wanted = await pictureFile({ document, request: requestFor(document, "pdf"), renderer, imageProblem: () => null });
+      if (!wanted.ok) throw new Error(wanted.message);
+      expect(saved.equals(Buffer.from(wanted.bytes)), "the app and the command line wrote different files").toBe(true);
+      await expect.poll(() => dialog.getByTestId("picture-facts").textContent(), { timeout: 30_000 }).toContain(`${wanted.width} × ${wanted.height} pixels`);
+      // No browser draws a PDF in an image: the window shows the editor's picture of the same layers.
+      const shown = dialog.getByTestId("picture-preview");
+      await expect.poll(() => shown.evaluate((image: HTMLImageElement) => [image.complete, image.naturalWidth >= 100, image.naturalHeight >= 60])).toEqual([true, true, true]);
+      await dialog.getByRole("checkbox", { name: "Keep what a PDF cannot draw as pictures inside" }).uncheck();
+      await dialog.getByTestId("picture-losses").getByText("Card: soft shadow, left out").waitFor();
+      await dialog.getByText("This preview is drawn by the editor. What the list names as left out is not in the PDF.").waitFor();
+    }),
+  );
+
   it("copies the chosen layer as PNG with the keyboard", T, () =>
     inContext(async (page) => {
       const document = sample();

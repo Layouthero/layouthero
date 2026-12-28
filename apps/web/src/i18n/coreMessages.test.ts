@@ -58,7 +58,7 @@ describe("messages of the core", () => {
     [said(readPictureRequest({})), "Żądanie obrazu jest nieprawidłowe."],
     [said(readPictureRequest({ ...picture, extra: 1 })), "Żądanie obrazu nie ma pola extra."],
     [said(readPictureRequest({ page_id: "page" })), "Obraz wymaga obszaru eksportu albo co najmniej jednej warstwy."],
-    [said(readPictureRequest({ ...picture, format: "gif" })), "Format obrazu to png, jpg, webp, avif albo svg."],
+    [said(readPictureRequest({ ...picture, format: "gif" })), "Format obrazu to png, jpg, webp, avif, svg albo pdf."],
     [said(readPictureRequest({ ...picture, size: { by: "scale", value: 0 } })), "Skala obrazu to liczba od 0,01 do 64."],
     [said(readPictureRequest({ ...picture, size: { by: "width", value: 0 } })), "Szerokość lub wysokość obrazu to całkowita liczba pikseli od 1."],
     [said(readPictureRequest({ ...picture, quality: 0 })), "Jakość obrazu to liczba całkowita od 1 do 100."],

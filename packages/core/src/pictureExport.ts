@@ -4,7 +4,7 @@ import type { Document, Id, Node } from "./index";
 import { sanitizeExportAreaFileBase } from "./exportAreas";
 import { hiddenLayers } from "./withheld";
 
-export const PICTURE_FORMATS = ["png", "jpg", "webp", "avif", "svg"] as const;
+export const PICTURE_FORMATS = ["png", "jpg", "webp", "avif", "svg", "pdf"] as const;
 export type PictureFormat = (typeof PICTURE_FORMATS)[number];
 
 /** How the pictures inside a design are drawn at another size: smooth, sharp or with hard pixel edges. */
@@ -39,8 +39,20 @@ export interface SvgSettings {
 
 export const DEFAULT_SVG_SETTINGS: Readonly<SvgSettings> = { layer_ids: false, pictures: true, picture_scale: 2, text: "outlines" };
 
+/** What only a PDF has (0.4.2). Its letters are always their outlines. */
+export interface PdfSettings {
+  /** What a PDF cannot express is embedded as a picture; otherwise it is left out. */
+  pictures: boolean;
+  /** Pixels of such a picture to a px of the design, 1 to 4. */
+  picture_scale: number;
+}
+
+export const DEFAULT_PDF_SETTINGS: Readonly<PdfSettings> = { pictures: true, picture_scale: 2 };
+
 export interface PictureSettings {
   format: PictureFormat;
+  /** Set for a PDF only. */
+  pdf?: PdfSettings;
   /** Set for an SVG only. */
   svg?: SvgSettings;
   size: PictureSize;
@@ -74,10 +86,12 @@ export const PICTURE_LIMITS: Readonly<Record<PictureFormat, { side: number; pixe
   avif: { side: 16_383, pixels: 4096 * 4096 },
   // An SVG holds shapes: only its sides are limited. The writer limits the file and its paths.
   svg: { side: 32_767, pixels: 32_767 * 32_767 },
+  // A page of a PDF is at most 14 400 pt on a side, which is what readers accept; a px is 0.75 pt.
+  pdf: { side: 19_200, pixels: 19_200 * 19_200 },
 };
 
 /** The formats as a person reads them. */
-export const PICTURE_FORMAT_NAMES: Readonly<Record<PictureFormat, string>> = { png: "PNG", jpg: "JPG", webp: "WebP", avif: "AVIF", svg: "SVG" };
+export const PICTURE_FORMAT_NAMES: Readonly<Record<PictureFormat, string>> = { png: "PNG", jpg: "JPG", webp: "WebP", avif: "AVIF", svg: "SVG", pdf: "PDF" };
 
 /** The media type of the file. */
 export const PICTURE_MIME_TYPES: Readonly<Record<PictureFormat, string>> = {
@@ -86,12 +100,14 @@ export const PICTURE_MIME_TYPES: Readonly<Record<PictureFormat, string>> = {
   webp: "image/webp",
   avif: "image/avif",
   svg: "image/svg+xml",
+  pdf: "application/pdf",
 };
 
 export type PictureRequestResult = { ok: true; request: PictureRequest } | { ok: false; message: string };
 
-const REQUEST_FIELDS = new Set(["page_id", "source", "format", "size", "quality", "lossless", "background", "resampling", "outside", "frame_fill", "trim", "svg"]);
+const REQUEST_FIELDS = new Set(["page_id", "source", "format", "size", "quality", "lossless", "background", "resampling", "outside", "frame_fill", "trim", "svg", "pdf"]);
 const SVG_FIELDS = new Set(["layer_ids", "pictures", "picture_scale", "text"]);
+const PDF_FIELDS = new Set(["pictures", "picture_scale"]);
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 const isText = (value: unknown): value is string => typeof value === "string" && value.length > 0 && value.length <= 200;
@@ -117,6 +133,16 @@ function readSvgSettings(raw: unknown): SvgSettings | string {
   return { layer_ids: raw.layer_ids === true, pictures: raw.pictures !== false, picture_scale: scale, text };
 }
 
+function readPdfSettings(raw: unknown): PdfSettings | string {
+  if (!isRecord(raw)) return "The PDF settings are not valid.";
+  const unknown = Object.keys(raw).find((key) => !PDF_FIELDS.has(key));
+  if (unknown !== undefined) return `The PDF settings have no field ${unknown}.`;
+  if (raw.pictures !== undefined && typeof raw.pictures !== "boolean") return "The field pictures of the PDF settings is true or false.";
+  const scale = raw.picture_scale ?? DEFAULT_PDF_SETTINGS.picture_scale;
+  if (typeof scale !== "number" || !(scale >= 1 && scale <= 4)) return "The scale of the pictures inside a PDF is a number from 1 to 4.";
+  return { pictures: raw.pictures !== false, picture_scale: scale };
+}
+
 /** Reads a request from outside the app (a command line, an agent) and fills in what it leaves out. */
 export function readPictureRequest(raw: unknown): PictureRequestResult {
   const no = (message: string): PictureRequestResult => ({ ok: false, message });
@@ -127,7 +153,7 @@ export function readPictureRequest(raw: unknown): PictureRequestResult {
   if (!source) return no("A picture needs an export area or at least one layer.");
 
   const format = PICTURE_FORMATS.find((item) => item === (raw.format ?? "png"));
-  if (!format) return no("The format of a picture is png, jpg, webp, avif or svg.");
+  if (!format) return no("The format of a picture is png, jpg, webp, avif, svg or pdf.");
 
   const size = raw.size ?? { by: "scale", value: 1 };
   if (!isRecord(size) || (size.by !== "scale" && size.by !== "width" && size.by !== "height")) return no("The picture request is not valid.");
@@ -165,6 +191,9 @@ export function readPictureRequest(raw: unknown): PictureRequestResult {
   if (format !== "svg" && raw.svg !== undefined) return no("Only an SVG picture has SVG settings.");
   const svg = format === "svg" ? readSvgSettings(raw.svg ?? {}) : undefined;
   if (typeof svg === "string") return no(svg);
+  if (format !== "pdf" && raw.pdf !== undefined) return no("Only a PDF picture has PDF settings.");
+  const pdf = format === "pdf" ? readPdfSettings(raw.pdf ?? {}) : undefined;
+  if (typeof pdf === "string") return no(pdf);
 
   return {
     ok: true,
@@ -181,6 +210,7 @@ export function readPictureRequest(raw: unknown): PictureRequestResult {
       frame_fill: raw.frame_fill !== false,
       trim: raw.trim === true,
       ...(svg ? { svg } : {}),
+      ...(pdf ? { pdf } : {}),
     },
   };
 }
@@ -210,6 +240,7 @@ export function pictureLimitProblem(format: PictureFormat, width: number, height
   const limit = PICTURE_LIMITS[format];
   if (width <= limit.side && height <= limit.side && width * height <= limit.pixels) return null;
   if (format === "svg") return `The SVG would be ${width} × ${height} pixels. The most for SVG is ${limit.side} pixels on a side.`;
+  if (format === "pdf") return `The PDF page would be ${width} × ${height} pixels. The most for PDF is ${limit.side} pixels (${limit.side * 0.75} pt) on a side.`;
   return `The picture would be ${width} × ${height} pixels. The most for ${PICTURE_FORMAT_NAMES[format]} is ${limit.side} pixels on a side and ${megapixels(limit.pixels)} megapixels.`;
 }
 

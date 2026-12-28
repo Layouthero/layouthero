@@ -26,6 +26,7 @@ pub use vector::{
     Fill, Loss, Mask, Node, Pen, Source, VectorOptions, VectorScene, vector_json, vector_scene,
 };
 
+use flate2::{Compression, write::ZlibEncoder};
 use lh_core::{
     Document, Id, effective_artwork_theme, resolve_node_layout, resolve_node_typography,
 };
@@ -34,6 +35,17 @@ use lh_render::{DisplayItem, Rasterizer, build_display_list, hit_test, rasterize
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
 use thiserror::Error;
+
+/// `bytes` as a zlib stream, for the streams of a PDF file. The engine packs them itself, so the
+/// same design is the same file in every program.
+#[must_use]
+pub fn deflate(bytes: &[u8]) -> Vec<u8> {
+    use std::io::Write;
+    let mut packed = ZlibEncoder::new(Vec::new(), Compression::default());
+    // Writing into a vector does not fail.
+    let _ = packed.write_all(bytes);
+    packed.finish().unwrap_or_default()
+}
 
 /// Errors from the adapter layer.
 #[derive(Debug, Error)]

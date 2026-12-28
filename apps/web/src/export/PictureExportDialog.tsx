@@ -57,6 +57,7 @@ export interface PictureExportDialogProps {
   onClose: () => void;
 }
 
+/** `url` is what the window shows: the file itself, or for a PDF the picture that stands for it. */
 type Made = Extract<PictureRunResult, { ok: true }> & { url: string };
 type Shown =
   | { kind: "working"; stage: PictureStage }
@@ -135,7 +136,7 @@ export function PictureExportDialog({ document, pageId, source, assets, includeP
       const result = await run.promise;
       if (!current) return;
       if (!result.ok) return setShown(result.cancelled ? { kind: "cancelled" } : { kind: "failed", message: result.message });
-      url = URL.createObjectURL(new Blob([new Uint8Array(result.bytes)], { type: result.mimeType }));
+      url = URL.createObjectURL(result.preview ? new Blob([new Uint8Array(result.preview)], { type: "image/png" }) : new Blob([new Uint8Array(result.bytes)], { type: result.mimeType }));
       setShown({ kind: "done", of: wanted, made: { ...result, url } });
     };
     const timer = setTimeout(() => {
@@ -169,7 +170,8 @@ export function PictureExportDialog({ document, pageId, source, assets, includeP
 
   const { format } = choices;
   const svg = format === "svg";
-  const hasQuality = format !== "png" && !svg && !(format === "webp" && choices.lossless);
+  const pdf = format === "pdf";
+  const hasQuality = format !== "png" && !svg && !pdf && !(format === "webp" && choices.lossless);
   const copyCode = (): void => {
     if (!made) return;
     void copySvgCode(new TextDecoder().decode(made.bytes)).then((copied) => setSaved(t(copied ? "picture.copiedCode" : "picture.copySvgRefused")));
@@ -234,8 +236,18 @@ export function PictureExportDialog({ document, pageId, source, assets, includeP
             )}
           </div>
           <p className="lh-picture-facts" data-testid="picture-facts">
-            {made ? t("picture.facts", { width: made.width, height: made.height, size: formatBytes(made.bytes.length, locale) }) : "\u00a0"}
+            {made ? t("picture.facts", { width: formatLocaleNumber(made.width, locale), height: formatLocaleNumber(made.height, locale), size: formatBytes(made.bytes.length, locale) }) : "\u00a0"}
           </p>
+          {made?.preview && made.losses?.some((loss) => !loss.picture && !loss.shapes && loss.what !== "link") ? (
+            <p role="status" className="lh-picture-hint">
+              {t("picture.pdfPreview")}
+            </p>
+          ) : null}
+          {made?.textAsShapes ? (
+            <p role="status" className="lh-picture-hint" data-testid="picture-text-as-shapes">
+              {t("picture.pdfText")}
+            </p>
+          ) : null}
           {made?.leftOut ? (
             <p role="status" className="lh-picture-hint lh-picture-hidden" data-testid="picture-left-out">
               {t("picture.leftOut", { names: made.leftOut.join(", ") })}
@@ -319,27 +331,29 @@ export function PictureExportDialog({ document, pageId, source, assets, includeP
                 {choices.svgText === "text" || made?.fontsNotInside ? <p className="lh-picture-hint">{t("picture.svgFonts")}</p> : null}
               </div>
               {check(t("picture.layerIds"), choices.layerIds, (layerIds) => choose({ layerIds }))}
-              <div className="lh-picture-row">
-                {check(t("picture.pictures"), choices.pictures, (pictures) => choose({ pictures }))}
-                {choices.pictures ? (
-                  <>
-                    <label htmlFor={`${id}-picture-scale`}>{t("picture.pictureScale")}</label>
-                    <select id={`${id}-picture-scale`} className="lh-inspector-input" value={choices.pictureScale} onChange={(event) => choose({ pictureScale: Number(event.currentTarget.value) })}>
-                      {PICTURE_SCALES.map((scale) => (
-                        <option key={scale} value={scale}>{`${scale}×`}</option>
-                      ))}
-                    </select>
-                  </>
-                ) : null}
-                {made?.losses?.length ? (
-                  <ul className="lh-picture-losses" data-testid="picture-losses" aria-label={t("picture.losses")}>
-                    {made.losses.map((loss) => (
-                      <li key={`${loss.layer} ${loss.what} ${loss.picture}`}>{lossLine(loss)}</li>
-                    ))}
-                  </ul>
-                ) : null}
-              </div>
             </>
+          ) : null}
+          {svg || pdf ? (
+            <div className="lh-picture-row">
+              {check(t(pdf ? "picture.pictures.pdf" : "picture.pictures"), choices.pictures, (pictures) => choose({ pictures }))}
+              {choices.pictures ? (
+                <>
+                  <label htmlFor={`${id}-picture-scale`}>{t("picture.pictureScale")}</label>
+                  <select id={`${id}-picture-scale`} className="lh-inspector-input" value={choices.pictureScale} onChange={(event) => choose({ pictureScale: Number(event.currentTarget.value) })}>
+                    {PICTURE_SCALES.map((scale) => (
+                      <option key={scale} value={scale}>{`${scale}×`}</option>
+                    ))}
+                  </select>
+                </>
+              ) : null}
+              {made?.losses?.length ? (
+                <ul className="lh-picture-losses" data-testid="picture-losses" aria-label={t("picture.losses")}>
+                  {made.losses.map((loss) => (
+                    <li key={`${loss.layer} ${loss.what} ${loss.picture}`}>{lossLine(loss)}</li>
+                  ))}
+                </ul>
+              ) : null}
+            </div>
           ) : null}
           {check(t("picture.trim"), choices.trim, (trim) => choose({ trim }))}
 

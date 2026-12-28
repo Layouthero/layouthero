@@ -6,6 +6,8 @@
 // Pixels are inflated, un-filtered, split into RGB + soft-mask alpha and re-deflated, because a PDF
 // cannot embed RGBA PNG data directly.
 
+import { pngPixels, type PngPixels } from "@layouthero/export";
+
 export interface PdfPageInput {
   /** PNG bytes of the page image. */
   png: Uint8Array;
@@ -24,98 +26,21 @@ export class PdfExportError extends Error {
   }
 }
 
-interface RawImage {
-  width: number;
-  height: number;
-  rgb: Uint8Array;
-  alpha: Uint8Array | null;
-}
-
-async function transform(bytes: Uint8Array, kind: "compress" | "decompress"): Promise<Uint8Array> {
-  const Stream = kind === "compress" ? globalThis.CompressionStream : globalThis.DecompressionStream;
+async function compress(bytes: Uint8Array): Promise<Uint8Array> {
+  const Stream = globalThis.CompressionStream;
   if (typeof Stream !== "function") throw new PdfExportError("Compression streams are not available in this browser.", "unavailable");
   const source = new Response(new Uint8Array(bytes)).body;
   if (!source) throw new PdfExportError("Could not stream the image data.");
   return new Uint8Array(await new Response(source.pipeThrough(new Stream("deflate"))).arrayBuffer());
 }
 
-export async function decodePngPixels(png: Uint8Array): Promise<RawImage> {
-  const sig = [137, 80, 78, 71, 13, 10, 26, 10];
-  if (png.byteLength < 8 || sig.some((value, i) => png[i] !== value)) throw new PdfExportError("Not a PNG image.");
-  const view = new DataView(png.buffer, png.byteOffset, png.byteLength);
-  let offset = 8;
-  let width = 0;
-  let height = 0;
-  let channels = 0;
-  const idat: Uint8Array[] = [];
-  while (offset + 8 <= png.length) {
-    const length = view.getUint32(offset, false);
-    const type = String.fromCharCode(png[offset + 4]!, png[offset + 5]!, png[offset + 6]!, png[offset + 7]!);
-    const data = png.subarray(offset + 8, offset + 8 + length);
-    if (type === "IHDR") {
-      width = view.getUint32(offset + 8, false);
-      height = view.getUint32(offset + 12, false);
-      const depth = data[8];
-      const colorType = data[9];
-      const interlace = data[12];
-      if (depth !== 8 || (colorType !== 2 && colorType !== 6) || interlace !== 0) {
-        throw new PdfExportError("Only non-interlaced 8-bit RGB/RGBA PNG images can be placed in the PDF.");
-      }
-      channels = colorType === 6 ? 4 : 3;
-    } else if (type === "IDAT") idat.push(data);
-    else if (type === "IEND") break;
-    offset += 12 + length;
+export async function decodePngPixels(png: Uint8Array): Promise<PngPixels> {
+  if (typeof globalThis.DecompressionStream !== "function") throw new PdfExportError("Compression streams are not available in this browser.", "unavailable");
+  try {
+    return await pngPixels(png);
+  } catch (cause) {
+    throw new PdfExportError(cause instanceof Error ? cause.message : "Could not read the image.");
   }
-  if (width < 1 || height < 1 || channels === 0 || idat.length === 0) throw new PdfExportError("Incomplete PNG image.");
-  const joined = new Uint8Array(idat.reduce((sum, chunk) => sum + chunk.byteLength, 0));
-  let at = 0;
-  for (const chunk of idat) {
-    joined.set(chunk, at);
-    at += chunk.byteLength;
-  }
-  const inflated = await transform(joined, "decompress");
-  const stride = width * channels;
-  if (inflated.byteLength < height * (stride + 1)) throw new PdfExportError("Truncated PNG pixel data.");
-  const pixels = new Uint8Array(height * stride);
-  for (let y = 0; y < height; y += 1) {
-    const filter = inflated[y * (stride + 1)]!;
-    const src = y * (stride + 1) + 1;
-    const row = y * stride;
-    for (let x = 0; x < stride; x += 1) {
-      const left = x >= channels ? pixels[row + x - channels]! : 0;
-      const up = y > 0 ? pixels[row - stride + x]! : 0;
-      const upLeft = y > 0 && x >= channels ? pixels[row - stride + x - channels]! : 0;
-      let value = inflated[src + x]!;
-      if (filter === 1) value += left;
-      else if (filter === 2) value += up;
-      else if (filter === 3) value += (left + up) >> 1;
-      else if (filter === 4) {
-        const p = left + up - upLeft;
-        const pa = Math.abs(p - left);
-        const pb = Math.abs(p - up);
-        const pc = Math.abs(p - upLeft);
-        value += pa <= pb && pa <= pc ? left : pb <= pc ? up : upLeft;
-      } else if (filter !== 0) throw new PdfExportError("Unknown PNG filter.");
-      pixels[row + x] = value & 0xff;
-    }
-  }
-  const count = width * height;
-  const rgb = new Uint8Array(count * 3);
-  let alpha: Uint8Array | null = null;
-  if (channels === 3) rgb.set(pixels);
-  else {
-    const a = new Uint8Array(count);
-    let opaque = true;
-    for (let i = 0; i < count; i += 1) {
-      rgb[i * 3] = pixels[i * 4]!;
-      rgb[i * 3 + 1] = pixels[i * 4 + 1]!;
-      rgb[i * 3 + 2] = pixels[i * 4 + 2]!;
-      a[i] = pixels[i * 4 + 3]!;
-      if (a[i] !== 255) opaque = false;
-    }
-    if (!opaque) alpha = a;
-  }
-  return { width, height, rgb, alpha };
 }
 
 const PT_PER_PX = 0.75;
@@ -156,7 +81,7 @@ export async function buildPdf(pages: readonly PdfPageInput[], options: PdfBuild
 
   // Object ids: 1 catalog, 2 page tree, then per page: page, content, image, [soft mask].
   const ids: Array<{ page: number; content: number; image: number; mask: number | null }> = [];
-  const decoded: RawImage[] = [];
+  const decoded: PngPixels[] = [];
   let next = 3;
   for (const page of pages) {
     throwIfAborted(options.signal);
@@ -181,14 +106,14 @@ export async function buildPdf(pages: readonly PdfPageInput[], options: PdfBuild
     );
     const content = encoder.encode(`q ${w} 0 0 ${h} 0 0 cm /Im0 Do Q`);
     object(id.content, `<< /Length ${content.byteLength} >>`, content);
-    const rgb = await transform(raw.rgb, "compress");
+    const rgb = await compress(raw.rgb);
     object(
       id.image,
       `<< /Type /XObject /Subtype /Image /Width ${raw.width} /Height ${raw.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode${id.mask ? ` /SMask ${id.mask} 0 R` : ""} /Length ${rgb.byteLength} >>`,
       rgb,
     );
     if (id.mask && raw.alpha) {
-      const alpha = await transform(raw.alpha, "compress");
+      const alpha = await compress(raw.alpha);
       object(
         id.mask,
         `<< /Type /XObject /Subtype /Image /Width ${raw.width} /Height ${raw.height} /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode /Length ${alpha.byteLength} >>`,

@@ -76,6 +76,7 @@ export {
 } from "./tiles";
 export { crc32 } from "./crc32";
 export { picturePrivacy, type PicturePrivacy } from "./picturePrivacy";
+export { pngPixels, type PngPixels } from "./pngPixels";
 export { drawPicture, layOnBackground, pictureFile, picturePng, withheldFromPictures, type Picture, type PictureFailure, type PictureFile, type PictureLoss } from "./picture";
 export { buildExportAreaDerivedDocument, drawArea, planArea, type AreaPlan } from "./areaPicture";
 export { scaledDocument } from "./scaleDocument";

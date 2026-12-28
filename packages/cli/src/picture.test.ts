@@ -165,7 +165,7 @@ describe("layouthero picture", () => {
     fs.writeFileSync(out, "mine");
     expect((await run(design(), "--layer", "card", "--out", out)).out).toContain("already exists");
     expect(fs.readFileSync(out, "utf8")).toBe("mine");
-    expect((await run(design(), "--layer", "card", "--out", path.join(dir, "card.gif"))).out).toContain("The format of a picture is png, jpg, webp, avif or svg.");
+    expect((await run(design(), "--layer", "card", "--out", path.join(dir, "card.gif"))).out).toContain("The format of a picture is png, jpg, webp, avif, svg or pdf.");
   });
 });
 
@@ -204,7 +204,7 @@ describe("trim", () => {
   it("leaves a picture without margins as it is, and refuses one with nothing in it", async () => {
     const area = await trimmed("top.png", "--area", "Top bar");
     expect([read(area).width, read(area).height]).toEqual([300, 40]);
-    for (const format of ["png", "svg"]) {
+    for (const format of ["png", "svg", "pdf"]) {
       const result = await run(design(), "--layer", "card", "--layer", "Screen", "--no-frame-fill", "--trim", "--out", path.join(dir, `both.${format}`));
       expect(result.code, result.out).toBe(0);
     }
@@ -216,7 +216,7 @@ it("writes the shown layers of a choice and names the hidden one, whatever the f
   const stored = JSON.parse(fs.readFileSync(source, "utf8")) as { manifest: { pages: { nodes: Record<string, unknown>[] }[] } };
   Object.assign(stored.manifest.pages[0]!.nodes[2]!, { visible: false, name: "Twin" });
   fs.writeFileSync(source, JSON.stringify(stored));
-  for (const format of ["png", "jpg", "webp", "avif"]) {
+  for (const format of ["png", "jpg", "webp", "avif", "svg", "pdf"]) {
     const out = path.join(dir, `some.${format}`);
     const result = await run(source, "--layer", "twin", "--layer", "card", "--out", out);
     expect(result).toMatchObject({ code: 0 });
@@ -555,6 +555,158 @@ describe("layouthero picture as SVG", () => {
       expectSafeSvg(text);
       expect(text).toContain('<g id="Card">');
       expect(JSON.parse(info.text)).toEqual({ name: "Card", format: "svg", width: 100, height: 50, bytes: Buffer.byteLength(text), losses: [] });
+    } finally {
+      close();
+    }
+  });
+});
+
+describe("layouthero picture as PDF", () => {
+  const pdf = (file: string) => fs.readFileSync(file).toString("latin1");
+  const pageOf = (text: string) => /\/MediaBox \[([^\]]*)\]/.exec(text)![1];
+
+  function changed(change: (nodes: Record<string, unknown>[]) => void): string {
+    const source = design();
+    const stored = JSON.parse(fs.readFileSync(source, "utf8")) as { manifest: { pages: { nodes: Record<string, unknown>[] }[] } };
+    change(stored.manifest.pages[0]!.nodes);
+    fs.writeFileSync(source, JSON.stringify(stored));
+    return source;
+  }
+
+  it("writes one page whose size in points is the size asked for", async () => {
+    const out = path.join(dir, "card.pdf");
+    const result = await run(design(), "--layer", "card", "--scale", "2", "--out", out);
+    expect(result).toMatchObject({ code: 0 });
+    expect(result.out).toContain(`${out}: 200 × 100 pixels`);
+    expect(pdf(out).startsWith("%PDF-1.4")).toBe(true);
+    expect(pageOf(pdf(out))).toBe("0 0 150 75");
+    expect(pdf(out)).not.toContain("/Subtype /Image");
+  });
+
+  it("writes an export area over a background, and the same bytes each time", async () => {
+    const [one, two] = [path.join(dir, "one.pdf"), path.join(dir, "two.pdf")];
+    for (const out of [one, two]) expect((await run(design(), "--area", "Top bar", "--background", "#00ff00", "--out", out)).code).toBe(0);
+    expect(pageOf(pdf(one))).toBe("0 0 225 30");
+    expect(fs.readFileSync(one)).toEqual(fs.readFileSync(two));
+  });
+
+  it("cuts the page to what is in it", async () => {
+    const out = path.join(dir, "cards.pdf");
+    expect((await run(design(), "--layer", "Screen", "--no-frame-fill", "--trim", "--out", out)).code).toBe(0);
+    expect(pageOf(pdf(out))).toBe("0 0 165 37.5");
+  });
+
+  it("cuts a trimmed page at a small size to the design box, not to the pixels of that size", async () => {
+    for (const [[flag, value], box] of [[["--width", "7"], "0 0 3.75 0.75"], [["--width", "333"], "0 0 183 42"], [["--scale", "0.25"], "0 0 41.25 9.75"]] as const) {
+      const out = path.join(dir, `small-${value}.pdf`);
+      expect((await run(design(), "--layer", "Screen", "--no-frame-fill", "--trim", flag, value, "--out", out)).code).toBe(0);
+      expect(pageOf(pdf(out)), box).toBe(box);
+    }
+  });
+
+  it("names what is a picture inside, a soft shadow too, or left out", async () => {
+    const source = changed((nodes) => {
+      nodes[1]!.surface = { shadows: [{ id: "s", kind: "outer", offset_x: 4, offset_y: 4, blur: 8, spread: 0, color: { r: 0, g: 0, b: 0, a: 128 }, visible: true }] };
+    });
+    const inside = path.join(dir, "inside.pdf");
+    const first = await run(source, "--layer", "card", "--out", inside);
+    expect(first.out).toContain("Card: soft shadow, as a picture inside");
+    expect(pdf(inside)).toContain("/Subtype /Image");
+    const without = path.join(dir, "without.pdf");
+    const second = await run(source, "--layer", "card", "--no-pictures-inside", "--out", without);
+    expect(second.out).toContain("Card: soft shadow, left out");
+    expect(pdf(without)).not.toContain("/Subtype /Image");
+  });
+
+  it("writes the shown layers of a choice and names the hidden one", async () => {
+    const source = changed((nodes) => {
+      nodes[2]!.visible = false;
+      nodes[2]!.name = "Twin";
+    });
+    const out = path.join(dir, "some.pdf");
+    const result = await run(source, "--layer", "twin", "--layer", "card", "--out", out);
+    expect(result).toMatchObject({ code: 0 });
+    expect(result.out).toContain(`${out}: 100 × 50 pixels`);
+    expect(result.out).toContain("  Twin: hidden, left out");
+  });
+
+  it("draws an enlarged adjusted picture at the size it shows, as an SVG does", async () => {
+    const bytes = await encodePng(4, 2, (async function* () {
+      yield new Uint8Array(32).fill(200);
+    })());
+    const ref = createHash("sha256").update(bytes).digest("hex");
+    const source = changed((nodes) => {
+      nodes[1]!.surface = {
+        fills: [{ id: "i", visible: true, opacity: 1, blend: "normal", paint: { kind: "image", asset_ref: ref, status: "ok" } }],
+        image_adjust: { exposure: 0.5, saturation: 0, contrast: 0, decode: "ok" },
+      };
+    });
+    const entry = { sha256: ref, mime_type: "image/png", byte_size: bytes.length, dimensions: { width: 4, height: 2 } };
+    const packed = await packArchive({ document: fromJson(fs.readFileSync(source, "utf8")), assets: { [ref]: bytes }, manifest: { assets: { [ref]: entry } } } as never);
+    if (!packed.ok) throw new Error(packed.errors.join("; "));
+    const file = path.join(dir, "adjusted.lhproj");
+    fs.writeFileSync(file, packed.bytes!);
+    const out = path.join(dir, "enlarged.pdf");
+    expect((await run(file, "--layer", "card", "--scale", "2", "--out", out)).code).toBe(0);
+    // The 100 × 50 design box at scale 2, not the stored 4 × 2 picture.
+    expect(pdf(out)).toContain("/Subtype /Image");
+    expect(pdf(out)).toContain("/Width 200");
+    expect(pdf(out)).toContain("/Height 100");
+  });
+
+  it("gives a soft shadow of letters as a picture inside", async () => {
+    const source = changed((nodes) => {
+      nodes[1]!.kind = "text";
+      nodes[1]!.text = { characters: "og", font_size: 32, font_id: "inter-regular-4.0" };
+      nodes[1]!.paint = { kind: "solid", r: 0, g: 0, b: 0, a: 255 };
+      nodes[1]!.surface = { on_content: true, shadows: [{ id: "s", kind: "outer", offset_x: 4, offset_y: 4, blur: 8, spread: 0, color: { r: 255, g: 0, b: 0, a: 128 }, visible: true }] };
+    });
+    const out = path.join(dir, "letters.pdf");
+    const result = await run(source, "--layer", "card", "--out", out);
+    expect(result.out).toContain("Card: soft shadow, as a picture inside");
+    expect(pdf(out)).toContain("/Subtype /Image");
+  });
+
+  it("refuses the settings that only an SVG has, and a page over the limit", async () => {
+    expect((await run(design(), "--layer", "card", "--text-as-text", "--out", path.join(dir, "a.pdf"))).out).toContain("Only an SVG picture has SVG settings.");
+    const large = await run(design(), "--layer", "card", "--width", "20000", "--out", path.join(dir, "b.pdf"));
+    expect(large.out).toContain("The PDF page would be 20000 × 10000 pixels. The most for PDF is 19200 pixels (14400 pt) on a side.");
+    expect(fs.existsSync(path.join(dir, "b.pdf"))).toBe(false);
+  });
+
+  it("holds a photo as it is stored, without what a camera wrote beside it", async () => {
+    const photo = path.join(dir, "seed.jpg");
+    expect((await run(design(), "--layer", "card", "--out", photo)).code).toBe(0);
+    const plain = fs.readFileSync(photo);
+    const note = Buffer.from("Exif\0\0MM\0*\0\0\0\b\0\0 taken at 48.1, 17.1", "latin1");
+    const segment = Buffer.concat([Buffer.from([0xff, 0xe1, (note.length + 2) >> 8, (note.length + 2) & 255]), note]);
+    const bytes = new Uint8Array(Buffer.concat([plain.subarray(0, 2), segment, plain.subarray(2)]));
+    const ref = createHash("sha256").update(bytes).digest("hex");
+    const source = changed((nodes) => {
+      nodes.push({ ...layer("Photo", "image", "screen", [0, 0, 100, 50], [0, 0, 0]), asset_ref: ref });
+      (nodes[0]!.children as unknown[]).push(id("photo"));
+    });
+    const entry = { sha256: ref, mime_type: "image/jpeg", byte_size: bytes.length, dimensions: { width: 100, height: 50 } };
+    const packed = await packArchive({ document: fromJson(fs.readFileSync(source, "utf8")), assets: { [ref]: bytes }, manifest: { assets: { [ref]: entry } } } as never);
+    if (!packed.ok) throw new Error(packed.errors.join("; "));
+    const file = path.join(dir, "photo.lhproj");
+    fs.writeFileSync(file, packed.bytes!);
+    const out = path.join(dir, "photo.pdf");
+    expect((await run(file, "--layer", "Photo", "--out", out)).code).toBe(0);
+    expect(pdf(out)).toContain("/DCTDecode");
+    expect(pdf(out)).not.toContain("17.1");
+    expect(pdf(out)).not.toContain("Exif");
+    // The coded picture is the stored one.
+    expect(pdf(out)).toContain(plain.subarray(plain.indexOf(Buffer.from([0xff, 0xda]))).toString("latin1"));
+  });
+});
+
+describe("MCP export_picture as PDF", () => {
+  it("answers with a PDF as a file", async () => {
+    const { server, close } = await buildMcpServeServer(design());
+    try {
+      const answer = await server.handleRequest(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "export_picture", arguments: { layers: ["card"], format: "pdf", pdf: { pictures: false } } } }));
+      expect(answer).toContain("application/pdf");
     } finally {
       close();
     }

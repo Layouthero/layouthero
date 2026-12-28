@@ -6948,5 +6948,7 @@ p.lh-icons-name { display: flex; flex-direction: column; gap: var(--space-1); }
 }
 @media (max-width: 720px) {
   .lh-picture-export { grid-template-columns: minmax(0, 1fr); }
+  /* Six formats do not fit in one row: two rows of three, and none stands alone. */
+  .lh-picture-settings .lh-picture-formats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .lh-picture-stage { height: min(260px, 36dvh); }
 }

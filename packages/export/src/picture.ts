@@ -3,6 +3,7 @@
 import {
   bundledFace,
   parseProjectFace,
+  DEFAULT_PDF_SETTINGS,
   DEFAULT_SVG_SETTINGS,
   documentInUse,
   EXPORT_AREA_SCALES,
@@ -28,6 +29,7 @@ import { buildExportAreaDerivedDocument, drawArea, planArea, type AreaPlan } fro
 import { layersOutside, ownReach, seeThrough, type Size } from "./areaReach";
 import { cjkFaceByName } from "./cjkCss";
 import type { PictureEncoder } from "./encoders";
+import { PDF_LIMITS, pdfJpeg, writePdf } from "./pdfVector";
 import { storedImage, SVG_LIMITS, writeSvg } from "./svg";
 import { expandInstances, pageLayerOf } from "./expandInstances";
 import { drawRgba, drawTiles, encodePng, layoutOnly, layoutSide, TILE_SIDE, withoutViewportFill, type Tile } from "./tiles";
@@ -74,6 +76,22 @@ const whole = ({ x, y, width, height }: Box): Box => {
   const top = Math.floor(y + SLACK);
   return { x: left, y: top, width: Math.max(1, Math.ceil(x + width - SLACK) - left), height: Math.max(1, Math.ceil(y + height - SLACK) - top) };
 };
+
+/**
+ * `box`, stretched to `ink` only where the ink passes the whole px of the box. The page of a PDF is as large as
+ * the layers are, to a part of a px; a picture of pixels has a box of whole px, which this leaves as it is.
+ */
+const reaching = (box: Box, ink: Box): Box => {
+  const own = whole(box);
+  const left = ink.x < own.x ? ink.x : box.x;
+  const top = ink.y < own.y ? ink.y : box.y;
+  const right = ink.x + ink.width > own.x + own.width ? ink.x + ink.width : box.x + box.width;
+  const bottom = ink.y + ink.height > own.y + own.height ? ink.y + ink.height : box.y + box.height;
+  return { x: left, y: top, width: right - left, height: bottom - top };
+};
+
+/** A side of the page of a PDF in px: not a whole number where the layers are not, to 0.01 px. */
+const exactSide = (px: number): number => Math.max(0.01, Math.round(px * 100) / 100);
 
 /** Moves the page so that the point is its origin. Only roots carry page coordinates. */
 function moved(document: Document, x: number, y: number): Document {
@@ -307,8 +325,8 @@ interface Plan {
   at: { x: number; y: number };
   /** Set for an area at one of the scales of the area export: it is drawn as that export draws it. */
   area?: AreaPlan;
-  /** The box of the picture in px of `document`, before the size is chosen; for an SVG. */
-  view?: Size;
+  /** The box of the picture in px of `document`, before the size is chosen; for a file of shapes. */
+  view?: Box;
   /** The layers that are drawn when layers were chosen; an export area takes all that lies in it. */
   drawn?: ReadonlySet<string>;
   /** How many layers are grey boxes. */
@@ -321,12 +339,15 @@ interface Plan {
   grey: ReadonlySet<string>;
 }
 
+/** A file of shapes, SVG or PDF: it has no pixels of its own, so no scale of the engine holds for it. */
+const ofShapes = (format: PictureRequest["format"]): boolean => format === "svg" || format === "pdf";
+
 function sizeProblem(request: PictureRequest, { width, height, scale = 1 }: Size & { scale?: number }, maxPixels: number | undefined): string | null {
   return (
     pictureLimitProblem(request.format, width, height) ??
-    // An SVG holds shapes, not pixels: no scale of the engine and no most of a caller holds for it; who takes it limits its bytes.
-    (request.format !== "svg" ? pictureScaleProblem(scale, width, height) : null) ??
-    (maxPixels !== undefined && request.format !== "svg" && width * height > maxPixels
+    // Shapes are not pixels: no scale of the engine and no most of a caller holds for them; who takes the file limits its bytes.
+    (ofShapes(request.format) ? null : pictureScaleProblem(scale, width, height)) ??
+    (maxPixels !== undefined && !ofShapes(request.format) && width * height > maxPixels
       ? `The picture would be ${width} × ${height} pixels. This tool gives at most ${megapixels(maxPixels)} megapixels; ask for a smaller size.`
       : null)
   );
@@ -371,7 +392,7 @@ function planTodaysArea({ document, request, renderer, maxPixels, imageProblem }
 async function plan(input: PictureInput, grey: ReadonlySet<string>): Promise<Plan | PictureFailure> {
   const { document, request, renderer, signal, maxPixels, imageProblem } = input;
   const scaleOfAreas = request.size.by === "scale" ? EXPORT_AREA_SCALES.find((item) => item === request.size.value) : undefined;
-  if (request.source.kind === "area" && scaleOfAreas !== undefined && request.format !== "svg") return planTodaysArea(input, grey, request.source.area_id, scaleOfAreas);
+  if (request.source.kind === "area" && scaleOfAreas !== undefined && !ofShapes(request.format)) return planTodaysArea(input, grey, request.source.area_id, scaleOfAreas);
   const used = documentInUse(document);
   const page = used.manifest.pages.find((item) => item.id.value === request.page_id);
   if (!page) return failure(noPage(request.page_id));
@@ -416,7 +437,9 @@ async function plan(input: PictureInput, grey: ReadonlySet<string>): Promise<Pla
   if (drawnIds) {
     const picked = scene.nodes.filter((node) => chosen.includes(node.id));
     if (picked.length === 0) return failure(nothingToDraw(name));
-    box = whole(around(picked.map(boxOf)));
+    box = around(picked.map(boxOf));
+    // A page of a PDF holds a part of a px; pixels do not.
+    if (request.format !== "pdf") box = whole(box);
   }
 
   // The size without what reaches outside is the smallest it can be: too large is refused before anything is drawn.
@@ -444,28 +467,35 @@ async function plan(input: PictureInput, grey: ReadonlySet<string>): Promise<Pla
 
   if (request.outside && !drawnIds) {
     const own = box;
-    box = whole(shadowGrownRect(box, nodes, scene.nodes));
+    const grown = whole(shadowGrownRect(box, nodes, scene.nodes));
+    // An area of a part of a px keeps it in a PDF; pixels are whole.
+    box = request.format === "pdf" ? reaching(box, grown) : grown;
     // The room the shadows add shows them, not what lies beside the area.
     if (box.x !== own.x || box.y !== own.y || box.width !== own.width || box.height !== own.height) source = seeThrough(source, layersOutside(source, scene.nodes, own));
   } else if (request.outside) {
     const ids = drawnIds!;
     // The layers inside an instance have no node in the scene: the instance says how far they stick out.
     const boxes = scene.nodes.filter((node) => ids.has(node.id.split("/")[0]!)).flatMap((node) => [boxOf(node), ...(node.spill ? [node.spill] : [])]);
+    const own = whole(box);
     const spread = whole(around([box, ...boxes]));
     const reach = Math.min(reachOf(source, ids, new Map(scene.nodes.map((node) => [node.id, node])), grey), 4096);
-    if (reach > 0 || spread.width > box.width || spread.height > box.height) {
+    if (reach > 0 || spread.width > own.width || spread.height > own.height) {
       // The engine draws the room around the box, and the picture takes what has ink there.
       const probe = { x: spread.x - reach, y: spread.y - reach, width: spread.width + 2 * reach, height: spread.height + 2 * reach };
-      const ink = await inkAround({ document: source, renderer, viewport, probe, inside: box, ...(signal ? { signal } : {}) });
-      if (ink) box = around([box, ink]);
+      const ink = await inkAround({ document: source, renderer, viewport, probe, inside: own, ...(signal ? { signal } : {}) });
+      if (ink) box = reaching(box, around([own, ink]));
     }
   }
 
-  const size = pictureSize(box, request.size);
+  const rounded = pictureSize(box, request.size);
+  const size = request.format === "pdf" ? { scale: rounded.scale, width: exactSide(box.width * rounded.scale), height: exactSide(box.height * rounded.scale) } : rounded;
   const over = problemOf(size);
   if (over) return tooLarge(over);
-  const view = { width: box.width, height: box.height };
-  return { ok: true, name, document: moved(source, box.x, box.y), viewport, ...size, drawScale: size.scale, at: { x: 0, y: 0 }, view, ...(drawnIds ? { drawn: drawnIds } : {}), greyed, grey, hidden, leftOut };
+  // The engine draws on the whole px of the design, as for pixels, so what it embeds lies as it draws it; the page
+  // of a PDF is the part of that which the layers take, and starts beside a whole px where they do.
+  const origin = whole(box);
+  const view = { x: box.x - origin.x, y: box.y - origin.y, width: box.width, height: box.height };
+  return { ok: true, name, document: moved(source, origin.x, origin.y), viewport, ...size, drawScale: size.scale, at: { x: 0, y: 0 }, view, ...(drawnIds ? { drawn: drawnIds } : {}), greyed, grey, hidden, leftOut };
 }
 
 export interface PictureInput {
@@ -477,7 +507,7 @@ export interface PictureInput {
   signal?: AbortSignal;
   /** Fewer pixels than the format allows, for a caller that cannot take a large picture. */
   maxPixels?: number;
-  /** The stored bytes of the images; an SVG holds those of a PNG or a JPEG as they are. */
+  /** The stored bytes of the images; an SVG holds those of a PNG or a JPEG as they are, a PDF those of a JPEG. */
   originals?: Readonly<Record<string, Uint8Array>>;
   /** Writes the raster formats other than PNG, for `pictureFile`. See encoders.ts. */
   encode?: PictureEncoder;
@@ -566,14 +596,17 @@ export function drawPicture(input: PictureInput): Promise<Picture | PictureFailu
 export interface PictureFile {
   ok: true;
   name: string;
+  /** In px; of a PDF a side may hold a part of a px, as its page does. */
   width: number;
   height: number;
   scale: number;
   bytes: Uint8Array;
-  /** For an SVG: what it does not hold as shapes. */
+  /** For an SVG or a PDF: what it does not hold as shapes. */
   losses?: PictureLoss[];
   /** For an SVG: it holds text that names its fonts and carries none, so it may look different elsewhere. */
   fontsNotInside?: true;
+  /** For a PDF: it shows text, and that text is shapes, which cannot be selected, searched or copied. */
+  textAsShapes?: true;
   /** How many layers are grey boxes, in a picture with `withhold`; absent when none is. */
   greyed?: number;
   /** The chosen layers that are hidden and not in the picture, by name; absent when none is. */
@@ -582,7 +615,7 @@ export interface PictureFile {
   leftOut?: string[];
 }
 
-/** Something of a layer that SVG cannot express. */
+/** Something of a layer that SVG or PDF cannot express. */
 export interface PictureLoss {
   layer: string;
   name: string;
@@ -613,9 +646,9 @@ function layersIn(scene: ShapeScene): Set<string> {
 }
 
 /**
- * The part of an SVG that has something in it, found in the pixels the engine draws of it: its view and its size.
- * A vector file is not cut to the pixels of the chosen size, so it is looked at with a whole number of pixels to a
- * px of the design, one at the least; one with more pixels than a PNG may have, in a smaller copy.
+ * The part of an SVG or PDF that has something in it, found in the pixels the engine draws of it: its view and its
+ * size. A vector file is not cut to the pixels of the chosen size, so it is looked at with a whole number of pixels
+ * to a px of the design, one at the least; one with more pixels than a PNG may have, in a smaller copy.
  */
 async function trimmedView(found: Plan, { request, renderer, signal }: PictureInput): Promise<{ view: Box; width: number; height: number } | null> {
   const view = found.view!;
@@ -623,7 +656,7 @@ async function trimmedView(found: Plan, { request, renderer, signal }: PictureIn
   const fits = Math.sqrt(PICTURE_LIMITS.png.pixels / (view.width * view.height));
   const scale = Math.min(most, Math.max(least, Math.min(fits, Math.ceil(Math.max(1, found.drawScale)))));
   const ink = noInk();
-  const region = { x: 0, y: 0, width: Math.max(1, Math.round(view.width * scale)), height: Math.max(1, Math.round(view.height * scale)) };
+  const region = { x: 0, y: 0, width: Math.max(1, Math.round((view.x + view.width) * scale)), height: Math.max(1, Math.round((view.y + view.height) * scale)) };
   const tiles = drawTiles({ renderer, document: found.document, ...found.viewport, region, scale, resampling: request.resampling, surroundings: request.source.kind === "layers", ...(signal ? { signal } : {}) });
   for await (const tile of tiles) addInk(ink, tile);
   const box = inkBox(ink);
@@ -632,31 +665,44 @@ async function trimmedView(found: Plan, { request, renderer, signal }: PictureIn
   return { view: { x: box.x / scale, y: box.y / scale, width: box.width / scale, height: box.height / scale }, width: side(box.width), height: side(box.height) };
 }
 
-/** The SVG of the picture: the shapes of the engine, written by svg.ts. */
-async function svgFile(found: Plan, input: PictureInput): Promise<PictureFile | PictureFailure> {
+/** An SVG or a PDF of the picture: the shapes of the engine, written by svg.ts or pdfVector.ts. */
+async function shapesFile(found: Plan, input: PictureInput, format: "svg" | "pdf"): Promise<PictureFile | PictureFailure> {
   const { request, renderer, originals = {}, onWrite } = input;
   const { name, scale } = found;
-  if (!renderer.vectorShapes) return failure("SVG pictures cannot be written here.");
-  const settings = request.svg ?? DEFAULT_SVG_SETTINGS;
-  const whole = { view: { x: 0, y: 0, ...found.view! }, width: found.width, height: found.height };
+  const Format = format.toUpperCase();
+  const { vectorShapes, deflate } = renderer;
+  if (!vectorShapes || (format === "pdf" && !deflate)) return failure(`${Format} pictures cannot be written here.`);
+  const svg = request.svg ?? DEFAULT_SVG_SETTINGS;
+  const settings = format === "svg" ? svg : (request.pdf ?? DEFAULT_PDF_SETTINGS);
+  const whole = { view: found.view!, width: found.width, height: found.height };
   const shown = request.trim ? await trimmedView(found, input) : whole;
   if (!shown) return failure(nothingToDraw(name));
   const { view, width, height } = shown;
+  // Before the shapes are made, which a page over the limit of its sides would not need.
+  const over = pictureLimitProblem(format, width, height);
+  if (over) return tooLarge(over);
   const stored = new Map(Object.entries(originals).flatMap(([ref, bytes]) => {
     const image = storedImage(bytes);
-    // One too long to stand in the file as it is: the engine writes its own picture, smaller if it has to.
-    return image && Math.ceil(image.bytes.length / 3) * 4 <= SVG_LIMITS.picture ? [[ref, image] as const] : [];
+    if (!image) return [];
+    // A PDF holds a JPEG as it is; the engine draws the rest. In an SVG, one too long to stand in the file as it
+    // is goes through the engine too, which makes it smaller if it has to.
+    const stands = format === "pdf" ? image.mime === "image/jpeg" && pdfJpeg(image.bytes) !== null : Math.ceil(image.bytes.length / 3) * 4 <= SVG_LIMITS.picture;
+    return stands ? [[ref, image] as const] : [];
   }));
 
   let scene: ShapeScene;
   try {
-    scene = renderer.vectorShapes(found.document, layoutSide(found.viewport.width), layoutSide(found.viewport.height), {
+    scene = vectorShapes.call(renderer, found.document, layoutSide(found.viewport.width), layoutSide(found.viewport.height), {
       originals: [...stored.keys()],
       pictures: settings.pictures,
       pictureScale: settings.picture_scale,
       shown: view,
-      text: settings.text === "text",
+      text: format === "svg" && svg.text === "text",
+      // A PDF has no blur, and no limit of its own for one picture inside it. Both files show the
+      // design at this many pixels to a px, so the engine draws what a viewer would enlarge or blur
+      // differently as its own picture, for a PDF as for an SVG.
       displayScale: width / view.width,
+      ...(format === "pdf" ? { softPictures: true, largestPicture: PDF_LIMITS.bytes } : {}),
       resampling: request.resampling,
     });
   } catch (cause) {
@@ -664,11 +710,11 @@ async function svgFile(found: Plan, input: PictureInput): Promise<PictureFile | 
     const long = /a picture inside the file is too long for other programs: layer (\S+)/.exec(said);
     if (long) {
       const layer = drawnLayers(found.document, found.drawn).find((node) => node.id.value === long[1]);
-      return tooLarge(`The picture of ${layer?.name ?? long[1]} is too large for an SVG, even as a smaller copy. Use a smaller image, or leave the layer out.`);
+      return tooLarge(`The picture of ${layer?.name ?? long[1]} is too large for ${format === "svg" ? "an SVG" : "a PDF"}, even as a smaller copy. Use a smaller image, or leave the layer out.`);
     }
     const large = /a picture inside the file would be (\d+) x (\d+) px, more than (\d+) megapixels/.exec(said);
     if (!large) throw cause;
-    return tooLarge(`A picture inside the SVG would be ${large[1]} × ${large[2]} pixels, more than ${large[3]} megapixels. Choose a smaller picture scale, or leave such parts out.`);
+    return tooLarge(`A picture inside the ${Format} would be ${large[1]} × ${large[2]} pixels, more than ${large[3]} megapixels. Choose a smaller picture scale, or leave such parts out.`);
   }
   if (request.source.kind === "layers" && layersIn(scene).size === 0 && scene.losses.length === 0) return failure(nothingToDraw(name));
 
@@ -685,7 +731,26 @@ async function svgFile(found: Plan, input: PictureInput): Promise<PictureFile | 
   const inside = layersIn(scene);
   for (const node of layers) if (!found.grey.has(node.id.value) && inside.has(node.id.value) && node.visible && node.text?.runs?.some((run) => run.link !== undefined)) lose(node.id.value, "link", false);
 
+  const background = request.background !== "transparent" ? { background: request.background } : {};
+  const pixelated = request.resampling === "pixels" ? { pixelated: true } : {};
+  const done = (bytes: Uint8Array, more: Pick<PictureFile, "fontsNotInside" | "textAsShapes"> = {}): PictureFile => ({ ok: true, name, width, height, scale, bytes, losses: [...losses.values()], ...more, ...counted(found) });
+  const refused = (made: { message: string; tooLarge?: true }): PictureFailure => ({ ok: false, message: made.message, ...(made.tooLarge ? { tooLarge: true as const } : {}) });
+
   onWrite?.();
+  if (format === "pdf") {
+    const written = await writePdf({
+      scene,
+      view,
+      width,
+      height,
+      ...background,
+      ...pixelated,
+      asset: (ref) => stored.get(ref)?.bytes ?? null,
+      deflate: (bytes) => deflate!.call(renderer, bytes),
+    });
+    const lettered = layers.some((node) => !found.grey.has(node.id.value) && inside.has(node.id.value) && node.visible && !!node.text?.characters);
+    return written.ok ? done(written.bytes, lettered ? { textAsShapes: true } : {}) : refused(written);
+  }
   const source = request.source.kind === "area" ? [request.source.area_id] : [...request.source.layer_ids].sort();
   const written = writeSvg({
     scene,
@@ -694,9 +759,9 @@ async function svgFile(found: Plan, input: PictureInput): Promise<PictureFile | 
     view,
     width,
     height,
-    ...(request.background !== "transparent" ? { background: request.background } : {}),
+    ...background,
     asset: (ref) => stored.get(ref) ?? null,
-    ...(request.resampling === "pixels" ? { pixelated: true } : {}),
+    ...pixelated,
     face: (id) => {
       const bundled = bundledFace(id);
       if (bundled) return bundled;
@@ -705,14 +770,13 @@ async function svgFile(found: Plan, input: PictureInput): Promise<PictureFile | 
       return font ? { family: font.family, weight: project.weight } : cjkFaceByName(id);
     },
     // A grey box has its place among the shapes of the layer around it, and no id of its own.
-    ...(settings.layer_ids
+    ...(svg.layer_ids
       ? { names: new Map(layers.map((node) => [node.id.value, { name: found.grey.has(node.id.value) ? "" : node.name, parent: node.parent_id?.value ?? null, ...(found.grey.has(node.id.value) ? { unnamed: true as const } : {}) }])) }
       : {}),
   });
-  if (!written.ok) return { ok: false, message: written.message, ...(written.tooLarge ? { tooLarge: true as const } : {}) };
+  if (!written.ok) return refused(written);
   for (const layer of written.late ?? []) lose(layer, "too much picture data for some programs", true);
-  const fontsNotInside = written.svg.includes("<text ") ? { fontsNotInside: true as const } : {};
-  return { ok: true, name, width, height, scale, bytes: new TextEncoder().encode(written.svg), losses: [...losses.values()], ...fontsNotInside, ...counted(found) };
+  return done(new TextEncoder().encode(written.svg), written.svg.includes("<text ") ? { fontsNotInside: true as const } : {});
 }
 
 /** The file of the picture. A PNG of an area with today's settings has the bytes the area export writes. */
@@ -725,7 +789,7 @@ export function pictureFile(input: PictureInput): Promise<PictureFile | PictureF
       return { ok: true, name, width, height, scale, bytes: scene.png!, ...counted(found) };
     }
     const { format, quality, lossless } = request;
-    if (format === "svg") return svgFile(found, drawn);
+    if (format === "svg" || format === "pdf") return shapesFile(found, drawn, format);
     if (format !== "png" && !encode) return failure(`${format.toUpperCase()} pictures cannot be written here.`);
     const picture = await render(found, drawn);
     if (!picture.ok) return picture;

@@ -189,6 +189,8 @@ export interface RustRenderer {
    * the open frame stays as it is. Absent on renderers that predate it.
    */
   vectorShapes?(document: Document, width: number, height: number, options?: ShapeOptions): ShapeScene;
+  /** `bytes` as a zlib stream, packed by the engine; absent on renderers that predate it. */
+  deflate?(bytes: Uint8Array): Uint8Array;
   /** Rasterize a pending layout-only projection (PF04). */
   rasterFrame?(): RendererFrameScene;
   /** Incremental revision + field diff upload (PF06). */
@@ -385,6 +387,14 @@ export async function openRustRenderer(
     projectFrameWire(wireJson, width, height, options) {
       return projectFrameWire(wireJson, width, height, options);
     },
+    ...(host.deflate
+      ? {
+          deflate(bytes: Uint8Array): Uint8Array {
+            ensureLive();
+            return host.deflate!(bytes);
+          },
+        }
+      : {}),
     ...(host.vectorShapes
       ? {
           vectorShapes(document: Document, width: number, height: number, options: ShapeOptions = {}) {
@@ -393,7 +403,7 @@ export async function openRustRenderer(
               throw new Error("invalid viewport: non-finite size");
             }
             const wire = toJson(documentInUse(document));
-            const { originals = [], pictures = true, pictureScale = 2, shown, text = false, softPictures = false, displayScale, resampling = "smooth" } = options;
+            const { originals = [], pictures = true, pictureScale = 2, shown, text = false, softPictures = false, largestPicture, displayScale, resampling = "smooth" } = options;
             const rest = {
               width,
               height,
@@ -404,6 +414,7 @@ export async function openRustRenderer(
                 picture_scale: pictureScale,
                 text,
                 soft_pictures: softPictures,
+                ...(largestPicture === undefined ? {} : { largest_picture: largestPicture }),
                 ...(displayScale === undefined ? {} : { display_scale: displayScale }),
                 ...(shown ? { shown: [shown.x, shown.y, shown.width, shown.height] } : {}),
               },

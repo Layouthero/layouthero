@@ -7,7 +7,7 @@ import { defaultOptions } from "@jsquash/webp/meta.js";
 import { PICTURE_FORMAT_NAMES, type PictureFormat } from "@layouthero/core";
 import { srgbProfile } from "./iccProfile";
 
-export type EncoderName = Exclude<PictureFormat, "png" | "svg">;
+export type EncoderName = Exclude<PictureFormat, "png" | "svg" | "pdf">;
 /** The WebAssembly of an encoder. */
 export type LoadEncoder = (name: EncoderName) => Promise<BufferSource>;
 

@@ -75,7 +75,7 @@ describe("a picture request", () => {
 
   it("refuses what it does not know, by name", () => {
     expect(refused(null)).toBe("The picture request is not valid.");
-    expect(refused({ ...layers, format: "gif" })).toBe("The format of a picture is png, jpg, webp, avif or svg.");
+    expect(refused({ ...layers, format: "gif" })).toBe("The format of a picture is png, jpg, webp, avif, svg or pdf.");
     expect(refused({ ...layers, size: { by: "scale", value: 0 } })).toBe("The scale of a picture is a number from 0.01 to 64.");
     expect(refused({ ...layers, size: { by: "scale", value: Number.NaN } })).toBe("The scale of a picture is a number from 0.01 to 64.");
     expect(refused({ ...layers, size: { by: "width", value: 10.5 } })).toBe("The width or height of a picture is a whole number of pixels from 1.");
@@ -248,5 +248,35 @@ describe("an SVG request", () => {
     expect(pictureLimitProblem("svg", 32_768, 10)).toBe("The SVG would be 32768 × 10 pixels. The most for SVG is 32767 pixels on a side.");
     expect(pictureFileName("Card", "svg", [])).toBe("Card.svg");
     expect(PICTURE_MIME_TYPES.svg).toBe("image/svg+xml");
+  });
+});
+
+describe("a PDF request", () => {
+  const pdf = { page_id: "p", source: { kind: "layers", layer_ids: ["a"] }, format: "pdf" };
+  const refused = (raw: unknown) => {
+    const read = readPictureRequest(raw);
+    return read.ok ? null : read.message;
+  };
+
+  it("has pictures at twice the size unless it says otherwise", () => {
+    expect(readPictureRequest(pdf)).toMatchObject({ ok: true, request: { format: "pdf", background: "transparent", pdf: { pictures: true, picture_scale: 2 } } });
+    expect(readPictureRequest({ ...pdf, pdf: { pictures: false, picture_scale: 4 } })).toMatchObject({ request: { pdf: { pictures: false, picture_scale: 4 } } });
+    expect(readPictureRequest(pdf)).not.toHaveProperty("request.svg");
+  });
+
+  it("refuses settings it does not know, and PDF settings for another format", () => {
+    expect(refused({ ...pdf, pdf: { picture_scale: 0 } })).toBe("The scale of the pictures inside a PDF is a number from 1 to 4.");
+    expect(refused({ ...pdf, pdf: { pictures: 1 } })).toBe("The field pictures of the PDF settings is true or false.");
+    expect(refused({ ...pdf, pdf: { text: "text" } })).toBe("The PDF settings have no field text.");
+    expect(refused({ ...pdf, pdf: [] })).toBe("The PDF settings are not valid.");
+    expect(refused({ ...pdf, format: "png", pdf: {} })).toBe("Only a PDF picture has PDF settings.");
+    expect(refused({ ...pdf, svg: {} })).toBe("Only an SVG picture has SVG settings.");
+  });
+
+  it("is limited to a page of 14 400 pt, and named .pdf", () => {
+    expect(pictureLimitProblem("pdf", 19_200, 19_200)).toBeNull();
+    expect(pictureLimitProblem("pdf", 10, 19_201)).toBe("The PDF page would be 10 × 19201 pixels. The most for PDF is 19200 pixels (14400 pt) on a side.");
+    expect(pictureFileName("Card", "pdf", [])).toBe("Card.pdf");
+    expect(PICTURE_MIME_TYPES.pdf).toBe("application/pdf");
   });
 });

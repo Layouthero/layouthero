@@ -2,6 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { inflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { fromJson, type Document, type Node } from "@layouthero/core";
 import { openRustRenderer, type ShapeNode, type ShapePath } from "./index.ts";
@@ -109,6 +110,18 @@ withWasm("the shapes of a page", () => {
       expect(JSON.stringify(scene.nodes)).not.toContain('"blur"');
       expect(scene.losses).toEqual([{ layer: "a", what: "soft shadow", picture: true }]);
       expect(scene.pictures).toHaveLength(1);
+    } finally {
+      renderer.dispose();
+    }
+  });
+
+  it("packs bytes into a zlib stream", async () => {
+    const renderer = await open();
+    try {
+      const bytes = Uint8Array.from({ length: 4096 }, (_, at) => at >> 6);
+      const packed = renderer.deflate!(bytes);
+      expect(packed.length).toBeLessThan(1024);
+      expect(new Uint8Array(inflateSync(packed))).toEqual(bytes);
     } finally {
       renderer.dispose();
     }

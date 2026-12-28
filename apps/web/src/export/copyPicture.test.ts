@@ -132,6 +132,12 @@ describe("V5-F14 copy as SVG", () => {
     expect(await copySvg({ ...input, layerIds })).toEqual({ ok: true, message: "Skopiowano 3 warstwy jako kod SVG." });
   });
 
+  it("names the hidden layers it left out", async () => {
+    clipboard();
+    result = svg({ hidden: ["Old note", "Draft"] });
+    expect(await copySvg(input)).toEqual({ ok: true, message: "Copied Card as SVG code. Left out, because hidden: Old note, Draft." });
+  });
+
   it("does not count a part that is there as shapes among those that are not", async () => {
     clipboard();
     result = svg({ losses: [{ layer: "a", name: "Card", what: "place not measured", picture: false, shapes: true }] });

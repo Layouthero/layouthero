@@ -8,6 +8,7 @@ Handing work over and daily edits take less time. One small version after anothe
 
 - [x] Pictures in JPG, WebP and AVIF (0.4.0)
 - [x] Pictures as SVG (0.4.1)
+- [x] Pictures as PDF (0.4.2)
 - [ ] **Export settings.** Formats and scales saved with a layer, and one button for all of them.
 - [ ] **Guides and spacing.** Guides from the rulers, layout grids, and equal space between layers.
 - [ ] **Work on many layers.** Select layers that match, change them together, and copy a look from one to another.
