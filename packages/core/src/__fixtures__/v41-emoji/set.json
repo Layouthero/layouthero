@@ -1,0 +1,18 @@
+{
+  "files": [
+    {
+      "name": "emoji",
+      "file": "packages/core/src/__fixtures__/v41-emoji/emoji.lhproj",
+      "origin": "scripts/v5-e03/make-emoji-set.ts",
+      "stored": "emoji.json",
+      "pictures": [
+        "emoji.png"
+      ],
+      "features": [
+        "document.format.1",
+        "text.body",
+        "text.emoji.1"
+      ]
+    }
+  ]
+}

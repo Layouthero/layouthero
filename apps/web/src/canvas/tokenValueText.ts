@@ -1,6 +1,6 @@
 // V5-F05 (0.3.1): the value of any token as one short line of the list.
 
-import { parseDimensionValue, resolveToken, type ArtworkTheme, type Document, type Token, type TokenResolver } from "@layouthero/core";
+import { parseDimensionValue, resolveToken, styleFamilyName, type ArtworkTheme, type Document, type Token, type TokenResolver } from "@layouthero/core";
 import { formatLocaleNumber } from "../i18n/format.ts";
 import type { Locale, MessageKey } from "../i18n/index.ts";
 import { hexCode } from "./TokenRow.tsx";
@@ -33,7 +33,7 @@ export function tokenValueText(document: Document, token: Token, theme: ArtworkT
       return `${first.kind === "inner" ? `${t("surface.shadow.inner")} ` : ""}${n(first.offset_x)} ${n(first.offset_y)} ${n(first.blur)} ${n(first.spread)}`;
     }
     case "typography":
-      return `${n(typed.value.font_size)}/${n(typed.value.line_height)} ${typed.value.font_family} ${typed.value.font_weight}`;
+      return `${n(typed.value.font_size)}/${n(typed.value.line_height)} ${styleFamilyName(typed.value.font_family)} ${typed.value.font_weight}`;
     case "spacing":
     case "radius": {
       const authored = token.alias ? null : parseDimensionValue(token.value);

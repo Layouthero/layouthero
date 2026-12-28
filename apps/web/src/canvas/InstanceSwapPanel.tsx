@@ -2,7 +2,8 @@ import { TechnicalDetails } from "../components/TechnicalDetails.tsx";
 import * as React from "react";
 import { useStateOf } from "../components/useStateOf.ts";
 import { documentInUse, parseId, planInstanceSwap, setOfComponent, setsForInstance, variantSwitch, type Component, type Document, type Node } from "@layouthero/core";
-import { slotProblemText } from "../i18n/commandErrors.ts";
+import { migrationReasonText } from "../i18n/migrationReasons.ts";
+import { changesText, choicesText, refusedChangeText } from "./changeWords.ts";
 import { useI18n } from "../i18n/index.ts";
 import { swapInstanceCommand, type ComponentCommandResult } from "./componentCommand.ts";
 import { restingNames } from "./InstanceSetControls.tsx";
@@ -15,10 +16,6 @@ export interface InstanceSwapPanelProps {
   /** Pre-selected target (e.g. the replacement of a deprecated component). */
   suggestedTargetId?: string | null;
   run: (built: ComponentCommandResult, okMsg: string) => boolean;
-}
-
-function fmt(value: unknown): string {
-  return JSON.stringify(value) ?? "—";
 }
 
 /** DS08: instance swap picker with a diff and a confirmation step for incompatible state. */
@@ -78,6 +75,8 @@ export const InstanceSwapPanel: React.FC<InstanceSwapPanelProps> = ({
   );
 
   if (candidates.length === 0) return null;
+  /** The own changes the new component takes over, in words. */
+  const kept = plan?.ok ? changesText(t, document, component, plan.value.diff.overrides.to) : null;
   return (
     <div className="lh-inspector-field" data-testid="instance-swap" role="group" aria-label={t("swap.aria")}>
       <div className="lh-inspector-row">
@@ -123,7 +122,7 @@ export const InstanceSwapPanel: React.FC<InstanceSwapPanelProps> = ({
             </>
           ) : (
             <div className="lh-inspector-status lh-inspector-status--error" role="alert">
-              {switched.problem ? slotProblemText(switched.problem) : t("swap.planFailed")}
+              {migrationReasonText({ code: switched.code, params: switched.params, field: "slot", reason: switched.error, slot_problem: switched.problem })}
               <TechnicalDetails text={switched.error} />
             </div>
           )}
@@ -143,16 +142,16 @@ export const InstanceSwapPanel: React.FC<InstanceSwapPanelProps> = ({
             {t("swap.component", { from: component.name, to: target?.name ?? "" })}
           </p>
           <p className="lh-inspector-hint">
-            {t("swap.variant", { from: fmt(plan.value.diff.variant.from), to: fmt(plan.value.diff.variant.to) })}
+            {t("swap.variant", { from: choicesText(plan.value.diff.variant.from), to: choicesText(plan.value.diff.variant.to) })}
           </p>
           <p className="lh-inspector-hint">
-            {t("swap.overrides", { from: fmt(plan.value.diff.overrides.from), to: fmt(plan.value.diff.overrides.to) })}
+            {kept ? t("swap.keeps", { names: kept }) : t("swap.keepsNone")}
           </p>
           {plan.value.mismatches.length > 0 && (
             <ul className="lh-library-warnings" data-testid="swap-mismatches">
               {plan.value.mismatches.map((m) => (
                 <li key={m.field}>
-                  {t("swap.mismatch", { field: m.field, reason: m.reason })}
+                  {refusedChangeText(t, document, component, m, node.overrides)}
                 </li>
               ))}
             </ul>

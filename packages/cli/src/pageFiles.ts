@@ -1,8 +1,9 @@
 // What an exported page loads beside its own files: the pictures of the design and the fonts its texts are drawn with.
 // Without them the page has holes, and its lines break in other places than in the design.
 import type { Document } from "@layouthero/core";
-import { fontVerticalMetrics } from "@layouthero/core";
-import { assetFileName, cutTextOptions, exportFaces, exportProjectFonts, fontFilePath, fontNotice, withAssetFileNames, withoutPhotoData, type CutEngine, type ExportDiagnostic, type ExportOptions } from "@layouthero/export";
+import { EMOJI_FONT_FILE, fontVerticalMetrics } from "@layouthero/core";
+import { assetFileName, cutTextOptions, emojiTextOf, subsetEmojiFont, exportFaces, exportProjectFonts, fontFilePath, fontNotice, withAssetFileNames, withoutPhotoData, type CutEngine, type ExportDiagnostic, type ExportOptions } from "@layouthero/export";
+import { readEmojiFont } from "./emojiFont";
 import { imageType } from "./images";
 
 export interface PageFile {
@@ -14,7 +15,7 @@ export interface PageFiles {
   /** The document whose pictures have the names of the written files. Export this one. */
   document: Document;
   /** The fonts the written files bring, for the options of the exporters. */
-  options: Pick<ExportOptions, "fonts" | "projectFonts" | "fontMetrics" | "cutTexts" | "cutWindows" | "cutPlaces">;
+  options: Pick<ExportOptions, "fonts" | "projectFonts" | "fontMetrics" | "cutTexts" | "cutWindows" | "cutPlaces" | "emojiFont">;
   /** The files of an export together with the pictures and fonts they ask for. */
   with(files: ReadonlyArray<{ path: string; content: string }>): PageFile[];
   /** The findings of an export without those about a picture that is written. */
@@ -46,6 +47,9 @@ export async function pageFiles(
     }),
   );
   const names = new Map(images.map(([hash], index) => [hash, [...pictures.keys()][index]!]));
+  const emojiText = emojiTextOf(document);
+  const whole = emojiText ? readEmojiFont() : null;
+  const emoji = whole ? subsetEmojiFont(whole, emojiText) : null;
   const faces = exportFaces(document);
   const files = faces.length > 0 ? await readFonts(faces.map((face) => face.id)) : null;
   const brought = faces.filter((face) => files?.has(face.id));
@@ -75,6 +79,7 @@ export async function pageFiles(
       ...(brought.length > 0 ? { fonts: brought } : {}),
       ...(own.length > 0 ? { projectFonts: own, fontMetrics: metrics } : {}),
       ...cut,
+      ...(emoji ? { emojiFont: true } : {}),
     },
     with(written) {
       // Two formats written into one folder name the same license file.
@@ -85,7 +90,8 @@ export async function pageFiles(
       }
       for (const face of brought) out.push({ path: fontFilePath(face), content: files!.get(face.id)! });
       for (const font of own) out.push({ path: fontFilePath(font), content: assets[font.sha256]! });
-      if (brought.length + own.length > 0) out.push({ path: "fonts/LICENSE.txt", content: fontNotice(brought, own) });
+      if (emoji) out.push({ path: `fonts/${EMOJI_FONT_FILE}`, content: emoji });
+      if (brought.length + own.length > 0 || emoji) out.push({ path: "fonts/LICENSE.txt", content: fontNotice(brought, own, emoji !== null) });
       return out;
     },
     findings(diagnostics) {

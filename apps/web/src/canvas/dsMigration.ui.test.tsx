@@ -98,7 +98,7 @@ describe("DS13 UI: review and batch migration of instances", () => {
     const revision = api.store.getDocument().manifest.revision;
 
     expect(screen.getByTestId("migration-blocked")).toHaveTextContent("Nierozwiązane konflikty: 1");
-    expect(screen.getByText(/Konflikt override\.legacyFlag/)).toBeInTheDocument();
+    expect(screen.getByText(/nie dopuszcza zmiany „Właściwość legacyFlag”/)).toBeInTheDocument();
     const apply = panel.getByRole("button", { name: "Zatwierdź przeniesienie instancji (20)" });
     expect(apply).toBeDisabled();
     fireEvent.click(apply);

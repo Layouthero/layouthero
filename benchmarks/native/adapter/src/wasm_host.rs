@@ -589,7 +589,13 @@ pub unsafe extern "C" fn lh_asset_put(
 }
 
 /// An asset of a project: a font file goes to the engine's fonts (no size), everything else is an image.
+/// The emoji font of the app comes under `emoji:` and the SHA-256 of its bytes.
 pub(crate) fn register_asset(id: &str, data: &[u8]) -> Result<(u32, u32), String> {
+    if id.starts_with("emoji:") {
+        return lh_text::register_emoji_font(data)
+            .map(|()| (0, 0))
+            .map_err(|err| err.to_string());
+    }
     if lh_text::looks_like_font(data) {
         return lh_text::register_project_font(id, data)
             .map(|()| (0, 0))

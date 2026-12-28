@@ -27,7 +27,8 @@ export type QualityRuleId =
   | "CONTROL_NO_FOCUS_STATE"
   | "KEYBOARD_PATH_MISSING"
   | "WIDTH_INVALID"
-  | "COORDINATE_OUT_OF_BOUNDS";
+  | "COORDINATE_OUT_OF_BOUNDS"
+  | "PROTOTYPE_LINK_DANGLING_TARGET";
 
 export interface SafeFixPreview {
   description: string;
@@ -142,6 +143,7 @@ export interface QualityOptions {
   includeTextChecks?: boolean;
   includeStates?: boolean;
   includeKeyboard?: boolean;
+  includePrototype?: boolean;
   /** Known asset hashes available in the project storage. Undefined skips MISSING_ASSET. */
   assetHashes?: string[];
   /** Computed layout per preview width. When present, overflow/clip/overlap rules use it. */
@@ -165,6 +167,7 @@ export function defaultOptions(): Required<Omit<QualityOptions, "assetHashes" | 
     includeTextChecks: true,
     includeStates: true,
     includeKeyboard: true,
+    includePrototype: true,
     assetHashes: undefined,
   };
 }

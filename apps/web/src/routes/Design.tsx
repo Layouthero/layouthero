@@ -7,7 +7,8 @@ import { primeProjectFontMetrics } from "../canvas/textParagraphCommand.ts";
 import { layerKindText } from "../i18n/layerKind.ts";
 import { createPortal } from "react-dom";
 import { Circle, Columns3, Command, Ellipsis, Eye, Frame, Hand, Layers, LibraryBig, Monitor, MonitorSmartphone, MousePointer2, PanelLeftOpen, PanelRightOpen, PenTool, SlidersHorizontal, Slash, Smartphone, Sparkles, Square, SquarePlus, Type } from "lucide-react";
-import { translateNow, useI18n } from "../i18n/index.ts";
+import { getLocaleSnapshot, translateCount, translateNow, useI18n } from "../i18n/index.ts";
+import { linksMadeDangling } from "../canvas/danglingLinks.ts";
 import { commandErrorText, localizeCommandResult } from "../i18n/commandErrors.ts";
 import { storageErrorMessage } from "../i18n/storageErrors.ts";
 import {
@@ -57,7 +58,7 @@ import { ImportWizard } from "../components/ImportWizard";
 import { readImportFile, type ImportDiagnostic, type ImportFileKind } from "../components/importFile.ts";
 import { AssetPanel, type Asset } from "../components/AssetPanel";
 import { useProjectFonts } from "../components/useProjectFonts.tsx";
-import { ProjectFontsContext } from "../canvas/projectFontsContext.ts";
+import { ProjectFontsContext, ReplaceFontsContext } from "../canvas/projectFontsContext.ts";
 import { FONT_FILE_NAME, type PreparedFont } from "../canvas/projectFontFile.ts";
 import { keepFontFile } from "@layouthero/renderer";
 import { assetUsages } from "../components/assetUsages.ts";
@@ -301,7 +302,19 @@ export const Design: React.FC<DesignProps> = ({
         const hand = stored ? withHandDetach(stored, fitted) : { batch: fitted, detached: [], styles: [] };
         const edit = stored ? { ...hand, batch: withOwnSize(stored, hand.batch) } : hand;
         if (!onlyShown.current) {
+          // Deleting leaves prototype links in the page; say when they now lead nowhere.
+          const deletedIds = edit.batch.operations.filter((op) => op.kind === "DeleteNode").map((op) => op.id.value);
+          const dangling = deletedIds.length > 0 && before
+            ? linksMadeDangling(before, before.manifest.pages.find((p) => deletedIds.some((id) => p.nodes.some((n) => n.id.value === id)))?.id.value ?? "", deletedIds)
+            : null;
           const result = onEdit(edit.batch);
+          if (result.ok && dangling) {
+            notifyAsset.current?.(translateCount(getLocaleSnapshot(), "links.dangling", dangling.count), "info", {
+              label: translateNow("links.dangling.show"),
+              onAction: () => setSelection([dangling.firstSourceId]),
+            });
+            return result;
+          }
           const said = [
             edit.detached.length > 0 ? translateNow("editor.detachedTokens", { names: edit.detached.join(", ") }) : "",
             edit.styles.length > 0 ? translateNow("editor.detachedStyles", { names: edit.styles.join(", ") }) : "",
@@ -641,13 +654,15 @@ export const Design: React.FC<DesignProps> = ({
   };
 
   const fontSizes = React.useMemo(() => Object.fromEntries(assets.map((asset) => [asset.sha256, asset.byte_size])), [assets]);
-  const { openFonts, fontsDialog } = useProjectFonts({
-    document: onCommand ? (document ?? null) : null,
-    run: onCommand,
+  const { openFonts, openReplaceFonts, fontsDialog } = useProjectFonts({
+    // The stored values: a replacement changes names of fonts, and words, sizes and tokens stay as they are stored.
+    document: onProposal ? (storedDocument ?? null) : null,
+    run: onProposal,
     sizes: fontSizes,
     // A typeface is tried with the words of the chosen text layer.
     sampleText: selection.length === 1 ? document?.manifest.pages.find((item) => item.id.value === pageId)?.nodes.find((node) => node.id.value === selection[0])?.text?.characters : undefined,
     keep: keepProjectFont,
+    replaced: (count) => editor?.notify?.(translateNow("replaceFonts.done", { count }), "done"),
   });
 
   /** Keeps the picture and makes its layers; null, after a message, when it was not kept. */
@@ -1575,6 +1590,7 @@ export const Design: React.FC<DesignProps> = ({
       <ColourSourceContext.Provider value={document ?? null}>
       <ComponentSourceContext.Provider value={sourceActions}>
       <ProjectFontsContext.Provider value={openFonts}>
+      <ReplaceFontsContext.Provider value={openReplaceFonts}>
     <div
       ref={routeRef}
       className={focusMode ? "lh-route lh-design lh-design--focus" : "lh-route lh-design"}
@@ -1883,6 +1899,8 @@ export const Design: React.FC<DesignProps> = ({
                 onShowInspector={focusInspectorPanel}
                 onSelectionChange={setSelection}
                 onCommand={onCommand}
+                // The switch is a value of the stored document, not an edit of what is shown.
+                onDrawEmoji={onProposal && storedDocument ? () => void onProposal({ expected_revision: storedDocument.manifest.revision, operations: [{ kind: "SetFallbackFonts", emoji: true }] }) : undefined}
                 onPreview={onPreview}
                 loadRenderer={loadRenderer}
                 bindCommands={bindCommands}
@@ -2258,6 +2276,7 @@ export const Design: React.FC<DesignProps> = ({
         }}
       />
     </div>
+      </ReplaceFontsContext.Provider>
       </ProjectFontsContext.Provider>
       </ComponentSourceContext.Provider>
       </ColourSourceContext.Provider>

@@ -3975,6 +3975,7 @@ mod tests {
             fonts: Vec::new(),
             token_collections: Vec::new(),
             component_sets: Vec::new(),
+            script_fonts: None,
         }
     }
 
@@ -4679,6 +4680,7 @@ mod tests {
             fonts: Vec::new(),
             token_collections: Vec::new(),
             component_sets: Vec::new(),
+            script_fonts: None,
         };
         crate::validate_strict(&doc).unwrap();
         let report = component_impact_report(&doc, &Id::parse("comp-icon").unwrap());

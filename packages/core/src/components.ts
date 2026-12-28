@@ -1725,7 +1725,7 @@ export function defaultVariantMap(component: Component): Record<string, string> 
 export function validateVariantSelection(
   component: Component,
   selection: Record<string, string>
-): { ok: true; value: Record<string, string> } | { ok: false; error: string } {
+): { ok: true; value: Record<string, string> } | { ok: false; error: string; code?: "unknown_axis" | "invalid_value" | "combination_undefined"; axis?: string; value?: string } {
   const axes = component.variant_axes ?? [];
   const axisMap = new Map(axes.map((a) => [a.name, a]));
 
@@ -1735,12 +1735,17 @@ export function validateVariantSelection(
       return {
         ok: false,
         error: `unknown variant axis '${axisName}' for component ${component.id.value}`,
+        code: "unknown_axis" as const,
+        axis: axisName,
       };
     }
     if (!axis.values.includes(val)) {
       return {
         ok: false,
         error: `invalid value '${val}' for variant axis '${axisName}' on component ${component.id.value}`,
+        code: "invalid_value" as const,
+        axis: axisName,
+        value: val,
       };
     }
   }
@@ -1754,6 +1759,7 @@ export function validateVariantSelection(
       return {
         ok: false,
         error: `variant combination ${JSON.stringify(effective)} is not defined on component ${component.id.value}`,
+        code: "combination_undefined" as const,
       };
     }
   }
@@ -2551,12 +2557,18 @@ export interface InstanceSwapMismatch {
   field: string;
   from_value: unknown;
   reason: string;
+  /** Machine-readable kind of the refusal, for a readable sentence in the interface. */
+  code?: string;
+  /** Names the sentence is written from: axis, value, field, target component name. */
+  params?: Record<string, string>;
 }
 
 export interface InstanceSwapDropped {
   field: string;
   from_value: unknown;
   reason: string;
+  code?: string;
+  params?: Record<string, string>;
 }
 
 export interface InstanceSwapPlan {
@@ -2614,14 +2626,16 @@ export function planInstanceSwap(
     const targetAxis = (targetComponent.variant_axes ?? []).find((a) => a.name === axisName);
     if (!targetAxis) {
       const reason = `variant axis '${axisName}' is not defined on component ${targetComponent.id.value}`;
-      mismatches.push({ field: `variant.${axisName}`, from_value: value, reason });
-      dropped.push({ field: `variant.${axisName}`, from_value: value, reason });
+      const entry = { field: `variant.${axisName}`, from_value: value, reason, code: "variant_axis_missing", params: { axis: axisName, target: targetComponent.name } };
+      mismatches.push(entry);
+      dropped.push(entry);
       continue;
     }
     if (!targetAxis.values.includes(value)) {
       const reason = `variant value '${value}' for axis '${axisName}' is not available on component ${targetComponent.id.value}`;
-      mismatches.push({ field: `variant.${axisName}`, from_value: value, reason });
-      dropped.push({ field: `variant.${axisName}`, from_value: value, reason });
+      const entry = { field: `variant.${axisName}`, from_value: value, reason, code: "variant_value_missing", params: { axis: axisName, value, target: targetComponent.name } };
+      mismatches.push(entry);
+      dropped.push(entry);
       continue;
     }
     candidateVariant[axisName] = value;
@@ -2631,25 +2645,29 @@ export function planInstanceSwap(
   if (targetVariantCheck.ok) {
     resultVariant = targetVariantCheck.value;
   } else {
-    mismatches.push({
+    const entry = {
       field: "variant",
       from_value: effectiveSourceVariant,
       reason: targetVariantCheck.error,
-    });
-    dropped.push({
-      field: "variant",
-      from_value: effectiveSourceVariant,
-      reason: targetVariantCheck.error,
-    });
+      code: `variant_${targetVariantCheck.code ?? "combination_undefined"}`,
+      params: {
+        ...(targetVariantCheck.axis ? { axis: targetVariantCheck.axis } : {}),
+        ...(targetVariantCheck.value ? { value: targetVariantCheck.value } : {}),
+        target: targetComponent.name,
+      },
+    };
+    mismatches.push(entry);
+    dropped.push(entry);
     resultVariant = defaultVariantMap(targetComponent);
   }
 
   // Override mapping: typed properties by name, whitelisted paths, and nested ID paths.
   const resultOverrides: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(instanceNode.overrides)) {
-    const dropWith = (reason: string): void => {
-      mismatches.push({ field: `override.${key}`, from_value: value, reason });
-      dropped.push({ field: `override.${key}`, from_value: value, reason });
+    const dropWith = (reason: string, code: string): void => {
+      const entry = { field: `override.${key}`, from_value: value, reason, code, params: { field: key, target: targetComponent.name } };
+      mismatches.push(entry);
+      dropped.push(entry);
     };
     if (key.includes("/")) {
       const valid = validateOverrideEntry(
@@ -2663,7 +2681,7 @@ export function planInstanceSwap(
       if (valid.ok) {
         resultOverrides[key] = deepClone(value);
       } else {
-        dropWith(valid.error);
+        dropWith(valid.error, "override_nested_invalid");
       }
       continue;
     }
@@ -2676,7 +2694,7 @@ export function planInstanceSwap(
       if (valid.ok) {
         resultOverrides[propertyKey(targetProp)] = deepClone(value);
       } else {
-        dropWith(valid.error);
+        dropWith(valid.error, "override_value_invalid");
       }
       continue;
     }
@@ -2687,15 +2705,16 @@ export function planInstanceSwap(
         if (valid.ok) {
           resultOverrides[key] = deepClone(value);
         } else {
-          dropWith(valid.error);
+          dropWith(valid.error, "override_value_invalid");
         }
       } else {
-        dropWith(parsed.error);
+        dropWith(parsed.error, "override_path_invalid");
       }
       continue;
     }
     dropWith(
-      `override key '${key}' is not supported by component ${targetComponent.name} (${targetComponent.id.value}) properties or overrides_whitelist`
+      `override key '${key}' is not supported by component ${targetComponent.name} (${targetComponent.id.value}) properties or overrides_whitelist`,
+      "override_unsupported"
     );
   }
 

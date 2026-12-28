@@ -17,11 +17,13 @@ import {
   type TextFormat,
   type TextListItem,
   type TextRunStyle,
+  hasEmoji,
 } from "@layouthero/core";
 import { graphemeDeletionForKey } from "../editor/grapheme.ts";
 import { hasRtlCharacters, loadEngineBidi } from "./textBidi.ts";
 import { worldToScreen } from "./camera.ts";
-import { engineFontFamily } from "./engineFaces.ts";
+import { ensureEmojiFont } from "./emojiFont.ts";
+import { emojiFamilyOnly, engineFontFamily, withEmojiFamily } from "./engineFaces.ts";
 import { RichTextSurface, writeSelection, type EditKind, type PartStyle } from "./RichTextSurface.tsx";
 import { TextStyleBar } from "./TextStyleBar.tsx";
 import { useTextLift } from "./textLift.ts";
@@ -89,6 +91,13 @@ export interface InlineTextEditorProps {
   /** What parts of the text can be set in. Absent: no part can be styled here. */
   faces?: DraftFaces | undefined;
   fallbackFontId?: string | null | undefined;
+  /** The document draws color emoji (`text.emoji.1`). */
+  emoji?: boolean;
+  /**
+   * Whether the document will draw color emoji once this text brings the first one. Asked when an emoji is written
+   * and `emoji` is off: the field then shows what the canvas will draw, before the text is confirmed.
+   */
+  firstEmoji?: (() => boolean) | undefined;
   /** `lineHeight` is one the text or its text style states, for every part of it. */
   lineChosen?: boolean;
   /**
@@ -129,7 +138,8 @@ export const InlineTextEditor: React.FC<InlineTextEditorProps> = ({
   pageId,
   initialText,
   fontSize,
-  lineHeight = fontSize * 1.25,
+  // The engine's height of a line without one of its own: `font_size * 1.2`.
+  lineHeight = fontSize * 1.2,
   ownLine = false,
   letterSpacing = 0,
   align,
@@ -141,7 +151,7 @@ export const InlineTextEditor: React.FC<InlineTextEditorProps> = ({
   list,
   draftItems,
   trim,
-  fontFamily,
+  fontFamily: textFamily,
   fontWeight,
   rect,
   grows = false,
@@ -150,6 +160,8 @@ export const InlineTextEditor: React.FC<InlineTextEditorProps> = ({
   runs,
   faces,
   fallbackFontId,
+  emoji: documentEmoji,
+  firstEmoji,
   lineChosen = false,
   draftRuns,
   onCommit,
@@ -166,6 +178,10 @@ export const InlineTextEditor: React.FC<InlineTextEditorProps> = ({
     return { characters: draftText ?? initialText, runs: [...(draftRuns ?? runs ?? [])], ...(items.length > 0 ? { items: [...items] } : {}) };
   });
   const [draft, setDraftState] = React.useState(opening);
+  // The first emoji was written here and the document does not know it yet.
+  const [writtenEmoji, setWrittenEmoji] = React.useState(false);
+  const emoji = documentEmoji || writtenEmoji;
+  const fontFamily = writtenEmoji && textFamily ? withEmojiFamily(textFamily) : textFamily;
   // What the user typed, also after the field is gone from the page.
   const typedRef = React.useRef(draft);
   const setDraft = (value: TextDraft) => {
@@ -176,7 +192,9 @@ export const InlineTextEditor: React.FC<InlineTextEditorProps> = ({
   const blocks = blockFields ?? (draft.items ? { spacing: 0, indent: 0 } : undefined);
   // A text with styles or with paragraphs as blocks is written in a field that shows them; once there, it stays
   // there until the editing ends.
-  const [rich, setRich] = React.useState(opening.runs.length > 0 || blocks !== undefined);
+  // A text that draws color emoji is written in the field with styles: the variation selector that asks for the
+  // color form stands in an element of its own there, which a plain field cannot do.
+  const [rich, setRich] = React.useState(opening.runs.length > 0 || blocks !== undefined || emoji === true);
   /** Whether list items are part of what is written: the text has or had some. */
   const hadItems = React.useRef(opening.items !== undefined);
   /** Whether the ranges are part of what is written: the text has or had some. */
@@ -422,12 +440,37 @@ export const InlineTextEditor: React.FC<InlineTextEditorProps> = ({
   const showRich = () => {
     if (richRef.current) return;
     typedRef.current = currentDraft();
+    // The new field takes the caret where the old one has it now, which may be further than it told.
+    const caret = fieldSelection();
+    selectionRef.current = caret;
+    setSelection(caret);
     // The focus goes on to the new field only when it was in the old one.
     takeFocusRef.current = textareaRef.current?.ownerDocument.activeElement === textareaRef.current;
     swappingRef.current = true;
     richRef.current = true;
     setRich(true);
   };
+
+  const asksEmoji = !emoji && !composing && draft.characters !== initialText && hasEmoji(draft.characters);
+  const firstEmojiRef = React.useRef(firstEmoji);
+  React.useEffect(() => {
+    firstEmojiRef.current = firstEmoji;
+  });
+  React.useEffect(() => {
+    if (!asksEmoji || !firstEmojiRef.current?.()) return;
+    let open = true;
+    void ensureEmojiFont().then((found) => {
+      if (found && open) setWrittenEmoji(true);
+    });
+    return () => void (open = false);
+  }, [asksEmoji]);
+
+  // The first emoji typed switches color emoji on: from then on the text is written in the field with styles.
+  React.useEffect(() => {
+    if (emoji) showRich();
+    // showRich is the same from one render to the next; only the switch itself decides.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [emoji]);
 
   /** Where the field's selection is now; a plain field may not have told yet. */
   const fieldSelection = (): TextSelection => {
@@ -673,7 +716,7 @@ export const InlineTextEditor: React.FC<InlineTextEditorProps> = ({
     if (!faces) return { style };
     const found = runFace(run, baseFace(faces.text, faces.typography, faces.fonts), faces.fonts);
     if (found.face && found.face.id !== drawnFace(faces.text, faces.typography, faces.fonts)?.id) {
-      style.fontFamily = engineFontFamily(found.face.id, fallbackFontId);
+      style.fontFamily = engineFontFamily(found.face.id, fallbackFontId, emoji);
       style.fontWeight = found.face.weight;
     }
     const script = run.position ? scriptBox(run.font_size ?? fontSize, run.position) : undefined;
@@ -705,6 +748,13 @@ export const InlineTextEditor: React.FC<InlineTextEditorProps> = ({
     return { style: { ...style, ...lines(drawn, run.underline ? thickness : usual), ...own } };
   };
 
+  // The browser lets the taller letters of the emoji font make a line higher; the engine does not. Where every part
+  // has the face and size of the text, the field states the height the canvas uses, as `look` does.
+  const evenLines =
+    emoji === true &&
+    hasEmoji(draft.characters) &&
+    draft.runs.every((run) => run.font_size === undefined && run.font_family === undefined && run.font_weight === undefined && run.position === undefined);
+
   const field = rich ? (
     <RichTextSurface
       id={textareaId}
@@ -718,12 +768,13 @@ export const InlineTextEditor: React.FC<InlineTextEditorProps> = ({
       draft={draft}
       selection={selection}
       styleOf={styleOf}
+      emojiFamily={emoji ? emojiFamilyOnly() : undefined}
       style={{
         ...look,
         // Hanging markers stand outside the field.
         ...(list?.hanging && draft.items ? { overflow: "visible" } : {}),
         // Each part is as high as its own face says, unless the text states a height.
-        ...(lineChosen ? {} : { lineHeight: "normal" }),
+        ...(lineChosen || evenLines ? {} : { lineHeight: "normal" }),
         fontSynthesis: "none",
       }}
       onSelect={(next) => {

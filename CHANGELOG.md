@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.3.9, pre-alpha, 2026-12-28
+
+- **Color emoji**: emoji in a text are drawn in color, the same in the editor, Play and PNG. The first emoji you type or paste switches this on; a document that already has emoji offers "Draw emoji", and undo turns it off.
+- **Whole signs**: an emoji made of several characters is never split by a line break or a style.
+- **Export**: HTML, React and Tailwind take the emoji font along, cut to the emoji of your design, with its license.
+- **Loaded when needed**: the app reads the font only when a document draws color emoji. When you build from source, fetch it first with `node scripts/fonts/fetch-emoji-font.mts`.
+- **Replace missing fonts**: when a project names a typeface it does not have, one dialog lists every such name with the places that use it. Choose a typeface for each and replace them all at once; one undo brings the old ones back.
+- **Before you confirm**: it says how many layers change and names the letters the new typeface lacks. Line breaks and text heights can change.
+- **Command line and agents**: `layouthero fonts missing` and `layouthero fonts replace`, and the tools `missing_fonts` and `replace_fonts` of `mcp serve`. A replacement by an agent waits for your approval.
+- **Amiri and Noto Sans Hebrew in text styles**: choosing one now draws it. A style that holds only such a name says so, and one click repairs it.
+- **Deleting a layer and prototype links**: when a deletion leaves links pointing nowhere, it says how many, with a Show button for the first one. The audit warns about a link whose target frame is gone.
+- **Refused instance changes in plain words**: why a change cannot be carried over is written in English and Polish, not in the engine's text.
+
+A project that uses color emoji needs 0.3.9 or later: older versions refuse to open it and leave the file as it is. Known limits: an emoji added to an exported page later takes the viewer's own font, and with the current emoji font a family sign shows as its single people.
+
+Replacing fonts: locked layers, also inside a component, and the defaults of component properties are not changed; the dialog names them. Published releases of a library stay as they are.
+
 ## 0.3.8, pre-alpha, 2026-12-28
 
 - **Control states**: one axis of a set of variants can name the hover, focus, pressed and disabled looks of a control. Rest is the value of the default variant.

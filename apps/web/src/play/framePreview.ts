@@ -531,6 +531,8 @@ export async function rasterizeFrame(input: {
     scale,
     renderer: input.renderer,
     ...(input.assets ? { assets: input.assets } : {}),
+    // Offline on a first visit the screen is still there to read and click through.
+    emojiBoxes: true,
   });
   if (!result.ok) return { ok: false, error: result.error };
   const file = result.files[0];

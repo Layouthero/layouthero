@@ -121,6 +121,7 @@ const FORMS: Record<string, Form[]> = {
   ],
   FONT_EMBEDDED: [form("The packages contain the font (?<font>.+)\\. Browsers put", "exportDiag.fontInside")],
   FONT_NOT_EMBEDDED: [form("The export names the font (?<font>.+) but does not contain it;", "exportDiag.font")],
+  EMOJI_FONT_NOT_EMBEDDED: [form("The export does not contain the emoji font,", "exportDiag.emojiFont")],
 
   INSTANCE_SOURCE_MISSING: [form(String.raw`instance (?<layer>\S+) (?:has no component_ref source|references missing component)`, "exportDiag.instanceSource")],
   INSTANCE_VARIANT_INVALID: [form("(?:unknown variant axis|invalid value|variant combination|component '.*' has no variant|variant '.*' of '.*' has no value) ", "exportDiag.instanceVariant")],

@@ -1,8 +1,9 @@
 // P2-B-14: characters without a font are named over the canvas, from the engine's report.
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { PINNED_FONT_ID, type Node } from "@layouthero/core";
 import type { RendererDiagnostic } from "@layouthero/renderer";
+import { ensureEmojiFont } from "./emojiFont.ts";
 import { MissingGlyphNotice, missingGlyphsOf } from "./MissingGlyphNotice.tsx";
 import { resetLocaleCacheForTests } from "../i18n/index.ts";
 import { makeSurfaceDocument, makeSurfaceNode } from "./surfaceFixture.ts";
@@ -60,5 +61,51 @@ describe("P2-B-14 notice about characters without a font", () => {
     fireEvent.click(next);
     fireEvent.click(next);
     expect(onShow.mock.calls.map(([id]) => id)).toEqual(["a", "b", "a"]);
+  });
+});
+
+describe("V5-E03: the offer to draw emoji", () => {
+  const boxes = [missing("a", [0, 1, "U+1F600"])];
+
+  it("says how many other layers change and draws with one press", () => {
+    const document = makeSurfaceDocument([text("a", "😀"), text("b", "❤\u{FE0F}"), text("c", "abc")]);
+    const draw = vi.fn();
+    render(<MissingGlyphNotice page={document.manifest.pages[0]!} diagnostics={boxes} onShow={() => {}} document={document} onDrawEmoji={draw} />);
+    expect(screen.getByRole("status")).toHaveTextContent("Zmieni też gdzie indziej: 1 warstwa.");
+    fireEvent.click(screen.getByRole("button", { name: "Rysuj emoji" }));
+    expect(draw).toHaveBeenCalledTimes(1);
+  });
+
+  it("is not there for other characters, with the switch on, or where nothing can be written", () => {
+    const draw = vi.fn();
+    const offered = (nodes: Node[], diagnostics: RendererDiagnostic[], extra: { emoji?: true; readOnly?: true } = {}) => {
+      const document = { ...makeSurfaceDocument(nodes), ...(extra.emoji ? { script_fonts: { emoji: true as const } } : {}) };
+      const view = render(<MissingGlyphNotice page={document.manifest.pages[0]!} diagnostics={diagnostics} onShow={() => {}} document={document} onDrawEmoji={extra.readOnly ? undefined : draw} />);
+      const found = screen.queryByRole("button", { name: "Rysuj emoji" });
+      view.unmount();
+      return found !== null;
+    };
+    expect(offered([text("a", "漢")], [missing("a", [0, 1, "U+6F22"])])).toBe(false);
+    expect(offered([text("a", "😀")], boxes, { emoji: true })).toBe(false);
+    expect(offered([text("a", "😀")], boxes, { readOnly: true })).toBe(false);
+    expect(offered([text("a", "😀")], boxes)).toBe(true);
+  });
+
+  // The engine reports the same while the 3.7 MB are still on their way.
+  it("says that the font is loading until it has failed, then offers to try again", async () => {
+    let fail!: (reason: Error) => void;
+    vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>((_, reject) => (fail = reject))));
+    const reading = ensureEmojiFont();
+    render(<MissingGlyphNotice page={pageOf(text("a", "😀"))} diagnostics={[{ code: "EMOJI_FONT_MISSING", nodeId: "a", message: "engine words" }, ...boxes]} onShow={() => {}} />);
+    expect(screen.getByRole("status")).toHaveTextContent("Wczytywanie emoji");
+    expect(screen.queryByRole("button")).toBeNull();
+    await vi.waitFor(() => expect(fail).toBeDefined());
+    await act(async () => {
+      fail(new TypeError("offline"));
+      await reading;
+    });
+    expect(screen.getByRole("status")).toHaveTextContent("Emoji się nie wczytały");
+    expect(screen.getByRole("button", { name: "Spróbuj ponownie" })).toBeEnabled();
+    vi.unstubAllGlobals();
   });
 });

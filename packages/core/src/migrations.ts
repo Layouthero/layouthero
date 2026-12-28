@@ -129,6 +129,8 @@ export const SUPPORTED_FORMAT_FEATURES = [
   "components.description.1",
   // One axis of a set may name the looks of a control (V5-F06). An older build refuses the document.
   "components.states.1",
+  // Document.script_fonts.emoji (V5-E03). An older build would draw boxes for emoji, so it refuses.
+  "text.emoji.1",
 ] as const;
 
 export interface ArchiveMigrationOptions {

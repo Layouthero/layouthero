@@ -1825,6 +1825,8 @@ input[type="radio"]:checked { border: 5px solid var(--primary); }
 .lh-fonts p { margin: 0; }
 .lh-fonts-row { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); }
 .lh-fonts-name { min-width: 0; overflow-wrap: anywhere; }
+.lh-fonts-select { width: 100%; min-height: var(--touch-target, 32px); }
+.lh-fonts-use { display: block; }
 .lh-fonts-consent { display: grid; justify-items: start; gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--line); border-radius: 10px; }
 .lh-fonts-family { width: 100%; font: inherit; color: inherit; background: none; text-align: start; cursor: pointer; }
 .lh-fonts-faces { display: grid; gap: var(--space-2); margin: 0; padding: 0; border: 0; }
@@ -3036,6 +3038,8 @@ span.lh-inspector-status { display: block; }
 .lh-toast::before { flex: none; margin-top: 2px; }
 .lh-toast > p { margin: 0; }
 .lh-toast > .lh-icon-btn { flex: none; width: 28px; height: 28px; min-height: 0; margin: -4px -8px -4px 10px; border-color: transparent; background: none; color: var(--muted); pointer-events: auto; }
+.lh-toast > .lh-toast-action { flex: none; margin: -4px 0 -4px 10px; padding: 2px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--hover); color: var(--text); font: inherit; pointer-events: auto; cursor: pointer; }
+.lh-toast > .lh-toast-action:hover { background: var(--accent); color: var(--accent-foreground, #fff); }
 .lh-toast > .lh-icon-btn:hover { background: var(--hover); color: var(--text); }
 /* Facts and things done leave by themselves; a failure stays until the next step. */
 .lh-toast:not(.lh-toast--error) { animation: lh-toast-leave 200ms ease 7s forwards; }

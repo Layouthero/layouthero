@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { planClipboardPaste, serializeClipboard } from "./clipboard";
-import { DocumentStore, parseDocumentJson, parseId, resolveInstance, toJson, type ComponentProperty, type Document, type Operation } from "./index";
+import { DocumentStore, operationsWithEmojiSwitch, parseDocumentJson, parseId, resolveInstance, toJson, type ComponentProperty, type Document, type Operation } from "./index";
 import { MAX_CHOICES, MAX_PROPERTIES, MAX_PROPERTY_NAME } from "./componentProperties";
 
 const file = JSON.parse(readFileSync(new URL("./__fixtures__/component-cases.json", import.meta.url), "utf8")) as { document: unknown };
@@ -135,6 +135,19 @@ describe("a definition that is not one", () => {
     });
     expect(applied.ok ? "accepted" : applied.error.code).toBe("VALIDATION");
     expect(toJson(store.getDocument())).toBe(before);
+  });
+});
+
+describe("a text property with an emoji", () => {
+  it("resolves whole, and brings the emoji switch with it", () => {
+    const document = load();
+    const set: Operation = { kind: "SetOverride", instance_id: parseId("cta-one"), key: "caption", value: "Buy 😀🎉" };
+    expect(operationsWithEmojiSwitch(document, [set])).toEqual([set, { kind: "SetFallbackFonts", emoji: true }]);
+    const store = new DocumentStore({ document });
+    const made = store.applyBatch({ expected_revision: store.getRevision(), operations: [set] });
+    expect(made.ok ? "" : made.error.message).toBe("");
+    const resolved = resolveInstance(store.getDocument(), store.getDocument().manifest.pages[0]!.nodes.find((node) => node.id.value === "cta-one")!);
+    expect(resolved.resolved_nodes.map(({ node }) => node.text?.characters)).toContain("Buy 😀🎉");
   });
 });
 

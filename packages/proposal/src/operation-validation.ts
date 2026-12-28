@@ -24,6 +24,7 @@ export type OperationKind =
   | "CreatePage"
   | "RenamePage"
   | "SetPageCanvas"
+  | "SetFallbackFonts"
   | "CreateNode"
   | "UpdateNode"
   | "FormatText"
@@ -75,6 +76,7 @@ export const OPERATION_COMMAND_LIST: Record<SupportedSchemaVersion, readonly Ope
     "CreatePage",
     "RenamePage",
     "SetPageCanvas",
+    "SetFallbackFonts",
     "CreateNode",
     "UpdateNode",
     "FormatText",
@@ -127,6 +129,7 @@ const REQUIRED_FIELDS: Record<OperationKind, readonly string[]> = {
   CreatePage: ["id", "name"],
   RenamePage: ["id", "name"],
   SetPageCanvas: ["id", "color"],
+  SetFallbackFonts: ["emoji"],
   CreateNode: ["node"],
   UpdateNode: ["id", "patch"],
   FormatText: ["id", "start", "end", "format"],

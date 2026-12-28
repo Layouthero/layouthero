@@ -1,5 +1,6 @@
 // Builds the small font files the tests of project fonts use (V5-E02). Every letter is a box, the shapes are
-// our own, so the files carry no third-party licence. Run: node scripts/fonts/make-test-fonts.mjs
+// our own, so the files carry no third-party licence. box-color.ttf (V5-E03) is a color font with a few
+// emoji of squares. Run: node scripts/fonts/make-test-fonts.mjs
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -270,6 +271,153 @@ export function cffFont({ family = "Box CFF", chars = BASIC } = {}) {
   return sfnt(0x4f54544f, { ...common.tables, maxp: new Writer().u32(0x00005000).u16(common.count).done(), "CFF ": cff });
 }
 
+/** A square of `size` units with its lower left corner at (x, y), clockwise. */
+const square = (x, y, size) => [[x, y], [x, y + size], [x + size, y + size], [x + size, y]];
+const rect = (x, y, width, height) => [[x, y], [x, y + height], [x + width, y + height], [x + width, y]];
+
+/** Colors of the color test font, as red, green, blue, alpha. */
+export const COLORS = [
+  [255, 204, 0, 255], // 0 yellow
+  [32, 32, 32, 255], // 1 dark
+  [220, 30, 60, 255], // 2 red
+  [20, 110, 220, 255], // 3 blue
+  [255, 255, 255, 255], // 4 white
+  [0, 150, 80, 128], // 5 green, half transparent
+];
+const TEXT_COLOR = 0xffff;
+
+/** The signs of the color test font: each a list of layers, bottom first, as [shape, color]. */
+const face = (color) => [[square(100, 0, 700), color], [square(250, 420, 120), 1], [square(530, 420, 120), 1]];
+const SIGNS = {
+  "\u{1F600}": face(0),
+  "\u{1F469}": face(2),
+  "\u{1F467}": face(3),
+  "❤": [[[[450, -20], [80, 400], [450, 760], [820, 400]], 2]],
+  "✅": [[square(100, 0, 700), 5], [rect(250, 300, 400, 120), TEXT_COLOR]],
+  "©": [[square(150, 50, 600), 3], [square(300, 200, 300), 4]],
+  "\u{1F44D}": [[square(100, 0, 700), 0]],
+  "\u{1F3FD}": [[square(250, 150, 400), 1]],
+  "1": [[square(100, 0, 700), 3], [rect(400, 150, 100, 450), 4]],
+  "\u{1F1E9}": [[square(100, 0, 700), 1]],
+  "\u{1F1EA}": [[square(100, 0, 700), 3]],
+  "\u{1F1F1}": [[square(100, 0, 700), 2]],
+  "\u{1F1F5}": [[square(100, 0, 700), 0]],
+};
+/** Glyphs without ink that only take part in ligatures. */
+const JOINERS = ["‍", "️", "⃣"];
+/** Sequences the font draws as one sign. */
+const LIGATURES = {
+  "\u{1F469}‍\u{1F467}": [[square(50, 0, 500), 2], [square(450, 0, 500), 3]],
+  "\u{1F44D}\u{1F3FD}": [[square(100, 0, 700), 0], [square(250, 150, 400), 1]],
+  "1️⃣": [[square(100, 0, 700), 3], [rect(400, 150, 100, 450), 4]],
+  "1⃣": [[square(100, 0, 700), 3], [rect(400, 150, 100, 450), 4]],
+  "\u{1F1F5}\u{1F1F1}": [[rect(50, 350, 900, 300), 4], [rect(50, 50, 900, 300), 2]],
+};
+
+/** A color font (COLR v0, CPAL) with a few emoji of our own shapes and the sequences above. */
+export function colorFont({ family = "Box Color" } = {}) {
+  const chars = [...Object.keys(SIGNS), ...JOINERS].sort((a, b) => a.codePointAt(0) - b.codePointAt(0));
+  const sequences = Object.keys(LIGATURES);
+  const glyphs = [[square(50, 0, 500)]];
+  const bases = []; // [glyph, layers]
+  const gidOf = new Map(chars.map((char, index) => [char, index + 1]));
+  const signs = [...chars.map((char) => SIGNS[char] ?? []), ...sequences.map((key) => LIGATURES[key])];
+  const layers = [];
+  for (const sign of signs) glyphs.push(sign.length ? sign.map(([shape]) => shape) : []);
+  for (const [index, sign] of signs.entries()) {
+    if (!sign.length) continue;
+    bases.push([index + 1, layers.length, sign.length]);
+    for (const [shape, color] of sign) {
+      layers.push([glyphs.length, color]);
+      glyphs.push([shape]);
+    }
+  }
+
+  const colr = new Writer().u16(0, bases.length).u32(14, 14 + bases.length * 6).u16(layers.length);
+  for (const base of bases) colr.u16(...base);
+  for (const layer of layers) colr.u16(...layer);
+  const cpal = new Writer().u16(0, COLORS.length, 1, COLORS.length).u32(14).u16(0);
+  for (const [r, g, b, a] of COLORS) cpal.u8(b, g, r, a);
+
+  // cmap format 12: one group per character.
+  const cmap = new Writer().u16(0, 1, 3, 10).u32(12).u16(12, 0).u32(16 + chars.length * 12, 0, chars.length);
+  for (const char of chars) cmap.u32(char.codePointAt(0), char.codePointAt(0), gidOf.get(char));
+
+  // GSUB: one ligature lookup in `ccmp` of the default script.
+  const byFirst = new Map();
+  for (const [index, key] of sequences.entries()) {
+    const [first, ...rest] = [...key].map((char) => gidOf.get(char));
+    if (!byFirst.has(first)) byFirst.set(first, []);
+    byFirst.get(first).push({ glyph: chars.length + 1 + index, rest });
+  }
+  const firsts = [...byFirst.keys()].sort((a, b) => a - b);
+  const sets = firsts.map((first) => {
+    const ligatures = byFirst.get(first).sort((a, b) => b.rest.length - a.rest.length);
+    const head = new Writer().u16(ligatures.length);
+    let at = 2 + ligatures.length * 2;
+    const body = new Writer();
+    for (const { glyph, rest } of ligatures) {
+      head.u16(at);
+      at += 4 + rest.length * 2;
+      body.u16(glyph, rest.length + 1, ...rest);
+    }
+    return head.raw(body.done()).done();
+  });
+  const headLength = 6 + firsts.length * 2;
+  const coverageLength = 4 + firsts.length * 2;
+  const subtable = new Writer().u16(1, headLength, firsts.length);
+  let at = headLength + coverageLength;
+  for (const set of sets) {
+    subtable.u16(at);
+    at += set.length;
+  }
+  subtable.u16(1, firsts.length, ...firsts);
+  for (const set of sets) subtable.raw(set);
+  const scripts = new Writer().u16(1).tag("DFLT").u16(8).u16(4, 0).u16(0, 0xffff, 1, 0);
+  const features = new Writer().u16(1).tag("ccmp").u16(8).u16(0, 1, 0);
+  const lookups = new Writer().u16(1, 4).u16(4, 0, 1, 8).raw(subtable.done());
+  const gsub = new Writer()
+    .u16(1, 0, 10, 10 + scripts.length, 10 + scripts.length + features.length)
+    .raw(scripts.done())
+    .raw(features.done())
+    .raw(lookups.done());
+
+  const glyf = new Writer();
+  const loca = new Writer().u32(0);
+  const hmtx = new Writer();
+  for (const shapes of glyphs) {
+    glyf.raw(glyph(shapes)).pad(4);
+    loca.u32(glyf.length);
+    hmtx.u16(1000, shapes.length ? Math.min(...shapes.flat().map(([x]) => x)) : 0);
+  }
+  // Joiners have no width.
+  const widths = hmtx.done();
+  for (const joiner of JOINERS) widths.set([0, 0], gidOf.get(joiner) * 4);
+
+  const head = new Writer();
+  head.u32(0x00010000, 0x00010000, 0, 0x5f0f3cf5).u16(0x000b, UNITS);
+  head.u32(0, 0, 0, 0);
+  head.u16(0, DESCENT, 1000, 1000, 0, 8, 2, 1, 0);
+  const hhea = new Writer();
+  hhea.u32(0x00010000).u16(ASCENT, DESCENT, 0, 1000, 0, 0, 1000, 1, 0, 0, 0, 0, 0, 0, 0, glyphs.length);
+  const points = Math.max(...glyphs.map((shapes) => shapes.flat().length));
+  return sfnt(0x00010000, {
+    head: head.done(),
+    hhea: hhea.done(),
+    hmtx: widths,
+    maxp: new Writer().u32(0x00010000).u16(glyphs.length, points, 4, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0).done(),
+    cmap: cmap.done(),
+    name: nameTable([[1, family], [2, "Regular"], [4, `${family} Regular`], [6, `${family.replaceAll(" ", "")}-Regular`]]),
+    "OS/2": os2Table({ weight: 400, fsType: 0, italic: false, first: 0x31, last: 0xffff }),
+    post: new Writer().u32(0x00030000, 0).u16(-100, 50).u32(0, 0, 0, 0, 0).done(),
+    glyf: glyf.done(),
+    loca: loca.done(),
+    COLR: colr.done(),
+    CPAL: cpal.done(),
+    GSUB: gsub.done(),
+  });
+}
+
 export const FIXTURES = {
   "box-regular.ttf": () => trueTypeFont(),
   "box-bold.ttf": () => trueTypeFont({ style: "Bold", weight: 700 }),
@@ -277,6 +425,7 @@ export const FIXTURES = {
   "box-restricted.ttf": () => trueTypeFont({ family: "Box Restricted", fsType: 0x0002 }),
   "box-variable.ttf": () => variableFont(),
   "box-cff.otf": () => cffFont(),
+  "box-color.ttf": () => colorFont(),
 };
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {

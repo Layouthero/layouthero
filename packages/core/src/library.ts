@@ -779,6 +779,10 @@ export interface MigrationConflict {
   field: string;
   from_value: unknown;
   reason: string;
+  /** Machine-readable kind of the refusal, for a readable sentence in the interface. */
+  code?: string;
+  /** Names the sentence is written from: axis, value, field, target component name. */
+  params?: Record<string, string>;
   /** The reason in parts, for a conflict about what the instance holds in its slots. */
   slot_problem?: SlotProblem;
 }
@@ -846,7 +850,7 @@ function switchItem(document: Document, node: Node, draft: Node, set: ComponentS
     preserved_overrides: overrides,
     result_overrides: overrides,
     result_variant: carriedChoices(from, to, node.variant ?? {}),
-    conflicts: switched.ok ? [] : [{ instance_id: node.id.value, field: "slot", from_value: null, reason: switched.error, ...(switched.problem ? { slot_problem: switched.problem } : {}) }],
+    conflicts: switched.ok ? [] : [{ instance_id: node.id.value, field: "slot", from_value: null, reason: switched.error, ...(switched.code ? { code: switched.code } : {}), ...(switched.params ? { params: switched.params } : {}), ...(switched.problem ? { slot_problem: switched.problem } : {}) }],
     resting: switched.ok ? switched.value.resting : [],
   };
 }
@@ -905,6 +909,8 @@ export function planInstanceMigration(
         field: mismatch.field,
         from_value: mismatch.from_value,
         reason: mismatch.reason,
+        ...(mismatch.code ? { code: mismatch.code } : {}),
+        ...(mismatch.params ? { params: mismatch.params } : {}),
       })),
     });
   }

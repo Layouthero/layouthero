@@ -63,6 +63,9 @@ pub struct TextStyleOptions {
     /// Paragraph spacing, indent, justification, vertical alignment and trim (`text.paragraph.2`).
     #[serde(default, skip_serializing_if = "is_default_paragraph")]
     pub paragraph: ParagraphOptions,
+    /// Draw emoji with the emoji font (`text.emoji.1`). Without that font the text is drawn as before.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub emoji: bool,
 }
 
 fn is_default_paragraph(paragraph: &ParagraphOptions) -> bool {
@@ -87,6 +90,7 @@ impl Default for TextStyleOptions {
             spans: Vec::new(),
             shown: None,
             paragraph: ParagraphOptions::default(),
+            emoji: false,
         }
     }
 }
@@ -149,6 +153,12 @@ impl TextStyleOptions {
     #[must_use]
     pub fn with_paragraph(mut self, paragraph: ParagraphOptions) -> Self {
         self.paragraph = paragraph;
+        self
+    }
+
+    #[must_use]
+    pub fn with_emoji(mut self, emoji: bool) -> Self {
+        self.emoji = emoji;
         self
     }
 
@@ -408,6 +418,8 @@ pub struct TextCacheKey {
     /// Effective fallback order: the chosen face id when it reorders the chain, else `None`.
     pub fallback_font_id: Option<String>,
     pub line_height_bits: Option<u32>,
+    /// Emoji are drawn with the emoji font: asked for, and the font is there.
+    pub emoji: bool,
     pub letter_spacing_bits: Option<u32>,
     pub font_size_bits: u32,
     pub max_width_bits: u32,
@@ -648,6 +660,7 @@ impl TextCache {
                 style.fallback_font_id.as_deref(),
             ),
             line_height_bits: style.line_height.map(canonical_f32_bits),
+            emoji: style.emoji && crate::has_emoji_font(),
             letter_spacing_bits: style.letter_spacing.map(canonical_f32_bits),
             font_size_bits: canonical_f32_bits(font_size),
             max_width_bits: canonical_f32_bits(max_width),

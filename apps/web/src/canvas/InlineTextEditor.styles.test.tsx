@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 // The styles of a selected part of a text, set while it is written on the canvas (`text.runs.1`).
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { StyledRange } from "@layouthero/core";
 import { setLocale } from "../i18n/index.ts";
+import * as emojiFont from "./emojiFont.ts";
 import { InlineTextEditor, type InlineTextEditorProps } from "./InlineTextEditor.tsx";
 
 beforeEach(() => setLocale("en"));
@@ -54,6 +55,53 @@ const input = (inputType: string, data?: string) =>
   act(() => {
     surface().dispatchEvent(new InputEvent("beforeinput", { inputType, data: data ?? null, bubbles: true, cancelable: true }));
   });
+
+describe("color emoji in the editor", () => {
+  it("opens in the field with styles and keeps the variation selector inside each sign", () => {
+    // The font of the page says, in a cmap format 14 table, that every base of it takes U+FE0F as its default
+    // variation, so the cluster stays in the font in every browser. The selector is part of the sign's own
+    // element, with the emoji font alone, so no text face takes it.
+    open({ initialText: "Love ❤️ ⚠️ ©", emoji: true });
+    const field = surface();
+    expect(field).not.toBeNull();
+    expect(field.textContent).toBe("Love ❤️ ⚠️ ©");
+    expect([...field.querySelectorAll("span")].filter((span) => span.textContent === "\uFE0F")).toHaveLength(0);
+    const signs = [...field.querySelectorAll("span")].filter((span) => span.style.fontFamily.includes("LayoutHero Emoji"));
+    expect(signs).toHaveLength(2);
+    expect(signs.map((span) => span.textContent)).toEqual(["❤️", "⚠️"]);
+  });
+
+  it("shows the first emoji of a document with the font of the canvas while it is typed", async () => {
+    const asked = vi.spyOn(emojiFont, "ensureEmojiFont").mockResolvedValue(true);
+    open({ initialText: "Hi ", fontFamily: '"LayoutHero Inter", Inter, sans-serif', firstEmoji: () => true });
+    expect(document.querySelector(".lh-canvas-inline-rich")).toBeNull();
+    textarea().focus();
+    fireEvent.change(textarea(), { target: { value: "Hi 1️⃣" } });
+    textarea().setSelectionRange(6, 6);
+    await waitFor(() => expect(surface()).not.toBeNull());
+    // What is typed next stands after the sign.
+    input("insertText", "!");
+    expect(surface().textContent).toBe("Hi 1️⃣!");
+    input("deleteContentBackward");
+    expect(surface().textContent).toBe("Hi 1️⃣");
+    expect([...surface().querySelectorAll("span")].filter((span) => span.style.fontFamily.includes("LayoutHero Emoji")).map((span) => span.textContent)).toEqual(["1️⃣"]);
+    asked.mockRestore();
+  });
+
+  it("leaves the emoji to the computer where the document keeps those it has, or the font cannot be read", async () => {
+    const asked = vi.spyOn(emojiFont, "ensureEmojiFont").mockResolvedValue(false);
+    open({ initialText: "Hi ", firstEmoji: () => false });
+    fireEvent.change(textarea(), { target: { value: "Hi 😀" } });
+    expect(asked).not.toHaveBeenCalled();
+    cleanup();
+    open({ initialText: "Hi ", firstEmoji: () => true });
+    fireEvent.change(textarea(), { target: { value: "Hi 😀" } });
+    await act(async () => {});
+    expect(asked).toHaveBeenCalledOnce();
+    expect(document.querySelector(".lh-canvas-inline-rich")).toBeNull();
+    asked.mockRestore();
+  });
+});
 
 describe("styles of a part of a text in the editor", () => {
   it("shows the style bar only when letters are selected", () => {
@@ -308,5 +356,25 @@ describe("styles of a part of a text in the editor", () => {
     const { onLeave } = open({ runs: styled });
     fireEvent.pointerDown(document.body);
     expect(onLeave).toHaveBeenCalledWith("Hello brave world", styled);
+  });
+});
+
+describe("V5-E03: a line with emoji is as high as the canvas draws it", () => {
+  const red = [{ start: 0, end: 4, color: { r: 200, g: 0, b: 0, a: 255 } }] as StyledRange[];
+  const field = (over: Partial<InlineTextEditorProps>) => {
+    open({ initialText: "Love ❤️ you", runs: red, lineHeight: 24, emoji: true, ...over });
+    const height = surface().style.lineHeight;
+    cleanup();
+    return height;
+  };
+
+  it("states the height where every part has the face and size of the text", () => {
+    expect(field({})).toBe("24px");
+  });
+
+  it("leaves each part its own height without emoji, or where a part has another size", () => {
+    expect(field({ initialText: "Love you" })).toBe("normal");
+    expect(field({ emoji: false })).toBe("normal");
+    expect(field({ runs: [{ start: 0, end: 4, font_size: 40 }] as StyledRange[] })).toBe("normal");
   });
 });

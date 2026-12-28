@@ -165,3 +165,43 @@ describe("merging a library", () => {
     expect(replaced.operations[0]).toMatchObject({ kind: "UpdateToken", patch: { description: "New words" } });
   });
 });
+
+describe("the typeface of a text style in token exchange", () => {
+  const styled = (family: string): Document => ({
+    ...emptyDocument(),
+    tokens: [
+      token("s", "text.quote", {
+        kind: { kind: "typography" },
+        value: { font_family: family, font_size: 16, line_height: 24, font_weight: 400 },
+      }),
+    ],
+  });
+  const written = (document: Document) => {
+    const { dtcg } = exportTokensToDtcg(document);
+    const quote = (dtcg.text as Record<string, Record<string, unknown>>).quote!;
+    return { dtcg, family: (quote.$value as Record<string, unknown>).fontFamily };
+  };
+  const family = (tokens: Token[]) => (tokens[0]!.value as { font_family: string }).font_family;
+
+  it("is written by its name, and a face id comes back as it was", () => {
+    for (const [id, name] of [["amiri-regular-1.001", "Amiri"], ["noto-sans-hebrew-3.001", "Noto Sans Hebrew"]] as const) {
+      const out = written(styled(id));
+      expect(out.family).toBe(name);
+      const back = importTokensFromDtcg(out.dtcg).tokens;
+      expect(family(back)).toBe(id);
+      const plan = planTokenMerge({ base_tokens: styled(id).tokens, incoming_tokens: back });
+      expect(plan.entries.map((entry) => entry.kind)).toEqual(["identical_by_id"]);
+    }
+  });
+
+  it("repairs an old style that held the bare name, as one change", () => {
+    const document = styled("Amiri");
+    const out = written(document);
+    expect(out.family).toBe("Amiri");
+    const imported = importTokensFromDtcg(out.dtcg);
+    expect(family(imported.tokens)).toBe("amiri-regular-1.001");
+    const plan = planTokenMerge({ base_tokens: document.tokens, incoming_tokens: imported.tokens });
+    // The import shows the style as changed; the person decides.
+    expect(plan.conflicts.map((conflict) => conflict.differences)).toEqual([["value"]]);
+  });
+});

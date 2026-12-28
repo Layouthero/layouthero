@@ -70,7 +70,7 @@ describe("DS08 UI: swapping an instance", () => {
     const revision = api.store.getDocument().manifest.revision;
 
     fireEvent.change(panel.getByLabelText("Zamień na"), { target: { value: "comp-link" } });
-    expect(screen.getByTestId("swap-mismatches")).toHaveTextContent("override.showIcon");
+    expect(screen.getByTestId("swap-mismatches")).toHaveTextContent(/zmiany „Właściwość showIcon”|Zmiana „Właściwość showIcon”/);
 
     fireEvent.click(panel.getByRole("button", { name: "Zamień instancję…" }));
     const dialog = within(screen.getByRole("alertdialog"));

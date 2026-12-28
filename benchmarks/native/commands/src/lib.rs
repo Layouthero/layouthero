@@ -308,6 +308,10 @@ pub enum Operation {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         page_id: Option<Id>,
     },
+    /// Which fonts the app fetches the document uses: color emoji (`text.emoji.1`).
+    SetFallbackFonts {
+        emoji: bool,
+    },
     UpdateNode {
         id: Id,
         patch: NodePatch,
@@ -2738,6 +2742,12 @@ impl DocumentStore {
                     .ok_or_else(|| CommandError::NodeNotFound(id.clone()))?;
                 page.modes = modes.clone().unwrap_or_default();
                 changed_ids.push(id.clone());
+                Ok(())
+            }
+            Operation::SetFallbackFonts { emoji } => {
+                // One switch so far: without it the key goes, so the file is as it was.
+                doc.script_fonts = emoji.then_some(lh_core::ScriptFonts { emoji: true });
+                changed_ids.extend(Id::parse("fallback-fonts").ok());
                 Ok(())
             }
             Operation::CreateNode { node, page_id } => {
@@ -5351,6 +5361,7 @@ fn collect_target_ids(operations: &[Operation]) -> Vec<Id> {
             Operation::AddProjectFont { .. }
             | Operation::RemoveProjectFont { .. }
             | Operation::SetProjectFontLicense { .. } => Id::parse("fonts").ok(),
+            Operation::SetFallbackFonts { .. } => Id::parse("fallback-fonts").ok(),
         })
         .collect()
 }
@@ -6032,6 +6043,7 @@ mod tests {
             library: None,
             quality_reviews: None,
             fonts: Vec::new(),
+            script_fonts: None,
             token_collections: Vec::new(),
             component_sets: Vec::new(),
         };
@@ -9627,6 +9639,32 @@ mod paint_field_tests {
 
     fn root(store: &DocumentStore) -> Value {
         serde_json::to_value(&store.current.manifest.pages[0].nodes[0]).unwrap()
+    }
+
+    #[test]
+    fn color_emoji_are_switched_on_and_off_in_one_step_each() {
+        let mut store = store();
+        let apply = |store: &mut DocumentStore, emoji: bool| {
+            let operation: Operation =
+                serde_json::from_value(json!({"SetFallbackFonts": {"emoji": emoji}})).unwrap();
+            let batch = Batch {
+                expected_revision: store.revision(),
+                idempotency_key: None,
+                operations: vec![operation],
+            };
+            store.apply_batch(&batch).map(|_| ())
+        };
+        apply(&mut store, true).unwrap();
+        assert_eq!(
+            store.current.script_fonts,
+            Some(lh_core::ScriptFonts { emoji: true })
+        );
+        store.undo().unwrap();
+        assert_eq!(store.current.script_fonts, None);
+        store.redo().unwrap();
+        apply(&mut store, false).unwrap();
+        assert_eq!(store.current.script_fonts, None);
+        assert!(serde_json::from_value::<Operation>(json!({"SetFallbackFonts": {}})).is_err());
     }
 
     #[test]

@@ -50,6 +50,9 @@ function printUsage(): void {
     "  code compare <design> (--dir <folder> | --url <address> --allow <origin>) --out <new folder>\n" +
     "               [--widths 390,768,1440] [--revision <n>] [--map <source-map.json>]\n" +
     "                          Compare a design with its implementation: element, component, width, difference\n" +
+    "  fonts missing <design>  List fonts that are neither bundled nor in the project, with their uses\n" +
+    "  fonts replace <design> --replace <name>=<typeface> [--replace ...] [--engine <wasm>] [--yes]\n" +
+    "                          Say what changes and which letters are lacking, ask, then write the file\n" +
     "  check <design> --baseline <dir> --out <new folder> [--previous <dir>]\n" +
     "                          Draw every screen and list what differs from the approved pictures (for CI)\n" +
     "  check approve <design> --baseline <dir>\n" +
@@ -587,7 +590,8 @@ async function publishDirAtomic(staging: string, target: string): Promise<void> 
  */
 async function buildMcpServeServer(path: string, channel?: ApprovalChannel, remote = false, includeHidden = false) {
   const { ProposalEngine } = await import("@layouthero/proposal");
-  const { createMcpServer, buildDefaultTools, buildInspectTool, buildIconTool, withholding, mayTell } = await import("@layouthero/mcp");
+  const { createMcpServer, buildDefaultTools, buildInspectTool, buildIconTool, buildFontTools, withholding, mayTell } = await import("@layouthero/mcp");
+  const { letterSource } = await import("./fonts");
   const { createPermissionManager } = await import("@layouthero/permissions");
   const { generateHandoffReport } = await import("@layouthero/handoff");
   const { connectApprovals } = await import("./approvals");
@@ -626,24 +630,26 @@ async function buildMcpServeServer(path: string, channel?: ApprovalChannel, remo
       beforeCommit: (next) => guarded(() => file.save(next as Document)),
     });
     const connected = channel ? connectApprovals(defaults, { channel, store, engine, approvals, actorId }) : { tools: defaults, close: () => {} };
-    for (const tool of connected.tools) {
-      if (tool.name !== "propose" && tool.name !== "apply") {
-        server.registerTool(tool);
-        continue;
-      }
-      const checked: typeof tool = {
-        ...tool,
-        handler: async (args, session) => {
-          // Before the approval is used up; `save` checks again.
-          guarded(() => file.assertUnchanged());
-          return tool.handler(args, session);
-        },
-      };
-      server.registerTool(checked);
+    const registered = connected.tools.map((tool) =>
+      tool.name !== "propose" && tool.name !== "apply"
+        ? tool
+        : {
+            ...tool,
+            handler: (async (args, session) => {
+              // Before the approval is used up; `save` checks again.
+              guarded(() => file.assertUnchanged());
+              return tool.handler(args, session);
+            }) satisfies typeof tool.handler,
+          },
+    );
+    for (const tool of registered) {
+      server.registerTool(tool);
       // An icon that is inserted or swapped is a proposal like any other.
-      if (tool.name === "propose") server.registerTool(buildIconTool(() => seen(store.getDocument()), loadIconSets, checked));
+      if (tool.name === "propose") server.registerTool(buildIconTool(() => seen(store.getDocument()), loadIconSets, tool));
     }
     server.registerTool(buildInspectTool(store, { includeHidden }));
+    const propose = registered.find((tool) => tool.name === "propose")!;
+    for (const tool of buildFontTools(store, propose, letterSource(() => file.assets(), engineFonts(undefined)))) server.registerTool(tool);
     return { store, engine, close: connected.close };
   };
   let session = openSession(await file.load());
@@ -871,6 +877,20 @@ async function cmdCode(args: string[]): Promise<number> {
   }
 }
 
+async function cmdFonts(args: string[]): Promise<number> {
+  const [action, ...rest] = args;
+  try {
+    const fonts = await import("./fonts");
+    if (action === "missing") return (await fonts.runFontsMissing(rest, (line) => console.log(line))) ? EXIT_SUCCESS : EXIT_FINDINGS;
+    if (action !== "replace") throw new Error("fonts requires missing or replace, and a file");
+    const { processTerminal } = await import("./approvals");
+    return (await fonts.runFontsReplace(rest, processTerminal(), engineFonts(flag(rest, "--engine")))) ? EXIT_SUCCESS : EXIT_FINDINGS;
+  } catch (err: any) {
+    console.error(`Error: ${err.message}`);
+    return EXIT_FATAL;
+  }
+}
+
 async function cmdCheck(args: string[]): Promise<number> {
   const approve = args[0] === "approve";
   const [file, ...rest] = approve ? args.slice(1) : args;
@@ -902,6 +922,7 @@ const COMMANDS: Record<string, (args: string[]) => Promise<number>> = {
   tokens: cmdTokens,
   bundle: cmdBundle,
   check: cmdCheck,
+  fonts: cmdFonts,
   code: cmdCode,
   icons: cmdIcons,
   mcp: async (args: string[]) => {

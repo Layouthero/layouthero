@@ -2,6 +2,7 @@
 // with explicit diagnostics/warnings for unsupported constructs.
 
 import { defaultModeId, modeListShapeError, modeValuesShapeError, validateModes } from "./modes";
+import { styleFamilyName, styleFamilyValue } from "./textWeight";
 import { canonicalJson, isValidId, type Document, type Id, type Node, type Token, type TokenKind } from "./index";
 import {
   colorValueToHex,
@@ -132,7 +133,7 @@ function insertAtPath(root: Record<string, unknown>, segments: string[], leaf: u
   cur[segments[segments.length - 1]!] = leaf;
 }
 
-function typedValueToDtcg(typed: TypedTokenValue): unknown {
+function typedValueToDtcg(typed: TypedTokenValue, fonts: Document["fonts"]): unknown {
   switch (typed.kind) {
     case "color":
       return colorValueToHex(typed.value);
@@ -157,8 +158,9 @@ function typedValueToDtcg(typed: TypedTokenValue): unknown {
       }));
     case "typography": {
       const t = typed.value;
+      // Another tool reads the name of a typeface, not the id of one of our faces.
       const obj: Record<string, unknown> = {
-        fontFamily: t.font_family,
+        fontFamily: styleFamilyName(t.font_family, fonts),
         fontSize: formatPx(t.font_size),
         fontWeight: t.font_weight,
         lineHeight: formatPx(t.line_height),
@@ -203,7 +205,12 @@ function readsBack(token: Token, shown: unknown, idByPath: ReadonlyMap<string, s
   const read = parsed
     ? { value: parsed.value, alias }
     : { value: null, alias: idByPath.get(path!) ?? "" };
-  return canonicalJson(read) === canonicalJson({ value: token.value ?? null, alias });
+  // A style that holds a bare name which is not drawn is not kept as it was: reading it back repairs it.
+  let value: unknown = token.value ?? null;
+  if (token.kind.kind === "typography" && isPlainObject(value) && typeof value.font_family === "string") {
+    value = { ...value, font_family: styleFamilyValue(value.font_family) };
+  }
+  return canonicalJson(read) === canonicalJson({ value, alias });
 }
 
 /** The order in which an import meets the tokens of a DTCG object. */
@@ -327,7 +334,7 @@ export function exportTokensToDtcg(
             message: `token '${token.name}' lacks explicit ${theme} mode value; exported fallback value`,
           });
         }
-        dtcgValue = typedValueToDtcg(resolved.value.typed);
+        dtcgValue = typedValueToDtcg(resolved.value.typed, document.fonts);
       } else {
         warnings.push({
           code: "TOKEN_RESOLUTION_FAILED",
@@ -642,7 +649,7 @@ function parseDtcgConcreteValue(
         lh = lhRes.value;
       }
       const candidate: Record<string, unknown> = {
-        font_family: fontFamily,
+        font_family: styleFamilyValue(fontFamily),
         font_size: fsRes.value,
         line_height: lh,
         font_weight: fw,

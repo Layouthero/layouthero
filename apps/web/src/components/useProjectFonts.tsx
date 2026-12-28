@@ -1,10 +1,11 @@
 // V5-E02: the "Project fonts" dialog as the editor holds it: what adding and removing a file does, and font
 // files let go on the window.
 import * as React from "react";
-import { fontUses, type ApplyResult, type CommandResult, type Document, type FontUses, type Operation } from "@layouthero/core";
+import { fontUses, missingFonts, type ApplyResult, type CommandResult, type Document, type FontUses, type Operation } from "@layouthero/core";
 import { FONT_FILE_NAME, type PreparedFont } from "../canvas/projectFontFile.ts";
 import { commandErrorText } from "../i18n/commandErrors.ts";
 import { ProjectFontsDialog, type FontChange } from "./ProjectFontsDialog.tsx";
+import { ReplaceFontsDialog } from "./ReplaceFontsDialog.tsx";
 
 export interface ProjectFontsHost {
   /** Null: the project cannot be changed, so there is no dialog. */
@@ -15,6 +16,8 @@ export interface ProjectFontsHost {
   sampleText?: string;
   /** Keeps the bytes with the project; a message when they were not kept. */
   keep: (prepared: PreparedFont) => Promise<string | null>;
+  /** Told after fonts were replaced, with the number of layers that changed. */
+  replaced?: (changedLayers: number) => void;
 }
 
 /** Whether a drag can hold a font file. Its name is not known before the drop, and many systems give a font no type. */
@@ -30,8 +33,9 @@ function takenElsewhere(target: EventTarget | null): boolean {
   return dialog !== null && dialog.querySelector('[data-testid="project-fonts"]') === null;
 }
 
-export function useProjectFonts(host: ProjectFontsHost): { openFonts: (() => void) | null; fontsDialog: React.ReactNode } {
+export function useProjectFonts(host: ProjectFontsHost): { openFonts: (() => void) | null; openReplaceFonts: (() => void) | null; fontsDialog: React.ReactNode } {
   const [open, setOpen] = React.useState(false);
+  const [replacing, setReplacing] = React.useState(false);
   const [dropped, setDropped] = React.useState<readonly File[]>([]);
   const latest = React.useRef(host);
   latest.current = host;
@@ -52,6 +56,7 @@ export function useProjectFonts(host: ProjectFontsHost): { openFonts: (() => voi
       // Not stopped: the canvas still takes the pictures of the same drop.
       event.preventDefault();
       setDropped((current) => [...current, ...files]);
+      setReplacing(false);
       setOpen(true);
     };
     window.addEventListener("dragover", over, true);
@@ -81,13 +86,34 @@ export function useProjectFonts(host: ProjectFontsHost): { openFonts: (() => voi
     return { ok: false, message: commandErrorText(result.error), ...(uses ? { uses } : {}) };
   };
 
+  const onReplace = (operations: Operation[], changedLayers: number): string | null => {
+    const { document, run, replaced } = latest.current;
+    if (!document || !run) return commandErrorText({ code: "FORBIDDEN" });
+    const result = run({ expected_revision: document.manifest.revision, operations });
+    if (!result.ok) return commandErrorText(result.error);
+    replaced?.(changedLayers);
+    return null;
+  };
+
   const onDroppedTaken = React.useCallback(() => setDropped([]), []);
-  const openFonts = React.useCallback(() => setOpen(true), []);
+  const openFonts = React.useCallback(() => {
+    setReplacing(false);
+    setOpen(true);
+  }, []);
+  const openReplaceFonts = React.useCallback(() => {
+    setOpen(false);
+    setReplacing(true);
+  }, []);
+  const missing = React.useMemo(() => (host.document ? missingFonts(host.document).length : 0), [host.document]);
+  const replaceable = editable && missing > 0;
 
   return {
     openFonts: editable ? openFonts : null,
+    openReplaceFonts: replaceable ? openReplaceFonts : null,
     fontsDialog:
-      editable && open ? (
+      editable && replacing ? (
+        <ReplaceFontsDialog document={host.document!} onClose={() => setReplacing(false)} onReplace={onReplace} onManageFonts={openFonts} />
+      ) : editable && open ? (
         <ProjectFontsDialog
           open
           onClose={() => setOpen(false)}
@@ -98,6 +124,8 @@ export function useProjectFonts(host: ProjectFontsHost): { openFonts: (() => voi
           onDroppedTaken={onDroppedTaken}
           onAdd={onAdd}
           onChange={onChange}
+          missing={missing}
+          onReplaceMissing={openReplaceFonts}
         />
       ) : null,
   };

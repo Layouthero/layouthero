@@ -42,6 +42,15 @@ describe("the element around the letters", () => {
     expect(body(styled)).toMatch(new RegExp(`<a [^>]*><span class="lh-t__r0">${open}Read</span></span></a>${open} the terms</span>`));
   });
 
+  it.each([["a line", {}], ["paragraphs", { paragraph_spacing: 8 }], ["a list", { list_items: [{ paragraph: 0, kind: "bullet" }] }]] as const)("is the only one that asks for the true widths, and holds the emoji too: %s", (_name, over) => {
+    const document = { ...documentWith({ characters: "Kawa 😀 i\nherbata", ...over }), script_fonts: { emoji: true } } as Document;
+    const { files } = exportHtml(document, { format: "html", emojiFont: true });
+    // On the element around it, Chrome on Linux would also lift the lines by a pixel, at every second size.
+    expect(file(files, ".css").match(/^.*text-rendering.*$/gm)).toEqual([".lh__letters { text-rendering: geometricPrecision; line-height: 0; }"]);
+    expect(file(files, ".html")).toContain(`${open}Kawa <span class="lh-emoji">😀</span> i`);
+    expect(jsx(document)).not.toContain("textRendering");
+  });
+
   it("has a line around it where the element of the layer lays its content out as a column", () => {
     // Without one the text would be as high as the element itself, which is nothing.
     for (const document of [documentWith({}, "button"), documentWith({ trim: "cap" })]) {

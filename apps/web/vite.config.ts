@@ -60,7 +60,7 @@ const HTML_VERSION_PLACEHOLDER = "000000000000";
 
 /**
  * RS14/RS15: emits a versioned service worker whose precache set is the whole
- * build (shell HTML, hashed JS/CSS, WASM and public files). Version is derived
+ * build (shell HTML, hashed JS/CSS, WASM and public files) but `fonts/`. Version is derived
  * from the content of the full set so A and B never share a cache.
  */
 const ICON_DATA_FILE = /^assets\/(lucide|phosphor)[\w-]*\.json$/;
@@ -96,6 +96,8 @@ function offlineServiceWorkerPlugin(): Plugin {
             // V5-F09: the data of the icon sets is read, and kept by the app itself, only when somebody opens
             // the icons; the first load does not fetch 3.6 MB for it.
             if (ICON_DATA_FILE.test(relative)) continue;
+            // Fonts fetched on demand are not part of the install: a document asks for them (V5-E03).
+            if (relative.startsWith("fonts/")) continue;
             entries.push({
               url: `/${relative}`,
               digest: sha256(fs.readFileSync(full)),

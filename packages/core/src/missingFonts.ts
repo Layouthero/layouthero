@@ -1,0 +1,550 @@
+// Replace missing fonts: every family or face the document names that is neither bundled nor in the project,
+// where it is used, and the operations that write another family in its place, as one batch. Published library
+// releases stay as they are.
+
+import { DocumentStore, createOwnerActor, type Operation } from "./commands";
+import { findComponentProperty, parsePropertyPath, resolveInstance, resolveNestedOverridePath } from "./components";
+import type { Component, Document, Id, Node, TextBody, Token } from "./index";
+import { lettersMissing, type FontLetters } from "./fontFile";
+import { parseProjectFace, projectFace, projectFaceOfId, type ProjectFont } from "./projectFonts";
+import { baseFace, charLength, italicFamily, normalizeRuns, runFace, runsOf, type StyledRange } from "./textRuns";
+import { BUNDLED_FACES, allFamilies, bundledFace, drawnFace, isInter, styleFamilyValue } from "./textWeight";
+import { resolveNodeTypography, type ArtworkTheme, type TypographyValue } from "./tokens";
+import { familyFace } from "./variableRanges";
+import { boundNode } from "./variables";
+
+/** Where a missing name stands: what a person would open to see it. */
+export type FontUseKind =
+  /** The font of a layer on a page. */
+  | "layer"
+  /** A part of the text of a layer on a page. */
+  | "range"
+  /** A change an instance makes. */
+  | "override"
+  /** A layer of a component. */
+  | "component"
+  | "variant"
+  /** The default of a component property. */
+  | "default"
+  | "style"
+  /** A variable that holds a typeface. */
+  | "variable";
+
+export interface FontUse {
+  kind: FontUseKind;
+  /** The layer, component or token. */
+  id: string;
+  name: string;
+}
+
+export interface MissingFont {
+  /** A family as the document writes it, or `font:<sha256>` for a font file that is not in the project. */
+  name: string;
+  uses: FontUse[];
+}
+
+export interface FontChoice {
+  /** A name from `missingFonts`, in any spelling of its letters. */
+  from: string;
+  /** A bundled family or one of the project. */
+  family: string;
+}
+
+/** A place a replacement cannot write, and why. */
+export interface KeptUse extends FontUse {
+  /** The name that stays. */
+  from: string;
+  reason: "locked" | "property_default";
+}
+
+export interface FontPlan {
+  /** One batch. */
+  operations: Operation[];
+  kept: KeptUse[];
+  /** Layers of the pages that are drawn with another face than before, in the light or the dark theme. */
+  changedLayers: number;
+  /** Parts of texts that ask for an italic (or an upright) the new family does not have. */
+  uprightRanges: number;
+  /** The text each new face gets to draw, for `lettersLacking`. */
+  drawn: { family: string; face: string; characters: string }[];
+}
+
+export type FontPlanResult = { ok: true; plan: FontPlan } | { ok: false; error: string };
+
+export interface LackingLetters {
+  family: string;
+  /** Letters the text uses that the font does not have. */
+  missing: string[];
+  /** Those of them that no bundled font has either: they are drawn as empty boxes. */
+  boxes: string[];
+  /** The file could not be read here, so nothing is known about its letters. */
+  unchecked: boolean;
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
+const BUNDLED_NAMES = new Set<string>(BUNDLED_FACES.map((face) => face.family.toLowerCase()));
+
+/** A face id that names nothing the engine can draw. */
+function faceMissing(id: string, fonts: readonly ProjectFont[] | undefined): boolean {
+  return id !== "" && !bundledFace(id) && !projectFaceOfId(fonts, id);
+}
+
+/** A family name that is neither bundled nor in the project. */
+function familyMissing(name: string, fonts: readonly ProjectFont[] | undefined): boolean {
+  const family = name.trim();
+  if (family === "" || isInter(family) || BUNDLED_NAMES.has(family.toLowerCase()) || bundledFace(family)) return false;
+  return !projectFace(fonts, family, 400) && !projectFaceOfId(fonts, family);
+}
+
+/** What makes two spellings one name. */
+function nameKey(name: string): string {
+  const face = parseProjectFace(name);
+  return face ? `font:${face.sha256}` : name.trim().toLowerCase();
+}
+
+interface Place extends FontUse {
+  /** Set: no operation can write here. */
+  fixed?: KeptUse["reason"];
+  /** The locked layer of a component, to name it among what stays. */
+  layer?: string;
+}
+
+/** Says what stands in the place of a missing name; null: it stays. */
+type Swap = (found: string, what: "face" | "family", place: Place) => string | null;
+
+/** How each kind of place writes a family. */
+interface Written {
+  face(found: string): string;
+  style(): string;
+  family(): string;
+}
+
+function written(family: string, found: string, fonts: readonly ProjectFont[] | undefined): Written {
+  const weight = parseProjectFace(found)?.weight ?? 400;
+  return {
+    face: () => familyFace(family, weight, fonts)!.id,
+    style: () => styleFamilyValue(family, fonts),
+    family: () => family,
+  };
+}
+
+interface Walk {
+  fonts: readonly ProjectFont[] | undefined;
+  components: readonly Component[];
+  swap: Swap;
+  /** Rewritten parts that ask for an italic (or an upright) their new family does not have. */
+  upright: number;
+}
+
+/** The text with its own font and the families of its parts swapped; null: nothing changed. */
+function swapText(walk: Walk, text: TextBody, own: Place, part: Place): TextBody | null {
+  let next: TextBody = text;
+  if (typeof text.font_id === "string" && faceMissing(text.font_id, walk.fonts)) {
+    const to = walk.swap(text.font_id, "face", own);
+    if (to !== null) next = { ...next, font_id: to };
+  }
+  let changed = false;
+  const runs = runsOf(text).map((run): StyledRange => {
+    if (run.font_family === undefined || !familyMissing(run.font_family, walk.fonts)) return run;
+    const to = walk.swap(run.font_family, "family", part);
+    if (to === null) return run;
+    changed = true;
+    if (run.italic !== undefined && italicFamily(to, run.italic, walk.fonts) === undefined) walk.upright += 1;
+    return { ...run, font_family: to };
+  });
+  if (changed) next = { ...next, runs: normalizeRuns(runs) };
+  return next === text ? null : next;
+}
+
+function swapStyle(walk: Walk, value: unknown, place: Place): unknown {
+  if (!isRecord(value) || typeof value.font_family !== "string" || !familyMissing(value.font_family, walk.fonts)) return null;
+  const to = walk.swap(value.font_family, "family", place);
+  return to === null ? null : { ...value, font_family: to };
+}
+
+/**
+ * What a key of an override or of a variant writes: the part after its layer, or the target of its property.
+ * A key with "/" writes into a component nested in `component`.
+ */
+function writtenBy(key: string, component: Component | undefined, components: readonly Component[]): "face" | "style" | "text" | null {
+  if (key.includes("token_bindings.")) return null;
+  let owner = component;
+  let last = key;
+  if (key.includes("/")) {
+    const nested = component ? resolveNestedOverridePath(component, key, components) : undefined;
+    // A path that leads nowhere is not drawn.
+    if (!nested?.ok) return null;
+    owner = nested.targetComponent;
+    last = nested.finalKey;
+  }
+  const path = (owner ? findComponentProperty(owner, last)?.target : undefined) ?? last;
+  if (path === "text.font_id" || path.endsWith(".text.font_id")) return "face";
+  if (path === "typography" || path.endsWith(".typography")) return "style";
+  return path === "text" || path.endsWith(".text") ? "text" : null;
+}
+
+/** The layer of `component` that a key of a variant writes into. */
+function layerOfKey(key: string, component: Component): string | undefined {
+  if (key.includes("/")) return key.slice(0, key.indexOf("/"));
+  const parsed = parsePropertyPath(component, findComponentProperty(component, key)?.target ?? key);
+  return parsed.ok ? parsed.targetNodeId.value : undefined;
+}
+
+/**
+ * The overrides an instance of `component` still draws. One that the component no longer lets an instance change
+ * stays stored, is not drawn, and would be refused if it were written again.
+ */
+function drawnOverrides(overrides: Record<string, unknown>, component: Component | undefined): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(overrides).filter(([key]) => key.includes("/") || (component !== undefined && (findComponentProperty(component, key) !== undefined || component.overrides_whitelist.includes(key)))),
+  );
+}
+
+/** The values of overrides or of a variant of `component` with the missing names swapped; only the changed keys. */
+function swapValues(walk: Walk, values: Record<string, unknown>, component: Component | undefined, placeOf: (key: string) => Place): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(values)) {
+    const writes = writtenBy(key, component, walk.components);
+    const place = placeOf(key);
+    if (writes === "face" && typeof value === "string" && faceMissing(value, walk.fonts)) {
+      const to = walk.swap(value, "face", place);
+      if (to !== null) out[key] = to;
+    } else if (writes === "style") {
+      const next = swapStyle(walk, value, place);
+      if (next !== null) out[key] = next;
+    } else if (writes === "text" && isRecord(value)) {
+      const next = swapText(walk, value as unknown as TextBody, place, place);
+      if (next !== null) out[key] = next;
+    }
+  }
+  return out;
+}
+
+/** The tokens a layer is bound to for its typeface, and those they stand for. */
+function typefaceTokens(document: Document): Set<string> {
+  const found = new Set<string>();
+  const walk = (value: unknown): void => {
+    if (Array.isArray(value)) return value.forEach(walk);
+    if (!isRecord(value)) return;
+    for (const [key, entry] of Object.entries(value)) {
+      if (key === "token_bindings" && isRecord(entry) && isRecord(entry.font_family)) found.add(String(entry.font_family.value));
+      else if (key.endsWith("token_bindings.font_family") && isRecord(entry)) found.add(String(entry.token_id ?? entry.value));
+      else walk(entry);
+    }
+  };
+  walk(document.manifest.pages);
+  walk(document.components);
+  for (const id of [...found]) {
+    let token = document.tokens.find((entry) => entry.id.value === id);
+    for (let hops = 0; token?.alias && hops < document.tokens.length; hops += 1) {
+      const next = token.alias.value;
+      found.add(next);
+      token = document.tokens.find((entry) => entry.id.value === next);
+    }
+  }
+  return found;
+}
+
+/** The value of a token and of its modes with the missing names swapped; null: nothing changed. */
+function swapToken(walk: Walk, token: Token, bound: () => Set<string>): { value?: unknown; modes?: Token["modes"] } | null {
+  const style = token.kind.kind === "typography";
+  if (!style && token.kind.kind !== "font_family") {
+    // A text variable holds a typeface only where a layer is bound to it for one. That is a walk over every layer, so
+    // it is asked for only when the variable names a font that is not there.
+    const names = [token.value, ...Object.values(token.modes ?? {})].some((value) => typeof value === "string" && familyMissing(value, walk.fonts));
+    if (token.kind.kind !== "text" || !names || !bound().has(token.id.value)) return null;
+  }
+  // An alias shows the value of the token it names.
+  if (token.alias) return null;
+  const place: Place = { kind: style ? "style" : "variable", id: token.id.value, name: token.name };
+  const one = (value: unknown): unknown => {
+    if (style) return swapStyle(walk, value, place);
+    if (typeof value !== "string" || !familyMissing(value, walk.fonts)) return null;
+    return walk.swap(value, "family", place);
+  };
+  const patch: { value?: unknown; modes?: Token["modes"] } = {};
+  const value = one(token.value);
+  if (value !== null) patch.value = value;
+  const modes: Record<string, unknown> = { ...token.modes };
+  let changed = false;
+  for (const [mode, entry] of Object.entries(modes)) {
+    const next = one(entry);
+    if (next === null) continue;
+    modes[mode] = next;
+    changed = true;
+  }
+  if (changed) patch.modes = modes;
+  return patch.value === undefined && !changed ? null : patch;
+}
+
+/** The ids of the layers that are locked, or lie in a locked one. */
+function locked(nodes: readonly Node[]): Set<string> {
+  const byId = new Map(nodes.map((node) => [node.id.value, node]));
+  const out = new Set<string>();
+  for (const node of nodes) {
+    const seen = new Set<string>();
+    for (let at: Node | undefined = node; at && !seen.has(at.id.value); at = at.parent_id ? byId.get(at.parent_id.value) : undefined) {
+      seen.add(at.id.value);
+      if (at.locked) {
+        out.add(node.id.value);
+        break;
+      }
+    }
+  }
+  return out;
+}
+
+/** Made at the first call, then kept. */
+function lazy<T>(make: () => T): () => T {
+  let made: { value: T } | undefined;
+  return () => (made ??= { value: make() }).value;
+}
+
+/** A layer of a page as a place; whether it is locked is asked only where a missing name stands. */
+class LayerPlace implements Place {
+  readonly kind: FontUseKind;
+  readonly id: string;
+  readonly name: string;
+  private readonly held: () => Set<string>;
+  constructor(kind: FontUseKind, node: Node, held: () => Set<string>) {
+    this.kind = kind;
+    this.id = node.id.value;
+    this.name = node.name;
+    this.held = held;
+  }
+  get fixed(): KeptUse["reason"] | undefined {
+    return this.held().has(this.id) ? "locked" : undefined;
+  }
+}
+
+/** Goes over every place of the document that names a font, and collects the operations of what `swap` changes. */
+function walkDocument(document: Document, swap: Swap): { operations: Operation[]; upright: number } {
+  const walk: Walk = { fonts: document.fonts, components: document.components, swap, upright: 0 };
+  const operations: Operation[] = [];
+  const overridesOf = (node: Node): Record<string, unknown> => (node.kind === "instance" ? drawnOverrides(node.overrides, sourceOf(node)) : node.overrides);
+  const sourceOf = (node: Node): Component | undefined => (node.component_ref ? document.components.find((entry) => entry.id.value === node.component_ref!.value) : undefined);
+
+  for (const page of document.manifest.pages) {
+    const held = lazy(() => locked(page.nodes));
+    for (const node of page.nodes) {
+      const place = (kind: FontUseKind): Place => new LayerPlace(kind, node, held);
+      const text = node.text ? swapText(walk, node.text, place("layer"), place("range")) : null;
+      const changes = swapValues(walk, overridesOf(node), sourceOf(node), () => place("override"));
+      const keys = Object.keys(changes);
+      if (node.kind === "instance") {
+        for (const key of keys) operations.push({ kind: "SetOverride", instance_id: node.id, key, value: changes[key] });
+        if (text) operations.push({ kind: "UpdateNode", id: node.id, patch: { text } });
+      } else if (text || keys.length > 0) {
+        operations.push({ kind: "UpdateNode", id: node.id, patch: { ...(text ? { text } : {}), ...(keys.length > 0 ? { overrides: { ...node.overrides, ...changes } } : {}) } });
+      }
+    }
+  }
+
+  for (const component of document.components) {
+    const held = lazy(() => locked(component.nodes));
+    // A locked layer of a component stays like one of a page, with what a variant writes into it.
+    const place = (kind: FontUseKind, layer?: string): Place => {
+      const stays = layer !== undefined && held().has(layer) ? component.nodes.find((node) => node.id.value === layer) : undefined;
+      return { kind, id: component.id.value, name: component.name, ...(stays ? { fixed: "locked" as const, layer: stays.name } : {}) };
+    };
+    const nodePatches: { id: Id; patch: { text?: TextBody; overrides?: Record<string, unknown> } }[] = [];
+    for (const node of component.nodes) {
+      const own = place("component", node.id.value);
+      const text = node.text ? swapText(walk, node.text, own, own) : null;
+      const changes = swapValues(walk, overridesOf(node), sourceOf(node), () => own);
+      const overrides = Object.keys(changes).length > 0 ? { ...node.overrides, ...changes } : null;
+      if (text || overrides) nodePatches.push({ id: node.id, patch: { ...(text ? { text } : {}), ...(overrides ? { overrides } : {}) } });
+    }
+    let variantsChanged = false;
+    const variants = (component.variants ?? []).map((variant) => {
+      const changes = swapValues(walk, variant.properties, component, (key) => place("variant", layerOfKey(key, component)));
+      if (Object.keys(changes).length === 0) return variant;
+      variantsChanged = true;
+      return { ...variant, properties: { ...variant.properties, ...changes } };
+    });
+    // No operation writes a property, so its default is only reported.
+    for (const property of component.properties ?? []) {
+      const found = property.default;
+      const target = property.target === undefined ? null : parsePropertyPath(component, property.target);
+      if (typeof found === "string" && target?.ok && target.propName === "text.font_id" && faceMissing(found, walk.fonts) && findComponentProperty(component, property.name)) {
+        walk.swap(found, "face", { ...place("default"), fixed: "property_default" });
+      }
+    }
+    if (nodePatches.length > 0 || variantsChanged) {
+      operations.push({ kind: "UpdateComponent", id: component.id, patch: { ...(nodePatches.length > 0 ? { node_patches: nodePatches } : {}), ...(variantsChanged ? { variants } : {}) } });
+    }
+  }
+
+  const bound = lazy(() => typefaceTokens(document));
+  for (const token of document.tokens) {
+    const patch = swapToken(walk, token, bound);
+    if (patch) operations.push({ kind: "UpdateToken", id: token.id, patch });
+  }
+  return { operations, upright: walk.upright };
+}
+
+/** Every family or face that is neither bundled nor in the project, each once, with the places that name it. */
+export function missingFonts(document: Document): MissingFont[] {
+  const found = new Map<string, MissingFont>();
+  const counted = new Set<string>();
+  walkDocument(document, (name, _what, place) => {
+    const key = nameKey(name);
+    const entry = found.get(key) ?? { name: parseProjectFace(name) ? key : name.trim(), uses: [] };
+    found.set(key, entry);
+    const use = `${key}\n${place.kind}\n${place.id}`;
+    if (!counted.has(use)) entry.uses.push({ kind: place.kind, id: place.id, name: place.name });
+    counted.add(use);
+    return null;
+  });
+  return [...found.values()];
+}
+
+// ── What is drawn ────────────────────────────────────────────────────────────
+
+const THEMES: readonly ArtworkTheme[] = ["light", "dark"];
+
+interface Drawn {
+  /** The characters of a layer. */
+  characters: string[];
+  /** The face of each; "": nothing draws it. */
+  faces: string[];
+}
+
+function drawnText(document: Document, text: TextBody, typography: TypographyValue | null): Drawn {
+  const characters = [...text.characters];
+  const own = drawnFace(text, typography, document.fonts);
+  const faces = characters.map(() => own?.id ?? "");
+  // A layer whose own face is not there is not drawn at all.
+  if (!own) return { characters, faces };
+  const base = baseFace(text, typography, document.fonts);
+  for (const run of runsOf(text)) {
+    const face = runFace(run, base, document.fonts).face?.id;
+    if (face) for (let at = run.start; at < Math.min(run.end, charLength(text.characters)); at += 1) faces[at] = face;
+  }
+  return { characters, faces };
+}
+
+/** What each text is drawn with: the layers of the pages, then the layers of the components. */
+function drawnLayers(document: Document, theme: ArtworkTheme): { pages: Map<string, Drawn[]>; components: Map<string, Drawn[]> } {
+  const pages = new Map<string, Drawn[]>();
+  const components = new Map<string, Drawn[]>();
+  for (const page of document.manifest.pages) {
+    for (const node of page.nodes) {
+      if (node.kind === "instance") {
+        pages.set(
+          node.id.value,
+          resolveInstance(document, node, theme).resolved_nodes.flatMap((item) => (item.node.text ? drawnText(document, item.node.text, item.effective_typography) : [])),
+        );
+      } else if (node.text) {
+        const seen = boundNode(document, node, theme);
+        pages.set(node.id.value, [drawnText(document, seen.text!, resolveNodeTypography(document, node, theme))]);
+      }
+    }
+  }
+  for (const component of document.components) {
+    for (const node of component.nodes) {
+      if (node.text) components.set(`${component.id.value}/${node.id.value}`, [drawnText(document, node.text, resolveNodeTypography(document, node, theme))]);
+    }
+  }
+  return { pages, components };
+}
+
+const facesOfDrawn = (list: readonly Drawn[]): string => list.map((drawn) => drawn.faces.join(",")).join(";");
+
+/** How many layers of the pages change, and the letters that each of the new families gets to draw. */
+function compare(before: Document, after: Document, families: ReadonlySet<string>): Pick<FontPlan, "changedLayers" | "drawn"> {
+  const changed = new Set<string>();
+  const drawn = new Map<string, { family: string; face: string; letters: Set<string> }>();
+  for (const theme of THEMES) {
+    const was = drawnLayers(before, theme);
+    const is = drawnLayers(after, theme);
+    for (const [key, list] of is.pages) {
+      if (facesOfDrawn(list) !== facesOfDrawn(was.pages.get(key) ?? [])) changed.add(key);
+    }
+    for (const [group, earlier] of [[is.pages, was.pages], [is.components, was.components]] as const) {
+      for (const [key, list] of group) {
+        list.forEach((now, index) => {
+          now.faces.forEach((face, at) => {
+            if (!face || face === earlier.get(key)?.[index]?.faces[at]) return;
+            const family = bundledFace(face)?.family ?? projectFaceOfId(after.fonts, face)?.family;
+            if (!family || !families.has(family)) return;
+            const entry = drawn.get(face) ?? { family, face, letters: new Set<string>() };
+            entry.letters.add(now.characters[at]!);
+            drawn.set(face, entry);
+          });
+        });
+      }
+    }
+  }
+  return { changedLayers: changed.size, drawn: [...drawn.values()].map(({ family, face, letters }) => ({ family, face, characters: [...letters].join("") })) };
+}
+
+/** The document after the batch, or why it is refused. The document that was given stays. */
+function applied(document: Document, operations: Operation[]): Document | string {
+  const store = new DocumentStore({ document, defaultActor: createOwnerActor("owner-1") });
+  const result = store.applyBatch({ expected_revision: store.getRevision(), operations });
+  return result.ok ? (store.getDocument() as Document) : result.error.message;
+}
+
+/** The batch that writes the chosen families in the place of the missing names, and what it changes. */
+export function planFontReplacement(document: Document, choices: readonly FontChoice[]): FontPlanResult {
+  const families = allFamilies(document.fonts);
+  const missing = new Set(missingFonts(document).map((font) => nameKey(font.name)));
+  const to = new Map<string, string>();
+  for (const choice of choices) {
+    const family = families.find((name) => name.toLowerCase() === choice.family.trim().toLowerCase());
+    if (!family) return { ok: false, error: `there is no typeface named "${choice.family}" in the project` };
+    if (!missing.has(nameKey(choice.from))) return { ok: false, error: `"${choice.from}" is not a missing font of this document` };
+    to.set(nameKey(choice.from), family);
+  }
+  const kept: KeptUse[] = [];
+  const { operations, upright } = walkDocument(document, (found, what, place) => {
+    const family = to.get(nameKey(found));
+    if (family === undefined) return null;
+    if (place.fixed) {
+      const name = place.layer === undefined ? place.name : `${place.name} / ${place.layer}`;
+      if (!kept.some((use) => use.kind === place.kind && use.id === place.id && use.name === name)) {
+        kept.push({ kind: place.kind, id: place.id, name, from: found, reason: place.fixed });
+      }
+      return null;
+    }
+    const as = written(family, found, document.fonts);
+    if (what === "face") return as.face(found);
+    return place.kind === "style" ? as.style() : as.family();
+  });
+  const after = operations.length > 0 ? applied(document, operations) : document;
+  if (typeof after === "string") return { ok: false, error: after };
+  return { ok: true, plan: { operations, kept, uprightRanges: upright, ...compare(document, after, new Set(to.values())) } };
+}
+
+const BUNDLED_REGULAR = BUNDLED_FACES.filter((face) => face.weight === 400).map((face) => face.id);
+
+/** The faces whose letters `lettersLacking` asks about for this plan. */
+export function facesToRead(plan: Pick<FontPlan, "drawn">): string[] {
+  return plan.drawn.length === 0 ? [] : [...new Set([...plan.drawn.map((entry) => entry.face), ...BUNDLED_REGULAR])];
+}
+
+/**
+ * The letters the text uses that a new font does not have. `lettersOf` gives the character map of a face;
+ * undefined: its file is not at hand.
+ */
+export function lettersLacking(plan: Pick<FontPlan, "drawn">, lettersOf: (face: string) => FontLetters | undefined): LackingLetters[] {
+  const bundled = BUNDLED_REGULAR.map(lettersOf);
+  const families = new Map<string, LackingLetters>();
+  for (const { family, face, characters } of plan.drawn) {
+    const entry = families.get(family) ?? { family, missing: [], boxes: [], unchecked: false };
+    families.set(family, entry);
+    const letters = lettersOf(face);
+    if (!letters) {
+      entry.unchecked = true;
+      continue;
+    }
+    for (const letter of lettersMissing(letters, characters)) {
+      if (entry.missing.includes(letter)) continue;
+      entry.missing.push(letter);
+      // Only with every bundled font read is it known that none has the letter.
+      if (bundled.every((other) => other && !other(letter.codePointAt(0)!))) entry.boxes.push(letter);
+    }
+  }
+  return [...families.values()].filter((entry) => entry.missing.length > 0 || entry.unchecked);
+}

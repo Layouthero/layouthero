@@ -44,6 +44,7 @@ import {
   MAX_GRID_COLUMNS,
   PINNED_FONT_ID,
   drawnFace,
+  styleFamilyName,
   analyzeNodeLayoutDiagnostics,
   documentForRange,
   computeColumnGridMetrics,
@@ -1479,7 +1480,7 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
               {resolvedTypo && (
                 <p className="lh-inspector-hint">
                   {t("inspector.tokenStyle", {
-                    family: resolvedTypo.font_family,
+                    family: styleFamilyName(resolvedTypo.font_family, document.fonts),
                     size: resolvedTypo.font_size,
                     lineHeight: resolvedTypo.line_height,
                     weight: resolvedTypo.font_weight,

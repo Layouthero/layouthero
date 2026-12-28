@@ -7,6 +7,9 @@ import {
   bundledFace,
   drawnFace,
   effectiveArtworkTheme,
+  EMOJI_FONT,
+  EMOJI_FONT_FAMILY,
+  EMOJI_FONT_FILE,
   interFace,
   parseProjectFace,
   resolveNodeTypography,
@@ -17,6 +20,7 @@ import {
   type ProjectFont,
 } from "@layouthero/core";
 import { expandWithLooks } from "./controlStates";
+import { emojiExported, emojiTextIn } from "./emojiCss";
 import type { ExpandedDocument } from "./expandInstances";
 import type { ExportOptions } from "./types";
 
@@ -36,7 +40,7 @@ export function fontFilePath(face: BundledFace | ProjectFont): string {
 /** The licence of every bundled face; the full notice is inside each file, and `fontNotice` goes beside them. */
 export const FONT_LICENSE = "OFL-1.1";
 
-export function fontNotice(faces: readonly BundledFace[], project: readonly ProjectFont[] = []): string {
+export function fontNotice(faces: readonly BundledFace[], project: readonly ProjectFont[] = [], emoji = false): string {
   const bundled = faces.length === 0 ? [] : [
     "Fonts used by this design:",
     ...faces.map((face) => `- ${face.file} (${face.family} ${face.style})`),
@@ -54,7 +58,16 @@ export function fontNotice(faces: readonly BundledFace[], project: readonly Proj
     }),
     "",
   ];
-  return [...bundled, ...added].join("\n");
+  const colored = emoji
+    ? [
+        `${EMOJI_FONT_FILE} holds the color emoji of this design and no others: an emoji added to the page later`,
+        "takes the viewer's own font. It is cut from a font under this license:",
+        "",
+        EMOJI_FONT.notice,
+        "",
+      ]
+    : [];
+  return [...bundled, ...added, ...colored].join("\n");
 }
 
 function facesIn({ document }: Pick<ExpandedDocument, "document">): { bundled: BundledFace[]; project: ProjectFont[] } {
@@ -102,9 +115,10 @@ const rule = (family: string, weight: string, path: string): string =>
 /** The rules that load the files a document needs and the caller has; empty when there are none. */
 export function fontFaceCss(
   expanded: Pick<ExpandedDocument, "document">,
-  options: Pick<ExportOptions, "fonts" | "projectFonts">,
+  options: Pick<ExportOptions, "fonts" | "projectFonts" | "emojiFont">,
 ): string {
-  if (!options.fonts?.length && !options.projectFonts?.length) return "";
+  const emoji = emojiExported(expanded.document, options) && emojiTextIn(expanded.document) !== "" ? rule(EMOJI_FONT_FAMILY, "400", `fonts/${EMOJI_FONT_FILE}`) : "";
+  if (!options.fonts?.length && !options.projectFonts?.length) return emoji;
   const had = new Set((options.fonts ?? []).map((face) => face.id));
   const kept = new Set((options.projectFonts ?? []).map((font) => font.sha256));
   const { bundled, project } = facesIn(expanded);
@@ -113,5 +127,6 @@ export function fontFaceCss(
     ...project
       .filter((font) => kept.has(font.sha256))
       .map((font) => rule(font.family, font.weight_range ? font.weight_range.join(" ") : String(font.weight), fontFilePath(font))),
+    emoji,
   ].join("");
 }

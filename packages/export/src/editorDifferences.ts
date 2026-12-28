@@ -10,6 +10,7 @@ import {
   resolveNodeTypography,
   type Node,
 } from "@layouthero/core";
+import { emojiTextIn } from "./emojiCss";
 import type { ExpandedDocument } from "./expandInstances";
 import { isNetworkNode } from "./networkSvg";
 import { textFont } from "./textCss";
@@ -23,8 +24,11 @@ interface Ancestors {
   isolating: Node | null;
 }
 
-/** @param brought the faces whose files travel with the export. */
-export function editorDifferences({ document, templateLayers }: ExpandedDocument, brought: readonly { family: string }[] = []): ExportDiagnostic[] {
+/**
+ * @param brought the faces whose files travel with the export.
+ * @param emojiFont whether the emoji font travels with it.
+ */
+export function editorDifferences({ document, templateLayers }: ExpandedDocument, brought: readonly { family: string }[] = [], emojiFont = false): ExportDiagnostic[] {
   const out: ExportDiagnostic[] = [];
   const theme = effectiveArtworkTheme(document);
   const fonts = new Map<string, Node>();
@@ -81,6 +85,14 @@ export function editorDifferences({ document, templateLayers }: ExpandedDocument
       const root = byId.get(rootId.value);
       if (root) visit(root, { isolating: null });
     }
+  }
+
+  if (!emojiFont && emojiTextIn(document) !== "") {
+    out.push({
+      ruleId: "EMOJI_FONT_NOT_EMBEDDED",
+      severity: "warning",
+      message: "The export does not contain the emoji font, so the browser draws the emoji with the viewer's own font and they look different from the editor.",
+    });
   }
 
   const families = new Set<string>(brought.map((face) => face.family));

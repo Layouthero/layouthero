@@ -225,6 +225,8 @@ describe("components on the real path", () => {
       await select(page, "Loses");
       await swap.getByLabel("Swap for").selectOption("comp-link");
       await page.getByTestId("swap-mismatches").getByText(/showIcon/).first().waitFor();
+      // Plain words only: no stored key, no JSON.
+      expect(await page.getByTestId("swap-diff").innerText()).not.toMatch(/override\.|[{}[\]]/);
       await swap.getByRole("button", { name: /^Swap instance/ }).click();
       const ask = page.getByRole("alertdialog", { name: "Confirm the swap that loses state" });
       await ask.getByRole("button", { name: "Cancel" }).click();

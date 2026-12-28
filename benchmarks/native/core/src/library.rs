@@ -1309,6 +1309,7 @@ mod tests {
             fonts: Vec::new(),
             token_collections: Vec::new(),
             component_sets: Vec::new(),
+            script_fonts: None,
         }
     }
 

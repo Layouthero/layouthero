@@ -335,6 +335,11 @@ export async function exportAreasToPng(input: {
    * Off by default: the area is then an exact crop and a cut shadow is only reported.
    */
   includeShadows?: boolean;
+  /**
+   * Draw boxes where emoji belong when the font of the build cannot be read, instead of refusing: for a
+   * picture that is only looked at, such as a screen of Play (V5-E03).
+   */
+  emojiBoxes?: boolean;
   /** Called before each area and after the last one. */
   onProgress?: (progress: ExportAreasProgress) => void;
   /** Checked between areas and between the tiles of a large area. */
@@ -437,12 +442,19 @@ export async function exportAreasToPng(input: {
         if (!assetUrls[item.sha256]) missing.add(item.sha256);
         else if (assetStatus.get(item.sha256)?.status !== "ready") unreadable.add(item.sha256);
       }
+      // The engine names a layer inside an instance `instance__layer`; the boxes of the scene name the instance.
+      const reportedInArea = (code: string) =>
+        scene.diagnostics.some((entry) => entry.code === code && [...inArea].some((id) => entry.nodeId === id || entry.nodeId?.startsWith(`${id}__`)));
       // A text whose font file is not here is not drawn at all; a picture without it would say nothing.
       const fontless = scene.diagnostics.some(
         (entry) => entry.code === "FONT_FILE_MISSING" && inArea.has(reportedLayer(entry.nodeId ?? "", (id) => inArea.has(id))),
       );
       if (fontless) {
         return { ok: false, error: translateNow("exportAreas.err.fontMissing", { areaName: target.areaName }) };
+      }
+      // Nor would one with boxes where emoji belong, because the font of the build did not load (V5-E03).
+      if (!input.emojiBoxes && reportedInArea("EMOJI_FONT_MISSING")) {
+        return { ok: false, error: translateNow("exportAreas.err.emojiFontMissing", { areaName: target.areaName }) };
       }
       if (missing.size > 0) {
         return {

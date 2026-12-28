@@ -38,6 +38,8 @@ export interface ExportOptions {
   fonts?: readonly BundledFace[];
   /** The same for the fonts of the project (see `exportProjectFonts`). */
   projectFonts?: readonly ProjectFont[];
+  /** The caller puts the emoji font of the build, cut to the texts, at `fonts/` + `EMOJI_FONT_FILE` (V5-E03). */
+  emojiFont?: boolean;
   /** Metrics of project font files by their SHA-256 (`fontVerticalMetrics`); a trimmed text of one needs them. */
   fontMetrics?: Readonly<Record<string, FontVerticalMetrics>>;
   /**

@@ -335,7 +335,7 @@ export const EditorChrome: React.FC<EditorChromeProps> = ({
         <Notice key={`${surfaceActions.result.ok}:${surfaceActions.result.message}`} level={surfaceActions.result.ok ? "done" : "error"} onClose={surfaceActions.dismiss}>{surfaceActions.result.message}</Notice>
       ) : null}
       {editor?.notice && !paletteOpen && !historyOpen ? (
-        <Notice key={`${editor.noticeLevel}:${editor.notice}`} level={editor.noticeLevel} onClose={editor.dismissNotice}>{editor.notice}</Notice>
+        <Notice key={`${editor.noticeLevel}:${editor.notice}`} level={editor.noticeLevel} onClose={editor.dismissNotice} action={editor.noticeAction}>{editor.notice}</Notice>
       ) : null}
       {canvasMenu ? <CanvasMenu opener={canvasMenu} commands={allCommands} selected={selectionCount} focusCanvas={() => canvasActions.current?.focus()} detach={detach} /> : null}
       <CommandPalette open={paletteOpen} commands={allCommands} selected={selectionCount} findComponents={findComponents} onClose={() => setPaletteOpen(false)} />

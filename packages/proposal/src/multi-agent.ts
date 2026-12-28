@@ -486,6 +486,7 @@ function requiredToolForOperation(op: Operation): AgentTool {
     case "AddProjectFont":
     case "RemoveProjectFont":
     case "SetProjectFontLicense":
+    case "SetFallbackFonts":
       return "write_pages";
   }
 }
@@ -619,6 +620,7 @@ function operationTargets(op: Operation): {
     case "RemoveProjectFont":
     case "SetProjectFontLicense":
     case "SetPageModes":
+    case "SetFallbackFonts":
       return { nodeIds: [], tokenIds: [], documentLevel: true };
   }
 }

@@ -29,6 +29,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm run typecheck
       - run: pnpm test
+      # The emoji font is not in Git; the script takes the pinned file or fails.
+      - run: node scripts/fonts/fetch-emoji-font.mts
       - run: pnpm run build
       - run: node scripts/se12/scan-release.mjs
       - run: node scripts/se01/build-provenance.mts
