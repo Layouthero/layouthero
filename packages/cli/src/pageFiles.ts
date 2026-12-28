@@ -43,7 +43,7 @@ export async function pageFiles(
       const type = imageType(bytes);
       const name = assetFileName(hash, type ?? "");
       const clean = withoutPhotoData(bytes);
-      if (!clean && (type === "image/png" || type === "image/jpeg")) unread.push(name);
+      if (!clean && type) unread.push(name);
       return [name, clean ?? bytes];
     }),
   );

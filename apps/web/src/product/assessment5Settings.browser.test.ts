@@ -163,6 +163,9 @@ describe("Preferences", () => {
         await page.evaluate((value) => localStorage.setItem("layouthero:locale-v1", value), locale);
         await page.reload();
         const rows = page.locator("section[aria-labelledby=prefs-appearance] .lh-setting-row");
+        await rows.first().waitFor();
+        // The words are measured in the font of the app: the one that stands in for it until it is here is wider.
+        await page.evaluate(() => document.fonts.load('400 14px "Inter Variable"'));
         for (const width of [1600, 1440, 1360, 1280, 1100, 900, 390, 320]) {
           await page.setViewportSize({ width, height: 900 });
           const beside = await rows.evaluateAll((all) =>

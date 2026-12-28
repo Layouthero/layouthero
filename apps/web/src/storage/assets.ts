@@ -279,7 +279,7 @@ function normalizeBytes(draft: ProjectAssetDraft): StorageResult<{
     .trimStart()
     .toLowerCase();
   const looksSvg =
-    head.startsWith("<svg") || head.startsWith("<?xml") || head.startsWith("<!doctype");
+    head.startsWith("<svg") || head.startsWith("<?xml") || head.startsWith("<!doctype") || head.startsWith("<!--");
 
   if (mime === "image/svg+xml" || (mime === null && looksSvg)) {
     if (!looksSvg && mime === "image/svg+xml") {

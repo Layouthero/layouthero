@@ -293,6 +293,30 @@ describe("validateSvgXml", () => {
   it("rejects empty input", () => {
     expect(validateSvgXml("")).toBe(false);
   });
+
+  it("accepts what drawing programs write around and inside a drawing", () => {
+    const files = {
+      inkscape:
+        '<?xml version="1.0" encoding="UTF-8" standalone="no"?>\n<!-- Created with Inkscape -->\n\n<svg xmlns="http://www.w3.org/2000/svg"><metadata><rdf:RDF><cc:Work rdf:about=""><dc:format>image/svg+xml</dc:format></cc:Work></rdf:RDF></metadata><sodipodi:namedview id="v"/><g/></svg>\n',
+      illustrator: '<?xml version="1.0"?>\n<!-- Generator: Adobe Illustrator -->\n<svg xmlns="http://www.w3.org/2000/svg"><style type="text/css"><![CDATA[a > b { fill: red }]]></style><path d="M0 0h4"/></svg>',
+      comments: "<!-- a <g> b --><svg><!-- it's <path> </g> --><g></g></svg>",
+      quotes: '<svg><text aria-label="a > b">c</text></svg>',
+      mark: "\ufeff<?xml version='1.0'?><svg/>",
+    };
+    for (const [name, file] of Object.entries(files)) expect(validateSvgXml(file), name).toBe(true);
+  });
+
+  it("still refuses a file that is no drawing or ends too early", () => {
+    for (const file of ["<?xml version='1.0'?><html><svg/></html>", "a <svg/>", "<?xml version='1.0'?>", "<!-- <svg/> -->", "</svg>", "<svg><!-- a", '<svg a="b', "<svg><rdf:RDF></rdf:Bag></svg>", "<svg/></g>"]) {
+      expect(validateSvgXml(file), file).toBe(false);
+    }
+  });
+
+  it("reads a hostile file once", () => {
+    const from = performance.now();
+    for (const part of ["<!--", "<?", '<a b="', "<![CDATA["]) expect(validateSvgXml(`<svg>${part.repeat(200_000)}`)).toBe(false);
+    expect(performance.now() - from).toBeLessThan(1500);
+  });
 });
 
 describe("archive pack/unpack", () => {

@@ -297,7 +297,7 @@ export async function buildExportBundle(
       .filter((asset) => !asset.mimeType.startsWith("font/") && !hidden.has(asset.sha256))
       .map((asset) => {
         const clean = withoutPhotoData(new Uint8Array(asset.bytes));
-        if (!clean && /^image\/(png|jpeg)$/.test(asset.mimeType)) unread.add(asset.sha256);
+        if (!clean && /^image\/(png|jpeg|svg\+xml)$/.test(asset.mimeType)) unread.add(asset.sha256);
         return clean ? { ...asset, bytes: clean } : asset;
       });
     const packed = await packProject(document, loadedAssets, storedBrief?.ok ? storedBrief.value?.brief : undefined);
