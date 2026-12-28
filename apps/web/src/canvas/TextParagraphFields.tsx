@@ -51,6 +51,8 @@ import { NumberField } from "../components/NumberField.tsx";
 import { useI18n } from "../i18n/index.ts";
 import { IconChoice } from "./IconChoice.tsx";
 import { ProjectFontsContext, ReplaceFontsContext } from "./projectFontsContext.ts";
+import { hasSymbols } from "./symbolPicker.ts";
+import { SymbolPickerContext } from "./symbolPickerContext.ts";
 import { TextRunFields } from "./TextRunFields.tsx";
 import { TextListFields, hasListSettings } from "./TextListFields.tsx";
 import type { NodeCommandResult } from "./nodeCommand.ts";
@@ -119,6 +121,12 @@ const FontFields: React.FC<{
   const familyLabel = t("inspector.fontFamily");
   const weightLabel = t("inspector.fontWeight");
   const manageFonts = React.useContext(ProjectFontsContext);
+  const openSymbols = React.useContext(SymbolPickerContext);
+  // A family of symbols is one whose file has mostly private-use letters; only then is the picker offered.
+  const symbolFont =
+    openSymbols && family !== null && family !== "mixed"
+      ? document.fonts?.find((font) => font.family === family && hasSymbols(font))
+      : undefined;
   const replaceFonts = React.useContext(ReplaceFontsContext);
   // A chosen layer, or its text style, names a font that is not here.
   const lacksFont = faces.some((face) => !face) || styles.some((style) => style !== null && !styleFace(style, document.fonts));
@@ -168,6 +176,11 @@ const FontFields: React.FC<{
       {manageFonts ? (
         <button type="button" className="lh-inspector-button lh-fonts-manage" onClick={manageFonts}>
           {t("fonts.manage")}
+        </button>
+      ) : null}
+      {symbolFont ? (
+        <button type="button" className="lh-inspector-button lh-fonts-manage" disabled={disabled} onClick={() => openSymbols!(symbolFont)}>
+          {t("symbols.button")}
         </button>
       ) : null}
       {replaceFonts && lacksFont ? (

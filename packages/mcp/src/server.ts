@@ -1,7 +1,7 @@
 // MCP server — M3-07 / C3-05.
 // JSON-RPC 2.0 over stdio and remote (HTTP/SSE). Discovers versioned
 // read/propose/apply/reject/undo/render tools; tool scopes are enforced.
-import { canonicalJson, type DocumentStore, type Operation, describeSlot, instanceSlotReport, itemPlaces, lookSectionsForLayer, parsePropertyPath, propertyTargets, withheldLayerIds, type Component, type ComponentProperty, type ComponentSlot, type Document, type Node } from "@layouthero/core";
+import { privateLetterLabels, canonicalJson, type DocumentStore, type Operation, describeSlot, instanceSlotReport, itemPlaces, lookSectionsForLayer, parsePropertyPath, propertyTargets, withheldLayerIds, type Component, type ComponentProperty, type ComponentSlot, type Document, type Node } from "@layouthero/core";
 import type { Provider } from "@layouthero/provider";
 import {
   ProposalEngine,
@@ -666,6 +666,9 @@ export function buildInspectTool(store: DocumentStore, options: { includeHidden?
         const kept = slots.filter((slot) => !withheld.has(frameOf.get(`${slot.id ?? ""}\u0000${slot.slot}`) ?? ""));
         return kept.length > 0 ? { slots: kept.map((slot) => ({ ...slot, content: slot.content.slice(0, cap) })) } : {};
       };
+      // Private-use letters are said in words ("U+E123"), never as invisible characters.
+      const symbolsOf = (node: (typeof doc.manifest.pages)[number]["nodes"][number]): string[] =>
+        node.text && "characters" in node.text ? privateLetterLabels(node.text.characters) : [];
       const pages = shown.slice(0, cap).map(({ page, nodes }) => ({
         id: page.id.value,
         name: page.name,
@@ -678,6 +681,7 @@ export function buildInspectTool(store: DocumentStore, options: { includeHidden?
           name: node.name,
           parent_id: node.parent_id ? node.parent_id.value : null,
           ...(node.modes ? { modes: node.modes } : {}),
+          ...(symbolsOf(node).length > 0 ? { symbols: symbolsOf(node) } : {}),
           ...(node.style ? { style: node.style } : {}),
           ...(node.effect_style ? { effect_style: node.effect_style } : {}),
           ...(node.variant_tokens ? { variant_tokens: node.variant_tokens } : {}),

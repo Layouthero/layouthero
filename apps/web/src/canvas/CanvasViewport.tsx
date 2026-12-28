@@ -54,6 +54,8 @@ import { opacityCommand } from "./opacityCommand.ts";
 import { swapPaintOperations } from "./swapPaint.ts";
 import { RefusedTextNotice, useRefusedText, type InlineEditSession } from "./RefusedTextNotice.tsx";
 import { updateNodeCommand } from "./nodeCommand.ts";
+import { commandErrorText } from "../i18n/commandErrors.ts";
+import { appendSymbolOperation, newSymbolNode, symbolNameFor, type SymbolChoice } from "./symbolCommands.ts";
 import {
   deepHitStack,
   enterGroupHit,
@@ -443,6 +445,8 @@ export interface CanvasActions {
   drop: (layers: readonly (readonly Node[])[], at: { x: number; y: number }) => string | null;
   /** A new layer with this icon, where it can be seen, or at a point of the page it was let go at. */
   insertIcon: (drawing: IconDrawing, at?: { x: number; y: number }) => string | null;
+  /** A symbol of an icon font: at the end of the selected text in the same face, or as a new 24 px text layer. */
+  insertSymbol: (choice: SymbolChoice) => string | null;
   selectAll: () => void;
   /** P1-B-05: where layers are drawn now, for the clipboard. */
   pagePlaces: (ids: readonly string[]) => Map<string, ClipboardPagePlace>;
@@ -3453,6 +3457,22 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     return insertAt({ expected_revision: document.manifest.revision, operations: [{ kind: "CreateNode", node, page_id: page.id }] }, node.name, spot);
   };
 
+  const insertSymbol: CanvasActions["insertSymbol"] = (choice) => {
+    const selected = selection.length === 1 ? page.nodes.find((node) => node.id.value === selection[0]) : undefined;
+    const operation = selected ? appendSymbolOperation(selected, choice) : null;
+    if (operation) {
+      // The command itself refuses a locked, pinned or private layer, as typing does.
+      const applied = onCommand({ expected_revision: document.manifest.revision, operations: [operation] });
+      if (!applied.ok) return commandErrorText(applied.error);
+      report(t("viewport.report.inserted", { name: symbolNameFor(choice) }));
+      return null;
+    }
+    const size = { width: 24, height: 32 };
+    const spot = freeSpot({ page, sceneNodes: shownScene?.nodes ?? null, view: worldInSight(), selection, size });
+    const node = newSymbolNode(choice, 0, 0);
+    return insertAt({ expected_revision: document.manifest.revision, operations: [{ kind: "CreateNode", node, page_id: page.id }] }, node.name, spot);
+  };
+
   /** Puts the one new layer of every batch into the frame that takes them, in one undo step, and selects them. */
   const insertAll = (parts: readonly { batch: CanvasBatch; rect: Rect }[], name: string, place: NewLayerPlace): string | null => {
     const placed = parts.map(({ batch, rect }) => putInFrame(batch, page, shownScene?.nodes ?? null, place, rect).operations);
@@ -3818,6 +3838,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     insert: insertLayer,
     drop: dropLayers,
     insertIcon,
+    insertSymbol,
     selectAll,
     pagePlaces: (ids) => {
       const world = makeWorld(page, shownScene?.nodes ?? null);
@@ -3850,6 +3871,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       insert: (batch, size, name) => (canvasActionsRef.current ? canvasActionsRef.current.insert(batch, size, name) : ""),
       drop: (layers, at) => canvasActionsRef.current?.drop(layers, at) ?? null,
       insertIcon: (drawing, at) => (canvasActionsRef.current ? canvasActionsRef.current.insertIcon(drawing, at) : ""),
+      insertSymbol: (choice) => canvasActionsRef.current?.insertSymbol(choice) ?? "",
       zoomIn: () => canvasActionsRef.current?.zoomIn(),
       zoomOut: () => canvasActionsRef.current?.zoomOut(),
       fitPage: () => canvasActionsRef.current?.fitPage(),

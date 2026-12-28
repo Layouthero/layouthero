@@ -872,6 +872,11 @@ fn buffer_with_language(language: Option<&str>) -> Buffer {
     buf
 }
 
+/// The three private use areas of Unicode, where icon fonts keep their symbols.
+fn is_private_use(ch: char) -> bool {
+    matches!(ch as u32, 0xE000..=0xF8FF | 0xF_0000..=0xF_FFFD | 0x10_0000..=0x10_FFFD)
+}
+
 fn is_non_glyph_control(ch: char) -> bool {
     ch.is_control()
         || matches!(
@@ -1016,7 +1021,10 @@ fn segment_run_by_font(
         }
         // A digit or a sign stays with the letter before it, but not with a Japanese or Korean file: a browser
         // takes those from the first face of its list again. A mark stays with its letter in any face.
+        // Punctuation stays with the word before it. A private-use letter does not: it means nothing
+        // outside its own font, and another font may keep a different picture under the same code.
         let chosen = if script_of(ch) == UnicodeScript::Other
+            && !is_private_use(ch)
             && let Some(pf) = prev_font
             && (fonts[pf].cjk.is_none()
                 || is_cluster_extension(ch)

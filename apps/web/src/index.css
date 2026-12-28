@@ -6802,6 +6802,14 @@ summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; 
 .lh-icons-cell { display: flex; align-items: center; justify-content: center; width: 48px; height: 48px; padding: 0; border: 0; border-radius: var(--radius-control); background: transparent; color: var(--text); cursor: pointer; }
 .lh-icons-cell:hover { background: var(--hover); }
 .lh-icons-license { font-size: var(--type-label-size); }
+/* V5-E03: symbols of an icon font, the glyph over its name. */
+.lh-symbols { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.lh-symbols-scroll { height: clamp(192px, 48vh, 560px); overflow-y: auto; overflow-x: hidden; }
+.lh-symbols-row { position: absolute; inset-inline: 0; display: flex; height: 56px; }
+.lh-symbols-cell { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; width: 56px; height: 56px; padding: 0; border: 0; border-radius: var(--radius-control); background: transparent; color: var(--text); cursor: pointer; font: inherit; }
+.lh-symbols-cell:hover { background: var(--hover); }
+.lh-symbols-glyph { font-size: 28px; line-height: 1; }
+.lh-symbols-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: var(--muted); }
 /* The icons take the height that is left in the panel: the list scrolls and the line of licenses stays under it.
    On a panel shorter than the list's two and a half rows, all of it scrolls. */
 .lh-library:has(> .lh-icons) { height: 100%; }

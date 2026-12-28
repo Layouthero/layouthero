@@ -423,6 +423,20 @@ describe("ED08 find and replace", () => {
     );
   });
 
+  it("finds and replaces a private-use symbol like any other letter", () => {
+    const symbol = String.fromCodePoint(0xe123);
+    const page = makePage("page-1", "Page", [textNode("s1", `Home ${symbol}`), textNode("s2", symbol)], ["s1", "s2"]);
+    const store = new DocumentStore({ document: makeDocument([page]) });
+    const plan = planFindReplace({ document: store.getDocument(), pageId: "page-1", query: symbol, replacement: "*", scope: "page", fields: ["text"] });
+    expect(plan.totalOccurrences).toBe(2);
+    const built = findReplaceCommand({ document: store.getDocument(), pageId: "page-1", query: symbol, replacement: "*", scope: "page", fields: ["text"] });
+    expect(built.ok).toBe(true);
+    if (!built.ok) return;
+    expect(applyCanvasCommand(store, built.batch).ok).toBe(true);
+    expect(store.getDocument().manifest.pages[0]!.nodes.find((node) => node.id.value === "s1")?.text?.characters).toBe("Home *");
+    expect(store.getDocument().manifest.pages[0]!.nodes.find((node) => node.id.value === "s2")?.text?.characters).toBe("*");
+  });
+
   it("handles Unicode text and layer names with selection, page and project scopes", () => {
     expect(replaceMatches("Café — 日本語 😀", "日本", "にほん")).toEqual({
       value: "Café — にほん語 😀",

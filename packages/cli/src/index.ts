@@ -7,7 +7,7 @@ import { realpathSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createInterface } from "node:readline";
-import { BUNDLED_FACES, DocumentStore, createOwnerActor, describeSlot, fileNamePart, instanceSlotReport, lookSectionsForLayer, packArchive, withoutPrivateLayers, type Document, type LeftOutLayer } from "@layouthero/core";
+import { privateLetterLabels, BUNDLED_FACES, DocumentStore, createOwnerActor, describeSlot, fileNamePart, instanceSlotReport, lookSectionsForLayer, packArchive, withoutPrivateLayers, type Document, type LeftOutLayer } from "@layouthero/core";
 // The one version of the release, for the app and the command line: the build writes it in.
 import rootPackage from "../../../package.json";
 import type { ApprovalChannel } from "./approvals";
@@ -212,6 +212,15 @@ async function cmdInspect(args: string[]): Promise<number> {
   }
   try {
     const doc = (await readDesign(file)).document as any;
+    // Private-use letters are said in words ("U+E123"), never as invisible characters.
+    const symbols = (doc.manifest?.pages ?? [])
+      .flatMap((page: any) =>
+        (page.nodes ?? []).flatMap((node: any) => {
+          const codes = node.text && "characters" in node.text ? privateLetterLabels(node.text.characters) : [];
+          return codes.length > 0 ? [{ page: page.name, id: node.id?.value ?? node.id, name: node.name, codePoints: codes }] : [];
+        }),
+      )
+      .slice(0, 200);
     printJson({
       documentId: doc.manifest?.document_id,
       revision: doc.manifest?.revision,
@@ -220,6 +229,7 @@ async function cmdInspect(args: string[]): Promise<number> {
       tokenCount: doc.tokens?.length ?? 0,
       componentCount: doc.components?.length ?? 0,
       ...(doc.component_sets?.length ? { componentSetCount: doc.component_sets.length } : {}),
+      ...(symbols.length > 0 ? { symbols } : {}),
       // Per layer, what an instance may change: the sections that are allowed and not locked.
       components: (doc.components ?? []).slice(0, 200).map((component: Document["components"][number]) => ({
         id: component.id.value,

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.14, pre-alpha, 2026-12-28
+
+- The symbols of an icon font in the project are shown in a list, each drawn with the file, with its name when the file gives one and with its code otherwise. The list is searched by name or by code, and works with the keyboard. The exact name comes first, and a symbol with several codes stands there once. "Symbols" stands beside the font of a text, and "Show symbols" in the fonts of the project.
+- A chosen symbol goes to the end of the text that is written in that font. With another layer selected it becomes a text layer of its own, 24 px, named after the symbol. It is one step to undo.
+- In the exported HTML a layer that holds only a symbol is hidden from screen readers, unless it has a label. The commands `inspect` of the command line and of MCP name the symbols of a text by code.
+- A symbol typed after letters that its font lacks is drawn with its own font. Until now it could be drawn with Inter, which keeps another picture under the same code.
+- Known limit: a symbol goes to the end of the text; it does not replace marked letters.
+
 ## 0.3.13, pre-alpha, 2026-12-28
 
 - **Installed fonts**: add a font of this computer to the project, with its licence stated. A face from a collection (`.ttc`) is taken out by its PostScript name and stored like a file. Nothing leaves the computer.

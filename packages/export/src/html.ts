@@ -1,6 +1,7 @@
 // HTML/CSS semantic export — M4-02.
 // Converts LayoutHero Document to semantic HTML + CSS with tokens, layout, and diagnostics.
 import {
+  onlyPrivateLetters,
   drawingBoxOf,
   iconOf,
   sampleGradient,
@@ -817,7 +818,7 @@ function textHtml(
   document: Document,
   context: ExportContext,
   diags: ExportDiagnostic[],
-): { html: string; rules: string[]; element?: string } {
+): { html: string; rules: string[]; element?: string; hidden?: boolean } {
   const node = prettyNode(layer);
   const parts = layerParts(node, document, diags);
   const trim = writtenTrim(node, document, context, diags);
@@ -906,14 +907,19 @@ function textHtml(
   const ragged = webkitRagged(node, name, clamped);
   if (ragged) rules.add(ragged);
   for (const rule of cutLine ?? []) rules.add(rule);
-  return { html, rules: [...rules], ...(element ? { element } : {}) };
+  return {
+    html,
+    rules: [...rules],
+    ...(element ? { element } : {}),
+    ...(node.text && "characters" in node.text && onlyPrivateLetters(textCharacters(node.text)) ? { hidden: true } : {}),
+  };
 }
 
 /** Whether the element of a text lays its content out as a column. */
 const isColumn = (node: Node) => node.semantic_role === "button" || textVerticalAlignOf(node.text) !== undefined || textTrimOf(node.text) !== undefined;
 
 /** The same as arguments of `React.createElement`, and the element the text stands in. */
-function textJsx(layer: Node, document: Document, context: ExportContext, diags: ExportDiagnostic[]): { jsx: string; element?: string; rules: string[] } {
+function textJsx(layer: Node, document: Document, context: ExportContext, diags: ExportDiagnostic[]): { jsx: string; element?: string; rules: string[]; hidden?: boolean } {
   const node = prettyNode(layer);
   const parts = layerParts(node, document, diags);
   const trim = writtenTrim(node, document, context, diags);
@@ -1033,7 +1039,12 @@ function textJsx(layer: Node, document: Document, context: ExportContext, diags:
     const named = ruled ? `className: ${JSON.stringify(`${cssClassName(node)}__${wrapper.name}`)}, ` : "";
     jsx = `React.createElement("${tag}", {${named}style: ${object(wrapper.style)}}, ${jsx})`;
   }
-  return { jsx, rules: [...rules], ...(element ? { element } : {}) };
+  return {
+    jsx,
+    rules: [...rules],
+    ...(element ? { element } : {}),
+    ...(node.text && "characters" in node.text && onlyPrivateLetters(textCharacters(node.text)) ? { hidden: true } : {}),
+  };
 }
 
 function collectProvenance(document: Document): ExportProvenance[] {
@@ -1236,6 +1247,8 @@ interface HtmlContent {
   html: string;
   rules: string[];
   element?: string;
+  /** Only letters without a meaning: nothing in it is read out. */
+  hidden?: boolean;
 }
 
 /** A drawing of a network layer as HTML, with the ground it blurs. */
@@ -1256,7 +1269,14 @@ function ownHtml(node: Node, document: Document, context: ExportContext, diags: 
     html: `${drawing === null ? "" : drawingHtml(node, drawing, glass)}${text?.html ?? ""}`,
     rules: text?.rules ?? [],
     ...(text?.element ? { element: text.element } : {}),
+    ...(text?.hidden ? { hidden: true } : {}),
   };
+}
+
+/** Whether an element is left out for a screen reader: letters without a meaning in every look, and nothing to name or to press. */
+function saysNothing(node: Node, contents: readonly { hidden?: boolean }[], label: string | null, looks: Looks<unknown> | undefined): boolean {
+  const id = node.id.value;
+  return label === null && !looks?.named.has(id) && !looks?.controls.has(id) && contents.every((content) => content.hidden);
 }
 
 const elementSelector = (id: string): string => `.lh-id-${escapeCssIdent(id)}`;
@@ -1364,7 +1384,8 @@ function exportNode(
     (tag === "button" ? ' type="button"' : "") +
     (tag === "a" && !control ? ' tabindex="0"' : "") +
     Object.entries(written.attributes).map(([name, value]) => ` ${name}="${value}"`).join("") +
-    (label === null ? "" : ` aria-label="${escapeHtml(label)}"`);
+    (label === null ? "" : ` aria-label="${escapeHtml(label)}"`) +
+    (saysNothing(node, variants, label, looks) ? ' aria-hidden="true"' : "");
   const modeAttrs = modeWords(context, node.modes, () => modesAt(document, node));
   const language = cjkLanguageOfNode(node, document);
   const shown = shownByRange.has(node.id.value) || (looks?.layers.has(node.id.value) ?? false);
@@ -1376,7 +1397,8 @@ function exportNode(
 
 /** Whether a screen reader finds words in the layer or in what it shows: a text or a labelled icon. A picture is written without words. */
 function speaks(node: Node, document: Document): boolean {
-  if (node.text && "characters" in node.text && textCharacters(node.text).trim()) return true;
+  // A text of only private-use letters says nothing a screen reader can read.
+  if (node.text && "characters" in node.text && textCharacters(node.text).trim() && !onlyPrivateLetters(textCharacters(node.text))) return true;
   if (drawingLabel(node)) return true;
   const inside = new Set(node.children.map((child) => child.value));
   if (inside.size === 0) return false;
@@ -1668,6 +1690,8 @@ interface ReactContent {
   jsx: string;
   rules: string[];
   element?: string;
+  /** Only letters without a meaning: nothing in it is read out. */
+  hidden?: boolean;
 }
 
 /** The words and the drawing of one layer; `glass` is what its declarations took from the drawing. */
@@ -1686,6 +1710,7 @@ function ownReact(node: Node, document: Document, context: ExportContext, diags:
     jsx: [text?.jsx, drawn].filter(Boolean).join(", "),
     rules: text?.rules ?? [],
     ...(text?.element ? { element: text.element } : {}),
+    ...(text?.hidden ? { hidden: true } : {}),
   };
 }
 
@@ -1764,6 +1789,7 @@ function exportReactNode(
     ...(tag === "a" && !control ? ["tabIndex: 0"] : []),
     ...Object.entries(written.attributes).map(([name, value]) => reactAttribute(name, value)),
     ...(label === null ? [] : [`"aria-label": ${JSON.stringify(label)}`]),
+    ...(saysNothing(node, variants, label, looks) ? ['"aria-hidden": true'] : []),
   ].join(", ");
   rules.push(...variants.flatMap((variant) => variant.rules));
   const allFilters = [...filters, ...(looks?.filtersOf(node.id.value) ?? [])];

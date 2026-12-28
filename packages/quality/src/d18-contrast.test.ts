@@ -67,6 +67,14 @@ describe("checkContrast (D18)", () => {
     expect(ratioOf(issues[0]!.message)).toBeCloseTo(4.48, 2);
   });
 
+  it("judges a text of only a private-use symbol like any other text", () => {
+    const symbol = node("t", { kind: "text", paint: solid(0x77, 0x77, 0x77) });
+    symbol.text = { ...symbol.text!, characters: String.fromCodePoint(0xe123) };
+    const issues = run([symbol]);
+    expect(issues).toHaveLength(1);
+    expect(issues[0]).toMatchObject({ ruleId: "CONTRAST_LOW", severity: "warning" });
+  });
+
   it("is an error below 3:1", () => {
     const issues = run([node("t", { kind: "text", paint: solid(0xcc, 0xcc, 0xcc) })]); // 1.6:1
     expect(issues[0]).toMatchObject({ ruleId: "CONTRAST_LOW", severity: "error" });
