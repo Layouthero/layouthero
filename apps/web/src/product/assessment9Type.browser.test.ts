@@ -67,7 +67,8 @@ async function read(page: Page): Promise<{ small: string[]; sideways: number }> 
     const small = new Set<string>();
     const tell = (el: Element) => {
       const size = parseFloat(getComputedStyle(el).fontSize);
-      if (size < 13 && el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) && !el.closest(".lh-sr-only, svg"))
+      // Text of no size is not on the screen: a small picture of a project says its state to a screen reader and in its tip.
+      if (size > 0 && size < 13 && el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) && !el.closest(".lh-sr-only, svg"))
         small.add(`${size} ${el.tagName.toLowerCase()}.${el.getAttribute("class") ?? el.parentElement!.getAttribute("class")}`);
     };
     const walker = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
