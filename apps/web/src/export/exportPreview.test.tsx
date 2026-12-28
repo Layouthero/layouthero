@@ -36,3 +36,13 @@ it("puts images into the page and leaves out what is too large or no image", () 
   });
   expect(inlineImages(html, [image("assets/a"), image("assets/c")], 4).skipped).toBe(1);
 });
+
+it("puts TrueType and OpenType fonts into the page, and nothing that is neither picture nor font", () => {
+  const font = (path: string, mimeType: string) => ({ path, mimeType, bytes: new Uint8Array([1, 2, 3]) });
+  expect(inlineImages('url("fonts/a.ttf") url("fonts/b.otf")', [font("fonts/a.ttf", "font/ttf"), font("fonts/b.otf", "font/otf")])).toEqual({
+    html: 'url("data:font/ttf;base64,AQID") url("data:font/otf;base64,AQID")',
+    skipped: 0,
+  });
+  // Neither a picture nor a font: stays out and is counted.
+  expect(inlineImages('url("fonts/LICENSE.txt")', [font("fonts/LICENSE.txt", "text/plain;charset=utf-8")])).toEqual({ html: 'url("fonts/LICENSE.txt")', skipped: 1 });
+});
