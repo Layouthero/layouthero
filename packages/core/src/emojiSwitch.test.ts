@@ -86,7 +86,10 @@ describe("the Japanese and Korean switch of the editor (V5-E03, 0.3.10)", () => 
 
   it("takes the browser's language for Han letters alone, and leaves the question open without one", () => {
     expect(cjk(plain(), [retype("漢字")], ["en", "ko-KR", "ja"])).toEqual([{ kind: "SetFallbackFonts", cjk: "ko" }]);
-    expect(cjk(plain(), [retype("漢字")], ["zh-CN", "en"])).toEqual([]);
+    expect(cjk(plain(), [retype("中文")], ["zh-CN", "en"])).toEqual([{ kind: "SetFallbackFonts", cjk: "zh-Hans" }]);
+    // Letters of the other Chinese say more than the browser.
+    expect(cjk(plain(), [retype("漢字")], ["zh-CN", "en"])).toEqual([{ kind: "SetFallbackFonts", cjk: "zh-Hant" }]);
+    expect(cjk(plain(), [retype("漢字")])).toEqual([]);
   });
 
   it("does not come for other letters, a sign, a document that shows such letters already, or one with the switch", () => {

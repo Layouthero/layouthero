@@ -56,7 +56,7 @@ describe("messages of the core", () => {
       [scriptFontsError({ emoji: true, other: true })!, "script_fonts ma nieznany klucz: other"],
       [scriptFontsError({})!, "script_fonts nie może być puste"],
       [scriptFontsError({ emoji: false })!, "script_fonts.emoji może być tylko true"],
-      [textLanguageError("zh-Hans")!, "text.language zh-Hans nie jest jeszcze dostępne: ta wersja rysuje ja i ko"],
+      [textLanguageError("zh-CN")!, "text.language musi być zh-Hans, zh-Hant, ja lub ko"],
       [scriptFontsError({ cjk: "fr" })!, "script_fonts.cjk musi być zh-Hans, zh-Hant, ja lub ko"],
     ];
     for (const [english, polish] of cases) {

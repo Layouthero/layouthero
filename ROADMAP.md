@@ -2,33 +2,17 @@
 
 What we are working on, what follows, and what comes later. The order can change and there are no dates. An item is done when it works in the editor and has tests.
 
-## Now: design system and components
+## Now: files and pace
 
-One change reaches the whole product. One small version after another, in this order.
+Handing work over and daily edits take less time. One small version after another, in this order.
 
-- [x] Variables (0.3.0)
-- [x] Modes and saved styles (0.3.2)
-- [x] Component properties (0.3.3)
-- [x] Sets of variants (0.3.4)
-- [x] Slots (0.3.5)
-- [x] Changes on a copy (0.3.6)
-- [x] Finding components (0.3.7)
-- [x] States of a control (0.3.8)
-- [x] Color emoji (0.3.9)
-- [x] Japanese and Korean text (0.3.10)
-- [ ] **Chinese text.** Fonts and line breaks for simplified and traditional characters.
+- [ ] **Export of pictures.** JPG, WebP and SVG, larger scales, and settings saved with a layer.
+- [ ] **Guides and spacing.** Guides from the rulers, layout grids, and equal space between layers.
+- [ ] **Work on many layers.** Select layers that match, change them together, and copy a look from one to another.
 
 ## Next
 
 Planned, in this order.
-
-### Files and pace
-
-Handing work over and daily edits take less time.
-
-- **Export of pictures.** JPG, WebP and SVG, larger scales, and settings saved with a layer.
-- **Guides and spacing.** Guides from the rulers, layout grids, and equal space between layers.
-- **Work on many layers.** Select layers that match, change them together, and copy a look from one to another.
 
 ### Websites
 
@@ -58,6 +42,20 @@ Where we are heading, in no fixed order.
 - **A hosted version.** Accounts and teams, as a separate product. It has no price and no date.
 
 ## Done
+
+### Design system and components
+
+- [x] Variables (0.3.0)
+- [x] Modes and saved styles (0.3.2)
+- [x] Component properties (0.3.3)
+- [x] Sets of variants (0.3.4)
+- [x] Slots (0.3.5)
+- [x] Changes on a copy (0.3.6)
+- [x] Finding components (0.3.7)
+- [x] States of a control (0.3.8)
+- [x] Color emoji (0.3.9)
+- [x] Japanese and Korean text (0.3.10)
+- [x] Chinese text (0.3.11)
 
 ### Text and appearance
 

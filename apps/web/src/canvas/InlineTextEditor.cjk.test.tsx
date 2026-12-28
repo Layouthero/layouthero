@@ -63,6 +63,8 @@ describe("the letters of the field", () => {
     expect(asked.mock.calls.map(([font]) => `${font.language} ${font.weight}`)).toEqual(["ja 400"]);
     type("abc 한글");
     expect(editor().lang).toBe("ko");
+    type("abc 汉语说话");
+    expect(editor().lang).toBe("zh-Hans");
     asked.mockRestore();
   });
 
@@ -114,5 +116,49 @@ describe("a composition of an input method", () => {
     expect(onCommit).not.toHaveBeenCalled();
     fireEvent.keyDown(field(), { key: "Enter", ctrlKey: true });
     expect(onCommit).toHaveBeenCalledWith("abc日本");
+  });
+});
+
+// 0.3.11: a pinyin input method keeps Latin letters in the field until a word is chosen.
+describe("a composition of pinyin", () => {
+  const zh = { initialText: "abc ", cjk: { document: "zh-Hans" as const } };
+
+  it("neither turns the font on nor is measured while its Latin letters stand in the field", () => {
+    const { onType } = open(zh);
+    onType.mockClear();
+    fireEvent.compositionStart(field());
+    for (const typed of ["abc z", "abc zhong", "abc zhong'wen"]) type(typed);
+    expect(onType).not.toHaveBeenCalled();
+    expect(editor().lang).toBe("");
+    expect(field().style.fontFamily).not.toContain("CJK");
+    type("abc 中文");
+    fireEvent.compositionEnd(field());
+    expect(onType).toHaveBeenLastCalledWith("abc 中文", expect.anything());
+    expect(editor().lang).toBe("zh-Hans");
+    expect(field().style.fontFamily).toContain('"LayoutHero CJK zh-Hans"');
+  });
+
+  it("is not saved half written when the page goes away, the focus leaves or the editor is taken away", () => {
+    const { onPause, onLeave, unmount } = open(zh);
+    fireEvent.compositionStart(field());
+    type("abc zhong'wen");
+    window.dispatchEvent(new Event("pagehide"));
+    expect(onPause).toHaveBeenLastCalledWith("abc ");
+    field().focus();
+    field().blur();
+    expect(onLeave).not.toHaveBeenCalled();
+    unmount();
+    expect(onLeave.mock.calls.flat()).not.toContain("abc zhong'wen");
+  });
+
+  it("keeps the focus waiting for the chosen word, which is then saved", () => {
+    const { onLeave } = open(zh);
+    field().focus();
+    fireEvent.compositionStart(field());
+    type("abc zhong'wen");
+    field().blur();
+    expect(onLeave).not.toHaveBeenCalled();
+    fireEvent.compositionEnd(field(), { target: { value: "abc 中文" } });
+    expect(onLeave.mock.calls).toEqual([["abc 中文"]]);
   });
 });

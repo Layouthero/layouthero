@@ -7,10 +7,12 @@ use serde_json::Value;
 
 /// A document that draws emoji in color.
 pub const TEXT_EMOJI_FEATURE: &str = "text.emoji.1";
-/// A document that draws Japanese or Korean letters, or a text that states its language.
+/// A document that draws Chinese, Japanese or Korean letters, or a text that states its language.
 pub const TEXT_CJK_FEATURE: &str = "text.cjk.1";
+/// A document with a Chinese value anywhere. 0.3.10 has `text.cjk.1` and draws no Chinese.
+pub const TEXT_CHINESE_FEATURE: &str = "text.cjk.2";
 
-/// The languages a text may name. Only [`TextLanguage::available`] ones are drawn yet.
+/// The languages a text may name, as a file writes them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum TextLanguage {
     #[serde(rename = "zh-Hans")]
@@ -25,6 +27,11 @@ pub enum TextLanguage {
 
 impl TextLanguage {
     pub const ALL: [Self; 4] = [Self::ZhHans, Self::ZhHant, Self::Ja, Self::Ko];
+
+    #[must_use]
+    pub const fn is_chinese(self) -> bool {
+        matches!(self, Self::ZhHans | Self::ZhHant)
+    }
 
     /// The BCP 47 tag.
     #[must_use]
@@ -41,40 +48,21 @@ impl TextLanguage {
     pub fn from_tag(tag: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|language| language.tag() == tag)
     }
-
-    /// Whether this version has the fonts of the language.
-    #[must_use]
-    pub const fn available(self) -> bool {
-        matches!(self, Self::Ja | Self::Ko)
-    }
-
-    /// Why `field` cannot take this language.
-    #[must_use]
-    pub fn refusal(self, field: &str) -> Option<String> {
-        (!self.available()).then(|| {
-            format!(
-                "{field} {} is not available yet: this version draws ja and ko",
-                self.tag()
-            )
-        })
-    }
 }
 
 /// `text.language` as written in JSON; `null` is the absent value.
 ///
 /// # Errors
-/// Returns a message for anything but `ja`, `ko` and `null`.
+/// Returns a message for anything but `zh-Hans`, `zh-Hant`, `ja`, `ko` and `null`.
 pub fn parse_text_language(value: &Value) -> Result<Option<TextLanguage>, String> {
     if value.is_null() {
         return Ok(None);
     }
-    let language = value
+    value
         .as_str()
         .and_then(TextLanguage::from_tag)
-        .ok_or("text.language must be zh-Hans, zh-Hant, ja or ko")?;
-    language
-        .refusal("text.language")
-        .map_or(Ok(Some(language)), Err)
+        .map(Some)
+        .ok_or_else(|| "text.language must be zh-Hans, zh-Hant, ja or ko".to_string())
 }
 
 fn only_true<'de, D: Deserializer<'de>>(deserializer: D) -> Result<bool, D::Error> {
@@ -107,10 +95,7 @@ pub struct ScriptFonts {
 #[must_use]
 pub fn script_fonts_error(fonts: Option<ScriptFonts>) -> Option<String> {
     let fonts = fonts?;
-    match fonts.cjk {
-        Some(language) => language.refusal("script_fonts.cjk"),
-        None => (!fonts.emoji).then(|| "script_fonts must not be empty".to_string()),
-    }
+    (!fonts.emoji && fonts.cjk.is_none()).then(|| "script_fonts must not be empty".to_string())
 }
 
 /// Whether the document draws emoji in color.
@@ -122,10 +107,7 @@ pub fn document_uses_emoji_font(document: &Document) -> bool {
 /// The language the document draws Han, kana and Hangul with; `None`: it draws none.
 #[must_use]
 pub fn document_cjk_language(document: &Document) -> Option<TextLanguage> {
-    document
-        .script_fonts
-        .and_then(|fonts| fonts.cjk)
-        .filter(|language| language.available())
+    document.script_fonts.and_then(|fonts| fonts.cjk)
 }
 
 #[cfg(test)]
@@ -157,7 +139,7 @@ mod tests {
         for bad in [
             r"{}",
             r#"{"emoji":false}"#,
-            r#"{"emoji":true,"cjk":"zh-Hans"}"#,
+            r#"{"emoji":true,"cjk":"zh-CN"}"#,
             r"[]",
         ] {
             let text = json(&format!(r#","script_fonts":{bad}"#));

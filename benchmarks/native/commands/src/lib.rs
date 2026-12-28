@@ -2795,13 +2795,6 @@ impl DocumentStore {
                     fonts.emoji = emoji;
                 }
                 if let Some(cjk) = change.cjk {
-                    if let Some(refused) =
-                        cjk.and_then(|language| language.refusal("SetFallbackFonts.cjk"))
-                    {
-                        return Err(CommandError::Validation(ValidationError::InvalidFormat(
-                            refused,
-                        )));
-                    }
                     fonts.cjk = cjk;
                 }
                 // Without a switch the key goes, so the file is as it was.

@@ -556,7 +556,7 @@ describe("InstanceLookPanel language of the letters", () => {
 
   it("writes the chosen language and takes it back to the component's", () => {
     const { onSet, onReset } = open("かな");
-    expect([...select()!.options].map((option) => option.textContent)).toEqual(["Z komponentu", "Japoński", "Koreański"]);
+    expect([...select()!.options].map((option) => option.textContent)).toEqual(["Z komponentu", "Chiński (uproszczony)", "Chiński (tradycyjny)", "Japoński", "Koreański"]);
     fireEvent.change(select()!, { target: { value: "ko" } });
     expect(onSet).toHaveBeenCalledWith("label.text.language", "ko");
     fireEvent.change(select()!, { target: { value: "" } });

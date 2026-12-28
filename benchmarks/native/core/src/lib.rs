@@ -89,8 +89,8 @@ pub use project_fonts::{
     project_fonts_error,
 };
 pub use script_fonts::{
-    ScriptFonts, TEXT_CJK_FEATURE, TEXT_EMOJI_FEATURE, TextLanguage, document_cjk_language,
-    document_uses_emoji_font, parse_text_language,
+    ScriptFonts, TEXT_CHINESE_FEATURE, TEXT_CJK_FEATURE, TEXT_EMOJI_FEATURE, TextLanguage,
+    document_cjk_language, document_uses_emoji_font, parse_text_language,
 };
 pub use text_paragraph::{
     MIN_LINE_HEIGHT, TEXT_PARAGRAPH_FEATURE, TEXT_SPACING_FEATURE, TextAlign, is_letter_spacing,
@@ -503,17 +503,6 @@ pub fn validate_text_body(body: &TextBody) -> std::result::Result<(), String> {
         return Err(format!(
             "text.letter_spacing must be a number of px from -{MAX_COORDINATE} to {MAX_COORDINATE}"
         ));
-    }
-    // A language of a later version is not replaced by another one; anything else that is no
-    // language is kept without effect.
-    if let Some(error) = body
-        .extra
-        .get("language")
-        .and_then(serde_json::Value::as_str)
-        .and_then(TextLanguage::from_tag)
-        .and_then(|language| language.refusal("text.language"))
-    {
-        return Err(error);
     }
     if let Some(error) = text_runs::kept_runs_error(&body.extra, &body.characters)
         .or_else(|| text_lists::kept_lists_error(&body.extra, &body.characters))
@@ -1828,6 +1817,7 @@ pub const SUPPORTED_FORMAT_FEATURES: &[&str] = &[
     "components.states.1",
     "text.emoji.1",
     "text.cjk.1",
+    "text.cjk.2",
 ];
 
 /// Refuse a document that declares a feature this build does not have, instead of dropping what

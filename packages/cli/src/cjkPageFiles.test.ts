@@ -35,3 +35,31 @@ describe.skipIf(!existsSync(FETCHED))("Japanese on the command line (needs the f
     expect(files.find((file) => file.path === "fonts/LICENSE.txt")!.content).toContain("SIL OPEN FONT LICENSE");
   }, 60_000);
 });
+
+// 0.3.11: two Chinese forms on one page are two files, each cut to the letters of its own texts.
+const CHINESE = (["zh-Hans", "zh-Hant"] as const).map((language) => CJK_FONTS.find((font) => font.language === language && font.weight === 400)!);
+
+describe.skipIf(CHINESE.some((font) => !existsSync(path.join(path.dirname(FETCHED), cjkFontFile(font)))))("Chinese on the command line (needs the fetched files)", () => {
+  it("writes one cut file for each form, and names both in the license", async () => {
+    const text = document.manifest.pages[0]!.nodes[0]!;
+    const layers = [["s", 0, "这个网页很好", undefined], ["t", 80, "這個網頁很好", "zh-Hant"]].map(([id, y, characters, language]) => ({
+      ...text, id: parseId(id as string), name: id as string, geometry: { ...text.geometry, y: y as number },
+      text: { ...text.text!, characters: characters as string, ...(language ? { language: language as "zh-Hant" } : {}) },
+    }));
+    const two = {
+      ...document,
+      script_fonts: { cjk: "zh-Hans" },
+      manifest: { ...document.manifest, required_features: ["text.cjk.1", "text.cjk.2"], pages: [{ ...document.manifest.pages[0]!, ordered_root_ids: layers.map((layer) => layer.id), nodes: layers }] },
+    } as unknown as Document;
+    const page = await pageFiles(two, {}, async () => null);
+    expect(page.options.cjkFonts).toEqual(CHINESE);
+    const files = page.with([]);
+    for (const font of CHINESE) {
+      const written = files.find((file) => file.path === `fonts/${cjkFontFile(font)}`)!;
+      expect(written.content.length).toBeGreaterThan(0);
+      // The same bound as the Japanese file: glyph numbers stay in a cut, so the tables of them stay too.
+      expect(written.content.length).toBeLessThan(600_000);
+    }
+    expect(files.find((file) => file.path === "fonts/LICENSE.txt")!.content).toContain("Simplified Chinese and Traditional Chinese letters");
+  }, 60_000);
+});

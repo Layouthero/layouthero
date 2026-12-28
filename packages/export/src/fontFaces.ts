@@ -44,6 +44,10 @@ export function fontFilePath(face: BundledFace | ProjectFont): string {
 /** The licence of every bundled face; the full notice is inside each file, and `fontNotice` goes beside them. */
 export const FONT_LICENSE = "OFL-1.1";
 
+const CJK_NAMES = { "zh-Hans": "Simplified Chinese", "zh-Hant": "Traditional Chinese", ja: "Japanese", ko: "Korean" } as const;
+/** "Japanese and Korean": the languages of the files, each once, as an English sentence lists them. */
+const cjkNames = (fonts: readonly CjkFont[]): string => [...new Set(fonts.map((font) => CJK_NAMES[font.language]))].join(", ").replace(/, ([^,]*)$/, " and $1");
+
 export function fontNotice(faces: readonly BundledFace[], project: readonly ProjectFont[] = [], emoji = false, cjk: readonly CjkFont[] = []): string {
   const bundled = faces.length === 0 ? [] : [
     "Fonts used by this design:",
@@ -74,7 +78,7 @@ export function fontNotice(faces: readonly BundledFace[], project: readonly Proj
   const asian = cjk.length === 0
     ? []
     : [
-        `${cjk.map(cjkFontFile).join(", ")}: the Japanese and Korean letters of this design and no others. Letters added to`,
+        `${cjk.map(cjkFontFile).join(", ")}: the ${cjkNames(cjk)} letters of this design and no others. Letters added to`,
         "the page later take the viewer's own font. They are cut from Noto Sans CJK 2.004, under this license:",
         "",
         CJK_FONT_NOTICE,

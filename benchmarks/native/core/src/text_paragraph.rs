@@ -339,6 +339,65 @@ pub(crate) fn component_uses_text_language(component: &Component) -> bool {
     used_in_component(component, LANGUAGE)
 }
 
+/// Whether an override or variant value is a Chinese tag.
+fn is_chinese_value(value: &Value) -> bool {
+    value
+        .as_str()
+        .and_then(crate::TextLanguage::from_tag)
+        .is_some_and(crate::TextLanguage::is_chinese)
+}
+
+/// Whether a map of overrides or variant values holds a Chinese language, by its key or in a
+/// whole text.
+fn chinese_in(properties: &BTreeMap<String, Value>) -> bool {
+    properties.iter().any(|(key, value)| {
+        is_language_key(key) && is_chinese_value(value)
+            || is_text_key(key) && value.get("language").is_some_and(is_chinese_value)
+    })
+}
+
+/// Whether a layer needs [`crate::TEXT_CHINESE_FEATURE`].
+pub(crate) fn node_uses_chinese(node: &Node) -> bool {
+    node.text
+        .as_ref()
+        .and_then(|body| body.language)
+        .is_some_and(crate::TextLanguage::is_chinese)
+        || chinese_in(&node.overrides)
+}
+
+/// The same for a component apart from its layers: variants and the default of a property that
+/// sets a language.
+pub(crate) fn component_uses_chinese(component: &Component) -> bool {
+    component
+        .variants
+        .iter()
+        .flatten()
+        .any(|variant| chinese_in(&variant.properties))
+        || component.properties.iter().flatten().any(|property| {
+            property.target.as_deref().is_some_and(is_language_key)
+                && is_chinese_value(&property.default)
+        })
+}
+
+/// A property of an older kind keeps its values on an instance under its own name, not under the
+/// language's key.
+pub(crate) fn values_of_language_properties_use_chinese<'a>(
+    components: impl Iterator<Item = &'a Component>,
+    mut nodes: impl Iterator<Item = &'a Node>,
+) -> bool {
+    let names: Vec<&str> = components
+        .flat_map(|component| component.properties.iter().flatten())
+        .filter(|property| property.target.as_deref().is_some_and(is_language_key))
+        .map(|property| property.name.as_str())
+        .collect();
+    !names.is_empty()
+        && nodes.any(|node| {
+            names
+                .iter()
+                .any(|name| node.overrides.get(*name).is_some_and(is_chinese_value))
+        })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

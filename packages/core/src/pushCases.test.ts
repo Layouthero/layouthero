@@ -17,7 +17,7 @@ interface NodeSpec {
   kind: Node["kind"];
   parent: string | null;
   children: string[];
-  text?: { characters: string; font_size: number; font_id: string; runs?: Array<{ start: number; end: number; font_size?: number }>; language?: "ja" | "ko" };
+  text?: { characters: string; font_size: number; font_id: string; runs?: Array<{ start: number; end: number; font_size?: number }>; language?: import("./index").TextLanguage };
   asset_ref?: string | null;
   component_ref?: string | null;
   overrides?: Record<string, unknown>;

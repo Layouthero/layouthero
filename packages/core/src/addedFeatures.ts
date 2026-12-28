@@ -22,6 +22,9 @@ import {
   componentUsesTextLists,
   componentUsesTextSpacing,
   nodeUsesTextLanguage,
+  componentUsesChinese,
+  nodeUsesChinese,
+  valuesOfLanguagePropertiesUseChinese,
   nodeUsesTextLayout,
   nodeUsesTextLists,
   nodeUsesTextSpacing,
@@ -41,7 +44,7 @@ import {
 } from "./variableFeatures";
 import { documentUsesTokenLibrary } from "./tokenLibrary";
 import { documentUsesModes, nodeNamesModes } from "./modes";
-import { TEXT_CJK_FEATURE, TEXT_EMOJI_FEATURE, documentCjkLanguage, documentUsesEmojiFont } from "./scriptFonts";
+import { TEXT_CHINESE_FEATURE, TEXT_CJK_FEATURE, TEXT_EMOJI_FEATURE, documentCjkLanguage, documentUsesEmojiFont, isChineseLanguage } from "./scriptFonts";
 
 export interface AddedFeature {
   name: string;
@@ -108,6 +111,16 @@ export const ADDED_FEATURES: readonly AddedFeature[] = [
     component: (component) => componentUsesTextLanguage(component),
     document: (document) => documentCjkLanguage(document) !== undefined,
   },
+  {
+    name: TEXT_CHINESE_FEATURE,
+    node: (node) => nodeUsesChinese(node),
+    component: (component) => componentUsesChinese(component),
+    document: (document) => {
+      if (isChineseLanguage(documentCjkLanguage(document))) return true;
+      const { components, nodes } = ownersOf(document);
+      return valuesOfLanguagePropertiesUseChinese(components, nodes);
+    },
+  },
 ];
 
 const NEW_LOOK_SUFFIXES = new Set(["surface.fills", "surface.strokes", "surface.shadows", "surface.blur", "surface.more_blur", "asset_ref", "style", "effect_style"]);
@@ -122,14 +135,19 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const list = (value: unknown): Record<string, unknown>[] =>
   Array.isArray(value) ? value.filter(isRecord) : [];
 
-/** The names of `added` that the content of a raw document needs. */
-export function addedFeaturesOf(document: unknown, added: readonly AddedFeature[] = ADDED_FEATURES): string[] {
+/** The components of a raw document, those of releases too, and every layer of pages and components. */
+function ownersOf(document: unknown): { components: Record<string, unknown>[]; nodes: Record<string, unknown>[] } {
   const doc = isRecord(document) ? document : {};
   const manifest = isRecord(doc.manifest) ? doc.manifest : {};
   const releases = list(isRecord(doc.library) ? doc.library.releases : []);
   const components = [...list(doc.components), ...releases.flatMap((release) => list(release.components))];
-  const nodes = [...list(manifest.pages), ...components].flatMap((owner) => list(owner.nodes));
+  return { components, nodes: [...list(manifest.pages), ...components].flatMap((owner) => list(owner.nodes)) };
+}
+
+/** The names of `added` that the content of a raw document needs. */
+export function addedFeaturesOf(document: unknown, added: readonly AddedFeature[] = ADDED_FEATURES): string[] {
+  const { components, nodes } = ownersOf(document);
   return added
-    .filter(({ node, component, document: whole }) => whole?.(doc) || (node && nodes.some(node)) || (component && components.some(component)))
+    .filter(({ node, component, document: whole }) => whole?.(isRecord(document) ? document : {}) || (node && nodes.some(node)) || (component && components.some(component)))
     .map(({ name }) => name);
 }

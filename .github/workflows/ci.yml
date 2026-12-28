@@ -147,7 +147,7 @@ jobs:
       - run: pnpm --filter @layouthero/cli exec vitest run --root ../.. scripts/fonts/cjk-fonts
       - run: pnpm --filter web exec vitest run emojiFont.test emojiLineHeight cjkLoader cjkSubset exportAreas.cjk exportBundleCjk playFonts
       - run: pnpm --filter web exec vitest run emoji.real.browser cjk.real.browser
-      - run: cargo test --locked -p lh-text --test cjk_breaks -- --ignored
+      - run: cargo test --locked -p lh-text --test cjk_breaks --test cjk_chinese -- --ignored
       - run: node scripts/check-clean-tree.mjs
 
   fmt:

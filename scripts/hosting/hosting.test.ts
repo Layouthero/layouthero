@@ -86,7 +86,7 @@ describe("the folder for a static host", () => {
   });
 
   it("refuses a build without one of the pinned fonts", () => {
-    expect(PINNED_FONTS.map((font) => font.path.replace(/-[0-9a-f]{16}/, ""))).toEqual(["fonts/emoji.ttf", "fonts/cjk-ja-400.otf", "fonts/cjk-ja-700.otf", "fonts/cjk-ko-400.otf", "fonts/cjk-ko-700.otf"]);
+    expect(PINNED_FONTS.map((font) => font.path.replace(/-[0-9a-f]{16}/, ""))).toEqual(["fonts/emoji.ttf", "fonts/cjk-ja-400.otf", "fonts/cjk-ja-700.otf", "fonts/cjk-ko-400.otf", "fonts/cjk-ko-700.otf", "fonts/cjk-zh-Hans-400.otf", "fonts/cjk-zh-Hans-700.otf", "fonts/cjk-zh-Hant-400.otf", "fonts/cjk-zh-Hant-700.otf"]);
     // Without fonts of its own prepare asks for the pinned ones, which this build does not have.
     expect(() => prepare({ dist, out: path.join(work, "pinned") })).toThrow("fetch-emoji-font.mts");
     expect(() => prepare({ dist, out: path.join(work, "changed"), fonts: [FONT, { ...CJK, sha256: sha("another file") }] })).toThrow("cjk-test.otf is not the pinned file");

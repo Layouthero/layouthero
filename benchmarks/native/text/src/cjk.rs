@@ -1,10 +1,10 @@
-//! Japanese and Korean fonts (`text.cjk.1`): the files the host hands over, which of them a text needs,
+//! Chinese, Japanese and Korean fonts (`text.cjk.1`, `text.cjk.2`): the files the host hands over, which of them a text needs,
 //! and the face of each.
 //!
 //! The engine names no file. The host checks a file against its pinned SHA-256 and hands it over under
 //! a language and a weight; the first one stays for the life of the engine.
 
-use crate::font_file::{FontFileError, inspect_font};
+use crate::font_file::{FontFileError, inspect_font_of};
 use crate::{FontFace, TextStyleOptions};
 pub use lh_core::TextLanguage;
 use lh_core::{Id, cjk_language_of, cjk_weight, needs_cjk_font};
@@ -12,19 +12,22 @@ use serde::{Deserialize, Serialize};
 use std::sync::OnceLock;
 
 /// The languages and weights there is room for, in the order of [`CjkStyle::loaded`].
-const SLOTS: [(TextLanguage, u16); 4] = [
+const SLOTS: [(TextLanguage, u16); 8] = [
     (TextLanguage::Ja, 400),
     (TextLanguage::Ja, 700),
     (TextLanguage::Ko, 400),
     (TextLanguage::Ko, 700),
+    (TextLanguage::ZhHans, 400),
+    (TextLanguage::ZhHans, 700),
+    (TextLanguage::ZhHant, 400),
+    (TextLanguage::ZhHant, 700),
 ];
 
-static FONTS: [OnceLock<&'static [u8]>; 4] = [
-    OnceLock::new(),
-    OnceLock::new(),
-    OnceLock::new(),
-    OnceLock::new(),
-];
+/// A cap on glyphs for the files the app brings itself, above the one for a person's fonts: the
+/// Simplified Chinese file has 31 036.
+const MAX_CJK_GLYPHS: usize = 32_000;
+
+static FONTS: [OnceLock<&'static [u8]>; 8] = [const { OnceLock::new() }; 8];
 
 /// What a text of a document with `script_fonts.cjk` is shaped with.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -73,7 +76,7 @@ pub fn register_cjk_font(
     if FONTS[at].get().is_some() {
         return Ok(());
     }
-    inspect_font(bytes)?;
+    inspect_font_of(bytes, MAX_CJK_GLYPHS)?;
     FONTS[at].get_or_init(|| Box::leak(bytes.to_vec().into_boxed_slice()));
     Ok(())
 }

@@ -117,7 +117,7 @@ export function editorDifferences({ document, templateLayers }: ExpandedDocument
     out.push({
       ruleId: "CJK_FONT_NOT_EMBEDDED",
       severity: "warning",
-      message: "The export does not contain the Japanese or Korean font, so the browser draws these letters with the viewer's own font and lines can break in other places than in the editor.",
+      message: "The export does not contain the Chinese, Japanese or Korean font, so the browser draws these letters with the viewer's own font and lines can break in other places than in the editor.",
     });
   }
 

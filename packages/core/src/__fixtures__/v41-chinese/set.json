@@ -1,0 +1,18 @@
+{
+  "files": [
+    {
+      "name": "chinese",
+      "file": "packages/core/src/__fixtures__/v41-chinese/chinese.lhproj",
+      "origin": "scripts/v5-e03/make-chinese-set.ts",
+      "stored": "chinese.json",
+      "pictures": [],
+      "features": [
+        "document.format.1",
+        "text.body",
+        "text.cjk.1",
+        "text.cjk.2",
+        "text.weight.1"
+      ]
+    }
+  ]
+}

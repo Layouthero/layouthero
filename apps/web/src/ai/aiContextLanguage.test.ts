@@ -15,6 +15,6 @@ describe("what the assistant sends about the language of a text", () => {
   });
 
   it("is one of the fields the instructions name", () => {
-    expect(buildOpenAiSystemPrompt()).toContain('language ("ja" or "ko")');
+    expect(buildOpenAiSystemPrompt()).toContain('language ("zh-Hans", "zh-Hant", "ja" or "ko")');
   });
 });

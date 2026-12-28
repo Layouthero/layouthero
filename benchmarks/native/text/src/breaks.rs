@@ -216,6 +216,18 @@ mod tests {
     }
 
     #[test]
+    fn the_marks_of_chinese_begin_and_end_no_line() {
+        for after in "、。，；：？！）》」』".chars() {
+            assert!(!may_break('汉', after), "{after}");
+        }
+        for before in "（《「『".chars() {
+            assert!(!may_break(before, '汉'), "{before}");
+        }
+        assert!(may_break('汉', '字') && may_break('繁', '體'));
+        assert!(!may_break('—', '—') && !may_break('…', '…'));
+    }
+
+    #[test]
     fn a_justified_line_grows_after_japanese_letters_only() {
         for ch in ['漢', 'か', 'カ', '。', '「', '\u{3000}', 'Ａ', 'ｱ'] {
             assert!(grows_after(ch), "{ch}");

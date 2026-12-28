@@ -688,7 +688,7 @@ pub fn inspect_font(bytes: &[u8]) -> Result<FontFileInfo> {
     inspect_font_of(bytes, MAX_GLYPHS)
 }
 
-/// [`inspect_font`] with another cap on glyphs, for the emoji font the app brings itself.
+/// [`inspect_font`] with another cap on glyphs, for the emoji and CJK fonts the app brings itself.
 pub(crate) fn inspect_font_of(bytes: &[u8], most_glyphs: usize) -> Result<FontFileInfo> {
     let tables = directory(bytes)?;
     let glyphs = glyph_count(&tables, most_glyphs)?;

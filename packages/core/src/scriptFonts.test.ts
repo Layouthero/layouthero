@@ -77,7 +77,7 @@ describe("color emoji of a document", () => {
     });
     expect(refused.ok).toBe(false);
     expect(target.getDocument().script_fonts).toBeUndefined();
-    for (const bad of [null, [], {}, { emoji: false }, { emoji: 1 }, { emoji: true, cjk: "zh-Hans" }]) {
+    for (const bad of [null, [], {}, { emoji: false }, { emoji: 1 }, { emoji: true, cjk: "zh-CN" }]) {
       expect(validateStrict({ ...plain(), script_fonts: bad } as never).ok, JSON.stringify(bad)).toBe(false);
     }
   });

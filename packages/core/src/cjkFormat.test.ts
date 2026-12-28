@@ -6,14 +6,15 @@ import {
   DocumentStore, computeRequiredFeatures, copyNodeStyle, fromJson, toJson, validateStrict, type Document, type Operation,
 } from "./index";
 
-type Case = { name: string; script_fonts?: unknown; text?: Record<string, unknown>; overrides?: Record<string, unknown>; features?: string[]; error?: string; refused?: boolean };
+type Case = { name: string; script_fonts?: unknown; text?: Record<string, unknown>; overrides?: Record<string, unknown>; features?: string[]; error?: string; refused?: boolean; component?: Record<string, unknown> };
 type OperationCase = { name: string; start: unknown; operation: Record<string, unknown>; result?: unknown; error?: string; refused?: boolean };
 
 /** The wire text of the base document with what the case adds. */
-function wire(given: Pick<Case, "script_fonts" | "text" | "overrides">): string {
+function wire(given: Pick<Case, "script_fonts" | "text" | "overrides" | "component">): string {
   const document = structuredClone(cases.document) as unknown as { manifest: { pages: { nodes: Record<string, unknown>[] }[]; required_features?: string[] }; script_fonts?: unknown };
   const label = document.manifest.pages[0]!.nodes[1] as { text: Record<string, unknown>; overrides: Record<string, unknown> };
   if (given.script_fonts) document.script_fonts = given.script_fonts;
+  if (given.component) (document as unknown as { components: unknown[] }).components.push(given.component);
   Object.assign(label.text, given.text);
   Object.assign(label.overrides, given.overrides);
   return JSON.stringify(document);
@@ -83,8 +84,9 @@ describe("text.language in commands and copies", () => {
     expect(toJson(cleared.store.getDocument())).not.toContain('"language"');
   });
 
-  it("refuses a language that is not drawn yet", () => {
-    for (const bad of ["zh-Hans", "zh-Hant", "fr", 1]) expect(patch(bad).applied.ok, String(bad)).toBe(false);
+  it("takes both Chinese and refuses what is no language of a file", () => {
+    for (const good of ["zh-Hans", "zh-Hant"]) expect(patch(good).applied.ok, good).toBe(true);
+    for (const bad of ["zh", "zh-CN", "zh-TW", "fr", 1]) expect(patch(bad).applied.ok, String(bad)).toBe(false);
   });
 
   it("is not part of the look that is pasted on another layer", () => {

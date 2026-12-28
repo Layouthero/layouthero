@@ -3954,9 +3954,11 @@ h2.lh-page-bar-label {
 .lh-canvas-glyph-note > svg { flex: none; color: var(--warning); }
 .lh-canvas-glyph-note p { flex: 0 1 auto; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lh-canvas-glyph-note button { flex: none; pointer-events: auto; }
-.lh-canvas-glyph-note > .lh-button { min-height: 26px; padding: 3px 8px; font-size: 12px; }
+/* The list of the other languages lies over the canvas, which lets the pointer through. */
+.lh-canvas-glyph-note .lh-menu-pop { pointer-events: auto; }
+.lh-canvas-glyph-note > .lh-button, .lh-canvas-glyph-note > .lh-menu > .lh-button { min-height: 26px; padding: 3px 8px; font-size: 12px; }
 .lh-canvas-glyph-note > .lh-icon-btn { width: 26px; height: 26px; min-height: 0; border-color: transparent; background: none; color: var(--muted); }
-@media (pointer: coarse) { .lh-canvas-glyph-note > :is(.lh-button, .lh-icon-btn) { min-width: var(--touch-target); min-height: var(--touch-target); } }
+@media (pointer: coarse) { .lh-canvas-glyph-note > :is(.lh-button, .lh-icon-btn), .lh-canvas-glyph-note > .lh-menu > .lh-button { min-width: var(--touch-target); min-height: var(--touch-target); } }
 /* On a phone the buttons would leave one letter of the sentence: they go under it. */
 @media (max-width: 600px) {
   .lh-canvas-glyph-note { flex-wrap: wrap; justify-content: flex-end; row-gap: 0; padding-block: 8px 4px; }
