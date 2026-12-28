@@ -1870,3 +1870,17 @@ fn a_soft_shadow_of_letters_is_a_picture_where_a_browser_shows_the_file() {
     );
     assert!(groups(&scene).iter().any(|group| group["blur"] == 4.0));
 }
+
+#[test]
+fn bytes_are_deflated_as_a_zlib_stream_that_gives_them_back() {
+    use std::io::Read;
+    let bytes: Vec<u8> = (0..4096_u32).map(|n| (n / 64) as u8).collect();
+    let packed = crate::deflate(&bytes);
+    assert!(packed.len() < bytes.len() / 4, "{}", packed.len());
+    assert_eq!(packed[0], 0x78, "the zlib header");
+    let mut back = Vec::new();
+    flate2::read::ZlibDecoder::new(packed.as_slice())
+        .read_to_end(&mut back)
+        .unwrap();
+    assert_eq!(back, bytes);
+}

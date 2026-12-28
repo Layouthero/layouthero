@@ -28,7 +28,7 @@ export interface PictureChoices {
   /** For SVG: letters as shapes, or as text that names its fonts. */
   svgText: SvgSettings["text"];
   layerIds: boolean;
-  /** For SVG: what it cannot draw goes in as pictures, at `pictureScale`; otherwise it is left out. */
+  /** For SVG and PDF: what they cannot draw goes in as pictures, at `pictureScale`; otherwise it is left out. */
   pictures: boolean;
   pictureScale: number;
 }
@@ -113,5 +113,6 @@ export function requestFields(choices: PictureChoices, value: number): Record<st
     frame_fill: choices.frameFill,
     trim: choices.trim,
     ...(format === "svg" ? { svg: { layer_ids: choices.layerIds, pictures: choices.pictures, picture_scale: choices.pictureScale, text: choices.svgText } } : {}),
+    ...(format === "pdf" ? { pdf: { pictures: choices.pictures, picture_scale: choices.pictureScale } } : {}),
   };
 }

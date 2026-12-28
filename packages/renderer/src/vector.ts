@@ -106,10 +106,12 @@ export interface ShapeOptions {
   shown?: { x: number; y: number; width: number; height: number };
   /** Letters of one colour are given as text, not as their outlines. */
   text?: boolean;
+  /** The most base64 characters of one picture; by default what readers of XML take in one attribute. */
+  largestPicture?: number;
   /**
-   * The file is shown by a browser at this many pixels to a px of the page. Where a browser would draw differently
-   * than the engine (an adjusted or tiled picture that is enlarged, a soft shadow of letters), the engine's picture
-   * goes in.
+   * The file is shown by a viewer at this many pixels to a px of the page. Where a viewer would draw differently
+   * than the engine (an adjusted or tiled picture that is enlarged, a soft shadow of letters or of a path), the
+   * engine's picture goes in.
    */
   displayScale?: number;
   /** For a format without a blur: a soft shadow is a picture of the shadow alone. */

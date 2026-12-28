@@ -89,6 +89,8 @@ export interface RustWasmHost {
   projectPayload(payloadJson: string): RustWasmPayload;
   /** The page of a document as shapes (V5-F14); the open session is not touched. */
   vectorShapes?(payloadJson: string): ShapeScene;
+  /** `bytes` as a zlib stream (V5-F14), so a PDF file is the same in every browser. */
+  deflate?(bytes: Uint8Array): Uint8Array;
   /** Full interaction-path projection; returns a session-owned pixel buffer. */
   projectFrame(payloadJson: string): RustFramePayload;
   /** Rasterize a pending layout-only projection (`raster:false`). */
@@ -162,6 +164,7 @@ interface RawWasmExports {
   lh_asset_remove?: (idPtr: number, idLen: number) => void;
   lh_asset_clear?: () => void;
   lh_withhold?: (ptr: number, len: number) => number;
+  lh_deflate?: (inPtr: number, inLen: number, outPtr: number, outLen: number) => number;
 }
 
 const textEncoder = new TextEncoder();
@@ -291,6 +294,7 @@ function readExports(instance: WebAssembly.Instance): RawWasmExports {
     ...(typeof raw.lh_withhold === "function"
       ? { lh_withhold: raw.lh_withhold as NonNullable<RawWasmExports["lh_withhold"]> }
       : {}),
+    ...(typeof raw.lh_deflate === "function" ? { lh_deflate: raw.lh_deflate as NonNullable<RawWasmExports["lh_deflate"]> } : {}),
   };
 }
 
@@ -509,6 +513,28 @@ export async function instantiateRustWasmHost(wasmBytes: Uint8Array): Promise<Ru
       ensureLive();
       return callWithInput<RustFramePayload>(exports.lh_project, payloadJson);
     },
+    ...(exports.lh_deflate
+      ? {
+          deflate(bytes: Uint8Array): Uint8Array {
+            ensureLive();
+            const ptr = exports.lh_alloc(bytes.length) >>> 0;
+            const scratch = exports.lh_alloc(8) >>> 0;
+            try {
+              if (scratch === 0 || (bytes.length > 0 && ptr === 0)) throw new Error("renderer allocation failed");
+              if (bytes.length > 0) new Uint8Array(exports.memory.buffer, ptr, bytes.length).set(bytes);
+              if (exports.lh_deflate!(ptr, bytes.length, scratch, scratch + 4) !== 0) throw new Error("the renderer could not pack the bytes");
+              const view = new DataView(exports.memory.buffer);
+              const [out, len] = [view.getUint32(scratch, true), view.getUint32(scratch + 4, true)];
+              const packed = new Uint8Array(exports.memory.buffer, out, len).slice();
+              exports.lh_dealloc(out, len);
+              return packed;
+            } finally {
+              if (scratch !== 0) exports.lh_dealloc(scratch, 8);
+              if (ptr !== 0) exports.lh_dealloc(ptr, bytes.length);
+            }
+          },
+        }
+      : {}),
     ...(exports.lh_vector
       ? {
           vectorShapes(payloadJson: string): ShapeScene {

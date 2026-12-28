@@ -198,6 +198,35 @@ describe("V5-F14 the export window", () => {
     expect(screen.queryByRole("button", { name: "Copy SVG code" })).toBeNull();
   });
 
+  it("offers PDF with the pictures inside it, lists what is not plain shapes, and says that its text is shapes", async () => {
+    await open();
+    await press("PDF");
+    expect(last().request).toMatchObject({ format: "pdf", pdf: { pictures: true, picture_scale: 2 } });
+    expect(last().request.svg).toBeUndefined();
+    expect(screen.queryByRole("combobox", { name: "Text in the SVG" })).toBeNull();
+    expect(screen.queryByRole("checkbox", { name: "Layer names as ids" })).toBeNull();
+    // A photo goes into a PDF as it is stored, so there is no quality to choose.
+    expect(screen.queryByRole("slider", { name: "Quality" })).toBeNull();
+    fireEvent.change(screen.getByRole("combobox", { name: "Scale of those pictures" }), { target: { value: "3" } });
+    await settle();
+    expect(last().request.pdf).toEqual({ pictures: true, picture_scale: 3 });
+    const made = { bytes: new TextEncoder().encode("%PDF-1.4"), fileName: "Card.pdf", mimeType: "application/pdf", width: 100.4, height: 33.6, textAsShapes: true as const, losses: [{ layer: "a", name: "Card", what: "soft shadow", picture: true }] };
+    await act(async () => last().finish(done(made)));
+    expect([...screen.getByTestId("picture-losses").querySelectorAll("li")].map((item) => item.textContent)).toEqual(["Card: soft shadow, as a picture inside"]);
+    expect(screen.getByText("The text in this PDF is drawn as shapes: it cannot be selected, searched or copied.")).toBeTruthy();
+    expect(screen.getByTestId("picture-facts").textContent).toBe("100.4 × 33.6 pixels · 8 B");
+    await act(async () => setLocale("pl"));
+    expect(screen.getByText("Tekst w tym PDF jest zapisany jako kształty: nie da się go zaznaczyć, wyszukać ani skopiować.")).toBeTruthy();
+    expect(screen.getByTestId("picture-facts").textContent).toContain("100,4 × 33,6");
+    expect(screen.getByRole("checkbox", { name: "To, czego PDF nie narysuje, wstaw jako obrazy" })).toBeTruthy();
+    await act(async () => setLocale("en"));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Keep what a PDF cannot draw as pictures inside" }));
+    await settle();
+    expect(last().request.pdf?.pictures).toBe(false);
+    await act(async () => last().finish(done({ fileName: "Card.pdf", mimeType: "application/pdf" })));
+    expect(screen.queryByText(/drawn as shapes/)).toBeNull();
+  });
+
   it("has words for everything the engine says an SVG does not hold", async () => {
     const source = ["vector.rs", "vector/pictures.rs", "vector/letters.rs"].map((file) => fs.readFileSync(path.resolve(process.cwd(), "../../benchmarks/native/adapter/src", file), "utf8")).join("");
     const said = [...new Set([...source.matchAll(/\.(?:lose|note)\([^;]*?"([a-z ]+)"/g)].map((found) => found[1]!))];

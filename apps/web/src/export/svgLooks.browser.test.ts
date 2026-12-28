@@ -7,34 +7,18 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { chromium, firefox, webkit, type Browser, type Page } from "playwright";
-import { fromJson, readPictureRequest, type Document, type PictureRequest } from "@layouthero/core";
+import { readPictureRequest, type Document, type PictureRequest } from "@layouthero/core";
 import { drawPicture, pictureFile } from "@layouthero/export";
 import { encodePng } from "@layouthero/export/src/tiles";
-import { readValidDesign } from "../../../../packages/cli/src/designFile.ts";
-import { openCanvasRenderer } from "../canvas/wasmArtifact.ts";
+import type { openCanvasRenderer } from "../canvas/wasmArtifact.ts";
+import { openFeature, openSet, sets, shownRoots, wasmPath } from "./looks.test.util.ts";
 import { FEATURES, HAS_EMOJI_FONT, type Feature } from "./svgLooks.fixtures.test.util.ts";
-import { IMAGE } from "./svgPicture.fixtures.test.util.ts";
 import { measure, squares } from "./svgMeasure.test.util.ts";
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-const wasmPath = path.resolve(here, "../../../../target/wasm32-unknown-unknown/release/lh_adapter.wasm");
-const fixtures = path.resolve(here, "../../../../packages/core/src/__fixtures__");
 const engine = process.env.LH_ENGINE === "firefox" ? firefox : process.env.LH_ENGINE === "webkit" ? webkit : chromium;
 const ready = fs.existsSync(wasmPath) || process.env.CI;
-
-const sets = fs
-  .readdirSync(fixtures)
-  .filter((name) => name.startsWith("v41-"))
-  .flatMap((set) => {
-    const files = fs.readdirSync(path.join(fixtures, set));
-    const packed = files.filter((file) => file.endsWith(".lhproj"));
-    // A set whose design is not packed is read as the document it stores; the file formats beside it hold no design.
-    const stored = files.filter((file) => file.endsWith(".json") && "manifest" in JSON.parse(fs.readFileSync(path.join(fixtures, set, file), "utf8")));
-    return (packed.length > 0 ? packed : stored).map((file) => `${set}/${file}`);
-  });
 
 (ready ? describe : describe.skip)("an SVG shows what the engine's picture shows", () => {
   let browser: Browser;
@@ -94,24 +78,12 @@ const sets = fs
     return fits && gone.length === 0 ? null : { inside: result.inside, far: result.far, ...(gone.length ? { gone } : {}) };
   }
 
-  async function design(name: string) {
-    let file = path.join(fixtures, name);
-    if (!name.endsWith(".lhproj")) {
-      file = path.join(dir, "design.json");
-      fs.writeFileSync(file, JSON.stringify(fromJson(fs.readFileSync(path.join(fixtures, name), "utf8"))));
-    }
-    const { document, assets = {} } = await readValidDesign(file);
-    const renderer = await openCanvasRenderer(new Uint8Array(fs.readFileSync(wasmPath)));
-    for (const [ref, bytes] of Object.entries(assets)) renderer.registerAsset?.(ref, bytes);
-    return { document, assets, renderer };
-  }
-
   it.each(sets)("%s: the whole page", { timeout: 300_000 }, async (name) => {
-    const { document, assets, renderer } = await design(name);
+    const { document, assets, renderer } = await openSet(name, dir);
     const different: Record<string, unknown> = {};
     try {
       for (const item of document.manifest.pages) {
-        const roots = item.nodes.filter((node) => !node.parent_id && node.visible && node.semantic_role !== "private" && node.semantic_role !== "confidential").map((node) => node.id.value);
+        const roots = shownRoots(item);
         if (roots.length === 0) continue;
         const found = await compare(`${name} ${item.name}`, document, assets, renderer, { page_id: item.id.value, source: { kind: "layers", layer_ids: roots }, outside: false });
         if (found) different[item.name] = found;
@@ -123,7 +95,7 @@ const sets = fs
   });
 
   it.each(sets)("%s: each layer alone, at 2x, with what reaches outside it", { timeout: 600_000 }, async (name) => {
-    const { document, assets, renderer } = await design(name);
+    const { document, assets, renderer } = await openSet(name, dir);
     const different: Record<string, unknown> = {};
     try {
       for (const item of document.manifest.pages) {
@@ -140,18 +112,11 @@ const sets = fs
 
   /** What of `feature` does not fit, at each scale. */
   async function featured(feature: Feature): Promise<Record<string, unknown>> {
-    const document = JSON.parse(JSON.stringify(feature.document()).replaceAll(`"${IMAGE}"`, `"${sha}"`)) as Document;
-    if (feature.emoji) {
-      const { keepEmojiFont } = await import("@layouthero/renderer");
-      const { EMOJI_FONT, EMOJI_FONT_FILE } = await import("@layouthero/core/src/emojiFont.ts");
-      keepEmojiFont(EMOJI_FONT.sha256, new Uint8Array(fs.readFileSync(path.resolve(here, "../../public/fonts", EMOJI_FONT_FILE))));
-    }
-    const renderer = await openCanvasRenderer(new Uint8Array(fs.readFileSync(wasmPath)));
+    const { document, assets, renderer } = await openFeature(feature, sha, png);
     const found: Record<string, unknown> = {};
     try {
-      renderer.registerAsset!(sha, png);
       for (const scale of [1, 2]) {
-        const different = await compare(`${feature.name} ${scale}x`, document, { [sha]: png }, renderer, { page_id: document.manifest.pages[0]!.id.value, source: { kind: "layers", layer_ids: ["root"] }, size: { by: "scale", value: scale }, outside: false }, feature.smoothed === "always" || (feature.smoothed === "webkit" && engine === webkit));
+        const different = await compare(`${feature.name} ${scale}x`, document, assets, renderer, { page_id: document.manifest.pages[0]!.id.value, source: { kind: "layers", layer_ids: ["root"] }, size: { by: "scale", value: scale }, outside: false }, feature.smoothed === "always" || (feature.smoothed === "webkit" && engine === webkit));
         if (different) found[`${scale}x`] = different;
       }
     } finally {

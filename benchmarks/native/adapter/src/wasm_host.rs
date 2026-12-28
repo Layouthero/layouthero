@@ -790,7 +790,33 @@ unsafe fn read_patch(in_ptr: *const u8, in_len: u32) -> Result<PatchRequest, cra
 }
 
 unsafe fn write_out(out_ptr: *mut u32, out_len: *mut u32, json: &str) {
-    let bytes = json.as_bytes();
+    unsafe { write_bytes(out_ptr, out_len, json.as_bytes()) }
+}
+
+/// Pack bytes as a zlib stream ([`crate::deflate`]). Returns 0 and the stream in the out pointers,
+/// or 1 and nothing.
+///
+/// # Safety
+/// `in_ptr` must address `in_len` readable bytes. `out_ptr` and `out_len` must be writable and
+/// 4-byte aligned.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn lh_deflate(
+    in_ptr: *const u8,
+    in_len: u32,
+    out_ptr: *mut u32,
+    out_len: *mut u32,
+) -> i32 {
+    let bytes = if in_ptr.is_null() {
+        &[]
+    } else {
+        unsafe { std::slice::from_raw_parts(in_ptr, in_len as usize) }
+    };
+    let packed = crate::deflate(bytes);
+    unsafe { write_bytes(out_ptr, out_len, &packed) };
+    i32::from(packed.is_empty())
+}
+
+unsafe fn write_bytes(out_ptr: *mut u32, out_len: *mut u32, bytes: &[u8]) {
     let len = u32::try_from(bytes.len()).unwrap_or(0);
     let ptr = unsafe { lh_alloc(len) };
     if ptr.is_null() || len == 0 {

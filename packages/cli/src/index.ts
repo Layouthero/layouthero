@@ -58,10 +58,11 @@ function printUsage(): void {
     "  check approve <design> --baseline <dir>\n" +
     "                          Show the differences, ask, then make the current pictures the approved ones\n" +
     ICON_USAGE +
-    "  picture <design> (--layer <name|id>... | --area <name|id>) --out <file.png|jpg|webp|avif|svg>\n" +
+    "  picture <design> (--layer <name|id>... | --area <name|id>) --out <file.png|jpg|webp|avif|svg|pdf>\n" +
     "               [--page <name|id>] [--scale <n> | --width <px> | --height <px>] [--quality <1-100>] [--lossless]\n" +
     "               [--background <#rrggbb|transparent>] [--resampling smooth|sharp|pixels] [--no-outside] [--no-frame-fill] [--trim]\n" +
-    "               [--layer-ids] [--no-pictures-inside] [--picture-scale <1-4>] [--text-as-text]   (SVG only)\n" +
+    "               [--no-pictures-inside] [--picture-scale <1-4>]   (SVG and PDF)\n" +
+    "               [--layer-ids] [--text-as-text]   (SVG only)\n" +
     "               [--include-private]\n" +
     "                          Write one picture of layers or of an export area. Private and confidential layers\n" +
     "                          are left out unless --include-private is given.\n" +

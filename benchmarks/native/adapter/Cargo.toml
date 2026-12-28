@@ -12,6 +12,8 @@ lh-core = { path = "../core" }
 lh-layout = { path = "../layout" }
 lh-render = { path = "../render" }
 lh-text = { path = "../text" }
+# Zlib streams for PDF export; already in the lock file through png.
+flate2 = "1.1.11"
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }

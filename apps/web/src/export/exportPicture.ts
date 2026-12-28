@@ -21,7 +21,7 @@ export interface PictureRunInput {
 export type PictureStage = "drawing" | "writing";
 
 export type PictureRunResult =
-  | { ok: true; name: string; width: number; height: number; scale: number; bytes: Uint8Array; fileName: string; mimeType: string; hidden?: string[]; leftOut?: string[]; losses?: PictureLoss[]; fontsNotInside?: true }
+  | { ok: true; name: string; width: number; height: number; scale: number; bytes: Uint8Array; fileName: string; mimeType: string; hidden?: string[]; leftOut?: string[]; losses?: PictureLoss[]; fontsNotInside?: true; textAsShapes?: true; preview?: Uint8Array }
   | { ok: false; message: string; cancelled?: true };
 
 export interface PictureRunDeps {
@@ -30,6 +30,9 @@ export interface PictureRunDeps {
   signal?: AbortSignal;
   onStage?: (stage: PictureStage) => void;
 }
+
+/** The longest edge of the picture the window shows for a PDF. */
+const PREVIEW_SIDE = 2048;
 
 /** The longest edge an SVG is drawn at when the request gives a width or a height instead of a scale. */
 const SVG_SCALE_FOR_A_SIDE = 4;
@@ -63,18 +66,27 @@ export async function exportPicture({ document, request, assets }: PictureRunInp
     if (sync.settled) await sync.settled;
     // A second pass reads the status of the images that finished drawing afterwards (SVG).
     const images = syncDocumentAssets(renderer, single, urls, scale).entries;
-    const made = await pictureFile({
+    const input = {
       document,
-      request,
       renderer,
-      imageProblem: (ref) => (!urls[ref] ? "missing" : images.get(ref)?.status !== "ready" ? "unreadable" : null),
+      imageProblem: (ref: string) => (!urls[ref] ? ("missing" as const) : images.get(ref)?.status !== "ready" ? ("unreadable" as const) : null),
       originals,
       encode: pictureEncoder(encoders),
-      onWrite: () => onStage?.("writing"),
       ...(signal ? { signal } : {}),
-    });
+    };
+    const made = await pictureFile({ ...input, request, onWrite: () => onStage?.("writing") });
     if (!made.ok) return made.cancelled ? cancelled() : { ok: false, message: refusalText(made.message) };
     const { name, width, height, bytes } = made;
+    // No browser draws a PDF in an image, so the window gets the engine's picture of the same layers to show.
+    let preview: Uint8Array | undefined;
+    if (request.format === "pdf") {
+      const { pdf: _settings, ...settings } = request;
+      const shrink = PREVIEW_SIDE / Math.max(width, height);
+      const size = shrink < 1 ? { by: "width" as const, value: Math.max(1, Math.round(width * shrink)) } : request.size;
+      const drawn = await pictureFile({ ...input, request: { ...settings, format: "png", size } });
+      if (!drawn.ok) return drawn.cancelled ? cancelled() : { ok: false, message: refusalText(drawn.message) };
+      preview = drawn.bytes;
+    }
     return {
       ok: true,
       name,
@@ -88,6 +100,8 @@ export async function exportPicture({ document, request, assets }: PictureRunInp
       ...(made.leftOut ? { leftOut: made.leftOut } : {}),
       ...(made.losses ? { losses: made.losses } : {}),
       ...(made.fontsNotInside ? { fontsNotInside: made.fontsNotInside } : {}),
+      ...(made.textAsShapes ? { textAsShapes: made.textAsShapes } : {}),
+      ...(preview ? { preview } : {}),
     };
   } catch (cause) {
     if (signal?.aborted) return cancelled();

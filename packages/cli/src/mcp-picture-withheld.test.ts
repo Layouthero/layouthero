@@ -194,6 +194,21 @@ describe("a picture for an agent", () => {
     await expect(svg(FIRST, { layers: ["words"] })).rejects.toThrow("no layer is named words");
   });
 
+  it("leaves nothing of them in a PDF: the same bytes whatever they hold", async () => {
+    const pdf = async (secrets: Secrets, args: Record<string, unknown>) => {
+      const tool = pictureTool({ document: () => design(secrets), assets: () => assetsOf(secrets), engine, encoders });
+      const made = (await tool.handler({ format: "pdf", ...args }, undefined as never)) as McpImage;
+      return { bytes: Buffer.from(made.data, "base64"), said: JSON.stringify(made.info) };
+    };
+    for (const source of [{ layers: ["board"] }, { area: "Top" }]) {
+      const first = await pdf(FIRST, source);
+      const second = await pdf(SECOND, source);
+      expect(first.bytes.equals(second.bytes)).toBe(true);
+      expect(["Salary", "words layer", "photo layer", PICTURE].filter((word) => first.said.includes(word))).toEqual([]);
+      expect(first.said).toContain('"greyed"');
+    }
+  });
+
   it("is what `mcp serve` answers, with and without the flag for hidden layers", async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "lh-picture-withheld-"));
     try {

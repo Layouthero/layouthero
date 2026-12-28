@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.2, pre-alpha, 2026-12-28
+
+- **PDF**: save a layer, a frame, a selection or an export area as a one-page PDF of shapes, with a page as large as what you export.
+- **Nothing is lost without a word**: what a PDF cannot express goes in as a picture or is left out, as you choose, and each such layer is named.
+- **Command line and agents**: `layouthero picture --out card.pdf` and the MCP tool `export_picture` write the same PDF.
+
+Known limits: text in the PDF is the shapes of its letters, so it cannot be selected, searched or copied. Links in text are left out and listed. A page has at most 19,200 pixels (14,400 pt) a side, and a file at most 64 MiB and 200,000 paths. Soft shadows are pictures inside the file. Colors are RGB.
+
+Nothing new is stored in a project: projects from 0.4.1 and older open as before, and 0.4.1 opens what you save here.
+
 ## 0.4.1, pre-alpha, 2026-12-28
 
 - **SVG**: save a layer, a frame, a selection or an export area as SVG, with its text as the shapes of the letters or as text that can be edited, and with layer names as ids if you wish.
