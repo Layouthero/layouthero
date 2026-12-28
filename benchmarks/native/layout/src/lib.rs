@@ -160,6 +160,12 @@ pub fn text_style(node: &Node) -> lh_text::TextStyleOptions {
         .with_align(node.text.as_ref().and_then(|body| body.align))
         .with_letter_spacing(node.text.as_ref().and_then(|body| body.letter_spacing))
         .with_paragraph(paragraph_options(node))
+        .with_language(
+            node.text
+                .as_ref()
+                .and_then(|body| body.language)
+                .map(|language| language.tag()),
+        )
 }
 
 /// The paragraph fields of the layer. The height of the box only places lines that are aligned in it.
@@ -202,6 +208,8 @@ pub struct LayoutEngine {
     text_spans: HashMap<Id, (Vec<lh_text::TextSpan>, Option<String>)>,
     /// The document draws emoji with the emoji font.
     emoji: bool,
+    /// The language the document draws Japanese and Korean in (`text.cjk.1`).
+    cjk: Option<lh_core::TextLanguage>,
     /// Structural edit whose sibling dependencies are not locally provable.
     uncertain_pending: bool,
     uncertain_full_total: u64,
@@ -224,6 +232,7 @@ impl LayoutEngine {
             token_texts: HashMap::new(),
             text_spans: HashMap::new(),
             emoji: false,
+            cjk: None,
             uncertain_pending: false,
             uncertain_full_total: 0,
             visit_scope: None,
@@ -274,6 +283,12 @@ impl LayoutEngine {
         self.emoji = emoji;
     }
 
+    /// The language the document draws Japanese and Korean in (`text.cjk.1`), for the same reason.
+    /// Call it before `add_node`.
+    pub fn set_cjk(&mut self, language: Option<lh_core::TextLanguage>) {
+        self.cjk = language;
+    }
+
     pub fn set_font_catalog(&mut self, catalog: lh_text::FontCatalog) {
         self.font_catalog = catalog;
     }
@@ -313,7 +328,8 @@ impl LayoutEngine {
         let style = text_style(node)
             .with_spans(spans)
             .with_shown(shown)
-            .with_emoji(self.emoji && lh_text::has_emoji_font());
+            .with_emoji(self.emoji && lh_text::has_emoji_font())
+            .with_cjk(self.cjk);
         match self.token_texts.get(&node.id) {
             Some((height, spacing)) => {
                 let style = style.with_line_height(Some(*height));

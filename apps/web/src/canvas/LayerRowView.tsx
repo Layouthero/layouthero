@@ -147,7 +147,7 @@ export const LayerRowView = React.memo(function LayerRowView({
           <SquareDashed size={13} aria-hidden="true" />
         </span>
       )}
-      {sectionName !== undefined ? <span className="lh-component-group-badge">{sectionName}</span> : null}
+      {sectionName !== undefined ? <span className="lh-component-group-badge" title={sectionName} dir="auto">{sectionName}</span> : null}
       {flags ? <span className="lh-layer-flag">{flags}</span> : null}
       {row.hiddenBy === null ? null : (
         <span className="lh-layer-token" data-testid={`layer-token-${row.id}`} title={t("layers.hiddenByToken", { token: row.hiddenBy })}>

@@ -391,6 +391,14 @@ const allMaterials: MaterialRecord[] = [
     version: null,
   },
   {
+    path: "packages/core/src/__fixtures__/v41-cjk",
+    name: "Japanese and Korean baseline: an invented design and its picture drawn with box letters (original)",
+    author: "whereapp",
+    license: "AGPL-3.0-only",
+    distribution: "this repository (packages/core/src/__fixtures__/v41-cjk)",
+    version: null,
+  },
+  {
     path: "benchmarks/native/text/src/emoji_tables.rs",
     name: "Emoji properties of Unicode 16.0, generated from emoji-data.txt by scripts/e03/make-emoji-tables.mjs",
     author: "Unicode, Inc.",

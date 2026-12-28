@@ -10,6 +10,7 @@
 #![allow(clippy::module_name_repetitions)]
 
 mod added_features;
+pub mod cjk_text;
 pub mod component_description;
 pub mod component_properties;
 pub mod component_property_change;
@@ -51,6 +52,7 @@ pub mod variable_features;
 pub mod variables;
 pub mod width_overrides;
 
+pub use cjk_text::{cjk_language_of, cjk_weight, is_cjk, is_hangul, needs_cjk_font};
 pub use components::{
     ComponentDependencyEdge, ComponentDependencyVia, ComponentDiagnostic, ComponentDiagnosticCode,
     ComponentImpactChain, ComponentImpactFrame, ComponentImpactInstance, ComponentImpactOwner,
@@ -86,7 +88,10 @@ pub use project_fonts::{
     node_names_project_face, parse_project_face, project_face, project_face_id,
     project_fonts_error,
 };
-pub use script_fonts::{ScriptFonts, TEXT_EMOJI_FEATURE, document_uses_emoji_font};
+pub use script_fonts::{
+    ScriptFonts, TEXT_CJK_FEATURE, TEXT_EMOJI_FEATURE, TextLanguage, document_cjk_language,
+    document_uses_emoji_font, parse_text_language,
+};
 pub use text_paragraph::{
     MIN_LINE_HEIGHT, TEXT_PARAGRAPH_FEATURE, TEXT_SPACING_FEATURE, TextAlign, is_letter_spacing,
     is_line_height, parse_text_align, parse_text_letter_spacing, parse_text_line_height,
@@ -407,6 +412,10 @@ pub struct TextBody {
     /// Own letter spacing in CSS px (`text.spacing.1`). Omitted: none. A text style that states one wins.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub letter_spacing: Option<f32>,
+    /// Language of its Han, kana and Hangul (`text.cjk.1`). Omitted: by its letters, else the
+    /// document's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language: Option<TextLanguage>,
     /// Paragraph spacing, indent, justification, vertical alignment and trim (`text.paragraph.2`).
     #[serde(flatten)]
     pub layout: TextLayout,
@@ -431,6 +440,7 @@ impl Default for TextBody {
             align: None,
             line_height: None,
             letter_spacing: None,
+            language: None,
             layout: TextLayout::default(),
             list_items: Vec::new(),
             runs: Vec::new(),
@@ -450,6 +460,7 @@ pub const TEXT_BODY_KEYS: &[&str] = &[
     "align",
     "line_height",
     "letter_spacing",
+    "language",
     "paragraph_spacing",
     "paragraph_indent",
     "justify",
@@ -492,6 +503,17 @@ pub fn validate_text_body(body: &TextBody) -> std::result::Result<(), String> {
         return Err(format!(
             "text.letter_spacing must be a number of px from -{MAX_COORDINATE} to {MAX_COORDINATE}"
         ));
+    }
+    // A language of a later version is not replaced by another one; anything else that is no
+    // language is kept without effect.
+    if let Some(error) = body
+        .extra
+        .get("language")
+        .and_then(serde_json::Value::as_str)
+        .and_then(TextLanguage::from_tag)
+        .and_then(|language| language.refusal("text.language"))
+    {
+        return Err(error);
     }
     if let Some(error) = text_runs::kept_runs_error(&body.extra, &body.characters)
         .or_else(|| text_lists::kept_lists_error(&body.extra, &body.characters))
@@ -558,6 +580,12 @@ pub fn text_body_value_issues(text: &serde_json::Value) -> Vec<String> {
     {
         issues.push(".letter_spacing".to_string());
     }
+    if obj
+        .get("language")
+        .is_some_and(|language| parse_text_language(language).is_err())
+    {
+        issues.push(".language".to_string());
+    }
     if obj.get("runs").is_some_and(|runs| {
         let characters = obj.get("characters").and_then(serde_json::Value::as_str);
         parse_runs(runs, characters.unwrap_or_default()).is_err()
@@ -622,6 +650,7 @@ fn parse_text_body(text: &serde_json::Value) -> std::result::Result<TextBody, St
         letter_spacing: obj
             .get("letter_spacing")
             .map_or(Ok(None), text_paragraph::parse_text_letter_spacing)?,
+        language: obj.get("language").map_or(Ok(None), parse_text_language)?,
         layout: {
             let error = obj
                 .iter()
@@ -1798,6 +1827,7 @@ pub const SUPPORTED_FORMAT_FEATURES: &[&str] = &[
     "components.description.1",
     "components.states.1",
     "text.emoji.1",
+    "text.cjk.1",
 ];
 
 /// Refuse a document that declares a feature this build does not have, instead of dropping what

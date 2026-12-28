@@ -33,6 +33,9 @@ async function pictures(file: string, scene: { width: number; height: number } |
   const engine = await openRustRenderer(new Uint8Array(readFileSync(path.join(ROOT, "target/wasm32-unknown-unknown/release/lh_adapter.wasm"))));
   try {
     expect(engine.registerAsset!("emoji:test", new Uint8Array(readFileSync(path.join(FIXTURES, "fonts/box-color.ttf")))).ok).toBe(true);
+    // The CJK files too (V5-E03): a file without the switch is drawn as before, one with it as it was stored.
+    const boxes = new Uint8Array(readFileSync(path.join(FIXTURES, "fonts/box-cjk.ttf")));
+    for (const file of ["ja:400", "ja:700", "ko:400", "ko:700"]) expect(engine.registerAsset!(`cjk:${file}:test`, boxes).ok).toBe(true);
     const { document, assets = {} } = await readValidDesign(file);
     if (scene) {
       for (const [ref, bytes] of Object.entries(assets)) engine.registerAsset!(ref, bytes);

@@ -6,7 +6,7 @@ import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { EVERYWHERE, headersFile, prepare, vercelConfig } from "./prepare.mjs";
+import { EVERYWHERE, HASHED, headersFile, PINNED_FONTS, prepare, vercelConfig } from "./prepare.mjs";
 import { smoke } from "./smoke.mjs";
 
 const work = fs.mkdtempSync(path.join(os.tmpdir(), "layouthero-hosting-"));
@@ -22,7 +22,10 @@ const FILES: Record<string, string> = {
 const sha = (text: string) => createHash("sha256").update(text).digest("hex");
 // The emoji font is not in Git: a small file stands for it, and prepare is told its sum.
 const FONT = { path: "fonts/emoji-test.ttf", sha256: sha("emoji font") };
+const CJK = { path: "fonts/cjk-test.otf", sha256: sha("japanese font") };
+const FONTS = [FONT, CJK];
 FILES[FONT.path] = "emoji font";
+FILES[CJK.path] = "japanese font";
 
 type Change = (name: string, headers: Record<string, string>, body: string) => { status?: number; body?: string } | void;
 
@@ -56,12 +59,13 @@ async function problemsWith(change?: Change) {
 }
 
 beforeAll(() => {
-  const precache = Object.entries(FILES).map(([name, text]) => ({ url: `/${name}`, digest: sha(text) }));
+  // As the build: the fetched fonts are not in the offline list.
+  const precache = Object.entries(FILES).filter(([name]) => !name.startsWith("fonts/")).map(([name, text]) => ({ url: `/${name}`, digest: sha(text) }));
   for (const [name, text] of [...Object.entries(FILES), ["sw.js", `const PRECACHE = ${JSON.stringify(precache)};\n`]] as [string, string][]) {
     fs.mkdirSync(path.dirname(path.join(dist, name)), { recursive: true });
     fs.writeFileSync(path.join(dist, name), text);
   }
-  prepare({ dist, out, font: FONT });
+  prepare({ dist, out, fonts: FONTS });
 });
 afterAll(() => fs.rmSync(work, { recursive: true, force: true }));
 
@@ -81,14 +85,35 @@ describe("the folder for a static host", () => {
     expect(fs.readFileSync(path.join(out, "site/sw.js"), "utf8")).not.toMatch(/vercel\.json|_headers|_redirects/);
   });
 
-  it("refuses a build without the pinned emoji font", () => {
-    // Without a font of its own prepare asks for the pinned one, which this build does not have.
+  it("refuses a build without one of the pinned fonts", () => {
+    expect(PINNED_FONTS.map((font) => font.path.replace(/-[0-9a-f]{16}/, ""))).toEqual(["fonts/emoji.ttf", "fonts/cjk-ja-400.otf", "fonts/cjk-ja-700.otf", "fonts/cjk-ko-400.otf", "fonts/cjk-ko-700.otf"]);
+    // Without fonts of its own prepare asks for the pinned ones, which this build does not have.
     expect(() => prepare({ dist, out: path.join(work, "pinned") })).toThrow("fetch-emoji-font.mts");
-    expect(() => prepare({ dist, out: path.join(work, "changed"), font: { ...FONT, sha256: sha("another file") } })).toThrow("is not the pinned file");
+    expect(() => prepare({ dist, out: path.join(work, "changed"), fonts: [FONT, { ...CJK, sha256: sha("another file") }] })).toThrow("cjk-test.otf is not the pinned file");
+    expect(() => prepare({ dist, out: path.join(work, "without"), fonts: [FONT, { ...CJK, path: "fonts/absent.otf" }] })).toThrow("absent.otf is missing: run node scripts/fonts/fetch-emoji-font.mts");
+  });
+
+  it("lets the browser keep the fonts, whose names say their version, on every kind of host", async () => {
+    const nginx = fs.readFileSync(path.resolve(import.meta.dirname, "../../docker/nginx.conf"), "utf8");
+    const block = /location \/fonts\/ \{([^}]*)\}/.exec(nginx)?.[1] ?? "";
+    expect(block).toContain('add_header Cache-Control "public, immutable";');
+    expect(block).toContain("try_files $uri =404;");
+    for (const [name, value] of Object.entries(EVERYWHERE)) expect(block).toContain(`add_header ${name} "${value}" always;`);
+    expect(headersFile()).toContain(`/fonts/*\n  ! Cache-Control\n  Cache-Control: ${HASHED["Cache-Control"]}\n`);
+    const { base, stop } = await serve();
+    try {
+      const kept = await fetch(`${base}/${CJK.path}`);
+      expect([kept.status, kept.headers.get("cache-control")]).toEqual([200, HASHED["Cache-Control"]]);
+      // A missing font is a missing file, not the page of the app.
+      const absent = await fetch(`${base}/fonts/absent.otf`);
+      expect([absent.status, await absent.text()]).toEqual([404, ""]);
+    } finally {
+      await stop();
+    }
   });
 
   it("does not write over a folder with files, and needs a whole build", () => {
-    expect(() => prepare({ dist, out, font: FONT })).toThrow("is not empty");
+    expect(() => prepare({ dist, out, fonts: FONTS })).toThrow("is not empty");
     expect(() => prepare({ dist: path.join(work, "nothing"), out: path.join(work, "other") })).toThrow("build the engine and the app first");
   });
 });

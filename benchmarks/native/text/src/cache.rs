@@ -66,6 +66,9 @@ pub struct TextStyleOptions {
     /// Draw emoji with the emoji font (`text.emoji.1`). Without that font the text is drawn as before.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub emoji: bool,
+    /// The document draws Japanese and Korean (`text.cjk.1`); the layer's own language is `language`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cjk: Option<crate::CjkStyle>,
 }
 
 fn is_default_paragraph(paragraph: &ParagraphOptions) -> bool {
@@ -91,6 +94,7 @@ impl Default for TextStyleOptions {
             shown: None,
             paragraph: ParagraphOptions::default(),
             emoji: false,
+            cjk: None,
         }
     }
 }
@@ -153,6 +157,12 @@ impl TextStyleOptions {
     #[must_use]
     pub fn with_paragraph(mut self, paragraph: ParagraphOptions) -> Self {
         self.paragraph = paragraph;
+        self
+    }
+
+    #[must_use]
+    pub fn with_cjk(mut self, document: Option<lh_core::TextLanguage>) -> Self {
+        self.cjk = document.map(crate::CjkStyle::of);
         self
     }
 
@@ -420,6 +430,7 @@ pub struct TextCacheKey {
     pub line_height_bits: Option<u32>,
     /// Emoji are drawn with the emoji font: asked for, and the font is there.
     pub emoji: bool,
+    pub cjk: Option<crate::CjkStyle>,
     pub letter_spacing_bits: Option<u32>,
     pub font_size_bits: u32,
     pub max_width_bits: u32,
@@ -661,6 +672,7 @@ impl TextCache {
             ),
             line_height_bits: style.line_height.map(canonical_f32_bits),
             emoji: style.emoji && crate::has_emoji_font(),
+            cjk: style.cjk,
             letter_spacing_bits: style.letter_spacing.map(canonical_f32_bits),
             font_size_bits: canonical_f32_bits(font_size),
             max_width_bits: canonical_f32_bits(max_width),

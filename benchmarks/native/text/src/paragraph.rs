@@ -5,7 +5,10 @@
 //! box that hugs is as large as what is drawn in it. Without [`ParagraphOptions`] the lines are those of a text
 //! without paragraph fields, unchanged.
 
-use crate::{ShapeOpts, Shaper, TextError, measure_logical_slice, trim_paragraph_separator};
+use crate::{
+    ShapeOpts, Shaper, TextError, breaks::may_break, is_cluster_extension, logical_advances,
+    measure_logical_slice, trim_paragraph_separator,
+};
 use lh_core::{TextVerticalAlign, TextWrap, pretty_joint};
 use serde::{Deserialize, Serialize};
 use sigilbuzz::BidiParagraph;
@@ -303,13 +306,7 @@ fn tokens(
         match cur_is_ws {
             Some(prev) if prev == is_ws => {}
             Some(prev) => {
-                let tok_range = cur_start..abs_idx;
-                let width = measure_logical_slice(bidi, shaper, tok_range.clone(), opts)?;
-                tokens.push(WordToken {
-                    range: tok_range,
-                    is_ws: prev,
-                    width,
-                });
+                push_token(&mut tokens, bidi, shaper, cur_start..abs_idx, prev, opts)?;
                 cur_start = abs_idx;
                 cur_is_ws = Some(is_ws);
             }
@@ -320,16 +317,73 @@ fn tokens(
         }
     }
     if let Some(prev) = cur_is_ws {
-        let tok_range = cur_start..content_range.end;
-        let width = measure_logical_slice(bidi, shaper, tok_range.clone(), opts)?;
-        tokens.push(WordToken {
-            range: tok_range,
-            is_ws: prev,
-            width,
-        });
+        push_token(
+            &mut tokens,
+            bidi,
+            shaper,
+            cur_start..content_range.end,
+            prev,
+            opts,
+        )?;
     }
 
     Ok(tokens)
+}
+
+/// A word or a run of spaces, measured. A word of Japanese or Korean is as many tokens as there are places in
+/// it where a line may end; it is shaped once for all of them.
+fn push_token(
+    tokens: &mut Vec<WordToken>,
+    bidi: &BidiParagraph,
+    shaper: &Shaper<'_>,
+    range: Range<usize>,
+    is_ws: bool,
+    opts: ShapeOpts<'_>,
+) -> Result<(), TextError> {
+    let starts = if shaper.cjk && !is_ws {
+        part_starts(&bidi.text()[range.clone()], range.start)
+    } else {
+        vec![range.start]
+    };
+    if starts.len() == 1 {
+        let width = measure_logical_slice(bidi, shaper, range.clone(), opts)?;
+        tokens.push(WordToken {
+            range,
+            is_ws,
+            width,
+        });
+        return Ok(());
+    }
+    let mut widths = vec![0.0_f32; starts.len()];
+    logical_advances(bidi, shaper, range.clone(), opts, |cluster, advance| {
+        widths[starts.partition_point(|&start| start <= cluster).max(1) - 1] += advance;
+    })?;
+    for (index, (&start, width)) in starts.iter().zip(widths).enumerate() {
+        let end = starts.get(index + 1).copied().unwrap_or(range.end);
+        tokens.push(WordToken {
+            range: start..end,
+            is_ws,
+            width,
+        });
+    }
+    Ok(())
+}
+
+/// Where the parts of a word begin, between which a line may end; `at` is where the word begins.
+fn part_starts(word: &str, at: usize) -> Vec<usize> {
+    let mut starts = vec![at];
+    // The letter before this place, without the marks it carries.
+    let mut before = None;
+    for (offset, ch) in word.char_indices() {
+        if is_cluster_extension(ch) {
+            continue;
+        }
+        if before.is_some_and(|before| may_break(before, ch)) {
+            starts.push(at + offset);
+        }
+        before = Some(ch);
+    }
+    starts
 }
 
 /// The lines those words make, wrapped under `max_width`.

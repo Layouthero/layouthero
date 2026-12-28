@@ -1,10 +1,10 @@
 import * as React from "react";
 import { TriangleAlert, X } from "lucide-react";
-import { hasEmoji, type Document, type Page } from "@layouthero/core";
-import { expandInstances } from "@layouthero/export";
+import { CJK_FONTS, cjkLanguageOf, hasEmoji, needsCjkFont, textLanguageOf, type Document, type Page, type TextLanguage } from "@layouthero/core";
+import { cjkFontsOf, expandInstances } from "@layouthero/export";
 import type { RendererDiagnostic } from "@layouthero/renderer";
 import { pluralLayers, useI18n } from "../i18n/index.ts";
-import { emojiFontState, ensureEmojiFont, onEmojiFontState } from "./emojiFont.ts";
+import { cjkFontState, emojiFontState, ensureCjkFont, ensureEmojiFont, onFontState } from "./emojiFont.ts";
 
 /** How many different characters the notice writes out. */
 const SHOWN = 8;
@@ -22,6 +22,8 @@ export interface MissingGlyphs {
 export interface ShownLayer {
   owner: string;
   characters: string;
+  /** The language the layer states for its Japanese and Korean letters. */
+  language?: TextLanguage | undefined;
 }
 
 /**
@@ -32,7 +34,10 @@ export function shownLayers(document: Document): Map<string, ShownLayer> {
   const { document: shown, templateLayers } = expandInstances(document);
   return new Map(
     shown.manifest.pages.flatMap((page) =>
-      page.nodes.map((node) => [node.id.value, { owner: templateLayers.get(node.id.value)?.value ?? node.id.value, characters: node.text?.characters ?? "" }]),
+      page.nodes.map((node) => [
+        node.id.value,
+        { owner: templateLayers.get(node.id.value)?.value ?? node.id.value, characters: node.text?.characters ?? "", language: textLanguageOf(node.text) },
+      ]),
     ),
   );
 }
@@ -77,6 +82,28 @@ export function emojiOffer(document: Document, missing: MissingGlyphs, shown: Re
 }
 
 /**
+ * The same for Japanese and Korean, with the languages to offer: the one of the listed layers' own setting or
+ * letters; both where only Han letters say nothing, or where the layers differ.
+ */
+export function cjkOffer(document: Document, missing: MissingGlyphs, shown: ReadonlyMap<string, ShownLayer>): { others: number; languages: TextLanguage[] } | null {
+  if (document.script_fonts?.cjk) return null;
+  const listed = new Set(missing.nodeIds);
+  const holders = [...shown.values()].filter((layer) => needsCjkFont(layer.characters));
+  if (!holders.some((layer) => listed.has(layer.owner))) return null;
+  // Han letters alone give the same answer for either language of the document, and so say nothing.
+  const said = new Set(
+    holders.flatMap((layer) => {
+      const [japanese, korean] = [cjkLanguageOf(layer.characters, layer.language, "ja"), cjkLanguageOf(layer.characters, layer.language, "ko")];
+      return japanese === korean ? [japanese] : [];
+    }),
+  );
+  return {
+    others: new Set(holders.filter((layer) => !listed.has(layer.owner)).map((layer) => layer.owner)).size,
+    languages: said.size === 1 ? [...said] : ["ja", "ko"],
+  };
+}
+
+/**
  * P2-B-14: says that a character has no font here, as soon as it is on the canvas. The boxes in its
  * place are also in the PNG, so it must not be a surprise after the export. One line among the tools
  * above the canvas, so it does not lie on the layer it is about.
@@ -88,16 +115,40 @@ export const MissingGlyphNotice: React.FC<{
   document?: Document;
   /** Writes the emoji switch into the stored document; absent where nothing can be written. */
   onDrawEmoji?: () => void;
-}> = ({ page, diagnostics, onShow, document, onDrawEmoji }) => {
+  /** The same for the Japanese or Korean switch. */
+  onDrawCjk?: (language: TextLanguage) => void;
+}> = ({ page, diagnostics, onShow, document, onDrawEmoji, onDrawCjk }) => {
   const { t, locale } = useI18n();
   // Writing the instances out costs time, so it is done only for a page that has boxes.
   const boxes = diagnostics.some((item) => item.code === "MISSING_GLYPH");
   const written = React.useMemo(() => (document && boxes ? shownLayers(document) : undefined), [document, boxes]);
   const missing = React.useMemo(() => missingGlyphsOf(page, diagnostics, written), [page, diagnostics, written]);
   const offer = React.useMemo(() => (document && written && missing ? emojiOffer(document, missing, written) : null), [document, written, missing]);
+  const cjk = React.useMemo(() => (document && written && missing ? cjkOffer(document, missing, written) : null), [document, written, missing]);
   const [closed, setClosed] = React.useState("");
   const [shown, setShown] = React.useState(0);
-  const font = React.useSyncExternalStore(onEmojiFontState, emojiFontState);
+  const font = React.useSyncExternalStore(onFontState, emojiFontState);
+  // The files the letters of the document wait for, while the engine reports one missing (V5-E03).
+  const waiting = diagnostics.some((item) => item.code === "CJK_FONT_MISSING");
+  const files = React.useMemo(() => (waiting && document ? cjkFontsOf(document).map((used) => used.font) : []), [waiting, document]);
+  const states = React.useSyncExternalStore(onFontState, () => files.map(cjkFontState).join(" "));
+  const failed = files.filter((file) => cjkFontState(file) === "failed");
+  const languages = (failed.length > 0 ? failed : files.length > 0 ? files : CJK_FONTS).map((file) => file.language);
+  const language = [...new Set(languages)].map((tag) => t(`viewport.cjk.${tag}`)).join(", ");
+  if (waiting && failed.length > 0 && states) {
+    return (
+      <div className="lh-canvas-glyph-note" role="status" data-testid="canvas-cjk-missing">
+        <TriangleAlert size={16} aria-hidden="true" />
+        <p title={t("viewport.cjk.notLoaded.whole", { language })}>
+          <span aria-hidden="true">{t("viewport.cjk.notLoaded", { language })}</span>
+          <span className="lh-sr-only">{t("viewport.cjk.notLoaded.whole", { language })}</span>
+        </p>
+        <button type="button" className="lh-button lh-button--compact" onClick={() => failed.forEach((file) => void ensureCjkFont(file))}>
+          {t("viewport.emoji.retry")}
+        </button>
+      </div>
+    );
+  }
   // The document asks for color emoji and the font of the build has not arrived (V5-E03).
   if (diagnostics.some((item) => item.code === "EMOJI_FONT_MISSING")) {
     if (font !== "failed") {
@@ -120,11 +171,19 @@ export const MissingGlyphNotice: React.FC<{
       </div>
     );
   }
+  if (waiting) {
+    return (
+      <div className="lh-canvas-glyph-note" role="status" data-testid="canvas-cjk-missing">
+        <p>{t("viewport.cjk.loading", { language })}</p>
+      </div>
+    );
+  }
   if (!missing) return null;
   const key = `${missing.nodeIds.join(" ")}|${missing.characters.join("")}`;
   if (closed === key) return null;
   const characters = missing.characters.slice(0, SHOWN).join(" ") + (missing.characters.length > SHOWN ? " …" : "");
   const count = missing.nodeIds.length;
+  const others = Math.max(offer && onDrawEmoji ? offer.others : 0, cjk && onDrawCjk ? cjk.others : 0);
   const whole = `${t("viewport.missingGlyphs", { characters })} ${count === 1 ? t("viewport.missingGlyphs.layer", { layer: missing.layer }) : t("viewport.missingGlyphs.layers", { count })}`;
   return (
     <div className="lh-canvas-glyph-note" role="status" data-testid="canvas-missing-glyphs">
@@ -133,14 +192,19 @@ export const MissingGlyphNotice: React.FC<{
         <span aria-hidden="true">{t("viewport.missingGlyphs.short", { count: missing.characters.length })}</span>
         <span className="lh-sr-only">{whole}</span>
       </p>
+      {others > 0 ? <p>{t("viewport.emoji.others", { layers: pluralLayers(others, locale) })}</p> : null}
       {offer && onDrawEmoji ? (
-        <>
-          {offer.others > 0 ? <p>{t("viewport.emoji.others", { layers: pluralLayers(offer.others, locale) })}</p> : null}
-          <button type="button" className="lh-button lh-button--compact" onClick={onDrawEmoji}>
-            {t("viewport.emoji.draw")}
-          </button>
-        </>
+        <button type="button" className="lh-button lh-button--compact" onClick={onDrawEmoji}>
+          {t("viewport.emoji.draw")}
+        </button>
       ) : null}
+      {cjk && onDrawCjk
+        ? cjk.languages.map((tag) => (
+            <button key={tag} type="button" className="lh-button lh-button--compact" onClick={() => onDrawCjk(tag)}>
+              {t(`viewport.cjk.draw.${tag}`)}
+            </button>
+          ))
+        : null}
       <button
         type="button"
         className="lh-button lh-button--compact"

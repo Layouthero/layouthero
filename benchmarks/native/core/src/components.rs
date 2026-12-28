@@ -204,6 +204,7 @@ const ROOT_PROPERTY_NAMES: &[&str] = &[
     "text.align",
     "text.line_height",
     "text.letter_spacing",
+    "text.language",
     // Own look on an instance (0.3.6): a whole surface list, one blur, a picture or a saved style.
     "surface.fills",
     "surface.strokes",
@@ -603,6 +604,9 @@ fn parse_text_body_override(value: &Value) -> std::result::Result<TextBody, Stri
         letter_spacing: obj
             .get("letter_spacing")
             .and_then(|spacing| parse_text_letter_spacing(spacing).ok().flatten()),
+        language: obj
+            .get("language")
+            .and_then(|language| crate::parse_text_language(language).ok().flatten()),
         layout: crate::TextLayout::read(obj),
         list_items: obj
             .get("list_items")
@@ -728,6 +732,7 @@ pub fn validate_property_value(
         "text.align" => parse_text_align(value).map(|_| ()),
         "text.line_height" => parse_text_line_height(value).map(|_| ()),
         "text.letter_spacing" => parse_text_letter_spacing(value).map(|_| ()),
+        "text.language" => crate::parse_text_language(value).map(|_| ()),
         "surface.fills" => validate_surface_field(value, |surface, value| {
             surface.fills = Some(deserialize(value)?);
             Ok(())
@@ -895,6 +900,12 @@ pub fn apply_property_to_node(
                 {
                     body.letter_spacing = inherited.letter_spacing;
                 }
+                if value
+                    .get("language")
+                    .is_none_or(|language| crate::parse_text_language(language).is_err())
+                {
+                    body.language = inherited.language;
+                }
                 if let Some(given) = value.as_object() {
                     body.layout.inherit(given, &inherited.layout);
                 }
@@ -932,6 +943,13 @@ pub fn apply_property_to_node(
             let body = node.text.get_or_insert_default();
             body.letter_spacing = spacing;
             body.extra.remove("letter_spacing");
+            Ok(())
+        }
+        "text.language" => {
+            let language = crate::parse_text_language(value)?;
+            let body = node.text.get_or_insert_default();
+            body.language = language;
+            body.extra.remove("language");
             Ok(())
         }
         "text.characters" => {

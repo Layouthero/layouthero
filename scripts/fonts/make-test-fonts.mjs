@@ -426,6 +426,8 @@ export const FIXTURES = {
   "box-variable.ttf": () => variableFont(),
   "box-cff.otf": () => cffFont(),
   "box-color.ttf": () => colorFont(),
+  // Japanese and Korean letters as boxes; a few letters only, so a missing one can be asked for.
+  "box-cjk.ttf": () => trueTypeFont({ family: "Box CJK", chars: [...new Set(" 　ABC1)?漢字かなカナっゃー々한글안녕하세요。、「」（）！？")].join("") }),
 };
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {

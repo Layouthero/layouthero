@@ -17,7 +17,7 @@ interface NodeSpec {
   kind: Node["kind"];
   parent: string | null;
   children: string[];
-  text?: { characters: string; font_size: number; font_id: string; runs?: Array<{ start: number; end: number; font_size?: number }> };
+  text?: { characters: string; font_size: number; font_id: string; runs?: Array<{ start: number; end: number; font_size?: number }>; language?: "ja" | "ko" };
   asset_ref?: string | null;
   component_ref?: string | null;
   overrides?: Record<string, unknown>;
@@ -123,6 +123,7 @@ function fieldOf(node: Node, field: string): unknown {
     case "surface_blur_radius": return node.surface?.blur ? (node.surface.blur as { radius?: number }).radius : null;
     case "text_font_size": return node.text?.font_size;
     case "text_characters": return node.text?.characters;
+    case "text_language": return node.text?.language ?? null;
     case "style": return node.style ?? null;
     case "asset_ref": return node.asset_ref;
     default: throw new Error(`unknown field ${field}`);
@@ -142,6 +143,8 @@ function applyCase(c: Record<string, any>) {
     if (c.source_change.field === "paint") {
       const value = c.source_change.value;
       layer.paint = { kind: "solid", r: value.r, g: value.g, b: value.b, a: value.a };
+    } else {
+      layer.text = { ...layer.text!, [c.source_change.field]: c.source_change.value };
     }
   }
   if (c.pinned) {

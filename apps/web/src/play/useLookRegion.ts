@@ -24,8 +24,8 @@ export function useLookRegion(input: {
   variants: PlayVariants;
   /** Device px across the whole frame, as shown; null before the frame stands. */
   shownWidth: number | null;
-  /** Changes with the document. */
-  documentKey: number;
+  /** Changes with the document and with the fonts it can be drawn with. */
+  documentKey: number | string;
 }): LookPicture | null {
   const { drawRegion, frameId, looks, variants, shownWidth, documentKey } = input;
   const [drawn, setDrawn] = React.useState<{ of: string; picture: LookPicture } | null>(null);

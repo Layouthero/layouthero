@@ -13,3 +13,6 @@ thiserror = { workspace = true }
 [[bin]]
 name = "lh-text"
 path = "src/main.rs"
+
+[dev-dependencies]
+serde_json = { workspace = true }

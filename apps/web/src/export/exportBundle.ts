@@ -2,11 +2,11 @@
 // All generation is local; nothing is uploaded and the document is never mutated.
 import { unexpectedErrorText } from "../i18n/commandErrors.ts";
 import { storageErrorMessage } from "../i18n/storageErrors.ts";
-import { documentInUse, withoutPrivateLayers, EMOJI_FONT, EMOJI_FONT_FILE, type BundledFace, type Document, type LeftOutLayer, fontVerticalMetrics } from "@layouthero/core";
+import { documentInUse, withoutPrivateLayers, EMOJI_FONT, EMOJI_FONT_FILE, type BundledFace, type Document, type LeftOutLayer, fontVerticalMetrics, type CjkFont } from "@layouthero/core";
 import { packProject } from "./packProject.ts";
-import { angularRasterTargets, assetFileName, assetRefsIn, assetsLeftOut, cutTextOptions, emojiTextOf, subsetEmojiFont, exportFaces, exportFittedWebsite, exportProjectFonts, exportHtml, exportNodeCss, exportReact, exportReactProject, exportTailwind, FONT_LICENSE, fontFilePath, fontNotice, ICON_NOTICE_PATH, imageFillUrl, withAssetFileNames, withoutPhotoData, type ExportOptions, type FittedScreen, type NodeCssExport } from "@layouthero/export";
-import { keptEmojiFont, type RustRenderer } from "@layouthero/renderer";
-import { ensureEmojiFont } from "../canvas/emojiFont.ts";
+import { angularRasterTargets, assetFileName, assetRefsIn, assetsLeftOut, cjkFontPath, cjkFontsOf, emojiTextOf, subsetCjkFont, subsetEmojiFont, exportFaces, exportFittedWebsite, exportProjectFonts, exportHtml, exportNodeCss, exportReact, exportReactProject, exportTailwind, FONT_LICENSE, fontFilePath, fontNotice, ICON_NOTICE_PATH, imageFillUrl, withAssetFileNames, type ExportOptions, type FittedScreen, type NodeCssExport, cutTextOptions, withoutPhotoData } from "@layouthero/export";
+import { keptCjkFont, keptEmojiFont, type RustRenderer } from "@layouthero/renderer";
+import { ensureCjkFont, ensureEmojiFont } from "../canvas/emojiFont.ts";
 import { collectAuditOptions } from "../canvas/auditInputs.ts";
 import { rasterizeAngularFills, type AngularRasterResult } from "./angularRaster.ts";
 // Use the browser-safe handoff report module; the package root also exports Node-only Git helpers.
@@ -145,6 +145,16 @@ async function cutEmojiFont(text: string): Promise<Uint8Array | null> {
   }
 }
 
+/** A Japanese or Korean font cut to the letters of the design; null when it cannot be read or cut, and a finding says so. */
+async function cutCjkFont(font: CjkFont, letters: string): Promise<{ font: CjkFont; bytes: Uint8Array } | null> {
+  if (!(await ensureCjkFont(font))) return null;
+  try {
+    return { font, bytes: subsetCjkFont(keptCjkFont(font)!, letters) };
+  } catch {
+    return null;
+  }
+}
+
 /** Whether the engine cuts each limited text, for the exporters; nothing without a renderer, or when it cannot lay the texts out. */
 async function cutTextsFor(
   document: Document,
@@ -187,11 +197,13 @@ export async function buildExportBundle(
     // Asset listing does not depend on the raster pass; start both together.
     const faces = loadFonts ? exportFaces(exportDocument) : [];
     const emojiText = loadFonts ? emojiTextOf(exportDocument) : "";
-    const [raster, fontFiles, emojiFile, assets, cut] = await Promise.all([
+    const cjkUsed = loadFonts ? cjkFontsOf(exportDocument) : [];
+    const [raster, fontFiles, emojiFile, assets, cjkCut, cut] = await Promise.all([
       rasterizeAngular(exportDocument, loadRenderer),
       loadFonts && faces.length > 0 ? loadFonts(faces).catch(() => null) : null,
       emojiText ? cutEmojiFont(emojiText) : null,
       typeof session.listAssets === "function" ? session.listAssets() : Promise.resolve(null),
+      Promise.all(cjkUsed.map(({ font, letters }) => cutCjkFont(font, letters))),
       cutTextsFor(exportDocument, loadRenderer),
     ]);
     if (assets && !assets.ok) {
@@ -231,8 +243,13 @@ export async function buildExportBundle(
       fonts.push({ path: `fonts/${EMOJI_FONT_FILE}`, bytes: emojiFile, mimeType: "font/ttf" });
       fontLicenses.set(`fonts/${EMOJI_FONT_FILE}`, EMOJI_FONT.license);
     }
+    const asian = cjkCut.filter((file) => file !== null);
+    for (const { font, bytes } of asian) {
+      fonts.push({ path: cjkFontPath(font), bytes, mimeType: "font/otf" });
+      fontLicenses.set(cjkFontPath(font), "OFL-1.1");
+    }
     if (fonts.length > 0) {
-      fonts.push({ path: "fonts/LICENSE.txt", bytes: encoder.encode(fontNotice(embedded, ownFonts, emojiFile !== null)), mimeType: "text/plain;charset=utf-8" });
+      fonts.push({ path: "fonts/LICENSE.txt", bytes: encoder.encode(fontNotice(embedded, ownFonts, emojiFile !== null, asian.map((file) => file.font))), mimeType: "text/plain;charset=utf-8" });
     }
     const base: Omit<ExportOptions, "format"> = {
       width: 1440,
@@ -244,6 +261,7 @@ export async function buildExportBundle(
       ...(embedded.length > 0 ? { fonts: embedded } : {}),
       ...(ownFonts.length > 0 ? { projectFonts: ownFonts, fontMetrics } : {}),
       ...(emojiFile ? { emojiFont: true } : {}),
+      ...(asian.length > 0 ? { cjkFonts: asian.map((file) => file.font) } : {}),
     };
     const storedNames = new Map((assets?.value.assets ?? []).map((asset) => [asset.sha256, assetFileName(asset.sha256, asset.mimeType)]));
     const source = withAssetFileNames(exportDocument, storedNames);

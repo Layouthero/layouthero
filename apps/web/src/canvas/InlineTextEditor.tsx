@@ -18,12 +18,21 @@ import {
   type TextListItem,
   type TextRunStyle,
   hasEmoji,
+  CJK_FONTS,
+  cjkLanguageOf,
+  cjkLanguagesOf,
+  cjkWeight,
+  firstCjkLanguage,
+  needsCjkFont,
+  type TextLanguage,
 } from "@layouthero/core";
+import { CJK_STYLE } from "@layouthero/export";
 import { graphemeDeletionForKey } from "../editor/grapheme.ts";
 import { hasRtlCharacters, loadEngineBidi } from "./textBidi.ts";
 import { worldToScreen } from "./camera.ts";
-import { ensureEmojiFont } from "./emojiFont.ts";
-import { emojiFamilyOnly, engineFontFamily, withEmojiFamily } from "./engineFaces.ts";
+import { onFontKept } from "@layouthero/renderer";
+import { ensureCjkFont, ensureEmojiFont } from "./emojiFont.ts";
+import { emojiFamilyOnly, engineFontFamily, withCjkFamily, withEmojiFamily } from "./engineFaces.ts";
 import { RichTextSurface, writeSelection, type EditKind, type PartStyle } from "./RichTextSurface.tsx";
 import { TextStyleBar } from "./TextStyleBar.tsx";
 import { useTextLift } from "./textLift.ts";
@@ -98,6 +107,10 @@ export interface InlineTextEditorProps {
    * and `emoji` is off: the field then shows what the canvas will draw, before the text is confirmed.
    */
   firstEmoji?: (() => boolean) | undefined;
+  /** The document draws Japanese or Korean (`text.cjk.1`): its language, and the one the layer states. */
+  cjk?: { document: TextLanguage; layer?: TextLanguage | undefined } | undefined;
+  /** The same for the first Japanese or Korean letters: asked when `cjk` is not there. */
+  firstCjk?: (() => boolean) | undefined;
   /** `lineHeight` is one the text or its text style states, for every part of it. */
   lineChosen?: boolean;
   /**
@@ -162,6 +175,8 @@ export const InlineTextEditor: React.FC<InlineTextEditorProps> = ({
   fallbackFontId,
   emoji: documentEmoji,
   firstEmoji,
+  cjk: documentCjk,
+  firstCjk,
   lineChosen = false,
   draftRuns,
   onCommit,
@@ -181,6 +196,10 @@ export const InlineTextEditor: React.FC<InlineTextEditorProps> = ({
   // The first emoji was written here and the document does not know it yet.
   const [writtenEmoji, setWrittenEmoji] = React.useState(false);
   const emoji = documentEmoji || writtenEmoji;
+  // The same for the first Japanese or Korean letters. Their language is the one the document will take with them.
+  const [writtenCjk, setWrittenCjk] = React.useState(false);
+  const firstLanguage = writtenCjk && !documentCjk ? firstCjkLanguage(draft.characters, navigator.languages ?? []) : undefined;
+  const cjk = documentCjk ?? (firstLanguage ? { document: firstLanguage } : undefined);
   const fontFamily = writtenEmoji && textFamily ? withEmojiFamily(textFamily) : textFamily;
   // What the user typed, also after the field is gone from the page.
   const typedRef = React.useRef(draft);
@@ -227,6 +246,8 @@ export const InlineTextEditor: React.FC<InlineTextEditorProps> = ({
   const composingRef = React.useRef(false);
   /** The focus left in the middle of an IME composition; the text is complete when it ends. */
   const leaveAfterCompositionRef = React.useRef(false);
+  /** The text as it was when the composition began: what is saved if the editor must give it up half way. */
+  const beforeCompositionRef = React.useRef<TextDraft | null>(null);
   const textareaRef = React.useRef<HTMLTextAreaElement>(null);
   const rootRef = React.useRef<HTMLDivElement>(null);
   const pendingSelectionRef = React.useRef<{ start: number; end: number } | null>(null);
@@ -306,7 +327,8 @@ export const InlineTextEditor: React.FC<InlineTextEditorProps> = ({
   const currentDraft = (): TextDraft =>
     richRef.current ? typedRef.current : { characters: textareaRef.current?.value ?? typedRef.current.characters, runs: [] };
   /** Tells `to` what is written now; the ranges and the list items only when the text has or had any. */
-  const give = (to: InlineTextEditorProps["onCommit"], written: TextDraft = currentDraft()) => {
+  const settledDraft = (): TextDraft => (composingRef.current ? beforeCompositionRef.current : null) ?? currentDraft();
+  const give = (to: InlineTextEditorProps["onCommit"], written: TextDraft = settledDraft()) => {
     if (written.runs.length > 0) hadRuns.current = true;
     if (written.items) hadItems.current = true;
     if (hadItems.current) to(written.characters, hadRuns.current ? written.runs : undefined, written.items ?? []);
@@ -321,14 +343,19 @@ export const InlineTextEditor: React.FC<InlineTextEditorProps> = ({
     liveRef.current = live;
   });
 
+  // A file that arrives changes how large the same letters are.
+  const [fontsRead, setFontsRead] = React.useState(0);
+  React.useEffect(() => onFontKept(() => setFontsRead((value) => value + 1)), []);
+
   React.useEffect(() => {
     const box = (surfaceRef.current ?? textareaRef.current)?.getBoundingClientRect();
     const { onType: tell, zoom, trimmed: cut } = liveRef.current;
-    if (!box) return;
+    // Nothing is told of letters an input method still composes.
+    if (!box || composingRef.current) return;
     const size = { width: box.width / zoom, height: box.height / zoom - cut };
     if (draft.runs.length > 0 || hadRuns.current) tell?.(draft.characters, size, draft.runs);
     else tell?.(draft.characters, size);
-  }, [draft]);
+  }, [draft, fontsRead]);
 
   // The press itself ends the edit, before the pressed thing hears of it. Waiting for the blur is too late:
   // it comes after `pointerdown`, so the press would still act on the old selection, and it does not come
@@ -363,7 +390,7 @@ export const InlineTextEditor: React.FC<InlineTextEditorProps> = ({
   // Another page, another stage, a deleted layer: the editor is taken away while it holds a text.
   React.useLayoutEffect(
     () => () => {
-      const typed = typedRef.current;
+      const typed = (composingRef.current ? beforeCompositionRef.current : null) ?? typedRef.current;
       const changed = (of: (draft: TextDraft) => unknown) => JSON.stringify(of(typed)) !== JSON.stringify(of(opening));
       if (typed.characters !== opening.characters || changed((text) => text.runs) || changed((text) => text.items)) {
         liveRef.current.give(liveRef.current.onLeaveNow, typed);
@@ -464,6 +491,27 @@ export const InlineTextEditor: React.FC<InlineTextEditorProps> = ({
     });
     return () => void (open = false);
   }, [asksEmoji]);
+
+  const asksCjk = !documentCjk && !writtenCjk && !composing && draft.characters !== initialText && firstCjkLanguage(draft.characters, navigator.languages ?? []) !== undefined;
+  const firstCjkRef = React.useRef(firstCjk);
+  React.useEffect(() => {
+    firstCjkRef.current = firstCjk;
+  });
+  React.useEffect(() => {
+    if (asksCjk && firstCjkRef.current?.()) setWrittenCjk(true);
+  }, [asksCjk]);
+  // The files those letters are drawn from; `engineFaces` puts each on the page as it arrives.
+  const firstFiles = firstLanguage
+    ? CJK_FONTS.filter(
+        (font) =>
+          cjkLanguagesOf(draft.characters, cjkLanguageOf(draft.characters, undefined, firstLanguage)).includes(font.language) &&
+          [fontWeight ?? 400, ...draft.runs.map((run) => run.font_weight)].some((weight) => weight !== undefined && cjkWeight(weight) === font.weight),
+      )
+    : [];
+  const firstFileNames = firstFiles.map((font) => font.sha256).join(" ");
+  React.useEffect(() => {
+    for (const font of CJK_FONTS) if (firstFileNames.includes(font.sha256)) void ensureCjkFont(font);
+  }, [firstFileNames]);
 
   // The first emoji typed switches color emoji on: from then on the text is written in the field with styles.
   React.useEffect(() => {
@@ -687,8 +735,14 @@ export const InlineTextEditor: React.FC<InlineTextEditorProps> = ({
     give(windowOnly ? onPause : onLeave);
   };
 
+  // The language the engine draws the letters of the field in; undefined: the browser is left to the computer.
+  const language = cjk && needsCjkFont(draft.characters) ? cjkLanguageOf(draft.characters, cjk.layer, cjk.document) : undefined;
+  const familyWithLetters = (family: string | undefined) => (language && family ? cjkLanguagesOf(draft.characters, language).reduce(withCjkFamily, family) : family);
+
   const look: React.CSSProperties = {
-    fontFamily,
+    fontFamily: familyWithLetters(fontFamily),
+    // As the engine: lines end between these letters, none before closing marks, and nothing is added between them.
+    ...(language ? (CJK_STYLE as React.CSSProperties) : {}),
     fontWeight,
     fontSize: `${scaledFont}px`,
     // Chrome on Linux rounds the width of every letter to whole pixels unless it is told not to.
@@ -716,7 +770,7 @@ export const InlineTextEditor: React.FC<InlineTextEditorProps> = ({
     if (!faces) return { style };
     const found = runFace(run, baseFace(faces.text, faces.typography, faces.fonts), faces.fonts);
     if (found.face && found.face.id !== drawnFace(faces.text, faces.typography, faces.fonts)?.id) {
-      style.fontFamily = engineFontFamily(found.face.id, fallbackFontId, emoji);
+      style.fontFamily = familyWithLetters(engineFontFamily(found.face.id, fallbackFontId, emoji));
       style.fontWeight = found.face.weight;
     }
     const script = run.position ? scriptBox(run.font_size ?? fontSize, run.position) : undefined;
@@ -799,6 +853,7 @@ export const InlineTextEditor: React.FC<InlineTextEditorProps> = ({
       onRedo={() => step("redo")}
       onFormatCommand={formatCommand}
       onCompose={(active) => {
+        if (active) beforeCompositionRef.current = typedRef.current;
         composingRef.current = active;
         setComposing(active);
         if (!active && leaveAfterCompositionRef.current) {
@@ -840,6 +895,7 @@ export const InlineTextEditor: React.FC<InlineTextEditorProps> = ({
         setSelection(next);
       }}
       onCompositionStart={() => {
+        beforeCompositionRef.current = currentDraft();
         composingRef.current = true;
         setComposing(true);
       }}
@@ -865,6 +921,7 @@ export const InlineTextEditor: React.FC<InlineTextEditorProps> = ({
   return (
     <div
       ref={rootRef}
+      lang={language}
       className="lh-canvas-inline-editor"
       data-inline-editor="true"
       data-inline-editor-id={nodeId}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { documentHasEmojiText, DocumentStore, FORMAT_VERSION, operationsWithEmojiSwitch, parseId, PINNED_FONT_ID, type Document, type Node, type Operation } from "./index";
+import { documentHasEmojiText, DocumentStore, FORMAT_VERSION, operationsWithCjkSwitch, operationsWithEmojiSwitch, parseId, PINNED_FONT_ID, type Document, type Node, type Operation } from "./index";
 
 const text = (id: string, characters: string): Node => ({
   id: parseId(id), kind: "text", name: id, parent_id: null, children: [], visible: true, locked: false,
@@ -72,5 +72,27 @@ describe("the emoji switch of the editor (V5-E03)", () => {
   it("gives back a refused edit as it is", () => {
     const missing: Operation = { kind: "UpdateNode", id: parseId("nothing"), patch: { text: { characters: "🎉", font_size: 16, font_id: PINNED_FONT_ID } } };
     expect(added(plain(), [missing])).toEqual([]);
+  });
+});
+
+describe("the Japanese and Korean switch of the editor (V5-E03, 0.3.10)", () => {
+  const plain = () => document(text("a", "Hello"));
+  const cjk = (before: Document, operations: Operation[], languages: string[] = ["pl-PL", "en"]) => operationsWithCjkSwitch(before, operations, languages).slice(operations.length);
+
+  it("comes with the first letters typed or pasted, in the language they are written in", () => {
+    expect(cjk(plain(), [retype("こんにちは")])).toEqual([{ kind: "SetFallbackFonts", cjk: "ja" }]);
+    expect(cjk(plain(), [create(text("b", "한글"))])).toEqual([{ kind: "SetFallbackFonts", cjk: "ko" }]);
+  });
+
+  it("takes the browser's language for Han letters alone, and leaves the question open without one", () => {
+    expect(cjk(plain(), [retype("漢字")], ["en", "ko-KR", "ja"])).toEqual([{ kind: "SetFallbackFonts", cjk: "ko" }]);
+    expect(cjk(plain(), [retype("漢字")], ["zh-CN", "en"])).toEqual([]);
+  });
+
+  it("does not come for other letters, a sign, a document that shows such letters already, or one with the switch", () => {
+    expect(cjk(plain(), [retype("Zażółć ① 🎉")], ["ja"])).toEqual([]);
+    expect(cjk(document(text("a", "Hello"), text("b", "かな")), [retype("かな")])).toEqual([]);
+    const on = { ...plain(), script_fonts: { cjk: "ko" as const } };
+    expect(cjk(on, [retype("かな")])).toEqual([]);
   });
 });

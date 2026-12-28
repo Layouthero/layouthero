@@ -4,6 +4,9 @@ import * as React from "react";
 import {
   LICENSE_NOT_STATED,
   MAX_LICENSE_CHARS,
+  TEXT_LANGUAGES,
+  documentCjkLanguage,
+  documentHasCjkText,
   familyFaces,
   projectFamilies,
   type Document,
@@ -166,6 +169,11 @@ export const ProjectFontsDialog: React.FC<ProjectFontsDialogProps> = (props) => 
     <input id={id} className="lh-inspector-input" maxLength={MAX_LICENSE_CHARS} defaultValue={value} {...extra} />
   );
 
+  const cjkShown = React.useMemo(
+    () => open && (documentCjkLanguage(document) !== undefined || (document.manifest !== undefined && documentHasCjkText(document))),
+    [open, document],
+  );
+
   if (open && google && !pending) {
     return <GoogleFontsPicker fonts={document.fonts ?? []} sampleText={sampleText} onBack={() => setGoogle(false)} onClose={close} onDownloaded={downloaded} />;
   }
@@ -222,6 +230,28 @@ export const ProjectFontsDialog: React.FC<ProjectFontsDialogProps> = (props) => 
               </p>
             ))}
           </div>
+        ) : null}
+        {!pending && cjkShown ? (
+          <label className="lh-fonts-row">
+            <span>{t("fonts.cjk")}</span>
+            <select
+              className="lh-inspector-input"
+              aria-label={t("fonts.cjk")}
+              value={documentCjkLanguage(document) ?? "off"}
+              onChange={(event) => {
+                const next = event.currentTarget.value;
+                const result = onChange({ kind: "SetFallbackFonts", cjk: next === "off" ? null : (next as (typeof TEXT_LANGUAGES)[number]) });
+                setRefusals(result.ok ? [] : [result.message]);
+              }}
+            >
+              <option value="off">{t("fonts.cjk.off")}</option>
+              {TEXT_LANGUAGES.map((tag) => (
+                <option key={tag} value={tag}>
+                  {t(`inspector.textLanguage.${tag}`)}
+                </option>
+              ))}
+            </select>
+          </label>
         ) : null}
         {!pending && missing > 0 && onReplaceMissing ? (
           <div className="lh-fonts-row" data-testid="missing-fonts-notice">

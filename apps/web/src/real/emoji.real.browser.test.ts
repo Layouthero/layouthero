@@ -112,6 +112,13 @@ async function coloured(page: Page, png: Buffer): Promise<number> {
   }, png.toString("base64"));
 }
 
+/**
+ * Waits until the font is in the browser's cache. WebKit reports a cache write that the next page cuts off as a page
+ * error, although the app catches it, so a case that leaves the page at once waits for the write first.
+ */
+const fontStored = (page: Page): Promise<unknown> =>
+  page.waitForFunction(async (path) => Boolean(await caches.match(path, { cacheName: "layouthero-fonts" })), `/fonts/${EMOJI_FONT_FILE}`);
+
 describe.skipIf(MISSING)("color emoji (needs the fetched emoji font: node scripts/fonts/fetch-emoji-font.mts)", () => {
   it("a document with emoji offers Draw emoji; Play and the exported page show the same; one undo takes it back", { timeout: 300_000 }, async () => {
     let expected: Buffer;
@@ -228,6 +235,7 @@ describe.skipIf(MISSING)("color emoji (needs the fetched emoji font: node script
     for (const { name, document, rect, editor, limit } of cases) {
       await inContext({}, async (page) => {
         const id = await importFile(page, app.base, await pack(document));
+        await fontStored(page);
         const expected = await playPicture(app, page, id);
         keep(`play-${name}`, expected);
         expect(await coloured(page, expected), `${name}: Play draws color emoji`).toBeGreaterThan(400);
@@ -245,6 +253,7 @@ describe.skipIf(MISSING)("color emoji (needs the fetched emoji font: node script
         await inContext({}, async (fresh) => {
           const id = await importFile(fresh, app.base, await pack(document));
           const page = fresh;
+          await fontStored(page);
           await page.goto(`${app.base}/p/${id}/design/page-1`);
           const canvas = canvasOf(page);
         await expect.poll(async () => coloured(page, await canvas.screenshot())).toBeGreaterThan(400);

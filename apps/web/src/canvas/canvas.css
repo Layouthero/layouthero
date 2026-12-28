@@ -2249,6 +2249,14 @@
   background: var(--panel, #fff);
 }
 
+/* A long name of a section or a frame is cut in its row: it never runs over the rows around it or out of the panel. */
+.lh-page-section-row > .lh-button,
+.lh-page-section-chip,
+.lh-page-section-chip > .lh-button:first-child { min-width: 0; max-width: 100%; }
+.lh-page-section-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lh-page-section-count { flex: none; white-space: pre; }
+.lh-layer-row > .lh-component-group-badge { flex: 0 1 auto; min-width: 24px; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
 /* ED21–ED33 "Appearance" inspector section */
 .lh-surface {
   display: flex;

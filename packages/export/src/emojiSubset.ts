@@ -6,7 +6,7 @@
 const LIGATURE = 4;
 const EXTENSION = 7;
 
-type Tables = Map<string, Uint8Array>;
+export type Tables = Map<string, Uint8Array>;
 
 const view = (bytes: Uint8Array): DataView => new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 
@@ -150,7 +150,7 @@ function checksum(bytes: Uint8Array): number {
   return sum;
 }
 
-function writeFont(version: Uint8Array, tables: Tables): Uint8Array {
+export function writeFont(version: Uint8Array, tables: Tables): Uint8Array {
   const tags = [...tables.keys()].sort();
   const padded = (length: number): number => (length + 3) & ~3;
   const size = tags.reduce((sum, tag) => sum + padded(tables.get(tag)!.length), 12 + tags.length * 16);

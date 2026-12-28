@@ -1,0 +1,19 @@
+{
+  "files": [
+    {
+      "name": "cjk",
+      "file": "packages/core/src/__fixtures__/v41-cjk/cjk.lhproj",
+      "origin": "scripts/v5-e03/make-cjk-set.ts",
+      "stored": "cjk.json",
+      "pictures": [
+        "cjk.png"
+      ],
+      "features": [
+        "document.format.1",
+        "text.body",
+        "text.cjk.1",
+        "text.weight.1"
+      ]
+    }
+  ]
+}

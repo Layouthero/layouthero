@@ -169,7 +169,7 @@ const variableKeys = ({ token_bindings }: Node, prefix = ""): string[] =>
     .map((key) => `${prefix}token_bindings.${key}`);
 
 /** The values of a text besides its words that an instance may change when nobody said otherwise. */
-const TEXT_LOOK_KEYS: readonly string[] = ["text.font_size", "text.align", "text.line_height", "text.letter_spacing"];
+const TEXT_LOOK_KEYS: readonly string[] = ["text.font_size", "text.align", "text.line_height", "text.letter_spacing", "text.language"];
 
 const layerOverrideKeys = (node: Node): string[] => [
   ...(node.kind === "text" ? ["text.characters", ...TEXT_LOOK_KEYS].map((key) => `${node.id.value}.${key}`) : []),

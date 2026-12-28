@@ -551,6 +551,7 @@ const OVERRIDE_PROPERTY_LABELS: Readonly<Record<string, MessageKey>> = {
   "text.align": "cmd.component.prop.textAlign",
   "text.line_height": "cmd.component.prop.lineHeight",
   "text.letter_spacing": "cmd.component.prop.letterSpacing",
+  "text.language": "cmd.component.prop.language",
   opacity: "cmd.component.prop.opacity",
   typography: "cmd.component.prop.typography",
   "token_bindings.typography": "cmd.component.prop.typographyToken",

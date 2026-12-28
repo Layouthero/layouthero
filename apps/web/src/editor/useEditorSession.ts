@@ -1,7 +1,7 @@
 import * as React from "react";
 import { summarizeChange } from "./changeSummary.ts";
 import type { ApplyResult, CommandResult, Document, DocumentStore } from "@layouthero/core";
-import { operationsWithEmojiSwitch, snapshotView } from "@layouthero/core";
+import { operationsWithCjkSwitch, operationsWithEmojiSwitch, snapshotView } from "@layouthero/core";
 import { applyCanvasCommand } from "../canvas/connectCanvas.ts";
 import type { CanvasBatch } from "../canvas/types.ts";
 import type {
@@ -304,8 +304,9 @@ export function useEditorSession(
     (batch: CanvasBatch): CommandResult<ApplyResult> => {
       beforeChange();
       const previous = snapshotView(store.getSnapshot());
-      // The first emoji a person types or pastes is drawn in color (`text.emoji.1`), in the same undo step.
-      const operations = operationsWithEmojiSwitch(previous, batch.operations);
+      // The first emoji a person types or pastes is drawn in color (`text.emoji.1`), and the first Japanese or
+      // Korean letters with their font (`text.cjk.1`), in the same undo step.
+      const operations = operationsWithCjkSwitch(previous, operationsWithEmojiSwitch(previous, batch.operations), navigator.languages ?? []);
       const result = applyCanvasCommand(store, { ...batch, operations });
       if (!result.ok) {
         const message = commandConflictMessage(result.error);

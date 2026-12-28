@@ -1,5 +1,5 @@
 // One exported file per page of the document. A document with one page keeps the file names it always had.
-import { documentInUse, type Document, type Page } from "@layouthero/core";
+import { documentCjkLanguage, documentInUse, type Document, type Page } from "@layouthero/core";
 import type { ExportDiagnostic } from "./types";
 
 export interface ExportPage {
@@ -83,8 +83,13 @@ function textOf(document: Document, page: Page): string {
 
 export function exportPages(document: Document): ExportPage[] {
   const { pages, title } = document.manifest;
+  // Han letters alone do not say Chinese where the project says whose letters they are.
+  const spoken = (text: string): string | null => {
+    const found = languageOf(text);
+    return found === "zh" ? (documentCjkLanguage(document) ?? found) : found;
+  };
   // A page that does not settle its language speaks that of the project; `en` is what the export always wrote.
-  const whole = languageOf(pages.map((page) => textOf(document, page)).join("\n")) ?? "en";
+  const whole = spoken(pages.map((page) => textOf(document, page)).join("\n")) ?? "en";
   if (pages.length <= 1) return [{ slug: "index", title, lang: whole, document }];
   const taken = new Set<string>();
   return pages.map((page, index) => {
@@ -95,7 +100,7 @@ export function exportPages(document: Document): ExportPage[] {
     return {
       slug,
       title: `${page.name} – ${title}`,
-      lang: languageOf(textOf(document, page)) ?? whole,
+      lang: spoken(textOf(document, page)) ?? whole,
       document: { ...document, manifest: { ...document.manifest, pages: [page] } },
     };
   });

@@ -65,6 +65,8 @@ fn drawn_layer(
     };
     match field {
         "characters" => json!(item.node.text.as_ref().map(|text| &text.characters)),
+        "language" => serde_json::to_value(item.node.text.as_ref().and_then(|text| text.language))
+            .expect("language"),
         "visible" => json!(item.node.visible),
         "component" => json!(item.node.component_ref),
         // The web writes whole numbers without a fraction.

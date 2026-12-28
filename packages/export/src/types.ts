@@ -1,6 +1,6 @@
 // Export types — M4-02.
 // HTML/CSS and React export from LayoutHero Document model.
-import type { BundledFace, ProjectFont, Document, Id, FontVerticalMetrics, ModeMap } from "@layouthero/core";
+import type { BundledFace, ProjectFont, Document, Id, FontVerticalMetrics, ModeMap, CjkFont } from "@layouthero/core";
 import type { ModeAxes } from "./modeCss";
 
 export type ExportFormat = "html" | "react" | "tailwind";
@@ -40,6 +40,8 @@ export interface ExportOptions {
   projectFonts?: readonly ProjectFont[];
   /** The caller puts the emoji font of the build, cut to the texts, at `fonts/` + `EMOJI_FONT_FILE` (V5-E03). */
   emojiFont?: boolean;
+  /** The caller puts these Japanese and Korean files, cut to the texts, at `fonts/` + `cjkFontFile` (V5-E03). */
+  cjkFonts?: readonly CjkFont[];
   /** Metrics of project font files by their SHA-256 (`fontVerticalMetrics`); a trimmed text of one needs them. */
   fontMetrics?: Readonly<Record<string, FontVerticalMetrics>>;
   /**

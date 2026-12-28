@@ -98,13 +98,14 @@ fn value_error(key: &str, value: &Value) -> Option<String> {
         "align" => parse_text_align(value).err(),
         "line_height" => parse_text_line_height(value).err(),
         "letter_spacing" => parse_text_letter_spacing(value).err(),
+        "language" => crate::parse_text_language(value).err(),
         _ => crate::layout_value_error(key, value),
     }
 }
 
 /// The keys a layer may carry with a value nobody can use.
 fn optional_keys() -> impl Iterator<Item = &'static str> {
-    ["align", "line_height", "letter_spacing"]
+    ["align", "line_height", "letter_spacing", "language"]
         .into_iter()
         .chain(crate::LAYOUT_KEYS)
 }
@@ -143,6 +144,10 @@ impl From<RawTextBody> for TextBody {
         {
             body.letter_spacing = spacing;
             body.extra.remove("letter_spacing");
+        }
+        if let Some(Ok(language)) = body.extra.get("language").map(crate::parse_text_language) {
+            body.language = language;
+            body.extra.remove("language");
         }
         body.layout = crate::TextLayout::take(&mut body.extra);
         // List items in another form stay in `extra` in the same way.
@@ -223,7 +228,11 @@ fn is_spacing_key(key: &str) -> bool {
     names(key, "text.letter_spacing")
 }
 
-/// What one of the two features looks for.
+fn is_language_key(key: &str) -> bool {
+    names(key, "text.language")
+}
+
+/// What one of these features looks for.
 #[derive(Clone, Copy)]
 struct Looked {
     key: fn(&str) -> bool,
@@ -250,6 +259,16 @@ const SPACING: Looked = Looked {
     value: |body| {
         body.get("letter_spacing").is_some_and(|spacing| {
             parse_text_letter_spacing(spacing).is_ok_and(|spacing| spacing.is_some())
+        })
+    },
+};
+
+const LANGUAGE: Looked = Looked {
+    key: is_language_key,
+    body: |body| body.language.is_some(),
+    value: |body| {
+        body.get("language").is_some_and(|language| {
+            crate::parse_text_language(language).is_ok_and(|language| language.is_some())
         })
     },
 };
@@ -309,6 +328,15 @@ pub(crate) fn node_uses_text_spacing(node: &Node) -> bool {
 /// Whether a component needs [`TEXT_SPACING_FEATURE`], apart from its layers.
 pub(crate) fn component_uses_text_spacing(component: &Component) -> bool {
     used_in_component(component, SPACING)
+}
+
+pub(crate) fn node_uses_text_language(node: &Node) -> bool {
+    used_in_node(node, LANGUAGE)
+}
+
+/// Whether a component needs [`crate::TEXT_CJK_FEATURE`], apart from its layers.
+pub(crate) fn component_uses_text_language(component: &Component) -> bool {
+    used_in_component(component, LANGUAGE)
 }
 
 #[cfg(test)]

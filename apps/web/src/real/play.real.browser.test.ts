@@ -9,6 +9,7 @@ import type { Page } from "playwright";
 import { parseId, type Document, type Node } from "@layouthero/core";
 import { documentOf, layer } from "../test/realDoc.ts";
 import { canvasOf, close, coloursOf, createBlank, cutOffByNextPage, draw, importFile, layerNames, pack, saved, select, startRealApp, storedProject, until, withScreen, type RealApp } from "../test/realApp.ts";
+import { largestDifference } from "../test/textWalk.ts";
 
 const SHOTS = process.env.LH_SHOTS;
 type Rgb = [number, number, number];
@@ -50,20 +51,6 @@ const withLinks = (document: Document, links: ReturnType<typeof link>[], start?:
 const frame = (name: string, box: [number, number, number, number], rgb: Rgb, extra: Partial<Node> & { inside?: string } = {}) => layer("frame", name, box, { rgb, ...extra });
 
 /** The largest difference of one colour channel between two pictures; 255 when their sizes differ. */
-const largestDifference = (page: Page, one: Buffer, two: Buffer): Promise<number> =>
-  page.evaluate(async (pictures) => {
-    const [a, b] = await Promise.all(
-      pictures.map(async (data) => {
-        const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
-        const context = new OffscreenCanvas(bitmap.width, bitmap.height).getContext("2d")!;
-        context.drawImage(bitmap, 0, 0);
-        return context.getImageData(0, 0, bitmap.width, bitmap.height);
-      }),
-    );
-    if (a!.width !== b!.width || a!.height !== b!.height) return 255;
-    return a!.data.reduce((most, value, index) => Math.max(most, Math.abs(value - b!.data[index]!)), 0);
-  }, [one.toString("base64"), two.toString("base64")]);
-
 const openPreview = async (page: Page) => {
   await saved(page);
   await page.getByTestId("open-prototype-preview").click();

@@ -5,7 +5,7 @@
  */
 import { canonicalJson, toJson, type Document, type Node, type Page } from "@layouthero/core";
 import type { LayoutEngine, QualityIssue } from "@layouthero/quality";
-import { keepEmojiFont, keepFontFile, type RustRenderer } from "@layouthero/renderer";
+import { keepCjkFont, keepEmojiFont, keepFontFile, type RustRenderer } from "@layouthero/renderer";
 import { EditAudit } from "./editAudit.ts";
 
 /** Layers per message. */
@@ -37,6 +37,8 @@ export type AuditRequest =
   | { type: "font"; sha256: string; bytes: Uint8Array }
   /** The emoji font of the build, once per worker, for documents that draw with it. */
   | { type: "emoji-font"; sha256: string; bytes: Uint8Array }
+  /** A Japanese or Korean file of the build, once per worker. */
+  | { type: "cjk-font"; language: string; weight: number; sha256: string; bytes: Uint8Array }
   | RunMessage;
 
 export type AuditReply =
@@ -149,6 +151,10 @@ export function createAuditHost(
     }
     if (message.type === "emoji-font") {
       keepEmojiFont(message.sha256, message.bytes);
+      return;
+    }
+    if (message.type === "cjk-font") {
+      keepCjkFont(message, message.bytes);
       return;
     }
     if (message.type === "nodes") {

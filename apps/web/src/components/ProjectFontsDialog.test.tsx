@@ -143,3 +143,27 @@ describe("the dialog of project fonts", () => {
     expect(screen.queryByText(/grubości? \d/)).toBeNull();
   });
 });
+
+describe("the language of Japanese and Korean letters in the project (V5-E03, 0.3.10)", () => {
+  const field = () => screen.queryByRole<HTMLSelectElement>("combobox", { name: "Znaki japońskie i koreańskie" });
+  const doc = (characters: string, extra: Record<string, unknown> = {}) =>
+    ({ manifest: { pages: [{ nodes: [{ kind: "text", text: { characters } }] }] }, components: [], tokens: [], ...extra }) as unknown as Document;
+
+  it("is not there for a project without such letters", () => {
+    setup({ document: doc("abc") });
+    expect(field()).toBeNull();
+  });
+
+  it("shows what is chosen and writes the switch", () => {
+    const { onChange } = setup({ document: doc("かな", { script_fonts: { cjk: "ja" } }) });
+    expect(field()).toHaveValue("ja");
+    fireEvent.change(field()!, { target: { value: "ko" } });
+    fireEvent.change(field()!, { target: { value: "off" } });
+    expect(onChange.mock.calls.map(([operation]) => operation)).toEqual([{ kind: "SetFallbackFonts", cjk: "ko" }, { kind: "SetFallbackFonts", cjk: null }]);
+  });
+
+  it("is offered for such letters without the switch", () => {
+    setup({ document: doc("한글") });
+    expect(field()).toHaveValue("off");
+  });
+});

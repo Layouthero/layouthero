@@ -16,7 +16,7 @@ describe("A9: security headers of the self-hosted app", () => {
 
   it("repeats them in every location that adds a header of its own", () => {
     const own = locations.filter((location) => location.own.size > 0);
-    expect(own.map((location) => location.name)).toEqual(["= /sw.js", "/assets/"]);
+    expect(own.map((location) => location.name)).toEqual(["= /sw.js", "/assets/", "/fonts/"]);
     for (const location of own) expect(Object.fromEntries(location.own), location.name).toMatchObject(Object.fromEntries(ofServer));
   });
 });

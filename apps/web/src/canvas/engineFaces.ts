@@ -1,7 +1,7 @@
 // The letters of the engine for the text editor on the canvas: without them the browser would write the
 // text in a font of the computer, and the text would jump when the editing starts and ends.
-import { BUNDLED_FACES, EMOJI_FONT_FAMILY, parseProjectFace, styleFace, type BundledFace, type ProjectFont } from "@layouthero/core";
-import { instantiateRustWasmHost, keptEmojiFont, keptFontFile, onFontKept } from "@layouthero/renderer";
+import { BUNDLED_FACES, CJK_FONTS, EMOJI_FONT_FAMILY, parseProjectFace, styleFace, type BundledFace, type ProjectFont } from "@layouthero/core";
+import { instantiateRustWasmHost, keptCjkFont, keptEmojiFont, keptFontFile, onFontKept } from "@layouthero/renderer";
 import { assertWasmBytes, loadCanvasWasmBytes } from "./wasmArtifact.ts";
 
 /** A name no computer has. */
@@ -95,6 +95,31 @@ export async function addSampleFace(sha256: string, bytes: Uint8Array, weight: s
   return () => void document.fonts.delete(face);
 }
 
+/** The family of the Japanese or Korean files as the page knows them. */
+export const cjkFamily = (language: string): string => pageFamily(`CJK ${language}`);
+
+/** A `font-family` of `engineFontFamily` with the files of `language` where the engine has them: after the text faces. */
+export function withCjkFamily(chain: string, language: string): string {
+  const families = chain.split(", ");
+  const at = families.findIndex((family) => family === "Inter" || family === emojiFamilyOnly());
+  families.splice(at < 0 ? families.length : at, 0, `"${cjkFamily(language)}"`);
+  return families.join(", ");
+}
+
+const addedCjk = new Set<string>();
+
+/** Adds to the page the Japanese and Korean files that were read for the canvas (V5-E03). */
+export function loadCjkFaces(): void {
+  if (typeof FontFace !== "function" || !document.fonts?.add) return;
+  for (const font of CJK_FONTS) {
+    const file = keptCjkFont(font);
+    if (!file || addedCjk.has(font.sha256)) continue;
+    addedCjk.add(font.sha256);
+    // As the engine: weights above 500 take the Bold file.
+    document.fonts.add(new FontFace(cjkFamily(font.language), file.slice(), { weight: font.weight === 400 ? "1 500" : "501 1000" }));
+  }
+}
+
 let emojiAdded = false;
 
 /** Adds the emoji font to the page once it was read for the canvas (V5-E03). */
@@ -105,11 +130,12 @@ export function loadEmojiFace(): void {
   document.fonts.add(new FontFace(pageFamily(EMOJI_FONT_FAMILY), file.slice()));
 }
 
-/** Adds the files of the project and the emoji font now, and each one that is read later. Returns the way to stop. */
+/** Adds the files of the project and the fonts of the build now, and each one that is read later. Returns the way to stop. */
 export function followProjectFaces(fonts?: readonly ProjectFont[]): () => void {
   const load = () => {
     loadProjectFaces(fonts);
     loadEmojiFace();
+    loadCjkFaces();
   };
   load();
   return onFontKept(load);

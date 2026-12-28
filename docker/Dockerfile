@@ -39,7 +39,7 @@ RUN pnpm install --frozen-lockfile
 
 COPY --from=engine /engine/target/wasm32-unknown-unknown/release/lh_adapter.wasm ./target/wasm32-unknown-unknown/release/
 
-# The emoji font is not in Git: the script downloads the one file whose SHA-256 the sources name, or fails.
+# The emoji, Japanese and Korean fonts are not in Git: the script downloads the files whose SHA-256 the sources name, or fails.
 RUN node scripts/fonts/fetch-emoji-font.mts
 
 # Build web app

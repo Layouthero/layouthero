@@ -1881,11 +1881,12 @@ input[type="radio"]:checked { border: 5px solid var(--primary); }
 .lh-drawer--sheet > .lh-drawer-header { padding: 6px 8px 6px var(--space-4); }
 .lh-drawer--sheet .lh-drawer-title { font-size: 15px; }
 .lh-drawer--sheet > .lh-drawer-content { padding-block: var(--space-3); }
-/* The tabs of the inspector are its title: the button that closes the sheet stands beside them, and the fields begin higher. */
-.lh-drawer--sheet:has(.lh-inspector-tabs) > .lh-drawer-header { position: absolute; z-index: 4; top: 0; inset-inline-end: 0; box-sizing: border-box; width: calc(var(--touch-target) + 2 * var(--space-2)); height: calc(40px + 2 * var(--space-3)); padding: 0; justify-content: center; border: 0; border-start-end-radius: 14px; background: var(--panel); }
+/* The tabs of the inspector are its title: the button that closes the sheet stands beside them, and the fields begin higher.
+   It ends where the ground of the tabs ends, so that scrolled fields are cut by one line. */
+.lh-drawer--sheet:has(.lh-inspector-tabs) > .lh-drawer-header { position: absolute; z-index: 4; top: 0; inset-inline-end: 0; box-sizing: border-box; width: calc(var(--touch-target) + 2 * var(--space-2)); height: calc(40px + var(--space-3) + var(--space-1)); padding: calc(var(--space-3) - var(--space-1)) 0 0; justify-content: center; border: 0; border-start-end-radius: 14px; background: var(--panel); }
 .lh-drawer--sheet:has(.lh-inspector-tabs) .lh-drawer-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .lh-drawer--sheet .lh-inspector-tabs { margin-top: 0; margin-inline-end: calc(var(--touch-target) + var(--space-1)); }
-@media (pointer: coarse) { .lh-drawer--sheet:has(.lh-inspector-tabs) > .lh-drawer-header { height: calc(50px + 2 * var(--space-3)); } }
+@media (pointer: coarse) { .lh-drawer--sheet:has(.lh-inspector-tabs) > .lh-drawer-header { height: calc(50px + var(--space-3) + var(--space-1)); } }
 
 [data-project-geometry="true"] {
   direction: ltr;
@@ -3956,6 +3957,11 @@ h2.lh-page-bar-label {
 .lh-canvas-glyph-note > .lh-button { min-height: 26px; padding: 3px 8px; font-size: 12px; }
 .lh-canvas-glyph-note > .lh-icon-btn { width: 26px; height: 26px; min-height: 0; border-color: transparent; background: none; color: var(--muted); }
 @media (pointer: coarse) { .lh-canvas-glyph-note > :is(.lh-button, .lh-icon-btn) { min-width: var(--touch-target); min-height: var(--touch-target); } }
+/* On a phone the buttons would leave one letter of the sentence: they go under it. */
+@media (max-width: 600px) {
+  .lh-canvas-glyph-note { flex-wrap: wrap; justify-content: flex-end; row-gap: 0; padding-block: 8px 4px; }
+  .lh-canvas-glyph-note p { flex: 1 1 calc(100% - 40px); white-space: normal; }
+}
 
 /* Floating tool pill (Forma): one rounded dock, active tool = solid violet. */
 .lh-tool-pill {
@@ -5152,6 +5158,9 @@ h2.lh-page-bar-label {
   overflow-wrap: anywhere;
 }
 
+.lh-play-font-note { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin: 0; }
+.lh-play-font-note p { flex: 1 1 16rem; margin: 0; }
+
 .lh-play-limits {
   font-size: var(--type-label-size);
   line-height: var(--type-label-lh);
@@ -5634,6 +5643,8 @@ div.lh-reading-note > ul { display: grid; gap: 1px; margin: 0; padding: 0; list-
 .lh-design .lh-canvas-topbar > .lh-canvas-glyph-note { min-height: 32px; padding-block: 2px; }
 .lh-design .lh-canvas-context-banner,
 .lh-design .lh-canvas-stage > .lh-canvas-glyph-note { inset-block-start: 58px; }
+/* The bar over it is taller for a finger. */
+@media (pointer: coarse) { .lh-design .lh-canvas-stage > .lh-canvas-glyph-note { inset-block-start: 68px; } }
 
 /* What the canvas has to say goes to the status bar (Design.tsx); here it stays for screen readers. */
 .lh-design .lh-canvas-meta { position: absolute; inset-inline-start: 12px; bottom: 12px; z-index: 4; max-width: min(420px, calc(100% - 24px)); }

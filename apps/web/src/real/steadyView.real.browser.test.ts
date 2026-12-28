@@ -3,10 +3,11 @@
  *
  * The view stays under the hand when a bar gives its room back. The notice about storage under the canvas closes
  * by itself 8 s after a project opens and the canvas grows: a page that was only opened is fitted to the new
- * room, one that was drawn on, selected on or is being dragged on stays where it is.
+ * room, one that was drawn on or selected on stays where it is. While something is pressed the notice waits.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Page } from "playwright";
+import { POINTER_REST_MS } from "../components/pointerRest.ts";
 import { documentOf, layer } from "../test/realDoc.ts";
 import { canvasOf, createBlank, draw, importFile, layerNames, pack, select, startRealApp, until, withScreen, type RealApp } from "../test/realApp.ts";
 
@@ -101,18 +102,20 @@ describe("the view when the notice under the canvas closes", () => {
     );
   });
 
-  it("stays while a marquee is dragged", { timeout: 90_000 }, async () => {
+  it("keeps the notice while a marquee is dragged, and stays when it closes after it", { timeout: 90_000 }, async () => {
     await open(async (page) => {
       const [before, height] = [await settled(page), await heightOf(page)];
       const box = (await canvasOf(page).boundingBox())!;
       await page.mouse.move(box.x + 30, box.y + 80);
       await page.mouse.down();
       await page.mouse.move(box.x + 200, box.y + 220, { steps: 4 });
+      // Longer than the notice stands by itself: nothing moves under a press.
+      await page.waitForTimeout(8_000 + POINTER_REST_MS + 500);
       expect(await notice(page).isVisible(), "the notice is still up").toBe(true);
-      await noticeGone(page, height);
-      expect(await camera(page)).toBe(before);
+      expect(await heightOf(page)).toBe(height);
       await page.mouse.move(box.x + 260, box.y + 260, { steps: 2 });
       await page.mouse.up();
+      await noticeGone(page, height);
       expect(await settled(page)).toBe(before);
     });
   });

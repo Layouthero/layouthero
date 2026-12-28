@@ -7,17 +7,35 @@ import {
   blurDraws,
   drawnFace,
   effectiveArtworkTheme,
+  EMOJI_FONT_FAMILY,
+  needsCjkFont,
   resolveNodeTypography,
+  type CjkFont,
   type Node,
+  type TextLanguage,
 } from "@layouthero/core";
 import { emojiTextIn } from "./emojiCss";
+import { cjkFontsBrought, cjkLanguageOfNode } from "./cjkCss";
+import { cjkFontsOf } from "./cjkFonts";
 import type { ExpandedDocument } from "./expandInstances";
 import { isNetworkNode } from "./networkSvg";
 import { textFont } from "./textCss";
 import type { ExportDiagnostic } from "./types";
 
-/** Text the browser may break where the engine does not: the engine breaks lines at spaces only. */
-const BREAKS_WITHOUT_SPACE = /[^\s][-\u2010\u2013\u2014/?\u200b][^\s]|[\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff\uff00-\uffef]/u;
+/** Letters the engine breaks a line beside only when it draws them (`text.cjk.1`); before that a browser alone does. */
+const CJK_LETTER = /[\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff\uff00-\uffef]/u;
+/** A sign inside a word after which some browser ends a line, and the letter that then begins the next one. */
+const AFTER_SIGN = /\S(?=[-\u2010\u2013\u2014/?!\u2026\u2025}|\u201d\u200b]([^\s.,:;!?)\]}%'"\u201d\u00bb\u2026\u2025\-\u2010\u2013\u2014/|]))/gu;
+/** Small kana and the length mark: in a Korean text Chromium begins a line with them, the engine and the others do not. */
+const SMALL_KANA = /\S[ぁぃぅぇぉっゃゅょゎゕゖァィゥェォッャュョヮヵヶ\u31f0-\u31ff\uff67-\uff70ー]/u;
+
+/** Whether a browser can end a line where the engine does not; `language` is that of the drawn Japanese or Korean letters. */
+function breaksOtherwise(characters: string, language: TextLanguage | undefined): boolean {
+  if (!language && CJK_LETTER.test(characters)) return true;
+  // The engine ends a line after a sign only before a letter it draws from a Japanese or Korean font (`breaks.rs`).
+  for (const [, next] of characters.matchAll(AFTER_SIGN)) if (!language || !needsCjkFont(next!)) return true;
+  return language === "ko" && SMALL_KANA.test(characters);
+}
 
 interface Ancestors {
   /** The nearest ancestor whose rotation makes CSS, but not the engine, blend a child inside it only. */
@@ -28,7 +46,7 @@ interface Ancestors {
  * @param brought the faces whose files travel with the export.
  * @param emojiFont whether the emoji font travels with it.
  */
-export function editorDifferences({ document, templateLayers }: ExpandedDocument, brought: readonly { family: string }[] = [], emojiFont = false): ExportDiagnostic[] {
+export function editorDifferences({ document, templateLayers }: ExpandedDocument, brought: readonly { family: string }[] = [], emojiFont = false, cjkFonts: readonly CjkFont[] = []): ExportDiagnostic[] {
   const out: ExportDiagnostic[] = [];
   const theme = effectiveArtworkTheme(document);
   const fonts = new Map<string, Node>();
@@ -70,8 +88,8 @@ export function editorDifferences({ document, templateLayers }: ExpandedDocument
           report("TYPOGRAPHY_NOT_EXPORTED", `The weight ${typography.font_weight} of the text style on ${id} is drawn as ${drawn}, the nearest there is, in the export as in the editor.`);
         }
         if (font && !fonts.has(font.family)) fonts.set(font.family, node);
-        if (node.size_mode[0] !== "hug" && BREAKS_WITHOUT_SPACE.test(node.text.characters)) {
-          report("EDITOR_TEXT_BREAK", `Text ${id} can break after a hyphen or between characters in the browser; the editor breaks lines at spaces only, so its lines can differ.`);
+        if (node.size_mode[0] !== "hug" && breaksOtherwise(node.text.characters, cjkLanguageOfNode(node, document))) {
+          report("EDITOR_TEXT_BREAK", `Text ${id} can break in the browser after a sign such as a hyphen or between characters where the editor does not, so its lines can differ.`);
         }
       }
 
@@ -95,8 +113,22 @@ export function editorDifferences({ document, templateLayers }: ExpandedDocument
     });
   }
 
+  if (cjkFontsOf(document).some(({ font }) => !cjkFonts.includes(font))) {
+    out.push({
+      ruleId: "CJK_FONT_NOT_EMBEDDED",
+      severity: "warning",
+      message: "The export does not contain the Japanese or Korean font, so the browser draws these letters with the viewer's own font and lines can break in other places than in the editor.",
+    });
+  }
+
   const families = new Set<string>(brought.map((face) => face.family));
   const inside = [...fonts.keys()].filter((family) => families.has(family));
+  if (emojiFont && emojiTextIn(document) !== "") inside.push(EMOJI_FONT_FAMILY);
+  for (const { source } of cjkFontsBrought(document, cjkFonts)) {
+    // "NotoSansJP-Bold.otf" is Noto Sans JP; both weights are one font here.
+    const name = `Noto Sans ${/NotoSans([A-Z]+)-/.exec(source)![1]}`;
+    if (!inside.includes(name)) inside.push(name);
+  }
   if (inside.length > 0) {
     out.push({
       ruleId: "FONT_EMBEDDED",

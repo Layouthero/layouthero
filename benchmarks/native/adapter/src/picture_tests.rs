@@ -511,6 +511,8 @@ fn an_alignment_or_line_height_that_is_not_valid_is_reported_and_the_text_drawn(
         json!({"line_height": 1e30}),
         json!({"line_height": -20}),
         json!({"letter_spacing": "2px"}),
+        json!({"language": "xx"}),
+        json!({"language": 1}),
     ] {
         let session = draw(extra.clone());
         assert_eq!(codes(&session), ["UNSUPPORTED_FIELD"], "{extra}");

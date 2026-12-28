@@ -20,6 +20,7 @@ export async function parseDesign(bytes: Uint8Array, path: string): Promise<Desi
     const design = { document: unpacked.archive.document, archive: unpacked.archive };
     await keepFontFiles(design);
     await keepEmoji(design.document);
+    await keepCjk(design.document);
     return design;
   }
   let document: unknown;
@@ -31,6 +32,7 @@ export async function parseDesign(bytes: Uint8Array, path: string): Promise<Desi
   const { newerFormat } = inspectRawDocumentForNewerFormat(document);
   if (newerFormat) throw new Error(newerFormat.message);
   await keepEmoji(document);
+  await keepCjk(document);
   return { document };
 }
 
@@ -67,6 +69,23 @@ async function keepEmoji(document: unknown): Promise<void> {
   if (!bytes) return;
   const { keepEmojiFont } = await import("@layouthero/renderer");
   keepEmojiFont(EMOJI_FONT.sha256, bytes);
+}
+
+/** The Japanese and Korean files the design needs, for every renderer this command opens. */
+async function keepCjk(document: unknown): Promise<void> {
+  if ((document as { script_fonts?: { cjk?: unknown } } | null)?.script_fonts?.cjk === undefined) return;
+  const [{ cjkFontsOf }, { readCjkFont }, { keepCjkFont }] = await Promise.all([import("@layouthero/export"), import("./cjkFont"), import("@layouthero/renderer")]);
+  // A file that cannot be read as a document yet is refused by the check that follows.
+  let needed: ReturnType<typeof cjkFontsOf> = [];
+  try {
+    needed = cjkFontsOf(document as Document);
+  } catch {
+    return;
+  }
+  for (const { font } of needed) {
+    const bytes = readCjkFont(font);
+    if (bytes) keepCjkFont(font, bytes);
+  }
 }
 
 /** A design that passed the document rules. */

@@ -1901,6 +1901,7 @@ export const Design: React.FC<DesignProps> = ({
                 onCommand={onCommand}
                 // The switch is a value of the stored document, not an edit of what is shown.
                 onDrawEmoji={onProposal && storedDocument ? () => void onProposal({ expected_revision: storedDocument.manifest.revision, operations: [{ kind: "SetFallbackFonts", emoji: true }] }) : undefined}
+                onDrawCjk={onProposal && storedDocument ? (cjk) => void onProposal({ expected_revision: storedDocument.manifest.revision, operations: [{ kind: "SetFallbackFonts", cjk }] }) : undefined}
                 onPreview={onPreview}
                 loadRenderer={loadRenderer}
                 bindCommands={bindCommands}

@@ -1,0 +1,19 @@
+{
+  "faces": [
+    {"text": "漢字", "document": "ja", "layer": null, "needs": true, "language": "ja"},
+    {"text": "漢字", "document": "ko", "layer": null, "needs": true, "language": "ko"},
+    {"text": "漢字かな", "document": "ko", "layer": null, "needs": true, "language": "ja"},
+    {"text": "한글 漢", "document": "ja", "layer": null, "needs": true, "language": "ko"},
+    {"text": "漢字", "document": "ja", "layer": "ko", "needs": true, "language": "ko"},
+    {"text": "かな", "document": "ja", "layer": "ko", "needs": true, "language": "ko"},
+    {"text": "한かな", "document": "ko", "layer": null, "needs": true, "language": "ko"},
+    {"text": "한かな", "document": "ja", "layer": null, "needs": true, "language": "ja"},
+    {"text": "한かな", "document": "ko", "layer": "ja", "needs": true, "language": "ja"},
+    {"text": "ｱｲ", "document": "ko", "layer": null, "needs": true, "language": "ja"},
+    {"text": "・漢", "document": "ko", "layer": null, "needs": true, "language": "ko"},
+    {"text": "Hello, 2 × 3 …", "document": "ja", "layer": null, "needs": false, "language": "ja"},
+    {"text": "「」。", "document": "ko", "layer": null, "needs": true, "language": "ko"},
+    {"text": "ＡＢ１２", "document": "ja", "layer": null, "needs": true, "language": "ja"}
+  ],
+  "weights": [[100, 400], [400, 400], [500, 400], [600, 700], [700, 700], [900, 700]]
+}

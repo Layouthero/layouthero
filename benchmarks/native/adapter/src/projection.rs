@@ -1148,6 +1148,8 @@ struct TextStore {
     invalidations: u64,
     /// The document of the projection draws emoji with the emoji font (`text.emoji.1`).
     emoji: bool,
+    /// The language it draws Japanese and Korean in (`text.cjk.1`).
+    cjk: Option<lh_core::TextLanguage>,
 }
 
 impl TextStore {
@@ -1793,6 +1795,7 @@ impl ProjectionSession {
         } else {
             let mut engine = LayoutEngine::new(width, height);
             engine.set_emoji(lh_core::document_uses_emoji_font(document));
+            engine.set_cjk(lh_core::document_cjk_language(document));
             engine.set_breakpoints(&document.manifest.breakpoints);
             for page in &document.manifest.pages {
                 for node in &page.nodes {
@@ -1929,6 +1932,7 @@ impl ProjectionSession {
 
         texts.start_projection();
         texts.emoji = lh_core::document_uses_emoji_font(document);
+        texts.cjk = lh_core::document_cjk_language(document);
         let mut nodes = Vec::new();
         let mut items = Vec::new();
         for page in &document.manifest.pages {
@@ -3015,7 +3019,11 @@ fn push_node_diagnostics(
             field.strip_prefix(id).is_some_and(|rest| {
                 matches!(
                     rest,
-                    ".text.align" | ".text.line_height" | ".text.letter_spacing" | ".text.runs"
+                    ".text.align"
+                        | ".text.line_height"
+                        | ".text.letter_spacing"
+                        | ".text.language"
+                        | ".text.runs"
                 ) || rest
                     .strip_prefix(".text.")
                     .is_some_and(|key| lh_core::LAYOUT_KEYS.contains(&key))
@@ -4286,7 +4294,21 @@ fn attach_text(
     let style = style
         .with_spans(runs.spans.clone())
         .with_shown(runs.shown.clone())
-        .with_emoji(texts.draws_emoji());
+        .with_emoji(texts.draws_emoji())
+        .with_cjk(texts.cjk);
+    for (language, weight) in lh_text::cjk_fonts_for(effective_font_id, &body.characters, &style) {
+        if !lh_text::has_cjk_font(language, weight) {
+            diagnostics.push(Diagnostic {
+                code: "CJK_FONT_MISSING".to_string(),
+                node_id: Some(id.to_string()),
+                message: format!(
+                    "node {id}: the font cjk-{}-{weight} is not loaded; its letters are drawn as boxes",
+                    language.tag()
+                ),
+                ranges: None,
+            });
+        }
+    }
     if texts.emoji && !lh_text::has_emoji_font() && lh_text::has_emoji(&body.characters) {
         diagnostics.push(Diagnostic {
             code: "EMOJI_FONT_MISSING".to_string(),
@@ -4311,6 +4333,10 @@ fn attach_text(
     ) {
         Ok(report) => {
             for fb in &report.fallbacks {
+                // The document asks for these letters in this font (`text.cjk.1`): nothing else took its place.
+                if fb.font_id.starts_with("cjk-") {
+                    continue;
+                }
                 diagnostics.push(Diagnostic {
                     code: "FONT_FALLBACK".to_string(),
                     node_id: Some(id.to_string()),

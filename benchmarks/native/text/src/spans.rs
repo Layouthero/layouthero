@@ -319,9 +319,16 @@ pub(crate) struct InkCollector {
     /// The colors of the emoji drawn, red, green, blue, alpha, each once.
     pub(crate) palette: Vec<[u8; 4]>,
     emoji: bool,
+    /// The glyphs taken from each Japanese or Korean file.
+    pub(crate) cjk:
+        std::collections::BTreeMap<(crate::TextLanguage, u16), std::collections::BTreeSet<u16>>,
 }
 
 impl InkCollector {
+    pub(crate) fn cjk_glyph(&mut self, file: (crate::TextLanguage, u16), glyph: u16) {
+        self.cjk.entry(file).or_default().insert(glyph);
+    }
+
     /// A layer of an emoji. `color` is its own color; `None`: that of the text, `span`.
     pub(crate) fn layer(&mut self, color: Option<[u8; 4]>, span: u16, contours: Vec<Contour>) {
         let paint = match color {

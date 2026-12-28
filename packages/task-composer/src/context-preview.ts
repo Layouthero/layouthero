@@ -11,6 +11,8 @@ import {
   sha256Hex,
   textAlignOf,
   textLetterSpacingOf,
+  textLanguageOf,
+  type TextLanguage,
   textLineHeightOf,
   type Document,
   type Node,
@@ -50,6 +52,7 @@ export interface ContextTextItem extends ContextItemBase {
   align?: TextAlign;
   line_height?: number;
   letter_spacing?: number;
+  language?: TextLanguage;
 }
 
 export interface ContextThumbnailItem extends ContextItemBase {
@@ -392,10 +395,12 @@ export async function buildContextPreview(input: ContextPreviewInput): Promise<C
       const align = textAlignOf(node.text);
       const lineHeight = textLineHeightOf(node.text);
       const letterSpacing = textLetterSpacingOf(node.text);
+      const language = textLanguageOf(node.text);
       const paragraph = {
         ...(align !== undefined ? { align } : {}),
         ...(lineHeight !== undefined ? { line_height: lineHeight } : {}),
         ...(letterSpacing !== undefined ? { letter_spacing: letterSpacing } : {}),
+        ...(language !== undefined ? { language } : {}),
       };
       items.push({
         id: itemId,

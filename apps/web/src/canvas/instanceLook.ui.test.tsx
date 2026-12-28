@@ -98,6 +98,22 @@ describe("InstanceLookPanel", () => {
     expect(screen.getByText("Zmienione: 1")).toBeTruthy();
   });
 
+  it("keeps a field and what is typed in it while the editor draws itself again", () => {
+    const { document, component, instance } = makeDocument();
+    const panel = () => (
+      <InstanceLookPanel document={{ ...document }} component={component} node={instance} disabled={false} onSet={vi.fn()} onSetMany={vi.fn()} onReset={vi.fn()} onError={vi.fn()} />
+    );
+    const view = render(panel());
+    fireEvent.click(within(screen.getByTestId("instance-look-tree")).getByRole("treeitem", { name: /^label/ }));
+    const field = screen.getByLabelText("Tekst") as HTMLInputElement;
+    field.focus();
+    fireEvent.change(field, { target: { value: "" } });
+    view.rerender(panel());
+    expect(screen.getByLabelText("Tekst")).toBe(field);
+    expect(field.value).toBe("");
+    expect(window.document.activeElement).toBe(field);
+  });
+
   it("lists the layers, marks the changed one, and edits a text layer by override key", () => {
     const { onSet } = renderPanel({ "box.surface.fills": [{ id: "f", visible: true, opacity: 1, blend: "normal", paint: { kind: "solid", color: { r: 1, g: 2, b: 3, a: 255 } } }] });
     const tree = screen.getByTestId("instance-look-tree");
@@ -515,5 +531,46 @@ describe("InstanceLookPanel tree", () => {
     expect(screen.getByTestId("instance-look-layer").dataset.path).toBe("card-root/r118");
     for (let i = 0; i < 5; i++) fireEvent.keyDown(tree, { key: "ArrowUp" });
     await vi.waitFor(() => expect(globalThis.document.activeElement?.getAttribute("data-path")).toBe("card-root/r113"));
+  });
+});
+
+describe("InstanceLookPanel language of the letters", () => {
+  const open = (characters: string, extra: { overrides?: Record<string, unknown>; allowed?: boolean } = {}) => {
+    const { document, component, instance } = makeDocument(extra.overrides);
+    component.nodes[2]!.text!.characters = characters;
+    component.overrides_whitelist.push(...["font_size", "align", "line_height", "letter_spacing", ...(extra.allowed === false ? [] : ["language"])].map((key) => `label.text.${key}`));
+    const onSet = vi.fn();
+    const onReset = vi.fn();
+    render(<InstanceLookPanel document={document} component={component} node={instance} disabled={false} onSet={onSet} onSetMany={vi.fn()} onReset={onReset} onError={vi.fn()} />);
+    fireEvent.click(within(screen.getByTestId("instance-look-tree")).getByRole("treeitem", { name: /^label/ }));
+    return { onSet, onReset };
+  };
+  const select = () => screen.queryByLabelText("Język znaków") as HTMLSelectElement | null;
+  const group = () => window.document.querySelector('[data-group="text-size"]')!.textContent;
+
+  it("is not offered for Latin letters", () => {
+    open("Hello", { allowed: false });
+    expect(select()).toBeNull();
+    expect(group()).not.toContain("Komponent nie pozwala na to.");
+  });
+
+  it("writes the chosen language and takes it back to the component's", () => {
+    const { onSet, onReset } = open("かな");
+    expect([...select()!.options].map((option) => option.textContent)).toEqual(["Z komponentu", "Japoński", "Koreański"]);
+    fireEvent.change(select()!, { target: { value: "ko" } });
+    expect(onSet).toHaveBeenCalledWith("label.text.language", "ko");
+    fireEvent.change(select()!, { target: { value: "" } });
+    expect(onReset).toHaveBeenCalledWith(["label.text.language"]);
+  });
+
+  it("is offered once a language is set, whatever the letters", () => {
+    open("Hello", { overrides: { "label.text.language": "ja" } });
+    expect(select()!.value).toBe("ja");
+  });
+
+  it("stays off where the component does not allow it", () => {
+    open("かな", { allowed: false });
+    expect(select()!.disabled).toBe(true);
+    expect(group()).toContain("Komponent nie pozwala na to.");
   });
 });

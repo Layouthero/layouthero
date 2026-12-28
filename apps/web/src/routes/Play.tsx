@@ -28,6 +28,7 @@ import {
 } from "../play/hotspots.ts";
 import { OverlayLayer } from "../play/OverlayLayer.tsx";
 import { useDissolve } from "../play/useDissolve.ts";
+import { PlayFontNotice, usePlayFonts } from "../play/playFonts.tsx";
 import { useFrameRaster } from "../play/useFrameRaster.ts";
 import { useFrameRenderer } from "../play/useFrameRenderer.ts";
 import { useSharpPicture } from "../play/useSharpPicture.ts";
@@ -279,7 +280,8 @@ export const Play: React.FC<PlayProps> = ({ rasterize }) => {
   // Pictures are cached by their inputs; a changed document forgets them. The revision is the
   // document's own word for a change: `document` itself is a fresh object on every render.
   const documentKey = document?.manifest.revision ?? 0;
-  const { result: shown, pending } = useFrameRaster(currentId, draw, `${documentKey}|${currentId ?? ""}|${variantKey}`);
+  const fonts = usePlayFonts(document);
+  const { result: shown, pending } = useFrameRaster(currentId, draw, `${documentKey}|${currentId ?? ""}|${variantKey}|${fonts.read}`);
   const raster = shown?.ok ? shown.raster : null;
   const fitted = raster && space ? playScale(raster, space, sizeChoice) : null;
   const shownWidth = raster && fitted ? Math.floor(raster.width * fitted.scale) : null;
@@ -290,7 +292,7 @@ export const Play: React.FC<PlayProps> = ({ rasterize }) => {
     looks: currentId ? (looksByFrame[currentId] ?? {}) : {},
     variants,
     shownWidth: pending || shownWidth === null ? null : Math.round(shownWidth * (window.devicePixelRatio || 1)),
-    documentKey,
+    documentKey: `${documentKey}|${fonts.read}`,
   });
   // A look can make the frame another size: it is then shown that much larger or smaller, at the same scale.
   const grown = lookRegion?.grown;
@@ -532,6 +534,7 @@ export const Play: React.FC<PlayProps> = ({ rasterize }) => {
       <>
         {header(<h1>{t("play.title")}</h1>, null)}
         {unsupported ? <p className="lh-alert lh-alert--warning" role="status">{t("play.briefUnsupported", { schema: unsupported })}</p> : null}
+        <PlayFontNotice failed={fonts.failed} />
         {missing ? (
           <StatePanel kind="warning" role="status" headingLevel={2} title={t("play.frameMissing.title")} testId="play-frame-missing">
             <p>{t("play.frameMissing.body", { id: frameParam ?? "" })}</p>
@@ -740,6 +743,7 @@ export const Play: React.FC<PlayProps> = ({ rasterize }) => {
     <div className="lh-route lh-play lh-play--full" data-testid="play" ref={rootRef}>
       {header(names, viewControls)}
       {unsupported ? <p className="lh-alert lh-alert--warning" role="status">{t("play.briefUnsupported", { schema: unsupported })}</p> : null}
+      <PlayFontNotice failed={fonts.failed} />
       {offersStart ? (
         <div className="lh-play-start" role="group" aria-label={t("play.start.aria")} data-testid="play-start">
           {phone ? (

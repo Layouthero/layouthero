@@ -589,10 +589,22 @@ pub unsafe extern "C" fn lh_asset_put(
 }
 
 /// An asset of a project: a font file goes to the engine's fonts (no size), everything else is an image.
-/// The emoji font of the app comes under `emoji:` and the SHA-256 of its bytes.
+/// The emoji font of the app comes under `emoji:` and the SHA-256 of its bytes, a Japanese or Korean
+/// font under `cjk:<language>:<weight>:<SHA-256>`.
 pub(crate) fn register_asset(id: &str, data: &[u8]) -> Result<(u32, u32), String> {
     if id.starts_with("emoji:") {
         return lh_text::register_emoji_font(data)
+            .map(|()| (0, 0))
+            .map_err(|err| err.to_string());
+    }
+    if let Some(name) = id.strip_prefix("cjk:") {
+        let mut parts = name.split(':');
+        let language = parts.next().and_then(lh_core::TextLanguage::from_tag);
+        let weight = parts.next().and_then(|weight| weight.parse().ok());
+        let (Some(language), Some(weight)) = (language, weight) else {
+            return Err(format!("not a CJK font asset: {id}"));
+        };
+        return lh_text::register_cjk_font(language, weight, data)
             .map(|()| (0, 0))
             .map_err(|err| err.to_string());
     }

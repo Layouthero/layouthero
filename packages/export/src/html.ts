@@ -67,6 +67,7 @@ import { blockClasses, blockSpacing, breakPieces, listTree, prettyNode, followsT
 import { layerTrim, textCharacters, textCss, textFont } from "./textCss";
 import { linkGroups, textParts, type TextPart } from "./runCss";
 import { EMOJI_STYLE, emojiExported, emojiPieces, wholeEmojiParts } from "./emojiCss";
+import { CJK_STYLE, cjkLanguageOfNode, withCjkFamily } from "./cjkCss";
 import { responsiveCss, type ResponsiveCss } from "./responsive";
 import { exportPages, pageClass, uniqueDiagnostics } from "./pages";
 import { expandWithLooks, statePlan, withLookNodes, type ExportControl, type StatePlan } from "./controlStates";
@@ -450,6 +451,8 @@ function nodeStyle(
   const clamped = node.kind === "text" ? isClamped(node, document, cutTexts) : true;
   if (node.kind === "text") {
     Object.assign(style, textCss(node, resolveNodeTypography(document, authored, theme), color, document.fonts, metrics, clamped));
+    const language = cjkLanguageOfNode(node, document);
+    if (language && style.fontFamily) Object.assign(style, CJK_STYLE, { fontFamily: withCjkFamily(style.fontFamily, language, node.text!.characters) });
   } else if (color && !isNetworkNode(node)) {
     style.backgroundColor = color;
   }
@@ -691,7 +694,10 @@ function placedElement(node: Node, control: ExportControl | undefined, element: 
 function layerParts(node: Node, document: Document, diags: ExportDiagnostic[]): TextPart[] | undefined {
   const theme = effectiveArtworkTheme(document);
   const written = textParts(node, resolveNodeTypography(document, node, theme), document.fonts, diags);
-  const parts = written && document.script_fonts?.emoji ? wholeEmojiParts(written) : written;
+  const whole = written && document.script_fonts?.emoji ? wholeEmojiParts(written) : written;
+  // A part in another typeface has the same letters behind it.
+  const language = cjkLanguageOfNode(node, document);
+  const parts = language ? whole?.map((part) => (part.style?.fontFamily ? { ...part, style: { ...part.style, fontFamily: withCjkFamily(part.style.fontFamily, language, node.text!.characters) } } : part)) : whole;
   if (!parts?.some((part) => part.link) || !insideInteractive(document, node)) return parts;
   diags.push({
     ruleId: "TEXT_LINK_NESTED",
@@ -1360,9 +1366,10 @@ function exportNode(
     Object.entries(written.attributes).map(([name, value]) => ` ${name}="${value}"`).join("") +
     (label === null ? "" : ` aria-label="${escapeHtml(label)}"`);
   const modeAttrs = modeWords(context, node.modes, () => modesAt(document, node));
+  const language = cjkLanguageOfNode(node, document);
   const shown = shownByRange.has(node.id.value) || (looks?.layers.has(node.id.value) ?? false);
   const shared = looks?.shared.get(node.id.value);
-  const html = `<${tag}${roleAttrs}${modeAttrs} class="${nodeToHtmlClass(node, shown)} ${escapeHtml(rule.classes)}${shared ? ` ${shared}` : ""}">${innerHtml}</${tag}>`;
+  const html = `<${tag}${roleAttrs}${modeAttrs}${language ? ` lang="${language}"` : ""} class="${nodeToHtmlClass(node, shown)} ${escapeHtml(rule.classes)}${shared ? ` ${shared}` : ""}">${innerHtml}</${tag}>`;
 
   return { html, css: cssRules.join("\n"), diagnostics: diags };
 }
@@ -1558,7 +1565,7 @@ export function htmlParts(source: Document, options: ExportOptions, writeRule: N
     componentMap: new Map(),
     cutAtEdge: framesCutAtTheirEdge(document),
     fitsWindow,
-    diagnostics: [...expanded.diagnostics, ...editorDifferences(expanded, [...(options.fonts ?? []), ...(options.projectFonts ?? [])], options.emojiFont)],
+    diagnostics: [...expanded.diagnostics, ...editorDifferences(expanded, [...(options.fonts ?? []), ...(options.projectFonts ?? [])], options.emojiFont, options.cjkFonts)],
   };
 
   collectTokens(document, context);
@@ -1753,6 +1760,7 @@ function exportReactNode(
     `className: "lh-node lh-kind-${escapeCssIdent(node.kind)} lh-id-${escapeCssIdent(node.id.value)}${looks?.shared.has(node.id.value) ? ` ${looks.shared.get(node.id.value)}` : ""}"`,
     `style: ${styleObj}`,
     ...(tag === "button" ? ['type: "button"'] : []),
+    ...(cjkLanguageOfNode(node, document) ? [`lang: ${JSON.stringify(cjkLanguageOfNode(node, document))}`] : []),
     ...(tag === "a" && !control ? ["tabIndex: 0"] : []),
     ...Object.entries(written.attributes).map(([name, value]) => reactAttribute(name, value)),
     ...(label === null ? [] : [`"aria-label": ${JSON.stringify(label)}`]),
@@ -1825,7 +1833,7 @@ function reactStateRules(looks: Looks<ReactContent>): string {
 
 export function exportReact(source: Document, options: ExportOptions): ExportResult {
   const { expanded, plan, looks, document, context } = reactParts(source, options);
-  const instanceDiagnostics = [...expanded.diagnostics, ...editorDifferences(expanded, [...(options.fonts ?? []), ...(options.projectFonts ?? [])], options.emojiFont)];
+  const instanceDiagnostics = [...expanded.diagnostics, ...editorDifferences(expanded, [...(options.fonts ?? []), ...(options.projectFonts ?? [])], options.emojiFont, options.cjkFonts)];
   const used = plan ? withLookNodes(document, plan.lookNodes) : document;
 
   let componentCode = "";
