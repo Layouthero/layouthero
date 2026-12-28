@@ -162,40 +162,52 @@ function validateJpeg(bytes: Uint8Array): ImageValidationResult {
   return { ok: false, errors };
 }
 
-/** Very light SVG XML sanity check without a DOM parser. */
+/** Parts of an XML file that are no elements: a comment, plain text and an instruction such as `<?xml … ?>`. */
+const NO_ELEMENT = [["<!--", "-->"], ["<![CDATA[", "]]>"], ["<?", "?>"]] as const;
+
+/**
+ * Very light SVG XML sanity check without a DOM parser. Drawing programs write a declaration and comments before the
+ * root, and elements of their own with a prefix (`<rdf:RDF>`) inside it. The file is read once, from start to end.
+ */
 export function validateSvgXml(input: string): boolean {
-  if (typeof input !== "string" || input.length === 0) {
-    return false;
-  }
-  const trimmed = input.trim();
-  if (!/^<svg\b/i.test(trimmed)) {
-    return false;
-  }
-  const tags = trimmed.match(/<[^>]*>/g);
-  if (!tags) {
-    return false;
-  }
+  if (typeof input !== "string" || !input.trim().startsWith("<")) return false;
   const stack: string[] = [];
-  for (const tag of tags) {
-    if (/^<\?/i.test(tag)) continue; // processing instruction
-    if (/^<!DOCTYPE/i.test(tag)) continue; // doctype
-    if (/^<!\[CDATA\[/i.test(tag)) continue; // CDATA section
-    if (/^<!--/i.test(tag)) continue; // comment
-    const closeMatch = tag.match(/^<\/(.+)>/i);
-    if (closeMatch) {
-      const name = closeMatch[1].trim().toLowerCase();
-      if (stack.pop() !== name) {
-        return false;
-      }
-    } else if (tag.trim().endsWith("/>")) {
-      // Self-closing element.
+  let root = false;
+  for (let at = input.indexOf("<"); at >= 0; at = input.indexOf("<", at)) {
+    const other = NO_ELEMENT.find(([start]) => input.startsWith(start, at));
+    if (other) {
+      const end = input.indexOf(other[1], at + other[0].length);
+      if (end < 0) return false;
+      at = end + other[1].length;
       continue;
-    } else {
-      const openMatch = tag.match(/^<([a-zA-Z][a-zA-Z0-9]*)/);
-      if (openMatch) {
-        stack.push(openMatch[1].toLowerCase());
-      }
     }
+    const end = tagEnd(input, at);
+    if (end < 0) return false;
+    const tag = input.slice(at, end);
+    at = end;
+    if (tag[1] === "!") continue; // doctype
+    const name = /^<\/?([^\s/>]+)/.exec(tag)?.[1]?.toLowerCase();
+    if (!name) return false;
+    if (tag[1] === "/") {
+      if (stack.pop() !== name) return false;
+      continue;
+    }
+    if (!root && name !== "svg") return false;
+    root = true;
+    if (!tag.endsWith("/>")) stack.push(name);
   }
-  return stack.length === 0;
+  return root && stack.length === 0;
+}
+
+/** Where the tag that starts at `from` ends: a `>` inside quotes is part of a value. -1 when it does not end. */
+function tagEnd(text: string, from: number): number {
+  let quote = "";
+  for (let at = from; at < text.length; at += 1) {
+    const sign = text[at]!;
+    if (quote) {
+      if (sign === quote) quote = "";
+    } else if (sign === '"' || sign === "'") quote = sign;
+    else if (sign === ">") return at + 1;
+  }
+  return -1;
 }

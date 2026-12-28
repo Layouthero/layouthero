@@ -4,6 +4,7 @@
 // engine's picture of it goes in instead; so does one that a camera wrote on its side, which not every program turns.
 // A stored picture that is handed over as a file of its own loses the same parts, and keeps its turn and its frames.
 import { crc32 } from "./crc32";
+import { isSvg, svgDrawing } from "./svgBytes";
 
 const says = (bytes: Uint8Array, at: number, value: string): boolean => [...value].every((char, index) => bytes[at + index] === char.charCodeAt(0));
 
@@ -247,5 +248,6 @@ export function photoMarks(bytes: Uint8Array): PhotoMarks | null {
 
 /** The stored picture without what a camera or a program wrote beside it; null where that cannot be checked. */
 export function withoutPhotoData(bytes: Uint8Array): Uint8Array | null {
-  return isPng(bytes) ? pngToEmbed(bytes, true) : jpegToEmbed(bytes, true);
+  if (isPng(bytes)) return pngToEmbed(bytes, true);
+  return isSvg(bytes) ? svgDrawing(bytes) : jpegToEmbed(bytes, true);
 }

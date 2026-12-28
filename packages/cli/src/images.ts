@@ -1,7 +1,7 @@
 // Which layers of a design show an image that a picture cannot contain, and why. A picture with a
 // placeholder in it is still written; the report names the layer, so the gap is never silent.
 import { hiddenLayers, imagePaints, type Document } from "@layouthero/core";
-import { expandInstances } from "@layouthero/export";
+import { expandInstances, isSvg } from "@layouthero/export";
 import { safeText } from "./changePreview";
 
 export interface ImageNotDrawn {
@@ -20,7 +20,7 @@ export function imageType(bytes: Uint8Array): string | null {
   if (starts(bytes, "\xff\xd8\xff")) return "image/jpeg";
   if (starts(bytes, "GIF8")) return "image/gif";
   if (starts(bytes, "RIFF") && starts(bytes, "WEBP", 8)) return "image/webp";
-  return /^\s*(?:<\?xml[^>]*>\s*)?(?:<!--[\s\S]*?-->\s*)*(?:<!DOCTYPE[^>]*>\s*)?<svg[\s>]/i.test(new TextDecoder().decode(bytes.subarray(0, 4096)).replace(/^\ufeff/, "")) ? "image/svg+xml" : null;
+  return isSvg(bytes) ? "image/svg+xml" : null;
 }
 
 /** Visible layers and image fills whose image has a `problem`, component instances included. */
