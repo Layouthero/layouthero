@@ -32,6 +32,11 @@ export class DocumentFile {
     return valid;
   }
 
+  /** The files a .lhproj holds, by their SHA-256. */
+  assets(): Record<string, Uint8Array> {
+    return this.archive?.assets ?? {};
+  }
+
   /** Throws when the file is not the one this server read or wrote last. */
   assertUnchanged(): void {
     if (!this.holds(this.path)) throw changed();

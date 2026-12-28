@@ -21,6 +21,7 @@ import {
   importTokensFromDtcg,
   parseColorValue,
   planTokenMerge,
+  styleFamilyName,
   tokenTypeGraph,
   tokenUsage,
   type ArtworkTheme,
@@ -53,7 +54,7 @@ function formatTyped(value: TypedTokenValue, locale: Locale, t: (key: MessageKey
     case "radius":
       return `${value.value}px`;
     case "typography":
-      return `${value.value.font_family} ${value.value.font_size}/${value.value.line_height} · ${value.value.font_weight}`;
+      return `${styleFamilyName(value.value.font_family)} ${value.value.font_size}/${value.value.line_height} · ${value.value.font_weight}`;
     case "number":
       return formatLocaleNumber(value.value, locale);
     case "text":

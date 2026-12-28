@@ -5,9 +5,7 @@
 //! box that hugs is as large as what is drawn in it. Without [`ParagraphOptions`] the lines are those of a text
 //! without paragraph fields, unchanged.
 
-use crate::{
-    ShapeOpts, Shaper, TextError, measure_logical_slice, next_cluster_end, trim_paragraph_separator,
-};
+use crate::{ShapeOpts, Shaper, TextError, measure_logical_slice, trim_paragraph_separator};
 use lh_core::{TextVerticalAlign, TextWrap, pretty_joint};
 use serde::{Deserialize, Serialize};
 use sigilbuzz::BidiParagraph;
@@ -500,7 +498,7 @@ fn split_overlong_token(
     let mut fit_width = 0.0;
 
     while scan < token.range.end {
-        let next = next_cluster_end(text, scan, token.range.end);
+        let next = shaper.cluster_end(text, scan, token.range.end);
         let width = measure_logical_slice(bidi, shaper, chunk_start..next, opts)?;
         if width <= max_width {
             fit_end = next;

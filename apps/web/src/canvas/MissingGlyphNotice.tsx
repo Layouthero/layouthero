@@ -1,8 +1,10 @@
 import * as React from "react";
 import { TriangleAlert, X } from "lucide-react";
-import type { Page } from "@layouthero/core";
+import { hasEmoji, type Document, type Page } from "@layouthero/core";
+import { expandInstances } from "@layouthero/export";
 import type { RendererDiagnostic } from "@layouthero/renderer";
-import { useI18n } from "../i18n/index.ts";
+import { pluralLayers, useI18n } from "../i18n/index.ts";
+import { emojiFontState, ensureEmojiFont, onEmojiFontState } from "./emojiFont.ts";
 
 /** How many different characters the notice writes out. */
 const SHOWN = 8;
@@ -16,25 +18,62 @@ export interface MissingGlyphs {
   characters: string[];
 }
 
-/** The characters of a page that the engine drew as empty boxes, from its own report. */
-export function missingGlyphsOf(page: Page, diagnostics: readonly RendererDiagnostic[]): MissingGlyphs | null {
+/** A layer as it is drawn: the page layer it belongs to, and its words. */
+export interface ShownLayer {
+  owner: string;
+  characters: string;
+}
+
+/**
+ * Every layer of every page by the id the engine reports it under, with instances written out and the values of
+ * variables filled in: what is stored on a layer is not always what it shows.
+ */
+export function shownLayers(document: Document): Map<string, ShownLayer> {
+  const { document: shown, templateLayers } = expandInstances(document);
+  return new Map(
+    shown.manifest.pages.flatMap((page) =>
+      page.nodes.map((node) => [node.id.value, { owner: templateLayers.get(node.id.value)?.value ?? node.id.value, characters: node.text?.characters ?? "" }]),
+    ),
+  );
+}
+
+/**
+ * The characters of a page that the engine drew as empty boxes, from its own report. With `shown`, layers inside
+ * instances count for their instance.
+ */
+export function missingGlyphsOf(page: Page, diagnostics: readonly RendererDiagnostic[], shown?: ReadonlyMap<string, ShownLayer>): MissingGlyphs | null {
   const nodeIds: string[] = [];
   const characters = new Set<string>();
   let layer = "";
   const reported = new Map(diagnostics.filter((item) => item.code === "MISSING_GLYPH").map((item) => [item.nodeId, item]));
   if (reported.size === 0) return null;
-  for (const node of page.nodes) {
-    const item = reported.get(node.id.value);
-    if (!item) continue;
+  const own = new Map(page.nodes.map((node) => [node.id.value, node]));
+  const drawn: Iterable<[string, ShownLayer]> = shown ?? page.nodes.map((node) => [node.id.value, { owner: node.id.value, characters: node.text?.characters ?? "" }]);
+  for (const [id, { owner, characters: words }] of drawn) {
+    const item = reported.get(id);
+    const node = own.get(owner);
+    if (!item || !node) continue;
     if (nodeIds.length === 0) layer = node.name;
-    nodeIds.push(node.id.value);
+    if (!nodeIds.includes(owner)) nodeIds.push(owner);
     // The engine counts characters, not UTF-16 units.
-    const text = [...(node.text?.characters ?? "")];
+    const text = [...words];
     for (const range of item.ranges ?? []) {
       for (const character of text.slice(range.start, range.end)) characters.add(character);
     }
   }
   return nodeIds.length > 0 ? { nodeIds, layer, characters: [...characters] } : null;
+}
+
+/**
+ * For a document without color emoji whose boxes include one: how many other layers the switch changes,
+ * on any page or in a component. Null where there is nothing to offer.
+ */
+export function emojiOffer(document: Document, missing: MissingGlyphs, shown: ReadonlyMap<string, ShownLayer>): { others: number } | null {
+  if (document.script_fonts?.emoji) return null;
+  const listed = new Set(missing.nodeIds);
+  const holders = new Set([...shown.values()].filter((layer) => hasEmoji(layer.characters)).map((layer) => layer.owner));
+  if (![...holders].some((id) => listed.has(id))) return null;
+  return { others: [...holders].filter((id) => !listed.has(id)).length };
 }
 
 /**
@@ -46,11 +85,41 @@ export const MissingGlyphNotice: React.FC<{
   page: Page;
   diagnostics: readonly RendererDiagnostic[];
   onShow: (nodeId: string) => void;
-}> = ({ page, diagnostics, onShow }) => {
-  const { t } = useI18n();
-  const missing = React.useMemo(() => missingGlyphsOf(page, diagnostics), [page, diagnostics]);
+  document?: Document;
+  /** Writes the emoji switch into the stored document; absent where nothing can be written. */
+  onDrawEmoji?: () => void;
+}> = ({ page, diagnostics, onShow, document, onDrawEmoji }) => {
+  const { t, locale } = useI18n();
+  // Writing the instances out costs time, so it is done only for a page that has boxes.
+  const boxes = diagnostics.some((item) => item.code === "MISSING_GLYPH");
+  const written = React.useMemo(() => (document && boxes ? shownLayers(document) : undefined), [document, boxes]);
+  const missing = React.useMemo(() => missingGlyphsOf(page, diagnostics, written), [page, diagnostics, written]);
+  const offer = React.useMemo(() => (document && written && missing ? emojiOffer(document, missing, written) : null), [document, written, missing]);
   const [closed, setClosed] = React.useState("");
   const [shown, setShown] = React.useState(0);
+  const font = React.useSyncExternalStore(onEmojiFontState, emojiFontState);
+  // The document asks for color emoji and the font of the build has not arrived (V5-E03).
+  if (diagnostics.some((item) => item.code === "EMOJI_FONT_MISSING")) {
+    if (font !== "failed") {
+      return (
+        <div className="lh-canvas-glyph-note" role="status" data-testid="canvas-emoji-missing">
+          <p>{t("viewport.emoji.loading")}</p>
+        </div>
+      );
+    }
+    return (
+      <div className="lh-canvas-glyph-note" role="status" data-testid="canvas-emoji-missing">
+        <TriangleAlert size={16} aria-hidden="true" />
+        <p title={t("viewport.emoji.notLoaded.whole")}>
+          <span aria-hidden="true">{t("viewport.emoji.notLoaded")}</span>
+          <span className="lh-sr-only">{t("viewport.emoji.notLoaded.whole")}</span>
+        </p>
+        <button type="button" className="lh-button lh-button--compact" onClick={() => void ensureEmojiFont()}>
+          {t("viewport.emoji.retry")}
+        </button>
+      </div>
+    );
+  }
   if (!missing) return null;
   const key = `${missing.nodeIds.join(" ")}|${missing.characters.join("")}`;
   if (closed === key) return null;
@@ -64,6 +133,14 @@ export const MissingGlyphNotice: React.FC<{
         <span aria-hidden="true">{t("viewport.missingGlyphs.short", { count: missing.characters.length })}</span>
         <span className="lh-sr-only">{whole}</span>
       </p>
+      {offer && onDrawEmoji ? (
+        <>
+          {offer.others > 0 ? <p>{t("viewport.emoji.others", { layers: pluralLayers(offer.others, locale) })}</p> : null}
+          <button type="button" className="lh-button lh-button--compact" onClick={onDrawEmoji}>
+            {t("viewport.emoji.draw")}
+          </button>
+        </>
+      ) : null}
       <button
         type="button"
         className="lh-button lh-button--compact"

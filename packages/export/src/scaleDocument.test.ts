@@ -56,6 +56,36 @@ describe("a scaled copy of a document", () => {
   });
 });
 
+describe("a scaled copy with color emoji", () => {
+  const withEmoji = (): Document => ({
+    manifest: {
+      format_version: FORMAT_VERSION, document_id: parseId("doc"), project_id: parseId("proj"), title: "t",
+      created_at: "0", updated_at: "0",
+      pages: [{
+        id: parseId("page"), name: "Page 1",
+        nodes: [node("t", { kind: "text", text: { characters: "Hi 😀", font_id: "inter-regular-4.0", font_size: 20, line_height: 24, letter_spacing: 1, paragraph_spacing: 4, runs: [{ start: 0, end: 2, font_size: 24, underline_thickness: 2 }] } as never })],
+        ordered_root_ids: [parseId("t")],
+      }],
+      active_branch: null, revision: 1, required_features: ["text.emoji.1"],
+    },
+    tokens: [], components: [], script_fonts: { emoji: true },
+  } as unknown as Document);
+
+  it("keeps the switch and the characters, and scales the lengths at 2x and 3x", () => {
+    for (const scale of [2, 3]) {
+      const scaled = scaledDocument(withEmoji(), scale);
+      expect(scaled.script_fonts).toEqual({ emoji: true });
+      const text = layer(scaled, "t").text!;
+      expect(text.characters).toBe("Hi 😀");
+      expect(text.font_size).toBe(20 * scale);
+      expect(text.line_height).toBe(24 * scale);
+      expect(text.letter_spacing).toBe(scale);
+      expect(text.paragraph_spacing).toBe(4 * scale);
+      expect(text.runs?.[0]).toMatchObject({ start: 0, end: 2, font_size: 24 * scale, underline_thickness: 2 * scale });
+    }
+  });
+});
+
 describe("a scaled copy with a mode set on a frame", () => {
   const type = (font_size: number) => ({ font_family: "Inter", font_size, line_height: font_size + 4, font_weight: 400, letter_spacing: font_size / 16 });
   const shadow = (blur: number) => [{ kind: "outer" as const, offset_x: blur / 4, offset_y: blur / 2, blur, spread: 1, color: { r: 0, g: 0, b: 0, a: 255 } }];

@@ -37,6 +37,7 @@ export {
   checkMissingStates,
   checkKeyboardPath,
   checkTargetSize,
+  checkPrototypeLinks,
   TARGET_MIN_PX,
   QualityDismissalRegistry,
   auditDocument,

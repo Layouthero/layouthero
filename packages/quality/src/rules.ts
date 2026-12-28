@@ -1207,6 +1207,36 @@ export function checkControlFocusState(
   return issues;
 }
 
+/**
+ * A prototype link whose target frame is gone. The finding sits on the layer the link starts
+ * from, so Review can open it. A link whose source is gone is not reported: nothing on the
+ * page starts from it any more.
+ */
+export function checkPrototypeLinks(
+  document: Document,
+  evidence: { revision: number; snapshotHash: string },
+  scope?: RuleScopeFilter
+): QualityIssue[] {
+  const issues: QualityIssue[] = [];
+  for (const page of document.manifest.pages) {
+    const byId = new Map(page.nodes.map((node) => [node.id.value, node]));
+    for (const link of page.prototype?.links ?? []) {
+      const source = byId.get(link.source_node_id.value);
+      if (!source || !inNodeScope(scope, source.id.value)) continue;
+      if (byId.has(link.target_frame_id.value)) continue;
+      issues.push({
+        ruleId: "PROTOTYPE_LINK_DANGLING_TARGET",
+        severity: "warning",
+        nodeId: source.id,
+        message: `Link from ${source.name} (${source.id.value}) points to ${link.target_frame_id.value}, which does not exist.`,
+        fix: { description: "Point the link at an existing frame, or remove it.", safe: true, kind: "manual" },
+        evidence,
+      });
+    }
+  }
+  return issues;
+}
+
 export function checkKeyboardPath(
   document: Document,
   evidence: { revision: number; snapshotHash: string },
@@ -1335,6 +1365,9 @@ function collectAuditIssues(
   if (opts.includeKeyboard) {
     issues.push(...checkKeyboardPath(document, evidence, scope));
     issues.push(...checkTargetSize(document, evidence, scope, opts.layoutProjections));
+  }
+  if (opts.includePrototype) {
+    issues.push(...checkPrototypeLinks(document, evidence, scope));
   }
   return issues;
 }

@@ -457,6 +457,7 @@ fn blank_document() -> lh_core::Document {
         fonts: Vec::new(),
         token_collections: Vec::new(),
         component_sets: Vec::new(),
+        script_fonts: None,
     }
 }
 

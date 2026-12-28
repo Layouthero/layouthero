@@ -375,6 +375,7 @@ mod tests {
             fonts: Vec::new(),
             token_collections: Vec::new(),
             component_sets: Vec::new(),
+            script_fonts: None,
         };
         let err = match render_document(&doc, 100.0, 100.0) {
             Err(e) => e,

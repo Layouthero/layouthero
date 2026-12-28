@@ -118,6 +118,7 @@ fn build_fixture(node_count: usize, width: f32) -> (lh_core::Document, Vec<Id>) 
         fonts: Vec::new(),
         token_collections: Vec::new(),
         component_sets: Vec::new(),
+        script_fonts: None,
     };
 
     let frame_count = 20;

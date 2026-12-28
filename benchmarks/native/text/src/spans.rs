@@ -291,6 +291,12 @@ impl LineMarks {
 
 type Contour = Vec<(f32, f32)>;
 
+/// The paint of a contour of an emoji in a color of its own: this bit and the number of the color
+/// in the report's `palette`.
+pub const EMOJI_COLOR: u16 = 0x8000;
+/// The paint of a contour of an emoji in the color of its text: this bit and the paint of the span.
+pub const EMOJI_TEXT: u16 = 0x4000;
+
 fn bar(mark: &Mark, baseline: f32) -> Contour {
     let top = baseline + mark.top;
     let bottom = top + mark.thickness;
@@ -310,9 +316,29 @@ pub(crate) struct InkCollector {
     letters: Vec<(u16, Contour)>,
     through: Vec<(u16, Contour)>,
     pub(crate) links: Vec<LinkBox>,
+    /// The colors of the emoji drawn, red, green, blue, alpha, each once.
+    pub(crate) palette: Vec<[u8; 4]>,
+    emoji: bool,
 }
 
 impl InkCollector {
+    /// A layer of an emoji. `color` is its own color; `None`: that of the text, `span`.
+    pub(crate) fn layer(&mut self, color: Option<[u8; 4]>, span: u16, contours: Vec<Contour>) {
+        let paint = match color {
+            Some(color) => {
+                let at = self.palette.iter().position(|&known| known == color);
+                let at = at.unwrap_or_else(|| {
+                    self.palette.push(color);
+                    self.palette.len() - 1
+                });
+                EMOJI_COLOR | u16::try_from(at).unwrap_or(0)
+            }
+            None => EMOJI_TEXT | span,
+        };
+        self.emoji = true;
+        self.glyph(paint, contours);
+    }
+
     pub(crate) fn glyph(&mut self, paint: u16, contours: Vec<Contour>) {
         self.letters
             .extend(contours.into_iter().map(|contour| (paint, contour)));
@@ -338,6 +364,8 @@ impl InkCollector {
     pub(crate) fn finish(&mut self, with_paints: bool) -> (Vec<Contour>, Vec<u16>) {
         let mut contours = Vec::new();
         let mut paints = Vec::new();
+        // Emoji are told from letters by their paint.
+        let with_paints = with_paints || self.emoji;
         let all = std::mem::take(&mut self.under)
             .into_iter()
             .chain(std::mem::take(&mut self.letters))

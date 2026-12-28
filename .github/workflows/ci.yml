@@ -125,6 +125,27 @@ jobs:
     steps:
       - run: test "${{ needs.web-tests-part.result }}" = success
 
+  # The emoji font is not in Git: the other jobs build and test without it, and skip what needs the real file.
+  emoji-font:
+    name: Tests with the emoji font
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: rustup show
+      - run: rustup target add wasm32-unknown-unknown
+      - run: cargo build --locked --release -p lh-adapter --target wasm32-unknown-unknown
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: node scripts/fonts/fetch-emoji-font.mts
+      - run: pnpm --filter @layouthero/cli exec vitest run emojiSubset.test emojiFont.test
+      - run: pnpm --filter web exec vitest run emojiFont.test emoji.real.browser
+      - run: node scripts/check-clean-tree.mjs
+
   fmt:
     name: rustfmt check
     runs-on: ubuntu-latest

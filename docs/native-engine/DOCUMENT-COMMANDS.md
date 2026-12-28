@@ -65,6 +65,18 @@ Optional `Document.fonts` = `[{ sha256, family, name, weight, weight_range?, lic
 - Drawing: the file, then bundled Inter at the nearest weight, Noto Sans Hebrew and Amiri. The engine reports the letters it took from elsewhere (`FONT_LETTERS_MISSING`) and does not draw a text whose file it does not have (`FONT_FILE_MISSING`); it never draws it with another font.
 - Commands (strict, one undo step each): `AddProjectFont {font}`, `RemoveProjectFont {sha256}` (refused with `FONT_IN_USE` and the layers and styles that use the file), `SetProjectFontLicense {sha256, license}`. They record the entry only; the bytes are stored beside the document by the host that read the file.
 
+## Color emoji (`text.emoji.1`)
+Optional `Document.script_fonts` = `{ "emoji": true }`: the emoji of the document are drawn in color. The key is omitted when off; `{}` and `false` are refused. A document with it lists `text.emoji.1`. Without it a document keeps its bytes and its drawing, whether or not the engine holds an emoji font.
+
+- Command (strict, one undo step): `SetFallbackFonts {emoji}`. `true` writes the key, `false` removes it.
+- The emoji font is part of the build, not of the project. The host gives it to the engine as the asset `emoji:<sha256>`. It has to be COLR version 0 with a CPAL table. Without it, text is drawn as without the key and the engine reports `EMOJI_FONT_MISSING`.
+- What shows as emoji (Unicode 16.0): a character with `Emoji_Presentation`; an `Extended_Pictographic` one followed by U+FE0F, joined by U+200D or with a skin tone; a keycap with U+20E3. U+FE0E keeps the text form.
+- A grapheme cluster is drawn from one face. No line breaks inside it, no style run is cut inside it, and letter spacing is added after it, not inside it.
+- Colors come from the first palette of the font; a layer with the foreground color takes the color of the text. Opacity, shadows and blur act on emoji as on letters. Fills and strokes on content leave emoji as they are.
+- The editor switches it on with the first emoji typed or pasted into a document that had none. A document that already holds emoji offers "Draw emoji".
+- HTML, React and Tailwind exports write each emoji in an element of its own with the family `LayoutHero Emoji`, and a text part that ends inside a sequence ends behind it. The zips hold the font cut to the emoji of the design and its license. An export made without the font writes the text unchanged and reports `EMOJI_FONT_NOT_EMBEDDED`.
+- The font file is not in Git: `node scripts/fonts/fetch-emoji-font.mts` puts the pinned one into `apps/web/public/fonts/`. A build without it draws no color emoji and says that the font did not load. The command line reads the same file.
+
 ## Prototype links (`prototype.1`)
 Optional `Page.prototype` = `{ start_frame_id?, links: [{ id, source_node_id, trigger: click|hover|after_delay, target_frame_id, delay_ms? }] }`. Page-level (not on `Node`) so one validated block holds the start frame and every link, copy/paste and duplicate never clone link ids, and Rust `Node` stays unchanged. The key is omitted when there is no start frame and no link, so a document without prototype data keeps exactly its previous bytes. `format_version` stays `1`; a package whose document uses it lists the required feature `prototype.1`.
 

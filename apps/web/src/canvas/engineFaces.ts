@@ -1,7 +1,7 @@
 // The letters of the engine for the text editor on the canvas: without them the browser would write the
 // text in a font of the computer, and the text would jump when the editing starts and ends.
-import { BUNDLED_FACES, parseProjectFace, styleFace, type BundledFace, type ProjectFont } from "@layouthero/core";
-import { instantiateRustWasmHost, keptFontFile, onFontKept } from "@layouthero/renderer";
+import { BUNDLED_FACES, EMOJI_FONT_FAMILY, parseProjectFace, styleFace, type BundledFace, type ProjectFont } from "@layouthero/core";
+import { instantiateRustWasmHost, keptEmojiFont, keptFontFile, onFontKept } from "@layouthero/renderer";
 import { assertWasmBytes, loadCanvasWasmBytes } from "./wasmArtifact.ts";
 
 /** A name no computer has. */
@@ -13,14 +13,31 @@ const FAMILIES = [...new Set(BUNDLED_FACES.map((face) => face.family))];
  */
 const projectFamily = (sha256: string): string => `font-${sha256.slice(0, 16)}`;
 
-/** The `font-family` of a text: its own family, the fallback it asks for, then the rest of the chain. */
-export function engineFontFamily(fontId?: string | null, fallbackId?: string | null): string {
+/**
+ * The `font-family` of a text: its own family, the fallback it asks for, then the rest of the chain.
+ * With `emoji` the emoji font of the build comes after them: a letter a text face has stays theirs.
+ */
+/** The emoji font alone, as the page knows it. In a chain a sign may go to a text face that has it; alone it stays. */
+export function emojiFamilyOnly(): string {
+  return `"${pageFamily(EMOJI_FONT_FAMILY)}"`;
+}
+
+export function engineFontFamily(fontId?: string | null, fallbackId?: string | null, emoji?: boolean): string {
   const first = [fontId, fallbackId].flatMap((id) => {
     const project = parseProjectFace(id);
     return project ? [projectFamily(project.sha256)] : BUNDLED_FACES.filter((face) => face.id === id).map((face) => face.family);
   });
-  const families = [...new Set([...first, ...FAMILIES])].map((family) => `"${pageFamily(family)}"`);
+  const families = [...new Set([...first, ...FAMILIES]), ...(emoji ? [EMOJI_FONT_FAMILY] : [])].map((family) => `"${pageFamily(family)}"`);
   return [...families, "Inter", "sans-serif"].join(", ");
+}
+
+/** A `font-family` of `engineFontFamily` with the emoji font after the text faces, where it does not name it yet. */
+export function withEmojiFamily(chain: string): string {
+  if (chain.includes(emojiFamilyOnly())) return chain;
+  const families = chain.split(", ");
+  const at = families.indexOf("Inter");
+  families.splice(at < 0 ? families.length : at, 0, emojiFamilyOnly());
+  return families.join(", ");
 }
 
 /**
@@ -78,10 +95,24 @@ export async function addSampleFace(sha256: string, bytes: Uint8Array, weight: s
   return () => void document.fonts.delete(face);
 }
 
-/** Adds the files of the project now, and each one that is read later. Returns the way to stop. */
+let emojiAdded = false;
+
+/** Adds the emoji font to the page once it was read for the canvas (V5-E03). */
+export function loadEmojiFace(): void {
+  const file = keptEmojiFont();
+  if (!file || emojiAdded || typeof FontFace !== "function" || !document.fonts?.add) return;
+  emojiAdded = true;
+  document.fonts.add(new FontFace(pageFamily(EMOJI_FONT_FAMILY), file.slice()));
+}
+
+/** Adds the files of the project and the emoji font now, and each one that is read later. Returns the way to stop. */
 export function followProjectFaces(fonts?: readonly ProjectFont[]): () => void {
-  loadProjectFaces(fonts);
-  return onFontKept(() => loadProjectFaces(fonts));
+  const load = () => {
+    loadProjectFaces(fonts);
+    loadEmojiFace();
+  };
+  load();
+  return onFontKept(load);
 }
 
 let loading: Promise<void> | null = null;

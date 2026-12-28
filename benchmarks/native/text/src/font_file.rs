@@ -136,7 +136,7 @@ fn required<'a>(tables: &Tables<'a>, tag: &[u8; 4]) -> Result<Table<'a>> {
         .ok_or(FontFileError::Damaged("a required table is missing"))
 }
 
-fn glyph_count(tables: &Tables<'_>) -> Result<usize> {
+fn glyph_count(tables: &Tables<'_>, most: usize) -> Result<usize> {
     let head = required(tables, b"head")?;
     if head.len() < 54 {
         return Err(FontFileError::Damaged("head is too short"));
@@ -148,7 +148,7 @@ fn glyph_count(tables: &Tables<'_>) -> Result<usize> {
     if count == 0 {
         return Err(FontFileError::Damaged("no glyphs"));
     }
-    if count > MAX_GLYPHS {
+    if count > most {
         return Err(FontFileError::TooLarge("too many glyphs"));
     }
     let hhea = required(tables, b"hhea")?;
@@ -685,8 +685,13 @@ pub(crate) fn cap_height(bytes: &[u8]) -> Option<u16> {
 /// # Errors
 /// [`FontFileError`] says why the file is not taken.
 pub fn inspect_font(bytes: &[u8]) -> Result<FontFileInfo> {
+    inspect_font_of(bytes, MAX_GLYPHS)
+}
+
+/// [`inspect_font`] with another cap on glyphs, for the emoji font the app brings itself.
+pub(crate) fn inspect_font_of(bytes: &[u8], most_glyphs: usize) -> Result<FontFileInfo> {
     let tables = directory(bytes)?;
-    let glyphs = glyph_count(&tables)?;
+    let glyphs = glyph_count(&tables, most_glyphs)?;
     if tables.contains_key(b"glyf") {
         check_glyf(&tables, glyphs)?;
     } else {

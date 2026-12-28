@@ -16,6 +16,8 @@ import {
   styleFace,
   familyFaces,
   allFamilies,
+  styleFamilyName,
+  styleFamilyValue,
   parseDimensionValue,
   resolveToken,
   tokenResolver,
@@ -854,6 +856,9 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
   const askedWeight = numberDraft(typoWeight, locale) || 400;
   const typoFace = styleFace({ font_family: typoFamily, font_weight: askedWeight }, document.fonts);
   const otherWeight = typoFace !== undefined && typoFace.weight !== askedWeight;
+  const shownFamily = styleFamilyName(typoFamily, document.fonts);
+  /** Set: the style holds a name that is not drawn, and the typeface of that name is there. */
+  const repairedFamily = typoFace ? undefined : styleFamilyValue(typoFamily, document.fonts);
 
   /** "a → b → a": the chain choosing `candidate` as the alias of `selfId` would close. */
   const cyclePath = (selfId: string, candidate: (typeof document.tokens)[number]): string => {
@@ -915,7 +920,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
     const typed = resolved.value.typed;
     if (typed.kind === "typography") {
       const { font_family, font_size, font_weight, line_height } = typed.value;
-      return { text: `${font_size}/${line_height}`, detail: `${font_family} ${font_weight}`, swatches: <TypeSample family={font_family} weight={font_weight} fonts={document.fonts} /> };
+      return { text: `${font_size}/${line_height}`, detail: `${styleFamilyName(font_family, document.fonts)} ${font_weight}`, swatches: <TypeSample family={font_family} weight={font_weight} fonts={document.fonts} /> };
     }
     if (typed.kind !== "spacing" && typed.kind !== "radius") return { text: "?" };
     const authored = token.alias ? null : parseDimensionValue(token.value);
@@ -1270,20 +1275,29 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
             <input
               id={`${idPrefix}-typo-family`}
               className="lh-inspector-input"
-              value={typoFamily}
+              value={shownFamily}
               list={`${idPrefix}-typo-families`}
-              onChange={(e) => setTypoFamily(e.currentTarget.value)}
+              onChange={(e) => setTypoFamily(styleFamilyValue(e.currentTarget.value, document.fonts))}
             />
             <datalist id={`${idPrefix}-typo-families`}>
               {allFamilies(document.fonts).map((name) => (
                 <option key={name} value={name} />
               ))}
             </datalist>
-            {!typoFace && typoFamily.trim().length > 0 && (
+            {repairedFamily !== undefined && repairedFamily !== typoFamily ? (
+              <>
+                <p className="lh-library-warning" role="status">
+                  {t("library.typo.undrawnName", { family: styleFamilyName(repairedFamily) })}
+                </p>
+                <Button type="button" variant="ghost" onClick={() => setTypoFamily(repairedFamily)}>
+                  {t("library.typo.useFamily", { family: styleFamilyName(repairedFamily) })}
+                </Button>
+              </>
+            ) : !typoFace && typoFamily.trim().length > 0 ? (
               <p className="lh-library-warning" role="status">
-                {t("library.typo.missingFont", { family: typoFamily })}
+                {t("library.typo.missingFont", { family: shownFamily })}
               </p>
-            )}
+            ) : null}
             <div className="lh-inspector-grid">
               <div className="lh-inspector-field">
                 <label htmlFor={`${idPrefix}-typo-size`}>{t("library.typo.size")}</label>

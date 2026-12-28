@@ -2470,3 +2470,116 @@ fn a_component_that_shows_nested_properties_has_no_unknown_field() {
         codes(&drawn)
     );
 }
+// Color emoji (`text.emoji.1`), with the color test font of squares.
+
+const BOX_COLOR: &[u8] =
+    include_bytes!("../../../../packages/core/src/__fixtures__/fonts/box-color.ttf");
+const YELLOW: [u8; 4] = [255, 204, 0, 255];
+
+/// `doc` with the emoji font handed over as the app does it, and, when `on`, the switch of the document.
+fn emoji_page(mut doc: Value, on: bool) -> Value {
+    lh_text::register_emoji_font(BOX_COLOR).unwrap();
+    if on {
+        doc["script_fonts"] = json!({"emoji": true});
+    }
+    doc
+}
+
+/// How many pixels of the picture have exactly `rgba`.
+fn count(session: &ProjectionSession, rgba: [u8; 4]) -> usize {
+    let pixels = session.rgba().unwrap().chunks(4);
+    pixels.filter(|pixel| **pixel == rgba).count()
+}
+
+#[test]
+fn an_emoji_in_a_sentence_is_drawn_in_color() {
+    let doc = emoji_page(page(vec![text("a \u{1F600} b", &json!({}))]), true);
+    let session = open(&doc);
+    assert!(codes(&session).is_empty(), "{:?}", codes(&session));
+    assert!(count(&session, YELLOW) > 50);
+    assert!(
+        count(&session, RED) > 0,
+        "the letters keep the paint of the layer"
+    );
+}
+
+/// An emoji is dozens of colored outlines. A copy of them for every color run doubled the memory of a
+/// page with emoji on it, and the time of its first drawing went into that memory.
+#[test]
+fn the_outlines_of_an_emoji_are_held_once() {
+    let doc = emoji_page(page(vec![text("a \u{1F600} b", &json!({}))]), true);
+    let (held, painted) = open(&doc).outline_addresses();
+    assert!(painted.len() > 3, "the letters and the colors of the emoji");
+    assert!(
+        painted.is_subset(&held),
+        "painted outlines are copies of the shaped ones"
+    );
+}
+
+#[test]
+fn a_document_without_the_switch_draws_as_before_the_font_was_there() {
+    let doc = emoji_page(page(vec![text("a \u{1F600} \u{A9} b", &json!({}))]), false);
+    let session = open(&doc);
+    assert_eq!(count(&session, YELLOW), 0);
+    assert!(codes(&session).contains(&"MISSING_GLYPH".to_string()));
+}
+
+#[test]
+fn emoji_keep_their_colors_under_fills_on_letters_and_without_a_fill() {
+    let words = |surface: Value| {
+        let layer = with(text("H\u{1F600}H", &json!({})), "surface", surface);
+        emoji_page(page(vec![layer]), true)
+    };
+    let painted = open(&words(
+        json!({"on_content": true, "fills": across(BLUE, BLUE)}),
+    ));
+    assert!(count(&painted, YELLOW) > 50);
+    assert!(count(&painted, BLUE) > 0, "the fill is on the letters");
+    let mut bare = emoji_page(page(vec![text("\u{1F600}", &json!({}))]), true);
+    bare["manifest"]["pages"][0]["nodes"][1]["paint"] = paint([0, 0, 0, 0]);
+    assert!(count(&open(&bare), YELLOW) > 50);
+}
+
+#[test]
+fn opacity_of_the_layer_fades_an_emoji_as_one_picture() {
+    let doc = emoji_page(
+        page(vec![with(
+            text("\u{1F600}", &json!({})),
+            "opacity",
+            json!(0.5),
+        )]),
+        true,
+    );
+    let session = open(&doc);
+    assert_eq!(count(&session, YELLOW), 0);
+    // Half way from white to the yellow, and no darker where its eyes lie over the face.
+    let faded = session
+        .rgba()
+        .unwrap()
+        .chunks(4)
+        .filter(|p| p[0] == 255 && p[1].abs_diff(230) <= 1 && p[2].abs_diff(128) <= 1);
+    assert!(faded.count() > 50);
+}
+
+#[test]
+fn an_emoji_in_an_instance_and_in_a_box_that_hugs_it() {
+    let inner = with(text("\u{1F600}", &json!({})), "parent_id", Value::Null);
+    let session = open(&emoji_page(instance(vec![inner]), true));
+    assert!(count(&session, YELLOW) > 50, "{:?}", codes(&session));
+    let mut hug = emoji_page(
+        page(vec![text("\u{1F469}\u{200D}\u{1F467}", &json!({}))]),
+        true,
+    );
+    hug["manifest"]["pages"][0]["nodes"][1]["size_mode"] = json!(["hug", "hug"]);
+    let session = open(&hug);
+    assert!((scene_node(&session, "t").width - 16.0).abs() < 0.01);
+}
+
+#[test]
+fn a_project_font_is_not_said_to_lack_the_emoji_another_font_draws() {
+    let sha = "14".repeat(32);
+    lh_text::register_project_font(&sha, BOX_SANS).unwrap();
+    let doc = project_font_page(&sha, "A\u{1F600}", &format!("font:{sha}@400"));
+    let session = open(&emoji_page(doc, true));
+    assert!(codes(&session).is_empty(), "{:?}", codes(&session));
+}

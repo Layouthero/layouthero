@@ -5,7 +5,7 @@
  */
 import { canonicalJson, toJson, type Document, type Node, type Page } from "@layouthero/core";
 import type { LayoutEngine, QualityIssue } from "@layouthero/quality";
-import { keepFontFile, type RustRenderer } from "@layouthero/renderer";
+import { keepEmojiFont, keepFontFile, type RustRenderer } from "@layouthero/renderer";
 import { EditAudit } from "./editAudit.ts";
 
 /** Layers per message. */
@@ -35,6 +35,8 @@ export type AuditRequest =
   | { type: "nodes"; pageId: string; nodes: Node[] }
   /** The bytes of a project font, once per worker: its renderer has no other way to them. */
   | { type: "font"; sha256: string; bytes: Uint8Array }
+  /** The emoji font of the build, once per worker, for documents that draw with it. */
+  | { type: "emoji-font"; sha256: string; bytes: Uint8Array }
   | RunMessage;
 
 export type AuditReply =
@@ -143,6 +145,10 @@ export function createAuditHost(
     }
     if (message.type === "font") {
       keepFontFile(message.sha256, message.bytes);
+      return;
+    }
+    if (message.type === "emoji-font") {
+      keepEmojiFont(message.sha256, message.bytes);
       return;
     }
     if (message.type === "nodes") {

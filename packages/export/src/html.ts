@@ -66,6 +66,7 @@ import { fontFaceCss } from "./fontFaces";
 import { blockClasses, blockSpacing, breakPieces, listTree, prettyNode, followsText, RIGHT_TO_LEFT, splitParagraphs, textReach, textWrappers, webkitRagged, type ItemBlock, type ListBlock, type ParagraphBlock } from "./textBlocks";
 import { layerTrim, textCharacters, textCss, textFont } from "./textCss";
 import { linkGroups, textParts, type TextPart } from "./runCss";
+import { EMOJI_STYLE, emojiExported, emojiPieces, wholeEmojiParts } from "./emojiCss";
 import { responsiveCss, type ResponsiveCss } from "./responsive";
 import { exportPages, pageClass, uniqueDiagnostics } from "./pages";
 import { expandWithLooks, statePlan, withLookNodes, type ExportControl, type StatePlan } from "./controlStates";
@@ -689,7 +690,8 @@ function placedElement(node: Node, control: ExportControl | undefined, element: 
 /** The parts of a text layer with ranges; a link that has no place in HTML is left out and reported. */
 function layerParts(node: Node, document: Document, diags: ExportDiagnostic[]): TextPart[] | undefined {
   const theme = effectiveArtworkTheme(document);
-  const parts = textParts(node, resolveNodeTypography(document, node, theme), document.fonts, diags);
+  const written = textParts(node, resolveNodeTypography(document, node, theme), document.fonts, diags);
+  const parts = written && document.script_fonts?.emoji ? wholeEmojiParts(written) : written;
   if (!parts?.some((part) => part.link) || !insideInteractive(document, node)) return parts;
   diags.push({
     ruleId: "TEXT_LINK_NESTED",
@@ -822,12 +824,23 @@ function textHtml(
   const webkitSign = webkitSignRule(node, document, context);
   let html: string;
   let element: string | undefined;
+  const emoji = emojiExported(document, context.options);
+  const writeText = (value: string): string =>
+    !emoji
+      ? escapeHtml(value)
+      : emojiPieces(value)
+          .map((piece) => {
+            if (!piece.emoji) return escapeHtml(piece.text);
+            rules.add(cssRule(".lh-emoji", EMOJI_STYLE));
+            return `<span class="lh-emoji">${escapeHtml(piece.text)}</span>`;
+          })
+          .join("");
   if (spacing !== undefined) {
     const tags = blockTags(node, document, diags);
     element = tags.element;
     const dir = followsText(node) ? ' dir="auto"' : "";
     const inline = (value: string, last: boolean) =>
-      breakPieces(value, last).map((piece) => (piece === null ? "<br>" : escapeHtml(piece))).join("");
+      breakPieces(value, last).map((piece) => (piece === null ? "<br>" : writeText(piece))).join("");
     const paragraphs = paragraphsOf(node, parts);
     const content = (at: number) => {
       const groups = paragraphLinks(paragraphs[at]!);
@@ -859,9 +872,9 @@ function textHtml(
     }
   } else if (parts) {
     const groups = linkGroups(parts);
-    html = groups.map((group) => groupHtml(node, group, rules, escapeHtml)).join("") + (endsInLink(node, groups, clamped) ? "<span></span>" : "");
+    html = groups.map((group) => groupHtml(node, group, rules, writeText)).join("") + (endsInLink(node, groups, clamped) ? "<span></span>" : "");
   } else {
-    html = lettersHtml(escapeHtml(textCharacters(node.text!)));
+    html = lettersHtml(writeText(textCharacters(node.text!)));
   }
   // A column lays each element out on its own: the letters stay lines of text inside one element.
   if (spacing === undefined && html && wrappers.every((wrapper) => wrapper.name === "p") && isColumn(node)) html = `<span>${html}</span>`;
@@ -926,11 +939,21 @@ function textJsx(layer: Node, document: Document, context: ExportContext, diags:
   let element: string | undefined;
   // What inline styles cannot say: the markers of list items.
   const rules = new Set<string>();
+  const emoji = emojiExported(document, context.options);
+  /** `value` as children of `React.createElement`, one or several. */
+  const writeText = (value: string): string =>
+    !emoji
+      ? JSON.stringify(value)
+      : emojiPieces(value)
+          .map((piece) =>
+            piece.emoji ? `React.createElement("span", {style: ${object(EMOJI_STYLE)}}, ${JSON.stringify(piece.text)})` : JSON.stringify(piece.text),
+          )
+          .join(", ") || '""';
   if (spacing !== undefined) {
     const tags = blockTags(node, document, diags);
     element = tags.element;
     const inline = (value: string, last: boolean) =>
-      breakPieces(value, last).map((piece) => (piece === null ? 'React.createElement("br")' : JSON.stringify(piece))).join(", ");
+      breakPieces(value, last).map((piece) => (piece === null ? 'React.createElement("br")' : writeText(piece))).join(", ");
     const paragraphs = paragraphsOf(node, parts);
     const content = (at: number) => {
       const groups = paragraphLinks(paragraphs[at]!);
@@ -971,11 +994,11 @@ function textJsx(layer: Node, document: Document, context: ExportContext, diags:
     }
   } else if (parts) {
     const groups = linkGroups(parts);
-    jsx = groups.map((item) => group(item, (value) => JSON.stringify(value))).join(", ");
+    jsx = groups.map((item) => group(item, writeText)).join(", ");
     if (endsInLink(node, groups, clamped)) jsx += ', React.createElement("span")';
   } else {
     const characters = textCharacters(node.text!);
-    jsx = characters === "" ? '""' : lettersJsx(JSON.stringify(characters));
+    jsx = characters === "" ? '""' : lettersJsx(writeText(characters));
   }
   if (spacing === undefined && jsx !== '""' && wrappers.every((wrapper) => wrapper.name === "p") && isColumn(node)) jsx = `React.createElement("span", null, ${jsx})`;
   const room = chromiumSignRule(node, document, context);
@@ -1535,7 +1558,7 @@ export function htmlParts(source: Document, options: ExportOptions, writeRule: N
     componentMap: new Map(),
     cutAtEdge: framesCutAtTheirEdge(document),
     fitsWindow,
-    diagnostics: [...expanded.diagnostics, ...editorDifferences(expanded, [...(options.fonts ?? []), ...(options.projectFonts ?? [])])],
+    diagnostics: [...expanded.diagnostics, ...editorDifferences(expanded, [...(options.fonts ?? []), ...(options.projectFonts ?? [])], options.emojiFont)],
   };
 
   collectTokens(document, context);
@@ -1802,7 +1825,7 @@ function reactStateRules(looks: Looks<ReactContent>): string {
 
 export function exportReact(source: Document, options: ExportOptions): ExportResult {
   const { expanded, plan, looks, document, context } = reactParts(source, options);
-  const instanceDiagnostics = [...expanded.diagnostics, ...editorDifferences(expanded, [...(options.fonts ?? []), ...(options.projectFonts ?? [])])];
+  const instanceDiagnostics = [...expanded.diagnostics, ...editorDifferences(expanded, [...(options.fonts ?? []), ...(options.projectFonts ?? [])], options.emojiFont)];
   const used = plan ? withLookNodes(document, plan.lookNodes) : document;
 
   let componentCode = "";

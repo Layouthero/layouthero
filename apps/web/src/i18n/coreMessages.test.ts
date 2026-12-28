@@ -5,6 +5,7 @@ import {
   computeColumnGridMetrics,
   createExportAreaCommand,
   parseId,
+  scriptFontsError,
   planClipboardPaste,
   planSystemClipboardPaste,
   serializeClipboard,
@@ -43,6 +44,19 @@ describe("messages of the core", () => {
   ];
 
   it("are Polish in the Polish interface and left as they are in the English one", () => {
+    for (const [english, polish] of cases) {
+      expect(coreMessageText(english, "pl")).toBe(polish);
+      expect(coreMessageText(english, "en")).toBe(english);
+    }
+  });
+
+  it("reads the emoji switch of the core in the interface language", () => {
+    const cases: Array<[string, string]> = [
+      [scriptFontsError("yes")!, "script_fonts musi być obiektem"],
+      [scriptFontsError({ emoji: true, other: true })!, "script_fonts ma nieznany klucz: other"],
+      [scriptFontsError({})!, "script_fonts nie może być puste"],
+      [scriptFontsError({ emoji: false })!, "script_fonts.emoji może być tylko true"],
+    ];
     for (const [english, polish] of cases) {
       expect(coreMessageText(english, "pl")).toBe(polish);
       expect(coreMessageText(english, "en")).toBe(english);

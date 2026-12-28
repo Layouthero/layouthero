@@ -108,6 +108,7 @@ fn main() {
         fonts: Vec::new(),
         token_collections: Vec::new(),
         component_sets: Vec::new(),
+        script_fonts: None,
     };
 
     let root_children: Vec<Id> = (0..10)

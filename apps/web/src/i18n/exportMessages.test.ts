@@ -189,6 +189,10 @@ manyModes.tokens = [
   { id: parseId("v-b"), name: "b", kind: { kind: "number" }, value: null, alias: parseId("v-a"), collection: parseId("two"), mode_values: { m1: { value: 5 } } },
 ] as unknown as Document["tokens"];
 
+// Color emoji in an export that was not given the emoji font (V5-E03).
+const emoji = documentOf([layer("emoji", text("Kawa \u2615"))]);
+emoji.script_fonts = { emoji: true };
+
 function exported(document: Document): ExportDiagnostic[] {
   return [
     ...exportHtml(document, { format: "html" }).diagnostics,
@@ -222,7 +226,7 @@ const names: LayerNames = { layer: (id) => `L-${id}`, readable: (value) => value
 
 const isChild = (node: Node) => surfaces.some((other) => other.children.some((id) => id.value === node.id.value));
 const root = layer("root", { kind: "frame", children: surfaces.filter((node) => !isChild(node)).map((node) => node.id) });
-const real = [...[documentOf([root, ...surfaces]), instances, ranges, tokens, trimmed, listed, variables, fading].flatMap(exported), ...exportHtml(documentOf([layer("plain", text("Kawa"))]), { format: "html", fonts: BUNDLED_FACES }).diagnostics, ...(await angularFills()), ...exportTokenFiles(tokens).diagnostics, ...exportTokenFiles(manyModes).diagnostics];
+const real = [...[documentOf([root, ...surfaces]), instances, ranges, tokens, trimmed, listed, variables, fading, emoji].flatMap(exported), ...exportHtml(documentOf([layer("plain", text("Kawa"))]), { format: "html", fonts: BUNDLED_FACES }).diagnostics, ...(await angularFills()), ...exportTokenFiles(tokens).diagnostics, ...exportTokenFiles(manyModes).diagnostics];
 
 describe("the export's diagnostics in the chosen language", () => {
   it("says every sentence of real exports in Polish and in English, with the layer's name", () => {

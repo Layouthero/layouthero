@@ -1,7 +1,7 @@
 import * as React from "react";
 import { summarizeChange } from "./changeSummary.ts";
 import type { ApplyResult, CommandResult, Document, DocumentStore } from "@layouthero/core";
-import { snapshotView } from "@layouthero/core";
+import { operationsWithEmojiSwitch, snapshotView } from "@layouthero/core";
 import { applyCanvasCommand } from "../canvas/connectCanvas.ts";
 import type { CanvasBatch } from "../canvas/types.ts";
 import type {
@@ -29,6 +29,12 @@ import { translateNow } from "../i18n/index.ts";
 /** What a message says: a fact, a thing done, or a failure. */
 export type NoticeLevel = "info" | "done" | "error";
 
+/** A button on a message: a word and what it does when pressed. */
+export interface NoticeAction {
+  label: string;
+  onAction: () => void;
+}
+
 export interface EditorSession {
   storage: ProjectSessionState | null;
   revision: number;
@@ -42,11 +48,13 @@ export interface EditorSession {
   notice: string | null;
   /** Absent: "info". */
   noticeLevel?: NoticeLevel;
+  /** A button on the message, when one is given. */
+  noticeAction?: NoticeAction;
   apply: (batch: CanvasBatch) => CommandResult<ApplyResult>;
   undo: (undoRef?: number, mode?: "undo" | "restore") => void;
   redo: () => void;
   save: () => void;
-  notify: (message: string, level?: NoticeLevel) => void;
+  notify: (message: string, level?: NoticeLevel, action?: NoticeAction) => void;
   nameCheckpoint: (name: string) => string | null;
   copyNamedPoint: (pointId: string) => Promise<CopyNamedPointOutcome>;
   restore: (entryId: string) => void;
@@ -106,8 +114,8 @@ export function useEditorSession(
     reachable: [...initialHistory.past, ...initialHistory.future].map((entry) => entry.target_revision),
   }));
   const [conflict, setConflict] = React.useState<string | null>(null);
-  const [{ text: notice, level: noticeLevel }, setMessage] = React.useState<{ text: string | null; level: NoticeLevel }>({ text: null, level: "info" });
-  const setNotice = React.useCallback((text: string | null, level: NoticeLevel = "info") => setMessage({ text, level }), []);
+  const [{ text: notice, level: noticeLevel, action: noticeAction }, setMessage] = React.useState<{ text: string | null; level: NoticeLevel; action?: NoticeAction }>({ text: null, level: "info" });
+  const setNotice = React.useCallback((text: string | null, level: NoticeLevel = "info", action?: NoticeAction) => setMessage({ text, level, ...(action ? { action } : {}) }), []);
   const [historyUnavailable] = React.useState(
     () => store.getRevision() > 1 && initialHistory.past.length + initialHistory.future.length === 0,
   );
@@ -296,7 +304,9 @@ export function useEditorSession(
     (batch: CanvasBatch): CommandResult<ApplyResult> => {
       beforeChange();
       const previous = snapshotView(store.getSnapshot());
-      const result = applyCanvasCommand(store, batch);
+      // The first emoji a person types or pastes is drawn in color (`text.emoji.1`), in the same undo step.
+      const operations = operationsWithEmojiSwitch(previous, batch.operations);
+      const result = applyCanvasCommand(store, { ...batch, operations });
       if (!result.ok) {
         const message = commandConflictMessage(result.error);
         if (message && isBlockingCommandCode(result.error.code)) {
@@ -322,7 +332,7 @@ export function useEditorSession(
       publishDocument(document, {
         baseRevision: batch.expected_revision,
         // With the updates of the components that followed: the save plays the entry again.
-        operations: structuredClone([...(result.value.operations ?? batch.operations)]),
+        operations: structuredClone([...(result.value.operations ?? operations)]),
         idempotencyKey: batch.idempotency_key ?? null,
         updatedAt: document.manifest.updated_at,
       });
@@ -344,8 +354,8 @@ export function useEditorSession(
     void session.save();
   }, [session]);
 
-  const notify = React.useCallback((message: string, level?: NoticeLevel) => {
-    setNotice(message, level);
+  const notify = React.useCallback((message: string, level?: NoticeLevel, action?: NoticeAction) => {
+    setNotice(message, level, action);
   }, [setNotice]);
   const dismissNotice = React.useCallback(() => setNotice(null), [setNotice]);
 
@@ -488,6 +498,7 @@ export function useEditorSession(
     conflict,
     notice,
     noticeLevel,
+    noticeAction,
     apply,
     undo,
     redo,

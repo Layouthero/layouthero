@@ -44,6 +44,9 @@ export interface ProjectFontsDialogProps {
   /** Stores the file and puts it in the document; a message when it could not. */
   onAdd: (prepared: PreparedFont) => Promise<string | null>;
   onChange: (operation: Operation) => FontChange;
+  /** How many fonts the document names and does not have. */
+  missing?: number;
+  onReplaceMissing?: () => void;
 }
 
 /** A file that waits to be looked at; one of Google Fonts says where it came from. */
@@ -55,7 +58,7 @@ interface Waiting {
 const weightsOf = (font: ProjectFont): string => (font.weight_range ? font.weight_range.join("–") : String(font.weight));
 
 export const ProjectFontsDialog: React.FC<ProjectFontsDialogProps> = (props) => {
-  const { open, onClose, document, sizes, sampleText, dropped, onDroppedTaken, onAdd, onChange } = props;
+  const { open, onClose, document, sizes, sampleText, dropped, onDroppedTaken, onAdd, onChange, missing = 0, onReplaceMissing } = props;
   const { t, locale } = useI18n();
   const input = React.useRef<HTMLInputElement>(null);
   const ids = React.useId();
@@ -218,6 +221,14 @@ export const ProjectFontsDialog: React.FC<ProjectFontsDialogProps> = (props) => 
                 {text}
               </p>
             ))}
+          </div>
+        ) : null}
+        {!pending && missing > 0 && onReplaceMissing ? (
+          <div className="lh-fonts-row" data-testid="missing-fonts-notice">
+            <p className="lh-library-warning">{t("replaceFonts.notice", { count: missing })}</p>
+            <button type="button" className="lh-button lh-button--ghost lh-button--comfortable" onClick={onReplaceMissing}>
+              {t("replaceFonts.open")}
+            </button>
           </div>
         ) : null}
         {pending ? (

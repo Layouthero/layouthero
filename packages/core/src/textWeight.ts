@@ -61,6 +61,21 @@ export function styleFace(
 }
 
 /**
+ * What a text style keeps for a typeface chosen by its name. Amiri and Noto Sans Hebrew are drawn from a style
+ * only by the id of their face; every other family by its name.
+ */
+export function styleFamilyValue(family: string, fonts?: readonly ProjectFont[]): string {
+  const name = family.trim().toLowerCase();
+  if (styleFace({ font_family: family, font_weight: 400 }, fonts)) return family;
+  return BUNDLED_FACES.find((face) => face.family.toLowerCase() === name)?.id ?? family;
+}
+
+/** The name of the typeface that the value of a text style stands for. */
+export function styleFamilyName(value: string, fonts?: readonly ProjectFont[]): string {
+  return bundledFace(value.trim())?.family ?? projectFaceOfId(fonts, value)?.family ?? value;
+}
+
+/**
  * The face a text is drawn with: the one of its text style, else its own. A style with a family that is not
  * there keeps the layer's own face. Undefined: no such face, nothing is drawn.
  */

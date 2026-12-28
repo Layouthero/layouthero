@@ -14,7 +14,7 @@ One change reaches the whole product. One small version after another, in this o
 - [x] Changes on a copy (0.3.6)
 - [x] Finding components (0.3.7)
 - [x] States of a control (0.3.8)
-- [ ] **Color emoji.** Emoji in color in the editor, in the preview and in exports.
+- [x] Color emoji (0.3.9)
 - [ ] **Japanese and Korean text.** Fonts and line breaks for both languages.
 - [ ] **Chinese text.** Fonts and line breaks for simplified and traditional characters.
 

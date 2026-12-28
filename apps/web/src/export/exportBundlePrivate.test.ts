@@ -1,5 +1,8 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { FORMAT_VERSION, parseId, sha256Hex, unpackArchiveBytes, type Document, type Node } from "@layouthero/core";
+import { EMOJI_FONT, EMOJI_FONT_FILE, FORMAT_VERSION, parseId, sha256Hex, unpackArchiveBytes, type Document, type Node } from "@layouthero/core";
+import { keepEmojiFont } from "@layouthero/renderer";
 import { buildExportBundle, type ExportFileEntry } from "./exportBundle.ts";
 import { readZip } from "./zip.ts";
 
@@ -159,6 +162,43 @@ describe("buildExportBundle and private layers", () => {
     const html = bundle.files.find((f) => f.kind === "html")!.text!;
     expect(html).toContain("SECRET");
     expect(bundle.manifest.files.map((f) => f.path)).toContain(`assets/${ids.priv}.png`);
+  });
+
+  it("an emoji that only a private layer shows takes no emoji font with it", async () => {
+    const ids = await hashes();
+    const document: Document = {
+      ...secretDocument(ids),
+      script_fonts: { emoji: true },
+      manifest: {
+        ...secretDocument(ids).manifest,
+        required_features: ["text.emoji.1"],
+        pages: secretDocument(ids).manifest.pages.map((page) => ({
+          ...page,
+          nodes: page.nodes.map((node) => (node.id.value === "secret-text" ? { ...node, text: { characters: "SECRET 😀", font_size: 14, font_id: "inter-regular-4.0" } } : node)),
+        })),
+      },
+    };
+    keepEmojiFont(EMOJI_FONT.sha256, new Uint8Array(readFileSync(path.join(__dirname, "../../../../packages/core/src/__fixtures__/fonts/box-color.ttf"))));
+    const loader = async () => new Map();
+    const buildWith = async (includePrivate?: boolean) => {
+      const result = await buildExportBundle(document, (await session(ids)) as never, undefined, undefined, loader, { includePrivate });
+      if (!result.ok) throw new Error(result.error);
+      return result.value;
+    };
+    const bundle = await buildWith();
+    expect(bundle.manifest.files.map((f) => f.path)).not.toContain(`fonts/${EMOJI_FONT_FILE}`);
+    expect(bundle.files.map((f) => f.path)).not.toContain(`fonts/${EMOJI_FONT_FILE}`);
+    for (const file of bundle.files) {
+      if (file.kind === "lhproj") continue;
+      const text = new TextDecoder("latin1").decode(bytesOf(file));
+      expect(text, file.path).not.toContain("😀");
+      expect(text, file.path).not.toContain("lh-emoji");
+    }
+    expect(bundle.diagnostics.map((d) => d.message).join("\n")).not.toContain("😀");
+    // With the private layers included the emoji font travels, cut to the design's signs.
+    const included = await buildWith(true);
+    expect(included.manifest.files.map((f) => f.path)).toContain(`fonts/${EMOJI_FONT_FILE}`);
+    expect(included.files.find((f) => f.kind === "html")!.text).toContain('<span class="lh-emoji">😀</span>');
   });
 
   it("without private layers both choices give the same bytes", async () => {

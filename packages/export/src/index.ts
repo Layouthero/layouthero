@@ -28,6 +28,8 @@ export { exportTailwind, TAILWIND_VERSION } from "./tailwind";
 export { photoMarks, withoutPhotoData, type PhotoMarks } from "./photoBytes";
 export { ASSET_KEY, assetFileName, assetRefsIn, assetsLeftOut, withAssetFileNames } from "./assetNames";
 export { exportFaces, exportProjectFonts, fontFilePath, fontNotice, FONT_LICENSE } from "./fontFaces";
+export { subsetEmojiFont } from "./emojiSubset";
+export { emojiTextOf } from "./emojiCss";
 export type { NodeCssExport, NodeCssLine } from "./html";
 export {
   exportReactProject,

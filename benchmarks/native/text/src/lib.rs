@@ -17,6 +17,7 @@ use sigilbuzz::{
     BidiClass, BidiParagraph, BidiRun, Buffer, BufferFlags, ClusterLevel, Direction, Face, Font,
     UnicodeScript, bidi_class, script_of,
 };
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 use thiserror::Error;
@@ -33,6 +34,11 @@ pub use spans::*;
 use spans::{InkCollector, LineMarks};
 mod project;
 pub use project::{has_project_font, letters_not_in_project_face, register_project_font};
+mod emoji;
+mod emoji_tables;
+pub use emoji::{
+    EMOJI_FACE_ID, has_emoji, has_emoji_font, register_emoji_font, shows_as_emoji, without_emoji,
+};
 
 /// Licensed font face identity (digest + axes recorded at registration time; bytes passed per call).
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -475,6 +481,9 @@ pub struct ShapedInkReport {
     /// The paint of each contour, by the number its span gave. Empty for a text without spans.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub paints: Vec<u16>,
+    /// The colors of the emoji drawn (`text.emoji.1`). A paint with [`EMOJI_COLOR`] names one.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub palette: Vec<[u8; 4]>,
     /// Where the links of the spans stand.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub links: Vec<LinkBox>,
@@ -651,6 +660,8 @@ struct FontEntry<'a> {
     hhea_ascent: i16,
     hhea_descent: i16,
     hhea_line_gap: i16,
+    /// The emoji font, the last face of a chain that has it.
+    emoji: bool,
 }
 
 impl<'a> FontEntry<'a> {
@@ -727,6 +738,7 @@ impl<'a> FontEntry<'a> {
             hhea_ascent: hhea.ascent,
             hhea_descent: hhea.descent,
             hhea_line_gap: hhea.line_gap,
+            emoji: false,
         })
     }
 
@@ -1050,6 +1062,129 @@ fn segment_run_by_font(
     sub_runs
 }
 
+/// `spans` with no end inside a grapheme cluster: each moves behind the cluster it cut.
+fn whole_clusters(spans: &[TextSpan], text: &str) -> Vec<TextSpan> {
+    let mut ends = vec![0];
+    let mut at = 0;
+    while at < text.len() {
+        at = emoji::cluster_end(text, at, text.len());
+        ends.push(at);
+    }
+    let behind = |byte: usize| {
+        let at = ends.partition_point(|&end| end < byte);
+        ends.get(at).copied().unwrap_or(byte)
+    };
+    spans
+        .iter()
+        .map(|span| TextSpan {
+            start: behind(span.start),
+            end: behind(span.end),
+            ..span.clone()
+        })
+        .filter(|span| span.start < span.end)
+        .collect()
+}
+
+/// [`segment_run_by_font`] for a chain whose last face is the emoji font: a grapheme cluster is
+/// shaped with one face. One that shows as emoji takes the emoji font; every other one takes the
+/// first of the text's own faces that has all of it, or else its first character.
+fn segment_run_by_cluster(
+    text: &str,
+    run: &BidiRun,
+    fonts: &[FontEntry<'_>],
+    first: usize,
+    mut tracker: Option<&mut DiagnosticTracker>,
+) -> Vec<(Range<usize>, usize)> {
+    let Some((emoji_font, own)) = fonts.split_last() else {
+        return Vec::new();
+    };
+    let emoji_at = own.len();
+    let mut parts: Vec<(Range<usize>, Option<usize>)> = Vec::new();
+    let mut previous: Option<usize> = None;
+    let mut at = run.range.start;
+    while at < run.range.end {
+        let end = emoji::cluster_end(text, at, run.range.end);
+        let cluster = &text[at..end];
+        let base = cluster.chars().next().unwrap_or(' ');
+        let chosen = if base.is_whitespace() || cluster.chars().all(is_non_glyph_control) {
+            None
+        } else if shows_as_emoji(cluster) && emoji_font.has_glyph(base) {
+            Some(emoji_at)
+        } else {
+            let has_all = |&index: &usize| {
+                cluster
+                    .chars()
+                    .all(|ch| is_non_glyph_control(ch) || own[index].has_glyph(ch))
+            };
+            let kept = previous
+                .filter(|_| script_of(base) == UnicodeScript::Other)
+                .filter(has_all);
+            let found = kept
+                .or_else(|| (0..own.len()).find(has_all))
+                .or_else(|| (0..own.len()).find(|&index| own[index].has_glyph(base)));
+            if let Some(t) = tracker.as_deref_mut() {
+                match found {
+                    Some(index) if index > 0 => t.record_fallback(first + index, base),
+                    Some(_) => {}
+                    None => t.record_missing(at, base),
+                }
+            }
+            previous = Some(found.unwrap_or(0));
+            previous
+        };
+        parts.push((at..end, chosen));
+        at = end;
+    }
+
+    // Spaces and controls take the text font next to them, never the emoji font.
+    let text_font = |part: &(Range<usize>, Option<usize>)| part.1.filter(|&idx| idx != emoji_at);
+    let mut near = None;
+    let before: Vec<Option<usize>> = parts
+        .iter()
+        .map(|part| {
+            near = text_font(part).or(near);
+            near
+        })
+        .collect();
+    near = None;
+    for (part, before) in parts.iter_mut().zip(before).rev() {
+        near = text_font(part).or(near);
+        if part.1.is_none() {
+            part.1 = before.or(near).or(Some(0));
+        }
+    }
+
+    let mut sub_runs: Vec<(Range<usize>, usize)> = Vec::new();
+    for (range, chosen) in parts {
+        let index = chosen.unwrap_or(0);
+        match sub_runs.last_mut() {
+            Some((last, same)) if *same == index && last.end == range.start => last.end = range.end,
+            _ => sub_runs.push((range, index)),
+        }
+    }
+    sub_runs
+}
+
+/// Where the grapheme clusters of `range` start, for the spacing of letters between emoji.
+fn cluster_starts(text: &str, range: &Range<usize>) -> Vec<usize> {
+    let mut starts = Vec::new();
+    let mut at = range.start;
+    while at < range.end {
+        starts.push(at);
+        at = emoji::cluster_end(text, at, range.end);
+    }
+    starts
+}
+
+/// [`ends_character`] for the emoji font: after the last glyph of a cluster, as a browser spaces.
+fn ends_cluster(glyphs: &[sigilbuzz::Glyph], index: usize, starts: &[usize]) -> bool {
+    let cluster =
+        |glyph: &sigilbuzz::Glyph| starts.partition_point(|&start| start <= glyph.cluster as usize);
+    glyphs
+        .get(index + 1)
+        .is_none_or(|next| cluster(next) != cluster(&glyphs[index]))
+}
+
 /// The fonts a text is shaped with. The first chain is the text's own. A span with another face
 /// or size adds a chain of its own, used for its bytes.
 struct Shaper<'a> {
@@ -1058,9 +1193,11 @@ struct Shaper<'a> {
     chains: Vec<Range<usize>>,
     /// Bytes shaped with another chain than the first, sorted.
     pieces: Vec<(Range<usize>, usize)>,
-    spans: &'a [TextSpan],
+    spans: Cow<'a, [TextSpan]>,
     /// Size of the text's own style, the measure of the indent of a list.
     font_size: f32,
+    /// Whether every chain ends with the emoji font, and clusters are kept whole.
+    emoji: bool,
 }
 
 fn load_chain<'a>(
@@ -1078,6 +1215,13 @@ fn load_chain<'a>(
             &style.variation_axes,
         )?);
     }
+    if style.emoji
+        && let Some((face, bytes)) = emoji::emoji_face()
+    {
+        let mut entry = FontEntry::from_bytes(face, bytes, font_size)?;
+        entry.emoji = true;
+        fonts.push(entry);
+    }
     // The line box of a chain is that of its primary face.
     apply_line_height(&mut fonts[first], style.line_height);
     Ok(first..fonts.len())
@@ -1094,7 +1238,14 @@ impl<'a> Shaper<'a> {
         let mut chains = vec![load_chain(chain, font_size, style, &mut fonts)?];
         let mut made: Vec<(Option<&str>, u32)> = vec![(None, font_size.to_bits())];
         let mut pieces = Vec::new();
-        for span in &style.spans {
+        let emoji = style.emoji && has_emoji_font();
+        // A cluster is not cut by a range: it keeps the style of its first code point.
+        let spans = if emoji {
+            Cow::Owned(whole_clusters(&style.spans, text))
+        } else {
+            Cow::Borrowed(style.spans.as_slice())
+        };
+        for span in spans.iter() {
             let inside = span.start < span.end
                 && span.end <= text.len()
                 && text.is_char_boundary(span.start)
@@ -1122,12 +1273,14 @@ impl<'a> Shaper<'a> {
                 pieces.push((span.start..span.end, index));
             }
         }
+        drop(made);
         Ok(Self {
             fonts,
             chains,
             pieces,
-            spans: &style.spans,
+            spans,
             font_size,
+            emoji,
         })
     }
 
@@ -1138,8 +1291,9 @@ impl<'a> Shaper<'a> {
             fonts: vec![entry],
             chains: vec![every],
             pieces: Vec::new(),
-            spans: &[],
+            spans: Cow::Borrowed(&[]),
             font_size,
+            emoji: false,
         }
     }
 
@@ -1188,8 +1342,13 @@ impl<'a> Shaper<'a> {
                 level: run.level,
             };
             let fonts = &self.fonts[chain.clone()];
+            let segment = if self.emoji {
+                segment_run_by_cluster
+            } else {
+                segment_run_by_font
+            };
             for (sub_range, index) in
-                segment_run_by_font(text, &part, fonts, chain.start, tracker.as_deref_mut())
+                segment(text, &part, fonts, chain.start, tracker.as_deref_mut())
             {
                 out.push((sub_range, chain.start + index));
             }
@@ -1197,7 +1356,16 @@ impl<'a> Shaper<'a> {
         out
     }
 
-    fn span_at(&self, byte: usize) -> Option<&'a TextSpan> {
+    /// The end of the letter with its marks that starts at `start`; with emoji, of the whole cluster.
+    fn cluster_end(&self, text: &str, start: usize, limit: usize) -> usize {
+        if self.emoji {
+            emoji::cluster_end(text, start, limit)
+        } else {
+            next_cluster_end(text, start, limit)
+        }
+    }
+
+    fn span_at(&self, byte: usize) -> Option<&TextSpan> {
         let after = self.spans.partition_point(|span| span.start <= byte);
         let span = self.spans.get(after.checked_sub(1)?)?;
         (byte < span.end).then_some(span)
@@ -1230,7 +1398,7 @@ impl<'a> Shaper<'a> {
             }
         }
         // Raised and lowered letters reach from their own baseline.
-        for span in self.spans {
+        for span in self.spans.iter() {
             if span.rise != 0.0 && in_line(span.start, span.end) {
                 let piece = self
                     .pieces
@@ -1291,15 +1459,23 @@ fn shape_visual_line(
         for (sub_range, font_idx) in sub_runs {
             let entry = &shaper.fonts[font_idx];
             let opts = opts.for_range(text, &sub_range);
+            let starts = (entry.emoji && opts.letter_spacing != 0.0)
+                .then(|| cluster_starts(text, &sub_range));
             let sub_run = BidiRun {
                 range: sub_range,
                 level: run.level,
+            };
+            // An emoji is one sign made of several code points: its ligatures stay on.
+            let features = if entry.emoji {
+                Vec::new()
+            } else {
+                opts.features()
             };
             let shaped = bidi
                 .shape_run(
                     &entry.font,
                     &buffer_with_language(opts.language),
-                    &opts.features(),
+                    &features,
                     &sub_run,
                 )
                 .map_err(|err| TextError::Shape(entry.face.id.clone(), err.to_string()))?;
@@ -1324,7 +1500,10 @@ fn shape_visual_line(
                 }
                 let mut advance = glyph.x_advance as f32 * entry.scale;
                 let ends = opts.letter_spacing != 0.0
-                    && ends_character(&shaped.glyphs, index, text, run.is_rtl());
+                    && starts.as_ref().map_or_else(
+                        || ends_character(&shaped.glyphs, index, text, run.is_rtl()),
+                        |starts| ends_cluster(&shaped.glyphs, index, starts),
+                    );
                 if ends {
                     advance += opts.letter_spacing;
                 }
@@ -1380,11 +1559,18 @@ fn measure_logical_slice(
         for (sub_range, font_idx) in shaper.sub_runs(text, &clipped, None) {
             let entry = &shaper.fonts[font_idx];
             let opts = opts.for_range(text, &sub_range);
+            let starts = (entry.emoji && opts.letter_spacing != 0.0)
+                .then(|| cluster_starts(text, &sub_range));
+            let features = if entry.emoji {
+                Vec::new()
+            } else {
+                opts.features()
+            };
             let shaped = bidi
                 .shape_run(
                     &entry.font,
                     &buffer_with_language(opts.language),
-                    &opts.features(),
+                    &features,
                     &BidiRun {
                         range: sub_range,
                         level: run.level,
@@ -1394,7 +1580,10 @@ fn measure_logical_slice(
             for (index, g) in shaped.glyphs.iter().enumerate() {
                 width += g.x_advance as f32 * entry.scale;
                 if opts.letter_spacing != 0.0
-                    && ends_character(&shaped.glyphs, index, text, run.is_rtl())
+                    && starts.as_ref().map_or_else(
+                        || ends_character(&shaped.glyphs, index, text, run.is_rtl()),
+                        |starts| ends_cluster(&shaped.glyphs, index, starts),
+                    )
                 {
                     width += opts.letter_spacing;
                 }
@@ -1577,6 +1766,7 @@ pub fn shape_ink_with_chain_opts(
         return Ok(ShapedInkReport {
             contours: Vec::new(),
             paints: Vec::new(),
+            palette: Vec::new(),
             links: Vec::new(),
             fallbacks: Vec::new(),
             missing_glyphs: None,
@@ -1724,32 +1914,9 @@ pub fn shape_ink_with_chain_opts(
                     let size = span.font_size.unwrap_or(font_size);
                     line.add(span, size, pen_x, pg.x_advance);
                 }
-                // `glyph_outline` is always the default instance of a variable font.
-                let outline = entry
-                    .font
-                    .face()
-                    .glyph_outline_at_coords(pg.glyph_id, entry.font.coords())
-                    .map_err(|err| TextError::Shape(entry.face.id.clone(), err.to_string()))?;
-                if let Some(outline) = outline {
-                    let drawn = contours_from_outline(&outline, |x, y| {
-                        (origin_gx + x * entry.scale, origin_gy - y * entry.scale)
-                    });
-                    if entry
-                        .face
-                        .id
-                        .as_str()
-                        .starts_with(lh_core::PROJECT_FACE_PREFIX)
-                    {
-                        project_points += drawn.iter().map(Vec::len).sum::<usize>();
-                        if project_points > project::MAX_TEXT_POINTS {
-                            return Err(TextError::Shape(
-                                entry.face.id.clone(),
-                                "the text is too much to draw with this font".to_string(),
-                            ));
-                        }
-                    }
-                    out.glyph(span.map_or(0, |span| span.paint), drawn);
-                }
+                let at = (origin_gx, origin_gy);
+                let paint = span.map_or(0, |span| span.paint);
+                draw_glyph(entry, pg.glyph_id, at, paint, &mut project_points, &mut out)?;
                 pen_x += pg.x_advance;
             }
             out.marks(&line, baseline, top, above + below);
@@ -1761,6 +1928,7 @@ pub fn shape_ink_with_chain_opts(
     Ok(ShapedInkReport {
         contours,
         paints,
+        palette: out.palette,
         links: out.links,
         fallbacks,
         missing_glyphs,
@@ -1906,10 +2074,10 @@ fn shortened(
         }
         // The last letter with its marks goes.
         let mut last = range.start;
-        let mut next = next_cluster_end(text, last, range.end);
+        let mut next = shaper.cluster_end(text, last, range.end);
         while next < range.end {
             last = next;
-            next = next_cluster_end(text, last, range.end);
+            next = shaper.cluster_end(text, last, range.end);
         }
         range.end = last;
     }
@@ -1973,24 +2141,70 @@ fn draw_plain(
     out: &mut InkCollector,
 ) -> Result<(), TextError> {
     let mut pen_x = x;
+    let mut points = 0;
     for glyph in placed {
         let entry = &shaper.fonts[glyph.font_idx];
+        let at = (pen_x + glyph.x_offset, baseline - glyph.y_offset);
+        draw_glyph(entry, glyph.glyph_id, at, 0, &mut points, out)?;
+        pen_x += glyph.x_advance;
+    }
+    Ok(())
+}
+
+/// Put the outlines of one glyph with its origin at `(x, y)` into `out`: in the paint `paint`, or for an
+/// emoji with layers in their own colors. `points` counts what fonts from outside the app have drawn: a
+/// file within its limits could still draw gigabytes with a long text.
+fn draw_glyph(
+    entry: &FontEntry<'_>,
+    glyph_id: u16,
+    (x, y): (f32, f32),
+    paint: u16,
+    points: &mut usize,
+    out: &mut InkCollector,
+) -> Result<(), TextError> {
+    let outside = entry.emoji
+        || entry
+            .face
+            .id
+            .as_str()
+            .starts_with(lh_core::PROJECT_FACE_PREFIX);
+    let mut outline = |glyph_id| {
+        // `glyph_outline` is always the default instance of a variable font.
         let outline = entry
             .font
             .face()
-            .glyph_outline_at_coords(glyph.glyph_id, entry.font.coords())
+            .glyph_outline_at_coords(glyph_id, entry.font.coords())
             .map_err(|err| TextError::Shape(entry.face.id.clone(), err.to_string()))?;
-        if let Some(outline) = outline {
-            let x = pen_x + glyph.x_offset;
-            let y = baseline - glyph.y_offset;
-            out.glyph(
-                0,
-                contours_from_outline(&outline, |dx, dy| {
-                    (x + dx * entry.scale, y - dy * entry.scale)
-                }),
-            );
+        let Some(outline) = outline else {
+            return Ok(None);
+        };
+        let drawn = contours_from_outline(&outline, |dx, dy| {
+            (x + dx * entry.scale, y - dy * entry.scale)
+        });
+        if outside {
+            *points += drawn.iter().map(Vec::len).sum::<usize>();
+            if *points > project::MAX_TEXT_POINTS {
+                return Err(TextError::Shape(
+                    entry.face.id.clone(),
+                    "the text is too much to draw with this font".to_string(),
+                ));
+            }
         }
-        pen_x += glyph.x_advance;
+        Ok(Some(drawn))
+    };
+    if !entry.emoji {
+        if let Some(drawn) = outline(glyph_id)? {
+            out.glyph(paint, drawn);
+        }
+    } else if let Some(layers) = emoji::layers(entry.font.face(), glyph_id) {
+        for (layer, color) in layers {
+            if let Some(drawn) = outline(layer)? {
+                out.layer(color, paint, drawn);
+            }
+        }
+    } else if let Some(drawn) = outline(glyph_id)? {
+        // A sign of the emoji font without layers is in the color of the text.
+        out.layer(None, paint, drawn);
     }
     Ok(())
 }
@@ -2057,8 +2271,9 @@ fn push_contour(contours: &mut Vec<Vec<(f32, f32)>>, current: &mut Vec<(f32, f32
             current.pop();
         }
         if current.len() >= 3 {
-            contours.push(std::mem::take(current));
-            return;
+            // A copy of exactly the points: a session holds every outline, and a contour grown
+            // point by point has up to twice the room it needs. `current` keeps its room.
+            contours.push(current.as_slice().to_vec());
         }
     }
     current.clear();
@@ -2678,6 +2893,7 @@ mod tests {
             spans: Vec::new(),
             shown: None,
             paragraph: ParagraphOptions::default(),
+            emoji: false,
         };
 
         let m_base = cache

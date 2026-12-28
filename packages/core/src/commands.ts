@@ -627,6 +627,12 @@ export interface OperationSetPageModes {
   modes: ModeMap | null;
 }
 
+/** Which fonts the app fetches the document uses: color emoji (`text.emoji.1`). */
+export interface OperationSetFallbackFonts {
+  kind: "SetFallbackFonts";
+  emoji: boolean;
+}
+
 export interface OperationReorderPage {
   kind: "ReorderPage";
   id: Id;
@@ -887,6 +893,7 @@ export type Operation =
   | OperationCreateStyle
   | OperationUpdateStyle
   | OperationDeleteStyle
+  | OperationSetFallbackFonts
   | OperationReorderPage
   | OperationDeletePage
   | OperationCreateSection
@@ -1597,7 +1604,10 @@ function computePreviewDiff(prev: Document, next: Document): PreviewDiff {
     !sameCanonicalJson(prev.manifest.breakpoints ?? [], next.manifest.breakpoints ?? [])
   ) {
     modified_ids.push(next.manifest.document_id);
-  } else if (!sameCanonicalJson(prev.fonts ?? [], next.fonts ?? [])) {
+  } else if (
+    !sameCanonicalJson(prev.fonts ?? [], next.fonts ?? []) ||
+    !sameCanonicalJson(prev.script_fonts ?? null, next.script_fonts ?? null)
+  ) {
     modified_ids.push(next.manifest.document_id);
   }
   const prevComps = new Map(prev.components.map((c) => [c.id.value, c]));
@@ -1736,6 +1746,8 @@ function collectTargetIds(operations: Operation[]): Id[] {
       case "RemoveProjectFont":
       case "SetProjectFontLicense":
         return { value: "fonts" };
+      case "SetFallbackFonts":
+        return { value: "fallback-fonts" };
       case "PublishLibraryRelease":
       case "PinLibraryRelease":
       case "MigrateInstances":
@@ -2961,6 +2973,16 @@ export class DocumentStore {
         if (op.color === null) delete page.canvas_color;
         else page.canvas_color = { r: op.color.r, g: op.color.g, b: op.color.b, a: op.color.a };
         changedIds.push(deepClone(op.id));
+        return null;
+      }
+      case "SetFallbackFonts": {
+        if (typeof op.emoji !== "boolean") {
+          return commandError("VALIDATION", "SetFallbackFonts.emoji must be true or false", { id: "fallback-fonts" });
+        }
+        // One switch so far: without it the key goes, so the file is as it was.
+        if (op.emoji) doc.script_fonts = { emoji: true };
+        else delete doc.script_fonts;
+        changedIds.push({ value: "fallback-fonts" });
         return null;
       }
       case "ReorderPage": {

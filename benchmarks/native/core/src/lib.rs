@@ -32,6 +32,7 @@ pub mod placement;
 pub mod project_fonts;
 pub mod prototype;
 pub mod push_impact;
+pub mod script_fonts;
 pub mod slots;
 pub mod styles;
 pub mod surface;
@@ -85,6 +86,7 @@ pub use project_fonts::{
     node_names_project_face, parse_project_face, project_face, project_face_id,
     project_fonts_error,
 };
+pub use script_fonts::{ScriptFonts, TEXT_EMOJI_FEATURE, document_uses_emoji_font};
 pub use text_paragraph::{
     MIN_LINE_HEIGHT, TEXT_PARAGRAPH_FEATURE, TEXT_SPACING_FEATURE, TextAlign, is_letter_spacing,
     is_line_height, parse_text_align, parse_text_letter_spacing, parse_text_line_height,
@@ -826,6 +828,9 @@ pub struct Document {
     /// Sets of variants (`components.sets.1`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub component_sets: Vec<component_sets::ComponentSet>,
+    /// Fonts the app fetches that the document uses (`text.emoji.1`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub script_fonts: Option<ScriptFonts>,
 }
 
 /// One manual-review mark; `fingerprint` is the judged content of `node_id` at marking time.
@@ -1080,6 +1085,9 @@ pub fn validate_sized(document: &Document) -> Result<usize> {
     }
     if let Some(message) = project_fonts_error(&document.fonts) {
         return Err(ValidationError::InvalidFormat(message));
+    }
+    if let Some(message) = script_fonts::script_fonts_error(document.script_fonts) {
+        return Err(ValidationError::InvalidFormat(message.to_string()));
     }
     if count_runs(document) > MAX_RUNS_PER_DOCUMENT {
         return Err(ValidationError::InvalidFormat(format!(
@@ -1789,6 +1797,7 @@ pub const SUPPORTED_FORMAT_FEATURES: &[&str] = &[
     own_size::OWN_SIZE_FEATURE,
     "components.description.1",
     "components.states.1",
+    "text.emoji.1",
 ];
 
 /// Refuse a document that declares a feature this build does not have, instead of dropping what
@@ -2648,6 +2657,7 @@ mod tests {
             library: None,
             quality_reviews: None,
             fonts: Vec::new(),
+            script_fonts: None,
             token_collections: Vec::new(),
             component_sets: Vec::new(),
         }

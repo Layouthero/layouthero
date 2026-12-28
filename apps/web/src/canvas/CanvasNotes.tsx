@@ -3,6 +3,7 @@ import type { Document, Page } from "@layouthero/core";
 import { layersLeftOut, reportedLayer, type RendererDiagnostic, type RendererScene } from "@layouthero/renderer";
 import { useI18n, type MessageKey } from "../i18n/index.ts";
 import { TechnicalDetails } from "../components/TechnicalDetails.tsx";
+import { ReplaceFontsContext } from "./projectFontsContext.ts";
 
 /** A sentence for each report of the engine that has one; the rest share `viewport.note.other`. */
 const SENTENCES: Readonly<Record<string, MessageKey>> = {
@@ -22,6 +23,9 @@ const SENTENCES: Readonly<Record<string, MessageKey>> = {
   INVALID_VARIANT: "viewport.note.variant",
   MISSING_SOURCE: "viewport.note.source",
 };
+
+/** The notes that "Replace missing fonts" can answer. */
+const ABOUT_A_MISSING_FONT: ReadonlySet<MessageKey> = new Set<MessageKey>(["viewport.note.fontSubstituted", "viewport.note.fontUnknown"]);
 
 /** How many layers one note names. */
 const NAMED = 4;
@@ -57,6 +61,7 @@ export const CanvasNotes: React.FC<{
   onShow: (nodeId: string) => void;
 }> = ({ page, diagnostics, nodes, onShow }) => {
   const { t } = useI18n();
+  const replaceFonts = React.useContext(ReplaceFontsContext);
   const notes = React.useMemo(() => canvasNotes(page, diagnostics, nodes), [page, diagnostics, nodes]);
   if (notes.length === 0) return null;
   const report = diagnostics
@@ -83,6 +88,11 @@ export const CanvasNotes: React.FC<{
           </li>
         ))}
       </ul>
+      {replaceFonts && notes.some((note) => ABOUT_A_MISSING_FONT.has(note.sentence)) ? (
+        <button type="button" className="lh-link-button" onClick={replaceFonts}>
+          {t("replaceFonts.open")}
+        </button>
+      ) : null}
       <TechnicalDetails text={report} />
     </details>
   );

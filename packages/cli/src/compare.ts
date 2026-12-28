@@ -3,11 +3,12 @@
 import { createHash } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
-import { BUNDLED_FACES, hiddenLayers, type Document, type Id, type Node } from "@layouthero/core";
+import { BUNDLED_FACES, EMOJI_FONT_FAMILY, hiddenLayers, type Document, type Id, type Node } from "@layouthero/core";
 import { cssClassName, exportHtml } from "@layouthero/export";
 import { verifyImplementation, type ComponentRegionInput, type ImplementationCapture } from "@layouthero/platform";
 import { many, need, one, writeNewFolder } from "./args";
 import { safeText } from "./changePreview";
+import { readEmojiFont } from "./emojiFont";
 import { imagesNotDrawn, imagesNotDrawnLines, imageType, type ImageNotDrawn } from "./images";
 import { decodePng, encodePng, markChanges, withHeight, type Picture } from "./png";
 import { folderSource, memorySource, openBrowser, openViewer, siteSource, type SeenElement, type Source } from "./siteBrowser";
@@ -147,6 +148,8 @@ export function fontFiles(args: string[], defaults: string, { document, assets }
     const weight = font.weight_range ? font.weight_range.join(" ") : String(font.weight);
     if (bytes) files.push({ family: font.family, weight, body: Buffer.from(bytes) });
   }
+  const emoji = document.script_fonts?.emoji ? readEmojiFont() : null;
+  if (emoji) files.push({ family: EMOJI_FONT_FAMILY, weight: "400", body: Buffer.from(emoji) });
   for (const entry of many(args, "--font")) {
     const split = entry.indexOf("=");
     if (split <= 0) throw new Error('--font must be "<family>=<font file>"');
@@ -226,7 +229,9 @@ export async function runCompare({ document, assets, fontDir }: CompareInput, ar
     for (const width of widths) {
       reference = framed(document, one(args, "--page"), one(args, "--frame"), width);
       images = imagesNotDrawn(reference, imageProblem);
-      const html = exportHtml(reference, { format: "html", width }).files[0]!.content;
+      // The page takes the emoji font from the rule added below, like every other font.
+      const emojiFont = fonts.some((font) => font.family === EMOJI_FONT_FAMILY);
+      const html = exportHtml(reference, { format: "html", width, emojiFont }).files[0]!.content;
       designFiles["/"] = { type: "text/html; charset=utf-8", body: Buffer.from(html.replace("</head>", `<style>${fontCss}</style></head>`)) };
       const wanted = [...new Set([...html.matchAll(/font-family:\s*"([^"]+)"/g)].map((match) => match[1]!))];
       const [design, page] = await Promise.all([designView.capture(`${DESIGN}/`, width, wanted, []), pageView.capture(url, width, wanted, paths)]);

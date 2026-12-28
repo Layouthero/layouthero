@@ -322,6 +322,7 @@ const DOCUMENT_KEYS: &[&str] = &[
     "token_collections",
     "styles",
     "component_sets",
+    "script_fonts",
 ];
 
 const MANIFEST_KEYS: &[&str] = &[
@@ -981,8 +982,17 @@ pub struct ProjectionSession {
 type Outlines = Arc<Vec<Vec<(f32, f32)>>>;
 
 /// The outlines of a text whose parts differ in colour, cut into stretches of one paint in the
-/// order they are drawn. `None`: the paint of the layer. Empty for a text of one colour.
-type ColourRuns = Arc<Vec<(Option<Paint>, Outlines)>>;
+/// order they are drawn. Empty for a text of one colour without emoji.
+type ColourRuns = Arc<Vec<Stretch>>;
+
+/// Outlines of one paint that follow each other.
+struct Stretch {
+    /// `None`: the paint of the layer.
+    colour: Option<Paint>,
+    /// An emoji keeps its colours: fills and strokes on the letters pass it by.
+    emoji: bool,
+    contours: Outlines,
+}
 
 /// What a layer's text is drawn with.
 #[derive(Default, Clone)]
@@ -996,35 +1006,82 @@ struct DrawnText {
     bleed: [f32; 2],
 }
 
-/// Cut `contours` where their paint changes. `paints` is parallel to them.
+/// `contours` cut where their paint changes, each outline moved and not copied. `paints` is parallel
+/// to them, or empty for a text of one paint.
+fn cut_by_paint(contours: Vec<Vec<(f32, f32)>>, paints: &[u16]) -> Vec<(u16, Outlines)> {
+    let mut parts: Vec<(u16, Vec<_>)> = Vec::new();
+    for (at, contour) in contours.into_iter().enumerate() {
+        let paint = paints.get(at).copied().unwrap_or(0);
+        match parts.last_mut() {
+            Some((last, part)) if *last == paint => part.push(contour),
+            _ => parts.push((paint, vec![contour])),
+        }
+    }
+    parts
+        .into_iter()
+        .map(|(paint, part)| (paint, Arc::new(part)))
+        .collect()
+}
+
+/// The colour of each part, whose paint is the number of a colour of a range, or for an emoji a
+/// number of `palette` or the colour of its text. Empty for a text of one colour without emoji.
 fn colour_runs(
-    contours: &[Vec<(f32, f32)>],
-    paints: &[u16],
+    parts: &[(u16, Outlines)],
     colors: &[lh_core::TextColor],
+    palette: &[[u8; 4]],
 ) -> ColourRuns {
-    if colors.is_empty() {
+    let emoji_bits = lh_text::EMOJI_COLOR | lh_text::EMOJI_TEXT;
+    if colors.is_empty() && !parts.iter().any(|(paint, _)| paint & emoji_bits != 0) {
         return ColourRuns::default();
     }
-    let mut out = Vec::new();
-    let mut start = 0;
-    for end in 1..=contours.len() {
-        if end < contours.len() && paints.get(end) == paints.get(start) {
-            continue;
-        }
-        let colour = paints
-            .get(start)
-            .and_then(|paint| usize::from(*paint).checked_sub(1))
+    let solid = |r, g, b, a| Paint::Solid { r, g, b, a };
+    let of_range = |paint: u16| {
+        usize::from(paint)
+            .checked_sub(1)
             .and_then(|at| colors.get(at))
-            .map(|c| Paint::Solid {
-                r: c.r,
-                g: c.g,
-                b: c.b,
-                a: c.a,
-            });
-        out.push((colour, Arc::new(contours[start..end].to_vec())));
-        start = end;
+            .map(|c| solid(c.r, c.g, c.b, c.a))
+    };
+    let stretches = parts.iter().map(|(paint, contours)| {
+        let paint = *paint;
+        let colour = if paint & lh_text::EMOJI_COLOR != 0 {
+            palette
+                .get(usize::from(paint & !lh_text::EMOJI_COLOR))
+                .map(|&[r, g, b, a]| solid(r, g, b, a))
+        } else {
+            of_range(paint & !lh_text::EMOJI_TEXT)
+        };
+        Stretch {
+            colour,
+            emoji: paint & emoji_bits != 0,
+            contours: contours.clone(),
+        }
+    });
+    Arc::new(stretches.collect())
+}
+
+/// Every outline of a text drawn in one paint: the store's own memory when it is one part.
+fn in_one_piece(parts: &[(u16, Outlines)]) -> Outlines {
+    match parts {
+        [] => Outlines::default(),
+        [(_, only)] => only.clone(),
+        _ => Arc::new(
+            parts
+                .iter()
+                .flat_map(|(_, contours)| contours.iter().cloned())
+                .collect(),
+        ),
     }
-    Arc::new(out)
+}
+
+/// Whether a text layer has an emoji the document draws with the emoji font. It paints even where
+/// the layer has no fill.
+fn has_emoji_ink(node: &Node, texts: &TextStore) -> bool {
+    texts.draws_emoji()
+        && node.kind == NodeKind::Text
+        && node
+            .text
+            .as_ref()
+            .is_some_and(|body| lh_text::has_emoji(&body.characters))
 }
 
 /// The ranges of a text layer as they are shaped, or nothing for a text of one style.
@@ -1064,9 +1121,11 @@ struct TextInput {
 #[derive(Debug)]
 struct ShapedText {
     input: TextInput,
-    contours: Outlines,
-    /// The paint of each contour, by its number in the spans; empty for a text of one style.
-    paints: Vec<u16>,
+    /// The outlines in drawing order, cut where their paint changes, each with the number of its
+    /// paint in the spans.
+    parts: Vec<(u16, Outlines)>,
+    /// The colours of its emoji.
+    palette: Vec<[u8; 4]>,
     /// Where the links of the text stand.
     links: Vec<lh_text::LinkBox>,
     bleed: [f32; 2],
@@ -1087,9 +1146,16 @@ struct TextStore {
     hits: u64,
     misses: u64,
     invalidations: u64,
+    /// The document of the projection draws emoji with the emoji font (`text.emoji.1`).
+    emoji: bool,
 }
 
 impl TextStore {
+    /// Emoji are asked for and their font is there.
+    fn draws_emoji(&self) -> bool {
+        self.emoji && lh_text::has_emoji_font()
+    }
+
     /// Texts that this projection does not ask for (deleted, hidden) are dropped by the next one.
     fn start_projection(&mut self) {
         self.previous = std::mem::take(&mut self.shown);
@@ -1141,8 +1207,8 @@ impl TextStore {
             )?;
             ShapedText {
                 input,
-                contours: Arc::new(report.contours),
-                paints: report.paints,
+                parts: cut_by_paint(report.contours, &report.paints),
+                palette: report.palette,
                 links: report.links,
                 bleed: [report.bleed_x, report.bleed],
                 fallbacks: report.fallbacks,
@@ -1726,6 +1792,7 @@ impl ProjectionSession {
             (layout, span_issues, shown, Some(retained))
         } else {
             let mut engine = LayoutEngine::new(width, height);
+            engine.set_emoji(lh_core::document_uses_emoji_font(document));
             engine.set_breakpoints(&document.manifest.breakpoints);
             for page in &document.manifest.pages {
                 for node in &page.nodes {
@@ -1861,6 +1928,7 @@ impl ProjectionSession {
         }
 
         texts.start_projection();
+        texts.emoji = lh_core::document_uses_emoji_font(document);
         let mut nodes = Vec::new();
         let mut items = Vec::new();
         for page in &document.manifest.pages {
@@ -2036,7 +2104,9 @@ impl ProjectionSession {
                 } else {
                     node.paint.clone()
                 };
-                if !has_ink(node, &effective_paint, profile) {
+                if !has_ink(node, &effective_paint, profile)
+                    && !(profile == ProjectionProfile::Shapes && has_emoji_ink(node, texts))
+                {
                     paint_node = false;
                 }
                 let mut contours = DrawnText::default();
@@ -3534,15 +3604,17 @@ impl<'a> PaintTree<'a> {
                     clip.clone()
                 };
                 let has_fx = fx.blend.is_some() || !fx.blurs.is_empty();
-                // The letters of a range with a colour of its own keep it; the fills paint the rest.
-                let stretches = layer.colours.iter().filter(|(colour, _)| colour.is_some());
+                // The letters of a range with a colour of its own keep it, and so do emoji; the fills
+                // paint the rest.
                 let ranged_clip = clip.inside(cut, None).rect;
-                earlier.extend(stretches.filter_map(|(colour, contours)| {
-                    colour.as_ref().map(|paint| DisplayItem::GlyphInk {
+                earlier.extend(layer.colours.iter().filter_map(|stretch| {
+                    let of_layer = stretch.emoji.then_some(paint);
+                    let colour = stretch.colour.as_ref().or(of_layer)?;
+                    matches!(colour, Paint::Solid { .. }).then(|| DisplayItem::GlyphInk {
                         id: id.clone(),
                         rect: cut,
-                        paint: paint.clone(),
-                        contours: contours.clone(),
+                        paint: colour.clone(),
+                        contours: stretch.contours.clone(),
                         transform,
                         clip: ranged_clip,
                     })
@@ -3551,9 +3623,12 @@ impl<'a> PaintTree<'a> {
                     (layer.contours.clone(), layer.contours.clone())
                 } else {
                     let of = |all: bool| {
-                        let kept = layer.colours.iter().filter(|(c, _)| all || c.is_none());
+                        let kept = layer
+                            .colours
+                            .iter()
+                            .filter(|s| !s.emoji && (all || s.colour.is_none()));
                         Arc::new(
-                            kept.flat_map(|(_, contours)| contours.iter().cloned())
+                            kept.flat_map(|stretch| stretch.contours.iter().cloned())
                                 .collect(),
                         )
                     };
@@ -3576,13 +3651,13 @@ impl<'a> PaintTree<'a> {
                     NodeKind::Text if !layer.colours.is_empty() => {
                         let rect = with_bleed(rect, layer.bleed);
                         own_clip = clip.inside(rect, None);
-                        earlier.extend(layer.colours.iter().filter_map(|(colour, contours)| {
-                            let paint = colour.as_ref().unwrap_or(paint);
+                        earlier.extend(layer.colours.iter().filter_map(|stretch| {
+                            let paint = stretch.colour.as_ref().unwrap_or(paint);
                             matches!(paint, Paint::Solid { .. }).then(|| DisplayItem::GlyphInk {
                                 id: id.clone(),
                                 rect,
                                 paint: paint.clone(),
-                                contours: contours.clone(),
+                                contours: stretch.contours.clone(),
                                 transform,
                                 clip: own_clip.rect,
                             })
@@ -4069,7 +4144,8 @@ fn attach_template_layer(
     if !tree.visible(&layer.id) || tree.in_hidden_layer(&layer.id) {
         return false;
     }
-    let mut painted = has_ink(layer, &look.paint, ProjectionProfile::Shapes);
+    let mut painted =
+        has_ink(layer, &look.paint, ProjectionProfile::Shapes) || has_emoji_ink(layer, texts);
     if let Some(asset) = image_asset(layer) {
         let what = format!(
             "layer \"{}\" ({}) in instance \"{}\"",
@@ -4209,7 +4285,19 @@ fn attach_text(
     report_missing_faces(id, &runs, font_catalog, diagnostics);
     let style = style
         .with_spans(runs.spans.clone())
-        .with_shown(runs.shown.clone());
+        .with_shown(runs.shown.clone())
+        .with_emoji(texts.draws_emoji());
+    if texts.emoji && !lh_text::has_emoji_font() && lh_text::has_emoji(&body.characters) {
+        diagnostics.push(Diagnostic {
+            code: "EMOJI_FONT_MISSING".to_string(),
+            node_id: Some(id.to_string()),
+            message: format!(
+                "node {id}: the emoji font is not loaded; its emoji are drawn with the fonts of the text"
+            ),
+            ranges: None,
+        });
+    }
+    let emoji = texts.draws_emoji();
     match texts.shape(
         id,
         font_catalog,
@@ -4250,9 +4338,15 @@ fn attach_text(
  ranges: Some(missing_char_ranges(&body.characters, &missing.codepoints)),
 });
             }
+            let colours = colour_runs(&report.parts, &runs.colors, &report.palette);
             let drawn = DrawnText {
-                colours: colour_runs(&report.contours, &report.paints, &runs.colors),
-                contours: report.contours.clone(),
+                // A text in several colours is painted part by part.
+                contours: if colours.is_empty() {
+                    in_one_piece(&report.parts)
+                } else {
+                    Outlines::default()
+                },
+                colours,
                 links: report
                     .links
                     .iter()
@@ -4264,7 +4358,12 @@ fn attach_text(
                 bleed: report.bleed,
             };
             let shown = runs.shown.as_deref().unwrap_or(&body.characters);
-            let lacking = letters_lacking(effective_font_id, shown, &runs.spans);
+            let mut lacking = letters_lacking(effective_font_id, shown, &runs.spans);
+            if emoji {
+                // The emoji font draws these.
+                let other = lh_text::without_emoji(shown);
+                lacking.retain(|&letter| other.contains(letter));
+            }
             if !lacking.is_empty() {
                 let listed: Vec<String> = lacking.iter().map(char::to_string).collect();
                 let codes: Vec<String> = lacking
@@ -4676,6 +4775,33 @@ fn base64_encode(data: &[u8]) -> String {
         }
     }
     out
+}
+
+#[cfg(test)]
+impl ProjectionSession {
+    /// Where the points of the outlines lie in memory: those the shaped texts hold, and those the
+    /// display list paints as glyph ink.
+    pub(crate) fn outline_addresses(&self) -> (BTreeSet<usize>, BTreeSet<usize>) {
+        let address = |contour: &Vec<(f32, f32)>| contour.as_ptr() as usize;
+        let held = self
+            .texts
+            .shown
+            .values()
+            .flat_map(|text| text.parts.iter().flat_map(|(_, contours)| contours.iter()))
+            .map(address)
+            .collect();
+        let painted = self
+            .items
+            .iter()
+            .filter_map(|item| match item {
+                DisplayItem::GlyphInk { contours, .. } => Some(contours),
+                _ => None,
+            })
+            .flat_map(|contours| contours.iter())
+            .map(address)
+            .collect();
+        (held, painted)
+    }
 }
 
 #[cfg(test)]

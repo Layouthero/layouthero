@@ -2,10 +2,11 @@
 // All generation is local; nothing is uploaded and the document is never mutated.
 import { unexpectedErrorText } from "../i18n/commandErrors.ts";
 import { storageErrorMessage } from "../i18n/storageErrors.ts";
-import { documentInUse, withoutPrivateLayers, type BundledFace, type Document, type LeftOutLayer, fontVerticalMetrics } from "@layouthero/core";
+import { documentInUse, withoutPrivateLayers, EMOJI_FONT, EMOJI_FONT_FILE, type BundledFace, type Document, type LeftOutLayer, fontVerticalMetrics } from "@layouthero/core";
 import { packProject } from "./packProject.ts";
-import { angularRasterTargets, assetFileName, assetRefsIn, assetsLeftOut, cutTextOptions, exportFaces, exportFittedWebsite, exportProjectFonts, exportHtml, exportNodeCss, exportReact, exportReactProject, exportTailwind, FONT_LICENSE, fontFilePath, fontNotice, ICON_NOTICE_PATH, imageFillUrl, withAssetFileNames, withoutPhotoData, type ExportOptions, type FittedScreen, type NodeCssExport } from "@layouthero/export";
-import type { RustRenderer } from "@layouthero/renderer";
+import { angularRasterTargets, assetFileName, assetRefsIn, assetsLeftOut, cutTextOptions, emojiTextOf, subsetEmojiFont, exportFaces, exportFittedWebsite, exportProjectFonts, exportHtml, exportNodeCss, exportReact, exportReactProject, exportTailwind, FONT_LICENSE, fontFilePath, fontNotice, ICON_NOTICE_PATH, imageFillUrl, withAssetFileNames, withoutPhotoData, type ExportOptions, type FittedScreen, type NodeCssExport } from "@layouthero/export";
+import { keptEmojiFont, type RustRenderer } from "@layouthero/renderer";
+import { ensureEmojiFont } from "../canvas/emojiFont.ts";
 import { collectAuditOptions } from "../canvas/auditInputs.ts";
 import { rasterizeAngularFills, type AngularRasterResult } from "./angularRaster.ts";
 // Use the browser-safe handoff report module; the package root also exports Node-only Git helpers.
@@ -134,6 +135,16 @@ async function rasterizeAngular(
   }
 }
 
+/** The emoji font cut to the signs of the design; null when it cannot be read, and a finding says so. */
+async function cutEmojiFont(text: string): Promise<Uint8Array | null> {
+  if (!(await ensureEmojiFont())) return null;
+  try {
+    return subsetEmojiFont(keptEmojiFont()!, text);
+  } catch {
+    return null;
+  }
+}
+
 /** Whether the engine cuts each limited text, for the exporters; nothing without a renderer, or when it cannot lay the texts out. */
 async function cutTextsFor(
   document: Document,
@@ -175,9 +186,11 @@ export async function buildExportBundle(
     const leftOut = reduced.left;
     // Asset listing does not depend on the raster pass; start both together.
     const faces = loadFonts ? exportFaces(exportDocument) : [];
-    const [raster, fontFiles, assets, cut] = await Promise.all([
+    const emojiText = loadFonts ? emojiTextOf(exportDocument) : "";
+    const [raster, fontFiles, emojiFile, assets, cut] = await Promise.all([
       rasterizeAngular(exportDocument, loadRenderer),
       loadFonts && faces.length > 0 ? loadFonts(faces).catch(() => null) : null,
+      emojiText ? cutEmojiFont(emojiText) : null,
       typeof session.listAssets === "function" ? session.listAssets() : Promise.resolve(null),
       cutTextsFor(exportDocument, loadRenderer),
     ]);
@@ -214,7 +227,13 @@ export async function buildExportBundle(
         return metrics ? [[font.sha256, metrics] as const] : [];
       }),
     );
-    if (fonts.length > 0) fonts.push({ path: "fonts/LICENSE.txt", bytes: encoder.encode(fontNotice(embedded, ownFonts)), mimeType: "text/plain;charset=utf-8" });
+    if (emojiFile) {
+      fonts.push({ path: `fonts/${EMOJI_FONT_FILE}`, bytes: emojiFile, mimeType: "font/ttf" });
+      fontLicenses.set(`fonts/${EMOJI_FONT_FILE}`, EMOJI_FONT.license);
+    }
+    if (fonts.length > 0) {
+      fonts.push({ path: "fonts/LICENSE.txt", bytes: encoder.encode(fontNotice(embedded, ownFonts, emojiFile !== null)), mimeType: "text/plain;charset=utf-8" });
+    }
     const base: Omit<ExportOptions, "format"> = {
       width: 1440,
       includeTokens: true,
@@ -224,6 +243,7 @@ export async function buildExportBundle(
       ...cut,
       ...(embedded.length > 0 ? { fonts: embedded } : {}),
       ...(ownFonts.length > 0 ? { projectFonts: ownFonts, fontMetrics } : {}),
+      ...(emojiFile ? { emojiFont: true } : {}),
     };
     const storedNames = new Map((assets?.value.assets ?? []).map((asset) => [asset.sha256, assetFileName(asset.sha256, asset.mimeType)]));
     const source = withAssetFileNames(exportDocument, storedNames);

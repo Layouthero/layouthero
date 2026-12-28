@@ -11,6 +11,9 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { EMOJI_FONT, EMOJI_FONT_FILE } from "../../packages/core/src/emojiFont.ts";
+
+const PINNED_FONT = { path: `fonts/${EMOJI_FONT_FILE}`, sha256: EMOJI_FONT.sha256 };
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -51,10 +54,14 @@ export function headersFile() {
   return ["/*", ...lines(EVERYWHERE), ...lines(NAMED), "/assets/*", "  ! Cache-Control", ...lines(HASHED), ""].join("\n");
 }
 
-export function prepare({ dist, out }) {
+export function prepare({ dist, out, font = PINNED_FONT }) {
   for (const file of ["index.html", "sw.js", "lh_adapter.wasm", "THIRD-PARTY-NOTICES.txt"]) {
     if (!fs.existsSync(path.join(dist, file))) throw new Error(`${path.join(dist, file)} is missing: build the engine and the app first`);
   }
+  // Without it the app cannot draw color emoji, and a document that asks for them shows boxes.
+  const emoji = path.join(dist, font.path);
+  if (!fs.existsSync(emoji)) throw new Error(`${emoji} is missing: run node scripts/fonts/fetch-emoji-font.mts, then build the app again`);
+  if (createHash("sha256").update(fs.readFileSync(emoji)).digest("hex") !== font.sha256) throw new Error(`${emoji} is not the pinned file: run node scripts/fonts/fetch-emoji-font.mts, then build the app again`);
   if (fs.existsSync(out) && fs.readdirSync(out).length > 0) throw new Error(`${out} is not empty`);
   const site = path.join(out, "site");
   fs.cpSync(dist, site, { recursive: true });

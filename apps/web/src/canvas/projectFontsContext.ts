@@ -3,3 +3,6 @@ import * as React from "react";
 
 /** Null: there is nothing to manage here (a document that cannot be changed). */
 export const ProjectFontsContext = React.createContext<(() => void) | null>(null);
+
+/** Opens "Replace missing fonts". Null: nothing is missing, or the document cannot be changed. */
+export const ReplaceFontsContext = React.createContext<(() => void) | null>(null);

@@ -1,16 +1,20 @@
 // M4-03.01 / M4-05.01: the Deliver bundle is a deterministic, hashed, self-verifying set of files.
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { parseId, sha256Hex } from "@layouthero/core";
+import { EMOJI_FONT, EMOJI_FONT_FILE, parseId, sha256Hex } from "@layouthero/core";
+import { keepEmojiFont } from "@layouthero/renderer";
 import { exportDiagnosticText } from "../i18n/exportMessages.ts";
 import { inlineImages } from "./ExportPreview.tsx";
 import { buildExportBundle, type ExportBundle, type ExportFileEntry } from "./exportBundle.ts";
 import { verifyBundleManifest, type BundleManifest } from "./bundleManifest.ts";
 import { readZip, writeZip } from "./zip.ts";
 import { makeInspectDocument } from "../test/exportDocFixture.ts";
+
+/** A small color font that stands in for the emoji font, which is not in Git. */
+const BOX_COLOR = path.join(__dirname, "../../../../packages/core/src/__fixtures__/fonts/box-color.ttf");
 
 const PNG = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 1, 2, 3]);
 
@@ -148,6 +152,39 @@ describe("web bundle", () => {
     // Without the files the export still works and says what is missing.
     const without = await buildExportBundle(makeInspectDocument(), (await session()) as never, undefined, undefined, async () => { throw new Error("no engine"); });
     expect(without.ok && without.value.diagnostics.map((d) => d.ruleId)).toContain("FONT_NOT_EMBEDDED");
+  });
+
+  it("a design with color emoji takes the emoji font along, cut to its signs, with its license", async () => {
+    const base = makeInspectDocument();
+    const [page, ...rest] = base.manifest.pages;
+    const at = page!.nodes.findIndex((node) => node.kind === "text" && node.visible);
+    const nodes = page!.nodes.map((node, index) => (index === at ? { ...node, text: { ...node.text!, characters: "Hello 😀", runs: undefined, paragraphs: undefined } } : node));
+    const document = {
+      ...base,
+      script_fonts: { emoji: true },
+      manifest: { ...base.manifest, pages: [{ ...page!, nodes }, ...rest], required_features: [...(base.manifest.required_features ?? []), "text.emoji.1"] },
+    };
+    const loader = async () => new Map();
+    const exported = async () => {
+      const result = await buildExportBundle(document, (await session()) as never, undefined, undefined, loader);
+      if (!result.ok) throw new Error(result.error);
+      return result.value;
+    };
+    // Where the font cannot be read the export still works and says what is missing.
+    const without = await exported();
+    expect(without.diagnostics.map((d) => d.ruleId)).toContain("EMOJI_FONT_NOT_EMBEDDED");
+    expect(without.manifest.files.map((f) => f.path)).not.toContain(`fonts/${EMOJI_FONT_FILE}`);
+
+    keepEmojiFont(EMOJI_FONT.sha256, new Uint8Array(readFileSync(BOX_COLOR)));
+    const bundle = await exported();
+    expect(bundle.diagnostics.map((d) => d.ruleId)).not.toContain("EMOJI_FONT_NOT_EMBEDDED");
+    for (const [name, folder] of [["-web-bundle.zip", ""], ["-react-project.zip", "src/"], ["-tailwind.zip", ""]] as const) {
+      const entries = readZip(bundle.files.find((f) => f.path.endsWith(name))!.bytes!);
+      expect(entries.find((e) => e.path === `${folder}fonts/${EMOJI_FONT_FILE}`)?.bytes.length, name).toBeGreaterThan(0);
+      expect(new TextDecoder().decode(entries.find((e) => e.path === `${folder}fonts/LICENSE.txt`)!.bytes), name).toContain("Permission is hereby granted");
+    }
+    expect(bundle.manifest.files.find((f) => f.path === `fonts/${EMOJI_FONT_FILE}`)).toMatchObject({ mimeType: "font/ttf", license: "MIT" });
+    expect(bundle.files.find((f) => f.kind === "html")!.text).toContain('<span class="lh-emoji">😀</span>');
   });
 
   it("verification detects tampering and unlisted files", async () => {

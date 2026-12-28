@@ -15,6 +15,7 @@ import { CommandError, PINNED_FONT_ID, componentsInUse, effectiveArtworkTheme, r
   listItemsOf,
   type TextListItem, textLineHeightOf, toJson, type StyledRange,
   seenLayer,
+  documentHasEmojiText,
 } from "@layouthero/core";
 import { sceneKeyOf } from "./sceneKey.ts";
 import {
@@ -65,7 +66,7 @@ import { groupSelectionCommand, makeWorld, stackCommand, ungroupSelectionCommand
 import { centreOf, turnedBounds, uprightPoint } from "./turnedBox.ts";
 import { draggedRadius, hasCorners, radiiWith, roundingHandles, type Corner } from "./cornerRounding.ts";
 import { buildRadiiCommand, DEFAULT_CORNERS } from "./surfaceEdit.ts";
-import { unionBounds } from "@layouthero/renderer";
+import { onFontKept, unionBounds } from "@layouthero/renderer";
 import { withFittedGroups } from "./groupFit.ts";
 import { resizeOperations, scaledRect, settledTurn, turnOperations, turnedBy, turnedRect, type TurnedRect } from "./scaleLayers.ts";
 import { pastePlace, type PastePlace, type PasteRequest } from "./pastePlace.ts";
@@ -470,6 +471,8 @@ export interface CanvasViewportProps {
   onCommand: (batch: CanvasBatch) => CommandResult<ApplyResult>;
   /** Opens the inspector, for a click on the canvas that goes on there. */
   onShowInspector?: () => void;
+  /** Switches color emoji on in the stored document (V5-E03). */
+  onDrawEmoji?: () => void;
   onPreview?: (batch: CanvasBatch) => CommandResult<PreviewResult>;
   onStatus?: (message: string) => void;
   loadRenderer?: (signal?: AbortSignal) => Promise<RustRenderer>;
@@ -550,6 +553,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   onSelectionChange,
   onCommand: onCommandProp,
   onShowInspector,
+  onDrawEmoji,
   onPreview: onPreviewProp,
   onStatus,
   loadRenderer = loadCanvasRenderer,
@@ -832,6 +836,8 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   // knows about each asset so a missing or undecodable image is stated on the canvas.
   const assetVersionRef = React.useRef(0);
   const [assetEpoch, setAssetEpoch] = React.useState(0);
+  // A font read later, after "Try again" for one: draw again.
+  React.useEffect(() => onFontKept(() => setAssetEpoch((value) => value + 1)), []);
   const [assetEntries, setAssetEntries] = React.useState<ReadonlyMap<string, RendererAssetEntry>>(
     () => new Map(),
   );
@@ -1985,8 +1991,9 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     cancelInteractions();
   }, [tool, cancelInteractions]);
 
-  // The faces are ready before the first letter: a text is chosen before it is opened for writing.
-  const mayWriteText = tool === "text" || (selection.length === 1 && page?.nodes.find((node) => node.id.value === selection[0])?.kind === "text");
+  // The faces are ready before the first letter: a text is chosen before it is opened for writing. A new text is
+  // not chosen while it is written, and a font may still arrive for it.
+  const mayWriteText = tool === "text" || inlineEdit !== null || (selection.length === 1 && page?.nodes.find((node) => node.id.value === selection[0])?.kind === "text");
   React.useEffect(() => {
     if (!mayWriteText) return;
     void loadEngineFaces();
@@ -3920,7 +3927,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     return t("viewport.selection.many", { count: selection.length, names: `${names.join(", ")}${suffix}` });
   }, [page, selection, t]);
 
-  const glyphNote = activeScene ? <MissingGlyphNotice page={page} diagnostics={activeScene.diagnostics} onShow={showLayer} /> : null;
+  const glyphNote = activeScene ? <MissingGlyphNotice page={page} diagnostics={activeScene.diagnostics} onShow={showLayer} document={document} onDrawEmoji={onDrawEmoji} /> : null;
   const zoomPercent = String(Math.round(camera.zoom * 100));
   const zoomText = t("viewport.zoom", { percent: Number(zoomPercent) });
   return (
@@ -4590,7 +4597,9 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
               pageId={pageId}
               initialText={inlineNode.text?.characters ?? ""}
               {...drawnText(document, inlineNode)}
-              fontFamily={engineFontFamily(drawnText(document, inlineNode).fontId, inlineNode.surface?.text_composition?.fallback_font_id)}
+              fontFamily={engineFontFamily(drawnText(document, inlineNode).fontId, inlineNode.surface?.text_composition?.fallback_font_id, document.script_fonts?.emoji)}
+              emoji={document.script_fonts?.emoji === true}
+              firstEmoji={() => !documentHasEmojiText(document)}
               rect={inlineRect}
               grows={inlineNode.size_mode[0] === "hug"}
               colours={editorColours(document, page, activeScene?.nodes ?? [], inlineNode, inlineRect)}

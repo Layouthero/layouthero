@@ -1,7 +1,8 @@
 // D06: hand project asset bytes to the Rust renderer so image fills draw real pixels. Pictures made
 // outside the canvas (thumbnails, exports, width views) hand over their image layers the same way.
-import type { Document } from "@layouthero/core";
-import { keepFontFile, type RustRenderer } from "@layouthero/renderer";
+import { EMOJI_FONT, type Document } from "@layouthero/core";
+import { keepFontFile, keptEmojiFont, type RustRenderer } from "@layouthero/renderer";
+import { emojiFontState, ensureEmojiFont } from "./emojiFont.ts";
 import { imageLayerEdges } from "./assetLayers.ts";
 import { documentImageFillAssets } from "./imageFills.ts";
 
@@ -37,8 +38,13 @@ const fontsOf = new WeakMap<RustRenderer, Map<string, RendererAssetEntry>>();
 
 /** The files of the project fonts a document lists. */
 export function documentFontAssets(document: Document): string[] {
-  return (document.fonts ?? []).map((font) => font.sha256);
+  return [...(document.fonts ?? []).map((font) => font.sha256), ...(document.script_fonts?.emoji ? [EMOJI_ASSET] : [])];
 }
+
+/** The emoji font of the build is no asset of the project; the list above names it for documents that ask. */
+const EMOJI_ASSET = `emoji:${EMOJI_FONT.sha256}`;
+/** The renderers that were seen since the font was read: the first sight asks for a new picture. */
+const withEmoji = new WeakSet<RustRenderer>();
 
 /** Longest edge, in px, an SVG is rasterised to for use as an image fill. */
 export const SVG_FILL_EDGE = 2048;
@@ -106,12 +112,16 @@ export async function rasterizeSvgDataUrl(
  *
  * `layerEdges` is the longest edge, in px, at which image layers show an asset. An SVG gets a second
  * copy of about that size, which only layers use: a fill may repeat the image at its own size.
+ *
+ * An emoji font that could not be read is left alone, as this runs at every redraw of the canvas;
+ * `retryEmoji` asks for it once more.
  */
 export function syncRendererAssets(
   renderer: RustRenderer,
   urls: Readonly<Record<string, string>>,
   needed: ReadonlySet<string>,
   layerEdges?: ReadonlyMap<string, number>,
+  retryEmoji = false,
 ): RendererAssetSyncResult {
   const entries = new Map<string, RendererAssetEntry>();
   if (!renderer.registerAsset || !renderer.registerAssetRgba) {
@@ -136,6 +146,18 @@ export function syncRendererAssets(
     changed = true;
   }
   const pending: Array<Promise<boolean>> = [];
+  if (needed.has(EMOJI_ASSET)) {
+    // The renderer takes a read font by itself (`fontLoader`); here it is read and the picture drawn again.
+    if (!keptEmojiFont() && (retryEmoji || emojiFontState() !== "failed")) {
+      pending.push(ensureEmojiFont().then((found) => {
+        if (found) withEmoji.add(renderer);
+        return found;
+      }));
+    } else if (keptEmojiFont() && !withEmoji.has(renderer)) {
+      withEmoji.add(renderer);
+      changed = true;
+    }
+  }
   for (const sha of needed) {
     const url = urls[sha];
     if (!url) continue;
@@ -217,5 +239,5 @@ export function syncDocumentAssets(
   scale = 1,
 ): RendererAssetSyncResult {
   const edges = new Map([...imageLayerEdges(document)].map(([sha, edge]) => [sha, edge * scale]));
-  return syncRendererAssets(renderer, urls, new Set([...documentImageFillAssets(document), ...edges.keys(), ...documentFontAssets(document)]), edges);
+  return syncRendererAssets(renderer, urls, new Set([...documentImageFillAssets(document), ...edges.keys(), ...documentFontAssets(document)]), edges, true);
 }

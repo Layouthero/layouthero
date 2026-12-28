@@ -307,6 +307,7 @@ describe("the prototype preview on the real path", () => {
       await select(page, "Gone");
       await page.keyboard.press("Delete");
       await until(() => layerNames(page), (names) => !names.some((name) => name.includes("Gone")), "Gone is deleted");
+      await page.getByTestId("editor-notice").getByText("1 link leads nowhere now.").waitFor();
       await saved(page);
       const links = (await storedProject(page, id)).document.manifest.pages[0] as unknown as { prototype?: { links: unknown[] } };
       await canvasOf(page).hover();
@@ -318,7 +319,9 @@ describe("the prototype preview on the real path", () => {
       // The overview shows only while the view moves; it is no part of the view that has to come back.
       const overview = page.locator(".lh-minimap");
       await until(() => overview.evaluateAll((all) => Math.max(0, ...all.map((map) => Number(getComputedStyle(map).opacity)))), (most) => most === 0, "the overview is gone");
-      const seen = await canvasOf(page).screenshot();
+      // Nor is the message about the link: it leaves by itself, so it is left out of the first picture. Waiting for that
+      // would let the notice about storage go too, which makes the canvas taller.
+      const seen = await canvasOf(page).screenshot({ style: ".lh-toast { visibility: hidden }" });
       const before = JSON.stringify((await storedProject(page, id)).document);
 
       await page.getByTestId("open-prototype-preview").focus();

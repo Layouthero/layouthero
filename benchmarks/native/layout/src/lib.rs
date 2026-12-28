@@ -200,6 +200,8 @@ pub struct LayoutEngine {
     /// Parts with a style of their own (`text.runs.1`), by node, as the caller resolved them, with the letters
     /// to measure where the case of a part changes them.
     text_spans: HashMap<Id, (Vec<lh_text::TextSpan>, Option<String>)>,
+    /// The document draws emoji with the emoji font.
+    emoji: bool,
     /// Structural edit whose sibling dependencies are not locally provable.
     uncertain_pending: bool,
     uncertain_full_total: u64,
@@ -221,6 +223,7 @@ impl LayoutEngine {
             text_cache: lh_text::TextCache::default(),
             token_texts: HashMap::new(),
             text_spans: HashMap::new(),
+            emoji: false,
             uncertain_pending: false,
             uncertain_full_total: 0,
             visit_scope: None,
@@ -265,6 +268,12 @@ impl LayoutEngine {
         self.uncertain_full_total
     }
 
+    /// Whether the document draws emoji with the emoji font (`text.emoji.1`), so that boxes that hug
+    /// are as large as its texts are drawn. Call it before `add_node`.
+    pub fn set_emoji(&mut self, emoji: bool) {
+        self.emoji = emoji;
+    }
+
     pub fn set_font_catalog(&mut self, catalog: lh_text::FontCatalog) {
         self.font_catalog = catalog;
     }
@@ -301,7 +310,10 @@ impl LayoutEngine {
 
     fn style_for(&self, node: &Node) -> lh_text::TextStyleOptions {
         let (spans, shown) = self.text_spans.get(&node.id).cloned().unwrap_or_default();
-        let style = text_style(node).with_spans(spans).with_shown(shown);
+        let style = text_style(node)
+            .with_spans(spans)
+            .with_shown(shown)
+            .with_emoji(self.emoji && lh_text::has_emoji_font());
         match self.token_texts.get(&node.id) {
             Some((height, spacing)) => {
                 let style = style.with_line_height(Some(*height));

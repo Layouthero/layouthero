@@ -1,7 +1,7 @@
 // A design on disk: a .lhproj archive as the app downloads it, or the document alone as JSON.
 import { realpathSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { inspectRawDocumentForNewerFormat, unpackArchiveBytes, validateStrict, type Document, type ImportArchive } from "@layouthero/core";
+import { EMOJI_FONT, inspectRawDocumentForNewerFormat, unpackArchiveBytes, validateStrict, type Document, type ImportArchive } from "@layouthero/core";
 
 export interface Design {
   document: unknown;
@@ -19,6 +19,7 @@ export async function parseDesign(bytes: Uint8Array, path: string): Promise<Desi
     if (!unpacked.ok || !unpacked.archive) throw new Error(unpacked.newerFormat?.message ?? `invalid .lhproj archive: ${unpacked.errors.join("; ")}`);
     const design = { document: unpacked.archive.document, archive: unpacked.archive };
     await keepFontFiles(design);
+    await keepEmoji(design.document);
     return design;
   }
   let document: unknown;
@@ -29,6 +30,7 @@ export async function parseDesign(bytes: Uint8Array, path: string): Promise<Desi
   }
   const { newerFormat } = inspectRawDocumentForNewerFormat(document);
   if (newerFormat) throw new Error(newerFormat.message);
+  await keepEmoji(document);
   return { document };
 }
 
@@ -55,6 +57,16 @@ async function keepFontFiles({ document, archive }: Design): Promise<void> {
     const bytes = typeof font?.sha256 === "string" ? archive.assets[font.sha256] : undefined;
     if (bytes) keepFontFile(font.sha256 as string, bytes);
   }
+}
+
+/** The emoji font of the build, for every renderer this command opens, when the design draws color emoji. */
+async function keepEmoji(document: unknown): Promise<void> {
+  if ((document as { script_fonts?: { emoji?: unknown } } | null)?.script_fonts?.emoji !== true) return;
+  const { readEmojiFont } = await import("./emojiFont");
+  const bytes = readEmojiFont();
+  if (!bytes) return;
+  const { keepEmojiFont } = await import("@layouthero/renderer");
+  keepEmojiFont(EMOJI_FONT.sha256, bytes);
 }
 
 /** A design that passed the document rules. */

@@ -2,7 +2,7 @@
 // input method composes. Every other edit is read from `beforeinput` and made on the draft, and the field is
 // written again from the draft with the selection put back.
 import * as React from "react";
-import { LINE_BREAK, charToUtf16, drawnRuns, listPlaces, paragraphCount, textSegments, utf16ToChar, type TextRunStyle } from "@layouthero/core";
+import { LINE_BREAK, charToUtf16, drawnRuns, emojiRanges, listPlaces, paragraphCount, textSegments, utf16ToChar, type TextRunStyle } from "@layouthero/core";
 import type { TextDraft, TextSelection } from "./textDraft.ts";
 
 /** The line break a forced break of a paragraph is (`Shift+Enter` where paragraphs are blocks). */
@@ -28,6 +28,7 @@ function writtenText(root: Node): string {
   }
   return text;
 }
+
 
 /** The character position of a point of the DOM inside `root`. */
 function positionOf(root: HTMLElement, node: Node, offset: number, characters: string): number {
@@ -134,6 +135,8 @@ function writeDraft(
   /** Px between two paragraphs; undefined: paragraphs are not blocks. */
   paragraphGap: number | undefined,
   lists: SurfaceLists,
+  /** The family of the emoji font alone, when the document draws color emoji. */
+  emojiFamily?: string,
 ): void {
   const document = root.ownerDocument;
   const children: Node[] = [];
@@ -142,28 +145,44 @@ function writeDraft(
     const cuts = [0, letters.length];
     if (marked) cuts.push(...[marked.start, marked.end].map((at) => at - segment.start).filter((at) => at > 0 && at < letters.length));
     cuts.sort((a, b) => a - b);
-    for (let index = 0; index + 1 < cuts.length; index += 1) {
-      const [from, to] = [cuts[index]!, cuts[index + 1]!];
-      if (from === to) continue;
-      const text = document.createTextNode(letters.slice(from, to).join(""));
+    // The stretches that show as emoji, in points of `letters`: each stands in an element of its own, with the
+    // emoji font alone, so no text face takes a sign that has one.
+    const emojiAt = emojiFamily
+      ? emojiRanges(segment.text).map(({ start, end }) => [[...segment.text.slice(0, start)].length, [...segment.text.slice(0, end)].length] as const)
+      : [];
+    const emit = (from: number, to: number, isEmoji: boolean) => {
+      if (from === to) return;
+      const text = letters.slice(from, to).join("");
       const isMarked = marked !== null && segment.start + from >= marked.start && segment.start + to <= marked.end;
-      if (!segment.style && !isMarked) {
-        children.push(text);
-        continue;
+      if (!segment.style && !isMarked && !isEmoji) {
+        children.push(document.createTextNode(text));
+        return;
       }
       const span = document.createElement("span");
       const part = segment.style ? styleOf(segment.style) : undefined;
       if (part) Object.assign(span.style, part.style);
+      if (isEmoji && emojiFamily) {
+        span.style.fontFamily = emojiFamily;
+        span.style.fontSynthesis = "none";
+      }
       if (isMarked) span.dataset.marked = "";
       if (part?.under) {
         const inner = document.createElement("span");
         Object.assign(inner.style, part.under);
-        inner.append(text);
+        inner.append(document.createTextNode(text));
         span.append(inner);
       } else {
-        span.append(text);
+        span.append(document.createTextNode(text));
       }
       children.push(span);
+    };
+    for (let index = 0; index + 1 < cuts.length; index += 1) {
+      const [from, to] = [cuts[index]!, cuts[index + 1]!];
+      const edges = [from, ...emojiAt.flatMap(([start, end]) => [start, end].filter((at) => at > from && at < to)), to].sort((a, b) => a - b);
+      for (let at = 0; at + 1 < edges.length; at += 1) {
+        const [start, end] = [edges[at]!, edges[at + 1]!];
+        emit(start, end, emojiAt.some(([rangeFrom, rangeTo]) => start >= rangeFrom && end <= rangeTo));
+      }
     }
   }
   if (paragraphGap !== undefined) {
@@ -217,7 +236,8 @@ function paragraphsOf(document: Document, pieces: readonly Node[], blocks: reado
         }
         // The same styles around this part of the piece.
         const copy = element.cloneNode(true) as HTMLElement;
-        (copy.firstElementChild ?? copy).textContent = part;
+        const onlyChild = copy.children.length === 1 && copy.childNodes.length === 1 ? copy.firstElementChild! : null;
+        (onlyChild ?? copy).replaceChildren(document.createTextNode(part));
         paragraph.append(copy);
       });
     });
@@ -247,6 +267,8 @@ export interface RichTextSurfaceProps {
   onListKey: (key: "enter" | "backspace", at: TextSelection) => boolean;
   /** Changes when `styleOf` gives other CSS for the same style, as when the zoom changes. */
   scale: number;
+  /** The family of the emoji font alone, when the document draws color emoji. */
+  emojiFamily?: string | undefined;
   /** Whether the field takes the focus when it appears; false: the focus is in the style bar and stays there. */
   takeFocus: boolean;
   /** The user selected something else. */
@@ -304,7 +326,7 @@ export const RichTextSurface: React.FC<RichTextSurfaceProps> = (props) => {
     const root = elementRef.current;
     if (!root || composingRef.current) return;
     const { selection: now, styleOf, paragraphGap, lists } = live.current;
-    writeDraft(root, draft, styleOf, markedKey ? now : null, paragraphGap, lists);
+    writeDraft(root, draft, styleOf, markedKey ? now : null, paragraphGap, lists, props.emojiFamily);
     if (root.ownerDocument.activeElement === root) writeSelection(root, draft.characters, now);
   }, [draft, markedKey, props.scale, props.paragraphGap, props.lists.gap, props.lists.hanging, drawing, elementRef]);
 

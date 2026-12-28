@@ -110,7 +110,7 @@ describe("mcp serve leaves withheld layers out", () => {
     // A new tool must be sorted into one of these two lists.
     const reading = ["audit", "inspect", "read", "reload"];
     // "icons" searches the built-in sets and otherwise proposes; it has its own case below.
-    expect(listed).toEqual([...reading, "apply", "icons", "propose", "reject", "undo"].sort());
+    expect(listed).toEqual([...reading, "apply", "icons", "missing_fonts", "propose", "reject", "replace_fonts", "undo"].sort());
     for (const name of reading) {
       const answer = await call(served, name);
       expect(answer.error, name).toBeUndefined();

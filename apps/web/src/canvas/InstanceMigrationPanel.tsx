@@ -14,7 +14,7 @@ import {
   type MigrationFieldMapEntry,
   type Node,
 } from "@layouthero/core";
-import { slotProblemText } from "../i18n/commandErrors.ts";
+import { refusedChangeText } from "./changeWords.ts";
 import { useI18n } from "../i18n/index.ts";
 import { migrateInstancesCommand, type ComponentCommandResult } from "./componentCommand.ts";
 import { restingNames } from "./InstanceSetControls.tsx";
@@ -227,10 +227,7 @@ export const InstanceMigrationPanel: React.FC<InstanceMigrationPanelProps> = ({
                     ) : null}
                     {item.conflicts.map((c) => (
                       <span key={c.field} className="lh-library-warning" role="alert">
-                        {t("migration.conflict", {
-                          field: c.field.replace(/^override\.(.+)$/, (_, key: string) => `override.${fieldName(document, component, key)}`),
-                          reason: c.slot_problem ? slotProblemText(c.slot_problem) : c.reason,
-                        })}
+                        {refusedChangeText(t, document, component, c)}
                       </span>
                     ))}
                   </li>

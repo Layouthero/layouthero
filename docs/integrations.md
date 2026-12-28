@@ -44,6 +44,17 @@ The server never writes over work it has not read. If the document file was chan
 
 Limits: the web app cannot show or decide these requests, because there is no channel between it and the process. The separation holds against the MCP client, not against another program running as the same user with access to a terminal or the home folder, for example an agent with an unrestricted shell. Such a program can also edit the document file directly.
 
+### Missing fonts (implemented for the CLI and `mcp serve`)
+
+A font is missing when the document names a family or a face that is neither bundled nor in the project.
+
+```
+layouthero fonts missing <document>
+layouthero fonts replace <document> --replace "<missing name>=<typeface>" [--replace ...] [--engine <wasm>] [--yes]
+```
+
+`missing` prints each name with its uses and the typefaces that can replace it, and exits with 2 when there is one. `replace` says how many layers change, which places stay (locked layers, defaults of component properties) and which letters the new typeface lacks, then writes the file after a typed `yes`, or with `--yes`. Letters of bundled typefaces are read from the engine; without one the command says that they were not checked. Over MCP, `missing_fonts` reads and `replace_fonts` (`{"replacements": [{"from", "family"}]}`) makes a proposal with the same facts, which needs the person's approval like any other. Published releases of a library are not changed.
+
 ### Access over HTTP (implemented for `mcp serve --http`)
 
 Off by default. For a program on the same computer that cannot start the server itself:

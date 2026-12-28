@@ -518,9 +518,9 @@ export function variantSwitch(
   node: Node,
   set: ComponentSet,
   to: Component,
-): { ok: true; value: VariantSwitch } | { ok: false; error: string; problem?: SlotProblem } {
+): { ok: true; value: VariantSwitch } | { ok: false; error: string; problem?: SlotProblem; code?: string; params?: Record<string, string> } {
   const from = document.components.find((item) => item.id.value === node.component_ref?.value);
-  if (!from) return { ok: false, error: `instance ${node.id.value} has no component` };
+  if (!from) return { ok: false, error: `instance ${node.id.value} has no component`, code: "switch_no_source" };
   const carried = carryValues(document, node.overrides, set, from, to);
   const [before, after] = [rootOf(from), rootOf(to)];
   const follow = before && after ? followed(node, before, after) : {};
@@ -530,7 +530,7 @@ export function variantSwitch(
     const nodes = page?.nodes ?? document.components.find((item) => item.nodes.some((other) => other.id.value === node.id.value))?.nodes ?? [];
     const children = node.children.flatMap((child) => nodes.find((item) => item.id.value === child.value) ?? []);
     const content = carrySlotContent(from, to, children);
-    if (!content.ok) return { ok: false, error: `variant '${to.name}' cannot take the content of the slot: ${content.error}`, problem: content.problem };
+    if (!content.ok) return { ok: false, error: `variant '${to.name}' cannot take the content of the slot: ${content.error}`, problem: content.problem, code: "switch_slot_content", params: { target: to.name } };
     slots = content.keys;
     // A slot with an id keeps what it is given and marks what is over; an older one refuses it.
     if (!hasSlotIds(to)) {
@@ -539,7 +539,7 @@ export function variantSwitch(
       if (!fits.ok) {
         const slot = to.slots?.[0];
         const problem = slot && children.map((child, at) => slotAddProblem(slot, children.slice(0, at), child, document.components)).find((item) => item !== null);
-        return { ok: false, error: `variant '${to.name}' cannot take the content of the slot: ${fits.error}`, ...(problem ? { problem } : {}) };
+        return { ok: false, error: `variant '${to.name}' cannot take the content of the slot: ${fits.error}`, ...(problem ? { problem } : {}), code: "switch_slot_content", params: { target: to.name } };
       }
     }
   }

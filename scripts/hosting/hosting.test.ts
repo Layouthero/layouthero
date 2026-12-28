@@ -20,6 +20,9 @@ const FILES: Record<string, string> = {
   "assets/index-abc.js": "app()",
 };
 const sha = (text: string) => createHash("sha256").update(text).digest("hex");
+// The emoji font is not in Git: a small file stands for it, and prepare is told its sum.
+const FONT = { path: "fonts/emoji-test.ttf", sha256: sha("emoji font") };
+FILES[FONT.path] = "emoji font";
 
 type Change = (name: string, headers: Record<string, string>, body: string) => { status?: number; body?: string } | void;
 
@@ -58,7 +61,7 @@ beforeAll(() => {
     fs.mkdirSync(path.dirname(path.join(dist, name)), { recursive: true });
     fs.writeFileSync(path.join(dist, name), text);
   }
-  prepare({ dist, out });
+  prepare({ dist, out, font: FONT });
 });
 afterAll(() => fs.rmSync(work, { recursive: true, force: true }));
 
@@ -78,8 +81,14 @@ describe("the folder for a static host", () => {
     expect(fs.readFileSync(path.join(out, "site/sw.js"), "utf8")).not.toMatch(/vercel\.json|_headers|_redirects/);
   });
 
+  it("refuses a build without the pinned emoji font", () => {
+    // Without a font of its own prepare asks for the pinned one, which this build does not have.
+    expect(() => prepare({ dist, out: path.join(work, "pinned") })).toThrow("fetch-emoji-font.mts");
+    expect(() => prepare({ dist, out: path.join(work, "changed"), font: { ...FONT, sha256: sha("another file") } })).toThrow("is not the pinned file");
+  });
+
   it("does not write over a folder with files, and needs a whole build", () => {
-    expect(() => prepare({ dist, out })).toThrow("is not empty");
+    expect(() => prepare({ dist, out, font: FONT })).toThrow("is not empty");
     expect(() => prepare({ dist: path.join(work, "nothing"), out: path.join(work, "other") })).toThrow("build the engine and the app first");
   });
 });
