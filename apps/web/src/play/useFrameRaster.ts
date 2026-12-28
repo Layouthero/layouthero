@@ -4,7 +4,7 @@ import type { FrameRasterResult } from "./framePreview.ts";
 export interface FrameRasterState {
   /** The rendered frame, or null while it is drawn for the first time. */
   result: FrameRasterResult | null;
-  /** `result` is missing or belongs to an earlier `draw` (other variant values) of this frame. */
+  /** `result` is missing or belongs to an earlier `draw` or `cacheKey` (other variant values) of this frame. */
   pending: boolean;
 }
 
@@ -27,6 +27,7 @@ export function useFrameRaster(
   const [state, setState] = React.useState<{
     frameId: string;
     draw: (frameId: string) => Promise<FrameRasterResult>;
+    cacheKey: string | undefined;
     result: FrameRasterResult;
   } | null>(null);
   const cache = React.useRef(new Map<string, FrameRasterResult>());
@@ -62,7 +63,7 @@ export function useFrameRaster(
           const hit = cache.current.get(currentKey);
           if (hit) {
             shownSeq.current = seq;
-            setState({ frameId, draw: currentDraw, result: hit });
+            setState({ frameId, draw: currentDraw, cacheKey: currentKey, result: hit });
             await waitForChange();
             continue;
           }
@@ -83,7 +84,7 @@ export function useFrameRaster(
         // Show it if it is newer than what stands there, even if a newer request waits behind it.
         if (seq >= shownSeq.current) {
           shownSeq.current = seq;
-          setState({ frameId, draw: currentDraw, result });
+          setState({ frameId, draw: currentDraw, cacheKey: currentKey, result });
         }
         if (latest.current.draw !== currentDraw || latest.current.cacheKey !== currentKey) continue;
         await waitForChange();
@@ -96,5 +97,5 @@ export function useFrameRaster(
     };
   }, [frameId]);
   const current = state && state.frameId === frameId ? state : null;
-  return { result: current?.result ?? null, pending: current?.draw !== draw };
+  return { result: current?.result ?? null, pending: current?.draw !== draw || current.cacheKey !== cacheKey };
 }

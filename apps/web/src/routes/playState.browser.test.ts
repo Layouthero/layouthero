@@ -127,7 +127,7 @@ const link = (id: string, source: string, target: string, extra: Partial<Prototy
  * Screen A (red, 300×200): a row at y=100 with the instance and a grey button after it, two yellow
  * buttons, a layer hanging over the right edge and one fully outside. Screen B is blue.
  */
-function stateDocument(title: string, withVariantLink: boolean): Document {
+function stateDocument(title: string, withVariantLink: boolean, more = 0): Document {
   const iso = "2026-12-21T09:00:00.000Z";
   const yellow = [250, 204, 21];
   const nodes = [
@@ -142,7 +142,9 @@ function stateDocument(title: string, withVariantLink: boolean): Document {
     }),
     box("n-after", "bar", 0, 0, 40, 40, GREY, { name: "Za lampką" }),
     box("fb", null, 600, 0, 300, 200, BLUE, { kind: "frame", name: "Ekran B" }),
+    ...Array.from({ length: more }, (_, i) => box(`m${i}`, "fa", (i * 7) % 290, 160 + ((i * 3) % 36), 6, 4, yellow)),
   ];
+  for (let i = 0; i < more; i += 1) nodes[0]!.children.push(parseId(`m${i}`));
   const dissolve = { kind: "dissolve" as const, duration_ms: 1000, easing: "linear" as const };
   return {
     manifest: {
@@ -185,8 +187,8 @@ async function openContext(reducedMotion: "reduce" | "no-preference"): Promise<B
   return context;
 }
 
-async function importProject(page: Page, title: string, withVariantLink: boolean): Promise<void> {
-  const bytes = await packFixture(stateDocument(title, withVariantLink));
+async function importProject(page: Page, title: string, withVariantLink: boolean, more = 0): Promise<void> {
+  const bytes = await packFixture(stateDocument(title, withVariantLink, more));
   await page.goto(`${base}/projects`);
   await page.getByLabel(/Plik archiwum \.lhproj/i).setInputFiles({ name: "states.lhproj", mimeType: "application/octet-stream", buffer: Buffer.from(bytes) });
   await page.waitForURL(/\/p\/[^/]+\/design\//);
@@ -345,6 +347,35 @@ describe("prototype variant changes and transitions in Chromium (X.09)", () => {
     }
     expect(externalRequests).toBe(0);
   }, 600_000);
+
+  it("on a large screen the dissolve waits for the new state instead of fading over the old one", async (ctx) => {
+    skipped(ctx);
+    const context = await openContext("no-preference");
+    const page = await context.newPage();
+    try {
+      await page.addInitScript(() => {
+        const animate = Element.prototype.animate;
+        Element.prototype.animate = function (...args) {
+          if (this.classList.contains("lh-play-ghost")) {
+            (window as unknown as { under: string | null }).under = document.querySelector("[data-testid=play-frame-img]")!.getAttribute("src");
+          }
+          return animate.apply(this, args);
+        };
+      });
+      await importProject(page, "Duży ekran", true, 3_000);
+      await page.getByTestId("open-prototype-preview").click();
+      await waitForFrame(page, "fa");
+      await expectRow(page, OFF);
+      await page.locator("[data-testid=play-frame-img][data-sharp]").waitFor();
+      const old = await page.getByTestId("play-frame-img").getAttribute("src");
+      await page.getByTestId("play-hotspot-flip").click();
+      const under = await page.waitForFunction(() => (window as unknown as { under?: string }).under);
+      expect((await under.jsonValue()) === old, "the dissolve began over the old state").toBe(false);
+      await expectRow(page, ON);
+    } finally {
+      await context.close();
+    }
+  }, 120_000);
 
   it("with reduced motion the change is instant and ends in the same state", async (ctx) => {
     skipped(ctx);

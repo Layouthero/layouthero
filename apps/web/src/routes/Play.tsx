@@ -289,7 +289,7 @@ export const Play: React.FC<PlayProps> = ({ rasterize }) => {
   const raster = shown?.ok ? shown.raster : null;
   const fitted = raster && space ? playScale(raster, space, sizeChoice) : null;
   const shownWidth = raster && fitted ? Math.floor(raster.width * fitted.scale) : null;
-  const sharp = useSharpPicture(pending ? null : raster, shownWidth, drawSharp);
+  const sharp = useSharpPicture(raster, shownWidth, drawSharp, pending);
   const lookRegion = useLookRegion({
     drawRegion: rasterize ? null : drawRegion,
     frameId: currentId,
@@ -834,6 +834,7 @@ export const Play: React.FC<PlayProps> = ({ rasterize }) => {
                   variants={variants}
                   looks={lookRegion ? looksByFrame[currentFrame.id] : undefined}
                   version={`${documentKey}|${fonts.read}`}
+                  pending={pending}
                 >
                   <img
                     className="lh-play-frame"

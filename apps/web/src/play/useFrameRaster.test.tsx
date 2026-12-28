@@ -90,3 +90,29 @@ it("a combination drawn before comes from the cache, without drawing", async () 
   expect(draw).toHaveBeenCalledTimes(2);
   expect(result.current.result?.ok && result.current.result.raster.src).toBe("rest");
 });
+
+it("another combination of the same drawing function is pending until its picture stands", async () => {
+  const waiting = { rest: deferred<FrameRasterResult>(), on: deferred<FrameRasterResult>() };
+  let key: keyof typeof waiting = "rest";
+  const draw = vi.fn(() => waiting[key].promise);
+  const { result, rerender } = renderHook(({ cacheKey }) => useFrameRaster("f", draw, cacheKey), { initialProps: { cacheKey: "rest" } });
+  expect(result.current.pending).toBe(true);
+  await act(async () => waiting.rest.resolve(ok("rest")));
+  expect(result.current.pending).toBe(false);
+
+  key = "on";
+  rerender({ cacheKey: "on" });
+  await act(async () => {});
+  // The old picture stays on the screen, and says that it is the old one.
+  expect(result.current.result?.ok && result.current.result.raster.src).toBe("rest");
+  expect(result.current.pending).toBe(true);
+  await act(async () => waiting.on.resolve(ok("on")));
+  expect(result.current.result?.ok && result.current.result.raster.src).toBe("on");
+  expect(result.current.pending).toBe(false);
+
+  // From the cache it stands at once.
+  rerender({ cacheKey: "rest" });
+  await act(async () => {});
+  expect(result.current.result?.ok && result.current.result.raster.src).toBe("rest");
+  expect(result.current.pending).toBe(false);
+});
