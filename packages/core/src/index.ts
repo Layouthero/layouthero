@@ -14,8 +14,10 @@ import {
 } from "./prototype";
 import { normalizedPlacement, placementError, type Placement } from "./placement";
 import { distributionError, distributionField, type Distribution } from "./distribution";
+import { gridCellError, normalizedGridCell, type GridCell } from "./gridPlace";
 import { gridSpanError, normalizedGridSpan, type GridSpan } from "./gridSpan";
 import { normalizedOwnSize, ownSizeError, type OwnSize } from "./ownSize";
+import { gridTrackFields, gridTracksError, type GridTrack } from "./gridTracks";
 import type { TextAlign } from "./textParagraph";
 import type { TextTrim, TextVerticalAlign, TextWrap } from "./textLayout";
 import { MAX_LIST_ITEMS_PER_DOCUMENT, listItemsOf, type TextListItem } from "./textLists";
@@ -187,6 +189,10 @@ export interface LayoutGrid {
   row_gap: number;
   padding: Padding;
   align: Alignment;
+  /** Own size of each column (`layout.grid-tracks.1`), one per column. Absent: equal columns. */
+  column_tracks?: GridTrack[];
+  /** Own sizes of the first rows (`layout.grid-tracks.1`); rows past them are as high as their content. */
+  row_tracks?: GridTrack[];
 }
 
 export interface LayoutNone {
@@ -332,6 +338,8 @@ export interface Node {
   grid_span?: GridSpan | null;
   /** Only on an instance: the sides whose size it says itself (`components.sizing.1`). Omitted: both follow. */
   own_size?: OwnSize | null;
+  /** A row span, a cell of its own and an alignment in it (`layout.grid-place.1`). Omitted when unused. */
+  grid_cell?: GridCell | null;
   /** Layout values per breakpoint range (`layout.width-overrides.1`). Omitted when unused. */
   width_overrides?: WidthOverride[] | null;
   /** Opacity of the layer and what is in it, 0 to 1 (`paint.opacity.1`). Omitted: 1. */
@@ -783,6 +791,8 @@ function validateNodeStructure(raw: unknown, context: string): ValidationError |
     if (raw.layout.kind === "grid" && typeof raw.layout.columns !== "number") {
       return fail("INVALID_TYPE", `Expected number at ${context}.layout.columns`, { context });
     }
+    const tracksErr = gridTracksError(raw.layout, `${context}.layout`);
+    if (tracksErr) return fail("INVALID_TYPE", tracksErr, { context });
     if (typeof raw.layout.align !== "string" || !VALID_ALIGNMENTS.has(raw.layout.align)) {
       return fail("INVALID_TYPE", `Invalid alignment at ${context}.layout.align`, { context });
     }
@@ -922,7 +932,7 @@ function validateNodeStructure(raw: unknown, context: string): ValidationError |
   if (placementErr) {
     return fail("INVALID_FORMAT", placementErr, { context });
   }
-  const spanErr = gridSpanError(raw, context);
+  const spanErr = gridSpanError(raw, context) ?? gridCellError(raw, context);
   if (spanErr) {
     return fail("INVALID_FORMAT", spanErr, { context });
   }
@@ -1789,6 +1799,8 @@ function validateGeometry(node: Node): ValidationError | null {
           { nodeId: node.id.value, field: "layout.columns", value: cols }
         );
       }
+      const tracksErr = gridTracksError(node.layout, `node ${node.id.value}.layout`);
+      if (tracksErr) return fail("INVALID_DIMENSION", tracksErr, { nodeId: node.id.value });
     }
   }
   if (node.paint.kind === "solid") {
@@ -1826,7 +1838,7 @@ function validateGeometry(node: Node): ValidationError | null {
   if (placementErr) {
     return fail("INVALID_FORMAT", placementErr, { nodeId: node.id.value });
   }
-  const spanErr = gridSpanError(node, `node ${node.id.value}`);
+  const spanErr = gridSpanError(node, `node ${node.id.value}`) ?? gridCellError(node, `node ${node.id.value}`);
   if (spanErr) {
     return fail("INVALID_FORMAT", spanErr, { nodeId: node.id.value });
   }
@@ -2441,6 +2453,8 @@ export function nodeToRustWire(node: DeepReadonly<Node>): Record<string, unknown
   if (gridSpan) wire.grid_span = gridSpan;
   const ownSize = normalizedOwnSize(node.own_size);
   if (ownSize) wire.own_size = ownSize;
+  const gridCell = normalizedGridCell(node.grid_cell);
+  if (gridCell) wire.grid_cell = gridCell;
   const widthOverrides = normalizedWidthOverrides(node.width_overrides as WidthOverride[] | null | undefined);
   if (widthOverrides) {
     wire.width_overrides = widthOverrides.map((o) => ({
@@ -2821,7 +2835,7 @@ export function componentsAsStored(document: DocumentSnapshot): ValidationResult
   return ok(stored);
 }
 
-function layoutToRustWire(layout: Layout): unknown {
+function layoutToRustWire(layout: DeepReadonly<Layout>): unknown {
   if (layout.kind === "none") return "none";
   if (layout.kind === "wrap") {
     return {
@@ -2842,6 +2856,7 @@ function layoutToRustWire(layout: Layout): unknown {
         row_gap: layout.row_gap,
         padding: layout.padding,
         align: layout.align,
+        ...gridTrackFields(layout),
       },
     };
   }
@@ -2980,6 +2995,8 @@ function readRustLayout(raw: unknown, context: string): ValidationResult<Layout>
     });
   }
   if (kind === "grid") {
+    const tracksErr = gridTracksError({ ...body, kind }, context);
+    if (tracksErr) return err(fail("INVALID_TYPE", tracksErr, { context }));
     return ok({
       kind: "grid",
       columns: body.columns as number,
@@ -2987,6 +3004,7 @@ function readRustLayout(raw: unknown, context: string): ValidationResult<Layout>
       row_gap: body.row_gap as number,
       align,
       padding,
+      ...gridTrackFields(body),
     });
   }
   return ok({
@@ -3135,6 +3153,9 @@ function readRustNode(raw: unknown, context: string): ValidationResult<Node> {
   const sizeErr = ownSizeError(raw, context);
   if (sizeErr) return err(fail("INVALID_FORMAT", sizeErr, { context }));
   const ownSize = normalizedOwnSize(raw.own_size);
+  const cellErr = gridCellError(raw, context);
+  if (cellErr) return err(fail("INVALID_FORMAT", cellErr, { context }));
+  const gridCell = normalizedGridCell(raw.grid_cell as GridCell | null | undefined);
   const widthOverrides = readRustWidthOverrides(raw.width_overrides, context);
   if (!widthOverrides.ok) return widthOverrides;
   if (raw.export_settings !== undefined) {
@@ -3175,6 +3196,7 @@ function readRustNode(raw: unknown, context: string): ValidationResult<Node> {
     ...(placement !== undefined ? { placement } : {}),
     ...(gridSpan !== undefined ? { grid_span: gridSpan } : {}),
     ...(ownSize !== undefined ? { own_size: ownSize } : {}),
+    ...(gridCell !== undefined ? { grid_cell: gridCell } : {}),
     ...(widthOverrides.value !== undefined ? { width_overrides: widthOverrides.value } : {}),
     // Kept as written: a value that is not valid has no effect (see opacity.ts).
     ...(raw.opacity !== undefined && raw.opacity !== null ? { opacity: raw.opacity as number } : {}),
@@ -4591,10 +4613,13 @@ export * from "./exportPlan";
 export * from "./surface";
 export * from "./placement";
 export * from "./distribution";
+export * from "./gridPlace";
 export * from "./gridSpan";
 export * from "./ownSize";
 export * from "./withheld";
 export * from "./withoutPrivateLayers";
+export * from "./gridTracks";
+export * from "./frameFromCells";
 export * from "./colorChange";
 export * from "./renameLayers";
 export * from "./pageEdits";

@@ -47,14 +47,15 @@ export interface TokenSystemPanelProps {
 const THEMES: readonly ArtworkTheme[] = ["light", "dark"];
 
 function formatTyped(value: TypedTokenValue, locale: Locale, t: (key: MessageKey) => string): string {
+  const number = (amount: number) => formatLocaleNumber(amount, locale);
   switch (value.kind) {
     case "color":
       return hexCode(value.value);
     case "spacing":
     case "radius":
-      return `${value.value}px`;
+      return `${number(value.value)}px`;
     case "typography":
-      return `${styleFamilyName(value.value.font_family)} ${value.value.font_size}/${value.value.line_height} · ${value.value.font_weight}`;
+      return `${styleFamilyName(value.value.font_family)} ${number(value.value.font_size)}/${number(value.value.line_height)} · ${value.value.font_weight}`;
     case "number":
       return formatLocaleNumber(value.value, locale);
     case "text":
@@ -63,7 +64,7 @@ function formatTyped(value: TypedTokenValue, locale: Locale, t: (key: MessageKey
       return t(value.value ? "tokens.value.on" : "tokens.value.off");
     case "shadow":
       // Right, down, blur and spread of each.
-      return value.value.map((shadow) => `${shadow.offset_x} ${shadow.offset_y} ${shadow.blur} ${shadow.spread}px`).join(", ") || "—";
+      return value.value.map((shadow) => `${number(shadow.offset_x)} ${number(shadow.offset_y)} ${number(shadow.blur)} ${number(shadow.spread)}px`).join(", ") || "—";
     case "font_family":
       return value.value;
     case "font_weight":

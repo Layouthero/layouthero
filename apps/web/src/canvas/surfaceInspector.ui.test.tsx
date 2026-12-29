@@ -335,6 +335,12 @@ describe("ED24 asset picker UI", () => {
   const okFill = { ...brokenFill, paint: { kind: "image" as const, asset_ref: "old", status: "ok" as const } };
   const pickerName = "Wypełnienie 2: wybierz zasób";
 
+  it("lists the pictures by the names people know, and no fonts", () => {
+    setup(makeSurfaceNode("r1", { name: "Hero", surface: { fills: [solidFill, { ...okFill, paint: { ...okFill.paint, asset_ref: "sha-img2" } }] } }), [], assets);
+    const options = [...(screen.getByLabelText(pickerName) as HTMLSelectElement).options].filter((option) => option.value).map((option) => option.text);
+    expect(options).toEqual(["Obraz 1", "Hero"]);
+  });
+
   it("sets asset_ref on the chosen broken fill only, one undo step", () => {
     const store = setup(makeSurfaceNode("r1", { surface: { fills: [solidFill, brokenFill] } }), [], assets);
     const before = JSON.stringify(surfaceOf(store)!.fills![0]);
@@ -364,11 +370,12 @@ describe("ED24 asset picker UI", () => {
     expect(screen.getByLabelText(pickerName).tagName).toBe("SELECT");
   });
 
-  it("offers no picker on non-image fills and disables non-image assets", () => {
+  it("offers no picker on non-image fills and does not list what is no image", () => {
     setup(makeSurfaceNode("r1", { surface: { fills: [solidFill, brokenFill] } }), [], assets);
     expect(screen.queryByLabelText("Wypełnienie 1: wybierz zasób")).toBeNull();
-    const font = screen.getByRole("option", { name: /asset-font/ }) as HTMLOptionElement;
-    expect(font.disabled).toBe(true);
+    const values = [...(screen.getByLabelText(pickerName) as HTMLSelectElement).options].map((option) => option.value);
+    expect(values).toContain("sha-img1");
+    expect(values).not.toContain("sha-font");
   });
 
   it("rejects a non-image asset with an alert and leaves the document unchanged", () => {
@@ -376,7 +383,8 @@ describe("ED24 asset picker UI", () => {
     const before = JSON.stringify(store.getDocument());
     const revision = store.getRevision();
     fireEvent.change(screen.getByLabelText(pickerName), { target: { value: "sha-font" } });
-    expect(screen.getByRole("alert")).toHaveTextContent("Zasób nie jest obrazem.");
+    // A font does not stand in the list, so it is not found there.
+    expect(screen.getByRole("alert")).toHaveTextContent("Nie znaleziono zasobu.");
     expect(JSON.stringify(store.getDocument())).toBe(before);
     expect(store.getRevision()).toBe(revision);
   });

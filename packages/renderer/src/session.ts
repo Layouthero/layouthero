@@ -74,6 +74,13 @@ export interface RendererDiagnostic {
   ranges?: RendererCharRange[];
 }
 
+/** The columns and rows of a grid as `[start, size]` in CSS px, counted from the box of the grid. */
+export interface RendererGrid {
+  id: string;
+  columns: [start: number, size: number][];
+  rows: [start: number, size: number][];
+}
+
 export interface RendererScene {
   revision: number;
   width: number;
@@ -81,6 +88,8 @@ export interface RendererScene {
   layoutContentHash: string;
   nodes: ProjectedNode[];
   diagnostics: RendererDiagnostic[];
+  /** Where each grid put its columns and rows; absent without a grid. */
+  grids?: RendererGrid[];
   png: Uint8Array;
   rgba: Uint8Array;
 }
@@ -279,6 +288,7 @@ export async function openRustRenderer(
       layoutContentHash: payload.layoutContentHash,
       nodes: payload.nodes,
       diagnostics: payload.diagnostics,
+      ...(payload.grids ? { grids: payload.grids } : {}),
       png: decodeBase64(payload.pngBase64),
       rgba: decodeBase64(payload.rgbaBase64),
     };
@@ -341,6 +351,7 @@ export async function openRustRenderer(
       layoutContentHash: payload.layoutContentHash,
       nodes: payload.nodes,
       diagnostics: payload.diagnostics,
+      ...(payload.grids ? { grids: payload.grids } : {}),
       png: new Uint8Array(0),
       rgba: host.readRgba(payload.rgbaPtr, payload.rgbaLen),
       stats: payload.stats,

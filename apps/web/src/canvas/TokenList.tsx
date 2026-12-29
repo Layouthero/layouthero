@@ -2,6 +2,7 @@
 // by name inside them, one line per token, and the changes of many at once.
 
 import * as React from "react";
+import { flushSync } from "react-dom";
 import { ArrowDown, ArrowUp, Braces, CaseSensitive, Copy, Hash, ListFilter, Plus, Square, SquareRoundCorner, ToggleLeft, Trash2, Type } from "lucide-react";
 import { createId, type Document, type Token, type TokenResolver, type TokenScope } from "@layouthero/core";
 import { ConfirmDialog } from "../components/ConfirmDialog.tsx";
@@ -73,6 +74,13 @@ export function TokenList({ document, openId, onOpen, valueOf, resolver, run, on
   /** The collection whose table of modes is open. */
   const [table, setTable] = React.useState<string | null>(null);
   const [newCollection, setNewCollection] = React.useState<string | null>(null);
+  const selectButton = React.useRef<HTMLButtonElement>(null);
+  const collectionButton = React.useRef<HTMLButtonElement>(null);
+  /** The form of a new collection goes away with its focus: the button that opened it is there again. */
+  const closeCollection = () => {
+    flushSync(() => setNewCollection(null));
+    collectionButton.current?.focus();
+  };
   // Rows asked for beyond the first ones, per section, of the search and filter they were asked under.
   const [asked, setAsked] = React.useState<{ under: string; rows: Record<string, number> }>({ under: "", rows: {} });
 
@@ -190,7 +198,7 @@ export function TokenList({ document, openId, onOpen, valueOf, resolver, run, on
     const name = newCollection?.trim();
     if (!name) return;
     const built: TokenCommandResult = { ok: true, batch: { expected_revision: document.manifest.revision, operations: [{ kind: "CreateTokenCollection", collection: { id: createId(), name } }] } };
-    if (run(built, t("tokens.list.collectionAdded", { name }))) setNewCollection(null);
+    if (run(built, t("tokens.list.collectionAdded", { name }))) closeCollection();
   };
 
   const scopes = sharedScopes(document, chosen);
@@ -216,7 +224,7 @@ export function TokenList({ document, openId, onOpen, valueOf, resolver, run, on
           <ListFilter size={15} aria-hidden="true" />
           <span className="lh-sr-only">{t("tokens.list.filter")}</span>
         </button>
-        <button type="button" className="lh-inspector-button" aria-pressed={selecting} onClick={() => {
+        <button ref={selectButton} type="button" className="lh-inspector-button" aria-pressed={selecting} onClick={() => {
           setSelecting(!selecting);
           setPicked(new Set());
         }}>
@@ -311,7 +319,7 @@ export function TokenList({ document, openId, onOpen, valueOf, resolver, run, on
       {narrowed && shown === 0 ? <p className="lh-inspector-hint" role="status">{t("tokens.list.noMatch")}</p> : null}
       {sections.map(section)}
       {newCollection === null ? (
-        <button type="button" className="lh-library-add" onClick={() => setNewCollection("")}>
+        <button ref={collectionButton} type="button" className="lh-library-add" onClick={() => setNewCollection("")}>
           <Plus size={15} aria-hidden="true" />
           {t("tokens.list.newCollection")}
         </button>
@@ -327,7 +335,7 @@ export function TokenList({ document, openId, onOpen, valueOf, resolver, run, on
             value={newCollection}
             onChange={(event) => setNewCollection(event.currentTarget.value)}
             onKeyDown={(event) => {
-              if (event.key === "Escape") setNewCollection(null);
+              if (event.key === "Escape") closeCollection();
             }}
           />
           <button type="submit" className="lh-inspector-button">{t("tokens.list.add")}</button>
@@ -344,7 +352,10 @@ export function TokenList({ document, openId, onOpen, valueOf, resolver, run, on
             <Button variant="ghost" data-autofocus onClick={() => setDeleting(false)}>{t("complib.removeAxisCancel")}</Button>
             <Button variant="danger" onClick={() => {
               setDeleting(false);
-              if (run(deleteTokens(document, chosen, true), t("tokens.list.deleted", { count: chosen.size }))) setPicked(new Set());
+              if (!run(deleteTokens(document, chosen, true), t("tokens.list.deleted", { count: chosen.size }))) return;
+              setPicked(new Set());
+              // The button of the bar that opened the question has nothing chosen now and is switched off.
+              requestAnimationFrame(() => selectButton.current?.focus());
             }}>
               {t("sections.delete")}
             </Button>

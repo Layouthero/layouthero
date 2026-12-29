@@ -11,6 +11,7 @@ export {
   type RendererDiagnostic,
   type RendererFrameScene,
   type RendererScene,
+  type RendererGrid,
   type RenderRegion,
   type RustRenderer,
   type RustRendererOptions,

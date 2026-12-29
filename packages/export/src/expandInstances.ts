@@ -167,6 +167,7 @@ function expand(document: Document, instance: Node, content: readonly Node[], re
         visible: instance.visible,
         placement: instance.placement,
         grid_span: instance.grid_span,
+        grid_cell: instance.grid_cell,
         size_mode: instanceSizeMode(item.node, instance),
         width_overrides: instanceRootOverrides(item.node, instance),
         geometry: {

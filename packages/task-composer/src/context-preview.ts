@@ -161,6 +161,7 @@ const NODE_FIELDS = [
   "placement",
   "grid_span",
   "own_size",
+  "grid_cell",
   "width_overrides",
 ] as const;
 

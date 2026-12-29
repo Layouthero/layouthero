@@ -1,6 +1,7 @@
 //! Per-width overrides (`layout.width-overrides.1`): a pre-pass that gives every node of a root's
 //! tree its values for the range that holds the root's BASE width. The document is never changed.
 
+use lh_core::grid_place::GridCell;
 use lh_core::placement::Placement;
 use lh_core::width_overrides::{self, BreakpointRange, WidthOverride};
 use lh_core::{Id, Layout, Node, SizeMode};
@@ -18,6 +19,7 @@ struct Base {
     layout: Layout,
     placement: Option<Placement>,
     grid_span: Option<u32>,
+    grid_cell: Option<GridCell>,
 }
 
 #[derive(Debug, Clone)]
@@ -40,6 +42,7 @@ pub(crate) fn responsive_of(node: &Node) -> Option<Box<Responsive>> {
                 layout: node.layout.clone(),
                 placement: node.placement,
                 grid_span: node.grid_span.map(|span| span.columns),
+                grid_cell: node.grid_cell.and_then(GridCell::normalized),
             },
             applied: None,
         })
@@ -65,6 +68,7 @@ fn apply(node: &mut LayoutNode, range: Option<&Id>) -> bool {
         node.layout = base.layout.clone();
         node.placement = base.placement;
         node.grid_span = base.grid_span;
+        node.grid_cell = base.grid_cell;
         if let Some(set) = entry.map(|e| &e.set) {
             node.visible = set.visible.unwrap_or(node.visible);
             node.size_mode = set.size_mode.unwrap_or(node.size_mode);
@@ -80,6 +84,9 @@ fn apply(node: &mut LayoutNode, range: Option<&Id>) -> bool {
             node.placement = set.placement.unwrap_or(node.placement);
             if let Some(span) = set.grid_span {
                 node.grid_span = span.map(|s| s.columns);
+            }
+            if let Some(cell) = set.grid_cell {
+                node.grid_cell = cell.and_then(GridCell::normalized);
             }
         }
         responsive.applied = next;

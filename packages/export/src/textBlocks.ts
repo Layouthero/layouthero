@@ -147,8 +147,12 @@ export function webkitRagged(node: Node, name: string, clamped = true): string |
   ].join("\n");
 }
 
-/** The layer with the space `wrap: "pretty"` keeps written as one no browser breaks a line at. */
-export function prettyNode(node: Node): Node {
+/**
+ * The layer with the space `wrap: "pretty"` keeps written as one no browser breaks a line at, and with a tab as the
+ * space the editor draws for it: a browser would go on to the next eighth place.
+ */
+export function prettyNode(layer: Node): Node {
+  const node = layer.text?.characters.includes("\t") ? { ...layer, text: { ...layer.text, characters: layer.text.characters.replaceAll("\t", " ") } } : layer;
   const text = node.text;
   if (!text || textWrapOf(text) !== "pretty") return node;
   const characters = text.characters

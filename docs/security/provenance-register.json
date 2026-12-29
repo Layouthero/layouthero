@@ -1,15 +1,15 @@
 {
   "schema": "layouthero-provenance-register/1",
-  "generatedAt": "2026-12-29T18:45:56.309Z",
+  "generatedAt": "2026-12-29T22:54:42.867Z",
   "baseCommit": "0000000000000000000000000000000000000000",
   "method": "pnpm-lock.yaml + Cargo.lock pins; licenses from installed package.json manifests and cached crate Cargo.toml; shipping crate graph from cargo tree -e normal (wasm32 lh-adapter and picture encoders + host lh-cli); materials from repo asset scan",
   "counts": {
-    "entries": 530,
-    "shipping": 184,
-    "approvedShipping": 184,
+    "entries": 532,
+    "shipping": 186,
+    "approvedShipping": 186,
     "excluded": 51,
     "unresolvedShipping": 0,
-    "assetFilesScanned": 69
+    "assetFilesScanned": 71
   },
   "gate": {
     "ok": true,
@@ -325,6 +325,30 @@
       "license": "AGPL-3.0-only",
       "licenseStatus": "approved",
       "distribution": "this repository (packages/core/src/__fixtures__/v41-fonts)",
+      "integrity": null,
+      "shipping": true
+    },
+    {
+      "id": "material:packages/core/src/__fixtures__/v41-grid-place",
+      "kind": "material",
+      "name": "Grid place baseline: an invented design and its rendered picture (original)",
+      "version": null,
+      "author": "whereapp",
+      "license": "AGPL-3.0-only",
+      "licenseStatus": "approved",
+      "distribution": "this repository (packages/core/src/__fixtures__/v41-grid-place)",
+      "integrity": null,
+      "shipping": true
+    },
+    {
+      "id": "material:packages/core/src/__fixtures__/v41-grid-tracks",
+      "kind": "material",
+      "name": "Grid tracks baseline: an invented design and its rendered picture (original)",
+      "version": null,
+      "author": "whereapp",
+      "license": "AGPL-3.0-only",
+      "licenseStatus": "approved",
+      "distribution": "this repository (packages/core/src/__fixtures__/v41-grid-tracks)",
       "integrity": null,
       "shipping": true
     },

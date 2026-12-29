@@ -21,6 +21,9 @@ export const Slider: React.FC<{
   const input = React.useRef<HTMLInputElement>(null);
   const draft = React.useRef<number | null>(null);
   const keyHeld = React.useRef(false);
+  // The thumb is held by a pointer, and Escape has ended that drag: its other moves say nothing.
+  const pressed = React.useRef(false);
+  const ended = React.useRef(false);
   const [shown, setShown] = React.useState<number | null>(null);
 
   const drop = () => {
@@ -64,7 +67,18 @@ export const Slider: React.FC<{
       step={step}
       value={shown ?? value}
       disabled={disabled}
+      onPointerDown={() => {
+        pressed.current = true;
+        ended.current = false;
+      }}
+      onPointerUp={() => {
+        pressed.current = false;
+      }}
+      onPointerCancel={() => {
+        pressed.current = false;
+      }}
       onChange={(event) => {
+        if (ended.current && pressed.current) return;
         const next = Number(event.currentTarget.value);
         draft.current = next;
         setShown(next);
@@ -75,9 +89,12 @@ export const Slider: React.FC<{
         if (event.key === "Escape" && draft.current !== null) {
           event.preventDefault();
           event.stopPropagation();
+          ended.current = pressed.current;
           drop();
         } else if (event.key.startsWith("Arrow") || event.key.startsWith("Page") || event.key === "Home" || event.key === "End") {
           keyHeld.current = true;
+          // A pointer let go beside the slider may not have been heard of.
+          pressed.current = false;
         }
       }}
       onKeyUp={() => {

@@ -898,6 +898,16 @@ fn buffer_with_language(language: Option<&str>) -> Buffer {
     buf
 }
 
+/// The text as it is shaped: no font has a sign for a tab, which would be drawn as an empty box, so it
+/// takes the room of a space. Both are one byte and one letter long, so every place in the text stays.
+fn tabs_as_spaces(text: &str) -> std::borrow::Cow<'_, str> {
+    if text.contains('\t') {
+        std::borrow::Cow::Owned(text.replace('\t', " "))
+    } else {
+        std::borrow::Cow::Borrowed(text)
+    }
+}
+
 /// The three private use areas of Unicode, where icon fonts keep their symbols.
 fn is_private_use(ch: char) -> bool {
     matches!(ch as u32, 0xE000..=0xF8FF | 0xF_0000..=0xF_FFFD | 0x10_0000..=0x10_FFFD)
@@ -1758,6 +1768,8 @@ pub fn measure_paragraph_with_chain_opts(
     style: &TextStyleOptions,
 ) -> Result<ParagraphMetrics, TextError> {
     let text = style.shown.as_deref().unwrap_or(text);
+    let spaced = tabs_as_spaces(text);
+    let text = spaced.as_ref();
     let shaper = Shaper::new(chain, text, font_size, style)?;
     let primary = shaper.primary();
     let bidi = BidiParagraph::new(text, style.direction.as_bidi());
@@ -1885,6 +1897,8 @@ pub fn shape_ink_with_chain_opts(
             cjk_glyphs: Vec::new(),
         });
     }
+    let spaced = tabs_as_spaces(text);
+    let text = spaced.as_ref();
     let shaper = Shaper::new(chain, text, font_size, style)?;
     let bidi = BidiParagraph::new(text, style.direction.as_bidi());
     let paragraph = &style.paragraph;
@@ -2556,7 +2570,8 @@ pub struct BidiLevels {
 /// Resolve bidi embedding levels with the same paragraph resolver the shaper uses.
 #[must_use]
 pub fn bidi_levels(text: &str, direction: TextDirection) -> BidiLevels {
-    let bidi = BidiParagraph::new(text, direction.as_bidi());
+    let spaced = tabs_as_spaces(text);
+    let bidi = BidiParagraph::new(spaced.as_ref(), direction.as_bidi());
     let base_level = bidi
         .paragraphs()
         .first()
@@ -2820,6 +2835,20 @@ mod tests {
         )
         .unwrap();
         assert!(ctrl.missing_glyphs.is_none());
+    }
+
+    #[test]
+    fn a_tab_is_drawn_as_a_space() {
+        let draw =
+            |text: &str| shape_pinned_ink(PINNED_FONT_ID, text, 16.0, 60.0, 0.0, 0.0).unwrap();
+        // The second line begins at the tab in both, so breaking treats them alike too.
+        for (tab, space) in [
+            ("a\tb", "a b"),
+            ("one two\tthree four", "one two three four"),
+        ] {
+            assert_eq!(draw(tab).contours, draw(space).contours);
+            assert!(draw(tab).missing_glyphs.is_none());
+        }
     }
 
     #[test]

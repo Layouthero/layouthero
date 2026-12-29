@@ -83,6 +83,7 @@ const NODE_KEYS_SHAPES: &[&str] = &[
     "placement",
     "grid_span",
     "own_size",
+    "grid_cell",
     "width_overrides",
     "clip_content",
     // Help for the person who draws: known, and never drawn.
@@ -313,6 +314,7 @@ const NODE_KEYS: &[&str] = &[
     "placement",
     "grid_span",
     "own_size",
+    "grid_cell",
     "width_overrides",
     "clip_content",
     // Help for the person who draws: known, and never drawn.
@@ -384,7 +386,15 @@ const TOKEN_KEYS: &[&str] = &[
 const GEOMETRY_KEYS: &[&str] = &["x", "y", "width", "height", "rotation"];
 const LAYOUT_BODY_KEYS: &[&str] = &["gap", "padding", "align", "distribute"];
 const WRAP_BODY_KEYS: &[&str] = &["gap", "row_gap", "padding", "align", "distribute"];
-const GRID_BODY_KEYS: &[&str] = &["columns", "gap", "row_gap", "padding", "align"];
+const GRID_BODY_KEYS: &[&str] = &[
+    "columns",
+    "gap",
+    "row_gap",
+    "padding",
+    "align",
+    "column_tracks",
+    "row_tracks",
+];
 const PADDING_KEYS: &[&str] = &["top", "right", "bottom", "left"];
 const SOLID_KEYS: &[&str] = &["r", "g", "b", "a"];
 
@@ -600,6 +610,16 @@ pub struct Scene {
     pub layout_content_hash: String,
     pub nodes: Vec<SceneNode>,
     pub diagnostics: Vec<Diagnostic>,
+    /// Where each grid put its columns and rows; absent without a grid.
+    pub grids: Vec<SceneGrid>,
+}
+
+/// The columns and rows of a grid as `[start, size]` in CSS px, counted from the box of the grid.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct SceneGrid {
+    pub id: String,
+    pub columns: Vec<(f32, f32)>,
+    pub rows: Vec<(f32, f32)>,
 }
 
 #[derive(Clone)]
@@ -1856,7 +1876,7 @@ impl ProjectionSession {
 
         let artwork_theme = effective_artwork_theme(document);
         let mut instance_expansions: BTreeMap<String, InstanceExpansion> = BTreeMap::new();
-        let (layout, span_issues, shown, mut retained_layout) = if let Some(Incremental {
+        let (layout, of_grids, shown, mut retained_layout) = if let Some(Incremental {
             layout: mut retained,
             changed,
         }) = incremental
@@ -1888,9 +1908,13 @@ impl ProjectionSession {
                 font_catalog,
                 &mut texts.measures,
             );
-            let span_issues = retained.engine.grid_span_issues();
+            let of_grids = (
+                retained.engine.grid_span_issues(),
+                retained.engine.grid_lines(),
+                retained.engine.grid_cell_issues(),
+            );
             let shown = retained.engine.overridden_visibility();
-            (layout, span_issues, shown, Some(retained))
+            (layout, of_grids, shown, Some(retained))
         } else {
             let mut engine = LayoutEngine::new(width, height);
             engine.set_emoji(lh_core::document_uses_emoji_font(document));
@@ -1971,11 +1995,15 @@ impl ProjectionSession {
                         .pages
                         .iter()
                         .any(|page| page.nodes.iter().any(|n| n.kind == NodeKind::Instance)));
-            let span_issues = engine.grid_span_issues();
+            let of_grids = (
+                engine.grid_span_issues(),
+                engine.grid_lines(),
+                engine.grid_cell_issues(),
+            );
             let shown = engine.overridden_visibility();
             (
                 layout,
-                span_issues,
+                of_grids,
                 shown,
                 reusable.then(|| RetainedLayout {
                     engine,
@@ -2016,6 +2044,31 @@ impl ProjectionSession {
             });
         }
 
+        let (span_issues, grid_lines, cell_issues) = of_grids;
+        for issue in cell_issues {
+            let (code, message) = match issue.beyond {
+                Some((column, columns)) => (
+                    "GRID_CELL_FLOWS",
+                    format!(
+                        "node {} is put in column {column}; its grid has {columns}, so it flows",
+                        issue.id
+                    ),
+                ),
+                None => (
+                    "GRID_CELL_IGNORED",
+                    format!(
+                        "node {} has a grid cell but is not placed by a grid",
+                        issue.id
+                    ),
+                ),
+            };
+            diagnostics.push(Diagnostic {
+                code: code.to_string(),
+                node_id: Some(issue.id.as_str().to_string()),
+                message,
+                ranges: None,
+            });
+        }
         for issue in span_issues {
             let (code, message) = match issue.columns {
                 Some(columns) => (
@@ -2290,6 +2343,16 @@ impl ProjectionSession {
         if let Some(w) = window {
             unshift_scene_nodes(&mut nodes, w.base.0, w.base.1);
         }
+        // Only the grids that stand in the picture: a layer inside an instance is not one of them.
+        let grids = grid_lines
+            .into_iter()
+            .filter(|(id, _)| nodes.iter().any(|node| node.id == id.as_str()))
+            .map(|(id, lines)| SceneGrid {
+                id: id.as_str().to_string(),
+                columns: lines.columns,
+                rows: lines.rows,
+            })
+            .collect();
         let scene = Scene {
             revision: document.manifest.revision,
             width: surface_w,
@@ -2297,6 +2360,7 @@ impl ProjectionSession {
             layout_content_hash: layout.content_hash.to_string(),
             nodes,
             diagnostics,
+            grids,
         };
         // Path geometry may extend past the node box, so its ink extent is unbounded
         // here: it forces a full redraw and disables culling, like unknown fields.
@@ -2807,6 +2871,7 @@ impl ProjectionSession {
             layout_content_hash: &scene.layout_content_hash,
             nodes: &scene.nodes,
             diagnostics: &scene.diagnostics,
+            grids: &scene.grids,
             png_base64: &base64_encode(&self.png),
             rgba_base64: &base64_encode(&self.rgba),
         };
@@ -2905,6 +2970,7 @@ impl ProjectionSession {
             layout_content_hash: &scene.layout_content_hash,
             nodes: &scene.nodes,
             diagnostics: &scene.diagnostics,
+            grids: &scene.grids,
             stats: &self.stats,
             rgba_ptr: buffer.map(|(ptr, _)| ptr),
             rgba_len: buffer.map(|(_, len)| len),
@@ -2937,6 +3003,8 @@ struct SceneWire<'a> {
     layout_content_hash: &'a str,
     nodes: &'a [SceneNode],
     diagnostics: &'a [Diagnostic],
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    grids: &'a [SceneGrid],
     png_base64: &'a str,
     rgba_base64: &'a str,
 }
@@ -2952,6 +3020,8 @@ struct FrameWire<'a> {
     layout_content_hash: &'a str,
     nodes: &'a [SceneNode],
     diagnostics: &'a [Diagnostic],
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    grids: &'a [SceneGrid],
     stats: &'a FrameStats,
     #[serde(skip_serializing_if = "Option::is_none")]
     rgba_ptr: Option<u32>,
@@ -4102,6 +4172,7 @@ fn expand_instance(
             // The instance, not the template root, is the layer placed in its parent.
             lnode.placement = inst_node.placement;
             lnode.grid_span = inst_node.grid_span;
+            lnode.grid_cell = inst_node.grid_cell;
             lnode.size_mode = lh_core::own_size::instance_size_mode(lnode.size_mode, inst_node);
             lnode.width_overrides = lh_core::own_size::instance_root_overrides(&lnode, inst_node);
             lnode.geometry.x = inst_node.geometry.x;
@@ -8410,8 +8481,29 @@ mod k07_commit_tests {
             3 => {
                 serde_json::json!({"wrap": {"gap": gap, "row_gap": gap, "padding": pad(rng), "align": align, "distribute": distribute}})
             }
-            _ => serde_json::json!({"grid": {"columns": 1 + rng.below(3), "gap": gap,
-                "row_gap": gap, "padding": pad(rng), "align": align}}),
+            _ => {
+                let columns = 1 + rng.below(3);
+                let mut grid = serde_json::json!({"columns": columns, "gap": gap,
+                    "row_gap": gap, "padding": pad(rng), "align": align});
+                // Sizes of its own in half of the grids: then one layer moves its siblings.
+                if rng.below(2) == 0 {
+                    grid["column_tracks"] = (0..columns).map(|_| random_track(rng)).collect();
+                    if rng.below(2) == 0 {
+                        grid["row_tracks"] =
+                            (0..1 + rng.below(3)).map(|_| random_track(rng)).collect();
+                    }
+                }
+                serde_json::json!({ "grid": grid })
+            }
+        }
+    }
+
+    fn random_track(rng: &mut Rng) -> Value {
+        match rng.below(4) {
+            0 => serde_json::json!({"kind": "px", "value": rng.range(0.0, 90.0).round()}),
+            1 => serde_json::json!({"kind": "fr"}),
+            2 => serde_json::json!({"kind": "auto"}),
+            _ => serde_json::json!({"kind": "hug"}),
         }
     }
 
@@ -8969,6 +9061,39 @@ mod k07_commit_tests {
             )
             .unwrap();
         check(&session);
+    }
+
+    /// The canvas draws the headers of a chosen grid from these, with a full picture and after a patch.
+    #[test]
+    fn a_frame_says_where_the_tracks_of_its_grids_are() {
+        let layout = serde_json::json!({"grid": {
+            "columns": 3, "gap": 8.0, "row_gap": 8.0, "align": "start",
+            "padding": {"top": 12.0, "right": 12.0, "bottom": 12.0, "left": 12.0}
+        }});
+        let json = grid_document(40, &layout.to_string()).to_string();
+        let session = ProjectionSession::open_frame_region(
+            &json,
+            1460.0,
+            920.0,
+            ProjectionProfile::Shapes,
+            true,
+            None,
+        )
+        .unwrap();
+        let frame: Value = serde_json::from_str(&session.frame_json().unwrap()).unwrap();
+        let scene: Value = serde_json::from_str(&session.scene_json().unwrap()).unwrap();
+        assert_eq!(frame["grids"], scene["grids"]);
+        let grid = &frame["grids"][0];
+        let node = frame["nodes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|node| node["id"] == grid["id"])
+            .unwrap();
+        assert!(!grid["columns"].as_array().unwrap().is_empty());
+        assert!(!grid["rows"].as_array().unwrap().is_empty());
+        // Counted from the box of the grid.
+        assert!(grid["columns"][0][0].as_f64().unwrap() < node["width"].as_f64().unwrap());
     }
 
     #[test]

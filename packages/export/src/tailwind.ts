@@ -82,6 +82,8 @@ const BRACKETS: Record<string, string> = {
   "letter-spacing": "tracking",
   "border-radius": "rounded",
   "grid-template-columns": "grid-cols",
+  "grid-template-rows": "grid-rows",
+  "grid-auto-rows": "auto-rows",
   flex: "flex",
 };
 

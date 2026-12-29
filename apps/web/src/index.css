@@ -6068,6 +6068,7 @@ summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; 
 
 .lh-inspector-panel .lh-inspector-grid { gap: 6px var(--space-2); }
 .lh-inspector-panel .lh-inspector-field { gap: 2px; }
+.lh-inspector-field--icon-label > label { display: inline-flex; align-items: center; gap: 4px; }
 .lh-inspector-panel .lh-inspector-input:not(textarea),
 .lh-inspector-panel select { min-height: 28px; padding: 3px 8px; font-size: 12.5px; font-variant-numeric: tabular-nums; }
 /* What does not fit ends with dots; the whole value comes with the focus. */
@@ -6092,6 +6093,7 @@ summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; 
 .lh-inspector-row--wide { grid-template-columns: minmax(0, 1fr); }
 .lh-inspector-row > .lh-inspector-token-row { gap: 2px; min-width: 0; justify-content: flex-end; }
 .lh-inspector-row > .lh-inspector-token-row > :first-child:not([type="checkbox"]) { flex: 1 1 0; min-width: 0; }
+.lh-inspector-grid.lh-inspector-grid--stacked { grid-template-columns: minmax(0, 1fr); }
 .lh-inspector-rows { display: flex; flex-direction: column; gap: 6px; }
 /* A short name over its field, for what has no picture: the signs of a list. */
 .lh-inspector-list { display: flex; flex-direction: column; gap: 6px; }
@@ -6319,7 +6321,7 @@ summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; 
 .lh-library-add:hover { background: var(--hover); }
 .lh-inspector-button.lh-inspector-button--primary { border-color: var(--primary-edge); background: var(--primary); color: var(--on-primary); }
 .lh-inspector-button.lh-inspector-button--primary:hover:not(:disabled) { border-color: var(--primary-edge-hover); background: var(--primary-hover); color: var(--on-primary); }
-.lh-inspector-button.lh-inspector-button--primary:disabled { border-color: var(--hover); background: var(--hover); color: var(--muted); }
+.lh-inspector-button.lh-inspector-button--primary:is(:disabled, [aria-disabled="true"]) { border-color: var(--hover); background: var(--hover); color: var(--muted); }
 /* The form of a token has the panel of the inspector while it is open. LibraryAside writes data-open: WebKit does not
    draw the panel again when only :empty changes inside :has() or before a sibling. */
 .lh-library-host:not([data-open]) { display: none; }

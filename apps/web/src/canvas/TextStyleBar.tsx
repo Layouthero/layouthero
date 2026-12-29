@@ -290,7 +290,7 @@ export const TextStyleBar: React.FC<TextStyleBarProps> = ({ draft, selection, fa
             value={lineColour}
             onChange={(event) => apply({ underline_color: hexColour(event.currentTarget.value) }, "underline-color")}
           />
-          <button type="button" tabIndex={0} className="lh-btn" onClick={() => apply({ underline_thickness: null, underline_offset: null, underline_color: null })}>
+          <button type="button" tabIndex={0} className="lh-button lh-button--ghost lh-button--compact" onClick={() => apply({ underline_thickness: null, underline_offset: null, underline_color: null })}>
             {t("textStyle.auto")}
           </button>
         </div>

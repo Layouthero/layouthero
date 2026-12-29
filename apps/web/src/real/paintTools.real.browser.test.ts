@@ -411,7 +411,6 @@ describe("tools of color in the built app", () => {
         await page.getByRole("tree").getByText("Card", { exact: true }).first().click();
         const lists = page.locator("aside[data-panel=inspector] .lh-surface-item > .lh-surface-row:has(> .lh-surface-order) > select");
         await expect.poll(() => lists.count(), { timeout: 15_000 }).toBe(10);
-        // The name of a stored picture is a code of any length, so only that list may cut its words.
         const cut = await lists.evaluateAll((all) => {
           const pen = document.createElement("canvas").getContext("2d")!;
           return (all as HTMLSelectElement[]).flatMap((list) => {
@@ -419,7 +418,7 @@ describe("tools of color in the built app", () => {
             pen.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
             const words = list.selectedOptions[0]!.text.trim();
             const room = list.getBoundingClientRect().width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - 2;
-            return words.startsWith("asset-") || pen.measureText(words).width <= room ? [] : [`${words}: ${pen.measureText(words).width} in ${room}`];
+            return pen.measureText(words).width <= room ? [] : [`${words}: ${pen.measureText(words).width} in ${room}`];
           });
         });
         expect(cut, locale).toEqual([]);

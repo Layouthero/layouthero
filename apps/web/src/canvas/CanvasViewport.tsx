@@ -12,7 +12,7 @@ import { eventToCombo, ownCommandsFor, resolveBinding } from "../editor/keymap.t
 import { getKeymapSnapshot, useKeymap } from "../preferences.ts";
 import { DEFAULT_ICON_SIZE, iconLayer, type IconDrawing, type TextLanguage, textLanguageOf } from "@layouthero/core";
 import type { ApplyResult, ClipboardPagePlace, CommandResult, CornerRadii, Document, Node, Operation, Page, PreviewResult, TextBody } from "@layouthero/core";
-import { CommandError, PINNED_FONT_ID, componentsInUse, effectiveArtworkTheme, resolveNodeCorners, resolveNodeTypography, runsOf,
+import { activeRange, CommandError, PINNED_FONT_ID, componentsInUse, effectiveArtworkTheme, resolveNodeCorners, resolveNodeTypography, runsOf,
   carryListItems,
   listItemsOf,
   type TextListItem, textLineHeightOf, toJson, type StyledRange,
@@ -136,6 +136,7 @@ import { collectVisibleLayoutGrids } from "./layoutGrid.ts";
 import { collectGuideLines } from "./guideLines.ts";
 import { useGuideTool } from "./guideTool.tsx";
 import { useSpacingTool } from "./spacingTool.tsx";
+import { useGridTrackTool } from "./gridTrackTool.tsx";
 import { fitOrFill, sidesAt, type Axes } from "./fitFill.ts";
 import { linkArrangeCommand } from "./linkArrange.ts";
 import { repeatCommand } from "./duplicate.ts";
@@ -574,6 +575,8 @@ export interface CanvasViewportProps {
   toolbarEnd?: React.ReactNode;
   /** D35: downloads the current project (the recovery export) when the canvas context cannot be restored. */
   onRescueExport?: () => Promise<boolean>;
+  /** The width range chosen in the inspector, if one is chosen: cells are written there. */
+  widthRangeId?: string | null;
   /** Forma stage 5: floating chrome over the canvas stage (tool pill, empty-page card). Not part of the pointer surface. */
   overlay?: React.ReactNode;
   /** The overlay covers the middle of the canvas and says itself that the canvas loads (CanvasLoadingNote). */
@@ -646,6 +649,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   onSceneChange,
   onTextDraft,
   onDiagnosticsChange,
+  widthRangeId: chosenRangeId,
   panels,
   previewWidth,
   onPreviewWidthChange,
@@ -805,7 +809,9 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   const [snapGaps, setSnapGaps] = React.useState<Measurement[]>([]);
   /** The frame that takes the dragged or drawn layer in, and the place in its auto layout. */
   const dropFinderRef = React.useRef<{ page: Page; nodes: readonly SceneBox[] | undefined; size: Rect | undefined; finder: DropFinder } | null>(null);
-  const [dropHint, setDropHint] = React.useState<{ target: string | null; line: PageLine | null } | null>(null);
+  /** The cell hint, when a drop places a layer: a rectangle in the grid's upright coordinates on the page. */
+  type DropHint = { target: string | null; line: PageLine | null; cell: { rect: { x: number; y: number; width: number; height: number }; rotation: number } | null };
+  const [dropHint, setDropHint] = React.useState<DropHint | null>(null);
   const [status, setStatus] = useSaid(() => translateNow("viewport.statusInitial"), "", document.manifest.revision);
   const [rendererError, setRendererError] = React.useState<string | null>(null);
   /** Bumped by "Try again": the effect below then loads a fresh renderer (and so a fresh RendererSync). */
@@ -1046,6 +1052,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     shown: false,
     frame: null,
   });
+  const liveSceneRef = React.useRef<(scene: RendererScene) => void>(() => {});
   const drawLive = React.useCallback(() => {
     const live = liveRef.current;
     live.frame = null;
@@ -1054,6 +1061,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     if (!wanted || !liveDrawRef.current || (wanted === base && !live.shown)) return;
     live.shown = wanted !== base;
     const drawn = liveDrawRef.current(wanted, live.shown);
+    if (drawn) liveSceneRef.current(drawn);
     livePicture.show(live.shown ? wanted : null, live.shown ? (drawn?.nodes ?? null) : null);
     if (!live.shown || ownPreviewRef.current) return setLiveBoxes(null);
     const page = base.manifest.pages.find((item) => item.id.value === pageId);
@@ -1087,11 +1095,13 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   const cancelGuideRef = React.useRef<() => void>(() => {});
   const cancelSpacingRef = React.useRef<() => void>(() => {});
   const cancelZoomRef = React.useRef<() => boolean>(() => false);
+  const cancelTracksRef = React.useRef<() => void>(() => {});
 
   const cancelInteractions = React.useCallback(() => {
     cancelGuideRef.current();
     cancelSpacingRef.current();
     cancelZoomRef.current();
+    cancelTracksRef.current();
     frameQueue.cancel();
     endLive(true);
     panRef.current = null;
@@ -2335,7 +2345,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       }
       selectGuide(next);
     },
-    onMarkFrame: (id) => setDropHint(id === null ? null : { target: id, line: null }),
+    onMarkFrame: (id) => setDropHint(id === null ? null : { target: id, line: null, cell: null }),
     onShowGuides: () => setViewPreferences({ guidesHidden: false }),
     onCommand,
     report,
@@ -2410,6 +2420,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     pageId,
     selection,
     sceneNodes: activeScene?.nodes ?? null,
+    grids: activeScene?.grids,
     camera,
     viewRef,
     shown: tool === "select" && !panning && !editLocked && inlineEdit === null && pathEdit.editingId === null && networkEdit.editingId === null && dragPreview === null,
@@ -2424,6 +2435,39 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     report,
   });
   cancelSpacingRef.current = spacingTool.cancel;
+  // V5-W02: the columns and rows of a chosen grid (see gridTrackTool.tsx).
+  const trackTool = useGridTrackTool({
+    document,
+    page,
+    selection,
+    sceneNodes: activeScene?.nodes ?? null,
+    grids: activeScene?.grids,
+    camera,
+    viewRef,
+    shown: tool === "select" && !panning && !editLocked && inlineEdit === null && pathEdit.editingId === null && networkEdit.editingId === null && dragPreview === null,
+    onCommand,
+    showLive,
+    endLive,
+    report,
+    renderer,
+  });
+  cancelTracksRef.current = trackTool.cancel;
+  liveSceneRef.current = trackTool.onLiveScene;
+  // While cells are being marked, one finger marks and two fingers move and zoom the canvas. The browser's
+  // own touch scroll and pinch are turned off (touch-action on the view), so the gesture stays with the app.
+  const touchMarkingRef = React.useRef<{ pointers: Map<number, { x: number; y: number }>; pinch: { mid: { x: number; y: number }; dist: number; camera: Camera } | null }>({ pointers: new Map(), pinch: null });
+  const touchLocal = (event: { clientX: number; clientY: number }) => {
+    const rect = viewRef.current?.getBoundingClientRect();
+    return { x: event.clientX - (rect?.left ?? 0), y: event.clientY - (rect?.top ?? 0) };
+  };
+  const touchMid = (a: { x: number; y: number }, b: { x: number; y: number }) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+  const touchDist = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
+  const resetTouchMarking = () => {
+    touchMarkingRef.current = { pointers: new Map(), pinch: null };
+  };
+  React.useEffect(() => {
+    if (!trackTool.markingActive) resetTouchMarking();
+  }, [trackTool.markingActive]);
   const viewClass = [
     "lh-canvas-view",
     panning ? "lh-canvas-view--hand" : "",
@@ -2737,9 +2781,21 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     if (event.button !== 0) return;
     // A click with Control asks for the menu on a Mac.
     if (event.ctrlKey && isMacPlatform()) return;
-    if (event.target instanceof Element && event.target.closest("[data-inline-editor]")) return;
+    // A button drawn on the canvas keeps its own press: a captured pointer would take its click away.
+    if (event.target instanceof Element && event.target.closest("[data-inline-editor], [data-own-press]")) return;
     if (typeof event.currentTarget.setPointerCapture === "function") {
       event.currentTarget.setPointerCapture(event.pointerId);
+    }
+    if (trackTool.markingActive && event.pointerType === "touch") {
+      const touch = touchMarkingRef.current;
+      touch.pointers.set(event.pointerId, touchLocal(event));
+      if (touch.pointers.size >= 2) {
+        // A second finger ends the marking of any drag and takes the canvas: two fingers move and zoom.
+        trackTool.cancel();
+        const [a, b] = [...touch.pointers.values()];
+        touch.pinch = { mid: touchMid(a!, b!), dist: touchDist(a!, b!), camera: freeCamera };
+        return;
+      }
     }
     if (panning || spaceRef.current) {
       panRef.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, camera };
@@ -2775,7 +2831,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       });
       const place = placeAt(dropFinder(seen!, drawnBoxes(seen!, shownScene?.nodes)), world.x, world.y);
       drawnInRef.current = place;
-      setDropHint(place.parentId === null ? null : { target: place.parentId, line: place.line });
+      setDropHint(place.parentId === null ? null : { target: place.parentId, line: place.line, cell: null });
       return;
     }
 
@@ -2839,6 +2895,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       };
       return;
     }
+    if (trackTool.onPointerDown(event)) return;
     const handleHit = findHandleHit(world, event.target);
     if (handleHit) {
       const { boxes, handle, rect: initialRect } = handleHit;
@@ -2998,6 +3055,9 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       to,
       at,
       floating: floating && drop.loose ? "always" : floating,
+      grids: shownScene?.grids,
+      shownRangeId: document.manifest.breakpoints ? (activeRange(document.manifest.breakpoints, effectivePreviewWidth)?.id.value ?? null) : null,
+      chosenRangeId: chosenRangeId ?? null,
       ...(gesture.lastAltKey ? { finder: drop.copying, copyOf: drop.copyOf } : { finder: drop.moving }),
     });
     return { dx, dy, box, guides, targets, marks, result, drop };
@@ -3032,7 +3092,13 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     const spans = new Set(outcome.marks.map((mark) => `${mark.axis}:${mark.from[mark.axis]}:${mark.to[mark.axis]}`));
     const onGuides = guideGaps(outcome.box, outcome.guides, outcome.targets).filter((gap) => !spans.has(`${gap.axis}:${gap.from[gap.axis]}:${gap.to[gap.axis]}`));
     setSnapGaps([...onGuides, ...outcome.marks]);
-    setDropHint(result.target === null && result.line === null ? null : { target: result.target, line: result.line });
+    setDropHint(
+      result.cell
+        ? { target: result.target, line: null, cell: { rect: result.cell.rect, rotation: result.cell.rotation } }
+        : result.target === null && result.line === null
+          ? null
+          : { target: result.target, line: result.line, cell: null },
+    );
     showLive(result.batch.operations);
   };
 
@@ -3062,6 +3128,10 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     const count = result.selection.length;
     // Each answer also counts the locked and hidden layers that stayed.
     const said = (text: string) => report(withLeftOut(locale, text, result.leftOut));
+    if (!copies && result.cell) {
+      said(t("viewport.report.gridCell", { name, column: result.cell.column, row: result.cell.row }));
+      return true;
+    }
     if (copies) {
       onSelectionChange(result.selection);
       said(t("viewport.report.altDuplicated", { count, x: roundCoord(dx), y: roundCoord(dy), revision }));
@@ -3270,6 +3340,20 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
 
   const onPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
     pointerOverRef.current = { clientX: event.clientX, clientY: event.clientY };
+    if (trackTool.markingActive && event.pointerType === "touch") {
+      const touch = touchMarkingRef.current;
+      if (touch.pointers.has(event.pointerId)) touch.pointers.set(event.pointerId, touchLocal(event));
+      if (touch.pinch && touch.pointers.size >= 2) {
+        const [a, b] = [...touch.pointers.values()];
+        const mid = touchMid(a!, b!);
+        const dist = touchDist(a!, b!);
+        const factor = touch.pinch.dist > 0 ? dist / touch.pinch.dist : 1;
+        const zoomed = zoomAtPoint(touch.pinch.camera, touch.pinch.mid.x, touch.pinch.mid.y, touch.pinch.camera.zoom * factor);
+        userMovedRef.current = true;
+        setCamera(panBy(zoomed, mid.x - touch.pinch.mid.x, mid.y - touch.pinch.mid.y));
+        return;
+      }
+    }
     const pan = panRef.current;
     if (pan && pan.pointerId === event.pointerId) {
       userMovedRef.current = true;
@@ -3282,6 +3366,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     if (zoomTool.onPointerMove(event)) return;
     if (guideTool.onPointerMove(event)) return;
     if (spacingTool.onPointerMove(event)) return;
+    if (trackTool.onPointerMove(event)) return;
     if (pathTool) {
       pathTool.onPointerMove(event);
       return;
@@ -3362,6 +3447,11 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   };
 
   const onPointerUp = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.pointerType === "touch") {
+      const touch = touchMarkingRef.current;
+      touch.pointers.delete(event.pointerId);
+      if (touch.pointers.size < 2) touch.pinch = null;
+    }
     // PF11: apply the latest coalesced position before committing from the
     // exact release event, so a release before the next frame stays precise.
     frameQueue.flush();
@@ -3373,6 +3463,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     if (zoomTool.onPointerUp(event)) return;
     if (guideTool.onPointerUp(event)) return;
     if (spacingTool.onPointerUp(event)) return;
+    if (trackTool.onPointerUp(event)) return;
     if (pathTool) {
       pathTool.onPointerUp(event);
       return;
@@ -3646,6 +3737,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       return;
     }
     if (spacingTool.onKeyDown(event)) return;
+    if (trackTool.onKeyDown(event)) return;
     if (guideTool.onKeyDown(event)) return;
     if (pathTool?.onKeyDown(event)) return;
     if (slice.onKeyDown(event)) return;
@@ -3771,6 +3863,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       return;
     }
     if (networkEdit.onDoubleClick(event)) return;
+    if (trackTool.onDoubleClick()) return;
     const rect = event.currentTarget.getBoundingClientRect();
     const world = screenToWorld(camera, event.clientX - rect.left, event.clientY - rect.top);
     const zone = sideZone(world);
@@ -3976,7 +4069,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   const onLibraryDragOver = (event: React.DragEvent<HTMLDivElement>) => {
     if (viewOpen) return;
     const place = iconDrop(event)?.place ?? libraryDrop(event)?.spot.place ?? fileDrop(event)?.place;
-    if (place) setDropHint(place.parentId === null ? null : { target: place.parentId, line: place.line });
+    if (place) setDropHint(place.parentId === null ? null : { target: place.parentId, line: place.line, cell: null });
   };
 
   const onLibraryDrop = (event: React.DragEvent<HTMLDivElement>) => {
@@ -4142,7 +4235,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   };
   const nudgeSelection = (dx: number, dy: number, held = false) => {
     if (!page || selection.length === 0 || (dx === 0 && dy === 0)) return;
-    sendKeyEdit("move", held, nudgeLayers({ document, page, selection, dx, dy, locale }));
+    sendKeyEdit("move", held, nudgeLayers({ document, page, selection, dx, dy, locale, chosenRangeId: chosenRangeId ?? null, shownWidth: effectivePreviewWidth }));
   };
   const resizeSelection = (dw: number, dh: number, held = false) => {
     if (!page || selection.length === 0 || (dw === 0 && dh === 0)) return;
@@ -4539,7 +4632,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       <div
         ref={viewRef}
         className={viewClass}
-        style={page.canvas_color ? { backgroundColor: hexOf(page.canvas_color) } : undefined}
+        style={{ ...(page.canvas_color ? { backgroundColor: hexOf(page.canvas_color) } : null), ...(trackTool.markingActive ? { touchAction: "none" as const } : null) }}
         role="application"
         aria-label={t("viewport.canvasAria")}
         aria-keyshortcuts="1 2 3 4 5 6 7 8 9 0 V F R O L Shift+O Shift+X T H P Z N Shift+N + - ArrowUp ArrowDown ArrowLeft ArrowRight Delete Backspace Escape"
@@ -4580,6 +4673,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={() => {
+          resetTouchMarking();
           cancelInteractions();
           pathEdit.onPointerCancel();
           line.cancel();
@@ -4936,12 +5030,32 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
                 const [width, height] = [box.width * camera.zoom, box.height * camera.zoom];
                 return <rect className="lh-canvas-drop-frame" x={x} y={y} width={width} height={height} transform={`rotate(${box.rotation ?? 0} ${x + width / 2} ${y + height / 2})`} />;
               })()}
-              {(() => {
-                if (!dropHint.line) return null;
-                const from = worldToScreen(camera, dropHint.line.x0, dropHint.line.y0);
-                const to = worldToScreen(camera, dropHint.line.x1, dropHint.line.y1);
-                return <line className="lh-canvas-drop-line" x1={from.x} y1={from.y} x2={to.x} y2={to.y} />;
-              })()}
+              {dropHint.cell ? (
+                (() => {
+                  const { rect, rotation } = dropHint.cell!;
+                  const centre = worldToScreen(camera, rect.x + rect.width / 2, rect.y + rect.height / 2);
+                  const width = rect.width * camera.zoom;
+                  const height = rect.height * camera.zoom;
+                  return (
+                    <rect
+                      className="lh-canvas-drop-cell"
+                      data-testid="canvas-drop-cell"
+                      x={centre.x - width / 2}
+                      y={centre.y - height / 2}
+                      width={width}
+                      height={height}
+                      transform={rotation ? `rotate(${rotation} ${centre.x} ${centre.y})` : undefined}
+                    />
+                  );
+                })()
+              ) : (
+                (() => {
+                  if (!dropHint.line) return null;
+                  const from = worldToScreen(camera, dropHint.line.x0, dropHint.line.y0);
+                  const to = worldToScreen(camera, dropHint.line.x1, dropHint.line.y1);
+                  return <line className="lh-canvas-drop-line" x1={from.x} y1={from.y} x2={to.x} y2={to.y} />;
+                })()
+              )}
             </svg>
           ) : null}
           {snapGuides.map((guide, index) => {
@@ -5016,6 +5130,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
                 );
               })
             : null}
+          {trackTool.lines}
           {/* Before the chosen layers: their handles that resize, turn and round then win where the two meet. */}
           {spacingTool.overlay}
           {/* With the area tool the handles on the canvas are the area's: the layers keep their selection unmarked. */}
@@ -5043,6 +5158,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
           {slice.overlay}
           {pen.overlay}
           {line.overlay}
+          {trackTool.overlay}
           {pathEdit.overlay}
           {networkEdit.overlay}
           <GradientHandles

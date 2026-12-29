@@ -36,18 +36,3 @@ export function normalizedGridSpan(span: GridSpan | null | undefined): GridSpan 
 export function effectiveSpan(node: Pick<Node, "grid_span">, columns: number): number {
   return Math.max(1, Math.min(node.grid_span?.columns ?? 1, columns));
 }
-
-/** Row-major auto placement in tree order, without dense packing (mirrors the Rust engine). */
-export function gridCells(spans: readonly number[], columns: number): { row: number; col: number; span: number }[] {
-  let row = 0;
-  let col = 0;
-  return spans.map((span) => {
-    if (col + span > columns) {
-      row += 1;
-      col = 0;
-    }
-    const cell = { row, col, span };
-    col += span;
-    return cell;
-  });
-}

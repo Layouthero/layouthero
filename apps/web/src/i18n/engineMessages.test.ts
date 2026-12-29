@@ -23,6 +23,8 @@ describe("GO02 audit findings in the chosen language", () => {
     ["TEXT_OVERLAP", "Text nodes a and b overlap in frame f at preview width 320, 390 px.", "Przy szerokości: 320, 390 px."],
     ["TEXT_TOO_LONG", "Text a needs 131 px of height and its box has 22 px at preview width 320, 390 px.", "Tekst „L-a” potrzebuje 131 px wysokości, a ma 22 px, więc jego dalszych linii nie widać. Przy szerokości: 320, 390 px."],
     ["TARGET_TOO_SMALL", "Target a is 16 by 16.5 px; at least 24 by 24 px is easier to press at preview width 320 px.", "„L-a” ma 16 × 16,5 px. Łatwiej trafić w cel, który ma co najmniej 24 × 24 px. Przy szerokości: 320 px."],
+    ["VALUE_NOT_LINKED", "Value #E53935 (paint) is written by hand in 1 place; use a token.", "Wartość #E53935 jest wpisana ręcznie w 1 miejscu zamiast brać token."],
+    ["VALUE_NOT_LINKED", "Value #E53935 (paint) is written by hand in 2 places; use a token.", "w 2 miejscach"],
     ["TEXT_CLIPPED", "Node a extends beyond parent p bounds (right edge by 12.5 px, bottom edge by 3 px) at preview width 320 px.", "„L-a” wystaje poza „L-p”. Przy szerokości: 320 px."],
     ["MISSING_FONT", 'Font "Helvetica Neue" is not available (light theme); a substitute is drawn.', "Helvetica Neue"],
     ["TOKEN_UNRESOLVED", 'Token "brand" has no value in the dark theme; used by 3 layer(s).', "ciemnym"],
@@ -70,6 +72,13 @@ describe("GO02 audit findings in the chosen language", () => {
     expect(english).not.toMatch(POLISH);
     const finding = findingText({ ...issue("INVALID_CONSTRAINT", `${diag!.message} (320 px)`) }, "en", names);
     expect(finding).toBe(`${english} At width: 320 px.`);
+  });
+
+  it("names a grid-order difference with a quoted layer name intact, in both languages", () => {
+    const message = "The layers of “Siatka „Główna”” are seen in another order than they are read. “Przycisk „Kup”” is seen before “Drugi”.";
+    expect(layoutDiagnosticText({ code: "GRID_ORDER_DIFFERS", message }, "pl")).toBe("Warstwy „Siatka „Główna”” widać w kolejności innej niż kolejność czytania. „Przycisk „Kup”” widać przed „Drugi”.");
+    expect(layoutDiagnosticText({ code: "GRID_ORDER_DIFFERS", message }, "en")).toBe(message);
+    expect(layoutDiagnosticText({ code: "GRID_ORDER_DIFFERS", message: "Something else entirely." }, "pl")).toBe("Something else entirely.");
   });
 
   it("brief validation messages have an English form for every code", () => {

@@ -1,0 +1,19 @@
+{
+  "about": "Where the layers of a grid stand. An item asks for `span` columns, `rows` rows and, when placed, `at: [column, row]` counted from 1. `areas` are [column, row, columns, rows] counted from 0, in the order of the items. CSS sparse placement: placed items first, the others flow forwards over free cells.",
+  "cases": [
+    { "name": "plain items fill row by row", "columns": 3, "items": [{}, {}, {}, {}], "areas": [[0, 0, 1, 1], [1, 0, 1, 1], [2, 0, 1, 1], [0, 1, 1, 1]] },
+    { "name": "a span that does not fit starts the next row", "columns": 3, "items": [{ "span": 2 }, { "span": 2 }, {}], "areas": [[0, 0, 2, 1], [0, 1, 2, 1], [2, 1, 1, 1]] },
+    { "name": "a placed item is passed over by the flow", "columns": 3, "items": [{}, {}, { "at": [2, 1] }, {}], "areas": [[0, 0, 1, 1], [2, 0, 1, 1], [1, 0, 1, 1], [0, 1, 1, 1]] },
+    { "name": "placed items may overlap", "columns": 2, "items": [{ "at": [1, 1] }, { "at": [1, 1] }, {}], "areas": [[0, 0, 1, 1], [0, 0, 1, 1], [1, 0, 1, 1]] },
+    { "name": "a row span keeps its cells", "columns": 2, "items": [{ "rows": 2 }, {}, {}, {}], "areas": [[0, 0, 1, 2], [1, 0, 1, 1], [1, 1, 1, 1], [0, 2, 1, 1]] },
+    { "name": "the flow never goes back to a hole", "columns": 3, "items": [{}, { "span": 3 }, {}], "areas": [[0, 0, 1, 1], [0, 1, 3, 1], [0, 2, 1, 1]] },
+    { "name": "a span waits for enough free columns beside a placed item", "columns": 3, "items": [{ "at": [2, 1] }, { "span": 2 }], "areas": [[1, 0, 1, 1], [0, 1, 2, 1]] },
+    { "name": "a row span waits for free rows below", "columns": 2, "items": [{ "at": [1, 2] }, { "rows": 2 }, {}], "areas": [[0, 1, 1, 1], [1, 0, 1, 2], [0, 2, 1, 1]] },
+    { "name": "a placed item far down leaves empty rows", "columns": 2, "items": [{ "at": [2, 4] }, {}], "areas": [[1, 3, 1, 1], [0, 0, 1, 1]] },
+    { "name": "a column past the last one flows", "columns": 2, "items": [{ "at": [3, 2] }, {}], "areas": [[0, 0, 1, 1], [1, 0, 1, 1]] },
+    { "name": "a placed span is cut at the last column", "columns": 3, "items": [{ "at": [3, 1], "span": 2 }, {}], "areas": [[2, 0, 1, 1], [0, 0, 1, 1]] },
+    { "name": "a span wider than the grid takes the whole row", "columns": 2, "items": [{ "span": 5 }, {}], "areas": [[0, 0, 2, 1], [0, 1, 1, 1]] },
+    { "name": "one column: more items than cells make rows", "columns": 1, "items": [{ "at": [1, 2] }, {}, {}, {}], "areas": [[0, 1, 1, 1], [0, 0, 1, 1], [0, 2, 1, 1], [0, 3, 1, 1]] },
+    { "name": "a placed item with a row span", "columns": 3, "items": [{ "at": [2, 1], "rows": 3 }, {}, {}, {}, {}], "areas": [[1, 0, 1, 3], [0, 0, 1, 1], [2, 0, 1, 1], [0, 1, 1, 1], [2, 1, 1, 1]] }
+  ]
+}

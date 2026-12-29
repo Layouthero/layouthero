@@ -51,7 +51,7 @@ function measureTexts(
   width: number,
 ): Map<string, { width: number; height: number }> {
   const alone = (node: Node, id: string, across: "hug" | "fixed", boxWidth: number): Node => {
-    const { placement: _p, grid_span: _g, width_overrides: _w, ...rest } = node;
+    const { placement: _p, grid_span: _g, grid_cell: _c, width_overrides: _w, ...rest } = node;
     return {
       ...rest,
       id: { value: id },

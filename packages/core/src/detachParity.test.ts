@@ -33,9 +33,9 @@ describe("detaching an instance that stands somewhere of its own", () => {
     const made = store.applyBatch({ expected_revision: store.getRevision(), operations: [{ kind: "DetachInstance", instance_id: parseId(id) }] });
     expect(made.ok ? "" : made.error.message).toBe("");
     const nodes = JSON.parse(toJson(store.getDocument())).manifest.pages[0].nodes as Array<Record<string, unknown>>;
-    const { kind, placement, grid_span, width_overrides } = nodes.find((node) => node.id === id)!;
+    const { kind, placement, grid_span, grid_cell, width_overrides } = nodes.find((node) => node.id === id)!;
     expect(kind).toBe("frame");
-    expect(JSON.parse(JSON.stringify({ placement, grid_span, width_overrides }))).toEqual(expected);
+    expect(JSON.parse(JSON.stringify({ placement, grid_span, grid_cell, width_overrides }))).toEqual(expected);
   });
 });
 

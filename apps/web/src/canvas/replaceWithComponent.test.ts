@@ -148,6 +148,18 @@ describe("replace with a component", () => {
     expect(inst.opacity).toBeUndefined();
   });
 
+  it("keeps the cell of a grid, for a range of widths too", () => {
+    const old = frame("old", [text("kid", "old")]);
+    old.grid_cell = { column: 2, row: 3 };
+    old.width_overrides = [{ range_ids: [parseId("bp-1")], set: { grid_cell: { column: 1, row: 1 }, size: { width: 90 } } }];
+    const document = docWith([old, text("kid", "old")]);
+    document.manifest.breakpoints = [{ id: parseId("bp-1"), name: "Phone", min_width: 0, max_width: 600 }];
+    const after = apply(document, replaceWithComponentCommand({ document, nodeIds: ["old"], componentId: "badge" }));
+    const inst = after.manifest.pages[0]!.nodes.find((n) => n.kind === "instance")!;
+    expect(inst.grid_cell).toEqual({ column: 2, row: 3 });
+    expect(inst.width_overrides).toEqual([{ range_ids: [{ value: "bp-1" }], set: { grid_cell: { column: 1, row: 1 } } }]);
+  });
+
   it("removes and counts links that lead to the replaced frame", () => {
     const document = docWith([frame("home", []), frame("target", [])]);
     document.manifest.pages[0]!.prototype = {

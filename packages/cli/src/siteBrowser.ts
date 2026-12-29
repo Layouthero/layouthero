@@ -188,6 +188,20 @@ async function settle(page: Page): Promise<string[]> {
   return moving;
 }
 
+/**
+ * Chromium on macOS draws letters bolder unless the page asks for `antialiased`. The export of a design asks, most
+ * pages do not, so every text of a right page would count as different. Both are drawn the same way here. The sheet
+ * is not an element of the page, so the paths of its elements stay, and its content policy does not stop it.
+ */
+async function sameLetters(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const sheet = new CSSStyleSheet();
+    // The id weighs more than the page's own rules.
+    sheet.replaceSync(":is(#layouthero-compare, *) { -webkit-font-smoothing: antialiased !important; }");
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+  });
+}
+
 /** Families that draw exactly like the fallback are not there, whatever the style sheet says. */
 async function missingFonts(page: Page, families: string[]): Promise<string[]> {
   return page.evaluate((names) => names.filter((name) => {
@@ -234,6 +248,7 @@ export async function openViewer(browser: Browser, source: Source): Promise<View
       try {
         await page.setViewportSize({ width, height: 900 });
         await page.goto(url, { waitUntil: "load", timeout: TIMEOUT_MS });
+        await sameLetters(page);
         // A declared font is only fetched when text uses it: ask once, then wait for it.
         await missingFonts(page, families);
         const moving = await settle(page);

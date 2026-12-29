@@ -67,4 +67,21 @@ withWasm("export vs engine: grid Fill with a maximum (Chromium)", () => {
     },
     120_000,
   );
+
+  it("keeps a layer's own alignment in its cell", async () => {
+    const cells = [["a", { justify: "end", align: "center" }], ["b", { justify: "center", align: "end" }], ["c", { justify: "stretch", align: "start" }], ["d", { justify: "start", align: "stretch" }]] as const;
+    const document = boxDocument([
+      boxNode("root", null, ["tall", ...cells.map(([id]) => id)], {
+        layout: { kind: "grid", columns: 2, gap: 10, row_gap: 6, padding: { top: 4, right: 5, bottom: 4, left: 5 }, align: "start" },
+        geometry: { x: 0, y: 0, width: 330, height: 400, rotation: 0 },
+      }),
+      boxNode("tall", "root", [], { geometry: { x: 0, y: 0, width: 30, height: 40, rotation: 0 } } as Partial<Node>),
+      ...cells.map(([id, grid_cell]) =>
+        boxNode(id, "root", [], { size_mode: ["fill", "fill"], min: [0, 0], max: [50, 12], geometry: { x: 0, y: 0, width: 40, height: 20, rotation: 0 }, grid_cell } as Partial<Node>)),
+    ]);
+    const { exported, engine } = await exportAndEngineBoxes(browser!, document, 330);
+    for (const id of Object.keys(engine)) {
+      for (const key of ["x", "y", "width", "height"] as const) expect(exported[id]![key], `${id}.${key}`).toBeCloseTo(engine[id]![key], 1);
+    }
+  }, 120_000);
 });

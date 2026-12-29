@@ -65,6 +65,7 @@ import {
 import { instanceModes, modesAt, standingIn } from "./modes";
 import { boundNode, type ResolvedValues } from "./variables";
 import { distributionError, distributionField } from "./distribution";
+import { gridTrackFields, gridTracksError } from "./gridTracks";
 import { combinedOpacity, opacityError } from "./opacity";
 import { instanceSurface } from "./paintFields";
 import { applyInstanceIcon, iconDrawingError, iconRefusal, type IconDrawing } from "./icons";
@@ -323,11 +324,13 @@ export function parsePropertyPath(
       error: `placement cannot be overridden on an instance ('${key}'): instances inherit it from the component node`,
     };
   }
-  // layout.grid-span.1: spans are inherited from the component node, never overridden per instance.
-  if (key === "grid_span" || key.endsWith(".grid_span")) {
+  // layout.grid-span.1, layout.grid-place.1: spans and cells are inherited from the component node,
+  // never overridden per instance.
+  const inherited = ["grid_span", "grid_cell"].find((field) => key === field || key.endsWith(`.${field}`));
+  if (inherited) {
     return {
       ok: false,
-      error: `grid_span cannot be overridden on an instance ('${key}'): instances inherit it from the component node`,
+      error: `${inherited} cannot be overridden on an instance ('${key}'): instances inherit it from the component node`,
     };
   }
   // layout.width-overrides.1: per-width values come from the component node, never from an instance.
@@ -465,6 +468,8 @@ function layoutFromKind(
       if (!columns.ok) return columns;
       const rowGap = parseNonNegativeScalar(body.row_gap, "layout.row_gap");
       if (!rowGap.ok) return rowGap;
+      const tracksErr = gridTracksError({ ...body, kind }, "layout");
+      if (tracksErr) return { ok: false, error: tracksErr };
       return {
         ok: true,
         value: {
@@ -474,6 +479,7 @@ function layoutFromKind(
           row_gap: rowGap.value,
           padding: padding.value,
           align,
+          ...gridTrackFields(body),
         },
       };
     }
@@ -1772,7 +1778,7 @@ export function validateOverrideEntry(
     return validatePropertyValue(parsed.propName, value, tokens, true);
   }
   // Say why, instead of "not in the whitelist": the key can never be whitelisted.
-  if (key === "grid_span" || key.endsWith(".grid_span") || key === "width_overrides" || key.endsWith(".width_overrides")) {
+  if (key === "grid_span" || key.endsWith(".grid_span") || key === "grid_cell" || key.endsWith(".grid_cell") || key === "width_overrides" || key.endsWith(".width_overrides")) {
     const parsed = parsePropertyPath(component, key);
     if (!parsed.ok) return parsed;
   }
@@ -3438,6 +3444,8 @@ export function buildDetachedSubtree(
       else delete concrete.placement;
       if (instanceNode.grid_span) concrete.grid_span = deepClone(instanceNode.grid_span);
       else delete concrete.grid_span;
+      if (instanceNode.grid_cell) concrete.grid_cell = deepClone(instanceNode.grid_cell);
+      else delete concrete.grid_cell;
       const ranged = instanceRootOverrides(concrete, instanceNode);
       if (ranged) concrete.width_overrides = ranged;
       else delete concrete.width_overrides;

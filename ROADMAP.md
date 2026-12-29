@@ -6,7 +6,7 @@ What we are working on, what follows, and what comes later. The order can change
 
 An exported page is a real web page. One small version after another, in this order.
 
-- [ ] **CSS grid.** Track sizes, spans and named areas, edited on the canvas.
+- [x] CSS grid (0.5.0)
 - [ ] **Page structure.** Heading levels, roles and labels that you choose, kept in the exported HTML.
 - [ ] **Pages and links.** Several linked pages, with a title and description for search engines.
 - [ ] **Shapes and crop.** More shapes, a pencil, and cropping and flipping on the canvas.
@@ -33,6 +33,7 @@ Where we are heading, in no fixed order.
 - **Prototypes.** Overlays, scrolling and conditions, and a prototype saved as one HTML file.
 - **Devices.** Several screen sizes side by side, and a preview on your own phone.
 - **Preview app.** An app for iOS and Android that opens a prototype full screen, also without a network. It is for looking and testing, not for editing.
+- **Named grid areas.** Give a part of a grid a name, and place layers by that name.
 - **Web apps.** Forms and tables that work, and components linked to your code.
 - **Shared libraries.** One design system for many projects, with updates you can review.
 - **Mobile apps.** One project that runs on iOS and Android.

@@ -9,7 +9,8 @@ import {
   type SizeMode,
 } from "./index";
 import { distributionError } from "./distribution";
-import { effectiveSpan, gridCells } from "./gridSpan";
+import { gridOrderDifference, normalizedGridCell, placeAsk, placeItems, readsInAnotherOrder } from "./gridPlace";
+import { gridTracksError, isTrackedGrid } from "./gridTracks";
 import { isAnchored } from "./placement";
 import { activeRange, documentForRange } from "./widthOverrides";
 import { effectiveArtworkTheme, resolveNodeLayout } from "./tokens";
@@ -22,6 +23,9 @@ export type LayoutConstraintDiagnosticCode =
   | "FILL_IN_HUG_PARENT"
   | "GRID_SPAN_CLAMPED"
   | "GRID_SPAN_IGNORED"
+  | "GRID_CELL_IGNORED"
+  | "GRID_CELL_FLOWS"
+  | "GRID_ORDER_DIFFERS"
   | "OVERFLOW_HORIZONTAL"
   | "OVERFLOW_VERTICAL"
   | "OVERFLOW_BOTH";
@@ -90,6 +94,8 @@ export function validateLayoutInput(layout: Layout): string | null {
   }
   const distributionErr = distributionError(layout, "layout");
   if (distributionErr) return distributionErr;
+  const tracksErr = gridTracksError(layout, "layout");
+  if (tracksErr) return tracksErr;
   const padding: Padding = layout.padding;
   for (const side of ["top", "right", "bottom", "left"] as const) {
     const padErr = checkNonNegativeScalar(`layout.padding.${side}`, padding[side]);
@@ -231,6 +237,25 @@ export function analyzeNodeLayoutDiagnostics(
     }
   }
 
+  const cell = normalizedGridCell(node.grid_cell);
+  if (node.visible && cell) {
+    const container = node.parent_id ? byId.get(node.parent_id.value) : undefined;
+    const containerLayout = container ? resolveNodeLayout(document, container, effectiveArtworkTheme(document)) : null;
+    if (containerLayout?.kind !== "grid" || node.placement != null) {
+      diagnostics.push({
+        code: "GRID_CELL_IGNORED",
+        nodeId,
+        message: "The layer has a cell, a row span or an alignment of its own but is not placed by a grid, so they have no effect.",
+      });
+    } else if (cell.column !== undefined && cell.column > containerLayout.columns) {
+      diagnostics.push({
+        code: "GRID_CELL_FLOWS",
+        nodeId,
+        message: `The layer is put in column ${cell.column} and the grid has ${containerLayout.columns}; it flows with the other layers.`,
+      });
+    }
+  }
+
   if (node.parent_id) {
     const parent = byId.get(node.parent_id.value);
     // An out-of-flow child neither takes part in nor depends on its parent's sizing (stretch derives from the parent box).
@@ -307,6 +332,15 @@ export function analyzeNodeLayoutDiagnostics(
     .map((cid) => byId.get(cid.value))
     .filter((child): child is Node => child !== undefined && child.visible && !isAnchored(child));
   const gapTotal = layout.gap * Math.max(0, children.length - 1);
+
+  if (layout.kind === "grid" && readsInAnotherOrder(children, Math.max(1, layout.columns))) {
+    const [seenFirst, seenSecond] = gridOrderDifference(children, Math.max(1, layout.columns)) ?? ["", ""];
+    diagnostics.push({
+      code: "GRID_ORDER_DIFFERS",
+      nodeId,
+      message: `The layers of “${node.name}” are seen in another order than they are read. “${seenFirst}” is seen before “${seenSecond}”.`,
+    });
+  }
 
   if (layout.kind === "row") {
     const minMain = children.reduce((acc, c) => acc + (c.size_mode[0] === "fixed" ? c.geometry.width : c.min[0]), 0) + gapTotal;
@@ -414,16 +448,17 @@ export function analyzeNodeLayoutDiagnostics(
           totalH += (totalH > 0 ? layout.row_gap : 0) + lineH;
         }
         pushOverflowDiagnostic(diagnostics, node, maxChildW > innerW + 0.01, totalH > innerH + 0.01);
-      } else {
+      } else if (!isTrackedGrid(layout) && !children.some((child) => normalizedGridCell(child.grid_cell))) {
+        // Sizes of its own depend on the content: only the engine's boxes say what overflows.
         const cols = Math.max(1, layout.columns);
         const track = Math.max(0, (innerW - layout.gap * Math.max(0, cols - 1)) / cols);
         let overflowX = false;
-        const cells = gridCells(children.map((child) => effectiveSpan(child, cols)), cols);
+        const cells = placeItems(children.map(placeAsk), cols);
         const rowHeights: number[] = [];
         cells.forEach((cell, index) => {
           const cb = boxOf(children[index]!);
-          const cellX = cell.col * (track + layout.gap);
-          const placedW = layout.align === "justify" ? cell.span * track + (cell.span - 1) * layout.gap : cb.width;
+          const cellX = cell.column * (track + layout.gap);
+          const placedW = layout.align === "justify" ? cell.columns * track + (cell.columns - 1) * layout.gap : cb.width;
           if (cellX + placedW > innerW + 0.01) {
             overflowX = true;
           }

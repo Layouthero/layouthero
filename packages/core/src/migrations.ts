@@ -4,6 +4,7 @@
 import { LAYOUT_DISTRIBUTE_FEATURE, componentUsesDistribution, nodeUsesDistribution } from "./distribution";
 import { addedFeaturesOf } from "./addedFeatures";
 import { COMPONENT_SLOTS_2_FEATURE, documentUsesSlotIds } from "./slots";
+import { GRID_PLACE_FEATURE, nodeUsesGridPlace } from "./gridPlace";
 import { GRID_SPAN_FEATURE, normalizedGridSpan, type GridSpan } from "./gridSpan";
 import { OUT_OF_FLOW_FEATURE } from "./placement";
 import { surfaceFeatureFlags } from "./surface";
@@ -144,6 +145,11 @@ export const SUPPORTED_FORMAT_FEATURES = [
   // Node.guides, Page.guides and the row and square layout grids (V5-F08). Only the editor draws them; an older
   // build refuses the document instead of dropping them.
   "guides.1",
+  // The column_tracks and row_tracks of a grid layout: every column and row has a size of its own. An
+  // older build refuses a document that uses them instead of drawing the grid with equal columns.
+  "layout.grid-tracks.1",
+  // Node.grid_cell: a row span, a cell of its own and an alignment in it.
+  "layout.grid-place.1",
 ] as const;
 
 export interface ArchiveMigrationOptions {
@@ -229,6 +235,7 @@ export function computeRequiredFeatures(document: unknown): string[] {
     }
     if (node.placement !== undefined && node.placement !== null) features.add(OUT_OF_FLOW_FEATURE);
     if (normalizedGridSpan(node.grid_span as GridSpan | null | undefined)) features.add(GRID_SPAN_FEATURE);
+    if (nodeUsesGridPlace(node)) features.add(GRID_PLACE_FEATURE);
     if (Array.isArray(node.width_overrides) && node.width_overrides.length > 0) {
       features.add(WIDTH_OVERRIDES_FEATURE);
       // A range can introduce anchors or a span the base values do not have.

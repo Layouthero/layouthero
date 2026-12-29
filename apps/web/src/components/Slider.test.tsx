@@ -59,4 +59,22 @@ describe("Slider", () => {
     expect(stored).toEqual([]);
     expect(live.end).toHaveBeenCalled();
   });
+
+  it("Escape under a held thumb ends the drag: what the hand does until it lets go is not stored", () => {
+    const { stored, drawn, slider } = mount();
+    fireEvent.pointerDown(slider);
+    move(slider, "0.5");
+    fireEvent.keyDown(slider, { key: "Escape" });
+    move(slider, "0.7");
+    expect(slider.value).toBe("0");
+    expect(drawn).toEqual([0.5]);
+    slider.dispatchEvent(new Event("change", { bubbles: true }));
+    fireEvent.pointerUp(slider);
+    expect(stored).toEqual([]);
+    // The next drag is a drag again.
+    fireEvent.pointerDown(slider);
+    move(slider, "0.25");
+    slider.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(stored).toEqual([0.25]);
+  });
 });

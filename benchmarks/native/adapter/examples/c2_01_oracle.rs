@@ -61,6 +61,7 @@ fn make_node(
         surface: None,
         placement: None,
         grid_span: None,
+        grid_cell: None,
         width_overrides: Vec::new(),
         opacity: None,
         clip_content: None,
@@ -370,6 +371,8 @@ fn build_oracle_document() -> Document {
                 left: 8.0,
             },
             align: Alignment::Justify,
+            column_tracks: None,
+            row_tracks: None,
         },
         (SizeMode::Fill, SizeMode::Hug),
     );

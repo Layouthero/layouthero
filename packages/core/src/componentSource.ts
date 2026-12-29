@@ -263,7 +263,7 @@ export function componentLayersFromSource(component: Component, source: Componen
   // A side that was fixed until now has just stored the size it is seen with.
   const own = (side: 0 | 1) => root.size_mode[side] === "fixed" || before.size_mode[side] === "fixed";
   withSizeSeen(root, before.geometry, [own(0), own(1)]);
-  for (const key of ["placement", "grid_span"] as const) {
+  for (const key of ["placement", "grid_span", "grid_cell"] as const) {
     if (before[key] == null) delete root[key];
     else Object.assign(root, { [key]: copyOf(before[key]) });
   }
@@ -405,6 +405,7 @@ export function editableComponentCopy(document: Document, component: Component):
     copy.geometry = { ...copy.geometry, x: 0, y: 0 };
     delete copy.placement;
     delete copy.grid_span;
+    delete copy.grid_cell;
     return nodes;
   }
   return null;

@@ -147,14 +147,14 @@ jobs:
       - run: cargo build --locked --release -p lh-adapter --target wasm32-unknown-unknown
       - run: pnpm exec playwright install --with-deps chromium
       - run: node scripts/fonts/fetch-emoji-font.mts
-      - run: pnpm --filter @layouthero/cli exec vitest run emojiSubset.test emojiFont.test cjkFont.test cjkPageFiles.test picture-looks.test
+      - run: pnpm --filter @layouthero/cli exec vitest run emojiSubset.test emojiFont.test cjkFont.test cjkPageFiles.test picture-looks.test mcp-picture-fonts.test
       - run: pnpm --filter @layouthero/cli exec vitest run --root ../.. scripts/fonts/cjk-fonts
       - run: pnpm --filter web exec vitest run emojiFont.test emojiLineHeight cjkLoader cjkSubset exportAreas.cjk exportBundleCjk playFonts
       - run: pnpm --filter web exec vitest run emoji.real.browser cjk.real.browser
       - run: pnpm --filter web exec vitest run svgLooks.browser svgRules.browser -t "emoji|cjk|chinese"
-      # The bytes of an SVG in a second browser: the other jobs have only Chromium.
+      # What has to be the same in a second browser: the other jobs have only Chromium.
       - run: pnpm exec playwright install --with-deps firefox
-      - run: pnpm --filter web exec vitest run svgBytes.browser
+      - run: pnpm --filter web exec vitest run svgBytes.browser gridTracksExport.browser
       - run: cargo test --locked -p lh-text --test cjk_breaks --test cjk_chinese -- --ignored
       - run: node scripts/check-clean-tree.mjs
 

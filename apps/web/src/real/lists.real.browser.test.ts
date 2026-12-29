@@ -130,7 +130,8 @@ describe("lists of a text", () => {
       await fill(page, "After number", ")");
       await fill(page, "Space between items", "6");
       await storedWhen(page, id, (nodes) => itemsOf(nodes, "Steps").length === 4 && itemsOf(nodes, "Steps").every((item) => item.kind === "number" && item.start === 9 && item.suffix === ")"), "a numbered list");
-      expect(textOf(await storedNodes(page, id), "Steps").list_spacing).toBe(6);
+      // Each field is a change of its own, saved a moment later than the one before.
+      await storedWhen(page, id, (nodes) => textOf(nodes, "Steps").list_spacing === 6, "the space between items");
 
       // The third line a level deeper with Tab, then a bullet with the bar over the text.
       await openEditor(page, "Steps");

@@ -1,6 +1,6 @@
 // V5-F14: `layouthero picture`: one picture of a layer, a selection or an export area, drawn by the engine with the
 // same code as the editor. The MCP tool `export_picture` makes its pictures here too.
-import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, extname, join } from "node:path";
 import { PICTURE_FORMAT_NAMES, PICTURE_MIME_TYPES, pictureFileName, readPictureRequest, type Document, type LeftOutLayer, type PictureRequest, type PictureSource } from "@layouthero/core";
@@ -11,6 +11,8 @@ import { pictureEncoder, type LoadEncoder } from "@layouthero/export/src/encoder
 import { McpImage, type McpTool } from "@layouthero/mcp";
 import type { RustRenderer } from "@layouthero/renderer";
 import { many, one } from "./args";
+import { keepScriptFonts } from "./designFile";
+import { writeNew } from "./writeFiles";
 
 /** The page and the layers or the area a person means, by ID or by name. */
 export function pictureSource(document: Document, wanted: { page?: string; layers?: readonly string[]; area?: string }): { page_id: string; source: PictureSource } {
@@ -28,7 +30,8 @@ export function pictureSource(document: Document, wanted: { page?: string; layer
     const area = find("export area", wanted.area, (page) => page.export_areas ?? []);
     return { page_id: area.page, source: { kind: "area", area_id: area.id } };
   }
-  if (!wanted.layers?.length || wanted.area !== undefined) throw new Error("give layers or an export area, not both");
+  if (wanted.layers?.length && wanted.area !== undefined) throw new Error("give layers or an export area, not both");
+  if (!wanted.layers?.length) throw new Error("name what to draw: give layers or an export area");
   const layers = wanted.layers.map((ref) => find("layer", ref, (page) => page.nodes));
   if (layers.some((layer) => layer.page !== layers[0]!.page)) throw new Error("the layers of one picture are on one page");
   return { page_id: layers[0]!.page, source: { kind: "layers", layer_ids: layers.map((layer) => layer.id) } };
@@ -160,20 +163,10 @@ function forPicture(document: Document, request: PictureRequest, args: string[],
 
 /** Writes the picture file in one step, and never over a file that is there. */
 export async function runPicture(input: PictureFrom, args: string[], out: string, print: (line: string) => void, notice: (left: LeftOutLayer[]) => void): Promise<void> {
-  const taken = (): void => {
-    if (existsSync(out)) throw new Error(`${out} already exists; choose another name`);
-  };
-  taken();
+  if (existsSync(out)) throw new Error(`${out} already exists; choose another name`);
   const shown = forPicture(input.document, pictureArguments(input.document, args, out), args, notice);
   const picture = await makePicture({ ...input, ...shown });
-  const next = `${out}.${process.pid}.tmp`;
-  try {
-    writeFileSync(next, picture.bytes, { flag: "wx" });
-    taken();
-    renameSync(next, out);
-  } finally {
-    rmSync(next, { force: true });
-  }
+  writeNew(out, picture.bytes);
   print(`${out}: ${picture.width} × ${picture.height} pixels, ${picture.bytes.byteLength} bytes`);
   for (const name of picture.hidden ?? []) print(`  ${name}: hidden, left out`);
   for (const name of picture.leftOut ?? []) print(`  ${name}: could not be drawn, left out`);
@@ -238,6 +231,8 @@ export function pictureTool(from: { document: () => Document; assets: () => Reco
         ...(background === undefined ? {} : { background: color(background) }),
       });
       if (!read.ok) throw new Error(read.message);
+      // The design may have turned its emoji or CJK fonts on after the server read the file.
+      await keepScriptFonts(document);
       const engine = await from.engine();
       if (!engine) throw new Error("the engine is not there: set LAYOUTHERO_ENGINE_WASM to lh_adapter.wasm");
       try {

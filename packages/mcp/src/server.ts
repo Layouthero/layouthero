@@ -1,7 +1,7 @@
 // MCP server — M3-07 / C3-05.
 // JSON-RPC 2.0 over stdio and remote (HTTP/SSE). Discovers versioned
 // read/propose/apply/reject/undo/render tools; tool scopes are enforced.
-import { gifInfo, pictureRefs, guidesToWire, privateLetterLabels, boundValuesRows, canonicalJson, type DocumentStore, describeSlot, inspectSelectionValues, instanceSlotReport, itemPlaces, lookSectionsForLayer, parseId, parsePropertyPath, propertyTargets, selectionValues, withheldLayerIds, type Component, type ComponentProperty, type ComponentSlot, type Document, type Node } from "@layouthero/core";
+import { gifInfo, pictureRefs, guidesToWire, privateLetterLabels, boundValuesRows, canonicalJson, isTrackedGrid, type DocumentStore, describeSlot, inspectSelectionValues, instanceSlotReport, itemPlaces, lookSectionsForLayer, parseId, parsePropertyPath, propertyTargets, selectionValues, withheldLayerIds, type Component, type ComponentProperty, type ComponentSlot, type Document, type Node } from "@layouthero/core";
 import type { Provider } from "@layouthero/provider";
 import {
   ProposalEngine,
@@ -64,6 +64,7 @@ export class McpServerImpl implements McpServer {
   private tools = new Map<string, McpTool>();
   private sessions = new Map<string, McpSession>();
   private transport: McpTransport;
+  private version: string;
   private actorId: string;
   private actorKind: string;
   private permissions: PermissionManager;
@@ -72,6 +73,7 @@ export class McpServerImpl implements McpServer {
 
   constructor(options: McpServerOptions) {
     this.transport = options.transport;
+    this.version = options.version ?? "unknown";
     this.actorId = options.actorId ?? "mcp-client";
     this.actorKind = options.actorKind ?? "mcp_tool";
     this.permissions =
@@ -141,13 +143,15 @@ export class McpServerImpl implements McpServer {
       return okResult(req.id, {
         protocolVersion: "2024-11-05",
         capabilities: { tools: { listChanged: true } },
-        serverInfo: { name: "layouthero", version: "0.1.0" },
+        serverInfo: { name: "layouthero", version: this.version },
         instructions: SERVER_INSTRUCTIONS,
       });
     }
-    if (method === "initialized" || method === "notifications/initialized") {
+    // A notice wants no answer, also one this server does nothing about.
+    if (method === "initialized" || method.startsWith("notifications/")) {
       return null;
     }
+    if (method === "ping") return okResult(req.id, {});
     if (method === "tools/list") {
       return okResult(req.id, {
         tools: this.listTools().map(({ handler: _handler, ...t }) => ({
@@ -703,6 +707,9 @@ export function buildInspectTool(store: DocumentStore, options: { includeHidden?
           ...(itemPlaces(node.surface).length > 0 ? { items: itemPlaces(node.surface).slice(0, cap) } : {}),
           ...slotsOf(node),
           ...(node.guides ? { guides: guidesToWire(node.guides) } : {}),
+          // A grid with sizes of its own, so an agent that changes one track can send the others as they are.
+          ...(isTrackedGrid(node.layout) ? { layout: node.layout } : {}),
+          ...(node.grid_cell ? { grid_cell: node.grid_cell } : {}),
           ...(node.layout_grids?.length ? { layout_grids: node.layout_grids.map(({ id, ...grid }) => ({ id: id.value, ...grid })) } : {}),
         })),
       }));

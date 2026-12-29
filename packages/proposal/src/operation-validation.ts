@@ -7,7 +7,9 @@
 import {
   OVERRIDABLE_PROPERTIES,
   breakpointsError,
+  gridCellError,
   gridSpanError,
+  gridTracksError,
   placementError,
   sizeModesForPlacement,
   textOperationIssue,
@@ -40,6 +42,7 @@ export type OperationKind =
   | "SetLayout"
   | "SetPlacement"
   | "SetGridSpan"
+  | "SetGridCell"
   | "DefineBreakpoint"
   | "SetWidthOverride"
   | "ClearWidthOverride"
@@ -99,6 +102,7 @@ export const OPERATION_COMMAND_LIST: Record<SupportedSchemaVersion, readonly Ope
     "SetLayout",
     "SetPlacement",
     "SetGridSpan",
+    "SetGridCell",
     "DefineBreakpoint",
     "SetWidthOverride",
     "ClearWidthOverride",
@@ -160,6 +164,7 @@ const REQUIRED_FIELDS: Record<OperationKind, readonly string[]> = {
   SetLayout: ["id", "layout"],
   SetPlacement: ["id", "placement"],
   SetGridSpan: ["id", "grid_span"],
+  SetGridCell: ["id", "grid_cell"],
   DefineBreakpoint: ["breakpoint"],
   SetWidthOverride: ["id", "range_ids", "set"],
   ClearWidthOverride: ["id", "range_ids"],
@@ -444,7 +449,9 @@ function validateFieldType(
   }
   if (field === "patch" || field === "layout" || field === "paint" || field === "variant") {
     if (!isPlainObject(value)) return issue(field, `Field "${field}" must be an object.`);
-    return null;
+    // Track sizes are checked before anything is stored or dropped, so the reason names the track.
+    const error = field === "layout" ? gridTracksError(value, `${basePath}.layout`) : null;
+    return error ? issue(field, error) : null;
   }
   if (field === "placement") {
     // null puts the layer back in flow. The shape is checked with the core's own rules: the
@@ -457,6 +464,11 @@ function validateFieldType(
   if (field === "grid_span") {
     // null removes the span.
     const error = gridSpanError({ grid_span: value }, basePath);
+    return error ? issue(field, error) : null;
+  }
+  if (field === "grid_cell") {
+    // null removes the cell, the row span and the alignment.
+    const error = gridCellError({ grid_cell: value }, basePath);
     return error ? issue(field, error) : null;
   }
   if (field === "breakpoint") {

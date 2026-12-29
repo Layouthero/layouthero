@@ -64,10 +64,11 @@ fn a_detached_instance_stays_where_it_stood() {
             .expect("detaches")
             .root;
         let written = serde_json::to_value(&root).expect("json");
-        let got: serde_json::Map<String, Value> = ["placement", "grid_span", "width_overrides"]
-            .iter()
-            .filter_map(|key| Some(((*key).to_string(), written.get(*key)?.clone())))
-            .collect();
+        let got: serde_json::Map<String, Value> =
+            ["placement", "grid_span", "grid_cell", "width_overrides"]
+                .iter()
+                .filter_map(|key| Some(((*key).to_string(), written.get(*key)?.clone())))
+                .collect();
         assert_eq!(
             Value::from(got).to_string().replace(".0", ""),
             expected.to_string(),

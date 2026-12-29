@@ -175,3 +175,25 @@ describe("a scaled copy with a saved style on a rectangle", () => {
     expect(validate(scaled).ok).toBe(true);
   });
 });
+
+describe("grid track sizes at 2x and 3x", () => {
+  it("scales a px track and leaves an fr share as it is", () => {
+    const document = {
+      manifest: {
+        format_version: FORMAT_VERSION, document_id: parseId("d"), project_id: parseId("p"), title: "T",
+        created_at: "0", updated_at: "0", active_branch: null, revision: 1,
+        pages: [{ id: parseId("page"), name: "Page", ordered_root_ids: [parseId("grid")], nodes: [{
+          id: parseId("grid"), kind: "frame", name: "grid", parent_id: null, children: [], visible: true, locked: false,
+          geometry: { x: 0, y: 0, width: 200, height: 100, rotation: 0 },
+          layout: { kind: "grid", columns: 2, gap: 8, row_gap: 8, padding: { top: 0, right: 0, bottom: 0, left: 0 }, align: "start", column_tracks: [{ kind: "px", value: 40 }, { kind: "fr", value: 2 }], row_tracks: [{ kind: "px", value: 20 }] },
+          size_mode: ["fixed", "fixed"], min: [0, 0], max: [10000, 10000], paint: { kind: "none" }, asset_ref: null, component_ref: null, overrides: {}, semantic_role: null,
+        }] }],
+      },
+      tokens: [], components: [],
+    } as unknown as Document;
+    const scaled = scaledDocument(document, 2);
+    const layout = scaled.manifest.pages[0]!.nodes[0]!.layout;
+    expect(layout).toMatchObject({ column_tracks: [{ kind: "px", value: 80 }, { kind: "fr", value: 2 }], row_tracks: [{ kind: "px", value: 40 }] });
+  });
+});
+

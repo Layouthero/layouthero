@@ -241,6 +241,7 @@ export function replaceWithComponentCommand(input: {
     }
     if (node.placement) operations.push({ kind: "SetPlacement", id: { value: instanceId.value }, placement: node.placement });
     if (node.grid_span) operations.push({ kind: "SetGridSpan", id: { value: instanceId.value }, grid_span: node.grid_span });
+    if (node.grid_cell) operations.push({ kind: "SetGridCell", id: { value: instanceId.value }, grid_cell: node.grid_cell });
     // What the layer has as a place, not as a look, goes to the instance: hidden, the role whatever
     // it is (private and confidential alike), and the variable that chooses visibility. The paint
     // and the rest of the bindings are the component's own.
@@ -251,8 +252,8 @@ export function replaceWithComponentCommand(input: {
     if (Object.keys(patch).length > 0) operations.push({ kind: "UpdateNode", id: { value: instanceId.value }, patch });
     // For a range of widths too: how large it is and how its content lies are the component's own.
     for (const override of node.width_overrides ?? []) {
-      const { visible, placement, grid_span } = override.set;
-      const set = { ...(visible !== undefined ? { visible } : {}), ...(placement !== undefined ? { placement } : {}), ...(grid_span !== undefined ? { grid_span } : {}) };
+      const { visible, placement, grid_span, grid_cell } = override.set;
+      const set = { ...(visible !== undefined ? { visible } : {}), ...(placement !== undefined ? { placement } : {}), ...(grid_span !== undefined ? { grid_span } : {}), ...(grid_cell !== undefined ? { grid_cell } : {}) };
       if (Object.keys(set).length > 0) operations.push({ kind: "SetWidthOverride", id: { value: instanceId.value }, range_ids: override.range_ids, set });
     }
   }

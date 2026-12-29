@@ -7,7 +7,9 @@
 
 use lh_core::{Alignment, Layout, MAX_GRID_COLUMNS, SizeMode};
 
-use super::{Constraint, Id, LayoutEngine, LayoutNode};
+use super::tracked_grid::is_tracked;
+use super::{Constraint, GridLines, Id, LayoutEngine, LayoutNode};
+use lh_core::grid_place::{PlaceAsk, place_items};
 
 #[derive(Clone, Copy)]
 pub(super) struct FlowSlot {
@@ -21,6 +23,8 @@ pub(super) struct FlowSlot {
 pub(super) struct FlowPlan {
     pub slots: Vec<FlowSlot>,
     pub content_h: f32,
+    /// Where a grid put its tracks, between its paddings; empty for another layout.
+    pub lines: GridLines,
 }
 
 impl LayoutEngine {
@@ -65,6 +69,9 @@ impl LayoutEngine {
         node: &LayoutNode,
         available_outer: Option<f32>,
     ) -> (f32, f32) {
+        if self.is_tracked_grid(node) {
+            return self.tracked_measure(node, available_outer);
+        }
         let cols = grid_columns(&node.layout);
         let (gap, row_gap) = flow_gaps(&node.layout);
         let inner = definite_inner_width(node, available_outer);
@@ -202,10 +209,21 @@ impl LayoutEngine {
         FlowPlan {
             slots,
             content_h: y,
+            lines: GridLines::default(),
         }
     }
 
-    pub(super) fn grid_flow(&mut self, node: &LayoutNode, inner_w: f32) -> FlowPlan {
+    /// `height` is the room between the paddings of a grid whose height does not follow its rows;
+    /// only a grid with sizes of its own reads it.
+    pub(super) fn grid_flow(
+        &mut self,
+        node: &LayoutNode,
+        inner_w: f32,
+        height: Option<f32>,
+    ) -> FlowPlan {
+        if self.is_tracked_grid(node) {
+            return self.tracked_flow(node, inner_w, height);
+        }
         let cols = grid_columns(&node.layout);
         let (gap, row_gap) = flow_gaps(&node.layout);
         let track = self.grid_track(node, cols, gap, Some(inner_w));
@@ -274,9 +292,24 @@ impl LayoutEngine {
         if rows > 0 {
             y += row_h[rows - 1];
         }
+        let mut top = 0.0;
+        let lines = GridLines {
+            columns: (0..cols)
+                .map(|column| (column as f32 * (track + gap), track))
+                .collect(),
+            rows: row_h
+                .iter()
+                .map(|&height| {
+                    let line = (top, height);
+                    top += height + row_gap;
+                    line
+                })
+                .collect(),
+        };
         FlowPlan {
             slots,
             content_h: y,
+            lines,
         }
     }
 
@@ -330,7 +363,9 @@ impl LayoutEngine {
                 Layout::Grid { .. } => {
                     let (pt, pr, pb, pl) = super::padding_of(&child.layout);
                     let inner = (allocated_w - pl - pr).max(0.0);
-                    let stack = self.grid_flow(&self.flow_view(child), inner).content_h;
+                    let stack = self
+                        .grid_flow(&self.flow_view(child), inner, None)
+                        .content_h;
                     super::clamp_f32(stack + pt + pb, min_h, max_h)
                 }
                 _ => super::clamp_f32(
@@ -344,7 +379,7 @@ impl LayoutEngine {
 
     /// The height of the content of a layer and its padding at `width`, as if its height followed
     /// the content.
-    fn content_height(&mut self, child: &LayoutNode, width: f32) -> f32 {
+    pub(super) fn content_height(&mut self, child: &LayoutNode, width: f32) -> f32 {
         let mut hug = child.clone();
         hug.size_mode.1 = SizeMode::Hug;
         hug.size_mode.0 = SizeMode::Fill;
@@ -354,8 +389,11 @@ impl LayoutEngine {
         let view = self.flow_view(&hug);
         let height = match &view.layout {
             Layout::Wrap { .. } => self.wrap_flow(&view, inner).content_h + top + bottom,
-            Layout::Grid { .. } => self.grid_flow(&view, inner).content_h + top + bottom,
-            _ => self.measure_value(&view, Some(width)).height,
+            Layout::Grid { .. } => self.grid_flow(&view, inner, None).content_h + top + bottom,
+            _ => {
+                self.measure_value(&view, Some(width.max(super::tracked_grid::NO_ROOM)))
+                    .height
+            }
         };
         super::clamp_f32(height, min, max)
     }
@@ -390,26 +428,40 @@ impl LayoutEngine {
         max_pref
     }
 
-    /// Row-major auto placement in tree order (no dense packing): a child that does not fit in
-    /// the rest of the row starts the next one.
-    fn grid_cells(&self, node: &LayoutNode, cols: usize) -> Vec<GridCell> {
-        let (mut row, mut col) = (0, 0);
-        node.children
+    /// The cells of the layers of a grid, in their order: see `lh_core::grid_place`.
+    pub(super) fn grid_cells(&self, node: &LayoutNode, cols: usize) -> Vec<GridCell> {
+        let asks: Vec<PlaceAsk> = node
+            .children
             .iter()
             .map(|child_id| {
-                let span = self
-                    .nodes
-                    .get(child_id)
-                    .map_or(1, |child| child_span(child, cols));
-                if col + span > cols {
-                    row += 1;
-                    col = 0;
-                }
-                let cell = GridCell { row, col, span };
-                col += span;
-                cell
+                let child = self.nodes.get(child_id);
+                PlaceAsk::new(
+                    child.and_then(|child| child.grid_span),
+                    child.and_then(|child| child.grid_cell),
+                )
+            })
+            .collect();
+        place_items(&asks, cols)
+            .into_iter()
+            .map(|area| GridCell {
+                row: area.row,
+                col: area.column,
+                span: area.columns,
+                rows: area.rows,
             })
             .collect()
+    }
+
+    /// Whether the grid is solved track by track: it says the size of a column or a row, or a layer
+    /// of it has a cell, a row span or an alignment of its own.
+    pub(super) fn is_tracked_grid(&self, node: &LayoutNode) -> bool {
+        is_tracked(&node.layout)
+            || (matches!(node.layout, Layout::Grid { .. })
+                && node.children.iter().any(|id| {
+                    self.nodes
+                        .get(id)
+                        .is_some_and(|child| child.grid_cell.is_some())
+                }))
     }
 
     fn grid_child_width(&mut self, child: &LayoutNode, layout: &Layout, track: f32) -> f32 {
@@ -432,10 +484,11 @@ impl LayoutEngine {
 }
 
 #[derive(Clone, Copy)]
-struct GridCell {
-    row: usize,
-    col: usize,
-    span: usize,
+pub(super) struct GridCell {
+    pub row: usize,
+    pub col: usize,
+    pub span: usize,
+    pub rows: usize,
 }
 
 impl GridCell {
@@ -454,13 +507,13 @@ fn child_span(child: &LayoutNode, cols: usize) -> usize {
         .clamp(1, cols.max(1))
 }
 
-fn axis_bounds(child: &LayoutNode) -> (f32, f32, f32, f32) {
+pub(super) fn axis_bounds(child: &LayoutNode) -> (f32, f32, f32, f32) {
     let max_w = child.max.0.max(child.min.0);
     let max_h = child.max.1.max(child.min.1);
     (child.min.0, max_w, child.min.1, max_h)
 }
 
-fn definite_inner_width(node: &LayoutNode, available_outer: Option<f32>) -> Option<f32> {
+pub(super) fn definite_inner_width(node: &LayoutNode, available_outer: Option<f32>) -> Option<f32> {
     let (_pt, pr, _pb, pl) = super::padding_of(&node.layout);
     let max_w = node.max.0.max(node.min.0);
     match node.size_mode.0 {
@@ -490,7 +543,7 @@ fn grid_columns(layout: &Layout) -> usize {
     }
 }
 
-fn flow_gaps(layout: &Layout) -> (f32, f32) {
+pub(super) fn flow_gaps(layout: &Layout) -> (f32, f32) {
     match layout {
         Layout::Wrap { gap, row_gap, .. } | Layout::Grid { gap, row_gap, .. } => (*gap, *row_gap),
         Layout::Row { gap, .. } | Layout::Column { gap, .. } => (*gap, 0.0),
@@ -507,7 +560,7 @@ fn line_main_offset(align: Alignment, leftover: f32, count: usize) -> (f32, f32)
     }
 }
 
-fn cross_offset(align: Alignment, container: f32, child: f32) -> f32 {
+pub(super) fn cross_offset(align: Alignment, container: f32, child: f32) -> f32 {
     match align {
         Alignment::Center => (container - child).max(0.0) / 2.0,
         Alignment::End => (container - child).max(0.0),

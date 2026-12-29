@@ -48,8 +48,10 @@ import {
 } from "./index";
 import { exportPresetsError, exportRowsError, normalizedExportPresets, normalizedExportRows, type ExportPreset, type ExportRow } from "./exportSettings";
 import { normalizedPlacement, sizeModesForPlacement, type Placement } from "./placement";
+import { gridCellError, normalizedGridCell, type GridCell } from "./gridPlace";
 import { duplicatePage, moveToPage, type OperationDuplicatePage, type OperationMoveNodeToPage } from "./pageEdits";
 import { gridSpanError, normalizedGridSpan, type GridSpan } from "./gridSpan";
+import { gridRowsUsed, gridTracksError, sameRowTracks, storedGridLayout } from "./gridTracks";
 import { opacityOperationIssue } from "./opacity";
 import { canvasColorError, normalizedPaintFields } from "./paintFields";
 import { cleanGuide, guidesError, type Guide, type GuideAxis } from "./guides";
@@ -905,6 +907,13 @@ export interface OperationSetGridSpan {
   grid_span: GridSpan | null;
 }
 
+/** The cell, row span and alignment of a grid child (`layout.grid-place.1`); null removes them. One revision. */
+export interface OperationSetGridCell {
+  kind: "SetGridCell";
+  id: Id;
+  grid_cell: GridCell | null;
+}
+
 /** Add a width range (`layout.width-overrides.1`). Ranges are half-open and must not overlap. */
 export interface OperationDefineBreakpoint {
   kind: "DefineBreakpoint";
@@ -991,6 +1000,7 @@ export type Operation =
   | OperationSetLayout
   | OperationSetPlacement
   | OperationSetGridSpan
+  | OperationSetGridCell
   | OperationDefineBreakpoint
   | OperationUpdateBreakpoint
   | OperationDeleteBreakpoint
@@ -3845,6 +3855,7 @@ export class DocumentStore {
         }
         const newNode = deepClone(op.node);
         dropAbsentTextValues(newNode);
+        if (newNode.layout) newNode.layout = storedGridLayout(newNode.layout, 0);
         if (newNode.parent_id !== null) {
           const loc = findNodeContainer(doc, newNode.parent_id);
           if (!loc) {
@@ -3994,8 +4005,10 @@ export class DocumentStore {
         const sizeErr = ownSizeError({ own_size: op.patch.own_size, kind: node.kind }, `node ${op.id.value}`);
         if (sizeErr) return commandError("VALIDATION", sizeErr, { id: op.id.value });
         const owned = node.own_size;
+        const layoutBefore = node.layout;
         applyNodePatchFields(node, op.patch);
         if (owned) followSizeAgain(doc, loc, node, owned, op.patch);
+        if (op.patch.layout !== undefined) node.layout = storedLayoutOf(getContainerNodes(doc, loc), node, node.layout, [layoutBefore]);
         if (op.patch.surface !== undefined) {
           const outside = itemScopeError(doc, node, surface);
           if (outside) return outside;
@@ -4233,7 +4246,7 @@ export class DocumentStore {
         const lockErr = ensureUnlocked(doc, loc, op.id);
         if (lockErr) return lockErr;
         const node = findNodeInContainer(doc, loc, op.id)!;
-        node.layout = deepClone(op.layout);
+        node.layout = storedLayoutOf(getContainerNodes(doc, loc), node, deepClone(op.layout), [node.layout]);
         changedIds.push(deepClone(op.id));
         return null;
       }
@@ -4273,6 +4286,25 @@ export class DocumentStore {
           node.grid_span = span;
         } else {
           delete node.grid_span;
+        }
+        changedIds.push(deepClone(op.id));
+        return null;
+      }
+      case "SetGridCell": {
+        const loc = findNodeContainer(doc, op.id);
+        if (!loc) {
+          return commandError("NODE_NOT_FOUND", `Node ${op.id.value} not found`, { id: op.id.value });
+        }
+        const lockErr = ensureUnlocked(doc, loc, op.id);
+        if (lockErr) return lockErr;
+        const cellErr = gridCellError(op, `node ${op.id.value}`);
+        if (cellErr) return commandError("VALIDATION", cellErr, { id: op.id.value });
+        const node = findNodeInContainer(doc, loc, op.id)!;
+        const cell = normalizedGridCell(op.grid_cell);
+        if (cell) {
+          node.grid_cell = cell;
+        } else {
+          delete node.grid_cell;
         }
         changedIds.push(deepClone(op.id));
         return null;
@@ -4344,7 +4376,13 @@ export class DocumentStore {
         if (op.kind === "SetWidthOverride") {
           const setErr = widthOverrideSetError(op.set, `node ${op.id.value}.set`);
           if (setErr) return commandError("VALIDATION", setErr, { id: op.id.value });
-          next = setOverrideValues(node.width_overrides, op.range_ids, deepClone(op.set));
+          const set = deepClone(op.set);
+          if (set.layout !== undefined) {
+            const ids = new Set(op.range_ids.map((range) => range.value));
+            const replaced = (node.width_overrides ?? []).filter((item) => item.range_ids.some((range) => ids.has(range.value))).map((item) => item.set.layout);
+            set.layout = storedLayoutOf(getContainerNodes(doc, loc), node, set.layout, [node.layout, ...replaced]);
+          }
+          next = setOverrideValues(node.width_overrides, op.range_ids, set);
         } else {
           next = clearOverrideValues(node.width_overrides, op.range_ids, op.properties);
         }
@@ -4752,7 +4790,9 @@ export class DocumentStore {
               });
             }
             const surface = targetNode.surface;
+            const layoutBefore = targetNode.layout;
             applyNodePatchFields(targetNode, np.patch);
+            if (np.patch.layout !== undefined) targetNode.layout = storedLayoutOf(comp.nodes, targetNode, targetNode.layout, [layoutBefore]);
             if (np.patch.surface !== undefined) {
               const outside = itemScopeError(doc, targetNode, surface);
               if (outside) return outside;
@@ -6053,6 +6093,18 @@ function carryRuns(before: TextBody | null | undefined, node: Node): void {
   else next.runs = moved;
 }
 
+/**
+ * `layout` as it is stored on `node`, whose layers are among `nodes`: see `storedGridLayout`. `before` are
+ * the layouts it takes the place of: rows that one of them already names are not being set now, so they stay,
+ * though the layers may fill them all by now. Otherwise a new gap would forget the rows a person added.
+ */
+function storedLayoutOf(nodes: readonly Node[], node: Pick<Node, "children">, layout: Layout, before: readonly (Layout | undefined)[]): Layout {
+  if (layout.kind !== "grid" || gridTracksError(layout, "layout")) return layout;
+  if (before.some((old) => sameRowTracks(old, layout))) return storedGridLayout(layout, 0);
+  const children = node.children.flatMap((id) => nodes.find((item) => item.id.value === id.value) ?? []);
+  return storedGridLayout(layout, gridRowsUsed(children, layout.columns));
+}
+
 function applyNodePatchFields(node: Node, patch: NodePatch): void {
   const cloned = deepClone(patch);
   const textBefore = node.text;
@@ -6370,6 +6422,14 @@ export function setGridSpanBatch(document: Document, id: Id, columns: number): B
   return {
     expected_revision: document.manifest.revision,
     operations: [{ kind: "SetGridSpan", id: deepClone(id), grid_span: columns === 1 ? null : { columns } }],
+  };
+}
+
+/** Build an atomic SetGridCell batch for a node at the document's current revision. A cell that says nothing is sent as null. */
+export function setGridCellBatch(document: Document, id: Id, cell: GridCell | null): Batch {
+  return {
+    expected_revision: document.manifest.revision,
+    operations: [{ kind: "SetGridCell", id: deepClone(id), grid_cell: normalizedGridCell(cell) ?? null }],
   };
 }
 

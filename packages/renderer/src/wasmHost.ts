@@ -1,5 +1,5 @@
 import type { ShapeScene } from "./vector.ts";
-import type { ProjectedNode, RendererDiagnostic } from "./session.ts";
+import type { ProjectedNode, RendererDiagnostic, RendererGrid } from "./session.ts";
 
 export interface RustWasmPayload {
   ok: boolean;
@@ -10,6 +10,7 @@ export interface RustWasmPayload {
   layoutContentHash: string;
   nodes: ProjectedNode[];
   diagnostics: RendererDiagnostic[];
+  grids?: RendererGrid[];
   pngBase64: string;
   rgbaBase64: string;
 }
@@ -52,6 +53,7 @@ export interface RustFramePayload {
   layoutContentHash: string;
   nodes: ProjectedNode[];
   diagnostics: RendererDiagnostic[];
+  grids?: RendererGrid[];
   stats: FrameStats;
   /** Set when `nodes` holds only the layers that moved (a `live` patch). */
   movedOnly?: boolean;

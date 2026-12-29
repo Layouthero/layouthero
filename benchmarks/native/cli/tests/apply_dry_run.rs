@@ -440,6 +440,7 @@ fn limit_exceeded_is_uniform_across_inspect_apply_and_render() {
             surface: None,
             placement: None,
             grid_span: None,
+            grid_cell: None,
             width_overrides: Vec::new(),
             opacity: None,
             clip_content: None,

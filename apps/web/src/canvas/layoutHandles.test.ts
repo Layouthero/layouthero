@@ -38,6 +38,34 @@ describe("layoutHandles", () => {
     expect(grid.filter((handle) => handle.kind === "gap").map((handle) => handle.key)).toEqual(["gap-0-0", "gap-1-0", "row-0"]);
     expect([byKey(grid, "row-0").x, byKey(grid, "row-0").y]).toEqual([108, 61]);
   });
+
+  describe("in a grid whose cells are known", () => {
+    const GRID: Layout = { kind: "grid", columns: 3, gap: 20, row_gap: 10, padding, align: "start" };
+    const columns: [number, number][] = [[16, 80], [116, 80], [216, 80]];
+    const rows: [number, number][] = [[16, 40], [66, 60]];
+    const area = (column: number, row: number, wide = 1, high = 1) => ({ column, row, columns: wide, rows: high, placed: true });
+    const bars = (areas: ReturnType<typeof area>[], zoom = 1) =>
+      layoutHandles(GRID, SIZE, [], zoom, { columns, rows, areas }).filter((handle) => handle.kind === "gap").map(({ key, field, axis, index, x, y, length }) => ({ key, field, axis, index, x, y, length }));
+
+    it("puts them between columns and between rows beside a layer of two rows", () => {
+      // One layer takes both rows of the first column; two stand one under the other in the third.
+      expect(bars([area(0, 0, 1, 2), area(1, 0), area(2, 0), area(2, 1)])).toEqual([
+        { key: "gap-0-0", field: "gap", axis: "x", index: 0, x: 106, y: 36, length: 40 },
+        { key: "gap-0-1", field: "gap", axis: "x", index: 1, x: 206, y: 36, length: 40 },
+        // Between the two rows, beside the tall layer and not over it.
+        { key: "row-0", field: "row_gap", axis: "y", index: 0, x: 206, y: 61, length: 180 },
+      ]);
+    });
+
+    it("puts none inside a layer of several columns, nor in a row that is empty", () => {
+      expect(bars([area(0, 0, 2), area(2, 0)]).map((bar) => bar.key)).toEqual(["gap-0-1"]);
+      expect(bars([area(0, 0, 3, 2)])).toEqual([]);
+    });
+
+    it("leaves the column bars out where the columns are too narrow to stand between", () => {
+      expect(bars([area(0, 0), area(1, 0), area(2, 0), area(0, 1)], 0.05).map((bar) => bar.key)).toEqual(["row-0"]);
+    });
+  });
 });
 
 describe("layoutAfter", () => {

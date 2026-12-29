@@ -12,6 +12,7 @@ import {
   type BlurEffect,
   type Document,
   type FillLayer,
+  type GridTrack,
   type Layout,
   type Node,
   type NodeSurface,
@@ -25,6 +26,11 @@ function scaleBound(value: number, factor: number): number {
   if (!Number.isFinite(value)) return value;
   const scaled = value * factor;
   return Math.min(MAX_COORDINATE, Math.max(-MAX_COORDINATE, scaled));
+}
+
+/** A `px` track is a length; the value of an `fr` track is a share and stays. */
+function scaleTracks(tracks: GridTrack[], factor: number): GridTrack[] {
+  return tracks.map((track) => (track.kind === "px" && track.value !== undefined ? { ...track, value: scaleBound(track.value, factor) } : track));
 }
 
 function scaleLayout(layout: Layout, factor: number): Layout {
@@ -49,6 +55,8 @@ function scaleLayout(layout: Layout, factor: number): Layout {
       gap: scaleBound(layout.gap, factor),
       row_gap: scaleBound(layout.row_gap, factor),
       padding,
+      ...(layout.column_tracks ? { column_tracks: scaleTracks(layout.column_tracks, factor) } : {}),
+      ...(layout.row_tracks ? { row_tracks: scaleTracks(layout.row_tracks, factor) } : {}),
     };
   }
   return {

@@ -1,0 +1,65 @@
+{
+  "note": "Boxes of grids, relative to the grid. Run by the engine (benchmarks/native/layout) and, against the exported page in three browsers, by apps/web/src/export/gridTracksExport.browser.test.ts.",
+  "cases": [
+    {
+      "name": "each kind of track, with room to spare",
+      "layout": {"kind": "grid", "columns": 4, "gap": 8, "row_gap": 8, "padding": {"top": 0, "right": 0, "bottom": 0, "left": 0}, "align": "start", "column_tracks": [{"kind": "px", "value": 60}, {"kind": "fr"}, {"kind": "auto"}, {"kind": "hug"}]},
+      "size_mode": ["fixed", "hug"],
+      "width": 400,
+      "height": 100,
+      "items": [{"width": 40, "height": 20, "size_mode": ["fill", "fixed"], "span": 1}, {"width": 40, "height": 20, "size_mode": ["fill", "fixed"], "span": 1}, {"width": 50, "height": 20, "size_mode": ["fixed", "fixed"], "span": 1}, {"width": 70, "height": 20, "size_mode": ["fixed", "fixed"], "span": 1}],
+      "size": [400, 20],
+      "boxes": [[0, 0, 60, 20], [68, 0, 196, 20], [272, 0, 50, 20], [330, 0, 70, 20]]
+    },
+    {
+      "name": "the same tracks in a grid too narrow: the share gets nothing and the rest overflows",
+      "layout": {"kind": "grid", "columns": 4, "gap": 8, "row_gap": 8, "padding": {"top": 0, "right": 0, "bottom": 0, "left": 0}, "align": "start", "column_tracks": [{"kind": "px", "value": 60}, {"kind": "fr"}, {"kind": "auto"}, {"kind": "hug"}]},
+      "size_mode": ["fixed", "hug"],
+      "width": 120,
+      "height": 100,
+      "items": [{"width": 40, "height": 20, "size_mode": ["fill", "fixed"], "span": 1}, {"width": 40, "height": 20, "size_mode": ["fill", "fixed"], "span": 1}, {"width": 50, "height": 20, "size_mode": ["fixed", "fixed"], "span": 1}, {"width": 70, "height": 20, "size_mode": ["fixed", "fixed"], "span": 1}],
+      "size": [120, 20],
+      "boxes": [[0, 0, 60, 20], [68, 0, 0, 20], [76, 0, 50, 20], [134, 0, 70, 20]]
+    },
+    {
+      "name": "rows with sizes, and a layer across a px and a hug column",
+      "layout": {"kind": "grid", "columns": 3, "gap": 8, "row_gap": 8, "padding": {"top": 0, "right": 0, "bottom": 0, "left": 0}, "align": "start", "column_tracks": [{"kind": "px", "value": 50}, {"kind": "hug"}, {"kind": "auto"}], "row_tracks": [{"kind": "px", "value": 30}, {"kind": "hug"}]},
+      "size_mode": ["fixed", "hug"],
+      "width": 300,
+      "height": 100,
+      "items": [{"width": 10, "height": 10, "size_mode": ["fill", "fill"], "span": 1}, {"width": 40, "height": 10, "size_mode": ["fixed", "fixed"], "span": 1}, {"width": 20, "height": 10, "size_mode": ["fixed", "fixed"], "span": 1}, {"width": 150, "height": 12, "size_mode": ["fixed", "fixed"], "span": 2}],
+      "size": [300, 50],
+      "boxes": [[0, 0, 50, 30], [58, 0, 40, 10], [158, 0, 20, 10], [0, 38, 150, 12]]
+    },
+    {
+      "name": "justify gives every layer the width of its cell",
+      "layout": {"kind": "grid", "columns": 2, "gap": 0, "row_gap": 8, "padding": {"top": 0, "right": 0, "bottom": 0, "left": 0}, "align": "justify", "column_tracks": [{"kind": "px", "value": 80}, {"kind": "fr"}]},
+      "size_mode": ["fixed", "hug"],
+      "width": 200,
+      "height": 100,
+      "items": [{"width": 40, "height": 20, "size_mode": ["fixed", "fixed"], "span": 1}, {"width": 40, "height": 20, "size_mode": ["fixed", "fixed"], "span": 1}],
+      "size": [200, 20],
+      "boxes": [[0, 0, 80, 20], [80, 0, 120, 20]]
+    },
+    {
+      "name": "a hug grid is as wide as its content, a share by the most content per share",
+      "layout": {"kind": "grid", "columns": 3, "gap": 4, "row_gap": 8, "padding": {"top": 0, "right": 0, "bottom": 0, "left": 0}, "align": "start", "column_tracks": [{"kind": "hug"}, {"kind": "fr", "value": 2}, {"kind": "fr"}]},
+      "size_mode": ["hug", "hug"],
+      "width": 500,
+      "height": 100,
+      "items": [{"width": 40, "height": 20, "size_mode": ["fixed", "fixed"], "span": 1}, {"width": 60, "height": 20, "size_mode": ["fixed", "fixed"], "span": 1}, {"width": 30, "height": 20, "size_mode": ["fixed", "fixed"], "span": 1}],
+      "size": [138, 20],
+      "boxes": [[0, 0, 40, 20], [44, 0, 60, 20], [108, 0, 30, 20]]
+    },
+    {
+      "name": "a grid without sizes keeps its equal columns",
+      "layout": {"kind": "grid", "columns": 2, "gap": 8, "row_gap": 8, "padding": {"top": 0, "right": 0, "bottom": 0, "left": 0}, "align": "start"},
+      "size_mode": ["fixed", "hug"],
+      "width": 208,
+      "height": 100,
+      "items": [{"width": 40, "height": 20, "size_mode": ["fill", "fixed"], "span": 1}, {"width": 40, "height": 20, "size_mode": ["fill", "fixed"], "span": 1}],
+      "size": [208, 20],
+      "boxes": [[0, 0, 100, 20], [108, 0, 100, 20]]
+    }
+  ]
+}

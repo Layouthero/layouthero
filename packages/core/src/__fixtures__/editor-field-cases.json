@@ -64,5 +64,16 @@
   {"frame":{"layout_grids":[{"id":"sq","kind":"square","size":1,"visible":true}]},"name":"a square of 1","ok":false},
   {"frame":{"layout_grids":[{"id":"sq","kind":"square","size":4097,"visible":true}]},"name":"a square of 4097","ok":false},
   {"frame":{"layout_grids":[{"id":"sq","kind":"square","visible":true}]},"name":"a square grid without a size","ok":false},
-  {"frame":{"layout_grids":[{"gutter":16,"id":"cols","kind":"columns","margin":24,"visible":true}]},"name":"a column grid without a count","ok":false}
+  {"frame":{"layout_grids":[{"gutter":16,"id":"cols","kind":"columns","margin":24,"visible":true}]},"name":"a column grid without a count","ok":false},
+  {"rect":{"grid_cell":{"column":2,"row":3,"rows":2,"justify":"stretch","align":"end"}},"name":"a cell, a row span and alignment","ok":true},
+  {"rect":{"grid_cell":{"rows":3}},"name":"a row span alone","ok":true},
+  {"rect":{"grid_cell":{}},"name":"a cell that says nothing","ok":true},
+  {"rect":{"grid_cell":{"column":1}},"name":"a column without a row","ok":false},
+  {"rect":{"grid_cell":{"row":1}},"name":"a row without a column","ok":false},
+  {"rect":{"grid_cell":{"column":13,"row":1}},"name":"column 13","ok":false},
+  {"rect":{"grid_cell":{"column":1,"row":0}},"name":"row 0","ok":false},
+  {"rect":{"grid_cell":{"rows":101}},"name":"101 rows","ok":false},
+  {"rect":{"grid_cell":{"justify":"justify"}},"name":"an alignment that is none","ok":false},
+  {"rect":{"grid_cell":{"area":"main"}},"name":"a key of a later release","ok":false},
+  {"rect":{"grid_cell":2},"name":"a cell that is a number","ok":false}
 ]}

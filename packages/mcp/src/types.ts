@@ -42,6 +42,8 @@ export interface McpSession {
 
 export interface McpServerOptions {
   transport: McpTransport;
+  /** The version of the program, told to a client that connects. */
+  version?: string;
   port?: number;
   path?: string;
   actorId?: string;

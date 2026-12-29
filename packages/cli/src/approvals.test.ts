@@ -227,6 +227,22 @@ describe("an agent cannot approve itself", () => {
     await expect(person().run("approve", outdated)).rejects.toThrow(/OUTDATED/);
   });
 
+  it("a change that turns on a newer feature of the format does not make every later proposal outdated", async () => {
+    const first = (await call("propose", { operations: [{ kind: "SetFallbackFonts", emoji: true }] })).proposal_id as string;
+    await person().run("approve", first);
+    expect(await apply(first)).toMatchObject({ status: "applied" });
+    // The save writes the feature into the file; the server still holds the document without it.
+    expect(JSON.parse(fs.readFileSync(file, "utf-8")).manifest.required_features).toContain("text.emoji.1");
+    const next = await propose("After");
+    const reader = person();
+    await reader.run("show", next);
+    await reader.run("list");
+    expect(reader.lines.join("\n")).toContain("Waiting for a decision (1):");
+    await person().run("approve", next);
+    expect(await apply(next)).toMatchObject({ status: "applied" });
+    expect(savedName()).toBe("After");
+  });
+
   it("what another terminal decided or saved while the question stood is not written over", async () => {
     const phrase = (question: string) => /"(approve [0-9a-f]{6})"/.exec(question)![1]!;
     const channel = new ApprovalChannel(file, root);
@@ -298,6 +314,34 @@ describe("the preview and the folder", () => {
     expect(text).toContain('+ add layer "Card n-2" (n-2)');
     expect(text).toContain('- remove layer "Card n-1" (n-1)');
     expect(text).toContain('breakpoints: (none) -> [{"id":{"value":"bp"}');
+  });
+
+  it("tells a color as a person reads it, and no move of the layers of a renamed page", () => {
+    const before = makeDoc() as any;
+    before.manifest.pages[0].nodes[0].paint = { kind: "solid", r: 30, g: 0, b: 255, a: 255 };
+    const after = structuredClone(before);
+    after.manifest.pages[0].name = "Start";
+    after.manifest.pages[0].nodes[0].paint = { kind: "solid", r: 170, g: 0, b: 255, a: 128 };
+    expect(describeChanges(before, after)).toEqual([
+      '  ~ change page "Home" (page-1)', '    name: "Home" -> "Start"',
+      '  ~ change layer "Card n-1" (n-1) on page "Home"', "    paint: #1E00FF -> #AA00FF80",
+    ]);
+  });
+
+  it("lists apart what no longer fits the document, and still lets a person reject it", async () => {
+    const id = await propose();
+    const { lines, run } = person();
+    const other = makeDoc();
+    other.manifest.title = "Changed elsewhere";
+    fs.writeFileSync(file, JSON.stringify(other));
+    await run("list");
+    expect(lines[0]).toBe("Waiting for a decision (0):");
+    expect(lines[1]).toMatch(/^Outdated \(1\): the document changed/);
+    expect(lines[2]).toContain(id);
+    await run("reject", id);
+    lines.length = 0;
+    await run("list");
+    expect(lines).toEqual(["Waiting for a decision (0):", "Active approvals (0):"]);
   });
 
   it("holds only this session's requests, readable by this user only, and is emptied when the server closes", async () => {

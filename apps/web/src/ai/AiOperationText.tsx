@@ -15,6 +15,7 @@ const FIELDS = {
   component_ref: "ai.field.component_ref",
   geometry: "ai.field.geometry",
   grid_span: "ai.field.grid_span",
+  grid_cell: "ai.field.grid_cell",
   layout: "ai.field.layout",
   layout_grids: "ai.field.layout_grids",
   locked: "ai.field.locked",

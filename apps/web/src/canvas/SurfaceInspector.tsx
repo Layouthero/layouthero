@@ -41,6 +41,7 @@ import { numberProblem, type NumberLimits } from "../components/numberProblem.ts
 import { reverseGradient, rotateGradient } from "./gradientEdit.ts";
 import { GradientEditContext, type GradientTarget } from "./gradientTarget.ts";
 import type { Asset } from "../components/AssetPanel.tsx";
+import { AssetOptions } from "../components/AssetOptions.tsx";
 import {
   DEFAULT_CORNERS,
   addGradientStop,
@@ -92,7 +93,7 @@ export interface SurfaceInspectorProps {
     /** Which lists are off: only that list is off, the others keep working. */
     listsOff?: Partial<Record<"fills" | "strokes" | "shadows", boolean>>;
     /** The not-allowed note under the heading of an off list, linked from the list controls. */
-    hints?: Partial<Record<"fills" | "strokes" | "shadows", { id: string; text: string }>>;
+    hints?: Partial<Record<"fills" | "strokes" | "shadows", { id: string; text: string; spoken: boolean }>>;
     /** A "no longer follows" note inside the list's section, resetting only that list. */
     listNotes?: Partial<Record<"fills" | "strokes" | "shadows", React.ReactNode>>;
   };
@@ -626,12 +627,7 @@ export const SurfaceInspector: React.FC<SurfaceInspectorProps> = ({
               <option value="" disabled hidden>
                 {t("surface.fill.chooseAssetPlaceholder")}
               </option>
-              {assets.map((asset) => (
-                <option key={asset.sha256} value={asset.sha256} disabled={!asset.mime_type.startsWith("image/")}>
-                  {asset.id}
-                  {asset.mime_type.startsWith("image/") ? "" : ` (${t("surface.fill.assetNotImage")})`}
-                </option>
-              ))}
+              <AssetOptions document={document} assets={assets} />
             </select>
           ) : null}
           {fill.paint.kind === "image" ? (
@@ -876,11 +872,7 @@ export const SurfaceInspector: React.FC<SurfaceInspectorProps> = ({
                 <option value="" disabled hidden>
                   {t("surface.fill.chooseAssetPlaceholder")}
                 </option>
-                {assets.map((asset) => (
-                  <option key={asset.sha256} value={asset.sha256} disabled={!asset.mime_type.startsWith("image/")}>
-                    {asset.id}
-                  </option>
-                ))}
+                <AssetOptions document={document} assets={assets} />
               </select>
               <select
                 className="lh-inspector-input"
@@ -1302,7 +1294,7 @@ export const SurfaceInspector: React.FC<SurfaceInspectorProps> = ({
         note={fills.length > 1 ? fills.length : undefined}
         add={{ label: t("surface.fills.add"), disabled: disabled || Boolean(override?.listsOff?.fills), onAdd: addFill }}
       >
-        {override?.hints?.fills ? <p id={override.hints.fills.id} className="lh-inspector-hint" role="status">{override.hints.fills.text}</p> : null}
+        {override?.hints?.fills ? <p id={override.hints.fills.id} className="lh-inspector-hint" {...(override.hints.fills.spoken ? { role: "status" } : {})}>{override.hints.fills.text}</p> : null}
         {fills.length > 0 ? (
           <fieldset className={override?.listsOff?.fills ? "lh-surface-group lh-surface-off" : "lh-surface-group"} disabled={disabled || Boolean(override?.listsOff?.fills)} aria-label={t("surface.fills")} {...(override?.hints?.fills ? { "aria-describedby": override.hints.fills.id } : {})}>
             {isText ? <p className="lh-inspector-hint">{t("surface.onText")}</p> : null}
@@ -1334,7 +1326,7 @@ export const SurfaceInspector: React.FC<SurfaceInspectorProps> = ({
             }),
         }}
       >
-        {override?.hints?.strokes ? <p id={override.hints.strokes.id} className="lh-inspector-hint" role="status">{override.hints.strokes.text}</p> : null}
+        {override?.hints?.strokes ? <p id={override.hints.strokes.id} className="lh-inspector-hint" {...(override.hints.strokes.spoken ? { role: "status" } : {})}>{override.hints.strokes.text}</p> : null}
         <fieldset className={override?.listsOff?.strokes ? "lh-surface-group lh-surface-off" : "lh-surface-group"} disabled={disabled || Boolean(override?.listsOff?.strokes)} aria-label={t("surface.strokes")} {...(override?.hints?.strokes ? { "aria-describedby": override.hints.strokes.id } : {})}>
           {hasPath && !override ? (
             <label className="lh-surface-check">
@@ -1373,7 +1365,7 @@ export const SurfaceInspector: React.FC<SurfaceInspectorProps> = ({
         note={shadows.length > 1 ? shadows.length : undefined}
         add={{ label: t("surface.shadows.addOuter"), disabled: disabled || Boolean(override?.listsOff?.shadows), onAdd: () => addShadow("outer") }}
       >
-        {override?.hints?.shadows ? <p id={override.hints.shadows.id} className="lh-inspector-hint" role="status">{override.hints.shadows.text}</p> : null}
+        {override?.hints?.shadows ? <p id={override.hints.shadows.id} className="lh-inspector-hint" {...(override.hints.shadows.spoken ? { role: "status" } : {})}>{override.hints.shadows.text}</p> : null}
         <fieldset className={override?.listsOff?.shadows ? "lh-surface-group lh-surface-off" : "lh-surface-group"} disabled={disabled || Boolean(override?.listsOff?.shadows)} aria-label={t("surface.shadows")} {...(override?.hints?.shadows ? { "aria-describedby": override.hints.shadows.id } : {})}>
           {shadows.length === 0 ? <p className="lh-inspector-hint">{t("surface.shadows.empty")}</p> : null}
           <ul className="lh-surface-list" aria-label={t("surface.shadows")}>

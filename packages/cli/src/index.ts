@@ -7,7 +7,6 @@ import { realpathSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { runInNewContext } from "node:vm";
-import { createInterface } from "node:readline";
 import { gifInfo, privateLetterLabels, BUNDLED_FACES, DocumentStore, boundValuesRows, createOwnerActor, describeSlot, fileNamePart, inspectSelectionValues, instanceSlotReport, lookSectionsForLayer, packArchive, parseDocumentJson, parseId, selectionValues, withheldLayerIds, withoutPrivateLayers, type Document, type LeftOutLayer } from "@layouthero/core";
 // The one version of the release, for the app and the command line: the build writes it in.
 import rootPackage from "../../../package.json";
@@ -694,7 +693,7 @@ async function buildMcpServeServer(path: string, channel?: ApprovalChannel, remo
   const file = new DocumentFile(path);
   const actorId = remote ? "mcp-remote-client" : "mcp-client";
   const approvals = createPermissionManager({ actor_id: actorId, actor_kind: "owner" });
-  const server = createMcpServer({ transport: remote ? "http" : "stdio", actorId, actorKind: "mcp_tool" });
+  const server = createMcpServer({ transport: remote ? "http" : "stdio", version: rootPackage.version, actorId, actorKind: "mcp_tool" });
 
   /** Runs `step`; the client gets its refusal as an error, the person who runs the server a line on stderr. */
   const guarded = <T>(step: () => T): T => {
@@ -895,6 +894,20 @@ async function serveRemote(args: string[], file: string, channel: ApprovalChanne
   }
 }
 
+/** The messages of a client, one on each line. Only a line feed ends one: JSON may hold U+2028, at which `readline` cuts. */
+export async function* messageLines(input: AsyncIterable<string>): AsyncGenerator<string> {
+  let held: string[] = [];
+  for await (const chunk of input) {
+    const [first, ...others] = chunk.split("\n");
+    held.push(first!);
+    for (const next of others) {
+      yield held.join("");
+      held = [next];
+    }
+  }
+  if (held.join("")) yield held.join("");
+}
+
 async function cmdMcpServe(args: string[] = []): Promise<number> {
   const fileIndex = args.indexOf("--file");
   const file = fileIndex >= 0 ? args[fileIndex + 1] : undefined;
@@ -908,16 +921,14 @@ async function cmdMcpServe(args: string[] = []): Promise<number> {
     const { ApprovalChannel } = await import("./approvals");
     if (args.includes("--http")) return await serveRemote(args, file, new ApprovalChannel(file));
     const { server, close } = await buildMcpServeServer(file, new ApprovalChannel(file), false, args.includes("--include-hidden"));
-    const rl = createInterface({ input: process.stdin, crlfDelay: Infinity });
     try {
       await serveStdio(server, {
-        lines: rl,
+        lines: messageLines(process.stdin.setEncoding("utf8")),
         writeLine: (line) => process.stdout.write(`${line}\n`),
       });
     } finally {
       close();
     }
-    rl.close();
     return EXIT_SUCCESS;
   } catch (err: any) {
     console.error(`Error: ${err.message}`);
@@ -1124,6 +1135,12 @@ async function main(argv: string[]): Promise<number> {
   }
   if (command === "--version" || command === "-v") {
     console.log(`layouthero ${rootPackage.version}`);
+    return EXIT_SUCCESS;
+  }
+  // Beside the command or its subcommand; further on it can be a value.
+  const asksHelp = (arg: string | undefined) => arg === "--help" || arg === "-h";
+  if (COMMANDS[command] && (asksHelp(args[0]) || (!args[0]?.startsWith("-") && asksHelp(args[1])))) {
+    printUsage();
     return EXIT_SUCCESS;
   }
   const handler = COMMANDS[command];

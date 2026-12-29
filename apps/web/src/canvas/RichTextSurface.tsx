@@ -38,6 +38,15 @@ function positionOf(root: HTMLElement, node: Node, offset: number, characters: s
   return utf16ToChar(characters, writtenText(range.cloneContents()).length);
 }
 
+/** The character position under a point of the window; null: there are no letters of the field there. */
+export function positionAt(root: HTMLElement, characters: string, x: number, y: number): number | null {
+  const document = root.ownerDocument as Document & { caretRangeFromPoint?: (x: number, y: number) => Range | null };
+  const place = document.caretPositionFromPoint?.(x, y);
+  const range = place ? null : document.caretRangeFromPoint?.(x, y);
+  const [node, offset] = place ? [place.offsetNode, place.offset] : [range?.startContainer, range?.startOffset ?? 0];
+  return node && root.contains(node) ? positionOf(root, node, offset, characters) : null;
+}
+
 /** The point of the DOM at a UTF-16 offset of the written text. */
 function pointAt(root: HTMLElement, offset: number): [Node, number] {
   let left = offset;
@@ -317,6 +326,13 @@ export const RichTextSurface: React.FC<RichTextSurfaceProps> = (props) => {
   React.useLayoutEffect(() => {
     live.current = props;
   });
+  /**
+   * A press that brings the focus back is still down. The browser puts the caret into the letters under the pointer
+   * only after the focus has moved, so they stay as they are until the release: letters written anew would lose it.
+   */
+  const pressedRef = React.useRef(false);
+  /** The letters were to be written anew while the press was down. */
+  const lateRef = React.useRef(false);
 
   // The field is written from the draft when the text or a style changed, never while an input method composes in it,
   // and never for a new selection alone: that would undo what the user has moved on to meanwhile.
@@ -325,6 +341,11 @@ export const RichTextSurface: React.FC<RichTextSurfaceProps> = (props) => {
   React.useLayoutEffect(() => {
     const root = elementRef.current;
     if (!root || composingRef.current) return;
+    if (pressedRef.current) {
+      for (const part of root.querySelectorAll<HTMLElement>("[data-marked]")) delete part.dataset.marked;
+      lateRef.current = true;
+      return;
+    }
     const { selection: now, styleOf, paragraphGap, lists } = live.current;
     writeDraft(root, draft, styleOf, markedKey ? now : null, paragraphGap, lists, props.emojiFamily);
     if (root.ownerDocument.activeElement === root) writeSelection(root, draft.characters, now);
@@ -351,10 +372,18 @@ export const RichTextSurface: React.FC<RichTextSurfaceProps> = (props) => {
     const root = elementRef.current;
     if (!root) return;
     const document = root.ownerDocument;
+    const released = () => {
+      if (!pressedRef.current) return;
+      selected();
+      pressedRef.current = false;
+      if (lateRef.current) redraw();
+      lateRef.current = false;
+    };
     const beforeInput = (event: InputEvent) => {
       // What an input method composes is read when it ends.
       if (event.isComposing || event.inputType === "insertCompositionText" || event.inputType === "insertFromComposition") return;
       event.preventDefault();
+      released();
       const { draft: current, onReplace } = live.current;
       const at = readSelection(root, current.characters) ?? live.current.selection;
       const type = event.inputType;
@@ -376,9 +405,17 @@ export const RichTextSurface: React.FC<RichTextSurfaceProps> = (props) => {
     // Not every move of the caret brings `selectionchange` (Chromium keeps some back), so the release of a key or of
     // the pointer reads the selection as well.
     document.addEventListener("selectionchange", selected);
+    // The release may be anywhere, also outside the window: the next move without a button tells of it then.
+    const moved = (event: MouseEvent) => {
+      if (event.buttons === 0) released();
+    };
+    document.addEventListener("mouseup", released);
+    document.addEventListener("mousemove", moved);
     root.addEventListener("beforeinput", beforeInput);
     return () => {
       document.removeEventListener("selectionchange", selected);
+      document.removeEventListener("mouseup", released);
+      document.removeEventListener("mousemove", moved);
       root.removeEventListener("beforeinput", beforeInput);
     };
   }, [elementRef, selected]);
@@ -407,11 +444,14 @@ export const RichTextSurface: React.FC<RichTextSurfaceProps> = (props) => {
       spellCheck={false}
       dir="auto"
       style={style}
+      onMouseDown={() => {
+        pressedRef.current = elementRef.current?.ownerDocument.activeElement !== elementRef.current;
+      }}
       onFocus={() => {
         setFocused(true);
         const root = elementRef.current;
-        // Back from the style bar: the selection is where it was left.
-        if (root && !focused) writeSelection(root, draft.characters, selection);
+        // Back from the style bar by keyboard: the selection is where it was left. A press says where it is now.
+        if (root && !focused && !pressedRef.current) writeSelection(root, draft.characters, selection);
       }}
       onBlur={() => setFocused(false)}
       onInput={(event) => {

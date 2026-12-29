@@ -207,6 +207,26 @@ describe("mcp serve leaves withheld layers out", () => {
     toldNone(audit.text, ["zz-private-color", "Quokka private color", "zz-private-only", "Quokka only color"]);
   });
 
+  it("judges no contrast over a private layer: the answer would say how light that layer is", async () => {
+    const over = async (shade: number, role: string | undefined) => {
+      const nodes = [
+        layer({ id: "board", name: "Board", children: ["back", "words"] }),
+        layer({ id: "back", name: "Back", parent: "board", ...(role ? { role } : {}) }),
+        layer({ id: "words", name: "Words", parent: "board", characters: "Dark words" }),
+      ];
+      nodes[1]!.paint = { kind: "solid", r: shade, g: shade, b: shade, a: 255 } as never;
+      nodes[2]!.paint = { kind: "solid", r: 10, g: 10, b: 10, a: 255 } as never;
+      const document = colouredDoc();
+      const served = await serve(false, { ...document, tokens: [], manifest: { ...document.manifest, pages: [{ ...document.manifest.pages[0]!, nodes }] } });
+      return (await call(served, "audit")).data;
+    };
+    const low = (audit: any) => audit.findings.filter((finding: any) => finding.ruleId.startsWith("CONTRAST")).length;
+    expect(low(await over(20, undefined))).toBe(1);
+    expect(low(await over(250, undefined))).toBe(0);
+    expect(await over(20, "private")).toEqual(await over(250, "private"));
+    expect(low(await over(20, "private"))).toBe(0);
+  });
+
   it("says nothing of them when a color or the names change across the file", async () => {
     const file = path.join(tmp, "painted.json");
     const document = makeDoc();

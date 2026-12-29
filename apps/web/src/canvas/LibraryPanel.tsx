@@ -253,6 +253,8 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
   // The open form as it was when it was opened or saved last: without a change there is nothing to save.
   const [formLoads, setFormLoads] = React.useState(0);
   const [clean, setClean] = React.useState({ load: 0, form: "", token: "" });
+  /** The save button holds the focus. */
+  const [saveFocused, setSaveFocused] = React.useState(false);
 
   const artworkTheme = effectiveArtworkTheme(document);
   const allResolver = React.useMemo(() => tokenResolver(document.tokens), [document]);
@@ -931,12 +933,12 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
     const typed = resolved.value.typed;
     if (typed.kind === "typography") {
       const { font_family, font_size, font_weight, line_height } = typed.value;
-      return { text: `${font_size}/${line_height}`, detail: `${styleFamilyName(font_family, document.fonts)} ${font_weight}`, swatches: <TypeSample family={font_family} weight={font_weight} fonts={document.fonts} /> };
+      return { text: `${formatLocaleNumber(font_size, locale)}/${formatLocaleNumber(line_height, locale)}`, detail: `${styleFamilyName(font_family, document.fonts)} ${font_weight}`, swatches: <TypeSample family={font_family} weight={font_weight} fonts={document.fonts} /> };
     }
     if (typed.kind !== "spacing" && typed.kind !== "radius") return { text: "?" };
     const authored = token.alias ? null : parseDimensionValue(token.value);
     return {
-      text: authored?.ok && authored.value.unit === "rem" ? `${authored.value.value} rem = ${typed.value} px` : `${typed.value} px`,
+      text: authored?.ok && authored.value.unit === "rem" ? `${formatLocaleNumber(authored.value.value, locale)} rem = ${formatLocaleNumber(typed.value, locale)} px` : `${formatLocaleNumber(typed.value, locale)} px`,
       swatches: <MetricSample kind={typed.kind} px={typed.value} />,
     };
   };
@@ -1077,7 +1079,20 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({
   const formActions = (editing: string | null, save: string, onNew: () => void) => (
     <>
       <div className="lh-inspector-actions">
-        <button type="submit" className="lh-inspector-button lh-inspector-button--primary" disabled={unchanged} title={unchanged ? t("library.nothingToSave") : undefined}>
+        {/* Switched off under the focus, after it has saved, the button would leave the focus on nothing: until the
+            focus moves on it only says so. */}
+        <button
+          type="submit"
+          className="lh-inspector-button lh-inspector-button--primary"
+          disabled={unchanged && !saveFocused}
+          aria-disabled={unchanged || undefined}
+          title={unchanged ? t("library.nothingToSave") : undefined}
+          onFocus={() => setSaveFocused(true)}
+          onBlur={() => setSaveFocused(false)}
+          onClick={(event) => {
+            if (unchanged) event.preventDefault();
+          }}
+        >
           {save}
         </button>
         {editing && !editorHost ? (

@@ -1,8 +1,9 @@
 import * as React from "react";
 import { useSaid } from "../components/saidAt.ts";
+import { useFocusKept } from "../components/useFocusKept.ts";
 import { useHeldWhilePressed } from "../components/useHeldWhilePressed.ts";
 import { layerKindText } from "../i18n/layerKind.ts";
-import { ALargeSmall, AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalJustifyCenter, AlignHorizontalJustifyEnd, AlignHorizontalJustifyStart, AlignHorizontalSpaceBetween, AlignStartHorizontal, AlignStartVertical, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart, AlignVerticalSpaceBetween, ArrowDown, ArrowDownToLine, ArrowRight, ArrowUp, ArrowUpToLine, Columns3, Eye, EyeOff, LayoutGrid, Lock, LockOpen, Minus, MoveHorizontal, MoveVertical, SquareDashed, SquareRoundCorner, StretchVertical, Trash2, Unlink, WrapText, Copy } from "lucide-react";
+import { ALargeSmall, AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalJustifyCenter, AlignHorizontalJustifyEnd, AlignHorizontalJustifyStart, AlignHorizontalSpaceBetween, AlignStartHorizontal, AlignStartVertical, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart, AlignVerticalSpaceBetween, ArrowDown, ArrowDownToLine, ArrowRight, ArrowUp, ArrowUpToLine, Columns3, Rows3, Eye, EyeOff, LayoutGrid, Lock, LockOpen, Minus, MoveHorizontal, MoveVertical, SquareDashed, SquareRoundCorner, StretchVertical, Trash2, Unlink, WrapText, Copy } from "lucide-react";
 import { formatLocaleNumber } from "../i18n/format.ts";
 import { LocaleNumberInput, numberDraft } from "../components/LocaleNumberInput.tsx";
 import {
@@ -11,6 +12,8 @@ import {
   MIN_SQUARE_GRID_SIZE,
   MAX_COORDINATE,
   MAX_GRID_COLUMNS,
+  MAX_GRID_ROWS,
+  gridRowsUsed,
   PINNED_FONT_ID,
   drawnFace,
   styleFamilyName,
@@ -95,7 +98,9 @@ import { DEFAULT_CORNERS, buildRadiiCommand } from "./surfaceEdit.ts";
 import { ImageAdjustInspector } from "./ImageAdjustInspector.tsx";
 import { PrototypeInspector } from "./PrototypeInspector.tsx";
 import { PlacementInspector } from "./PlacementInspector.tsx";
-import { GridSpanInspector } from "./GridSpanInspector.tsx";
+import { GridTracksInspector, childrenOf } from "./GridTracksInspector.tsx";
+import { setTrackCount, trackLimit, trackList } from "./gridTrackEdits.ts";
+import { GridCellInspector } from "./GridCellInspector.tsx";
 import { WidthRangesSection } from "./WidthRangesSection.tsx";
 import { retargetBatch } from "./widthRetarget.ts";
 import type { AssetPixelDecoder } from "./assetPixels.ts";
@@ -658,9 +663,31 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
         reportError(t("inspector.error.columns", { max: MAX_GRID_COLUMNS }));
         return false;
       }
-      return commitLayout({ ...node.layout, columns: parsed });
+      // A sized grid has one track for each column, so the list follows the number.
+      const layers = node.children.flatMap((id) => page?.nodes.find((item) => item.id.value === id.value) ?? []);
+      const next = setTrackCount(node.layout, "column", layers, parsed);
+      return next ? commitLayout(next) : true;
     },
-    [commitLayout, node, reportError, t],
+    [commitLayout, node, page, reportError, t],
+  );
+
+  const setLayoutRows = React.useCallback(
+    (parsed: number): boolean => {
+      if (!node || node.layout.kind !== "grid") return false;
+      const layers = childrenOf(document, node);
+      const used = gridRowsUsed(layers, node.layout.columns);
+      if (!Number.isFinite(parsed) || !Number.isInteger(parsed) || parsed < 0 || parsed > MAX_GRID_ROWS) {
+        reportError(t("gridTracks.invalidRows", { max: trackLimit("row") }));
+        return false;
+      }
+      if (parsed < used) {
+        reportError(t("gridTracks.rowsFilled", { count: used }));
+        return false;
+      }
+      const next = setTrackCount(node.layout, "row", layers, parsed);
+      return next ? commitLayout(next) : true;
+    },
+    [commitLayout, document, node, reportError, t],
   );
 
   const setLayoutPadding = React.useCallback(
@@ -1683,29 +1710,55 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
               />
               </>
               )}
-              {node.layout.kind === "grid" && (
-              <div className="lh-inspector-row lh-inspector-row--choice lh-inspector-row--parts">
-                <span className="lh-inspector-row-label" aria-hidden="true">{t("inspector.columns")}</span>
-                <div className="lh-inspector-grid">
-              <div className="lh-inspector-field" data-short="" title={t("inspector.columns")}>
-                <Columns3 size={14} aria-hidden="true" />
-                <NumberField
-                  key={`${nodeId}-layout-columns`}
-                  id={`${idPrefix}-layout-columns`}
-                  label={t("inspector.columns")}
-                  min={1}
-                  max={MAX_GRID_COLUMNS}
-                  integer
-                  value={node.layout.columns}
-                  onCommit={(value) => setLayoutColumns(value)}
-                  onInvalid={() => reportError(t("inspector.error.columns", { max: MAX_GRID_COLUMNS }))}
-                  onRevert={() => setStatus(null)}
-                  disabled={disabled}
-                />
-              </div>
-                </div>
-              </div>
-              )}
+              {node.layout.kind === "grid" && (() => {
+                const layers = childrenOf(document, node);
+                const rows = trackList(node.layout, "row", layers);
+                return (
+                  <>
+                    <div className="lh-inspector-grid">
+                      <div className="lh-inspector-field lh-inspector-field--icon-label">
+                        <label htmlFor={`${idPrefix}-layout-columns`}>
+                          <Columns3 size={14} aria-hidden="true" />
+                          {t("inspector.columns")}
+                        </label>
+                        <NumberField
+                          key={`${nodeId}-layout-columns`}
+                          id={`${idPrefix}-layout-columns`}
+                          ariaLabel={t("inspector.columns")}
+                          min={1}
+                          max={MAX_GRID_COLUMNS}
+                          integer
+                          value={node.layout.columns}
+                          onCommit={(value) => setLayoutColumns(value)}
+                          onInvalid={() => reportError(t("inspector.error.columns", { max: MAX_GRID_COLUMNS }))}
+                          onRevert={() => setStatus(null)}
+                          disabled={disabled}
+                        />
+                      </div>
+                      <div className="lh-inspector-field lh-inspector-field--icon-label">
+                        <label htmlFor={`${idPrefix}-layout-rows`}>
+                          <Rows3 size={14} aria-hidden="true" />
+                          {t("gridTracks.rowCount")}
+                        </label>
+                        <NumberField
+                          key={`${nodeId}-layout-rows`}
+                          id={`${idPrefix}-layout-rows`}
+                          ariaLabel={t("gridTracks.rowCountName")}
+                          min={0}
+                          max={MAX_GRID_ROWS}
+                          integer
+                          value={rows.length}
+                          onCommit={(value) => setLayoutRows(value)}
+                          onInvalid={() => reportError(t("gridTracks.invalidRows", { max: trackLimit("row") }))}
+                          onRevert={() => setStatus(null)}
+                          disabled={disabled}
+                        />
+                      </div>
+                    </div>
+                    <GridTracksInspector document={document} node={node} disabled={disabled} apply={apply} onInfo={reportInfo} onInvalid={reportError} />
+                  </>
+                );
+              })()}
               <div className="lh-inspector-row lh-inspector-row--choice lh-inspector-row--parts">
                 <span className="lh-inspector-row-label" aria-hidden="true">{t("inspector.gap")}</span>
                 <div className="lh-inspector-grid">
@@ -1938,7 +1991,7 @@ const InspectorBody: React.FC<InspectorPanelProps & { tab: InspectorTab; ranges?
           {repeats ? <RepeatFields key={node.id.value} onRepeat={onRepeat!} disabled={disabled} /> : null}
         </InspectorSection>
       ) : null}
-      <GridSpanInspector document={document} node={node} disabled={disabled} apply={apply} onInvalid={reportError} />
+      <GridCellInspector document={document} node={node} disabled={disabled} apply={apply} onInfo={reportInfo} onInvalid={reportError} />
       <PlacementInspector document={document} node={node} disabled={disabled} apply={apply} onInvalid={reportError} projectedNodes={projectedNodes} />
       <ModeFields document={document} page={page} node={node} disabled={disabled} idPrefix={idPrefix} apply={apply} />
       <VariableFields
@@ -2432,6 +2485,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps & WidthTargetProps> = 
     setTab("design");
   }, [valuesRequest]);
   const panelRef = useKeptScroll(tab, selection);
+  useFocusKept(panelRef);
   // A document with width ranges says first which one is edited; the list of the ranges is a setting used once.
   const hasRanges = (document.manifest.breakpoints?.length ?? 0) > 0;
   const [rangesOpen, setRangesOpen] = React.useState(false);

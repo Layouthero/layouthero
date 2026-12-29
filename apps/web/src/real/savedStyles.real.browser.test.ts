@@ -248,12 +248,15 @@ describe("saved styles, complete", () => {
         await line.waitFor();
         await line.click();
         await shot(page, "desktop-reset-list");
-        await page.getByRole("button", { name: "Reset to text style" }).click();
+        await page.getByRole("button", { name: "Reset to text style" }).focus();
+        await page.keyboard.press("Enter");
         await storedWhen(page, id, (nodes) => {
           const hello = nodes.find((node) => node.name === "Hello")!;
           const runs = (hello.text as { runs?: Array<Record<string, unknown>> } | undefined)?.runs ?? [];
           return runs.every((run) => run.font_weight === undefined) && runs.some((run) => run.color !== undefined);
         }, "text reset");
+        // The button is gone with the difference: the focus stays in the panel, on a button above it.
+        expect(await page.evaluate(() => Boolean(document.activeElement?.closest("[data-panel=inspector]")) && document.activeElement?.tagName)).toBe("BUTTON");
         await shot(page, "desktop-reset-done");
         await context.close();
       } catch (error) {

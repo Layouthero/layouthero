@@ -4,15 +4,18 @@
  *
  * The picture during the drag and the edit at its end come from the same function, so they cannot differ.
  */
-import { MAX_COORDINATE, parseId, type Document, type Node, type Operation, type Placement, type SizeMode } from "@layouthero/core";
+import { MAX_COORDINATE, normalizedGridCell, nodeForRange, parseId, setOverrideValues, type Document, type GridCell, type Node, type Operation, type Placement, type SizeMode } from "@layouthero/core";
+import type { RendererGrid } from "@layouthero/renderer";
 import { translateNow } from "../i18n/index.ts";
 import { copySubtree } from "./duplicate.ts";
 import { placedByParent, type DropFinder, type PageLine } from "./dropTarget.ts";
+import { cellRangeFor } from "./cellRange.ts";
+import { gridDrop } from "./gridDrop.ts";
 import { validateGeometry } from "./frameCommand.ts";
 import { ChildOrder, findPage, makeWorld, parentRect, round, shiftPlacement, worldRect } from "./hierarchyCommand.ts";
 import { splitChangeable } from "./changeable.ts";
 import { describeSelectionBlock, paintOrder, selectionBlock, topmostIds } from "./selection.ts";
-import { rectInParent } from "./turnedBox.ts";
+import { centreOf, rectInParent, turnPoint } from "./turnedBox.ts";
 import type { CanvasBatch, SceneBox } from "./types.ts";
 
 export interface DropInput {
@@ -37,6 +40,12 @@ export interface DropInput {
    * of the page. "always" keeps every dragged layer there, so that crossing a frame does not lay a large page out.
    */
   floating?: boolean | "always";
+  /** The engine's lines for grids, for a drop on an empty cell. */
+  grids?: readonly RendererGrid[];
+  /** The range of the width shown on the canvas, when one covers it. */
+  shownRangeId?: string | null;
+  /** The range chosen in the inspector, if one is chosen. */
+  chosenRangeId?: string | null;
 }
 
 export type DropResult =
@@ -52,6 +61,8 @@ export type DropResult =
       /** The frame that shows itself as the target, and the place in it. */
       target: string | null;
       line: PageLine | null;
+      /** The cell the drop places the layer in, when it is an empty cell of a grid; the rectangle is in the grid's upright coordinates on the page. */
+      cell: { rect: { x: number; y: number; width: number; height: number }; rotation: number; column: number; row: number } | null;
     }
   | { ok: false; message: string };
 
@@ -73,12 +84,46 @@ export function dropCommand(input: DropInput): DropResult {
     if (!block.ok) return { ok: false, message: describeSelectionBlock(page, id, block.reason) };
   }
 
+  const shownRangeId = input.shownRangeId ?? null;
+  /** The nodes as the shown width sees them; the same ids, the range's layout and cells. */
+  const shownById = shownRangeId ? new Map([...world.byId].map(([key, node]) => [key, nodeForRange(node, shownRangeId)])) : world.byId;
+  /** Where a cell is written for this layer: the chosen range, the shown one with its own cell, else the base. */
+  const cellTarget = (id: string): { range: string | null; node: Node } => {
+    const base = world.byId.get(id)!;
+    const range = cellRangeFor({ document, node: base, chosenRangeId: input.chosenRangeId, shownRangeId });
+    return { range, node: range ? nodeForRange(base, range) : base };
+  };
+  /** A cell written as an operation, into its range when there is one, else into the base. */
+  const cellOperation = (id: string, range: string | null, cell: GridCell | undefined): Operation =>
+    range
+      ? { kind: "SetWidthOverride", id: { value: id }, range_ids: [{ value: range }], set: { grid_cell: cell ?? null } }
+      : { kind: "SetGridCell", id: { value: id }, grid_cell: cell ?? null };
+  const inInstance = (id: string): boolean => {
+    const seen = new Set<string>();
+    let current = world.byId.get(id);
+    while (current && !seen.has(current.id.value)) {
+      if (current.kind === "instance") return true;
+      seen.add(current.id.value);
+      current = current.parent_id ? world.byId.get(current.parent_id.value) : undefined;
+    }
+    return false;
+  };
+  /** The cell to keep from the layer's own `grid_cell`: its row span and alignment, never its old place. */
+  const ownCell = (node: Node, place?: { column: number; row: number }): GridCell | undefined =>
+    normalizedGridCell({
+      ...(node.grid_cell?.rows !== undefined ? { rows: node.grid_cell.rows } : {}),
+      ...(node.grid_cell?.justify !== undefined ? { justify: node.grid_cell.justify } : {}),
+      ...(node.grid_cell?.align !== undefined ? { align: node.grid_cell.align } : {}),
+      ...(place ?? {}),
+    });
+
   const places = new ChildOrder(page);
   const operations: Operation[] = [];
   const selection: string[] = [];
   let entered = false;
   let line: PageLine | null = null;
   let flowParent: string | null = null;
+  let resultCell: { rect: { x: number; y: number; width: number; height: number }; rotation: number; column: number; row: number } | null = null;
   for (const id of order) {
     const node = world.byId.get(id)!;
     const ownParent = node.parent_id?.value ?? null;
@@ -102,6 +147,49 @@ export function dropCommand(input: DropInput): DropResult {
     }
     const flows = parentId !== null && parentId === flowParent;
     const floats = input.floating === "always" ? !bound : flows && input.floating === true;
+
+    // V5-W02, B091: a single layer dropped on an empty cell of a grid takes that cell, in the
+    // same batch. A grid inside a component instance is not edited here, as with the track headers.
+    let cellHit: { column: number; row: number } | null = null;
+    let cellSameParent = false;
+    {
+      const shownParent = parentId === null ? undefined : shownById.get(parentId);
+      const gridBox = parentId === null ? undefined : world.scene.get(parentId);
+      if (
+        order.length === 1 && !bound && parentId !== null && input.to === parentId && !node.placement && shownParent?.layout.kind === "grid" && gridBox && !inInstance(parentId)
+      ) {
+        const shownChildren = shownParent!.children
+          .flatMap((child) => shownById.get(child.value) ?? [])
+          .filter((child) => child.id.value !== id && child.visible && child.placement == null);
+        const hit = gridDrop({
+          grid: shownParent!,
+          box: gridBox,
+          children: shownChildren,
+          lines: input.grids?.find((item) => item.id === parentId),
+          at,
+          dragged: shownById.get(id)!,
+          byId: world.byId,
+          sceneNodes: input.sceneNodes ?? [],
+          breakpoints: document.manifest.breakpoints ?? undefined,
+          ...(flows ? { slotBefore: before ?? null } : {}),
+        });
+        if (hit) {
+          cellHit = { column: hit.column, row: hit.row };
+          // The area is in the grid's upright coordinates. The rect is returned with its centre
+          // already turned about the grid's centre (as `slotAt` turns its line), so that the
+          // viewport only turns the rectangle about its own centre.
+          const uprightCentre = { x: gridBox.x + hit.area.x + hit.area.width / 2, y: gridBox.y + hit.area.y + hit.area.height / 2 };
+          const centre = turnPoint(uprightCentre, centreOf(gridBox), gridBox.rotation ?? 0);
+          resultCell = { rect: { x: centre.x - hit.area.width / 2, y: centre.y - hit.area.height / 2, width: hit.area.width, height: hit.area.height }, rotation: gridBox.rotation ?? 0, ...cellHit };
+          if (!floats) {
+            if (ownParent !== parentId) before = null; // From another parent it goes to the end of the list, then gets its cell.
+            else cellSameParent = true; // In the same parent the order does not change.
+          }
+        }
+      }
+    }
+    // A drop on a layer reorders as today; while the layer had a cell, column and row go away.
+    const clearsCell = !cellHit && !floats && flows && shownById.get(parentId ?? "")?.layout.kind === "grid" && shownById.get(id)?.grid_cell?.column !== undefined;
 
     const newParent = floats ? null : parentId;
     const drawn = worldRect(world, id);
@@ -141,6 +229,20 @@ export function dropCommand(input: DropInput): DropResult {
       if (!top) return { ok: false, message: translateNow("cmd.duplicate.selectedLayersAreNotOn") };
       Object.assign(top, change, { parent_id: newParent === null ? null : { value: newParent } });
       if (top.placement == null) delete top.placement;
+      // A copy carries the new cell (or the cleared one) in its CreateNode, in the base or in
+      // its width override for the range, by the same rule as a SetGridCell.
+      if (cellHit || clearsCell) {
+        const { range, node: target } = cellTarget(id);
+        const cell = ownCell(target, cellHit ?? undefined);
+        if (range) {
+          // Another range that shares the entry keeps its own cell.
+          top.width_overrides = setOverrideValues(top.width_overrides, [{ value: range }], { grid_cell: cell ?? null });
+        } else if (cell) {
+          top.grid_cell = cell;
+        } else {
+          delete top.grid_cell;
+        }
+      }
       for (const copy of copies) operations.push({ kind: "CreateNode", node: copy, page_id: parseId(pageId) });
       const newId = top.id.value;
       const next = floats ? null : before === undefined ? places.after(id, newParent, new Set()) : before;
@@ -153,7 +255,7 @@ export function dropCommand(input: DropInput): DropResult {
       if (change.placement !== undefined) {
         operations.push({ kind: "SetPlacement", id: { value: id }, placement: change.placement ?? null });
       }
-      if (leaves || floats || before !== undefined) {
+      if (!cellSameParent && (leaves || floats || before !== undefined)) {
         const index = places.place(id, ownParent, newParent, floats ? null : (before ?? null));
         if (index !== null) operations.push({ kind: "MoveNode", id: { value: id }, parent_id: newParent === null ? null : { value: newParent }, index });
       }
@@ -162,6 +264,16 @@ export function dropCommand(input: DropInput): DropResult {
       const moved = geometry && (["x", "y", "width", "height", "rotation"] as const).some((key) => geometry[key] !== old[key]);
       if (moved || size_mode) {
         operations.push({ kind: "UpdateNode", id: { value: id }, patch: { ...(moved ? { geometry } : {}), ...(size_mode ? { size_mode } : {}) } });
+      }
+      if (cellHit && !floats) {
+        const { range, node: target } = cellTarget(id);
+        const cell = ownCell(target, cellHit);
+        if (JSON.stringify(normalizedGridCell(target.grid_cell)) !== JSON.stringify(cell)) {
+          operations.push(cellOperation(id, range, cell));
+        }
+      } else if (clearsCell) {
+        const { range, node: target } = cellTarget(id);
+        operations.push(cellOperation(id, range, ownCell(target)));
       }
       selection.push(id);
     }
@@ -178,6 +290,7 @@ export function dropCommand(input: DropInput): DropResult {
     newParent: entered ? { id: input.to, name } : null,
     target: entered ? input.to : flowParent,
     line,
+    cell: resultCell,
   };
 }
 

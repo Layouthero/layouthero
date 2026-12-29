@@ -400,6 +400,9 @@ function splitChanges(operations: readonly Operation[], base: Document): BranchC
       case "SetGridSpan":
         add(op.id.value, "grid_span", op);
         break;
+      case "SetGridCell":
+        add(op.id.value, "grid_cell", op);
+        break;
       case "SetWidthOverride":
         // One change per (range, property), so two branches clash only on the same value.
         for (const range of op.range_ids) {
@@ -530,8 +533,8 @@ function fieldValue(doc: Document, targetId: string, field: string): string | nu
     const node = target as Node;
     return canonicalJson({ icon: node.icon ?? null, drawing_box: node.surface?.drawing_box ?? null });
   }
-  // `placement` and `grid_span` are omitted when unused, so their absence is a value, not the whole layer.
-  if (["placement", "grid_span", "own_size", "text", "token_bindings", "variant"].includes(field)) return canonicalJson(record[field] ?? null);
+  // `placement`, `grid_span`, `own_size` and `grid_cell` are omitted when unused, so their absence is a value, not the whole layer.
+  if (["placement", "grid_span", "own_size", "grid_cell", "text", "token_bindings", "variant"].includes(field)) return canonicalJson(record[field] ?? null);
   if (field.startsWith("width:")) {
     const overrides = target as { width_overrides?: WidthOverride[] | null };
     const last = field.lastIndexOf(":");

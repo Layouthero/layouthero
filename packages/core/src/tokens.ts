@@ -21,6 +21,7 @@ import {
 } from "./index";
 import { distributionField } from "./distribution";
 import { familyFace, fontSizeInRange, lengthInRange, lineHeightInRange, weightInRange } from "./variableRanges";
+import { gridTrackFields } from "./gridTracks";
 import type { CornerRadii } from "./surface";
 
 export type ArtworkTheme = "light" | "dark";
@@ -1537,6 +1538,7 @@ export function resolveNodeLayout(document: Document, node: Node, theme: Artwork
       row_gap: boundSpace(document, node, "row_gap", theme, modes) ?? node.layout.row_gap,
       padding,
       align: node.layout.align,
+      ...gridTrackFields(node.layout),
     };
   }
   return {

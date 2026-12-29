@@ -67,6 +67,7 @@ const OPERATION_LABELS: Record<Operation["kind"], MessageKey> = {
   SetLayout: "history.op.SetLayout",
   SetPlacement: "history.op.SetPlacement",
   SetGridSpan: "history.op.SetGridSpan",
+  SetGridCell: "history.op.SetGridCell",
   DefineBreakpoint: "history.op.DefineBreakpoint",
   UpdateBreakpoint: "history.op.UpdateBreakpoint",
   DeleteBreakpoint: "history.op.DeleteBreakpoint",

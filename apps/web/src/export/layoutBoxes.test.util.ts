@@ -62,7 +62,8 @@ export async function exportAndEngineBoxes(
   const context = await browser.newContext({ viewport: { width: viewportWidth ?? 1200, height: 900 } });
   try {
     const page = await context.newPage();
-    await page.setContent(`<style>body{margin:0}</style>${html}`);
+    // A style before the doctype puts the page in quirks mode, and a hug text is then 0 px high.
+    await page.setContent(html.replace("</head>", "<style>body{margin:0}</style></head>"));
     const exported = await page.evaluate(
       ({ ids, rootId }) => {
         const rect = (id: string) => window.document.querySelector(`.lh-${id}`)!.getBoundingClientRect();

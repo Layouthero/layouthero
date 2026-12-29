@@ -487,6 +487,8 @@
   /* macOS would make the letters bolder than the engine draws them. */
   -webkit-font-smoothing: antialiased;
   white-space: pre-wrap;
+  /* The engine draws a tab as a space. */
+  tab-size: 1;
   overflow: hidden;
   user-select: text;
   touch-action: auto;
@@ -502,6 +504,7 @@
 .lh-canvas-inline-rich {
   overflow-wrap: break-word;
   white-space: pre-wrap;
+  tab-size: 1;
   min-width: 1px;
 }
 
@@ -532,6 +535,7 @@
   left: 0;
   box-sizing: border-box;
   white-space: pre-wrap;
+  tab-size: 1;
   overflow-wrap: break-word;
   pointer-events: none;
 }
@@ -1454,6 +1458,11 @@
 
 .lh-inspector-button--danger:hover:not(:disabled) {
   background: color-mix(in srgb, var(--danger, #b33e47) 10%, var(--panel, #fff));
+}
+
+.lh-inspector-button--block {
+  width: 100%;
+  box-sizing: border-box;
 }
 
 .lh-inspector-hint {
@@ -2687,6 +2696,13 @@
   stroke-linecap: round;
 }
 
+/* The cell a drop would place the layer in: the drop line's colour, outlined and lightly filled. */
+.lh-canvas-drop-cell {
+  fill: color-mix(in srgb, var(--accent, #5849d5) 15%, transparent);
+  stroke: var(--accent, #5849d5);
+  stroke-width: 2px;
+}
+
 /* A number with its short name inside the field. */
 .lh-surface-cells {
   display: grid;
@@ -2856,6 +2872,14 @@
 /* A switch that is on: the chosen sides of a stroke. */
 .lh-inspector-button.lh-surface-tool[aria-pressed="true"],
 .lh-inspector-button.lh-surface-tool[aria-pressed="true"]:hover:not(:disabled) {
+  background: var(--chosen);
+  border-color: var(--primary-edge);
+  color: var(--selected-ink);
+}
+
+/* The marking mode is on: the button reads as pressed, in light and in dark. */
+.lh-inspector-button.lh-inspector-button--toggle[aria-pressed="true"],
+.lh-inspector-button.lh-inspector-button--toggle[aria-pressed="true"]:hover:not(:disabled) {
   background: var(--chosen);
   border-color: var(--primary-edge);
   color: var(--selected-ink);
@@ -3188,6 +3212,85 @@
   grid-column: 1 / -1;
 }
 
+/* V5-W02: the columns and rows of a grid. A row wraps its buttons under the two fields where a finger needs room. */
+.lh-grid-tracks {
+  display: flex;
+  flex-direction: column;
+}
+
+.lh-track-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1, 4px);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lh-track-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-1, 4px);
+  font-size: var(--type-label-size, 12px);
+}
+
+.lh-track-number {
+  flex: 0 0 2ch;
+  color: var(--muted, #58637b);
+  text-align: end;
+}
+
+/* A size is read whole, up to the longest one a track takes: where the line has no room for that and the three
+   buttons, the buttons go to their own line. */
+.lh-track-row > .lh-inspector-input,
+.lh-track-row > span:not([class]) {
+  flex: 1 1 96px;
+  width: 0;
+  min-width: 0;
+}
+
+/* The unit is read whole: the longest word of a unit and its arrow. */
+.lh-track-row > select.lh-inspector-input {
+  flex: 1.6 1 78px;
+  padding-inline: 6px 2px;
+}
+
+.lh-track-buttons {
+  display: flex;
+  gap: 1px;
+}
+
+/* With a mouse the three buttons are narrow, so that the unit and the size have room in the panel. */
+@media (pointer: fine) {
+  .lh-inspector-panel .lh-track-buttons > .lh-inspector-button--icon { width: 24px; min-width: 24px; }
+}
+
+.lh-track-add {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1, 4px);
+}
+
+.lh-track-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2, 8px);
+}
+
+.lh-track-confirm > p {
+  flex: 1 0 100%;
+  margin: 0;
+  font-size: var(--type-label-size, 12px);
+}
+
+@media (pointer: coarse) {
+  .lh-track-add,
+  .lh-track-confirm > button { min-height: var(--touch-target, 44px); }
+}
+
 .lh-inspector-grid-card-head > .lh-inspector-input {
   width: auto;
 }
@@ -3226,6 +3329,22 @@
 .lh-canvas-space--narrow[data-space-axis="y"]::after { width: 100%; height: 2px; border: 0; border-radius: 0; }
 .lh-canvas-space--swap { width: 14px; height: 14px; cursor: grab; }
 .lh-canvas-space--swap::after { width: 10px; height: 10px; border-radius: 50%; }
+/* V5-W02: the columns and rows of a chosen grid. The headers stand outside it, the lines lie on it. */
+.lh-canvas-track-head { position: absolute; box-sizing: border-box; overflow: hidden; padding: 0 3px; border: 1px solid var(--accent, #5849d5); border-radius: 4px; background: var(--panel, #fff); color: var(--text, #20243b); font-size: 11px; line-height: 18px; font-variant-numeric: tabular-nums; text-align: center; text-overflow: ellipsis; white-space: nowrap; cursor: grab; user-select: none; pointer-events: auto; }
+.lh-canvas-track-head[data-axis="row"] { padding: 0; line-height: 16px; writing-mode: vertical-rl; }
+.lh-canvas-track-head[data-target] { background: var(--accent, #5849d5); color: #fff; }
+.lh-canvas-track-line { position: absolute; pointer-events: auto; }
+.lh-canvas-track-line::after { content: ""; position: absolute; inset: 0; margin: auto; }
+.lh-canvas-track-line[data-axis="column"] { cursor: col-resize; }
+.lh-canvas-track-line[data-axis="column"]::after { width: 1px; height: 100%; border-inline-start: 1px dashed var(--accent, #5849d5); }
+.lh-canvas-track-line[data-axis="row"] { cursor: row-resize; }
+.lh-canvas-track-line[data-axis="row"]::after { width: 100%; height: 1px; border-top: 1px dashed var(--accent, #5849d5); }
+.lh-canvas-track-add { position: absolute; display: inline-grid; place-items: center; box-sizing: border-box; padding: 0; border: 1px solid var(--accent, #5849d5); border-radius: 4px; background: var(--panel, #fff); color: var(--accent, #5849d5); cursor: pointer; pointer-events: auto; }
+@media (pointer: coarse) { .lh-canvas-track-add { min-width: var(--touch-target, 44px); min-height: var(--touch-target, 44px); } }
+/* V5-W02: a rectangle of cells marked for a frame, and the button that makes it. */
+.lh-canvas-cell-range { position: absolute; box-sizing: border-box; border: 2px solid var(--accent, #5849d5); background: color-mix(in srgb, var(--accent, #5849d5) 14%, transparent); pointer-events: none; }
+.lh-canvas-frame-from-cells { position: absolute; padding: 4px 10px; border: 1px solid var(--accent, #5849d5); border-radius: 6px; background: var(--panel, #fff); color: var(--accent, #5849d5); font-size: 12px; font-weight: 600; cursor: pointer; pointer-events: auto; }
+@media (pointer: coarse) { .lh-canvas-frame-from-cells { min-height: var(--touch-target, 44px); } }
 .lh-canvas-space-chip { z-index: 5; position: absolute; translate: 10px 10px; padding: 1px 6px; border-radius: 4px; background: var(--accent, #5849d5); color: #fff; font-size: 11px; font-variant-numeric: tabular-nums; pointer-events: none; }
 .lh-canvas-space-field { z-index: 5; position: absolute; translate: -50% -50%; width: 68px; height: 28px; box-sizing: border-box; padding: 0 6px; border: 2px solid var(--accent, #5849d5); border-radius: 6px; background: var(--panel); color: var(--text); font: inherit; text-align: center; pointer-events: auto; }
 .lh-canvas-space--repeat { width: 18px; height: 18px; cursor: nwse-resize; }
