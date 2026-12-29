@@ -71,6 +71,18 @@ describe("a tablet under a finger", () => {
     });
   }, 90_000);
 
+  it("the lists of an editor window are as high as a finger needs", async () => {
+    await onExample(TABLET, async (page) => {
+      await page.getByRole("treeitem", { name: /^Zapowiedź/ }).first().click();
+      await page.locator('[role="application"][aria-label*="Płótno projektu"]:not([aria-busy])').focus();
+      await page.keyboard.press("ControlOrMeta+k");
+      await page.locator(".lh-command-search").fill("rename layers");
+      await page.keyboard.press("Enter");
+      const scope = page.getByRole("dialog").getByRole("combobox", { name: "Zakres" });
+      expect((await scope.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    });
+  }, 90_000);
+
   it("the whole menu of a layer is in the window, and no command is broken inside a word", async () => {
     await onExample(TABLET, async (page) => {
       await page.getByRole("treeitem", { name: /^Zapowiedź/ }).first().click();

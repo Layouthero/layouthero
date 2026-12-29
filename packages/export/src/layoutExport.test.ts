@@ -107,7 +107,7 @@ describe("auto-layout export: children flow in their parent", () => {
     expect(wrap["lh-p"]).toContain("flex-wrap: wrap;");
     expect(wrap["lh-p"]).toContain("column-gap: 5px;");
     expect(wrap["lh-p"]).toContain("row-gap: 7px;");
-    expect(wrap["lh-f"]).toContain("flex: 1 1 0px;"); // basis = the child's min width (0 here)
+    expect(wrap["lh-f"]).toContain("flex: 1 1 0px;");
     const grid = rules(family({ kind: "grid", columns: 3, gap: 5, row_gap: 7, padding: pad(2), align: "start" }, [["a", ["fixed", "fixed"]], ["f", ["fill", "fixed"]]]));
     expect(grid["lh-p"]).toContain("display: grid;");
     expect(grid["lh-p"]).toContain("grid-template-columns: repeat(3, minmax(0, 1fr));");
@@ -191,5 +191,65 @@ describe("hidden layers", () => {
     expect(flow["lh-a"]).not.toMatch(/max-(width|height)/);
     expect(flow["lh-p"]).not.toContain("padding");
     expect(rules(family(free, [["a", ["fixed", "fixed"]]]))["lh-a"]).toContain("max-width: 1000px;");
+  });
+});
+
+describe("auto-layout export: the page places layers where the editor does", () => {
+  const with_ = (document: Document, id: string, over: Partial<Node>): Document => {
+    const nodes = document.manifest.pages[0]!.nodes;
+    document.manifest.pages[0]!.nodes = nodes.map((one) => (one.id.value === id ? { ...one, ...over } : one));
+    return document;
+  };
+  const grid = (align: "start" | "justify" = "start"): Layout => ({ kind: "grid", columns: 2, gap: 5, row_gap: 7, padding: pad(0), align });
+  const inside = (value: number): Layout => ({ kind: "column", gap: 0, padding: pad(value), align: "start" });
+
+  it("keeps the rows of a grid as high as their layers unless the grid follows its content without a limit", () => {
+    const rows = (over: Partial<Node>) => /grid-auto-rows: [^;]+/.exec(rules(family(grid(), [["a", ["fixed", "hug"]]], over))["lh-p"]!)?.[0];
+    expect(rows({ size_mode: ["fixed", "fixed"] })).toBe("grid-auto-rows: max-content");
+    expect(rows({ size_mode: ["fixed", "fill"], max: [100_000, 100_000] })).toBe("grid-auto-rows: max-content");
+    expect(rows({ size_mode: ["fixed", "hug"], max: [100_000, 300] })).toBe("grid-auto-rows: max-content");
+    expect(rows({ size_mode: ["fixed", "hug"], max: [100_000, 100_000] })).toBeUndefined();
+  });
+
+  it("places a filled layer with a maximum by the alignment of its row or column", () => {
+    const of = (kind: "row" | "column", align: "start" | "center" | "end", max: [number, number], mode: SizeMode = "fixed") =>
+      rules(with_(family({ kind, gap: 0, padding: pad(0), align }, [["a", kind === "column" ? ["fill", "fixed"] : ["fixed", "fill"]]], { size_mode: [mode, mode] }), "a", { max }))["lh-a"]!;
+    expect(of("column", "center", [60, 100_000])).toMatch(/align-self: safe center;\n\s*width: 100%;/);
+    expect(of("column", "end", [60, 100_000])).toMatch(/align-self: safe flex-end;\n\s*width: 100%;/);
+    expect(of("row", "center", [100_000, 30])).toMatch(/align-self: safe center;\n\s*height: 100%;/);
+    expect(of("column", "center", [60, 100_000], "hug")).toContain("width: 100%;");
+    // At the start, without a maximum, or in a row as high as its content, stretching is right.
+    expect(of("column", "start", [60, 100_000])).toContain("align-self: stretch;");
+    expect(of("column", "center", [100_000, 100_000])).toContain("align-self: stretch;");
+    expect(of("row", "center", [100_000, 30], "hug")).toContain("align-self: stretch;");
+  });
+
+  it("starts filled layers with different paddings from the same width, also when only one width range differs", () => {
+    const pair = (first: Partial<Node>, second: Partial<Node>, kind: "row" | "wrap" = "row", mode: SizeMode = "fixed") => {
+      const layout = { kind, gap: 0, ...(kind === "wrap" ? { row_gap: 0 } : {}), padding: pad(0), align: "start" } as Layout;
+      const css = rules(with_(with_(family(layout, [["a", ["fill", "fixed"]], ["b", ["fill", "fixed"]]], { size_mode: [mode, "fixed"] }), "a", first), "b", second));
+      return ["lh-a", "lh-b"].map((name) => /flex: [^;]+/.exec(css[name] ?? "")?.[0]);
+    };
+    expect(pair({ kind: "frame", layout: inside(24) }, {})).toEqual(["flex: 1 1 48px", "flex: 1 1 48px"]);
+    expect(pair({ kind: "frame", layout: inside(24) }, { kind: "frame", layout: inside(24) })).toEqual(["flex: 1 1 0px", "flex: 1 1 0px"]);
+    expect(pair({ kind: "frame", layout: inside(24) }, { visible: false })[0]).toBe("flex: 1 1 0px");
+    expect(pair({ kind: "frame", layout: inside(24) }, {}, "row", "hug")).toEqual(["flex: 1 1 0px", "flex: 1 1 0px"]);
+    expect(pair({ kind: "frame", layout: inside(8), width_overrides: [{ range_ids: [parseId("phone")], set: { layout: inside(4) } }] }, { kind: "frame", layout: inside(8) })).toEqual([
+      "flex: 1 1 16px",
+      "flex: 1 1 16px",
+    ]);
+    // Minimums that differ do not change the shares of a wrapping line.
+    expect(pair({ min: [30, 0] }, {}, "wrap")).toEqual(["flex: 1 1 0px", "flex: 1 1 0px"]);
+  });
+
+  it("gives a justified grid that follows its content the width of its layers", () => {
+    const says = (mode: SizeMode, most: number, over: Partial<Node> = {}) =>
+      rules(with_(family(grid("justify"), [["a", ["fixed", "fixed"]]], { size_mode: [mode, "hug"], max: [most, 1000] }), "a", over))["lh-a"]!.match(/(min-width|contain|contain-intrinsic-inline-size): [^;]+/g);
+    expect(says("hug", 100_000)).toEqual(["min-width: 100px"]);
+    expect(says("hug", 100_000, { max: [70, 1000] })).toEqual(["min-width: 70px"]);
+    expect(says("hug", 300)).toEqual(["min-width: 0px", "contain: inline-size", "contain-intrinsic-inline-size: 100px"]);
+    // The browser adds the padding of the layer to that size.
+    expect(says("hug", 300, { kind: "frame", layout: inside(8) })).toEqual(["min-width: 0px", "contain: inline-size", "contain-intrinsic-inline-size: 84px"]);
+    expect(says("fixed", 100_000)).toEqual(["min-width: 0px"]);
   });
 });

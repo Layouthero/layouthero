@@ -1,7 +1,18 @@
 // Auto Layout -> CSS flex/grid. The engine (benchmarks/native/layout) is the reference: a row,
 // column, wrap or grid frame lays its visible children out in flow; a `none` frame positions
 // them absolutely from their authored x/y; hidden children take no space.
-import { effectiveSpan, layoutAxes, type Alignment, type AxisAnchor, type AxisLayout, type Layout, type Node } from "@layouthero/core";
+import {
+  effectiveArtworkTheme,
+  effectiveSpan,
+  layoutAxes,
+  resolveNodeLayout,
+  type Alignment,
+  type AxisAnchor,
+  type AxisLayout,
+  type Document,
+  type Layout,
+  type Node,
+} from "@layouthero/core";
 
 export type CssMap = Record<string, string>;
 
@@ -96,6 +107,9 @@ export function containerCss(node: Node): CssMap {
   } else {
     out.display = "grid";
     out.gridTemplateColumns = `repeat(${layout.columns}, minmax(0, 1fr))`;
+    // In a grid whose height does not follow its content, or only up to a maximum, a browser may squeeze the rows
+    // below their content, so that the layers lie over each other. The editor keeps the rows and the frame cuts them.
+    if (node.size_mode[1] !== "hug" || node.max[1] < NO_LIMIT) out.gridAutoRows = "max-content";
     out.columnGap = px(layout.gap ?? 0);
     out.rowGap = px(layout.row_gap ?? 0);
     out.alignContent = "start";
@@ -118,11 +132,45 @@ function minMax(node: Node): CssMap {
 }
 
 /**
- * Item side: how a child takes part in its parent's flow. Fixed keeps its size and never shrinks,
- * Hug is its content, Fill shares the free main-axis space (basis 0, so min/max water-fill like
- * the engine). On the cross axis Fill stretches and everything else keeps its own size.
+ * How much of a row (width) or a column (height) every Fill child starts with, by the id of the parent.
+ *
+ * An element is never smaller than its padding, so a browser gives a child with more padding more room before it
+ * shares out the rest, while the editor gives all the same. Starting all of them with the largest padding among them
+ * makes the shares equal again. Paddings and sizes of the width ranges count too: one start holds for every range.
  */
-export function flowItemCss(node: Node, parent: Node): CssMap {
+const startsOf = new WeakMap<Document, Map<string, readonly [width: number, height: number]>>();
+
+function fillStart(document: Document, parent: Node): readonly [width: number, height: number] {
+  let starts = startsOf.get(document);
+  if (!starts) {
+    const theme = effectiveArtworkTheme(document);
+    const found = new Map<string, [Set<number>, Set<number>]>();
+    for (const node of document.manifest.pages.flatMap((page) => page.nodes)) {
+      if (!node.parent_id || node.placement != null) continue;
+      const sets = (node.width_overrides ?? []).map((override) => override.set);
+      if (!node.visible && !sets.some((set) => set.visible)) continue;
+      const own = resolveNodeLayout(document, node, theme);
+      const paddings = [own, ...sets.flatMap((set) => (set.layout ? [set.layout] : []))].map((layout) => (layout.kind === "none" ? null : layout.padding));
+      const modes = [node.size_mode, ...sets.flatMap((set) => (set.size_mode ? [set.size_mode] : []))];
+      const at = found.get(node.parent_id.value) ?? [new Set<number>(), new Set<number>()];
+      found.set(node.parent_id.value, at);
+      for (const padding of paddings) {
+        if (modes.some((mode) => mode[0] === "fill")) at[0].add(padding ? padding.left + padding.right : 0);
+        if (modes.some((mode) => mode[1] === "fill")) at[1].add(padding ? padding.top + padding.bottom : 0);
+      }
+    }
+    starts = new Map([...found].map(([id, axes]) => [id, axes.map((all) => (all.size > 1 ? Math.max(...all) : 0)) as [number, number]]));
+    startsOf.set(document, starts);
+  }
+  return starts.get(parent.id.value) ?? [0, 0];
+}
+
+/**
+ * Item side: how a child takes part in its parent's flow. Fixed keeps its size and never shrinks,
+ * Hug is its content, Fill shares the free main-axis space (all from the same start, so min/max
+ * water-fill like the engine). On the cross axis Fill stretches and everything else keeps its own size.
+ */
+export function flowItemCss(node: Node, parent: Node, document: Document): CssMap {
   const layout = parent.layout as FlowLayout;
   const out: CssMap = { ...minMax(node) };
   const [wMode, hMode] = node.size_mode;
@@ -139,8 +187,17 @@ export function flowItemCss(node: Node, parent: Node): CssMap {
     // `safe` keeps a minimum larger than the cell at the start, as the engine's clamped offset does.
     // Start, justify and a Fill axis without a real maximum keep `stretch`, byte for byte.
     const cellAlign = layout.align === "center" ? "safe center" : layout.align === "end" ? "safe end" : null;
-    if (justify) out.justifySelf = "stretch";
-    else if (wMode === "fill" && cellAlign && node.max[0] < NO_LIMIT) {
+    if (justify) {
+      out.justifySelf = "stretch";
+      // A grid that follows its content takes the width of its columns from its layers, and a stretched one has none to give.
+      if (wMode === "fixed" && parent.size_mode[0] === "hug") {
+        const own = Math.max(node.min[0], Math.min(width, node.max[0]));
+        const sides = node.layout.kind === "none" ? 0 : node.layout.padding.left + node.layout.padding.right;
+        // The maximum of the grid may leave less than that: then the width only counts for the columns.
+        if (parent.max[0] < NO_LIMIT) Object.assign(out, { contain: "inline-size", containIntrinsicInlineSize: px(Math.max(0, own - sides)) });
+        else out.minWidth = px(own);
+      }
+    } else if (wMode === "fill" && cellAlign && node.max[0] < NO_LIMIT) {
       out.justifySelf = cellAlign;
       out.width = "100%";
     } else if (wMode === "fill") out.justifySelf = "stretch";
@@ -161,7 +218,6 @@ export function flowItemCss(node: Node, parent: Node): CssMap {
   const crossProp = mainIsWidth ? "height" : "width";
   const mainSize = mainIsWidth ? width : height;
   const crossSize = mainIsWidth ? height : width;
-  const mainMin = mainIsWidth ? node.min[0] : node.min[1];
 
   if (mainMode === "fixed") {
     out[mainProp] = px(mainSize);
@@ -169,11 +225,19 @@ export function flowItemCss(node: Node, parent: Node): CssMap {
   } else if (mainMode === "hug") {
     out.flex = "0 0 auto";
   } else {
-    // A wrapping line breaks on the Fill child's minimum, then the child grows into the line.
-    out.flex = layout.kind === "wrap" ? `1 1 ${px(mainMin)}` : "1 1 0px";
+    // A wrapping line breaks on the Fill child's minimum too: the browser counts a start below it as the minimum.
+    // A parent that follows its content has no room to share out.
+    const start = parent.size_mode[mainIsWidth ? 0 : 1] === "hug" ? 0 : fillStart(document, parent)[mainIsWidth ? 0 : 1];
+    out.flex = `1 1 ${px(start)}`;
   }
+  const cellAlign = layout.align === "center" ? "safe center" : layout.align === "end" ? "safe flex-end" : null;
   if (crossMode === "fixed") out[crossProp] = px(crossSize);
-  else if (crossMode === "fill") out.alignSelf = "stretch";
+  else if (crossMode === "fill" && cellAlign && node.max[mainIsWidth ? 1 : 0] < NO_LIMIT && layout.kind !== "wrap" && !(mainIsWidth && parent.size_mode[1] === "hug")) {
+    // As in a grid: a stretched child stops at its maximum and then stands at the start. A share of 100% keeps the
+    // alignment. The height of a row that follows its content, or of a wrapping line, is no base for a share.
+    out.alignSelf = cellAlign;
+    out[crossProp] = "100%";
+  } else if (crossMode === "fill") out.alignSelf = "stretch";
   return out;
 }
 
