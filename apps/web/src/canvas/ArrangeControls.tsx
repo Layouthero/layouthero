@@ -24,6 +24,9 @@ import type { ArrangeAction } from "./arrange.ts";
 
 export type ArrangeHandler = (action: ArrangeAction) => { ok: boolean; message: string } | undefined;
 
+/** Most layers listed in the list to align to. Thousands of options make the list slow and are not read. */
+const ALIGN_TO_OPTIONS = 100;
+
 /** What several layers have beside the buttons: the layer to align to, their spacing, tidy up. */
 export interface ArrangeTools {
   alignTo: string | null;
@@ -118,6 +121,10 @@ export const ArrangeControls: React.FC<{
     return result?.ok === true;
   };
   if (blocked && count === 1) return <>{children}</>;
+  const listed =
+    !tools || tools.layers.length <= ALIGN_TO_OPTIONS
+      ? tools?.layers ?? []
+      : [...tools.layers.slice(0, ALIGN_TO_OPTIONS), ...tools.layers.slice(ALIGN_TO_OPTIONS).filter((layer) => layer.id === tools.alignTo)];
   return (
     <>
       {blocked ? null : (
@@ -148,7 +155,7 @@ export const ArrangeControls: React.FC<{
             onChange={(event) => tools.onAlignTo(event.target.value || null)}
           >
             <option value="">{t("arrange.alignToSelection")}</option>
-            {tools.layers.map((layer) => (
+            {listed.map((layer) => (
               <option key={layer.id} value={layer.id}>{layer.name}</option>
             ))}
           </select>

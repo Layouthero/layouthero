@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.4.11, pre-alpha, 2026-12-29
+
+- **Duplicate a page**: the copy brings its screens, links, sections, export areas and guides.
+- **Move to another page**: send layers to another page from their menu. Before the move you see which links would be removed. Locked layers stay. You also see which layers leave the source of a component or stop being hidden or private.
+- **Delete several pages**: choose them in the page list and delete them in one step. One undo brings them back.
+- **Page actions**: rename, move, duplicate and delete are one button on the row of the open page, always in sight, with their keys.
+- **Working in a team**: if one person moves a screen to another page while another links to it, you choose whether it moves or stays. No link is removed without asking.
+- **Fixed in team copies**: a layer that one person moved out of a page, frame or group and then deleted that holder is no longer lost when the two versions are combined.
+- **For agents and the command line**: a page is duplicated and layers move to another page with commands. A proposal says what moves where.
+
+Projects open as before, and no project needs a newer version because of these.
+
 ## 0.4.10, pre-alpha, 2026-12-29
 
 - **Copy style takes the whole look**: fills, strokes, shadows, blur, blend mode, corners, opacity, tokens and saved styles, and typography between texts.

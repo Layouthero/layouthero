@@ -17,7 +17,8 @@ Handing work over and daily edits take less time. One small version after anothe
 - [x] Zoom and exact moves (0.4.8)
 - [x] Select what matches (0.4.9)
 - [x] Copy a look (0.4.10)
-- [ ] **Pages and names.** Duplicate a page, move layers to another page, and rename many layers at once.
+- [x] Pages (0.4.11)
+- [ ] **Names and colors.** Rename many layers at once, change one color everywhere, and check a design against its own design system.
 
 ## Next
 

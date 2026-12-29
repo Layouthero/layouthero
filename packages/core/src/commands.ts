@@ -48,6 +48,7 @@ import {
 } from "./index";
 import { exportPresetsError, exportRowsError, normalizedExportPresets, normalizedExportRows, type ExportPreset, type ExportRow } from "./exportSettings";
 import { normalizedPlacement, sizeModesForPlacement, type Placement } from "./placement";
+import { duplicatePage, moveToPage, type OperationDuplicatePage, type OperationMoveNodeToPage } from "./pageEdits";
 import { gridSpanError, normalizedGridSpan, type GridSpan } from "./gridSpan";
 import { opacityOperationIssue } from "./opacity";
 import { canvasColorError, normalizedPaintFields } from "./paintFields";
@@ -957,6 +958,8 @@ export type Operation =
   | OperationSetAnimatedPictures
   | OperationReorderPage
   | OperationDeletePage
+  | OperationDuplicatePage
+  | OperationMoveNodeToPage
   | OperationCreateSection
   | OperationRenameSection
   | OperationDeleteSection
@@ -3158,6 +3161,20 @@ export class DocumentStore {
           ordered_root_ids: [],
         });
         changedIds.push(deepClone(op.id));
+        return null;
+      }
+      case "DuplicatePage": {
+        const nameError = validatePageName(op.name);
+        if (nameError) return commandError("VALIDATION", nameError, { id: op.id.value });
+        const result = duplicatePage(doc, op, batchDeleted);
+        if (!result.ok) return commandError(result.code, result.message, { id: op.id.value });
+        changedIds.push(...result.changed);
+        return null;
+      }
+      case "MoveNodeToPage": {
+        const result = moveToPage(doc, op);
+        if (!result.ok) return commandError(result.code, result.message, { id: op.id.value });
+        changedIds.push(...result.changed);
         return null;
       }
       case "RenamePage": {

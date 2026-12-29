@@ -392,6 +392,10 @@
   outline-offset: -0.5px;
 }
 
+/* The same frames as one drawing, where there are hundreds of them. */
+.lh-canvas-outlines { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.lh-canvas-outlines > path { fill: none; stroke: var(--accent, #5849d5); stroke-width: 1px; }
+
 /* The area beside a corner where a drag turns the selection. It lies outside the box, under the handles. */
 .lh-canvas-turn {
   position: absolute;

@@ -1,0 +1,1186 @@
+{
+ "document": {
+  "components": [
+   {
+    "id": "cmp-1",
+    "name": "Box",
+    "nodes": [
+     {
+      "asset_ref": null,
+      "children": [
+       "tpl-slot"
+      ],
+      "component_ref": null,
+      "geometry": {
+       "height": 120,
+       "rotation": 0,
+       "width": 120,
+       "x": 0,
+       "y": 0
+      },
+      "id": "tpl-root",
+      "kind": "frame",
+      "layout": "none",
+      "locked": false,
+      "max": [
+       10000,
+       10000
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "name": "tpl-root",
+      "overrides": {},
+      "paint": "none",
+      "parent_id": null,
+      "semantic_role": null,
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "visible": true
+     },
+     {
+      "asset_ref": null,
+      "children": [],
+      "component_ref": null,
+      "geometry": {
+       "height": 100,
+       "rotation": 0,
+       "width": 100,
+       "x": 0,
+       "y": 0
+      },
+      "id": "tpl-slot",
+      "kind": "frame",
+      "layout": "none",
+      "locked": false,
+      "max": [
+       10000,
+       10000
+      ],
+      "min": [
+       0,
+       0
+      ],
+      "name": "tpl-slot",
+      "overrides": {},
+      "paint": "none",
+      "parent_id": "tpl-root",
+      "semantic_role": null,
+      "size_mode": [
+       "fixed",
+       "fixed"
+      ],
+      "visible": true
+     }
+    ],
+    "overrides_whitelist": [],
+    "root_node_id": "tpl-root",
+    "slots": [
+     {
+      "allowed_kinds": [
+       "rect"
+      ],
+      "name": "content",
+      "node_id": "tpl-slot"
+     }
+    ]
+   }
+  ],
+  "manifest": {
+   "active_branch": null,
+   "created_at": "2026-12-26T00:00:00Z",
+   "document_id": "doc-move",
+   "format_version": 1,
+   "pages": [
+    {
+     "canvas_color": {
+      "a": 255,
+      "b": 3,
+      "g": 2,
+      "r": 1
+     },
+     "export_areas": [
+      {
+       "id": "area",
+       "name": "Area",
+       "rect": {
+        "height": 300,
+        "width": 900,
+        "x": 0,
+        "y": 0
+       }
+      }
+     ],
+     "guides": [
+      {
+       "axis": "y",
+       "id": "g",
+       "position": 16
+      }
+     ],
+     "id": "p-a",
+     "name": "A",
+     "nodes": [
+      {
+       "asset_ref": null,
+       "children": [
+        "card",
+        "inst"
+       ],
+       "component_ref": null,
+       "geometry": {
+        "height": 300,
+        "rotation": 0,
+        "width": 400,
+        "x": 0,
+        "y": 0
+       },
+       "guides": [
+        {
+         "axis": "x",
+         "id": "g",
+         "position": 8
+        }
+       ],
+       "id": "screen1",
+       "kind": "frame",
+       "layout": "none",
+       "locked": false,
+       "max": [
+        10000,
+        10000
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "name": "screen1",
+       "overrides": {},
+       "paint": "none",
+       "parent_id": null,
+       "semantic_role": null,
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "visible": true
+      },
+      {
+       "asset_ref": null,
+       "children": [
+        "label"
+       ],
+       "component_ref": null,
+       "geometry": {
+        "height": 80,
+        "rotation": 0,
+        "width": 100,
+        "x": 20,
+        "y": 30
+       },
+       "id": "card",
+       "kind": "frame",
+       "layout": "none",
+       "locked": false,
+       "max": [
+        10000,
+        10000
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "name": "card",
+       "overrides": {},
+       "paint": "none",
+       "parent_id": "screen1",
+       "semantic_role": null,
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "visible": true
+      },
+      {
+       "asset_ref": null,
+       "children": [],
+       "component_ref": null,
+       "geometry": {
+        "height": 20,
+        "rotation": 0,
+        "width": 50,
+        "x": 5,
+        "y": 5
+       },
+       "id": "label",
+       "kind": "rect",
+       "layout": "none",
+       "locked": false,
+       "max": [
+        10000,
+        10000
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "name": "label",
+       "overrides": {},
+       "paint": "none",
+       "parent_id": "card",
+       "semantic_role": null,
+       "size_mode": [
+        "fill",
+        "fixed"
+       ],
+       "visible": true
+      },
+      {
+       "asset_ref": null,
+       "children": [
+        "fill"
+       ],
+       "component_ref": "cmp-1",
+       "geometry": {
+        "height": 120,
+        "rotation": 0,
+        "width": 120,
+        "x": 200,
+        "y": 30
+       },
+       "id": "inst",
+       "kind": "instance",
+       "layout": "none",
+       "locked": false,
+       "max": [
+        10000,
+        10000
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "name": "inst",
+       "overrides": {},
+       "paint": "none",
+       "parent_id": "screen1",
+       "semantic_role": null,
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "visible": true
+      },
+      {
+       "asset_ref": null,
+       "children": [],
+       "component_ref": null,
+       "geometry": {
+        "height": 20,
+        "rotation": 0,
+        "width": 20,
+        "x": 0,
+        "y": 0
+       },
+       "id": "fill",
+       "kind": "rect",
+       "layout": "none",
+       "locked": false,
+       "max": [
+        10000,
+        10000
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "name": "fill",
+       "overrides": {},
+       "paint": "none",
+       "parent_id": "inst",
+       "semantic_role": null,
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "visible": true
+      },
+      {
+       "asset_ref": null,
+       "children": [
+        "back"
+       ],
+       "component_ref": null,
+       "geometry": {
+        "height": 300,
+        "rotation": 0,
+        "width": 400,
+        "x": 500,
+        "y": 0
+       },
+       "id": "screen2",
+       "kind": "frame",
+       "layout": "none",
+       "locked": false,
+       "max": [
+        10000,
+        10000
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "name": "screen2",
+       "overrides": {},
+       "paint": "none",
+       "parent_id": null,
+       "semantic_role": null,
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "visible": true
+      },
+      {
+       "asset_ref": null,
+       "children": [],
+       "component_ref": null,
+       "geometry": {
+        "height": 20,
+        "rotation": 0,
+        "width": 40,
+        "x": 10,
+        "y": 10
+       },
+       "id": "back",
+       "kind": "rect",
+       "layout": "none",
+       "locked": false,
+       "max": [
+        10000,
+        10000
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "name": "back",
+       "overrides": {},
+       "paint": "none",
+       "parent_id": "screen2",
+       "semantic_role": null,
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "visible": true
+      },
+      {
+       "asset_ref": null,
+       "children": [],
+       "component_ref": null,
+       "geometry": {
+        "height": 50,
+        "rotation": 0,
+        "width": 50,
+        "x": 0,
+        "y": 400
+       },
+       "id": "loose",
+       "kind": "rect",
+       "layout": "none",
+       "locked": false,
+       "max": [
+        10000,
+        10000
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "name": "loose",
+       "overrides": {},
+       "paint": "none",
+       "parent_id": null,
+       "semantic_role": null,
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "visible": true
+      },
+      {
+       "asset_ref": null,
+       "children": [],
+       "component_ref": null,
+       "geometry": {
+        "height": 50,
+        "rotation": 0,
+        "width": 50,
+        "x": 100,
+        "y": 400
+       },
+       "id": "pinned",
+       "kind": "rect",
+       "layout": "none",
+       "locked": true,
+       "max": [
+        10000,
+        10000
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "name": "pinned",
+       "overrides": {},
+       "paint": "none",
+       "parent_id": null,
+       "semantic_role": null,
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "visible": true
+      },
+      {
+       "asset_ref": null,
+       "children": [
+        "held"
+       ],
+       "component_ref": null,
+       "geometry": {
+        "height": 100,
+        "rotation": 0,
+        "width": 100,
+        "x": 200,
+        "y": 400
+       },
+       "id": "holder",
+       "kind": "frame",
+       "layout": "none",
+       "locked": false,
+       "max": [
+        10000,
+        10000
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "name": "holder",
+       "overrides": {},
+       "paint": "none",
+       "parent_id": null,
+       "semantic_role": null,
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "visible": true
+      },
+      {
+       "asset_ref": null,
+       "children": [],
+       "component_ref": null,
+       "geometry": {
+        "height": 10,
+        "rotation": 0,
+        "width": 10,
+        "x": 1,
+        "y": 1
+       },
+       "id": "held",
+       "kind": "rect",
+       "layout": "none",
+       "locked": true,
+       "max": [
+        10000,
+        10000
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "name": "held",
+       "overrides": {},
+       "paint": "none",
+       "parent_id": "holder",
+       "semantic_role": null,
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "visible": true
+      }
+     ],
+     "ordered_root_ids": [
+      "screen1",
+      "screen2",
+      "loose",
+      "pinned",
+      "holder"
+     ],
+     "prototype": {
+      "links": [
+       {
+        "id": "l-across",
+        "source_node_id": "card",
+        "target_frame_id": "screen2",
+        "trigger": "click"
+       },
+       {
+        "id": "l-back",
+        "source_node_id": "back",
+        "target_frame_id": "screen1",
+        "trigger": "click"
+       },
+       {
+        "id": "l-own",
+        "source_node_id": "label",
+        "target_frame_id": "screen1",
+        "trigger": "click"
+       },
+       {
+        "id": "l-gone",
+        "source_node_id": "card",
+        "target_frame_id": "gone",
+        "trigger": "click"
+       }
+      ],
+      "start_frame_id": "screen1"
+     },
+     "sections": [
+      {
+       "frame_ids": [
+        "screen1",
+        "screen2"
+       ],
+       "id": "sec",
+       "name": "Flow"
+      }
+     ]
+    },
+    {
+     "id": "p-b",
+     "name": "B",
+     "nodes": [
+      {
+       "asset_ref": null,
+       "children": [],
+       "component_ref": null,
+       "geometry": {
+        "height": 300,
+        "rotation": 0,
+        "width": 400,
+        "x": 0,
+        "y": 0
+       },
+       "id": "screen3",
+       "kind": "rect",
+       "layout": "none",
+       "locked": false,
+       "max": [
+        10000,
+        10000
+       ],
+       "min": [
+        0,
+        0
+       ],
+       "name": "screen3",
+       "overrides": {},
+       "paint": "none",
+       "parent_id": null,
+       "semantic_role": null,
+       "size_mode": [
+        "fixed",
+        "fixed"
+       ],
+       "visible": true
+      }
+     ],
+     "ordered_root_ids": [
+      "screen3"
+     ]
+    }
+   ],
+   "project_id": "proj-move",
+   "required_features": [
+    "guides.1",
+    "page.canvas.1"
+   ],
+   "revision": 1,
+   "title": "move",
+   "updated_at": "2026-12-26T00:00:00Z"
+  },
+  "tokens": []
+ },
+ "guides": {
+  "page": [
+   "p-c-17"
+  ],
+  "layer": [
+   "p-c-1",
+   "p-c-18"
+  ]
+ },
+ "area": "p-c-13",
+ "cases": [
+  {
+   "name": "the copy stands after the page, with new ids everywhere and without the broken link",
+   "operations": [
+    {
+     "kind": "DuplicatePage",
+     "id": {
+      "value": "p-a"
+     },
+     "new_id": {
+      "value": "p-c"
+     },
+     "name": "A copy"
+    }
+   ],
+   "pages": [
+    {
+     "roots": [
+      "screen1",
+      "screen2",
+      "loose",
+      "pinned",
+      "holder"
+     ],
+     "layers": [
+      [
+       "screen1",
+       null,
+       0,
+       0,
+       400,
+       300,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "card",
+       "screen1",
+       20,
+       30,
+       100,
+       80,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "label",
+       "card",
+       5,
+       5,
+       50,
+       20,
+       "fill",
+       "fixed"
+      ],
+      [
+       "inst",
+       "screen1",
+       200,
+       30,
+       120,
+       120,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "fill",
+       "inst",
+       0,
+       0,
+       20,
+       20,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "screen2",
+       null,
+       500,
+       0,
+       400,
+       300,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "back",
+       "screen2",
+       10,
+       10,
+       40,
+       20,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "loose",
+       null,
+       0,
+       400,
+       50,
+       50,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "pinned",
+       null,
+       100,
+       400,
+       50,
+       50,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "holder",
+       null,
+       200,
+       400,
+       100,
+       100,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "held",
+       "holder",
+       1,
+       1,
+       10,
+       10,
+       "fixed",
+       "fixed"
+      ]
+     ],
+     "sections": {
+      "sec": [
+       "screen1",
+       "screen2"
+      ]
+     },
+     "start": "screen1",
+     "links": {
+      "l-across": [
+       "card",
+       "screen2"
+      ],
+      "l-back": [
+       "back",
+       "screen1"
+      ],
+      "l-own": [
+       "label",
+       "screen1"
+      ],
+      "l-gone": [
+       "card",
+       "gone"
+      ]
+     },
+     "id": "p-a"
+    },
+    {
+     "roots": [
+      "p-c-1",
+      "p-c-6",
+      "p-c-8",
+      "p-c-9",
+      "p-c-10"
+     ],
+     "layers": [
+      [
+       "p-c-1",
+       null,
+       0,
+       0,
+       400,
+       300,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "p-c-2",
+       "p-c-1",
+       20,
+       30,
+       100,
+       80,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "p-c-3",
+       "p-c-2",
+       5,
+       5,
+       50,
+       20,
+       "fill",
+       "fixed"
+      ],
+      [
+       "p-c-4",
+       "p-c-1",
+       200,
+       30,
+       120,
+       120,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "p-c-5",
+       "p-c-4",
+       0,
+       0,
+       20,
+       20,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "p-c-6",
+       null,
+       500,
+       0,
+       400,
+       300,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "p-c-7",
+       "p-c-6",
+       10,
+       10,
+       40,
+       20,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "p-c-8",
+       null,
+       0,
+       400,
+       50,
+       50,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "p-c-9",
+       null,
+       100,
+       400,
+       50,
+       50,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "p-c-10",
+       null,
+       200,
+       400,
+       100,
+       100,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "p-c-11",
+       "p-c-10",
+       1,
+       1,
+       10,
+       10,
+       "fixed",
+       "fixed"
+      ]
+     ],
+     "sections": {
+      "p-c-12": [
+       "p-c-1",
+       "p-c-6"
+      ]
+     },
+     "start": "p-c-1",
+     "links": {
+      "p-c-14": [
+       "p-c-2",
+       "p-c-6"
+      ],
+      "p-c-15": [
+       "p-c-7",
+       "p-c-1"
+      ],
+      "p-c-16": [
+       "p-c-3",
+       "p-c-1"
+      ]
+     },
+     "id": "p-c"
+    },
+    {
+     "roots": [
+      "screen3"
+     ],
+     "layers": [
+      [
+       "screen3",
+       null,
+       0,
+       0,
+       400,
+       300,
+       "fixed",
+       "fixed"
+      ]
+     ],
+     "sections": {},
+     "start": null,
+     "links": {},
+     "id": "p-b"
+    }
+   ]
+  },
+  {
+   "name": "an id that is taken is not used again",
+   "operations": [
+    {
+     "kind": "DuplicatePage",
+     "id": {
+      "value": "p-a"
+     },
+     "new_id": {
+      "value": "p-b"
+     },
+     "name": "A copy"
+    }
+   ],
+   "error": "p-b"
+  },
+  {
+   "name": "a page that is not there is not copied",
+   "operations": [
+    {
+     "kind": "DuplicatePage",
+     "id": {
+      "value": "p-x"
+     },
+     "new_id": {
+      "value": "p-c"
+     },
+     "name": "A copy"
+    }
+   ],
+   "error": "p-x"
+  },
+  {
+   "name": "a copy needs a name",
+   "operations": [
+    {
+     "kind": "DuplicatePage",
+     "id": {
+      "value": "p-a"
+     },
+     "new_id": {
+      "value": "p-c"
+     },
+     "name": "  "
+    }
+   ],
+   "error": "name"
+  },
+  {
+   "name": "a link that already leads nowhere goes with its source",
+   "operations": [
+    {
+     "kind": "MoveNodeToPage",
+     "id": {
+      "value": "screen1"
+     },
+     "page_id": {
+      "value": "p-b"
+     },
+     "remove_links": true
+    }
+   ],
+   "pages": [
+    {
+     "roots": [
+      "screen2",
+      "loose",
+      "pinned",
+      "holder"
+     ],
+     "layers": [
+      [
+       "screen2",
+       null,
+       500,
+       0,
+       400,
+       300,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "back",
+       "screen2",
+       10,
+       10,
+       40,
+       20,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "loose",
+       null,
+       0,
+       400,
+       50,
+       50,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "pinned",
+       null,
+       100,
+       400,
+       50,
+       50,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "holder",
+       null,
+       200,
+       400,
+       100,
+       100,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "held",
+       "holder",
+       1,
+       1,
+       10,
+       10,
+       "fixed",
+       "fixed"
+      ]
+     ],
+     "sections": {
+      "sec": [
+       "screen2"
+      ]
+     },
+     "start": null,
+     "links": {},
+     "id": "p-a"
+    },
+    {
+     "roots": [
+      "screen3",
+      "screen1"
+     ],
+     "layers": [
+      [
+       "screen3",
+       null,
+       0,
+       0,
+       400,
+       300,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "screen1",
+       null,
+       440,
+       0,
+       400,
+       300,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "card",
+       "screen1",
+       20,
+       30,
+       100,
+       80,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "label",
+       "card",
+       5,
+       5,
+       50,
+       20,
+       "fill",
+       "fixed"
+      ],
+      [
+       "inst",
+       "screen1",
+       200,
+       30,
+       120,
+       120,
+       "fixed",
+       "fixed"
+      ],
+      [
+       "fill",
+       "inst",
+       0,
+       0,
+       20,
+       20,
+       "fixed",
+       "fixed"
+      ]
+     ],
+     "sections": {},
+     "start": "screen1",
+     "links": {
+      "l-own": [
+       "label",
+       "screen1"
+      ],
+      "l-gone": [
+       "card",
+       "gone"
+      ]
+     },
+     "id": "p-b"
+    }
+   ]
+  }
+ ]
+}

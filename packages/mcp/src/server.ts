@@ -14,7 +14,7 @@ import {
   type PermissionManager,
   type Role,
 } from "@layouthero/permissions";
-import { addsId, withholding, type Withholding } from "./withhold";
+import { addsId, withholding, WITHHELD_REFUSAL, type Withholding } from "./withhold";
 import { unheld } from "./unheld";
 import { guardArguments, guardError, guardResult, MAX_REQUEST_CHARS, SERVER_INSTRUCTIONS } from "./guard";
 import type {
@@ -285,6 +285,8 @@ export function buildDefaultTools(
         if (lacking) throw new Error(lacking);
         // Naming a withheld layer is answered as naming one that does not exist: the core is asked about such a one.
         const asked = withheld.disguise(ops);
+        // An agent does not move what it may not see, also not inside a frame it can see.
+        if (!asked && withheld.wouldMove(ops)) throw new Error(WITHHELD_REFUSAL);
         const result = engine.createProposal(base, asked?.operations ?? ops, ctx);
         if (asked) {
           if (result.ok) {
@@ -298,13 +300,16 @@ export function buildDefaultTools(
         if (!result.ok) throw new Error(withheld.refusal(result.error.message));
         const { warnings, ...diff } = result.value.diff;
         const told = mayBeSaid(warnings, withheld);
+        // A copy of a page holds copies of withheld layers under new ids: those are not named either.
+        const after = ops.some((op) => op.kind === "DuplicatePage") ? engine.previewOperations(base, ops) : null;
+        const added = after?.ok ? withholding(after.value.document, options).visible(diff.added_ids) : diff.added_ids;
         return {
           proposal_id: result.value.id,
           base_revision: result.value.base_revision,
           status: result.value.status,
           diff: {
             ...diff,
-            added_ids: withheld.visible(diff.added_ids),
+            added_ids: withheld.visible(added),
             removed_ids: withheld.visible(diff.removed_ids),
             modified_ids: withheld.visible(diff.modified_ids),
             ...(diff.affected_instance_ids ? { affected_instance_ids: withheld.visible(diff.affected_instance_ids) } : {}),

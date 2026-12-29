@@ -45,6 +45,13 @@ describe("M6-10.04 arrange status", () => {
     expect(off(3)).toEqual([]);
   });
 
+  it("does not put thousands of layers into the list to align to", () => {
+    const layers = Array.from({ length: 1_000 }, (_, i) => ({ id: `n${i}`, name: `Box ${i}` }));
+    const { container } = render(<ArrangeControls count={1_000} revision={1} onArrange={refuse} tools={{ alignTo: "n999", layers, onAlignTo: () => {}, line: null }} />);
+    expect(container.querySelectorAll("option").length).toBeLessThan(200);
+    expect(container.querySelector('option[value="n999"]')).not.toBeNull();
+  });
+
   it("turns several layers by the same number, or a quarter", () => {
     const done: unknown[] = [];
     render(<ArrangeControls count={2} revision={1} onArrange={(action) => (done.push(action), { ok: true, message: "ok" })} />);

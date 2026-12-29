@@ -12,19 +12,21 @@ const show = (value: unknown): string => (value === undefined ? "(none)" : safeT
 interface Item {
   title: string;
   value: Record<string, unknown>;
+  /** The page a layer is on. */
+  page?: string;
 }
 
 function itemsOf(document: Document): Map<string, Item> {
   const items = new Map<string, Item>();
-  const add = (kind: string, key: string, name: string, value: object, where = ""): void => {
-    items.set(`${kind}:${key}`, { title: `${kind} "${name}" (${key})${where}`, value: value as Record<string, unknown> });
+  const add = (kind: string, key: string, name: string, value: object, where = "", page?: string): void => {
+    items.set(`${kind}:${key}`, { title: `${kind} "${name}" (${key})${where}`, value: value as Record<string, unknown>, ...(page !== undefined ? { page } : {}) });
   };
   const { manifest, tokens, components, ...rest } = document;
   const { pages, revision: _revision, updated_at: _updatedAt, ...settings } = manifest;
   add("document", manifest.document_id.value, manifest.title, { ...rest, ...settings });
   for (const { nodes, ...page } of pages) {
     add("page", page.id.value, page.name, page);
-    for (const node of nodes) add("layer", node.id.value, node.name, node, ` on page "${page.name}"`);
+    for (const node of nodes) add("layer", node.id.value, node.name, node, ` on page "${page.name}"`, page.name);
   }
   for (const token of tokens) add("token", token.id.value, token.name, token);
   for (const { nodes, ...component } of components) {
@@ -59,10 +61,21 @@ export function describeChanges(before: Document, after: Document): string[] {
       lines.push(`  + add ${safeText(item.title)}`, `    ${show(item.value)}`);
       continue;
     }
+    // What moved to another page is said in words: its own fields may not have changed at all.
+    if (old.page !== undefined && item.page !== undefined && old.page !== item.page) {
+      lines.push(`  > move ${safeText(old.title.slice(0, old.title.lastIndexOf(" on page ")))} from page "${safeText(old.page)}" to page "${safeText(item.page)}"`);
+    }
     const changes: string[] = [];
     fieldChanges(old.value, item.value, "", changes);
     if (changes.length > 0) lines.push(`  ~ change ${safeText(old.title)}`, ...changes);
   }
   for (const [key, item] of from) if (!to.has(key)) lines.push(`  - remove ${safeText(item.title)}`);
+  const kept = new Set(after.manifest.pages.flatMap((page) => page.prototype?.links.map((link) => link.id.value) ?? []));
+  for (const page of before.manifest.pages) {
+    const name = (id: string) => safeText(page.nodes.find((node) => node.id.value === id)?.name ?? id);
+    for (const link of page.prototype?.links ?? []) {
+      if (!kept.has(link.id.value)) lines.push(`  - remove link from "${name(link.source_node_id.value)}" to "${name(link.target_frame_id.value)}" (${safeText(link.id.value)})`);
+    }
+  }
   return lines;
 }

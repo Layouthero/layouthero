@@ -21,7 +21,8 @@ import {
 } from "@layouthero/core";
 import type { ComponentPatch, MigrationFieldMapEntry } from "@layouthero/core";
 import { PINNED_FONT_ID, validateComponentDeprecation } from "@layouthero/core";
-import { selectionBlock } from "./selection.ts";
+import { selectionBlockIn } from "./selection.ts";
+import { byId } from "./byId.ts";
 import type { CanvasBatch } from "./types.ts";
 import { storedDocumentOf } from "./boundValues.ts";
 import { sourceOperations } from "./componentSourceCommand.ts";
@@ -344,9 +345,10 @@ export function detachInstanceCommand(input: {
 export function ownSizeInstances(document: Document, pageId: string, nodeIds: readonly string[]): Node[] {
   const page = storedDocumentOf(document).manifest.pages.find((item) => item.id.value === pageId);
   if (!page) return [];
+  const nodes = byId(page.nodes);
   return nodeIds.flatMap((id) => {
-    const node = page.nodes.find((item) => item.id.value === id);
-    return node?.kind === "instance" && node.own_size?.some(Boolean) && selectionBlock(page, id).ok ? [node] : [];
+    const node = nodes.get(id);
+    return node?.kind === "instance" && node.own_size?.some(Boolean) && selectionBlockIn(nodes, id).ok ? [node] : [];
   });
 }
 

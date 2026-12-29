@@ -4,7 +4,7 @@
  * Editing on the real path: the built app, the real engine, real pointer and key events, and what IndexedDB holds
  * afterwards. The older tests of these cards run in jsdom, where there is no layout, no canvas and no clipboard.
  */
-import { closeViewMenu, fromPalette, fromProjectMenu, toggleView, viewSwitch } from "../test/designBarPage.ts";
+import { closeViewMenu, fromPageMenu, fromPalette, fromProjectMenu, toggleView, viewSwitch } from "../test/designBarPage.ts";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { BrowserContext, Page } from "playwright";
 import type { Document } from "@layouthero/core";
@@ -639,19 +639,14 @@ describe("editing on the real path", () => {
       await bar.getByRole("tab", { name: /Page 2/ }).or(bar.getByRole("button", { name: /Page 2/ })).first().click();
       await until(() => layerNames(page), (names) => names.includes("On two"), "page two is open");
       const url = page.url();
-      const press = async (name: string) => {
-        const button = page.getByRole("button", { name, exact: true }).first();
-        if (!(await button.isVisible())) await page.getByRole("button", { name: "Active page actions" }).first().click();
-        await (await page.getByRole("menuitem", { name, exact: true }).count() ? page.getByRole("menuitem", { name, exact: true }) : button).first().click();
-      };
-      await press("Move page up");
+      await fromPageMenu(page, "Move page up");
       await until(pages, (names) => names.join() === "Page 2,Page 1", "the new order is stored");
       expect(page.url()).toBe(url);
       await page.reload();
       await until(() => layerNames(page), (names) => names.includes("On two"), "the same page after a restart");
-      await press("Delete page");
+      await fromPageMenu(page, "Delete page");
       await until(pages, (names) => names.join() === "Page 1", "one page left");
-      await press("Delete page");
+      await fromPageMenu(page, "Delete page");
       await until(async () => (await storedProject(page, id)).document.manifest.pages, (all) => all.length === 1 && all[0]!.nodes.length === 0, "an empty safe page");
       await draw(page, "r", [60, 60], [120, 120]);
       await storedWhen(page, id, (all) => all.length === 1, "the empty page can be used");
@@ -668,18 +663,13 @@ describe("editing on the real path", () => {
         await until(() => layerNames(page), (names) => names.join() === name, `${name || "the empty page"} is open`);
         if (pageId) await until(async () => page.url(), (url) => url.endsWith(`/design/${pageId}`), `the address of ${name}`);
       };
-      const press = async (name: string) => {
-        const button = page.getByRole("button", { name, exact: true }).first();
-        if (!(await button.isVisible())) await page.getByRole("button", { name: "Active page actions" }).first().click();
-        await (await page.getByRole("menuitem", { name, exact: true }).count() ? page.getByRole("menuitem", { name, exact: true }) : button).first().click();
-      };
       const wrong = page.getByText("This page is not in the project", { exact: false });
       const back = async () => { await canvasOf(page).focus(); await page.keyboard.press("ControlOrMeta+z"); };
       const go = async (name: string) => bar.getByRole("button", { name, exact: true }).first().click();
 
       await go("Page 2");
       await isOpen("Two", pageIds[1]);
-      await press("Delete page");
+      await fromPageMenu(page, "Delete page");
       await page.getByText("Deleted page Page 2.", { exact: true }).first().waitFor();
       await isOpen("Three", pageIds[2]);
       await until(pageNames, (names) => names.join() === "Page 1,Page 3,Page 4", "page two is gone");
@@ -691,7 +681,7 @@ describe("editing on the real path", () => {
       // The last page of the list: its neighbor before it.
       await go("Page 4");
       await isOpen("Four", pageIds[3]);
-      await press("Delete page");
+      await fromPageMenu(page, "Delete page");
       await isOpen("Three", pageIds[2]);
 
       // A new page that an undo takes away: the page seen before, with the words of the undo.
@@ -705,9 +695,9 @@ describe("editing on the real path", () => {
       expect(await wrong.count()).toBe(0);
       expect(await page.getByRole("tree", { name: "Layers" }).getByRole("treeitem", { name: /^One,/ }).count()).toBe(1);
 
-      // The same when the undo comes before the new page was drawn.
-      await page.getByRole("button", { name: "New page" }).first().click();
-      await until(async () => page.url(), (url) => !url.endsWith(pageIds[0]!), "the new page is open");
+      // So does an undo of a copy: not the page that follows it.
+      await fromPageMenu(page, "Duplicate page");
+      await until(async () => page.url(), (url) => !url.endsWith(pageIds[0]!), "the copy is open");
       await back();
       await isOpen("One", pageIds[0]);
       expect(await wrong.count()).toBe(0);

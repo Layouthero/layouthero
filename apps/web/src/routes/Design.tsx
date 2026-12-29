@@ -94,6 +94,7 @@ import { WidthViews } from "../canvas/WidthViews.tsx";
 import { SYNC_WIDTHS, widthForRange } from "../canvas/widthViews.ts";
 import { BatchRenameDialog } from "../canvas/BatchRenameDialog.tsx";
 import { FindReplaceDialog } from "../canvas/FindReplaceDialog.tsx";
+import { MoveToPageDialog } from "../editor/PageDialogs.tsx";
 import { setArtworkThemeCommand } from "../canvas/tokenCommand.ts";
 import { withFittedGroups } from "../canvas/groupFit.ts";
 import { updateNodeCommand } from "../canvas/nodeCommand.ts";
@@ -229,6 +230,8 @@ export interface DesignProps {
   previewButton?: React.ReactNode;
   /** Set by the route when a page action navigates: Design puts focus back on the active page row. */
   pagesFocusRequest?: React.MutableRefObject<boolean>;
+  /** V5-F11: the page actions, which the route owns beside the page list; here they are commands. */
+  pageActions?: { duplicate: () => void; deletePages: () => void };
 }
 
 type FramePreset = "frame" | "mobile" | "desktop";
@@ -263,6 +266,7 @@ export const Design: React.FC<DesignProps> = ({
   saveAction,
   previewButton,
   pagesFocusRequest,
+  pageActions,
 }) => {
   // Canvas and panels show, and build their edits from, the values that tokens give. What is stored
   // and saved stays `storedDocument`; the same object when no layer takes a value from a token.
@@ -306,6 +310,7 @@ export const Design: React.FC<DesignProps> = ({
   const [wantedSection, setWantedSection] = React.useState<"values" | null>(null);
   /** V5-F14: the layers the export window is open for. */
   const [pictureLayers, setPictureLayers] = React.useState<string[] | null>(null);
+  const [moveIds, setMoveIds] = React.useState<readonly string[] | null>(null);
   const [previewWidthState, setPreviewWidthState] = React.useState(previewWidth);
   // M2-05: which width range is being edited and what is shown over the canvas. View state only.
   const [widthRangeId, setWidthRangeId] = React.useState<string | null>(null);
@@ -1347,6 +1352,7 @@ export const Design: React.FC<DesignProps> = ({
       onCommand={onCommand}
       onPreview={onPreview}
       sceneNodes={projectedNodes}
+      onMoveToPage={canEdit ? setMoveIds : undefined}
       onSelectOnCanvas={selectOnCanvas}
       clipboard={clipboard.actions}
       onCreateComponent={createComponent}
@@ -1680,6 +1686,13 @@ export const Design: React.FC<DesignProps> = ({
           windowCommand("find-replace", t("design.findText"), () => setFindOpen(true)),
           windowCommand("export-project", t("design.export"), handleExportLhproj),
           windowCommand("see-all-components", t("complib.viewAll"), openComponentsView),
+          ...(pageActions
+            ? [
+                windowCommand("duplicate-page", t("command.duplicatePage"), pageActions.duplicate),
+                windowCommand("delete-pages", t("command.deletePages"), pageActions.deletePages),
+              ]
+            : []),
+          ...(selection.length > 0 ? [windowCommand("move-to-page", t("command.moveToPage"), () => setMoveIds(selection))] : []),
         ]
       : [];
   const menuItem = (id: string) => {
@@ -2280,6 +2293,7 @@ export const Design: React.FC<DesignProps> = ({
                 onCommand={onCommand}
                 onPreview={onPreview}
                 sceneNodes={projectedNodes}
+                onMoveToPage={canEdit ? setMoveIds : undefined}
                 onSelectOnCanvas={selectOnCanvas}
                 clipboard={clipboard.actions}
                 onCreateComponent={createComponent}
@@ -2417,6 +2431,19 @@ export const Design: React.FC<DesignProps> = ({
             onCommand={onCommand!}
             onClose={() => setRenameOpen(false)}
             onStatus={(message) => editor?.notify?.(message)}
+          />
+          <MoveToPageDialog
+            open={moveIds}
+            document={document}
+            pageId={pageId}
+            sceneNodes={projectedNodes}
+            onCommand={onCommand!}
+            onClose={() => setMoveIds(null)}
+            onDone={(message) => {
+              setMoveIds(null);
+              setSelection([]);
+              editor?.notify?.(message, "done");
+            }}
           />
           <FindReplaceDialog
             open={findOpen}

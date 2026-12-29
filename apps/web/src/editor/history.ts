@@ -32,6 +32,8 @@ const OPERATION_LABELS: Record<Operation["kind"], MessageKey> = {
   SetPageCanvas: "history.op.SetPageCanvas",
   ReorderPage: "history.op.ReorderPage",
   DeletePage: "history.op.DeletePage",
+  DuplicatePage: "history.op.DuplicatePage",
+  MoveNodeToPage: "history.op.MoveNodeToPage",
   CreateSection: "history.op.CreateSection",
   RenameSection: "history.op.RenameSection",
   DeleteSection: "history.op.DeleteSection",

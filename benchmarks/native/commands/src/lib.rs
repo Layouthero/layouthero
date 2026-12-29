@@ -8,9 +8,12 @@
 //! checks, actor/permission hooks, locked-node protection, undo/redo as new
 //! monotonic revisions, and atomic disk persistence. EXPERIMENTAL, NOT FOR PRODUCTION.
 
+mod page_edits;
 mod slot_commands;
 mod text_lists;
 mod text_runs;
+
+pub use page_edits::DrawnBox;
 
 use lh_core::component_description::tidy_words;
 use lh_core::component_properties::{find_property, property_definitions_issue, token_value_id};
@@ -351,6 +354,25 @@ pub enum Operation {
     /// one before.
     SetExportPresets {
         presets: serde_json::Value,
+    },
+    /// A copy of the page stands after it; the ids inside are `new_id` followed by `-1`, `-2`, and so on.
+    DuplicatePage {
+        id: Id,
+        new_id: Id,
+        name: String,
+    },
+    /// Layers leave their page for another one and keep their ids.
+    MoveNodeToPage {
+        id: Id,
+        page_id: Id,
+        /// More layers of the same page that move along.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        with: Vec<Id>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        drawn: Vec<DrawnBox>,
+        /// Remove the links that have one end on each page; without it the move is refused.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        remove_links: bool,
     },
     CreateNode {
         node: Node,
@@ -2765,6 +2787,20 @@ impl DocumentStore {
                 });
                 changed_ids.push(id.clone());
                 Ok(())
+            }
+            Operation::DuplicatePage { id, new_id, name } => {
+                let trimmed = validate_page_name(name)?;
+                page_edits::duplicate_page(doc, id, new_id, trimmed, batch_deleted, changed_ids)
+            }
+            Operation::MoveNodeToPage {
+                id,
+                page_id,
+                with,
+                drawn,
+                remove_links,
+            } => {
+                let ids: Vec<&Id> = std::iter::once(id).chain(with).collect();
+                page_edits::move_to_page(doc, &ids, page_id, drawn, *remove_links, changed_ids)
             }
             Operation::RenamePage { id, name } => {
                 let trimmed = validate_page_name(name)?;
@@ -5531,6 +5567,8 @@ fn collect_target_ids(operations: &[Operation]) -> Vec<Id> {
             } => Some(node_id.as_ref().unwrap_or(page_id).clone()),
             Operation::CreatePage { id, .. }
             | Operation::RenamePage { id, .. }
+            | Operation::DuplicatePage { id, .. }
+            | Operation::MoveNodeToPage { id, .. }
             | Operation::SetPageCanvas { id, .. }
             | Operation::SetPageModes { id, .. }
             | Operation::UpdateStyle { id, .. }

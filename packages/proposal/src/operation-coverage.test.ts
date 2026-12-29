@@ -121,6 +121,11 @@ const CASES: Record<OperationKind, Operation[]> = {
   SetPageCanvas: [{ kind: "SetPageCanvas", id: id("page-1"), color: { r: 30, g: 31, b: 36, a: 255 } }],
   SetFallbackFonts: [{ kind: "SetFallbackFonts", emoji: true }],
   SetAnimatedPictures: [{ kind: "SetAnimatedPictures", add: ["a".repeat(64)] }],
+  DuplicatePage: [{ kind: "DuplicatePage", id: id("page-1"), new_id: id("page-2"), name: "Main copy" }],
+  MoveNodeToPage: [
+    { kind: "CreatePage", id: id("page-2"), name: "Landing" },
+    { kind: "MoveNodeToPage", id: id("rect-1"), page_id: id("page-2"), drawn: [{ id: id("rect-1"), x: 8, y: 8, width: 120, height: 40 }] },
+  ],
   AddGuide: [{ kind: "AddGuide", page_id: id("page-1"), guide: { id: id("g"), axis: "x", position: 40 } }],
   UpdateGuide: [
     { kind: "AddGuide", page_id: id("page-1"), guide: { id: id("g"), axis: "y", position: 8 } },
@@ -557,5 +562,36 @@ describe("guide commands from an agent", () => {
       const result = validateOperationBatch({ schema_version: "1", document_id: "doc-cov", commands: [command] });
       expect(result.ok, JSON.stringify(command)).toBe(false);
     }
+  });
+});
+
+describe("a saved move to another page", () => {
+  const move: Operation = { kind: "MoveNodeToPage", id: id("locked-1"), page_id: id("page-2") };
+  const pages = (store: DocumentStore) => {
+    for (const [at, pageId] of ["page-2", "page-3"].entries()) {
+      store.applyBatch({ expected_revision: store.getRevision(), operations: [{ kind: "CreatePage", id: id(pageId), name: `Page ${at + 2}` }] });
+    }
+    return store;
+  };
+  const run = (store: DocumentStore, operation: Operation) => {
+    const result = store.applyBatch({ expected_revision: store.getRevision(), operations: [operation] });
+    if (!result.ok) throw new Error(result.error.message);
+  };
+
+  it("is not stale after another edit of the layer", () => {
+    const store = pages(freshStore());
+    const base = store.getDocument();
+    run(store, { kind: "UpdateNode", id: id("rect-1"), patch: { name: "Renamed" } });
+    run(store, { kind: "UpdateNode", id: id("inst-1"), patch: { name: "Renamed" } });
+    expect(staleOverlaps(base, store.getDocument(), [{ ...move, id: id("inst-1") }])).toEqual([]);
+  });
+
+  it("is stale when the layer has moved to a third page meanwhile", () => {
+    const store = pages(freshStore());
+    const base = store.getDocument();
+    run(store, { ...move, id: id("inst-1"), page_id: id("page-3") });
+    expect(staleOverlaps(base, store.getDocument(), [{ ...move, id: id("inst-1") }])).toMatchObject([
+      { target_id: "inst-1", field: "MoveNodeToPage", at_proposal: '"page-1"', now: '"page-3"', proposed: '"page-2"' },
+    ]);
   });
 });

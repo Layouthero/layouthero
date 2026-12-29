@@ -9,6 +9,8 @@ import { Button } from "../components/Button";
 import { PreviewButton, renameOnProjectList } from "../components/StageProjectBar.tsx";
 import { StatePanel } from "../components/StatePanel.tsx";
 import { PageBar } from "../editor/PageBar.tsx";
+import { DeletePagesDialog, DuplicatePageDialog } from "../editor/PageDialogs.tsx";
+import { duplicatePageCommand } from "../canvas/pageActions.ts";
 import { StatusBarPortal } from "../components/StatusBar.tsx";
 import { StorageStatusLine } from "../editor/StorageStatusLine.tsx";
 import { useI18n } from "../i18n/index.ts";
@@ -73,6 +75,8 @@ function ProjectCanvas({ project }: { project: LocalProject }) {
     return host;
   }, []);
   const pagesFocusRequest = React.useRef(false);
+  // V5-F11: the window of a page action. The list and the commands of the palette open the same one.
+  const [pageWindow, setPageWindow] = React.useState<{ remove: readonly string[] } | { copy: string; broken: readonly string[] } | null>(null);
 
   const assetPersistence = React.useMemo<DesignAssetPersistence>(() => ({
     load: () => session.listAssets(),
@@ -238,6 +242,19 @@ function ProjectCanvas({ project }: { project: LocalProject }) {
     }, 500);
   };
 
+  // Both write from the stored document, not from what is shown.
+  const makeCopy = (pageId: string, confirmed: boolean) => {
+    const built = duplicatePageCommand({ document: snapshotView(commands.getSnapshot()), pageId });
+    if (!built.ok) return editor.notify(built.message, "error");
+    if (built.broken.length > 0 && !confirmed) return setPageWindow({ copy: pageId, broken: built.broken });
+    setPageWindow(null);
+    const result = editor.apply(built.batch);
+    if (!result.ok) return editor.notify(result.error.message, "error");
+    editor.notify(t("pages.duplicate.done", { name: built.name }), "done");
+    selectPage(built.pageId);
+  };
+  const deletePages = (ids: readonly string[]) => setPageWindow({ remove: ids });
+
   // "Prototype preview": start from the selected frame (or the frame around the selection); without
   // one, the preview asks which linked frame to start from.
   const openPrototypePreview = () => {
@@ -325,12 +342,32 @@ function ProjectCanvas({ project }: { project: LocalProject }) {
           onSelectPage={selectPage}
           onApply={editor.apply}
           onNotify={editor.notify}
+          onDuplicate={(pageId) => makeCopy(pageId, false)}
+          onDeletePages={deletePages}
         />,
         pagesHost,
       )}
+      <DeletePagesDialog
+        open={pageWindow && "remove" in pageWindow ? pageWindow.remove : null}
+        document={document}
+        activePageId={page.id.value}
+        onApply={editor.apply}
+        onClose={() => setPageWindow(null)}
+        onDone={(nextPageId, message) => {
+          setPageWindow(null);
+          editor.notify(message, "done");
+          selectPage(nextPageId);
+        }}
+      />
+      <DuplicatePageDialog
+        broken={pageWindow && "copy" in pageWindow ? pageWindow.broken : null}
+        onClose={() => setPageWindow(null)}
+        onConfirm={() => pageWindow && "copy" in pageWindow && makeCopy(pageWindow.copy, true)}
+      />
       <Design
         key={page.id.value}
         pagesHost={pagesHost}
+        pageActions={{ duplicate: () => makeCopy(page.id.value, false), deletePages: () => deletePages([page.id.value]) }}
         saveAction={{ button: saveButton, disabled: saveDisabled, run: () => editor.save() }}
         previewButton={<PreviewButton onClick={openPrototypePreview} />}
         pagesFocusRequest={pagesFocusRequest}

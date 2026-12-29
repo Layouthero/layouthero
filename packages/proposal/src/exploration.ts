@@ -510,6 +510,11 @@ function fieldValue(doc: Document, targetId: string, field: string): string | nu
     const font = doc.fonts?.find((entry) => entry.sha256 === targetId);
     return font ? canonicalJson(font) : null;
   }
+  // What a move to a page writes is where the layer is, which the layer itself does not say.
+  if (field === "MoveNodeToPage") {
+    const page = doc.manifest.pages.find((entry) => entry.nodes.some((node) => node.id.value === targetId));
+    return page ? canonicalJson(page.id.value) : null;
+  }
   const target =
     collectNodes(doc).get(targetId) ?? collectTokens(doc).get(targetId) ?? collectComponents(doc).get(targetId) ?? collectSets(doc).get(targetId);
   if (!target) return null;

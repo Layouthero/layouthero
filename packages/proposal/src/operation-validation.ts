@@ -26,6 +26,8 @@ export type OperationKind =
   | "SetPageCanvas"
   | "SetFallbackFonts"
   | "SetAnimatedPictures"
+  | "DuplicatePage"
+  | "MoveNodeToPage"
   | "CreateNode"
   | "UpdateNode"
   | "FormatText"
@@ -83,6 +85,8 @@ export const OPERATION_COMMAND_LIST: Record<SupportedSchemaVersion, readonly Ope
     "SetPageCanvas",
     "SetFallbackFonts",
     "SetAnimatedPictures",
+    "DuplicatePage",
+    "MoveNodeToPage",
     "CreateNode",
     "UpdateNode",
     "FormatText",
@@ -142,6 +146,8 @@ const REQUIRED_FIELDS: Record<OperationKind, readonly string[]> = {
   // Each switch is optional; the command refuses one that names neither.
   SetFallbackFonts: [],
   SetAnimatedPictures: [],
+  DuplicatePage: ["id", "new_id", "name"],
+  MoveNodeToPage: ["id", "page_id"],
   CreateNode: ["node"],
   UpdateNode: ["id", "patch"],
   FormatText: ["id", "start", "end", "format"],
@@ -191,6 +197,11 @@ const REQUIRED_FIELDS: Record<OperationKind, readonly string[]> = {
   AddGuide: ["page_id", "guide"],
   UpdateGuide: ["page_id", "id"],
   RemoveGuide: ["page_id", "id"],
+};
+
+/** Fields a command may leave out; checked like the required ones when it gives them. */
+const OPTIONAL_FIELDS: Partial<Record<OperationKind, readonly string[]>> = {
+  MoveNodeToPage: ["with", "drawn", "remove_links"],
 };
 
 export interface OperationValidationLimits {
@@ -399,7 +410,17 @@ function validateFieldType(
     ...(commandId !== undefined ? { command_id: commandId } : {}),
   });
 
-  if (field === "id" || field === "page_id" || field === "node_id" || field === "instance_id" || field === "component_id") {
+  if (field === "with") {
+    return Array.isArray(value) && value.every(isIdObject) ? null : issue(field, 'Field "with" must be an array of id objects.');
+  }
+  if (field === "drawn") {
+    const box = (item: unknown) => isPlainObject(item) && isIdObject(item["id"]) && ["x", "y", "width", "height"].every((key) => typeof item[key] === "number");
+    return Array.isArray(value) && value.every(box) ? null : issue(field, 'Field "drawn" must be an array of { id, x, y, width, height }.');
+  }
+  if (field === "remove_links") {
+    return value === true ? null : issue(field, 'Field "remove_links" must be true, or left out.');
+  }
+  if (field === "id" || field === "new_id" || field === "page_id" || field === "node_id" || field === "instance_id" || field === "component_id") {
     if (!isIdObject(value)) return issue(field, `Field "${field}" must be an id object { value: string }.`);
     return null;
   }
@@ -693,7 +714,7 @@ export function validateOperationBatch(
     }
 
     const basePath = "command";
-    for (const field of REQUIRED_FIELDS[kind]) {
+    for (const field of [...REQUIRED_FIELDS[kind], ...(OPTIONAL_FIELDS[kind] ?? []).filter((name) => name in commandRaw)]) {
       if (!(field in commandRaw) || commandRaw[field] === undefined) {
         issues.push({
           index,

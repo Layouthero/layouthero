@@ -124,6 +124,11 @@ describe("words that spell the id of a withheld layer", () => {
     const answer = await answered(await serve(secret()), [{ kind: "CreateNode", page_id: id("home"), node: layer("secret", "board") }]);
     expect(answer).toMatch(/Duplicate or deleted/);
   });
+
+  it("a copy of a page with that id is not answered as a layer that is missing", async () => {
+    const answer = await answered(await serve(secret()), [{ kind: "DuplicatePage", id: id("home"), new_id: id("secret"), name: "Home 2" }]);
+    expect(answer).toMatch(/Duplicate or deleted/);
+  });
 });
 
 describe("a refusal of the core", () => {

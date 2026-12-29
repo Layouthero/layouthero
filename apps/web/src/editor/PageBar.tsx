@@ -1,10 +1,10 @@
 import * as React from "react";
 import type { NoticeLevel } from "./useEditorSession.ts";
-import { ArrowDown, ArrowUp, Ellipsis, FileText, Pencil, Plus, Trash } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, CopyPlus, Ellipsis, FileText, ListChecks, Pencil, Plus, Trash } from "lucide-react";
 import type { ApplyResult, CommandResult, Document } from "@layouthero/core";
 import { Button } from "../components/Button.tsx";
 import { Menu } from "../components/Menu.tsx";
-import { useMediaQuery } from "../components/useMediaQuery.ts";
+import { formatShortcut } from "./commands.ts";
 import type { CanvasBatch } from "../canvas/types.ts";
 import { useI18n } from "../i18n/index.ts";
 import {
@@ -23,6 +23,9 @@ export interface PageBarProps {
   onSelectPage: (pageId: string) => void;
   onApply: (batch: CanvasBatch) => CommandResult<ApplyResult>;
   onNotify?: (message: string, level?: NoticeLevel) => void;
+  onDuplicate?: (pageId: string) => void;
+  /** Opens the window that deletes pages, with these checked. */
+  onDeletePages?: (pageIds: string[]) => void;
 }
 
 export const PageBar: React.FC<PageBarProps> = ({
@@ -32,10 +35,10 @@ export const PageBar: React.FC<PageBarProps> = ({
   onSelectPage,
   onApply,
   onNotify,
+  onDuplicate,
+  onDeletePages,
 }) => {
   const { t } = useI18n();
-  // Four targets for a finger are wider than the panel: there the commands of the open page are a menu in its row.
-  const touch = useMediaQuery("(pointer: coarse)", false);
   const pages = document.manifest.pages;
   const activeIndex = pages.findIndex((page) => page.id.value === activePageId);
   const activePage = activeIndex >= 0 ? pages[activeIndex]! : null;
@@ -43,6 +46,35 @@ export const PageBar: React.FC<PageBarProps> = ({
   const [draftName, setDraftName] = React.useState(activePage?.name ?? "");
   const [error, setError] = React.useState<string | null>(null);
   const inputRef = React.useRef<HTMLInputElement>(null);
+  // Several pages can be marked, to be deleted together. The mark is apart from the page that is open.
+  const [marked, setMarked] = React.useState<ReadonlySet<string>>(new Set());
+  const anchor = React.useRef<string | null>(null);
+  const rows = React.useRef(new Map<string, HTMLButtonElement>());
+  const chosen = pages.map((page) => page.id.value).filter((id) => marked.has(id));
+  const toggleMark = (id: string, withActive: boolean) => {
+    anchor.current = id;
+    setMarked((before) => {
+      // A first Ctrl and click adds to the page that is open, as in a list of files.
+      const next = new Set(before.size === 0 && withActive ? [activePageId] : before);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  };
+  const markRange = (from: string, to: string) => {
+    anchor.current = from;
+    const ids = pages.map((page) => page.id.value);
+    const [a, b] = [ids.indexOf(from), ids.indexOf(to)];
+    setMarked(new Set(ids.slice(Math.min(a, b), Math.max(a, b) + 1)));
+  };
+  // A command of the open page moves or removes its row: the focus goes back to what stands there afterwards.
+  const refocus = React.useRef<"row" | "menu" | null>(null);
+  React.useEffect(() => {
+    const where = refocus.current;
+    const row = rows.current.get(activePageId);
+    if (!where || !row) return;
+    refocus.current = null;
+    (where === "menu" ? row.parentElement?.querySelector<HTMLElement>("[aria-haspopup=menu]") : row)?.focus();
+  }, [document, activePageId]);
   const inputId = React.useId();
   const errorId = React.useId();
 
@@ -80,7 +112,7 @@ export const PageBar: React.FC<PageBarProps> = ({
     onSelectPage(built.pageId);
   };
 
-  const handleReorder = (delta: -1 | 1) => {
+  const handleReorder = (delta: -1 | 1, focus: "row" | "menu") => {
     if (!canEdit || !activePage || activeIndex < 0) return;
     const nextIndex = activeIndex + delta;
     if (nextIndex < 0 || nextIndex >= pages.length) return;
@@ -95,8 +127,10 @@ export const PageBar: React.FC<PageBarProps> = ({
       return;
     }
     if (built.batch.operations.length === 0) return;
+    refocus.current = focus;
     const result = onApply(built.batch);
     if (!result.ok) {
+      refocus.current = null;
       reportError(result.error.message);
       return;
     }
@@ -105,16 +139,19 @@ export const PageBar: React.FC<PageBarProps> = ({
     onNotify?.(msg);
   };
 
-  const handleDelete = () => {
+  const handleDelete = (focus: "row" | "menu") => {
     if (!canEdit || !activePage) return;
+    if (onDeletePages && chosen.length > 0) return onDeletePages(chosen);
     setError(null);
     const built = deletePageCommand({ document, pageId: activePage.id.value });
     if (!built.ok) {
       reportError(built.message);
       return;
     }
+    refocus.current = focus;
     const result = onApply(built.batch);
     if (!result.ok) {
+      refocus.current = null;
       reportError(result.error.message);
       return;
     }
@@ -176,71 +213,12 @@ export const PageBar: React.FC<PageBarProps> = ({
     </>
   );
 
-  // Forma stage 5: pages are a list inside the left panel (heading + add, rows, actions of the active page).
+  // Forma stage 5: pages are a list inside the left panel (heading + add, rows). The commands of the open page are one
+  // menu at the end of its row, always in sight.
   return (
     <section className="lh-page-bar" aria-label={t("pagebar.ariaBar")}>
       <div className="lh-page-bar-head">
         <h2 className="lh-page-bar-label">{t("pagebar.label")}</h2>
-        {touch ? null : <div className="lh-page-actions" role="group" aria-label={t("pagebar.actionsAria")}>
-          {renaming ? null : (
-            <Button
-              type="button"
-              variant="ghost"
-              size="compact"
-              className="lh-page-icon-btn"
-              disabled={!canEdit || !activePage}
-              title={t("sections.rename")}
-              onClick={startRename}
-            >
-              {iconLabel(t("sections.rename"), <Pencil {...icon} />)}
-            </Button>
-          )}
-          <Button
-            type="button"
-            variant="ghost"
-            size="compact"
-            className="lh-page-icon-btn"
-            disabled={!canEdit || !activePage || activeIndex <= 0}
-            aria-label={t("pagebar.moveLeftLabel")}
-            aria-keyshortcuts="Alt+ArrowUp"
-            title={t("pagebar.moveLeftTitle")}
-            onClick={() => handleReorder(-1)}
-          >
-            <ArrowUp {...icon} />
-            <span className="lh-sr-only">{t("pagebar.moveLeft")}</span>
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="compact"
-            className="lh-page-icon-btn"
-            disabled={!canEdit || !activePage || activeIndex < 0 || activeIndex >= pages.length - 1}
-            aria-label={t("pagebar.moveRightLabel")}
-            aria-keyshortcuts="Alt+ArrowDown"
-            title={t("pagebar.moveRightTitle")}
-            onClick={() => handleReorder(1)}
-          >
-            <ArrowDown {...icon} />
-            <span className="lh-sr-only">{t("pagebar.moveRight")}</span>
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="compact"
-            className="lh-page-icon-btn lh-page-icon-btn--danger"
-            disabled={!canEdit || !activePage}
-            aria-label={t("pagebar.deleteLabel")}
-            title={
-              pages.length <= 1
-                ? t("pagebar.deleteLastTitle")
-                : t("pagebar.deleteActiveTitle")
-            }
-            onClick={handleDelete}
-          >
-            <Trash {...icon} />
-            <span className="lh-sr-only">{t("pagebar.deleteLabel")}</span>
-          </Button>
-        </div>}
         <Button
           type="button"
           variant="ghost"
@@ -258,51 +236,118 @@ export const PageBar: React.FC<PageBarProps> = ({
         role="group"
         aria-label={t("pagebar.switch")}
         onKeyDown={(event) => {
+          const from = [...rows.current].find(([, element]) => element === event.target)?.[0];
+          if (from !== undefined && onDeletePages) {
+            if (event.key === " ") {
+              event.preventDefault();
+              return toggleMark(from, false);
+            }
+            if (event.shiftKey && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
+              event.preventDefault();
+              const to = pages[pages.findIndex((page) => page.id.value === from) + (event.key === "ArrowUp" ? -1 : 1)]?.id.value;
+              if (to === undefined) return;
+              rows.current.get(to)?.focus();
+              return markRange(marked.size > 0 ? (anchor.current ?? from) : from, to);
+            }
+            if (event.key === "Escape" && marked.size > 0) {
+              event.preventDefault();
+              event.stopPropagation();
+              return setMarked(new Set());
+            }
+          }
+          // The keys the menu names. They stop here: on the canvas the same keys act on the selected layers.
+          if (from !== undefined && !event.altKey && !event.shiftKey) {
+            const command = event.ctrlKey || event.metaKey;
+            const act =
+              !command && event.key === "F2" && from === activePageId
+                ? startRename
+                : command && event.key.toLowerCase() === "d" && onDuplicate
+                  ? () => onDuplicate(from)
+                  : !command && (event.key === "Delete" || event.key === "Backspace")
+                    ? () => (chosen.length === 0 && from !== activePageId ? onDeletePages?.([from]) : handleDelete("row"))
+                    : null;
+            if (act) {
+              event.preventDefault();
+              event.stopPropagation();
+              if (canEdit) act();
+              return;
+            }
+          }
           if (!event.altKey) return;
           const back = event.key === "ArrowUp" || event.key === "ArrowLeft";
           if (!back && event.key !== "ArrowDown" && event.key !== "ArrowRight") return;
           event.preventDefault();
-          handleReorder(back ? -1 : 1);
+          event.stopPropagation();
+          handleReorder(back ? -1 : 1, "row");
+        }}
+        onKeyUp={(event) => {
+          if (event.key === " " && onDeletePages) event.preventDefault();
         }}
       >
         {pages.map((page) => {
           const active = page.id.value === activePageId;
+          const isMarked = marked.has(page.id.value);
           const row = (
             <Button
-              key={page.id.value}
+              ref={(element: HTMLButtonElement | null) => {
+                if (element) rows.current.set(page.id.value, element);
+                else rows.current.delete(page.id.value);
+              }}
               type="button"
               variant="ghost"
               size="compact"
-              className={`lh-page-tab ${active ? "lh-page-tab--active" : ""}`}
+              className={`lh-page-tab ${active ? "lh-page-tab--active" : ""} ${isMarked ? "lh-page-tab--marked" : ""}`}
               aria-current={active ? "page" : undefined}
               title={page.name}
-              onClick={() => onSelectPage(page.id.value)}
+              onClick={(event) => {
+                if (onDeletePages && (event.ctrlKey || event.metaKey)) return toggleMark(page.id.value, true);
+                if (onDeletePages && event.shiftKey) return markRange(anchor.current ?? activePageId, page.id.value);
+                anchor.current = page.id.value;
+                setMarked(new Set());
+                onSelectPage(page.id.value);
+              }}
             >
-              <FileText {...icon} />
+              {isMarked ? <Check {...icon} /> : <FileText {...icon} />}
               <span className="lh-page-tab-name" dir="auto">{page.name}</span>
+              {isMarked ? <span className="lh-sr-only">, {t("pagebar.chosenMark")}</span> : null}
             </Button>
           );
-          if (!active || !touch) return row;
+          // Every row has the same wrapper, so a row stays the same element, and keeps the focus, when it becomes the open one.
           return (
-            <div key={page.id.value} className="lh-page-row">
+            <div key={page.id.value} className={active ? "lh-page-row" : "lh-page-slot"}>
               {row}
-              <Menu
-                overWindow
-                label={t("pagebar.actionsAria")}
-                triggerClassName="lh-button lh-button--ghost lh-button--compact lh-page-icon-btn"
-                triggerContent={<Ellipsis {...icon} />}
-                disabled={!canEdit}
-                items={[
-                  { id: "rename", label: t("sections.rename"), icon: <Pencil {...icon} />, onSelect: startRename },
-                  { id: "up", label: t("pagebar.moveLeftLabel"), icon: <ArrowUp {...icon} />, disabled: activeIndex <= 0, onSelect: () => handleReorder(-1) },
-                  { id: "down", label: t("pagebar.moveRightLabel"), icon: <ArrowDown {...icon} />, disabled: activeIndex >= pages.length - 1, onSelect: () => handleReorder(1) },
-                  { id: "delete", label: t("pagebar.deleteLabel"), icon: <Trash {...icon} />, danger: true, separatorBefore: true, onSelect: handleDelete },
-                ]}
-              />
+              {active ? (
+                <Menu
+                  label={t("pagebar.actionsAria")}
+                  triggerClassName="lh-button lh-button--ghost lh-button--compact lh-page-icon-btn"
+                  triggerContent={<Ellipsis {...icon} />}
+                  disabled={!canEdit}
+                  overWindow
+                  items={[
+                    { id: "rename", label: t("sections.rename"), icon: <Pencil {...icon} />, shortcut: formatShortcut("F2"), onSelect: startRename },
+                    { id: "up", label: t("pagebar.moveLeftLabel"), icon: <ArrowUp {...icon} />, shortcut: formatShortcut("Alt+ArrowUp"), disabled: activeIndex <= 0, onSelect: () => handleReorder(-1, "menu") },
+                    { id: "down", label: t("pagebar.moveRightLabel"), icon: <ArrowDown {...icon} />, shortcut: formatShortcut("Alt+ArrowDown"), disabled: activeIndex >= pages.length - 1, onSelect: () => handleReorder(1, "menu") },
+                    ...(onDuplicate ? [{ id: "duplicate", label: t("command.duplicatePage"), icon: <CopyPlus {...icon} />, shortcut: formatShortcut("Mod+D"), onSelect: () => onDuplicate(page.id.value) }] : []),
+                    ...(onDeletePages ? [{ id: "delete-pages", label: t("command.deletePages"), icon: <ListChecks {...icon} />, separatorBefore: true, onSelect: () => onDeletePages(chosen.length > 0 ? chosen : [page.id.value]) }] : []),
+                    { id: "delete", label: t("pagebar.deleteLabel"), icon: <Trash {...icon} />, shortcut: formatShortcut("Delete"), danger: true, separatorBefore: !onDeletePages, onSelect: () => handleDelete("menu") },
+                  ]}
+                />
+              ) : null}
             </div>
           );
         })}
       </div>
+      {onDeletePages && chosen.length > 0 ? (
+        <div className="lh-page-chosen">
+          <p role="status">{t("pagebar.chosen", { count: chosen.length })}</p>
+          <Button type="button" variant="danger" size="compact" disabled={!canEdit} onClick={() => onDeletePages(chosen)}>
+            {t("command.deletePages")}
+          </Button>
+          <Button type="button" variant="ghost" size="compact" onClick={() => setMarked(new Set())}>
+            {t("pagebar.clearChosen")}
+          </Button>
+        </div>
+      ) : null}
       {renaming && activePage ? (
         <form
           className="lh-page-rename"

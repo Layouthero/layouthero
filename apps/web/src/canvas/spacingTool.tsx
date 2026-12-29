@@ -1,4 +1,4 @@
-// V5-F08, 0.4.7: the handles for spacing on the canvas (DESIGN-0.4.5.md): the gap and padding of a chosen auto layout,
+// V5-F08, 0.4.7: the handles for spacing on the canvas: the gap and padding of a chosen auto layout,
 // and the gaps and places of three or more evenly spaced layers. One drag is one step; Escape leaves nothing.
 import * as React from "react";
 import { activeRange, effectiveArtworkTheme, isAnchored, resolveNodeLayout, type CommandResult, type ApplyResult, type Document, type Layout, type Node, type Operation, type Page } from "@layouthero/core";

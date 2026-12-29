@@ -1,4 +1,4 @@
-// V5-F08, 0.4.7: the handles for the gap and padding of an auto layout (DESIGN-0.4.5.md). Positions are in the frame's
+// V5-F08, 0.4.7: the handles for the gap and padding of an auto layout. Positions are in the frame's
 // own px, before its turn; the canvas places them on the screen.
 import type { Layout } from "@layouthero/core";
 import type { Rect } from "./types.ts";

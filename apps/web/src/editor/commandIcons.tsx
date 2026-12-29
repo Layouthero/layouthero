@@ -12,6 +12,7 @@ import {
   ClipboardCopy,
   CodeXml,
   ImageDown,
+  FileOutput,
 } from "lucide-react";
 
 /** The commands that insert one component, which the list of commands finds by its words: this and the id. */
@@ -46,6 +47,9 @@ const COMMAND_ICONS: Readonly<Record<string, LucideIcon>> = {
   "paste-replace": ClipboardPaste,
   "selection-values": SwatchBook,
   duplicate: CopyPlus,
+  "duplicate-page": CopyPlus,
+  "delete-pages": ListChecks,
+  "move-to-page": FileOutput,
   delete: Trash2,
   "align-left": AlignStartVertical,
   "align-hcenter": AlignCenterVertical,

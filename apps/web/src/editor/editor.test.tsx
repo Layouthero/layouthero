@@ -52,6 +52,12 @@ const readyContext = {
   tool: "select" as const,
 };
 
+/** A command of the open page, from the menu on its row. */
+function pageCommand(name: string): void {
+  fireEvent.click(screen.getByRole("button", { name: "Akcje strony" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: new RegExp(`^${name}`) }));
+}
+
 function catalog(): EditorCommand[] {
   return buildEditorCommands(readyContext, {
     setTool: () => undefined,
@@ -1640,7 +1646,7 @@ describe("project route history, shortcuts and conflicts", () => {
       expect(harness.commands.getDocument().manifest.pages[1]!.nodes).toHaveLength(1);
       expect(harness.commands.getDocument().manifest.pages[1]!.ordered_root_ids).toHaveLength(1);
 
-      fireEvent.click(screen.getByRole("button", { name: "Zmień nazwę" }));
+      pageCommand("Zmień nazwę");
       const nameInput = screen.getByLabelText("Nazwa strony");
       expect(nameInput).toHaveValue("Strona 2");
       fireEvent.change(nameInput, { target: { value: "  Landing  " } });
@@ -1779,7 +1785,7 @@ describe("project route history, shortcuts and conflicts", () => {
   it("validates page renames in the page bar and cancels with Escape or Cancel", async () => {
     const harness = await renderProject();
     try {
-      fireEvent.click(screen.getByRole("button", { name: "Zmień nazwę" }));
+      pageCommand("Zmień nazwę");
       const input = screen.getByLabelText("Nazwa strony");
       expect(input).toHaveValue("Strona 1");
       fireEvent.change(input, { target: { value: "   " } });
@@ -1797,14 +1803,14 @@ describe("project route history, shortcuts and conflicts", () => {
       expect(harness.commands.getDocument().manifest.pages[0]!.name).toBe("Strona 1");
       expect(screen.getByRole("button", { name: "Strona 1" })).toBeInTheDocument();
 
-      fireEvent.click(screen.getByRole("button", { name: "Zmień nazwę" }));
+      pageCommand("Zmień nazwę");
       const secondInput = screen.getByLabelText("Nazwa strony");
       fireEvent.change(secondInput, { target: { value: "Home" } });
       fireEvent.click(screen.getByRole("button", { name: "Anuluj" }));
       expect(screen.queryByLabelText("Nazwa strony")).not.toBeInTheDocument();
       expect(harness.commands.getDocument().manifest.pages[0]!.name).toBe("Strona 1");
 
-      fireEvent.click(screen.getByRole("button", { name: "Zmień nazwę" }));
+      pageCommand("Zmień nazwę");
       const thirdInput = screen.getByLabelText("Nazwa strony");
       fireEvent.change(thirdInput, { target: { value: "Home" } });
       fireEvent.click(screen.getByRole("button", { name: "Zapisz nazwę" }));
@@ -2221,7 +2227,7 @@ describe("project route history, shortcuts and conflicts", () => {
       fireEvent.click(screen.getByRole("button", { name: "Strona 1" }));
       expect(screen.getByRole("button", { name: "Strona 1" })).toHaveAttribute("aria-current", "page");
 
-      fireEvent.click(screen.getByRole("button", { name: "Przesuń stronę niżej" }));
+      pageCommand("Przesuń stronę niżej");
       expect(harness.commands.getDocument().manifest.pages.map((p) => p.id.value)).toEqual([page2Id, page1Id]);
       expect(screen.getByRole("button", { name: "Strona 1" })).toHaveAttribute("aria-current", "page");
       expect(screen.getByTestId("route-location").textContent).toBe(
@@ -2269,11 +2275,11 @@ describe("project route history, shortcuts and conflicts", () => {
       expect(screen.getByRole("button", { name: "Wybierz ramki sekcji Sekcja Hero" })).toBeInTheDocument();
 
       // Delete Strona 1 -> Strona 2 remains; delete Strona 2 (last page) -> replaced with a safe empty page.
-      fireEvent.click(screen.getByRole("button", { name: "Usuń stronę" }));
+      pageCommand("Usuń stronę");
       expect(commands.getDocument().manifest.pages.map((p) => p.id.value)).toEqual([page2Id]);
       expect(screen.getByRole("button", { name: "Strona 2" })).toHaveAttribute("aria-current", "page");
 
-      fireEvent.click(screen.getByRole("button", { name: "Usuń stronę" }));
+      pageCommand("Usuń stronę");
       const pagesAfterLastDelete = commands.getDocument().manifest.pages;
       expect(pagesAfterLastDelete).toHaveLength(1);
       expect(pagesAfterLastDelete[0]!.id.value).not.toBe(page2Id);

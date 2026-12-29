@@ -1,4 +1,4 @@
-// V5-F08, 0.4.7: a double click on a side, and the commands "Fit content" and "Fill parent" (DESIGN-0.4.5.md).
+// V5-F08, 0.4.7: a double click on a side, and the commands "Fit content" and "Fill parent".
 // Text and auto layouts hug their content, a free frame or group takes the bounds of its layers, and a layer that holds
 // nothing fills its parent.
 import { isAnchored, type Document, type Node, type Operation, type SizeMode } from "@layouthero/core";

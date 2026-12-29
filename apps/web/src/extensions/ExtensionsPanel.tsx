@@ -75,6 +75,9 @@ export function checkProposal(document: Document, raw: unknown): PendingProposal
   const outside = (value: Document) =>
     JSON.stringify({ ...value, components: null, manifest: { ...value.manifest, pages: value.manifest.pages.map((page) => ({ ...page, nodes: null, ordered_root_ids: null })) } });
   if (outside(document) !== outside(after)) return null;
+  // The rows are about layers, not pages: a layer that would end up on another page is refused.
+  const pageOf = new Map(document.manifest.pages.flatMap((page) => page.nodes.map((node) => [node.id.value, page.id.value] as const)));
+  if (after.manifest.pages.some((page) => page.nodes.some((node) => (pageOf.get(node.id.value) ?? page.id.value) !== page.id.value))) return null;
   const hidden = new Set(privateLayerIds(document));
   if ([...diff.modified_ids, ...diff.removed_ids].some((id) => hidden.has(id.value))) return null;
   const was = nodesOf(document);

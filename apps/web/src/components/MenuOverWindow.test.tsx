@@ -10,7 +10,7 @@ const at = (x: number, y: number): DOMRect => ({ x, y, left: x, top: y, right: x
 
 function open() {
   let box = at(70, 460);
-  render(<Menu label="Shapes" triggerContent="S" overWindow items={[{ id: "rect", label: "Rectangle", onSelect: () => undefined }]} />);
+  render(<Menu label="Shapes" triggerContent="S" overWindow="above" items={[{ id: "rect", label: "Rectangle", onSelect: () => undefined }]} />);
   const trigger = screen.getByRole("button", { name: "Shapes" });
   vi.spyOn(trigger, "getBoundingClientRect").mockImplementation(() => box);
   fireEvent.click(trigger);

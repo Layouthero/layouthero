@@ -6,7 +6,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Page } from "playwright";
-import { fromPalette } from "../test/designBarPage.ts";
+import { fromPageMenu, fromPalette } from "../test/designBarPage.ts";
 import { documentOf, layer, words } from "../test/realDoc.ts";
 import { canvasOf, cutOffByNextPage, importFile, layerNames, pack, select, startRealApp, until, withScreen, type RealApp } from "../test/realApp.ts";
 
@@ -105,12 +105,7 @@ describe("what the editor says", () => {
       const bar = page.getByLabel("Project pages");
       await bar.getByRole("button", { name: "Page 2", exact: true }).first().click();
       await until(() => layerNames(page), (names) => names.join() === "Idea", "page two is open");
-      const button = page.getByRole("button", { name: "Delete page", exact: true }).first();
-      if (await button.isVisible()) await button.click();
-      else {
-        await page.getByRole("button", { name: "Active page actions" }).first().click();
-        await page.getByRole("menuitem", { name: "Delete page", exact: true }).click();
-      }
+      await fromPageMenu(page, "Delete page");
       await until(() => layerNames(page), (names) => names.includes("Card"), "page one is open");
       await page.getByText("Deleted page Page 2.", { exact: true }).first().waitFor();
       expect(await page.getByText("Deleted page Page 2.", { exact: true }).count()).toBe(1);
